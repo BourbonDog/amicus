@@ -266,6 +266,7 @@ src/
 │   ├── idle-watchdog.js  # IdleWatchdog - BUSY/IDLE state machine with self-terminating timer.
 │   ├── input-validators.js
 │   ├── known-flags.js
+│   ├── late-error.js  # N-01 (owner decision 2026-12-03): an error the engine reported AFTER a leg had produced usable
 │   ├── leg-riders.js  # The emit-when-set rider block every leg run document carries.
 │   ├── legacy-mcp-migration.js
 │   ├── lifecycle.js
@@ -774,6 +775,7 @@ evals/
 | `utils/idle-watchdog.js` | IdleWatchdog - BUSY/IDLE state machine with self-terminating timer. | `IdleWatchdog()`, `resolveTimeout()` |
 | `utils/input-validators.js` |  | `validateStartInputs()`, `levenshteinDistance()`, `suggestCommand()` |
 | `utils/known-flags.js` |  | `getKnownFlags()`, `unknownFlags()`, `INTERNAL_FLAGS` |
+| `utils/late-error.js` | N-01 (owner decision 2026-12-03): an error the engine reported AFTER a leg had produced usable | `LATE_ERROR_MAX_CHARS`, `lateErrorText()`, `lateErrorRider()`, `isLateError()`, `lateErrorNote()` |
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |

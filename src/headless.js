@@ -2154,6 +2154,10 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
       // classify — an L2/L4 OUTPUT_LENGTH death has a non-empty stand-in and is still a death).
       // Named mutants (tests/headless-output-length.test.js): PROMOTEDDROPPED, PROMOTEDONDEATH, PROMOTEDCOERCED.
       ...(mirror.promotedOutput.length > 0 ? { promoted: true } : {}),
+      // N-01 (owner decision 2026-12-03): an error that reaches THIS return arrived beside usable
+      // output, so F1 keeps the leg complete. It rides as `lateError`, emit-when-set, redacted then
+      // capped (utils/late-error.js :: lateErrorRider); the failed return above never carries it.
+      ...require('./utils/late-error').lateErrorRider(sessionError),
       exitCode: 0
     };
 

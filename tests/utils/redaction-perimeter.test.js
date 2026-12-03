@@ -167,3 +167,22 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
     expect(JSON.stringify(doc)).not.toContain(FAKE_ID);
   });
 });
+
+/**
+ * N-01 (owner decision 2026-12-03): the `lateError` rider carries the same engine text as the poll loop's
+ * death reason, so it is part of this perimeter. It redacts BEFORE its 800-character cap (a cut inside a
+ * key leaves a fragment under the redactor's floor), and headless.js builds it at exactly one site.
+ */
+describe('N-01: the late-error rider is inside the redaction perimeter', () => {
+  test('late-error.js redacts, then caps', () => {
+    expect(read('src/utils/late-error.js'))
+      .toContain('collapseExcerpt(redactProviderError(text), LATE_ERROR_MAX_CHARS)');
+  });
+
+  test('headless.js builds the rider once, from sessionError, and adds no redactor call of its own', () => {
+    const src = read('src/headless.js');
+    expect(src.match(/lateErrorRider\(/g)).toHaveLength(1);
+    expect(src).toContain("...require('./utils/late-error').lateErrorRider(sessionError),");
+    expect(src.match(/redactProviderError\(/g)).toHaveLength(3);
+  });
+});
