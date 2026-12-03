@@ -13,6 +13,13 @@ All notable changes to Amicus are documented here. Format follows
   entity-escaped like `</council_briefing>`, and markup outside the house vocabulary (`a </b> c`)
   is left alone. Still a soft boundary: it removes the literal tag, and the fence's preamble
   remains the protection. (#206 round 4, C1)
+- **The inbound `<untrusted_sidecar_output>` fence escapes its own tag inside the body.** Model
+  output carrying a close of that fence (any case, padded, with attributes, self-closing, or split
+  across lines) or a lone open could end the fence early or pair with the real close; both are now
+  entity-escaped before fencing, on every channel that fences (`amicus read`, the foreground
+  summary echo, and the MCP read and council tools). Other text is emitted byte for byte, and
+  fenced council JSON still parses; a hostile string value reads `&lt;…&gt;` after parsing. Same
+  soft-boundary disclosure as the outbound fences. (B-SEC-4)
 
 ## [4.16.2] - 2026-11-19
 
