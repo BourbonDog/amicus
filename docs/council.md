@@ -196,7 +196,9 @@ Key semantics:
   council runs the same way. A run whose directory is outside the project (a local-tool run's
   `--out-dir`) keeps a second pointer in that directory: address it with `--cwd <out-dir>` (MCP:
   `project`). Asked from the launch directory instead, the CLI's `status`, `abort`, `list` and
-  `watch` name that directory and the flag.
+  `watch` name that directory and the flag when its recorded path is a plain absolute local path
+  (ASCII letters, digits and `_ - . / \`; a path with a space does not qualify); otherwise they
+  name no directory and ask for your own: `--cwd <your --out-dir>`.
 
 **Exit codes and degradation:**
 
@@ -545,7 +547,8 @@ launch:
 - **Run list** (bare `--ui`, no id) — every council run in the current project, newest first,
   discovered from the sessions-dir pointer files (`council-<runId>.json`); each row shows status,
   the chair's `overallVerdict` chip once one exists, and cost. A run whose directory is outside the
-  project shows as unreadable, naming the `--cwd <out-dir>` address that opens it.
+  project shows as unreadable, with the same sentence: the `--cwd <out-dir>` address that opens it
+  when the recorded path is a plain local path, otherwise a request for your own `--out-dir`.
 - **Run detail** (`--ui <runId>`) — header + status/verdict chips, a stage rail, a live **Seats**
   table (model, role, status, stage, messages, tokens, cost, last activity, and a trailing flag
   cell — `⏳ stalled` while live, or on a finished run `↻ retried once` marking a reviewing seat

@@ -8,14 +8,17 @@ All notable changes to Amicus are documented here. Format follows
 ### Fixed
 
 - **The Council Workspace names where an outside run can be opened.** Its run-list row and its
-  "Run unreadable" banner for a run whose directory is outside the project now show the address
-  the CLI prints, instead of only the bare directory. (#281)
-- **`status`, `abort`, `watch` and `list` name an outside run's directory instead of a bare "not
+  "Run unreadable" banner for a run whose directory is outside the project now show the same
+  sentence the CLI prints, instead of the bare directory. (#281)
+- **`status`, `abort`, `watch` and `list` say how to reach an outside run instead of a bare "not
   found".** Asked from the launch directory, the CLI still refuses a run whose directory is outside
-  the project, but now adds where to address it. The directory comes from a pointer file in the
-  project tree, so it is printed only through the house sanitizer (escape sequences, control and
-  bidi characters removed, one line, at most 400 characters) and is never opened. The MCP tools
-  still answer a bare not-found. (#281)
+  the project, but now adds where to address it. The directory comes from a pointer file anyone
+  who can write the project tree can plant, so it is named, with an `amicus status <id> --cwd
+  "<dir>"` command, only when the recorded path is a plain absolute local path (ASCII letters,
+  digits and `_ - . / \`, no spaces, at most 400 characters); otherwise the message names no
+  directory and asks for the `--out-dir` you launched the run with. The run id in it is the one you
+  typed or the pointer's file name, never the file's contents, and the directory is never opened.
+  The MCP tools still answer a bare not-found. (#281)
 - **A local-tool council run says where to address it when it starts.** The CLI prints a Notice on
   stderr, in human and `--json` mode alike, naming the run directory and the
   `amicus status <runId> --cwd "<out-dir>"` command; the same `--cwd` works for `abort`, `list` and
