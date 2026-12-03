@@ -7,6 +7,8 @@ validate any `--json` output with them (e.g. `ajv validate -s node_modules/amicu
 **Stability contract:** within a `schemaVersion`, fields are only ever ADDED. Any rename/removal bumps the family's version.
 Schemas leave `additionalProperties` open for exactly this reason — a doc with extra fields still validates.
 
+**Leg riders.** A run document (and each `wave.json` leg) may also carry emit-when-set riders that `run.schema.json` declares: `ttftMs`, `finish`, `variant`, `variantUnverified`, `backstop`, `promoted` and, since N-01, `lateError` — an error the engine reported after the leg had produced usable output, stored redacted and capped at 800 characters. A council copies `lateError` onto that leg's `runStats` row in `tally.json` and `verdict.json`.
+
 ## Families
 
 | Family | schemaVersion | Types |

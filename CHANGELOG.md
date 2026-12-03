@@ -135,6 +135,11 @@ All notable changes to Amicus are documented here. Format follows
   is in `metadata.json`, which `amicus_read` returns in `metadata` mode). The run document gains
   one optional field, so the release that ships this is a minor version.
 
+- **`amicus fanout` keeps it too.** A fanout leg's `metadata.json`, its run document and its entry in
+  `wave.json` carry `lateError`, and the human output of `amicus fanout`, `amicus fanout
+  --retry-failed` and `amicus read <waveId>` prints the same `Note:` line right after that leg's
+  text, inside its own section. The wave document gains the same optional field (N-01).
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

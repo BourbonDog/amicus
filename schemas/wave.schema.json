@@ -27,6 +27,12 @@
       "items": {
         "type": "object",
         "properties": {
+          "lateError": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 800,
+            "description": "N-01, optional, emit-when-set: an error the engine reported after this leg's text (see run.schema.json's `lateError`)."
+          },
           "promoted": {
             "type": "boolean",
             "enum": [true],

@@ -247,11 +247,11 @@ For full headless configuration, see [docs/configuration.md](./configuration.md)
 
 ## A Leg Completed but the Engine Reported an Error After Its Text
 
-**Symptom:** a solo run prints its answer, then on stderr `Note: the engine reported an error after this leg's text was produced: <the error>`.
+**Symptom:** a solo run prints its answer, then on stderr `Note: the engine reported an error after this leg's text was produced: <the error>`. In `amicus fanout` (and `amicus read <waveId>`) the same line follows that leg's text inside its section.
 
 **Cause:** the provider refused or failed a request after the leg had already streamed usable text — measured with OpenRouter's `Key limit exceeded (monthly limit)` arriving on a later step of a leg. The leg keeps the status it would have had (usually `complete`) and its text. Before N-01 the error was dropped and the leg looked like a clean success.
 
-**Confirm:** the leg's `metadata.json` carries `lateError`, as does its `--json` run document. The text is redacted (a key identifier reads `<redacted>`) and collapsed to one line of at most 800 characters. The spend ledger records nothing new. An interactive (GUI) session does not detect this case. `amicus_status` does not show the field yet; `amicus_read` in `metadata` mode does.
+**Confirm:** the leg's `metadata.json` carries `lateError`, as do its `--json` run document and, for a fanout leg, its entry in `wave.json`. The text is redacted (a key identifier reads `<redacted>`) and collapsed to one line of at most 800 characters. The spend ledger records nothing new. An interactive (GUI) session does not detect this case. `amicus_status` does not show the field yet; `amicus_read` in `metadata` mode does.
 
 **Fix:** read the error. A key or credit limit (`Key limit exceeded`, `can only afford …`) is lifted at the provider. If the text above the note looks like it stops short, re-run the leg after the limit is lifted.
 

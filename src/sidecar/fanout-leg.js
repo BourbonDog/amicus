@@ -54,7 +54,7 @@ function writeLegPatch(legDir, patch) {
 function clearAttemptFields(legDir) {
   const metaPath = path.join(legDir, 'metadata.json'); let meta;
   try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch { return; }
-  for (const k of ['backstop', 'finish', 'ttftMs', 'variant', 'variantUnverified', 'promoted']) { delete meta[k]; }
+  for (const k of ['backstop', 'finish', 'ttftMs', 'variant', 'variantUnverified', 'promoted', 'lateError']) { delete meta[k]; }
   try { writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 }); } catch { /* best-effort: the attempt's own patch follows */ }
 }
 
@@ -242,6 +242,7 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
     // #257: the engine answered only in its reasoning channel and the mirror promoted it — emit-when-true,
     // like variantUnverified below. Named mutant "LEGPROMOTEDDROPPED" (tests/sidecar/fanout.test.js).
     promoted: (result && result.promoted === true) ? true : undefined,
+    lateError: (result && typeof result.lateError === 'string' && result.lateError.trim()) ? result.lateError : undefined, // N-01; named mutant "LEGLATEDROPPED" (tests/late-error-e2e.test.js)
     // #251 item 1: the backstop's decision record (extended / at-cap / …), emit-when-valid. Named mutant "LEGBACKSTOPDROPPED" (tests/sidecar/fanout.test.js).
     backstop: (result && isBackstopRecord(result.backstop)) ? result.backstop : undefined,
     // #218 PR 4: the effort level SENT (emit-when-sent) and whether the engine's
