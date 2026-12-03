@@ -200,8 +200,14 @@ function tokenSplit(facts) {
   return `${counts}${finish}`;
 }
 
+/**
+ * The phrase itself, spelled ONCE: the cause below, the solo/fanout note further down and
+ * chair-fallback.js's chair reason all compose it from here (#257 R1, owner decision 2026-12-03).
+ */
+const REASONING_ONLY_PHRASE = 'answered only in its reasoning channel';
+
 /** The sentence both arms of the clause share, so the two cannot drift apart. */
-const REASONING_ONLY_CAUSE = ' — it answered only in its reasoning channel';
+const REASONING_ONLY_CAUSE = ` — it ${REASONING_ONLY_PHRASE}`;
 
 /**
  * The one clause the retry heal note, the still-dead notes and the skipped-leg
@@ -230,4 +236,23 @@ function reasoningOnlyClause(facts) {
   return `${REASONING_ONLY_CAUSE} (${tokenSplit(facts)}), which is not a review`;
 }
 
-module.exports = { isPromotedLeg, promotedFacts, tokenSplit, reasoningOnlyClause, reportedTokens };
+/**
+ * #257 R1 — the ONE note a solo or fanout surface prints beside a promoted leg's text (owner
+ * decision 2026-12-03). `amicus start`, `continue` and `resume` write it on stderr
+ * (sidecar/session-utils.js, beside outputSummary); `amicus fanout`, its retry and `amicus read <waveId>`
+ * print it inside the leg's own section (sidecar/fanout-output.js :: formatWaveHuman).
+ * Composed from REASONING_ONLY_CAUSE and `tokenSplit`, never re-spelled, and it never calls the
+ * text a review: nobody asked a solo or fanout leg for one. Counts the provider did not report
+ * read `token usage not reported` (tokenSplit's R-X44 arm), so the note stays true when a
+ * leg's usage is absent, all-zero or null. The EMPTY STRING for anything that is not a facts
+ * object, so `reasoningOnlyAnswerNote(promotedFacts(leg))` is '' for a leg that is not promoted.
+ */
+function reasoningOnlyAnswerNote(facts) {
+  if (!facts || typeof facts !== 'object' || Array.isArray(facts)) { return ''; }
+  return `Note: the text shown is the model's reasoning${REASONING_ONLY_CAUSE} (${tokenSplit(facts)}).`;
+}
+
+module.exports = {
+  isPromotedLeg, promotedFacts, tokenSplit, reasoningOnlyClause, reportedTokens,
+  REASONING_ONLY_PHRASE, reasoningOnlyAnswerNote,
+};

@@ -2,7 +2,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { isPromotedLeg, promotedFacts, tokenSplit, reasoningOnlyClause } = require('../../src/council/promoted');
+const { isPromotedLeg, promotedFacts, tokenSplit, reasoningOnlyClause,
+  REASONING_ONLY_PHRASE, reasoningOnlyAnswerNote } = require('../../src/council/promoted');
 
 describe('council/promoted — the one vocabulary for a promoted leg (#257)', () => {
   test('isPromotedLeg admits only the literal true', () => {
@@ -283,5 +284,65 @@ describe('council/promoted — the one vocabulary for a promoted leg (#257)', ()
   test('the module is a LEAF: it requires nothing', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../src/council/promoted.js'), 'utf8');
     expect(src.match(/require\(/g)).toBeNull();
+  });
+});
+
+/**
+ * #257 R1 (owner decision 2026-12-03): the ONE note a solo or fanout surface prints beside a
+ * promoted leg's text. Built from REASONING_ONLY_CAUSE and tokenSplit, never re-spelled, and it
+ * never calls the text a review. Named mutants (each turns the test named beside it red):
+ *   NOTESPLITFORKED — in reasoningOnlyAnswerNote replace `(${tokenSplit(facts)})` with
+ *     `(${facts.reasoning} reasoning / ${facts.output} output tokens)` → "composed from …".
+ *   NOTEREVIEW — replace `Note: the text shown is the model's reasoning` with
+ *     `Note: this review is the model's reasoning` → "never calls the text a review".
+ *   NOTEGUARDDROPPED — delete the `if (!facts || …) { return ''; }` line → "the empty string …".
+ */
+describe('#257 R1 — reasoningOnlyAnswerNote, the solo/fanout note', () => {
+  const REPORTED = { promoted: true, finish: 'stop',
+    usage: { tokens: { input: 10, output: 1, reasoning: 4000, cacheRead: 0, cacheWrite: 0 } } };
+  const note = (leg) => reasoningOnlyAnswerNote(promotedFacts(leg));
+  const NOT_REPORTED_LEAD = "Note: the text shown is the model's reasoning — it answered only in its reasoning channel (token usage not reported";
+
+  test('the exact sentence for a leg whose usage was reported', () => {
+    expect(note(REPORTED)).toBe("Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'stop').");
+  });
+
+  test('composed from REASONING_ONLY_PHRASE and tokenSplit, never a second copy of either', () => {
+    expect(REASONING_ONLY_PHRASE).toBe('answered only in its reasoning channel');
+    for (const f of [promotedFacts(REPORTED), { reasoning: null, output: null, finish: null }, { reasoning: 7, output: 0, finish: 'length' }]) {
+      expect(reasoningOnlyAnswerNote(f)).toBe(`Note: the text shown is the model's reasoning — it ${REASONING_ONLY_PHRASE} (${tokenSplit(f)}).`);
+    }
+  });
+
+  test('unreported counts read "token usage not reported": all-zero, null, partly null, no usage, no finish (R-X44)', () => {
+    expect(note({ promoted: true, finish: 'stop', usage: { tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 } } }))
+      .toBe(`${NOT_REPORTED_LEAD}, finish 'stop').`);
+    expect(note({ promoted: true, finish: 'stop', usage: { tokens: { input: null, output: null, reasoning: null, cacheRead: null, cacheWrite: null } } }))
+      .toBe(`${NOT_REPORTED_LEAD}, finish 'stop').`);
+    expect(note({ promoted: true, usage: { tokens: { input: 5, output: null, reasoning: 900, cacheRead: 0, cacheWrite: 0 } } }))
+      .toBe(`${NOT_REPORTED_LEAD}).`);
+    expect(note({ promoted: true, finish: 'stop', usage: null })).toBe(`${NOT_REPORTED_LEAD}, finish 'stop').`);
+    expect(note({ promoted: true })).toBe(`${NOT_REPORTED_LEAD}).`);
+  });
+
+  test('the empty string for anything that is not a promoted leg, a document written before the field included', () => {
+    expect(note({ finish: 'stop', usage: { tokens: { output: 1, reasoning: 7 } } })).toBe('');
+    for (const leg of [{ promoted: 'true' }, { promoted: 1 }, null, undefined]) { expect(note(leg)).toBe(''); }
+    for (const x of [true, [], 'facts', 0, null, undefined]) { expect(reasoningOnlyAnswerNote(x)).toBe(''); }
+  });
+
+  test('never calls the text a review', () => {
+    expect(note(REPORTED)).not.toMatch(/review/i);
+  });
+
+  test('HOSTILE: a provider-chosen finish reaches the note only as identifier characters', () => {
+    expect(note({ promoted: true, finish: '[click](http://x) @someone `x` <b>', usage: { tokens: { output: 1, reasoning: 7 } } }))
+      .toBe("Note: the text shown is the model's reasoning — it answered only in its reasoning channel (7 reasoning / 1 output tokens, finish 'clickhttp:xsomeonexb').");
+  });
+
+  test('the Stage-1 clause is byte-identical now that the phrase lives in its constant', () => {
+    expect(reasoningOnlyClause(true)).toBe(' — it answered only in its reasoning channel, which is not a review');
+    expect(reasoningOnlyClause({ reasoning: 40332, output: 1, finish: 'stop' }))
+      .toBe(" — it answered only in its reasoning channel (40332 reasoning / 1 output tokens, finish 'stop'), which is not a review");
   });
 });
