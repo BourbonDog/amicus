@@ -397,7 +397,7 @@ amicus models --check --live   # + probe every stored alias with a real leg (spe
 authored) is not reported STALE when that direct form is missing from the vendor's
 direct namespace while the OpenRouter route still serves — a gateway-only route with
 no direct sibling is a routing choice, not staleness. Deliberately gateway-only
-entries (e.g. `gpt-pro`) are annotated as such and are never offered a retarget. A `gatewayOnly` entry has no direct form at all, authored or derived: its default alias is the pin's own `openrouter/...` id, so a launch goes through OpenRouter and `--gateway direct` on it stops with `gateway_conflict`.
+entries (e.g. `gpt-pro`) are annotated as such (`gatewayOnly`) and have no direct form at all, authored or derived: the default alias is the pin's own `openrouter/...` id, so a launch goes through OpenRouter, `--gateway direct` on it stops with `gateway_conflict`, and no missing direct form is ever reported STALE or offered a retarget. If that OpenRouter route itself is delisted, `models --check` reports it STALE like any other alias, with a `fix: amicus setup --add-alias ...` line when the catalog has a same-vendor candidate.
 
 ### Aliases: following vs pinned
 
