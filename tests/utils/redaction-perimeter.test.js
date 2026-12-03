@@ -69,7 +69,9 @@ function classify(rhs) {
   if (s.includes('formatNoOutputBackstopReason(')) { return 'AMICUS:backstop decision failure (no engine text)'; }
   if (s.includes('promptResult.providerError')) { return 'AMICUS:client-boundary synthetic'; }
   if (s.includes('formatOutputLengthReason(')) { return 'AMICUS:output-length'; }
-  if (s.startsWith('sessionError')) { return 'AMICUS:poll-failure fallback'; }
+  // F4: the census sees only `sessionError` on the first line; the next line carries the
+  // SDK's own error text, redacted since #263-B1 (pinned in the engine-log test below).
+  if (s.startsWith('sessionError')) { return 'POLL:failure fallback (SDK error text redacted)'; }
   // #263-B1: a template that renders the ENGINE's session status. Its `s` is the raw
   // engine status, whose `message` is provider prose, redacted at render inside
   // session-status.js :: formatSessionStatusSuffix (pinned in a test below).
@@ -96,7 +98,7 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
       'AMICUS:backstop (engine-log excerpt redacted at its own seam)',  // poll-loop firing site
       'AMICUS:backstop decision failure (no engine text)',                // #269 r1 A1/B1/C2
       'AMICUS:template',                                                 // tool-call stall
-      'AMICUS:poll-failure fallback',                                    // F4
+      'POLL:failure fallback (SDK error text redacted)',                 // F4 (#263-B1)
       'AMICUS:output-length',                                            // #218 PR 3
     ]);
 
@@ -113,9 +115,11 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
     // The backstop reason folds this in, so redacting it HERE covers both of the
     // backstop's firing sites with one call.
     expect(src).toMatch(/return redactProviderError\(engineErrorForSession\(/);
-    // And those are the only two CALLS in the file: entry points, not consumers.
+    // And those two, plus the F4 poll-failure message (#263-B1), are the only three
+    // CALLS in the file: entry points, not consumers.
     // (The destructuring `require` names the symbol without calling it.)
-    expect(src.match(/redactProviderError\(/g)).toHaveLength(2);
+    expect(src.match(/redactProviderError\(/g)).toHaveLength(3);
+    expect(src).toContain('consecutive times: ${redactProviderError(pollError.message)}`');
   });
 
   test('the session clause redacts engine text BEFORE truncating it (#263-B1)', () => {

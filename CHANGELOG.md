@@ -27,6 +27,8 @@ All notable changes to Amicus are documented here. Format follows
   error log line carry `<redacted>` for a `/keys/<id>` or key-query id. 4.12.0's "redacted from
   death reasons" held only for the assistant message's error and the engine-log excerpt.
   (#263 B1)
+- **The poll-failure death reason is redacted too.** `Polling failed N consecutive times: …`
+  carries the SDK's own error text, which now passes through the same redactor. (#263 B1)
 
 ## [4.16.2] - 2026-11-19
 

@@ -1698,7 +1698,7 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
         if (consecutivePollFailures >= maxConsecutivePollFailures) {
           // F4: a dead server otherwise burns the full timeout in futile polls.
           sessionError = sessionError
-            || `Polling failed ${consecutivePollFailures} consecutive times: ${pollError.message}`;
+            || `Polling failed ${consecutivePollFailures} consecutive times: ${redactProviderError(pollError.message)}`;
           logger.error('Exiting poll loop after consecutive failures', {
             consecutivePollFailures, taskId
           });
