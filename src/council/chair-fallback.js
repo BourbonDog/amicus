@@ -13,7 +13,7 @@
 
 // #257 R-X22: ./promoted is a LEAF (it requires nothing), so this require adds
 // no edge to the module graph beyond the vocabulary itself.
-const { isPromotedLeg, promotedFacts, tokenSplit } = require('./promoted');
+const { isPromotedLeg, promotedFacts, tokenSplit, REASONING_ONLY_PHRASE } = require('./promoted');
 
 /**
  * Chair fallback promotion (spec §4): the highest peers-only street-cred
@@ -101,7 +101,7 @@ function classifyChairAttempt(rawLeg, errorDoc) {
       // Council r2: the parenthetical is promoted.js's `tokenSplit`, not a second hand-written
       // copy of it — this reason and the Stage-1 clause cannot drift apart. Mutant "SPLITFORKED".
       return { outcome: 'no-output',
-        reason: `answered only in its reasoning channel (${tokenSplit(promotedFacts(rawLeg))}); no synthesis to read` };
+        reason: `${REASONING_ONLY_PHRASE} (${tokenSplit(promotedFacts(rawLeg))}); no synthesis to read` };
     }
     const hasOutput = rawLeg.summary && String(rawLeg.summary).trim();
     return hasOutput ? { outcome: 'completed', reason: null }

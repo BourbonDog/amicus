@@ -226,4 +226,36 @@ describe('start.js terminal state classification', () => {
     expect(metadata.status).toBe('error');
     expect('promoted' in metadata).toBe(false);
   });
+
+  /** Collect stderr while running `fn` (mockRestore clears mock.calls, so calls are pushed as they happen). */
+  async function withStderr(fn) {
+    const err = [];
+    const errSpy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { err.push(String(s)); return true; });
+    try { return { res: await fn(), err }; } finally { errSpy.mockRestore(); }
+  }
+
+  // #257 R1 (owner decision 2026-12-03). Named mutant "STARTNOTEDROPPED": in start.js,
+  // `outputSummary(summary, result)` -> `outputSummary(summary)`.
+  it('a completed promoted result prints the reasoning-only note on stderr, once (#257 R1)', async () => {
+    const { res, err } = await withStderr(() => runWith({
+      completed: true, timedOut: false, aborted: false, summary: 'Let me think...', taskId: 'test10',
+      promoted: true, finish: 'stop',
+      usage: { tokens: { input: 10, output: 1, reasoning: 4000, cacheRead: 0, cacheWrite: 0 }, costReported: 0 },
+    }));
+    expect(res.code).toBe(0);
+    expect(res.metadata.promoted).toBe(true);
+    expect(err.filter(s => s.includes('reasoning channel'))).toEqual([
+      "Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'stop').\n",
+    ]);
+  });
+
+  // Preservation pin (GREEN at base), proved by NOTEONERROR in tests/sidecar/session-utils.test.js.
+  it('an ERROR result carrying promoted: true prints no reasoning-only note (#257 R1, spec R12)', async () => {
+    const { res, err } = await withStderr(() => runWith({
+      completed: false, timedOut: false, aborted: false, summary: '', taskId: 'test11',
+      promoted: true, error: 'connection reset',
+    }));
+    expect(res.code).toBe(1);
+    expect(err.filter(s => s.includes('reasoning channel'))).toEqual([]);
+  });
 });

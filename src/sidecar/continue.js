@@ -231,7 +231,7 @@ async function continueSidecar(options) {
   }
 
   // Output summary (human mode only — json mode keeps stdout to the doc below)
-  if (!json) { outputSummary(summary); }
+  if (!json) { outputSummary(summary, result); }
 
   // Load current metadata for finalization
   const metaPath = SessionPaths.metadataFile(sessionDir);

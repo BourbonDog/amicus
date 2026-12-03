@@ -84,6 +84,21 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
+- **A solo answer that is only the model's reasoning now says so.** When the engine's last
+  message carried reasoning and no text, the reasoning is printed as the answer (unchanged since
+  4.14.0) and nothing said what it was. `amicus start`, `amicus continue` and `amicus resume` now
+  follow it with one line on stderr — `Note: the text shown is the model's reasoning — it
+  answered only in its reasoning channel (40332 reasoning / 1 output tokens, finish 'stop').`,
+  with `token usage not reported` in place of the counts when the provider reported none. stdout
+  stays the model's text; a `--json` run prints no note and its document carries the fact as
+  data (`promoted: true`, unchanged). The MCP `amicus_read` result does not carry the line yet.
+  (#257)
+
+- **`amicus fanout` marks that leg too.** A fanout leg whose answer is only the model's reasoning
+  now has the same `Note:` line printed right after its text, inside its own section, in
+  `amicus fanout`, `amicus fanout --retry-failed` and `amicus read <waveId>`. A wave's `--json`
+  is unchanged (`promoted: true` on the leg). (#257)
+
 - **A leg that showed no positive token count now records `usage.tokens: null`, not a row of
   zeros.** `pricing.js :: sumPerMessageUsage` started from zeros and added whatever each message
   reported, so "nothing was reported", the engine's all-zero placeholder block and a genuine
