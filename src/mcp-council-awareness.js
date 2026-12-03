@@ -40,7 +40,8 @@ function subWaveIds(stage) {
  * there is (see run-state.writeSpawnPid).
  */
 function enginePid(run, runDir) {
-  return run.pid || runState.readSpawnPid(runDir);
+  const pid = run.pid || runState.readSpawnPid(runDir); // a file value: probed or signalled only if signallable
+  return require('./utils/abort-coordinator').isSignallablePid(pid) ? pid : null;
 }
 
 /** @returns {{total: number, complete: number}|null} null when not on disk yet */
@@ -282,11 +283,12 @@ function abortCouncilRun(project, taskId) {
   }
   runState.checkpoint(ptr.runDir, { status: 'aborted', completedAt: new Date().toISOString() });
   const pid = enginePid(run, ptr.runDir);
+  const pidRefused = !pid && !!(run.pid || runState.readSpawnPid(ptr.runDir)); // recorded but not signallable
   if (pid) {
     try { require('./utils/abort-coordinator').waitThenKill(pid).catch(() => {}); }
     catch { /* best-effort */ }
   }
-  return { aborted: true, cascaded };
+  return { aborted: true, cascaded, ...(pidRefused ? { pidRefused } : {}) };
 }
 
 module.exports = {

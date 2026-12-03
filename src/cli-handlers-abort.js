@@ -36,6 +36,7 @@ function tryCouncilAbort(project, taskId, useJson) {
   } else {
     console.log(`Council run ${taskId} marked as aborted (${res.cascaded} running leg(s) aborted).`);
   }
+  if (res.pidRefused) { process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE); }
   return 0;
 }
 
@@ -122,7 +123,10 @@ async function handleAbortTaskJson(args, taskId) {
   // equivalent block in handleAbort below) — json mode still needs the
   // process actually signalled, it just can't narrate it on stdout (stdout
   // must carry ONLY the doc). Route the same chatter to stderr instead.
-  if (meta.pid) {
+  // A pid read from metadata.json is signalled only when it is a valid target (abort-coordinator.js :: isSignallablePid).
+  if (meta.pid && !require('./utils/abort-coordinator').isSignallablePid(meta.pid)) {
+    process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE);
+  } else if (meta.pid) {
     const { waitThenKill, abortGraceMs } = require('./utils/abort-coordinator');
     const graceSec = Math.ceil(abortGraceMs() / 1000);
     process.stderr.write(`Waiting up to ${graceSec}s for the session process (pid ${meta.pid}) to exit gracefully...\n`);
@@ -256,7 +260,10 @@ async function handleAbort(args) {
   // the grace window; only a wedged/legacy process gets SIGTERM. The wait is
   // awaited on purpose — bin/amicus.js arms its force-exit watchdog only
   // after this handler returns.
-  if (meta.pid) {
+  // A pid read from metadata.json is signalled only when it is a valid target (abort-coordinator.js :: isSignallablePid).
+  if (meta.pid && !require('./utils/abort-coordinator').isSignallablePid(meta.pid)) {
+    process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE);
+  } else if (meta.pid) {
     const { waitThenKill, abortGraceMs } = require('./utils/abort-coordinator');
     const graceSec = Math.ceil(abortGraceMs() / 1000);
     console.log(`Waiting up to ${graceSec}s for the session process (pid ${meta.pid}) to exit gracefully...`);

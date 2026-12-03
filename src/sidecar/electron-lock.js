@@ -51,7 +51,7 @@ function isStaleLock(lockPath, fs = fsDefault, now = Date.now()) {
   if (typeof meta.at === 'number' && now - meta.at > STALE_MS) {
     return true; // older than any real repair
   }
-  if (typeof meta.pid === 'number') {
+  if (require('../utils/abort-coordinator').isPidShape(meta.pid)) { // probe only a process-id shape
     try {
       process.kill(meta.pid, 0); // throws if the process is gone
       return false; // holder alive

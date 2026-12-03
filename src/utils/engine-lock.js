@@ -49,7 +49,7 @@ function isStaleLock(lockPath, fs = fsDefault, now = Date.now()) {
   if (typeof meta.at === 'number' && now - meta.at > STALE_MS) {
     return true;
   }
-  if (typeof meta.pid === 'number') {
+  if (require('./abort-coordinator').isPidShape(meta.pid)) { // probe only a process-id shape
     try {
       process.kill(meta.pid, 0); // throws if the process is gone
       return false; // holder alive
