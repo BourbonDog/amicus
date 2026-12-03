@@ -167,3 +167,78 @@ describe('#256 redactProviderError', () => {
     expect(redactProviderError(42)).toBe(42);
   });
 });
+
+const { SECRET_PATTERNS } = require('../../src/utils/secret-patterns');
+
+/**
+ * The owner's amendment of 2026-12-03: bare vendor keys, in the shapes the repo's own
+ * secret scanner refuses (src/utils/secret-patterns.js, kind 'key'), and nothing looser.
+ * Every fake key is assembled at runtime from pieces, the precedent set by
+ * tests/scripts/check-secrets.test.js, so this file's source never carries one.
+ */
+describe('bare vendor keys (owner amendment, 2026-12-03)', () => {
+  const Z = (n) => '0'.repeat(n);
+  const FAKE_KEYS = {
+    'sk-or-': ['sk', 'or', 'v1', `FAKE${Z(60)}`].join('-'),
+    'sk-ant-': ['sk', 'ant', 'api03', `FAKE${Z(60)}`].join('-'),
+    AKIA: ['AK', 'IA', 'FAKE', Z(12)].join(''),
+    ghp_: ['ghp', '_', 'FAKE', Z(32)].join(''),
+    AIza: ['AI', 'za', 'FAKE', Z(31)].join(''),
+    'sk-proj-': ['sk', 'proj', `FAKE${Z(40)}`].join('-'),
+    'sk-': ['sk', `FAKE${Z(44)}`].join('-'),
+  };
+  const HEX = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+
+  test('K1 the fixtures are exactly the scanner\'s key shapes, one fake per shape', () => {
+    const keyShapes = SECRET_PATTERNS.filter((p) => p.kind === 'key');
+    expect(keyShapes.map((p) => p.name).sort()).toEqual(Object.keys(FAKE_KEYS).sort());
+    for (const p of keyShapes) {
+      expect(new RegExp(p.regex.source).test(FAKE_KEYS[p.name])).toBe(true);
+    }
+  });
+
+  test.each(Object.entries(FAKE_KEYS))('K2 a bare %s key is replaced whole, and the text around it is intact', (_name, key) => {
+    expect(redactProviderError(`auth failed for ${key}: check the key`)).toBe('auth failed for <redacted>: check the key');
+  });
+
+  test('K3 measured refusal texts come out byte-identical, apart from the /keys/ id the old rule takes', () => {
+    // T1-T4 of the 2026-09-27 refusal survey (refusal-signatures.md), with the key id as HEX.
+    const T1 = 'This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, '
+      + `but can only afford 4428. To increase, visit https://openrouter.ai/workspaces/default/keys/${HEX} `
+      + 'and adjust the key\'s monthly limit';
+    const T3 = `Key limit exceeded (monthly limit). Manage it using https://openrouter.ai/workspaces/default/keys/${HEX}`;
+    expect(redactProviderError(T1)).toBe(T1.replace(HEX, '<redacted>'));
+    expect(redactProviderError(T3)).toBe(T3.replace(HEX, '<redacted>'));
+    for (const raw of [
+      'This request would exceed your available credits given your current in-flight requests. '
+        + 'Retry after in-flight requests settle, or add credits.',
+      'Insufficient credits. Add more using https://openrouter.ai/settings/credits',
+      'Insufficient credits', 'Provider error: 502', 'API key invalid', '429 rate limited',
+      'stream error providerID=openrouter modelID=z-ai/glm-5.2 error.error.code=502 '
+        + 'error.error.metadata.error_type=provider_unavailable',
+      'SQLiteError: no such column: fixture_seq', 'connect ECONNREFUSED 127.0.0.1:4096',
+    ]) {
+      expect(redactProviderError(raw)).toBe(raw);
+    }
+  });
+
+  test('K4 near misses are NOT keys: a short model id, a request id, a git sha, a base64 blob', () => {
+    for (const raw of [
+      'model sk-mini is not available; try sk-1234',
+      'request id req_9f8e7d6c5b4a39281706f5e4d3c2b1a0 (chatcmpl-9f8e7d6c5b4a39281706f5e4d3c2b1a0)',
+      'reproduced at 309862bf0a1b2c3d4e5f60718293a4b5c6d7e8f9 on main',
+      'payload eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0 was rejected',
+    ]) {
+      expect(redactProviderError(raw)).toBe(raw);
+    }
+  });
+
+  test('K5 the private-key HEADER is not masked: it marks a block, it is not the secret', () => {
+    const header = ['-----BEGIN', 'RSA', 'PRIVATE', 'KEY-----'].join(' ');
+    expect(redactProviderError(`bad pem: ${header}`)).toBe(`bad pem: ${header}`);
+  });
+
+  test('K6 a bare key and a /keys/ id in one string are both redacted', () => {
+    expect(redactProviderError(`${FAKE_KEYS['sk-or-']} at /keys/${HEX}`)).toBe('<redacted> at /keys/<redacted>');
+  });
+});

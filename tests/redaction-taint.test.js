@@ -46,9 +46,10 @@
  *     sessionStatusSafe`'s "session-status probe failed" line, "session.status
  *     unavailable" and "Polling error" log the raw engine/SDK message;
  *   - the `[fanout] leg <id> (<modelInput>): error (routing)` stderr line prints
- *     `modelInput`, the user's own model argument, as typed;
- *   - the shape the redactor does not know: a bare secret-key token with no
- *     `/keys/` path or key-ish query parameter (left for the owner).
+ *     `modelInput`, the user's own model argument, as typed.
+ * Since the owner's amendment of 2026-12-03 the planted text also carries a bare
+ * vendor key in the `sk-or-` shape; the other six key shapes are pinned one by one
+ * in tests/utils/redact-provider-error.test.js.
  */
 
 const fs = require('fs');
@@ -93,7 +94,13 @@ const MODEL = 'openrouter/qwen/qwen3.7-max';
 // Obviously fake: 'FAKE' plus 60 zeros, in the `/keys/<id>` shape the 2026-09-16
 // incident carried (redact-provider-error.js :: KEY_PATH_ID, 32 or more id characters).
 const FAKE_ID = `FAKE${'0'.repeat(60)}`;
-const TAINT = `402 credit refused, see https://openrouter.ai/workspaces/default/keys/${FAKE_ID} for limits`;
+// A bare vendor key rides in the same text (owner amendment, 2026-12-03). Assembled from
+// pieces at runtime, the precedent in tests/scripts/check-secrets.test.js, so this source
+// never carries one. Planted first, so a cut at 200 characters would land inside it.
+const BARE_ID = `FAKEBARE${'0'.repeat(56)}`;
+const BARE_KEY = ['sk', 'or', 'v1', BARE_ID].join('-');
+const TAINT = `402 credit refused for ${BARE_KEY}, see `
+  + `https://openrouter.ai/workspaces/default/keys/${FAKE_ID} for limits`;
 const REDACTED = '/keys/<redacted>';
 const FAR = () => Date.now() + 60 * 60 * 1000;
 
@@ -159,6 +166,8 @@ function expectRedactedEverywhere(result) {
   for (const r of d.reasons) { expect(r).toContain(REDACTED); }
   expect(d.stderr.some((s) => s.includes(REDACTED))).toBe(true);
   expect([d.error, ...d.written, ...d.stderr].filter((s) => s.includes(FAKE_ID))).toEqual([]);
+  expect(d.error).toContain('refused for <redacted>');
+  expect([d.error, ...d.written, ...d.stderr].filter((s) => s.includes(BARE_ID))).toEqual([]);
 }
 
 describe('the fake id reaches no reader: each engine-authored input, by value', () => {
@@ -230,7 +239,7 @@ describe('the fake id reaches no reader: each engine-authored input, by value', 
       realFs.mkdirSync(logDir, { recursive: true });
       realFs.writeFileSync(path.join(logDir, '2026-12-03T000000.log'),
         'time=2026-12-03T00:00:00Z level=ERROR service=session session.id=ses_parent '
-        + `error="credit refused, see https://openrouter.ai/workspaces/default/keys/${FAKE_ID} for limits"\n`);
+        + `error="credit refused for ${BARE_KEY}, see https://openrouter.ai/workspaces/default/keys/${FAKE_ID} for limits"\n`);
       const result = await runHeadless(MODEL, 'sys', 'user', 'taint7', '/proj', 60000, 'build',
         { ...OPTS, noOutputBackstopMs: 1000, _engineLog: { dataDir: dir, fs: realFs } });
       expect(String(result.error)).toContain(' — engine log: ');
@@ -286,8 +295,9 @@ describe('B-SEC-5: a routing failure redacts every RouteResult field it renders'
     });
     expect(doc.error).toContain(REDACTED);
     expect(JSON.stringify(doc)).not.toContain(FAKE_ID);
+    expect(JSON.stringify(doc)).not.toContain(BARE_ID);
     const stderr = stderrLines();
     expect(stderr.some((s) => s.includes('[fanout] leg L1'))).toBe(true);
-    expect(stderr.filter((s) => s.includes(FAKE_ID))).toEqual([]);
+    expect(stderr.filter((s) => s.includes(FAKE_ID) || s.includes(BARE_ID))).toEqual([]);
   });
 });

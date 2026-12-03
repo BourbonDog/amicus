@@ -312,6 +312,7 @@ src/
 │   ├── route-error.js  # Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a
 │   ├── route-launch.js  # Route-launch views (#61 gateway routing integration, Task 4.2).
 │   ├── route-suggestions.js
+│   ├── secret-patterns.js  # The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
 │   ├── server-setup.js  # Server Setup Utilities
 │   ├── session-abort.js  # Session abort utilities: signal handler installation and terminal metadata writes.
 │   ├── session-index-prune.js
@@ -819,6 +820,7 @@ evals/
 | `utils/route-error.js` | Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a | `toStructuredError()`, `toCliMessage()`, `toErrorDocFields()`, `REASON_TEXT`, `ROUTE_ERROR_REASONS` |
 | `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `buildSuggestions()`, `ROUTE_VERSION` |
 | `utils/route-suggestions.js` |  | `buildSuggestions()`, `applySuggestions()` |
+| `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `killPortProcess()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()` |
 | `utils/session-index-prune.js` |  | `listStaleSessionIndexEntries()`, `pruneStaleSessionIndexEntries()`, `evaluateSessionIndexPrune()` |

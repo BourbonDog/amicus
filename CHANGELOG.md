@@ -35,6 +35,14 @@ All notable changes to Amicus are documented here. Format follows
 - **A fanout leg that fails routing redacts its error message** with the same redactor, so no
   field of a routing result can carry a key id into the leg's run document. The text is
   amicus-authored today; this keeps that true if it changes. (B-SEC-5)
+- **Bare vendor keys are redacted from provider error text.** The key shapes the repo's own
+  secret scanner refuses (`sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more
+  alphanumerics, `AKIA`, `ghp_`, `AIza`) are replaced by `<redacted>` wherever amicus redacts a
+  provider error, before any truncation. Nothing looser: measured refusal texts, request ids,
+  git shas and base64 blobs pass byte for byte. A prose mention of a prefix such as `sk-or-v1` is
+  masked too, because the scanner's own shape matches it. The shapes now live in one module,
+  `utils/secret-patterns.js`, which `scripts/check-secrets.js` also reads. (owner decision,
+  2026-12-03)
 
 ## [4.16.2] - 2026-11-19
 

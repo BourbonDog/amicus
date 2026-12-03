@@ -1,0 +1,29 @@
+/**
+ * @module utils/secret-patterns
+ * The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
+ *
+ * Two readers. `scripts/check-secrets.js` refuses a commit or a tree that carries
+ * one; the order below is the order it reports in. `utils/redact-provider-error.js
+ * :: redactProviderError` masks the `kind: 'key'` entries in provider error text
+ * (the owner's amendment of 2026-12-03). One home, so the two cannot drift apart.
+ * The eight entries moved here verbatim from `scripts/check-secrets.js`'s CONFIG.
+ *
+ * `kind`: 'key' is a bare vendor key; 'block-header' is the private-key header,
+ * which marks where a key block starts but is not itself the secret.
+ * ⚠️ The regexes are `g`-flagged and shared: a reader builds its own instance
+ * (`new RegExp(p.regex.source, p.regex.flags)`) and never calls `.test()` on these.
+ */
+'use strict';
+
+const SECRET_PATTERNS = Object.freeze([
+  { regex: /sk-or-[\w-]{3,}/g, name: 'sk-or-', description: 'OpenRouter API key', kind: 'key' },
+  { regex: /sk-ant-[\w-]{3,}/g, name: 'sk-ant-', description: 'Anthropic API key', kind: 'key' },
+  { regex: /AKIA[0-9A-Z]{16}/g, name: 'AKIA', description: 'AWS access key', kind: 'key' },
+  { regex: /ghp_[A-Za-z0-9_]{10,}/g, name: 'ghp_', description: 'GitHub personal access token', kind: 'key' },
+  { regex: /-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----/g, name: 'BEGIN.*KEY', description: 'Private key block', kind: 'block-header' },
+  { regex: /AIza[0-9A-Za-z\-_]{35}/g, name: 'AIza', description: 'Google AI API key', kind: 'key' },
+  { regex: /sk-proj-[A-Za-z0-9_-]{20,}/g, name: 'sk-proj-', description: 'OpenAI project API key', kind: 'key' },
+  { regex: /sk-[A-Za-z0-9]{32,}/g, name: 'sk-', description: 'OpenAI/DeepSeek API key', kind: 'key' },
+]);
+
+module.exports = { SECRET_PATTERNS };

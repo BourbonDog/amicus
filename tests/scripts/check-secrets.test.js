@@ -154,3 +154,12 @@ describe('check-secrets', () => {
     });
   });
 });
+
+describe('ONE home for the shapes (owner amendment, 2026-12-03)', () => {
+  it('the scanner reads its patterns from src/utils/secret-patterns.js and keeps no literal of its own', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'check-secrets.js'), 'utf-8');
+    expect(src).toContain("require('../src/utils/secret-patterns')");
+    expect(src).toContain('patterns: SECRET_PATTERNS,');
+    expect(src).not.toMatch(/\{ regex: \//);
+  });
+});

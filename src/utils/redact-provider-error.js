@@ -19,10 +19,18 @@
  * Deliberately narrow. This runs on every provider error that reaches a death
  * reason, and an over-eager rule would eat the figures a reader needs ("can only
  * afford 56097") or the doc links that make an error actionable. It replaces the
- * id in a `/keys/<id>` path segment or a key-ish query parameter, and nothing else.
+ * id in a `/keys/<id>` path segment or a key-ish query parameter, and, since the
+ * owner's amendment of 2026-12-03, a bare vendor KEY in one of the shapes the
+ * repo's own secret scanner refuses (`utils/secret-patterns.js`, `kind: 'key'`):
+ * `sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more alphanumerics,
+ * `AKIA`, `ghp_` and `AIza`. Nothing looser: those are the shapes the commit gate
+ * already treats as secrets, so ordinary error text is not mangled. The reason
+ * for the narrowness stands for everything else: no bare hex, no generic token rule.
  */
 
 'use strict';
+
+const { SECRET_PATTERNS } = require('./secret-patterns');
 
 /**
  * A `/keys/` path segment followed by an identifier: at least 32 characters of
@@ -65,7 +73,21 @@ const KEY_PATH_ID = /(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-
 const KEY_QUERY_ID = /([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi;
 
 /**
- * Redact key-management identifiers from provider error text.
+ * Bare vendor keys (the owner's amendment of 2026-12-03). ONE home for the shapes,
+ * `utils/secret-patterns.js`, which `scripts/check-secrets.js` reads too, so the
+ * redactor and the commit gate cannot drift apart. `kind: 'key'` entries only: the
+ * private-key entry matches a `-----BEGIN … PRIVATE KEY-----` HEADER line, and
+ * masking a header while the key material after it stays would protect nothing.
+ * Own RegExp instances, built once, because the shared entries are `g`-flagged
+ * objects another module also holds. Each match is replaced whole by `<redacted>`.
+ * ⚠️ The shapes are the scanner's, so the `sk-or-` and `sk-ant-` rules need only 3
+ * key characters: a prose mention of a prefix such as `sk-or-v1` is masked too.
+ */
+const BARE_KEYS = SECRET_PATTERNS.filter((p) => p.kind === 'key')
+  .map((p) => new RegExp(p.regex.source, 'g'));
+
+/**
+ * Redact key-management identifiers and bare vendor keys from provider error text.
  *
  * Non-strings (null, undefined, an Error object, a number) pass straight
  * through: the one call site guards on truthiness and hands this whatever the
@@ -73,11 +95,13 @@ const KEY_QUERY_ID = /([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za
  * or throw.
  *
  * @param {*} text the provider's error text
- * @returns {*} the same value, with any `/keys/<id>` id replaced by `<redacted>`
+ * @returns {*} the same value, with any `/keys/<id>` or key-query id, and any bare
+ *   vendor key, replaced by `<redacted>`
  */
 function redactProviderError(text) {
   if (typeof text !== 'string' || text.length === 0) { return text; }
-  return text.replace(KEY_PATH_ID, '$1<redacted>').replace(KEY_QUERY_ID, '$1<redacted>');
+  const ids = text.replace(KEY_PATH_ID, '$1<redacted>').replace(KEY_QUERY_ID, '$1<redacted>');
+  return BARE_KEYS.reduce((acc, re) => acc.replace(re, '<redacted>'), ids);
 }
 
 module.exports = { redactProviderError };

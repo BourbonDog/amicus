@@ -281,3 +281,12 @@ describe('#263-B1: engine text is redacted BEFORE it is truncated', () => {
     expect(out).not.toMatch(/keys\/FAKE/);
   });
 });
+
+describe('owner amendment 2026-12-03: a bare key is redacted BEFORE truncation too', () => {
+  test('R4 a legacy sk- key straddling the 200-character cap leaves no fragment behind', () => {
+    const key = ['sk', `FAKE${'0'.repeat(44)}`].join('-');
+    const out = formatSessionStatusSuffix({ type: 'retry', attempt: 1, message: `${'z'.repeat(170)} ${key}` });
+    expect(out).toContain(' <redacted>');
+    expect(out).not.toMatch(/sk-FAKE/);
+  });
+});
