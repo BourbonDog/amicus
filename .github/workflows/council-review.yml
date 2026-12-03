@@ -1932,23 +1932,48 @@ jobs:
           const fs = require('fs');
           const path = require('path');
           // Key material, redacted BEFORE anything is cut (a cut first can leave a matchable key
-          // in two halves, one of which survives). Sources of truth, copied, not required — the
-          // runner has only the released package: scripts/check-secrets.js :: CONFIG.patterns
-          // (key shapes) and src/utils/redact-provider-error.js (KEY_PATH_ID, KEY_QUERY_ID).
-          // Follow-up: when src/utils/secret-patterns.js ships in a release, this list should
-          // match it; tests/scripts/council-review-lost-seats.test.js pins this list as a literal.
-          const REDACT = [
+          // in two halves, one of which survives). A COPY by necessity — the runner has only the
+          // released package and cannot require src/ — of the redactor in src/utils/secret-patterns.js
+          // (the key shapes, `kind: 'key'`) and src/utils/redact-provider-error.js (KEY_PATH_ID,
+          // KEY_QUERY_ID, LOOSE_PREFIXES, looksLikeKeyMaterial). Owner decision 2026-12-03: the four
+          // newest shapes (sk-svcacct-, sk-admin-, xai-, gsk_) have a 40-character tail floor that is an
+          // ASSUMPTION, not a vendor-verified format. NO left edge on a key: one was tried upstream and
+          // leaked 36 of 52 realistic carriers (key%3D<key>). The private-key block rule is this
+          // workflow's own addition. tests/scripts/council-review-lost-seats.test.js pins this region
+          // as a literal and, once the repo's own redactor carries these shapes, runs both over one corpus.
+          // BEGIN REDACTION
+          const PEM = /-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g;
+          const KEY_IDS = [
             [/(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
             [/([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
-            [/sk-or-[\w-]{3,}/g, '<redacted>'],
-            [/sk-ant-[\w-]{3,}/g, '<redacted>'],
-            [/sk-proj-[A-Za-z0-9_-]{20,}/g, '<redacted>'],
-            [/sk-[A-Za-z0-9]{32,}/g, '<redacted>'],
-            [/AKIA[0-9A-Z]{16}/g, '<redacted>'],
-            [/ghp_[A-Za-z0-9_]{10,}/g, '<redacted>'],
-            [/AIza[0-9A-Za-z\-_]{35}/g, '<redacted>'],
-            [/-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g, '<redacted>'],
           ];
+          const BARE_KEYS = [
+            ['sk-or-', /sk-or-[\w-]{3,}/g],
+            ['sk-ant-', /sk-ant-[\w-]{3,}/g],
+            ['AKIA', /AKIA[0-9A-Z]{16}/g],
+            ['ghp_', /ghp_[A-Za-z0-9_]{10,}/g],
+            ['AIza', /AIza[0-9A-Za-z\-_]{35}/g],
+            ['sk-proj-', /sk-proj-[A-Za-z0-9_-]{20,}/g],
+            ['sk-', /sk-[A-Za-z0-9]{32,}/g],
+            ['sk-svcacct-', /sk-svcacct-[A-Za-z0-9_-]{40,}/g],
+            ['sk-admin-', /sk-admin-[A-Za-z0-9_-]{40,}/g],
+            ['xai-', /xai-[A-Za-z0-9_-]{40,}/g],
+            ['gsk_', /gsk_[A-Za-z0-9_-]{40,}/g],
+          ];
+          // The LOOSE prefixes are redacted only when the text after the prefix looks like key
+          // material, so a hyphenated word that merely contains one ("de" + "sk-or-" + "chair") stays a word.
+          const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
+          const looksLikeKeyMaterial = (tail) => (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))
+            || (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));
+          const redactKeys = (text) => {
+            let t = text.replace(PEM, '<redacted>');
+            for (const [re, to] of KEY_IDS) { t = t.replace(re, to); }
+            for (const [name, re] of BARE_KEYS) {
+              t = t.replace(re, (m) => (!LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m));
+            }
+            return t;
+          };
+          // END REDACTION
           // 300 code points: the longest provider reason measured in local run.json files was 222
           // characters, and amicus's own prose bound is 800 (run-retry-notes.js :: MAX_LEG_ERROR_CHARS);
           // 300 keeps a real reason whole while bounding the section (see MAX_LINES).
@@ -1963,8 +1988,7 @@ jobs:
           // halves are never rejoined (the surviving tail is a fragment, not a key).
           const ZERO_WIDTH = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
           const inert = (value, max) => {
-            let t = String(value).replace(ZERO_WIDTH, '');
-            for (const [re, to] of REDACT) { t = t.replace(re, to); }
+            let t = redactKeys(String(value).replace(ZERO_WIDTH, ''));
             t = t.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
               .replace(/\s+/g, ' ').trim().replace(/`/g, "'");
             const cps = Array.from(t);

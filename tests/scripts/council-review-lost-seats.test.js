@@ -37,6 +37,14 @@
  *     "the over-budget body is bounded …".
  *   FOOTERCAPDROPPED — MODELS_SHOWN/CHAIR_SHOWN take the raw inputs → "the over-budget body is bounded
  *     for ANY models/chair input …" and "a normal-length models/chair is shown whole …".
+ *   Key-shapes mutants (measured red sets; the pinned-literal test also reds for any edit of the region):
+ *   LEFTEDGE (a (?<![A-Za-z0-9]) before every bare key) → "every shape, in every carrier …" and "a key glued
+ *     to a letter …". NOTAILTEST (no key-material test on the loose prefixes) → "every shape … no ordinary
+ *     string changes" and "a loose prefix needs key material …". FLOORLOW (16 not 40 on the new shapes) →
+ *     the same two. SHAPEDROPPED (the gsk_ or the xai- line) → seven tests incl. "13 seats in one run …".
+ *   CAUSEBEFOREREDACT (redact after the cap's cps) → "the cap cuts AFTER redaction …", "redaction runs
+ *     before the cap …", "every safeguard holds …". STRIPAFTERREDACT / STRIPDROPPED → "a key split by a
+ *     zero-width character …" and "redaction runs before the cap, and zero-width … stripped first".
  */
 const fs = require('fs');
 const os = require('os');
@@ -160,7 +168,7 @@ describe('B-CI-11 — the lost-seat program (harvested, run with node)', () => {
       ghp_: 'ghp' + '_' + 'FAKE'.repeat(9),
       'BEGIN.*KEY': '-----BEGIN ' + 'RSA PRIVATE KEY-----\nMIIFAKE\nFAKE\n-----END RSA PRIVATE KEY-----',
       AIza: 'AIza' + 'FAKE'.repeat(8) + 'FAK',
-      'sk-proj-': 'sk-' + 'proj-' + 'FAKE'.repeat(8),
+      'sk-proj-': 'sk-' + 'proj-' + 'FAKE'.repeat(4) + 'x1' + 'FAKE'.repeat(3), // key material: a digit, upper and lower case
       'sk-': FAKE_BARE,
     };
     for (const [family, fake] of Object.entries(FAKES)) {
@@ -172,23 +180,43 @@ describe('B-CI-11 — the lost-seat program (harvested, run with node)', () => {
     expect(out).not.toContain('FAKE');
   });
 
-  // Ruling 2: the workflow cannot require src/, so its list is pinned HERE as a literal. Follow-up:
-  // when src/utils/secret-patterns.js ships in a release, compare this list against it.
-  test('the REDACT list is pinned as a literal', () => {
+  // The workflow cannot require src/, so its redaction region is pinned HERE as a literal (and, when the
+  // repo's own redactor carries the same shapes, compared with it on a corpus: see the next describe).
+  test('the redaction region is pinned as a literal', () => {
     const p = causesProgram();
-    const a = p.indexOf('const REDACT = [\n');
-    const listed = p.slice(a + 'const REDACT = [\n'.length, p.indexOf('\n];', a)).split('\n').map((l) => l.trim());
-    expect(listed).toEqual([
+    const region = p.slice(p.indexOf('// BEGIN REDACTION\n') + '// BEGIN REDACTION\n'.length, p.indexOf('\n// END REDACTION'));
+    expect(region.split('\n').map((l) => l.trim())).toEqual([
+      String.raw`const PEM = /-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g;`,
+      'const KEY_IDS = [',
       String.raw`[/(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],`,
       String.raw`[/([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],`,
-      String.raw`[/sk-or-[\w-]{3,}/g, '<redacted>'],`,
-      String.raw`[/sk-ant-[\w-]{3,}/g, '<redacted>'],`,
-      String.raw`[/sk-proj-[A-Za-z0-9_-]{20,}/g, '<redacted>'],`,
-      String.raw`[/sk-[A-Za-z0-9]{32,}/g, '<redacted>'],`,
-      String.raw`[/AKIA[0-9A-Z]{16}/g, '<redacted>'],`,
-      String.raw`[/ghp_[A-Za-z0-9_]{10,}/g, '<redacted>'],`,
-      String.raw`[/AIza[0-9A-Za-z\-_]{35}/g, '<redacted>'],`,
-      String.raw`[/-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g, '<redacted>'],`,
+      '];',
+      'const BARE_KEYS = [',
+      String.raw`['sk-or-', /sk-or-[\w-]{3,}/g],`,
+      String.raw`['sk-ant-', /sk-ant-[\w-]{3,}/g],`,
+      String.raw`['AKIA', /AKIA[0-9A-Z]{16}/g],`,
+      String.raw`['ghp_', /ghp_[A-Za-z0-9_]{10,}/g],`,
+      String.raw`['AIza', /AIza[0-9A-Za-z\-_]{35}/g],`,
+      String.raw`['sk-proj-', /sk-proj-[A-Za-z0-9_-]{20,}/g],`,
+      String.raw`['sk-', /sk-[A-Za-z0-9]{32,}/g],`,
+      String.raw`['sk-svcacct-', /sk-svcacct-[A-Za-z0-9_-]{40,}/g],`,
+      String.raw`['sk-admin-', /sk-admin-[A-Za-z0-9_-]{40,}/g],`,
+      String.raw`['xai-', /xai-[A-Za-z0-9_-]{40,}/g],`,
+      String.raw`['gsk_', /gsk_[A-Za-z0-9_-]{40,}/g],`,
+      '];',
+      '// The LOOSE prefixes are redacted only when the text after the prefix looks like key',
+      '// material, so a hyphenated word that merely contains one ("de" + "sk-or-" + "chair") stays a word.',
+      "const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);",
+      String.raw`const looksLikeKeyMaterial = (tail) => (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))`,
+      String.raw`|| (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));`,
+      'const redactKeys = (text) => {',
+      "let t = text.replace(PEM, '<redacted>');",
+      "for (const [re, to] of KEY_IDS) { t = t.replace(re, to); }",
+      'for (const [name, re] of BARE_KEYS) {',
+      "t = t.replace(re, (m) => (!LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m));",
+      '}',
+      'return t;',
+      '};',
     ]);
   });
 
@@ -220,6 +248,118 @@ describe('B-CI-11 — the lost-seat program (harvested, run with node)', () => {
     const out = lines(causes(Array.from({ length: 14 }, (_, i) => dl(`s${i}`, 'x'))));
     expect(out).toHaveLength(13);
     expect(out[12]).toBe('- …and 2 more lost-seat records: see the evidence artifact');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Key shapes round (owner decision 2026-12-03, review M2): the workflow's redaction must decide
+// exactly as the security lane's redactor does (src/utils/secret-patterns.js +
+// src/utils/redact-provider-error.js). The workflow cannot require src/, so it holds a COPY; this
+// corpus keeps the copy honest. Every key is assembled at runtime, so no literal here is a key.
+// ---------------------------------------------------------------------------------------------
+function workflowRedactor() {
+  const p = causesProgram();
+  const region = p.slice(p.indexOf('// BEGIN REDACTION\n'), p.indexOf('// END REDACTION'));
+  // eslint-disable-next-line no-new-func
+  return new Function(`${region}\nreturn redactKeys;`)();
+}
+const T8 = 'a1B2c3D4'; // mixed case and a digit: reads as key material
+const KEYS = {
+  'sk-or-': 'sk-' + 'or-v1-' + T8.repeat(6),
+  'sk-ant-': 'sk-' + 'ant-api03-' + T8.repeat(6),
+  'sk-proj-': 'sk-' + 'proj-' + T8.repeat(4),
+  AKIA: 'AKIA' + 'ABCD1234EFGH5678',
+  ghp_: 'ghp' + '_' + T8 + 'e5',
+  AIza: 'AIza' + T8.repeat(4) + 'xyz',
+  'sk-': 'sk-' + T8.repeat(5),
+  'sk-svcacct-': 'sk-' + 'svcacct-' + T8.repeat(5),
+  'sk-admin-': 'sk-' + 'admin-' + T8.repeat(5),
+  'xai-': 'xai' + '-' + T8.repeat(5),
+  gsk_: 'gsk' + '_' + T8.repeat(5),
+};
+const UUID = '123e4567-e89b-12d3-a456-426614174000';
+const carriers = (k) => [k, `before ${k} after`, `error: ${k}`, `key%3D${k}`, `Bearer${k}`,
+  JSON.stringify({ error: { message: `bad key ${k}` } }), JSON.stringify(JSON.stringify({ key: k })), `${k} and ${k}`];
+const KEY_CORPUS = Object.entries(KEYS).flatMap(([shape, k]) => carriers(k).map((s) => ({ shape, s, k })));
+// Built from parts: several of these words are themselves flagged by the commit-time scanner as literals.
+const NON_KEYS = [
+  'de' + 'sk-' + 'or-chair', 'ma' + 'sk-' + 'or-reveal', 'di' + 'sk-' + 'ant-farm', 'ta' + 'sk-' + 'proj-planning-and-scoping-doc',
+  'openrouter/z-ai/glm-5.3', 'req_' + '01J9Z3X8K2M4N5P6Q7R8S9T0V1', 'b8b871ec'.repeat(5), UUID,
+  'sk-' + 'svcacct-' + UUID, 'sk-' + 'admin-' + UUID, 'xai' + '-' + UUID, 'gsk' + '_' + UUID,
+  'https://openrouter.ai/docs/keys/overview', 'https://example.com/a/b?x=1&y=2', 'can only afford 56097',
+  'xai' + '-' + 'grok-2-latest', 'gsk' + '_' + 'abc123', 'sk-' + 'admin-' + 'panel', 'sk-' + 'svcacct-' + 'ci-bot',
+];
+
+const repoRedactor = (() => {
+  try {
+    const { redactProviderError } = require('../../src/utils/redact-provider-error');
+    const probe = `x ${KEYS['sk-or-']} y`;
+    // Activation: the repo's own redactor redacts a BARE sk-or- key. The old redactor (key-id URLs and
+    // query parameters only) leaves it, so this is false on a tree without the security lane.
+    return redactProviderError(probe) !== probe ? redactProviderError : null;
+  } catch (e) { return null; }
+})();
+
+describe('key shapes — the workflow redaction against the pinned decision table', () => {
+  const redact = workflowRedactor();
+  test('every shape, in every carrier, is redacted; no ordinary string changes', () => {
+    const leaked = KEY_CORPUS.filter(({ s, k }) => redact(s).includes(k) || !redact(s).includes('<redacted>'));
+    expect(leaked.map((l) => l.s)).toEqual([]);
+    expect(KEY_CORPUS).toHaveLength(Object.keys(KEYS).length * 8);
+    const altered = NON_KEYS.filter((s) => redact(s) !== s);
+    expect(altered).toEqual([]);
+  });
+
+  test('two keys on one line are both redacted', () => {
+    expect(redact(`${KEYS['xai-']} and ${KEYS.gsk_}`)).toBe('<redacted> and <redacted>');
+  });
+
+  test('a key glued to a letter is redacted: there is no left edge', () => {
+    for (const k of Object.values(KEYS)) { expect(redact(`key%3D${k}`)).toBe('key%3D<redacted>'); expect(redact(`Bearer${k}`)).toBe('Bearer<redacted>'); }
+  });
+
+  test('a loose prefix needs key material after it; the four new shapes need 40 characters', () => {
+    expect(redact('de' + 'sk-' + 'or-chair')).toBe('de' + 'sk-' + 'or-chair');
+    expect(redact('sk-' + 'or-' + 'v1-' + T8)).toBe('sk-' + 'or-' + 'v1-' + T8); // short tail, no 12-run: not key material (upstream residual)
+    for (const [shape, k] of Object.entries(KEYS)) {
+      if (!['sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_'].includes(shape)) { continue; }
+      expect(redact(k)).toBe('<redacted>');
+      expect(redact(k.slice(0, shape.length + 39))).not.toContain('<redacted>'); // 39 characters: not matched
+    }
+  });
+
+  test('stateful regex flags do not leak across calls', () => {
+    for (let i = 0; i < 5; i += 1) { for (const k of Object.values(KEYS)) { expect(redact(`${k} ${k}`)).toBe('<redacted> <redacted>'); } }
+  });
+
+  test('redaction runs before the cap, and zero-width characters are stripped first (the program, end to end)', () => {
+    const k = KEYS['sk-ant-'];
+    const [cut] = lines(causes([dl('cut', `${'x'.repeat(281)} ${k} ${'y'.repeat(50)}`)]));
+    expect(cut).not.toMatch(/a1B2|sk-ant/);
+    expect(cut.endsWith('…`')).toBe(true);
+    const zw = KEYS['sk-svcacct-'].slice(0, 20) + String.fromCodePoint(0x200B) + KEYS['sk-svcacct-'].slice(20);
+    expect(lines(causes([dl('zw', `a ${zw} b`)]))).toEqual(['- seat `zw`: `a <redacted> b`']);
+  });
+
+  test('13 seats in one run, each carrying a key, are all redacted', () => {
+    const shapes = Object.values(KEYS);
+    const recs = Array.from({ length: 13 }, (_, i) => dl(`s${i}`, `n${i} ${shapes[i % shapes.length]} z`));
+    const out = lines(causes(recs));
+    expect(out).toHaveLength(13);
+    for (const l of out.slice(0, 12)) { expect(l).toMatch(/: `n\d+ <redacted> z`$/); }
+    expect(out[12]).toMatch(/and 1 more/);
+  });
+});
+
+// Switches on by itself once the repo's redactor carries the new shapes (see `repoRedactor`): then the
+// workflow's copy and the repo's redactor must make IDENTICAL decisions (redacted or not) on the corpus.
+(repoRedactor ? describe : describe.skip)('key shapes — the workflow copy against the repo redactor (active only once src/utils/redact-provider-error.js redacts bare keys)', () => {
+  test('identical redaction decisions on the shared corpus', () => {
+    const redact = workflowRedactor();
+    const decision = (fn, s) => fn(s) !== s;
+    const all = [...KEY_CORPUS.map((c) => c.s), ...NON_KEYS];
+    const disagree = all.filter((s) => decision(redact, s) !== decision(repoRedactor, s));
+    expect(disagree).toEqual([]);
   });
 });
 

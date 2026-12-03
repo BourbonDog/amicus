@@ -25,6 +25,17 @@ All notable changes to Amicus are documented here. Format follows
   (12 seats). When the whole comment would exceed 58,000 bytes, which keeps it under GitHub's
   comment limit, the workflow now posts a short comment that points at the check run and the
   evidence artifact instead.
+- **The sticky comment's key redaction matches the main redactor's shapes.** The Council Review
+  workflow redacts, inside its own step, a bare key of these formats wherever it sits in a lost
+  seat's cause: `sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` (32 or more letters and digits), `AKIA`,
+  `ghp_`, `AIza`, and (new) OpenAI service-account `sk-svcacct-` and admin `sk-admin-` keys, xAI
+  `xai-` and Groq `gsk_` keys, plus `/keys/<id>` URLs, key query parameters and private-key blocks.
+  A loose prefix is redacted only when the text after it looks like key material, so a hyphenated
+  word that contains one stays a word. The four new formats are ASSUMPTIONS, not vendor-verified: a
+  key must have at least 40 letters, digits, `_` or `-` after its prefix, and a shorter key of those
+  formats is not matched. Not matched: GitHub tokens other than `ghp_` (`github_pat_`, `gho_`), other
+  vendors' formats, and a `/keys/<id>` that is JSON-escaped or percent-encoded. A key split by a
+  zero-width character is rejoined and redacted; one split by a line break is not.
 
 ## [4.16.2] - 2026-11-19
 
