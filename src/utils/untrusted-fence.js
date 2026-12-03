@@ -78,10 +78,16 @@ const IGNORABLE_CHARS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}]/gu;
 const OPENERS = new RegExp(`[<${String.fromCodePoint(0xfe64, 0xff1c)}]`, 'g');
 const NAME_CHAR = /[A-Za-z0-9_]/;
 
-/** One character as a normalizing reader sees it: NFKC, lower-cased, ignorables dropped. */
+/**
+ * One NON-ignorable character as a normalizing reader sees it: NFKC, lower-cased, and
+ * any ignorable that the folding itself produced dropped (`U+3000` folds to a space;
+ * `İ` lower-cases to `i` plus a combining dot). A character the folding leaves alone
+ * is returned as is: skipping raw ignorables is `IGNORABLE_RUN`'s job alone.
+ */
 function readerFold(ch) {
   if (ch.charCodeAt(0) < 0x80) { return ch.toLowerCase(); }
-  return ch.normalize('NFKC').toLowerCase().replace(IGNORABLE_CHARS, '');
+  const folded = ch.normalize('NFKC').toLowerCase();
+  return folded === ch ? folded : folded.replace(IGNORABLE_CHARS, '');
 }
 
 /** Does the text from `from` (just past an opener) read as `/name` or `name`? */
