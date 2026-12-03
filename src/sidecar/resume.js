@@ -241,7 +241,7 @@ async function resumeSidecar(options) {
     }
 
     // Output summary (human mode only — json mode keeps stdout to the doc below)
-    if (!json) { outputSummary(summary); }
+    if (!json) { outputSummary(summary, result); }
 
     // Map the run result to the canonical terminal status + exit code —
     // mirrors start.js. Explicit status preserves the interactive

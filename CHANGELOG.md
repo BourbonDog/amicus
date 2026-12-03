@@ -3,6 +3,20 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Changed
+
+- **A solo answer that is only the model's reasoning now says so.** When the engine's last
+  message carried reasoning and no text, the reasoning is printed as the answer (unchanged since
+  4.14.0) and nothing said what it was. `amicus start`, `amicus continue` and `amicus resume` now
+  follow it with one line on stderr — `Note: the text shown is the model's reasoning — it
+  answered only in its reasoning channel (40332 reasoning / 1 output tokens, finish 'stop').`,
+  with `token usage not reported` in place of the counts when the provider reported none. stdout
+  stays the model's text; a `--json` run prints no note and its document carries the fact as
+  data (`promoted: true`, unchanged). The MCP `amicus_read` result does not carry the line yet.
+  (#257)
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

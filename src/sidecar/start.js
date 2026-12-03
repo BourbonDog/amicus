@@ -184,7 +184,7 @@ async function startSidecar(options) {
     releaseLock(sessDir);
   }
 
-  if (!json) { outputSummary(summary); }
+  if (!json) { outputSummary(summary, result); }
   const metaPath = SessionPaths.metadataFile(sessDir);
   const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
 

@@ -1557,7 +1557,7 @@ does, and the reasoning stays in the leg's session `summary.md` and in `wave.jso
 fallback-substitution chain is unchanged: a reasoning-only answer is not a capacity signal, so it
 earns no substitute — the council rejects the leg one layer up.
 
-A solo `amicus start` is unchanged — it still prints the promoted reasoning as the answer. See
+A solo `amicus start`, `continue` or `resume` still prints the promoted reasoning as the answer, and follows it with one `Note:` line on stderr that says it is the model's reasoning. See
 [Troubleshooting § A Seat Answered Only in Its Reasoning Channel](./troubleshooting.md#a-seat-answered-only-in-its-reasoning-channel).
 
 ---

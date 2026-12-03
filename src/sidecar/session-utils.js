@@ -11,6 +11,7 @@ const { logger } = require('../utils/logger');
 const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 const { writeFileAtomic } = require('../utils/atomic-write');
 const { isBackstopRecord } = require('../utils/no-output-backstop'); // #251 item 1
+const { promotedFacts, reasoningOnlyAnswerNote } = require('../council/promoted'); // #257 R1: the one note, from its one home (a leaf)
 // isProcessAlive/checkSessionLiveness live in utils/abort-coordinator.js
 // (shared EPERM-aware liveness classification with isAlive); re-exported
 // below for backward-compatible imports.
@@ -119,12 +120,32 @@ function finalizeSession(sessionDir, summary, project, metadata, opts = {}) {
 }
 
 /**
- * Output the foreground summary echo to stdout, fenced as untrusted model
- * prose (B03). Shared seam for start.js/continue.js/resume.js's non-JSON
- * foreground path — fencing here covers all three callers at once.
+ * The stderr notes that follow a solo run's printed answer, one string per note, in print
+ * order (#257 R1, owner decision 2026-12-03). Today there is one: the reasoning-only note
+ * (council/promoted.js :: reasoningOnlyAnswerNote), printed exactly when metadata.json
+ * records `promoted: true` — a promoted result whose terminal status is not 'error'
+ * (session-finalize.js :: resolveTerminalState; no error branch stamps the fact). A later
+ * note (a late provider refusal, say) is one more entry in this array, beside this one;
+ * outputSummary prints whatever it returns.
+ * @param {object|null|undefined} result the run's runHeadless / runInteractive result
+ * @returns {string[]}
  */
-function outputSummary(summary) {
+function soloNotes(result) {
+  const { resolveTerminalState } = require('./session-finalize'); // lazy, as start.js does: session-finalize lazily requires this file
+  const facts = resolveTerminalState(result).status === 'error' ? null : promotedFacts(result);
+  return [reasoningOnlyAnswerNote(facts)].filter(Boolean);
+}
+
+/**
+ * Output the foreground summary echo to stdout, fenced as untrusted model
+ * prose (B03), then each of soloNotes(result) on STDERR, so stdout stays the
+ * model's text. Shared seam for start.js/continue.js/resume.js's non-JSON
+ * foreground path — fencing and notes here cover all three callers at once.
+ * A `--json` run never calls this: its document carries `promoted: true` as data.
+ */
+function outputSummary(summary, result) {
   console.log(fenceSidecarOutput(summary));
+  for (const note of soloNotes(result)) { process.stderr.write(`${note}\n`); }
 }
 
 /**
@@ -203,6 +224,7 @@ module.exports = {
   saveInitialContext,
   finalizeSession,
   outputSummary,
+  soloNotes,
   createHeartbeat,
   startOpenCodeServer,
   isProcessAlive,
