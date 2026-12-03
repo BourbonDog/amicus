@@ -85,6 +85,24 @@ describe('Windows: a pointer naming an unanswering machine is answered at once',
   }
 });
 
+// A pointer naming an in-project directory that is a junction to an unanswering machine: the fence's
+// link walk reads the junction without following it and refuses its target by text.
+describe('Windows: a run dir that is a junction to an unanswering machine is never followed', () => {
+  function plantLinked() {
+    const project = plantPointer(path.join(root, 'proj', 'council-u1'));
+    fs.symlinkSync(unc(), path.join(project, 'council-u1'), 'junction');
+    return project;
+  }
+  winOnly('amicus status', async () => {
+    const project = plantLinked();
+    expect(await timed(() => require('../src/cli-handlers-status').handleStatus({ _: ['status', 'u1'], cwd: project, json: true }))).toBeLessThan(BOUND_MS);
+  }, TIMEOUT_MS);
+  winOnly('Workspace run list', async () => {
+    const project = plantLinked();
+    expect(await timed(() => require('../src/workspace/run-scan').scanCouncilRuns(project))).toBeLessThan(BOUND_MS);
+  }, TIMEOUT_MS);
+});
+
 describe('Windows: a stage project naming an unanswering machine is never followed', () => {
   winOnly('amicus status', async () => {
     const project = plantStage(unc());

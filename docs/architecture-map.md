@@ -272,6 +272,7 @@ src/
 │   ├── leg-riders.js  # The emit-when-set rider block every leg run document carries.
 │   ├── legacy-mcp-migration.js
 │   ├── lifecycle.js
+│   ├── link-walk.js  # The link walk in front of fenceRunDir's realpath (utils/path-fence.js :: fenceRunDir).
 │   ├── live-probes.js  # The single gate on outbound AUTHENTICATED network probes made by diagnostics
 │   ├── local-probe.js
 │   ├── local-providers.js
@@ -547,7 +548,7 @@ evals/
 | `opencode-client.js` | OpenCode SDK Client Wrapper | `INSUFFICIENT_CREDITS_REASON`, `providerErrorReason()`, `parseModelString()`, `createClient()`, `createSession()` |
 | `project-root-allowlist.js` | The MCP `project` / cwd input becomes the session-store parent AND the spawned | `isAllowedProjectRoot()`, `isPathInside()`, `allowedRoots()`, `resolvedPath()`, `passesPathTextRule()` |
 | `prompt-builder.js` | System Prompt Builder | `buildSystemPrompt()`, `buildPrompts()`, `buildEnvironmentSection()`, `getSummaryTemplate()`, `SUMMARY_TEMPLATE` |
-| `session-manager.js` | Session Manager Module | `getSessionDir()`, `resolveExistingSessionDir()`, `SESSIONS_DIR`, `SUBAGENTS_DIR` |
+| `session-manager.js` | Session Manager Module | `isLinkedEntry()`, `sessionsRootUnlessLinked()`, `getSessionDir()`, `resolveExistingSessionDir()`, `SESSIONS_DIR` |
 | `session.js` | Session Resolver | `encodeProjectPath()`, `getSessionDirectory()`, `resolveSession()` |
 | `spend-query.js` |  | `filterRows()`, `groupRows()`, `computeWasted()`, `emptyTokens()`, `addTokens()` |
 | `council/anonymize.js` |  | `assignLabels()`, `toGlobalId()`, `toGlobalFindings()`, `rankingToOrder()`, `LETTERS` |
@@ -784,6 +785,7 @@ evals/
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
+| `utils/link-walk.js` | The link walk in front of fenceRunDir's realpath (utils/path-fence.js :: fenceRunDir). | `walkRunDirLinks()` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
 | `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `validateProviderEntry()`, `resolveLocalRouteInputs()` |

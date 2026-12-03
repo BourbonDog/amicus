@@ -11,6 +11,13 @@
  * Fix round 1 (review C1): a planted runDir or a planted runId in a pointer's CONTENTS must not
  * reach any output, not even sanitized: a quoted-but-sanitized path is still shell syntax in the
  * suggested command. The hostile tests assert the planted marker strings are ABSENT.
+ *
+ * 2026-12-03 (pointer fence lane, fix round 1, item 6): the fence now walks a run dir's components
+ * with lstat before realpath, reading each link without following it and judging its target by text
+ * (utils/link-walk.js :: walkRunDirLinks). So the "no reader touches the out-dir" test below exempts
+ * exactly that: one lstatSync of the out-dir itself per reader, asserted by count and argument. It
+ * already exempted realpathSync, which stats every component AND follows links. Everything else
+ * (stat, read, open, list, exists, access, any write) on the out-dir stays forbidden.
  */
 const fs = require('fs');
 const os = require('os');
@@ -269,9 +276,16 @@ describe('no reader stats, reads or writes the out-dir to build its message', ()
       await capture(() => abort('fs281'));
       await capture(() => watch('fs281', { json: true }));
       await capture(() => list());
-      const touched = [];
-      for (const [m, s] of spies) { for (const c of s.mock.calls) { if (String(c[0]).startsWith(outside)) { touched.push([m, String(c[0])]); } } }
+      const touched = []; const walkLooks = [];
+      for (const [m, s] of spies) {
+        for (const c of s.mock.calls) {
+          if (!String(c[0]).startsWith(outside)) { continue; }
+          (m === 'lstatSync' && String(c[0]) === outside ? walkLooks : touched).push([m, String(c[0])]);
+        }
+      }
       expect(touched).toEqual([]);
+      // The fence's link walk looks at the run dir itself once per reader (status, abort, watch, list).
+      expect(walkLooks).toEqual(Array(4).fill(['lstatSync', outside]));
     } finally { for (const [, s] of spies) { s.mockRestore(); } }
   });
 });

@@ -32,6 +32,8 @@
 
 const fs = require('fs');
 const path = require('path');
+// Also a leaf (`path` only): the link walk in front of fenceRunDir's realpath.
+const { walkRunDirLinks } = require('./link-walk');
 
 /**
  * ⚠️ SEC-3: isRealpathContained is a pure string-prefix comparison, and it is only SOUND
@@ -196,6 +198,14 @@ function fenceRunDir(dirPath, targetPath, deps = {}) {
   const realpath = deps.realpathSync || ((p) => fs.realpathSync(p));
   let realDir;
   try { realDir = realpath(dirPath); } catch (err) { return { ok: false, reason: 'dir-unreadable', code: errorCode(err) }; }
+  // Links below the project root are read (lstat, readlink) and their TARGETS gated before realpath
+  // may follow them (utils/link-walk.js :: walkRunDirLinks); the project root itself is trusted.
+  const walk = walkRunDirLinks(dirPath, realDir, targetPath, {
+    gate: (t) => passesRootGate(dirPath, t, deps.platform), errorCode, platform: deps.platform || process.platform,
+    lstat: deps.lstatSync || ((p) => fs.lstatSync(p)), readlink: deps.readlinkSync || ((p) => fs.readlinkSync(p)),
+    readdir: deps.readdirSync || ((p) => fs.readdirSync(p)),
+  });
+  if (!walk.ok) { return walk; }
   let realTarget;
   try { realTarget = realpath(targetPath); } catch (err) { return { ok: false, reason: 'unreadable', code: errorCode(err) }; }
   return isRealpathContained(realDir, realTarget)

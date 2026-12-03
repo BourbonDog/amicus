@@ -49,7 +49,7 @@ function enumerateSessions(project, opts = {}) {
   const root = path.join(project, '.claude', SESSIONS_DIR);
 
   const byId = new Map();
-  if (fs.existsSync(root)) {
+  if (require('../session-manager').sessionsRootUnlessLinked(project) && fs.existsSync(root)) { // a linked sessions dir is never read
     for (const d of fs.readdirSync(root)) {
       if (!TASK_ID_PATTERN.test(d)) { continue; }
       if (byId.has(d)) { continue; }

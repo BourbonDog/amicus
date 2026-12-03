@@ -1,0 +1,85 @@
+/**
+ * The link walk in front of fenceRunDir's realpath (utils/path-fence.js :: fenceRunDir).
+ *
+ * The text gate judges the run dir string a pointer records, but a component of that dir can be a
+ * symlink or junction committed to the repository whose TARGET names another machine (or, on macOS,
+ * the /net automount map). realpath would follow it before anything could refuse it. So the run
+ * dir's components below the project root are walked with lstat, which reads a link without
+ * following it; each link's target is read with readlink and handed to the same text gate, and only
+ * a target that passes is walked further. The project root itself is trusted: a project that is
+ * reached through a link keeps its runs, and a link target that lies inside the project continues
+ * from the project's real root. A component that does not exist ends the walk: nothing beyond it can
+ * be a link, and realpath then reports it as unreadable. Any other lstat failure is refused.
+ * Leaf module: `path` only (the gate and the filesystem calls are passed in), so it cannot form a
+ * require cycle with path-fence.js.
+ */
+'use strict';
+
+const path = require('path');
+
+/** More links than this on one path is a loop (the OS's own limit is of the same order). */
+const MAX_LINKS = 32;
+
+/**
+ * @param {string} dirPath the caller's project, as given
+ * @param {string} realDir dirPath through realpath
+ * @param {string} targetPath the run dir text, which has already passed the gate
+ * @param {{gate: function(string): boolean, lstat: function(string): {isSymbolicLink: function(): boolean},
+ *   readlink: function(string): string, readdir: function(string): string[], platform: string,
+ *   errorCode: function(*): string}} io
+ * @returns {{ok: true} | {ok: false, reason: 'escapes'} | {ok: false, reason: 'unreadable', code: string}}
+ */
+function walkRunDirLinks(dirPath, realDir, targetPath, io) {
+  const P = io.platform === 'win32' ? path.win32 : path.posix;
+  const projectText = P.resolve(dirPath);
+  const inside = (base, abs) => {
+    const r = P.relative(base, abs);
+    return r === '' || (r !== '..' && !r.startsWith(`..${P.sep}`) && !P.isAbsolute(r)) ? r : null;
+  };
+  /** Where to walk `abs` from: the project's real root when it lies inside the project, else its own root. */
+  const start = (abs) => {
+    for (const base of [projectText, realDir]) {
+      const r = inside(base, abs);
+      if (r !== null) { return { cur: realDir, rest: r ? r.split(P.sep) : [] }; }
+    }
+    const root = P.parse(abs).root;
+    return { cur: root, rest: abs.slice(root.length).split(P.sep) };
+  };
+  let { cur, rest } = start(P.resolve(targetPath));
+  let links = 0;
+  while (rest.length) {
+    const comp = rest.shift();
+    if (!comp || comp === '.') { continue; }
+    if (comp === '..') { cur = P.dirname(cur); continue; }
+    const next = P.join(cur, comp);
+    let st;
+    try { st = io.lstat(next); } catch (err) {
+      // Missing: nothing beyond can be a link (realpath reports it). Any other failure on an entry that
+      // exists (a link Node cannot read, a permission error) is refused rather than handed to realpath.
+      // Windows reports ENOENT from lstat on a junction whose target is a network path, so ENOENT
+      // counts as missing only when the parent's listing (a local directory) does not hold the name.
+      const code = io.errorCode(err);
+      const fold = (s) => (io.platform === 'win32' ? s.toLowerCase() : s);
+      let listed;
+      // A missing parent holds nothing; a parent that exists but cannot be listed cannot tell a missing
+      // name from an unreadable link, so that case is refused.
+      try { listed = io.readdir(cur).some((n) => fold(String(n)) === fold(comp)); } catch (e) {
+        listed = !['ENOENT', 'ENOTDIR'].includes(io.errorCode(e));
+      }
+      return (code === 'ENOENT' || code === 'ENOTDIR') && !listed ? { ok: true } : { ok: false, reason: 'unreadable', code };
+    }
+    if (!st.isSymbolicLink()) { cur = next; continue; }
+    if (++links > MAX_LINKS) { return { ok: false, reason: 'unreadable', code: 'ELOOP' }; }
+    let raw;
+    try { raw = String(io.readlink(next)); } catch (err) { return { ok: false, reason: 'unreadable', code: io.errorCode(err) }; }
+    // A junction can report its local target in the `\\?\C:\` spelling: read that as the drive path.
+    const target = P.resolve(P.dirname(next), raw.replace(/^\\\\\?\\([A-Za-z]:\\)/, '$1'));
+    if (!io.gate(target)) { return { ok: false, reason: 'escapes' }; }
+    const s = start(target);
+    cur = s.cur;
+    rest = s.rest.concat(rest);
+  }
+  return { ok: true };
+}
+
+module.exports = { walkRunDirLinks };

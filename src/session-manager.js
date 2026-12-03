@@ -50,7 +50,38 @@ function resolveExistingSessionDir(projectDir, taskId) {
   return getSessionDir(projectDir, taskId);
 }
 
+/**
+ * True when `name` inside the local directory `parent` is a link (symlink or junction), or exists but
+ * cannot be lstat'ed: Windows reports ENOENT from lstat on a junction whose target is a network path,
+ * and the parent's listing tells that apart from a missing entry. Never follows the entry.
+ * @param {string} parent
+ * @param {string} name
+ * @returns {boolean}
+ */
+function isLinkedEntry(parent, name) {
+  const fs = require('fs');
+  try { return fs.lstatSync(path.join(parent, name)).isSymbolicLink(); } catch {
+    const fold = (s) => (process.platform === 'win32' ? String(s).toLowerCase() : String(s));
+    try { return fs.readdirSync(parent).some((e) => fold(e) === fold(name)); } catch { return false; }
+  }
+}
+
+/**
+ * The project's sessions dir for READS, or null when `.claude` or the sessions dir is itself a link.
+ * Both can be committed to a repository, and a link's target is never judged by the pointer fence's
+ * text gate, so a linked sessions dir is not read at all (the council pointer readers and `amicus
+ * list` use this).
+ * @param {string} projectDir
+ * @returns {string|null}
+ */
+function sessionsRootUnlessLinked(projectDir) {
+  if (isLinkedEntry(projectDir, '.claude') || isLinkedEntry(path.join(projectDir, '.claude'), SESSIONS_DIR)) { return null; }
+  return path.join(projectDir, '.claude', SESSIONS_DIR);
+}
+
 module.exports = {
+  isLinkedEntry,
+  sessionsRootUnlessLinked,
   getSessionDir,
   resolveExistingSessionDir,
   SESSIONS_DIR,
