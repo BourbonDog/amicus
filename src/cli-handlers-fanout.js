@@ -138,7 +138,7 @@ async function handleFanout(args) {
   const { resolveFallbackConfig } = require('./sidecar/fallback-chains');
   const { readCache } = require('./utils/model-catalog');
   const cfg = loadConfig() || {};
-  const { exitCode } = await runFanout({
+  const { exitCode, errorDoc } = await runFanout({
     models: args.models,
     prompt: promptRes.prompt,
     promptMeta: promptRes.promptMeta,
@@ -186,6 +186,8 @@ async function handleFanout(args) {
     tag: args.tag, // v4.7 F8: undefined when no --tag; Task 3 stores it on wave metadata.
     councilNotices,
   });
+  // A pre-wave failure (validation, budget) prints the error envelope, which has no notices field: the sentence goes to stderr.
+  if (errorDoc) { for (const l of councilNotices) { process.stderr.write(`Notice: ${l}\n`); } }
   return exitCode;
 }
 
