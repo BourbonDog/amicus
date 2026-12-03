@@ -29,14 +29,14 @@ function emptyTokens() {
 /**
  * Add one ledger row's tokens into a bucket's `tokens`. A bucket starts at `null` ("no row
  * reported") and becomes the zero-seeded sum on its first row with a POSITIVE count
- * (pricing.js :: hasPositiveCount): a row with `tokens: null`, or an old row holding the
+ * (pricing.js :: hasPositiveSummedCount): a row with `tokens: null`, or an old row holding the
  * engine's all-zero placeholder, is "not reported" and adds nothing, so a bucket none of
  * whose rows reported stays `null` rather than printing a measured-looking zero.
  * @param {{tokens: object|null}} bucket total / byModel / group / wasted bucket
  * @param {object|null|undefined} tokens a ledger row's `tokens`
  */
 function addTokens(bucket, tokens) {
-  if (!require('./utils/pricing').hasPositiveCount(tokens)) { return; }
+  if (!require('./utils/pricing').hasPositiveSummedCount(tokens)) { return; }
   if (!bucket.tokens) { bucket.tokens = emptyTokens(); }
   for (const k of Object.keys(bucket.tokens)) { bucket.tokens[k] += tokens[k] || 0; }
 }
