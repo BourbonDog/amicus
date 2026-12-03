@@ -43,7 +43,12 @@
  *     not-less-than sign) is NOT an opener. NFKC keeps it composed; only a reader that
  *     decomposes it (NFD gives `<` + U+0338) AND strips the combining overlay would see
  *     a `<`, and it renders as a slashed sign, not as `<`. A raw `<` followed by U+0338
- *     IS escaped (the overlay is a combining mark, so it is skipped);
+ *     IS escaped (the overlay is a combining mark, so it is skipped). Second accepted
+ *     residual: a name spelled with look-alike letters of another script (a Cyrillic or
+ *     Greek letter for its Latin twin) renders like the house name but is NOT a tag here:
+ *     NFKC and lower-casing do not fold confusables, so its opener is left unescaped. A
+ *     confusables fold for the names' characters is a recorded follow-up (pinned as the
+ *     current behaviour by tests/utils/untrusted-fence.test.js S5);
  *   - then, in this order, an optional `/` and the name, where any run of IGNORABLE
  *     characters may sit before the `/`, after it, and between ANY two letters of the
  *     name. Ignorable = Unicode categories Cc (C0 and C1 controls, so tab, newline, NUL,

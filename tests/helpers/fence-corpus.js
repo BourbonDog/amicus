@@ -53,6 +53,15 @@ const EXEMPT_CATEGORIES = {
   Cs: 'a lone surrogate cannot survive UTF-8 encoding: it becomes U+FFFD, a visible replacement glyph',
 };
 const NEVER_EXEMPT = (ch) => ch === String.fromCodePoint(0x2800) || /\p{Default_Ignorable_Code_Point}/u.test(ch);
+
+/**
+ * ACCEPTED RESIDUALS: cases the fence knowingly leaves unescaped although a reader might see a
+ * house tag, named here beside the exemption table so the decision is explicit and reviewable.
+ * Each is pinned by a test that asserts the CURRENT behaviour.
+ */
+const ACCEPTED_RESIDUALS = {
+  homoglyphName: 'homoglyph-substituted name: not folded; a confusables fold for the name\'s characters is a recorded follow-up',
+};
 const CATEGORY_TESTS = Object.keys(EXEMPT_CATEGORIES).map((gc) => [gc, new RegExp(`^\\p{gc=${gc}}$`, 'u')]);
 
 /** The exemption table's verdict for one character (from the judge's NFKC'd text). */
@@ -219,6 +228,6 @@ function hostileCorpus(name) {
 }
 
 module.exports = {
-  moduleGrammarTags, looseTagStarts, judgeFindings, exemptCategory, EXEMPT_CATEGORIES, hostileCorpus,
+  moduleGrammarTags, looseTagStarts, judgeFindings, exemptCategory, EXEMPT_CATEGORIES, ACCEPTED_RESIDUALS, hostileCorpus,
   reviewerTags, unicodeTags, INVISIBLES,
 };
