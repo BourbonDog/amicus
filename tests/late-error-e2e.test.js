@@ -251,3 +251,19 @@ describe('N-01 fanout: leg metadata.json, the leg document, wave.json, the human
     expect(JSON.stringify(rows[1])).toBe(JSON.stringify(rows[0]));
   }, 30000);
 });
+
+describe('N-01 council chain from a real leg document', () => {
+  test('runStats row -> tally -> verdict carry the stored form', async () => {
+    mockGetMessages.mockResolvedValue(messages({ error: apiError(REFUSAL) }));
+    const doc = await fanoutLeg('n01c0001-1');
+    const { buildRunStatsEntry } = require('../src/council/run-assemble');
+    const { tally } = require('../src/council/tally');
+    const { buildVerdict } = require('../src/council/verdict');
+    const row = buildRunStatsEntry({ leg: doc, model: 'xy', role: 'seat', conformance: 'clean' });
+    const rec = tally({ meta: { runId: 'r', date: 'd', runType: 'headless', models: ['xy'], chair: 'gpt', claudeInCouncil: false },
+      findings: [], adjudications: [], rankings: [], runStats: [row] });
+    expect(row.lateError).toBe(STORED);
+    expect(rec.runStats[0].lateError).toBe(STORED);
+    expect(buildVerdict(rec, [], { overallVerdict: 'Ship' }).runStats[0].lateError).toBe(STORED);
+  }, 30000);
+});

@@ -140,6 +140,12 @@ All notable changes to Amicus are documented here. Format follows
   --retry-failed` and `amicus read <waveId>` prints the same `Note:` line right after that leg's
   text, inside its own section. The wave document gains the same optional field (N-01).
 
+- **A council keeps it on the seat's `runStats` row.** The row in `tally-input.json`, `tally.json`
+  and `verdict.json` carries `lateError`, emitted by the one row builder in the slot after `rescued`
+  and before `usage`, so the tally-input row and the verdict row stay the same shape. The seat
+  still counts as reviewed (`seatsReviewed` is unchanged) and the council ledger gains no column.
+  `council-tally.schema.json` declares the field (N-01).
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed
