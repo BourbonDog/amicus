@@ -72,7 +72,7 @@ describe('shipped defaults never go stale against the shipped Anthropic floor', 
     expect(defaults.fable).toBe('anthropic/claude-fable-5-2');
   });
 
-  it('the shipped gpt-pro default NEVER reports stale (and thus never yields a retarget fix:) — gpt-pro is gatewayOnly, so this holds even before checking live coverage — the 2026-08-05 release-gate false positive', () => {
+  it('the shipped gpt-pro default never reports stale while its authored openrouter route is live (and thus never yields a retarget fix:) — the 2026-08-05 release-gate false positive', () => {
     // Direct openai namespace serves the 5.6 base tiers but NOT sol-pro
     // (today's real catalog shape); the authored openrouter route is live.
     const catalog = [
@@ -84,15 +84,12 @@ describe('shipped defaults never go stale against the shipped Anthropic floor', 
     expect(stale.filter(r => r.alias === 'gpt-pro')).toEqual([]);
   });
 
-  it('the shipped gpt-pro default stays clean on gatewayOnly alone, even with NO live openrouter coverage in the catalog', () => {
-    // Same fixture as the pin above, minus the openrouter row entirely — so
-    // "covered" can't be doing the suppressing here. gpt-pro carries
-    // gatewayOnly: true (curated-models.js CARDLESS), so its defaults row
-    // must be suppressed on that disjunct alone. (The curated-route row for
-    // gpt-pro also drops out here, but for an unrelated reason — the
-    // openrouter provider has zero catalog rows, so it's unverifiable, not
-    // suppressed; the assertion still isolates the defaults-row/gatewayOnly
-    // behavior this case exists to pin.)
+  it('with NO openrouter rows in the catalog the shipped gpt-pro default is unverifiable, so it reports nothing', () => {
+    // The default IS the authored openrouter route now (gatewayOnly pins have
+    // no direct form), and a catalog with zero openrouter rows cannot judge an
+    // openrouter id: findStaleAliases skips an unverifiable provider. A
+    // catalog that DOES carry other openrouter rows but not this one reports
+    // it stale: tests/utils/alias-audit-gateway-only.test.js.
     const catalog = [
       { id: 'openai/gpt-6.1-sol' }, { id: 'openai/gpt-6.1-terra' }, { id: 'openai/gpt-6.1-luna' },
     ];
