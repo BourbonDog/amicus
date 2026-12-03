@@ -199,7 +199,7 @@
 // ⚠️ WHAT IT DOES NOT PROVE, measured rather than assumed. The four OTHER gates
 // that read this table by bare indexing — `config.js :: resolveModel` `:111`
 // and `:142`, `council/presets-cli.js:41`, `pack/pack-validate.js:71`,
-// `utils/route-launch.js:205` — have NO test that reds under this mutant except
+// `utils/route-launch.js :: describeForRoute` — have NO test that reds under this mutant except
 // the resolveModel case pinned above. The one-line fix closes all five; only two
 // are pinned. That is the honest blast radius, recorded so a later reader does
 // not mistake the fix's reach for the pin's.

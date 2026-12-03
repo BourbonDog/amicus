@@ -249,9 +249,11 @@ async function resolveRouteForLaunch({ model, gatewayMode, source, allowSelectio
 }
 
 /**
- * resolveRouteForLaunch without the I/O: the caller supplies keys and the catalog,
- * nothing is fetched, notified or persisted, and local providers are not probed
- * (a council seat check handles those members before asking). Used by
+ * resolveRouteForLaunch without the network and without awaits: the caller supplies
+ * the keys and the catalog, so it does no key-store, auth-file or catalog I/O of its
+ * own, fetches nothing, prints no notice, persists nothing and does not probe local
+ * providers (a council seat check handles those members before asking). It does
+ * read config.json synchronously, for the aliases (`getEffectiveAliases`). Used by
  * council-seat-route.js so a council seat is judged by the route a launch would take.
  * @param {{model:string, gatewayMode:string, keys:Object<string,boolean>, catalogInfo:{models:Array, lastRefreshError:(string|null)}}} o
  * @returns {object} RouteResult (resolved | error)

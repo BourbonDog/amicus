@@ -266,7 +266,7 @@ function getEffectiveAliases() {
   // `classifyCouncilMembers` (accepted→dropped, end to end) ·
   // `council/presets-cli.js:41` (`amicus council save`: unresolved false→true) ·
   // `pack/pack-validate.js:71` (`seatOk` true→false) ·
-  // `utils/route-launch.js:205` (`isAlias` true→false).
+  // `utils/route-launch.js :: describeForRoute` (`isAlias` true→false).
   // No consumer breaks: every reference either indexes (`aliases[key]`) or
   // iterates own-enumerable keys (`Object.entries`/`Object.keys` —
   // `buildProviderModels`, `formatAliasNames`, `mcp-tools.js :: getGuideText`,
