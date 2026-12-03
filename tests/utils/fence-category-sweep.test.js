@@ -20,7 +20,10 @@
  * makes another text (`<` + U+0338 composes to the not-less-than sign): it does not form the
  * tag, and the exact list of such code points is pinned, so that case cannot hide a gap.
  *
- * Measured JUDGEMIRRORS red counts: MEASURED-PLACEHOLDER
+ * Measured JUDGEMIRRORS red counts (ed633733: remove ONE category from the module's skip
+ * class, both IGNORABLE_RUN and IGNORABLE_CHARS, run this file; failing tests of 12):
+ *   Cc 1, Cf 2 (its row and the 32-code-point pin), Mn 1, Me 1, Zs 1, Zl 1, Zp 1,
+ *   Default_Ignorable 1, U+2800 1, Cn 1, Co 1. Each removal turns its own row red.
  */
 
 const { judgeFindings } = require('../helpers/fence-corpus');
