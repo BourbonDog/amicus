@@ -144,6 +144,11 @@ function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
   }
 
   const notices = [];
+  // #281: a local-tool run's directory is outside the project, where the launch directory's pointer
+  // cannot reach it; say before the run starts where it is addressed (council/outside-run-hint.js).
+  if (wantsLocalTool && !isPathInside(runDir, project)) {
+    notices.push(require('./council/outside-run-hint').outsideRunNotice(runId, runDir));
+  }
   // council #247 round 6 (P2-R55, C2): `read` denies only .env/.env.*/.envrc
   // at the engine — every OTHER file in the tree, including other secrets
   // (.npmrc, key files, credentials), is readable. The CLI names the exact

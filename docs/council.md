@@ -445,7 +445,8 @@ must sit **outside** the project tree (`--out-dir`), under your home, tmp or
 `AMICUS_PROJECT_ROOTS`; the seats are then scoped to the project tree (`external_directory:
 deny`) while their metadata stays in the run dir. The launch directory's pointer cannot reach a run
 dir outside the project, so the run also writes its pointer into the run dir itself: `status`,
-`abort`, `list` and `watch` find the run with `--cwd <out-dir>` (MCP: `project`). Over MCP the run dir stays inside the
+`abort`, `list` and `watch` find the run with `--cwd <out-dir>` (MCP: `project`); the CLI prints a
+Notice with that command when the run starts. Over MCP the run dir stays inside the
 project, so local tools are refused there with the CLI named; tools that never touch the tree
 (`webfetch`, `websearch`, `todowrite`) over MCP are fine.
 

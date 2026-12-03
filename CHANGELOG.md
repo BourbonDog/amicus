@@ -7,6 +7,10 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Fixed
 
+- **A local-tool council run says where to address it when it starts.** The CLI prints a Notice on
+  stderr, in human and `--json` mode alike, naming the run directory and the
+  `amicus status <runId> --cwd "<out-dir>"` command; the same `--cwd` works for `abort`, `list` and
+  `watch`. (#281)
 - **A council run whose directory is outside the project can be watched, listed and aborted
   again.** A run whose seats carry a local tool (`--tools read`, `grep`, `glob`, `bash`) must put
   `--out-dir` outside the project, and every reader of the launch directory's pointer refuses a
