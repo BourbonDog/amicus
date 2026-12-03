@@ -315,7 +315,9 @@ describe('N-01: the rider is set only when the error is at or after the text', (
 
 describe('N-01 fix round 1 (M3): engine error shapes with no usable text, end to end', () => {
   test.each([
-    ['data.message whitespace only', apiError('   '), '(no message)'],
+    // polish round (N2): a blank message yields to the error's name in the mirror (MIRRORBLANKMESSAGE)
+    ['data.message whitespace only, name APIError', apiError('   '), 'APIError'],
+    ['data.message whitespace only, no name', { data: { message: '   ' } }, 'Unknown model error'],
     ['data.message an Error', apiError(new Error('boom')), 'boom'],
     ['data.message an object with a nested message', apiError({ code: 402, error: { message: 'no credit' } }), 'no credit'],
   ])('%s: the leg completes and the rider says what it can', async (_n, error, want) => {

@@ -51,7 +51,8 @@ const nonBlank = (v) => (typeof v === 'string' && v.trim() ? v : null);
  * The text of an engine error value, before redaction. Every SDK error type carries a string
  * `data.message` (@opencode-ai/sdk types.gen.d.ts), which the mirror hands over; anything else is
  * defended here: an object's (or an Error's) own `message`, else `error.message`, else `data.message`,
- * prefixed by a `name` that adds information; else its JSON, where an empty `{}` / `[]` says nothing.
+ * prefixed by a `name` that adds information; with no usable message, its `name` and/or status code;
+ * else its JSON, where an empty `{}` / `[]` or a blank message-shaped value says nothing.
  */
 function rawText(raw) {
   if (typeof raw === 'string') { return raw; }
@@ -62,7 +63,11 @@ function rawText(raw) {
     const pick = nonBlank(raw.message) || nonBlank(raw.error && raw.error.message) || nonBlank(raw.data && raw.data.message);
     const name = nonBlank(raw.name) && raw.name !== 'Error' ? raw.name : null;
     if (pick) { return name && !pick.includes(name) ? `${name}: ${pick}` : pick; } // named mutant "ERRORSERIALIZED": drop this line
-    if (name) { return name; }
+    // Polish round (re-review N2): no usable message — the identifying fields the shapes carry (the
+    // SDK's APIError has `data.statusCode`), else the placeholder for a message-shaped value.
+    const status = [raw.statusCode, raw.status, raw.data && raw.data.statusCode].find((v) => (typeof v === 'number' && Number.isFinite(v)) || nonBlank(v));
+    if (name || status !== undefined) { return [name, status !== undefined ? (name ? `(status ${status})` : `status ${status}`) : null].filter(Boolean).join(' '); } // named mutant "BLANKIGNORESNAME"
+    if ([raw, raw.error, raw.data].some((o) => o && typeof o === 'object' && 'message' in o)) { return ''; }
     const json = JSON.stringify(raw);
     return typeof json === 'string' && json !== '{}' && json !== '[]' ? json : '';
   } catch (_e) { return '[unserializable error]'; }

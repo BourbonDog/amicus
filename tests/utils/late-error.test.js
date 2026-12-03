@@ -151,3 +151,28 @@ describe('lateErrorText never throws on a hostile object (N1)', () => {
     expect(lateErrorRider(throwing(p))).toEqual({ lateError: '[unserializable error]' });
   });
 });
+
+/**
+ * N-01 polish round (re-review N2): a blank message yields to the error's identifying fields — its
+ * `name`, then a status code — before the placeholder. A non-blank message is stored as before (a name
+ * is prepended only where it already was: an Error-like value whose name adds information).
+ * Named mutants (measured): BLANKIGNORESNAME (rawText: drop the name/status line) reds the two 'blank message +
+ * name' tests here; MIRRORBLANKMESSAGE (conversation-mirror.js: restore the bare `data.message ||`) reds the two
+ * 'data.message whitespace only' cases in tests/late-error-e2e.test.js.
+ */
+describe('a blank message yields to the name and status code (N2)', () => {
+  test('blank message + name: the name', () => {
+    expect(lateErrorText({ message: '   ', name: 'APIError' })).toBe('APIError');
+  });
+  test('blank message + name + status code: both', () => {
+    expect(lateErrorText({ name: 'APIError', data: { message: ' ', statusCode: 402 } })).toBe('APIError (status 402)');
+    expect(lateErrorText({ data: { message: '', statusCode: 429 } })).toBe('status 429');
+  });
+  test('blank message and nothing identifying: the placeholder', () => {
+    expect(lateErrorText({ message: '   ' })).toBe('(no message)');
+  });
+  test('a non-blank message is stored as before', () => {
+    expect(lateErrorText({ message: 'limit reached', statusCode: 402 })).toBe('limit reached');
+    expect(lateErrorText(new TypeError('bad input'))).toBe('TypeError: bad input');
+  });
+});
