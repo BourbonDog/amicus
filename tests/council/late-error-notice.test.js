@@ -183,3 +183,45 @@ describe('the Notice ends the quoted refusal with exactly one terminal mark', ()
     expect(line).toContain(`produced — ${want} was kept as it arrived; the seat still counts as reviewed.\n`);
   });
 });
+
+/**
+ * N-01 polish round (re-review O1): the effect clause is true for every row kind that can carry a late
+ * error. What happened to each leg's text:
+ *   seat / critic / lens:<n>, complete, not promoted  kept, and the seat's counted review
+ *   bench seat promoted, or not complete               kept as the seat's record, not counted
+ *   superseded (stage-1 retry, debate)                 NOT used: a later leg took its place
+ *   chair-attempt (the chair walk moved on)            NOT used
+ *   judge / repair / relaunch / revote, unstructured   NOT used: no ask of it parsed
+ *   judge / repair / relaunch / revote, clean|repaired kept and used
+ *   chair (the synthesis, fallback chair included)     kept and used
+ *   rebuttal (the debate defence kept for the seat)    kept (written as the rebuttal artifact)
+ * Named mutants (src/council/report-lost-rows.js :: lateErrorEffect):
+ *   UNUSEDSAYSKEPT     drop the superseded/chair-attempt branch.
+ *   UNPARSEDSAYSKEPT   drop the unstructured judge/repair/relaunch/revote branch.
+ *   COUNTCLAUSEWIDE    drop `bench &&` from the counted-review condition.
+ */
+describe('the late-error effect clause is true for each row kind (O1)', () => {
+  const effectOf = (extra) => lateErrorRowsOf([seatRow({ lateError: LATE, ...extra })])[0].effect;
+  const KEPT_COUNTED = 'its text was kept as it arrived; the seat still counts as reviewed';
+  const KEPT = 'its text was kept as it arrived';
+  const UNUSED = 'the run did not use its text, which stays in the leg\'s own record';
+  test.each([
+    ['seat, complete', {}, KEPT_COUNTED],
+    ['critic, complete', { role: 'critic' }, KEPT_COUNTED],
+    ['lens seat, complete', { role: 'lens:security' }, KEPT_COUNTED],
+    ['seat, promoted', { promoted: true }, KEPT],
+    ['seat, timed-out', { status: 'timed-out' }, KEPT],
+    ['superseded', { role: 'superseded' }, UNUSED],
+    ['chair-attempt', { role: 'chair-attempt' }, UNUSED],
+    ['judge, unstructured', { role: 'judge', conformance: 'unstructured' }, UNUSED],
+    ['repair, unstructured', { role: 'repair', conformance: 'unstructured' }, UNUSED],
+    ['relaunch, unstructured', { role: 'relaunch', conformance: 'unstructured' }, UNUSED],
+    ['revote, unstructured', { role: 'revote', conformance: 'unstructured' }, UNUSED],
+    ['judge, clean', { role: 'judge', conformance: 'clean' }, KEPT],
+    ['repair, clean', { role: 'repair', conformance: 'clean' }, KEPT],
+    ['relaunch, repaired', { role: 'relaunch', conformance: 'repaired' }, KEPT],
+    ['revote, clean', { role: 'revote', conformance: 'clean' }, KEPT],
+    ['chair', { role: 'chair', wasChair: true }, KEPT],
+    ['rebuttal, unstructured', { role: 'rebuttal', conformance: 'unstructured' }, KEPT],
+  ])('%s', (_n, extra, want) => { expect(effectOf(extra)).toBe(want); });
+});

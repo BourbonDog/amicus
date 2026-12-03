@@ -88,11 +88,25 @@ function lateErrorRow(r, quote) {
       ? `seat ${seat}'s leg got an error from the engine after its text was produced`
       : `the ${safeFragment(r.role) || 'unknown'} leg for ${seat} got an error from the engine after its text was produced`,
     why: quote,
-    effect: (bench && r.status === 'complete' && r.promoted !== true)
-      ? 'its text was kept as it arrived; the seat still counts as reviewed'
-      : 'its text was kept as it arrived',
+    effect: lateErrorEffect(r, bench),
     data: { seat, role: typeof r.role === 'string' ? r.role : null },
   });
+}
+
+/**
+ * Polish round (re-review O1): what happened to the leg's text, true for every row kind. A superseded
+ * or chair-attempt leg was replaced or walked past, and a judge / repair / relaunch / revote leg none of
+ * whose asks parsed contributed nothing: the run did not use their text. Only a bench seat's counted
+ * review (complete, not promoted: seatsReviewedOf) says the seat still counts. Named mutants
+ * UNUSEDSAYSKEPT, UNPARSEDSAYSKEPT, COUNTCLAUSEWIDE (tests/council/late-error-notice.test.js).
+ */
+function lateErrorEffect(r, bench) {
+  const unused = "the run did not use its text, which stays in the leg's own record";
+  if (r.role === 'superseded' || r.role === 'chair-attempt') { return unused; }
+  if (['judge', 'repair', 'relaunch', 'revote'].includes(r.role) && r.conformance === 'unstructured') { return unused; }
+  return (bench && r.status === 'complete' && r.promoted !== true)
+    ? 'its text was kept as it arrived; the seat still counts as reviewed'
+    : 'its text was kept as it arrived';
 }
 
 /** The late-error rows alone, in runStats order — the end-of-run stderr lines (run-finish.js). */
