@@ -23,14 +23,16 @@
  * owner's amendment of 2026-12-03, a bare vendor KEY in one of the shapes the
  * repo's own secret scanner refuses (`utils/secret-patterns.js`, `kind: 'key'`):
  * `sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more alphanumerics,
- * `AKIA`, `ghp_` and `AIza`, wherever it sits in the text. The three LOOSE
- * prefixes (`sk-or-`, `sk-ant-`, `sk-proj-`) are redacted only when the text after
- * the prefix is key material (`looksLikeKeyMaterial`), so a hyphenated word that
- * merely contains a prefix stays a word. Nothing looser: those are the shapes the
- * commit gate already treats as secrets, so ordinary error text is not mangled.
- * Other key formats (OpenAI service-account or admin keys, say) are not matched.
- * The reason for the narrowness stands for everything else: no bare hex, no
- * generic token rule.
+ * `AKIA`, `ghp_`, `AIza`, and (owner decision, 2026-12-03) OpenAI service-account
+ * `sk-svcacct-` and admin `sk-admin-` keys, xAI `xai-` and Groq `gsk_` keys, wherever
+ * it sits in the text. The LOOSE prefixes (`sk-or-`, `sk-ant-`, `sk-proj-` and the four
+ * added ones) are redacted only when the text after the prefix is key material
+ * (`looksLikeKeyMaterial`), so a hyphenated word that merely contains a prefix stays a
+ * word. Nothing looser: those are the shapes the commit gate already treats as
+ * secrets, so ordinary error text is not mangled. NOT matched: GitHub tokens other
+ * than `ghp_` (`github_pat_`, `gho_`), other vendors' formats, a `/keys/<id>` that is
+ * JSON-escaped or percent-encoded, and ids of 31 characters or fewer. The reason for
+ * the narrowness stands for everything else: no bare hex, no generic token rule.
  */
 
 'use strict';
@@ -96,10 +98,13 @@ const BARE_KEYS = SECRET_PATTERNS.filter((p) => p.kind === 'key')
  * characters and `sk-proj-` 20 of a hyphen-friendly alphabet, so their raw matches
  * include ordinary hyphenated words (`de` + `sk-or-` + `chair`). For these alone a match
  * is redacted only when its tail (the text after the prefix) is key material, by
- * `looksLikeKeyMaterial`. Every other shape is TIGHT (a fixed or long tail of a key
+ * `looksLikeKeyMaterial`. The four shapes added on 2026-12-03 (`sk-svcacct-`,
+ * `sk-admin-`, `xai-`, `gsk_`) are LOOSE too: their 40-character tail of `[A-Za-z0-9_-]`
+ * also fits a long kebab-case identifier (probe: 253 such identifiers matched raw, 0
+ * after the key-material test). Every other shape is TIGHT (a fixed or long tail of a key
  * alphabet that words do not reach) and is redacted exactly as the scanner matches.
  */
-const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-']);
+const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
 
 /**
  * Key material (re-review R1-I1, rule (c), the reviewer's predicate verbatim): an

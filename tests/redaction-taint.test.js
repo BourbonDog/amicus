@@ -57,7 +57,7 @@
  * spawnSidecarProcess), so WARN and INFO lines persist there too; the debug-only
  * lines named above stay off at 'info' as well.
  * Since the owner's amendment of 2026-12-03 the planted text also carries a bare
- * vendor key in the `sk-or-` shape; the other six key shapes are pinned one by one
+ * vendor key in the `sk-or-` shape; the other ten key shapes are pinned one by one
  * in tests/utils/redact-provider-error.test.js.
  */
 

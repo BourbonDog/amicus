@@ -55,9 +55,16 @@ All notable changes to Amicus are documented here. Format follows
   looser: measured refusal texts, request ids, git shas, base64 blobs, ordinary hyphenated words
   that merely contain a key prefix, and a bare mention of a prefix such as `sk-or-v1` pass byte
   for byte. Measured residual: a short (48-character) `sk-proj-` tail fails the key-material test
-  about 3 times in 10,000. Other key formats, such as OpenAI service-account and admin keys, are
-  not matched. The shapes now live in one module, `utils/secret-patterns.js`, which
+  about 3 times in 10,000. The shapes now live in one module, `utils/secret-patterns.js`, which
   `scripts/check-secrets.js` also reads. (owner decision, 2026-12-03)
+- **The secret scanner and the redactor know four more key shapes.** OpenAI service-account
+  (`sk-svcacct-`) and admin (`sk-admin-`) keys, xAI (`xai-`) keys and Groq (`gsk_`) keys: the
+  prefix followed by 40 or more of `[A-Za-z0-9_-]`. That length is a conservative assumption, not
+  a vendor-published format. The commit-time scanner refuses them, and the redactor masks them
+  under the same key-material test as `sk-or-`, so a long hyphenated identifier after one of these
+  prefixes is left alone. Still NOT matched: GitHub tokens other than `ghp_`, other vendors'
+  formats, a `/keys/<id>` that is JSON-escaped or percent-encoded, and ids of 31 characters or
+  fewer. (owner decision, 2026-12-03)
 - **Two engine error-body log lines are redacted.** The `promptAsync returned error` and
   `getMessages: SDK response had no data array` log lines carry the engine's error body, and now
   pass the final string they log through the same redactor (a non-string message is serialized

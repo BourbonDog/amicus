@@ -6,7 +6,8 @@
  * one; the order below is the order it reports in. `utils/redact-provider-error.js
  * :: redactProviderError` masks the `kind: 'key'` entries in provider error text
  * (the owner's amendment of 2026-12-03). One home, so the two cannot drift apart.
- * The eight entries moved here verbatim from `scripts/check-secrets.js`'s CONFIG.
+ * The first eight entries moved here verbatim from `scripts/check-secrets.js`'s CONFIG;
+ * the last four were added by the owner's decision of 2026-12-03 (see their comment).
  *
  * `kind`: 'key' is a bare vendor key; 'block-header' is the private-key header,
  * which marks where a key block starts but is not itself the secret.
@@ -24,6 +25,14 @@ const SECRET_PATTERNS = Object.freeze([
   { regex: /AIza[0-9A-Za-z\-_]{35}/g, name: 'AIza', description: 'Google AI API key', kind: 'key' },
   { regex: /sk-proj-[A-Za-z0-9_-]{20,}/g, name: 'sk-proj-', description: 'OpenAI project API key', kind: 'key' },
   { regex: /sk-[A-Za-z0-9]{32,}/g, name: 'sk-', description: 'OpenAI/DeepSeek API key', kind: 'key' },
+  // Owner decision 2026-12-03 (lane sec fix round 2). The PREFIXES are the ones these
+  // vendors' keys are commonly documented with; the TAIL (40 or more of [A-Za-z0-9_-]) is
+  // a conservative assumption, NOT a vendor-verified format: no vendor page read for this
+  // change states a key's length or alphabet.
+  { regex: /sk-svcacct-[A-Za-z0-9_-]{40,}/g, name: 'sk-svcacct-', description: 'OpenAI service-account key', kind: 'key' },
+  { regex: /sk-admin-[A-Za-z0-9_-]{40,}/g, name: 'sk-admin-', description: 'OpenAI admin key', kind: 'key' },
+  { regex: /xai-[A-Za-z0-9_-]{40,}/g, name: 'xai-', description: 'xAI API key', kind: 'key' },
+  { regex: /gsk_[A-Za-z0-9_-]{40,}/g, name: 'gsk_', description: 'Groq API key', kind: 'key' },
 ]);
 
 module.exports = { SECRET_PATTERNS };

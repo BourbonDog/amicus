@@ -186,6 +186,11 @@ describe('bare vendor keys (owner amendment, 2026-12-03)', () => {
     AIza: ['AI', 'za', 'FAKE', Z(31)].join(''),
     'sk-proj-': ['sk', 'proj', `FAKE${Z(40)}`].join('-'),
     'sk-': ['sk', `FAKE${Z(44)}`].join('-'),
+    // Owner decision 2026-12-03 (fix round 2): four more shapes.
+    'sk-svcacct-': ['sk', 'svcacct', `FAKE${Z(52)}`].join('-'),
+    'sk-admin-': ['sk', 'admin', `FAKE${Z(52)}`].join('-'),
+    'xai-': ['xai', `FAKE${Z(76)}`].join('-'),
+    gsk_: ['gsk', `FAKE${Z(48)}`].join('_'),
   };
   const HEX = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
@@ -326,5 +331,54 @@ describe('bare keys: no left edge, key material for the loose prefixes (re-revie
     expect(redactProviderError(P('x ~or-abcdefghijk1 y'))).toBe('x <redacted> y');
     expect(redactProviderError(P('x ~or-abcdefghij1 y'))).toBe(P('x ~or-abcdefghij1 y'));
     expect(redactProviderError(P('x ~proj-alpha-beta-gamma-delta-2 y'))).toBe(P('x ~proj-alpha-beta-gamma-delta-2 y'));
+  });
+});
+
+/**
+ * Owner decision 2026-12-03 (fix round 2): OpenAI service-account (`sk-svcacct-`) and admin
+ * (`sk-admin-`) keys, xAI (`xai-`) and Groq (`gsk_`) keys join the ONE shared list. Their
+ * lengths are conservative assumptions, not vendor-verified (src/utils/secret-patterns.js).
+ * In the redactor they are LOOSE shapes: a tail of 40 or more `[A-Za-z0-9_-]` also fits long
+ * kebab-case identifiers, so a match is redacted only when its tail is key material.
+ * Every key below is assembled at runtime.
+ */
+describe('four more key shapes (owner decision, fix round 2)', () => {
+  const Z = (n) => '0'.repeat(n);
+  const NEW_KEYS = {
+    'sk-svcacct-': ['sk', 'svcacct', `FAKE${Z(52)}`].join('-'),
+    'sk-admin-': ['sk', 'admin', `FAKE${Z(52)}`].join('-'),
+    'xai-': ['xai', `FAKE${Z(76)}`].join('-'),
+    gsk_: ['gsk', `FAKE${Z(48)}`].join('_'),
+  };
+  const PLACES = {
+    'at the start': (k) => `${k} was refused`,
+    'in the middle': (k) => `auth failed for ${k}: check it`,
+    'at the end': (k) => `auth failed for ${k}`,
+    'glued to a word': (k) => `Bearer${k}`,
+    'glued to a digit': (k) => `attempt3${k}`,
+  };
+  const ROWS = [];
+  for (const [shape, key] of Object.entries(NEW_KEYS)) {
+    for (const [place, wrap] of Object.entries(PLACES)) { ROWS.push([shape, place, key, wrap(key)]); }
+  }
+
+  test.each(ROWS)('S1 a %s key %s is redacted', (_shape, _place, key, text) => {
+    const out = redactProviderError(text);
+    expect(out).toContain('<redacted>');
+    expect(out).not.toContain(key);
+    expect(out).not.toMatch(/FAKE0/);
+  });
+
+  test('S2 near misses are untouched: short identifiers and words after the new prefixes', () => {
+    const svc = ['sk', 'svcacct', ''].join('-');
+    for (const raw of [
+      'pip install xai-sdk', 'model xai-grok-4 is busy', 'see gsk_config and gsk_retry_policy',
+      ['sk', 'admin', 'panel'].join('-'), `${svc}setup failed`, `${svc}rotation-runbook`,
+      ['xai', 'integration-guide-for-the-developer-portal-onboarding-notes'].join('-'),
+      ['gsk', 'build_matrix_for_the_release_pipeline_and_nightly_jobs'].join('_'),
+      ['sk', 'admin', 'panel-settings-page-layout-and-navigation-for-ops'].join('-'),
+    ]) {
+      expect(redactProviderError(raw)).toBe(raw);
+    }
   });
 });
