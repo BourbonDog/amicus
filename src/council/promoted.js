@@ -142,9 +142,9 @@ const FINISH_LONE_UNDERSCORE = /(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
  * actually been reported, at least one of the five counts would be positive. An all-zero record
  * is therefore the absence of an observation, exactly as `utils/pricing.js :: resolveLegCost`
  * already rules for cost (v4.4 B2) — and an engine can hand us exactly that: counts that are
- * all zero. (A leg whose engine reported no count at all arrives with `tokens: null` —
+ * all zero. (A leg with no positive count in any message arrives with `tokens: null` —
  * `pricing.js :: sumPerMessageUsage`, B-SP-5 — which the `!tokens` test below also reads as
- * unreported.) Without this clause R-X44's not-reported arm was unreachable from the product
+ * unreported; an all-zero record from an older document is read the same way.) Without this clause R-X44's not-reported arm was unreachable from the product
  * (council #270 r4 review of G2, I1).
  *
  * NOT `pricing.js :: hasObservedTokens`, which was read and rejected: it tests input/output

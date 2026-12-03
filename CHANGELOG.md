@@ -7,21 +7,26 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
-- **A leg whose provider reported no token counts now records `usage.tokens: null`, not a row
-  of zeros.** `pricing.js :: sumPerMessageUsage` started from zeros and added whatever each
-  message reported, so "nothing was reported" and "zero tokens were used" wrote the same
-  `{ input: 0, output: 0, … }` into `progress.json`, the leg's `metadata.json`, the `--json` run
-  and wave documents, a council's `runStats` rows and the spend ledger. It now returns
-  `tokens: null` when not one message carried a token count; a message that did report zeros
-  keeps them. This supersedes the 4.14.0 note that the leg document and the spend ledger still
-  carried the summed zeros. A wave total over legs that reported none is `null` too, and so is a
-  subagent subtree whose billed child sessions reported no counts. Cost is unchanged: such a leg
-  already resolved to `unknown` (`?`), never `$0`. The spend ledger keeps its schema version, and
-  rows written before this change keep their zeros. `amicus watch` and the Workspace seat table
-  show `—` for such a leg, and council notes say `token usage not reported`, as they already did
-  for a missing count; `amicus spend` sums its token columns over the rows that reported counts.
-  The same holds for a leg that ends in an exception before any usage settles (for example a
-  refused `--thinking` level): its documents and ledger row now read `tokens: null`.
+- **A leg that showed no positive token count now records `usage.tokens: null`, not a row of
+  zeros.** `pricing.js :: sumPerMessageUsage` started from zeros and added whatever each message
+  reported, so "nothing was reported", the engine's all-zero placeholder block and a genuine
+  report wrote the same `{ input: 0, output: 0, … }` into `progress.json`, the leg's
+  `metadata.json`, the `--json` run and wave documents, a council's `runStats` rows and the
+  spend ledger. It now returns `tokens: null` unless some message shows a positive count in
+  some token field (a completed model call cannot have used zero input and zero output); any
+  positive count, cache-only included, keeps the summed numbers. This supersedes the 4.14.0 note
+  that the leg document and the spend ledger still carried the summed zeros. A wave total over
+  legs that showed none is `null` too, and so is a subagent subtree whose billed child sessions
+  showed none. Cost is unchanged: such a leg already resolved to `unknown` (`?`), never `$0`.
+  `amicus watch` and the Workspace seat table show `—` for such a leg, and council notes say
+  `token usage not reported`, as they already did. A leg that ends in an exception before any
+  usage settles (for example a refused `--thinking` level) reads `tokens: null` as well.
+- **`amicus spend` prints `—`, and `--json` / `amicus_spend` carry `tokens: null`, for a bucket in
+  which no row reported a token count** (the `total`, each `byModel` entry, each `group`, and
+  `wasted`), instead of a `0/0` beside a `?` cost; a bucket sums the rows that did report. The
+  spend ledger keeps its schema version. Ledger rows written before this change that hold
+  all-zero tokens are treated as not reported, because a completed call cannot have used zero
+  tokens.
 
 ## [4.16.2] - 2026-11-19
 

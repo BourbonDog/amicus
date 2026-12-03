@@ -103,7 +103,7 @@ function usageOfSession(messages) {
  * @param {object} [opts.logger] optional logger for best-effort debug lines
  * @returns {Promise<{sessions: Array<{id: string, tokens: object, costReported: number, priced: boolean}>,
  *   tokens: object|null, costReported: number, complete: boolean}>} `tokens` is null when no
- *   priced child reported a token count.
+ *   priced child showed a positive token count.
  */
 async function collectSubtreeUsage(client, rootSessionId, opts = {}) {
   const { directory, callTimeoutMs, logger } = opts;
@@ -146,7 +146,7 @@ async function collectSubtreeUsage(client, rootSessionId, opts = {}) {
         sessions.push({ id, tokens: u.tokens, costReported: u.costReported, priced: u.priced });
         if (u.priced) {
           costReported += u.costReported;
-          // A billed child whose messages carried no token report has `tokens: null`
+          // A billed child none of whose messages showed a positive token count has `tokens: null`
           // (pricing.js :: sumPerMessageUsage): its cost counts, its tokens are unknown.
           if (u.tokens) {
             anyTokens = true;

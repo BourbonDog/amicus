@@ -2218,8 +2218,8 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
       timedOut: false,
       aborted: false,
       taskId,
-      // B-SP-5: this path settled nothing, so no token count was observed: `tokens: null`,
-      // the shape pricing.js :: sumPerMessageUsage returns for an empty Map — never zeros.
+      // B-SP-5: no settled totals reach here (`mirror` is scoped to the try): null = "not carried";
+      // progress.json may still hold the last polled counts if the leg failed after the loop.
       usage: { tokens: null, costReported: 0 },
       // #133 P1: measured, not assumed — `sessionId` (assigned in `runHeadless`
       // at the `createSession`/shared-session branches) is in scope

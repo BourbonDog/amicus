@@ -233,13 +233,15 @@ describe("kind 'info' + channel 'output-truncated' (#218 PR 3)", () => {
    *
    * The round-4 review's I1: `formatOutputLengthReason`'s only caller (`headless.js :: runHeadless`)
    * hands it `sumPerMessageUsage(...)`.tokens. Until lane sp5 (B-SP-5) that seam summed a leg
-   * whose engine reported NO usage to all zeros; it now returns `null` there, and a REPORTED
-   * all-zero record (one whose messages did carry token counts) still arrives as zeros. The same
-   * seam writes the leg document's `usage`, so `promotedFacts` and `truncatedReviewNote` see it too.
+   * with no usable usage (none, or the engine's all-zero placeholder) to all zeros; it now returns
+   * `null` unless some message shows a positive count. An all-zero record can still reach the
+   * three formatters from an older document or a hand-built leg, and they must read it as
+   * unreported too. The same seam writes the leg document's `usage`, so `promotedFacts` and
+   * `truncatedReviewNote` see it either way.
    *
    * This pin uses `emptyUsageTotals()` itself — not a hand-written `{ reasoning: 0, output: 0 }`
    * — so it is the REAL object, and if pricing.js ever adds a sixth count the three formatters
-   * are re-checked against it automatically. A reported all-zero record is still the shape the
+   * are re-checked against it automatically. An all-zero record is still the shape the
    * three formatters must call unreported, and cost was never estimated from it
    * (`pricing.js :: resolveLegCost` resolves it to `unknown`). This pin covers the PROSE; the
    * `null` shape for an unreported leg is pinned in tests/utils/pricing.test.js.
