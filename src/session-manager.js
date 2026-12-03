@@ -10,6 +10,9 @@ const path = require('path');
 /** Canonical session dir name — new sessions are written here. */
 const SESSIONS_DIR = 'amicus_sessions';
 
+/** Thrown when the project's .claude or sessions dir is itself a link. Fixed text. */
+const LINKED_SESSIONS_MESSAGE = "The project's .claude or sessions directory is a link, which amicus does not follow.";
+
 /** Subagent sessions nest one level under their parent taskId dir. */
 const SUBAGENTS_DIR = 'subagents';
 
@@ -26,6 +29,8 @@ const SUBAGENTS_DIR = 'subagents';
  * // Returns: '/path/to/project/.claude/amicus_sessions/abc123'
  */
 function getSessionDir(projectDir, taskId) {
+  // A committed link is never followed (sessionsRootUnlessLinked below): refuse rather than resolve.
+  if (!sessionsRootUnlessLinked(projectDir)) { throw new Error(LINKED_SESSIONS_MESSAGE); }
   const sessionDir = path.join(projectDir, '.claude', SESSIONS_DIR, taskId);
   // Defense-in-depth: reject a taskId that would escape the sessions dir
   // (path separators / '..'). Callers pre-validate today; this is a backstop.
@@ -80,6 +85,7 @@ function sessionsRootUnlessLinked(projectDir) {
 }
 
 module.exports = {
+  LINKED_SESSIONS_MESSAGE,
   isLinkedEntry,
   sessionsRootUnlessLinked,
   getSessionDir,

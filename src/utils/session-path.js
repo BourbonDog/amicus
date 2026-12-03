@@ -11,12 +11,14 @@
 
 const fs = require('fs');
 const path = require('path');
-const { SESSIONS_DIR } = require('../session-manager');
+const { SESSIONS_DIR, sessionsRootUnlessLinked, LINKED_SESSIONS_MESSAGE } = require('../session-manager');
 const { lookupSessionProject } = require('./session-index');
 const { canonicalProjectPath } = require('./project-path');
 
 /** Resolve a session path under a single root, throwing on path traversal. */
 function safeSessionDirUnder(project, root, taskId) {
+  // A linked .claude or sessions dir is never followed (session-manager.js :: sessionsRootUnlessLinked).
+  if (root === SESSIONS_DIR && !sessionsRootUnlessLinked(project)) { throw new Error(LINKED_SESSIONS_MESSAGE); }
   // Resolve so both sides share the same drive/separator form; on Windows path.join
   // yields a driveless root (\tmp\...) while path.resolve(taskId) adds the drive.
   const sessionsDir = path.resolve(path.join(project, '.claude', root));

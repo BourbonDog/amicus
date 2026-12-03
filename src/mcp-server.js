@@ -7,7 +7,8 @@ const { getTools, getGuideText } = require('./mcp-tools');
 const os = require('os');
 const { logger } = require('./utils/logger');
 const { safeSessionDir } = require('./utils/validators');
-const { getSessionDir, SESSIONS_DIR } = require('./session-manager');
+const { getSessionDir, SESSIONS_DIR, sessionsRootUnlessLinked } = require('./session-manager');
+const { isSignallablePid, REFUSED_PID_MESSAGE } = require('./utils/abort-coordinator');
 const { readProgress, isStalled } = require('./sidecar/progress');
 const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
@@ -290,6 +291,11 @@ function checkPackForward(packForward, packRecord, prompt, project) {
   return require('./pack/pack-forward').prepareForward({
     forward: packForward, packRef: packRecord.name, prompt, project,
   });
+}
+
+/** A recorded pid that is not a valid target is never signalled; say so (the CLI's sentence). */
+function pidNotice(pid) {
+  return pid && !isSignallablePid(pid) ? { notice: REFUSED_PID_MESSAGE.trim() } : {};
 }
 
 /** Tool handler implementations */
@@ -835,7 +841,7 @@ const handlers = {
 
       // Crash-detection for hard-killed fanout processes: the wave branch
       // returns early, so the single-session pid probe below never runs here.
-      if (metadata.status === 'running' && metadata.pid) {
+      if (metadata.status === 'running' && isSignallablePid(metadata.pid)) { // a file pid: one rule (abort-coordinator.js)
         try { process.kill(metadata.pid, 0); } catch (err) {
           // EPERM means the pid exists but we lack permission to signal it —
           // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
@@ -890,7 +896,7 @@ const handlers = {
       return { content };
     }
 
-    if (metadata.status === 'running' && metadata.pid) {
+    if (metadata.status === 'running' && isSignallablePid(metadata.pid)) { // a file pid: one rule (abort-coordinator.js)
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
         // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
@@ -1069,7 +1075,7 @@ const handlers = {
   async amicus_list(input, project) {
     const cwd = project || getProjectDir(input.project);
     const root = path.join(cwd, '.claude', SESSIONS_DIR);
-    if (!fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
+    if (!sessionsRootUnlessLinked(cwd) || !fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
 
     // v4.7 F8 (D14): one enumeration behind both the CLI and MCP list surfaces
     // — enumerateSessions is the shared core (src/sidecar/read.js).
@@ -1257,7 +1263,7 @@ const handlers = {
       // must not block on the grace period.
       waitThenKill([metadata.pid, metadata.goPid]).catch(() => { /* best-effort */ });
       return textResult(JSON.stringify(stampEnvelope('abort', {
-        taskId: input.taskId, status: 'aborted', legsAborted,
+        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
           'the fan-out process will terminate shortly.',
       })));
@@ -1273,7 +1279,7 @@ const handlers = {
     waitThenKill(metadata.pid).catch(() => { /* best-effort */ });
 
     return textResult(JSON.stringify(stampEnvelope('abort', {
-      taskId: input.taskId, status: 'aborted',
+      taskId: input.taskId, status: 'aborted', ...pidNotice(metadata.pid),
       message: 'Session abort requested. The Amicus process will terminate shortly.',
     })));
   },

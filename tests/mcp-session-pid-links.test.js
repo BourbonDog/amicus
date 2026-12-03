@@ -1,0 +1,135 @@
+'use strict';
+/**
+ * The MCP server's own session paths follow the lane's two rules:
+ * - a pid read from a session's metadata.json is probed or signalled only when it is a valid target
+ *   (utils/abort-coordinator.js :: isSignallablePid); amicus_abort says so with the CLI's fixed
+ *   sentence (REFUSED_PID_MESSAGE), and amicus_status treats an unusable pid as no pid;
+ * - a `.claude` or sessions dir that is itself a link is never followed: getSessionDir and the
+ *   session path resolver refuse it, and amicus_list does not list through it.
+ * process.kill is a recording mock in every test; no real process is signalled.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+jest.mock('../src/utils/logger', () => ({
+  logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
+}));
+
+const { handlers } = require('../src/mcp-server');
+const { REFUSED_PID_MESSAGE } = require('../src/utils/abort-coordinator');
+const { getSessionDir } = require('../src/session-manager');
+const { safeSessionDir } = require('../src/utils/session-path');
+
+const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
+let root; let project; let killSpy;
+beforeEach(() => {
+  process.env.AMICUS_ABORT_GRACE_MS = '20';
+  killSpy = jest.spyOn(process, 'kill').mockImplementation(() => true);
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-pid-links-')));
+  project = path.join(root, 'proj');
+  fs.mkdirSync(project);
+});
+afterEach(async () => {
+  await new Promise((r) => setTimeout(r, 300)); // fire-and-forget aborts finish against the mock
+  killSpy.mockRestore();
+  delete process.env.AMICUS_ABORT_GRACE_MS;
+  fs.rmSync(root, { recursive: true, force: true });
+});
+function writeSession(taskId, meta) {
+  const dir = path.join(project, '.claude', 'amicus_sessions', taskId);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId, ...meta }));
+}
+const parse = (res) => JSON.parse(res.content[0].text);
+
+describe('amicus_abort: a refused metadata.json pid is reported with the CLI sentence and never signalled', () => {
+  test.each([[-1], [1], [process.pid]])('single session, pid %p', async (pid) => {
+    writeSession('beefb0b1', { status: 'running', pid });
+    const body = parse(await handlers.amicus_abort({ taskId: 'beefb0b1' }, project));
+    expect(body.status).toBe('aborted');
+    expect(body.notice).toBe(REFUSED_PID_MESSAGE.trim());
+    await new Promise((r) => setTimeout(r, 300));
+    expect(killSpy).not.toHaveBeenCalled();
+  });
+
+  test('wave, pid -1', async () => {
+    writeSession('beefb0b2', { status: 'running', type: 'wave', legs: [], pid: -1 });
+    const body = parse(await handlers.amicus_abort({ taskId: 'beefb0b2' }, project));
+    expect(body.notice).toBe(REFUSED_PID_MESSAGE.trim());
+    await new Promise((r) => setTimeout(r, 300));
+    expect(killSpy.mock.calls.filter(([p]) => p === -1)).toEqual([]);
+  });
+
+  test('an ordinary pid carries no notice (unchanged)', async () => {
+    writeSession('beefb0b3', { status: 'running', pid: 54321 });
+    const body = parse(await handlers.amicus_abort({ taskId: 'beefb0b3' }, project));
+    expect('notice' in body).toBe(false);
+  });
+});
+
+describe('amicus_status: an unusable metadata.json pid is not probed (it reads as no pid)', () => {
+  test.each([[-1], [1], [process.pid]])('single session, pid %p: no probe, still running', async (pid) => {
+    writeSession('beefb0c1', { status: 'running', pid, headless: true });
+    await handlers.amicus_status({ taskId: 'beefb0c1' }, project);
+    expect(killSpy).not.toHaveBeenCalled();
+    const meta = JSON.parse(fs.readFileSync(path.join(project, '.claude', 'amicus_sessions', 'beefb0c1', 'metadata.json'), 'utf-8'));
+    expect(meta.status).toBe('running');
+  });
+
+  test('wave, pid -1: no probe', async () => {
+    writeSession('beefb0c2', { status: 'running', type: 'wave', legs: [], pid: -1 });
+    await handlers.amicus_status({ taskId: 'beefb0c2' }, project);
+    expect(killSpy).not.toHaveBeenCalled();
+  });
+
+  test('an ordinary pid is still probed (unchanged)', async () => {
+    writeSession('beefb0c3', { status: 'running', pid: 54321, headless: true });
+    await handlers.amicus_status({ taskId: 'beefb0c3' }, project);
+    expect(killSpy).toHaveBeenCalledWith(54321, 0);
+  });
+});
+
+describe('a linked .claude or sessions dir is never followed by the MCP session paths', () => {
+  function linkSessions() {
+    const elsewhere = path.join(root, 'elsewhere');
+    fs.mkdirSync(path.join(elsewhere, 'beefb0d1'), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, 'beefb0d1', 'metadata.json'), JSON.stringify({ taskId: 'beefb0d1', status: 'complete', model: 'x' }));
+    fs.mkdirSync(path.join(project, '.claude'));
+    fs.symlinkSync(elsewhere, path.join(project, '.claude', 'amicus_sessions'), DIR_LINK);
+    return elsewhere;
+  }
+  const LINKED = /^The project's \.claude or sessions directory is a link, which amicus does not follow\.$/;
+
+  test('getSessionDir and safeSessionDir refuse it', () => {
+    linkSessions();
+    expect(() => getSessionDir(project, 'beefb0d1')).toThrow(LINKED);
+    expect(() => safeSessionDir(project, 'beefb0d1')).toThrow(LINKED);
+  });
+
+  test('amicus_list lists nothing through it, and nothing under it is read', async () => {
+    const elsewhere = linkSessions();
+    const reads = jest.spyOn(fs, 'readFileSync');
+    const lists = jest.spyOn(fs, 'readdirSync');
+    const exists = jest.spyOn(fs, 'existsSync');
+    const res = await handlers.amicus_list({}, project);
+    const under = (s) => s.mock.calls.filter(([p]) => String(p).startsWith(path.join(project, '.claude', 'amicus_sessions')) || String(p).startsWith(elsewhere));
+    expect(res.content[0].text).toBe('No amicus sessions found.');
+    expect(under(reads)).toEqual([]);
+    expect(under(lists)).toEqual([]);
+    expect(under(exists)).toEqual([]); // existsSync on the linked dir would follow it
+  });
+
+  test('amicus_status on a session behind the link is an error, and nothing under it is read', async () => {
+    const elsewhere = linkSessions();
+    const reads = jest.spyOn(fs, 'readFileSync');
+    let res;
+    try { res = await handlers.amicus_status({ taskId: 'beefb0d1' }, project); } catch (e) { res = { thrown: e.message }; }
+    expect(reads.mock.calls.filter(([p]) => String(p).startsWith(elsewhere) || String(p).includes('amicus_sessions'))).toEqual([]);
+    expect(JSON.stringify(res)).not.toContain('"status":"complete"');
+  });
+
+  test('an ordinary sessions dir is unchanged', () => {
+    expect(getSessionDir(project, 'beefb0e1')).toBe(path.join(project, '.claude', 'amicus_sessions', 'beefb0e1'));
+  });
+});
