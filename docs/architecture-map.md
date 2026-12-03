@@ -29,6 +29,7 @@ src/
 │   ├── briefings.js
 │   ├── chair-fallback.js
 │   ├── debate.js
+│   ├── doctor-seat-promotion.js
 │   ├── findings.js
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
@@ -555,6 +556,7 @@ evals/
 | `council/briefings.js` |  | `ANTI_SYCOPHANCY_CLAUSE`, `FINDINGS_CONTRACT`, `FINDINGS_JSON_SHAPE`, `FINDINGS_TWO_PART_FRAMING`, `buildSeatBriefing()` |
 | `council/chair-fallback.js` |  | `pickFallbackChair()`, `classifyChairAttempt()` |
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
+| `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |

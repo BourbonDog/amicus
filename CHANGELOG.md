@@ -13,6 +13,14 @@ All notable changes to Amicus are documented here. Format follows
   counted as a review. A seat its once-only retry rescued is not marked, and the key is absent on
   every other row, so existing rows and readers are unchanged. (#257)
 
+- **`amicus doctor` warns about a seat that keeps answering only in its reasoning channel.** A
+  new `seat-promotion` row ("Reasoning-only seats") warns when a seat — an alias and the model it
+  resolved to — was lost that way in 2 of its last 3 council runs, names it with the count, and
+  says to re-seat it. It only warns: `doctor`'s exit code does not move. It reads the ledger's
+  new `promoted` field, so it cannot fire until two council runs have been recorded by this
+  release or a later one, and it never fires in CI, whose config directory starts empty on every
+  run. A check inside `council run` itself is not part of this. (#257)
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

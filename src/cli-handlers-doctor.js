@@ -179,6 +179,7 @@ async function runDoctorChecks(depsOverride = {}) {
   checks.push(guard('aliases', 'Model aliases', () => aliasCheck.evaluateAliasesCheck(d)));
   checks.push(guard('output-budget', 'Output budget', () => outputBudgetCheck.evaluateOutputBudget(d))); // #218 PR 2
   checks.push(guard('curated-pins', 'Shipped pins', () => curatedPinsCheck.evaluateCuratedPins(d))); // #238 Phase 2: the owner-mode reset, one doctor away
+  checks.push(guard('seat-promotion', 'Reasoning-only seats', () => require('./council/doctor-seat-promotion').evaluateSeatPromotion(d))); // #257 r3 C2: warn-only; required here, not at the top, because this file is at 298/300
 
   checks.push(guard('anthropic-base-url', 'ANTHROPIC_BASE_URL',
     () => baseUrlCheck.evaluateAnthropicBaseUrl(d)));

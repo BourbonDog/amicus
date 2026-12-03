@@ -85,6 +85,10 @@ function makeBaseDeps({ omit = [], ...overrides } = {}) {
     loadCuratedPins: () => ({ version: 1, pins: { gemini: { routes: { openrouter: 'openrouter/google/gemini-3.5-flash' }, verifiedOn: '2026-08-04' } }, retired: {}, notable: [] }),
     buildFallbackDriftReport: () => [],
     isSourceCheckout: () => false,
+    // #257 r3 C2: the seat-promotion row reads the council ledger through this seam
+    // (council/doctor-seat-promotion.js falls back to the real getConfigDir() ledger when it
+    // is absent). Pinned empty so a "pure doctor suite" never reads the host's ledger.
+    readLedgerRows: () => [],
     // B3 (council review of PR 198): deterministic no-repair fixture — the
     // 'defaults'-sourced row above would fall through to [] via the real
     // alias-audit module anyway (not 'user-config'), but pinning it explicitly
