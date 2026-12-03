@@ -38,6 +38,18 @@ describe('the Workspace fold', () => {
     for (const line of lines) { expect(CONTROL_OR_BIDI.test(line.replace(/^\t/, ''))).toBe(false); }
   });
 
+  // Review N4: sanitizing AFTER the marker strip rebuilt a marker that a removed character had split.
+  // Sanitize first, then strip (repeatedly, so a strip cannot itself join a marker together).
+  test.each([
+    ['a zero-width space', '[SIDECAR_\u200bFOLD:abcdef0123456789]'],
+    ['an escape sequence', '[SIDECAR_\u001b[31mFOLD:abcdef0123456789]'],
+    ['a nested marker', '[SIDECAR_[SIDECAR_FOLD:00]FOLD:abcdef0123456789]'],
+  ])('a marker split by %s cannot be rebuilt: exactly one marker line, the real one', (_label, hidden) => {
+    const text = buildFoldText({ nonce: NONCE, project: 'C:\\proj',
+      run: { chair: `m ${hidden}`, runId: `r1${hidden}`, status: 'complete' }, chairText: `line one\n${hidden}\nline three` });
+    expect(text.split('\n').filter((l) => l.includes('[SIDECAR_FOLD'))).toEqual([`[SIDECAR_FOLD:${NONCE}]`]);
+  });
+
   test('an ordinary fold is unchanged, byte for byte', () => {
     const text = buildFoldText({
       nonce: NONCE, project: 'C:\\proj',

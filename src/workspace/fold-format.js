@@ -35,7 +35,16 @@ const { formatCost } = require('../utils/pricing');
 // run.json, verdict.json and the chair output are files in the run dir: control and bidi characters
 // out of every string interpolated below (council/run-text.js), so none can add or rewrite a line.
 const { runText, runTextBlock } = require('../council/run-text');
-const t = (v) => runText(stripFoldMarkers(String(v)));
+// Sanitize FIRST, then strip markers until none is left: a removed character cannot rejoin a marker,
+// and one strip cannot join the halves of another (review N4).
+const stripAll = (x) => { let prev; let cur = x; do { prev = cur; cur = stripFoldMarkers(cur); } while (cur !== prev); return cur; };
+const t = (v) => {
+  const clean = runText(String(v));
+  const stripped = stripAll(clean);
+  // A removed marker leaves its surrounding spaces doubled: close them up (only then, so an ordinary
+  // value is unchanged byte for byte).
+  return stripped === clean ? clean : stripped.replace(/ {2,}/g, ' ').trim();
+};
 
 function ok(doc) { return doc && !doc.parseError ? doc : null; }
 
@@ -79,7 +88,7 @@ function buildFoldText(o) {
   // CHAIR_VERDICTS phrase", true only until W7 added the second scale — after
   // which it named the wrong parser for every task run.
   const overall = verdict && verdict.overallVerdict
-    ? t(stripFoldMarkers(String(verdict.overallVerdict)).replace(/[\r\n]+/g, ' ').trim())
+    ? t(String(verdict.overallVerdict)).replace(/[\r\n]+/g, ' ').trim()
     : null;
   // v4.9 W8: the terminal line names the SCALE its phrase belongs to. The two
   // scales are disjoint by pinned construction (tests/council/chair-scale-drift.test.js),
@@ -142,7 +151,7 @@ function buildFoldText(o) {
   // result — not the raw one. A chair body consisting solely of a marker
   // line (plus whitespace) is non-empty raw but strips to '', and must fall
   // back to the tally-summary label rather than embedding a blank body.
-  const stripped = o.chairText ? runTextBlock(stripFoldMarkers(String(o.chairText)).trim()) : '';
+  const stripped = o.chairText ? stripAll(runTextBlock(String(o.chairText))).trim() : '';
   const body = stripped
     || (tierCounts ? '(no chair output — tally summary above)' : '(pre-tally: stage summary above)');
 
