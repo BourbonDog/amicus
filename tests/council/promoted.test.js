@@ -295,7 +295,14 @@ describe('council/promoted — the one vocabulary for a promoted leg (#257)', ()
  *     `(${facts.reasoning} reasoning / ${facts.output} output tokens)` → "composed from …".
  *   NOTEREVIEW — replace `Note: the text shown is the model's reasoning` with
  *     `Note: this review is the model's reasoning` → "never calls the text a review".
- *   NOTEGUARDDROPPED — delete the `if (!facts || …) { return ''; }` line → "the empty string …".
+ *   NOTEGUARDDROPPED — in reasoningOnlyAnswerNote (the THIRD of three byte-identical guard lines in
+ *     this file; the others sit in tokenSplit and reasoningOnlyClause) delete the single line
+ *     `  if (!facts || typeof facts !== 'object' || Array.isArray(facts)) { return ''; }`
+ *     → measured red here: "the empty string for anything that is not a promoted leg …" only.
+ *     The same edit also turns red "an error result carrying promoted: true prints no note" and
+ *     "not promoted, no result, null, an interactive result …" in tests/sidecar/session-utils.test.js, and
+ *     "a leg document written before the field existed …" and "exactly one note …" in
+ *     tests/sidecar/fanout-output.test.js.
  */
 describe('#257 R1 — reasoningOnlyAnswerNote, the solo/fanout note', () => {
   const REPORTED = { promoted: true, finish: 'stop',

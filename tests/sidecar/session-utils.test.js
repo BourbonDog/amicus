@@ -828,14 +828,18 @@ describe('startOpenCodeServer lock-class start retry', () => {
  * #257 R1 (owner decision 2026-12-03): the solo commands follow a promoted answer with ONE
  * stderr note; stdout stays the model's text. Named mutants:
  *   NOTEDROPPED — delete the `for (const note of soloNotes(result)) …` line in outputSummary
- *     → "a completed promoted result: …" and "unreported usage …" go red.
+ *     → "a completed promoted result: …", "unreported usage …" and HOSTILE go red here (and the
+ *     start / continue / resume tests in their own files).
  *   NOTEONERROR — in soloNotes replace
  *     `resolveTerminalState(result).status === 'error' ? null : promotedFacts(result)` with
  *     `promotedFacts(result)` → "an error result carrying promoted: true prints no note" goes red.
- *   NOTEONSTDOUT — replace `process.stderr.write(` with `process.stdout.write(` in outputSummary
- *     → "a completed promoted result: …" goes red (stderr empty).
- *   FINISHRAW — in soloNotes replace `promotedFacts(result)` with
- *     `{ ...promotedFacts(result), finish: result.finish }` → the HOSTILE test goes red.
+ *   NOTEONSTDOUT — in outputSummary (ONE site; finalizeSession has another stderr write, leave it) replace
+ *     `soloNotes(result)) { process.stderr.write(` with `soloNotes(result)) { process.stdout.write(`
+ *     → measured red: "a completed promoted result: …", "unreported usage …" and HOSTILE.
+ *   FINISHRAW — in soloNotes replace `? null : promotedFacts(result);` with
+ *     `? null : promotedFacts(result) && { ...promotedFacts(result), finish: result.finish };`
+ *     → measured red: HOSTILE only (a bare spread of a non-promoted result would also print a note
+ *     for plain results, so the edit keeps the `promotedFacts(result) &&` guard).
  */
 describe('#257 R1 — soloNotes and the stderr note', () => {
   const { soloNotes: notesOf, outputSummary: printSummary } = require('../../src/sidecar/session-utils');

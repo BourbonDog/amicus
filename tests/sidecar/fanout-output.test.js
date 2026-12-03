@@ -81,8 +81,10 @@ describe('formatWaveHuman cost', () => {
  * #257 R1 (owner decision 2026-12-03): fanout marks a promoted leg inside its own section, which
  * also covers `fanout --retry-failed` and `amicus read <waveId>` (both render through
  * formatWaveHuman). Named mutants: FANOUTNOTEDROPPED — delete `if (note) { lines.push(note); }`
- * → "the note follows the reasoning …" and "unreported usage …" go red; FANOUTFINISHRAW — replace
- * `promotedFacts(leg)` with `{ ...promotedFacts(leg), finish: leg.finish }` → HOSTILE goes red.
+ * → "the note follows the reasoning …", "exactly one note …", "unreported usage …" and HOSTILE go red;
+ * FANOUTFINISHRAW — in formatWaveHuman replace `reasoningOnlyAnswerNote(promotedFacts(leg))` with
+ * `reasoningOnlyAnswerNote(promotedFacts(leg) && { ...promotedFacts(leg), finish: leg.finish })`
+ * → measured red: HOSTILE only (the `&&` guard keeps non-promoted legs unchanged).
  */
 describe('#257 R1 — a promoted leg is marked inside its own section', () => {
   const NOTE = "Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'stop').";
