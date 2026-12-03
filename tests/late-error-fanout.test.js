@@ -73,6 +73,11 @@ describe('the published schemas declare the field', () => {
   });
   test('wave.schema.json accepts a wave whose leg carries lateError', () => {
     const legDoc = buildRunResult({ taskId: 'w1-1', metadata: { model: 'x/y', status: 'complete', lateError: LATE }, summary: 's', waveId: 'w1' });
-    expect(compile('wave')(buildWaveResult({ waveId: 'w1', legs: [legDoc] }))).toBe(true);
+    const validate = compile('wave');
+    const wave = buildWaveResult({ waveId: 'w1', legs: [legDoc] });
+    expect(validate(wave)).toBe(true);
+    // fix round 1 (review M6): the declaration bites — a non-string rider on a leg is rejected (named mutant
+    // "WAVESCHEMAUNDECLARED": delete the wave schema's `lateError` block -> reds this line).
+    expect(validate({ ...wave, legs: [{ ...wave.legs[0], lateError: 42 }] })).toBe(false);
   });
 });

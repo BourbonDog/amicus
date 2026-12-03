@@ -71,3 +71,15 @@ test('a COMPLETED resume stamps lateError, and a resume without one clears the o
   await resumeSidecar({ taskId: 'res0n011', project: projectDir, headless: true, timeout: 5, json: true });
   expect('lateError' in meta('res0n011')).toBe(false);
 });
+
+// fix round 1 (review M7): the case only resume's reopen delete guards — a resume that ENDS IN ERROR after
+// an earlier late-error completion. Its error branch writes the metadata directly (no finalizeSession), so
+// without updateSessionStatus's `delete meta.lateError` the stale rider would sit on an error leg.
+// Named mutant RESUMESTALELATE (resume.js: drop ` delete meta.lateError;`) reds this test.
+test('a resume that ends in error drops the rider of the earlier completed attempt', async () => {
+  seedSession('err0n011', { lateError: LATE });
+  runHeadless.mockResolvedValue({ summary: '', completed: false, timedOut: false, aborted: false, taskId: 'err0n011', error: 'boom', usage });
+  await resumeSidecar({ taskId: 'err0n011', project: projectDir, headless: true, timeout: 5, json: true });
+  expect(meta('err0n011').status).toBe('error');
+  expect('lateError' in meta('err0n011')).toBe(false);
+});

@@ -15,8 +15,9 @@
  *   SHAREDSTALELATE    session-finalize.js — drop `delete metadata.lateError;` from the error branch.
  *                      -> reds 'an error result REMOVES a stale rider …'.
  *   RESUMESTALELATE    resume.js :: updateSessionStatus — drop ` delete meta.lateError;` from the reopen line.
- *                      -> reds "resume's reopen drops the previous attempt's lateError" (only: the reopen test's
- *                         second resume still clears it, because finalizeSession deletes an absent rider).
+ *                      -> reds "resume's reopen drops the previous attempt's lateError" and (fix round 1, M7)
+ *                         tests/late-error-reopen.test.js 'a resume that ends in error drops the rider …'; a CLEAN
+ *                         resume is cleared by finalizeSession anyway.
  *   NOTEORDERSWAPPED   session-utils.js :: soloNotes — swap the two array entries.
  *                      -> reds 'promoted AND late: …'.
  *   NOTEONERROR        session-utils.js :: soloNotes — `ok ? lateErrorNote(…) : ''` -> `lateErrorNote(…)`.

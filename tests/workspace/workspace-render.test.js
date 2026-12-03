@@ -206,6 +206,17 @@ describe('workspace-render.js (headless painter proof — the 3 gaps the plan-ma
       expect(tbody.children[1].children[2].textContent).toBe('complete');
       expect('title' in tbody.children[1].children[2].attributes).toBe(false);
     });
+    // fix round 1 (review M8): blind mode masks the seat, and provider text can name a model, so the quote
+    // stays out of the title there; the marker stays. Named mutant "BLINDTITLELEAK": drop `!blindOn &&`.
+    test('blind mode keeps the marker and leaves the quoted error out of the title', () => {
+      const container = document.createElement('div');
+      AmicusRender.renderCost(container, { rows: [
+        { model: 'gpt', role: 'seat', status: 'complete', durationMs: 1000, costDisplay: '$0.01', lateError: 'No endpoints found for openai/gpt-x.' },
+      ], totalDisplay: '$0.01' }, true, () => 'Review A');
+      const cell = container.children[0].children[1].children[0].children[2];
+      expect(cell.textContent).toBe('complete · engine error after output');
+      expect('title' in cell.attributes).toBe(false);
+    });
   });
 
   // ⚠️ R4 COUNCIL REVIEW (fourth live paid council, major, unanimous): renderHeaderChips and

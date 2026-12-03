@@ -253,7 +253,7 @@
       return el('tr', {}, [
         el('td', {}, [name]),
         el('td', {}, [r.role || '—']),
-        el('td', r.lateError ? { title: 'engine error after output: ' + r.lateError } : {}, [r.lateError ? (r.status || '—') + ' · engine error after output' : (r.status || '—')]), // N-01
+        el('td', r.lateError && !blindOn ? { title: 'engine error after output: ' + r.lateError } : {}, [r.lateError ? (r.status || '—') + ' · engine error after output' : (r.status || '—')]), // N-01; blind mode keeps the quote (which can name a model) out of the title
         el('td', { className: 'num' }, [dur]),
         el('td', { className: 'num' }, [r.costDisplay || '—']),
       ]);
