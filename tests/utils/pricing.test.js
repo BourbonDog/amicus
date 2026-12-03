@@ -25,13 +25,46 @@ describe('sumPerMessageUsage', () => {
     expect(pricing.sumPerMessageUsage(none)).toEqual({ tokens: null, costReported: 0 });
   });
 
-  // Preservation pins (GREEN at base). Named mutant "OBSERVEDNEVERSET": delete the line
-  // `if (v && v.tokens && typeof v.tokens === 'object') { observed = true; }` — both of these go red.
-  it('a REPORTED zero stays an object of zeros', () => {
+  // Fix round 1 (owner 2026-12-03): "observed" means SOME message shows a POSITIVE count in some
+  // token field. A completed model call cannot have used zero input and zero output, so the
+  // engine's all-zero placeholder (SDK AssistantMessage.tokens, every field 0) is not a measurement.
+  // Named mutant "ZEROISREPORTED": treat any tokens object as observed again.
+  const ZERO_BLOCK = () => ({ input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } });
+  it('the engine all-zero placeholder block sums to tokens: null (nothing was observed)', () => {
     const map = new Map();
-    map.set('m1', { tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0 });
-    expect(pricing.sumPerMessageUsage(map).tokens).toEqual({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+    map.set('m1', { tokens: ZERO_BLOCK(), cost: 0 });
+    map.set('m2', { tokens: ZERO_BLOCK(), cost: 0 });
+    expect(pricing.sumPerMessageUsage(map)).toEqual({ tokens: null, costReported: 0 });
   });
+
+  // Named mutant "CACHEIGNORED": make only input/output/reasoning count as observation.
+  it.each([
+    ['input', { input: 3 }], ['output', { output: 2 }], ['reasoning', { reasoning: 9 }],
+    ['cache read', { cache: { read: 50, write: 0 } }], ['cache write', { cache: { read: 0, write: 7 } }],
+  ])('a positive %s count alone makes the leg observed and keeps its numbers', (_n, part) => {
+    const map = new Map();
+    map.set('m1', { tokens: { ...ZERO_BLOCK(), ...part }, cost: 0 });
+    const t = pricing.sumPerMessageUsage(map).tokens;
+    expect(t).not.toBeNull();
+    expect(t.input + t.output + t.reasoning + t.cacheRead + t.cacheWrite).toBeGreaterThan(0);
+  });
+
+  it('one placeholder message plus one real message keeps the real numbers', () => {
+    const map = new Map();
+    map.set('m1', { tokens: ZERO_BLOCK(), cost: 0 });
+    map.set('m2', { tokens: { input: 5, output: 1, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0 });
+    expect(pricing.sumPerMessageUsage(map).tokens).toEqual({ input: 5, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('non-finite, negative and non-number counts never make a leg observed', () => {
+    for (const bad of [NaN, Infinity, -Infinity, -4, '7', null, undefined, {}, true]) {
+      const map = new Map();
+      map.set('m1', { tokens: { input: bad, output: bad, reasoning: bad, cache: { read: bad, write: bad } }, cost: 0 });
+      expect(pricing.sumPerMessageUsage(map).tokens).toBeNull();
+    }
+  });
+
+  // Named mutant "OBSERVEDNEVERSET": delete the line that sets `observed = true`.
 
   it('one message with a token report among others without makes the total an object', () => {
     const map = new Map();
@@ -207,7 +240,10 @@ describe('tokens: null through resolveUsage and sumWaveUsage (lane sp5)', () => 
     expect(u.subtree.tokens).toEqual({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
   });
 
-  it('a wave whose legs reported no tokens sums to tokens: null, not zeros', () => {
+  it('a wave whose legs observed no tokens (null, or an all-zero object from an older row) sums to null', () => {
+    const ZERO_LEG = { usage: { tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+      cost: { amount: null, currency: 'USD', source: 'unknown' } } };
+    expect(pricing.sumWaveUsage([ZERO_LEG, NULL_LEG]).tokens).toBeNull();
     expect(pricing.sumWaveUsage([NULL_LEG, NULL_LEG]).tokens).toBeNull();
     expect(pricing.sumWaveUsage([]).tokens).toBeNull();
     expect(pricing.sumWaveUsage([{}]).tokens).toBeNull();

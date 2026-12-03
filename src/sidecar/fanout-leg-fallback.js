@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const { logger } = require('../utils/logger');
+const { hasPositiveCount } = require('../utils/pricing');
 const { classifyLegError, isRetryable } = require('../utils/error-classify');
 const { deriveChain } = require('./fallback-chains');
 const { gatewayOf } = require('../utils/gateway-router');
@@ -64,11 +65,12 @@ function foldTokens(blocks) {
 }
 
 /**
- * foldTokens over the blocks that were OBSERVED. `null` when not one was: a sum of
- * no token reports is not a report of zero tokens (pricing.js :: sumPerMessageUsage).
+ * foldTokens over the blocks that were OBSERVED (a positive count somewhere, pricing.js ::
+ * hasPositiveCount). `null` when not one was: a sum of no token reports is not a report of
+ * zero tokens (pricing.js :: sumPerMessageUsage).
  */
 function foldObservedTokens(blocks) {
-  const seen = blocks.filter((t) => t && typeof t === 'object');
+  const seen = blocks.filter((t) => hasPositiveCount(t));
   return seen.length > 0 ? foldTokens(seen) : null;
 }
 

@@ -701,4 +701,12 @@ describe('sumAttemptUsage with tokens: null attempts (lane sp5)', () => {
     expect(folded.subtree.cost.amount).toBe(0.3);
     expect(folded.subtreeUnknown).toBe(true);
   });
+
+  test('attempts whose token blocks are all zeros fold to null, like attempts with no block', () => {
+    const zero = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
+    const folded = sumAttemptUsage([att({ tokens: zero, cost: { amount: 0.01, currency: 'USD', source: 'reported' } }),
+      att({ tokens: { ...zero }, cost: { amount: 0.02, currency: 'USD', source: 'reported' } })]);
+    expect(folded.tokens).toBeNull();
+    expect(folded.cost.amount).toBeCloseTo(0.03, 10);
+  });
 });

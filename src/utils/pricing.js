@@ -15,15 +15,34 @@ function emptyUsageTotals() {
   return { tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, costReported: 0 };
 }
 
+const isPositive = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
+
+/**
+ * Does a token block show at least one POSITIVE count? Reads every field the summing loop
+ * below reads, in BOTH shapes: the engine's per-message block (SDK `AssistantMessage.tokens`,
+ * node_modules/@opencode-ai/sdk/dist/gen/types.gen.d.ts: input, output, reasoning,
+ * cache.read, cache.write) and a summed block (cacheRead, cacheWrite). NaN, +/-Infinity,
+ * negatives and non-numbers never count.
+ * @param {object|null|undefined} t
+ * @returns {boolean}
+ */
+function hasPositiveCount(t) {
+  if (!t || typeof t !== 'object') { return false; }
+  const c = t.cache && typeof t.cache === 'object' ? t.cache : {};
+  return [t.input, t.output, t.reasoning, c.read, c.write, t.cacheRead, t.cacheWrite].some(isPositive);
+}
+
 /**
  * Sum per-message usage. The poll loop re-reads ALL messages each poll, so the
  * caller stores the latest snapshot per message id in a Map; summing the Map's
  * values avoids double-counting streamed growth.
  *
- * `tokens` is `null` when not one message carried a token report: "no count was
- * observed" is not "zero tokens were used". A message that did report zeros keeps
- * them, so a real reported zero is still a zero. `costReported` is unchanged (0 when
- * nothing was billed); cost resolution already treats it as unobserved (resolveLegCost).
+ * `tokens` is `null` unless some message shows a POSITIVE count in some token field
+ * (`hasPositiveCount`): a model call that completed cannot have used zero input and zero
+ * output, so the engine's all-zero placeholder block (and a provider that reports nothing)
+ * is "not observed", never a measurement of zero. A leg with any positive count, cache-only
+ * included, keeps its summed numbers. `costReported` is unchanged (0 when nothing was
+ * billed); cost resolution already treats an all-zero total as unobserved (resolveLegCost).
  * @param {Map<string,{tokens?:object, cost?:number}>} map
  * @returns {{tokens: object|null, costReported: number}}
  */
@@ -31,7 +50,7 @@ function sumPerMessageUsage(map) {
   const totals = emptyUsageTotals();
   let observed = false;
   for (const v of map.values()) {
-    if (v && v.tokens && typeof v.tokens === 'object') { observed = true; }
+    if (v && hasPositiveCount(v.tokens)) { observed = true; }
     const t = v && v.tokens ? v.tokens : {};
     totals.tokens.input += t.input || 0;
     totals.tokens.output += t.output || 0;
@@ -205,7 +224,7 @@ function sumWaveUsage(legs) {
       subtreeCost += st.cost.amount; subtreeSessions += st.sessions || 0;
     }
     if (!u || !u.cost) { unpricedLegs++; continue; }
-    if (u.tokens && typeof u.tokens === 'object') { anyTokens = true; }
+    if (hasPositiveCount(u.tokens)) { anyTokens = true; }
     for (const k of Object.keys(tokens)) { tokens[k] += (u.tokens && u.tokens[k]) || 0; }
     if (typeof u.cost.amount === 'number') { amount += u.cost.amount; anyAmount = true; }
     if (u.cost.source === 'reported') { reportedLegs++; }
@@ -236,5 +255,5 @@ function formatCost(cost) {
   return (cost.source === 'estimated' || cost.source === 'mixed') ? `~${dollars}` : dollars;
 }
 
-module.exports = { emptyUsageTotals, sumPerMessageUsage, lookupPricing, hasObservedTokens,
+module.exports = { emptyUsageTotals, sumPerMessageUsage, hasPositiveCount, lookupPricing, hasObservedTokens,
   resolveLegCost, resolveUsage, sumWaveUsage, formatCost };
