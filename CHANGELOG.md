@@ -3,6 +3,16 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Added
+
+- **Council ledger rows record a seat lost to its reasoning channel.** A row of
+  `council-ledger.jsonl` now carries `promoted: true` when that model (alias and resolved model)
+  ended the run with a bench seat that answered only in its reasoning channel and so was not
+  counted as a review. A seat its once-only retry rescued is not marked, and the key is absent on
+  every other row, so existing rows and readers are unchanged. (#257)
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

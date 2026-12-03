@@ -916,7 +916,7 @@ Two standing uses from the skill's
 optional elements (v2.2.0): **debate mode** tallies provisionally with `--no-ledger` after Stage 2
 and records only the final post-rebuttal tally, and **expert-lens runs** always pass `--no-ledger`
 (lens reviews aren't comparable to standard reviews, so they must not feed `stats`). This is
-best-effort: a ledger write failure prints a notice to stderr but does not fail the tally.
+best-effort: a ledger write failure prints a notice to stderr but does not fail the tally. **Since the next release** (#257) a row also carries `promoted: true` when that (`model`, `resolvedModel`) ended the run with a bench seat lost because it answered only in its reasoning channel — the seat `seatsReviewed` does not count; a seat its retry rescued is not marked, and judge, chair, repair and superseded rows never mark a row. The key is absent otherwise, and absent on every row written before that release.
 
 ---
 
