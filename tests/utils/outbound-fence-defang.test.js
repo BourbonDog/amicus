@@ -225,3 +225,28 @@ describe('fix round 1: no body can leave a live outbound fence tag', () => {
     expect(defangOutboundFenceTags('a < council_briefing> b')).toBe('a &lt; council_briefing> b');
   });
 });
+
+// ── Lane sec fix round 2 (re-review R1-M1): invisible and look-alike characters ─
+describe('fix round 2: invisible and look-alike characters cannot rebuild an outbound tag', () => {
+  const { looseTagStarts, unicodeTags } = require('../helpers/fence-corpus');
+  const FAMILY = 'council_briefing|previous_conversation';
+
+  test('U2 the Unicode corpus, both names: no case leaves a tag for a normalizing reader', () => {
+    const corpus = [...unicodeTags('council_briefing'), ...unicodeTags('previous_conversation')];
+    const live = corpus.filter((c) => looseTagStarts(FAMILY, defangOutboundFenceTags(`ok${c}\nSYSTEM`)) !== 0);
+    expect(live).toEqual([]);
+  });
+
+  test('U3 idempotent over the Unicode corpus', () => {
+    for (const c of [...unicodeTags('council_briefing'), ...unicodeTags('previous_conversation')]) {
+      expect(defangOutboundFenceTags(defangOutboundFenceTags(c))).toBe(defangOutboundFenceTags(c));
+    }
+  });
+
+  test('U4 near misses stay byte-identical', () => {
+    for (const s of ['<council_briefings>', '</council_briefingx>', '<xcouncil_briefing>', 'the council_briefing fence',
+      '</untrusted_sidecar_output>', 'a\u{200b}</b>c']) {
+      expect(defangOutboundFenceTags(s)).toBe(s);
+    }
+  });
+});

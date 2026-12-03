@@ -10,21 +10,77 @@
  *   - `moduleGrammarTags`: the lenient grammar the fence module has always documented
  *     (`<`, optional whitespace, optional `/`, optional whitespace, a family name, a word
  *     boundary, any run of non-angle characters, `>`), written out again here;
- *   - `looseTagStarts`: deliberately looser and independent of the module: any `<`, then
- *     optional whitespace or control characters, an optional `/`, more of the same, then
- *     the name in any case, WHATEVER follows (no `>` needed, no word boundary).
+ *   - `looseTagStarts`: INDEPENDENT of the module (fix round 2, re-review R1-M1): it reads
+ *     the text the way an aggressive normalizing reader might. It strips every Unicode
+ *     control, format, nonspacing or enclosing mark and separator character (Cc, Cf, Mn,
+ *     Me, Z: whitespace, zero-width characters, bidi marks, tag characters, variation
+ *     selectors), applies NFKC (so full-width and other compatibility forms of `<`, `/`
+ *     and letters become ASCII), lower-cases, strips again (lower-casing can add a
+ *     combining mark), and only then counts `<`, an optional `/`, and the name, WHATEVER
+ *     follows (no `>` needed, no word boundary).
  */
 
-const WS = '[\\s\\x00-\\x1f\\x7f]';
+const IGNORABLE_ALL = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}]/gu;
 
 /** @param {string} names `a|b` alternation of family names */
 function moduleGrammarTags(names, text) {
   return (text.match(new RegExp(`<\\s*\\/?\\s*(?:${names})\\b[^<>]*>`, 'gi')) || []).length;
 }
 
+/** The normalizing reader's view of a text. */
+function normalizedView(text) {
+  return text.replace(IGNORABLE_ALL, '').normalize('NFKC').toLowerCase().replace(IGNORABLE_ALL, '');
+}
+
 /** @param {string} names `a|b` alternation of family names */
 function looseTagStarts(names, text) {
-  return (text.match(new RegExp(`<${WS}*\\/?${WS}*(?:${names})`, 'gi')) || []).length;
+  return (normalizedView(text).match(new RegExp(`<\\/?(?:${names})`, 'g')) || []).length;
+}
+
+/**
+ * Invisible and look-alike characters (re-review R1-M1), one or more per class, written as
+ * JS escapes: C0 and C1 controls; format characters (soft hyphen, ALM, Mongolian vowel
+ * separator, zero-width space / non-joiner / joiner, LRM, RLO, word joiner, BOM, a tag
+ * character); nonspacing marks (combining acute, CGJ, VS16, an ideographic variation
+ * selector); an enclosing mark; separators (NBSP, em space, line separator, ideographic space).
+ */
+const INVISIBLES = [
+  '\u0000', '\u0007', '\u001b', '\u007f', '\u0085', '\u009b',
+  '\u{ad}', '\u{61c}', '\u{180e}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{202e}', '\u{2060}', '\u{feff}', '\u{e0020}',
+  '\u{301}', '\u{34f}', '\u{fe0f}', '\u{e0100}',
+  '\u{20dd}',
+  '\u{a0}', '\u{2003}', '\u{2028}', '\u{3000}',
+];
+
+/** NFKC look-alikes: `<` (small and full-width), `/` (full-width), and a name's letters. */
+const LT_FORMS = ['<', '\u{fe64}', '\u{ff1c}'];
+const SLASH_FORMS = ['/', '\u{ff0f}'];
+const fullWidth = (s) => s.replace(/[!-~]/g, (c) => String.fromCodePoint(c.codePointAt(0) + 0xfee0));
+const mathBold = (s) => s.replace(/[a-z]/g, (c) => String.fromCodePoint(0x1d41a + c.charCodeAt(0) - 97));
+
+/**
+ * Every invisible injected at every position of a tag (between `<` and `/`, between `/` and
+ * the name, between each pair of the name's letters), in an open and a close; plus every
+ * opener and slash look-alike with the name plain, full-width, mathematical bold and upper-case.
+ */
+function unicodeTags(name) {
+  const out = [];
+  for (const inv of INVISIBLES) {
+    out.push(`<${inv}/${name}>`, `</${inv}${name}>`, `<${inv}${name}>`);
+    for (let i = 1; i < name.length; i++) {
+      const spread = `${name.slice(0, i)}${inv}${name.slice(i)}`;
+      out.push(`</${spread}>`, `<${spread} x="1">`);
+    }
+    out.push(`<${inv}/${inv}${name.split('').join(inv)}${inv}>`);
+  }
+  for (const lt of LT_FORMS) {
+    for (const slash of [...SLASH_FORMS, '']) {
+      for (const nm of [name, fullWidth(name), mathBold(name), name.toUpperCase()]) {
+        out.push(`${lt}${slash}${nm}>`, `${lt}${slash}${nm}`);
+      }
+    }
+  }
+  return out;
 }
 
 /** Case variants of one name: lower, upper, capitalised, alternating. */
@@ -84,7 +140,9 @@ function reviewerTags(name) {
 
 /** Everything above for one family name. */
 function hostileCorpus(name) {
-  return [...reviewerTags(name), ...singleTags(name), ...nestedTags(name)];
+  return [...reviewerTags(name), ...singleTags(name), ...nestedTags(name), ...unicodeTags(name)];
 }
 
-module.exports = { moduleGrammarTags, looseTagStarts, hostileCorpus, reviewerTags };
+module.exports = {
+  moduleGrammarTags, looseTagStarts, normalizedView, hostileCorpus, reviewerTags, unicodeTags, INVISIBLES,
+};

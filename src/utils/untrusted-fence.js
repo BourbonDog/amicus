@@ -31,43 +31,81 @@
 'use strict';
 
 /**
- * Build a fence family's TAG-START pattern (#206 round 4 C1; lane sec fix round 1).
+ * Build a fence family's tag-start test (#206 round 4 C1; lane sec fix rounds 1 and 2).
  *
- * THE GRAMMAR. A reading model is not an XML parser, so this matches the lenient
- * superset of what it might honour as the START of a tag of the family `tags` names:
- * a `<`, then any run of whitespace or control characters (newlines, tabs, NUL), an
- * optional `/` followed by another such run, then a family name in any case and a
- * word boundary. Whatever follows (attributes, a nested tag, a `<` in an attribute,
- * a closing `>` or none at all) is irrelevant: the match is the `<` alone, through
- * a lookahead. So for a family name `x`, the `<` of each of `</x>`, `</X>`,
- * `< / x >`, `</x foo="1">`, `</x/>`, `</x a<b>`, `</x </x>>`, `<` + NUL + `/x>`
- * and an unterminated `</x` is matched. NOT touched: `</xy>` and `<x_2>` (another
- * name: the word boundary), `</b>` or any name outside the family (ordinary prose
- * such as `a </b> c`), and a prose mention of the name with no `<` before it.
- * Fix round 1 replaced a span escape (`<…>` matched as a whole, `[^<>]*` between):
- * a single pass of it let a nested tag rebuild a live one (`</x </x>>` left
- * `</x &lt;/x&gt;>`), never matched a close whose attribute held `<`, and let a
- * span run from one JSON value into the next. Escaping only the opening `<` closes
- * all three by construction and is idempotent (an escaped `<` is gone for good).
- * No nested quantifiers over the same characters: the two whitespace runs are
- * separated by a mandatory `/`, so a long run of spaces is scanned once.
- * ⚠️ `g`-flagged: safe ONLY with `String#replace`, which resets `lastIndex`.
- * Never call `.test()` on it.
- * @param {string[]} tags tag names (identifiers; no regex metacharacters)
- * @returns {{start: RegExp}}
+ * THE GRAMMAR. The reader of a fence is a language model, which is not an XML parser:
+ * it may read straight through characters an HTML tokenizer would stop at. So this
+ * marks the START of anything that a normalizing reader would take for a tag of the
+ * family `tags` names, and only its opener is escaped:
+ *   - the opener: `<`, or a character that NFKC turns into `<` (U+FE64 small and
+ *     U+FF1C full-width less-than; tests/utils/untrusted-fence.test.js U5 scans every
+ *     code point to pin that list);
+ *   - then, in this order, an optional `/` and the name, where any run of IGNORABLE
+ *     characters may sit before the `/`, after it, and between ANY two letters of the
+ *     name. Ignorable = Unicode categories Cc (C0 and C1 controls, so tab, newline, NUL,
+ *     U+0085), Cf (zero-width space/joiner/non-joiner, soft hyphen, word joiner, bidi
+ *     marks and overrides, BOM, tag characters), Mn and Me (combining marks, variation
+ *     selectors) and Z (every space and line/paragraph separator);
+ *   - each other character of the `/` and the name is compared after NFKC and
+ *     lower-casing (`readerFold`), so full-width and other compatibility forms count,
+ *     in any case;
+ *   - then a name boundary: the character right after the name is not an ASCII letter,
+ *     digit or `_` (so `<x_2>` and `</xy>` are other tags).
+ * Whatever follows (attributes, a nested tag, a `<` in an attribute, a closing `>` or
+ * none at all) is irrelevant. NOT touched: `</xy>`, `<x_2>`, `<yx>`, `</b>` or any name
+ * outside the family (ordinary prose such as `a </b> c`), and a prose mention of the
+ * name with no opener before it.
+ * Fix round 1 replaced a span escape (`<…>` escaped whole): a single pass of it let a
+ * nested tag rebuild a live one (`</x </x>>` left `</x &lt;/x&gt;>`), never matched a
+ * close whose attribute held `<`, and let a span run from one JSON value into the
+ * next. Escaping only the opener closes all three by construction and is idempotent
+ * (an escaped opener is gone for good). Fix round 2 widened the ignorable set and
+ * added NFKC (re-review R1-M1). Over-escaping is harmless; a missed tag is not.
+ * Linear: the ignorable run after an opener is skipped by one sticky regex, and the
+ * walk stops at the first character that does not continue a name.
+ * @param {string[]} tags tag names (ASCII identifiers)
+ * @returns {{targets: string[]}} the folded spellings a tag start must read as
  */
 function fenceTagPatterns(tags) {
-  const names = tags.join('|');
-  const ws = '[\\s\\x00-\\x1f\\x7f]*';
-  return { start: new RegExp(`<(?=${ws}(?:\\/${ws})?(?:${names})\\b)`, 'gi') };
+  const names = tags.map((t) => t.toLowerCase());
+  return { targets: [...names.map((n) => `/${n}`), ...names] };
+}
+
+// Bounded, and looped in `startsTag`: an unbounded `*` over this Unicode class overflows
+// the regex engine's stack on a multi-megabyte run of zero-width characters.
+const IGNORABLE_RUN = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}]{1,4096}/uy;
+const IGNORABLE_CHARS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}]/gu;
+const OPENERS = new RegExp(`[<${String.fromCodePoint(0xfe64, 0xff1c)}]`, 'g');
+const NAME_CHAR = /[A-Za-z0-9_]/;
+
+/** One character as a normalizing reader sees it: NFKC, lower-cased, ignorables dropped. */
+function readerFold(ch) {
+  if (ch.charCodeAt(0) < 0x80) { return ch.toLowerCase(); }
+  return ch.normalize('NFKC').toLowerCase().replace(IGNORABLE_CHARS, '');
+}
+
+/** Does the text from `from` (just past an opener) read as `/name` or `name`? */
+function startsTag(text, from, targets) {
+  let read = '';
+  let i = from;
+  for (;;) {
+    IGNORABLE_RUN.lastIndex = i;
+    while (IGNORABLE_RUN.exec(text)) { i = IGNORABLE_RUN.lastIndex; }
+    if (i >= text.length) { return false; }
+    const ch = String.fromCodePoint(text.codePointAt(i));
+    read += readerFold(ch);
+    i += ch.length;
+    if (targets.includes(read)) { return i >= text.length || !NAME_CHAR.test(text[i]); }
+    if (!targets.some((t) => t.startsWith(read))) { return false; }
+  }
 }
 
 /**
- * THE neutralized spelling, chosen in this one function: the `<` that opens a
- * family tag becomes `&lt;` (the owner's entity form, 2026-12-03); every other
- * byte, every `>` included, is the author's own. So `</x foo>` reads `&lt;/x foo>`:
- * nothing is deleted and the text stays legible. A different escape for some
- * surface is a change to this function or a sibling of it, and nowhere else.
+ * THE neutralized spelling, chosen in this one function: the opener of a family tag
+ * becomes `&lt;` (the owner's entity form, 2026-12-03); every other character, every
+ * `>` included, is the author's own. So `</x foo>` reads `&lt;/x foo>`: nothing is
+ * deleted and the text stays legible. A different escape for some surface is a change
+ * to this function or a sibling of it, and nowhere else.
  * @returns {string}
  */
 function entityEscapeTag() {
@@ -75,15 +113,16 @@ function entityEscapeTag() {
 }
 
 /**
- * Neutralize every tag start the pattern matches, in one pass. Total over
- * non-strings: the argument comes back unchanged, never a throw.
+ * Neutralize every tag start, in one pass over the openers. Total over non-strings:
+ * the argument comes back unchanged, never a throw.
  * @param {*} text
- * @param {{start: RegExp}} patterns from fenceTagPatterns
+ * @param {{targets: string[]}} patterns from fenceTagPatterns
  * @returns {*}
  */
 function defangTags(text, patterns) {
   if (typeof text !== 'string') { return text; }
-  return text.replace(patterns.start, entityEscapeTag);
+  return text.replace(OPENERS, (lt, at) => (
+    startsTag(text, at + lt.length, patterns.targets) ? entityEscapeTag() : lt));
 }
 
 /**
