@@ -29,6 +29,14 @@
  *   REDACTDROPPED — replace `for (const [re, to] of REDACT)` with `for (const [re, to] of [])`
  *     → "a fake key in URL form and in bare form …", "the cap cuts AFTER redaction …", "every check-secrets key family …"
  *     and "every safeguard holds in the posted body …".
+ *   Polish-round mutants (measured red sets):
+ *   STRIPAFTERREDACT — strip ZERO_WIDTH after the REDACT loop instead of before → "a key split by a
+ *     zero-width character is redacted whole". STRIPDROPPED (no strip) → the same test.
+ *   GUARDGE — `-gt 58000` to `-ge 58000` → "exactly 58,000 bytes posts in full". GUARDBIG
+ *     (`-gt 58001`) → "58,001 bytes falls back". GUARDDROPPED also reds "58,001 bytes falls back" and
+ *     "the over-budget body is bounded …".
+ *   FOOTERCAPDROPPED — MODELS_SHOWN/CHAIR_SHOWN take the raw inputs → "the over-budget body is bounded
+ *     for ANY models/chair input …" and "a normal-length models/chair is shown whole …".
  */
 const fs = require('fs');
 const os = require('os');
@@ -117,6 +125,24 @@ describe('B-CI-11 — the lost-seat program (harvested, run with node)', () => {
     expect(lines(out)).toEqual([
       '- seat `u`: `402 credit refused, manage at https://openrouter.ai/workspaces/default/keys/<redacted> ok`',
       '- seat `v`: `auth failed for <redacted> today`']);
+  });
+
+  // M1 (review of 0154c7c8): U+200B/200C/200D/2060/FEFF (and the other zero-width and bidi controls
+  // the workflow strips) must not split a key past the redactor.
+  test('a key split by a zero-width character is redacted whole', () => {
+    for (const cp of [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x200E, 0x202E, 0x2066]) {
+      const split = 'sk-' + 'FAKE' + 'x'.repeat(20) + String.fromCodePoint(cp) + 'x'.repeat(20);
+      expect(lines(causes([dl('z', `before ${split} after`)]))).toEqual(['- seat `z`: `before <redacted> after`']);
+    }
+  });
+
+  // The line-break case stays as it is: the collapse turns a break into a space, so the halves are
+  // never rejoined. Pinned so it cannot silently change: the key's first half is redacted, the tail
+  // survives as a fragment (not a key).
+  test('a key split by a line break: the first half is redacted, the tail survives as a fragment', () => {
+    const key = 'sk-' + 'or-v1-' + 'FAKE'.repeat(5);
+    expect(lines(causes([dl('n', `x ${key}\n${'FAKE'.repeat(5)} y`)])))
+      .toEqual(['- seat `n`: `x <redacted> FAKEFAKEFAKEFAKEFAKE y`']);
   });
 
   test('the cap cuts AFTER redaction, so a key straddling the cut leaves no fragment', () => {
@@ -208,7 +234,7 @@ const maybe = gnuSedInBash ? describe : describe.skip;
 maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed: ${gnuSedInBash})`, () => {
   const between = (y, a, b, from) => { const i = y.indexOf(a, from); if (i < 0) { throw new Error(`${a.trim()} not found`); } return y.slice(i, y.indexOf(b, i)); };
   /** neutralize() → seat-causes-safe.md → the body block (with its byte guard) → comment.md, all from the workflow. */
-  function render(degrades, { tierBytes = 0 } = {}) {
+  function render(degrades, { tierBytes = 0, filler, models = 'glm,qwen,gpt,deepseek', chair = 'gemini-pro' } = {}) {
     const y = yml();
     const stepAt = y.indexOf('- name: Post sticky PR comment');
     const neutralizeFn = dedent(`${between(y, '          neutralize() {', '\n          }\n', stepAt)}\n          }`);
@@ -217,20 +243,21 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
     try {
       fs.writeFileSync(path.join(dir, 'seat-causes.md'), causes(degrades));
       for (const t of ['Confirmed', 'Contested', 'Disputed', 'Singleton', 'Withdrawn']) {
-        fs.writeFileSync(path.join(dir, `tier-${t}-safe.md`), t === 'Confirmed' && tierBytes ? 'Z'.repeat(tierBytes) : '_none_');
+        fs.writeFileSync(path.join(dir, `tier-${t}-safe.md`), t === 'Confirmed' && filler !== undefined ? filler : (t === 'Confirmed' && tierBytes ? 'Z'.repeat(tierBytes) : '_none_'));
       }
       const r = spawnSync('bash', ['-c', `${neutralizeFn}\nneutralize < seat-causes.md > seat-causes-safe.md\n${bodyBlock}\n`], {
         cwd: dir, encoding: 'utf8',
         env: { ...process.env, MARKER: '<!-- council-review-sticky -->', VERDICT_LINE: '**Chair verdict:** VERDICT: Ship it',
           TIERS_ROW: '| 1 | 0 | 0 | 0 |', STREET: '| Model | peers-only | with-self |', STATUS: 'run complete · stage1:complete',
-          COST_LINE: 'run cost: unknown', MODELS: 'glm,qwen,gpt,deepseek', SEATS_LINE: 'seats reviewed: 2 of 4 · ',
-          CHAIR: 'gemini-pro', FAIL_ON: 'rethink', RUN_URL: 'https://example.invalid/run/1' },
+          COST_LINE: 'run cost: unknown', MODELS: models, SEATS_LINE: 'seats reviewed: 2 of 4 · ',
+          CHAIR: chair, FAIL_ON: 'rethink', RUN_URL: 'https://example.invalid/run/1' },
       });
       if (r.status !== 0) { throw new Error(`body block failed: ${r.stderr}`); }
       return fs.readFileSync(path.join(dir, 'comment.md'), 'utf8');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   const section = (body) => body.slice(body.indexOf('### Lost seats'), body.indexOf('\n---\n'));
+  const FALLBACK_WORST_CASE_BYTES = 2309; // measured: 1,598 bytes of capped inputs + the fixed fallback text
   const FOOTER = '_run complete · stage1:complete · run cost: unknown · models: glm,qwen,gpt,deepseek · seats reviewed: 2 of 4 · chair: gemini-pro · fail_on: rethink · [evidence artifact](https://example.invalid/run/1) · adjudicated council verdict_';
   const HOSTILE = [
     dl('glm', 'tick ```` run ``` and `x` here\nsecond line'),
@@ -281,5 +308,46 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
     expect(body).not.toContain('Lost seats');
     expect(body).not.toContain('ZZZZ');
     expect(body.trimEnd().split('\n').pop()).toBe(FOOTER);
+  });
+
+  // M4: the fallback prints the caller's own `models` and `chair` inputs, so each is cut to 200 code
+  // points (199 + an ellipsis). Worst case: 4-byte characters, 2 x (199 x 4 + 3) = 1,598 bytes of the
+  // two inputs; the measured fallback body for such an input is pinned below.
+  test('the over-budget body is bounded for ANY models/chair input: 80 KB of 4-byte characters', () => {
+    const astral = '\u{1F600}';
+    const body = render(HOSTILE, { tierBytes: 60000, models: astral.repeat(20000), chair: astral.repeat(20000) });
+    expect(Buffer.byteLength(body)).toBeLessThanOrEqual(FALLBACK_WORST_CASE_BYTES);
+    expect(body.startsWith('<!-- council-review-sticky -->\n')).toBe(true);
+    expect(body).toContain(`models: ${astral.repeat(199)}… · `);
+    expect(body).toContain(`chair: ${astral.repeat(199)}… ·`);
+    expect(body.trimEnd().split('\n').pop()).toMatch(/^_run complete .*adjudicated council verdict_$/);
+  });
+
+  test('a normal-length models/chair is shown whole (the cap only bites past 200 code points)', () => {
+    const models = 'm'.repeat(200);
+    expect(render([], { models }).trimEnd().split('\n').pop()).toContain(`models: ${models} · `);
+    expect(render([], { models: `${models}m` }).trimEnd().split('\n').pop()).toContain(`models: ${'m'.repeat(199)}… · `);
+  });
+
+  // M5: the guard boundary, on the FINAL body in BYTES, with 2-byte characters so bytes != characters.
+  describe('the 58,000-byte boundary of the final body', () => {
+    const baseBytes = Buffer.byteLength(render([], { filler: 'Z' })) - 1;
+    const fillerFor = (total) => {
+      const need = total - baseBytes; // bytes the Confirmed filler must contribute
+      return 'é'.repeat(Math.floor(need / 2)) + (need % 2 ? 'Z' : '');
+    };
+    test('exactly 58,000 bytes posts in full', () => {
+      const body = render([], { filler: fillerFor(58000) });
+      expect(Buffer.byteLength(body)).toBe(58000);
+      expect(body.length).toBeLessThan(58000); // characters differ from bytes
+      expect(body).toContain('éééé');
+      expect(body).not.toContain('The full comment came to');
+    });
+    test('58,001 bytes falls back', () => {
+      const body = render([], { filler: fillerFor(58001) });
+      expect(body).toContain('The full comment came to 58001 bytes');
+      expect(body).not.toContain('éééé');
+      expect(Buffer.byteLength(body)).toBeLessThan(58000);
+    });
   });
 });

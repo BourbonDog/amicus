@@ -77,9 +77,10 @@ describe('council/promoted — the one vocabulary for a promoted leg (#257)', ()
    * council-review.yml composes that comment from the verdict line, the tier
    * table, the five findings sections, the street-cred table and a status/cost
    * footer carrying the seat census, plus (B-CI-11, 2026-12-03) a lost-seat list
-   * that reads only `degrades[]`'s machine fields (`data.reason`, redacted, capped
-   * and code-spanned in the workflow; the presence of `data.promoted`, as fixed
-   * words) — `seatLoss` is read NOWHERE in that step and no degrade PROSE reaches
+   * that reads machine fields of `degrades[]` only (the channel/kind and seat or wave
+   * identifiers that select and label a lost seat, `data.reason` redacted, capped and
+   * code-spanned in the workflow, and whether `data.promoted` is `true` or a plain object,
+   * as fixed words) — `seatLoss` is read NOWHERE in that step and no degrade PROSE reaches
    * it whatever a run was asked for. Rounds 1 and 2 named it; the Markdown report
    * is the surface.
    *

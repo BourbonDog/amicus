@@ -89,9 +89,10 @@ const FINISH_LONE_UNDERSCORE = /(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
  * withdrawn-in-debate list (each one run through the workflow's own
  * byte-identical `neutralize()` sed filter), the street-cred table, a lost-seat
  * list and a status/cost footer carrying the seat census. The lost-seat list
- * (B-CI-11, 2026-12-03) reads only the MACHINE fields of `degrades[]` — `data.reason`,
- * redacted, capped and code-spanned by the workflow itself, and the PRESENCE of
- * `data.promoted`, printed as fixed words — never the prose this module builds, and
+ * (B-CI-11, 2026-12-03) reads MACHINE fields of `degrades[]` only — the channel and kind
+ * that select a lost seat, its seat/wave identifiers, `data.reason` (redacted, capped and
+ * code-spanned by the workflow itself) and whether `data.promoted` is `true` or a plain
+ * object (printed as fixed words) — never the prose this module builds, and
  * `seatLoss` is read NOWHERE in that step. That keeps the guarantee
  * STRUCTURAL rather than a matter of configuration:
  * the default PR path asks for no `--critic`, but the `critic`

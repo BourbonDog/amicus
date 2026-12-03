@@ -1936,7 +1936,7 @@ jobs:
           // runner has only the released package: scripts/check-secrets.js :: CONFIG.patterns
           // (key shapes) and src/utils/redact-provider-error.js (KEY_PATH_ID, KEY_QUERY_ID).
           // Follow-up: when src/utils/secret-patterns.js ships in a release, this list should
-          // match it; tests/scripts/council-review-workflow.test.js pins this list as a literal.
+          // match it; tests/scripts/council-review-lost-seats.test.js pins this list as a literal.
           const REDACT = [
             [/(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
             [/([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
@@ -1955,8 +1955,15 @@ jobs:
           const CAUSE_MAX = 300;
           const LABEL_MAX = 64;
           const MAX_LINES = 12;
+          // Zero-width and bidi-control characters, stripped BEFORE redaction so a key interrupted
+          // by one is whole again when the redactor sees it: U+200B..U+200F (zero-width space,
+          // non-joiner, joiner, LRM, RLM), U+202A..U+202E (bidi embeddings/overrides), U+2060..U+2064
+          // (word joiner and invisible operators), U+2066..U+2069 (bidi isolates) and U+FEFF (BOM).
+          // A line BREAK is deliberately not here: the collapse below turns it into a space, so the
+          // halves are never rejoined (the surviving tail is a fragment, not a key).
+          const ZERO_WIDTH = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
           const inert = (value, max) => {
-            let t = String(value);
+            let t = String(value).replace(ZERO_WIDTH, '');
             for (const [re, to] of REDACT) { t = t.replace(re, to); }
             t = t.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
               .replace(/\s+/g, ' ').trim().replace(/`/g, "'");
@@ -2023,7 +2030,13 @@ jobs:
           # #242 (v4.9.8): the unverified count, only when non-zero (see the TITLE note).
           SEATS_LINE=$(jq -r 'if .seatsReviewed then "seats reviewed: \(.seatsReviewed.reviewed) of \(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) + " · " else "" end' "$RUN_DIR/verdict.json")
           # One footer for both bodies below (the full one and the over-budget one).
-          FOOTER="_${STATUS} · ${COST_LINE} · models: ${MODELS} · ${SEATS_LINE}chair: ${CHAIR} · fail_on: ${FAIL_ON} · [evidence artifact](${RUN_URL}) · adjudicated council verdict_"
+          # MODELS and CHAIR are the CALLER's own inputs and otherwise unbounded, so the footer
+          # shows at most 200 code points of each (an ellipsis marks a cut): that bounds the
+          # over-budget body, whatever the caller passed. FAIL_ON is validated to none|fix|rethink.
+          cap_cp() { printf '%s' "$1" | node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",(d)=>{s+=d;}).on("end",()=>{const c=Array.from(s);process.stdout.write(c.length>200?c.slice(0,199).join("")+"…":s);});'; }
+          MODELS_SHOWN=$(cap_cp "$MODELS")
+          CHAIR_SHOWN=$(cap_cp "$CHAIR")
+          FOOTER="_${STATUS} · ${COST_LINE} · models: ${MODELS_SHOWN} · ${SEATS_LINE}chair: ${CHAIR_SHOWN} · fail_on: ${FAIL_ON} · [evidence artifact](${RUN_URL}) · adjudicated council verdict_"
           {
             echo "$MARKER"
             echo "## Council Review (adjudicated — engine v2)"
