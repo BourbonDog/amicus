@@ -60,7 +60,8 @@ All notable changes to Amicus are documented here. Format follows
   `scripts/check-secrets.js` also reads. (owner decision, 2026-12-03)
 - **Two engine error-body log lines are redacted.** The `promptAsync returned error` and
   `getMessages: SDK response had no data array` log lines carry the engine's error body, and now
-  pass it through the same redactor; an MCP-spawned run persists both in its session `debug.log`.
+  pass the final string they log through the same redactor (a non-string message is serialized
+  first, then redacted); an MCP-spawned run persists both in its session `debug.log`.
   (lane sec review M3)
 
 ## [4.16.2] - 2026-11-19

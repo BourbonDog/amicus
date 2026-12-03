@@ -700,6 +700,37 @@ describe('OpenCode Client Wrapper', () => {
       clean(String(warnSpy.mock.calls[0][1].error));
       warnSpy.mockRestore();
     });
+
+    // Re-review R1-M2: a NON-string `.message` passed through the redactor untouched and the
+    // logger serialized it, key and all. Each sink now redacts the final string it logs.
+    const NON_STRING_MESSAGES = [
+      ['an object', { detail: TAINT }],
+      ['an array', ['first', TAINT]],
+    ];
+    const finalText = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
+
+    it.each(NON_STRING_MESSAGES)('M3d sendPrompt: %s-valued message is stringified, then redacted', async (_kind, message) => {
+      const { logger } = require('../src/utils/logger');
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const mockClient = { session: { promptAsync: jest.fn().mockResolvedValue({ error: { message } }) } };
+      await sendPrompt(mockClient, 'session-m3d', {
+        model: 'openrouter/google/gemini-2.5-flash', parts: [{ type: 'text', text: 'Hello' }],
+      });
+      const line = errSpy.mock.calls.find((c) => c[0] === 'promptAsync returned error (continuing to poll)');
+      expect(typeof line[1].error).toBe('string');
+      clean(finalText(line[1].error));
+      errSpy.mockRestore();
+    });
+
+    it.each(NON_STRING_MESSAGES)('M3e getMessages: %s-valued message is stringified, then redacted', async (_kind, message) => {
+      const { logger } = require('../src/utils/logger');
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const mockClient = { session: { messages: jest.fn().mockResolvedValue({ error: { message } }) } };
+      expect(await getMessages(mockClient, 'session-m3e')).toEqual([]);
+      expect(typeof warnSpy.mock.calls[0][1].error).toBe('string');
+      clean(finalText(warnSpy.mock.calls[0][1].error));
+      warnSpy.mockRestore();
+    });
   });
 
   describe('checkHealth', () => {
