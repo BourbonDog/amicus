@@ -249,6 +249,8 @@ amicus council show budget [--json]                         # Works on built-ins
 | `budget` | 3 cheap workhorse aliases across 3 distinct vendor families | Static — fixed aliases from the default alias table |
 | `frontier` | 3 premium flagship aliases across 3 distinct vendor families | Static — fixed aliases from the default alias table |
 
+**Which members seat.** A member is seated when its own resolved id is in the cached catalog, or when the router (the same alias, gateway and key decision a launch makes) would launch it through a gateway whose row IS listed: with an OpenRouter key `gemini-pro` and `deepseek` seat through `openrouter/…` even though your catalog lists no direct `google/…` or `deepseek/…` row. A member listed in neither form is dropped with its reason, a local-provider member is always seated, and an empty catalog never blocks. A member whose own id is listed is seated without a key check, so it can still fail at launch. `amicus council show` and `council run` apply the same check.
+
 **Precedence: user config always shadows a built-in of the same name.** If you `amicus setup` the wizard's free-OpenRouter-council flow, it seeds `councils.free` in your config — that saved list then wins over the built-in `free` bench (this is the pre-existing behavior, unchanged). The same shadowing applies if you `amicus council save budget --models ...`. `amicus council list` marks a built-in `shadowed: true` when a saved council of the same name exists.
 
 ---

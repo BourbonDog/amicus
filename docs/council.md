@@ -1185,6 +1185,9 @@ A named preset is just a saved `--models`-style list that `--council <name>` (on
   fallback) and reports the raw members plus a `resolved`/`dropped` split — diagnostic-only, so it
   still reports even for a council currently below the 2-member usable minimum (unlike an actual
   run, which refuses below 2).
+  A member counts as resolved when its own id is in the cached catalog, or when the router
+  (`route-launch.js :: resolveRouteSync`, with the keys you hold) would launch it through a
+  gateway whose row is listed; an id listed in neither form is dropped with its reason.
 
 **Built-in benches** (work with zero setup): `free` (zero-cost `:free`-suffixed OpenRouter models,
 resolved dynamically from the live catalog), `budget` (cheap workhorses, one per vendor family),
