@@ -38,7 +38,7 @@ function defaultDeps() {
     }),
     openExternal: (url) => require('electron').shell.openExternal(url),
     existsSync: (p) => require('fs').existsSync(p),
-    // The fence's whole filesystem (src/utils/link-walk.js :: resolveFenceFs); null = the real one.
+    // The fence's whole filesystem (src/utils/fence-resolver.js :: resolveFenceFs); null = the real one.
     fs: null,
   };
 }

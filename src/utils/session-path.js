@@ -11,7 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { SESSIONS_DIR, sessionsPathRefusal } = require('../session-manager');
+const { SESSIONS_DIR, resolveSessionsPath } = require('../session-manager');
 const { lookupSessionProject } = require('./session-index');
 const { canonicalProjectPath } = require('./project-path');
 
@@ -24,10 +24,11 @@ function safeSessionDirUnder(project, root, taskId) {
   if (!resolved.startsWith(sessionsDir + path.sep)) {
     throw new Error('Invalid task ID: path traversal detected');
   }
-  // A link on the way is followed only to a target the text gate passes (session-manager.js).
-  const refusal = root === SESSIONS_DIR ? sessionsPathRefusal(project, taskId) : null;
-  if (refusal) { throw new Error(refusal); }
-  return resolved;
+  // Resolved by the resolver (session-manager.js :: resolveSessionsPath): operate on the path returned.
+  if (root !== SESSIONS_DIR) { return resolved; }
+  const r = resolveSessionsPath(project, taskId);
+  if (!r.ok) { throw new Error(r.message); }
+  return r.physical === path.join(project, '.claude', SESSIONS_DIR, taskId) ? resolved : r.physical;
 }
 
 /** Probe the canonical root under one project; null if it doesn't exist. */

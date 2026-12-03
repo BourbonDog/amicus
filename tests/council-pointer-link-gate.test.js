@@ -211,7 +211,7 @@ describe('the walk with an injected filesystem (every platform, no real link)', 
 
   /** fenceRunDir with every REAL filesystem call refused: the injected deps must be the only fs used. */
   function pureFence(dir, target, deps) {
-    // ONE injected filesystem (link-walk.js :: resolveFenceFs): an empty listing unless a test gives one.
+    // ONE injected filesystem (fence-resolver.js :: resolveFenceFs): an empty listing unless a test gives one.
     const { platform, ...calls } = deps;
     const io = { readdirSync: () => [], ...calls };
     const all = installFsTouchSpy(['']);

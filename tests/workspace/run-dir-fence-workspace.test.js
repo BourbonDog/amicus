@@ -35,7 +35,7 @@ afterEach(() => {
 const plant = (id, runDir) => fs.writeFileSync(
   path.join(project, '.claude', 'amicus_sessions', `council-${id}.json`), JSON.stringify({ runId: id, runDir }));
 
-/** ONE injected fence filesystem around a recording realpath (link-walk.js :: resolveFenceFs). */
+/** ONE injected fence filesystem around a recording realpath (fence-resolver.js :: resolveFenceFs). */
 const fenceFs = (realpathSync) => ({ realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
   readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] });
 

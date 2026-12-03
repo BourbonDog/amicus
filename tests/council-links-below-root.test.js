@@ -5,10 +5,10 @@
  * points every reader goes through:
  * - path-fence.js :: fenceRunDir lists the run dir once and refuses the run when any entry in it is a
  *   link, wherever it points;
- * - session-manager.js :: getSessionDir / sessionsPathRefusal guard a session (wave, leg) entry and
- *   the files a reader opens in it (link-walk.js :: SESSION_DIR_ENTRIES);
- * - the Workspace's per-artifact reads guard each artifact name.
- * A link that resolves inside the same root keeps working.
+ * - session-manager.js :: getSessionDir / resolveSessionsPath refuse a session (wave, leg) entry that is
+ *   a link, and a session dir with a link directly inside it;
+ * - the Workspace's per-artifact reads go through fence-resolver.js :: resolveBelow.
+ * A link that resolves inside the same root is refused too: amicus never creates one there.
  *
  * Real links here go to LOCAL directories only (a junction on Windows, a symlink elsewhere), except a
  * Windows junction to a TEST-NET-1 UNC path (creating one touches no target). File links, which this
@@ -55,7 +55,7 @@ describe('a link BELOW the fenced run dir that leads out of it is not followed',
     fs.mkdirSync(path.join(runDir, '.claude', 'amicus_sessions'), { recursive: true });
     fs.symlinkSync(outside, path.join(runDir, '.claude', 'amicus_sessions', 'w1'), DIR_LINK);
     expect(buildCouncilStatusPayload(project, 'lb1').legsTotal).toBeNull();
-    expect(() => getSessionDir(runDir, 'w1')).toThrow(/is a link to a network, device or unreadable location, or out of its directory/);
+    expect(() => getSessionDir(runDir, 'w1')).toThrow(/is a link inside amicus's sessions directory, where amicus creates no links and follows none/);
   });
 
   test('the run dir\'s _scratch as a link to a directory outside the project: the run is refused, no legs read', () => {
@@ -96,13 +96,13 @@ describe('a link BELOW the fenced run dir that leads out of it is not followed',
   });
 });
 
-describe('a link that resolves inside the same root keeps working', () => {
-  test('a wave dir that is a link to another directory inside the sessions dir: legs counted', () => {
+describe('a link that resolves inside the same root is refused too (amicus never creates one there)', () => {
+  test('a wave dir that is a link to another directory inside the sessions dir: no legs counted from it', () => {
     const { project, runDir } = seedRun();
     const sd = path.join(runDir, '.claude', 'amicus_sessions');
     waveAt(path.join(sd, 'kept-w1'));
     fs.symlinkSync(path.join(sd, 'kept-w1'), path.join(sd, 'w1'), DIR_LINK);
-    expect(buildCouncilStatusPayload(project, 'lb1').legsTotal).toBe(7);
+    expect(buildCouncilStatusPayload(project, 'lb1').legsTotal).toBeNull();
   });
 
   test('_scratch as a link to another directory inside the run dir: the run is refused (no link below a run dir is followed)', () => {

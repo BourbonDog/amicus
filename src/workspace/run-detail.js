@@ -276,8 +276,8 @@ function getRunDetail(project, runId) {
   const names = artifactNames;
   for (const name of [...names, 'report.html', 'run.json', 'tally.json', 'verdict.json']) {
     try {
-      // An artifact that is a link is followed only inside the run dir (utils/link-walk.js :: guardBelow).
-      if (!require('../utils/link-walk').guardBelow(runDir, path.join(runDir, name), { contain: true, gateDir: project }).ok) { throw new Error('refused'); }
+      // An artifact that is a link is never followed (utils/fence-resolver.js :: resolveBelow).
+      if (!require('../utils/fence-resolver').resolveBelow(runDir, name, {}, project).ok) { throw new Error('refused'); }
       const st = fs.statSync(path.join(runDir, name));
       artifacts[name] = { present: true, bytes: st.size };
     } catch {

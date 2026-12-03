@@ -421,7 +421,7 @@ describe('readRunArtifact', () => {
   // logged this very string — so the operator's one diagnostic said "not written yet" about a
   // file sitting right there. ⚠️ The sanitization stays: round 4 deliberately stopped
   // interpolating err.message, whose text embeds the full resolved path.
-  /** ONE injected fence filesystem around a test realpath (src/utils/link-walk.js :: resolveFenceFs). */
+  /** ONE injected fence filesystem around a test realpath (src/utils/fence-resolver.js :: resolveFenceFs). */
   const fenceFs = (realpathSync) => ({ realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
     readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] });
 

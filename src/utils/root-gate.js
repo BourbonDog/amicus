@@ -2,7 +2,7 @@
  * The pointer fence's TEXT rules: pure string work, no filesystem call and no network call.
  *
  * Extracted from utils/path-fence.js (fix round 2) so the fence (path-fence.js) and the link walk
- * (link-walk.js) can both use them without a require cycle. path-fence.js re-exports every name, so
+ * (fence-resolver.js) can both use them without a require cycle. path-fence.js re-exports every name, so
  * callers keep requiring it. Leaf module: `path` only.
  */
 'use strict';

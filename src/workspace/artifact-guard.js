@@ -55,13 +55,13 @@ function truncateUtf8(buf, max) {
  * @param {string} runId
  * @param {string} name artifact filename (must be allowlisted)
  * @param {object} [deps] TEST-ONLY dependency injection: {fs} with realpathSync, lstatSync,
- *   readlinkSync and readdirSync together (utils/link-walk.js :: resolveFenceFs). Never populate this
+ *   readlinkSync and readdirSync together (utils/fence-resolver.js :: resolveFenceFs). Never populate this
  *   from renderer/caller-supplied input in production — an attacker-controlled realpathSync
  *   would silently erase fence 2 (the realpath containment check below).
  * @returns {{text: string, truncated?: true} | {error: string}}
  */
 function readRunArtifact(project, runId, name, deps = {}) {
-  const io = require('../utils/link-walk').resolveFenceFs(deps); // one filesystem, all or nothing
+  const io = require('../utils/fence-resolver').resolveFenceFs(deps); // one filesystem, all or nothing
   const realpathSync = (p) => io.realpathSync(p);
   const ptr = readPointer(project, runId);
   if (ptr.error) { return { error: ptr.error }; }
@@ -102,8 +102,8 @@ function readRunArtifact(project, runId, name, deps = {}) {
 
   if (!artifactAllowlist(run).includes(name)) { return { error: `artifact not allowed: ${name}` }; }
 
-  // The artifact itself may be a link: followed only to a gated target inside the run dir.
-  const g = require('../utils/link-walk').guardBelow(ptr.runDir, path.join(ptr.runDir, name), { ...(deps.fs ? { fs: deps.fs } : {}), contain: true, gateDir: project });
+  // The artifact itself may be a link: never followed (utils/fence-resolver.js :: resolveBelow).
+  const g = require('../utils/fence-resolver').resolveBelow(ptr.runDir, name, deps.fs ? { fs: deps.fs } : {}, project);
   if (!g.ok) { return { error: 'artifact escapes run directory' }; }
   let realTarget;
   try { realTarget = realpathSync(path.join(ptr.runDir, name)); }

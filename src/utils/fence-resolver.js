@@ -18,8 +18,8 @@
  * 5. Memo: lstat, readlink, listing and trusted-root answers are remembered for ONE reader call
  *    (utils/fence-memo.js), never across calls.
  * Leaf module: `path`, ./root-gate and ./fence-memo at load time; the real `fs` only lazily.
- * path-fence.js :: fenceRunDir is the run dir's door onto it; the session manager's sessions-dir
- * resolver (added in a later task of this round) the sessions dir's.
+ * path-fence.js :: fenceRunDir is the run dir's door onto it; session-manager.js :: resolveSessionsPath
+ * the sessions dir's.
  */
 'use strict';
 

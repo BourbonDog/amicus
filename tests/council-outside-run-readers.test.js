@@ -14,7 +14,7 @@
  *
  * 2026-12-03 (pointer fence lane, fix round 1, item 6): the fence now walks a run dir's components
  * with lstat before realpath, reading each link without following it and judging its target by text
- * (utils/link-walk.js :: walkRunDirLinks). So the "no reader touches the out-dir" test below exempts
+ * (utils/fence-resolver.js :: resolvePhysical). So the "no reader touches the out-dir" test below exempts
  * exactly that: one lstatSync of the out-dir itself per reader, asserted by count and argument. It
  * already exempted realpathSync, which stats every component AND follows links. Everything else
  * (stat, read, open, list, exists, access, any write) on the out-dir stays forbidden.

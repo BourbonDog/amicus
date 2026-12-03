@@ -51,7 +51,7 @@ function fakeWindowPair() {
 const CHANNELS = ['workspace:list-runs', 'workspace:get-run', 'workspace:get-live',
   'workspace:read-artifact', 'workspace:abort-run', 'workspace:fold', 'workspace:open-report'];
 
-/** The fence's ONE injected filesystem (src/utils/link-walk.js :: resolveFenceFs): no link anywhere. */
+/** The fence's ONE injected filesystem (src/utils/fence-resolver.js :: resolveFenceFs): no link anywhere. */
 function fenceFs(realpathSync) {
   return { realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
     readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] };
@@ -85,7 +85,7 @@ function setup(depsOverride = {}) {
     // paths, so a real fs.realpathSync would ENOENT. Tests that need to prove
     // the containment fence override this explicitly (see the C1 describe
     // block below).
-    // ONE injected fence filesystem (src/utils/link-walk.js :: resolveFenceFs): identity realpath, no links.
+    // ONE injected fence filesystem (src/utils/fence-resolver.js :: resolveFenceFs): identity realpath, no links.
     fs: fenceFs(jest.fn((p) => p)),
     ...depsOverride,
   };
