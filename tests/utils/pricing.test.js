@@ -11,12 +11,33 @@ describe('sumPerMessageUsage', () => {
     expect(t.costReported).toBeCloseTo(0.003, 6);
   });
 
-  it('tolerates missing tokens/cost fields → zeros', () => {
+  // Lane sp5 (B-SP-5): "no count was reported" is not "zero tokens were used".
+  it('an empty map (no message carried usage) sums to tokens: null, costReported 0', () => {
+    expect(pricing.sumPerMessageUsage(new Map())).toEqual({ tokens: null, costReported: 0 });
+  });
+
+  it('messages with missing tokens sum to tokens: null, keeping any cost', () => {
     const map = new Map();
-    map.set('m1', { tokens: undefined, cost: undefined });
-    const t = pricing.sumPerMessageUsage(map);
-    expect(t.tokens).toEqual({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
-    expect(t.costReported).toBe(0);
+    map.set('m1', { tokens: undefined, cost: 0.04 });
+    expect(pricing.sumPerMessageUsage(map)).toEqual({ tokens: null, costReported: 0.04 });
+    const none = new Map();
+    none.set('m1', { tokens: undefined, cost: undefined });
+    expect(pricing.sumPerMessageUsage(none)).toEqual({ tokens: null, costReported: 0 });
+  });
+
+  // Preservation pins (GREEN at base). Named mutant "OBSERVEDNEVERSET": delete the line
+  // `if (v && v.tokens && typeof v.tokens === 'object') { observed = true; }` — both of these go red.
+  it('a REPORTED zero stays an object of zeros', () => {
+    const map = new Map();
+    map.set('m1', { tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0 });
+    expect(pricing.sumPerMessageUsage(map).tokens).toEqual({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('one message with a token report among others without makes the total an object', () => {
+    const map = new Map();
+    map.set('m1', { tokens: undefined, cost: 0.01 });
+    map.set('m2', { tokens: { input: 5, output: 1 }, cost: 0 });
+    expect(pricing.sumPerMessageUsage(map).tokens).toEqual({ input: 5, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
   });
 });
 
@@ -154,6 +175,50 @@ describe('sumWaveUsage', () => {
     const w = pricing.sumWaveUsage([{}, leg('reported', 0.1)]);
     expect(w.cost.unpricedLegs).toBe(1);
     expect(w.cost.source).toBe('mixed');
+  });
+});
+
+describe('tokens: null through resolveUsage and sumWaveUsage (lane sp5)', () => {
+  const NULL_LEG = { usage: { tokens: null, cost: { amount: null, currency: 'USD', source: 'unknown' } } };
+  const REAL_LEG = { usage: { tokens: { input: 10, output: 3, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+    cost: { amount: 0.002, currency: 'USD', source: 'reported' } } };
+
+  // GREEN at base: cost resolution already treats a null token record as unobserved (the
+  // owner's "cost is unaffected"). Named mutant "RESOLVEZEROFILL": in resolveUsage change
+  // `const usage = { tokens: totals.tokens, cost };` to
+  // `const usage = { tokens: totals.tokens || emptyUsageTotals().tokens, cost };` — this reds.
+  it('resolveUsage keeps tokens null and resolves the cost to unknown (cost is unchanged)', () => {
+    expect(pricing.resolveUsage({ model: 'nope/none', usageTotals: { tokens: null, costReported: 0 } }))
+      .toEqual({ tokens: null, cost: { amount: null, currency: 'USD', source: 'unknown' } });
+  });
+
+  it('a subtree whose billed children reported no tokens keeps tokens null', () => {
+    const u = pricing.resolveUsage({ model: 'nope/none', usageTotals: { tokens: null, costReported: 0 },
+      subtree: { sessions: 1, tokens: null, costReported: 0.04 } });
+    expect(u.subtree.tokens).toBeNull();
+    expect(u.subtree.cost).toEqual({ amount: 0.04, currency: 'USD', source: 'reported' });
+  });
+
+  // Preservation pin (GREEN at base). Named mutant "SUBTREEUNDEFPASSED": replace
+  // `subtree.tokens === undefined ? emptyUsageTotals().tokens : subtree.tokens` with `subtree.tokens`.
+  it('a subtree record with no tokens key at all still gets the zero shape', () => {
+    const u = pricing.resolveUsage({ model: 'nope/none', usageTotals: { tokens: null, costReported: 0 },
+      subtree: { sessions: 1, costReported: 0.04 } });
+    expect(u.subtree.tokens).toEqual({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('a wave whose legs reported no tokens sums to tokens: null, not zeros', () => {
+    expect(pricing.sumWaveUsage([NULL_LEG, NULL_LEG]).tokens).toBeNull();
+    expect(pricing.sumWaveUsage([]).tokens).toBeNull();
+    expect(pricing.sumWaveUsage([{}]).tokens).toBeNull();
+  });
+
+  // Preservation pin (GREEN at base). Named mutant "WAVEALWAYSNULL": replace
+  // `tokens: anyTokens ? tokens : null` with `tokens: null`.
+  it('one leg that reported tokens makes the wave total an object; null legs add nothing', () => {
+    const w = pricing.sumWaveUsage([NULL_LEG, REAL_LEG]);
+    expect(w.tokens).toEqual({ input: 10, output: 3, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+    expect(w.cost.unpricedLegs).toBe(1);
   });
 });
 

@@ -39,12 +39,12 @@ const { safeFragment } = require('./text-sanitize');
  * were spent. Had usage been reported, one of the five counts would be positive. An all-zero
  * record is the absence of an observation — the same rule `resolveLegCost` applies to cost
  * (v4.4 B2) — and it is exactly what this formatter is handed: its only caller,
- * `headless.js :: runHeadless`, passes `sumPerMessageUsage(...)`.tokens, which starts at
- * `emptyUsageTotals()` and accumulates with `|| 0`, so a leg whose engine reported nothing
- * arrives here as all zeros. Without this clause the not-reported arm below was unreachable from
- * the product and this sentence still printed `0 reasoning / 0 output tokens` — the exact
- * falsehood R-X44 names (council #270 r4 review of G2, I1). ⚠️ The SEAM still sums to zeros, so
- * the leg document and the spend ledger keep them; that is filed in BACKLOG.md, not fixed here.
+ * `headless.js :: runHeadless`, passes `sumPerMessageUsage(...)`.tokens. That is `null` when the
+ * engine reported no token count at all (B-SP-5), which `formatOutputLengthReason` reads as `{}`
+ * and so as not reported; a record whose messages DID report all-zero counts still arrives as
+ * zeros, and this clause is what calls it unreported. Without it the sentence printed
+ * `0 reasoning / 0 output tokens` — the exact falsehood R-X44 names (council #270 r4 review of
+ * G2, I1).
  *
  * A SECOND SPELLING of `council/promoted.js :: reportedTokens`, deliberately: `utils/` must not
  * require `council/`, and `pricing.js :: hasObservedTokens` — read, as the ruling directs — is a

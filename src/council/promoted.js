@@ -141,11 +141,11 @@ const FINISH_LONE_UNDERSCORE = /(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
  * stop hit the reservation, and a promoted leg produced the reasoning it promoted. So had usage
  * actually been reported, at least one of the five counts would be positive. An all-zero record
  * is therefore the absence of an observation, exactly as `utils/pricing.js :: resolveLegCost`
- * already rules for cost (v4.4 B2) — and it is what the product really hands us:
- * `pricing.js :: sumPerMessageUsage` starts from `emptyUsageTotals()` and accumulates with
- * `|| 0`, so a leg whose engine reported nothing arrives as `{ input: 0, output: 0, … }`,
- * indistinguishable from reported zeros. Without this clause R-X44's not-reported arm was
- * unreachable from the product (council #270 r4 review of G2, I1).
+ * already rules for cost (v4.4 B2) — and an engine can hand us exactly that: counts that are
+ * all zero. (A leg whose engine reported no count at all arrives with `tokens: null` —
+ * `pricing.js :: sumPerMessageUsage`, B-SP-5 — which the `!tokens` test below also reads as
+ * unreported.) Without this clause R-X44's not-reported arm was unreachable from the product
+ * (council #270 r4 review of G2, I1).
  *
  * NOT `pricing.js :: hasObservedTokens`, which was read and rejected: it tests input/output
  * ONLY (v4.4.1 CA-7, deliberately — reasoning and cache tokens are real observations that its

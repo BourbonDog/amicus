@@ -72,7 +72,7 @@ function emptyTokens() {
  * Total one child session's own usage from its assistant messages — the same
  * capture path the parent leg uses (mirrorUsageOnly keys the latest snapshot per
  * message id, so a re-read can never double-count).
- * @returns {{tokens: object, costReported: number, priced: boolean}}
+ * @returns {{tokens: object|null, costReported: number, priced: boolean}}
  */
 function usageOfSession(messages) {
   const state = createMirrorState();
@@ -102,12 +102,14 @@ function usageOfSession(messages) {
  * @param {number} [opts.callTimeoutMs] per-call deadline; 0/absent = no extra timer
  * @param {object} [opts.logger] optional logger for best-effort debug lines
  * @returns {Promise<{sessions: Array<{id: string, tokens: object, costReported: number, priced: boolean}>,
- *   tokens: object, costReported: number, complete: boolean}>}
+ *   tokens: object|null, costReported: number, complete: boolean}>} `tokens` is null when no
+ *   priced child reported a token count.
  */
 async function collectSubtreeUsage(client, rootSessionId, opts = {}) {
   const { directory, callTimeoutMs, logger } = opts;
   const dirArgs = directory === undefined ? [] : [directory];
   const tokens = emptyTokens();
+  let anyTokens = false;
   const sessions = [];
   const visited = new Set([rootSessionId]);
   let costReported = 0;
@@ -144,7 +146,12 @@ async function collectSubtreeUsage(client, rootSessionId, opts = {}) {
         sessions.push({ id, tokens: u.tokens, costReported: u.costReported, priced: u.priced });
         if (u.priced) {
           costReported += u.costReported;
-          for (const k of Object.keys(tokens)) { tokens[k] += u.tokens[k] || 0; }
+          // A billed child whose messages carried no token report has `tokens: null`
+          // (pricing.js :: sumPerMessageUsage): its cost counts, its tokens are unknown.
+          if (u.tokens) {
+            anyTokens = true;
+            for (const k of Object.keys(tokens)) { tokens[k] += u.tokens[k] || 0; }
+          }
         } else {
           // The child exists and we read it, but its spend is not stateable.
           complete = false;
@@ -159,7 +166,7 @@ async function collectSubtreeUsage(client, rootSessionId, opts = {}) {
     frontier = next;
   }
 
-  return { sessions, tokens, costReported, complete };
+  return { sessions, tokens: anyTokens ? tokens : null, costReported, complete };
 }
 
 /**

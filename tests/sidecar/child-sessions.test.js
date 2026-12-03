@@ -164,6 +164,22 @@ describe('anything we could not determine is UNKNOWN, never zero', () => {
     expect(r.sessions[0].priced).toBe(false);
   });
 
+  // Lane sp5 (B-SP-5): a billed child whose messages carried no token report. Without the guard
+  // in collectSubtreeUsage, pricing.js :: sumPerMessageUsage's `tokens: null` crashes the walk
+  // with "TypeError: Cannot read properties of null (reading 'input')".
+  test('a billed child with no token report: its cost counts, its tokens are null, the walk does not throw', async () => {
+    const client = fakeClient({
+      children: { root: ['kid'] },
+      messages: { kid: [{ info: { id: 'k', role: 'assistant', cost: 0.04 }, parts: [] }] },
+    });
+    const r = await collectSubtreeUsage(client, 'root', {});
+    expect(r.costReported).toBeCloseTo(0.04, 10);
+    expect(r.complete).toBe(true);
+    expect(r.sessions[0].priced).toBe(true);
+    expect(r.sessions[0].tokens).toBeNull();
+    expect(r.tokens).toBeNull();
+  });
+
   test('a child with no messages at all cannot be claimed free either', async () => {
     const client = fakeClient({ children: { root: ['kid'] }, messages: { kid: [] } });
     const r = await collectSubtreeUsage(client, 'root', {});

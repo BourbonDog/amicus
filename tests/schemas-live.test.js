@@ -33,6 +33,19 @@ describe('progress schema validates real writeProgress output', () => {
   });
 });
 
+describe('progress schema accepts tokens: null (lane sp5)', () => {
+  // The shared `ajv` already holds progress.schema.json's $id (describe above); no file precedent
+  // for re-use, so a fresh instance built exactly like the shared one (same class, same options).
+  const validate = new Ajv({ allErrors: true, strict: false }).compile(load('progress.schema.json'));
+  test('a terminal progress doc whose usage and subtree observed no tokens validates', () => {
+    const { writeProgress } = require('../src/sidecar/progress');
+    const dir = tmp();
+    writeProgress(dir, 'complete', { usage: { tokens: null, costReported: 0, subtree: { sessions: 1, tokens: null, costReported: 0.04 } } });
+    const doc = JSON.parse(fs.readFileSync(path.join(dir, 'progress.json'), 'utf-8'));
+    expect(validate(doc)).toBe(true);
+  });
+});
+
 describe('spend schema still validates the enriched spend doc', () => {
   const validate = ajv.compile(load('spend.schema.json'));
   test('a doc with groups/wasted/filters validates', () => {

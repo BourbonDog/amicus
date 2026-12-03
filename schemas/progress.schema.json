@@ -27,14 +27,14 @@
     "usage": {
       "type": "object",
       "properties": {
-        "tokens": { "type": "object" },
+        "tokens": { "type": ["object", "null"], "description": "null when no assistant message carried a token report (pricing.js :: sumPerMessageUsage); a reported zero stays an object of zeros." },
         "costReported": { "type": "number" },
         "subtree": {
           "description": "v4.4.1 CA-1. Spend of the CHILD (subagent) OpenCode sessions this leg spawned, which OpenCode bills separately and does NOT roll into the parent session's cost. Attributed to this leg by the terminal walk in src/headless.js; resolved into usage.subtree by src/observe/live-doc.js enrichLegUsage so the live GUI and run.json agree. Absent when the leg spawned none.",
           "type": "object",
           "properties": {
             "sessions": { "type": "number" },
-            "tokens": { "type": "object" },
+            "tokens": { "type": ["object", "null"] },
             "costReported": { "type": "number" }
           }
         },

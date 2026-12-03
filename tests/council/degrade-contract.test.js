@@ -231,17 +231,18 @@ describe("kind 'info' + channel 'output-truncated' (#218 PR 3)", () => {
   /**
    * #257 R-X44(c) — THE ARM IS REACHABLE FROM THE PRODUCT, on the object the product passes.
    *
-   * The round-4 review's I1: `formatOutputLengthReason`'s only caller (`headless.js:1967`) hands
-   * it `sumPerMessageUsage(...)`.tokens, which `pricing.js:14-32` seeds from `emptyUsageTotals()`
-   * and accumulates with `|| 0` — so a leg whose engine reported NO usage arrives as all zeros
-   * and the not-reported arm could never fire in production. The same seam writes the leg
-   * document's `usage`, so `promotedFacts` and `truncatedReviewNote` saw zeros too.
+   * The round-4 review's I1: `formatOutputLengthReason`'s only caller (`headless.js :: runHeadless`)
+   * hands it `sumPerMessageUsage(...)`.tokens. Until lane sp5 (B-SP-5) that seam summed a leg
+   * whose engine reported NO usage to all zeros; it now returns `null` there, and a REPORTED
+   * all-zero record (one whose messages did carry token counts) still arrives as zeros. The same
+   * seam writes the leg document's `usage`, so `promotedFacts` and `truncatedReviewNote` see it too.
    *
    * This pin uses `emptyUsageTotals()` itself — not a hand-written `{ reasoning: 0, output: 0 }`
    * — so it is the REAL object, and if pricing.js ever adds a sixth count the three formatters
-   * are re-checked against it automatically. ⚠️ The SEAM is still unfixed: the leg document and
-   * the spend ledger keep the zeros and cost is estimated from them. That is filed in BACKLOG.md
-   * under `## #257 — filed at the PR (2026-09-19)`; this pin covers the PROSE only.
+   * are re-checked against it automatically. A reported all-zero record is still the shape the
+   * three formatters must call unreported, and cost was never estimated from it
+   * (`pricing.js :: resolveLegCost` resolves it to `unknown`). This pin covers the PROSE; the
+   * `null` shape for an unreported leg is pinned in tests/utils/pricing.test.js.
    */
   test('R-X44(c) cross-module: all three homes read the product\'s own zero totals as unreported', () => {
     const { formatOutputLengthReason } = require('../../src/utils/output-length');

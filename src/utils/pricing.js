@@ -19,11 +19,19 @@ function emptyUsageTotals() {
  * Sum per-message usage. The poll loop re-reads ALL messages each poll, so the
  * caller stores the latest snapshot per message id in a Map; summing the Map's
  * values avoids double-counting streamed growth.
+ *
+ * `tokens` is `null` when not one message carried a token report: "no count was
+ * observed" is not "zero tokens were used". A message that did report zeros keeps
+ * them, so a real reported zero is still a zero. `costReported` is unchanged (0 when
+ * nothing was billed); cost resolution already treats it as unobserved (resolveLegCost).
  * @param {Map<string,{tokens?:object, cost?:number}>} map
+ * @returns {{tokens: object|null, costReported: number}}
  */
 function sumPerMessageUsage(map) {
   const totals = emptyUsageTotals();
+  let observed = false;
   for (const v of map.values()) {
+    if (v && v.tokens && typeof v.tokens === 'object') { observed = true; }
     const t = v && v.tokens ? v.tokens : {};
     totals.tokens.input += t.input || 0;
     totals.tokens.output += t.output || 0;
@@ -32,6 +40,7 @@ function sumPerMessageUsage(map) {
     totals.tokens.cacheWrite += (t.cache && t.cache.write) || 0;
     if (typeof v.cost === 'number') { totals.costReported += v.cost; }
   }
+  if (!observed) { totals.tokens = null; }
   return totals;
 }
 
@@ -152,7 +161,9 @@ function resolveUsage({ model, usageTotals, subtreeUnknown, subtree }) {
     const amount = subtree.costReported;
     usage.subtree = {
       sessions: subtree.sessions,
-      tokens: subtree.tokens || emptyUsageTotals().tokens,
+      // `null` (the walk priced children but none reported tokens) stays null; only a
+      // subtree record with no `tokens` key at all gets the zero shape.
+      tokens: subtree.tokens === undefined ? emptyUsageTotals().tokens : subtree.tokens,
       // A child session's price comes from OpenCode's own billing, never from a
       // catalog estimate (the SDK's Session record carries no model id, so an
       // estimate would be a guess). Children that exist but reported nothing are
@@ -184,6 +195,7 @@ function sumWaveUsage(legs) {
   let amount = 0; let anyAmount = false;
   let reportedLegs = 0, estimatedLegs = 0, unpricedLegs = 0, subtreeUnknownLegs = 0;
   let subtreeCost = 0, subtreeSessions = 0;
+  let anyTokens = false; // a wave whose legs observed no tokens sums to null, not to zeros
   for (const leg of legs) {
     const u = leg && leg.usage;
     if (u && u.subtreeUnknown) { subtreeUnknownLegs++; }
@@ -193,6 +205,7 @@ function sumWaveUsage(legs) {
       subtreeCost += st.cost.amount; subtreeSessions += st.sessions || 0;
     }
     if (!u || !u.cost) { unpricedLegs++; continue; }
+    if (u.tokens && typeof u.tokens === 'object') { anyTokens = true; }
     for (const k of Object.keys(tokens)) { tokens[k] += (u.tokens && u.tokens[k]) || 0; }
     if (typeof u.cost.amount === 'number') { amount += u.cost.amount; anyAmount = true; }
     if (u.cost.source === 'reported') { reportedLegs++; }
@@ -204,7 +217,7 @@ function sumWaveUsage(legs) {
   else if (estimatedLegs > 0 && reportedLegs === 0 && unpricedLegs === 0) { source = 'estimated'; }
   else if (reportedLegs === 0 && estimatedLegs === 0) { source = 'unknown'; }
   else { source = 'mixed'; }
-  return { tokens, cost: { amount: anyAmount ? amount : null, currency: 'USD', source,
+  return { tokens: anyTokens ? tokens : null, cost: { amount: anyAmount ? amount : null, currency: 'USD', source,
     reportedLegs, estimatedLegs, unpricedLegs, subtreeUnknownLegs, subtreeCost, subtreeSessions } };
 }
 
