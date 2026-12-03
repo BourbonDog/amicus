@@ -111,7 +111,10 @@ function formatDegrade(record) {
   // (a legacy JSON-parsed record with no kind) keeps the pre-info default, Notice.
   const lead = record.kind === 'heal' ? 'Recovered' : record.kind === 'info' ? 'Note' : 'Notice';
   const remedy = record.remedy ? ` Try: ${record.remedy}.` : '';
-  return `${lead}: ${record.what} — ${record.why}. ${record.effect}.${remedy}\n`;
+  // N-01 fix round 1: a `why` that already ends its sentence (a quoted refusal ending in . ? ! or the
+  // cap's ellipsis) gets no second mark (named mutant "PUNCTDOUBLED", tests/council/late-error-notice.test.js).
+  const why = /[.?!…]$/.test(String(record.why)) ? record.why : `${record.why}.`;
+  return `${lead}: ${record.what} — ${why} ${record.effect}.${remedy}\n`;
 }
 
 module.exports = { makeDegrade, formatDegrade, DEGRADE_CHANNELS };

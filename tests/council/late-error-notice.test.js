@@ -163,3 +163,23 @@ describe('a real council run (runCouncil, scripted launchers): render-only, cens
     expect(late.packet).not.toContain(LATE);                                          // never embedded in a briefing
   }, 30000);
 });
+
+/**
+ * Fix round 1 (item 5): the Notice joins `why. effect.` (utils/degrade.js :: formatDegrade), and a quoted
+ * refusal may already end its own sentence. One terminal mark, never two, never none. The lower-case
+ * `effect` after the full stop is house style: every formatDegrade row reads that way.
+ * Named mutant PUNCTDOUBLED: in formatDegrade always append the full stop after `why`.
+ */
+describe('the Notice ends the quoted refusal with exactly one terminal mark', () => {
+  const ELLIPSIS = String.fromCharCode(0x2026);
+  test.each([
+    ['a full stop', 'Key limit exceeded.', 'Key limit exceeded. its text'],
+    ['a question mark', 'Did you mean gpt-5?', 'Did you mean gpt-5? its text'],
+    ['an exclamation mark', 'Rate limited!', 'Rate limited! its text'],
+    ['an ellipsis (a capped quote)', `x${ELLIPSIS}`, `x${ELLIPSIS} its text`],
+    ['no mark at all', 'Key limit exceeded', 'Key limit exceeded. its text'],
+  ])('%s', (_n, lateError, want) => {
+    const line = formatDegrade(lateErrorRowsOf([seatRow({ lateError })])[0]);
+    expect(line).toContain(`produced — ${want} was kept as it arrived; the seat still counts as reviewed.\n`);
+  });
+});
