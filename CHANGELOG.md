@@ -42,15 +42,17 @@ All notable changes to Amicus are documented here. Format follows
 - **Bare vendor keys are redacted from provider error text.** The key shapes the repo's own
   secret scanner refuses (`sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more
   alphanumerics, `AKIA`, `ghp_`, `AIza`) are replaced by `<redacted>` wherever amicus redacts a
-  provider error, before any truncation, when the key is not glued to a preceding ASCII letter
-  or digit. Nothing looser: measured refusal texts, request ids, git shas, base64 blobs and
-  ordinary hyphenated words that merely contain a key prefix pass byte for byte. A
-  key-shaped mention of a prefix such as `sk-or-v1` after a space or punctuation is masked too,
-  because the scanner's own shape matches it; a key glued to a preceding letter or digit
-  (`xsk-or-…`) is not. Other key formats, such as OpenAI service-account and admin keys, are not
-  matched. The shapes now live in one module, `utils/secret-patterns.js`, which
-  `scripts/check-secrets.js` also reads (the scanner keeps no left edge). (owner decision,
-  2026-12-03)
+  provider error, before any truncation, whatever text precedes the key (a URL-encoded `=`,
+  `Bearer`, an ANSI colour code, a timestamp). For the three prefix shapes whose scanner pattern
+  is short or hyphen-friendly (`sk-or-`, `sk-ant-`, `sk-proj-`), a match is redacted only when the
+  text after the prefix looks like key material: a run of 12 or more letters and digits holding a
+  digit, or 20 or more characters mixing a digit, an uppercase and a lowercase letter. Nothing
+  looser: measured refusal texts, request ids, git shas, base64 blobs, ordinary hyphenated words
+  that merely contain a key prefix, and a bare mention of a prefix such as `sk-or-v1` pass byte
+  for byte. Measured residual: a short (48-character) `sk-proj-` tail fails the key-material test
+  about 3 times in 10,000. Other key formats, such as OpenAI service-account and admin keys, are
+  not matched. The shapes now live in one module, `utils/secret-patterns.js`, which
+  `scripts/check-secrets.js` also reads. (owner decision, 2026-12-03)
 - **Two engine error-body log lines are redacted.** The `promptAsync returned error` and
   `getMessages: SDK response had no data array` log lines carry the engine's error body, and now
   pass it through the same redactor; an MCP-spawned run persists both in its session `debug.log`.

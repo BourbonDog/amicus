@@ -23,12 +23,14 @@
  * owner's amendment of 2026-12-03, a bare vendor KEY in one of the shapes the
  * repo's own secret scanner refuses (`utils/secret-patterns.js`, `kind: 'key'`):
  * `sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more alphanumerics,
- * `AKIA`, `ghp_` and `AIza`, when not glued to a preceding ASCII letter or digit
- * (`KEY_LEFT_EDGE`: a hyphenated word that merely contains a key prefix stays a
- * word). Nothing looser: those are the shapes the commit gate already treats as
- * secrets, so ordinary error text is not mangled. Other key formats (OpenAI
- * service-account or admin keys, say) are not matched. The reason for the
- * narrowness stands for everything else: no bare hex, no generic token rule.
+ * `AKIA`, `ghp_` and `AIza`, wherever it sits in the text. The three LOOSE
+ * prefixes (`sk-or-`, `sk-ant-`, `sk-proj-`) are redacted only when the text after
+ * the prefix is key material (`looksLikeKeyMaterial`), so a hyphenated word that
+ * merely contains a prefix stays a word. Nothing looser: those are the shapes the
+ * commit gate already treats as secrets, so ordinary error text is not mangled.
+ * Other key formats (OpenAI service-account or admin keys, say) are not matched.
+ * The reason for the narrowness stands for everything else: no bare hex, no
+ * generic token rule.
  */
 
 'use strict';
@@ -82,19 +84,38 @@ const KEY_QUERY_ID = /([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za
  * private-key entry matches a `-----BEGIN … PRIVATE KEY-----` HEADER line, and
  * masking a header while the key material after it stays would protect nothing.
  * Own RegExp instances, built once, because the shared entries are `g`-flagged
- * objects another module also holds. Each match is replaced whole by `<redacted>`.
- * ⚠️ The shapes are the scanner's, so the `sk-or-` and `sk-ant-` rules need only 3
- * key characters: a prose mention of a prefix such as `sk-or-v1` is masked too.
- * Lane sec fix round 1 (review M2): unlike the scanner, a match here needs a LEFT
- * EDGE, `KEY_LEFT_EDGE`: the key must not be glued to a preceding ASCII letter or
- * digit, so a hyphenated word holding a key prefix (`de` + `sk-or-…`) stays a
- * word. A letter that is the second half of a JSON escape (`\n`, `\t`) is not
- * glue, so a key in stringified error text is still redacted. The cost, disclosed
- * and pinned: a key glued to a preceding letter or digit (`xsk-or-…`) is left alone.
+ * objects another module also holds. Each accepted match is replaced whole by
+ * `<redacted>`, whatever precedes it (`Bearer<key>`, `%3D<key>`, an ANSI colour
+ * code, a timestamp: lane sec fix round 2, re-review R1-I1).
  */
-const KEY_LEFT_EDGE = '(?<!(?<!\\\\)[A-Za-z0-9])';
 const BARE_KEYS = SECRET_PATTERNS.filter((p) => p.kind === 'key')
-  .map((p) => new RegExp(KEY_LEFT_EDGE + p.regex.source, 'g'));
+  .map((p) => ({ name: p.name, re: new RegExp(p.regex.source, 'g') }));
+
+/**
+ * The LOOSE prefix shapes: the scanner's `sk-or-` and `sk-ant-` need only 3 tail
+ * characters and `sk-proj-` 20 of a hyphen-friendly alphabet, so their raw matches
+ * include ordinary hyphenated words (`de` + `sk-or-` + `chair`). For these alone a match
+ * is redacted only when its tail (the text after the prefix) is key material, by
+ * `looksLikeKeyMaterial`. Every other shape is TIGHT (a fixed or long tail of a key
+ * alphabet that words do not reach) and is redacted exactly as the scanner matches.
+ */
+const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-']);
+
+/**
+ * Key material (re-review R1-I1, rule (c), the reviewer's predicate verbatim): an
+ * unbroken run of 12 or more ASCII letters or digits that holds a digit, OR a tail of
+ * 20 or more characters that mixes a digit, an uppercase and a lowercase letter.
+ * Measured on the reviewer's corpora: 52 of 52 key carriers redacted, 0 of 41 corpus
+ * non-keys and 0 of 6 stress words altered. Residual, measured on random tails: a
+ * 48-character `sk-proj-` tail fails both clauses about 3 times in 10,000 (all real
+ * `sk-or-`, `sk-ant-` and 156-character `sk-proj-` tails pass).
+ * @param {string} tail
+ * @returns {boolean}
+ */
+function looksLikeKeyMaterial(tail) {
+  return (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))
+    || (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));
+}
 
 /**
  * Redact key-management identifiers and bare vendor keys from provider error text.
@@ -111,7 +132,8 @@ const BARE_KEYS = SECRET_PATTERNS.filter((p) => p.kind === 'key')
 function redactProviderError(text) {
   if (typeof text !== 'string' || text.length === 0) { return text; }
   const ids = text.replace(KEY_PATH_ID, '$1<redacted>').replace(KEY_QUERY_ID, '$1<redacted>');
-  return BARE_KEYS.reduce((acc, re) => acc.replace(re, '<redacted>'), ids);
+  return BARE_KEYS.reduce((acc, { name, re }) => acc.replace(re, (m) => (
+    !LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m)), ids);
 }
 
 module.exports = { redactProviderError };

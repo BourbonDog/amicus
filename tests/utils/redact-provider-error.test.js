@@ -244,47 +244,87 @@ describe('bare vendor keys (owner amendment, 2026-12-03)', () => {
 });
 
 /**
- * Lane sec fix round 1, review M2: the scanner's shapes have no left edge, so the bare-key
- * rule masked the tail of ordinary hyphenated words ("desk-or-chair" read "de<redacted>").
- * The redactor's DERIVED patterns now refuse a match glued to a preceding ASCII letter or
- * digit (unless that letter is the second half of a JSON escape such as `\n`); the scanner
- * and src/utils/secret-patterns.js are unchanged.
+ * Lane sec fix round 2 (re-review R1-I1): NO left edge. Round 1's left edge un-redacted every
+ * key glued to a letter or digit (36 of 52 carriers leaked). Now the TIGHT shapes (legacy `sk-`,
+ * `AKIA`, `ghp_`, `AIza`) match exactly as the scanner writes them, and the LOOSE prefix shapes
+ * (`sk-or-`, `sk-ant-`, `sk-proj-`) are redacted only when the text after the prefix looks like
+ * key material (redact-provider-error.js :: looksLikeKeyMaterial).
+ * Every key-shaped string below is assembled at runtime: `~` stands for the two-letter key prefix
+ * and its hyphen, so this file's source never carries a string the secret scanner would flag.
  */
-describe('bare keys have a left edge (review M2)', () => {
-  const sk = (...rest) => ['sk', ...rest].join('-');
-  const ORKEY = sk('or', 'v1', `FAKE${'0'.repeat(60)}`);
-  const LEGACY = sk(`FAKE${'0'.repeat(44)}`);
+describe('bare keys: no left edge, key material for the loose prefixes (re-review R1-I1)', () => {
+  const P = (s) => s.replace(/~/g, ['s', 'k-'].join(''));
+  const Z = (n) => '0'.repeat(n);
+  const SHAPES = {
+    'sk-or-': P(`~or-v1-FAKE${Z(60)}`),
+    'legacy sk-': P(`~FAKE${Z(44)}`),
+    'sk-ant-': P(`~ant-api03-FAKE${Z(60)}`),
+    AKIA: ['AK', 'IA', 'FAKE', Z(12)].join(''),
+  };
+  // The reviewer's 13 carriers (review-sec/probe-leftedge.js): 4 separated, 9 glued.
+  const CARRIERS = {
+    'after a space': (k) => `auth failed for ${k}`,
+    'after =': (k) => `?key=${k}&x=1`,
+    'a %3D-encoded query': (k) => `redirect=https%3A%2F%2Fx.ai%2Fv%3Fkey%3D${k}`,
+    'Bearer, glued': (k) => `Authorization: Bearer${k}`,
+    'a header dump, glued': (k) => `x-api-key${k}`,
+    'JSON \\u003d': (k) => `{"q":"key\\u003d${k}"}`,
+    'a JSON \\n escape': (k) => `{"m":"line\\n${k}"}`,
+    'ANSI colour': (k) => `\u001b[31m${k}\u001b[0m`,
+    'a timestamp, abutting': (k) => `12:00:01${k} refused`,
+    'a counter, abutting': (k) => `attempt3${k}`,
+    'base64, abutting': (k) => `QUJD${k}`,
+    'hex, abutting': (k) => `deadbeef${k}`,
+    'quotes': (k) => `"${k}"`,
+  };
+  const ROWS = [];
+  for (const [shape, key] of Object.entries(SHAPES)) {
+    for (const [carrier, wrap] of Object.entries(CARRIERS)) { ROWS.push([shape, carrier, key, wrap(key)]); }
+  }
 
-  test('M2a the reviewer\'s ordinary words glued to a key prefix come out unchanged', () => {
-    for (const raw of ['desk-or-chair', 'disk-ant-farm', 'kiosk-ant-hill', 'whisk-or-whip', 'mask-or-reveal',
-      'task-proj-planning-and-scoping-doc', 'dusk-or-dawn-and-more']) {
-      expect(redactProviderError(raw)).toBe(raw);
-    }
+  test.each(ROWS)('C1 a %s key in %s is redacted', (_shape, _carrier, key, text) => {
+    const out = redactProviderError(text);
+    expect(out).toContain('<redacted>');
+    expect(out).not.toContain(key);
+    expect(out).not.toMatch(/FAKE0/);
   });
 
-  test.each([
-    ['a space', ' '], ['a double quote', '"'], ['a single quote', '\''], ['an equals sign', '='],
-    ['a colon', ':'], ['a slash', '/'], ['a newline', '\n'], ['an underscore (build_<key>)', 'build_'],
-    ['a JSON-escaped newline (the two characters \\ and n)', '\\n'],
-  ])('M2b a key preceded by %s is still redacted', (_name, before) => {
-    expect(redactProviderError(`x${before}${ORKEY} y`)).toBe(`x${before}<redacted> y`);
-    expect(redactProviderError(`x${before}${LEGACY} y`)).toBe(`x${before}<redacted> y`);
+  test('C2 the reviewer\'s 42-string corpus: the AWS doc example key is redacted, the other 41 are unchanged', () => {
+    const aws = `${['AK', 'IA'].join('')}IOSFODNN7EXAMPLE is the AWS doc example`;
+    expect(redactProviderError(aws)).toBe('<redacted> is the AWS doc example');
+    const nonKeys = [
+      'openrouter/anthropic/claude-sonnet-4.5', 'openrouter/qwen/qwen3.7-max', 'deepseek/deepseek-chat',
+      'request id req_9f8e7d6c5b4a39281706f5e4d3c2b1a0', 'chatcmpl-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789',
+      'gen-1733212345-AbCdEfGhIjKlMnOpQrSt', 'msg_01AbCdEfGhIjKlMnOpQrStUv', 'ses_2a3b4c5d6e7f8a9b0c1d2e3f4a',
+      '309862bf0a1b2c3d4e5f60718293a4b5c6d7e8f9', `sha256:${'ab'.repeat(32)}`,
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+      'C:\\Users\\x\\code\\amicus\\src\\utils\\redact-provider-error.js', '/home/u/.config/amicus/keys/openrouter.json',
+      'https://openrouter.ai/settings/keys', 'https://openrouter.ai/docs/api-keys', 'see /keys/new to create one',
+      P('Keys look like ~or-v1-<64 hex>'), P('Set OPENROUTER_API_KEY (~or-...)'), P('Anthropic keys start with ~ant-api03-'),
+      P('ta~ant-review'), 'risk-orchestrator', P('de~or-chair'), P('di~ant-farm'), P('kio~ant-hill'), P('whi~or-whip'),
+      P('ma~or-reveal'), P('ta~proj-planning-and-scoping-doc'), 'flask-projection-matrix-overall-x', P('hu~ant-v1'),
+      P('~mini'), P('model ~1234 not found'),
+      'Provider error: 502', 'Insufficient credits', 'connect ECONNREFUSED 127.0.0.1:4096',
+      `base64 ${Buffer.from('x'.repeat(60)).toString('base64')}`,
+      'AIzaSyFAKE is short', 'ghp_short', P('build_~proj-pipeline-ABCDEFGHIJKLMNOPQRSTUV'),
+      'TASK-ANT-12345 ticket', P('du~or-dawn-and-more'),
+    ];
+    expect(nonKeys).toHaveLength(41);
+    expect(nonKeys.filter((s) => redactProviderError(s) !== s)).toEqual([]);
   });
 
-  test('M2c a key at the start of the string is redacted', () => {
-    expect(redactProviderError(`${ORKEY} was refused`)).toBe('<redacted> was refused');
+  test('C3 the reviewer\'s 6 stress words (hyphenated, with digits) are unchanged', () => {
+    const stress = [P('de~or-chair-2024-edition-final'), P('ta~proj-q3-2025-planning-board'),
+      P('ri~ant-colony-v2-simulation'), P('kio~or-tablet-model-x1000-series'),
+      P('~or-v1 is the OpenRouter key prefix'), P('ma~or-unmask-step-12-of-40')];
+    expect(stress.filter((s) => redactProviderError(s) !== s)).toEqual([]);
   });
 
-  test('M2d DISCLOSED: a key glued to a preceding letter or digit is left alone, like any word', () => {
-    // The cost of the left edge, stated and pinned: `xsk-or-…` reads as one word.
-    expect(redactProviderError(`x${ORKEY}`)).toBe(`x${ORKEY}`);
-    expect(redactProviderError(`9${LEGACY}`)).toBe(`9${LEGACY}`);
-  });
-
-  test('M2e the accepted disclosure stands: a doc-style key-shaped mention is masked', () => {
-    expect(redactProviderError(`Keys look like ${sk('or', 'v1')}-<64 hex>`)).toBe('Keys look like <redacted><64 hex>');
-    expect(redactProviderError(`Anthropic keys start with ${sk('ant', 'api03')}-`))
-      .toBe('Anthropic keys start with <redacted>');
-    expect(redactProviderError(`task-${sk('ant', 'review')}`)).toBe('task-<redacted>');
+  test('C4 key material is what decides a loose prefix: a run of 12+ letters/digits with a digit, or 20+ mixing digit, upper and lower', () => {
+    expect(redactProviderError(P('x ~or-abcdef12345g y'))).toBe('x <redacted> y');
+    expect(redactProviderError(P('x ~proj-Ab1-Cd2-Ef3-Gh4-Ij5-K y'))).toBe('x <redacted> y');
+    expect(redactProviderError(P('x ~or-abcdefghijk1 y'))).toBe('x <redacted> y');
+    expect(redactProviderError(P('x ~or-abcdefghij1 y'))).toBe(P('x ~or-abcdefghij1 y'));
+    expect(redactProviderError(P('x ~proj-alpha-beta-gamma-delta-2 y'))).toBe(P('x ~proj-alpha-beta-gamma-delta-2 y'));
   });
 });
