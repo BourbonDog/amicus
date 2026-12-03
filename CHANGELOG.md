@@ -20,6 +20,8 @@ All notable changes to Amicus are documented here. Format follows
   rows written before this change keep their zeros. `amicus watch` and the Workspace seat table
   show `—` for such a leg, and council notes say `token usage not reported`, as they already did
   for a missing count; `amicus spend` sums its token columns over the rows that reported counts.
+  The same holds for a leg that ends in an exception before any usage settles (for example a
+  refused `--thinking` level): its documents and ledger row now read `tokens: null`.
 
 ## [4.16.2] - 2026-11-19
 

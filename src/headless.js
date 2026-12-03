@@ -2212,14 +2212,15 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
     if (!writeTerminalProgressSafe(sessionDir, error.message)) {
       logger.debug('terminal progress write failed after exception (best-effort)', { taskId });
     }
-    const { emptyUsageTotals } = require('./utils/pricing');
     return {
       summary: '',
       completed: false,
       timedOut: false,
       aborted: false,
       taskId,
-      usage: emptyUsageTotals(),
+      // B-SP-5: this path settled nothing, so no token count was observed: `tokens: null`,
+      // the shape pricing.js :: sumPerMessageUsage returns for an empty Map — never zeros.
+      usage: { tokens: null, costReported: 0 },
       // #133 P1: measured, not assumed — `sessionId` (assigned in `runHeadless`
       // at the `createSession`/shared-session branches) is in scope
       // through this whole catch (it is already read at the `if (sessionId)`

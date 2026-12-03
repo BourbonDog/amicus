@@ -316,8 +316,8 @@ reason names the model, the level, what the catalogue lists (or that it lists no
 — for the budget case — the exact reservation, the budget and the ceiling.
 
 **Confirm:** The reason is on the session's `metadata.json` (`reason`) and, for a fanout, on the
-leg document in `wave.json`; the ledger row for it reads `status: "error"` with zero tokens and no
-`variant` (nothing was spent, but the run is still attributed — its `cost.source` is `unknown`,
+leg document in `wave.json`; the ledger row for it reads `status: "error"` with `tokens: null` (no
+token count was reported) and no `variant` (nothing was spent, but the run is still attributed — its `cost.source` is `unknown`,
 not a price). `amicus models` does not list variants; the declared set is in the reason itself.
 
 **Fix:** Pick a level the reason lists, or omit `--thinking` to run at the provider's own default.
