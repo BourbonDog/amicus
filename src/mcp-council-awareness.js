@@ -23,6 +23,7 @@ const { containsOnDisk, isRunOwnRoot } = require('./utils/path-fence');
 const { RUNNING_VERSION } = require('./utils/version-info');
 const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
 const { buildLegRows } = require('./observe/council-legs');
+const { sanitizeRunText } = require('./council/run-text');
 
 /**
  * Every wave a stage launched: the primary `waveId` plus the recorded
@@ -204,7 +205,7 @@ function buildCouncilStatusPayload(project, taskId) {
     if (built.stalled) { payload.stalled = true; payload.stalledForSeconds = built.stalledForSeconds; }
   }
   if (run.error) { payload.reason = `${run.error.code}: ${run.error.message}`; }
-  return markLive(payload);
+  return markLive(sanitizeRunText(payload));
 }
 
 /**
@@ -227,13 +228,13 @@ function listCouncilRuns(project, onEscaped) {
     try { briefing = fs.readFileSync(path.join(ptr.runDir, 'briefing.md'), 'utf-8'); }
     catch { /* optional */ }
     const active = (run.stages || []).find(s => s.status === 'running');
-    out.push({
+    out.push(sanitizeRunText({
       id: run.runId, type: 'council-run', status: run.status, mode: 'headless',
       model: null, agent: 'Plan', createdAt: run.createdAt,
       briefing: sanitizePreview(briefing, 80),
       stage: active ? active.name : null,
       ...(run.tag ? { tag: run.tag } : {}),
-    });
+    }));
   }
   return out;
 }

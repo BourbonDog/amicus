@@ -71,6 +71,13 @@ All notable changes to Amicus are documented here. Format follows
   directory (where judge, debate and re-vote legs run) are followed now; any other value is ignored.
   This also corrects the 4.4.0 entry's "nothing is read or written from the escaping directory",
   which did not hold for this field.
+- **Control and bidi characters in a run's own files no longer reach your terminal or an agent.**
+  `amicus status`, `amicus list`, `amicus watch`, `amicus_status`, `amicus_list` and the Workspace
+  run list printed strings from `run.json`, `briefing.md` and `events.jsonl` as written, so a
+  planted file could clear the screen, forge output lines or add a terminal hyperlink. A string
+  holding a control character (newline, tab and escape included) or a bidi control now goes through
+  the house sanitizer, as one line with no length cap; an ordinary string is unchanged byte for
+  byte, and words are never rewritten. A `runDir` holding such a character is reported as `null`.
 
 ## [4.16.2] - 2026-11-19
 

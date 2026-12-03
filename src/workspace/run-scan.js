@@ -25,6 +25,7 @@ const { SESSIONS_DIR } = require('../session-manager');
 // specifically so this file can require it without creating a cycle — artifact-guard.js
 // already requires THIS file for readPointer.
 const { fenceRunDir } = require('../utils/path-fence');
+const { sanitizeRunText } = require('../council/run-text');
 
 // ⚠️ DE-ROT (F25): widened from /^council-([0-9a-f]{8})\.json$/ to match the shipped
 // walker's pattern (src/council/run-state.js:148) so ids that are not 8 hex still list.
@@ -125,7 +126,7 @@ function scanCouncilRuns(project) {
 
     const r = readJson(path.join(ptr.runDir, 'run.json'));
     if (r.error) {
-      rows.push({ runId: m[1], runDir: ptr.runDir, error: `run.json: ${r.error}`, pointerPath, startedAt: startedAtOf(null, pointerPath) });
+      rows.push(sanitizeRunText({ runId: m[1], runDir: ptr.runDir, error: `run.json: ${r.error}`, pointerPath, startedAt: startedAtOf(null, pointerPath) }));
       continue;
     }
     const run = r.doc;
@@ -146,7 +147,7 @@ function scanCouncilRuns(project) {
       row.overallVerdict = v.doc.overallVerdict === undefined ? null : v.doc.overallVerdict;
       row.tierCounts = v.doc.tierCounts || null;
     }
-    rows.push(row);
+    rows.push(sanitizeRunText(row));
   }
   rows.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
   return rows;

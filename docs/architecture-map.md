@@ -72,6 +72,7 @@ src/
 │   ├── run-stages.js
 │   ├── run-state.js
 │   ├── run-stats-entry.js
+│   ├── run-text.js  # A council run's own text, with control and bidi characters removed before it is shown.
 │   ├── run-verdict-files.js
 │   ├── run.js
 │   ├── seat-tools.js
@@ -599,6 +600,7 @@ evals/
 | `council/run-stages.js` |  | `runStage1()`, `runStage2()`, `isAbortExit()`, `slug()`, `roleFor()` |
 | `council/run-state.js` |  | `RUN_FILE`, `readRun()`, `initRun()`, `initCouncilRun()`, `checkpoint()` |
 | `council/run-stats-entry.js` |  | `buildRunStatsEntry()` |
+| `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `sanitizeRunText()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |

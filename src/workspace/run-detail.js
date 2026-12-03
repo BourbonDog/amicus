@@ -15,6 +15,7 @@ const { buildNamePairs } = require('./blind-mode');
 const { buildMatrixModel } = require('./matrix-model');
 const { artifactAllowlist, isSeatTable } = require('./artifact-guard');
 const { fenceRunDir } = require('../utils/path-fence');
+const { runText } = require('../council/run-text');
 
 /**
  * Shared terminal-status list (also mirrored renderer-side in live-model.js).
@@ -55,7 +56,7 @@ function readDoc(runDir, name) {
   const rawPath = path.join(runDir, name);
   if (!fs.existsSync(rawPath)) { return null; }
   try { return JSON.parse(fs.readFileSync(rawPath, 'utf-8')); }
-  catch (err) { return { parseError: err.message, rawPath }; }
+  catch (err) { return { parseError: runText(err.message), rawPath }; }
 }
 
 function stageRail(run) {

@@ -23,6 +23,8 @@ const { TERMINAL } = require('./live-doc');
 // drift risk as TERMINAL above) — mapExitCode's non-passthrough branch
 // delegates here instead of hand-rolling the complete/partial/else mapping.
 const { waveExitCode } = require('../utils/result-schema');
+// Event lines come from a file in the run dir: control and bidi characters out (council/run-text.js).
+const { runText } = require('../council/run-text');
 
 const DASH = '—';
 const legCost = (leg) => (leg.usage && leg.usage.cost ? formatCost(leg.usage.cost) : DASH);
@@ -75,7 +77,7 @@ function renderPlainLines(events, doc) {
     const cost = doc.usage && doc.usage.cost ? formatCost(doc.usage.cost) : DASH;
     lines.push(`… ${doc.status} ${typeof doc.legsTotal === 'number' ? `${doc.legsComplete}/${doc.legsTotal} legs ` : ''}cost ${cost}`);
   }
-  return lines;
+  return lines.map(runText);
 }
 
 /** Exit mapping (spec 5.1). Council passes through its recorded exitCode. */
