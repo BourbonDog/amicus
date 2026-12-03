@@ -281,7 +281,7 @@ describe('judge round: every general category is escaped or explicitly exempt', 
   test.each(Object.entries(SAMPLES))('S1 %s is escaped at every position, or exempt with a reason', (label, ins) => {
     const { flagged, escaped } = verdict(ins);
     expect(flagged).toBeGreaterThan(0);
-    const exempt = exemptCategory(ins.normalize('NFKC').toLowerCase()[0]);
+    const exempt = exemptCategory(ins);
     if (escaped === flagged) { return; }
     expect({ label, exempt, reason: exempt && EXEMPT_CATEGORIES[exempt] })
       .toEqual({ label, exempt: expect.any(String), reason: expect.any(String) });

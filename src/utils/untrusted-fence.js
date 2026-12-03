@@ -87,8 +87,8 @@ function fenceTagPatterns(tags) {
 
 // Bounded, and looped in `startsTag`: an unbounded `*` over this Unicode class overflows
 // the regex engine's stack on a multi-megabyte run of zero-width characters.
-const IGNORABLE_RUN = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\p{Cn}\p{Co}\u{2800}]{1,4096}/uy;
-const IGNORABLE_CHARS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\p{Cn}\p{Co}\u{2800}]/gu;
+const IGNORABLE_RUN = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Zs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Cn}\p{Co}\u{2800}]{1,4096}/uy;
+const IGNORABLE_CHARS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Zs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Cn}\p{Co}\u{2800}]/gu;
 const OPENERS = new RegExp(`[<${String.fromCodePoint(0xfe64, 0xff1c)}]`, 'g');
 const NAME_CHAR = /[A-Za-z0-9_]/;
 
