@@ -86,13 +86,13 @@ function readPointer(project, runId) {
  */
 function scanCouncilRuns(project) {
   let names = [];
-  // A linked .claude or sessions dir, or a linked pointer file, is never followed (session-manager.js).
-  if (!require('../session-manager').sessionsRootUnlessLinked(project)) { return []; }
+  // A link on the way is followed only to a target the text gate passes (session-manager.js).
+  if (!require('../session-manager').sessionsRootIfSafe(project)) { return []; }
   try { names = fs.readdirSync(sessionsDir(project)); } catch { return []; }
   const rows = [];
   for (const name of names) {
     const m = POINTER_RE.exec(name);
-    if (!m || require('../session-manager').isLinkedEntry(sessionsDir(project), name)) { continue; }
+    if (!m || !require('../session-manager').isSafeSessionsEntry(sessionsDir(project), name)) { continue; }
     const pointerPath = path.join(sessionsDir(project), name);
     const ptr = readPointer(project, m[1]);
     if (ptr.error) {

@@ -96,42 +96,41 @@ describe('amicus_status: an unusable metadata.json pid is not probed (it reads a
   });
 });
 
-describe('a linked .claude or sessions dir is never followed by the MCP session paths', () => {
+// Fix round 2 (review N3): a link to a LOCAL directory is followed (tests/session-dir-links.test.js);
+// a link whose target is a network path is refused. A Windows junction to a TEST-NET-1 UNC path.
+const winOnly = process.platform === 'win32' ? test : test.skip;
+describe('a .claude or sessions dir linked to a network path is never followed by the MCP session paths', () => {
   function linkSessions() {
-    const elsewhere = path.join(root, 'elsewhere');
-    fs.mkdirSync(path.join(elsewhere, 'beefb0d1'), { recursive: true });
-    fs.writeFileSync(path.join(elsewhere, 'beefb0d1', 'metadata.json'), JSON.stringify({ taskId: 'beefb0d1', status: 'complete', model: 'x' }));
     fs.mkdirSync(path.join(project, '.claude'));
-    fs.symlinkSync(elsewhere, path.join(project, '.claude', 'amicus_sessions'), DIR_LINK);
-    return elsewhere;
+    fs.symlinkSync('\\\\192.0.2.3\\share\\x', path.join(project, '.claude', 'amicus_sessions'), 'junction');
   }
-  const LINKED = /^The project's \.claude or sessions directory is a link, which amicus does not follow\.$/;
+  const LINKED = /^The project's \.claude[\\/]amicus_sessions is a link to a network, device or unreadable location, which amicus does not follow\. Replace it with a real directory, or with a link to a local one\.$/;
 
-  test('getSessionDir and safeSessionDir refuse it', () => {
+  winOnly('getSessionDir and safeSessionDir refuse it, naming the entry', () => {
     linkSessions();
     expect(() => getSessionDir(project, 'beefb0d1')).toThrow(LINKED);
     expect(() => safeSessionDir(project, 'beefb0d1')).toThrow(LINKED);
   });
 
-  test('amicus_list lists nothing through it, and nothing under it is read', async () => {
-    const elsewhere = linkSessions();
+  winOnly('amicus_list lists nothing through it, and nothing under it is read', async () => {
+    linkSessions();
     const reads = jest.spyOn(fs, 'readFileSync');
     const lists = jest.spyOn(fs, 'readdirSync');
     const exists = jest.spyOn(fs, 'existsSync');
     const res = await handlers.amicus_list({}, project);
-    const under = (s) => s.mock.calls.filter(([p]) => String(p).startsWith(path.join(project, '.claude', 'amicus_sessions')) || String(p).startsWith(elsewhere));
+    const under = (s) => s.mock.calls.filter(([p]) => String(p).startsWith(path.join(project, '.claude', 'amicus_sessions')));
     expect(res.content[0].text).toBe('No amicus sessions found.');
     expect(under(reads)).toEqual([]);
     expect(under(lists)).toEqual([]);
     expect(under(exists)).toEqual([]); // existsSync on the linked dir would follow it
   });
 
-  test('amicus_status on a session behind the link is an error, and nothing under it is read', async () => {
-    const elsewhere = linkSessions();
+  winOnly('amicus_status on a session behind the link is an error, and nothing under it is read', async () => {
+    linkSessions();
     const reads = jest.spyOn(fs, 'readFileSync');
     let res;
     try { res = await handlers.amicus_status({ taskId: 'beefb0d1' }, project); } catch (e) { res = { thrown: e.message }; }
-    expect(reads.mock.calls.filter(([p]) => String(p).startsWith(elsewhere) || String(p).includes('amicus_sessions'))).toEqual([]);
+    expect(reads.mock.calls.filter(([p]) => String(p).includes('amicus_sessions'))).toEqual([]);
     expect(JSON.stringify(res)).not.toContain('"status":"complete"');
   });
 

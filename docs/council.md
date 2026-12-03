@@ -202,9 +202,11 @@ Key semantics:
   Every reader judges a pointer's recorded directory by its text before touching the disk: a
   network share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`) is refused unless
   the project itself lives on that same share, and on macOS so is a path under `/net` unless the
-  project is under the same `/net/<host>`. A symlink or junction inside the run directory is read
-  without being followed, and its target must pass the same check; a `.claude` directory, sessions
-  directory or pointer file that is itself a link is not read. Open a project the same way each
+  project is under the same `/net/<host>`. A symlink or junction on the way to a run directory, or
+  as the project's `.claude` directory, its sessions directory or an entry in it, is looked at first
+  and followed only when its target passes the same check, so a `.claude` shared across worktrees
+  keeps working; a link to a network, device or `/net` location is refused with a message naming
+  it (replace it with a real directory or a link to a local one). Open a project the same way each
   time: one opened as a mapped drive (`Z:\proj`) does not see runs recorded under its share name
   (`\\server\share\proj`), or the reverse. A run directory on a drive letter passes the text check
   even when the letter is a mapped network drive (it is your own mapping, not a name a file chose),

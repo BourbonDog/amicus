@@ -60,7 +60,8 @@ const MAX_LINKS = 16;
  *   readlink: function(string): string, readdir: function(string): string[], platform: string,
  *   errorCode: function(*): string}} io
  * @returns {{ok: true} | {ok: false, reason: 'escapes', at: string}
- *   | {ok: false, reason: 'unreadable', code: string, at?: string}}  `at`: the entry that was refused
+ *   | {ok: false, reason: 'unreadable', code: string, at?: string}}  `at`: the first link met on the
+ *   way (the entry to replace), else the path that was refused
  */
 function walkRunDirLinks(dirPath, realDir, targetPath, io) {
   const P = io.platform === 'win32' ? path.win32 : path.posix;
@@ -81,12 +82,13 @@ function walkRunDirLinks(dirPath, realDir, targetPath, io) {
   };
   let { cur, rest } = start(P.resolve(targetPath));
   let links = 0;
+  let firstLink = null; // the first link met: the entry a refusal names (what the user can replace)
   while (rest.length) {
     const comp = rest.shift();
     if (!comp || comp === '.') { continue; }
     if (comp === '..') { cur = P.dirname(cur); continue; }
     const next = P.join(cur, comp);
-    if (!io.gate(next)) { return { ok: false, reason: 'escapes', at: next }; } // judged before it is looked at
+    if (!io.gate(next)) { return { ok: false, reason: 'escapes', at: firstLink || next }; } // judged before it is looked at
     let st;
     try { st = io.lstat(next); } catch (err) {
       // Missing: nothing beyond can be a link (realpath reports it). Any other failure on an entry that
@@ -101,17 +103,19 @@ function walkRunDirLinks(dirPath, realDir, targetPath, io) {
       try { listed = io.readdir(cur).some((n) => fold(String(n)) === fold(comp)); } catch (e) {
         listed = !['ENOENT', 'ENOTDIR'].includes(io.errorCode(e));
       }
-      return (code === 'ENOENT' || code === 'ENOTDIR') && !listed ? { ok: true } : { ok: false, reason: 'unreadable', code, at: next };
+      return (code === 'ENOENT' || code === 'ENOTDIR') && !listed ? { ok: true } : { ok: false, reason: 'unreadable', code, at: firstLink || next };
     }
-    if (!st.isSymbolicLink()) { cur = next; continue; }
-    if (++links > MAX_LINKS) { return { ok: false, reason: 'unreadable', code: 'ELOOP', at: next }; }
+    // A stat object without isSymbolicLink (only a test's mocked fs returns one) reads as "not a link".
+    if (!(st && typeof st.isSymbolicLink === 'function' && st.isSymbolicLink())) { cur = next; continue; }
+    firstLink = firstLink || next;
+    if (++links > MAX_LINKS) { return { ok: false, reason: 'unreadable', code: 'ELOOP', at: firstLink || next }; }
     let raw;
-    try { raw = String(io.readlink(next)); } catch (err) { return { ok: false, reason: 'unreadable', code: io.errorCode(err), at: next }; }
+    try { raw = String(io.readlink(next)); } catch (err) { return { ok: false, reason: 'unreadable', code: io.errorCode(err), at: firstLink || next }; }
     // A junction can report its local target in the `\\?\C:\` spelling: read that as the drive path.
     raw = raw.replace(/^\\\\\?\\([A-Za-z]:\\)/, '$1');
     if (!P.isAbsolute(raw) && !/^[A-Za-z]:/.test(raw)) { rest = raw.split(SEP).concat(rest); continue; } // relative: walk it from `cur`
     const target = P.resolve(raw);
-    if (!io.gate(target)) { return { ok: false, reason: 'escapes', at: next }; }
+    if (!io.gate(target)) { return { ok: false, reason: 'escapes', at: firstLink || next }; }
     // An absolute target holding `..` is walked raw from its root, so its `..` too pops the physical path.
     const s = raw.split(SEP).includes('..')
       ? { cur: P.parse(target).root, rest: raw.slice(P.parse(raw).root.length).split(SEP) }
@@ -122,4 +126,41 @@ function walkRunDirLinks(dirPath, realDir, targetPath, io) {
   return { ok: true };
 }
 
-module.exports = { walkRunDirLinks, resolveFenceFs, FENCE_FS_KEYS };
+/**
+ * Look at every component of `target` BELOW `root` (an already-trusted directory: a project, or a run
+ * or sessions directory the fence has passed) with the same walk: each path judged by the text gate
+ * (against `opts.gateDir`, default `root`) before it is looked at, each link's target gated before it
+ * is followed. Never throws (except on a malformed test injection, see resolveFenceFs).
+ * @param {string} root
+ * @param {string} target an absolute path below `root`
+ * @param {{fs?: object, platform?: string, gateDir?: string, listingCache?: Map}} [opts]
+ * @returns {{ok: true} | {ok: false, reason: string, code?: string, at?: string}}
+ */
+function guardBelow(root, target, opts = {}) {
+  const { passesRootGate, errorCode } = require('./root-gate');
+  // Only a test that replaces the `fs` module wholesale (jest.mock('fs') without lstat/readdir) leaves
+  // nothing to walk: answer as the code before this walk did, with no look at all.
+  if (opts.fs === undefined && FENCE_FS_KEYS.some((k) => typeof require('fs')[k] !== 'function')) { return { ok: true }; }
+  const io = resolveFenceFs(opts);
+  const platform = opts.platform || process.platform;
+  const gateDir = opts.gateDir || root;
+  try {
+    return walkRunDirLinks(root, root, target, {
+      gate: (t) => passesRootGate(gateDir, t, platform), errorCode, platform,
+      lstat: (p) => io.lstatSync(p), readlink: (p) => io.readlinkSync(p), readdir: (p) => listOnce(opts.listingCache, io, p),
+    });
+  } catch (err) { return { ok: false, reason: 'unreadable', code: errorCode(err) }; }
+}
+
+/** A directory listing, read once per `cache` (one reader call), or every time without a cache. */
+function listOnce(cache, io, dir) {
+  if (!cache) { return io.readdirSync(dir); }
+  if (!cache.has(dir)) {
+    try { cache.set(dir, { names: io.readdirSync(dir) }); } catch (err) { cache.set(dir, { err }); }
+  }
+  const hit = cache.get(dir);
+  if (hit.err) { throw hit.err; }
+  return hit.names;
+}
+
+module.exports = { walkRunDirLinks, resolveFenceFs, FENCE_FS_KEYS, guardBelow, listOnce };

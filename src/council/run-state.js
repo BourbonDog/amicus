@@ -18,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { writeFileAtomic, sleepSync, LOCK_CODES } = require('../utils/atomic-write');
-const { SESSIONS_DIR, sessionsRootUnlessLinked, isLinkedEntry } = require('../session-manager');
+const { SESSIONS_DIR, sessionsRootIfSafe, isSafeSessionsEntry } = require('../session-manager');
 const { containsOnDisk } = require('../utils/path-fence');
 
 const RUN_FILE = 'run.json';
@@ -222,9 +222,9 @@ function writePointer(project, runId, runDir) {
 
 /** @returns {{runId: string, runDir: string}|null} */
 function readPointer(project, runId) {
-  // A linked sessions dir or pointer file is never followed (session-manager.js :: sessionsRootUnlessLinked).
-  const root = sessionsRootUnlessLinked(project);
-  if (!root || isLinkedEntry(root, path.basename(pointerPath(project, runId)))) { return null; }
+  // A link on the way is followed only to a target the text gate passes (session-manager.js :: sessionsRootIfSafe).
+  const root = sessionsRootIfSafe(project);
+  if (!root || !isSafeSessionsEntry(root, path.basename(pointerPath(project, runId)))) { return null; }
   try {
     const ptr = JSON.parse(fs.readFileSync(pointerPath(project, runId), 'utf-8'));
     return (ptr && ptr.runId && ptr.runDir) ? ptr : null;
@@ -233,13 +233,13 @@ function readPointer(project, runId) {
 
 /** All council pointers in the project sessions dir. */
 function listPointers(project) {
-  const root = sessionsRootUnlessLinked(project);
+  const root = sessionsRootIfSafe(project);
   let names = [];
   try { names = root ? fs.readdirSync(root) : []; } catch { return []; }
   const out = [];
   for (const n of names) {
     const m = /^council-([a-zA-Z0-9_-]{1,64})\.json$/.exec(n);
-    if (!m || isLinkedEntry(root, n)) { continue; }
+    if (!m || !isSafeSessionsEntry(root, n)) { continue; }
     try {
       const ptr = JSON.parse(fs.readFileSync(path.join(root, n), 'utf-8'));
       // #281 (review C1): `pointerId` is the FILENAME's id, the one a caller may print; `runId` is file content.

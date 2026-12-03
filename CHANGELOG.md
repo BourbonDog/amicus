@@ -49,15 +49,13 @@ All notable changes to Amicus are documented here. Format follows
   disconnected one can still stall a reader. On macOS a run directory under `/net` (an automount map)
   is refused unless the project is under the same `/net/<host>`; that rule comes from reading the
   macOS defaults and was not measured on a Mac. On Linux only the Windows-path rule applies.
-- **Links committed to a repository are looked at, not followed.** A run directory's components
-  below the project are read with `lstat`, and a link's target must pass the same text check before
-  the fence follows it, so a symlink or junction to another machine (or into macOS `/net`) is refused
-  without being followed. A project's `.claude` directory, its sessions directory or a pointer file
-  that is itself a link is not read at all by the council readers, `amicus list`, `amicus_list` or
-  any command that opens a session by id: such a command now stops with "The project's .claude or
-  sessions directory is a link, which amicus does not follow." If you meet it, make `.claude` and
-  `.claude/amicus_sessions` real directories. The project directory itself may be reached through
-  a link.
+- **Links are looked at before they are followed.** A link is followed only when its target passes
+  the same text check; a symlink or junction to another machine (or into macOS `/net`) is refused
+  without being followed. This applies to a run directory's components below the project and to a
+  project's `.claude` directory, its sessions directory and the entries in it, so a `.claude`
+  shared across worktrees or kept with your dotfiles works as before. A command that meets a refused
+  link stops with a message naming it: replace it with a real directory, or with a link to a local
+  one. The project directory itself may be reached through a link.
 - **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs

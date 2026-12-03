@@ -49,12 +49,12 @@ function enumerateSessions(project, opts = {}) {
   const root = path.join(project, '.claude', SESSIONS_DIR);
 
   const byId = new Map();
-  if (require('../session-manager').sessionsRootUnlessLinked(project) && fs.existsSync(root)) { // a linked sessions dir is never read
+  if (require('../session-manager').sessionsRootIfSafe(project) && fs.existsSync(root)) { // links: followed only to gated targets
     for (const d of fs.readdirSync(root)) {
       if (!TASK_ID_PATTERN.test(d)) { continue; }
       if (byId.has(d)) { continue; }
       const metaPath = path.join(root, d, 'metadata.json');
-      if (!fs.existsSync(metaPath)) { continue; }
+      if (!require('../session-manager').isSafeSessionsEntry(root, path.join(d, 'metadata.json')) || !fs.existsSync(metaPath)) { continue; }
       try {
         const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
         byId.set(d, {
