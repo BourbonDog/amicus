@@ -77,9 +77,10 @@ function assertResolvedArgs(dir, target) {
  * is a pure string-prefix check.
  * @param {string} dirRealPath
  * @param {string} targetRealPath
+ * @param {string} [platform] the separator's platform; the host's own unless a test injects one
  * @returns {boolean}
  */
-function isRealpathContained(dirRealPath, targetRealPath) {
+function isRealpathContained(dirRealPath, targetRealPath, platform) {
   const dir = String(dirRealPath);
   const target = String(targetRealPath);
   // SEC-3: debug-mode contract check only — never a gate, never a throw (see above).
@@ -91,7 +92,8 @@ function isRealpathContained(dirRealPath, targetRealPath) {
   // no real path ever starts with that, so containment silently returned false
   // for every path under a root dirRealPath. Only append the separator when it
   // isn't already there.
-  const base = dir.endsWith(path.sep) ? dir : dir + path.sep;
+  const sep = platform ? (platform === 'win32' ? '\\' : '/') : path.sep;
+  const base = dir.endsWith(sep) ? dir : dir + sep;
   // The separator-qualified prefix (not a bare `startsWith(dir)`) is what defeats
   // the sibling-prefix trap: '/foobar' must not be considered inside '/foo'.
   return target.startsWith(base);
@@ -124,10 +126,10 @@ function fenceRunDir(dirPath, targetPath, deps = {}) {
     gate: (t) => passesRootGate(dirPath, t, deps.platform), errorCode, platform: deps.platform || process.platform,
     lstat: (p) => io.lstatSync(p), readlink: (p) => io.readlinkSync(p), readdir: (p) => io.readdirSync(p),
   });
-  if (!walk.ok) { return walk; }
+  if (!walk.ok) { const refusal = { ...walk }; delete refusal.at; return refusal; } // `at` serves other callers' messages
   let realTarget;
   try { realTarget = realpath(targetPath); } catch (err) { return { ok: false, reason: 'unreadable', code: errorCode(err) }; }
-  return isRealpathContained(realDir, realTarget)
+  return isRealpathContained(realDir, realTarget, deps.platform)
     ? { ok: true, realDir, realTarget }
     : { ok: false, reason: 'escapes' };
 }
