@@ -24,6 +24,7 @@ const os = require('os');
 const path = require('path');
 
 const { refuseUnlistedArtifact } = require('../src/sidecar/electron-refuse');
+const { resolveAnchor } = require('../src/sidecar/electron-trust');
 
 const fs = require('fs');
 
@@ -149,6 +150,25 @@ describe('D-02: the unlisted refusal names the version, the table and the fix', 
     });
     expect(out.reason).toMatch(/has no valid freebsd-x64 entry for Electron v43\.1\.1, so nothing was downloaded or extracted\./);
     expect(out.reason).toContain(COVERED_FIX);
+  });
+
+  test('a row with a malformed digest is dropped by the REAL table reader, and the refusal says the same words (READERKEEPSMALFORMED)', () => {
+    const HEXFILE = {
+      'electron-v43.1.1-darwin-arm64.zip': HEX,
+      'electron-v43.1.1-win32-x64.zip': 'NOTHEX',
+    };
+    const fakeFs = { readFileSync: () => JSON.stringify(HEXFILE) };
+    const anchor = resolveAnchor({ selfElectronDir: '/self/electron', electronDir: null, fs: fakeFs });
+    expect(anchor).not.toBeNull();
+    expect(anchor.table['electron-v43.1.1-win32-x64.zip']).toBeUndefined(); // dropped by readChecksumTable
+    const lines = [];
+    const out = refuseUnlistedArtifact({
+      anchor, fileName: 'electron-v43.1.1-win32-x64.zip', version: 'v43.1.1', platform: 'win32', arch: 'x64', log: (l) => lines.push(l),
+    });
+    expect(out.reason).toBe(
+      'Electron artifact electron-v43.1.1-win32-x64.zip was REFUSED: ' + COVERED_WHAT
+      + ', so nothing was downloaded or extracted. ' + COVERED_FIX,
+    );
   });
 
   test('the covered branch cannot forge a line either: a hostile version is sanitized in the new sentence (RAWCOVEREDWHAT)', () => {
