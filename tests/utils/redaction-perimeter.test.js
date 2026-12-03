@@ -19,10 +19,13 @@
  *
  * The perimeter, stated once so the classification below has something to mean:
  *   ENGINE-AUTHORED text (a provider can put anything in it, including a key
- *   identifier) enters at exactly TWO sites, and both redact:
+ *   identifier) enters at these sites, and every one redacts:
  *     - the assistant message's own error, in the poll loop;
  *     - the engine-log excerpt a no-output backstop folds in
- *       (`engineErrorExcerptSafe`, which redacts at its own seam).
+ *       (`engineErrorExcerptSafe`, which redacts at its own seam);
+ *     - the engine's SESSION STATUS (a retry `message`, a probe `detail`), on both
+ *       backstop sites and on RETRY_BEYOND_DEADLINE, redacted at its one render
+ *       site, `session-status.js :: formatSessionStatusSuffix` (#263-B1).
  *   Everything else is AMICUS-AUTHORED: a fixed string, a template amicus
  *   writes, an HTTP/Node error message, or a routing diagnosis. Those carry no
  *   provider prose, so they are not redacted — and if one ever starts to, this
@@ -49,8 +52,8 @@ function classify(rhs) {
   // from numbers amicus measured, a sanitised status identifier and an ISO timestamp
   // amicus formatted (utils/no-output-backstop.js :: formatBackstopExtensionClause).
   // The engine-authored inputs on this path are the engine-log excerpt (redacted at
-  // its own seam) and the session clause's retry `message` (sanitised at render by
-  // `collapseExcerpt`); the extension clause carries only a sanitised type identifier,
+  // its own seam) and the session clause's retry `message` (redacted, then sanitised,
+  // at render in session-status.js, #263-B1); the extension clause carries only a sanitised type identifier,
   // integers and an amicus-formatted timestamp.
   if (s.includes('noOutputBackstopReason(')) { return 'AMICUS:backstop (engine-log excerpt redacted at its own seam)'; }
   // Council #269 r1 (A1/B1/C2): the decision block's own catch kills under the backstop's
@@ -67,6 +70,11 @@ function classify(rhs) {
   if (s.includes('promptResult.providerError')) { return 'AMICUS:client-boundary synthetic'; }
   if (s.includes('formatOutputLengthReason(')) { return 'AMICUS:output-length'; }
   if (s.startsWith('sessionError')) { return 'AMICUS:poll-failure fallback'; }
+  // #263-B1: a template that renders the ENGINE's session status. Its `s` is the raw
+  // engine status, whose `message` is provider prose, redacted at render inside
+  // session-status.js :: formatSessionStatusSuffix (pinned in a test below).
+  // Checked BEFORE the template arm: starting with a backtick says nothing about origin.
+  if (s.includes('formatSessionStatusSuffix(')) { return 'ENGINE:redacted at render (session-status.js)'; }
   if (s.startsWith('`')) { return 'AMICUS:template'; }
   return `UNCLASSIFIED: ${s.slice(0, 80)}`;
 }
@@ -84,7 +92,7 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
       'AMICUS:backstop (engine-log excerpt redacted at its own seam)',  // pre-send firing site
       'AMICUS:client-boundary synthetic',                                // #37
       'ENGINE:redacted',                                                 // the assistant message's error
-      'AMICUS:template',                                                 // RETRY_BEYOND_DEADLINE
+      'ENGINE:redacted at render (session-status.js)',                   // RETRY_BEYOND_DEADLINE (#263-B1)
       'AMICUS:backstop (engine-log excerpt redacted at its own seam)',  // poll-loop firing site
       'AMICUS:backstop decision failure (no engine text)',                // #269 r1 A1/B1/C2
       'AMICUS:template',                                                 // tool-call stall
@@ -92,8 +100,11 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
       'AMICUS:output-length',                                            // #218 PR 3
     ]);
 
-    // Exactly ONE site takes engine prose, and it redacts.
-    expect(sites.filter((s) => s.startsWith('ENGINE:'))).toEqual(['ENGINE:redacted']);
+    // Two sites take engine prose directly, and both redact: the assistant message's error
+    // at entry, and RETRY_BEYOND_DEADLINE's session clause at render (#263-B1). The two
+    // backstop sites carry the same session clause; see the session-status test below.
+    expect(sites.filter((s) => s.startsWith('ENGINE:'))).toEqual(
+      ['ENGINE:redacted', 'ENGINE:redacted at render (session-status.js)']);
     expect(sites.filter((s) => s.startsWith('UNCLASSIFIED'))).toEqual([]);
   });
 
@@ -105,6 +116,15 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
     // And those are the only two CALLS in the file: entry points, not consumers.
     // (The destructuring `require` names the symbol without calling it.)
     expect(src.match(/redactProviderError\(/g)).toHaveLength(2);
+  });
+
+  test('the session clause redacts engine text BEFORE truncating it (#263-B1)', () => {
+    // The third entry: both backstop sites and RETRY_BEYOND_DEADLINE render the engine's
+    // status through this one function. Redact-then-truncate is the order that matters:
+    // a cut inside a key id leaves a fragment under the redactor's 32-character floor.
+    const src = read('src/utils/session-status.js');
+    expect(src).toContain('collapseExcerpt(redactProviderError(status.detail), MAX_STATUS_MESSAGE_CHARS)');
+    expect(src).toContain('collapseExcerpt(redactProviderError(status.message), MAX_STATUS_MESSAGE_CHARS)');
   });
 
   test('src/sidecar/fanout-leg*.js builds a leg error only from amicus-authored text', () => {

@@ -56,6 +56,10 @@ const { isMeasuredTtft } = require('./utils/ttft');
 //     assistant message's own error (poll loop) and at the engine-log excerpt a
 //     no-output backstop folds in (`engineErrorExcerptSafe`). Both redact, at
 //     the point of ENTRY, so no consumer downstream has to remember to.
+//   * ENGINE-AUTHORED text also rides the SESSION clause (a retry `message`, a
+//     probe `detail`) on both backstop sites and on RETRY_BEYOND_DEADLINE. That
+//     clause redacts at its one RENDER site, `utils/session-status.js ::
+//     formatSessionStatusSuffix` (#263-B1).
 //   * AMICUS-AUTHORED text — the #37 client boundary's fixed strings
 //     ('Insufficient credits' / 'Provider error: <status>', see
 //     opencode-client.js :: providerErrorReason), the backstop and stall

@@ -20,6 +20,13 @@ All notable changes to Amicus are documented here. Format follows
   summary echo, and the MCP read and council tools). Other text is emitted byte for byte, and
   fenced council JSON still parses; a hostile string value reads `&lt;…&gt;` after parsing. Same
   soft-boundary disclosure as the outbound fences. (B-SEC-4)
+- **A death reason's session clause no longer carries a provider key id.** A `retry` status
+  message and a failed status probe's detail now pass through
+  `redact-provider-error.js :: redactProviderError` before they are truncated, on both no-output
+  backstop sites and on `RETRY_BEYOND_DEADLINE`, so the run document, `metadata.json` and the
+  error log line carry `<redacted>` for a `/keys/<id>` or key-query id. 4.12.0's "redacted from
+  death reasons" held only for the assistant message's error and the engine-log excerpt.
+  (#263 B1)
 
 ## [4.16.2] - 2026-11-19
 
