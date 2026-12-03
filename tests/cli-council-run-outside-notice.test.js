@@ -60,14 +60,49 @@ test('a run without a local tool prints no such Notice', async () => {
   expect(stderrLines().some((l) => l.startsWith(OUTSIDE_PREFIX))).toBe(false);
 });
 
+// Byte-identity pin (re-review M2 remainder): an ordinary outside run's Notice, character for character.
+test('an ordinary outside run prints exactly the same Notice as before', async () => {
+  await handleCouncilRun(args({ tools: 'read', 'out-dir': outside }));
+  expect(stderrLines()).toContain("Notice: this run's directory is outside the project, so the launch directory "
+    + `cannot find it; address it from there: amicus status note281a --cwd "${outside}" `
+    + '(the same --cwd works for abort, list and watch; over MCP pass it as "project")\n');
+});
+
+// Link capability is probed once at collection time, as tests/council/run-seat-tools-verify.test.js
+// does: junctions need no privilege on Windows NTFS, so these run on an ordinary dev box, and skip
+// (rather than fail) only where the OS or filesystem refuses a link.
+const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir';
+let canSymlink = true;
+{
+  const probeParent = fs.mkdtempSync(path.join(os.tmpdir(), 'notice-symlink-probe-'));
+  const probeTarget = path.join(probeParent, 'target');
+  fs.mkdirSync(probeTarget);
+  try { fs.symlinkSync(probeTarget, path.join(probeParent, 'link'), LINK_TYPE); } catch { canSymlink = false; }
+  fs.rmSync(probeParent, { recursive: true, force: true });
+}
+
 // Review M2: an --out-dir lexically outside but physically inside the project (a junction or
 // symlink back into the tree) is found from the launch directory, so the Notice would be false.
-test('a local-tool --out-dir that links back into the project prints no such Notice', async () => {
+(canSymlink ? test : test.skip)('a local-tool --out-dir that links back into the project prints no such Notice', async () => {
   const target = path.join(tmp, 'council-linked');
   fs.mkdirSync(target);
   const link = path.join(outside, 'link-into-project');
-  fs.symlinkSync(target, link, 'junction');
+  fs.symlinkSync(target, link, LINK_TYPE);
   const code = await handleCouncilRun(args({ tools: 'read', 'out-dir': link }));
+  expect(code).toBe(0);
+  expect(stderrLines().some((l) => l.startsWith(OUTSIDE_PREFIX))).toBe(false);
+});
+
+// Re-review M2 remainder: the usual shape is a FRESH subfolder under that link; it does not exist
+// yet, so the gate must resolve its deepest existing ancestor (the placement check's own predicate).
+(canSymlink ? test : test.skip)('a fresh --out-dir under a link back into the project prints no such Notice', async () => {
+  const target = path.join(tmp, 'council-linked2');
+  fs.mkdirSync(target);
+  const link = path.join(outside, 'link-into-project2');
+  fs.symlinkSync(target, link, LINK_TYPE);
+  const fresh = path.join(link, 'fresh-run');
+  expect(fs.existsSync(fresh)).toBe(false);
+  const code = await handleCouncilRun(args({ tools: 'read', 'out-dir': fresh }));
   expect(code).toBe(0);
   expect(stderrLines().some((l) => l.startsWith(OUTSIDE_PREFIX))).toBe(false);
 });
