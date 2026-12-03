@@ -141,4 +141,24 @@ function redactProviderError(text) {
     !LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m)), ids);
 }
 
-module.exports = { redactProviderError };
+/**
+ * An engine/SDK error body as ONE redacted string, for a log line (lane sec rounds 2 and
+ * final): the message when it is a non-empty string, otherwise the whole error serialized,
+ * and that final string redacted. Total: a body that cannot be serialized (a circular
+ * object, a getter that throws) yields a fixed placeholder, never a throw, because the
+ * callers (`opencode-client.js :: sendPrompt`, `getMessages`) sit on the launch path.
+ * @param {*} error the SDK's `result.error`
+ * @returns {string}
+ */
+function redactErrorBody(error) {
+  let text;
+  try {
+    const message = error && error.message;
+    text = typeof message === 'string' && message ? message : JSON.stringify(error);
+  } catch (_e) {
+    text = '[unserializable error]';
+  }
+  return redactProviderError(String(text));
+}
+
+module.exports = { redactProviderError, redactErrorBody };

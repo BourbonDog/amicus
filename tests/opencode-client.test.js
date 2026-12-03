@@ -731,6 +731,34 @@ describe('OpenCode Client Wrapper', () => {
       clean(finalText(warnSpy.mock.calls[0][1].error));
       warnSpy.mockRestore();
     });
+
+    // Lane sec final round: serializing a non-string message must never throw on the launch
+    // path. A body that cannot be serialized logs a fixed placeholder, and the call goes on.
+    const circular = () => { const o = { detail: 'x' }; o.self = o; return o; };
+    const throwingGetter = () => ({ get detail() { throw new Error('boom'); } });
+    const UNSERIALIZABLE = [['a circular object', circular], ['an object whose getter throws', throwingGetter]];
+
+    it.each(UNSERIALIZABLE)('M3f sendPrompt: %s as the message logs a placeholder and does not throw', async (_kind, make) => {
+      const { logger } = require('../src/utils/logger');
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const result = { error: { message: make() } };
+      const mockClient = { session: { promptAsync: jest.fn().mockResolvedValue(result) } };
+      await expect(sendPrompt(mockClient, 'session-m3f', {
+        model: 'openrouter/google/gemini-2.5-flash', parts: [{ type: 'text', text: 'Hello' }],
+      })).resolves.toBe(result);
+      const line = errSpy.mock.calls.find((c) => c[0] === 'promptAsync returned error (continuing to poll)');
+      expect(line[1].error).toBe('[unserializable error]');
+      errSpy.mockRestore();
+    });
+
+    it.each(UNSERIALIZABLE)('M3g getMessages: %s as the message logs a placeholder and returns []', async (_kind, make) => {
+      const { logger } = require('../src/utils/logger');
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const mockClient = { session: { messages: jest.fn().mockResolvedValue({ error: { message: make() } }) } };
+      await expect(getMessages(mockClient, 'session-m3g')).resolves.toEqual([]);
+      expect(warnSpy.mock.calls[0][1].error).toBe('[unserializable error]');
+      warnSpy.mockRestore();
+    });
   });
 
   describe('checkHealth', () => {
