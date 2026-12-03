@@ -131,10 +131,13 @@ All notable changes to Amicus are documented here. Format follows
   characters. `amicus start`, `amicus continue` and `amicus resume` print one line on stderr after
   the answer, `Note: the engine reported an error after this leg's text was produced: <the error>`,
   after the reasoning-only note when both apply; stdout is unchanged and a `--json` run carries it
-  only as data. The spend ledger gains no column. The field is set only when the error came at or
-  after the leg's text: an error the leg recovered from before its text, or a refusal at the
-  client boundary followed by streamed text, leaves the leg as it was before. An error with no
-  usable text is kept as `(no message)`, and an error object keeps its message. Not covered yet:
+  only as data. The spend ledger gains no column. The field is set only when no text or reasoning
+  followed the error: the error is on the leg's last message with text or reasoning, or on a later
+  one (reasoning counts as text here). A leg that produced more text or reasoning after an error,
+  or that was refused at the client boundary and then streamed text, records no `lateError`; that
+  error is then only in amicus's log line `Session error detected in assistant message`. An error
+  with no usable message is kept as its error name (with a status code when it has one), else as
+  `(no message)`, and an error object keeps its message. Not covered yet:
   `amicus_status` and `amicus_read` in `summary` mode do not show the field (`amicus_read` in
   `metadata` mode does), human `amicus read <taskId>` and `amicus status` do not print the note,
   an interactive (GUI) session never detects the case, and the CI sticky comment does not list
@@ -154,7 +157,9 @@ All notable changes to Amicus are documented here. Format follows
   `council-tally.schema.json` declares the field (N-01).
 
 - **A council announces it.** Each leg whose `runStats` row carries `lateError` gets one `Notice:`
-  line on stderr at the end of the run, naming the seat and quoting the error, and a `late-error`
+  line on stderr at the end of the run, naming the leg, quoting the error and saying what happened
+  to its text (kept as it arrived; for a superseded or chair-attempt leg, or a judge, repair,
+  relaunch or re-vote leg none of whose asks parsed, the run did not use it), and a `late-error`
   row under **What was lost** in `report.html` and `amicus council report`; a judge, chair or
   debate leg is named by its role (`the revote leg for gpt …`). These rows are
   render-only, like `unverified-repair` and `repair-refused`: the exit code, `degraded` and

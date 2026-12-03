@@ -1029,7 +1029,7 @@ one-line concurrence qualifier (*tiers report peer concurrence, never verificati
 when the run degraded — and, since v4.9.8 (#242), one row per seat whose findings came from a
 repair of a response with no findings block (channel `unverified-repair`) and one per refused
 repair (channel `repair-refused`, naming the code) — and, since N-01, one per leg (any role, a debate's
-rebuttal and re-vote legs included) whose `runStats` row carries `lateError` (channel `late-error`, quoting the error; the run also prints it as one `Notice:`
+rebuttal and re-vote legs included) whose `runStats` row carries `lateError` (channel `late-error`, quoting the error and saying whether the run used the leg's text; the run also prints it as one `Notice:`
 line on stderr at the end, the seat still counts as reviewed and the exit code does not move) —
 derived from `runStats[]` when the report is
 built, so re-rendering an older `verdict.json` shows them too — plus a **Notes** list for
