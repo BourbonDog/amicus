@@ -77,3 +77,46 @@ describe('property: at every site tokens is null OR some summed field is a posit
     });
   }
 });
+
+// Final round (N4): the property above only proved "null or something positive"; it could not see a
+// STRING in an output field. This one pins every output field to the exact numeric sum, computed
+// here with plain arithmetic over the fixture. Named mutant "FOLDSTRINGS": remove the
+// `typeof v === 'number'` guard in fanout-leg-fallback.js :: foldTokens.
+describe('property: every output token field is a number equal to the fixture sum', () => {
+  const KEYS = ['input', 'output', 'reasoning', 'cacheRead', 'cacheWrite'];
+  // What each site READS from a record (message sites read nested cache.*; summed sites read flat keys).
+  const readMessage = (r, k) => (k === 'cacheRead' ? r.cache && r.cache.read : k === 'cacheWrite' ? r.cache && r.cache.write : r[k]);
+  const readFlat = (r, k) => r[k];
+  const PAD = { tokens: null }; // an attempt with no token block (sumAttemptUsage needs 2+ to fold)
+  const siteList = {
+    message: { read: readMessage, run: (recs) => pricing.sumPerMessageUsage(new Map(recs.map((r, i) => [`m${i}`, { tokens: r, cost: 0 }]))).tokens },
+    wave: { read: readFlat, run: (recs) => pricing.sumWaveUsage(recs.map((r) => ({ usage: { tokens: r, cost: COST } }))).tokens },
+    fanoutFold: { read: readFlat, run: (recs) => sumAttemptUsage([...recs, PAD].map((r) => ({ model: 'm', status: 'complete', usage: { tokens: r.tokens === null ? null : r, cost: COST } }))).tokens },
+    spendBucket: { read: readFlat, run: (recs) => { const b = { tokens: null }; for (const r of recs) { addTokens(b, r); } return b.tokens; } },
+  };
+  // Records with a positive count plus fields the site must NOT add (nested cache on a summed site,
+  // flat cacheRead on a message site), and the reviewer's N4 record.
+  const FLAT = [{ input: 3 }, { input: 7, cacheRead: 9, cache: { read: 4 } }, { output: 2, reasoning: 5, cacheWrite: 1 }, { cacheRead: 6, cache: { read: 1, write: 1 } }];
+  const NESTED = [{ input: 3 }, { input: 7, cacheRead: 9, cache: { read: 4 } }, { output: 2, reasoning: 5, cache: { write: 1 } }, { cache: { read: 6, write: 2 } }];
+  for (const [name, site] of Object.entries(siteList)) {
+    test(`${name}: output fields are numbers equal to the plain sum`, () => {
+      const list = name === 'message' ? NESTED : FLAT;
+      for (const recs of [[list[0]], [list[1]], [list[1], list[2]], [list[0], list[1], list[2], list[3]]]) {
+        const out = site.run(recs);
+        expect(out).not.toBeNull();
+        for (const [k, v] of Object.entries(out)) {
+          expect({ k, type: typeof v, ok: Number.isInteger(v) && v >= 0 }).toEqual({ k, type: 'number', ok: true });
+        }
+        for (const k of KEYS) {
+          const expected = recs.reduce((acc, r) => acc + (typeof site.read(r, k) === 'number' ? site.read(r, k) : 0), 0);
+          expect({ k, v: out[k] || 0 }).toEqual({ k, v: expected });
+        }
+      }
+    });
+  }
+  test('the fold returns plain numbers for the reviewer N4 record (nested cache is ignored, as no summed site sums it)', () => {
+    const out = sumAttemptUsage([{ model: 'm', status: 'complete', usage: { tokens: { input: 7, cacheRead: 9, cache: { read: 4 } }, cost: COST } },
+      { model: 'm', status: 'complete', usage: { tokens: { input: 1, cache: { read: 2 } }, cost: COST } }]).tokens;
+    expect(out).toEqual({ input: 8, cacheRead: 9 });
+  });
+});

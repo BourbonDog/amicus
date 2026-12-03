@@ -55,11 +55,18 @@ function recordAttemptSpend({ doc, leg, currentModel, legId, waveId, project, at
   } catch { /* best-effort */ }
 }
 
-/** Add up a list of token blocks, key by key. */
+/**
+ * Add up a list of token blocks, key by key. Only NUMERIC counts are added: a nested object
+ * (an engine message block's `cache: { read, write }`) or any other non-number is skipped, never
+ * concatenated into a string. The blocks are summed (flat) blocks, which no summed site reads a
+ * nested `cache` from (pricing.js :: hasPositiveSummedCount), so ignoring it is consistent.
+ */
 function foldTokens(blocks) {
   const tokens = {};
   for (const t of blocks) {
-    for (const [k, v] of Object.entries(t || {})) { tokens[k] = (tokens[k] || 0) + (v || 0); }
+    for (const [k, v] of Object.entries(t || {})) {
+      if (typeof v === 'number' && Number.isFinite(v)) { tokens[k] = (tokens[k] || 0) + v; }
+    }
   }
   return tokens;
 }
