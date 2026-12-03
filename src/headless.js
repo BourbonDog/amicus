@@ -63,11 +63,11 @@ const { isMeasuredTtft } = require('./utils/ttft');
 //   * AMICUS-AUTHORED text — the #37 client boundary's fixed strings
 //     ('Insufficient credits' / 'Provider error: <status>', see
 //     opencode-client.js :: providerErrorReason), the backstop and stall
-//     templates, an HTTP/Node error message, the output-length reason — carries
-//     no provider prose and is left alone.
+//     templates, the output-length reason — carries no provider prose and is
+//     left alone. The F4 poll-failure reason's SDK error text IS redacted (#263-B1).
 // `src/sidecar/fanout-leg.js :: buildRoutingFailureLeg` builds a leg error
-// WITHOUT passing through here, and is safe for the same reason: its text is
-// amicus's own routing diagnosis.
+// WITHOUT passing through here; its routing diagnosis is amicus's own, and it
+// redacts its message anyway (B-SEC-5).
 // Every one of those sites is ENUMERATED and classified in
 // tests/utils/redaction-perimeter.test.js, so a new one fails the suite instead
 // of quietly bypassing redaction — which is what makes this comment checkable.
@@ -369,10 +369,10 @@ function readOutputBudgetSafe(server, read) {
 function engineErrorExcerptSafe(sessionId, engineLogOptions) {
   if (!sessionId) { return null; }
   try {
-    // #256: the engine log is the SECOND (and last) source of provider prose in
-    // a death reason — the assistant message's own error is the first, redacted
-    // at its own seam in the poll loop. Both are redacted where the text enters
-    // the reason, so no consumer downstream of either has to remember to.
+    // #256: the engine log is one source of provider prose in a death reason,
+    // beside the assistant message's error, the session clause and the F4 SDK
+    // text (the perimeter note at the top of this file). Each is redacted where
+    // its text enters; this excerpt is also redacted before its 200-char cut.
     return redactProviderError(engineErrorForSession(sessionId, engineLogOptions || {}));
   } catch (_e) {
     return null;

@@ -653,6 +653,55 @@ describe('OpenCode Client Wrapper', () => {
     });
   });
 
+  // Lane sec fix round 1, review M3: the two log sinks that print an engine/SDK error body.
+  // MCP-spawned runs log at 'info' into <sessionDir>/debug.log, so both lines are persisted.
+  describe('the logged SDK error body is redacted (review M3)', () => {
+    // Obviously fake: 'FAKE' plus 60 zeros, in the `/keys/<id>` shape, plus a bare key
+    // assembled from pieces so this source never carries one.
+    const FAKE_ID = `FAKE${'0'.repeat(60)}`;
+    const BARE_ID = `FAKEBARE${'0'.repeat(56)}`;
+    const TAINT = `refused for ${['sk', 'or', 'v1', BARE_ID].join('-')}, see https://openrouter.ai/keys/${FAKE_ID}`;
+    const clean = (text) => {
+      expect(text).toContain('refused for <redacted>, see https://openrouter.ai/keys/<redacted>');
+      expect(text).not.toContain(FAKE_ID);
+      expect(text).not.toContain(BARE_ID);
+    };
+
+    it('M3a sendPrompt: a status-less error body logged at ERROR level carries no key', async () => {
+      const { logger } = require('../src/utils/logger');
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const mockClient = { session: { promptAsync: jest.fn().mockResolvedValue({ error: { message: TAINT } }) } };
+      await sendPrompt(mockClient, 'session-m3', {
+        model: 'openrouter/google/gemini-2.5-flash', parts: [{ type: 'text', text: 'Hello' }],
+      });
+      const line = errSpy.mock.calls.find((c) => c[0] === 'promptAsync returned error (continuing to poll)');
+      expect(line).toBeDefined();
+      clean(String(line[1].error));
+      errSpy.mockRestore();
+    });
+
+    it('M3b sendPrompt: an error body with no message is stringified, then redacted', async () => {
+      const { logger } = require('../src/utils/logger');
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const mockClient = { session: { promptAsync: jest.fn().mockResolvedValue({ error: { data: { detail: TAINT } } }) } };
+      await sendPrompt(mockClient, 'session-m3b', {
+        model: 'openrouter/google/gemini-2.5-flash', parts: [{ type: 'text', text: 'Hello' }],
+      });
+      const line = errSpy.mock.calls.find((c) => c[0] === 'promptAsync returned error (continuing to poll)');
+      clean(String(line[1].error));
+      errSpy.mockRestore();
+    });
+
+    it('M3c getMessages: the no-data-array warning carries no key', async () => {
+      const { logger } = require('../src/utils/logger');
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const mockClient = { session: { messages: jest.fn().mockResolvedValue({ error: { message: TAINT } }) } };
+      expect(await getMessages(mockClient, 'session-m3c')).toEqual([]);
+      clean(String(warnSpy.mock.calls[0][1].error));
+      warnSpy.mockRestore();
+    });
+  });
+
   describe('checkHealth', () => {
     it('should return true when server is healthy', async () => {
       const mockClient = {

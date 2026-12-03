@@ -242,3 +242,49 @@ describe('bare vendor keys (owner amendment, 2026-12-03)', () => {
     expect(redactProviderError(`${FAKE_KEYS['sk-or-']} at /keys/${HEX}`)).toBe('<redacted> at /keys/<redacted>');
   });
 });
+
+/**
+ * Lane sec fix round 1, review M2: the scanner's shapes have no left edge, so the bare-key
+ * rule masked the tail of ordinary hyphenated words ("desk-or-chair" read "de<redacted>").
+ * The redactor's DERIVED patterns now refuse a match glued to a preceding ASCII letter or
+ * digit (unless that letter is the second half of a JSON escape such as `\n`); the scanner
+ * and src/utils/secret-patterns.js are unchanged.
+ */
+describe('bare keys have a left edge (review M2)', () => {
+  const sk = (...rest) => ['sk', ...rest].join('-');
+  const ORKEY = sk('or', 'v1', `FAKE${'0'.repeat(60)}`);
+  const LEGACY = sk(`FAKE${'0'.repeat(44)}`);
+
+  test('M2a the reviewer\'s ordinary words glued to a key prefix come out unchanged', () => {
+    for (const raw of ['desk-or-chair', 'disk-ant-farm', 'kiosk-ant-hill', 'whisk-or-whip', 'mask-or-reveal',
+      'task-proj-planning-and-scoping-doc', 'dusk-or-dawn-and-more']) {
+      expect(redactProviderError(raw)).toBe(raw);
+    }
+  });
+
+  test.each([
+    ['a space', ' '], ['a double quote', '"'], ['a single quote', '\''], ['an equals sign', '='],
+    ['a colon', ':'], ['a slash', '/'], ['a newline', '\n'], ['an underscore (build_<key>)', 'build_'],
+    ['a JSON-escaped newline (the two characters \\ and n)', '\\n'],
+  ])('M2b a key preceded by %s is still redacted', (_name, before) => {
+    expect(redactProviderError(`x${before}${ORKEY} y`)).toBe(`x${before}<redacted> y`);
+    expect(redactProviderError(`x${before}${LEGACY} y`)).toBe(`x${before}<redacted> y`);
+  });
+
+  test('M2c a key at the start of the string is redacted', () => {
+    expect(redactProviderError(`${ORKEY} was refused`)).toBe('<redacted> was refused');
+  });
+
+  test('M2d DISCLOSED: a key glued to a preceding letter or digit is left alone, like any word', () => {
+    // The cost of the left edge, stated and pinned: `xsk-or-…` reads as one word.
+    expect(redactProviderError(`x${ORKEY}`)).toBe(`x${ORKEY}`);
+    expect(redactProviderError(`9${LEGACY}`)).toBe(`9${LEGACY}`);
+  });
+
+  test('M2e the accepted disclosure stands: a doc-style key-shaped mention is masked', () => {
+    expect(redactProviderError(`Keys look like ${sk('or', 'v1')}-<64 hex>`)).toBe('Keys look like <redacted><64 hex>');
+    expect(redactProviderError(`Anthropic keys start with ${sk('ant', 'api03')}-`))
+      .toBe('Anthropic keys start with <redacted>');
+    expect(redactProviderError(`task-${sk('ant', 'review')}`)).toBe('task-<redacted>');
+  });
+});

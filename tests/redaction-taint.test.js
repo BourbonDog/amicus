@@ -46,7 +46,16 @@
  *     sessionStatusSafe`'s "session-status probe failed" line, "session.status
  *     unavailable" and "Polling error" log the raw engine/SDK message;
  *   - the `[fanout] leg <id> (<modelInput>): error (routing)` stderr line prints
- *     `modelInput`, the user's own model argument, as typed.
+ *     `modelInput`, the user's own model argument, as typed;
+ *   - the two engine/SDK error-body log lines in `opencode-client.js` (`sendPrompt`'s
+ *     "promptAsync returned error (continuing to poll)" at ERROR, `getMessages`'s
+ *     "no data array" at WARN): this suite stubs the whole client, so they cannot run
+ *     here. Both redact (lane sec fix round 1, review M3), pinned by value in
+ *     tests/opencode-client.test.js ("the logged SDK error body is redacted").
+ * "The shipped level" above is the CLI's ('error'). An MCP-spawned run logs at
+ * LOG_LEVEL 'info' into `<sessionDir>/debug.log` (mcp-server.js ::
+ * spawnSidecarProcess), so WARN and INFO lines persist there too; the debug-only
+ * lines named above stay off at 'info' as well.
  * Since the owner's amendment of 2026-12-03 the planted text also carries a bare
  * vendor key in the `sk-or-` shape; the other six key shapes are pinned one by one
  * in tests/utils/redact-provider-error.test.js.

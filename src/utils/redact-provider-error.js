@@ -23,9 +23,12 @@
  * owner's amendment of 2026-12-03, a bare vendor KEY in one of the shapes the
  * repo's own secret scanner refuses (`utils/secret-patterns.js`, `kind: 'key'`):
  * `sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more alphanumerics,
- * `AKIA`, `ghp_` and `AIza`. Nothing looser: those are the shapes the commit gate
- * already treats as secrets, so ordinary error text is not mangled. The reason
- * for the narrowness stands for everything else: no bare hex, no generic token rule.
+ * `AKIA`, `ghp_` and `AIza`, when not glued to a preceding ASCII letter or digit
+ * (`KEY_LEFT_EDGE`: a hyphenated word that merely contains a key prefix stays a
+ * word). Nothing looser: those are the shapes the commit gate already treats as
+ * secrets, so ordinary error text is not mangled. Other key formats (OpenAI
+ * service-account or admin keys, say) are not matched. The reason for the
+ * narrowness stands for everything else: no bare hex, no generic token rule.
  */
 
 'use strict';
@@ -82,9 +85,16 @@ const KEY_QUERY_ID = /([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za
  * objects another module also holds. Each match is replaced whole by `<redacted>`.
  * ⚠️ The shapes are the scanner's, so the `sk-or-` and `sk-ant-` rules need only 3
  * key characters: a prose mention of a prefix such as `sk-or-v1` is masked too.
+ * Lane sec fix round 1 (review M2): unlike the scanner, a match here needs a LEFT
+ * EDGE, `KEY_LEFT_EDGE`: the key must not be glued to a preceding ASCII letter or
+ * digit, so a hyphenated word holding a key prefix (`de` + `sk-or-…`) stays a
+ * word. A letter that is the second half of a JSON escape (`\n`, `\t`) is not
+ * glue, so a key in stringified error text is still redacted. The cost, disclosed
+ * and pinned: a key glued to a preceding letter or digit (`xsk-or-…`) is left alone.
  */
+const KEY_LEFT_EDGE = '(?<!(?<!\\\\)[A-Za-z0-9])';
 const BARE_KEYS = SECRET_PATTERNS.filter((p) => p.kind === 'key')
-  .map((p) => new RegExp(p.regex.source, 'g'));
+  .map((p) => new RegExp(KEY_LEFT_EDGE + p.regex.source, 'g'));
 
 /**
  * Redact key-management identifiers and bare vendor keys from provider error text.
