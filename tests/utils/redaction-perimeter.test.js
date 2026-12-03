@@ -176,7 +176,7 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
 describe('N-01: the late-error rider is inside the redaction perimeter', () => {
   test('late-error.js redacts, then caps', () => {
     expect(read('src/utils/late-error.js'))
-      .toContain('collapseExcerpt(redactProviderError(text), LATE_ERROR_MAX_CHARS)');
+      .toContain('collapseExcerpt(redactProviderError(rawText(raw)), LATE_ERROR_MAX_CHARS)');
   });
 
   test('headless.js builds the rider once, from sessionError, and adds no redactor call of its own', () => {

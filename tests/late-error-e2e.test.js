@@ -312,3 +312,16 @@ describe('N-01: the rider is set only when the error is at or after the text', (
     expect('lateError' in r).toBe(false);
   }, 20000);
 });
+
+describe('N-01 fix round 1 (M3): engine error shapes with no usable text, end to end', () => {
+  test.each([
+    ['data.message whitespace only', apiError('   '), '(no message)'],
+    ['data.message an Error', apiError(new Error('boom')), 'boom'],
+    ['data.message an object with a nested message', apiError({ code: 402, error: { message: 'no credit' } }), 'no credit'],
+  ])('%s: the leg completes and the rider says what it can', async (_n, error, want) => {
+    mockGetMessages.mockResolvedValue(messages({ error }));
+    const r = await run('n01m0001');
+    expect(r.completed).toBe(true);
+    expect(r.lateError).toBe(want);
+  }, 20000);
+});

@@ -12,11 +12,13 @@
  * under the redactor's floor, which is then never redacted (lane sec, 2026-12-03). 800 is the cap
  * the sibling death reasons already use (`council/run-retry-notes.js :: MAX_LEG_ERROR_CHARS`;
  * `utils/` must not require `council/`, so the two are pinned equal in tests/utils/late-error.test.js).
- * A value that is not a non-blank string after all that is no rider at all.
+ * Only null/undefined (no error at all) is no rider. The fact that an error arrived is the point,
+ * so an error with no usable text is stored as `(no message)` (fix round 1, review M3), never dropped.
  *
- * A non-string engine error (an object where the SDK promises a message string) is serialized,
- * never dropped: the fact that an error arrived is the point. A value that cannot be serialized
- * becomes a fixed placeholder, never a throw — the caller sits on the leg's success return.
+ * A non-string engine error (an object where the SDK promises a message string) stores its own
+ * `message` / `error.message` / `data.message` (an Error its message, named when the name adds
+ * information), else its JSON. A value that cannot be serialized becomes a fixed placeholder,
+ * never a throw — the caller sits on the leg's success return.
  */
 
 'use strict';
@@ -34,15 +36,33 @@ const LATE_ERROR_MAX_CHARS = 800;
  */
 function lateErrorText(raw) {
   if (raw === null || raw === undefined) { return null; }
-  let text;
-  if (typeof raw === 'string') {
-    text = raw;
-  } else {
-    try { text = JSON.stringify(raw); } catch (_e) { text = '[unserializable error]'; }
-  }
-  if (typeof text !== 'string') { return null; }
-  const out = collapseExcerpt(redactProviderError(text), LATE_ERROR_MAX_CHARS);
-  return out ? out : null;
+  const out = collapseExcerpt(redactProviderError(rawText(raw)), LATE_ERROR_MAX_CHARS);
+  return out ? out : NO_MESSAGE; // named mutant "NOMESSAGEDROPPED" (tests/utils/late-error.test.js)
+}
+
+/**
+ * Fix round 1 (review M3): what an error that arrived but carries no usable text is stored as. The
+ * rider still exists — dropping it would be the silent degrade N-01 removes.
+ */
+const NO_MESSAGE = '(no message)';
+const nonBlank = (v) => (typeof v === 'string' && v.trim() ? v : null);
+
+/**
+ * The text of an engine error value, before redaction. Every SDK error type carries a string
+ * `data.message` (@opencode-ai/sdk types.gen.d.ts), which the mirror hands over; anything else is
+ * defended here: an object's (or an Error's) own `message`, else `error.message`, else `data.message`,
+ * prefixed by a `name` that adds information; else its JSON, where an empty `{}` / `[]` says nothing.
+ */
+function rawText(raw) {
+  if (typeof raw === 'string') { return raw; }
+  if (typeof raw !== 'object') { return String(raw); }
+  const pick = nonBlank(raw.message) || nonBlank(raw.error && raw.error.message) || nonBlank(raw.data && raw.data.message);
+  const name = nonBlank(raw.name) && raw.name !== 'Error' ? raw.name : null;
+  if (pick) { return name && !pick.includes(name) ? `${name}: ${pick}` : pick; } // named mutant "ERRORSERIALIZED": drop this line
+  if (name) { return name; }
+  let json;
+  try { json = JSON.stringify(raw); } catch (_e) { return '[unserializable error]'; }
+  return typeof json === 'string' && json !== '{}' && json !== '[]' ? json : '';
 }
 
 /**

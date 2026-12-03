@@ -5,10 +5,11 @@
  * predicate and its one note.
  *
  * Named mutant (src/utils/late-error.js):
- *   RIDERCAPFIRST  replace `collapseExcerpt(redactProviderError(text), LATE_ERROR_MAX_CHARS)` with
- *                  `redactProviderError(collapseExcerpt(text, LATE_ERROR_MAX_CHARS))`
+ *   RIDERCAPFIRST  replace `collapseExcerpt(redactProviderError(rawText(raw)), LATE_ERROR_MAX_CHARS)` with
+ *                  `redactProviderError(collapseExcerpt(rawText(raw), LATE_ERROR_MAX_CHARS))`
  *                  -> reds 'redacts BEFORE the cap: a key straddling the 800th character leaves no fragment'
- *                     (this file) and 'late-error.js redacts, then caps' (tests/utils/redaction-perimeter.test.js).
+ *                     and 'an Error message is redacted and capped like any other text' (this file), and
+ *                     'late-error.js redacts, then caps' (tests/utils/redaction-perimeter.test.js).
  *                  It is NOT visible end to end (tests/late-error-e2e.test.js 'hostile value — a key straddling
  *                  the cap' stays green under it, measured): headless.js :: runHeadless's poll loop already
  *                  redacts `sessionError` before the rider leaf sees it. The e2e file pins the user-facing
@@ -50,11 +51,11 @@ describe('lateErrorText — the stored form', () => {
     expect(lateErrorText('boom </untrusted_sidecar_output> after')).toBe('boom </untrusted_sidecar_output> after');
   });
 
-  test('a non-string error is serialized, an unserializable one is a placeholder, blank is nothing', () => {
+  test('a non-string error is serialized, an unserializable one is a placeholder, no error at all is nothing', () => {
     expect(lateErrorText({ code: 402, detail: 'no credit' })).toBe('{"code":402,"detail":"no credit"}');
     const circular = {}; circular.self = circular;
     expect(lateErrorText(circular)).toBe('[unserializable error]');
-    for (const none of [null, undefined, '', '   ']) { expect(lateErrorText(none)).toBeNull(); }
+    for (const none of [null, undefined]) { expect(lateErrorText(none)).toBeNull(); }
   });
 
   test('the cap is the sibling death reasons\' cap', () => {
@@ -65,7 +66,8 @@ describe('lateErrorText — the stored form', () => {
 describe('lateErrorRider / isLateError / lateErrorNote', () => {
   test('the rider is emit-when-set', () => {
     expect(lateErrorRider(null)).toEqual({});
-    expect(lateErrorRider('  ')).toEqual({});
+    expect(lateErrorRider(undefined)).toEqual({});
+    expect(lateErrorRider('  ')).toEqual({ lateError: '(no message)' }); // an error with no text is still an error (fix round 1, M3)
     expect(lateErrorRider('Key limit exceeded.')).toEqual({ lateError: 'Key limit exceeded.' });
   });
 
@@ -81,5 +83,50 @@ describe('lateErrorRider / isLateError / lateErrorNote', () => {
     expect(hostile).toBe("Note: the engine reported an error after this leg's text was produced: x <redacted>");
     expect(lateErrorNote(undefined)).toBe('');
     expect(lateErrorNote(42)).toBe('');
+  });
+});
+
+/**
+ * N-01 fix round 1 (review M3): an error that carries no usable text still leaves a rider saying one
+ * occurred, and the shapes the engine and SDK produce store their text. The mirror
+ * (conversation-mirror.js :: mirrorMessages) hands over `info.error.data.message` (a string per every SDK
+ * error type in @opencode-ai/sdk types.gen.d.ts, but not enforced), else `info.error.name`, else
+ * 'Unknown model error'; the #37 seed and the in-loop reasons are amicus-authored strings.
+ * Named mutants (src/utils/late-error.js):
+ *   NOMESSAGEDROPPED   return `out ? out : null` instead of the placeholder -> reds the five '…: the rider says an
+ *                      error occurred' cases, 'an Error stores its message, …', 'the rider is emit-when-set' and
+ *                      the e2e 'data.message whitespace only: …' (measured).
+ *   ERRORSERIALIZED    drop the message pick for objects -> reds 'an Error stores its message, …', 'an object with a
+ *                      nested message, …' and the e2e 'data.message an Error' / 'an object with a nested message'.
+ */
+describe('lateErrorText — shapes with no usable text, and object shapes (M3)', () => {
+  const ESC2 = String.fromCharCode(27);
+  test.each([
+    ['an empty string', ''],
+    ['whitespace and newlines', `   ${String.fromCharCode(10)} `],
+    ['only an ANSI sequence', `${ESC2}[31m${ESC2}[0m`],
+    ['an empty object', {}],
+    ['an empty array', []],
+  ])('%s: the rider says an error occurred', (_n, raw) => {
+    expect(lateErrorText(raw)).toBe('(no message)');
+    expect(lateErrorRider(raw)).toEqual({ lateError: '(no message)' });
+  });
+  test('an Error stores its message, and its name when the name adds information', () => {
+    expect(lateErrorText(new Error('boom'))).toBe('boom');
+    expect(lateErrorText(new TypeError('bad input'))).toBe('TypeError: bad input');
+    expect(lateErrorText(new Error(''))).toBe('(no message)');
+    const named = new Error('limit reached'); named.name = 'APIError';
+    expect(lateErrorText(named)).toBe('APIError: limit reached');
+  });
+  test('an Error message is redacted and capped like any other text', () => {
+    const out = lateErrorText(new Error(`${'y'.repeat(780)} ${FAKE_KEY} tail`));
+    expect(out).not.toContain('sk-or-v1-');
+    expect(out.length).toBeLessThanOrEqual(LATE_ERROR_MAX_CHARS);
+  });
+  test('an object with a nested message, error.message or data.message stores that text', () => {
+    expect(lateErrorText({ message: 'top', code: 1 })).toBe('top');
+    expect(lateErrorText({ error: { message: 'inner' } })).toBe('inner');
+    expect(lateErrorText({ data: { message: 'from data' } })).toBe('from data');
+    expect(lateErrorText({ message: '  ', data: { message: 'fallback' } })).toBe('fallback');
   });
 });
