@@ -36,33 +36,47 @@ All notable changes to Amicus are documented here. Format follows
 ### Security
 
 - **A council pointer that names a network or device path is refused before any filesystem
-  call.** `status`, `abort`, `watch`, `list` and the MCP status, wait, abort and list tools now judge
-  the run directory a pointer file records by its text first. On Windows, resolving a path whose
-  root names another machine makes the system try to reach that machine, and the fence did that
-  resolve before it could refuse the path: a pointer naming an unanswering address made each of
-  these commands wait about 21 seconds. A run directory on a network share or device path
-  (`\\server\share\…`, `//server/share/…`, `\\?\…`, `\\.\…`) is now refused with no filesystem call
-  unless the project itself lives on that same share, whose runs keep working. A project opened as
-  a mapped drive (`Z:\proj`) in one session and by its share name (`\\server\share\proj`) in another
-  does not see the runs recorded under the other spelling. On macOS a run directory under `/net` (an
-  automount map) is refused unless the project is under `/net` too; that rule comes from reading
-  the macOS defaults and was not measured on a Mac. On Linux only the Windows-path rule applies.
+  call.** `status`, `abort`, `watch`, `list`, `pack save --from-run`, the MCP status, wait, abort and
+  list tools and the Council Workspace now judge the run directory a pointer file records by its text
+  first. On Windows, resolving a path whose root names another machine makes the system try to reach
+  that machine, and the fence did that resolve before it could refuse the path: a pointer naming an
+  unanswering address made each of these readers wait about 21 seconds. A run directory on a network
+  share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`, `\\.\…`) is now refused
+  with no filesystem call unless the project itself lives on that same share, whose runs keep
+  working. A project opened as a mapped drive (`Z:\proj`) in one session and by its share name
+  (`\\server\share\proj`) in another does not see the runs recorded under the other spelling. A drive
+  letter passes the text check even when it is a mapped network drive (your own mapping), so a
+  disconnected one can still stall a reader. On macOS a run directory under `/net` (an automount map)
+  is refused unless the project is under the same `/net/<host>`; that rule comes from reading the
+  macOS defaults and was not measured on a Mac. On Linux only the Windows-path rule applies.
+- **Links committed to a repository are looked at, not followed.** A run directory's components
+  below the project are read with `lstat`, and a link's target must pass the same text check before
+  the fence follows it, so a symlink or junction to another machine (or into macOS `/net`) is refused
+  without being followed. A project's `.claude` directory, its sessions directory or a pointer file
+  that is itself a link is not read at all by the council readers, `amicus list`, `amicus_list` or
+  any command that opens a session by id. The project directory itself may be reached through a
+  link.
 - **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs
   before any filesystem call.
-- **The Council Workspace judges a pointer's run directory by its text too, and no longer shows a
-  raw run directory or an OS error message for a run it cannot open.** Its run list, run detail,
-  artifact reads and "Open report" go through the same text-first fence. A run whose directory
-  cannot be read now shows `run dir unreadable (<code>)` (for example `ENOENT`) without the
-  directory: the recorded path comes from a file anyone who can write the project tree can plant,
-  and it could carry characters that rearrange the banner. A recorded value that is not text no
-  longer breaks the run list.
-- **`amicus pack save --from-run` goes through the pointer fence.** It read `run.json` from
-  whatever directory a council pointer named, inside the project or not. A pointer the other
+- **The Council Workspace no longer shows a raw run directory or an OS error message for a run it
+  cannot open.** Its run list, run detail, artifact reads and "Open report" go through the same
+  fence. A run whose directory cannot be read shows `run dir unreadable (<code>)` (for example
+  `ENOENT`) without the directory: the recorded path comes from a file anyone who can write the
+  project tree can plant, and it could carry characters that rearrange the banner. A recorded value
+  that is not text no longer breaks the run list.
+- **`amicus pack save --from-run` goes through the pointer fence and keeps only a plain template
+  name.** It read `run.json` from whatever directory a council pointer named; a pointer the other
   readers refuse is now refused here as `Session <id> not found`, with the outside-run hint when the
-  pointer names a directory outside the project, and no pack is written. The 4.4.0 pointer-fence
-  entry did not cover this command.
+  pointer names a directory outside the project, and no pack is written. The briefing template a run
+  or fanout wave records is copied into the pack only when it is a plain template name; anything
+  else (a path) is dropped with a fixed warning. The 4.4.0 pointer-fence entry did not cover this
+  command.
+- **A template path that names a network or device location is refused.** A briefing template can
+  come from `--template`, a pack file or a run; a value naming `\\server\share\…`, `//server/share/…`,
+  `\\?\…`, `\\.\…` (or `/net/…` on macOS) is refused before anything is read, whoever supplied it.
+  Built-in names, names in your template store and local paths work as before.
 - **A council run's `run.json` can no longer point `status` or `abort` at another directory.**
   Status (the CLI, the MCP status and wait tools, the Workspace's live view) reads a running
   stage's wave and leg records from the directory that stage records, and abort (the CLI, the MCP
@@ -71,13 +85,41 @@ All notable changes to Amicus are documented here. Format follows
   directory (where judge, debate and re-vote legs run) are followed now; any other value is ignored.
   This also corrects the 4.4.0 entry's "nothing is read or written from the escaping directory",
   which did not hold for this field.
-- **Control and bidi characters in a run's own files no longer reach your terminal or an agent.**
-  `amicus status`, `amicus list`, `amicus watch`, `amicus_status`, `amicus_list` and the Workspace
-  run list printed strings from `run.json`, `briefing.md` and `events.jsonl` as written, so a
-  planted file could clear the screen, forge output lines or add a terminal hyperlink. A string
-  holding a control character (newline, tab and escape included) or a bidi control now goes through
-  the house sanitizer, as one line with no length cap; an ordinary string is unchanged byte for
-  byte, and words are never rewritten. A `runDir` holding such a character is reported as `null`.
+- **A path an MCP tool call supplies is judged by its text before any filesystem call.** The
+  `project` argument of every tool, and `amicus_council_run`'s `briefingFile` and
+  `claudeReviewFile` and the `pack` argument, were handed to the filesystem (or to the engine)
+  before the project-root allowlist decided. A network, device or macOS `/net` path is now accepted
+  only when it lies, by text, under an allowed root (home, cwd, temp, `AMICUS_PROJECT_DIR` or
+  `AMICUS_PROJECT_ROOTS`, the client's root); a local path is unaffected. Paths you type on the
+  command line (`--cwd`, `--project`, `--out-dir`) are not restricted.
+- **Abort signals a recorded process id only when it is a valid target.** A council run's
+  `run.json` `pid`, its `spawn.pid`, and a session's `metadata.json` `pid` are files in the project
+  tree. A value that is not a whole number above 1, or that names amicus's own process or its
+  parent, is no longer signalled (on POSIX, `-1` would signal every process you own, and `0` or a
+  negative value a process group); `amicus abort` and `amicus_abort` say so in a fixed message, and
+  status treats such a record as one with no pid. A lock file's process id is probed only when it is
+  a whole number above 1.
+  This does not stop a planted ORDINARY process id from being signalled by an abort you run.
+- **`amicus resume` looks only at files inside the project when it checks for changes.** A
+  session's recorded `filesRead` entries that are absolute or climb out of the project are ignored.
+- **Control, bidi and invisible characters in a run's own files no longer reach the council
+  surfaces.** `amicus status`, `amicus list` (council rows), `amicus watch` (the table, the plain
+  milestone lines and `--json` event lines), `amicus_status`, `amicus_list` (council rows), the
+  Workspace run list and the Workspace fold printed strings from `run.json`, `briefing.md`,
+  `events.jsonl` and the chair's output as written, so a planted file could clear the screen, forge
+  output lines (in the fold, a `VERDICT:` line) or add a terminal hyperlink. A string holding a
+  control character (newline, tab and escape included), a bidi control, a line or paragraph
+  separator, an invisible format character or a Unicode tag character now goes through the house
+  sanitizer, as one line with no length cap (the fold's chair text keeps its line breaks); zero-width
+  joiners stay, so names and emoji are unchanged. An ordinary string is unchanged byte for byte, and
+  words are never rewritten. A `runDir` holding such a character is reported as `null`. Errors and
+  warnings from `pack save --from-run` that quote a run's values are cleaned the same way.
+- **Not covered by these entries.** Non-council session rows in `amicus list`, and `amicus read`,
+  `amicus status` and `amicus watch` of an ordinary session, still print a session's own
+  `metadata.json` strings as written. The Workspace's detail panels show `run.json`, tally and verdict prose without removing
+  bidi controls (as text, never as markup). WebDAV forms (`\\host@SSL\…`) are refused by their text,
+  but behaviour with the Windows WebClient service running, and every macOS rule above, were not
+  measured.
 
 ## [4.16.2] - 2026-11-19
 

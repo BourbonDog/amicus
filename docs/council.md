@@ -202,12 +202,16 @@ Key semantics:
   Every reader judges a pointer's recorded directory by its text before touching the disk: a
   network share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`) is refused unless
   the project itself lives on that same share, and on macOS so is a path under `/net` unless the
-  project is under `/net` too. Open a project the same way each time: one opened as a mapped drive
-  (`Z:\proj`) does not see runs recorded under its share name (`\\server\share\proj`), or the
-  reverse. A run directory on a drive letter passes the text check even when the letter is a mapped
-  network drive (it is your own mapping, not a name a file chose), so a disconnected mapped drive
-  can still make a reader wait while Windows tries to reach it. `status`, `list` and `watch` print a run's own strings (its id, status, stage names,
-  reason, tag) with control and bidi characters removed.
+  project is under the same `/net/<host>`. A symlink or junction inside the run directory is read
+  without being followed, and its target must pass the same check; a `.claude` directory, sessions
+  directory or pointer file that is itself a link is not read. Open a project the same way each
+  time: one opened as a mapped drive (`Z:\proj`) does not see runs recorded under its share name
+  (`\\server\share\proj`), or the reverse. A run directory on a drive letter passes the text check
+  even when the letter is a mapped network drive (it is your own mapping, not a name a file chose),
+  so a disconnected mapped drive can still make a reader wait while Windows tries to reach it.
+  `status`, `list`, `watch` (including `--json` event lines) and the Workspace run list and fold
+  print a run's own strings (its id, status, stage names, reason, tag, chair text) with control,
+  bidi and invisible characters removed.
 
 **Exit codes and degradation:**
 
