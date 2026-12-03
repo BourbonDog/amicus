@@ -118,6 +118,9 @@ describe('the macOS /net rule (platform injected)', () => {
 describe('fenceRunDir: legitimate places keep working (injected realpath, no real share)', () => {
   const REAL_P = path.join(os.tmpdir(), 'fence-fake', 'proj');
   const REAL_R = path.join(REAL_P, 'council-a1');
+  /** A whole injected filesystem (link-walk.js :: resolveFenceFs): no component is a link. */
+  const fakeFs = (realpathSync) => ({ realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
+    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] });
   const fakeRealpath = (map) => jest.fn((p) => {
     if (Object.prototype.hasOwnProperty.call(map, p)) { return map[p]; }
     throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
@@ -125,28 +128,54 @@ describe('fenceRunDir: legitimate places keep working (injected realpath, no rea
 
   test('a project on a UNC share keeps its runs, which share its root', () => {
     const realpathSync = fakeRealpath({ '\\\\nas\\team\\proj': REAL_P, '\\\\nas\\team\\proj\\council-a1': REAL_R });
-    expect(fenceRunDir('\\\\nas\\team\\proj', '\\\\nas\\team\\proj\\council-a1', { realpathSync }))
-      .toEqual({ ok: true, realDir: REAL_P, realTarget: REAL_R });
+    expect(pure(() => fenceRunDir('\\\\nas\\team\\proj', '\\\\nas\\team\\proj\\council-a1', { fs: fakeFs(realpathSync) })))
+      .toEqual({ value: { ok: true, realDir: REAL_P, realTarget: REAL_R }, touches: [] });
   });
 
   test('a project on a mapped drive keeps its runs', () => {
     const realpathSync = fakeRealpath({ 'Z:\\proj': REAL_P, 'Z:\\proj\\council-a1': REAL_R });
-    expect(fenceRunDir('Z:\\proj', 'Z:\\proj\\council-a1', { realpathSync })).toMatchObject({ ok: true });
+    expect(pure(() => fenceRunDir('Z:\\proj', 'Z:\\proj\\council-a1', { fs: fakeFs(realpathSync) }))).toMatchObject({ value: { ok: true }, touches: [] });
   });
 
   // The accepted cost (owner decision 2026-12-03): one project opened under two spellings.
   test('a project opened as Z:\\proj does not see a run recorded under \\\\server\\share, and realpath is never called', () => {
     const realpathSync = jest.fn(() => { throw new Error('realpath must not be called'); });
-    expect(fenceRunDir('Z:\\proj', '\\\\nas\\team\\proj\\council-a1', { realpathSync })).toEqual({ ok: false, reason: 'escapes' });
+    expect(fenceRunDir('Z:\\proj', '\\\\nas\\team\\proj\\council-a1', { fs: fakeFs(realpathSync) })).toEqual({ ok: false, reason: 'escapes' });
     expect(realpathSync).not.toHaveBeenCalled();
   });
 
   test('an fs error code rides out only when it is a bare errno; the project failing is its own reason', () => {
     const throwing = (code) => () => { throw Object.assign(new Error('C:\\secret\\path'), { code }); };
-    expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { realpathSync: throwing('EACCES') })).toEqual({ ok: false, reason: 'dir-unreadable', code: 'EACCES' });
-    expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { realpathSync: throwing('not an errno') })).toEqual({ ok: false, reason: 'dir-unreadable', code: 'UNKNOWN' });
+    expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { fs: fakeFs(throwing('EACCES')) })).toEqual({ ok: false, reason: 'dir-unreadable', code: 'EACCES' });
+    expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { fs: fakeFs(throwing('not an errno')) })).toEqual({ ok: false, reason: 'dir-unreadable', code: 'UNKNOWN' });
     const onlyProject = (p) => { if (p === PROJECT) { return p; } throw Object.assign(new Error('x'), { code: 'ENOENT' }); };
-    expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { realpathSync: onlyProject })).toEqual({ ok: false, reason: 'unreadable', code: 'ENOENT' });
+    expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { fs: fakeFs(onlyProject) })).toEqual({ ok: false, reason: 'unreadable', code: 'ENOENT' });
+  });
+});
+
+// One injected filesystem, all or nothing (link-walk.js :: resolveFenceFs): a resolver injected alone
+// would leave the walk's lstat/readlink/readdir real, so a placeholder share name could be looked up.
+describe('fenceRunDir takes ONE injected filesystem object', () => {
+  const realpathSync = (p) => p;
+  test.each([
+    ['realpathSync alone, loose on deps', { realpathSync }],
+    ['lstatSync alone, loose on deps', { lstatSync: () => ({ isSymbolicLink: () => false }) }],
+    ['a deps.fs missing readdirSync', { fs: { realpathSync, lstatSync: () => ({}), readlinkSync: () => '' } }],
+    ['a deps.fs that is not an object', { fs: 'nope' }],
+  ])('%s throws, before any filesystem call, even for a target the gate refuses', (_label, deps) => {
+    for (const target of ['\\\\nas\\team\\proj\\council-a1', '\\\\192.0.2.1\\share\\x']) {
+      const r = pure(() => { try { fenceRunDir('\\\\nas\\team\\proj', target, deps); return 'returned'; } catch (e) { return e.constructor.name; } });
+      expect(r).toEqual({ value: 'TypeError', touches: [] });
+    }
+  });
+
+  test('a complete deps.fs is the only filesystem used (no real call on a placeholder share)', () => {
+    const calls = [];
+    const rec = (name, fn) => (p) => { calls.push(name); return fn(p); };
+    const io = { realpathSync: rec('realpath', (p) => p), lstatSync: rec('lstat', () => ({ isSymbolicLink: () => false })),
+      readlinkSync: rec('readlink', () => ''), readdirSync: rec('readdir', () => []) };
+    expect(pure(() => fenceRunDir('\\\\nas\\team\\proj', '\\\\nas\\team\\proj\\council-a1', { fs: io })).touches).toEqual([]);
+    expect(calls).toEqual(expect.arrayContaining(['realpath', 'lstat']));
   });
 });
 

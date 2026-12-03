@@ -10,12 +10,37 @@
  * reached through a link keeps its runs, and a link target that lies inside the project continues
  * from the project's real root. A component that does not exist ends the walk: nothing beyond it can
  * be a link, and realpath then reports it as unreadable. Any other lstat failure is refused.
- * Leaf module: `path` only (the gate and the filesystem calls are passed in), so it cannot form a
+ * Leaf module: `path` at load time (the real `fs` only lazily, in resolveFenceFs), so it cannot form a
  * require cycle with path-fence.js.
  */
 'use strict';
 
 const path = require('path');
+
+/** The four filesystem calls the fence and the walk make, injected together or not at all. */
+const FENCE_FS_KEYS = ['realpathSync', 'lstatSync', 'readlinkSync', 'readdirSync'];
+
+/**
+ * The filesystem the fence uses: `deps.fs` when a caller injects one (it must carry ALL of
+ * realpathSync, lstatSync, readlinkSync and readdirSync), else the real `fs`. A partial injection,
+ * or one of those functions passed loose on `deps`, throws: injecting a resolver alone would leave
+ * the walk's lstat/readlink/readdir real, so a test or probe handing the fence a placeholder path
+ * could make real calls on it. Production callers inject nothing.
+ * @param {object} [deps]
+ * @returns {{realpathSync: Function, lstatSync: Function, readlinkSync: Function, readdirSync: Function}}
+ */
+function resolveFenceFs(deps = {}) {
+  const loose = FENCE_FS_KEYS.filter((k) => deps[k] !== undefined);
+  if (loose.length) { throw new TypeError(`fence: inject ${loose.join(', ')} as deps.fs together with ${FENCE_FS_KEYS.join(', ')}`); }
+  if (deps.fs === undefined) {
+    const fs = require('fs');
+    return { realpathSync: (p) => fs.realpathSync(p), lstatSync: (p) => fs.lstatSync(p),
+      readlinkSync: (p) => fs.readlinkSync(p), readdirSync: (p) => fs.readdirSync(p) };
+  }
+  const missing = FENCE_FS_KEYS.filter((k) => !deps.fs || typeof deps.fs[k] !== 'function');
+  if (missing.length) { throw new TypeError(`fence: an injected deps.fs must also provide ${missing.join(', ')}`); }
+  return deps.fs;
+}
 
 /** More links than this on one path is a loop (the OS's own limit is of the same order). */
 const MAX_LINKS = 32;
@@ -82,4 +107,4 @@ function walkRunDirLinks(dirPath, realDir, targetPath, io) {
   return { ok: true };
 }
 
-module.exports = { walkRunDirLinks };
+module.exports = { walkRunDirLinks, resolveFenceFs, FENCE_FS_KEYS };

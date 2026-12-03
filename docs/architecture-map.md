@@ -313,6 +313,7 @@ src/
 │   ├── result-schema-rebuild.js
 │   ├── result-schema-version.js  # The single SCHEMA_VERSION constant shared by result-schema.js and
 │   ├── result-schema.js
+│   ├── root-gate.js  # The pointer fence's TEXT rules: pure string work, no filesystem call and no network call.
 │   ├── route-error.js  # Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a
 │   ├── route-launch.js  # Route-launch views (#61 gateway routing integration, Task 4.2).
 │   ├── route-suggestions.js
@@ -785,7 +786,7 @@ evals/
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
-| `utils/link-walk.js` | The link walk in front of fenceRunDir's realpath (utils/path-fence.js :: fenceRunDir). | `walkRunDirLinks()` |
+| `utils/link-walk.js` | The link walk in front of fenceRunDir's realpath (utils/path-fence.js :: fenceRunDir). | `walkRunDirLinks()`, `resolveFenceFs()`, `FENCE_FS_KEYS` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
 | `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `validateProviderEntry()`, `resolveLocalRouteInputs()` |
@@ -826,6 +827,7 @@ evals/
 | `utils/result-schema-rebuild.js` |  | `buildRunResultFromSession()`, `buildWaveResultFromSession()` |
 | `utils/result-schema-version.js` | The single SCHEMA_VERSION constant shared by result-schema.js and | `SCHEMA_VERSION` |
 | `utils/result-schema.js` |  | `SCHEMA_VERSION`, `TERMINAL_STATUSES`, `durationBetween()`, `statusFromResult()`, `buildRunResult()` |
+| `utils/root-gate.js` | The pointer fence's TEXT rules: pure string work, no filesystem call and no network call. | `NETWORK_OR_DEVICE_ROOT`, `windowsRootKey()`, `isUnderNet()`, `netHostKey()`, `passesRootGate()` |
 | `utils/route-error.js` | Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a | `toStructuredError()`, `toCliMessage()`, `toErrorDocFields()`, `REASON_TEXT`, `ROUTE_ERROR_REASONS` |
 | `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `buildSuggestions()`, `ROUTE_VERSION` |
 | `utils/route-suggestions.js` |  | `buildSuggestions()`, `applySuggestions()` |

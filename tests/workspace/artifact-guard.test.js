@@ -421,13 +421,17 @@ describe('readRunArtifact', () => {
   // logged this very string — so the operator's one diagnostic said "not written yet" about a
   // file sitting right there. ⚠️ The sanitization stays: round 4 deliberately stopped
   // interpolating err.message, whose text embeds the full resolved path.
+  /** ONE injected fence filesystem around a test realpath (src/utils/link-walk.js :: resolveFenceFs). */
+  const fenceFs = (realpathSync) => ({ realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
+    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] });
+
   describe('RN-10: a realpath failure that is NOT ENOENT is reported as its own thing', () => {
     const errWithCode = (code) => { const e = new Error(`${code}: permission denied, lstat 'C:\\Users\\someone\\.claude\\x'`); e.code = code; return e; };
 
     test.each(['EACCES', 'EPERM', 'EIO', 'ELOOP'])('%s is not reported as "not written yet"', (code) => {
       const { project } = seedFromFixture('council-run-complete');
       const res = readRunArtifact(project, 'aaaa1111', 'chair-output.md', {
-        realpathSync: (p) => { if (p.endsWith('chair-output.md')) { throw errWithCode(code); } return p; },
+        fs: fenceFs((p) => { if (p.endsWith('chair-output.md')) { throw errWithCode(code); } return p; }),
       });
       expect(res.text).toBeUndefined();
       expect(res.error).not.toMatch(/not written yet/);
@@ -440,7 +444,7 @@ describe('readRunArtifact', () => {
     test('a genuinely absent artifact (ENOENT) still says "not written yet"', () => {
       const { project } = seedFromFixture('council-run-complete');
       const res = readRunArtifact(project, 'aaaa1111', 'bundle-stage2.md', {
-        realpathSync: (p) => { if (p.endsWith('bundle-stage2.md')) { throw errWithCode('ENOENT'); } return p; },
+        fs: fenceFs((p) => { if (p.endsWith('bundle-stage2.md')) { throw errWithCode('ENOENT'); } return p; }),
       });
       expect(res.error).toMatch(/not written yet: bundle-stage2\.md/);
     });
@@ -448,7 +452,7 @@ describe('readRunArtifact', () => {
     test('an error with no usable code degrades to "unknown" rather than leaking anything', () => {
       const { project } = seedFromFixture('council-run-complete');
       const res = readRunArtifact(project, 'aaaa1111', 'chair-output.md', {
-        realpathSync: (p) => { if (p.endsWith('chair-output.md')) { throw new Error('C:\\secret\\path exploded'); } return p; },
+        fs: fenceFs((p) => { if (p.endsWith('chair-output.md')) { throw new Error('C:\\secret\\path exploded'); } return p; }),
       });
       expect(res.error).toBe('artifact unreadable (unknown): chair-output.md');
     });
@@ -458,7 +462,7 @@ describe('readRunArtifact', () => {
       const e = new Error('nope');
       e.code = 'EACCES at C:\\Users\\someone\\.ssh\\id_rsa';   // not an errno
       const res = readRunArtifact(project, 'aaaa1111', 'chair-output.md', {
-        realpathSync: (p) => { if (p.endsWith('chair-output.md')) { throw e; } return p; },
+        fs: fenceFs((p) => { if (p.endsWith('chair-output.md')) { throw e; } return p; }),
       });
       expect(res.error).toBe('artifact unreadable (unknown): chair-output.md');
       expect(res.error).not.toMatch(/id_rsa/);
@@ -487,7 +491,7 @@ describe('readRunArtifact', () => {
     fs.writeFileSync(outside, 'LEAKED CONTENT');
     try {
       const res = readRunArtifact(project, 'aaaa1111', 'chair-output.md', {
-        realpathSync: (p) => (p.endsWith('chair-output.md') ? outside : p),
+        fs: fenceFs((p) => (p.endsWith('chair-output.md') ? outside : p)),
       });
       expect(res.error).toMatch(/escapes run directory/);
       expect(res.text).toBeUndefined();

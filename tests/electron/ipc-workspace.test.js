@@ -51,6 +51,12 @@ function fakeWindowPair() {
 const CHANNELS = ['workspace:list-runs', 'workspace:get-run', 'workspace:get-live',
   'workspace:read-artifact', 'workspace:abort-run', 'workspace:fold', 'workspace:open-report'];
 
+/** The fence's ONE injected filesystem (src/utils/link-walk.js :: resolveFenceFs): no link anywhere. */
+function fenceFs(realpathSync) {
+  return { realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
+    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] };
+}
+
 function setup(depsOverride = {}) {
   const ipc = fakeIpc();
   const { win, goodEvent, badEvent } = fakeWindowPair();
@@ -79,7 +85,8 @@ function setup(depsOverride = {}) {
     // paths, so a real fs.realpathSync would ENOENT. Tests that need to prove
     // the containment fence override this explicitly (see the C1 describe
     // block below).
-    realpathSync: jest.fn((p) => p),
+    // ONE injected fence filesystem (src/utils/link-walk.js :: resolveFenceFs): identity realpath, no links.
+    fs: fenceFs(jest.fn((p) => p)),
     ...depsOverride,
   };
   registerWorkspaceHandlers(() => win, { project: PROJECT, nonce: 'cafef00dcafef00d', ipc, gate, deps });
@@ -241,7 +248,7 @@ describe('registerWorkspaceHandlers', () => {
   // legitimate.
   test('open-report refuses when report.html is a symlink escaping the run dir', async () => {
     const { ipc, goodEvent, deps } = setup({
-      realpathSync: jest.fn((p) => (String(p).endsWith('report.html') ? ESCAPE_REPORT : p)),
+      fs: fenceFs(jest.fn((p) => (String(p).endsWith('report.html') ? ESCAPE_REPORT : p))),
     });
     const res = await ipc.invoke('workspace:open-report', goodEvent, 'aaaa1111');
     expect(res.ok).toBe(false);

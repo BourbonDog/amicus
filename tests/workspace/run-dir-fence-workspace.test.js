@@ -35,11 +35,15 @@ afterEach(() => {
 const plant = (id, runDir) => fs.writeFileSync(
   path.join(project, '.claude', 'amicus_sessions', `council-${id}.json`), JSON.stringify({ runId: id, runDir }));
 
+/** ONE injected fence filesystem around a recording realpath (link-walk.js :: resolveFenceFs). */
+const fenceFs = (realpathSync) => ({ realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
+  readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] });
+
 function openReport(realpathSync) {
   const handlers = {}; const wc = {};
   registerWorkspaceHandlers(() => ({ webContents: wc, isDestroyed: () => false }), {
     project, nonce: 'n', ipc: { handle: (c, f) => { handlers[c] = f; } },
-    deps: { openExternal: jest.fn(), ...(realpathSync ? { realpathSync } : {}) },
+    deps: { openExternal: jest.fn(), ...(realpathSync ? { fs: fenceFs(realpathSync) } : {}) },
   });
   return handlers['workspace:open-report']({ sender: wc }, 'u1');
 }
@@ -64,7 +68,7 @@ describe('a pointer naming a network root is refused before any filesystem call'
   test('readRunArtifact: "run directory escapes project" and the injected realpath never sees the path', () => {
     plant('u1', UNC);
     const realpathSync = jest.fn((p) => p);
-    expect(readRunArtifact(project, 'u1', 'verdict.json', { realpathSync })).toEqual({ error: 'run directory escapes project' });
+    expect(readRunArtifact(project, 'u1', 'verdict.json', { fs: fenceFs(realpathSync) })).toEqual({ error: 'run directory escapes project' });
     expect(realpathSync.mock.calls.filter((c) => String(c[0]).includes('192.0.2.1'))).toEqual([]);
     expect(spy.touches).toEqual([]);
   });

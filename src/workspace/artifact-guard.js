@@ -54,19 +54,21 @@ function truncateUtf8(buf, max) {
  * @param {string} project
  * @param {string} runId
  * @param {string} name artifact filename (must be allowlisted)
- * @param {object} [deps] TEST-ONLY dependency injection: {realpathSync}. Never populate this
+ * @param {object} [deps] TEST-ONLY dependency injection: {fs} with realpathSync, lstatSync,
+ *   readlinkSync and readdirSync together (utils/link-walk.js :: resolveFenceFs). Never populate this
  *   from renderer/caller-supplied input in production — an attacker-controlled realpathSync
  *   would silently erase fence 2 (the realpath containment check below).
  * @returns {{text: string, truncated?: true} | {error: string}}
  */
 function readRunArtifact(project, runId, name, deps = {}) {
-  const realpathSync = deps.realpathSync || ((p) => fsReal.realpathSync(p));
+  const io = require('../utils/link-walk').resolveFenceFs(deps); // one filesystem, all or nothing
+  const realpathSync = (p) => io.realpathSync(p);
   const ptr = readPointer(project, runId);
   if (ptr.error) { return { error: ptr.error }; }
 
   // One door from the pointer's runDir to the filesystem (path-fence.js :: fenceRunDir): its TEXT is
   // judged first, then both sides are resolved. The error strings are the ones this function had.
-  const fence = fenceRunDir(project, ptr.runDir, { realpathSync });
+  const fence = fenceRunDir(project, ptr.runDir, deps.fs ? { fs: deps.fs } : {});
   if (fence.reason === 'unreadable') { return { error: 'run dir unreadable' }; }
 
   // ⚠️ COUNCIL REVIEW R2 (A1) / ROUND 4 ORDERING FIX (third live paid council, blocker):

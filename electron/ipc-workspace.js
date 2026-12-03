@@ -38,7 +38,8 @@ function defaultDeps() {
     }),
     openExternal: (url) => require('electron').shell.openExternal(url),
     existsSync: (p) => require('fs').existsSync(p),
-    realpathSync: (p) => require('fs').realpathSync(p),
+    // The fence's whole filesystem (src/utils/link-walk.js :: resolveFenceFs); null = the real one.
+    fs: null,
   };
 }
 
@@ -122,6 +123,7 @@ function createFoldGate() {
 function registerWorkspaceHandlers(getWindow, ctx) {
   const { project, nonce } = ctx;
   const deps = { ...defaultDeps(), ...(ctx.deps || {}) };
+  if (deps.realpathSync) { throw new TypeError('workspace: inject the fence filesystem as deps.fs (realpathSync, lstatSync, readlinkSync, readdirSync)'); }
   const ipc = ctx.ipc || require('electron').ipcMain;
   const gate = ctx.gate || createFoldGate();
   const fromWorkspace = (event) => isPrivilegedSender(event, getWindow);
@@ -241,8 +243,8 @@ function registerWorkspaceHandlers(getWindow, ctx) {
       // every other channel in this file now honours. Resolve+fence runDir first;
       // only then probe/read anything derived from it.
       // One door from the pointer's runDir to the filesystem (src/utils/path-fence.js :: fenceRunDir):
-      // its TEXT is judged first, then both sides are resolved through deps.realpathSync.
-      const fence = fenceRunDir(project, ptr.runDir, { realpathSync: deps.realpathSync });
+      // its TEXT is judged first, then both sides are resolved (deps.fs when a test injects one).
+      const fence = fenceRunDir(project, ptr.runDir, deps.fs ? { fs: deps.fs } : {});
       if (!fence.ok && fence.reason !== 'escapes') { return { ok: false, error: 'run directory unreadable' }; }
       if (!fence.ok) { return { ok: false, error: 'run directory escapes project' }; }
       const realRunDir = fence.realTarget;
@@ -259,7 +261,7 @@ function registerWorkspaceHandlers(getWindow, ctx) {
       // path via the IPC response.
       let realReport;
       try {
-        realReport = deps.realpathSync(report);
+        realReport = (deps.fs || require('fs')).realpathSync(report);
       } catch {
         return { ok: false, error: 'report path unreadable' };
       }
