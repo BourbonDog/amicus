@@ -105,6 +105,49 @@ describe('council abort with a planted run.json pid', () => {
   });
 });
 
+// Status crash detection: an unusable run.json pid is read as NO pid, so the record behaves exactly
+// like a pid-less one (the spawn.pid fallback, then no probe). A planted bad pid can neither pin a
+// crashed run at `running` when spawn.pid names the dead engine, nor flip a healthy run to `error`.
+describe('status: an unusable recorded pid behaves as no pid', () => {
+  const { buildCouncilStatusPayload } = require('../src/mcp-council-awareness');
+  const DEAD = 54399;
+  function seedRunning(fields, spawnPid) {
+    const runDir = path.join(project, 'council-st1');
+    runState.initRun(runDir, {
+      schemaVersion: 2, type: 'council-run', runId: 'st1', status: 'running', stages: [],
+      bench: ['a', 'b'], chair: 'c', options: { outDir: runDir }, usage: null,
+      createdAt: new Date().toISOString(), ...fields,
+    });
+    if (spawnPid !== undefined) { fs.writeFileSync(path.join(runDir, 'spawn.pid'), String(spawnPid)); }
+    runState.writePointer(project, 'st1', runDir);
+  }
+  const deadEngine = () => killSpy.mockImplementation((pid) => {
+    if (pid === DEAD) { throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' }); }
+    return true;
+  });
+
+  test.each([[{}], [{ pid: -1 }], [{ pid: 1 }], [{ pid: process.pid }], [{ pid: '54399' }]])(
+    'run.json %p with spawn.pid naming a dead engine: crash detected (error), as with no pid', (fields) => {
+      deadEngine();
+      seedRunning(fields, DEAD);
+      expect(buildCouncilStatusPayload(project, 'st1').status).toBe('error');
+      expect(killSpy.mock.calls.map(([pid]) => pid)).toEqual([DEAD]);
+    });
+
+  test.each([[{}], [{ pid: -1 }], [{ pid: 0 }], [{ pid: process.ppid }]])(
+    'run.json %p and no spawn.pid: no probe, the run stays running, as with no pid', (fields) => {
+      seedRunning(fields);
+      expect(buildCouncilStatusPayload(project, 'st1').status).toBe('running');
+      expect(killSpy).not.toHaveBeenCalled();
+    });
+
+  test('a healthy run with an ordinary live pid stays running (unchanged)', () => {
+    seedRunning({ pid: 54321 });
+    expect(buildCouncilStatusPayload(project, 'st1').status).toBe('running');
+    expect(killSpy).toHaveBeenCalledWith(54321, 0);
+  });
+});
+
 describe('session abort with a planted metadata.json pid', () => {
   function writeSession(taskId, pid) {
     const dir = path.join(project, '.claude', 'amicus_sessions', taskId);

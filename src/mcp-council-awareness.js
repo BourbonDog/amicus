@@ -40,8 +40,10 @@ function subWaveIds(stage) {
  * there is (see run-state.writeSpawnPid).
  */
 function enginePid(run, runDir) {
-  const pid = run.pid || runState.readSpawnPid(runDir); // a file value: probed or signalled only if signallable
-  return require('./utils/abort-coordinator').isSignallablePid(pid) ? pid : null;
+  // File values: an unusable one reads as NO pid, so the record falls back exactly as a pid-less one does.
+  const ok = require('./utils/abort-coordinator').isSignallablePid;
+  const spawnPid = ok(run.pid) ? null : runState.readSpawnPid(runDir);
+  return ok(run.pid) ? run.pid : (ok(spawnPid) ? spawnPid : null);
 }
 
 /** @returns {{total: number, complete: number}|null} null when not on disk yet */
