@@ -26,9 +26,19 @@ function emptyTokens() {
   return { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
 }
 
-function addTokens(into, tokens) {
-  if (!tokens) { return; }
-  for (const k of Object.keys(into)) { into[k] += tokens[k] || 0; }
+/**
+ * Add one ledger row's tokens into a bucket's `tokens`. A bucket starts at `null` ("no row
+ * reported") and becomes the zero-seeded sum on its first row with a POSITIVE count
+ * (pricing.js :: hasPositiveSummedCount): a row with `tokens: null`, or an old row holding the
+ * engine's all-zero placeholder, is "not reported" and adds nothing, so a bucket none of
+ * whose rows reported stays `null` rather than printing a measured-looking zero.
+ * @param {{tokens: object|null}} bucket total / byModel / group / wasted bucket
+ * @param {object|null|undefined} tokens a ledger row's `tokens`
+ */
+function addTokens(bucket, tokens) {
+  if (!require('./utils/pricing').hasPositiveSummedCount(tokens)) { return; }
+  if (!bucket.tokens) { bucket.tokens = emptyTokens(); }
+  for (const k of Object.keys(bucket.tokens)) { bucket.tokens[k] += tokens[k] || 0; }
 }
 
 /** Pure row filter over the additive attribution fields (spec 7.3). */
@@ -61,7 +71,7 @@ function rowKey(row, dimension) {
 }
 
 /**
- * Group rows into {key, amount, tokens, runs, unpricedRows,
+ * Group rows into {key, amount, tokens (null when no row reported), runs, unpricedRows,
  * unattributedSubtreeRows, sourceMix}, most-expensive first.
  *
  * v4.4: `amount` deliberately stays a plain number — the published
@@ -80,10 +90,10 @@ function groupRows(rows, dimension) {
   const map = new Map();
   for (const r of rows) {
     const key = rowKey(r, dimension);
-    if (!map.has(key)) { map.set(key, { key, amount: 0, tokens: emptyTokens(), runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } }); }
+    if (!map.has(key)) { map.set(key, { key, amount: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } }); }
     const b = map.get(key);
     b.runs += 1;
-    addTokens(b.tokens, r.tokens);
+    addTokens(b, r.tokens);
     const cost = r.cost || {};
     if (typeof cost.amount === 'number') { b.amount += cost.amount; } else { b.unpricedRows += 1; }
     if (r.subtreeUnknown) { b.unattributedSubtreeRows += 1; }
@@ -104,11 +114,11 @@ function groupRows(rows, dimension) {
  * a row); computeWasted intentionally drops it instead.
  */
 function computeWasted(rows) {
-  const out = { amount: 0, tokens: emptyTokens(), runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, byStatus: {} };
+  const out = { amount: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, byStatus: {} };
   for (const r of rows) {
     if (r.status === 'complete' || !r.status) { continue; }
     out.runs += 1;
-    addTokens(out.tokens, r.tokens);
+    addTokens(out, r.tokens);
     // v4.4: null→0 here is arithmetic, not a claim. `unpricedRows` records how
     // many failed rows we could not price so "wasted $X" is never mistaken for
     // the whole loss (see groupRows for why `amount` stays a number).

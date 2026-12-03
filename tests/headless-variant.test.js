@@ -180,7 +180,7 @@ describe('#218 PR 4 — the effort lever through runHeadless', () => {
     // Preservation pin (green at HEAD by construction): runHeadless's outer `catch (error)`
     // already turns any pre-loop throw into the standard error result — it aborts the
     // never-prompted session, cancels the watchdog, closes an owned server, writes the
-    // terminal progress record and returns emptyUsageTotals(). The guard this rests on is
+    // terminal progress record and returns `usage: { tokens: null, costReported: 0 }`. The guard this rests on is
     // sendPrompt's throw-before-send: named mutant "SENTANYWAY" in tests/opencode-client.test.js.
     const err = new Error("VARIANT_UNDECLARED: openrouter/moonshotai/kimi-k3 does not declare a 'medium' variant — the engine's catalogue lists low, high, max for it (/config/providers); an undeclared variant is a silent no-op on the wire (probe F3/M7), so nothing was sent. Pick one of the listed levels, or omit --thinking to run at the provider's own default effort");
     err.name = 'VariantRefusedError'; err.code = 'VARIANT_UNDECLARED';
@@ -195,7 +195,7 @@ describe('#218 PR 4 — the effort lever through runHeadless', () => {
     expect(mockAbortSession).toHaveBeenCalledTimes(1); // the outer handler's abort of the idle session — nothing was prompted
     expect('finish' in r).toBe(false);
     expect('variant' in r).toBe(false);
-    expect(r.usage.tokens).toEqual({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+    expect(r.usage).toEqual({ tokens: null, costReported: 0 }); // lane sp5: nothing settled, nothing observed
   });
 
   it('a genuine send failure is returned as an error result through the same outer handler (unchanged behaviour)', async () => {

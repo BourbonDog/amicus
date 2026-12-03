@@ -11,12 +11,76 @@ describe('sumPerMessageUsage', () => {
     expect(t.costReported).toBeCloseTo(0.003, 6);
   });
 
-  it('tolerates missing tokens/cost fields → zeros', () => {
+  // Lane sp5 (B-SP-5): "no count was reported" is not "zero tokens were used".
+  it('an empty map (no message carried usage) sums to tokens: null, costReported 0', () => {
+    expect(pricing.sumPerMessageUsage(new Map())).toEqual({ tokens: null, costReported: 0 });
+  });
+
+  it('messages with missing tokens sum to tokens: null, keeping any cost', () => {
     const map = new Map();
-    map.set('m1', { tokens: undefined, cost: undefined });
-    const t = pricing.sumPerMessageUsage(map);
-    expect(t.tokens).toEqual({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
-    expect(t.costReported).toBe(0);
+    map.set('m1', { tokens: undefined, cost: 0.04 });
+    expect(pricing.sumPerMessageUsage(map)).toEqual({ tokens: null, costReported: 0.04 });
+    const none = new Map();
+    none.set('m1', { tokens: undefined, cost: undefined });
+    expect(pricing.sumPerMessageUsage(none)).toEqual({ tokens: null, costReported: 0 });
+  });
+
+  // Fix round 1 (owner 2026-12-03): "observed" means SOME message shows a POSITIVE count in some
+  // token field. A completed model call cannot have used zero input and zero output, so the
+  // engine's all-zero placeholder (SDK AssistantMessage.tokens, every field 0) is not a measurement.
+  // Named mutant "ZEROISREPORTED" (pricing.js :: sumPerMessageUsage, edit
+  // `if (v && hasPositiveMessageCount(v.tokens)) { observed = true; }` ->
+  // `if (v && v.tokens && typeof v.tokens === 'object') { observed = true; }`). MEASURED red set,
+  // 7 tests in 3 files (all other files in the lane stay green):
+  //  - tests/utils/pricing.test.js: 'the engine all-zero placeholder block sums to tokens: null
+  //    (nothing was observed)'; 'non-finite, negative and non-number counts never make a leg observed'.
+  //  - tests/sidecar/child-sessions.test.js: 'a billed child that carries only the engine all-zero
+  //    placeholder block: tokens null, cost counts'.
+  //  - tests/utils/token-observed-agreement.test.js: 'message site ignores the flat
+  //    cacheRead/cacheWrite shape'; 'child-session walk (via the message site): a flat-only message
+  //    leaves tokens null'; 'message site: a fractional count is not observed'; property 'message'.
+  const ZERO_BLOCK = () => ({ input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } });
+  it('the engine all-zero placeholder block sums to tokens: null (nothing was observed)', () => {
+    const map = new Map();
+    map.set('m1', { tokens: ZERO_BLOCK(), cost: 0 });
+    map.set('m2', { tokens: ZERO_BLOCK(), cost: 0 });
+    expect(pricing.sumPerMessageUsage(map)).toEqual({ tokens: null, costReported: 0 });
+  });
+
+  // Named mutant "CACHEIGNORED": make only input/output/reasoning count as observation.
+  it.each([
+    ['input', { input: 3 }], ['output', { output: 2 }], ['reasoning', { reasoning: 9 }],
+    ['cache read', { cache: { read: 50, write: 0 } }], ['cache write', { cache: { read: 0, write: 7 } }],
+  ])('a positive %s count alone makes the leg observed and keeps its numbers', (_n, part) => {
+    const map = new Map();
+    map.set('m1', { tokens: { ...ZERO_BLOCK(), ...part }, cost: 0 });
+    const t = pricing.sumPerMessageUsage(map).tokens;
+    expect(t).not.toBeNull();
+    expect(t.input + t.output + t.reasoning + t.cacheRead + t.cacheWrite).toBeGreaterThan(0);
+  });
+
+  it('one placeholder message plus one real message keeps the real numbers', () => {
+    const map = new Map();
+    map.set('m1', { tokens: ZERO_BLOCK(), cost: 0 });
+    map.set('m2', { tokens: { input: 5, output: 1, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0 });
+    expect(pricing.sumPerMessageUsage(map).tokens).toEqual({ input: 5, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('non-finite, negative and non-number counts never make a leg observed', () => {
+    for (const bad of [NaN, Infinity, -Infinity, -4, '7', null, undefined, {}, true]) {
+      const map = new Map();
+      map.set('m1', { tokens: { input: bad, output: bad, reasoning: bad, cache: { read: bad, write: bad } }, cost: 0 });
+      expect(pricing.sumPerMessageUsage(map).tokens).toBeNull();
+    }
+  });
+
+  // Named mutant "OBSERVEDNEVERSET": delete the line that sets `observed = true`.
+
+  it('one message with a token report among others without makes the total an object', () => {
+    const map = new Map();
+    map.set('m1', { tokens: undefined, cost: 0.01 });
+    map.set('m2', { tokens: { input: 5, output: 1 }, cost: 0 });
+    expect(pricing.sumPerMessageUsage(map).tokens).toEqual({ input: 5, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
   });
 });
 
@@ -154,6 +218,53 @@ describe('sumWaveUsage', () => {
     const w = pricing.sumWaveUsage([{}, leg('reported', 0.1)]);
     expect(w.cost.unpricedLegs).toBe(1);
     expect(w.cost.source).toBe('mixed');
+  });
+});
+
+describe('tokens: null through resolveUsage and sumWaveUsage (lane sp5)', () => {
+  const NULL_LEG = { usage: { tokens: null, cost: { amount: null, currency: 'USD', source: 'unknown' } } };
+  const REAL_LEG = { usage: { tokens: { input: 10, output: 3, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+    cost: { amount: 0.002, currency: 'USD', source: 'reported' } } };
+
+  // GREEN at base: cost resolution already treats a null token record as unobserved (the
+  // owner's "cost is unaffected"). Named mutant "RESOLVEZEROFILL": in resolveUsage change
+  // `const usage = { tokens: totals.tokens, cost };` to
+  // `const usage = { tokens: totals.tokens || emptyUsageTotals().tokens, cost };` — this reds.
+  it('resolveUsage keeps tokens null and resolves the cost to unknown (cost is unchanged)', () => {
+    expect(pricing.resolveUsage({ model: 'nope/none', usageTotals: { tokens: null, costReported: 0 } }))
+      .toEqual({ tokens: null, cost: { amount: null, currency: 'USD', source: 'unknown' } });
+  });
+
+  it('a subtree whose billed children reported no tokens keeps tokens null', () => {
+    const u = pricing.resolveUsage({ model: 'nope/none', usageTotals: { tokens: null, costReported: 0 },
+      subtree: { sessions: 1, tokens: null, costReported: 0.04 } });
+    expect(u.subtree.tokens).toBeNull();
+    expect(u.subtree.cost).toEqual({ amount: 0.04, currency: 'USD', source: 'reported' });
+  });
+
+  // Preservation pin (GREEN at base). Named mutant "SUBTREEUNDEFPASSED": replace
+  // `subtree.tokens === undefined ? emptyUsageTotals().tokens : subtree.tokens` with `subtree.tokens`.
+  it('a subtree record with no tokens key at all still gets the zero shape', () => {
+    const u = pricing.resolveUsage({ model: 'nope/none', usageTotals: { tokens: null, costReported: 0 },
+      subtree: { sessions: 1, costReported: 0.04 } });
+    expect(u.subtree.tokens).toEqual({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('a wave whose legs observed no tokens (null, or an all-zero object from an older row) sums to null', () => {
+    const ZERO_LEG = { usage: { tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+      cost: { amount: null, currency: 'USD', source: 'unknown' } } };
+    expect(pricing.sumWaveUsage([ZERO_LEG, NULL_LEG]).tokens).toBeNull();
+    expect(pricing.sumWaveUsage([NULL_LEG, NULL_LEG]).tokens).toBeNull();
+    expect(pricing.sumWaveUsage([]).tokens).toBeNull();
+    expect(pricing.sumWaveUsage([{}]).tokens).toBeNull();
+  });
+
+  // Preservation pin (GREEN at base). Named mutant "WAVEALWAYSNULL": replace
+  // `tokens: anyTokens ? tokens : null` with `tokens: null`.
+  it('one leg that reported tokens makes the wave total an object; null legs add nothing', () => {
+    const w = pricing.sumWaveUsage([NULL_LEG, REAL_LEG]);
+    expect(w.tokens).toEqual({ input: 10, output: 3, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
+    expect(w.cost.unpricedLegs).toBe(1);
   });
 });
 
