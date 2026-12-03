@@ -159,6 +159,19 @@ function passesRootGate(dirPath, targetPath, platform = process.platform) {
   } catch { return false; } // path.resolve reads process.cwd(), which throws when the cwd is gone: refuse
 }
 
+/**
+ * True when the TEXT of `p` names another machine or the device namespace (a Windows root such as
+ * `\\host\share\`, `//host/share/`, `\\?\…`, `\\.\…`) or, on darwin, lies under `/net`. Pure string
+ * work; throws only if path.resolve cannot read the cwd (callers catch). Used to judge an MCP path
+ * argument before any filesystem call (project-root-allowlist.js :: passesPathTextRule).
+ * @param {string} p
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
+function isRemoteRootText(p, platform = process.platform) {
+  return NETWORK_OR_DEVICE_ROOT.test(windowsRootKey(p)) || (platform === 'darwin' && isUnderNet(p));
+}
+
 /** An fs error's code when it is a bare symbolic errno (no path can ride in it), else 'UNKNOWN'. */
 function errorCode(err) {
   const code = err && err.code;
@@ -229,4 +242,4 @@ function isRunOwnRoot(value, runDir, platform = process.platform) {
   } catch { return false; }
 }
 
-module.exports = { isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot };
+module.exports = { isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText };

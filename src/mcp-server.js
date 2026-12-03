@@ -13,7 +13,7 @@ const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
 const { durationBetween } = require('./utils/result-schema');
 const { canonicalProjectPath } = require('./utils/project-path');
-const { isAllowedProjectRoot, isPathInside, resolvedPath } = require('./project-root-allowlist');
+const { isAllowedProjectRoot, isPathInside, resolvedPath, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
 const { recordSession } = require('./utils/session-index');
 const { fileURLToPath } = require('url');
 const { RUNNING_VERSION, versionWarning } = require('./utils/version-info');
@@ -73,6 +73,8 @@ function getProjectDir(explicitProject) {
   // env/cwd/home chain rather than throwing — this sync helper's callers rely on
   // its string contract. resolveProjectDir() (the MCP dispatch path) rejects
   // loudly instead.
+  // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule).
+  if (explicitProject && !passesPathTextRule(explicitProject)) { return getProjectDir(undefined); }
   if (explicitProject && fs.existsSync(explicitProject) && isAllowedProjectRoot(explicitProject)) {
     return resolvedPath(explicitProject);
   }
@@ -145,6 +147,12 @@ async function getClientRoot(mcpServer) {
  * @returns {Promise<string>}
  */
 async function resolveProjectDir(explicitProject, mcpServer) {
+  // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule):
+  // a network or device project is accepted only under an allowed root, the client's included.
+  if (explicitProject && !passesPathTextRule(explicitProject)) {
+    const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
+    if (!clientRoot || !passesPathTextRule(explicitProject, [clientRoot])) { throw new Error(`project ${REMOTE_PATH_REFUSAL}`); }
+  }
   if (explicitProject && fs.existsSync(explicitProject)) {
     // Fast path: allowed by home/cwd/env — no roots round-trip needed.
     // Slow path: consult the client's advertised root (a client legitimately
@@ -300,6 +308,7 @@ const handlers = {
     // below; the in-process shared-server branch further down) — a pack must
     // not behave differently depending on which path fired.
     let packForward = {};
+    if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [project])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
     if (input.pack !== undefined) {
       const { applyPackToMcpInput } = require('./pack/pack-resolve');
       const pr = applyPackToMcpInput({
@@ -1292,6 +1301,7 @@ const handlers = {
     // instead of turning them into an ignore-notice; this handler forwards
     // them to the spawned CLI child's argv below.
     let packForward = {};
+    if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [cwd])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
     if (input.pack !== undefined) {
       const { applyPackToMcpInput } = require('./pack/pack-resolve');
       const pr = applyPackToMcpInput({

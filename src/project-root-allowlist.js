@@ -26,6 +26,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { canonicalProjectPath } = require('./utils/project-path');
+const { isRemoteRootText } = require('./utils/path-fence');
 
 /** Absolute, `..`-free form of `p` (lexical; no filesystem access). */
 function resolvedPath(p) {
@@ -103,4 +104,29 @@ function isAllowedProjectRoot(candidate, extraRoots = []) {
   return allowedRoots(extraRoots).some((root) => isPathInside(real, realPath(root)));
 }
 
-module.exports = { isAllowedProjectRoot, isPathInside, allowedRoots, resolvedPath };
+/** The refusal for an MCP path argument that fails passesPathTextRule. It never repeats the value. */
+const REMOTE_PATH_REFUSAL = 'names a network or device path outside the allowed project roots; pass a local path, or add its root to AMICUS_PROJECT_ROOTS.';
+
+/**
+ * The text rule for a path an MCP tool call supplies, applied BEFORE any filesystem call on it:
+ * resolving a path whose root names another machine makes the OS contact that machine, so a network
+ * or device path (or, on darwin, a /net path: path-fence.js :: isRemoteRootText) is accepted only
+ * when it lies, by text, under one of allowedRoots(extraRoots). Those roots come from the
+ * environment, the user's own home/cwd/tmp and the client, so a project on a share the user listed
+ * in AMICUS_PROJECT_ROOTS keeps working. A local path passes untouched (isAllowedProjectRoot still
+ * decides it). Never throws; touches no file on win32 or linux (on darwin, isPathInside's case probe
+ * stats the ROOT only).
+ * @param {unknown} candidate
+ * @param {string[]} [extraRoots]
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
+function passesPathTextRule(candidate, extraRoots = [], platform = process.platform) {
+  if (typeof candidate !== 'string' || !candidate) { return false; }
+  try {
+    if (!isRemoteRootText(candidate, platform)) { return true; }
+    return allowedRoots(extraRoots).some((root) => isPathInside(candidate, root));
+  } catch { return false; }
+}
+
+module.exports = { isAllowedProjectRoot, isPathInside, allowedRoots, resolvedPath, passesPathTextRule, REMOTE_PATH_REFUSAL };
