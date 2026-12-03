@@ -130,3 +130,24 @@ describe('lateErrorText — shapes with no usable text, and object shapes (M3)',
     expect(lateErrorText({ message: '  ', data: { message: 'fallback' } })).toBe('fallback');
   });
 });
+
+/**
+ * N-01 polish round (re-review N1): `rawText` reads properties of an arbitrary value on the leg's SUCCESS
+ * return, so a throwing getter must never escape (a throw there turns a completed leg into an error leg).
+ * Named mutant GETTERUNGUARDED: move the property reads out of the try in late-error.js :: rawText
+ *   -> reds the four cases below and the circular-object case of 'a non-string error is serialized, …' (measured).
+ */
+describe('lateErrorText never throws on a hostile object (N1)', () => {
+  const throwing = (path) => {
+    const boom = () => { throw new Error('getter exploded'); };
+    if (path === 'message') { return Object.defineProperty({}, 'message', { get: boom, enumerable: true }); }
+    if (path === 'name') { return Object.defineProperty({ message: '  ' }, 'name', { get: boom, enumerable: true }); }
+    if (path === 'error.message') { return { error: Object.defineProperty({}, 'message', { get: boom, enumerable: true }) }; }
+    return { data: Object.defineProperty({}, 'message', { get: boom, enumerable: true }) };
+  };
+  test.each(['message', 'name', 'error.message', 'data.message'])('a throwing `%s` getter: the fixed placeholder, never a throw', (p) => {
+    expect(() => lateErrorText(throwing(p))).not.toThrow();
+    expect(lateErrorText(throwing(p))).toBe('[unserializable error]');
+    expect(lateErrorRider(throwing(p))).toEqual({ lateError: '[unserializable error]' });
+  });
+});

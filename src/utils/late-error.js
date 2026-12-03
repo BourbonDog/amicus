@@ -56,13 +56,16 @@ const nonBlank = (v) => (typeof v === 'string' && v.trim() ? v : null);
 function rawText(raw) {
   if (typeof raw === 'string') { return raw; }
   if (typeof raw !== 'object') { return String(raw); }
-  const pick = nonBlank(raw.message) || nonBlank(raw.error && raw.error.message) || nonBlank(raw.data && raw.data.message);
-  const name = nonBlank(raw.name) && raw.name !== 'Error' ? raw.name : null;
-  if (pick) { return name && !pick.includes(name) ? `${name}: ${pick}` : pick; } // named mutant "ERRORSERIALIZED": drop this line
-  if (name) { return name; }
-  let json;
-  try { json = JSON.stringify(raw); } catch (_e) { return '[unserializable error]'; }
-  return typeof json === 'string' && json !== '{}' && json !== '[]' ? json : '';
+  // Polish round (re-review N1): every property read sits inside the try — a throwing getter must
+  // never escape onto the leg's success return (named mutant "GETTERUNGUARDED").
+  try {
+    const pick = nonBlank(raw.message) || nonBlank(raw.error && raw.error.message) || nonBlank(raw.data && raw.data.message);
+    const name = nonBlank(raw.name) && raw.name !== 'Error' ? raw.name : null;
+    if (pick) { return name && !pick.includes(name) ? `${name}: ${pick}` : pick; } // named mutant "ERRORSERIALIZED": drop this line
+    if (name) { return name; }
+    const json = JSON.stringify(raw);
+    return typeof json === 'string' && json !== '{}' && json !== '[]' ? json : '';
+  } catch (_e) { return '[unserializable error]'; }
 }
 
 /**
