@@ -199,6 +199,12 @@ Key semantics:
   `watch` name that directory and the flag when its recorded path is a plain absolute local path
   (ASCII letters, digits and `_ - . / \`; a path with a space does not qualify); otherwise they
   name no directory and ask for your own: `--cwd <your --out-dir>`.
+  Every reader judges a pointer's recorded directory by its text before touching the disk: a
+  network share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`) is refused unless
+  the project itself lives on that same share, and on macOS so is a path under `/net` unless the
+  project is under `/net` too. Open a project the same way each time: one opened as a mapped drive
+  (`Z:\proj`) does not see runs recorded under its share name (`\\server\share\proj`), or the
+  reverse.
 
 **Exit codes and degradation:**
 

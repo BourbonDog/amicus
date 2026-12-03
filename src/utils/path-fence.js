@@ -92,29 +92,141 @@ function isRealpathContained(dirRealPath, targetRealPath) {
   return target.startsWith(base);
 }
 
+// ---------------------------------------------------------------------------------------------
+// THE ROOT GATE. A run-dir string read from a FILE (a council pointer `council-<id>.json`, a
+// run.json) can be written by anyone who can write the project tree, a freshly cloned repository
+// included. Resolving a path on Windows whose root names another machine makes the OS connect to
+// that machine before any containment answer exists (measured 2026-12-03: realpathSync blocked
+// about 21 s while the OS tried to reach an unanswering address). So the TEXT is judged first, with
+// path.win32 / path.posix string functions only: no filesystem call and no network call happens
+// before a string has passed passesRootGate.
+// ---------------------------------------------------------------------------------------------
+
+/** A Windows root that names another machine or the device namespace: `\\host\share\`, `\\?\…`, `\\.\…`. */
+const NETWORK_OR_DEVICE_ROOT = /^\\\\/;
+
 /**
- * Fail-closed, disk-resolving form of isRealpathContained: resolves BOTH
- * arguments through realpathSync and applies the same containment test.
- * Returns false when either side cannot be resolved — a missing directory, a
- * dangling symlink, a permission error, or a non-string `targetPath` straight
- * out of a hand-edited pointer file — so an unresolvable path is REFUSED
- * rather than trusted.
- *
- * The v4.4 workspace consumers keep calling isRealpathContained directly
- * because each has to tell "unreadable" apart from "escapes" in the error row
- * it renders. The v4.3 CLI/MCP consumers (src/mcp-council-awareness.js,
- * src/cli-handlers-watch.js, src/observe/watch-render.js) collapse every
- * failure into one outcome — no payload / skip the row / kind 'unknown' — so
- * they take this boolean form instead of repeating the two try/catch blocks at
- * four more call sites.
- * @param {string} dirPath
- * @param {string} targetPath
+ * The root Windows would read `p` from, as a comparison key. path.win32.resolve turns `//host/share`,
+ * mixed slashes and doubled separators into `\\host\share\…`, the same string fs.realpathSync goes on
+ * to touch (it resolves first). parse() stops a device-namespace UNC at `\\?\UNC\`, so the machine and
+ * share are appended for those. ASCII letters are lower-cased and nothing else is folded: a non-ASCII
+ * case variant, or a host spelled with a trailing dot or space, is a DIFFERENT root (refused). Applied
+ * on every platform: no writer stores such text (each stores path.resolve(project, …)), so refusing it
+ * off Windows refuses nothing legitimate.
+ * @param {string} p
+ * @returns {string}
+ */
+function windowsRootKey(p) {
+  const resolved = path.win32.resolve(p);
+  let root = path.win32.parse(resolved).root;
+  if (/^\\\\[?.]\\unc\\$/i.test(root)) {
+    root += `${resolved.slice(root.length).split('\\').slice(0, 2).join('\\')}\\`;
+  }
+  return root.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
+/**
+ * True when `p` resolves under `/net`. On macOS that directory is an automount map (`/net -hosts`
+ * in /etc/auto_master) that mounts the host named by the next segment on first access. The match
+ * ignores case, as the default macOS volume does. From reading only: UNMEASURED on a Mac.
+ * @param {string} p
  * @returns {boolean}
  */
-function containsOnDisk(dirPath, targetPath) {
+function isUnderNet(p) {
+  return /^\/net(\/|$)/i.test(path.posix.resolve(p));
+}
+
+/**
+ * The root gate: may `targetPath` (a run dir read from a file) be handed to the filesystem at all,
+ * given that it should lie inside `dirPath` (the caller's own project)? Pure string work. False for
+ * a non-string or empty target; for a target whose Windows root is a network or device root other
+ * than `dirPath`'s own (a project that itself lives on `\\server\share` keeps its runs, which share
+ * that root; a project opened as `Z:\proj` does not see runs recorded as `\\server\share\proj\…`);
+ * and, on darwin only, for a target under `/net` when `dirPath` is not. Linux gets the Windows-root
+ * rule and nothing else. Everything that passes still goes through the realpath containment check.
+ * @param {string} dirPath
+ * @param {unknown} targetPath
+ * @param {string} [platform] process.platform unless a test injects one
+ * @returns {boolean}
+ */
+function passesRootGate(dirPath, targetPath, platform = process.platform) {
+  if (typeof targetPath !== 'string' || !targetPath) { return false; }
   try {
-    return isRealpathContained(fs.realpathSync(dirPath), fs.realpathSync(targetPath));
+    const key = windowsRootKey(targetPath);
+    if (NETWORK_OR_DEVICE_ROOT.test(key) && key !== windowsRootKey(String(dirPath))) { return false; }
+    if (platform === 'darwin' && isUnderNet(targetPath) && !isUnderNet(String(dirPath))) { return false; }
+    return true;
+  } catch { return false; } // path.resolve reads process.cwd(), which throws when the cwd is gone: refuse
+}
+
+/** An fs error's code when it is a bare symbolic errno (no path can ride in it), else 'UNKNOWN'. */
+function errorCode(err) {
+  const code = err && err.code;
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,15}$/.test(code) ? code : 'UNKNOWN';
+}
+
+/**
+ * The ONE door from a file-recorded run dir to the filesystem: passesRootGate on the text first,
+ * then realpathSync on both sides and isRealpathContained. Never throws.
+ * @param {string} dirPath the caller's project
+ * @param {unknown} targetPath the run dir a pointer (or other file) recorded
+ * @param {{realpathSync?: function(string): string, platform?: string}} [deps] tests only
+ * @returns {{ok: true, realDir: string, realTarget: string}
+ *   | {ok: false, reason: 'escapes'}
+ *   | {ok: false, reason: 'unreadable'|'dir-unreadable', code: string}}
+ *   `unreadable` with code EINVAL for a non-string or empty target; `escapes` for a target the gate
+ *   refuses or that resolves outside; `dir-unreadable` when the project itself cannot be resolved.
+ */
+function fenceRunDir(dirPath, targetPath, deps = {}) {
+  if (typeof targetPath !== 'string' || !targetPath) { return { ok: false, reason: 'unreadable', code: 'EINVAL' }; }
+  if (!passesRootGate(dirPath, targetPath, deps.platform)) { return { ok: false, reason: 'escapes' }; }
+  const realpath = deps.realpathSync || ((p) => fs.realpathSync(p));
+  let realDir;
+  try { realDir = realpath(dirPath); } catch (err) { return { ok: false, reason: 'dir-unreadable', code: errorCode(err) }; }
+  let realTarget;
+  try { realTarget = realpath(targetPath); } catch (err) { return { ok: false, reason: 'unreadable', code: errorCode(err) }; }
+  return isRealpathContained(realDir, realTarget)
+    ? { ok: true, realDir, realTarget }
+    : { ok: false, reason: 'escapes' };
+}
+
+/**
+ * Fail-closed boolean form of fenceRunDir: true only when the run dir passes the root gate AND
+ * resolves inside dirPath. A missing directory, a dangling symlink, a permission error, a
+ * non-string, or a network/device root other than dirPath's own is REFUSED rather than trusted.
+ * The CLI/MCP readers (src/mcp-council-awareness.js, src/cli-handlers-watch.js,
+ * src/observe/watch-render.js, src/sidecar/list-search.js, src/cli-handlers-pack.js) collapse every
+ * failure into one outcome, so they take this form; the Workspace readers take fenceRunDir, because
+ * each tells "unreadable" apart from "escapes" in the row it renders.
+ * @param {string} dirPath
+ * @param {unknown} targetPath
+ * @param {{realpathSync?: function(string): string, platform?: string}} [deps] tests only
+ * @returns {boolean}
+ */
+function containsOnDisk(dirPath, targetPath, deps) {
+  return fenceRunDir(dirPath, targetPath, deps).ok;
+}
+
+/**
+ * Is `value`, a path stored inside run.json (a stage's `project`), one of the two roots the engine
+ * records there for the run dir the pointer was fenced to? Those are the run dir itself (council/run.js,
+ * run-chair.js) and its `_scratch` directory, where judge, debate and re-vote legs run
+ * (council/run.js, run-debate-stage.js, run-debate-revote.js). Any other value is not believed and is
+ * never followed. Pure string work: both sides resolved, ASCII case folded on win32.
+ * @param {unknown} value
+ * @param {string} runDir
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
+function isRunOwnRoot(value, runDir, platform = process.platform) {
+  if (typeof value !== 'string' || !value || typeof runDir !== 'string' || !runDir) { return false; }
+  const P = platform === 'win32' ? path.win32 : path.posix;
+  const fold = (s) => (platform === 'win32' ? s.replace(/[A-Z]/g, (c) => c.toLowerCase()) : s);
+  try {
+    const v = fold(P.resolve(value));
+    const r = P.resolve(runDir);
+    return v === fold(r) || v === fold(P.join(r, '_scratch'));
   } catch { return false; }
 }
 
-module.exports = { isRealpathContained, containsOnDisk };
+module.exports = { isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot };

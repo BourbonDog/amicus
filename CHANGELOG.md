@@ -33,6 +33,25 @@ All notable changes to Amicus are documented here. Format follows
   "Nothing legitimate is refused: a real `runDir` is always nested inside the project, enforced at
   creation time", which has been false since 4.9.8 added local tools. (#281)
 
+### Security
+
+- **A council pointer that names a network or device path is refused before any filesystem
+  call.** `status`, `abort`, `watch`, `list` and the MCP status, wait, abort and list tools now judge
+  the run directory a pointer file records by its text first. On Windows, resolving a path whose
+  root names another machine makes the system try to reach that machine, and the fence did that
+  resolve before it could refuse the path: a pointer naming an unanswering address made each of
+  these commands wait about 21 seconds. A run directory on a network share or device path
+  (`\\server\share\…`, `//server/share/…`, `\\?\…`, `\\.\…`) is now refused with no filesystem call
+  unless the project itself lives on that same share, whose runs keep working. A project opened as
+  a mapped drive (`Z:\proj`) in one session and by its share name (`\\server\share\proj`) in another
+  does not see the runs recorded under the other spelling. On macOS a run directory under `/net` (an
+  automount map) is refused unless the project is under `/net` too; that rule comes from reading
+  the macOS defaults and was not measured on a Mac. On Linux only the Windows-path rule applies.
+- **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
+  containment before touching the filesystem at all". For a network path the resolve was itself the
+  touch: it reached the network before containment was decided. The text check above now runs
+  before any filesystem call.
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed
