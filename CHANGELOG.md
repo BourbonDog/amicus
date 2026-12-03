@@ -32,6 +32,9 @@ All notable changes to Amicus are documented here. Format follows
 - **The engine-log excerpt in a death reason is redacted before it is cut to 200 characters.** It
   was cut first, so a key id that the cut landed inside kept a fragment shorter than the
   redactor's 32-character floor, and that fragment survived into the reason.
+- **A fanout leg that fails routing redacts its error message** with the same redactor, so no
+  field of a routing result can carry a key id into the leg's run document. The text is
+  amicus-authored today; this keeps that true if it changes. (B-SEC-5)
 
 ## [4.16.2] - 2026-11-19
 

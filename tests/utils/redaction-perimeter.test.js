@@ -142,14 +142,28 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
     const src = read('src/sidecar/fanout-leg.js');
     const sites = [...src.matchAll(/\berror:\s*([^,\n]*)/g)].map((m) => m[1].trim());
     expect(sites).toEqual([
-      'message',       // buildRoutingFailureLeg: route-error.js :: toCliMessage, amicus-authored
+      'message',       // buildRoutingFailureLeg: toCliMessage, then redactProviderError (B-SEC-5)
       'err.message',   // a thrown Node/HTTP error, amicus-observed
     ]);
-    // buildRoutingFailureLeg sits OUTSIDE the two seams by construction: it
-    // never calls runHeadless. That is safe only while its text stays
-    // amicus-authored — pinned here so a provider string arriving in
-    // toCliMessage has to pass this test first.
+    // buildRoutingFailureLeg sits OUTSIDE the headless.js seams by construction: it
+    // never calls runHeadless. Its text is amicus-authored today, and it redacts its
+    // own message anyway (B-SEC-5), so a provider string that ever reaches a
+    // RouteResult field cannot ride out of it unredacted.
     expect(src).toContain("const { toCliMessage } = require('../utils/route-error')");
+    expect(src).toContain('const message = redactProviderError(toCliMessage(leg.routeResult));');
     expect(read('src/sidecar/fanout-leg-fallback.js')).not.toMatch(/\berror:\s/);
+  });
+
+  test('B-SEC-5, by value: a key id planted in a RouteResult field never reaches the leg error', () => {
+    const { buildRoutingFailureLeg } = require('../../src/sidecar/fanout-leg');
+    // Obviously fake: 'FAKE' plus 60 zeros, in the redactor's `/keys/<id>` shape.
+    const FAKE_ID = `FAKE${'0'.repeat(60)}`;
+    const doc = buildRoutingFailureLeg({
+      leg: { modelInput: 'm', routeResult: { kind: 'error', requested: 'm', reason: 'local_endpoint_unreachable',
+        suggestions: [], hint: `Check https://openrouter.ai/keys/${FAKE_ID}` } },
+      legId: 'L1', waveId: 'W1', quiet: true,
+    });
+    expect(doc.error).toBe('The local endpoint didn\'t respond. (requested "m")\nCheck https://openrouter.ai/keys/<redacted>');
+    expect(JSON.stringify(doc)).not.toContain(FAKE_ID);
   });
 });

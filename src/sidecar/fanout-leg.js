@@ -73,7 +73,8 @@ function clearAttemptFields(legDir) {
 function buildRoutingFailureLeg({ leg, legId, waveId, quiet }) {
   const { toCliMessage } = require('../utils/route-error');
   const { buildRunResult } = require('../utils/result-schema');
-  const message = toCliMessage(leg.routeResult);
+  const { redactProviderError } = require('../utils/redact-provider-error');
+  const message = redactProviderError(toCliMessage(leg.routeResult)); // B-SEC-5: the headless.js redactor
   if (!quiet) {
     process.stderr.write(`[fanout] leg ${legId} (${leg.modelInput}): error (routing)\n`);
   }
