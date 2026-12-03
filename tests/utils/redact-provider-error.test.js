@@ -382,3 +382,20 @@ describe('four more key shapes (owner decision, fix round 2)', () => {
     }
   });
 });
+
+describe('redactErrorBody keeps an empty body as it was (lane sec close-out)', () => {
+  const { redactErrorBody } = require('../../src/utils/redact-provider-error');
+
+  test.each([
+    ['undefined', undefined, undefined],
+    ['null', null, null],
+    ['an empty string', '', ''],
+    ['an error that serializes to nothing (a function)', function notSerializable() {}, undefined],
+  ])('E1 %s comes back as base logged it, never as the text "undefined"', (_kind, body, expected) => {
+    expect(redactErrorBody(body)).toBe(expected);
+  });
+
+  test('E2 an object with no message is still serialized, then redacted', () => {
+    expect(redactErrorBody({ code: 502 })).toBe('{"code":502}');
+  });
+});

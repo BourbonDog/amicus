@@ -759,6 +759,24 @@ describe('OpenCode Client Wrapper', () => {
       expect(warnSpy.mock.calls[0][1].error).toBe('[unserializable error]');
       warnSpy.mockRestore();
     });
+
+    // Lane sec close-out: an empty or missing error body logs exactly what base b8b871ec
+    // logged (`result.error && (result.error.message || JSON.stringify(result.error))`), never
+    // the text "undefined". A function-valued error serializes to undefined, as in base.
+    it.each([
+      ['an undefined error', { error: undefined }, undefined],
+      ['a null error', { error: null }, null],
+      ['an empty-string error', { error: '' }, ''],
+      ['a missing error field', {}, undefined],
+      ['a function-valued error', { error: function notSerializable() {} }, undefined],
+    ])('M3h getMessages: %s logs what base logged', async (_kind, response, expected) => {
+      const { logger } = require('../src/utils/logger');
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const mockClient = { session: { messages: jest.fn().mockResolvedValue(response) } };
+      await expect(getMessages(mockClient, 'session-m3h')).resolves.toEqual([]);
+      expect(warnSpy.mock.calls[0][1].error).toBe(expected);
+      warnSpy.mockRestore();
+    });
   });
 
   describe('checkHealth', () => {

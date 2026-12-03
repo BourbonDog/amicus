@@ -151,14 +151,18 @@ function redactProviderError(text) {
  * @returns {string}
  */
 function redactErrorBody(error) {
+  // An empty body (undefined, null, '') comes back as it is, and one that serializes to
+  // nothing stays undefined: exactly what the sinks logged before this lane, never the
+  // text "undefined". `redactProviderError` passes non-strings through.
+  if (!error) { return error; }
   let text;
   try {
-    const message = error && error.message;
+    const { message } = error;
     text = typeof message === 'string' && message ? message : JSON.stringify(error);
   } catch (_e) {
     text = '[unserializable error]';
   }
-  return redactProviderError(String(text));
+  return redactProviderError(text);
 }
 
 module.exports = { redactProviderError, redactErrorBody };
