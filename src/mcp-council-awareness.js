@@ -19,7 +19,7 @@ const runState = require('./council/run-state');
 // (src/utils/path-fence.js) precisely so any surface can require it —
 // requiring it here adds no cycle and keeps ONE implementation of the check
 // shared with the v4.4 workspace reads.
-const { containsOnDisk } = require('./utils/path-fence');
+const { containsOnDisk, isRunOwnRoot } = require('./utils/path-fence');
 const { RUNNING_VERSION } = require('./utils/version-info');
 const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
 const { buildLegRows } = require('./observe/council-legs');
@@ -171,14 +171,17 @@ function buildCouncilStatusPayload(project, taskId) {
   // usageLegs` would silently drop them).
   const usageLegs = [];
   const allLegIds = [];
-  for (const waveId of active && active.project ? subWaveIds(active) : []) {
-    const c = countWaveLegs(active.project, waveId);
+  // run.json is a file in the tree, so a stage's `project` is believed only when it is one of the two
+  // roots the engine records for this fenced run dir (utils/path-fence.js :: isRunOwnRoot); never followed otherwise.
+  const legRoot = active && isRunOwnRoot(active.project, ptr.runDir) ? active.project : null;
+  for (const waveId of legRoot ? subWaveIds(active) : []) {
+    const c = countWaveLegs(legRoot, waveId);
     if (!c) { continue; }
     legsTotal = (legsTotal || 0) + c.total;
     legsComplete = (legsComplete || 0) + c.complete;
-    for (const legId of waveLegIds(active.project, waveId)) {
+    for (const legId of waveLegIds(legRoot, waveId)) {
       allLegIds.push(legId);
-      const enriched = legUsage(active.project, legId);
+      const enriched = legUsage(legRoot, legId);
       if (enriched.usage) { usageLegs.push(enriched); }
     }
   }
@@ -196,7 +199,7 @@ function buildCouncilStatusPayload(project, taskId) {
     // (roleFor's rule); stageName lets it treat the chair stage as its own
     // case rather than matching on alias (see council-legs.js's legRole doc).
     const runCtx = { bench: run.bench, critic: run.critic, lenses: run.lenses, stageName: active.name };
-    const built = buildLegRows(active.project, allLegIds, runCtx);
+    const built = buildLegRows(legRoot, allLegIds, runCtx);
     payload.legs = built.rows;
     if (built.stalled) { payload.stalled = true; payload.stalledForSeconds = built.stalledForSeconds; }
   }
@@ -270,7 +273,8 @@ function abortCouncilRun(project, taskId) {
 
   let cascaded = 0;
   for (const s of run.stages || []) {
-    if (s.status !== 'running' || !s.project) { continue; }
+    // A stage's `project` is followed only when it is this run dir's own root (utils/path-fence.js :: isRunOwnRoot).
+    if (s.status !== 'running' || !isRunOwnRoot(s.project, ptr.runDir)) { continue; }
     for (const waveId of subWaveIds(s)) {
       try { cascaded += cascadeWave(s.project, waveId); } catch { /* skip sub-wave */ }
     }

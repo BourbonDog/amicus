@@ -63,6 +63,14 @@ All notable changes to Amicus are documented here. Format follows
   readers refuse is now refused here as `Session <id> not found`, with the outside-run hint when the
   pointer names a directory outside the project, and no pack is written. The 4.4.0 pointer-fence
   entry did not cover this command.
+- **A council run's `run.json` can no longer point `status` or `abort` at another directory.**
+  Status (the CLI, the MCP status and wait tools, the Workspace's live view) reads a running
+  stage's wave and leg records from the directory that stage records, and abort (the CLI, the MCP
+  tool, the Workspace's Abort button) marks them. That directory came from `run.json`, a file in the
+  project tree, and was followed without a check. Only the run directory itself and its `_scratch`
+  directory (where judge, debate and re-vote legs run) are followed now; any other value is ignored.
+  This also corrects the 4.4.0 entry's "nothing is read or written from the escaping directory",
+  which did not hold for this field.
 
 ## [4.16.2] - 2026-11-19
 
