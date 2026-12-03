@@ -107,6 +107,7 @@ src/
 │   ├── pack-cli.js
 │   ├── pack-forward.js
 │   ├── pack-resolve.js
+│   ├── pack-run-fields.js  # What `pack save --from-run` may keep from a run's own documents.
 │   ├── pack-store.js
 │   └── pack-validate.js
 ├── prompts/
@@ -621,6 +622,7 @@ evals/
 | `pack/pack-cli.js` |  | `applyPackOrExit()` |
 | `pack/pack-forward.js` |  | `prepareForward()` |
 | `pack/pack-resolve.js` |  | `applyPackToArgs()`, `applyPackToMcpInput()` |
+| `pack/pack-run-fields.js` | What `pack save --from-run` may keep from a run's own documents. | `isBareTemplateName()`, `fenceRunPack()`, `DROPPED_TEMPLATE_WARNING` |
 | `pack/pack-store.js` |  | `packsDir()`, `canonicalHash()`, `resolvePackRef()`, `readPack()`, `writePack()` |
 | `pack/pack-validate.js` |  | `validatePack()`, `KIND_OPTIONS`, `KINDS` |
 | `prompts/cowork-agent-prompt.js` | Cowork Agent Prompt | `buildCoworkAgentPrompt()` |

@@ -145,6 +145,11 @@ function buildPackFromRun(name, id, project, args) {
       ? packFromWave(name, version, project, meta, { fs, path, getSessionDir })
       : packFromSolo(name, version, meta);
   }
+  // The run's documents are files in the tree: keep a template only when it is a plain name, and
+  // strip control/bidi characters from every copied string (pack/pack-run-fields.js :: fenceRunPack).
+  const fenced = require('./pack/pack-run-fields').fenceRunPack(pack);
+  if (fenced.droppedTemplate) { process.stderr.write(require('./pack/pack-run-fields').DROPPED_TEMPLATE_WARNING); }
+  pack = fenced.pack;
   // T14-m4 (final-review): buildPackFromFlags honors --description (line ~27
   // above); this --from-run path threaded `version` the same way but silently
   // dropped --description. Honor it here too, regardless of which branch

@@ -161,6 +161,30 @@ describe('a stage project naming a network or device root inside an in-project r
   test.each(STAGE_READERS)('%s', async (_label, run, check) => { await walk(plantStage, run, check, FORMS); });
 });
 
+// A run.json's briefing template is copied into a pack and later resolved on disk, so `pack save
+// --from-run` keeps it only when it is a plain name (src/pack/pack-run-fields.js :: fenceRunPack).
+describe('a run.json template naming a network or device root: pack save --from-run never resolves it', () => {
+  let cfg;
+  beforeEach(() => { cfg = fs.mkdtempSync(path.join(root, 'cfg-')); process.env.AMICUS_CONFIG_DIR = cfg; });
+  afterEach(() => { delete process.env.AMICUS_CONFIG_DIR; });
+  /** A fresh project with a real in-project complete run whose run.json records `template` as its template. */
+  function plantTemplate(template) {
+    const project = fs.mkdtempSync(path.join(root, 'proj-'));
+    const runDir = path.join(project, 'council-u1');
+    fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });
+    fs.mkdirSync(runDir);
+    fs.writeFileSync(path.join(project, '.claude', 'amicus_sessions', 'council-u1.json'), JSON.stringify({ runId: 'u1', runDir }));
+    fs.writeFileSync(path.join(runDir, 'run.json'), JSON.stringify({ schemaVersion: 2, type: 'council-run', runId: 'u1', status: 'complete',
+      bench: ['vendorx/a', 'vendorx/b'], chair: 'vendorx/c', options: {}, template: { name: template } }));
+    return project;
+  }
+  test('CLI pack save --from-run', async () => {
+    await walk(plantTemplate, (p) => require('../src/cli-handlers-pack').handlePack({ _: ['pack', 'save', 'walk'], 'from-run': 'u1', cwd: p, json: true }),
+      (r) => { expect(r.ret).toBe(0); expect(JSON.parse(fs.readFileSync(path.join(cfg, 'packs', 'walk.json'), 'utf-8')).briefing).toBeUndefined(); },
+      FORMS);
+  });
+});
+
 // The /net rule is darwin-only (src/utils/path-fence.js :: passesRootGate), so only a Mac can walk it;
 // tests/utils/path-fence-root-gate.test.js pins the rule itself on every platform by injection.
 const darwinOnly = process.platform === 'darwin' ? test : test.skip;
