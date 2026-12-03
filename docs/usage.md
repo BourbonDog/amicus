@@ -264,6 +264,8 @@ amicus template show review                # Print a template's raw text
 amicus start --model gemini --template review --artifact plan.md --var focus=performance --no-ui --json
 ```
 
+A template is a built-in name, a name in your template store, or a local file path (relative or absolute). A path that names a network share or device location (`\\server\share\…`, `//server/share/…`, `\\?\…`, `\\.\…`, or `/net/…` on macOS) is refused before anything is read, whether it came from `--template`, a pack file or a run: a template value can arrive from files you did not write, and no template is worth contacting another machine for. Copy such a template to a local file instead.
+
 **Known variables** (`src/template/render.js`): `{{prompt}}`, `{{artifact}}`, `{{artifact_path}}`, `{{date}}` (`YYYY-MM-DD`), `{{project}}`, `{{var.<key>}}` (from repeatable `--var key=value`). There is no `{{input}}` in v4.5 — that chaining variable, and the `critique`/`refine` built-ins that need it, arrive with composable waves (`--input-from`) in a future release.
 
 **Strict by design — a typo fails loudly instead of silently dropping text:**
