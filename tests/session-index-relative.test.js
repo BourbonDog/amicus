@@ -3,10 +3,12 @@
 //
 // `AMICUS_PROJECT_DIR=./proj` reached recordSession as './proj' (project-path.js ::
 // canonicalProjectPath never resolves), and `amicus doctor --fix` then judged the row against ITS
-// cwd. Task 1 covers the write side (this describe); Task 2 appends the prune side.
+// cwd. The first describes cover the write side; the later ones the prune side.
 //
-// Seam choice: the write side resolves with path.resolve, which reads process.cwd(), so a
-// jest.spyOn(process, 'cwd') moves it without the process-wide, worker-unsafe process.chdir.
+// Seam choice: recordSession passes process.cwd() to path.resolve explicitly. Under jest a
+// jest.spyOn(process, 'cwd') reaches that call, but NOT the cwd read inside Node's own
+// path.resolve(rel), so expectations are built from the spied dir (path.resolve(cwdA, rel)),
+// never from an unspied path.resolve(rel). No process-wide, worker-unsafe process.chdir.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -84,6 +86,14 @@ describe('session-index: a relative project is recorded absolute (B-IO-1, write 
     });
   });
 
+  test('a throwing process.cwd() does not break recordSession (never blocks a session start)', () => {
+    const spy = jest.spyOn(process, 'cwd').mockImplementation(() => { throw new Error('uv_cwd'); });
+    try {
+      expect(() => recordSession('cwd-throws', './proj')).not.toThrow();
+    } finally { spy.mockRestore(); }
+    expect(lookupSessionProject('cwd-throws')).toBeNull();
+  });
+
   test.each(['', undefined])('an empty project %j records nothing', (empty) => {
     recordSession('empty-task', empty);
     expect(readIndex()).toEqual({});
@@ -131,7 +141,7 @@ describe('session-index-prune: a relative row is never judged (B-IO-1, prune sid
     const result = listStaleSessionIndexEntries({ statSync: (p) => { seen.push(p); return enoent(); } });
     expect(result.staleTaskIds).toEqual(['abs-dead']);   // the absolute dead row is still stale
     expect(seen).toEqual(['/gone/p']);                  // the relative paths never reached statSync
-    expect(result).toMatchObject({ entryCount: 4, distinctProjectCount: 4, staleProjectCount: 1 });
+    expect(result).toMatchObject({ entryCount: 4, distinctProjectCount: 1, staleProjectCount: 1 });
   });
 
   test('list -> prune leaves every relative row byte-identical on disk', () => {
@@ -142,6 +152,17 @@ describe('session-index-prune: a relative row is never judged (B-IO-1, prune sid
     expect(JSON.parse(fs.readFileSync(indexFile, 'utf-8'))).toEqual({
       'rel-dot': './proj', 'rel-name': 'proj', 'rel-drive': 'C:proj',
     });
+  });
+
+  test('prune driven directly with only relative rows and no ids removes nothing; the doctor line counts zero checked', () => {
+    const { evaluateSessionIndexPrune } = require('../src/utils/session-index-prune');
+    fs.writeFileSync(indexFile, JSON.stringify({ a: './proj', b: 'proj' }));
+    expect(pruneStaleSessionIndexEntries([])).toBe(0);
+    const listed = listStaleSessionIndexEntries({ statSync: enoent });
+    expect(listed).toMatchObject({ staleTaskIds: [], entryCount: 2, distinctProjectCount: 0 });
+    expect(evaluateSessionIndexPrune({ fix: true, listStaleSessionIndexEntries: () => listed,
+      pruneStaleSessionIndexEntries }).message).toBe('0 stale rows (2 entries, 0 distinct project(s) checked)');
+    expect(JSON.parse(fs.readFileSync(indexFile, 'utf-8'))).toEqual({ a: './proj', b: 'proj' });
   });
 
   test('a hostile relative row (../../Windows) is kept, not stat-ed, not pruned', () => {

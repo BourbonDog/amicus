@@ -35,8 +35,8 @@ function indexPath() {
 
 /**
  * Whether `p` is an absolute project path in EITHER platform's spelling. canonicalProjectPath
- * stores a Windows path with forward slashes ('C:/x', '//srv/share/p'), which POSIX
- * path.isAbsolute rejects, so a row written on one platform's rules cannot be judged by the
+ * stores a Windows path with forward slashes ('C:/x'), which POSIX
+ * path.isAbsolute rejects (a '//srv/share/p' UNC form is accepted by both), so a row written on one platform's rules cannot be judged by the
  * other's. A drive-relative 'C:proj' is absolute in neither. Pure; also used by
  * session-index-prune.js :: projectExists to refuse to judge a relative row.
  * @param {unknown} p
@@ -84,9 +84,9 @@ function parseIndex(raw) {
  */
 function recordSession(taskId, project) {
   if (!taskId || !project) { return; }
-  // B-IO-1: a relative spelling (AMICUS_PROJECT_DIR=./proj) means nothing to a reader in another cwd.
-  const canonical = canonicalProjectPath(isAbsoluteProjectPath(project) ? project : path.resolve(process.cwd(), project));
   try {
+    // B-IO-1: a relative spelling (AMICUS_PROJECT_DIR=./proj) means nothing to a reader in another cwd.
+    const canonical = canonicalProjectPath(isAbsoluteProjectPath(project) ? project : path.resolve(process.cwd(), project));
     const dir = getConfigDir();
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     // corrupt -> {}; an index we cannot READ throws -> write skipped, so the
