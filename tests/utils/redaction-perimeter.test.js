@@ -182,7 +182,7 @@ describe('N-01: the late-error rider is inside the redaction perimeter', () => {
   test('headless.js builds the rider once, from sessionError, and adds no redactor call of its own', () => {
     const src = read('src/headless.js');
     expect(src.match(/lateErrorRider\(/g)).toHaveLength(1);
-    expect(src).toContain("...require('./utils/late-error').lateErrorRider(sessionError),");
+    expect(src).toContain("...require('./utils/late-error').lateErrorRider(mirror.errorAfterText === true ? sessionError : null),");
     expect(src.match(/redactProviderError\(/g)).toHaveLength(3);
   });
 });

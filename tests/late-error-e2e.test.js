@@ -267,3 +267,48 @@ describe('N-01 council chain from a real leg document', () => {
     expect(buildVerdict(rec, [], { overallVerdict: 'Ship' }).runStats[0].lateError).toBe(STORED);
   }, 30000);
 });
+
+/**
+ * N-01 fix round 1 (review M2): every surface says the error came AFTER the leg's text, so the rider is set
+ * only for that order. conversation-mirror.js :: mirrorMessages records `errorAfterText` (the snapshot's last
+ * errored assistant message is at or after its last message with text or reasoning) and runHeadless's success
+ * return builds the rider only when it holds. A leg whose engine error came BEFORE its text completed after an
+ * earlier error (a recovered retry): it records what it recorded before N-01 — a `complete` leg, the error in
+ * the log only — which is not this defect.
+ * Named mutants (measured):
+ *   ORDERIGNORED         headless.js — pass `sessionError` without the `mirror.errorAfterText === true ?` gate
+ *                        -> reds 'the error on an EARLIER message, …', 'a client-boundary provider error …' and
+ *                           the perimeter pin 'headless.js builds the rider once, …'.
+ *   MIRRORORDERDROPPED   conversation-mirror.js — drop the `else if (…text/reasoning…) { state.errorAfterText = false; }`
+ *                        -> reds 'the error on an EARLIER message, …'.
+ *   MIRRORERRORUNMARKED  conversation-mirror.js — never set `state.errorAfterText = true`
+ *                        -> reds every test here that expects a rider (14).
+ */
+describe('N-01: the rider is set only when the error is at or after the text', () => {
+  const asst = (id, { text, error } = {}) => ({
+    info: { role: 'assistant', id, time: { created: 1, completed: 2 }, finish: 'stop',
+      tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0.01, ...(error ? { error } : {}) },
+    parts: text ? [{ id: `${id}:t`, type: 'text', text }] : [],
+  });
+  test('text on one message, the error on a LATER message: the rider is set', async () => {
+    mockGetMessages.mockResolvedValue([asst('m1', { text: TEXT }), asst('m2', { error: apiError('later refusal') })]);
+    const r = await run('n01o0001');
+    expect(r.completed).toBe(true);
+    expect(r.lateError).toBe('later refusal');
+  }, 20000);
+  test('the error on an EARLIER message, text on a later one: no rider, the leg completes as before N-01', async () => {
+    mockGetMessages.mockResolvedValue([asst('m1', { error: apiError('transient overloaded') }), asst('m2', { text: TEXT })]);
+    const r = await run('n01o0002');
+    expect(r.completed).toBe(true);
+    expect(r.summary).toBe(TEXT);
+    expect('lateError' in r).toBe(false);
+  }, 20000);
+  test('a client-boundary provider error (#37 seed) followed by streamed text: no rider', async () => {
+    const client = require('../src/opencode-client');
+    client.sendPromptAsync.mockResolvedValueOnce({ providerError: 'HTTP 402 at the boundary' });
+    mockGetMessages.mockResolvedValue([asst('m1', { text: TEXT })]);
+    const r = await run('n01o0003');
+    expect(r.completed).toBe(true);
+    expect('lateError' in r).toBe(false);
+  }, 20000);
+});

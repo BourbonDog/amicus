@@ -2157,7 +2157,9 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
       // N-01 (owner decision 2026-12-03): an error that reaches THIS return arrived beside usable
       // output, so F1 keeps the leg complete. It rides as `lateError`, emit-when-set, redacted then
       // capped (utils/late-error.js :: lateErrorRider); the failed return above never carries it.
-      ...require('./utils/late-error').lateErrorRider(sessionError),
+      // Only when the engine's error came AT or AFTER the text (conversation-mirror.js :: errorAfterText):
+      // an earlier error the leg recovered from, or the #37 boundary seed, is not one (fix round 1, M2).
+      ...require('./utils/late-error').lateErrorRider(mirror.errorAfterText === true ? sessionError : null),
       exitCode: 0
     };
 
