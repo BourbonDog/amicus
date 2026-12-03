@@ -12,14 +12,18 @@ All notable changes to Amicus are documented here. Format follows
   now reads `&lt;`, whatever follows it: attributes (including ones holding `<` or `>`), a trailing
   slash, a nested tag, any case, or no closing `>` at all. A reading model may read through
   characters an HTML parser would not, so the tag is recognised the way a normalizing reader
-  would see it: any run of Unicode control, format, combining-mark or separator characters (zero-width
-  characters, bidi marks, soft hyphens, C1 controls, all whitespace, the default-ignorable Hangul
-  fillers and the braille blank) may sit around the `/` and
-  between the name's letters, and full-width or other compatibility forms of `<`, `/` and the
-  letters count (NFKC). Nothing else is rewritten, and markup outside the house vocabulary
+  would see it: any run of Unicode control, format, nonspacing or enclosing mark, separator,
+  unassigned or private-use characters (zero-width characters, bidi marks, soft hyphens, C1
+  controls, all whitespace, the default-ignorable Hangul fillers and the braille blank) may sit
+  around the `/` and between the name's letters, and full-width or other compatibility forms of
+  `<`, `/` and the letters count (NFKC). A character that renders as a visible glyph (a letter of
+  any script, a spacing mark, a digit, punctuation, a symbol) between them means a reader sees no
+  tag, and is left alone. Nothing else is rewritten, and markup outside the house vocabulary
   (`a </b> c`) or a longer name (`</council_briefingx>`) is left alone. Pinned by property tests
   over a generated hostile corpus (nesting to depth 4, every such character at every position of
-  a tag), judged by the module's grammar and by an independent normalizing reader, and by
+  a tag), judged by the module's grammar and by an independent strict reader that keeps only `<`,
+  `/` and the name's characters, with a per-category sweep and a named table of the
+  visible-glyph exemptions, and by
   idempotence tests. Still a soft boundary: it removes the literal tag, and the fence's preamble
   remains the protection. (#206 round 4, C1)
 - **The inbound `<untrusted_sidecar_output>` fence escapes its own tag inside the body.** Model

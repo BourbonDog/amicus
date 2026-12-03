@@ -53,7 +53,13 @@
  *     Default_Ignorable_Code_Point (the Hangul fillers U+115F, U+1160, U+3164, U+FFA0
  *     are letters by category but render blank; unassigned default-ignorable code
  *     points) and the braille blank U+2800, which renders blank but is neither in
- *     those categories nor default-ignorable (lane sec final round, re-review R2-M1);
+ *     those categories nor default-ignorable (lane sec final round, re-review R2-M1),
+ *     plus Cn (unassigned) and Co (private use): they render as nothing or as a font's
+ *     placeholder box, so over-escaping them is harmless (judge round, review FP-1).
+ *     EXEMPTION PRINCIPLE: a character that renders as a visible glyph (a letter of any
+ *     script, a spacing mark Mc, a digit, punctuation, a symbol) is not skipped, because a
+ *     reader who meets it between `<` and the name sees something other than a tag; the
+ *     test's exemption table (tests/helpers/fence-corpus.js :: EXEMPT_CATEGORIES) names them;
  *   - each other character of the `/` and the name is compared after NFKC and
  *     lower-casing (`readerFold`), so full-width and other compatibility forms count,
  *     in any case;
@@ -81,8 +87,8 @@ function fenceTagPatterns(tags) {
 
 // Bounded, and looped in `startsTag`: an unbounded `*` over this Unicode class overflows
 // the regex engine's stack on a multi-megabyte run of zero-width characters.
-const IGNORABLE_RUN = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\u{2800}]{1,4096}/uy;
-const IGNORABLE_CHARS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
+const IGNORABLE_RUN = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\p{Cn}\p{Co}\u{2800}]{1,4096}/uy;
+const IGNORABLE_CHARS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\p{Cn}\p{Co}\u{2800}]/gu;
 const OPENERS = new RegExp(`[<${String.fromCodePoint(0xfe64, 0xff1c)}]`, 'g');
 const NAME_CHAR = /[A-Za-z0-9_]/;
 

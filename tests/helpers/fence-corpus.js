@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Lane sec, fix round 1: a deterministic hostile corpus for the fence property tests
+ * Lane sec: a deterministic hostile corpus for the fence property tests
  * (tests/utils/untrusted-fence.test.js, tests/utils/outbound-fence-defang.test.js).
  * No randomness: every case comes from nested loops over explicit lists, so a failure
  * names the same case on every run.
@@ -10,35 +10,99 @@
  *   - `moduleGrammarTags`: the lenient grammar the fence module has always documented
  *     (`<`, optional whitespace, optional `/`, optional whitespace, a family name, a word
  *     boundary, any run of non-angle characters, `>`), written out again here;
- *   - `looseTagStarts`: INDEPENDENT of the module (fix round 2, re-review R1-M1): it reads
- *     the text the way an aggressive normalizing reader might. It strips every Unicode
- *     control, format, nonspacing or enclosing mark and separator character (Cc, Cf, Mn,
- *     Me, Z: whitespace, zero-width characters, bidi marks, tag characters, variation
- *     selectors), applies NFKC (so full-width and other compatibility forms of `<`, `/`
- *     and letters become ASCII), lower-cases, strips again (lower-casing can add a
- *     combining mark), and only then counts `<`, an optional `/`, and the name, WHATEVER
- *     follows (no `>` needed, no word boundary).
+ *   - `looseTagStarts` (judge round, review FP-1): built by a DIFFERENT PRINCIPLE from the
+ *     module, so it cannot copy the module's definition. It applies NFKC and lower-cases,
+ *     then DELETES every character that is not `<`, `/`, or a character of the family's own
+ *     names (their letters and `_`), and finds `<` + optional `/` + a name in what is left.
+ *     It uses no Unicode category list, and it is far stricter than any real reader: a
+ *     digit, a punctuation mark or a letter of another script between `<` and the name is
+ *     deleted too. Each such finding is then decided by the explicit EXEMPTION table below:
+ *     a finding is LIVE unless something the judge deleted on its way renders as a visible
+ *     glyph, in which case a reader sees no tag there.
  */
 
-// The judge's OWN strip set, written here and never imported from the module (lane sec final
-// round, re-review R2-M1): the five general categories, every Default_Ignorable_Code_Point
-// (Hangul fillers, unassigned ignorable ranges), and blank-rendering characters outside both:
-// the braille blank U+2800 and, listed again on purpose, the four Hangul fillers.
-const IGNORABLE_ALL = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\u{2800}\u{115f}\u{1160}\u{3164}\u{ffa0}]/gu;
+/**
+ * THE EXEMPTION TABLE: the Unicode general categories whose characters render as a visible
+ * glyph, so a reader who meets one between `<` and a house name sees something other than a
+ * tag. Every other category (Cc, Cf, Mn, Me, Zs, Zl, Zp, Co, Cn) is NOT exempt: the fence
+ * must escape a tag that one of them sits inside. Two named exceptions are never exempt
+ * whatever their category, because they render blank: every Default_Ignorable_Code_Point
+ * (the Hangul fillers are Lo) and the braille blank U+2800 (So).
+ */
+const EXEMPT_CATEGORIES = {
+  Lu: 'an upper-case letter of another script or outside the name renders a visible glyph',
+  Ll: 'a lower-case letter outside the name renders a visible glyph',
+  Lt: 'a title-case digraph renders a visible glyph',
+  Lm: 'a modifier letter renders a visible glyph',
+  Lo: 'a letter of another script renders a visible glyph',
+  Mc: 'a spacing mark takes its own visible width',
+  Nd: 'a digit renders a visible glyph',
+  Nl: 'a letter-number renders a visible glyph',
+  No: 'a superscript, fraction or other number renders a visible glyph',
+  Pc: 'connector punctuation renders a visible glyph',
+  Pd: 'a dash renders a visible glyph',
+  Ps: 'an opening bracket renders a visible glyph',
+  Pe: 'a closing bracket renders a visible glyph',
+  Pi: 'an opening quote renders a visible glyph',
+  Pf: 'a closing quote renders a visible glyph',
+  Po: 'other punctuation renders a visible glyph',
+  Sm: 'a math symbol renders a visible glyph',
+  Sc: 'a currency symbol renders a visible glyph',
+  Sk: 'a modifier symbol renders a visible glyph',
+  So: 'an other symbol renders a visible glyph',
+  Cs: 'a lone surrogate cannot survive UTF-8 encoding: it becomes U+FFFD, a visible replacement glyph',
+};
+const NEVER_EXEMPT = (ch) => ch === String.fromCodePoint(0x2800) || /\p{Default_Ignorable_Code_Point}/u.test(ch);
+const CATEGORY_TESTS = Object.keys(EXEMPT_CATEGORIES).map((gc) => [gc, new RegExp(`^\\p{gc=${gc}}$`, 'u')]);
+
+/** The exemption table's verdict for one character (from the judge's NFKC'd text). */
+function exemptCategory(ch) {
+  if (NEVER_EXEMPT(ch)) { return null; }
+  const hit = CATEGORY_TESTS.find(([, re]) => re.test(ch));
+  return hit ? hit[0] : null;
+}
 
 /** @param {string} names `a|b` alternation of family names */
 function moduleGrammarTags(names, text) {
   return (text.match(new RegExp(`<\\s*\\/?\\s*(?:${names})\\b[^<>]*>`, 'gi')) || []).length;
 }
 
-/** The normalizing reader's view of a text. */
-function normalizedView(text) {
-  return text.replace(IGNORABLE_ALL, '').normalize('NFKC').toLowerCase().replace(IGNORABLE_ALL, '');
+/**
+ * Every `<` + optional `/` + family name the strict judge finds, with the characters it
+ * deleted on the way. NFKC, lower-case, then only `<`, `/` and the names' own characters count.
+ * @param {string} names `a|b` alternation of family names
+ * @returns {{name: string, deleted: string[]}[]}
+ */
+function judgeFindings(names, text) {
+  const list = names.split('|');
+  const kept = new Set(['<', '/', ...list.join('')]);
+  const chars = [...text.normalize('NFKC').toLowerCase()];
+  const found = [];
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] !== '<') { continue; }
+    for (const name of list) {
+      const deleted = [];
+      let k = 0;
+      let slash = false;
+      for (let j = i + 1; j < chars.length && k < name.length; j++) {
+        const c = chars[j];
+        if (!kept.has(c)) { deleted.push(c); continue; }
+        if (k === 0 && !slash && c === '/') { slash = true; continue; }
+        if (c !== name[k]) { break; }
+        k++;
+      }
+      if (k === name.length) { found.push({ name, deleted }); break; }
+    }
+  }
+  return found;
 }
+
+/** A finding is live unless a character the judge deleted renders visibly (the table). */
+const isLive = (finding) => finding.deleted.every((ch) => exemptCategory(ch) === null);
 
 /** @param {string} names `a|b` alternation of family names */
 function looseTagStarts(names, text) {
-  return (normalizedView(text).match(new RegExp(`<\\/?(?:${names})`, 'g')) || []).length;
+  return judgeFindings(names, text).filter(isLive).length;
 }
 
 /**
@@ -58,6 +122,9 @@ const INVISIBLES = [
   // the Hangul fillers (Lo, default-ignorable), the braille blank (So), and unassigned
   // default-ignorable code points.
   '\u{115f}', '\u{1160}', '\u{3164}', '\u{ffa0}', '\u{2800}', '\u{2065}', '\u{fff0}', '\u{e0080}',
+  // Judge round (review FP-1): a spacing mark (Mc, exempt: visible), a private-use and an
+  // unassigned code point (Co, Cn: escaped).
+  '\u{903}', '\u{e000}', '\u{378}',
 ];
 
 /** NFKC look-alikes: `<` (small and full-width), `/` (full-width), and a name's letters. */
@@ -152,5 +219,6 @@ function hostileCorpus(name) {
 }
 
 module.exports = {
-  moduleGrammarTags, looseTagStarts, normalizedView, hostileCorpus, reviewerTags, unicodeTags, INVISIBLES,
+  moduleGrammarTags, looseTagStarts, judgeFindings, exemptCategory, EXEMPT_CATEGORIES, hostileCorpus,
+  reviewerTags, unicodeTags, INVISIBLES,
 };
