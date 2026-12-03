@@ -29,7 +29,9 @@
  * added ones) are redacted only when the text after the prefix is key material
  * (`looksLikeKeyMaterial`), so a hyphenated word that merely contains a prefix stays a
  * word. Nothing looser: those are the shapes the commit gate already treats as
- * secrets, so ordinary error text is not mangled. NOT matched: GitHub tokens other
+ * secrets, so ordinary error text is not mangled. The four added formats are
+ * assumptions, not vendor-verified: a key of one of them with fewer than 40 characters
+ * after its prefix is NOT matched, here or by the scanner. Also NOT matched: GitHub tokens other
  * than `ghp_` (`github_pat_`, `gho_`), other vendors' formats, a `/keys/<id>` that is
  * JSON-escaped or percent-encoded, and ids of 31 characters or fewer. The reason for
  * the narrowness stands for everything else: no bare hex, no generic token rule.

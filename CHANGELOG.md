@@ -63,14 +63,17 @@ All notable changes to Amicus are documented here. Format follows
   prefix followed by 40 or more of `[A-Za-z0-9_-]`. That length is a conservative assumption, not
   a vendor-published format. The commit-time scanner refuses them, and the redactor masks them
   under the same key-material test as `sk-or-`, so a long hyphenated identifier after one of these
-  prefixes is left alone. Still NOT matched: GitHub tokens other than `ghp_`, other vendors'
+  prefixes is left alone. Because those formats are assumptions, not vendor-verified, a key of
+  one of them with fewer than 40 characters after its prefix is NOT matched, by either the scanner
+  or the redactor. Also still NOT matched: GitHub tokens other than `ghp_`, other vendors'
   formats, a `/keys/<id>` that is JSON-escaped or percent-encoded, and ids of 31 characters or
   fewer. (owner decision, 2026-12-03)
 - **Two engine error-body log lines are redacted.** The `promptAsync returned error` and
   `getMessages: SDK response had no data array` log lines carry the engine's error body, and now
   pass the final string they log through the same redactor (a non-string message is serialized
   first, then redacted, and a body that cannot be serialized logs `[unserializable error]`
-  instead of throwing); an MCP-spawned run persists both in its session `debug.log`.
+  instead of throwing; an empty body is logged as it was); an MCP-spawned run persists both in
+  its session `debug.log`.
   (lane sec review M3)
 
 ## [4.16.2] - 2026-11-19
