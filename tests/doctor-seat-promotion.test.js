@@ -6,8 +6,14 @@
  * never error, never throws, exit code unchanged. Named mutants (each turns the named test red):
  *   THRESHOLDONE — `lost >= PROMOTION_LOSS_THRESHOLD` → `lost >= 1` → "one loss in the last 3 runs never warns",
  *     "a loss older than the last 3 runs does not count" and "a seat is alias + resolved model: …".
- *   WINDOWDROPPED — delete `.slice(-PROMOTION_LOSS_WINDOW)` → "a loss older than the last 3 runs does not count".
- *   COERCED — `r.promoted === true` → `r.promoted` (in runsBySeat) → "only the literal true counts".
+ *   WINDOWDROPPED — delete `.slice(-PROMOTION_LOSS_WINDOW)` → "a loss older than the last 3 runs does not count"
+ *     and "recorded losses under the threshold say "recorded", …".
+ *   COERCED — `r.promoted === true` → `r.promoted` (in runsBySeat) → "only the literal true counts" and
+ *     "a non-literal promoted value is not a recorded loss in the ok text either".
+ *   RECALWAYS — `row('ok', recorded ?` → `row('ok', true ?` → "rows written before the field existed …" and
+ *     "a non-literal promoted value …". RECNEVER — `recorded ?` → `false ?` → "one loss in the last 3 runs
+ *     never warns" and "recorded losses under the threshold …". RECCOERCED — in the `recorded` line
+ *     `r.promoted === true` → `r.promoted` → "a non-literal promoted value …".
  *   UNGUARDED — replace the `try { … } catch (e) { return row('ok', …) }` with the bare assignment
  *     `rows = typeof d.readLedgerRows === 'function' ? d.readLedgerRows() : readRows(d.getConfigDir());`
  *     → "an unreadable ledger is ok, never a throw".
@@ -25,7 +31,11 @@ const R = (runId, model, promoted) => ({ schemaVersion: 2, runId, model, resolve
 const withRows = (rows) => ({ readLedgerRows: () => rows });
 const CLAUSE = ' — it answered only in its reasoning channel, which is not a review';
 const HINT = 'Re-seat the model — the lever is the seat, not a timeout (docs/troubleshooting.md, "A Seat Answered Only in Its Reasoning Channel")';
-const OK_NONE = `no seat lost to its reasoning channel in 2 of its last 3 council runs`;
+// Polish round (lane-c2 review, Minor 2): the ok text says only what the ledger RECORDS. The field is
+// emit-when-true, so a ledger with no `promoted: true` row (every row written by 4.16.2 or earlier, or a
+// clean history since) is indistinguishable from a clean one — the row must not claim either.
+const OK_UNDER = 'no seat recorded as lost to its reasoning channel in 2 of its last 3 council runs';
+const OK_NO_RECORD = 'no ledger row records a seat lost to its reasoning channel (rows written by 4.16.2 or earlier never do)';
 
 describe('evaluateSeatPromotion — the rule', () => {
   test('the threshold constants are the owner decision of 2026-12-03: 2 of the last 3', () => {
@@ -45,7 +55,7 @@ describe('evaluateSeatPromotion — the rule', () => {
   });
 
   test('one loss in the last 3 runs never warns', () => {
-    expect(evaluateSeatPromotion(withRows([R('r1', 'gpt', true)]))).toMatchObject({ status: 'ok', message: OK_NONE, hint: null });
+    expect(evaluateSeatPromotion(withRows([R('r1', 'gpt', true)]))).toMatchObject({ status: 'ok', message: OK_UNDER, hint: null });
     expect(evaluateSeatPromotion(withRows([R('r1', 'gpt', true), R('r2', 'gpt', false), R('r3', 'gpt', false)])).status).toBe('ok');
   });
 
@@ -55,7 +65,17 @@ describe('evaluateSeatPromotion — the rule', () => {
   });
 
   test('rows written before the field existed count as not lost, and the row says nothing about them', () => {
-    expect(evaluateSeatPromotion(withRows([R('r1', 'gpt'), R('r2', 'gpt'), R('r3', 'gpt')]))).toMatchObject({ status: 'ok', message: OK_NONE });
+    expect(evaluateSeatPromotion(withRows([R('r1', 'gpt'), R('r2', 'gpt'), R('r3', 'gpt')]))).toMatchObject({ status: 'ok', message: OK_NO_RECORD });
+  });
+
+  test('recorded losses under the threshold say "recorded", never "no record"', () => {
+    const rows = [R('r0', 'gpt', true), R('r1', 'gpt', true), R('r2', 'gpt', false), R('r3', 'gpt', false), R('r4', 'gpt', false)];
+    expect(evaluateSeatPromotion(withRows(rows))).toMatchObject({ status: 'ok', message: OK_UNDER, hint: null });
+  });
+
+  test('a non-literal promoted value is not a recorded loss in the ok text either', () => {
+    expect(evaluateSeatPromotion(withRows([{ runId: 'a', model: 'gpt', promoted: 'true' }, { runId: 'b', model: 'gpt', promoted: 1 }])))
+      .toMatchObject({ status: 'ok', message: OK_NO_RECORD });
   });
 
   test('only the literal true counts', () => {

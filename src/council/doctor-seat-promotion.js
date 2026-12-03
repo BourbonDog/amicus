@@ -6,8 +6,8 @@
  * council when a seat (an alias plus the model it resolved to) was lost to promotion, that is it
  * answered only in its reasoning channel and the council did not count it as a review, in
  * PROMOTION_LOSS_THRESHOLD of its last PROMOTION_LOSS_WINDOW council runs. It reads the
- * `promoted` field that ledger.js :: buildLedgerRows writes; a row without the field (every row
- * written before that field existed) counts as not lost and the row says nothing about it.
+ * `promoted` field that ledger.js :: buildLedgerRows writes, emit-when-true: a row without it (every
+ * row written by 4.16.2 or earlier) counts as not lost, so the ok text claims only what is recorded.
  *
  * "Its last N runs" are the runs in which that (alias, resolvedModel) has a ledger row (a ledger
  * row is a bench membership), newest first by ledger APPEND order, the only recency signal the
@@ -16,12 +16,10 @@
  * ledger-stats.js :: countRuns. A run that wrote no ledger rows (`council tally --no-ledger`, a
  * lens or task run) is not a run here.
  *
- * WARN ONLY. It never errors and never throws: a missing, empty, unreadable or partly malformed
- * ledger is an `ok` row, so `doctor`'s exit code never moves on this row. It cannot fire until two
- * council runs have been recorded by a release that writes the field, and never in CI, whose
- * config directory starts empty on every run. It lives in council/, not utils/, because utils/
- * does not require council/ (utils/output-length.js says so) and this row reads the council
- * ledger and the council's own reasoning-channel clause.
+ * WARN ONLY: never errors, never throws (a missing, empty, unreadable or partly malformed ledger is
+ * `ok`), so `doctor`'s exit code never moves. It needs two council runs recorded after 4.16.2, and a
+ * config directory that starts empty on every run (amicus's council-review workflow) has no history.
+ * It lives in council/, not utils/: utils/ does not require council/ (utils/output-length.js).
  */
 const { readRows } = require('./ledger-stats');
 const { reasoningOnlyClause } = require('./promoted');
@@ -81,8 +79,10 @@ function evaluateSeatPromotion(d) {
       flagged.push(`${seatLabel(alias, resolved)} was lost in ${lost} of its last ${recent.length} council runs${reasoningOnlyClause(true)}`);
     }
   }
-  if (flagged.length === 0) {
-    return row('ok', `no seat lost to its reasoning channel in ${PROMOTION_LOSS_THRESHOLD} of its last ${PROMOTION_LOSS_WINDOW} council runs`);
+  if (flagged.length === 0) { // say only what the ledger RECORDS: an absent field is not evidence (emit-when-true)
+    const recorded = rows.some(r => !!r && r.promoted === true);
+    return row('ok', recorded ? `no seat recorded as lost to its reasoning channel in ${PROMOTION_LOSS_THRESHOLD} of its last ${PROMOTION_LOSS_WINDOW} council runs`
+      : 'no ledger row records a seat lost to its reasoning channel (rows written by 4.16.2 or earlier never do)');
   }
   return row('warn', flagged.join('; '),
     'Re-seat the model — the lever is the seat, not a timeout (docs/troubleshooting.md, "A Seat Answered Only in Its Reasoning Channel")');
