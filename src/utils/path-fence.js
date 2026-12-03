@@ -36,7 +36,7 @@ const path = require('path');
 const {
   passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText, errorCode,
 } = require('./root-gate');
-const { walkRunDirLinks, resolveFenceFs, guardEntries, RUN_DIR_ENTRIES } = require('./link-walk');
+const { walkRunDirLinks, resolveFenceFs, guardEntries, RUN_DIR_ENTRIES, listOnce } = require('./link-walk');
 
 /**
  * ⚠️ SEC-3: isRealpathContained is a pure string-prefix comparison, and it is only SOUND
@@ -124,7 +124,8 @@ function fenceRunDir(dirPath, targetPath, deps = {}) {
   // may follow them (utils/link-walk.js :: walkRunDirLinks); the project root itself is trusted.
   const walk = walkRunDirLinks(dirPath, realDir, targetPath, {
     gate: (t) => passesRootGate(dirPath, t, deps.platform), errorCode, platform: deps.platform || process.platform,
-    lstat: (p) => io.lstatSync(p), readlink: (p) => io.readlinkSync(p), readdir: (p) => io.readdirSync(p),
+    // deps.listingCache: one reader call's Map, so dangling pointers list their parent once.
+    lstat: (p) => io.lstatSync(p), readlink: (p) => io.readlinkSync(p), readdir: (p) => listOnce(deps.listingCache, io, p),
   });
   if (!walk.ok) { const refusal = { ...walk }; delete refusal.at; return refusal; } // `at` serves other callers' messages
   let realTarget;

@@ -217,14 +217,14 @@ function buildCouncilStatusPayload(project, taskId) {
  */
 function listCouncilRuns(project, onEscaped) {
   const { sanitizePreview } = require('./sidecar/progress-fields');
-  const out = [];
+  const out = []; const listingCache = new Map(); // one listing per directory for this call
   for (const ptr of runState.listPointers(project)) {
     // Same fence as readFencedPointer, applied per enumerated pointer
     // (listPointers parses the files itself and is no stricter about runDir).
     // Skipping is the right failure mode here: an escaping pointer degrades
     // exactly like the unreadable-run.json case below, so one tampered pointer
     // can never blank the rest of the list.
-    if (!containsOnDisk(project, ptr.runDir)) { if (typeof onEscaped === 'function') { onEscaped(ptr); } continue; }
+    if (!containsOnDisk(project, ptr.runDir, { listingCache })) { if (typeof onEscaped === 'function') { onEscaped(ptr); } continue; }
     const run = runState.readRun(ptr.runDir);
     if (!run) { continue; }
     let briefing = '';
