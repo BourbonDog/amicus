@@ -7,19 +7,23 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Security
 
-- **The outbound fences' close-tag neutralizer takes the open-tag shape.**
-  `utils/untrusted-fence.js :: fenceTagPatterns` now builds both ends, so a close carrying
-  attributes or a trailing slash (`</council_briefing foo>`, `</council_briefing/>`) is
-  entity-escaped like `</council_briefing>`, and markup outside the house vocabulary (`a </b> c`)
-  is left alone. Still a soft boundary: it removes the literal tag, and the fence's preamble
+- **The outbound fences neutralize every spelling of their own tags.** In text embedded in a
+  `<council_briefing>` or `<previous_conversation>` fence, the `<` that opens a tag of either name
+  now reads `&lt;`, whatever follows it: attributes (including ones holding `<` or `>`), a trailing
+  slash, a nested tag, whitespace or control characters around the `/`, any case, or no closing `>`
+  at all. Nothing else is rewritten, and markup outside the house vocabulary (`a </b> c`) or a
+  longer name (`</council_briefingx>`) is left alone. Pinned by a property test over a generated
+  hostile corpus (nesting to depth 4), checked by two independent tag scanners, and by an
+  idempotence test. Still a soft boundary: it removes the literal tag, and the fence's preamble
   remains the protection. (#206 round 4, C1)
 - **The inbound `<untrusted_sidecar_output>` fence escapes its own tag inside the body.** Model
-  output carrying a close of that fence (any case, padded, with attributes, self-closing, or split
-  across lines) or a lone open could end the fence early or pair with the real close; both are now
-  entity-escaped before fencing, on every channel that fences (`amicus read`, the foreground
-  summary echo, and the MCP read and council tools). Other text is emitted byte for byte, and
-  fenced council JSON still parses; a hostile string value reads `&lt;…&gt;` after parsing. Same
-  soft-boundary disclosure as the outbound fences. (B-SEC-4)
+  output carrying a close of that fence or a lone open could end the fence early or pair with the
+  real close. The `<` that opens any tag of that name now reads `&lt;` before fencing, by the same
+  rule as the outbound fences, on every channel that fences (`amicus read`, the foreground summary
+  echo, and the MCP read and council tools); the fenced output holds only the fence's own two tags.
+  Other text is emitted byte for byte, no `>` is rewritten, and fenced council JSON still parses:
+  only a value holding such a tag differs. Same soft-boundary disclosure as the outbound fences.
+  (B-SEC-4)
 - **A death reason's session clause no longer carries a provider key id.** A `retry` status
   message and a failed status probe's detail now pass through
   `redact-provider-error.js :: redactProviderError` before they are truncated, on both no-output
