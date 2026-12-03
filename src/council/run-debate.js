@@ -99,8 +99,8 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf) {
     leg: leg ? { model: raiserAlias, status: leg.status, durationMs: leg.durationMs, usage: leg.usage,
       conformance, summary: leg.summary, waveId: leg.waveId,
       // #257 R-X26: the CAUSE rides the kept leg onto its `rebuttal` row (emit-when-true;
-      // debate.js :: mk forwards it — it is the one leg-sourced field that does).
-      ...(leg.promoted === true ? { promoted: true } : {}),
+      // debate.js :: mk forwards it — with N-01's lateError, the two leg-sourced fields that do).
+      ...(leg.promoted === true ? { promoted: true } : {}), ...(typeof leg.lateError === 'string' && leg.lateError.trim() ? { lateError: leg.lateError } : {}), // N-01: and lateError (named mutant "DEFENCELATEDROPPED", tests/council/late-error-debate.test.js)
       ...(leg.model ? { resolvedModel: leg.model } : {}) } : stub,
     supersededLeg, repairLeg, promotedRetry };
 }

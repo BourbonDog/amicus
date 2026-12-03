@@ -292,7 +292,7 @@ async function runRevoteWave(ctx, judgeKeys, bundleFindings, judgeSeats, aliasOf
     }
     legs.push({ model: judge, status: outLeg.status, durationMs: outLeg.durationMs, usage: outLeg.usage,
       conformance, summary: outLeg.summary || '', waveId: outLeg.waveId, seat,
-      ...(outLeg.model ? { resolvedModel: outLeg.model } : {}), ...(outLeg.promoted === true ? { promoted: true } : {}) }); // #257 R-X26 (named mutant "REVOTELITERALPROMOTEDDROPPED")
+      ...(outLeg.model ? { resolvedModel: outLeg.model } : {}), ...(outLeg.promoted === true ? { promoted: true } : {}), ...(typeof outLeg.lateError === 'string' && outLeg.lateError.trim() ? { lateError: outLeg.lateError } : {}) }); // #257 R-X26 (named mutant "REVOTELITERALPROMOTEDDROPPED"); N-01: lateError beside it ("REVOTELATEDROPPED")
   }
   return { byJudge, legs, supersededLegs, repairLegs, promotedRetries };
 }
