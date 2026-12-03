@@ -68,14 +68,21 @@ function resolveExistingSessionDir(projectDir, taskId) {
  * @returns {string|null}
  */
 function sessionsPathRefusal(projectDir, rel = '', opts = {}) {
+  const lw = require('./utils/link-walk');
   const P = (opts.platform || process.platform) === 'win32' ? path.win32 : path.posix;
-  const target = P.join(P.resolve(projectDir), '.claude', SESSIONS_DIR, String(rel || ''));
-  const r = require('./utils/link-walk').guardBelow(P.resolve(projectDir), target, opts);
+  const project = P.resolve(projectDir);
+  const root = P.join(project, '.claude', SESSIONS_DIR);
+  // .claude and the sessions dir: followed to any target the text gate passes (a shared .claude).
+  let r = lw.guardBelow(project, root, opts);
+  // The entry, and what a reader opens in it: followed only inside the sessions dir.
+  const entry = rel ? P.join(root, String(rel)) : null;
+  if (r.ok && entry) { r = lw.guardBelow(root, entry, { ...opts, contain: true, gateDir: project }); }
+  if (r.ok && entry) { r = lw.guardEntries(entry, lw.SESSION_DIR_ENTRIES, { ...opts, gateDir: project }); }
   if (r.ok) { return null; }
   const { runText } = require('./council/run-text');
-  const entry = r.at ? P.relative(P.resolve(projectDir), r.at) : P.join('.claude', SESSIONS_DIR);
-  return `The project's ${runText(entry)} is a link to a network, device or unreadable location, which amicus `
-    + 'does not follow. Replace it with a real directory, or with a link to a local one.';
+  const named = r.at ? P.relative(project, r.at) : P.join('.claude', SESSIONS_DIR);
+  return `The project's ${runText(named)} is a link to a network, device or unreadable location, or out of its `
+    + 'directory, which amicus does not follow. Replace it with a real directory, or with a link to a local one.';
 }
 
 /**
@@ -90,13 +97,14 @@ function sessionsRootIfSafe(projectDir) {
 
 /**
  * May the entry `name` of the sessions dir `root` (already passed by sessionsRootIfSafe) be read?
- * Same rule, one level down: a link entry is followed only to a target that passes the text gate.
+ * One level down the rule is stricter: a link entry is followed only to a target that passes the text
+ * gate AND stays inside the sessions dir.
  * @param {string} root
  * @param {string} name
  * @returns {boolean}
  */
 function isSafeSessionsEntry(root, name) {
-  return require('./utils/link-walk').guardBelow(root, path.join(root, name)).ok;
+  return require('./utils/link-walk').guardBelow(root, path.join(root, name), { contain: true }).ok;
 }
 
 module.exports = {

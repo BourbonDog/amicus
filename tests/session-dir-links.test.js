@@ -72,15 +72,15 @@ describe('a link to a LOCAL directory is followed, for readers and writers, as a
     expect(JSON.parse(b.cli).map((r) => r.id).sort()).toEqual(['ab12', 'cafe0001']);
   });
 
-  test('a session ENTRY that is a link to a local directory inside the project is followed', () => {
+  test('a session ENTRY that is a link to another directory inside the sessions dir is followed', () => {
     const project = path.join(root, 'proj');
-    const elsewhere = path.join(project, 'kept');
+    const elsewhere = path.join(project, '.claude', 'amicus_sessions', 'kept');
     fs.mkdirSync(elsewhere, { recursive: true });
     fs.writeFileSync(path.join(elsewhere, 'metadata.json'), JSON.stringify({ taskId: 'cafe0002', status: 'complete', model: 'm' }));
     fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });
     fs.symlinkSync(elsewhere, path.join(project, '.claude', 'amicus_sessions', 'cafe0002'), DIR_LINK);
     expect(getSessionDir(project, 'cafe0002')).toBe(path.join(project, '.claude', 'amicus_sessions', 'cafe0002'));
-    expect(require('../src/sidecar/read').enumerateSessions(project).map((r) => r.id)).toEqual(['cafe0002']);
+    expect(require('../src/sidecar/read').enumerateSessions(project).map((r) => r.id)).toContain('cafe0002');
   });
 });
 
@@ -97,7 +97,7 @@ describe('a link whose target is a network path is refused, naming the entry, wi
       const spy = installFsTouchSpy(['192.0.2.3']);
       const realpaths = jest.spyOn(fs, 'realpathSync');
       try {
-        expect(() => getSessionDir(project, 'cafe0003')).toThrow(`The project's ${rel} is a link to a network, device or unreadable location, which amicus does not follow. ${REMEDY}`);
+        expect(() => getSessionDir(project, 'cafe0003')).toThrow(`The project's ${rel} is a link to a network, device or unreadable location, or out of its directory, which amicus does not follow. ${REMEDY}`);
         expect(() => safeSessionDir(project, 'cafe0003')).toThrow(REMEDY);
         expect(runState.listPointers(project)).toEqual([]);
         expect(runState.readPointer(project, 'ab12')).toBeNull();
@@ -127,7 +127,40 @@ describe('a link whose target is a network path is refused, naming the entry, wi
     let msg;
     try { msg = sessionsPathRefusal(project, 'cafe0003', { fs: io, platform }); } finally { all.uninstall(); }
     expect(all.touches).toEqual([]);
-    expect(msg).toBe(`The project's ${P.normalize(rel)} is a link to a network, device or unreadable location, which amicus does not follow. ${REMEDY}`);
+    expect(msg).toBe(`The project's ${P.normalize(rel)} is a link to a network, device or unreadable location, or out of its directory, which amicus does not follow. ${REMEDY}`);
+    expect(calls.filter(([, p]) => /192\.0\.2\.3/.test(p))).toEqual([]);
+  });
+});
+
+// What a reader opens INSIDE a session (wave, leg) dir is guarded too (link-walk.js :: SESSION_DIR_ENTRIES):
+// a link there is followed only to a gated target inside the sessions dir.
+describe('a file a reader opens in a session dir, as a link out of the sessions dir', () => {
+  test('metadata.json as a directory link to outside the project: getSessionDir refuses, naming it', () => {
+    const project = path.join(root, 'proj');
+    const sd = path.join(project, '.claude', 'amicus_sessions', 'cafe0005');
+    fs.mkdirSync(sd, { recursive: true });
+    fs.mkdirSync(path.join(root, 'outside-meta'));
+    fs.symlinkSync(path.join(root, 'outside-meta'), path.join(sd, 'metadata.json'), DIR_LINK);
+    expect(() => getSessionDir(project, 'cafe0005'))
+      .toThrow(`The project's ${path.join('.claude', 'amicus_sessions', 'cafe0005', 'metadata.json')} is a link to a network`);
+  });
+
+  test('darwin model: progress.json -> /net/<host>/p is refused with no call on the target', () => {
+    const calls = [];
+    const links = { '/p/.claude/amicus_sessions/cafe0006/progress.json': '/net/192.0.2.3/p' };
+    const dirs = new Set(['/', '/p', '/p/.claude', '/p/.claude/amicus_sessions', '/p/.claude/amicus_sessions/cafe0006']);
+    const has = (p) => Object.prototype.hasOwnProperty.call(links, path.posix.resolve(p));
+    const io = {
+      realpathSync: (p) => { calls.push(['realpath', p]); return path.posix.resolve(p); },
+      lstatSync: (p) => { calls.push(['lstat', p]); if (has(p) || dirs.has(path.posix.resolve(p))) { return { isSymbolicLink: () => has(p) }; } throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
+      readlinkSync: (p) => { calls.push(['readlink', p]); return links[path.posix.resolve(p)]; },
+      readdirSync: (p) => { calls.push(['readdir', p]); return []; },
+    };
+    const all = installFsTouchSpy(['']);
+    let msg;
+    try { msg = sessionsPathRefusal('/p', 'cafe0006', { fs: io, platform: 'darwin' }); } finally { all.uninstall(); }
+    expect(all.touches).toEqual([]);
+    expect(msg).toContain("The project's .claude/amicus_sessions/cafe0006/progress.json is a link");
     expect(calls.filter(([, p]) => /192\.0\.2\.3/.test(p))).toEqual([]);
   });
 });

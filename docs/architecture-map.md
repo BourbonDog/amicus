@@ -786,7 +786,7 @@ evals/
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
-| `utils/link-walk.js` | The link walk in front of fenceRunDir's realpath (utils/path-fence.js :: fenceRunDir). | `walkRunDirLinks()`, `resolveFenceFs()`, `FENCE_FS_KEYS`, `guardBelow()`, `listOnce()` |
+| `utils/link-walk.js` | The link walk in front of fenceRunDir's realpath (utils/path-fence.js :: fenceRunDir). | `walkRunDirLinks()`, `resolveFenceFs()`, `FENCE_FS_KEYS`, `guardBelow()`, `guardEntries()` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
 | `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `validateProviderEntry()`, `resolveLocalRouteInputs()` |

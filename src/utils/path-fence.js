@@ -36,7 +36,7 @@ const path = require('path');
 const {
   passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText, errorCode,
 } = require('./root-gate');
-const { walkRunDirLinks, resolveFenceFs } = require('./link-walk');
+const { walkRunDirLinks, resolveFenceFs, guardEntries, RUN_DIR_ENTRIES } = require('./link-walk');
 
 /**
  * ⚠️ SEC-3: isRealpathContained is a pure string-prefix comparison, and it is only SOUND
@@ -129,9 +129,15 @@ function fenceRunDir(dirPath, targetPath, deps = {}) {
   if (!walk.ok) { const refusal = { ...walk }; delete refusal.at; return refusal; } // `at` serves other callers' messages
   let realTarget;
   try { realTarget = realpath(targetPath); } catch (err) { return { ok: false, reason: 'unreadable', code: errorCode(err) }; }
-  return isRealpathContained(realDir, realTarget, deps.platform)
-    ? { ok: true, realDir, realTarget }
-    : { ok: false, reason: 'escapes' };
+  if (!isRealpathContained(realDir, realTarget, deps.platform)) { return { ok: false, reason: 'escapes' }; }
+  // What readers open INSIDE the run dir (run.json, events.jsonl, _scratch, .claude, …): a link there is
+  // followed only to a gated target inside the run dir (link-walk.js :: guardEntries). `entries: null`
+  // skips this for a caller that opens nothing there (a writer's out-dir, a cached download).
+  if (deps.entries !== null) {
+    const g = guardEntries(realTarget, deps.entries || RUN_DIR_ENTRIES, { fs: io, platform: deps.platform, gateDir: dirPath });
+    if (!g.ok) { return g.code ? { ok: false, reason: g.reason, code: g.code } : { ok: false, reason: g.reason }; }
+  }
+  return { ok: true, realDir, realTarget };
 }
 
 /**

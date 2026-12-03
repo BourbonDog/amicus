@@ -59,7 +59,7 @@ const MAX_LINKS = 16;
  * @param {{gate: function(string): boolean, lstat: function(string): {isSymbolicLink: function(): boolean},
  *   readlink: function(string): string, readdir: function(string): string[], platform: string,
  *   errorCode: function(*): string}} io
- * @returns {{ok: true} | {ok: false, reason: 'escapes', at: string}
+ * @returns {{ok: true, physical: string} | {ok: false, reason: 'escapes', at: string}
  *   | {ok: false, reason: 'unreadable', code: string, at?: string}}  `at`: the first link met on the
  *   way (the entry to replace), else the path that was refused
  */
@@ -103,7 +103,8 @@ function walkRunDirLinks(dirPath, realDir, targetPath, io) {
       try { listed = io.readdir(cur).some((n) => fold(String(n)) === fold(comp)); } catch (e) {
         listed = !['ENOENT', 'ENOTDIR'].includes(io.errorCode(e));
       }
-      return (code === 'ENOENT' || code === 'ENOTDIR') && !listed ? { ok: true } : { ok: false, reason: 'unreadable', code, at: firstLink || next };
+      return (code === 'ENOENT' || code === 'ENOTDIR') && !listed
+        ? { ok: true, physical: P.join(next, ...rest) } : { ok: false, reason: 'unreadable', code, at: firstLink || next };
     }
     // A stat object without isSymbolicLink (only a test's mocked fs returns one) reads as "not a link".
     if (!(st && typeof st.isSymbolicLink === 'function' && st.isSymbolicLink())) { cur = next; continue; }
@@ -123,17 +124,20 @@ function walkRunDirLinks(dirPath, realDir, targetPath, io) {
     cur = s.cur;
     rest = s.rest.concat(rest);
   }
-  return { ok: true };
+  return { ok: true, physical: cur };
 }
 
 /**
  * Look at every component of `target` BELOW `root` (an already-trusted directory: a project, or a run
- * or sessions directory the fence has passed) with the same walk: each path judged by the text gate
- * (against `opts.gateDir`, default `root`) before it is looked at, each link's target gated before it
- * is followed. Never throws (except on a malformed test injection, see resolveFenceFs).
+ * or sessions directory that has passed its own check) with the same walk: each path judged by the
+ * text gate (against `opts.gateDir`, default `root`) before it is looked at, each link's target gated
+ * before it is followed. With `opts.contain`, the physical path reached must also stay inside
+ * `root`'s physical directory, so a link below a fenced root cannot lead out of it (a local link that
+ * resolves inside the same root keeps working). Never throws (except on a malformed test injection,
+ * see resolveFenceFs).
  * @param {string} root
  * @param {string} target an absolute path below `root`
- * @param {{fs?: object, platform?: string, gateDir?: string, listingCache?: Map}} [opts]
+ * @param {{fs?: object, platform?: string, gateDir?: string, listingCache?: Map, contain?: boolean}} [opts]
  * @returns {{ok: true} | {ok: false, reason: string, code?: string, at?: string}}
  */
 function guardBelow(root, target, opts = {}) {
@@ -143,14 +147,57 @@ function guardBelow(root, target, opts = {}) {
   if (opts.fs === undefined && FENCE_FS_KEYS.some((k) => typeof require('fs')[k] !== 'function')) { return { ok: true }; }
   const io = resolveFenceFs(opts);
   const platform = opts.platform || process.platform;
+  const P = platform === 'win32' ? path.win32 : path.posix;
   const gateDir = opts.gateDir || root;
   try {
-    return walkRunDirLinks(root, root, target, {
+    let realRoot = root;
+    try { realRoot = io.realpathSync(root); } catch (err) {
+      if (['ENOENT', 'ENOTDIR'].includes(errorCode(err))) { return { ok: true }; } // no root: nothing below it exists
+      return { ok: false, reason: 'unreadable', code: errorCode(err), at: root };
+    }
+    const r = walkRunDirLinks(root, realRoot, target, {
       gate: (t) => passesRootGate(gateDir, t, platform), errorCode, platform,
       lstat: (p) => io.lstatSync(p), readlink: (p) => io.readlinkSync(p), readdir: (p) => listOnce(opts.listingCache, io, p),
     });
+    if (!r.ok) {
+      // Name the entry under `root` as the caller spelled it, not under its physical directory.
+      const back = r.at ? P.relative(realRoot, r.at) : null;
+      if (back !== null && back !== '..' && !back.startsWith(`..${P.sep}`) && !P.isAbsolute(back)) { r.at = P.join(root, back); }
+      return r;
+    }
+    if (!opts.contain) { return { ok: true }; }
+    const rel = P.relative(realRoot, r.physical);
+    const inside = rel === '' || (rel !== '..' && !rel.startsWith(`..${P.sep}`) && !P.isAbsolute(rel));
+    return inside ? { ok: true } : { ok: false, reason: 'escapes', at: target };
   } catch (err) { return { ok: false, reason: 'unreadable', code: errorCode(err) }; }
 }
+
+/**
+ * guardBelow, contained, for each of `names` directly inside `dir`, sharing one directory listing
+ * cache; the first refusal, or {ok: true}. The names are the files and directories a reader opens
+ * there (RUN_DIR_ENTRIES, SESSION_DIR_ENTRIES).
+ * @param {string} dir
+ * @param {string[]} names
+ * @param {object} [opts] as guardBelow
+ * @returns {{ok: true} | {ok: false, reason: string, code?: string, at?: string}}
+ */
+function guardEntries(dir, names, opts = {}) {
+  const shared = { ...opts, contain: true, listingCache: opts.listingCache || new Map() };
+  const P = (opts.platform || process.platform) === 'win32' ? path.win32 : path.posix;
+  for (const name of names) {
+    const r = guardBelow(dir, P.join(dir, name), shared);
+    if (!r.ok) { return r; }
+  }
+  return { ok: true };
+}
+
+/** What a reader opens directly inside a council run dir (run-state, events, Workspace, pack, list). */
+const RUN_DIR_ENTRIES = ['run.json', 'spawn.pid', 'events.jsonl', 'briefing.md', 'briefing-stage1.md',
+  'briefing-input.md', 'verdict.json', 'tally.json', 'tally-provisional.json', 'tally-input.json',
+  'report.html', 'chair-output.md', 'chair-packet.md', 'bundle-stage2.md', '_scratch', '.claude'];
+/** What a reader opens directly inside a session (or wave, or leg) directory. */
+const SESSION_DIR_ENTRIES = ['metadata.json', 'progress.json', 'conversation.jsonl', 'summary.md', 'briefing.md',
+  'wave.json', 'events.jsonl', 'initial_context.md', 'session.lock', 'debug.log'];
 
 /** A directory listing, read once per `cache` (one reader call), or every time without a cache. */
 function listOnce(cache, io, dir) {
@@ -163,4 +210,6 @@ function listOnce(cache, io, dir) {
   return hit.names;
 }
 
-module.exports = { walkRunDirLinks, resolveFenceFs, FENCE_FS_KEYS, guardBelow, listOnce };
+module.exports = {
+  walkRunDirLinks, resolveFenceFs, FENCE_FS_KEYS, guardBelow, guardEntries, listOnce, RUN_DIR_ENTRIES, SESSION_DIR_ENTRIES,
+};

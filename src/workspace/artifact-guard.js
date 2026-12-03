@@ -102,6 +102,9 @@ function readRunArtifact(project, runId, name, deps = {}) {
 
   if (!artifactAllowlist(run).includes(name)) { return { error: `artifact not allowed: ${name}` }; }
 
+  // The artifact itself may be a link: followed only to a gated target inside the run dir.
+  const g = require('../utils/link-walk').guardBelow(ptr.runDir, path.join(ptr.runDir, name), { ...(deps.fs ? { fs: deps.fs } : {}), contain: true, gateDir: project });
+  if (!g.ok) { return { error: 'artifact escapes run directory' }; }
   let realTarget;
   try { realTarget = realpathSync(path.join(ptr.runDir, name)); }
   catch (err) {

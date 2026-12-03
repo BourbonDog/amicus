@@ -104,7 +104,7 @@ describe('a .claude or sessions dir linked to a network path is never followed b
     fs.mkdirSync(path.join(project, '.claude'));
     fs.symlinkSync('\\\\192.0.2.3\\share\\x', path.join(project, '.claude', 'amicus_sessions'), 'junction');
   }
-  const LINKED = /^The project's \.claude[\\/]amicus_sessions is a link to a network, device or unreadable location, which amicus does not follow\. Replace it with a real directory, or with a link to a local one\.$/;
+  const LINKED = /^The project's \.claude[\\/]amicus_sessions is a link to a network, device or unreadable location, or out of its directory, which amicus does not follow\. Replace it with a real directory, or with a link to a local one\.$/;
 
   winOnly('getSessionDir and safeSessionDir refuse it, naming the entry', () => {
     linkSessions();
