@@ -18,6 +18,7 @@ const { pathToFileURL } = require('url');
 const { logger } = require('../src/utils/logger');
 const { isPrivilegedSender } = require('./ipc-guard');
 const { isRealpathContained } = require('../src/workspace/artifact-guard');
+const { fenceRunDir } = require('../src/utils/path-fence');
 
 function defaultDeps() {
   return {
@@ -239,16 +240,12 @@ function registerWorkspaceHandlers(getWindow, ctx) {
       // — the same "resolve+fence before touching the filesystem at all" invariant
       // every other channel in this file now honours. Resolve+fence runDir first;
       // only then probe/read anything derived from it.
-      let realProject, realRunDir;
-      try {
-        realProject = deps.realpathSync(project);
-        realRunDir = deps.realpathSync(ptr.runDir);
-      } catch {
-        return { ok: false, error: 'run directory unreadable' };
-      }
-      if (!isRealpathContained(realProject, realRunDir)) {
-        return { ok: false, error: 'run directory escapes project' };
-      }
+      // One door from the pointer's runDir to the filesystem (src/utils/path-fence.js :: fenceRunDir):
+      // its TEXT is judged first, then both sides are resolved through deps.realpathSync.
+      const fence = fenceRunDir(project, ptr.runDir, { realpathSync: deps.realpathSync });
+      if (!fence.ok && fence.reason !== 'escapes') { return { ok: false, error: 'run directory unreadable' }; }
+      if (!fence.ok) { return { ok: false, error: 'run directory escapes project' }; }
+      const realRunDir = fence.realTarget;
 
       const report = path.join(ptr.runDir, 'report.html');
       if (!deps.existsSync(report)) { return { ok: false, error: 'report.html not written' }; }

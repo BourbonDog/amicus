@@ -792,6 +792,31 @@ describe('workspace-ui namespace boundary (Task 13 F05 split: app / panels / ver
     expect(global.document.getElementById('banner').textContent).toContain('C:/elsewhere/run2');
   });
 
+  // The REAL getRunDetail for a pointer whose (missing) run dir name carries control and bidi
+  // characters: the banner the user sees holds an errno, never the raw path or those characters.
+  test('an unreadable run\'s banner shows an errno, never the pointer\'s raw run dir', async () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-banner-'));
+    try {
+      const project = path.join(root, 'proj');
+      fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });
+      fs.writeFileSync(path.join(project, '.claude', 'amicus_sessions', 'council-ban1.json'),
+        JSON.stringify({ runId: 'ban1', runDir: path.join(project, 'nope-X\u001b[31m‮Y\r\nZ') }));
+      const detail = require('../../src/workspace/run-detail').getRunDetail(project, 'ban1');
+      invokeMock.mockImplementation((channel) => {
+        if (channel === 'workspace:list-runs') { return Promise.resolve([]); }
+        if (channel === 'workspace:get-run') { return Promise.resolve(detail); }
+        return Promise.resolve(null);
+      });
+      await global.window.AmicusApp.openRun('ban1');
+      expect(global.document.getElementById('banner').textContent).toBe('Run unreadable: run dir unreadable (ENOENT)');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   // ⚠️ Fix-wave item 1 (second half): the same early-return branch never reset `abort-btn.hidden`
   // — opening an unreadable run right after a LIVE (non-terminal) one left an enabled Abort
   // button pointed at a run whose detail can't back an abort action.

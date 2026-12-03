@@ -14,7 +14,7 @@ const { readPointer } = require('./run-scan');
 const { buildNamePairs } = require('./blind-mode');
 const { buildMatrixModel } = require('./matrix-model');
 const { artifactAllowlist, isSeatTable } = require('./artifact-guard');
-const { isRealpathContained } = require('../utils/path-fence');
+const { fenceRunDir } = require('../utils/path-fence');
 
 /**
  * Shared terminal-status list (also mirrored renderer-side in live-model.js).
@@ -199,14 +199,14 @@ function getRunDetail(project, runId) {
   // not collide with this one. Checked BEFORE any read reaches the filesystem, unlike
   // readRunArtifact (which reads run.json first) — getRunDetail has no allowlist-shaped
   // reason to read anything from an escaping runDir at all.
-  let realProject, realRunDir;
-  try { realProject = fs.realpathSync(project); }
-  catch (err) { return { runId: ptr.runId, runDir, error: `project unreadable: ${err.message}` }; }
-  try { realRunDir = fs.realpathSync(runDir); }
-  catch (err) { return { runId: ptr.runId, runDir, error: `run dir unreadable: ${err.message}` }; }
-  if (!isRealpathContained(realProject, realRunDir)) {
+  // One door from the pointer's runDir to the filesystem (path-fence.js :: fenceRunDir): its TEXT is
+  // judged first, then both sides are resolved. No refusal carries the raw runDir or OS error text.
+  const fence = fenceRunDir(project, runDir);
+  if (fence.reason === 'dir-unreadable') { return { runId: ptr.runId, runDir: null, error: `project unreadable (${fence.code})` }; }
+  if (fence.reason === 'unreadable') { return { runId: ptr.runId, runDir: null, error: `run dir unreadable (${fence.code})` }; }
+  if (!fence.ok) {
     // #281: an outside run's address (council/outside-run-hint.js :: outsideRunHintField), or no key.
-    return { runId: ptr.runId, runDir, error: 'run directory escapes project', ...require('../council/outside-run-hint').outsideRunHintField(project, ptr.runId, ptr) };
+    return { runId: ptr.runId, runDir: null, error: 'run directory escapes project', ...require('../council/outside-run-hint').outsideRunHintField(project, ptr.runId, ptr) };
   }
 
   const run = readDoc(runDir, 'run.json');

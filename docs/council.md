@@ -554,7 +554,8 @@ launch:
   discovered from the sessions-dir pointer files (`council-<runId>.json`); each row shows status,
   the chair's `overallVerdict` chip once one exists, and cost. A run whose directory is outside the
   project shows as unreadable, with the same sentence: the `--cwd <out-dir>` address that opens it
-  when the recorded path is a plain local path, otherwise a request for your own `--out-dir`.
+  when the recorded path is a plain local path, otherwise a request for your own `--out-dir`. A run
+  whose directory cannot be read shows `run dir unreadable (<code>)`, without the directory.
 - **Run detail** (`--ui <runId>`) — header + status/verdict chips, a stage rail, a live **Seats**
   table (model, role, status, stage, messages, tokens, cost, last activity, and a trailing flag
   cell — `⏳ stalled` while live, or on a finished run `↻ retried once` marking a reviewing seat

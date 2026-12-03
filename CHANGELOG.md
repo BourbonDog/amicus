@@ -51,6 +51,13 @@ All notable changes to Amicus are documented here. Format follows
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs
   before any filesystem call.
+- **The Council Workspace judges a pointer's run directory by its text too, and no longer shows a
+  raw run directory or an OS error message for a run it cannot open.** Its run list, run detail,
+  artifact reads and "Open report" go through the same text-first fence. A run whose directory
+  cannot be read now shows `run dir unreadable (<code>)` (for example `ENOENT`) without the
+  directory: the recorded path comes from a file anyone who can write the project tree can plant,
+  and it could carry characters that rearrange the banner. A recorded value that is not text no
+  longer breaks the run list.
 
 ## [4.16.2] - 2026-11-19
 

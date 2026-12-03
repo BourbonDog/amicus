@@ -24,7 +24,7 @@ const { SESSIONS_DIR } = require('../session-manager');
 // readRunArtifact and run-detail.js's getRunDetail); it lives in its own leaf module
 // specifically so this file can require it without creating a cycle — artifact-guard.js
 // already requires THIS file for readPointer.
-const { isRealpathContained } = require('../utils/path-fence');
+const { fenceRunDir } = require('../utils/path-fence');
 
 // ⚠️ DE-ROT (F25): widened from /^council-([0-9a-f]{8})\.json$/ to match the shipped
 // walker's pattern (src/council/run-state.js:148) so ids that are not 8 hex still list.
@@ -102,20 +102,20 @@ function scanCouncilRuns(project) {
     // same check. This feeds the GUI run list (spec §5.1), so a fenced-out pointer MUST
     // degrade to an error row exactly like the dangling-pointer/unreadable-run.json cases
     // below rather than throw — one bad pointer must never blank the whole run list.
-    let realProject, realRunDir;
-    try {
-      realProject = fs.realpathSync(project);
-      realRunDir = fs.realpathSync(ptr.runDir);
-    } catch (err) {
+    // One door from the pointer's runDir to the filesystem (path-fence.js :: fenceRunDir): its TEXT is
+    // judged first (a network, device or macOS /net root other than the project's is refused with no
+    // filesystem call), then both sides are resolved. No error row carries the raw runDir or OS text.
+    const fence = fenceRunDir(project, ptr.runDir);
+    if (!fence.ok && fence.reason !== 'escapes') {
       rows.push({
-        runId: m[1], runDir: ptr.runDir, error: `run dir unreadable: ${err.message}`,
+        runId: m[1], runDir: null, error: `run dir unreadable (${fence.code})`,
         pointerPath, startedAt: startedAtOf(null, pointerPath),
       });
       continue;
     }
-    if (!isRealpathContained(realProject, realRunDir)) {
+    if (!fence.ok) {
       rows.push({
-        runId: m[1], runDir: ptr.runDir, error: 'run directory escapes project',
+        runId: m[1], runDir: null, error: 'run directory escapes project',
         pointerPath, startedAt: startedAtOf(null, pointerPath),
         // #281: an outside run's address (council/outside-run-hint.js :: outsideRunHintField), or no key.
         ...require('../council/outside-run-hint').outsideRunHintField(project, m[1], ptr),

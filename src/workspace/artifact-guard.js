@@ -15,7 +15,7 @@
 const fsReal = require('fs');
 const path = require('path');
 const { readPointer } = require('./run-scan');
-const { isRealpathContained } = require('../utils/path-fence');
+const { isRealpathContained, fenceRunDir } = require('../utils/path-fence');
 // v4.8 PR5a: name derivation moved to ./artifact-names (the 300-line gate). The two
 // constants and artifactAllowlist are re-exported below unchanged, so every existing
 // caller and test keeps importing them from here.
@@ -64,9 +64,10 @@ function readRunArtifact(project, runId, name, deps = {}) {
   const ptr = readPointer(project, runId);
   if (ptr.error) { return { error: ptr.error }; }
 
-  let realDir;
-  try { realDir = realpathSync(ptr.runDir); }
-  catch { return { error: 'run dir unreadable' }; }
+  // One door from the pointer's runDir to the filesystem (path-fence.js :: fenceRunDir): its TEXT is
+  // judged first, then both sides are resolved. The error strings are the ones this function had.
+  const fence = fenceRunDir(project, ptr.runDir, { realpathSync });
+  if (fence.reason === 'unreadable') { return { error: 'run dir unreadable' }; }
 
   // ⚠️ COUNCIL REVIEW R2 (A1) / ROUND 4 ORDERING FIX (third live paid council, blocker):
   // this outer fence — "runDir ITSELF (straight from the pointer file's JSON, validated
@@ -83,12 +84,11 @@ function readRunArtifact(project, runId, name, deps = {}) {
   // helper, same check, same error wording — now correctly ordered on the channel that
   // actually serves artifact bytes (workspace:read-artifact and workspace:fold's
   // chair-output.md read both funnel through this function).
-  let realProject;
-  try { realProject = realpathSync(project); }
-  catch { return { error: 'project unreadable' }; }
-  if (!isRealpathContained(realProject, realDir)) {
+  if (fence.reason === 'dir-unreadable') { return { error: 'project unreadable' }; }
+  if (!fence.ok) {
     return { error: 'run directory escapes project' };
   }
+  const realDir = fence.realTarget;
 
   let run;
   try { run = JSON.parse(fsReal.readFileSync(path.join(ptr.runDir, 'run.json'), 'utf-8')); }
