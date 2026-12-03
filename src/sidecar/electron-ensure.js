@@ -103,7 +103,10 @@ function ensureElectron({ deps = {}, repairOptions = {} } = {}) {
     // Matched on the COMMAND, not on the whole hint string: the AV-quarantine
     // reason already ends with a bare `amicus doctor --fix` and must not be
     // given a second, longer copy of the same advice.
-    const reason = detail.includes('doctor --fix') ? detail : `${detail} ${HINTS.doctorFix} (or use --no-ui).`;
+    // An `unlisted` refusal names its own fix (reinstall amicus, or the skew advice); doctor --fix
+    // would refuse the same artifact again and its hint says "no reinstall", so it is not appended.
+    const ownFix = detail.includes('doctor --fix') || (result && result.integrity === 'unlisted');
+    const reason = ownFix ? detail : `${detail} ${HINTS.doctorFix} (or use --no-ui).`;
     return { ok: false, reason };
   })().then((r) => {
     // Only memoize SUCCESS; a failure clears the guard so a later launch retries.

@@ -8,6 +8,7 @@ All notable changes to Amicus are documented here. Format follows
 ### Fixed
 
 - **The Electron "no valid entry" refusal no longer claims Electron publishes no build for your platform.** When the `checksums.json` amicus trusts listed rows for the requested Electron version but none for your platform, the refusal said Electron "publishes no build for this platform" and the GUI was unavailable. That was a guess: the same table shape is produced by a corrupted row for your platform, and by a table holding only a prerelease key. It now says what the code knows: the table has no valid `<platform>-<arch>` entry for that version, the build could not be verified, and if your platform is supported the table is damaged or incomplete, so reinstall amicus. Nothing about the refuse-or-allow decision changed.
+- **A GUI launch refused as `unlisted` no longer adds a `doctor --fix` pointer.** `amicus --ui` and the setup and workspace windows appended "amicus doctor --fix (self-heal ... no reinstall ...)" after the refusal's own "reinstall amicus", which contradicts it, and `doctor --fix` would refuse the same artifact again. The refusal's own advice now stands alone, as it already does in `amicus doctor`'s interactive Electron row.
 
 ## [4.16.2] - 2026-11-19
 
