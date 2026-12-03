@@ -150,8 +150,11 @@ describe('the walk with an injected filesystem (every platform, no real link)', 
 
   test('on linux a /net target is local and is followed (only the Windows-root rule applies there)', () => {
     const f = fakeFs('linux', '/net/192.0.2.5/x');
-    expect(pureFence('/p', '/p/run', f.deps).touches).toEqual([]);
-    expect(f.realpathCalls).toContain('/p/run');
+    const res = pureFence('/p', '/p/run', f.deps);
+    expect(res.touches).toEqual([]);
+    expect(f.lstatCalls).toContain('/net/192.0.2.5/x'); // followed: looked at physically (the model only)
+    expect(f.realpathCalls).toEqual(['/p']); // realpath on the trusted project only (fence-resolver.js, contract point 3)
+    expect(res.value).toEqual({ ok: false, reason: 'escapes' }); // it lies outside the project
   });
 
   const HOST = process.platform === 'win32' ? 'win32' : 'linux';
@@ -169,10 +172,17 @@ describe('the walk with an injected filesystem (every platform, no real link)', 
   // cannot lstat. A project whose directories cannot be listed must still work for an ordinary run.
   test('lstat finds every component: an unlistable parent is never listed and the run is contained', () => {
     const f = fakeFs(HOST, join(HOST, ROOT[HOST], 'unused'));
-    const readdir = jest.fn(() => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); });
+    const readdir = jest.fn((p) => { if (p === ROOT[HOST]) { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } return []; });
     const res = pureFence(ROOT[HOST], join(HOST, ROOT[HOST], 'council-a1'), { ...f.deps, readdirSync: readdir });
     expect(res.value).toMatchObject({ ok: true });
-    expect(readdir).not.toHaveBeenCalled();
+    expect(readdir.mock.calls.map(([p]) => p)).toEqual([join(HOST, ROOT[HOST], 'council-a1')]); // the run dir's own listing only
+  });
+
+  test('the run dir itself cannot be listed: refused as unreadable (a link in it could not be ruled out)', () => {
+    const f = fakeFs(HOST, join(HOST, ROOT[HOST], 'unused'));
+    const readdir = jest.fn(() => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); });
+    const res = pureFence(ROOT[HOST], join(HOST, ROOT[HOST], 'council-a1'), { ...f.deps, readdirSync: readdir });
+    expect(res.value).toEqual({ ok: false, reason: 'unreadable', code: 'EACCES' });
   });
 
   test('lstat fails AND the parent cannot be listed: refused as unreadable, the target never resolved', () => {

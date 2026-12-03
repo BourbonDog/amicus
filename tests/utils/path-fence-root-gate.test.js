@@ -149,7 +149,9 @@ describe('fenceRunDir: legitimate places keep working (injected realpath, no rea
     expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { fs: fakeFs(throwing('EACCES')) })).toEqual({ ok: false, reason: 'dir-unreadable', code: 'EACCES' });
     expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { fs: fakeFs(throwing('not an errno')) })).toEqual({ ok: false, reason: 'dir-unreadable', code: 'UNKNOWN' });
     const onlyProject = (p) => { if (p === PROJECT) { return p; } throw Object.assign(new Error('x'), { code: 'ENOENT' }); };
-    expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { fs: fakeFs(onlyProject) })).toEqual({ ok: false, reason: 'unreadable', code: 'ENOENT' });
+    // The run dir is missing: lstat says so (realpath is never called on it: fence-resolver.js, contract point 3).
+    const missingX = (p) => { if (String(p).endsWith('x')) { throw Object.assign(new Error('x'), { code: 'ENOENT' }); } return { isSymbolicLink: () => false }; };
+    expect(fenceRunDir(PROJECT, 'C:\\proj\\x', { fs: { ...fakeFs(onlyProject), lstatSync: missingX } })).toEqual({ ok: false, reason: 'unreadable', code: 'ENOENT' });
   });
 });
 

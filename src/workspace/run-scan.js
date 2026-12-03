@@ -89,7 +89,7 @@ function scanCouncilRuns(project) {
   // A link on the way is followed only to a target the text gate passes (session-manager.js).
   if (!require('../session-manager').sessionsRootIfSafe(project)) { return []; }
   try { names = fs.readdirSync(sessionsDir(project)); } catch { return []; }
-  const rows = []; const listingCache = new Map(); // one listing per directory for this call
+  const rows = []; const memo = require('../utils/fence-memo').createFenceMemo(); // one memo for this call
   for (const name of names) {
     const m = POINTER_RE.exec(name);
     if (!m || !require('../session-manager').isSafeSessionsEntry(sessionsDir(project), name)) { continue; }
@@ -108,7 +108,7 @@ function scanCouncilRuns(project) {
     // One door from the pointer's runDir to the filesystem (path-fence.js :: fenceRunDir): its TEXT is
     // judged first (a network, device or macOS /net root other than the project's is refused with no
     // filesystem call), then both sides are resolved. No error row carries the raw runDir or OS text.
-    const fence = fenceRunDir(project, ptr.runDir, { listingCache });
+    const fence = fenceRunDir(project, ptr.runDir, { memo });
     if (!fence.ok && fence.reason !== 'escapes') {
       rows.push({
         runId: m[1], runDir: null, error: `run dir unreadable (${fence.code})`,

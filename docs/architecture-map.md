@@ -259,6 +259,8 @@ src/
 │   ├── env-write-guard.js  # Issue 212 — refuse a write to the REAL user's amicus key store from inside a
 │   ├── error-classify.js
 │   ├── error-doc.js
+│   ├── fence-memo.js  # The resolver's per-call memo (utils/fence-resolver.js, contract point 5).
+│   ├── fence-resolver.js  # THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree.
 │   ├── fold-marker.js  # Fold marker construction/parsing helpers — shared by prompt-builder.js
 │   ├── format-duration.js
 │   ├── free-models.js  # Free OpenRouter model detection (Unit A).
@@ -773,6 +775,8 @@ evals/
 | `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()`, `assertNotTestWriteToRealKeyStore()` |
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
+| `utils/fence-memo.js` | The resolver's per-call memo (utils/fence-resolver.js, contract point 5). | `withFenceMemo()`, `currentFenceMemo()`, `createFenceMemo()` |
+| `utils/fence-resolver.js` | THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree. | `resolvePhysical()`, `resolveBelow()`, `linksIn()`, `resolverOptions()`, `realOfTrusted()` |
 | `utils/fold-marker.js` | Fold marker construction/parsing helpers — shared by prompt-builder.js | `FOLD_MARKER_PREFIX`, `generateFoldNonce()`, `buildFoldMarker()`, `trailingFoldMarkerRegex()`, `extractNonceFromText()` |
 | `utils/format-duration.js` |  | `formatDuration()` |
 | `utils/free-models.js` | Free OpenRouter model detection (Unit A). | `isFreeModel()`, `listFreeModels()`, `suggestFreeCouncil()`, `PINNED_FREE_MODELS` |

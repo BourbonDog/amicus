@@ -1,10 +1,10 @@
 'use strict';
 /**
  * Below a root that has already been checked (a fenced council run dir, a project's sessions dir), a
- * link is followed only when its target passes the text gate AND the path it leads to stays inside
- * that same root. The checks sit at the choke points every reader goes through:
- * - path-fence.js :: fenceRunDir guards what readers open inside the run dir (run.json, events.jsonl,
- *   _scratch, .claude, the briefing and verdict files: link-walk.js :: RUN_DIR_ENTRIES);
+ * link is never followed (src/utils/fence-resolver.js, contract point 4). The checks sit at the choke
+ * points every reader goes through:
+ * - path-fence.js :: fenceRunDir lists the run dir once and refuses the run when any entry in it is a
+ *   link, wherever it points;
  * - session-manager.js :: getSessionDir / sessionsPathRefusal guard a session (wave, leg) entry and
  *   the files a reader opens in it (link-walk.js :: SESSION_DIR_ENTRIES);
  * - the Workspace's per-artifact reads guard each artifact name.
@@ -76,16 +76,14 @@ describe('a link BELOW the fenced run dir that leads out of it is not followed',
     expect(d.error).toBeTruthy(); // report.html is a run-dir entry: the fence refuses the run
   });
 
-  test('a seat artifact (review-a.md) that is a link out of the run dir reads as not present; one inside, present', () => {
-    const { project, runDir } = seedRun();
-    fs.mkdirSync(path.join(root, 'outside', 'r'), { recursive: true });
-    fs.symlinkSync(path.join(root, 'outside', 'r'), path.join(runDir, 'review-a.md'), DIR_LINK);
-    fs.mkdirSync(path.join(runDir, 'kept-judge'));
-    fs.symlinkSync(path.join(runDir, 'kept-judge'), path.join(runDir, 'judge-a.md'), DIR_LINK);
-    const d = getRunDetail(project, 'lb1');
-    expect(d.artifacts['review-a.md'].present).toBe(false);
-    expect(d.artifacts['judge-a.md'].present).toBe(true);
-  });
+  test.each([['out of the run dir', 'outside'], ['to another directory inside the run dir', 'inside']])(
+    'a seat artifact (review-a.md) that is a link %s: the Workspace refuses the run', (_label, where) => {
+      const { project, runDir } = seedRun();
+      const target = where === 'outside' ? path.join(root, 'outside', 'r') : path.join(runDir, 'kept-review');
+      fs.mkdirSync(target, { recursive: true });
+      fs.symlinkSync(target, path.join(runDir, 'review-a.md'), DIR_LINK);
+      expect(getRunDetail(project, 'lb1').error).toBe('run directory escapes project');
+    });
 
   winOnly('_scratch as a junction to a TEST-NET-1 UNC path: refused, no call on it', () => {
     const { project, runDir } = seedRun();
@@ -107,16 +105,15 @@ describe('a link that resolves inside the same root keeps working', () => {
     expect(buildCouncilStatusPayload(project, 'lb1').legsTotal).toBe(7);
   });
 
-  test('_scratch as a link to another directory inside the run dir: legs counted', () => {
+  test('_scratch as a link to another directory inside the run dir: the run is refused (no link below a run dir is followed)', () => {
     const { project, runDir } = seedRun();
     const inner = path.join(runDir, 'scratch-real');
     waveAt(path.join(inner, '.claude', 'amicus_sessions', 'w1'));
     fs.symlinkSync(inner, path.join(runDir, '_scratch'), DIR_LINK);
-    const { project: p } = { project };
     const run = JSON.parse(fs.readFileSync(path.join(runDir, 'run.json'), 'utf-8'));
     run.stages[0].project = path.join(runDir, '_scratch');
     fs.writeFileSync(path.join(runDir, 'run.json'), JSON.stringify(run));
-    expect(buildCouncilStatusPayload(p, 'lb1').legsTotal).toBe(7);
+    expect(buildCouncilStatusPayload(project, 'lb1')).toBeNull();
   });
 });
 
@@ -137,7 +134,11 @@ describe('file links, through an injected model filesystem (every platform)', ()
           throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
         },
         readlinkSync: (p) => { calls.push(['readlink', p]); return links[P.resolve(p)]; },
-        readdirSync: (p) => { calls.push(['readdir', p]); return Object.keys(links).filter((k) => P.dirname(k) === P.resolve(p)).map((k) => P.basename(k)); },
+        readdirSync: (p, o) => {
+          calls.push(['readdir', p]);
+          const names = Object.keys(links).filter((k) => P.dirname(k) === P.resolve(p)).map((k) => P.basename(k));
+          return o && o.withFileTypes ? names.map((name) => ({ name, isSymbolicLink: () => true })) : names;
+        },
       },
     };
   }
@@ -161,8 +162,8 @@ describe('file links, through an injected model filesystem (every platform)', ()
     expect(r.touches).toEqual([]);
   });
 
-  test('darwin: run.json as a link to a file outside the run dir (local) is refused; inside it, followed', () => {
-    expect(fenceWith('darwin', '/p', '/p/run', { '/p/run/run.json': '/p/other.json' }).value).toEqual({ ok: false, reason: 'escapes' });
-    expect(fenceWith('darwin', '/p', '/p/run', { '/p/run/run.json': 'records/run.json' }).value).toMatchObject({ ok: true });
+  test('darwin: run.json as a link is refused wherever it points (a local file outside the run dir, or inside it), named', () => {
+    expect(fenceWith('darwin', '/p', '/p/run', { '/p/run/run.json': '/p/other.json' }).value).toEqual({ ok: false, reason: 'escapes', link: 'run.json' });
+    expect(fenceWith('darwin', '/p', '/p/run', { '/p/run/run.json': 'records/run.json' }).value).toEqual({ ok: false, reason: 'escapes', link: 'run.json' });
   });
 });

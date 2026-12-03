@@ -32,11 +32,11 @@
 
 const fs = require('fs');
 const path = require('path');
-// Leaves (`path` only): the text rules, and the link walk in front of fenceRunDir's realpath.
+// Leaves: the text rules, and the resolver (utils/fence-resolver.js: read its contract).
 const {
   passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText, errorCode,
 } = require('./root-gate');
-const { walkRunDirLinks, resolveFenceFs, guardEntries, RUN_DIR_ENTRIES, listOnce } = require('./link-walk');
+const { resolvePhysical, linksIn, resolverOptions, realOfTrusted } = require('./fence-resolver');
 
 /**
  * ⚠️ SEC-3: isRealpathContained is a pure string-prefix comparison, and it is only SOUND
@@ -100,45 +100,45 @@ function isRealpathContained(dirRealPath, targetRealPath, platform) {
 }
 
 /**
- * The ONE door from a file-recorded run dir to the filesystem: passesRootGate on the text first,
- * then realpathSync on both sides and isRealpathContained. Never throws, except on a malformed test
- * injection (a partial `deps.fs`), which throws on every call so it cannot go unnoticed.
- * @param {string} dirPath the caller's project
+ * The ONE door from a file-recorded run dir to the filesystem. The text gate first; then the run dir
+ * is resolved physically by the resolver (utils/fence-resolver.js: links on the way to it are followed when
+ * their target passes the gate), and it must lie inside the project; then ONE listing of the run dir:
+ * a link anywhere in it is refused (amicus never creates one there). Node's realpath touches only the
+ * project. Never throws, except on a malformed test injection (a partial `deps.fs`).
+ * @param {string} dirPath the caller's project (trusted)
  * @param {unknown} targetPath the run dir a pointer (or other file) recorded
- * @param {{fs?: {realpathSync, lstatSync, readlinkSync, readdirSync}, platform?: string}} [deps] tests
- *   only; an injected `fs` must carry all four (link-walk.js :: resolveFenceFs), else this throws
+ * @param {{fs?: object, platform?: string, memo?: object|null, entries?: null}} [deps] tests only, except
+ *   `entries: null`, which skips the listing for a caller that opens nothing in the dir (a writer's
+ *   own out-dir, a cached download)
  * @returns {{ok: true, realDir: string, realTarget: string}
- *   | {ok: false, reason: 'escapes'}
+ *   | {ok: false, reason: 'escapes', link?: string}
  *   | {ok: false, reason: 'unreadable'|'dir-unreadable', code: string}}
- *   `unreadable` with code EINVAL for a non-string or empty target; `escapes` for a target the gate
- *   refuses or that resolves outside; `dir-unreadable` when the project itself cannot be resolved.
+ *   `realTarget` is the PHYSICAL run dir the resolver reached: the only path a reader may open below.
+ *   `link`: the entry of the run dir that is a link (its name, as listed), when that is why it escapes.
  */
 function fenceRunDir(dirPath, targetPath, deps = {}) {
-  const io = resolveFenceFs(deps);
+  const o = resolverOptions(deps);
   if (typeof targetPath !== 'string' || !targetPath) { return { ok: false, reason: 'unreadable', code: 'EINVAL' }; }
-  if (!passesRootGate(dirPath, targetPath, deps.platform)) { return { ok: false, reason: 'escapes' }; }
-  const realpath = (p) => io.realpathSync(p);
+  if (!passesRootGate(dirPath, targetPath, o.platform)) { return { ok: false, reason: 'escapes' }; }
+  const P = o.platform === 'win32' ? path.win32 : path.posix;
   let realDir;
-  try { realDir = realpath(dirPath); } catch (err) { return { ok: false, reason: 'dir-unreadable', code: errorCode(err) }; }
-  // Links below the project root are read (lstat, readlink) and their TARGETS gated before realpath
-  // may follow them (utils/link-walk.js :: walkRunDirLinks); the project root itself is trusted.
-  const walk = walkRunDirLinks(dirPath, realDir, targetPath, {
-    gate: (t) => passesRootGate(dirPath, t, deps.platform), errorCode, platform: deps.platform || process.platform,
-    // deps.listingCache: one reader call's Map, so dangling pointers list their parent once.
-    lstat: (p) => io.lstatSync(p), readlink: (p) => io.readlinkSync(p), readdir: (p) => listOnce(deps.listingCache, io, p),
-  });
-  if (!walk.ok) { const refusal = { ...walk }; delete refusal.at; return refusal; } // `at` serves other callers' messages
-  let realTarget;
-  try { realTarget = realpath(targetPath); } catch (err) { return { ok: false, reason: 'unreadable', code: errorCode(err) }; }
-  if (!isRealpathContained(realDir, realTarget, deps.platform)) { return { ok: false, reason: 'escapes' }; }
-  // What readers open INSIDE the run dir (run.json, events.jsonl, _scratch, .claude, …): a link there is
-  // followed only to a gated target inside the run dir (link-walk.js :: guardEntries). `entries: null`
-  // skips this for a caller that opens nothing there (a writer's out-dir, a cached download).
-  if (deps.entries !== null) {
-    const g = guardEntries(realTarget, deps.entries || RUN_DIR_ENTRIES, { fs: io, platform: deps.platform, gateDir: dirPath });
-    if (!g.ok) { return g.code ? { ok: false, reason: g.reason, code: g.code } : { ok: false, reason: g.reason }; }
+  try { realDir = realOfTrusted(o, dirPath); } catch (err) {
+    return { ok: false, reason: 'dir-unreadable', code: errorCode(err) };
   }
-  return { ok: true, realDir, realTarget };
+  const r = resolvePhysical(dirPath, targetPath, { ...o, realBase: realDir, spellReal: true });
+  if (!r.ok) { return r.reason === 'unreadable' ? { ok: false, reason: 'unreadable', code: r.code } : { ok: false, reason: 'escapes' }; }
+  if (!r.exists) { return { ok: false, reason: 'unreadable', code: 'ENOENT' }; }
+  const inside = (base) => {
+    const rel = P.relative(base, r.physical);
+    return rel === '' || (rel !== '..' && !rel.startsWith(`..${P.sep}`) && !P.isAbsolute(rel));
+  };
+  if (!inside(P.resolve(dirPath)) && !inside(realDir)) { return { ok: false, reason: 'escapes' }; }
+  if (deps.entries !== null) {
+    const l = linksIn(r.physical, o);
+    if (!l.ok) { return { ok: false, reason: 'unreadable', code: l.code }; }
+    if (l.links.length) { return { ok: false, reason: 'escapes', link: l.links[0] }; }
+  }
+  return { ok: true, realDir, realTarget: r.physical };
 }
 
 /**
