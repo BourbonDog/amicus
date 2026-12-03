@@ -103,7 +103,7 @@ function legUsage(project, legId) {
 /**
  * readPointer PLUS the containment check the pointer file itself cannot
  * provide. runState.readPointer validates `council-<id>.json`'s {runId, runDir}
- * JSON only for truthiness (run-state.js:133-139), so a tampered or stale
+ * JSON only for truthiness (run-state.js :: readPointer), so a tampered or stale
  * pointer can point runDir anywhere on disk — and the two callers below do not
  * merely READ from it, they runState.checkpoint() INTO it (crash detection and
  * abort), which makes an unfenced pointer a write primitive at an
@@ -204,8 +204,11 @@ function buildCouncilStatusPayload(project, taskId) {
   return markLive(payload);
 }
 
-/** amicus_list entries for every council pointer in the project. */
-function listCouncilRuns(project) {
+/**
+ * amicus_list entries for every council pointer in the project. `onEscaped(ptr)`, when given,
+ * hears each pointer the fence below skips (#281: `amicus list` names where those runs live).
+ */
+function listCouncilRuns(project, onEscaped) {
   const { sanitizePreview } = require('./sidecar/progress-fields');
   const out = [];
   for (const ptr of runState.listPointers(project)) {
@@ -214,7 +217,7 @@ function listCouncilRuns(project) {
     // Skipping is the right failure mode here: an escaping pointer degrades
     // exactly like the unreadable-run.json case below, so one tampered pointer
     // can never blank the rest of the list.
-    if (!containsOnDisk(project, ptr.runDir)) { continue; }
+    if (!containsOnDisk(project, ptr.runDir)) { if (typeof onEscaped === 'function') { onEscaped(ptr); } continue; }
     const run = runState.readRun(ptr.runDir);
     if (!run) { continue; }
     let briefing = '';

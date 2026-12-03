@@ -195,7 +195,8 @@ Key semantics:
   There is no CLI `wait` — the MCP `amicus_wait` tool is the blocking primitive and resolves
   council runs the same way. A run whose directory is outside the project (a local-tool run's
   `--out-dir`) keeps a second pointer in that directory: address it with `--cwd <out-dir>` (MCP:
-  `project`).
+  `project`). Asked from the launch directory instead, the CLI's `status`, `abort`, `list` and
+  `watch` name that directory and the flag.
 
 **Exit codes and degradation:**
 

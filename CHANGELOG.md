@@ -7,6 +7,12 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Fixed
 
+- **`status`, `abort`, `watch` and `list` name an outside run's directory instead of a bare "not
+  found".** Asked from the launch directory, the CLI still refuses a run whose directory is outside
+  the project, but now adds where to address it. The directory comes from a pointer file in the
+  project tree, so it is printed only through the house sanitizer (escape sequences, control and
+  bidi characters removed, one line, at most 400 characters) and is never opened. The MCP tools
+  still answer a bare not-found. (#281)
 - **A local-tool council run says where to address it when it starts.** The CLI prints a Notice on
   stderr, in human and `--json` mode alike, naming the run directory and the
   `amicus status <runId> --cwd "<out-dir>"` command; the same `--cwd` works for `abort`, `list` and

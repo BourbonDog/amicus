@@ -115,13 +115,17 @@ function modelCell(row) {
  */
 function mergeCouncilRows(rows, project, opts = {}) {
   let council;
-  try { council = require('../mcp-council-awareness').listCouncilRuns(project); }
+  const escaped = [];
+  try { council = require('../mcp-council-awareness').listCouncilRuns(project, (ptr) => { escaped.push(ptr); }); }
   catch (err) {
     if (typeof opts.onUnavailable === 'function') {
       opts.onUnavailable(councilUnavailableNotice(err));
     }
     return rows;
   }
+  // #281: a pointer the fence skipped names a run whose directory is outside this project; say where.
+  const outsideNote = escaped.length ? escapedRunsNotice(project, escaped) : null;
+  if (outsideNote && typeof opts.onUnavailable === 'function') { opts.onUnavailable(outsideNote); }
   if (opts.status && opts.status !== 'all') {
     council = council.filter(r => r.status === opts.status);
   }
@@ -168,6 +172,24 @@ function councilScopeNotice() {
 function councilUnavailableNotice(err) {
   const raw = (err && err.message) || String(err);
   return `council runs: unavailable (${collapseExcerpt(raw, 120)})`;
+}
+
+/**
+ * #281: the listing's disclosure for council runs whose pointer is in this project but whose
+ * directory is outside it (mcp-council-awareness.js :: listCouncilRuns skips them at its fence).
+ * The sentence is council/outside-run-hint.js :: outsideRunHint's; this names the first and counts
+ * the rest, so a tree full of planted pointers cannot flood the listing. It rides the same sink as
+ * the merge-failed note (`opts.onUnavailable`), so read.js prints it in both modes, unchanged.
+ * @param {string} project
+ * @param {Array<{runId?: unknown, runDir?: unknown}>} escaped the pointers the fence skipped
+ * @returns {string|null}
+ */
+function escapedRunsNotice(project, escaped) {
+  const { outsideRunHint } = require('../council/outside-run-hint');
+  const hints = escaped.map((ptr) => outsideRunHint(project, ptr.runId, ptr)).filter(Boolean);
+  if (!hints.length) { return null; }
+  const more = hints.length > 1 ? ` (+${hints.length - 1} more outside this project)` : '';
+  return `council runs: ${hints[0]}${more}`;
 }
 
 // `councilUnavailableNotice` is deliberately NOT exported: its one caller is

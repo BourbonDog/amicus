@@ -72,7 +72,9 @@ async function handleAbortTaskJson(args, taskId) {
   if (!fs.existsSync(metaPath)) {
     const council = tryCouncilAbort(project, taskId, true);
     if (council !== null) { return council; }
-    process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: `Session ${taskId} not found` }));
+    // #281: name an outside run's directory (council/outside-run-hint.js) instead of a bare not-found.
+    const hint = require('./council/outside-run-hint').outsideRunHintForId(project, taskId);
+    process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: `Session ${taskId} not found`, hint }));
   }
 
   let meta;
@@ -201,6 +203,8 @@ async function handleAbort(args) {
     const council = tryCouncilAbort(project, taskId, false);
     if (council !== null) { return council; }
     console.error(`Session ${taskId} not found`);
+    const hint = require('./council/outside-run-hint').outsideRunHintForId(project, taskId);
+    if (hint) { console.error(`  → ${hint}`); }
     process.exit(1);
   }
 

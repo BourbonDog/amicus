@@ -32,15 +32,17 @@ function resolveWatchTarget(id, project) {
   const { containsOnDisk } = require('./utils/path-fence');
   const ptr = readPointer(project, clean);
   // readPointer validates `council-<id>.json`'s {runId, runDir} only for
-  // truthiness (run-state.js:133-139), so a tampered or stale pointer can point
+  // truthiness (run-state.js :: readPointer), so a tampered or stale pointer can point
   // runDir anywhere on disk — and this resolver's runDir is what
   // observe/watch-render.js opens events.jsonl from. Same realpath-containment
-  // fence the v4.4 workspace reads use (src/utils/path-fence.js); a real
-  // runDir is always nested inside project (src/mcp-council-run.js:109 enforces
-  // it at creation time), so nothing legitimate is refused. An escaping pointer
-  // falls through to the session lookup and then 'unknown' — the same outcome a
-  // missing pointer already produces, so handleWatch's BAD_SESSION contract is
-  // unchanged.
+  // fence the v4.4 workspace reads use (src/utils/path-fence.js). A runDir is NOT
+  // always inside the project: a CLI run whose seats carry a local tool must sit
+  // OUTSIDE it (run-seat-tools.js :: preflightSeatTools). Such a run is refused
+  // here on purpose (#281) and is watched from its own run dir, where
+  // run-state.js :: initCouncilRun writes it a second pointer (--cwd <runDir>);
+  // handleWatch's not-found names that directory. An escaping pointer falls
+  // through to the session lookup and then 'unknown', the same outcome a missing
+  // pointer already produces, so handleWatch's BAD_SESSION contract is unchanged.
   if (ptr && containsOnDisk(project, ptr.runDir)) {
     return { kind: 'council', id: clean, runDir: ptr.runDir };
   }
@@ -116,7 +118,7 @@ async function handleWatch(args) {
     return failJson(!!args.json, {
       code: ERROR_CODES.BAD_SESSION,
       message: `watch: id '${id}' not found or unreadable in ${project}`,
-      hint: 'Pass --project if the run was launched elsewhere.',
+      hint: require('./council/outside-run-hint').outsideRunHintForId(project, String(id)) || 'Pass --project if the run was launched elsewhere.',
     });
   }
 
