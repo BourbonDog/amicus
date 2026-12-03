@@ -31,7 +31,7 @@ const { deriveLegIds } = require('./leg-ids');
  *   thinking?, timeout? (minutes), summaryLength?, includeContext?, sessionId?,
  *   coworkProcess? (#10: Cowork parent-session pin, forwarded to buildContext),
  *   contextTurns?, contextSince?, contextMaxTokens?, mcp?, mcpConfig?, noMcp?,
- *   excludeMcp?, noValidateModel?, gatewayMode? (#61 Task 7.3: --gateway merged
+ *   excludeMcp?, noValidateModel?, councilNotices? (strings: dropped council preset members, surfaced on wave.notices), gatewayMode? (#61 Task 7.3: --gateway merged
  *   with routing.prefer, applied per leg), json?, client?, quiet? (suppress
  *   stdout — tests), councilRunId? / councilName? (v4.3 §7.2: stamped onto legs),
  *   fallback? / catalog? (v4.3 Task 18 §6.2: opt-in substitution; off/absent unchanged),
@@ -122,8 +122,8 @@ async function runFanout(options) {
   const okLegs = legs.filter(l => l.ok);
   // FIX 2 (#61 whole-branch review): a leg's migration notice has no CLI
   // stderr to land on — surface it on the wave doc instead, deduped in case
-  // two legs for the same vendor happen to both migrate.
-  const notices = [...new Set(legs.map(l => l.notice).filter(Boolean))];
+  // two legs for the same vendor happen to both migrate. `options.councilNotices` (a dropped council preset member, from handleFanout) rides the same field.
+  const notices = [...new Set([...(options.councilNotices || []), ...legs.map(l => l.notice)].filter(Boolean))];
 
   // 1b. Budget gate (pre-creation; refuse before spending). Only legs that
   // will actually run cost anything — a leg that never routed never spends.

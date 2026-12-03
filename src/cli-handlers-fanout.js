@@ -83,6 +83,7 @@ async function handleFanout(args) {
   if (!hasModels && !hasCouncil) {
     process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'Error: --models is required (comma-separated aliases or provider/model IDs), or use --council <name>' }));
   }
+  let councilNotices = [];
   if (hasCouncil) {
     if (typeof args.council !== 'string' || !args.council.trim()) {
       process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'Error: --council requires a council name (e.g. --council free)' }));
@@ -94,9 +95,11 @@ async function handleFanout(args) {
     if (expanded.error) {
       process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: `Error: ${expanded.error}` }));
     }
-    if (expanded.dropped && expanded.dropped.length && !useJson) {
-      process.stderr.write(`Notice: dropped unavailable council member(s): ${expanded.dropped.join(', ')}\n`);
-    }
+    // A seat the preset asked for that did not resolve is announced WITH its reason, on every surface.
+    // Human mode: stderr, now. --json: data on the wave document (`notices`), never a stderr line.
+    const { droppedMemberLine } = require('./utils/dropped-members');
+    const dropLines = (expanded.droppedMembers || []).map((dm) => droppedMemberLine(dm));
+    if (useJson) { councilNotices = dropLines; } else { for (const l of dropLines) { process.stderr.write(`Notice: ${l}\n`); } }
     args.models = expanded.models.join(',');
   }
   if (args['wave-id']) {
@@ -181,6 +184,7 @@ async function handleFanout(args) {
     catalog: (readCache() || {}).models || [],
     pack: packRecord, // v4.5 Task 13: null when no --pack; additive on wave metadata.json + wave.json.
     tag: args.tag, // v4.7 F8: undefined when no --tag; Task 3 stores it on wave metadata.
+    councilNotices,
   });
   return exitCode;
 }

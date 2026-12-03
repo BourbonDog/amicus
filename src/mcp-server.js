@@ -1342,6 +1342,7 @@ const handlers = {
       return textResult("Pass exactly one of 'models' / 'council', not both.", true);
     }
     let effectiveModels;
+    let droppedMembers = [];
     if (hasCouncil) {
       const { resolveCouncilMembers } = require('./utils/config');
       const { readCache } = require('./utils/model-catalog');
@@ -1349,6 +1350,7 @@ const handlers = {
       const expanded = resolveCouncilMembers(input.council.trim(), catalog);
       if (expanded.error) { return textResult(expanded.error, true); }
       effectiveModels = expanded.models;
+      droppedMembers = expanded.droppedMembers || [];
     } else if (hasModels) {
       effectiveModels = inputModels;
     } else {
@@ -1467,6 +1469,8 @@ const handlers = {
 
     const body = JSON.stringify(stampEnvelope('wave', {
       waveId, taskIds: legIds, status: 'running', mode: 'headless',
+      // A council seat that did not resolve: same {member, reason} shape amicus_council_run returns.
+      ...(droppedMembers.length ? { droppedMembers } : {}),
       message: 'Fan-out started. Preferred: call amicus_wait with the waveId — one blocking call ' +
         'replaces polling; re-call it while it returns timedOut: true. Fallback: poll amicus_status ' +
         'with the waveId. Either way, amicus_read the waveId when complete.',
@@ -1476,6 +1480,8 @@ const handlers = {
     // surfaced as extra content blocks, same precedent as amicus_start's
     // routeResult.notice handling above.
     for (const n of packNotices) { waveContent.push({ type: 'text', text: n }); }
+    const { droppedMemberLine } = require('./utils/dropped-members');
+    for (const dm of droppedMembers) { waveContent.push({ type: 'text', text: `Notice: ${droppedMemberLine(dm)}` }); }
     waveContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
     return { content: waveContent };
   },
