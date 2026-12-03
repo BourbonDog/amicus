@@ -17,6 +17,11 @@ All notable changes to Amicus are documented here. Format follows
   data (`promoted: true`, unchanged). The MCP `amicus_read` result does not carry the line yet.
   (#257)
 
+- **`amicus fanout` marks that leg too.** A fanout leg whose answer is only the model's reasoning
+  now has the same `Note:` line printed right after its text, inside its own section, in
+  `amicus fanout`, `amicus fanout --retry-failed` and `amicus read <waveId>`. A wave's `--json`
+  is unchanged (`promoted: true` on the leg). (#257)
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

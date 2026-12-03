@@ -76,3 +76,49 @@ describe('formatWaveHuman cost', () => {
     expect(formatWaveHuman(noUsage)).toContain('—');
   });
 });
+
+/**
+ * #257 R1 (owner decision 2026-12-03): fanout marks a promoted leg inside its own section, which
+ * also covers `fanout --retry-failed` and `amicus read <waveId>` (both render through
+ * formatWaveHuman). Named mutants: FANOUTNOTEDROPPED — delete `if (note) { lines.push(note); }`
+ * → "the note follows the reasoning …" and "unreported usage …" go red; FANOUTFINISHRAW — replace
+ * `promotedFacts(leg)` with `{ ...promotedFacts(leg), finish: leg.finish }` → HOSTILE goes red.
+ */
+describe('#257 R1 — a promoted leg is marked inside its own section', () => {
+  const NOTE = "Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'stop').";
+  const promotedLeg = { taskId: 'w1-1', modelInput: 'qwen', model: 'q', status: 'complete', promoted: true, finish: 'stop',
+    summary: 'Let me think...', durationMs: 1000,
+    usage: { tokens: { input: 10, output: 1, reasoning: 4000, cacheRead: 0, cacheWrite: 0 }, cost: null } };
+  const plainLeg = { taskId: 'w1-2', modelInput: 'glm', model: 'g', status: 'complete', summary: 'Real answer', durationMs: 1000, usage: null };
+  const waveOf = (legs) => ({ waveId: 'w1', status: 'complete', counts: { complete: legs.length, total: legs.length },
+    durationMs: 1000, legs, usage: { cost: null } });
+
+  test('the note follows the reasoning, inside that leg section, before the next banner', () => {
+    const lines = formatWaveHuman(waveOf([promotedLeg, plainLeg])).split('\n');
+    expect(lines.slice(0, 5)).toEqual([
+      '──────── qwen (w1-1) ────────', 'Let me think...', NOTE, '', '──────── glm (w1-2) ────────',
+    ]);
+  });
+
+  test('exactly one note: the plain leg and the footer carry none', () => {
+    const out = formatWaveHuman(waveOf([promotedLeg, plainLeg]));
+    expect(out.split('\n').filter(l => l.includes('reasoning channel'))).toEqual([NOTE]);
+  });
+
+  // GREEN at base (preservation pin), proved by mutant NOTEGUARDDROPPED in tests/council/promoted.test.js.
+  test('a leg document written before the field existed, or not promoted, prints no note', () => {
+    const old = { ...promotedLeg, promoted: undefined };
+    const out = formatWaveHuman(waveOf([old, { ...promotedLeg, promoted: 'true' }, plainLeg]));
+    expect(out).not.toContain('reasoning channel');
+  });
+
+  test('unreported usage says "token usage not reported"', () => {
+    const out = formatWaveHuman(waveOf([{ ...promotedLeg, usage: null, finish: undefined }]));
+    expect(out.split('\n')[2]).toBe("Note: the text shown is the model's reasoning — it answered only in its reasoning channel (token usage not reported).");
+  });
+
+  test('HOSTILE: a provider-chosen finish reaches the section only as identifier characters', () => {
+    const out = formatWaveHuman(waveOf([{ ...promotedLeg, finish: '[click](http://x) @someone' }]));
+    expect(out.split('\n')[2]).toBe("Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'clickhttp:xsomeone').");
+  });
+});
