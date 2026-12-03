@@ -20,7 +20,11 @@
  *     follows (no `>` needed, no word boundary).
  */
 
-const IGNORABLE_ALL = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}]/gu;
+// The judge's OWN strip set, written here and never imported from the module (lane sec final
+// round, re-review R2-M1): the five general categories, every Default_Ignorable_Code_Point
+// (Hangul fillers, unassigned ignorable ranges), and blank-rendering characters outside both:
+// the braille blank U+2800 and, listed again on purpose, the four Hangul fillers.
+const IGNORABLE_ALL = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\u{2800}\u{115f}\u{1160}\u{3164}\u{ffa0}]/gu;
 
 /** @param {string} names `a|b` alternation of family names */
 function moduleGrammarTags(names, text) {
@@ -50,6 +54,10 @@ const INVISIBLES = [
   '\u{301}', '\u{34f}', '\u{fe0f}', '\u{e0100}',
   '\u{20dd}',
   '\u{a0}', '\u{2003}', '\u{2028}', '\u{3000}',
+  // Final round (re-review R2-M1): blank-rendering characters outside the five categories:
+  // the Hangul fillers (Lo, default-ignorable), the braille blank (So), and unassigned
+  // default-ignorable code points.
+  '\u{115f}', '\u{1160}', '\u{3164}', '\u{ffa0}', '\u{2800}', '\u{2065}', '\u{fff0}', '\u{e0080}',
 ];
 
 /** NFKC look-alikes: `<` (small and full-width), `/` (full-width), and a name's letters. */

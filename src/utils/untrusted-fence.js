@@ -39,13 +39,21 @@
  * family `tags` names, and only its opener is escaped:
  *   - the opener: `<`, or a character that NFKC turns into `<` (U+FE64 small and
  *     U+FF1C full-width less-than; tests/utils/untrusted-fence.test.js U5 scans every
- *     code point to pin that list);
+ *     code point to pin that list). Residual, stated: the precomposed U+226E (the
+ *     not-less-than sign) is NOT an opener. NFKC keeps it composed; only a reader that
+ *     decomposes it (NFD gives `<` + U+0338) AND strips the combining overlay would see
+ *     a `<`, and it renders as a slashed sign, not as `<`. A raw `<` followed by U+0338
+ *     IS escaped (the overlay is a combining mark, so it is skipped);
  *   - then, in this order, an optional `/` and the name, where any run of IGNORABLE
  *     characters may sit before the `/`, after it, and between ANY two letters of the
  *     name. Ignorable = Unicode categories Cc (C0 and C1 controls, so tab, newline, NUL,
  *     U+0085), Cf (zero-width space/joiner/non-joiner, soft hyphen, word joiner, bidi
  *     marks and overrides, BOM, tag characters), Mn and Me (combining marks, variation
- *     selectors) and Z (every space and line/paragraph separator);
+ *     selectors) and Z (every space and line/paragraph separator), plus every
+ *     Default_Ignorable_Code_Point (the Hangul fillers U+115F, U+1160, U+3164, U+FFA0
+ *     are letters by category but render blank; unassigned default-ignorable code
+ *     points) and the braille blank U+2800, which renders blank but is neither in
+ *     those categories nor default-ignorable (lane sec final round, re-review R2-M1);
  *   - each other character of the `/` and the name is compared after NFKC and
  *     lower-casing (`readerFold`), so full-width and other compatibility forms count,
  *     in any case;
@@ -73,8 +81,8 @@ function fenceTagPatterns(tags) {
 
 // Bounded, and looped in `startsTag`: an unbounded `*` over this Unicode class overflows
 // the regex engine's stack on a multi-megabyte run of zero-width characters.
-const IGNORABLE_RUN = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}]{1,4096}/uy;
-const IGNORABLE_CHARS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}]/gu;
+const IGNORABLE_RUN = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\u{2800}]{1,4096}/uy;
+const IGNORABLE_CHARS = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\p{Z}\p{Default_Ignorable_Code_Point}\u{2800}]/gu;
 const OPENERS = new RegExp(`[<${String.fromCodePoint(0xfe64, 0xff1c)}]`, 'g');
 const NAME_CHAR = /[A-Za-z0-9_]/;
 
