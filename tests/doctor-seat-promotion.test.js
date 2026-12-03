@@ -45,13 +45,13 @@ describe('evaluateSeatPromotion — the rule', () => {
   test('2 losses in the last 3 runs warns, naming the seat, the count, the cause and the remedy', () => {
     expect(evaluateSeatPromotion(withRows([R('r1', 'gpt', true), R('r1', 'glm', false), R('r2', 'gpt', false), R('r3', 'gpt', true)])))
       .toEqual({ id: 'seat-promotion', name: 'Reasoning-only seats', status: 'warn',
-        message: `gpt (v/gpt) was lost in 2 of its last 3 council runs${CLAUSE}`, hint: HINT });
+        message: `gpt (v/gpt) had a seat lost in 2 of its last 3 council runs${CLAUSE}`, hint: HINT });
   });
 
   test('2 of 2 (only two runs recorded) warns and says "2 of its last 2"', () => {
     const r = evaluateSeatPromotion(withRows([R('r1', 'gpt', true), R('r2', 'gpt', true)]));
     expect(r.status).toBe('warn');
-    expect(r.message).toBe(`gpt (v/gpt) was lost in 2 of its last 2 council runs${CLAUSE}`);
+    expect(r.message).toBe(`gpt (v/gpt) had a seat lost in 2 of its last 2 council runs${CLAUSE}`);
   });
 
   test('one loss in the last 3 runs never warns', () => {
@@ -94,7 +94,7 @@ describe('evaluateSeatPromotion — the rule', () => {
   test('two flagged seats are joined into one message', () => {
     const rows = [R('r1', 'gpt', true), R('r1', 'qwen', true), R('r2', 'gpt', true), R('r2', 'qwen', true)];
     expect(evaluateSeatPromotion(withRows(rows)).message)
-      .toBe(`gpt (v/gpt) was lost in 2 of its last 2 council runs${CLAUSE}; qwen (v/qwen) was lost in 2 of its last 2 council runs${CLAUSE}`);
+      .toBe(`gpt (v/gpt) had a seat lost in 2 of its last 2 council runs${CLAUSE}; qwen (v/qwen) had a seat lost in 2 of its last 2 council runs${CLAUSE}`);
   });
 
   test('HOSTILE: a model name from the ledger reaches the row only as a bounded fragment', () => {
@@ -102,7 +102,7 @@ describe('evaluateSeatPromotion — the rule', () => {
     const r = evaluateSeatPromotion(withRows([R('r1', evil, true), R('r2', evil, true)]));
     expect(r.status).toBe('warn');
     expect(r.message).not.toMatch(/[\u001b\u202e\n]/);
-    expect(r.message.startsWith('evil x (v/evil x) was lost in 2')).toBe(true);
+    expect(r.message.startsWith('evil x (v/evil x) had a seat lost in 2')).toBe(true);
   });
 });
 
@@ -157,7 +157,7 @@ describe('doctor wiring: the row runs after curated-pins, warns, and the exit co
     expect(checks.filter(c => c.status === 'error')).toEqual([]);
     const human = await capture(() => doctor.handleDoctor({ _: ['doctor'] }, () => checks));
     expect(human.code).toBe(0);
-    expect(human.out).toContain('⚠ Reasoning-only seats: gpt (v/gpt) was lost in 2 of its last 3 council runs');
+    expect(human.out).toContain('⚠ Reasoning-only seats: gpt (v/gpt) had a seat lost in 2 of its last 3 council runs');
     const json = await capture(() => doctor.handleDoctor({ _: ['doctor'], json: true }, () => checks));
     expect(json.code).toBe(0);
     expect(JSON.parse(json.out).ok).toBe(true);

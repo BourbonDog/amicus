@@ -3,7 +3,7 @@
 /**
  * @module council/doctor-seat-promotion
  * `doctor`'s `seat-promotion` row (#257 r3 C2, owner decision 2026-12-03): warns BEFORE the next
- * council when a seat (an alias plus the model it resolved to) was lost to promotion, that is it
+ * council when an alias (plus the model it resolved to) had a seat lost to promotion, that is it
  * answered only in its reasoning channel and the council did not count it as a review, in
  * PROMOTION_LOSS_THRESHOLD of its last PROMOTION_LOSS_WINDOW council runs. It reads the
  * `promoted` field that ledger.js :: buildLedgerRows writes, emit-when-true: a row without it (every
@@ -76,7 +76,7 @@ function evaluateSeatPromotion(d) {
     const recent = [...runs.values()].slice(-PROMOTION_LOSS_WINDOW);
     const lost = recent.filter(Boolean).length;
     if (lost >= PROMOTION_LOSS_THRESHOLD) {
-      flagged.push(`${seatLabel(alias, resolved)} was lost in ${lost} of its last ${recent.length} council runs${reasoningOnlyClause(true)}`);
+      flagged.push(`${seatLabel(alias, resolved)} had a seat lost in ${lost} of its last ${recent.length} council runs${reasoningOnlyClause(true)}`);
     }
   }
   if (flagged.length === 0) { // say only what the ledger RECORDS: an absent field is not evidence (emit-when-true)

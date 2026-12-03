@@ -15,8 +15,8 @@ All notable changes to Amicus are documented here. Format follows
   other row, so existing rows and readers are unchanged. (#257)
 
 - **`amicus doctor` warns about a seat that keeps answering only in its reasoning channel.** A
-  `seat-promotion` row ("Reasoning-only seats") warns when a seat — an alias and the model it
-  resolved to — was lost that way in 2 of its last 3 council runs, names it with the count, and
+  `seat-promotion` row ("Reasoning-only seats") warns when an alias — with the model it
+  resolved to — had a seat lost that way in 2 of its last 3 council runs, names it with the count, and
   says to re-seat it. It only warns: `doctor`'s exit code does not move. It reads the ledger's
   `promoted` field, so it cannot fire until two council runs have been recorded by a release
   after 4.16.2, nor where the config directory starts empty on every run, as in amicus's own
