@@ -131,28 +131,36 @@ All notable changes to Amicus are documented here. Format follows
   characters. `amicus start`, `amicus continue` and `amicus resume` print one line on stderr after
   the answer, `Note: the engine reported an error after this leg's text was produced: <the error>`,
   after the reasoning-only note when both apply; stdout is unchanged and a `--json` run carries it
-  only as data. The spend ledger gains no column. `amicus_status` does not show the field yet (it
-  is in `metadata.json`, which `amicus_read` returns in `metadata` mode). The run document gains
-  one optional field, so the release that ships this is a minor version.
+  only as data. The spend ledger gains no column. The field is set only when the error came at or
+  after the leg's text: an error the leg recovered from before its text, or a refusal at the
+  client boundary followed by streamed text, leaves the leg as it was before. An error with no
+  usable text is kept as `(no message)`, and an error object keeps its message. Not covered yet:
+  `amicus_status` and `amicus_read` in `summary` mode do not show the field (`amicus_read` in
+  `metadata` mode does), human `amicus read <taskId>` and `amicus status` do not print the note,
+  an interactive (GUI) session never detects the case, and the CI sticky comment does not list
+  it. The run document gains one optional field, so the release that ships this is a minor
+  version.
 
 - **`amicus fanout` keeps it too.** A fanout leg's `metadata.json`, its run document and its entry in
   `wave.json` carry `lateError`, and the human output of `amicus fanout`, `amicus fanout
   --retry-failed` and `amicus read <waveId>` prints the same `Note:` line right after that leg's
   text, inside its own section. The wave document gains the same optional field (N-01).
 
-- **A council keeps it on the seat's `runStats` row.** The row in `tally-input.json`, `tally.json`
-  and `verdict.json` carries `lateError`, emitted by the one row builder in the slot after `rescued`
+- **A council keeps it on the leg's `runStats` row.** The row in `tally-input.json`, `tally.json`
+  and `verdict.json` carries `lateError` for every leg that has one: a seat, judge or chair leg,
+  their repair and relaunch legs, and a debate's rebuttal, re-vote, superseded and repair legs. It is emitted by the one row builder in the slot after `rescued`
   and before `usage`, so the tally-input row and the verdict row stay the same shape. The seat
   still counts as reviewed (`seatsReviewed` is unchanged) and the council ledger gains no column.
   `council-tally.schema.json` declares the field (N-01).
 
 - **A council announces it.** Each leg whose `runStats` row carries `lateError` gets one `Notice:`
   line on stderr at the end of the run, naming the seat and quoting the error, and a `late-error`
-  row under **What was lost** in `report.html` and `amicus council report`. These rows are
+  row under **What was lost** in `report.html` and `amicus council report`; a judge, chair or
+  debate leg is named by its role (`the revote leg for gpt …`). These rows are
   render-only, like `unverified-repair` and `repair-refused`: the exit code, `degraded` and
   `seatsReviewed` never move, and an older `verdict.json` without the field renders nothing new. The
   Workspace cost panel marks that leg's status `· engine error after output`, with the error as the
-  cell's tooltip (N-01).
+  cell's tooltip except in blind mode, where a provider's text could name the model (N-01).
 
 ## [4.16.2] - 2026-11-19
 
