@@ -2493,8 +2493,8 @@ describe('runStage2', () => {
     // hop upstream (utils/session-status.js). `why` is PROSE — it renders into
     // run.json, the stderr Notice and the Markdown `amicus council report` prints —
     // so an unbounded multi-line provider error would wreck the line it lands in.
-    // (NOT the sticky PR comment: MEASURED — the workflow's comment step interpolates
-    // neither `seatLoss` nor `degrades`, so no degrade prose ever reaches it.)
+    // (The sticky PR comment does not render this `why` either: since B-CI-11 its
+    // lost-seat list reads `data.reason`, redacted and capped in the workflow itself.)
     const nasty = `Provider exploded
 SECOND LINE
 	TABS   ${'x'.repeat(400)}`;

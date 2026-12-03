@@ -76,10 +76,12 @@ describe('council/promoted — the one vocabulary for a promoted leg (#257)', ()
    * NOT the sticky PR comment, which council r3 measured: .github/workflows/
    * council-review.yml composes that comment from the verdict line, the tier
    * table, the five findings sections, the street-cred table and a status/cost
-   * footer carrying the seat census — `seatLoss` and `degrades` are
-   * interpolated NOWHERE in that step, so no degrade prose reaches it whatever
-   * a run was asked for. Rounds 1 and 2 named it; the Markdown report is the
-   * surface.
+   * footer carrying the seat census, plus (B-CI-11, 2026-12-03) a lost-seat list
+   * that reads only `degrades[]`'s machine fields (`data.reason`, redacted, capped
+   * and code-spanned in the workflow; the presence of `data.promoted`, as fixed
+   * words) — `seatLoss` is read NOWHERE in that step and no degrade PROSE reaches
+   * it whatever a run was asked for. Rounds 1 and 2 named it; the Markdown report
+   * is the surface.
    *
    * Council r2 made that bound an ALLOWLIST. A printable-ASCII strip keeps every
    * Markdown-active character, so a provider-controlled `finish` of

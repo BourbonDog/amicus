@@ -16,6 +16,15 @@ All notable changes to Amicus are documented here. Format follows
   which accepts the shipped pins and says so in a warning. Add a map (or pass full model ids) to
   keep reviewing with models you chose. This repository's own PRs are unaffected: its map binds
   every seat its bench uses.
+- **The Council Review sticky comment names why each lost seat was lost.** A "Lost seats"
+  section lists each seat that did not review with the cause the run recorded, or "answered with
+  reasoning only" for a seat that answered only in its reasoning channel. Each cause is redacted
+  inside the workflow (provider key shapes and key ids, so a gap in the installed release's own
+  redaction cannot reach the PR), collapsed to one line, capped at 300 characters, rendered as
+  inert code and passed through the comment's existing neutralizer. The section is bounded
+  (12 seats). When the whole comment would exceed 58,000 bytes, which keeps it under GitHub's
+  comment limit, the workflow now posts a short comment that points at the check run and the
+  evidence artifact instead.
 
 ## [4.16.2] - 2026-11-19
 

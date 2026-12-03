@@ -1919,6 +1919,85 @@ jobs:
             | if length == 0 then "_none_" else join("\n") end
           ' "$RUN_DIR/verdict.json" > tier-Withdrawn.md
           neutralize < tier-Withdrawn.md > tier-Withdrawn-safe.md
+          # B-CI-11 (owner decision 2026-12-03): one line per LOST seat with its cause, read
+          # from run.json :: degrades[] — the record the RELEASED amicus writes (this job runs
+          # the npm package, never PR code). A provider's error text is untrusted AND may carry
+          # key material, so every cause is redacted HERE (the release's own redaction gaps stay
+          # live in CI until the next release), then collapsed to one line, its backticks
+          # replaced, capped, and wrapped in a code span (Markdown, HTML, @mentions and #refs
+          # are inert inside one), and finally passed through neutralize() like all model text.
+          # Out of the workspace and .cjs for the reason the routing-health step gives.
+          CT=$(mktemp -d)
+          cat > "$CT/seat-causes.cjs" <<'CAUSES'
+          const fs = require('fs');
+          const path = require('path');
+          // Key material, redacted BEFORE anything is cut (a cut first can leave a matchable key
+          // in two halves, one of which survives). Sources of truth, copied, not required — the
+          // runner has only the released package: scripts/check-secrets.js :: CONFIG.patterns
+          // (key shapes) and src/utils/redact-provider-error.js (KEY_PATH_ID, KEY_QUERY_ID).
+          // Follow-up: when src/utils/secret-patterns.js ships in a release, this list should
+          // match it; tests/scripts/council-review-workflow.test.js pins this list as a literal.
+          const REDACT = [
+            [/(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
+            [/([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
+            [/sk-or-[\w-]{3,}/g, '<redacted>'],
+            [/sk-ant-[\w-]{3,}/g, '<redacted>'],
+            [/sk-proj-[A-Za-z0-9_-]{20,}/g, '<redacted>'],
+            [/sk-[A-Za-z0-9]{32,}/g, '<redacted>'],
+            [/AKIA[0-9A-Z]{16}/g, '<redacted>'],
+            [/ghp_[A-Za-z0-9_]{10,}/g, '<redacted>'],
+            [/AIza[0-9A-Za-z\-_]{35}/g, '<redacted>'],
+            [/-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g, '<redacted>'],
+          ];
+          // 300 code points: the longest provider reason measured in local run.json files was 222
+          // characters, and amicus's own prose bound is 800 (run-retry-notes.js :: MAX_LEG_ERROR_CHARS);
+          // 300 keeps a real reason whole while bounding the section (see MAX_LINES).
+          const CAUSE_MAX = 300;
+          const LABEL_MAX = 64;
+          const MAX_LINES = 12;
+          const inert = (value, max) => {
+            let t = String(value);
+            for (const [re, to] of REDACT) { t = t.replace(re, to); }
+            t = t.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+              .replace(/\s+/g, ' ').trim().replace(/`/g, "'");
+            const cps = Array.from(t);
+            if (cps.length > max) { t = cps.slice(0, max - 1).join('') + '…'; }
+            return '`' + (t || '?') + '`';
+          };
+          let run = null;
+          try { run = JSON.parse(fs.readFileSync(path.join(process.env.RUN_DIR || '', 'run.json'), 'utf8')); } catch (e) { /* no record, no section */ }
+          const degrades = run && Array.isArray(run.degrades) ? run.degrades : [];
+          // verdict-seat-loss.js :: deriveSeatLoss's admission rule, spelled again (the runner
+          // cannot require src/); the workflow test pins the two to the same answers.
+          const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+          const gatedUnbound = (d) => d.channel === 'seat-unbound'
+            && (d.data.retryWaveId || d.data.firstFailure) && (d.data.seatId || d.data.seat);
+          const lost = degrades.filter((d) => plain(d) && (d.kind === undefined || d.kind === 'degrade') && plain(d.data)
+            && (d.channel === 'dead-leg' || d.channel === 'dead-wave' || gatedUnbound(d)));
+          // `data.promoted` (the facts object run-stages.js / run-retry-notes.js stamp on a leg that
+          // answered only in its reasoning channel) is the datum that names a promotion loss; its
+          // `data.reason` is null. Any OTHER null reason has no cause on record and says so.
+          const causeOf = (d) => {
+            if (d.data.promoted === true || plain(d.data.promoted)) { return 'answered with reasoning only'; }
+            if (typeof d.data.reason === 'string' && d.data.reason.trim()) { return inert(d.data.reason, CAUSE_MAX); }
+            return 'no cause recorded';
+          };
+          const labelOf = (d) => (d.channel === 'dead-wave'
+            ? (Array.isArray(d.data.models) ? d.data.models.join(', ') : '') : (d.data.seatId || d.data.seat || ''));
+          if (lost.length) {
+            console.log('### Lost seats (cause as recorded)');
+            console.log('');
+            for (const d of lost.slice(0, MAX_LINES)) {
+              console.log('- ' + (d.channel === 'dead-wave' ? 'wave ' : 'seat ') + inert(labelOf(d), LABEL_MAX) + ': ' + causeOf(d));
+            }
+            if (lost.length > MAX_LINES) {
+              console.log('- …and ' + (lost.length - MAX_LINES) + ' more lost-seat records: see the evidence artifact');
+            }
+          }
+          CAUSES
+          # Never sinks the comment: a failure is announced and the section is simply absent.
+          node "$CT/seat-causes.cjs" > seat-causes.md || { echo "::warning::lost-seat causes could not be listed: node exited $? (see the log above)"; : > seat-causes.md; }
+          neutralize < seat-causes.md > seat-causes-safe.md
           STREET=$(jq -r '
             def r2: if . == null then "n/a" else ((. * 100 | round) / 100 | tostring) end;
             ["| Model | peers-only | with-self |", "|---|---|---|"]
@@ -1943,6 +2022,8 @@ jobs:
           # byte-identical rather than stranding a " · ".
           # #242 (v4.9.8): the unverified count, only when non-zero (see the TITLE note).
           SEATS_LINE=$(jq -r 'if .seatsReviewed then "seats reviewed: \(.seatsReviewed.reviewed) of \(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) + " · " else "" end' "$RUN_DIR/verdict.json")
+          # One footer for both bodies below (the full one and the over-budget one).
+          FOOTER="_${STATUS} · ${COST_LINE} · models: ${MODELS} · ${SEATS_LINE}chair: ${CHAIR} · fail_on: ${FAIL_ON} · [evidence artifact](${RUN_URL}) · adjudicated council verdict_"
           {
             echo "$MARKER"
             echo "## Council Review (adjudicated — engine v2)"
@@ -1983,9 +2064,37 @@ jobs:
             echo "### Street-cred (peers-only rank; lower = better)"
             echo "$STREET"
             echo
+            if [ -s seat-causes-safe.md ]; then
+              cat seat-causes-safe.md
+              echo
+            fi
             echo "---"
-            echo "_${STATUS} · ${COST_LINE} · models: ${MODELS} · ${SEATS_LINE}chair: ${CHAIR} · fail_on: ${FAIL_ON} · [evidence artifact](${RUN_URL}) · adjudicated council verdict_"
+            echo "$FOOTER"
           } > comment.md
+          # B-CI-11: GitHub refuses a comment body over 65,536 characters. A UTF-8 byte count is
+          # never smaller than a character count, so a body under 58,000 BYTES is under both
+          # limits with headroom. The lost-seat section is bounded (12 lines, capped causes — the
+          # workflow test pins its worst case), but the finding lists above are model text with
+          # no cap, so the body can still overflow. When it would, post a short body instead:
+          # marker, verdict, tier counts and footer, pointing at the artifact and the check run.
+          COMMENT_BYTES=$(wc -c < comment.md)
+          if [ "$COMMENT_BYTES" -gt 58000 ]; then
+            {
+              echo "$MARKER"
+              echo "## Council Review (adjudicated — engine v2)"
+              echo
+              echo "$VERDICT_LINE"
+              echo
+              echo "| Confirmed | Contested | Disputed | Singleton |"
+              echo "|---|---|---|---|"
+              echo "$TIERS_ROW"
+              echo
+              echo "The full comment came to ${COMMENT_BYTES} bytes, over the 58,000-byte budget this workflow keeps under GitHub's comment limit, so its finding lists, lost-seat causes and street-cred are not repeated here: read them in the Council Review check run and the [evidence artifact](${RUN_URL})."
+              echo
+              echo "---"
+              echo "$FOOTER"
+            } > comment.md
+          fi
           EXISTING=$(gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
             --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -1)
           if [ -n "$EXISTING" ]; then
