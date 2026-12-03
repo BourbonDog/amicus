@@ -1,8 +1,7 @@
-'use strict';
-
 /**
  * @module utils/dropped-members
  * ONE home for the sentence that says a council preset member was not seated.
+ *
  * `council/run-degrade.js :: noteDroppedMembers` builds its degrade record's
  * `what` from `droppedMemberWhat` and its `why` from `droppedMemberReason`; the
  * fanout surfaces (`cli-handlers-fanout.js :: handleFanout`,
@@ -14,6 +13,9 @@
  * value: no escapes, no bidi, one line, capped). For every real alias and both
  * reasons `classifyCouncilMembers` emits, the output is byte-identical.
  */
+
+'use strict';
+
 const { safeFragment } = require('./text-sanitize');
 
 /**
