@@ -22,6 +22,7 @@
 
 const { isMeasuredTtft } = require('./ttft');
 const { isBackstopRecord } = require('./no-output-backstop');
+const { isLateError } = require('./late-error');
 
 function legRiders(metadata = {}) {
   const m = metadata || {};
@@ -42,6 +43,8 @@ function legRiders(metadata = {}) {
     ...(m.variantUnverified === true ? { variantUnverified: true } : {}),
     ...(isBackstopRecord(m.backstop) ? { backstop: m.backstop } : {}),
     ...(m.promoted === true ? { promoted: true } : {}),
+    // N-01: an error the engine reported after the leg's text; emit-when-set, LAST in the leg-document order.
+    ...(isLateError(m.lateError) ? { lateError: m.lateError } : {}),
   };
 }
 

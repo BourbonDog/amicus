@@ -245,6 +245,18 @@ For full headless configuration, see [docs/configuration.md](./configuration.md)
 
 ---
 
+## A Leg Completed but the Engine Reported an Error After Its Text
+
+**Symptom:** a solo run prints its answer, then on stderr `Note: the engine reported an error after this leg's text was produced: <the error>`.
+
+**Cause:** the provider refused or failed a request after the leg had already streamed usable text — measured with OpenRouter's `Key limit exceeded (monthly limit)` arriving on a later step of a leg. The leg keeps the status it would have had (usually `complete`) and its text. Before N-01 the error was dropped and the leg looked like a clean success.
+
+**Confirm:** the leg's `metadata.json` carries `lateError`, as does its `--json` run document. The text is redacted (a key identifier reads `<redacted>`) and collapsed to one line of at most 800 characters. The spend ledger records nothing new. An interactive (GUI) session does not detect this case. `amicus_status` does not show the field yet; `amicus_read` in `metadata` mode does.
+
+**Fix:** read the error. A key or credit limit (`Key limit exceeded`, `can only afford …`) is lifted at the provider. If the text above the note looks like it stops short, re-run the leg after the limit is lifted.
+
+---
+
 ## Headless Leg Fails with `NO_OUTPUT_BACKSTOP`
 
 **Symptom:** A headless leg (`amicus start --no-ui`, or one leg of a `fanout`/council run) fails with an error starting `NO_OUTPUT_BACKSTOP: no output, reasoning, or tool calls in Ns — the AMICUS_NO_OUTPUT_BACKSTOP_MS window (0 disables)`. You may instead see `...in Ns — a caller-set window overriding the AMICUS_NO_OUTPUT_BACKSTOP_MS default` — this covers two different cases with the same wording: a Stage-1 retry (its window is the resolved `AMICUS_NO_OUTPUT_BACKSTOP_MS` value **doubled**, so a 300 s default reads `600s` on the retry) and the `amicus models --check --live` probe (`30s`, which the env var cannot touch — and which one `busy` answer can extend once to `60s`, #251 item 1; see below). Both are "caller-set" in the sense that the specific window wasn't read live from the env var at that call, but only the retry case is actually governed by it. A doubled number in `in Ns` is therefore no longer proof that you are reading a retry: since #251 item 1 a first attempt the engine reported `busy` for can also be extended once. What separates them is the **window phrase**, which is always present: `the AMICUS_NO_OUTPUT_BACKSTOP_MS window (0 disables)` is a first attempt on the env-resolved window, while `a caller-set window overriding the AMICUS_NO_OUTPUT_BACKSTOP_MS default` is a retry or the probe. An extension is named in the phrase itself, which then carries **both** numbers — `…in 912s — the AMICUS_NO_OUTPUT_BACKSTOP_MS window (0 disables) of 480s, extended once`, or `…in 60s — a caller-set window of 30s overriding the AMICUS_NO_OUTPUT_BACKSTOP_MS default, extended once` — so the figure in `in Ns` is never mistaken for the value your env var holds. The trailing ` — window extended once …` clause says the same thing a second way, adding when the first window ran out and what the session was doing.

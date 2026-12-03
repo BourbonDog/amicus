@@ -7,7 +7,12 @@
  * Named mutant (src/utils/late-error.js):
  *   RIDERCAPFIRST  replace `collapseExcerpt(redactProviderError(text), LATE_ERROR_MAX_CHARS)` with
  *                  `redactProviderError(collapseExcerpt(text, LATE_ERROR_MAX_CHARS))`
- *                  -> reds 'redacts BEFORE the cap: a key straddling the 800th character leaves no fragment'.
+ *                  -> reds 'redacts BEFORE the cap: a key straddling the 800th character leaves no fragment'
+ *                     (this file) and 'late-error.js redacts, then caps' (tests/utils/redaction-perimeter.test.js).
+ *                  It is NOT visible end to end (tests/late-error-e2e.test.js 'hostile value — a key straddling
+ *                  the cap' stays green under it, measured): headless.js :: runHeadless's poll loop already
+ *                  redacts `sessionError` before the rider leaf sees it. The e2e file pins the user-facing
+ *                  property instead: the key reaches no destination, whichever layer redacts it.
  */
 
 const { LATE_ERROR_MAX_CHARS, lateErrorText, lateErrorRider, isLateError, lateErrorNote } =

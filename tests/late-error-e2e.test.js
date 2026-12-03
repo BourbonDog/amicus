@@ -120,3 +120,77 @@ describe('N-01 runHeadless: the rider is set once, on the success return', () =>
     expect(leaks(r)).toBe(false);
   }, 20000);
 });
+
+describe('N-01 solo start: metadata.json, the stderr note, the --json document, the spend ledger', () => {
+  const { startSidecar } = require('../src/sidecar/start');
+  const { readSpendRows } = require('../src/utils/spend-ledger');
+  const sessionMeta = (id) => JSON.parse(fs.readFileSync(path.join(tmp, '.claude', 'amicus_sessions', id, 'metadata.json'), 'utf-8'));
+  async function startCapture(args) {
+    const out = []; const err = [];
+    const log = jest.spyOn(console, 'log').mockImplementation((...a) => { out.push(a.join(' ')); });
+    const ew = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { err.push(String(s)); return true; });
+    try {
+      await startSidecar({ model: 'openrouter/x/y', prompt: 'task', noUi: true, cwd: tmp, includeContext: false, ...args });
+    } finally { log.mockRestore(); ew.mockRestore(); }
+    return { out, err: err.join('') };
+  }
+
+  test('human: metadata carries lateError; ONE stderr note quotes it; stdout does not', async () => {
+    mockGetMessages.mockResolvedValue(messages({ error: apiError(REFUSAL) }));
+    const { out, err } = await startCapture({ taskId: 'n01s0001' });
+    const meta = sessionMeta('n01s0001');
+    expect(meta.status).toBe('complete');
+    expect(meta.lateError).toBe(STORED); // STARTLATEDROPPED, SOLOLATEDROPPED
+    expect(err.split('\n').filter((l) => l.startsWith('Note: the engine reported'))).toEqual([NOTE]);
+    expect(out.join('\n')).not.toContain('the engine reported an error'); // LATENOTEONSTDOUT
+    expect(leaks(out.join('\n') + err)).toBe(false);
+    expect(leaks(meta)).toBe(false);
+  }, 30000);
+
+  test('--json: the document carries lateError as data, and stderr carries no note', async () => {
+    mockGetMessages.mockResolvedValue(messages({ error: apiError(REFUSAL) }));
+    const { out, err } = await startCapture({ taskId: 'n01s0002', json: true });
+    const doc = JSON.parse(out[0]);
+    expect(doc.status).toBe('complete');
+    expect(doc.lateError).toBe(STORED);
+    expect(err).not.toContain('the engine reported an error');
+  }, 30000);
+
+  test('the spend-ledger row is byte-identical to a run without the error, ts and taskId aside', async () => {
+    mockGetMessages.mockResolvedValue(messages());
+    await startCapture({ taskId: 'n01s0003', json: true });
+    mockGetMessages.mockResolvedValue(messages({ error: apiError(REFUSAL) }));
+    await startCapture({ taskId: 'n01s0004', json: true });
+    const rows = readSpendRows(process.env.AMICUS_CONFIG_DIR).map(({ ts: _ts, taskId: _id, ...rest }) => rest);
+    expect(rows).toHaveLength(2);
+    expect(JSON.stringify(rows[1])).toBe(JSON.stringify(rows[0]));
+  }, 30000);
+});
+
+/**
+ * N-01 (controller ruling 2026-12-03): the property a user cares about, whichever layer delivers it. The
+ * redact-then-cap ORDER is pinned by tests/utils/late-error.test.js and the redaction perimeter (RIDERCAPFIRST);
+ * end to end it is invisible, because runHeadless's poll loop already redacts `sessionError` before the rider
+ * leaf sees it. What IS observable here: a fake key in the raw provider error never reaches any file the leg
+ * writes, the spend ledger, stdout or stderr, in either output mode.
+ */
+describe('N-01: a key in the raw provider error reaches no destination', () => {
+  const { startSidecar } = require('../src/sidecar/start');
+  const filesUnder = (dir) => fs.readdirSync(dir, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? filesUnder(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  test.each([['human', {}], ['--json', { json: true }]])('%s start: no file, stream or ledger row carries the key', async (_mode, extra) => {
+    mockGetMessages.mockResolvedValue(messages({ error: apiError(REFUSAL) }));
+    const out = []; const err = [];
+    const log = jest.spyOn(console, 'log').mockImplementation((...a) => { out.push(a.join(' ')); });
+    const ew = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { err.push(String(s)); return true; });
+    try {
+      await startSidecar({ model: 'openrouter/x/y', prompt: 'task', noUi: true, cwd: tmp, includeContext: false, taskId: 'n01k0001', ...extra });
+    } finally { log.mockRestore(); ew.mockRestore(); }
+    const files = filesUnder(tmp);
+    expect(files.some((f) => f.endsWith('metadata.json'))).toBe(true);
+    for (const f of files) { expect([f, leaks(fs.readFileSync(f, 'utf-8'))]).toEqual([f, false]); }
+    expect(leaks(out.join('\n'))).toBe(false);
+    expect(leaks(err.join(''))).toBe(false);
+    expect((out.join('\n') + err.join('')).includes('<redacted>')).toBe(true); // the error did reach a surface, redacted
+  }, 30000);
+});

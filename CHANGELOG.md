@@ -120,6 +120,21 @@ All notable changes to Amicus are documented here. Format follows
   all-zero tokens are treated as not reported, because a completed call cannot have used zero
   tokens.
 
+### Fixed
+
+- **An error that arrives after a leg's text is no longer dropped (N-01).** When the engine
+  reported a provider error after a leg had already produced usable text (measured twice: an
+  OpenRouter `Key limit exceeded (monthly limit)` on a CI council seat, and a local plan leg that
+  had streamed 62 KB), the leg ended `complete` and the error reached no document. The leg keeps
+  its status and its text, and the error now rides its record as `lateError`, in `metadata.json`
+  and the `--json` run document, redacted first and then collapsed to one line of at most 800
+  characters. `amicus start`, `amicus continue` and `amicus resume` print one line on stderr after
+  the answer, `Note: the engine reported an error after this leg's text was produced: <the error>`,
+  after the reasoning-only note when both apply; stdout is unchanged and a `--json` run carries it
+  only as data. The spend ledger gains no column. `amicus_status` does not show the field yet (it
+  is in `metadata.json`, which `amicus_read` returns in `metadata` mode). The run document gains
+  one optional field, so the release that ships this is a minor version.
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed
