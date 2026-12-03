@@ -107,9 +107,12 @@ function legUsage(project, legId) {
  * pointer can point runDir anywhere on disk — and the two callers below do not
  * merely READ from it, they runState.checkpoint() INTO it (crash detection and
  * abort), which makes an unfenced pointer a write primitive at an
- * attacker-chosen path. A real runDir is always nested inside the project:
- * src/mcp-council-run.js:109 rejects an outDir outside it at creation time, so
- * nothing legitimate is refused here.
+ * attacker-chosen path. A runDir is NOT always inside the project: the MCP door keeps
+ * it there (mcp-council-run-dir.js :: resolveMcpRunDir), but a CLI run whose seats
+ * carry a local tool must put it OUTSIDE (run-seat-tools.js :: preflightSeatTools).
+ * That run is refused here on purpose (#281); it also keeps a pointer in its own run
+ * dir (run-state.js :: initCouncilRun), so `--cwd <runDir>` reaches it through this
+ * same fence.
  *
  * Fails to null — the SAME "not a council run" signal an absent/corrupt pointer
  * already produces, so amicus_status / amicus_abort keep their existing

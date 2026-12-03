@@ -191,7 +191,9 @@ Key semantics:
   attempt so a mid-walk kill preserves what already happened.
 - SIGINT/SIGTERM abort the active wave/solo, finalize `run.json` as `aborted`, exit 130/143.
   `amicus abort <councilRunId>` (and the MCP tools via the sessions-dir pointer file
-  `council-<runId>.json`) work on council runs; `status`/`list` resolve them the same way.
+  `council-<runId>.json`) work on council runs; `status`/`list` resolve them the same way. A run
+  whose directory is outside the project (a local-tool run's `--out-dir`) keeps a second pointer in
+  that directory: address it with `--cwd <out-dir>` (MCP: `project`).
   There is no CLI `wait` — the MCP `amicus_wait` tool is the blocking primitive and resolves
   council runs the same way.
 
@@ -441,7 +443,9 @@ P2-R43). `--agent Plan` restores v4.9.7's per-wave behaviour exactly.
 not be able to read this run's sibling sessions, so with any local tool opted in the run dir
 must sit **outside** the project tree (`--out-dir`), under your home, tmp or
 `AMICUS_PROJECT_ROOTS`; the seats are then scoped to the project tree (`external_directory:
-deny`) while their metadata stays in the run dir. Over MCP the run dir stays inside the
+deny`) while their metadata stays in the run dir. The launch directory's pointer cannot reach a run
+dir outside the project, so the run also writes its pointer into the run dir itself: `status`,
+`abort`, `list` and `watch` find the run with `--cwd <out-dir>` (MCP: `project`). Over MCP the run dir stays inside the
 project, so local tools are refused there with the CLI named; tools that never touch the tree
 (`webfetch`, `websearch`, `todowrite`) over MCP are fine.
 

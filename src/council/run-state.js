@@ -19,6 +19,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { writeFileAtomic, sleepSync, LOCK_CODES } = require('../utils/atomic-write');
 const { SESSIONS_DIR } = require('../session-manager');
+const { containsOnDisk } = require('../utils/path-fence');
 
 const RUN_FILE = 'run.json';
 const SPAWN_PID_FILE = 'spawn.pid';
@@ -163,6 +164,9 @@ function initCouncilRun(o) {
     usage: null, pid: process.pid, createdAt: new Date().toISOString(),
   });
   writePointer(o.project, o.runId, o.runDir);
+  // #281: a run dir outside the project (where a local-tool run must sit) is fenced out of every
+  // reader of the launch pointer above; a second pointer inside the run dir lets `--cwd <runDir>` reach it.
+  if (!containsOnDisk(o.project, o.runDir)) { writePointer(o.runDir, o.runId, o.runDir); }
 }
 
 /** Read-merge-write checkpoint (atomic; abort-wins on status). */

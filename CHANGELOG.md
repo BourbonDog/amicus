@@ -3,6 +3,20 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Fixed
+
+- **A council run whose directory is outside the project can be watched, listed and aborted
+  again.** A run whose seats carry a local tool (`--tools read`, `grep`, `glob`, `bash`) must put
+  `--out-dir` outside the project, and every reader of the launch directory's pointer refuses a
+  run directory outside the project. So `status`, `abort`, `list`, `watch`, the MCP tools and the
+  Council Workspace could not see such a run, and `abort` left it `running`. The run now also
+  writes its pointer into its own directory, so `--cwd <out-dir>` (MCP: `project`) reaches it
+  through the same fence, which is unchanged. This corrects the 4.4.0 pointer-fence entry's
+  "Nothing legitimate is refused: a real `runDir` is always nested inside the project, enforced at
+  creation time", which has been false since 4.9.8 added local tools. (#281)
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed
