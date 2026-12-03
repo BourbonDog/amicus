@@ -189,7 +189,7 @@ function getRunDetail(project, runId) {
   const runDir = ptr.runDir;
 
   // Outer containment fence (third council-review pass): readPointer's shipped
-  // implementation (src/council/run-state.js:133-139) validates the pointer file's
+  // implementation (src/council/run-state.js :: readPointer) validates the pointer file's
   // {runId, runDir} JSON only for truthiness, so a tampered or stale pointer can point
   // runDir anywhere on disk. Mirrors src/workspace/artifact-guard.js's readRunArtifact
   // outer fence and electron/ipc-workspace.js's workspace:open-report fence — same
@@ -205,7 +205,8 @@ function getRunDetail(project, runId) {
   try { realRunDir = fs.realpathSync(runDir); }
   catch (err) { return { runId: ptr.runId, runDir, error: `run dir unreadable: ${err.message}` }; }
   if (!isRealpathContained(realProject, realRunDir)) {
-    return { runId: ptr.runId, runDir, error: 'run directory escapes project' };
+    // #281: an outside run's address (council/outside-run-hint.js :: outsideRunHintField), or no key.
+    return { runId: ptr.runId, runDir, error: 'run directory escapes project', ...require('../council/outside-run-hint').outsideRunHintField(project, ptr.runId, ptr) };
   }
 
   const run = readDoc(runDir, 'run.json');

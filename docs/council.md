@@ -544,7 +544,8 @@ launch:
 
 - **Run list** (bare `--ui`, no id) — every council run in the current project, newest first,
   discovered from the sessions-dir pointer files (`council-<runId>.json`); each row shows status,
-  the chair's `overallVerdict` chip once one exists, and cost.
+  the chair's `overallVerdict` chip once one exists, and cost. A run whose directory is outside the
+  project shows as unreadable, naming the `--cwd <out-dir>` address that opens it.
 - **Run detail** (`--ui <runId>`) — header + status/verdict chips, a stage rail, a live **Seats**
   table (model, role, status, stage, messages, tokens, cost, last activity, and a trailing flag
   cell — `⏳ stalled` while live, or on a finished run `↻ retried once` marking a reviewing seat

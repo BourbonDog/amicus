@@ -542,6 +542,27 @@ describe('workspace-render.js (headless painter proof — the 3 gaps the plan-ma
     });
   });
 
+  // #281: an error row for a run whose directory is outside the project carries `hint`; the sub
+  // line shows it (the address), and a row without one still shows its runDir.
+  describe('renderRunList error rows (#281 hint)', () => {
+    test('an error row with a hint shows the hint in its sub line', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside1', runDir: '/elsewhere/run', error: 'run directory escapes project',
+        hint: 'council run outside1 was launched here, but its directory is outside this project; HINT-TAIL',
+      }], null, () => {}, false, () => null);
+      expect(container.children[0].children[1].textContent).toContain('HINT-TAIL');
+    });
+
+    test('an error row without a hint still shows its runDir (unchanged)', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside2', runDir: '/elsewhere/run', error: 'run directory escapes project',
+      }], null, () => {}, false, () => null);
+      expect(container.children[0].children[1].textContent).toBe('/elsewhere/run');
+    });
+  });
+
   describe('seatCellClass (v4.6.3 PR2 dedup)', () => {
     test('num for cells 4-6, stalled-flag for 8, empty otherwise', () => {
       const expected = ['', '', '', '', 'num', 'num', 'num', '', 'stalled-flag'];

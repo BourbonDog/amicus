@@ -83,7 +83,7 @@
             el('span', { className: 'mono' }, [row.runId]),
             el('span', {}, ['unreadable']),
           ]),
-          el('div', { className: 'run-row-sub' }, [row.runDir || row.error]),
+          el('div', { className: 'run-row-sub' }, [row.hint || row.runDir || row.error]),
         ]));
         return;
       }

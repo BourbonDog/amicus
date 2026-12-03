@@ -760,6 +760,38 @@ describe('workspace-ui namespace boundary (Task 13 F05 split: app / panels / ver
     expect(() => { toggle._listeners.change[0]({ target: { checked: false } }); }).not.toThrow();
   });
 
+  // #281: an unreadable run whose pointer names a directory outside the project carries `hint`
+  // (council/outside-run-hint.js :: outsideRunHintField); the banner shows it in place of the bare runDir.
+  test('an outside run\'s banner names where to open it (hint), not only the bare runDir', async () => {
+    invokeMock.mockImplementation((channel, ...args) => {
+      if (channel === 'workspace:list-runs') { return Promise.resolve([]); }
+      if (channel === 'workspace:get-run') {
+        return Promise.resolve({
+          runId: args[0], runDir: 'C:/elsewhere/run', error: 'run directory escapes project',
+          hint: 'council run outside1 was launched here, but its directory is outside this project; HINT-TAIL',
+        });
+      }
+      return Promise.resolve(null);
+    });
+    await global.window.AmicusApp.openRun('outside1');
+    const banner = global.document.getElementById('banner').textContent;
+    expect(banner).toContain('Run unreadable: run directory escapes project');
+    expect(banner).toContain('HINT-TAIL');
+  });
+
+  // GREEN at base (preservation): without a hint the banner still names the bare runDir.
+  test('an unreadable run without a hint still names its runDir in the banner', async () => {
+    invokeMock.mockImplementation((channel, ...args) => {
+      if (channel === 'workspace:list-runs') { return Promise.resolve([]); }
+      if (channel === 'workspace:get-run') {
+        return Promise.resolve({ runId: args[0], runDir: 'C:/elsewhere/run2', error: 'run directory escapes project' });
+      }
+      return Promise.resolve(null);
+    });
+    await global.window.AmicusApp.openRun('outside2');
+    expect(global.document.getElementById('banner').textContent).toContain('C:/elsewhere/run2');
+  });
+
   // ⚠️ Fix-wave item 1 (second half): the same early-return branch never reset `abort-btn.hidden`
   // — opening an unreadable run right after a LIVE (non-terminal) one left an enabled Abort
   // button pointed at a run whose detail can't back an abort action.

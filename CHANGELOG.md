@@ -7,6 +7,9 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Fixed
 
+- **The Council Workspace names where an outside run can be opened.** Its run-list row and its
+  "Run unreadable" banner for a run whose directory is outside the project now show the address
+  the CLI prints, instead of only the bare directory. (#281)
 - **`status`, `abort`, `watch` and `list` name an outside run's directory instead of a bare "not
   found".** Asked from the launch directory, the CLI still refuses a run whose directory is outside
   the project, but now adds where to address it. The directory comes from a pointer file in the

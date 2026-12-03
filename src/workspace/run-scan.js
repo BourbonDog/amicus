@@ -60,8 +60,8 @@ function startedAtOf(run, pointerPath) {
 /**
  * Resolve a council runId to its run dir via the pointer file.
  * Accepts the id with or without the `council-` prefix (v4.0 readPointer parity).
- * ⚠️ DE-ROT (F25): thin ADAPTER over the shipped src/council/run-state.js:134
- * readPointer — that one already strips the prefix (:119) and validates
+ * ⚠️ DE-ROT (F25): thin ADAPTER over the shipped src/council/run-state.js ::
+ * readPointer — that one already strips the prefix (via pointerPath) and validates
  * {runId, runDir}, but returns null. This wrapper is the ONLY place that turns
  * null into the {runId, error} row the workspace run list renders (§5.1).
  * @returns {{runId: string, runDir: string} | {runId: string, error: string}}
@@ -72,8 +72,9 @@ function readPointer(project, runId) {
   const ptr = runState.readPointer(project, id);
   if (!ptr) {
     return { runId: id, error: 'pointer missing — run pointers live under the LAUNCH directory '
-      + '(where `council run` was invoked), not --out-dir. If this run used --out-dir, point '
-      + '--project at the launch directory instead.' };
+      + '(where `council run` was invoked), not --out-dir, unless that --out-dir is outside the '
+      + 'project: such a run keeps a second pointer there. Point --project at the launch directory, '
+      + 'or at an outside --out-dir.' };
   }
   return { runId: id, runDir: ptr.runDir };
 }
@@ -116,6 +117,8 @@ function scanCouncilRuns(project) {
       rows.push({
         runId: m[1], runDir: ptr.runDir, error: 'run directory escapes project',
         pointerPath, startedAt: startedAtOf(null, pointerPath),
+        // #281: an outside run's address (council/outside-run-hint.js :: outsideRunHintField), or no key.
+        ...require('../council/outside-run-hint').outsideRunHintField(project, m[1], ptr),
       });
       continue;
     }
