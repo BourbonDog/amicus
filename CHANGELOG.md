@@ -51,11 +51,16 @@ All notable changes to Amicus are documented here. Format follows
   macOS defaults and was not measured on a Mac. On Linux only the Windows-path rule applies.
 - **Links are looked at before they are followed.** A link is followed only when its target passes
   the same text check; a symlink or junction to another machine (or into macOS `/net`) is refused
-  without being followed. This applies to a run directory's components below the project and to a
-  project's `.claude` directory, its sessions directory and the entries in it, so a `.claude`
-  shared across worktrees or kept with your dotfiles works as before. A command that meets a refused
-  link stops with a message naming it: replace it with a real directory, or with a link to a local
-  one. The project directory itself may be reached through a link.
+  without being followed, and a relative link target is walked as the operating system resolves it,
+  one component at a time. A project's `.claude` directory and its sessions directory may link
+  anywhere local, so a `.claude` shared across worktrees or kept with your dotfiles works as
+  before. Below a directory that has already been checked (a run directory, the sessions directory),
+  a link is followed only when it also stays inside that directory: this covers a run's `run.json`,
+  `events.jsonl`, briefing, tally and verdict files, `report.html`, `_scratch` and `.claude`, its
+  artifacts, and a session's directory and the files read from it. A command that opens a session
+  through a refused link stops with a message naming it (replace it with a real directory, or with
+  a link to a local one inside the same directory); the council readers treat a run behind one as
+  unreadable or outside the project. The project directory itself may be reached through a link.
 - **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs
@@ -77,7 +82,8 @@ All notable changes to Amicus are documented here. Format follows
   come from `--template`, a pack file or a run; a value naming `\\server\share\…`, `//server/share/…`,
   `\\?\…`, `\\.\…` (or `/net/…` on macOS) is refused before anything is read, whoever supplied it.
   Built-in names, names in your template store and local paths work as before. A template you kept
-  on a network share is refused too: copy it to a local path (or into your template store).
+  on a network share is refused too: copy it to a local path (or into your template store). When a
+  pack's template does not resolve, validation now says so without repeating the value.
 - **A council run's `run.json` can no longer point `status` or `abort` at another directory.**
   Status (the CLI, the MCP status and wait tools, the Workspace's live view) reads a running
   stage's wave and leg records from the directory that stage records, and abort (the CLI, the MCP
@@ -91,8 +97,9 @@ All notable changes to Amicus are documented here. Format follows
   `claudeReviewFile` and the `pack` argument, were handed to the filesystem (or to the engine)
   before the project-root allowlist decided. A network, device or macOS `/net` path is now accepted
   only when it lies, by text, under an allowed root (home, cwd, temp, `AMICUS_PROJECT_DIR` or
-  `AMICUS_PROJECT_ROOTS`, the client's root); a local path is unaffected. Paths you type on the
-  command line (`--cwd`, `--project`, `--out-dir`) are not restricted.
+  `AMICUS_PROJECT_ROOTS`, the client's root); a local path is unaffected. A root listed as a mapped
+  drive does not admit the same share spelled as `\\server\share\…`: list that spelling too. Paths you
+  type on the command line (`--cwd`, `--project`, `--out-dir`) are not restricted.
 - **Abort signals a recorded process id only when it is a valid target.** A council run's
   `run.json` `pid`, its `spawn.pid`, and a session's `metadata.json` `pid` are files in the project
   tree. A value that is not a whole number above 1, or that names amicus's own process or its
@@ -112,16 +119,19 @@ All notable changes to Amicus are documented here. Format follows
   output lines (in the fold, a `VERDICT:` line) or add a terminal hyperlink. A string holding a
   control character (newline, tab and escape included), a bidi control, a line or paragraph
   separator, an invisible format character or a Unicode tag character now goes through the house
-  sanitizer, as one line with no length cap (the fold's chair text keeps its line breaks); zero-width
-  joiners stay, so names and emoji are unchanged. An ordinary string is unchanged byte for byte, and
-  words are never rewritten. A `runDir` holding such a character is reported as `null`. Errors and
+  sanitizer, as one line with no length cap (the fold's chair text keeps its line breaks, and fold
+  markers are removed after cleaning, so a hidden one cannot reappear); zero-width joiners stay, so
+  names and most emoji are unchanged, but the England, Scotland and Wales flags, built from tag
+  characters, lose them. An ordinary string is unchanged byte for byte, and words are never
+  rewritten. A `runDir` holding such a character is reported as `null`. Errors and
   warnings from `pack save --from-run` that quote a run's values are cleaned the same way.
-- **Not covered by these entries.** Non-council session rows in `amicus list`, and `amicus read`,
-  `amicus status` and `amicus watch` of an ordinary session, still print a session's own
-  `metadata.json` strings as written. The Workspace's detail panels show `run.json`, tally and verdict prose without removing
-  bidi controls (as text, never as markup). WebDAV forms (`\\host@SSL\…`) are refused by their text,
-  but behaviour with the Windows WebClient service running, and every macOS rule above, were not
-  measured.
+- **Not covered by these entries.** An abort you run still signals a planted ORDINARY process id.
+  Plain (non-council) session rows in `amicus list`, and `amicus read`, `amicus status` and
+  `amicus watch` of a plain session, still print a session's own `metadata.json` strings as
+  written. The Workspace's detail panels show `run.json`, tally and verdict prose without removing
+  bidi controls (as text, never as markup). Every macOS rule above comes from reading and was not
+  measured on a Mac. WebDAV forms (`\\host@SSL\…`) are refused by their text, but behaviour with the
+  Windows WebClient service running was not measured.
 
 ## [4.16.2] - 2026-11-19
 

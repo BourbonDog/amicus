@@ -203,10 +203,12 @@ Key semantics:
   network share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`) is refused unless
   the project itself lives on that same share, and on macOS so is a path under `/net` unless the
   project is under the same `/net/<host>`. A symlink or junction on the way to a run directory, or
-  as the project's `.claude` directory, its sessions directory or an entry in it, is looked at first
-  and followed only when its target passes the same check, so a `.claude` shared across worktrees
-  keeps working; a link to a network, device or `/net` location is refused with a message naming
-  it (replace it with a real directory or a link to a local one). Open a project the same way each
+  as the project's `.claude` directory or its sessions directory, is looked at first and followed
+  only when its target passes the same check, so a `.claude` shared across worktrees keeps working.
+  Inside a run directory or the sessions directory (a run's files, `_scratch`, a session's
+  directory and files), a link is also followed only when it stays inside that directory. A link
+  that fails is not followed; opening a session through one stops with a message naming it
+  (replace it with a real directory, or a link to a local one). Open a project the same way each
   time: one opened as a mapped drive (`Z:\proj`) does not see runs recorded under its share name
   (`\\server\share\proj`), or the reverse. A run directory on a drive letter passes the text check
   even when the letter is a mapped network drive (it is your own mapping, not a name a file chose),
