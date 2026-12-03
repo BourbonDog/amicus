@@ -120,6 +120,12 @@ All notable changes to Amicus are documented here. Format follows
   all-zero tokens are treated as not reported, because a completed call cannot have used zero
   tokens.
 
+- **An error leg whose engine error message was blank now records the error's name as its death
+  reason.** Where the engine's error carried a blank (whitespace-only) message, the leg's `reason`
+  in `metadata.json` and its run document was that blank; it is now the error's name (for example
+  `APIError`), or `Unknown model error` when the error has no name, so dead-leg notices print that
+  name instead of an empty clause or `no reason recorded`. (N-01)
+
 ### Fixed
 
 - **An error that arrives after a leg's text is no longer dropped (N-01).** When the engine
@@ -135,9 +141,10 @@ All notable changes to Amicus are documented here. Format follows
   followed the error: the error is on the leg's last message with text or reasoning, or on a later
   one (reasoning counts as text here). A leg that produced more text or reasoning after an error,
   or that was refused at the client boundary and then streamed text, records no `lateError`; that
-  error is then only in amicus's log line `Session error detected in assistant message`. An error
-  with no usable message is kept as its error name (with a status code when it has one), else as
-  `(no message)`, and an error object keeps its message. Not covered yet:
+  error is then only in amicus's log line `Session error detected in assistant message`. An engine
+  error whose message is blank is kept as the error's name (for example `APIError`; no status code
+  is added), or as `Unknown model error` when it has no name; a message that is left empty once
+  control characters are removed is kept as `(no message)`. Not covered yet:
   `amicus_status` and `amicus_read` in `summary` mode do not show the field (`amicus_read` in
   `metadata` mode does), human `amicus read <taskId>` and `amicus status` do not print the note,
   an interactive (GUI) session never detects the case, and the CI sticky comment does not list
