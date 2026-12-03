@@ -54,6 +54,28 @@ test('an in-project run row carries no hint key', () => {
   expect('hint' in row).toBe(false);
 });
 
+// Review C1: a real outside directory whose NAME is shell syntax (legal on every OS this runs on).
+// The row and the detail carry the fallback hint and runDir null, never the planted string.
+test('a hostile outside directory name reaches neither the row nor the detail', () => {
+  const hostile = path.join(root, 'out-$(touch PWNED7);x');
+  runState.initRun(hostile, {
+    schemaVersion: 2, type: 'council-run', runId: 'wshost281', status: 'running', stages: [],
+    bench: ['gemini', 'gpt'], chair: 'deepseek', options: { outDir: hostile }, usage: null,
+    createdAt: new Date().toISOString(),
+  });
+  runState.writePointer(project, 'wshost281', hostile);
+  const fallback = outsideRunHint(project, 'wshost281', { runDir: hostile });
+  expect(fallback).toContain('cannot be shown safely');
+  const row = scanCouncilRuns(project).find((r) => r.runId === 'wshost281');
+  const d = getRunDetail(project, 'wshost281');
+  for (const obj of [row, d]) {
+    expect(obj.error).toBe('run directory escapes project');
+    expect(obj.hint).toBe(fallback);
+    expect(obj.runDir).toBeNull();
+    expect(JSON.stringify(obj)).not.toContain('PWNED7');
+  }
+});
+
 test('the pointer-missing message names the second pointer an outside --out-dir keeps', () => {
   const { error } = readPointer(project, '99999999');
   expect(error).toMatch(/LAUNCH directory/);

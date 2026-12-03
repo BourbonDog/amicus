@@ -10,42 +10,104 @@
  * cli-handlers-watch.js :: resolveWatchTarget, and the Workspace's run-scan and run-detail), so the
  * run also keeps a pointer in its own directory (run-state.js :: initCouncilRun) and
  * `--cwd <runDir>` reaches it through the same fence. The CLI start Notice and every "not found"
- * that meets a fenced-out pointer use the sentence below; none of them words it by hand.
+ * that meets a fenced-out pointer use the sentences below; none of them words it by hand.
  *
- * The directory is a string out of a pointer file that anyone who can write the project tree can
- * plant, so it is (a) never stat'ed, read or written here (the out-dir need not even exist), and
- * (b) quoted only through the house sanitizer (utils/text-sanitize.js :: collapseExcerpt): ANSI and
- * bidi controls dropped, other control bytes collapsed to spaces, one line, capped. Markdown and
- * quotes are NOT stripped: the CLI prints to a terminal and the Workspace sets textContent, where
- * both are inert.
+ * TRUST (review C1). A pointer file is attacker-writable: anyone who can write the project tree
+ * can plant one, and a freshly cloned hostile repo is enough. The hint is a COMMAND the user (or an
+ * agent reading `--json` error.hint) may run, and sanitizing terminal escapes does not make a path
+ * safe inside a shell command (`"`, `$( )`, backticks, `;` survive). So:
+ * - the run id is never taken from a pointer's contents: callers pass the id the user typed, or a
+ *   pointer's FILENAME id, and it is used only if it matches the task-id grammar
+ *   (utils/validators.js :: validateTaskId);
+ * - the directory is printed, and the command form offered, only when isSafeDisplayDir accepts
+ *   it. Otherwise the fallback sentence names no directory and no id it cannot vouch for, and
+ *   echoes no byte of the pointer, sanitized or not.
  *
- * outsideRunHint, outsideRunHintField and outsideRunNotice touch no file: isPathInside is lexical
- * (on darwin it stats the PROJECT to learn whether its volume folds case, never the run dir).
- * outsideRunHintForId also reads the launch project's own pointer file, and nothing else.
+ * The directory is never stat'ed, read or written here (the out-dir need not even exist):
+ * isSafeDisplayDir is pure string work and isPathInside is lexical (on darwin it stats the PROJECT
+ * to learn whether its volume folds case, never the run dir). outsideRunHintForId also reads the
+ * launch project's own pointer file, and nothing else.
+ *
+ * The start Notice (outsideRunNotice) quotes the --out-dir the USER passed on their own command
+ * line (cli-handlers-council-run.js resolves it from args['out-dir']); it never comes from a
+ * pointer, so it keeps the plain sanitizer.
  */
 
 const { isPathInside } = require('../project-root-allowlist');
 const { collapseExcerpt, safeFragment } = require('../utils/text-sanitize');
+const { validateTaskId } = require('../utils/validators');
 
-/** The quoted directory's cap: room for a long Windows path, not for a payload. */
+/** The longest directory that is ever printed (and the Notice's quoting cap). */
 const MAX_DIR_CHARS = 400;
 
-/** `amicus status <id> --cwd "<dir>" (…)`: the address, both values sanitized. */
-function addressClause(runId, runDir) {
-  const id = safeFragment(String(runId).replace(/^council-/, ''));
-  const dir = collapseExcerpt(runDir, MAX_DIR_CHARS);
-  return `amicus status ${id} --cwd "${dir}" (the same --cwd works for abort, list and watch; over MCP pass it as "project")`;
+const ALSO = '(the same --cwd works for abort, list and watch; over MCP pass it as "project")';
+
+/**
+ * True only for an absolute LOCAL path made of characters that mean nothing to a shell, so the
+ * hint can print it inside double quotes verbatim. The rules:
+ * - a string of 1..MAX_DIR_CHARS characters (longer is refused, never cut: a cut path is a wrong
+ *   command);
+ * - a Windows drive path (`X:\` or `X:/`) or a POSIX path starting with exactly one `/`. UNC and
+ *   device forms (`\\host\share`, `//host/share`, `\\?\`, `\\.\`), drive-relative `C:foo` and
+ *   relative paths are refused;
+ * - after the drive prefix, only ASCII letters, digits and `_ - . / \` (so the colon appears only
+ *   as the drive separator in position 2);
+ * - no `..` segment and no doubled separator (no empty segment).
+ * Why that set is inert, checked against each shell's metacharacters:
+ * - bash: none of `$` `` ` `` `"` `!` (history) appears, so nothing expands inside double quotes.
+ *   A backslash there is literal except before `$` `` ` `` `"` `\` newline, and no doubled
+ *   separator means no `\\` pair, so a Windows path also reads back unchanged.
+ * - PowerShell: `$` and `` ` `` are its only double-quote specials, and neither appears.
+ * - cmd.exe: `%` and `!` (delayed expansion) expand inside quotes and `"` ends them; none appears.
+ *   `& | < > ^ ( )` are inert inside quotes and are refused anyway.
+ * Unquoted it would NOT be portable (bash reads `\` as an escape), so the hint keeps the quotes.
+ * @param {unknown} dir
+ * @returns {boolean}
+ */
+function isSafeDisplayDir(dir) {
+  if (typeof dir !== 'string' || !dir || dir.length > MAX_DIR_CHARS) { return false; }
+  let rest;
+  if (/^[A-Za-z]:[\\/]/.test(dir)) { rest = dir.slice(2); }
+  else if (/^\/(?![\\/])/.test(dir)) { rest = dir; }
+  else { return false; }
+  if (!/^[A-Za-z0-9_.\-/\\]+$/.test(rest)) { return false; }
+  if (/[\\/]{2}/.test(rest)) { return false; }
+  return !rest.split(/[\\/]/).some((seg) => seg === '..');
+}
+
+/** The caller's id without `council-`, or null unless it matches the task-id grammar. */
+function trustedRunId(runId) {
+  if (typeof runId !== 'string') { return null; }
+  const id = runId.replace(/^council-/, '');
+  return validateTaskId(id).valid ? id : null;
 }
 
 /**
  * The CLI's start Notice for a run whose directory is outside the project
- * (cli-council-run-tools.js :: checkCouncilRunTools prints it before the run starts).
+ * (cli-council-run-tools.js :: checkCouncilRunTools prints it before the run starts). Both values
+ * are the user's own (their --run-id, already validated, and their --out-dir).
  * @param {string} runId
  * @param {string} runDir
  * @returns {string}
  */
 function outsideRunNotice(runId, runDir) {
-  return `Notice: this run's directory is outside the project, so the launch directory cannot find it; address it from there: ${addressClause(runId, runDir)}`;
+  const id = safeFragment(String(runId).replace(/^council-/, ''));
+  const dir = collapseExcerpt(runDir, MAX_DIR_CHARS);
+  return "Notice: this run's directory is outside the project, so the launch directory cannot find it; "
+    + `address it from there: amicus status ${id} --cwd "${dir}" ${ALSO}`;
+}
+
+/**
+ * The fallback for a pointer whose directory (or id) cannot be vouched for: it names the run only
+ * by a trusted id, and the directory only by a placeholder.
+ * @param {string|null} id a trusted id, or null
+ * @returns {string}
+ */
+function unsafeLocationHint(id) {
+  const who = id ? `council run ${id}` : 'a council run';
+  return `${who} was launched here, but its directory is outside this project and the location its `
+    + 'pointer records cannot be shown safely; address it with the --out-dir you launched it with: '
+    + '--cwd <your --out-dir> (the same --cwd works for status, abort, list and watch; over MCP pass it as "project")';
 }
 
 /**
@@ -54,32 +116,36 @@ function outsideRunNotice(runId, runDir) {
  * string, or the runDir is lexically inside the project (an unreadable in-tree dir is a different
  * problem, and this sentence would be false for it).
  * @param {string} project the directory the caller asked from
- * @param {string} runId the id the caller asked for (with or without `council-`)
+ * @param {unknown} runId a TRUSTED-SIDE id: the one the user typed, or the pointer's filename id;
+ *   never the pointer's `runId` field
  * @param {{runDir?: unknown}|null} ptr the pointer the caller already read
  * @returns {string|null}
  */
 function outsideRunHint(project, runId, ptr) {
   if (!ptr || typeof ptr.runDir !== 'string' || !ptr.runDir) { return null; }
   if (typeof project !== 'string' || !project || isPathInside(ptr.runDir, project)) { return null; }
-  const id = safeFragment(String(runId).replace(/^council-/, ''));
-  return `council run ${id} was launched here, but its directory is outside this project; address it from there: ${addressClause(runId, ptr.runDir)}`;
+  const id = trustedRunId(runId);
+  if (!id || !isSafeDisplayDir(ptr.runDir)) { return unsafeLocationHint(id); }
+  return 'council run ' + id + ' was launched here, but its directory is outside this project; '
+    + `address it from there: amicus status ${id} --cwd "${ptr.runDir}" ${ALSO}`;
 }
 
 /**
- * outsideRunHint as a spread for a row object: `{hint}` for an outside run, `{}` otherwise, so a
- * row that has no hint keeps exactly the keys it had.
+ * outsideRunHint as a spread for a row object: `{hint, runDir}` for an outside run, where runDir is
+ * the path when isSafeDisplayDir accepts it and null otherwise (it overrides a row's raw runDir, so
+ * a planted string never rides along); `{}` for any other row, which keeps exactly its keys.
  * @param {string} project
- * @param {string} runId
+ * @param {unknown} runId a trusted-side id (see outsideRunHint)
  * @param {{runDir?: unknown}|null} ptr
- * @returns {{hint: string}|{}}
+ * @returns {{hint: string, runDir: string|null}|{}}
  */
 function outsideRunHintField(project, runId, ptr) {
   const hint = outsideRunHint(project, runId, ptr);
-  return hint ? { hint } : {};
+  return hint ? { hint, runDir: isSafeDisplayDir(ptr.runDir) ? ptr.runDir : null } : {};
 }
 
 /**
- * outsideRunHint for a caller that has only the id: reads
+ * outsideRunHint for a caller that has only the id the user typed: reads
  * `<project>/.claude/amicus_sessions/council-<id>.json` (run-state.js :: readPointer) and nothing
  * else. Null on any failure.
  * @param {string} project
@@ -92,4 +158,6 @@ function outsideRunHintForId(project, runId) {
   return outsideRunHint(project, runId, ptr);
 }
 
-module.exports = { outsideRunNotice, outsideRunHint, outsideRunHintField, outsideRunHintForId, MAX_DIR_CHARS };
+module.exports = {
+  outsideRunNotice, outsideRunHint, outsideRunHintField, outsideRunHintForId, isSafeDisplayDir, MAX_DIR_CHARS,
+};

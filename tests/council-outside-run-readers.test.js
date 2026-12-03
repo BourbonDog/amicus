@@ -7,12 +7,16 @@
  * reaches stdout/stderr, and record fs to show no reader stats, reads or writes the out-dir to
  * build the message. The MCP tools' text lives in src/mcp-server.js (another lane this wave): it is
  * pinned here as UNCHANGED, echoing nothing of the out-dir.
+ *
+ * Fix round 1 (review C1): a planted runDir or a planted runId in a pointer's CONTENTS must not
+ * reach any output, not even sanitized: a quoted-but-sanitized path is still shell syntax in the
+ * suggested command. The hostile tests assert the planted marker strings are ABSENT.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const runState = require('../src/council/run-state');
-const { outsideRunHint, MAX_DIR_CHARS } = require('../src/council/outside-run-hint');
+const { outsideRunHint } = require('../src/council/outside-run-hint');
 
 let root; let project; let outside;
 beforeEach(() => {
@@ -36,6 +40,10 @@ function seedOutside(runId) {
   runState.writePointer(project, runId, outside);
 }
 const hintFor = (runId, runDir = outside) => outsideRunHint(project, runId, { runDir });
+const FB_TAIL = 'its directory is outside this project and the location its pointer records cannot be shown '
+  + 'safely; address it with the --out-dir you launched it with: --cwd <your --out-dir> '
+  + '(the same --cwd works for status, abort, list and watch; over MCP pass it as "project")';
+const fallback = (id) => `council run ${id} was launched here, but ${FB_TAIL}`;
 
 /** Run fn with stdout/stderr/console captured and process.exit turned into a throw. */
 async function capture(fn) {
@@ -146,41 +154,85 @@ describe('list from the launch directory', () => {
     const { out } = await capture(() => list());
     expect(out).toContain('(+1 more outside this project)');
   });
-});
 
-describe('a hostile runDir reaches stdout/stderr only sanitized, and MCP echoes none of it', () => {
-  const HOSTILE = () => `${outside}\u001b[31mRED\u001b[0m\u0007\nFAKE: aborted OK‮evil/${'a'.repeat(5000)}`;
-  /** A pointer only: the hostile directory never exists, and nothing may need it to. */
-  const plant = (runId) => runState.writePointer(project, runId, HOSTILE());
-  const BAD = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
-
-  test('status human: one hint line, no escape/control/bidi characters, the path capped', async () => {
-    plant('ho281s');
-    const { err } = await capture(() => status('ho281s'));
-    expect(err).not.toMatch(BAD);
-    const lines = err.split('\n').filter(Boolean);
-    expect(lines).toHaveLength(2);
-    expect(lines[1].startsWith('  → council run ho281s was launched here')).toBe(true);
-    expect(lines[1]).toContain('FAKE: aborted OK');
-    const quoted = /--cwd "([^"]*)"/.exec(lines[1])[1];
-    expect(quoted.length).toBeLessThanOrEqual(MAX_DIR_CHARS);
-  });
-
-  test('status --json and abort --json: error.hint is the sanitized sentence', async () => {
-    plant('ho281j');
-    const s = await capture(() => status('ho281j', { json: true }));
-    const a = await capture(() => abort('ho281j', { json: true }));
-    for (const doc of [JSON.parse(s.out), JSON.parse(a.out)]) {
-      expect(doc.error.hint).toBe(hintFor('ho281j', HOSTILE()));
-      expect(doc.error.hint).not.toMatch(BAD);
+  // Review C1: the id in the suggested command came from the pointer's CONTENTS. Named mutant
+  // IDFROMCONTENT reddens it.
+  test('the id comes from the pointer FILENAME, never from its contents', async () => {
+    fs.mkdirSync(path.dirname(runState.pointerPath(project, 'm01')), { recursive: true });
+    fs.writeFileSync(runState.pointerPath(project, 'm01'), JSON.stringify({ runId: 'zz; touch PWNED5; #', runDir: outside }));
+    const human = await capture(() => list());
+    const json = await capture(() => list({ json: true }));
+    for (const text of [human.out + human.err, json.out + json.err]) {
+      expect(text).toContain(`council runs: ${hintFor('m01')}`);
+      expect(text).not.toContain('PWNED5');
+      expect(text).not.toContain('zz;');
     }
   });
 
-  test('abort human: the hint line carries no escape/control/bidi characters', async () => {
-    plant('ho281a');
-    const { err } = await capture(() => abort('ho281a'));
-    expect(err).toContain('  → council run ho281a was launched here');
-    expect(err.replace(/\n/g, '')).not.toMatch(BAD);
+  test('a pointer whose filename id is outside the grammar is not listed and names nothing', async () => {
+    const dir = path.dirname(runState.pointerPath(project, 'x'));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'council-a;bPWNED6.json'), JSON.stringify({ runId: 'a;bPWNED6', runDir: outside }));
+    const { out, err } = await capture(() => list());
+    expect(out + err).not.toContain('PWNED6');
+    expect(out + err).not.toContain('council runs: council run');
+  });
+});
+
+// Review C1: the reviewer's hostile set (review-ptr/probe-hostile.js, probe-inject.js). Each value
+// carries markers that must be ABSENT from every reader's final output.
+const ESC = '\u001b';
+const HOSTILE = [
+  ['ANSI CSI and OSC', (o) => `${o}${ESC}[31mRED${ESC}[0m${ESC}]0;title\u0007${ESC}[2J`, ['RED', 'title']],
+  ['CR/LF forging a line', (o) => `${o}\r\nFAKE: Session aborted OK\rX`, ['FAKE']],
+  ['NUL', (o) => `${o}\u0000tailmark`, ['tailmark']],
+  ['bidi', (o) => `${o}\u202eevil\u2066x\u2069`, ['evil']],
+  ['10,000 characters', (o) => `${o}/${'a'.repeat(10000)}`, ['aaaaaaaaaa']],
+  ['markdown and HTML', (o) => `${o}/[click](https://evil.example) \`code\` <img src=x onerror=alert(1)> **b**`, ['click', 'onerror', 'evil.example']],
+  ['a double-quote breakout', (o) => `${o}/x" ; touch PWNED1 ; echo "`, ['PWNED1', 'touch']],
+  ['bash $( ) and backticks', (o) => `${o}/$(touch PWNED2)/\`touch PWNED3\`/\${HOME}`, ['PWNED2', 'PWNED3', 'HOME']],
+  ['PowerShell $( ) and $env:', (o) => `${o}/$(New-Item PWNED4)/$env:USERPROFILE`, ['PWNED4', 'New-Item', 'USERPROFILE']],
+  ['a UNC path', () => '\\\\probe-unc-host.invalid\\share\\OUTSIDE-unc', ['probe-unc-host', 'OUTSIDE-unc']],
+];
+
+describe('a hostile runDir reaches no reader output, not even sanitized (review C1)', () => {
+  test.each(HOSTILE)('%s: status, abort and watch, human and --json', async (_label, runDirOf, markers) => {
+    runState.writePointer(project, 'ho281', runDirOf(outside));
+    const runs = [
+      await capture(() => status('ho281')), await capture(() => status('ho281', { json: true })),
+      await capture(() => abort('ho281')), await capture(() => abort('ho281', { json: true })),
+      await capture(() => watch('ho281')), await capture(() => watch('ho281', { json: true })),
+    ];
+    runs.forEach((r, i) => {
+      expect(r.code).toBe(1);
+      const raw = r.out + r.err;
+      // Odd entries are --json: read the decoded document too (the raw text is JSON-escaped).
+      const doc = i % 2 ? JSON.parse(r.out).error : null;
+      const decoded = doc ? `${doc.message}\n${doc.hint}\n${r.err}` : raw;
+      expect(decoded).toContain(fallback('ho281'));
+      for (const m of markers) { expect(raw).not.toContain(m); expect(decoded).not.toContain(m); }
+      expect(decoded).not.toContain(outside);
+    });
+    for (const r of [runs[1], runs[3], runs[5]]) { expect(JSON.parse(r.out).error.hint).toBe(fallback('ho281')); }
+  });
+
+  test.each(HOSTILE)('%s: list, human and --json', async (_label, runDirOf, markers) => {
+    runState.writePointer(project, 'li281', runDirOf(outside));
+    for (const r of [await capture(() => list()), await capture(() => list({ json: true }))]) {
+      const text = r.out + r.err;
+      expect(text).toContain(`council runs: ${fallback('li281')}`);
+      for (const m of markers) { expect(text).not.toContain(m); }
+      expect(text).not.toContain(outside);
+    }
+  });
+
+  test.each(HOSTILE)('%s: the awareness helpers return nothing of it', (_label, runDirOf, markers) => {
+    runState.writePointer(project, 'aw281', runDirOf(outside));
+    const aw = require('../src/mcp-council-awareness');
+    expect(aw.buildCouncilStatusPayload(project, 'aw281')).toBeNull();
+    expect(aw.abortCouncilRun(project, 'aw281')).toBeNull();
+    const rows = JSON.stringify(aw.listCouncilRuns(project));
+    for (const m of markers) { expect(rows).not.toContain(m); }
   });
 
   // GREEN at base: MCP's text is unchanged here (Deferred to the follow-up on top of lane fr), and
@@ -199,21 +251,27 @@ describe('a hostile runDir reaches stdout/stderr only sanitized, and MCP echoes 
 
 // GREEN at base and after: building the message must not touch the out-dir. realpathSync is not
 // recorded: the fence (utils/path-fence.js :: containsOnDisk) resolves the runDir to REFUSE it,
-// unchanged by this lane. Named mutant HINTSTATS (Task 1) reddens it.
+// unchanged by this lane. Named mutant HINTSTATS (Task 1) reddens it. Fix round 1 (review M5):
+// the callback and fs.promises doors are recorded too.
 describe('no reader stats, reads or writes the out-dir to build its message', () => {
   const METHODS = ['statSync', 'lstatSync', 'readFileSync', 'existsSync', 'readdirSync', 'openSync',
-    'writeFileSync', 'mkdirSync', 'renameSync', 'rmSync', 'unlinkSync', 'appendFileSync', 'accessSync'];
+    'writeFileSync', 'mkdirSync', 'renameSync', 'rmSync', 'unlinkSync', 'appendFileSync', 'accessSync',
+    'stat', 'lstat', 'readFile', 'exists', 'readdir', 'open', 'writeFile', 'mkdir', 'access'];
+  const PROMISE_METHODS = ['stat', 'lstat', 'readFile', 'readdir', 'open', 'writeFile', 'mkdir', 'access'];
   test('status, abort, watch and list from the launch directory', async () => {
     seedOutside('fs281');
-    const spies = METHODS.map((m) => jest.spyOn(fs, m));
+    const spies = [
+      ...METHODS.map((m) => [m, jest.spyOn(fs, m)]),
+      ...PROMISE_METHODS.map((m) => [`promises.${m}`, jest.spyOn(fs.promises, m)]),
+    ];
     try {
       await capture(() => status('fs281'));
       await capture(() => abort('fs281'));
       await capture(() => watch('fs281', { json: true }));
       await capture(() => list());
       const touched = [];
-      spies.forEach((s, i) => { for (const c of s.mock.calls) { if (String(c[0]).startsWith(outside)) { touched.push([METHODS[i], String(c[0])]); } } });
+      for (const [m, s] of spies) { for (const c of s.mock.calls) { if (String(c[0]).startsWith(outside)) { touched.push([m, String(c[0])]); } } }
       expect(touched).toEqual([]);
-    } finally { for (const s of spies) { s.mockRestore(); } }
+    } finally { for (const [, s] of spies) { s.mockRestore(); } }
   });
 });

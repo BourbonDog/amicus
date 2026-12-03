@@ -4,13 +4,18 @@
  * run whose directory is outside its launch project is addressed. Its runDir comes from a pointer
  * file anyone who can write the project tree can plant, so these tests feed it attacker-chosen
  * values, read what comes out, and record fs to prove it never touches the out-dir.
+ *
+ * Fix round 1 (review C1): a sanitized-but-quoted directory is still shell syntax, so the command
+ * form is printed only for a directory that passes isSafeDisplayDir, and only with an id from the
+ * trusted side (the id the user typed, or a pointer's FILENAME) that matches the task-id grammar.
+ * Anything else gets the fallback sentence, which echoes nothing from the pointer.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const runState = require('../../src/council/run-state');
 const {
-  outsideRunNotice, outsideRunHint, outsideRunHintForId, outsideRunHintField, MAX_DIR_CHARS,
+  outsideRunNotice, outsideRunHint, outsideRunHintForId, outsideRunHintField, isSafeDisplayDir, MAX_DIR_CHARS,
 } = require('../../src/council/outside-run-hint');
 
 let root; let project; let out;
@@ -26,12 +31,23 @@ afterEach(() => {
 });
 
 const TAIL = '(the same --cwd works for abort, list and watch; over MCP pass it as "project")';
-const FS_METHODS = ['statSync', 'lstatSync', 'realpathSync', 'readFileSync', 'existsSync', 'readdirSync',
-  'openSync', 'writeFileSync', 'mkdirSync', 'renameSync', 'rmSync', 'unlinkSync', 'appendFileSync', 'accessSync'];
+const FB_TAIL = 'its directory is outside this project and the location its pointer records cannot be shown '
+  + 'safely; address it with the --out-dir you launched it with: --cwd <your --out-dir> '
+  + '(the same --cwd works for status, abort, list and watch; over MCP pass it as "project")';
+const fallback = (id) => `council run ${id} was launched here, but ${FB_TAIL}`;
+const FALLBACK_NO_ID = `a council run was launched here, but ${FB_TAIL}`;
 
-/** Every [method, firstArg] fs call made while fn runs (the real fs still answers). */
+const FS_METHODS = ['statSync', 'lstatSync', 'realpathSync', 'readFileSync', 'existsSync', 'readdirSync',
+  'openSync', 'writeFileSync', 'mkdirSync', 'renameSync', 'rmSync', 'unlinkSync', 'appendFileSync', 'accessSync',
+  'stat', 'lstat', 'realpath', 'readFile', 'exists', 'readdir', 'open', 'writeFile', 'mkdir', 'access'];
+const FS_PROMISE_METHODS = ['stat', 'lstat', 'realpath', 'readFile', 'readdir', 'open', 'writeFile', 'mkdir', 'access'];
+
+/** Every [method, firstArg] fs call (sync, callback and fs.promises) made while fn runs. */
 function recordFs(fn) {
-  const spies = FS_METHODS.map((m) => [m, jest.spyOn(fs, m)]);
+  const spies = [
+    ...FS_METHODS.map((m) => [m, jest.spyOn(fs, m)]),
+    ...FS_PROMISE_METHODS.map((m) => [`promises.${m}`, jest.spyOn(fs.promises, m)]),
+  ];
   try {
     const value = fn();
     const calls = [];
@@ -42,11 +58,22 @@ function recordFs(fn) {
   }
 }
 
-describe('outsideRunHint', () => {
+describe('outsideRunHint for an honest run (a plain local path)', () => {
   test('names the run, the out-dir and the --cwd flag for a run dir outside the project', () => {
     expect(outsideRunHint(project, 'r281', { runId: 'r281', runDir: out })).toBe(
       'council run r281 was launched here, but its directory is outside this project; address it from there: '
       + `amicus status r281 --cwd "${out}" ${TAIL}`);
+  });
+
+  test('pins the exact sentence for a literal Windows and a literal POSIX path', () => {
+    const win = 'C:\\Users\\me\\AppData\\Local\\Temp\\amicus-out-x1';
+    const posix = '/tmp/amicus-out-x1';
+    expect(outsideRunHint('/home/me/proj', 'r281', { runDir: win })).toBe(
+      'council run r281 was launched here, but its directory is outside this project; address it from there: '
+      + `amicus status r281 --cwd "C:\\Users\\me\\AppData\\Local\\Temp\\amicus-out-x1" ${TAIL}`);
+    expect(outsideRunHint('/home/me/proj', 'r281', { runDir: posix })).toBe(
+      'council run r281 was launched here, but its directory is outside this project; address it from there: '
+      + `amicus status r281 --cwd "/tmp/amicus-out-x1" ${TAIL}`);
   });
 
   test('strips a council- prefix from the id it prints', () => {
@@ -70,34 +97,111 @@ describe('outsideRunHint', () => {
   });
 });
 
-describe('hostile runDir values are quoted only through the house sanitizer', () => {
-  const ESC = '\u001b';
+describe('isSafeDisplayDir: the allowlist a directory must pass before it is printed', () => {
   test.each([
-    ['C0 controls', () => `${out}\u0007\u0000x\u0008y`, () => `${out} x y`],
-    ['ANSI CSI and OSC', () => `${out}${ESC}[31mRED${ESC}[0m${ESC}]0;title\u0007`, () => `${out}RED`],
-    ['a newline that would forge a second line', () => `${out}\nFAKE: Session aborted OK`, () => `${out} FAKE: Session aborted OK`],
-    ['a bidi override', () => `${out}‮evil`, () => `${out}evil`],
-  ])('%s', (_label, runDirOf, quotedOf) => {
-    const hint = outsideRunHint(project, 'r281', { runDir: runDirOf() });
-    expect(hint).toContain(`--cwd "${quotedOf()}" ${TAIL}`);
-    expect(hint).not.toMatch(/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/);
+    ['a Windows temp path', 'C:\\Users\\sendt\\AppData\\Local\\Temp\\amicus-out-x1'],
+    ['a Windows path with forward slashes', 'C:/Users/sendt/code/amicus-out'],
+    ['a POSIX tmp path', '/tmp/amicus-out-x1'],
+    ['a POSIX path with dots, dashes and underscores', '/home/user/runs/council-abc_1.2'],
+  ])('accepts %s', (_label, dir) => {
+    expect(isSafeDisplayDir(dir)).toBe(true);
   });
 
-  test('a 5,000-character path is capped at MAX_DIR_CHARS and marked as cut', () => {
-    const hint = outsideRunHint(project, 'r281', { runDir: `${out}/${'a'.repeat(5000)}` });
-    const quoted = /--cwd "([^"]*)"/.exec(hint)[1];
-    expect(MAX_DIR_CHARS).toBe(400);
-    expect(quoted).toHaveLength(MAX_DIR_CHARS);
-    expect(quoted.endsWith('…')).toBe(true);
+  test.each([
+    ['a trailing newline', 'C:\\Users\\me\\out\n'],
+    ['a 10,000-character path', `C:\\${'a'.repeat(10000)}`],
+    ['one character over the cap', `/${'a'.repeat(MAX_DIR_CHARS)}`],
+    ['a .. segment', 'C:\\ok\\..\\x'],
+    ['a semicolon', 'C:/ok;x'],
+    ['$( )', '/tmp/$(id)'],
+    ['a backtick', '/tmp/a`id`'],
+    ['a space', 'C:\\Users\\me\\my out'],
+    ['a double quote', 'C:\\Users\\me\\x"y'],
+    ['a single quote', "/tmp/x'y"],
+    ['a percent sign', 'C:\\x\\%PATH%'],
+    ['an ampersand', '/tmp/a&b'],
+    ['a pipe', '/tmp/a|b'],
+    ['angle brackets', '/tmp/a<b>c'],
+    ['a caret', 'C:\\a^b'],
+    ['a bang', '/tmp/a!b'],
+    ['a tilde', '/tmp/~x'],
+    ['a hash', '/tmp/a#b'],
+    ['an equals sign', '/tmp/a=b'],
+    ['a comma', '/tmp/a,b'],
+    ['braces', '/tmp/{a}'],
+    ['a star', '/tmp/a*'],
+    ['a question mark', '/tmp/a?'],
+    ['a UNC path', '\\\\host\\share\\x'],
+    ['a forward-slash UNC path', '//host/share/x'],
+    ['a \\\\?\\ device path', '\\\\?\\C:\\x'],
+    ['a \\\\.\\ device path', '\\\\.\\pipe\\x'],
+    ['a drive-relative path', 'C:foo\\x'],
+    ['a relative path', 'out\\x'],
+    ['a colon after the drive', '/tmp/a:b'],
+    ['a doubled separator', 'C:\\a\\\\b'],
+    ['a non-ASCII character', 'C:\\Users\\m\u00e9\\out'],
+    ['a control character', '/tmp/a\u0007b'],
+    ['an ESC', '/tmp/a\u001b[31mb'],
+    ['a bidi override', '/tmp/a\u202eb'],
+    ['an empty string', ''],
+    ['a number', 12345],
+    ['an object', { a: '/tmp/x' }],
+    ['an array', ['/tmp/x']],
+    ['null', null],
+    ['undefined', undefined],
+  ])('refuses %s', (_label, dir) => {
+    expect(isSafeDisplayDir(dir)).toBe(false);
+  });
+});
+
+// The reviewer's hostile set (review-ptr/probe-hostile.js) plus the shell-injection forms of
+// probe-inject.js. Each carries a marker that must not reach the hint in any form.
+describe('a hostile runDir never reaches the hint, not even sanitized', () => {
+  const ESC = '\u001b';
+  const HOSTILE = [
+    ['ANSI CSI and OSC', (o) => `${o}${ESC}[31mRED${ESC}[0m${ESC}]0;title\u0007${ESC}[2J`, ['RED', 'title']],
+    ['CR/LF forging a line', (o) => `${o}\r\nFAKE: Session aborted OK\rX`, ['FAKE']],
+    ['NUL', (o) => `${o}\u0000tailmark`, ['tailmark']],
+    ['bidi', (o) => `${o}\u202eevil\u2066x\u2069`, ['evil']],
+    ['10,000 characters', (o) => `${o}/${'a'.repeat(10000)}`, ['aaaaaaaaaa']],
+    ['markdown and HTML', (o) => `${o}/[click](https://evil.example) \`code\` <img src=x onerror=alert(1)> **b**`, ['click', 'onerror', 'evil.example']],
+    ['a double-quote breakout', (o) => `${o}/x" ; touch PWNED1 ; echo "`, ['PWNED1', 'touch']],
+    ['bash $( ) and backticks', (o) => `${o}/$(touch PWNED2)/\`touch PWNED3\`/\${HOME}`, ['PWNED2', 'PWNED3', 'HOME']],
+    ['PowerShell $( ) and $env:', (o) => `${o}/$(New-Item PWNED4)/$env:USERPROFILE`, ['PWNED4', 'New-Item', 'USERPROFILE']],
+    ['a UNC path', () => '\\\\probe-unc-host.invalid\\share\\OUTSIDE-unc', ['probe-unc-host', 'OUTSIDE-unc']],
+  ];
+
+  test.each(HOSTILE)('%s: the fallback sentence, with no byte of the planted value', (_label, runDirOf, markers) => {
+    const runDir = runDirOf(out);
+    const hint = outsideRunHint(project, 'r281', { runDir });
+    expect(hint).toBe(fallback('r281'));
+    for (const m of markers) { expect(hint).not.toContain(m); }
+    expect(hint).not.toContain(out);
   });
 
-  test('markdown and HTML in a path are printed literally (inert on a terminal and in textContent)', () => {
-    const runDir = `${out}/[click](https://evil.example) \`code\` <b>x</b> **bold**`;
-    expect(outsideRunHint(project, 'r281', { runDir })).toContain(`--cwd "${runDir}" ${TAIL}`);
+  test('the fallback carries no runnable command', () => {
+    expect(fallback('r281')).not.toContain('amicus status');
+    expect(FALLBACK_NO_ID).not.toContain('amicus status');
+  });
+});
+
+describe('the run id comes only from the trusted side and only in the task-id grammar', () => {
+  test.each([
+    ['an ANSI id', 'r\u001b[2Jx'],
+    ['a shell id', 'ok1; touch PWNED5; #'],
+    ['a 65-character id', 'a'.repeat(65)],
+    ['a non-string id', 42],
+  ])('%s: no id and no command, even for a safe directory', (_label, id) => {
+    const hint = outsideRunHint(project, id, { runDir: out });
+    expect(hint).toBe(FALLBACK_NO_ID);
+    expect(hint).not.toContain('PWNED5');
+    expect(hint).not.toContain(out);
   });
 
-  test('a hostile id is reduced the same way (safeFragment)', () => {
-    expect(outsideRunHint(project, 'r\u001b[2Jx', { runDir: out })).toContain('council run rx was launched here');
+  test('the pointer body runId is never used: only the id the caller passes', () => {
+    const hint = outsideRunHint(project, 'r281', { runId: 'ok1; touch PWNED5; #', runDir: out });
+    expect(hint).toContain('amicus status r281 --cwd');
+    expect(hint).not.toContain('PWNED5');
   });
 });
 
@@ -110,10 +214,17 @@ describe('outsideRunNotice', () => {
 });
 
 describe('outsideRunHintField', () => {
-  test('is { hint } for an outside run and {} otherwise', () => {
+  test('is { hint, runDir } for a safe outside run and {} for an inside one', () => {
     expect(outsideRunHintField(project, 'r281', { runDir: out }))
-      .toEqual({ hint: outsideRunHint(project, 'r281', { runDir: out }) });
+      .toEqual({ hint: outsideRunHint(project, 'r281', { runDir: out }), runDir: out });
     expect(outsideRunHintField(project, 'r281', { runDir: path.join(project, 'x') })).toEqual({});
+  });
+
+  test('carries runDir as null, never the raw string, for an unsafe directory', () => {
+    const runDir = `${out}/$(touch PWNED2)`;
+    const field = outsideRunHintField(project, 'r281', { runDir });
+    expect(field).toEqual({ hint: fallback('r281'), runDir: null });
+    expect(JSON.stringify(field)).not.toContain('PWNED2');
   });
 });
 
@@ -125,6 +236,13 @@ describe('outsideRunHintForId reads the launch pointer and nothing under the out
     expect(calls.filter(([, p]) => p.startsWith(out))).toEqual([]);
     expect(calls).toContainEqual(['readFileSync', runState.pointerPath(project, 'spy281')]);
     expect(fs.existsSync(out)).toBe(false);
+  });
+
+  test('a hostile pointer touches nothing under its runDir either', () => {
+    runState.writePointer(project, 'spy282', `${out}/$(touch PWNED2)`);
+    const { value, calls } = recordFs(() => outsideRunHintForId(project, 'spy282'));
+    expect(value).toBe(fallback('spy282'));
+    expect(calls.filter(([, p]) => p.startsWith(out))).toEqual([]);
   });
 
   test('returns null with no pointer, and with a pointer that is not JSON', () => {

@@ -181,12 +181,13 @@ function councilUnavailableNotice(err) {
  * the rest, so a tree full of planted pointers cannot flood the listing. It rides the same sink as
  * the merge-failed note (`opts.onUnavailable`), so read.js prints it in both modes, unchanged.
  * @param {string} project
- * @param {Array<{runId?: unknown, runDir?: unknown}>} escaped the pointers the fence skipped
+ * @param {Array<{pointerId?: string, runDir?: unknown}>} escaped the pointers the fence skipped
  * @returns {string|null}
  */
 function escapedRunsNotice(project, escaped) {
   const { outsideRunHint } = require('../council/outside-run-hint');
-  const hints = escaped.map((ptr) => outsideRunHint(project, ptr.runId, ptr)).filter(Boolean);
+  // The id is the pointer FILENAME's (run-state.js :: listPointers), never its content `runId` (review C1).
+  const hints = escaped.map((ptr) => outsideRunHint(project, ptr.pointerId, ptr)).filter(Boolean);
   if (!hints.length) { return null; }
   const more = hints.length > 1 ? ` (+${hints.length - 1} more outside this project)` : '';
   return `council runs: ${hints[0]}${more}`;

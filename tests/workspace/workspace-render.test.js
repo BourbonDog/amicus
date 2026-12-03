@@ -554,6 +554,18 @@ describe('workspace-render.js (headless painter proof — the 3 gaps the plan-ma
       expect(container.children[0].children[1].textContent).toContain('HINT-TAIL');
     });
 
+    // Review M5: a hint is text, never markup (el() appends a text node).
+    test('markup in a hint stays text in the sub line', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside3', runDir: null, error: 'run directory escapes project',
+        hint: 'x <img src=x onerror=alert(1)> y',
+      }], null, () => {}, false, () => null);
+      const sub = container.children[0].children[1];
+      expect(sub.textContent).toBe('x <img src=x onerror=alert(1)> y');
+      expect(sub.querySelector('img')).toBeNull();
+    });
+
     test('an error row without a hint still shows its runDir (unchanged)', () => {
       const container = document.createElement('ul');
       AmicusRender.renderRunList(container, [{

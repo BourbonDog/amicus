@@ -229,10 +229,12 @@ function listPointers(project) {
   try { names = fs.readdirSync(root); } catch { return []; }
   const out = [];
   for (const n of names) {
-    if (!/^council-[a-zA-Z0-9_-]{1,64}\.json$/.test(n)) { continue; }
+    const m = /^council-([a-zA-Z0-9_-]{1,64})\.json$/.exec(n);
+    if (!m) { continue; }
     try {
       const ptr = JSON.parse(fs.readFileSync(path.join(root, n), 'utf-8'));
-      if (ptr && ptr.runId && ptr.runDir) { out.push(ptr); }
+      // #281 (review C1): `pointerId` is the FILENAME's id, the one a caller may print; `runId` is file content.
+      if (ptr && ptr.runId && ptr.runDir) { out.push({ ...ptr, pointerId: m[1] }); }
     } catch { /* skip corrupt pointer */ }
   }
   return out;
