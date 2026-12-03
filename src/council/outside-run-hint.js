@@ -52,11 +52,14 @@ const ALSO = '(the same --cwd works for abort, list and watch; over MCP pass it 
  *   relative paths are refused;
  * - after the drive prefix, only ASCII letters, digits and `_ - . / \` (so the colon appears only
  *   as the drive separator in position 2);
- * - no `..` segment and no doubled separator (no empty segment).
+ * - no `..` segment and no doubled separator (no empty segment);
+ * - no trailing separator of either kind (re-review N1: inside double quotes a trailing `\` escapes
+ *   the closing quote in bash and becomes a literal `"` in cmd/MSVC argv). That refuses every root
+ *   too (`C:\`, `C:/`, `/`), which is never a plausible --out-dir.
  * Why that set is inert, checked against each shell's metacharacters:
  * - bash: none of `$` `` ` `` `"` `!` (history) appears, so nothing expands inside double quotes.
- *   A backslash there is literal except before `$` `` ` `` `"` `\` newline, and no doubled
- *   separator means no `\\` pair, so a Windows path also reads back unchanged.
+ *   A backslash there is literal except before `$` `` ` `` `"` `\` newline: no doubled separator
+ *   rules out `\\` and no trailing separator rules out `\"`, so a Windows path reads back unchanged.
  * - PowerShell: `$` and `` ` `` are its only double-quote specials, and neither appears.
  * - cmd.exe: `%` and `!` (delayed expansion) expand inside quotes and `"` ends them; none appears.
  *   `& | < > ^ ( )` are inert inside quotes and are refused anyway.
@@ -66,6 +69,7 @@ const ALSO = '(the same --cwd works for abort, list and watch; over MCP pass it 
  */
 function isSafeDisplayDir(dir) {
   if (typeof dir !== 'string' || !dir || dir.length > MAX_DIR_CHARS) { return false; }
+  if (/[\\/]$/.test(dir)) { return false; }
   let rest;
   if (/^[A-Za-z]:[\\/]/.test(dir)) { rest = dir.slice(2); }
   else if (/^\/(?![\\/])/.test(dir)) { rest = dir; }

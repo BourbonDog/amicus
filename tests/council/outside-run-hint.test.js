@@ -76,6 +76,11 @@ describe('outsideRunHint for an honest run (a plain local path)', () => {
       + `amicus status r281 --cwd "/tmp/amicus-out-x1" ${TAIL}`);
   });
 
+  test('a trailing-separator directory gets the fallback, never a broken --cwd "C:\\x\\" command', () => {
+    expect(outsideRunHint('/home/me/proj', 'r281', { runDir: 'C:\\x\\' })).toBe(fallback('r281'));
+    expect(outsideRunHint('/home/me/proj', 'r281', { runDir: 'C:\\' })).toBe(fallback('r281'));
+  });
+
   test('strips a council- prefix from the id it prints', () => {
     expect(outsideRunHint(project, 'council-r281', { runDir: out })).toContain('amicus status r281 --cwd');
   });
@@ -108,6 +113,14 @@ describe('isSafeDisplayDir: the allowlist a directory must pass before it is pri
   });
 
   test.each([
+    // Re-review N1: a trailing `\` escapes the closing quote in bash and becomes `"` in cmd argv;
+    // a trailing separator of either kind is refused, and with it every root.
+    ['a trailing backslash', 'C:\\x\\'],
+    ['a backslash drive root', 'C:\\'],
+    ['a forward-slash drive root', 'C:/'],
+    ['a trailing forward slash (Windows)', 'C:/x/'],
+    ['a trailing forward slash (POSIX)', '/tmp/x/'],
+    ['the POSIX root', '/'],
     ['a trailing newline', 'C:\\Users\\me\\out\n'],
     ['a 10,000-character path', `C:\\${'a'.repeat(10000)}`],
     ['one character over the cap', `/${'a'.repeat(MAX_DIR_CHARS)}`],
