@@ -138,6 +138,12 @@ function isUnderNet(p) {
   return /^\/net(\/|$)/i.test(path.posix.resolve(p));
 }
 
+/** The /net root key of `p` (`/net/<host>`, ASCII lower-cased), or `''` when `p` is not under /net. */
+function netHostKey(p) {
+  const m = /^\/net(?:\/([^/]*))?/i.exec(path.posix.resolve(p));
+  return m ? `/net/${(m[1] || '').replace(/[A-Z]/g, (c) => c.toLowerCase())}` : '';
+}
+
 /**
  * The root gate: may `targetPath` (a run dir read from a file) be handed to the filesystem at all,
  * given that it should lie inside `dirPath` (the caller's own project)? Pure string work. False for
@@ -156,7 +162,7 @@ function passesRootGate(dirPath, targetPath, platform = process.platform) {
   try {
     const key = windowsRootKey(targetPath);
     if (NETWORK_OR_DEVICE_ROOT.test(key) && key !== windowsRootKey(String(dirPath))) { return false; }
-    if (platform === 'darwin' && isUnderNet(targetPath) && !isUnderNet(String(dirPath))) { return false; }
+    if (platform === 'darwin' && isUnderNet(targetPath) && netHostKey(targetPath) !== netHostKey(String(dirPath))) { return false; }
     return true;
   } catch { return false; } // path.resolve reads process.cwd(), which throws when the cwd is gone: refuse
 }
@@ -172,6 +178,23 @@ function passesRootGate(dirPath, targetPath, platform = process.platform) {
  */
 function isRemoteRootText(p, platform = process.platform) {
   return NETWORK_OR_DEVICE_ROOT.test(windowsRootKey(p)) || (platform === 'darwin' && isUnderNet(p));
+}
+
+/**
+ * True when `rel`, a path recorded in a file (a session's `filesRead` entry), is a RELATIVE path whose
+ * text stays inside `dir`: not absolute in either the POSIX or the Windows sense, not a network,
+ * device or /net path, and not climbing out with `..`. Pure string work, judged before any fs call.
+ * @param {string} dir
+ * @param {unknown} rel
+ * @returns {boolean}
+ */
+function isInsideByText(dir, rel) {
+  if (typeof rel !== 'string' || !rel || path.posix.isAbsolute(rel) || path.win32.isAbsolute(rel) || /^[A-Za-z]:/.test(rel)) { return false; }
+  try {
+    const base = path.resolve(dir);
+    const r = path.relative(base, path.resolve(base, rel));
+    return !isRemoteRootText(rel) && (r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r)));
+  } catch { return false; }
 }
 
 /** An fs error's code when it is a bare symbolic errno (no path can ride in it), else 'UNKNOWN'. */
@@ -252,4 +275,6 @@ function isRunOwnRoot(value, runDir, platform = process.platform) {
   } catch { return false; }
 }
 
-module.exports = { isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText };
+module.exports = {
+  isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText,
+};

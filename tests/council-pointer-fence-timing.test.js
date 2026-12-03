@@ -24,9 +24,25 @@ const unc = () => `\\\\192.0.2.${BASE + next++}\\share\\x`;
 
 let root;
 beforeEach(() => {
-  jest.resetModules();
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'ptr-timing-'));
 });
+
+// Warm-up (review M6): load every reader module and run each reader once against an ordinary local
+// pointer (an in-project run dir that does not exist), so a timed call measures the reader rather than
+// cold module loading. Local paths only.
+beforeAll(async () => {
+  if (process.platform !== 'win32') { return; }
+  const warm = fs.mkdtempSync(path.join(os.tmpdir(), 'ptr-timing-warm-'));
+  try {
+    const project = path.join(warm, 'proj');
+    fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });
+    fs.writeFileSync(path.join(project, '.claude', 'amicus_sessions', 'council-u1.json'),
+      JSON.stringify({ runId: 'u1', runDir: path.join(project, 'council-u1') }));
+    const awareness = require('../src/mcp-council-awareness');
+    const warmers = [...READERS.map(([, run]) => run), (p) => awareness.buildCouncilStatusPayload(p, 'u1'), (p) => awareness.abortCouncilRun(p, 'u1')];
+    for (const run of warmers) { await timed(() => run(project)); jest.restoreAllMocks(); }
+  } finally { fs.rmSync(warm, { recursive: true, force: true }); }
+}, TIMEOUT_MS);
 afterEach(() => {
   jest.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });

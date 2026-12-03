@@ -204,7 +204,9 @@ Key semantics:
   the project itself lives on that same share, and on macOS so is a path under `/net` unless the
   project is under `/net` too. Open a project the same way each time: one opened as a mapped drive
   (`Z:\proj`) does not see runs recorded under its share name (`\\server\share\proj`), or the
-  reverse. `status`, `list` and `watch` print a run's own strings (its id, status, stage names,
+  reverse. A run directory on a drive letter passes the text check even when the letter is a mapped
+  network drive (it is your own mapping, not a name a file chose), so a disconnected mapped drive
+  can still make a reader wait while Windows tries to reach it. `status`, `list` and `watch` print a run's own strings (its id, status, stage names,
   reason, tag) with control and bidi characters removed.
 
 **Exit codes and degradation:**

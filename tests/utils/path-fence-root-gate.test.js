@@ -102,6 +102,14 @@ describe('the macOS /net rule (platform injected)', () => {
   test('darwin keeps a run under a project that itself lives under /net', () => {
     expect(pure(() => passesRootGate('/net/192.0.2.1/proj', '/net/192.0.2.1/proj/council-a1', 'darwin'))).toEqual({ value: true, touches: [] });
   });
+  // Per host, as the Windows rule compares roots: /net/<host> is the root key.
+  test('darwin refuses a run under another /net host than the project\'s own', () => {
+    expect(pure(() => passesRootGate('/net/192.0.2.1/proj', '/net/192.0.2.9/proj/council-a1', 'darwin'))).toEqual({ value: false, touches: [] });
+    expect(pure(() => passesRootGate('/net/192.0.2.1/proj', '/net', 'darwin'))).toEqual({ value: false, touches: [] });
+  });
+  test('darwin keeps a run under the project\'s own /net host, in any ASCII case', () => {
+    expect(pure(() => passesRootGate('/net/nas-a/proj', '/NET/NAS-A/proj/council-a1', 'darwin'))).toEqual({ value: true, touches: [] });
+  });
   test('darwin does not mistake /network for /net', () => {
     expect(pure(() => passesRootGate('/Users/u/proj', '/network/x', 'darwin'))).toEqual({ value: true, touches: [] });
   });

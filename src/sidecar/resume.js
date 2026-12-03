@@ -48,8 +48,8 @@ function checkFileDrift(metadata, project) {
   const changedFiles = [];
 
   for (const file of filesRead) {
-    const filePath = path.join(project, file);
-    if (fs.existsSync(filePath)) {
+    const filePath = path.join(project, file); // a recorded entry: looked at only if its text stays in the project
+    if (require('../utils/path-fence').isInsideByText(project, file) && fs.existsSync(filePath)) {
       const stat = fs.statSync(filePath);
       if (stat.mtimeMs > lastActivityTime) {
         changedFiles.push(file);
