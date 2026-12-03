@@ -3,6 +3,12 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Fixed
+
+- **`amicus doctor --fix` no longer deletes a live session-index row whose project was recorded as a relative path.** Starting the MCP server with a relative `AMICUS_PROJECT_DIR` (for example `./proj`) stored that relative spelling in `sessions-index.json`; the doctor then checked it against its own working directory, found nothing, and pruned the row, so `amicus read <id>` from another project lost the session. A relative project is now stored as an absolute path, and the stale-row prune treats any non-absolute row as unconfirmable, so a row already on disk is left alone: it is never pruned and never rewritten (it still resolves only from the directory it was written in).
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

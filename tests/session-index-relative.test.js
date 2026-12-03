@@ -99,3 +99,100 @@ describe('session-index :: isAbsoluteProjectPath', () => {
     '', './proj', 'proj', '.', '..', 'a/b', 'C:proj', 'C:', undefined, null, 5, {},
   ])('%j is not absolute', (p) => { expect(isAbsoluteProjectPath(p)).toBe(false); });
 });
+
+describe('session-index-prune: a relative row is never judged (B-IO-1, prune side)', () => {
+  const { listStaleSessionIndexEntries, pruneStaleSessionIndexEntries } = require('../src/utils/session-index-prune');
+  let configDir;
+  let prevConfigDir;
+  let indexFile;
+
+  beforeEach(() => {
+    configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-idxrel-prune-'));
+    prevConfigDir = process.env.AMICUS_CONFIG_DIR;
+    process.env.AMICUS_CONFIG_DIR = configDir;
+    indexFile = path.join(configDir, 'sessions-index.json');
+  });
+
+  afterEach(() => {
+    if (prevConfigDir === undefined) { delete process.env.AMICUS_CONFIG_DIR; }
+    else { process.env.AMICUS_CONFIG_DIR = prevConfigDir; }
+    fs.rmSync(configDir, { recursive: true, force: true });
+  });
+
+  // Seam choice: an injected statSync that ALWAYS reports ENOENT. That is exactly what the
+  // doctor's real statSync reports for './proj' from the wrong cwd, without needing the OS cwd.
+  const enoent = () => { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; };
+
+  test('relative rows already on disk are not listed stale, and are never stat-ed, even when statSync says ENOENT', () => {
+    fs.writeFileSync(indexFile, JSON.stringify({
+      'rel-dot': './proj', 'rel-name': 'proj', 'rel-drive': 'C:proj', 'abs-dead': '/gone/p',
+    }));
+    const seen = [];
+    const result = listStaleSessionIndexEntries({ statSync: (p) => { seen.push(p); return enoent(); } });
+    expect(result.staleTaskIds).toEqual(['abs-dead']);   // the absolute dead row is still stale
+    expect(seen).toEqual(['/gone/p']);                  // the relative paths never reached statSync
+    expect(result).toMatchObject({ entryCount: 4, distinctProjectCount: 4, staleProjectCount: 1 });
+  });
+
+  test('list -> prune leaves every relative row byte-identical on disk', () => {
+    const rows = { 'rel-dot': './proj', 'rel-name': 'proj', 'rel-drive': 'C:proj', 'abs-dead': '/gone/p' };
+    fs.writeFileSync(indexFile, JSON.stringify(rows));
+    const { staleTaskIds } = listStaleSessionIndexEntries({ statSync: enoent });
+    expect(pruneStaleSessionIndexEntries(staleTaskIds)).toBe(1);
+    expect(JSON.parse(fs.readFileSync(indexFile, 'utf-8'))).toEqual({
+      'rel-dot': './proj', 'rel-name': 'proj', 'rel-drive': 'C:proj',
+    });
+  });
+
+  test('a hostile relative row (../../Windows) is kept, not stat-ed, not pruned', () => {
+    fs.writeFileSync(indexFile, JSON.stringify({ evil: '../../../../Windows' }));
+    const seen = [];
+    const result = listStaleSessionIndexEntries({ statSync: (p) => { seen.push(p); return enoent(); } });
+    expect(result.staleTaskIds).toEqual([]);
+    expect(seen).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(indexFile, 'utf-8'))).toEqual({ evil: '../../../../Windows' });
+  });
+});
+
+describe('B-IO-1 end to end: the real fs across two cwds (child processes)', () => {
+  // Seam choice: a CHILD PROCESS per cwd. process.chdir() is process-wide and unsupported in jest
+  // worker threads, and fs.statSync resolves a relative path against the OS cwd, which a
+  // process.cwd spy cannot move. The child (tests/helpers/session-index-cwd-child.js) is the
+  // same shape as probe-io1.js.
+  const { spawnSync } = require('child_process');
+  const CHILD = path.join(__dirname, 'helpers', 'session-index-cwd-child.js');
+
+  test('a project recorded relative from one cwd survives doctor run from another; a legacy relative row is untouched', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-idxrel-e2e-'));
+    try {
+      const work = path.join(base, 'work');
+      const other = path.join(base, 'other');
+      fs.mkdirSync(path.join(work, 'proj'), { recursive: true });
+      fs.mkdirSync(other);
+      const cfg = path.join(base, 'cfg');
+      const env = { ...process.env, AMICUS_CONFIG_DIR: cfg };
+      const run = (cwd, ...args) => {
+        const r = spawnSync(process.execPath, [CHILD, ...args], { cwd, env, encoding: 'utf8' });
+        if (r.status !== 0) { throw new Error(`child ${args.join(' ')} exited ${r.status}: ${r.stderr}`); }
+        return r.stdout;
+      };
+
+      run(work, 'record', './proj');                       // the post-fix write
+      const indexFile = path.join(cfg, 'sessions-index.json');
+      const seeded = JSON.parse(fs.readFileSync(indexFile, 'utf-8'));
+      seeded['legacy-task'] = './proj';                    // a row an OLD amicus wrote
+      fs.writeFileSync(indexFile, JSON.stringify(seeded, null, 2));
+
+      const out = JSON.parse(run(other, 'prune'));         // doctor --fix from ANOTHER cwd
+      expect(out.listed.staleTaskIds).toEqual([]);
+      expect(out.removed).toBe(0);
+
+      const after = JSON.parse(fs.readFileSync(indexFile, 'utf-8'));
+      expect(after['legacy-task']).toBe('./proj');         // never pruned, never rewritten
+      expect(fs.realpathSync.native(after['live-task']))
+        .toBe(fs.realpathSync.native(path.join(work, 'proj')));  // stored absolute
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
