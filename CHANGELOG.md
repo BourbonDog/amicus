@@ -3,6 +3,12 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Fixed
+
+- **The Electron "no valid entry" refusal no longer claims Electron publishes no build for your platform.** When the `checksums.json` amicus trusts listed rows for the requested Electron version but none for your platform, the refusal said Electron "publishes no build for this platform" and the GUI was unavailable. That was a guess: the same table shape is produced by a corrupted row for your platform, and by a table holding only a prerelease key. It now says what the code knows: the table has no valid `<platform>-<arch>` entry for that version, the build could not be verified, and if your platform is supported the table is damaged or incomplete, so reinstall amicus. Nothing about the refuse-or-allow decision changed.
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

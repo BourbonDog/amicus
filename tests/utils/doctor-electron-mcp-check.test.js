@@ -311,7 +311,7 @@ describe('scanElectronInstalls (default wiring — #69 lesson: exercise the real
 describe('evaluateElectronInteractive (--fix): an unlisted refusal is not sent back to doctor --fix (A3)', () => {
   // The running copy's OWN table judges its own Electron, so it refuses as `unlisted` only on
   // an unpublished host platform, or for a version its own table lacks. Either way the reason
-  // names the real fix ("the GUI is unavailable here", or "reinstall amicus"), and a
+  // names the real fix ("reinstall amicus", or the skew advice), and a
   // `→ amicus doctor --fix` hint would only run the same refusal again.
   //
   // NAMED MUTANTS
