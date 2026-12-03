@@ -54,8 +54,10 @@ All notable changes to Amicus are documented here. Format follows
   the fence follows it, so a symlink or junction to another machine (or into macOS `/net`) is refused
   without being followed. A project's `.claude` directory, its sessions directory or a pointer file
   that is itself a link is not read at all by the council readers, `amicus list`, `amicus_list` or
-  any command that opens a session by id. The project directory itself may be reached through a
-  link.
+  any command that opens a session by id: such a command now stops with "The project's .claude or
+  sessions directory is a link, which amicus does not follow." If you meet it, make `.claude` and
+  `.claude/amicus_sessions` real directories. The project directory itself may be reached through
+  a link.
 - **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs
@@ -76,7 +78,8 @@ All notable changes to Amicus are documented here. Format follows
 - **A template path that names a network or device location is refused.** A briefing template can
   come from `--template`, a pack file or a run; a value naming `\\server\share\…`, `//server/share/…`,
   `\\?\…`, `\\.\…` (or `/net/…` on macOS) is refused before anything is read, whoever supplied it.
-  Built-in names, names in your template store and local paths work as before.
+  Built-in names, names in your template store and local paths work as before. A template you kept
+  on a network share is refused too: copy it to a local path (or into your template store).
 - **A council run's `run.json` can no longer point `status` or `abort` at another directory.**
   Status (the CLI, the MCP status and wait tools, the Workspace's live view) reads a running
   stage's wave and leg records from the directory that stage records, and abort (the CLI, the MCP
@@ -97,8 +100,9 @@ All notable changes to Amicus are documented here. Format follows
   tree. A value that is not a whole number above 1, or that names amicus's own process or its
   parent, is no longer signalled (on POSIX, `-1` would signal every process you own, and `0` or a
   negative value a process group); `amicus abort` and `amicus_abort` say so in a fixed message, and
-  status treats such a record as one with no pid. A lock file's process id is probed only when it is
-  a whole number above 1.
+  status treats such a record as one with no pid. A liveness check (which sends no signal) needs only
+  a whole number above 1, so amicus's own process may still be checked; lock files are checked the
+  same way.
   This does not stop a planted ORDINARY process id from being signalled by an abort you run.
 - **`amicus resume` looks only at files inside the project when it checks for changes.** A
   session's recorded `filesRead` entries that are absolute or climb out of the project are ignored.

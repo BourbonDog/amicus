@@ -29,13 +29,15 @@ function abortGraceMs() {
 }
 
 /**
- * A process id shape: a safe integer above 1. 0 and negatives address a process GROUP (on POSIX, -1
- * is every process the user owns), 1 is init, and a non-integer is no pid at all. A lock file's
- * liveness probe (signal 0) needs only this.
+ * May this pid, read from a FILE, be PROBED (signal 0, which delivers nothing)? Only a safe integer
+ * above 1: 0 and negatives address a process GROUP (on POSIX, -1 is every process the user owns), 1
+ * is init, and a non-integer is no pid at all. This process and its parent may be probed: a probe of
+ * them is harmless and always answers "alive". Every liveness check of a recorded pid uses this;
+ * every real signal uses isSignallablePid below. Two rules, two names, so no site picks the wrong one.
  * @param {unknown} pid
  * @returns {boolean}
  */
-function isPidShape(pid) {
+function isProbeablePid(pid) {
   return Number.isSafeInteger(pid) && pid > 1;
 }
 
@@ -48,7 +50,7 @@ function isPidShape(pid) {
  * @returns {boolean}
  */
 function isSignallablePid(pid) {
-  return isPidShape(pid) && pid !== process.pid && pid !== process.ppid;
+  return isProbeablePid(pid) && pid !== process.pid && pid !== process.ppid;
 }
 
 /** Printed when a recorded pid is refused. Fixed text: it never repeats the recorded value. */
@@ -60,7 +62,7 @@ const REFUSED_PID_MESSAGE = 'The run record names a process id that is not a val
  * ALIVE, not dead; only ESRCH (and other non-EPERM errors) mean dead.
  */
 function isAlive(pid, kill = process.kill.bind(process)) {
-  if (!isPidShape(pid)) { return false; }
+  if (!isProbeablePid(pid)) { return false; }
   try {
     kill(pid, 0);
     return true;
@@ -166,5 +168,5 @@ function checkSessionLiveness(metadata) {
 
 module.exports = {
   abortGraceMs, isAlive, killPidBestEffort, killPidHard, waitThenKill, checkSessionLiveness,
-  isPidShape, isSignallablePid, REFUSED_PID_MESSAGE,
+  isProbeablePid, isSignallablePid, REFUSED_PID_MESSAGE,
 };

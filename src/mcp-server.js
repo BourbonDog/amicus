@@ -8,7 +8,7 @@ const os = require('os');
 const { logger } = require('./utils/logger');
 const { safeSessionDir } = require('./utils/validators');
 const { getSessionDir, SESSIONS_DIR, sessionsRootUnlessLinked } = require('./session-manager');
-const { isSignallablePid, REFUSED_PID_MESSAGE } = require('./utils/abort-coordinator');
+const { isProbeablePid, isSignallablePid, REFUSED_PID_MESSAGE } = require('./utils/abort-coordinator');
 const { readProgress, isStalled } = require('./sidecar/progress');
 const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
@@ -841,7 +841,7 @@ const handlers = {
 
       // Crash-detection for hard-killed fanout processes: the wave branch
       // returns early, so the single-session pid probe below never runs here.
-      if (metadata.status === 'running' && isSignallablePid(metadata.pid)) { // a file pid: one rule (abort-coordinator.js)
+      if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
         try { process.kill(metadata.pid, 0); } catch (err) {
           // EPERM means the pid exists but we lack permission to signal it —
           // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
@@ -896,7 +896,7 @@ const handlers = {
       return { content };
     }
 
-    if (metadata.status === 'running' && isSignallablePid(metadata.pid)) { // a file pid: one rule (abort-coordinator.js)
+    if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
         // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).

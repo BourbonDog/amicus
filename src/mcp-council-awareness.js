@@ -39,9 +39,9 @@ function subWaveIds(stage) {
  * engine has checkpointed it; before that, the spawning process's record is all
  * there is (see run-state.writeSpawnPid).
  */
-function enginePid(run, runDir) {
+function enginePid(run, runDir, use = 'signal') {
   // File values: an unusable one reads as NO pid, so the record falls back exactly as a pid-less one does.
-  const ok = require('./utils/abort-coordinator').isSignallablePid;
+  const c = require('./utils/abort-coordinator'); const ok = use === 'probe' ? c.isProbeablePid : c.isSignallablePid;
   const spawnPid = ok(run.pid) ? null : runState.readSpawnPid(runDir);
   return ok(run.pid) ? run.pid : (ok(spawnPid) ? spawnPid : null);
 }
@@ -145,7 +145,7 @@ function buildCouncilStatusPayload(project, taskId) {
   if (!run) { return null; }
 
   // Crash detection: a running run.json whose engine pid is gone is 'error'.
-  const pid = run.status === 'running' ? enginePid(run, ptr.runDir) : null;
+  const pid = run.status === 'running' ? enginePid(run, ptr.runDir, 'probe') : null; // a probe: signal 0
   if (pid) {
     try { process.kill(pid, 0); } catch (err) {
       if (err.code !== 'EPERM') {

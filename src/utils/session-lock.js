@@ -18,8 +18,8 @@ const MODE_TIMEOUTS = {
 };
 
 function isPidAlive(pid) {
-  // A lock file is in the sessions dir: probe only a process-id shape (abort-coordinator.js :: isPidShape).
-  if (!require('./abort-coordinator').isPidShape(pid)) { return false; }
+  // A lock file is in the sessions dir: probe only a process-id shape (abort-coordinator.js :: isProbeablePid).
+  if (!require('./abort-coordinator').isProbeablePid(pid)) { return false; }
   try {
     process.kill(pid, 0);
     return true;

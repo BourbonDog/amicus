@@ -69,7 +69,7 @@ describe('amicus_abort: a refused metadata.json pid is reported with the CLI sen
 });
 
 describe('amicus_status: an unusable metadata.json pid is not probed (it reads as no pid)', () => {
-  test.each([[-1], [1], [process.pid]])('single session, pid %p: no probe, still running', async (pid) => {
+  test.each([[-1], [1]])('single session, pid %p: no probe, still running', async (pid) => {
     writeSession('beefb0c1', { status: 'running', pid, headless: true });
     await handlers.amicus_status({ taskId: 'beefb0c1' }, project);
     expect(killSpy).not.toHaveBeenCalled();
@@ -81,6 +81,12 @@ describe('amicus_status: an unusable metadata.json pid is not probed (it reads a
     writeSession('beefb0c2', { status: 'running', type: 'wave', legs: [], pid: -1 });
     await handlers.amicus_status({ taskId: 'beefb0c2' }, project);
     expect(killSpy).not.toHaveBeenCalled();
+  });
+
+  test('this process\'s own pid may be probed (signal 0 delivers nothing): probed, still running', async () => {
+    writeSession('beefb0c4', { status: 'running', pid: process.pid, headless: true });
+    await handlers.amicus_status({ taskId: 'beefb0c4' }, project);
+    expect(killSpy.mock.calls).toEqual([[process.pid, 0]]);
   });
 
   test('an ordinary pid is still probed (unchanged)', async () => {

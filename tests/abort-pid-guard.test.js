@@ -46,6 +46,17 @@ afterEach(async () => {
 });
 const stderr = () => errSpy.mock.calls.map((c) => String(c[0])).join('');
 
+describe('the two pid rules: probe vs signal', () => {
+  test.each([[process.pid], [process.ppid]])('pid %p (own or parent): a probe is allowed, a signal is refused', (pid) => {
+    expect(coordinator.isProbeablePid(pid)).toBe(true);
+    expect(coordinator.isSignallablePid(pid)).toBe(false);
+  });
+  test.each([[-1], [0], [1], ['4242'], [4242.5], [2 ** 60]])('%p: neither probed nor signalled', (pid) => {
+    expect(coordinator.isProbeablePid(pid)).toBe(false);
+    expect(coordinator.isSignallablePid(pid)).toBe(false);
+  });
+});
+
 describe('isSignallablePid', () => {
   test.each(REFUSED_PIDS)('refuses %p', (pid) => { expect(coordinator.isSignallablePid(pid)).toBe(false); });
   test.each([[2], [4242], [2 ** 31]])('accepts %p', (pid) => {
@@ -126,7 +137,7 @@ describe('status: an unusable recorded pid behaves as no pid', () => {
     return true;
   });
 
-  test.each([[{}], [{ pid: -1 }], [{ pid: 1 }], [{ pid: process.pid }], [{ pid: '54399' }]])(
+  test.each([[{}], [{ pid: -1 }], [{ pid: 1 }], [{ pid: '54399' }]])(
     'run.json %p with spawn.pid naming a dead engine: crash detected (error), as with no pid', (fields) => {
       deadEngine();
       seedRunning(fields, DEAD);
@@ -134,12 +145,20 @@ describe('status: an unusable recorded pid behaves as no pid', () => {
       expect(killSpy.mock.calls.map(([pid]) => pid)).toEqual([DEAD]);
     });
 
-  test.each([[{}], [{ pid: -1 }], [{ pid: 0 }], [{ pid: process.ppid }]])(
+  test.each([[{}], [{ pid: -1 }], [{ pid: 0 }]])(
     'run.json %p and no spawn.pid: no probe, the run stays running, as with no pid', (fields) => {
       seedRunning(fields);
       expect(buildCouncilStatusPayload(project, 'st1').status).toBe('running');
       expect(killSpy).not.toHaveBeenCalled();
     });
+
+  // A probe (signal 0) delivers nothing, so this process and its parent may be PROBED; only a real
+  // signal excludes them (isProbeablePid vs isSignallablePid).
+  test.each([[process.pid], [process.ppid]])('run.json pid %p (own or parent) is probed, not refused: the run stays running', (pid) => {
+    seedRunning({ pid });
+    expect(buildCouncilStatusPayload(project, 'st1').status).toBe('running');
+    expect(killSpy.mock.calls).toEqual([[pid, 0]]);
+  });
 
   test('a healthy run with an ordinary live pid stays running (unchanged)', () => {
     seedRunning({ pid: 54321 });
