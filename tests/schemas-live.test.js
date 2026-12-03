@@ -48,6 +48,22 @@ describe('progress schema accepts tokens: null (lane sp5)', () => {
 
 describe('spend schema still validates the enriched spend doc', () => {
   const validate = ajv.compile(load('spend.schema.json'));
+  // Fix round 1: a bucket none of whose rows reported tokens carries `tokens: null`.
+  test('buckets accept tokens: null or an object, and nothing else', () => {
+    const { buildSpendDoc, groupRows, computeWasted, aggregateSpend } = require('../src/cli-handlers-spend');
+    const rows = [{ model: 'm/b', tokens: null, cost: { amount: null, source: 'unknown' }, status: 'error' }];
+    const { total, byModel } = aggregateSpend(rows);
+    const doc = buildSpendDoc({ total, byModel, windowDays: null, credit: null,
+      groupBy: 'model', groups: groupRows(rows, 'model'), wasted: computeWasted(rows) });
+    expect(doc.total.tokens).toBeNull();
+    expect(validate(doc)).toBe(true);
+    for (const bad of [5, 'x', [1]]) {
+      expect(validate({ ...doc, total: { ...doc.total, tokens: bad } })).toBe(false);
+      expect(validate({ ...doc, byModel: [{ ...doc.byModel[0], tokens: bad }] })).toBe(false);
+      expect(validate({ ...doc, groups: [{ ...doc.groups[0], tokens: bad }] })).toBe(false);
+      expect(validate({ ...doc, wasted: { ...doc.wasted, tokens: bad } })).toBe(false);
+    }
+  });
   test('a doc with groups/wasted/filters validates', () => {
     const { buildSpendDoc, groupRows, computeWasted, aggregateSpend } = require('../src/cli-handlers-spend');
     const rows = [];
