@@ -9,6 +9,7 @@
  * anyone writes `degraded.value = true` anywhere else.
  */
 const { makeDegrade, formatDegrade } = require('../utils/degrade');
+const { droppedMemberWhat } = require('../utils/dropped-members');
 
 function createDegradeSink({ runDir, degraded, write }) {
   const emit = write || ((s) => process.stderr.write(s));
@@ -54,7 +55,7 @@ function noteDroppedMembers(degrade, droppedMembers) {
   for (const dm of droppedMembers || []) {
     degrade.note({
       channel: 'dropped-members',
-      what: `seat ${dm.member} was not seated`,
+      what: droppedMemberWhat(dm),
       why: dm.reason,
       effect: 'the bench is smaller than the preset requested; the run will exit degraded (2)',
       data: { member: dm.member, reason: dm.reason },
