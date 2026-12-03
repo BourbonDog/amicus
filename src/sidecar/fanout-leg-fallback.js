@@ -64,6 +64,15 @@ function foldTokens(blocks) {
 }
 
 /**
+ * foldTokens over the blocks that were OBSERVED. `null` when not one was: a sum of
+ * no token reports is not a report of zero tokens (pricing.js :: sumPerMessageUsage).
+ */
+function foldObservedTokens(blocks) {
+  const seen = blocks.filter((t) => t && typeof t === 'object');
+  return seen.length > 0 ? foldTokens(seen) : null;
+}
+
+/**
  * Add up a list of resolved cost objects, tagging source 'mixed' when they
  * differ — matching formatCost's `~` behavior so a summed cost never reads as
  * authoritative. `none` is returned when not one of them carried a number,
@@ -114,18 +123,20 @@ function foldCosts(costs, none) {
  *  - anything else — last attempt wins, which is what the merge already does.
  */
 function sumAttemptUsage(attempts) {
-  const withUsage = (attempts || []).filter(a => a.usage && a.usage.tokens);
+  // Every attempt that carries a usage BLOCK counts, including one whose `tokens` is null
+  // (no token report): its cost, subtree and subtreeUnknown are still measurements.
+  const withUsage = (attempts || []).filter(a => a.usage && typeof a.usage === 'object');
   if (withUsage.length === 0) { return null; }
   if (withUsage.length === 1) { return withUsage[0].usage; }
   const usages = withUsage.map(a => a.usage);
   const out = Object.assign({}, ...usages);
-  out.tokens = foldTokens(usages.map(u => u.tokens));
+  out.tokens = foldObservedTokens(usages.map(u => u.tokens));
   out.cost = foldCosts(usages.map(u => u.cost), null);
   const subtrees = usages.map(u => u.subtree).filter(Boolean);
   if (subtrees.length > 0) {
     out.subtree = {
       sessions: subtrees.reduce((n, s) => n + (s.sessions || 0), 0),
-      tokens: foldTokens(subtrees.map(s => s.tokens)),
+      tokens: foldObservedTokens(subtrees.map(s => s.tokens)),
       cost: foldCosts(subtrees.map(s => s.cost), { amount: null, currency: 'USD', source: 'unknown' }),
     };
   }

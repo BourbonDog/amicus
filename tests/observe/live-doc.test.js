@@ -17,6 +17,24 @@ describe('enrichLegUsage (read-time cost resolution, spec 4.3)', () => {
   });
 });
 
+describe('enrichLegUsage: a usage block whose tokens are null (lane sp5)', () => {
+  test('still resolves: the leg keeps its cost and its measured subtree', () => {
+    const out = enrichLegUsage({ model: 'nope/none', status: 'complete' }, {
+      tokens: null, costReported: 0.04,
+      subtree: { sessions: 1, tokens: { input: 1, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, costReported: 0.5 },
+    });
+    expect(out.usage.tokens).toBeNull();
+    expect(out.usage.cost).toEqual({ amount: 0.04, currency: 'USD', source: 'reported' });
+    expect(out.usage.subtree.cost.amount).toBe(0.5);
+  });
+
+  // Preservation pin (GREEN at base). Named mutant "GUARDTOOLOOSE": change the guard to
+  // `if (!progressUsage) { return leg; }` — a block with no tokens key would then resolve and this reds.
+  test('a usage block with no tokens key at all still returns the bare leg', () => {
+    expect('usage' in enrichLegUsage({ model: 'm', status: 'running' }, { costReported: 0 })).toBe(false);
+  });
+});
+
 describe('markLive', () => {
   test('stamps view:live on a running doc', () => {
     expect(markLive({ status: 'running' }).view).toBe('live');

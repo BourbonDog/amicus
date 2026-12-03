@@ -667,3 +667,38 @@ describe('sumAttemptUsage keeps every truth signal across a fallback', () => {
     expect(folded.someFutureFact).toBe('kept');
   });
 });
+
+/**
+ * Lane sp5 (B-SP-5): an attempt can carry a usage block whose `tokens` is null — the provider
+ * reported no token counts. Its cost, subtree and subtreeUnknown are still measurements, so the
+ * fold must keep the attempt; and a sum over attempts that reported no tokens is null, not zeros.
+ */
+describe('sumAttemptUsage with tokens: null attempts (lane sp5)', () => {
+  const { sumAttemptUsage } = require('../../src/sidecar/fanout-leg-fallback');
+  const att = (usage) => ({ model: 'm', status: 'complete', usage });
+  const costOnly = () => ({ tokens: null, cost: { amount: 0.04, currency: 'USD', source: 'reported' } });
+
+  test('a single cost-only attempt is returned verbatim, not dropped', () => {
+    const usage = costOnly();
+    expect(sumAttemptUsage([att(usage)])).toBe(usage);
+  });
+
+  test('a cost-only attempt still adds its cost; tokens fold over the attempts that reported them', () => {
+    const folded = sumAttemptUsage([att(costOnly()),
+      att({ tokens: { input: 7, output: 2 }, cost: { amount: 0.01, currency: 'USD', source: 'reported' } })]);
+    expect(folded.tokens).toEqual({ input: 7, output: 2 });
+    expect(folded.cost.amount).toBeCloseTo(0.05, 10);
+  });
+
+  test('when no attempt reported tokens the folded tokens are null, and cost, subtree and subtreeUnknown survive', () => {
+    const folded = sumAttemptUsage([att(costOnly()), att({ tokens: null,
+      cost: { amount: 0.02, currency: 'USD', source: 'reported' },
+      subtree: { sessions: 1, tokens: null, cost: { amount: 0.3, currency: 'USD', source: 'reported' } },
+      subtreeUnknown: true })]);
+    expect(folded.tokens).toBeNull();
+    expect(folded.cost.amount).toBeCloseTo(0.06, 10);
+    expect(folded.subtree.tokens).toBeNull();
+    expect(folded.subtree.cost.amount).toBe(0.3);
+    expect(folded.subtreeUnknown).toBe(true);
+  });
+});
