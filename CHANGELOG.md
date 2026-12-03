@@ -8,18 +8,20 @@ All notable changes to Amicus are documented here. Format follows
 ### Added
 
 - **Council ledger rows record a seat lost to its reasoning channel.** A row of
-  `council-ledger.jsonl` now carries `promoted: true` when that model (alias and resolved model)
+  `council-ledger.jsonl` carries `promoted: true` when that model (alias and resolved model)
   ended the run with a bench seat that answered only in its reasoning channel and so was not
-  counted as a review. A seat its once-only retry rescued is not marked, and the key is absent on
-  every other row, so existing rows and readers are unchanged. (#257)
+  counted as a review. A seat its once-only retry rescued is not marked; on a bench that repeats
+  an alias, the shared row is marked when any of its seats was lost. The key is absent on every
+  other row, so existing rows and readers are unchanged. (#257)
 
 - **`amicus doctor` warns about a seat that keeps answering only in its reasoning channel.** A
-  new `seat-promotion` row ("Reasoning-only seats") warns when a seat — an alias and the model it
+  `seat-promotion` row ("Reasoning-only seats") warns when a seat — an alias and the model it
   resolved to — was lost that way in 2 of its last 3 council runs, names it with the count, and
   says to re-seat it. It only warns: `doctor`'s exit code does not move. It reads the ledger's
-  new `promoted` field, so it cannot fire until two council runs have been recorded by this
-  release or a later one, and it never fires in CI, whose config directory starts empty on every
-  run. A check inside `council run` itself is not part of this. (#257)
+  `promoted` field, so it cannot fire until two council runs have been recorded by a release
+  after 4.16.2, nor where the config directory starts empty on every run, as in amicus's own
+  council-review workflow; a CI job that keeps its config directory between runs can fire it. A
+  check inside `council run` itself is not part of this. (#257)
 
 ## [4.16.2] - 2026-11-19
 

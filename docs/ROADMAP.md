@@ -647,7 +647,7 @@ judges' bundle.
 > healed, and a repair pass turned the deliberation into three findings. From this release a
 > council marks that leg `promoted: true`, loses the seat and exits 2. The flip side is by design:
 > a seat that answers only in its reasoning channel on every call loses every council it sits on.
-> Re-seat it. Shipped since: `amicus doctor`'s `seat-promotion` row warns about such a seat before the next council (2 losses in its last 3 runs; it needs two recorded runs first and never fires in CI).
+> Re-seat it. From the first release after 4.16.2, `amicus doctor`'s `seat-promotion` row warns about such a seat before the next council (2 losses in its last 3 runs; it needs two runs recorded by such a release, and has no history where the config directory starts empty on every run, as in amicus's council-review workflow).
 
 ## v4.15 — "Every request a leg pays for is on the ledger" *(the engine’s hidden title generation — #267)* — ✅ SHIPPED v4.15.0, 2026-11-10
 **Benefit:** a council leg no longer pays for a second provider request nobody could see. An
