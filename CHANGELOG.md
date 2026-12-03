@@ -3,6 +3,20 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Changed
+
+- **The Council Review workflow's pre-flight now stops a seat that would review as a model the
+  alias map did not choose.** A seat missing from `.github/amicus-ci-aliases.json` used to resolve
+  silently to the pin the installed amicus ships; now a partial map fails the run before any
+  spend with one line naming each missing seat and the pin it would have used. **Upgrade note
+  for reusable-workflow callers:** a caller with NO alias map on its base branch now fails the
+  pre-flight too, unless it sets the new `allow_shipped_aliases: true` input (default `false`),
+  which accepts the shipped pins and says so in a warning. Add a map (or pass full model ids) to
+  keep reviewing with models you chose. This repository's own PRs are unaffected: its map binds
+  every seat its bench uses.
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

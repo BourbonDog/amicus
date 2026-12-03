@@ -17,7 +17,7 @@ on:
   workflow_call:
     inputs:
       models:
-        description: Comma-separated amicus model aliases. Resolved from .github/amicus-ci-aliases.json on the base ref when present, else from the table amicus ships in src/utils/curated-models.js. The pre-flight step fails the run before any spend if a name resolves through neither.
+        description: Comma-separated amicus model aliases (or full model ids). Every alias must be bound in .github/amicus-ci-aliases.json on the base ref; the pre-flight step fails the run before any spend if one is not. With no map at all it also fails, unless allow_shipped_aliases is true, which accepts the table the installed amicus ships (src/utils/curated-models.js).
         type: string
         default: 'glm,qwen,gpt,deepseek'
       chair:
@@ -55,6 +55,10 @@ on:
         description: Require the council-review label on the PR
         type: boolean
         default: true
+      allow_shipped_aliases:
+        description: With no .github/amicus-ci-aliases.json on the base ref, accept the alias pins the installed amicus ships. Default false — the pre-flight then fails before any spend, because each alias seat would otherwise review as whatever model the released amicus happens to pin.
+        type: boolean
+        default: false
     secrets:
       OPENROUTER_API_KEY:
         required: true
@@ -350,6 +354,10 @@ jobs:
 
       - name: Pre-flight the bench (prints every binding; fails before any spend)
         if: steps.gate.outputs.available == 'true'
+        env:
+          # B-CI-10: '' on pull_request events (inputs are empty there), 'true'/'false' from a
+          # workflow_call caller. Only the literal 'true' opts in, so every other value fails closed.
+          ALLOW_SHIPPED_ALIASES: ${{ inputs.allow_shipped_aliases }}
         run: |
           # Runs BEFORE the paid step on purpose. A seat that is not a known alias
           # here is dropped by config.js :: classifyCouncilMembers with only a
@@ -390,7 +398,19 @@ jobs:
             .map((s) => s.trim())
             .filter(Boolean);
           const aliases = cfg.getEffectiveAliases();
+          // B-CI-10 (owner decision 2026-12-03). getEffectiveAliases() merges the installed
+          // amicus's SHIPPED pins back in, so a seat the map does not bind still "resolves" — to
+          // whatever the released package pins, not to what the bench intends. The map is the
+          // intent: with a map, every alias seat must be one of its OWN keys (a partial map is an
+          // error naming the missing seats); with no map at all (the tolerated 404 above), the
+          // shipped pins are used only when the caller sets allow_shipped_aliases: true.
+          const mapAliases = (cfg.loadConfig() || {}).aliases;
+          const hasMap = !!mapAliases && typeof mapAliases === 'object' && !Array.isArray(mapAliases);
+          const optIn = String(process.env.ALLOW_SHIPPED_ALIASES || '') === 'true';
+          let version = 'unknown';
+          try { version = String(require(path.join(root, 'amicus', 'package.json')).version); } catch (e) { /* label only */ }
           let problems = 0;
+          const shipped = [];
           for (const seat of Array.from(new Set(seats))) {
             if (seat.indexOf('/') !== -1) {
               console.log(seat + ' -> (full id, no alias lookup)');
@@ -400,9 +420,24 @@ jobs:
             if (resolved === undefined) {
               console.error("::error::seat '" + seat + "' is not a known alias here — it would be dropped from the bench");
               problems++;
-            } else {
+            } else if (hasMap && Object.prototype.hasOwnProperty.call(mapAliases, seat)) {
               console.log(seat + ' -> ' + resolved);
+            } else {
+              console.log(seat + ' -> ' + resolved + ' (shipped pin of amicus ' + version + ', not the alias map)');
+              shipped.push(seat + ' -> ' + resolved);
             }
+          }
+          if (shipped.length && hasMap) {
+            console.error('::error::the alias map .github/amicus-ci-aliases.json binds no model for ' + shipped.join(', ')
+              + ' — these seats would review as amicus ' + version + "'s shipped pins; add them to the map on the base branch, or pass full model ids");
+            problems++;
+          } else if (shipped.length && !optIn) {
+            console.error('::error::no .github/amicus-ci-aliases.json on the base ref, so ' + shipped.join(', ')
+              + ' would review as amicus ' + version + "'s shipped pins; add the map, pass full model ids, or set allow_shipped_aliases: true to accept the shipped pins");
+            problems++;
+          } else if (shipped.length) {
+            console.error('::warning::allow_shipped_aliases is true: ' + shipped.join(', ')
+              + ' review as amicus ' + version + "'s shipped pins, not an alias map");
           }
           const declared = (cfg.loadConfig() || {}).outputBudget;
           const budget = cfg.getOutputBudget();

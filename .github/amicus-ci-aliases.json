@@ -1,9 +1,10 @@
 {
   "$comment": [
     "Alias map provisioned into CI runs of council-review.yml.",
-    "A runner has no user config, so without this file every alias falls back to",
-    "the pinned table in src/utils/curated-models.js (toDefaultAliases) — which",
-    "tracks what this package SHIPS, not what the bench should review with.",
+    "A runner has no user config, so this file IS the bench's intent: council-review.yml's",
+    "pre-flight fails before any spend when a seat it names is not a key here (B-CI-10),",
+    "rather than let it fall back to the pinned table in src/utils/curated-models.js",
+    "(toDefaultAliases), which tracks what this package SHIPS, not what the bench should review with.",
     "Read at run time via `gh api` from the BASE ref (never the PR head), because",
     "council-review.yml deliberately never checks out PR code.",
     "Pins are exact ids on purpose: OpenRouter's floating `~vendor/x-latest` ids",
