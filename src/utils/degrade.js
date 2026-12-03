@@ -57,6 +57,9 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   // count contract (runStats[].repairRefused). Registered here because the
   // degrade-contract drift pin reads every `channel:` literal in src/.
   'unverified-repair', 'repair-refused',
+  // N-01 (owner decision 2026-12-03): the same render-time kind of row, for a leg whose runStats
+  // row carries `lateError` (council/report-lost-rows.js :: lateErrorRowsOf). Never sunk.
+  'late-error',
   'internal',
   // doctor channels
   'doctor-check-failed', 'doctor-fix',

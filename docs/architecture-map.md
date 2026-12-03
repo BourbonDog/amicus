@@ -567,7 +567,7 @@ evals/
 | `council/promoted.js` | The ONE vocabulary for a leg that answered only in its reasoning channel (#257). | `isPromotedLeg()`, `promotedFacts()`, `tokenSplit()`, `reasoningOnlyClause()`, `reportedTokens()` |
 | `council/report-cost.js` |  | `buildCostModel()` |
 | `council/report-html.js` |  | `renderHtml()` |
-| `council/report-lost-rows.js` |  | `lostRowsOf()` |
+| `council/report-lost-rows.js` |  | `lostRowsOf()`, `lateErrorRowsOf()` |
 | `council/report-md.js` |  | `renderMd()` |
 | `council/report.js` |  | `buildReport()`, `toModel()`, `TIER_ORDER`, `SYMBOL`, `isSeatSpace()` |
 | `council/run-assemble.js` |  | `buildRunStatsEntry()`, `worseConformance()`, `buildTallyInput()`, `writeTallyFiles()`, `writeVerdictFiles()` |

@@ -146,6 +146,14 @@ All notable changes to Amicus are documented here. Format follows
   still counts as reviewed (`seatsReviewed` is unchanged) and the council ledger gains no column.
   `council-tally.schema.json` declares the field (N-01).
 
+- **A council announces it.** Each leg whose `runStats` row carries `lateError` gets one `Notice:`
+  line on stderr at the end of the run, naming the seat and quoting the error, and a `late-error`
+  row under **What was lost** in `report.html` and `amicus council report`. These rows are
+  render-only, like `unverified-repair` and `repair-refused`: the exit code, `degraded` and
+  `seatsReviewed` never move, and an older `verdict.json` without the field renders nothing new. The
+  Workspace cost panel marks that leg's status `· engine error after output`, with the error as the
+  cell's tooltip (N-01).
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

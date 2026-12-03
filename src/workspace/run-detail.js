@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { formatCost } = require('../utils/pricing');
+const { isLateError, lateErrorText } = require('../utils/late-error'); // N-01
 const { readPointer } = require('./run-scan');
 const { buildNamePairs } = require('./blind-mode');
 const { buildMatrixModel } = require('./matrix-model');
@@ -84,6 +85,7 @@ function costPanel(run, tally) {
     status: r.status || 'unknown',
     durationMs: r.durationMs === undefined ? null : r.durationMs,
     costDisplay: formatCost(r.usage && r.usage.cost),
+    ...(isLateError(r.lateError) ? { lateError: lateErrorText(r.lateError) } : {}), // N-01: emit-when-set
   }));
   const cost = run.usage && run.usage.cost ? run.usage.cost : null;
   // v4.4 §8: the run total must not read as exact when any seat is unpriced.

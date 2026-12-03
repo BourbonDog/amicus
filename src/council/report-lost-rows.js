@@ -37,7 +37,9 @@ const { makeDegrade } = require('../utils/degrade');
 // The census's own predicates — one function, two readers, so the report and
 // `seatsReviewed` cannot disagree (a leaf that requires nothing; no cycle).
 // … and the one seat label every human surface uses (P3-R18).
-const { isUnverifiedSeat, isRefusedSeat, seatLabel } = require('./verdict-seats-reviewed');
+const { isUnverifiedSeat, isRefusedSeat, seatLabel, isBenchRole } = require('./verdict-seats-reviewed');
+const { isLateError, lateErrorText } = require('../utils/late-error'); // N-01
+const { safeFragment } = require('../utils/text-sanitize');
 
 function unverifiedRow(r) {
   const seat = seatLabel(r);
@@ -70,6 +72,42 @@ function refusedRow(r) {
 function isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
 
 /**
+ * N-01 (owner decision 2026-12-03): a leg that ended with its text AND an error the engine reported
+ * after it. Render-only like the two rows above, so the exit code, `degraded` and `seatsReviewed`
+ * never move. Every row carrying the rider renders, whatever its role: the error was observed on
+ * that leg. A bench seat that completed and was not promoted is said to count as reviewed, because
+ * it does (verdict-seats-reviewed.js :: seatsReviewedOf); a promoted seat's loss has its own row.
+ * The quote is re-sanitized here: a verdict.json read back off disk may carry anything.
+ */
+function lateErrorRow(r, quote) {
+  const seat = seatLabel(r);
+  const bench = isBenchRole(r.role);
+  return makeDegrade({
+    channel: 'late-error',
+    what: bench
+      ? `seat ${seat}'s leg got an error from the engine after its text was produced`
+      : `the ${safeFragment(r.role) || 'unknown'} leg for ${seat} got an error from the engine after its text was produced`,
+    why: quote,
+    effect: (bench && r.status === 'complete' && r.promoted !== true)
+      ? 'its text was kept as it arrived; the seat still counts as reviewed'
+      : 'its text was kept as it arrived',
+    data: { seat, role: typeof r.role === 'string' ? r.role : null },
+  });
+}
+
+/** The late-error rows alone, in runStats order — the end-of-run stderr lines (run-finish.js). */
+function lateErrorRowsOf(runStats) {
+  const rows = [];
+  for (const r of (Array.isArray(runStats) ? runStats : [])) {
+    if (!isPlainObject(r) || !isLateError(r.lateError)) { continue; }
+    // formatDegrade adds the sentence's own period; a quote that is only punctuation is no quote.
+    const quote = (lateErrorText(r.lateError) || '').replace(/[.\s]+$/, '');
+    if (quote) { rows.push(lateErrorRow(r, quote)); }
+  }
+  return rows;
+}
+
+/**
  * @param {*} runStats `verdict.runStats` — any shape: the report's entry points are schema-free
  *   JSON.parse (see report.js :: isSeatSpace), so THIS LEAF yields no rows rather than a throw on a
  *   non-array. That is the leaf's contract only — the cost table (report-cost.js) still throws on a
@@ -82,8 +120,9 @@ function lostRowsOf(runStats) {
     if (!isPlainObject(r)) { continue; }
     if (isUnverifiedSeat(r)) { rows.push(unverifiedRow(r)); }
     if (isRefusedSeat(r)) { rows.push(refusedRow(r)); }
+    rows.push(...lateErrorRowsOf([r])); // N-01: after the row's other two, in runStats order
   }
   return rows;
 }
 
-module.exports = { lostRowsOf };
+module.exports = { lostRowsOf, lateErrorRowsOf };

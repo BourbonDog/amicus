@@ -253,7 +253,7 @@
       return el('tr', {}, [
         el('td', {}, [name]),
         el('td', {}, [r.role || '—']),
-        el('td', {}, [r.status || '—']),
+        el('td', r.lateError ? { title: 'engine error after output: ' + r.lateError } : {}, [r.lateError ? (r.status || '—') + ' · engine error after output' : (r.status || '—')]), // N-01
         el('td', { className: 'num' }, [dur]),
         el('td', { className: 'num' }, [r.costDisplay || '—']),
       ]);
