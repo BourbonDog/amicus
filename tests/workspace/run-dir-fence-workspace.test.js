@@ -19,7 +19,7 @@ const { registerWorkspaceHandlers } = require('../../electron/ipc-workspace');
 
 const UNC = '\\\\192.0.2.1\\share\\x';
 // eslint-disable-next-line no-control-regex
-const CONTROL_OR_BIDI = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩‎‏؜]/;
+const CONTROL_OR_BIDI = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/;
 
 let root; let project; let spy;
 beforeEach(() => {
@@ -84,7 +84,7 @@ describe('a pointer naming a network root is refused before any filesystem call'
 });
 
 describe('an unreadable run dir: no raw runDir, no OS error text, only an errno', () => {
-  const HOSTILE = 'nope-X\u001b[31m‮Y\r\nZ';
+  const HOSTILE = 'nope-X\u001b[31m\u202eY\r\nZ';
 
   test('scanCouncilRuns and getRunDetail: a missing in-project dir with control and bidi characters in its name', () => {
     plant('u1', path.join(project, HOSTILE));

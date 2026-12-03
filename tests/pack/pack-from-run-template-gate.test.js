@@ -19,7 +19,7 @@ const runState = require('../../src/council/run-state');
 const { getSessionDir } = require('../../src/session-manager');
 
 // eslint-disable-next-line no-control-regex
-const CONTROL_OR_BIDI = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩‎‏؜]/;
+const CONTROL_OR_BIDI = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/;
 const UNC = '\\\\192.0.2.9\\share\\t.md';
 const DROPPED = 'Warning: the source run records a briefing template that is not a plain template name; the pack is saved without it.\n';
 
@@ -94,7 +94,7 @@ describe('a recorded template that is not a plain name is dropped before anythin
     ['a dots-only name', '..'],
     ['a name ending in .md', '192.0.2.9.md'],
     ['a name with a control character', 'mini\u001b[31m192.0.2.9'],
-    ['a name with a bidi control', 'mini‮192.0.2.9'],
+    ['a name with a bidi control', 'mini\u202e192.0.2.9'],
     ['an over-long name', `a${'b'.repeat(64)}192.0.2.9`],
     ['a non-string', { evil: '192.0.2.9' }],
   ])('%s is dropped with the fixed warning and never resolved', async (_label, name) => {
@@ -121,7 +121,7 @@ describe('ordinary values are unchanged', () => {
 
 describe('other copied strings print clean', () => {
   test('an unresolvable bench member carrying control and bidi characters is reported without them', async () => {
-    seedCouncil('tp4', { bench: ['alpha', 'nope\u001b[2J\u001b[31mx\r\nFAKE‮'] });
+    seedCouncil('tp4', { bench: ['alpha', 'nope\u001b[2J\u001b[31mx\r\nFAKE\u202e'] });
     const code = await save('tp4pack', 'tp4');
     expect(code).toBe(1);
     const text = stderr();

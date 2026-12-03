@@ -39,6 +39,40 @@ describe('runText', () => {
   });
 });
 
+// Characters that render as nothing (or as a line break) and so can hide or reorder text an agent
+// or a terminal reads: the line and paragraph separators, the invisible format characters and the
+// Unicode tag block. ZWJ and ZWNJ are kept: names in several scripts and emoji sequences need them.
+describe('runText: separators, invisible format characters and tags', () => {
+  test.each([
+    ['LINE SEPARATOR', 'a\u2028b', 'a b'],
+    ['PARAGRAPH SEPARATOR', 'a\u2029b', 'a b'],
+    ['ZERO WIDTH SPACE', 'a\u200bb', 'ab'],
+    ['WORD JOINER and invisible operators', 'a\u2060b\u2061c\u2064d', 'abcd'],
+    ['ZERO WIDTH NO-BREAK SPACE (BOM)', '\ufeffab', 'ab'],
+    ['SOFT HYPHEN', 'a\u00adb', 'ab'],
+    ['MONGOLIAN VOWEL SEPARATOR', 'a\u180eb', 'ab'],
+    ['deprecated format characters', 'a\u206ab\u206fc', 'abc'],
+    ['interlinear annotation characters', 'a\ufff9b\ufffbc', 'abc'],
+    ['Unicode tag characters (hidden instruction text)', `see${'\u{E0049}\u{E0047}\u{E004E}\u{E004F}'}done`, 'seedone'],
+  ])('removes %s', (_label, input, expected) => {
+    expect(runText(input)).toBe(expected);
+  });
+
+  test.each([
+    ['an emoji ZWJ sequence', 'reviewer \u{1F469}\u200d\u{1F4BB} ok'],
+    ['a Persian word with ZWNJ', 'می\u200cخواهم'],
+    ['a Devanagari conjunct with ZWJ', 'क्\u200dष'],
+    ['Greek, Japanese and Arabic text', 'Ελληνικά 日本語 العربية'],
+    ['an emoji with a variation selector', 'ok ❤️'],
+  ])('keeps %s byte for byte', (_label, s) => {
+    expect(runText(s)).toBe(s);
+  });
+
+  test('ZWJ and ZWNJ survive inside a string that is otherwise cleaned', () => {
+    expect(runText('\u{1F469}\u200d\u{1F4BB}\u001b[31m\u200c')).toBe('\u{1F469}\u200d\u{1F4BB}\u200c');
+  });
+});
+
 describe('sanitizeRunText', () => {
   test('an ordinary document comes back deep-equal, every string identical', () => {
     const doc = { taskId: 'r1', status: 'running', stages: [{ name: 'stage1', status: 'complete', waveId: 'w1' }],

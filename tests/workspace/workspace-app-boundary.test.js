@@ -803,7 +803,7 @@ describe('workspace-ui namespace boundary (Task 13 F05 split: app / panels / ver
       const project = path.join(root, 'proj');
       fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });
       fs.writeFileSync(path.join(project, '.claude', 'amicus_sessions', 'council-ban1.json'),
-        JSON.stringify({ runId: 'ban1', runDir: path.join(project, 'nope-X\u001b[31m‮Y\r\nZ') }));
+        JSON.stringify({ runId: 'ban1', runDir: path.join(project, 'nope-X\u001b[31m\u202eY\r\nZ') }));
       const detail = require('../../src/workspace/run-detail').getRunDetail(project, 'ban1');
       invokeMock.mockImplementation((channel) => {
         if (channel === 'workspace:list-runs') { return Promise.resolve([]); }

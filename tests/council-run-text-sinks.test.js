@@ -11,8 +11,8 @@ const os = require('os');
 const path = require('path');
 
 // eslint-disable-next-line no-control-regex
-const CONTROL_OR_BIDI = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩‎‏؜]/;
-const H = 'X\u001b[2J\u001b]8;;https://192.0.2.1/\u0007L\u001b]8;;\u0007\r\nFAKE\u0000‮Y';
+const CONTROL_OR_BIDI = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/;
+const H = 'X\u001b[2J\u001b]8;;https://192.0.2.1/\u0007L\u001b]8;;\u0007\r\nFAKE\u0000\u202eY';
 /** Every string value and key in a parsed JSON document, joined. */
 const strings = (v) => (v && typeof v === 'object'
   ? Object.entries(v).map(([k, x]) => `${k}|${strings(x)}`).join('|') : String(v));
