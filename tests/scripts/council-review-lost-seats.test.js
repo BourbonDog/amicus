@@ -45,6 +45,7 @@
  *   CAUSEBEFOREREDACT (redact after the cap's cps) → "the cap cuts AFTER redaction …", "redaction runs
  *     before the cap …", "every safeguard holds …". STRIPAFTERREDACT / STRIPDROPPED → "a key split by a
  *     zero-width character …" and "redaction runs before the cap, and zero-width … stripped first".
+ *   STRIPNARROW (the old hand-picked list instead of Cf + U+034F) → "a key split by a zero-width character …".
  */
 const fs = require('fs');
 const os = require('os');
@@ -138,7 +139,9 @@ describe('B-CI-11 — the lost-seat program (harvested, run with node)', () => {
   // M1 (review of 0154c7c8): U+200B/200C/200D/2060/FEFF (and the other zero-width and bidi controls
   // the workflow strips) must not split a key past the redactor.
   test('a key split by a zero-width character is redacted whole', () => {
-    for (const cp of [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x200E, 0x202E, 0x2066]) {
+    // the whole Cf class plus U+034F: the first eight are the old hand-picked list, the rest (soft hyphen,
+    // Mongolian vowel separator, Arabic letter mark, a tag character, CGJ) are what it missed.
+    for (const cp of [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x200E, 0x202E, 0x2066, 0x00AD, 0x180E, 0x061C, 0xE0020, 0x034F]) {
       const split = 'sk-' + 'FAKE' + 'x'.repeat(20) + String.fromCodePoint(cp) + 'x'.repeat(20);
       expect(lines(causes([dl('z', `before ${split} after`)]))).toEqual(['- seat `z`: `before <redacted> after`']);
     }
@@ -374,7 +377,7 @@ const maybe = gnuSedInBash ? describe : describe.skip;
 maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed: ${gnuSedInBash})`, () => {
   const between = (y, a, b, from) => { const i = y.indexOf(a, from); if (i < 0) { throw new Error(`${a.trim()} not found`); } return y.slice(i, y.indexOf(b, i)); };
   /** neutralize() → seat-causes-safe.md → the body block (with its byte guard) → comment.md, all from the workflow. */
-  function render(degrades, { tierBytes = 0, filler, models = 'glm,qwen,gpt,deepseek', chair = 'gemini-pro' } = {}) {
+  function render(degrades, { tierBytes = 0, filler, models = 'glm,qwen,gpt,deepseek', chair = 'gemini-pro', env: extraEnv = {} } = {}) {
     const y = yml();
     const stepAt = y.indexOf('- name: Post sticky PR comment');
     const neutralizeFn = dedent(`${between(y, '          neutralize() {', '\n          }\n', stepAt)}\n          }`);
@@ -390,14 +393,14 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
         env: { ...process.env, MARKER: '<!-- council-review-sticky -->', VERDICT_LINE: '**Chair verdict:** VERDICT: Ship it',
           TIERS_ROW: '| 1 | 0 | 0 | 0 |', STREET: '| Model | peers-only | with-self |', STATUS: 'run complete · stage1:complete',
           COST_LINE: 'run cost: unknown', MODELS: models, SEATS_LINE: 'seats reviewed: 2 of 4 · ',
-          CHAIR: chair, FAIL_ON: 'rethink', RUN_URL: 'https://example.invalid/run/1' },
+          CHAIR: chair, FAIL_ON: 'rethink', RUN_URL: 'https://example.invalid/run/1', ...extraEnv },
       });
       if (r.status !== 0) { throw new Error(`body block failed: ${r.stderr}`); }
       return fs.readFileSync(path.join(dir, 'comment.md'), 'utf8');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
   const section = (body) => body.slice(body.indexOf('### Lost seats'), body.indexOf('\n---\n'));
-  const FALLBACK_WORST_CASE_BYTES = 2309; // measured: 1,598 bytes of capped inputs + the fixed fallback text
+  const FALLBACK_FIXTURE_BYTES = 2309; // measured for THIS fixture's other fields only; the legal-domain worst case is pinned below
   const FOOTER = '_run complete · stage1:complete · run cost: unknown · models: glm,qwen,gpt,deepseek · seats reviewed: 2 of 4 · chair: gemini-pro · fail_on: rethink · [evidence artifact](https://example.invalid/run/1) · adjudicated council verdict_';
   const HOSTILE = [
     dl('glm', 'tick ```` run ``` and `x` here\nsecond line'),
@@ -452,15 +455,39 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
 
   // M4: the fallback prints the caller's own `models` and `chair` inputs, so each is cut to 200 code
   // points (199 + an ellipsis). Worst case: 4-byte characters, 2 x (199 x 4 + 3) = 1,598 bytes of the
-  // two inputs; the measured fallback body for such an input is pinned below.
+  // two inputs; this test bounds the fixture's fallback body (2,309 bytes for ITS other fields). The
+  // worst case over the whole legal domain is the next test.
   test('the over-budget body is bounded for ANY models/chair input: 80 KB of 4-byte characters', () => {
     const astral = '\u{1F600}';
     const body = render(HOSTILE, { tierBytes: 60000, models: astral.repeat(20000), chair: astral.repeat(20000) });
-    expect(Buffer.byteLength(body)).toBeLessThanOrEqual(FALLBACK_WORST_CASE_BYTES);
+    expect(Buffer.byteLength(body)).toBeLessThanOrEqual(FALLBACK_FIXTURE_BYTES);
     expect(body.startsWith('<!-- council-review-sticky -->\n')).toBe(true);
     expect(body).toContain(`models: ${astral.repeat(199)}… · `);
     expect(body).toContain(`chair: ${astral.repeat(199)}… ·`);
     expect(body.trimEnd().split('\n').pop()).toMatch(/^_run complete .*adjudicated council verdict_$/);
+  });
+
+  // Re-review N1/pin: EVERY interpolated field at its largest legal value (provenance, v4.16.2):
+  // VERDICT_LINE the null-verdict sentence (longest of the enum arms); TIERS_ROW four 5-digit integers;
+  // STATUS the longest stage vocabulary; COST_LINE a 4-decimal cost and the longest source; SEATS_LINE
+  // 2-digit counts with both suffixes; FAIL_ON validated none|fix|rethink; RUN_URL owner <= 39 and repo <= 100
+  // characters; MODELS/CHAIR 4-byte characters, cut to 200 code points each by the workflow.
+  test('the fallback body, every field at its largest legal value, is exactly 2,894 bytes', () => {
+    const astral = '\u{1F600}';
+    const env = {
+      VERDICT_LINE: '**Chair verdict:** unavailable — the chair produced no parseable VERDICT line (overallVerdict: null)',
+      TIERS_ROW: '| 99999 | 99999 | 99999 | 99999 |',
+      STATUS: `run degraded · ${['stage1', 'stage1-retry', 'stage2', 'debate', 'tally', 'chair', 'report'].map((x) => `${x}:complete`).join(' → ')}`,
+      COST_LINE: 'run cost: $12345.6789 (openrouter-generation-ledger)',
+      SEATS_LINE: 'seats reviewed: 99 of 99 (99 unverified) (99 refused) · ',
+      FAIL_ON: 'rethink',
+      RUN_URL: `https://github.com/${'o'.repeat(39)}/${'r'.repeat(100)}/actions/runs/99999999999`,
+    };
+    const body = render([dl('glm', 'x')], { tierBytes: 9000000, models: astral.repeat(50000), chair: astral.repeat(50000), env });
+    expect(Buffer.byteLength(body)).toBe(2894);
+    expect(body.startsWith('<!-- council-review-sticky -->\n')).toBe(true);
+    expect(body.split('<!-- council-review-sticky -->').length - 1).toBe(1);
+    expect(body.trimEnd().split('\n').pop()).toMatch(/adjudicated council verdict_$/);
   });
 
   test('a normal-length models/chair is shown whole (the cap only bites past 200 code points)', () => {

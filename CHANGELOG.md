@@ -34,8 +34,10 @@ All notable changes to Amicus are documented here. Format follows
   word that contains one stays a word. The four new formats are ASSUMPTIONS, not vendor-verified: a
   key must have at least 40 letters, digits, `_` or `-` after its prefix, and a shorter key of those
   formats is not matched. Not matched: GitHub tokens other than `ghp_` (`github_pat_`, `gho_`), other
-  vendors' formats, and a `/keys/<id>` that is JSON-escaped or percent-encoded. A key split by a
-  zero-width character is rejoined and redacted; one split by a line break is not.
+  vendors' formats, and a `/keys/<id>` that is JSON-escaped or percent-encoded. Invisible
+  format characters (the whole Unicode Cf category plus U+034F) are removed before redaction, so a
+  key split by one is redacted whole; a key split by a line break, or written with escaped or
+  encoded hyphens, is still not matched.
 
 ## [4.16.2] - 2026-11-19
 
