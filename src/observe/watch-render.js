@@ -24,7 +24,7 @@ const { TERMINAL } = require('./live-doc');
 // delegates here instead of hand-rolling the complete/partial/else mapping.
 const { waveExitCode } = require('../utils/result-schema');
 // Event lines come from a file in the run dir: control and bidi characters out (council/run-text.js).
-const { runText } = require('../council/run-text');
+const { runText, sanitizeRunText } = require('../council/run-text');
 
 const DASH = '—';
 const legCost = (leg) => (leg.usage && leg.usage.cost ? formatCost(leg.usage.cost) : DASH);
@@ -139,7 +139,7 @@ async function runWatchLoop(target, args, project, deps = {}) {
     const events = tail.poll();
     const isTerminal = doc && TERMINAL.has(doc.status);
     if (args.json) {
-      for (const e of events) { process.stdout.write(JSON.stringify(e) + '\n'); }
+      for (const e of events) { process.stdout.write(JSON.stringify(sanitizeRunText(e)) + '\n'); }
       if (doc) { const c = emitJsonChange(doc, prevJson); if (c.emit) { process.stdout.write(c.text + '\n'); prevJson = c.text; } }
     } else if (isTTY && !args.plain) {
       if (lastLineCount) { process.stdout.write(`\x1b[${lastLineCount}A\x1b[0J`); }

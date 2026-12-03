@@ -34,6 +34,18 @@ function runText(value) {
 }
 
 /**
+ * Multi-line text (a chair body): each line through runText, so line breaks stay but no line can
+ * carry a control or bidi character. CR LF is read as one break. A line whose only such character
+ * is a tab is left as is, so ordinary indented text does not change.
+ * @param {unknown} value
+ * @returns {unknown}
+ */
+function runTextBlock(value) {
+  if (typeof value !== 'string' || !UNSAFE.test(value.replace(/[\n\t]/g, ''))) { return value; }
+  return value.split(/\r?\n/).map((line) => (UNSAFE.test(line.replace(/\t/g, '')) ? runText(line) : line)).join('\n');
+}
+
+/**
  * A copy of a JSON-shaped document with every string (keys included) through runText. `runDir` is a
  * path: sanitizing it would silently name another directory, so a `runDir` holding such a character
  * becomes null instead. Values deeper than MAX_DEPTH become null.
@@ -55,4 +67,4 @@ function sanitizeRunText(doc, depth = 0) {
   return out;
 }
 
-module.exports = { runText, sanitizeRunText };
+module.exports = { runText, runTextBlock, sanitizeRunText };
