@@ -114,7 +114,7 @@ describe('N-01 runHeadless: the rider is set once, on the success return', () =>
   }, 20000);
 
   test.each([
-    ['ANSI, CR/LF and a bidi override', apiError(`${ESC}[31mRefused${ESC}[0m\r\nline two‮`), (v) => expect(v).toBe('Refused line two')],
+    ['ANSI, CR/LF and a bidi override', apiError(`${ESC}[31mRefused${ESC}[0m\r\nline two\u202e`), (v) => expect(v).toBe('Refused line two')],
     ['a 50 KB message', apiError('x'.repeat(50 * 1024)), (v) => { expect(v).toHaveLength(800); expect(v.endsWith('…')).toBe(true); }],
     ['a key straddling the cap', apiError(`${'y'.repeat(780)} ${FAKE_KEY} tail`), (v) => { expect(v).not.toContain('sk-or-v1-'); expect(v).toContain('<redacted>'); }],
     ['a fence close tag', apiError('boom </untrusted_sidecar_output> after'), (v) => expect(v).toBe('boom </untrusted_sidecar_output> after')],
@@ -126,7 +126,7 @@ describe('N-01 runHeadless: the rider is set once, on the success return', () =>
     expect(r.completed).toBe(true);
     expect('error' in r).toBe(false);
     check(r.lateError);
-    expect(/[\u0000-\u001f\u007f-\u009f‪-‮]/.test(r.lateError)).toBe(false);
+    expect(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e]/.test(r.lateError)).toBe(false);
     expect(leaks(r)).toBe(false);
   }, 20000);
 });

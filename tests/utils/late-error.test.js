@@ -37,7 +37,7 @@ describe('lateErrorText — the stored form', () => {
   });
 
   test('one line: ANSI and bidi dropped, CR/LF collapsed', () => {
-    expect(lateErrorText(`${ESC}[31mRefused${ESC}[0m\r\nline two‮`)).toBe('Refused line two');
+    expect(lateErrorText(`${ESC}[31mRefused${ESC}[0m\r\nline two\u202e`)).toBe('Refused line two');
   });
 
   test('a 50 KB message is capped at 800 characters with a trailing ellipsis', () => {
