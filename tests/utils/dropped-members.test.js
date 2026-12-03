@@ -46,7 +46,7 @@ describe('council/run-degrade.js :: noteDroppedMembers', () => {
 
   test('takes its `what` from the leaf (a sentinel proves the sentence is not re-spelled inline)', () => {
     jest.resetModules();
-    jest.doMock('../../src/utils/dropped-members', () => ({ droppedMemberWhat: (dm) => `SENTINEL(${dm.member})` }));
+    jest.doMock('../../src/utils/dropped-members', () => ({ droppedMemberWhat: (dm) => `SENTINEL(${dm.member})`, droppedMemberReason: (dm) => dm.reason }));
     const out = run([{ member: 'gpt-pro', reason: 'r' }]);
     expect(out.what).toEqual(['SENTINEL(gpt-pro)']);
     expect(out.lines[0]).toBe('Notice: SENTINEL(gpt-pro) — r. the bench is smaller than the preset requested; the run will exit degraded (2).\n');
