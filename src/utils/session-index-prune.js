@@ -18,9 +18,8 @@
  * R16-2 (liveness, NEVER age): an entry is stale IFF its project is an absolute
  * path that no longer resolves to a directory on disk, OR the row has no usable
  * project string (a relative row cannot be judged from doctor's cwd: never stale).
- * No TTL, no mtime sort — a
- * five-year-old entry for a project that still exists is still a valid
- * lookup target; a one-day-old entry for a deleted project is not. Unlike its
+ * No TTL, no mtime sort — a five-year-old entry for a project that still exists
+ * is still a valid lookup target; a one-day-old entry for a deleted project is not. Unlike its
  * tmp-file sibling (which age-gates in `evaluate` so a live writer's ms-lived
  * tmp is never swept), there is no such grace window here by design.
  *

@@ -38,7 +38,7 @@ function indexPath() {
  * stores a Windows path with forward slashes ('C:/x'), which POSIX
  * path.isAbsolute rejects (a '//srv/share/p' UNC form is accepted by both), so a row written on one platform's rules cannot be judged by the
  * other's. A drive-relative 'C:proj' is absolute in neither. Pure; also used by
- * session-index-prune.js :: projectExists to refuse to judge a relative row.
+ * session-index-prune.js :: listStaleSessionIndexEntries to refuse to judge a relative row.
  * @param {unknown} p
  * @returns {boolean}
  */
