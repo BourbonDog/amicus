@@ -3,6 +3,12 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Fixed
+
+- **The built-in `frontier` council bench seats `gpt-pro` again.** A curated pin marked `gatewayOnly` (today only `gpt-pro`, whose direct OpenAI namespace serves no `-sol-pro` row) was still given a *derived* direct form, `openai/gpt-6.1-sol-pro`, an id that is in no catalog. So `amicus council show frontier` dropped the seat ("resolved id is not present in the cached model catalog") for every user, and launching `gpt-pro` with an OpenAI key failed with `model_not_found`. The default alias table, the per-gateway route table and the audit provenance now agree that a `gatewayOnly` pin has no direct form: `gpt-pro` is `openrouter/openai/gpt-6.1-sol-pro`. Launching `gpt-pro` now behaves like this, by key set: an OpenRouter key (with or without an OpenAI key) resolves through OpenRouter (an OpenRouter-plus-OpenAI user used to get `model_not_found`); an OpenAI key alone stops with `no_openrouter_key` ("No OpenRouter API key is configured.") instead of `model_not_found`; `--gateway direct` stops with `gateway_conflict` ("This model must go through OpenRouter, but --gateway direct was forced.") instead of `model_not_found` or `no_direct_key`. A shipped pin whose OpenRouter route is delisted is still reported stale by `amicus models --check`. **Not changed:** an OpenRouter-only user still loses `gemini-pro` from `frontier` (its direct `google/...` row is absent from an OpenRouter-only catalog), so the bench seats two of three there and says so; whether the bench should seat it through OpenRouter is left to the owner.
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed
