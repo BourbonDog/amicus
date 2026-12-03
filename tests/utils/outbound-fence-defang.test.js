@@ -159,3 +159,29 @@ describe('defangOutboundFenceTags — the ONE mechanism', () => {
     expect(defangOutboundFenceTags(null)).toBe(null);
   });
 });
+
+// ── ROUND 4, C1: the close pattern takes the open pattern's shape ─────────────
+// The round-3 close pattern allowed only whitespace between the name and the `>`,
+// so a close carrying attributes or a trailing slash rode through while the OPEN
+// pattern (`\b[^<>]*` after the name) already took them. Both now come from
+// src/utils/untrusted-fence.js :: fenceTagPatterns.
+describe('#206 round 4 C1: every close spelling the open pattern already took', () => {
+  it('C1a neutralizes a close carrying attributes, bare or quoted, in any case', () => {
+    expect(defangOutboundFenceTags('a</council_briefing foo>b')).toBe('a&lt;/council_briefing foo&gt;b');
+    expect(defangOutboundFenceTags('a</council_briefing purpose="x">b'))
+      .toBe('a&lt;/council_briefing purpose="x"&gt;b');
+    expect(defangOutboundFenceTags('a</PREVIOUS_CONVERSATION x=1>b'))
+      .toBe('a&lt;/PREVIOUS_CONVERSATION x=1&gt;b');
+  });
+
+  it('C1b neutralizes a self-closing slash, and a newline on either side of the name', () => {
+    expect(defangOutboundFenceTags('a</council_briefing/>b')).toBe('a&lt;/council_briefing/&gt;b');
+    expect(defangOutboundFenceTags('a</council_briefing\n>b')).toBe('a&lt;/council_briefing\n&gt;b');
+    expect(defangOutboundFenceTags('a<\n/council_briefing>b')).toBe('a&lt;\n/council_briefing&gt;b');
+  });
+
+  it('C1c leaves a near miss alone: prose markup outside the vocabulary, and a longer name', () => {
+    expect(defangOutboundFenceTags('a </b> c')).toBe('a </b> c');
+    expect(defangOutboundFenceTags('a</council_briefingx foo>b')).toBe('a</council_briefingx foo>b');
+  });
+});

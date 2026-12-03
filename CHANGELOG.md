@@ -3,6 +3,17 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Security
+
+- **The outbound fences' close-tag neutralizer takes the open-tag shape.**
+  `utils/untrusted-fence.js :: fenceTagPatterns` now builds both ends, so a close carrying
+  attributes or a trailing slash (`</council_briefing foo>`, `</council_briefing/>`) is
+  entity-escaped like `</council_briefing>`, and markup outside the house vocabulary (`a </b> c`)
+  is left alone. Still a soft boundary: it removes the literal tag, and the fence's preamble
+  remains the protection. (#206 round 4, C1)
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

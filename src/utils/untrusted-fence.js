@@ -31,6 +31,64 @@
 'use strict';
 
 /**
+ * Build a fence family's tag patterns, both ends from ONE place (#206 round 4, C1).
+ *
+ * THE GRAMMAR. A reading model is not an XML parser, so these match the lenient
+ * superset of what it might honour as a tag of the family `tags` names:
+ *   close: `<`, optional whitespace (newlines included), `/`, optional whitespace,
+ *          a family name in any case, a word boundary, then any run of characters
+ *          other than `<` and `>` (attributes, a trailing `/`, whitespace), then `>`.
+ *   open:  the same without the `/`.
+ * So for a family name `x`, each of `</x>`, `</X>`, `< / x >`, `</x foo="1">`,
+ * `</x/>`, `</x` + newline + `>` and `<` + newline + `/x>` is a close. NOT touched:
+ * `</xy>` (another tag: the word boundary), `</b>` or any other name outside the
+ * family (ordinary prose such as `a </b> c`), and an unterminated `</x` with no `>`
+ * before the next `<`.
+ * Round 4's C1 was the close pattern allowing only whitespace before `>`, so
+ * `</council_briefing foo>` rode through while the open pattern already took
+ * attributes. Building both here means the two cannot drift apart again.
+ * ⚠️ `g`-flagged: safe ONLY with `String#replace`, which resets `lastIndex`.
+ * Never call `.test()` on one of these.
+ * @param {string[]} tags tag names (identifiers; no regex metacharacters)
+ * @returns {{close: RegExp, open: RegExp}}
+ */
+function fenceTagPatterns(tags) {
+  const names = tags.join('|');
+  return {
+    close: new RegExp(`<(\\s*\\/\\s*(?:${names})\\b[^<>]*)>`, 'gi'),
+    open: new RegExp(`<(\\s*(?:${names})\\b[^<>]*)>`, 'gi'),
+  };
+}
+
+/**
+ * THE neutralized spelling, chosen in this one function: an entity escape of the
+ * angle brackets around the author's own text (`</x foo>` becomes `&lt;/x foo&gt;`),
+ * so nothing is deleted and the bytes stay legible. Every fence in this module goes
+ * through it. A different escape for some surface (a lossless `<` for JSON
+ * bodies, say) is a change to this function or a sibling of it, and nowhere else.
+ * @param {string} _match the whole tag
+ * @param {string} inner everything between the `<` and the `>`
+ * @returns {string}
+ */
+function entityEscapeTag(_match, inner) {
+  return `&lt;${inner}&gt;`;
+}
+
+/**
+ * Neutralize every tag the patterns match, closes first: once a close is escaped
+ * its `<` is gone, so the open pattern cannot see it (and could not match one
+ * anyway, since its leading whitespace run does not consume the `/`). Total over
+ * non-strings: the argument comes back unchanged, never a throw.
+ * @param {*} text
+ * @param {{close: RegExp, open: RegExp}} patterns from fenceTagPatterns
+ * @returns {*}
+ */
+function defangTags(text, patterns) {
+  if (typeof text !== 'string') { return text; }
+  return text.replace(patterns.close, entityEscapeTag).replace(patterns.open, entityEscapeTag);
+}
+
+/**
  * Wrap untrusted sidecar model output (raw prose) in a read-only fence.
  * @param {string} body the prose text (with any model header already prepended).
  * @returns {string}
@@ -69,9 +127,12 @@ const OUTBOUND_FENCE_TAGS = ['council_briefing', 'previous_conversation'];
  * `String#replace`, which resets `lastIndex` around the call. A `.test()` on
  * this object would carry `lastIndex` between calls and skip matches — build a
  * fresh regex if one is ever needed. Same warning for the OPEN pattern below.
+ * Round 4 (C1): both patterns now come from `fenceTagPatterns`, so the close also
+ * takes attributes and a trailing `/` (`</council_briefing foo>`,
+ * `</council_briefing/>`): the open pattern's own shape.
  */
-const OUTBOUND_FENCE_CLOSE_RE =
-  new RegExp(`<(\\s*\\/\\s*(?:${OUTBOUND_FENCE_TAGS.join('|')})\\s*)>`, 'gi');
+const OUTBOUND_PATTERNS = fenceTagPatterns(OUTBOUND_FENCE_TAGS);
+const OUTBOUND_FENCE_CLOSE_RE = OUTBOUND_PATTERNS.close;
 
 /**
  * The same families' OPEN tags, attributes and all (round 3, B3b).
@@ -81,8 +142,7 @@ const OUTBOUND_FENCE_CLOSE_RE =
  * `[^<>]*` carries whatever attributes the author wrote through into the
  * escaped form. It cannot match a CLOSE tag: `\\s*` does not consume the `/`.
  */
-const OUTBOUND_FENCE_OPEN_RE =
-  new RegExp(`<(\\s*(?:${OUTBOUND_FENCE_TAGS.join('|')})\\b[^<>]*)>`, 'gi');
+const OUTBOUND_FENCE_OPEN_RE = OUTBOUND_PATTERNS.open;
 
 /**
  * Neutralize any outbound house fence tag inside a body about to be embedded in
@@ -130,9 +190,7 @@ function defangOutboundFenceTags(text) {
   // Closes first: once a close is escaped its `<` is gone, so the OPEN pattern
   // cannot see it. (It could not match one anyway — see the pattern's note —
   // but the order makes that independent of the pattern staying that way.)
-  return text
-    .replace(OUTBOUND_FENCE_CLOSE_RE, '&lt;$1&gt;')
-    .replace(OUTBOUND_FENCE_OPEN_RE, '&lt;$1&gt;');
+  return defangTags(text, { close: OUTBOUND_FENCE_CLOSE_RE, open: OUTBOUND_FENCE_OPEN_RE });
 }
 
 // FUNCTIONS FIRST, constant last — the PR 201 round-2 workaround for
