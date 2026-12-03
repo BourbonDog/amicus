@@ -7,7 +7,27 @@
  * count; old rows that stored the engine's all-zero placeholder count as not reported. An
  * unreported bucket prints a dash in the human table and carries `tokens: null` in the JSON and
  * in the MCP `amicus_spend` doc; a bucket with reported rows sums them exactly as before.
- * Named mutant "BUCKETALWAYSSUMS": a bucket starts from zeros again.
+ *
+ * Named mutants, one exact edit each, MEASURED red sets (files run: this one, cli-handlers-spend,
+ * cli-handlers-spend-query, spend-unknown-rows, mcp-spend, schemas-live; all others stay green):
+ *  - BUCKETSEEDBYMODEL (cli-handlers-spend.js :: aggregateSpend):
+ *    `byModelMap.set(model, { model, amount: 0, tokens: null,` -> `tokens: { input: 0, output: 0,
+ *    reasoning: 0, cacheRead: 0, cacheWrite: 0 },`. Red: 'byModel: reported bucket sums its
+ *    reported rows...', 'human table: a dash for the unreported bucket...', '--json carries tokens:
+ *    null on the unreported bucket', 'MCP amicus_spend carries the same null buckets...'.
+ *  - BUCKETSEEDTOTAL (cli-handlers-spend.js :: aggregateSpend): `const total = { amount: 0, tokens:
+ *    null,` -> zero object. Red: 'total is null only when no row anywhere reported', 'MCP
+ *    amicus_spend carries the same null buckets...', and tests/schemas-live.test.js 'buckets accept
+ *    tokens: null or an object, and nothing else'.
+ *  - BUCKETSEEDGROUPS (spend-query.js :: groupRows): `map.set(key, { key, amount: 0, tokens: null,`
+ *    -> zero object. Red: 'groups: same rule per group', '--json carries tokens: null...', 'MCP
+ *    amicus_spend carries the same null buckets...'.
+ *  - BUCKETSEEDWASTED (spend-query.js :: computeWasted): `const out = { amount: 0, tokens: null,` ->
+ *    zero object. Red: 'wasted: null when no failed row reported, summed otherwise', 'MCP
+ *    amicus_spend carries the same null buckets...'.
+ *  - BUCKETRENDERCELL (cli-handlers-spend.js :: renderHuman): the cell
+ *    `m.tokens ? `${m.tokens.input}/${m.tokens.output}` : '—'` -> prints counts for a null bucket.
+ *    Red: 'human table: a dash for the unreported bucket, numbers for the reported one...'.
  */
 
 const fs = require('fs');

@@ -28,7 +28,17 @@ describe('sumPerMessageUsage', () => {
   // Fix round 1 (owner 2026-12-03): "observed" means SOME message shows a POSITIVE count in some
   // token field. A completed model call cannot have used zero input and zero output, so the
   // engine's all-zero placeholder (SDK AssistantMessage.tokens, every field 0) is not a measurement.
-  // Named mutant "ZEROISREPORTED": treat any tokens object as observed again.
+  // Named mutant "ZEROISREPORTED" (pricing.js :: sumPerMessageUsage, edit
+  // `if (v && hasPositiveMessageCount(v.tokens)) { observed = true; }` ->
+  // `if (v && v.tokens && typeof v.tokens === 'object') { observed = true; }`). MEASURED red set,
+  // 7 tests in 3 files (all other files in the lane stay green):
+  //  - tests/utils/pricing.test.js: 'the engine all-zero placeholder block sums to tokens: null
+  //    (nothing was observed)'; 'non-finite, negative and non-number counts never make a leg observed'.
+  //  - tests/sidecar/child-sessions.test.js: 'a billed child that carries only the engine all-zero
+  //    placeholder block: tokens null, cost counts'.
+  //  - tests/utils/token-observed-agreement.test.js: 'message site ignores the flat
+  //    cacheRead/cacheWrite shape'; 'child-session walk (via the message site): a flat-only message
+  //    leaves tokens null'; 'message site: a fractional count is not observed'; property 'message'.
   const ZERO_BLOCK = () => ({ input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } });
   it('the engine all-zero placeholder block sums to tokens: null (nothing was observed)', () => {
     const map = new Map();
