@@ -211,6 +211,9 @@ Key semantics:
   (`\\server\share\proj`), or the reverse. A run directory on a drive letter passes the text check
   even when the letter is a mapped network drive (it is your own mapping, not a name a file chose),
   so a disconnected mapped drive can still make a reader wait while Windows tries to reach it.
+  The same spelling rule applies to an MCP tool's `project` or file path on a share: it is accepted
+  only when its text lies under an allowed root, so a root listed as a mapped drive (`Z:\`) does not
+  admit the same share spelled `\\server\share\…`; list that spelling in `AMICUS_PROJECT_ROOTS` too.
   `status`, `list`, `watch` (including `--json` event lines) and the Workspace run list and fold
   print a run's own strings (its id, status, stage names, reason, tag, chair text) with control,
   bidi and invisible characters removed.
