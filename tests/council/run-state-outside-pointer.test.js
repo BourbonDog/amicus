@@ -50,6 +50,19 @@ describe('initCouncilRun writes a second pointer only for a run dir outside the 
     expect(runState.readPointer(project, 'twin281a')).toEqual({ runId: 'twin281a', runDir: outside });
   });
 
+  // Review M3: the second pointer is a convenience; failing to write it must not kill the run
+  // after run.json and the launch pointer exist. It says so on stderr instead.
+  test('a twin that cannot be written warns on stderr and the run record stands', () => {
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(outside, '.claude'), 'a file where the sessions dir would go');
+    const err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    expect(() => seed('twin281c', outside)).not.toThrow();
+    const lines = err.mock.calls.map((c) => String(c[0]));
+    expect(lines.some((l) => l.startsWith("Warning: could not write council run twin281c's pointer into its run directory"))).toBe(true);
+    expect(runState.readRun(outside).status).toBe('running');
+    expect(runState.readPointer(project, 'twin281c')).toEqual({ runId: 'twin281c', runDir: outside });
+  });
+
   // GREEN at base (preservation). Named mutant TWINALWAYS reddens it.
   test('an in-project run dir gets no second pointer (the launch pointer is enough)', () => {
     const inside = seed('twin281b', path.join(project, 'council-twin281b'));

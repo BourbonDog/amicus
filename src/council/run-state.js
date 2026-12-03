@@ -166,7 +166,13 @@ function initCouncilRun(o) {
   writePointer(o.project, o.runId, o.runDir);
   // #281: a run dir outside the project (where a local-tool run must sit) is fenced out of every
   // reader of the launch pointer above; a second pointer inside the run dir lets `--cwd <runDir>` reach it.
-  if (!containsOnDisk(o.project, o.runDir)) { writePointer(o.runDir, o.runId, o.runDir); }
+  // A twin that cannot be written must not kill a run whose record already exists (review M3): say so and go on.
+  if (!containsOnDisk(o.project, o.runDir)) {
+    try { writePointer(o.runDir, o.runId, o.runDir); } catch (err) {
+      process.stderr.write(`Warning: could not write council run ${o.runId}'s pointer into its run directory `
+        + `(${(err && err.code) || 'error'}); the run continues, but --cwd <out-dir> will not find it.\n`);
+    }
+  }
 }
 
 /** Read-merge-write checkpoint (atomic; abort-wins on status). */

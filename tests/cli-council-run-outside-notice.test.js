@@ -60,6 +60,18 @@ test('a run without a local tool prints no such Notice', async () => {
   expect(stderrLines().some((l) => l.startsWith(OUTSIDE_PREFIX))).toBe(false);
 });
 
+// Review M2: an --out-dir lexically outside but physically inside the project (a junction or
+// symlink back into the tree) is found from the launch directory, so the Notice would be false.
+test('a local-tool --out-dir that links back into the project prints no such Notice', async () => {
+  const target = path.join(tmp, 'council-linked');
+  fs.mkdirSync(target);
+  const link = path.join(outside, 'link-into-project');
+  fs.symlinkSync(target, link, 'junction');
+  const code = await handleCouncilRun(args({ tools: 'read', 'out-dir': link }));
+  expect(code).toBe(0);
+  expect(stderrLines().some((l) => l.startsWith(OUTSIDE_PREFIX))).toBe(false);
+});
+
 // GREEN at base (preservation). Named mutant NOTICEINSIDE reddens it. (runCouncil, mocked here,
 // is what refuses an in-project run dir for a local tool; this door must not announce one.)
 test('a local-tool run whose --out-dir is inside the project prints no such Notice', async () => {
