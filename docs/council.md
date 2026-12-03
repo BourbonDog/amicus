@@ -191,11 +191,11 @@ Key semantics:
   attempt so a mid-walk kill preserves what already happened.
 - SIGINT/SIGTERM abort the active wave/solo, finalize `run.json` as `aborted`, exit 130/143.
   `amicus abort <councilRunId>` (and the MCP tools via the sessions-dir pointer file
-  `council-<runId>.json`) work on council runs; `status`/`list` resolve them the same way. A run
-  whose directory is outside the project (a local-tool run's `--out-dir`) keeps a second pointer in
-  that directory: address it with `--cwd <out-dir>` (MCP: `project`).
+  `council-<runId>.json`) work on council runs; `status`/`list` resolve them the same way.
   There is no CLI `wait` — the MCP `amicus_wait` tool is the blocking primitive and resolves
-  council runs the same way.
+  council runs the same way. A run whose directory is outside the project (a local-tool run's
+  `--out-dir`) keeps a second pointer in that directory: address it with `--cwd <out-dir>` (MCP:
+  `project`).
 
 **Exit codes and degradation:**
 
