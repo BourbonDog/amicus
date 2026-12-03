@@ -207,9 +207,9 @@ function gatewayRoutesFor(vendorPath, obj, gatewayOnly) {
  * form absent from its namespace is stale; a DERIVED one is a computed
  * convenience whose absence is a routing fact, not staleness, while the
  * authoring openrouter route is live. `gatewayOnly` mirrors a pin's
- * explicit routing-choice annotation (owner-ruled, in curated-pins.json):
- * suppress derived-form findings unconditionally and never suggest a direct
- * pairing.
+ * explicit routing-choice annotation (owner-ruled, in curated-pins.json): such
+ * a pin has NO direct form since 2026-12-03 (directFormFor), so its directForm
+ * is always 'none'; the auditors never suggest a direct pairing for it.
  * @returns {Object<string, {directForm: 'authored'|'derived'|'none', gatewayOnly: boolean}>}
  */
 function directFormProvenance() {

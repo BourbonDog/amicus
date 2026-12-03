@@ -199,6 +199,9 @@ describe("defaults-row suppression via provenance (v4.6.3 PR1, spec D2)", () => 
   });
 
   test('gatewayOnly suppresses the defaults row even with no live coverage', () => {
+    // SYNTHETIC input: since 2026-12-03 the builders can no longer produce
+    // `derived` + gatewayOnly (curated-models.js :: directFormFor gives a
+    // gatewayOnly pin no direct form). This pins the auditor's own defensive branch.
     const deadCatalog = [{ id: 'openai/gpt-5.6-sol' }, { id: 'openrouter/openai/gpt-5.6-sol' }];
     withProvenance({ 'gpt-pro': { directForm: 'derived', gatewayOnly: true } }, find => {
       expect(find(rows, deadCatalog).filter(r => r.source === 'defaults')).toEqual([]);
@@ -211,6 +214,7 @@ describe("defaults-row suppression via provenance (v4.6.3 PR1, spec D2)", () => 
 
   test('user-config rows are NEVER provenance-suppressed (setup --add-alias single-row path)', () => {
     const userRow = [{ alias: 'gpt-pro', model: 'openai/gpt-5.6-sol-pro', source: 'user-config' }];
+    // Same SYNTHETIC `derived` + gatewayOnly provenance as above (builders no longer emit it).
     withProvenance({ 'gpt-pro': { directForm: 'derived', gatewayOnly: true } }, find => {
       expect(find(userRow, catalog).length).toBe(1);
     });

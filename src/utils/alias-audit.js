@@ -78,7 +78,9 @@ function idsByProvider(catalog) {
  * DERIVED direct-form pin (per curated-models.directFormProvenance()) and the
  * alias is either covered live from another source or declares gatewayOnly
  * (v4.6.3 PR1, spec D2) — an AUTHORED defaults pin and user-config rows are
- * never suppressed this way.
+ * never suppressed this way. Since 2026-12-03 a gatewayOnly pin has no direct
+ * form (curated-models.js :: directFormFor), so its provenance is never
+ * 'derived' and the `gatewayOnly` disjunct below is a defensive guard only.
  * @param {Array<{alias,model,source}>} sources
  * @param {Array<{id:string}>} catalog
  */
@@ -106,7 +108,8 @@ function findStaleAliases(sources, catalog) {
     // from the direct namespace is a routing fact, not staleness, while the
     // alias has live coverage (or declares gatewayOnly). The fix: suggestion
     // this row would otherwise print is a retarget nobody should run — the
-    // 2026-08-05 release-gate false positive (v4.6.3 spec §3).
+    // 2026-08-05 release-gate false positive (v4.6.3 spec §3). `derived` with
+    // gatewayOnly can no longer occur (2026-12-03): that disjunct is defensive.
     const prov = provenance[alias];
     if (source === 'defaults' && prov && prov.directForm === 'derived' &&
         (prov.gatewayOnly || covered.has(alias))) { return false; }
