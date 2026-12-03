@@ -193,6 +193,22 @@ afterAll(() => {
   }
 });
 
+describe('the excerpt is redacted BEFORE its 200-character cut (lane sec, 2026-12-03)', () => {
+  // Obviously fake: 'FAKE' plus 60 zeros, in the redactor's `/keys/<id>` shape. With 150
+  // characters ahead of it, the 200-character cut lands 17 characters into the id: under
+  // the redactor's 32-character floor, so a redaction that runs AFTER the cut misses it.
+  const FAKE_ID = `FAKE${'0'.repeat(60)}`;
+
+  test('X1 a /keys/ id straddling the excerpt cap leaves no fragment behind', () => {
+    const dataDir = makeDataDir();
+    writeLog(dataDir, '2026-12-03T000000.log', [`time=2026-12-03T00:00:00Z level=ERROR service=session session.id=${SES} `
+      + `error="${'z'.repeat(150)} see https://openrouter.ai/keys/${FAKE_ID} for limits"`]);
+    const out = engineErrorForSession(SES, { dataDir });
+    expect(out).toContain('/keys/<redacted>');
+    expect(out).not.toMatch(/keys\/FAKE/);
+  });
+});
+
 describe('engineErrorForSession: the two real line formats', () => {
   test('logfmt (1.17.x): extracts the quoted error= value for this session', () => {
     const dataDir = makeDataDir();

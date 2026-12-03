@@ -111,6 +111,10 @@ describe('#256 the redaction perimeter is enumerated, not asserted', () => {
   });
 
   test('the engine-log excerpt redacts at its own seam, which is the second entry point', () => {
+    // Lane sec (2026-12-03): the excerpt is also redacted INSIDE the reader, before its
+    // 200-character cut, so no id fragment survives the cut (tests/engine-log.test.js X1).
+    expect(read('src/utils/engine-log-tail.js'))
+      .toContain('collapseExcerpt(redactProviderError(extractMessage(line)))');
     const src = read('src/headless.js');
     // The backstop reason folds this in, so redacting it HERE covers both of the
     // backstop's firing sites with one call.

@@ -29,6 +29,9 @@ All notable changes to Amicus are documented here. Format follows
   (#263 B1)
 - **The poll-failure death reason is redacted too.** `Polling failed N consecutive times: …`
   carries the SDK's own error text, which now passes through the same redactor. (#263 B1)
+- **The engine-log excerpt in a death reason is redacted before it is cut to 200 characters.** It
+  was cut first, so a key id that the cut landed inside kept a fragment shorter than the
+  redactor's 32-character floor, and that fragment survived into the reason.
 
 ## [4.16.2] - 2026-11-19
 
