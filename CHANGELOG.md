@@ -58,6 +58,11 @@ All notable changes to Amicus are documented here. Format follows
   directory: the recorded path comes from a file anyone who can write the project tree can plant,
   and it could carry characters that rearrange the banner. A recorded value that is not text no
   longer breaks the run list.
+- **`amicus pack save --from-run` goes through the pointer fence.** It read `run.json` from
+  whatever directory a council pointer named, inside the project or not. A pointer the other
+  readers refuse is now refused here as `Session <id> not found`, with the outside-run hint when the
+  pointer names a directory outside the project, and no pack is written. The 4.4.0 pointer-fence
+  entry did not cover this command.
 
 ## [4.16.2] - 2026-11-19
 

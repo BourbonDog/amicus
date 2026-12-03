@@ -122,10 +122,14 @@ function packFromSolo(name, version, meta) {
  */
 function buildPackFromRun(name, id, project, args) {
   const runState = require('./council/run-state');
+  const { containsOnDisk } = require('./utils/path-fence');
   const version = args['pack-version'] || '1.0.0'; // see buildPackFromFlags — never args.version
 
-  const ptr = runState.readPointer(project, id); // {runId, runDir}|null (run-state.js:156)
-  const run = ptr ? runState.readRun(ptr.runDir) : null;
+  // The pointer's runDir goes through the same fence as every other reader's
+  // (utils/path-fence.js :: containsOnDisk: its text first, then realpath containment)
+  // before run.json is read from it; a refused pointer falls through to not-found.
+  const ptr = runState.readPointer(project, id); // {runId, runDir}|null (run-state.js :: readPointer)
+  const run = ptr && containsOnDisk(project, ptr.runDir) ? runState.readRun(ptr.runDir) : null;
   let pack;
   if (run && run.type === 'council-run') {
     pack = packFromCouncilRun(name, version, run);
@@ -135,7 +139,8 @@ function buildPackFromRun(name, id, project, args) {
     const { getSessionDir } = require('./session-manager');
     let meta = null;
     try { meta = JSON.parse(fs.readFileSync(path.join(getSessionDir(project, id), 'metadata.json'), 'utf-8')); }
-    catch { return { error: `Session ${id} not found` }; }
+    // A refused pointer ends here too; name an outside run's address (council/outside-run-hint.js).
+    catch { return { error: `Session ${id} not found`, hint: require('./council/outside-run-hint').outsideRunHintForId(project, id) }; }
     pack = meta.type === 'wave'
       ? packFromWave(name, version, project, meta, { fs, path, getSessionDir })
       : packFromSolo(name, version, meta);
@@ -194,7 +199,7 @@ async function handlePack(args) {
     const pack = args['from-run']
       ? buildPackFromRun(name, String(args['from-run']), args.cwd || process.cwd(), args)
       : buildPackFromFlags(name, args);
-    if (pack.error) { return failJson(useJson, { code: ERROR_CODES.BAD_SESSION, message: `Error: ${pack.error}` }); }
+    if (pack.error) { return failJson(useJson, { code: ERROR_CODES.BAD_SESSION, message: `Error: ${pack.error}`, hint: pack.hint || null }); }
     const v = validatePack(pack, { mode: 'save' });
     if (!v.ok) { return failJson(useJson, { code: ERROR_CODES.PACK_INVALID, message: `Error: invalid pack: ${v.errors.join('; ')}` }); }
     for (const w of v.warnings) { process.stderr.write(`Warning: ${w}\n`); }
