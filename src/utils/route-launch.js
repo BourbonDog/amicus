@@ -169,6 +169,32 @@ function resolveGatewayIdsByModel(resolvedId, catalogInfo) {
 }
 
 /**
+ * The synchronous half of resolveRouteForLaunch: alias -> concrete id -> by-model
+ * gateway ids -> descriptor. Shared with resolveRouteSync so a council seat check
+ * and a launch derive the route the same way.
+ * @param {{model:string, aliases:object, catalogInfo:{models:Array}}} o
+ * @returns {{descriptor:object, gatewayIds:(object|undefined)}}
+ */
+function describeForRoute({ model, aliases, catalogInfo }) {
+  const { parseDescriptor } = require('./model-descriptor');
+  const isAlias = typeof model === 'string' && !model.includes('/') && !!aliases[model];
+  let concrete = isAlias ? aliases[model] : model;
+  let gatewayIds;
+  if (isAlias) {
+    const originalConcrete = concrete; // pre-gatewayIds alias value; may itself be an explicit `openrouter/...` literal
+    gatewayIds = resolveGatewayIdsByModel(concrete, catalogInfo);
+    if (gatewayIds) {
+      // Force-OR contract (Part 1): an explicit openrouter/... alias value
+      // stays on OpenRouter; only a bare vendor/model value prefers direct.
+      concrete = originalConcrete.startsWith('openrouter/')
+        ? (gatewayIds.openrouter || originalConcrete)
+        : (gatewayIds.direct || gatewayIds.openrouter);
+    }
+  }
+  return { descriptor: parseDescriptor(concrete, { aliases }), gatewayIds };
+}
+
+/**
  * Bridge: alias -> descriptor -> resolveRoute (Task 4.4; gatewayIds bridging
  * Task 3, generalized by-model in Part 2 Task 3 / spec D2).
  * Resolves a raw model string to a Descriptor — a known no-slash alias (per
@@ -197,11 +223,8 @@ async function resolveRouteForLaunch({ model, gatewayMode, source, allowSelectio
   // Lazy-required so jest.doMock('./config' | './model-descriptor' | './gateway-router', ...)
   // can intercept them per-test, matching the pattern already used above for model-catalog.
   const { getEffectiveAliases } = require('./config');
-  const { parseDescriptor } = require('./model-descriptor');
   const { resolveRoute } = require('./gateway-router');
   const aliases = getEffectiveAliases();
-  const isAlias = typeof model === 'string' && !model.includes('/') && !!aliases[model];
-  let concrete = isAlias ? aliases[model] : model;
   const keys = buildLaunchKeys();
   // Skip the catalog fetch entirely under --no-validate-model (catalogGate
   // short-circuits without consulting catalogInfo when validateModel===false,
@@ -209,19 +232,7 @@ async function resolveRouteForLaunch({ model, gatewayMode, source, allowSelectio
   // descriptor parsing because the catalog-pairing fallback below needs it;
   // otherwise independent of the descriptor/alias, so no other effect.
   const catalogInfo = validateModel === false ? { models: [], lastRefreshError: null } : await getRouteCatalogInfo();
-  let gatewayIds;
-  if (isAlias) {
-    const originalConcrete = concrete; // pre-gatewayIds alias value; may itself be an explicit `openrouter/...` literal
-    gatewayIds = resolveGatewayIdsByModel(concrete, catalogInfo);
-    if (gatewayIds) {
-      // Force-OR contract (Part 1): an explicit openrouter/... alias value
-      // stays on OpenRouter; only a bare vendor/model value prefers direct.
-      concrete = originalConcrete.startsWith('openrouter/')
-        ? (gatewayIds.openrouter || originalConcrete)
-        : (gatewayIds.direct || gatewayIds.openrouter);
-    }
-  }
-  const descriptor = parseDescriptor(concrete, { aliases });
+  const { descriptor, gatewayIds } = describeForRoute({ model, aliases, catalogInfo });
   // v4.2: local-provider inputs (assembled in local-providers.js — 300-line gate).
   const { getLocalProviders, resolveLocalRouteInputs } = require('./local-providers');
   const { localProviders, localLive } =
@@ -237,4 +248,20 @@ async function resolveRouteForLaunch({ model, gatewayMode, source, allowSelectio
   return result;
 }
 
-module.exports = { buildLaunchKeys, getRouteCatalogInfo, resolveRouteForLaunch, buildSuggestions, ROUTE_VERSION };
+/**
+ * resolveRouteForLaunch without the I/O: the caller supplies keys and the catalog,
+ * nothing is fetched, notified or persisted, and local providers are not probed
+ * (a council seat check handles those members before asking). Used by
+ * council-seat-route.js so a council seat is judged by the route a launch would take.
+ * @param {{model:string, gatewayMode:string, keys:Object<string,boolean>, catalogInfo:{models:Array, lastRefreshError:(string|null)}}} o
+ * @returns {object} RouteResult (resolved | error)
+ */
+function resolveRouteSync({ model, gatewayMode, keys, catalogInfo }) {
+  const { getEffectiveAliases } = require('./config');
+  const { resolveRoute } = require('./gateway-router');
+  const { descriptor, gatewayIds } = describeForRoute({ model, aliases: getEffectiveAliases(), catalogInfo });
+  return resolveRoute({ descriptor, source: 'council', gatewayMode, allowSelection: false, validateModel: true,
+    keys, catalogInfo, gatewayIds });
+}
+
+module.exports = { buildLaunchKeys, getRouteCatalogInfo, resolveRouteForLaunch, resolveRouteSync, buildSuggestions, ROUTE_VERSION };
