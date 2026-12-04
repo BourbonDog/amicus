@@ -123,6 +123,21 @@ describe('the same-name notice mentions a skipped PATH entry once', () => {
     expect(lines).toEqual([`${PATHLINE}\n`]);
   });
 
+  test("win32: no line for an entry inside amicus's own install folders (a local install's node_modules)", () => {
+    const lines = [];
+    const base = { platform: 'win32', home: 'C:\\Users\\u', fs: { readdirSync: () => [] }, stderr: { write: (s) => lines.push(s) }, ownRoots: ['C:\\proj\\node_modules'] };
+    expect(sn.noticeSameNamePrograms('C:\\proj', { ...base, env: { PATH: 'C:\\proj\\node_modules\\.bin;C:\\x' } })).toBeNull();
+    expect(sn.noticeSameNamePrograms('C:\\proj2', { ...base, env: { PATH: 'C:\\proj2\\tools;C:\\x' } })).toBe(PATHLINE);
+    expect(lines).toEqual([`${PATHLINE}\n`]);
+  });
+
+  test('win32: by default, run from this source checkout, its own node_modules entries bring no line', () => {
+    const root = path.join(__dirname, '..', '..');
+    const deps = { platform: 'win32', home: 'Z:\\nohome', fs: { readdirSync: () => [] }, stderr: { write: () => {} } };
+    expect(sn.noticeSameNamePrograms(root, { ...deps, env: { PATH: path.join(root, 'node_modules', '.bin') } })).toBeNull();
+    expect(sn.noticeSameNamePrograms(path.join(root, 'tests'), { ...deps, env: { PATH: path.join(root, 'tests', 'bin') } })).toBe(PATHLINE);
+  });
+
   test('win32: with a same-named file too, both lines', () => {
     const lines = [];
     const deps = { platform: 'win32', home: 'C:\\Users\\u', env: { PATH: 'C:\\proj\\bin', PATHEXT: '.CMD' }, fs: { readdirSync: () => ['npm.cmd'] }, stderr: { write: (s) => lines.push(s) } };

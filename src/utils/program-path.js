@@ -63,6 +63,11 @@ function skippedFolder(deps, platform) {
   return dir;
 }
 
+/** isInside for a platform: `folder` is `dir` or inside it. */
+function isInsideFolder(folder, dir, platform = process.platform) {
+  return isInside(folder, dir, platform === 'win32' ? path.win32 : path.posix);
+}
+
 /**
  * The absolute PATH entries the lookup skips because they lie inside the working folder.
  * @param {object} env
@@ -186,5 +191,5 @@ function commandFor(name, args, deps = {}) {
 }
 
 module.exports = {
-  resolveOnPath, findProgram, envPathKey, setEnvPath, pathEntriesInside, pathFolders, system32Exe, needsShell, shellLine, commandFor,
+  resolveOnPath, findProgram, envPathKey, setEnvPath, pathEntriesInside, isInsideFolder, pathFolders, system32Exe, needsShell, shellLine, commandFor,
 };

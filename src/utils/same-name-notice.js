@@ -13,6 +13,7 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 const { safeFragment } = require('./text-sanitize');
 
 // The programs Windows looks up by name for amicus: npm and claude through amicus's own lookup
@@ -33,6 +34,11 @@ function sameNamePrograms(fileNames, pathExt) {
   return PROGRAM_NAMES.filter((n) => seen.has(n) || exts.some((e) => seen.has(n + e)));
 }
 
+/** amicus's own install folders: the node_modules roots it puts on PATH (path-setup.js :: opencodeRoots). */
+function ownRoots() {
+  return require('./path-setup').opencodeRoots({ pkgDir: path.join(__dirname, '..', '..') });
+}
+
 const checked = new Set();
 
 /** Test seam: forget which folders this process has checked. */
@@ -40,7 +46,7 @@ function _resetForTests() { checked.clear(); }
 
 /**
  * @param {string} [dir] the folder a program is about to be started from
- * @param {{platform?: string, env?: object, fs?: object, home?: string, stderr?: {write: Function}}} [deps]
+ * @param {{platform?: string, env?: object, fs?: object, home?: string, ownRoots?: string[], stderr?: {write: Function}}} [deps]
  * @returns {string|null} the notice lines this call printed (joined by a newline), else null
  */
 function noticeSameNamePrograms(dir = process.cwd(), deps = {}) {
@@ -56,8 +62,12 @@ function noticeSameNamePrograms(dir = process.cwd(), deps = {}) {
     lines.push(`Notice: a file in this folder is named like a program amicus uses (${found.map(safeFragment).join(', ')}). `
       + 'amicus starts the installed program; check that the file is one you expect.');
   }
-  const { pathEntriesInside } = require('./program-path');
-  if (pathEntriesInside(env, { cwd: dir, platform, home: deps.home }).length) { lines.push(PATH_LINE); }
+  // Entries inside amicus's own install folders are the ones amicus itself put on PATH: no line for them.
+  const { pathEntriesInside, isInsideFolder } = require('./program-path');
+  const own = deps.ownRoots || ownRoots();
+  const foreign = pathEntriesInside(env, { cwd: dir, platform, home: deps.home })
+    .filter((e) => !own.some((r) => isInsideFolder(e, r, platform)));
+  if (foreign.length) { lines.push(PATH_LINE); }
   if (!lines.length) { return null; }
   for (const line of lines) {
     try { (deps.stderr || process.stderr).write(`${line}\n`); } catch { /* a dead stderr never blocks a start */ }
