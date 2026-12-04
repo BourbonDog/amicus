@@ -305,12 +305,12 @@ describe('workspace:abort-run — the one writing verb, and where the write real
     expect(names).toContain('amicus_abort');
   });
 
-  test('the write lands in src/mcp-council-awareness.js — named, not hand-waved as "the engine"', () => {
+  test('the write lands in src/council/abort-council.js (moved there from mcp-council-awareness.js) — named, not hand-waved as "the engine"', () => {
     // ⚠️ Mandatory per the original flag: this test must name the module that actually
     // writes. `abortCouncilRun` is the function amicus_abort routes to, and its
     // runState.checkpoint(runDir, {status:'aborted'}) is the single write the entire
     // workspace surface can cause.
-    const ast = parse(readSource('src/mcp-council-awareness.js'));
+    const ast = parse(readSource('src/council/abort-council.js'));
     let abortFn = null;
     walk(ast, (node) => {
       if (node.type === 'FunctionDeclaration' && node.id && node.id.name === 'abortCouncilRun') {
