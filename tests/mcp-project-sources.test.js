@@ -106,10 +106,63 @@ describe('no project argument: the default chain is unchanged', () => {
     expect(await resolve(undefined)).toBe(canonicalProjectPath(process.env.AMICUS_PROJECT_DIR));
   });
   test("the server's folder (its cwd)", async () => {
-    expect(await resolve(undefined)).toBe(canonicalProjectPath(process.cwd()));
+    const cwd = mk(root, 'server-cwd');
+    jest.spyOn(process, 'cwd').mockReturnValue(cwd);
+    expect(await resolve(undefined)).toBe(canonicalProjectPath(cwd));
   });
   test('the home fallback store when the cwd is the filesystem root', async () => {
     jest.spyOn(process, 'cwd').mockReturnValue('/');
     expect(require('../src/mcp-server').getProjectDir(undefined)).toBe(canonicalProjectPath(home));
+  });
+});
+
+describe('the start folder captured by startMcpServer is the one the policy reads, and a later cwd change does not move it', () => {
+  test('the real wiring (the MCP SDK and the update check replaced by inert stand-ins)', async () => {
+    jest.resetModules();
+    jest.doMock('@modelcontextprotocol/sdk/server/mcp.js', () => ({ McpServer: class { registerTool() {} async connect() {} } }));
+    jest.doMock('@modelcontextprotocol/sdk/server/stdio.js', () => ({ StdioServerTransport: class {} }));
+    jest.doMock('../src/utils/updater', () => ({ initUpdateCheck: () => Promise.resolve(), getUpdateInfo: () => null }));
+    const before = { term: process.listeners('SIGTERM'), int: process.listeners('SIGINT') };
+    const os2 = require('os');
+    jest.spyOn(os2, 'homedir').mockReturnValue(home);
+    jest.spyOn(os2, 'tmpdir').mockReturnValue(tmp);
+    jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const startedIn = mk(root, 'started-here');
+    const cwd = jest.spyOn(process, 'cwd').mockReturnValue(startedIn);
+    const mcp = require('../src/mcp-server');
+    try {
+      await mcp.startMcpServer();
+      cwd.mockReturnValue(mk(root, 'moved-later')); // a later change of the process's folder
+      const p = mk(root, 'started-here', 'proj');
+      expect(await mcp.resolveProjectDir(p, null)).toBe(canonicalProjectPath(p));
+      let err = null;
+      try { await mcp.resolveProjectDir(mk(root, 'moved-later', 'proj'), null); } catch (e) { err = e; }
+      expect(err && err.message).toMatch(/^project is not inside a folder amicus accepts as a project over MCP/);
+    } finally {
+      for (const [sig, kept] of [['SIGTERM', before.term], ['SIGINT', before.int]]) {
+        for (const l of process.listeners(sig)) { if (!kept.includes(l)) { process.removeListener(sig, l); } }
+      }
+      require('../src/mcp-path-door').setServerStartDir(null);
+      jest.dontMock('@modelcontextprotocol/sdk/server/mcp.js'); jest.dontMock('@modelcontextprotocol/sdk/server/stdio.js'); jest.dontMock('../src/utils/updater');
+    }
+  });
+});
+
+describe('a listed root that holds a home folder which is itself a link (model filesystem)', () => {
+  test('the walk starts at the listed root, follows the home link, and judges the PHYSICAL project: refused (it lies under no source)', () => {
+    const platform = process.platform === 'win32' ? 'win32' : 'linux';
+    const at = (...q) => path.resolve('/amicus-model-r4', ...q);
+    const m = require('./helpers/model-fs').modelFs(platform, {
+      [path.parse(at()).root]: 'dir', [at()]: 'dir', [at('home')]: 'dir', [at('home', 'u')]: { link: at('data', 'u') },
+      [at('data')]: 'dir', [at('data', 'u')]: 'dir', [at('data', 'u', 'proj')]: 'dir',
+    });
+    process.env.AMICUS_PROJECT_ROOTS = at('home');
+    os.homedir.mockReturnValue(at('home', 'u'));
+    require('../src/mcp-path-door').setServerStartDir(null);
+    const all = require('./helpers/fs-touch-spy').installFsTouchSpy(['amicus-model-r4']);
+    let d;
+    try { d = require('../src/mcp-path-door').agentPath(at('home', 'u', 'proj'), { label: 'project', kind: 'dir', deps: { fs: m.fs, platform } }); } finally { all.uninstall(); }
+    expect(d.ok).toBe(false);
+    expect(d.message).toMatch(/^project is not inside a folder amicus accepts as a project over MCP/);
   });
 });

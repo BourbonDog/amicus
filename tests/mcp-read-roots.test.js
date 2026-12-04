@@ -250,18 +250,22 @@ describe('a template path named inside a pack goes through the same door (I1)', 
 });
 
 describe('a project below a legitimate source that leads out through a link does not count', () => {
-  test('<start folder>/lnk -> a folder under home: a file there is refused, and not touched', async () => {
+  test('<start folder>/lnk -> a folder under home: the project door refuses it on its physical target, and the read door does not count the target either', async () => {
     delete process.env.AMICUS_PROJECT_DIR;
     const start = path.join(root, 'start'); fs.mkdirSync(start);
     const secret = path.join(home, '.decoy-ssh');
     write(path.join(secret, 'id_decoy'), 'not a key');
     fs.symlinkSync(secret, path.join(start, 'lnk'), DIR_LINK); links.push(path.join(start, 'lnk'));
     require('../src/mcp-path-door').setServerStartDir(start);
-    // The project door hands back the PHYSICAL project (the link's target), which lies under no source.
-    const physicalProject = require('../src/mcp-server').getProjectDir(path.join(start, 'lnk'));
+    // 1. The project door follows the link (its target is local) and judges the PHYSICAL target: under no source, refused.
+    let err = null;
+    try { await require('../src/mcp-server').resolveProjectDir(path.join(start, 'lnk'), null); } catch (e) { err = e; }
+    expect(err && err.message).toMatch(/^project is not inside a folder amicus accepts as a project over MCP/);
+    // 2. Handed the target itself as the call's project, the read door does not count it: the start folder lies above the
+    //    link, not above the target, so a file there is refused and never touched.
     const spy = installDecoySpy([secret]);
     let res;
-    try { res = await run({ briefingFile: path.join(secret, 'id_decoy') }, physicalProject, []); } finally { spy.uninstall(); }
+    try { res = await run({ briefingFile: path.join(secret, 'id_decoy') }, secret, []); } finally { spy.uninstall(); }
     expect(res.content[0].text).toMatch(OUTSIDE);
     expect(spy.touches).toEqual([]);
   });
