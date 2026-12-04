@@ -256,8 +256,9 @@ const WRITERS = ['src/mcp-council-run.js', 'src/council/run.js', 'src/council/ru
   'src/headless.js', 'src/sidecar/interactive-mirror.js'];
 test.each(WRITERS)('%s writes files only through the run-file helper', (file) => {
   const text = fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
-  expect(text.match(/\bfs\.(writeFileSync|appendFileSync|createWriteStream|copyFileSync)\(/g)).toBeNull();
-  expect(text.match(/\bfs\.openSync\([^)]*,\s*['"`]?[wa]/g)).toBeNull(); // an open for writing or appending
+  // `fs.` or a fresh `require('fs').`
+  expect(text.match(/(\bfs|require\(['"]fs['"]\))\.(writeFileSync|appendFileSync|createWriteStream|copyFileSync)\(/g)).toBeNull();
+  expect(text.match(/(\bfs|require\(['"]fs['"]\))\.openSync\([^)]*,\s*['"`]?[wa]/g)).toBeNull(); // an open for writing or appending
 });
 test('the session lock creates its file only exclusively (a link already there is refused before it is read)', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'utils', 'session-lock.js'), 'utf8');
