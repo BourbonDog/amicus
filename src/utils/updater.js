@@ -135,7 +135,7 @@ function performUpdate() {
       return;
     }
     let cwd;
-    try { cwd = neutralCwd('npm'); } catch (err) {
+    try { cwd = neutralCwd('npm', { consequence: 'So the update did not run.' }); } catch (err) {
       resolve({ success: false, error: err.message });
       return;
     }

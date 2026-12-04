@@ -154,7 +154,7 @@ async function provisionElectron(deps = {}) {
 function setupHooks(deps = {}) {
   try {
     execFileSync(process.execPath, [SETUP_HOOKS_SCRIPT], {
-      cwd: neutralCwd('node'),
+      cwd: neutralCwd('node', { consequence: 'So the git hooks of this amicus checkout were not configured.' }),
       stdio: 'inherit',
       env: deps.env || process.env,
     });

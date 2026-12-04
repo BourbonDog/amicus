@@ -142,6 +142,7 @@ async function runDoctorChecks(depsOverride = {}) {
     { id: 'config-dir', name: 'Config directory', status: 'ok', message: d.getConfigDir(), hint: null }
   )));
 
+  checks.push(guard('empty-workdir', 'Empty working folder', () => require('./utils/neutral-cwd').evaluateNeutralCwd(d)));
   checks.push(guard('keys', 'API keys', () => {
     const keys = d.readApiKeys();
     const set = Object.keys(keys).filter(k => keys[k]);

@@ -45,7 +45,7 @@ function resolveNpmRootG({ execFileSync, platform, npmCommand } = {}) {
     if (!npm) { return null; }
     const exec = execFileSync || require('child_process').execFileSync;
     const out = exec(npm.command, npm.args, {
-      encoding: 'utf-8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'], shell: npm.shell, cwd: require('./neutral-cwd').neutralCwd('npm'),
+      encoding: 'utf-8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'], shell: npm.shell, cwd: require('./neutral-cwd').neutralCwd('npm', { consequence: 'So the engine checks skip the global npm folder.' }),
     });
     return String(out).trim() || null;
   } catch (_e) {

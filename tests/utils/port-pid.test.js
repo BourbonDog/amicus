@@ -73,3 +73,30 @@ describe('findListenerPid runs each tool from its installed location', () => {
     expect(execFileSync).not.toHaveBeenCalled();
   });
 });
+
+describe('findListenerPid when the amicus empty working folder holds something', () => {
+  test('nothing is started, none found, and stderr says how the engine is then stopped', () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'port-pid-cfg-'));
+    const saved = process.env.AMICUS_CONFIG_DIR;
+    process.env.AMICUS_CONFIG_DIR = cfg;
+    const lines = [];
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { lines.push(String(s)); return true; });
+    try {
+      require('../../src/utils/neutral-cwd')._resetForTests();
+      fs.mkdirSync(path.join(cfg, 'empty-workdir'));
+      fs.writeFileSync(path.join(cfg, 'empty-workdir', 'left.txt'), 'x');
+      setPlatform('win32');
+      expect(findListenerPid(4096)).toBe(null);
+      expect(execFileSync).not.toHaveBeenCalled();
+      expect(lines.join('')).toContain('so amicus did not start netstat. Without it amicus cannot tell which process holds a port, '
+        + 'so it stops an engine only through the stop the SDK itself sends, not through its own stop-then-force sequence.');
+    } finally {
+      spy.mockRestore();
+      if (saved === undefined) { delete process.env.AMICUS_CONFIG_DIR; } else { process.env.AMICUS_CONFIG_DIR = saved; }
+      fs.rmSync(cfg, { recursive: true, force: true });
+    }
+  });
+});

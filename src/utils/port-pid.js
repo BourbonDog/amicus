@@ -12,6 +12,10 @@ const { execFileSync } = require('child_process');
 const { resolveOnPath, system32Exe } = require('./program-path');
 const { neutralCwd } = require('./neutral-cwd');
 
+// What a refused working folder costs this caller (neutral-cwd.js reports it once on stderr).
+const NO_PID = { consequence: 'Without it amicus cannot tell which process holds a port, so it stops an engine only '
+  + 'through the stop the SDK itself sends, not through its own stop-then-force sequence.' };
+
 /**
  * @param {number} port - TCP port to inspect
  * @returns {number|null} PID of the LISTENING process, or null if none/none found
@@ -22,7 +26,7 @@ function findListenerPid(port) {
       const netstat = system32Exe('netstat');
       if (!netstat) { return null; }
       const out = execFileSync(netstat, ['-ano', '-p', 'TCP'], {
-        encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: neutralCwd('netstat'),
+        encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: neutralCwd('netstat', NO_PID),
       });
       for (const line of out.split(/\r?\n/)) {
         // Columns: Proto  Local  Foreign  State  PID
@@ -34,7 +38,7 @@ function findListenerPid(port) {
     const lsof = resolveOnPath('lsof');
     if (!lsof) { return null; }
     const out = execFileSync(lsof, ['-ti', `:${port}`, '-sTCP:LISTEN'], {
-      encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: neutralCwd('lsof'),
+      encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: neutralCwd('lsof', NO_PID),
     }).trim();
     // take only the first PID if multiple processes share the port
     const pid = parseInt(out.split(/\s+/)[0], 10);

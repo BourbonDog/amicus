@@ -161,7 +161,7 @@ function spawnDetachedRefresh(d) {
     try { fd = d.openRefreshLog(d.refreshLogPath()); } catch { fd = null; }
     const stdio = fd === null ? 'ignore' : ['ignore', fd, fd];
     const child = d.spawn(d.execPath, [d.binPath, 'models', '--refresh'],
-      { detached: true, stdio, windowsHide: true, env: d.env, cwd: neutralCwd('amicus') });
+      { detached: true, stdio, windowsHide: true, env: d.env, cwd: neutralCwd('amicus', { consequence: 'So the model catalog is not refreshed in the background.' }) });
     // An unlistened ChildProcess 'error' is an uncaught exception (workspace-window.js's note).
     if (child && typeof child.on === 'function') { child.on('error', () => {}); }
     if (child && typeof child.unref === 'function') { child.unref(); }

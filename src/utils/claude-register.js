@@ -202,7 +202,7 @@ function registerClaudeCode() {
     execFileSync(claudeBin, ['mcp', 'add-json', 'amicus', mcpJson, '--scope', 'user'], {
       stdio: 'pipe',
       timeout: 10000,
-      cwd: neutralCwd('claude'),
+      cwd: neutralCwd('claude', { consequence: 'So amicus registers itself by editing the Claude Code configuration file instead.' }),
     });
     console.log('[amicus] MCP registered in Claude Code (via CLI).');
 

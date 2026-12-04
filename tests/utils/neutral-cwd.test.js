@@ -87,6 +87,55 @@ describe('neutralCwd', () => {
     }
   });
 
+  test('a refusal is reported once per process per caller on stderr, saying what the folder is, what the caller does instead, and that its contents can be deleted', () => {
+    const { _resetForTests } = require('../../src/utils/neutral-cwd');
+    _resetForTests();
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'left.txt'), 'x');
+    const lines = [];
+    const stderr = { write: (s) => lines.push(s) };
+    const tries = (consequence) => { try { neutralCwd('netstat', { dir, stderr, consequence }); } catch { /* refused */ } };
+    tries('So amicus stops the engine with a plain stop request only.');
+    tries('So amicus stops the engine with a plain stop request only.');
+    tries('So something else happens.');
+    expect(lines).toEqual([
+      `Notice: amicus starts netstat in its own empty folder, ${dir}, and that folder holds something, so amicus did not start netstat. `
+        + 'So amicus stops the engine with a plain stop request only. Amicus does not use the folder while it holds something; you can delete its contents.\n',
+      `Notice: amicus starts netstat in its own empty folder, ${dir}, and that folder holds something, so amicus did not start netstat. `
+        + 'So something else happens. Amicus does not use the folder while it holds something; you can delete its contents.\n',
+    ]);
+    expect(fs.readdirSync(dir)).toEqual(['left.txt']); // never emptied
+  });
+
+  test('quiet: refused without a stderr line', () => {
+    require('../../src/utils/neutral-cwd')._resetForTests();
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'left.txt'), 'x');
+    const lines = [];
+    expect(() => neutralCwd('npm', { dir, quiet: true, stderr: { write: (s) => lines.push(s) } })).toThrow();
+    expect(lines).toEqual([]);
+  });
+
+  test('the doctor row: ok with the folder, warn with the reason and a hint when it holds something; nothing is deleted', () => {
+    const { evaluateNeutralCwd } = require('../../src/utils/neutral-cwd');
+    const d = { getConfigDir: () => root };
+    expect(evaluateNeutralCwd(d)).toEqual({ id: 'empty-workdir', name: 'Empty working folder', status: 'ok', message: dir, hint: null });
+    fs.writeFileSync(path.join(dir, 'left.txt'), 'x');
+    const row = evaluateNeutralCwd(d);
+    expect(row).toMatchObject({ id: 'empty-workdir', status: 'warn', hint: `delete the contents of ${dir}` });
+    expect(row.message).toMatch(/is not empty\./);
+    expect(fs.readdirSync(dir)).toEqual(['left.txt']);
+  });
+
+  test('runDoctorChecks carries the empty-workdir row right after config-dir', async () => {
+    const doctor = require('../../src/cli-handlers-doctor');
+    const { makeBaseDeps } = require('../helpers/doctor-base-deps');
+    const checks = await doctor.runDoctorChecks(makeBaseDeps({ getConfigDir: () => root }));
+    const ids = checks.map((c) => c.id);
+    expect(ids.indexOf('empty-workdir')).toBe(ids.indexOf('config-dir') + 1);
+    expect(checks.find((c) => c.id === 'empty-workdir')).toMatchObject({ status: 'ok', message: dir });
+  });
+
   test('a file in place of the folder: refused', () => {
     fs.writeFileSync(dir, 'x');
     expect(() => neutralCwd('claude', { dir })).toThrow(refusal('claude', 'is not a plain folder. Remove it and amicus will create it again.'));
