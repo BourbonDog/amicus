@@ -329,9 +329,12 @@ All notable changes to Amicus are documented here. Format follows
   declared, `AMICUS_PROJECT_DIR`, the folder the server was started in, a folder listed in
   `AMICUS_PROJECT_ROOTS`, or the temp folder); otherwise amicus_read, amicus_status, amicus_wait,
   amicus_abort and amicus_resume answer as they do for an id that does not exist, and the legs of a wave
-  are read and aborted the same way. amicus_resume starts its child in the project it judged, and an
-  amicus CLI process the MCP server starts does not use the index. The command line is unchanged: any
-  indexed session is still reached by id there. **Upgrade note:** to reach a session in another project
+  are read and aborted the same way. amicus_resume starts its child in the project it judged. Everything
+  the MCP server starts inherits its marker (`AMICUS_UNDER_MCP_SERVER=1`): the amicus processes it
+  launches, the Workspace window it opens, the engine those processes start, and any shell or `amicus`
+  command a model runs there; none of them uses the index, so `amicus status`, `read` or `abort` run
+  there reach only sessions in their own project. In your own terminal the command line is unchanged:
+  any indexed session is still reached by id. **Upgrade note:** to reach a session in another project
   over MCP, pass that project as `project`, or add its folder (or a folder above it) to
   `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
 
