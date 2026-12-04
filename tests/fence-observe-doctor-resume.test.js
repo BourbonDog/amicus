@@ -22,6 +22,8 @@ const inCwd = (project, fn) => { jest.spyOn(process, 'cwd').mockReturnValue(proj
 const sweep = () => src('utils/session-metadata-tmp-sweep');
 const SESSION = ['.claude', 'sessions dir', 'session s1', 's1 metadata.json'];
 const DOCTOR = ['.claude', 'sessions dir', 'leg l2', 'l2 subagents'];
+/** A read or write of one session by its id: the door refuses, and says why. */
+const REFUSED = 'refused';
 
 defineFenceObservation('observe-doctor-', [
   ['doctor: the metadata-tmp sweep lists', DOCTOR, (p) => inCwd(p, () => sweep().listSessionMetadataTmpFiles())],
@@ -29,19 +31,19 @@ defineFenceObservation('observe-doctor-', [
     listSessionMetadataTmpFiles: sweep().listSessionMetadataTmpFiles, unlinkSessionMetadataTmp: sweep().unlinkSessionMetadataTmp,
     fix: true, now: () => Date.now() }))],
   ['doctor --fix: one named tmp file deleted', ['l2 subagents'],
-    (p) => inCwd(p, () => sweep().unlinkSessionMetadataTmp(path.join('l2', 'subagents', 'sub1', '.metadata.json.1.tmp')))],
+    (p) => inCwd(p, () => sweep().unlinkSessionMetadataTmp(path.join('l2', 'subagents', 'sub1', '.metadata.json.1.tmp'))), REFUSED],
   ['resume: the drift check', ['lib (a filesRead dir)'], (p) => src('sidecar/resume').checkFileDrift(
     { filesRead: ['lib/a.txt'], completedAt: '2026-01-01T00:00:00.000Z' }, p)],
   ['resume: the session read', SESSION, (p) => {
     const dir = src('sidecar/session-utils').SessionPaths.resolveSessionDir(p, 's1');
     return [src('sidecar/resume').loadSessionMetadata(dir), src('sidecar/resume').loadInitialContext(dir)];
-  }],
+  }, REFUSED],
   ['resume: the session status write', SESSION,
-    (p) => src('sidecar/resume').updateSessionStatus(src('sidecar/session-utils').SessionPaths.resolveSessionDir(p, 's1'), 'running')],
-  ['continue: the previous session read', SESSION, (p) => src('sidecar/continue').loadPreviousSession('s1', p)],
+    (p) => src('sidecar/resume').updateSessionStatus(src('sidecar/session-utils').SessionPaths.resolveSessionDir(p, 's1'), 'running'), REFUSED],
+  ['continue: the previous session read', SESSION, (p) => src('sidecar/continue').loadPreviousSession('s1', p), REFUSED],
   ['CLI abort --all --json (marks every running session)', ['.claude', 'sessions dir', 'wave w2', 'leg l2'],
     (p) => src('cli-handlers-abort').handleAbort({ _: ['abort'], all: true, json: true, cwd: p })],
-  ['the run result rebuilt from a session', SESSION, (p) => src('utils/result-schema-rebuild').buildRunResultFromSession(p, 's1')],
-  ['the wave result rebuilt from a session', ['wave w2', 'leg l2'], (p) => src('utils/result-schema-rebuild').buildWaveResultFromSession(p, 'w2')],
-  ['the fanout retry plan of a wave', ['wave w2'], (p) => src('sidecar/fanout-retry').buildRetryPlan('w2', p)],
+  ['the run result rebuilt from a session', SESSION, (p) => src('utils/result-schema-rebuild').buildRunResultFromSession(p, 's1'), REFUSED],
+  ['the wave result rebuilt from a session', ['wave w2', 'leg l2'], (p) => src('utils/result-schema-rebuild').buildWaveResultFromSession(p, 'w2'), { 'wave w2': 'refused' }],
+  ['the fanout retry plan of a wave', ['wave w2'], (p) => src('sidecar/fanout-retry').buildRetryPlan('w2', p), { 'wave w2': 'refused' }],
 ]);

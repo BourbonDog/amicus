@@ -24,17 +24,24 @@ function ipc(project, channel, ...args) {
   return handlers[channel]({ sender: wc }, ...args);
 }
 const RUN = ['run dir', '.claude', 'sessions dir', 'run.json', 'run.json (a directory link)'];
+/**
+ * How each planted row ends (measured): the Workspace returns its refusals as an error the renderer
+ * shows ('reported'); a refused sessions dir leaves the run list empty, and the live view drops what it
+ * cannot read ('completed': listed as a concern in the fix-wave B report).
+ */
+const LISTED = { 'run dir': 'reported', 'run.json': 'reported', 'run.json (a directory link)': 'reported' };
+const OPENED = { default: 'reported' };
 
 defineFenceObservation('observe-workspace-', [
-  ['Workspace run list (scanCouncilRuns)', RUN, (p) => src('workspace/run-scan').scanCouncilRuns(p)],
+  ['Workspace run list (scanCouncilRuns)', RUN, (p) => src('workspace/run-scan').scanCouncilRuns(p), LISTED],
   ['Workspace run detail (getRunDetail)', [...RUN, 'review-a.md', 'review-a.md (a directory link)', 'report.html (a directory link)'],
-    (p) => src('workspace/run-detail').getRunDetail(p, 'r1')],
+    (p) => src('workspace/run-detail').getRunDetail(p, 'r1'), OPENED],
   ['Workspace artifact read (readRunArtifact)', [...RUN, 'review-a.md', 'review-a.md (a directory link)'],
-    (p) => src('workspace/artifact-guard').readRunArtifact(p, 'r1', 'review-a.md')],
-  ['IPC workspace:list-runs', RUN, (p) => ipc(p, 'workspace:list-runs')],
-  ['IPC workspace:get-run', RUN, (p) => ipc(p, 'workspace:get-run', 'r1')],
-  ['IPC workspace:read-artifact', [...RUN, 'review-a.md'], (p) => ipc(p, 'workspace:read-artifact', 'r1', 'review-a.md')],
-  ['IPC workspace:open-report', ['run dir', 'report.html', 'report.html (a directory link)'], (p) => ipc(p, 'workspace:open-report', 'r1')],
-  ['IPC workspace:get-live', ['run dir', 'run sessions dir', 'run wave w1', 'run leg l1'], (p) => ipc(p, 'workspace:get-live', 'r1')],
-  ['IPC workspace:abort-run', ['run dir', 'run sessions dir', 'run wave w1', 'run leg l1'], (p) => ipc(p, 'workspace:abort-run', 'r1')],
+    (p) => src('workspace/artifact-guard').readRunArtifact(p, 'r1', 'review-a.md'), OPENED],
+  ['IPC workspace:list-runs', RUN, (p) => ipc(p, 'workspace:list-runs'), LISTED],
+  ['IPC workspace:get-run', RUN, (p) => ipc(p, 'workspace:get-run', 'r1'), OPENED],
+  ['IPC workspace:read-artifact', [...RUN, 'review-a.md'], (p) => ipc(p, 'workspace:read-artifact', 'r1', 'review-a.md'), OPENED],
+  ['IPC workspace:open-report', ['run dir', 'report.html', 'report.html (a directory link)'], (p) => ipc(p, 'workspace:open-report', 'r1'), OPENED],
+  ['IPC workspace:get-live', ['run dir', 'run sessions dir', 'run wave w1', 'run leg l1'], (p) => ipc(p, 'workspace:get-live', 'r1'), { 'run dir': 'reported', 'run leg l1': 'reported' }],
+  ['IPC workspace:abort-run', ['run dir', 'run sessions dir', 'run wave w1', 'run leg l1'], (p) => ipc(p, 'workspace:abort-run', 'r1'), { 'run dir': 'reported' }],
 ]);

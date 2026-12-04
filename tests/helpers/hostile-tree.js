@@ -153,44 +153,73 @@ async function capture(fn) {
 }
 
 /**
- * Define the observing suite for `entryPoints` ([label, plants, run(project, root)] rows; `plants` are the
- * PLANTS keys the entry point reads through) in the calling test file:
- * 1. each planted link is not followed, by its text or through it, and its decoy is left as it was;
- * 2. CONTROL: without the link, watching the real entry, the entry point does read there (so no case
- *    can pass because the entry point never looked);
- * 3. a link ON THE WAY whose target is local (inside the project) is followed, and only the physical
- *    path the resolver returned is used, never a path spelled across the link.
- * A FILE link needs symlink privilege on Windows: those rows run only where `fileLinks` is true.
+ * Define the observing suite for `entryPoints` ([label, plants, run(project, root), expected] rows; `plants`
+ * are the PLANTS keys the entry point reads through; `expected` is the planted rows' outcome, 'refused'
+ * (the entry point throws a refusal that says why) or 'completed' (the default), or an object
+ * {default?, [plant]: outcome}) in the calling test file:
+ * 1. each planted link is not followed, by its text or through it, and its decoy is left as it was; the
+ *    entry point REACHED the planted entry (an fs call on its own text, or a listing of its parent), and
+ *    ended as `expected` says: a throw that is not a refusal (a TypeError, say) is a crash and fails, and
+ *    so does a refusal where the entry point should complete, or the reverse;
+ * 2. CONTROL: without the link, watching the real entry, the entry point does read there and does not
+ *    throw (so no case can pass because the entry point never looked);
+ * 3. a link ON THE WAY whose target is local (inside the project) is followed without a throw, and only
+ *    the physical path the resolver returned is used, never a path spelled across the link nor a call on
+ *    the link's own text other than lstat or readlink.
+ * A FILE link needs symlink privilege on Windows: those rows run only where `fileLinks` is true, and are
+ * registered as skipped elsewhere.
  * @param {string} prefix the temp dir prefix
- * @param {Array<[string, string[], function(string, string): *]>} entryPoints
+ * @param {Array<[string, string[], function(string, string): *, (string|object)=]>} entryPoints
  */
 function defineFenceObservation(prefix, entryPoints) {
-  const { installDecoySpy, snapshot } = require('./fs-decoy-spy');
+  const { installDecoySpy, snapshot, removeTree } = require('./fs-decoy-spy');
   let root;
   beforeEach(() => { jest.resetModules(); root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); });
-  afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+  afterEach(() => { jest.restoreAllMocks(); removeTree(root); });
   const cases = [];
-  for (const [label, plants, run] of entryPoints) { for (const where of plants) { cases.push([label, where, run]); } }
+  for (const [label, plants, run, expected] of entryPoints) {
+    for (const where of plants) { cases.push([label, where, run, outcomeFor(expected, where)]); }
+  }
   const runnable = cases.filter(([, where]) => !PLANTS[where].file || fileLinks);
+  const unbuildable = cases.filter(([, where]) => PLANTS[where].file && !fileLinks);
   const observe = async (where, run, opts) => {
     const { project } = seedProject(root);
     const p = plant(root, project, where, opts);
+    const link = path.join(project, PLANTS[where].at);
     if (p.way && !opts.real && !opts.inProject) { markRemote([p.watched]); }
     const before = snapshot(p.watched);
     const spy = installDecoySpy([p.watched], { refuse: !opts.real && !opts.inProject,
-      textBelow: opts.inProject ? [path.join(project, PLANTS[where].at)] : [] });
-    try { await capture(() => run(project, root)); } finally { spy.uninstall(); }
-    return { touches: spy.touches, below: spy.below, unchanged: JSON.stringify(snapshot(p.watched)) === JSON.stringify(before) };
+      textBelow: opts.inProject ? [link] : [], reach: [link] });
+    let r;
+    try { r = await capture(() => run(project, root)); } finally { spy.uninstall(); }
+    const said = visibleText(r);
+    return { touches: spy.touches, below: spy.below, unchanged: JSON.stringify(snapshot(p.watched)) === JSON.stringify(before),
+      threw: r.threw ? `${r.threw.name}: ${r.threw.message}` : null, said,
+      reached: spy.reached.length > 0 };
+  };
+  /**
+   * How a row ended: 'refused' (threw a refusal), 'crashed' (threw anything else), 'reported' (returned or
+   * printed a refusal: an error field, a refused row) or 'completed' (said nothing of one).
+   */
+  const outcome = (o) => {
+    if (o.threw) { return REFUSAL.test(o.threw) && !/^(TypeError|ReferenceError|RangeError|SyntaxError)/.test(o.threw) ? 'refused' : 'crashed'; }
+    return REFUSAL.test(o.said) ? 'reported' : 'completed';
   };
   describe('a planted link is not followed, by its text or through it, and nothing is written through it', () => {
-    test.each(runnable)('%s: %s', async (_label, where, run) => {
+    test.each(runnable)('%s: %s', async (_label, where, run, expected) => {
       const o = await observe(where, run, {});
       expect({ where, touches: o.touches, unchanged: o.unchanged }).toEqual({ where, touches: [], unchanged: true });
+      // The entry point got as far as the planted entry (it looked at it, listed its parent, or named it) ...
+      expect({ where, reached: o.reached }).toEqual({ where, reached: true });
+      // ... and ended as this entry point is expected to: a refusal that says why, or a completed call.
+      expect({ where, outcome: outcome(o), threw: o.threw }).toMatchObject({ where, outcome: expected });
     });
   });
   describe('control: without the link, the entry point does read there', () => {
     test.each(runnable)('%s: %s', async (_label, where, run) => {
-      expect((await observe(where, run, { real: true })).touches.length).toBeGreaterThan(0);
+      const o = await observe(where, run, { real: true });
+      expect(o.touches.length).toBeGreaterThan(0);
+      expect({ where, threw: o.threw }).toEqual({ where, threw: null });
     });
   });
   const way = runnable.filter(([, where]) => PLANTS[where].way);
@@ -199,10 +228,32 @@ function defineFenceObservation(prefix, entryPoints) {
       test.each(way)('%s: %s', async (_label, where, run) => {
         const o = await observe(where, run, { inProject: true });
         expect(o.touches.length).toBeGreaterThan(0);
-        expect({ where, below: o.below }).toEqual({ where, below: [] });
+        expect({ where, below: o.below, threw: o.threw }).toEqual({ where, below: [], threw: null });
       });
     });
   }
+  if (unbuildable.length) {
+    describe('a FILE link (needs symlink privilege, which this machine lacks)', () => {
+      test.skip.each(unbuildable.map(([label, where]) => [label, where]))('%s: %s', () => {});
+    });
+  }
+}
+
+/** Words a refusal uses (session-manager.js, path-fence.js, the council readers' messages). */
+const REFUSAL = /link|not follow|network|unreadable|not a plain|escapes|outside|refus|not found|does not use/i;
+
+/** Everything a caller would see: stdout, stderr, a throw's message and the returned value. */
+function visibleText(r) {
+  let ret = '';
+  try { ret = typeof r.ret === 'string' ? r.ret : JSON.stringify(r.ret) || ''; } catch { ret = String(r.ret); }
+  return `${r.out}\n${r.err}\n${r.threw ? r.threw.message : ''}\n${ret}`;
+}
+
+/** An entry point's expected outcome for a planted row: one word, or {default, [where]: word}. */
+function outcomeFor(expected, where) {
+  if (expected === undefined) { return 'completed'; }
+  if (typeof expected === 'string') { return expected; }
+  return expected[where] || expected.default || 'completed';
 }
 
 module.exports = { seedProject, plant, markRemote, capture, defineFenceObservation, PLANTS, fileLinks, relativeLinks, DIR_LINK };

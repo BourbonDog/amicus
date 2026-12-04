@@ -26,22 +26,26 @@ async function watchOnce(project, id) {
 const mcp = () => src('mcp-server').handlers;
 const SESSION = ['.claude', 'sessions dir', 'session s1', 's1 metadata.json'];
 const WAVE = ['wave w2', 'leg l2'];
+/** A session read by its id: the door refuses, and says why (a thrown refusal the CLI and MCP print). */
+const REFUSED = 'refused';
+/** A wave: its own dir refused; a refused leg is one row or one skipped leg, and the call completes. */
+const WAVE_REFUSED = { 'wave w2': 'refused' };
 
 defineFenceObservation('observe-sessions-', [
-  ['CLI status <session> --json', SESSION, (p) => src('cli-handlers-status').handleStatus({ _: ['status', 's1'], cwd: p, json: true })],
-  ['CLI status <wave> --json', WAVE, (p) => src('cli-handlers-status').handleStatus({ _: ['status', 'w2'], cwd: p, json: true })],
-  ['CLI abort <wave>', WAVE, (p) => src('cli-handlers-abort').handleAbort({ _: ['abort', 'w2'], cwd: p })],
+  ['CLI status <session> --json', SESSION, (p) => src('cli-handlers-status').handleStatus({ _: ['status', 's1'], cwd: p, json: true }), REFUSED],
+  ['CLI status <wave> --json', WAVE, (p) => src('cli-handlers-status').handleStatus({ _: ['status', 'w2'], cwd: p, json: true }), WAVE_REFUSED],
+  ['CLI abort <wave>', WAVE, (p) => src('cli-handlers-abort').handleAbort({ _: ['abort', 'w2'], cwd: p }), { ...WAVE_REFUSED, 'leg l2': 'reported' }],
   ['CLI watch <council> (resolve + one tick)', ['run dir', '.claude', 'sessions dir'], (p) => watchOnce(p, 'r1')],
   ['CLI watch <session> (resolve + one tick)', ['session s1', 's1 metadata.json'], (p) => watchOnce(p, 's1')],
   ['CLI list --json', ['.claude', 'sessions dir', 'run dir', 'run.json', 'session s1', 's1 metadata.json', 'wave w2'],
     (p) => src('sidecar/read').listSidecars({ project: p, json: true })],
   ['CLI list --search', ['run dir', 'wave w2'], (p) => src('sidecar/read').listSidecars({ project: p, search: 'briefing' })],
-  ['CLI read <session>', SESSION, (p) => src('sidecar/read').readSidecar({ taskId: 's1', project: p })],
+  ['CLI read <session>', SESSION, (p) => src('sidecar/read').readSidecar({ taskId: 's1', project: p }), REFUSED],
   ['CLI pack save --from-run <council>', ['run dir', 'run.json'],
-    (p) => src('cli-handlers-pack').handlePack({ _: ['pack', 'save', 'observe-pack'], 'from-run': 'r1', cwd: p, json: true })],
-  ['MCP amicus_status <session>', SESSION, (p) => mcp().amicus_status({ taskId: 's1' }, p)],
-  ['MCP amicus_status <wave>', WAVE, (p) => mcp().amicus_status({ taskId: 'w2' }, p)],
-  ['MCP amicus_read <session>', SESSION, (p) => mcp().amicus_read({ taskId: 's1' }, p)],
+    (p) => src('cli-handlers-pack').handlePack({ _: ['pack', 'save', 'observe-pack'], 'from-run': 'r1', cwd: p, json: true }), { 'run dir': 'reported' }],
+  ['MCP amicus_status <session>', SESSION, (p) => mcp().amicus_status({ taskId: 's1' }, p), REFUSED],
+  ['MCP amicus_status <wave>', WAVE, (p) => mcp().amicus_status({ taskId: 'w2' }, p), WAVE_REFUSED],
+  ['MCP amicus_read <session>', SESSION, (p) => mcp().amicus_read({ taskId: 's1' }, p), REFUSED],
   ['MCP amicus_list', ['.claude', 'sessions dir', 'session s1', 'wave w2', 'run dir'], (p) => mcp().amicus_list({}, p)],
-  ['MCP amicus_abort <wave>', WAVE, (p) => mcp().amicus_abort({ taskId: 'w2' }, p)],
+  ['MCP amicus_abort <wave>', WAVE, (p) => mcp().amicus_abort({ taskId: 'w2' }, p), WAVE_REFUSED],
 ]);

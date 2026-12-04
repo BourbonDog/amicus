@@ -15,16 +15,25 @@
  */
 const path = require('path');
 const { defineFenceObservation, relativeLinks, seedProject, markRemote, capture } = require('./helpers/hostile-tree');
-const { installDecoySpy } = require('./helpers/fs-decoy-spy');
+const { installDecoySpy, removeTree } = require('./helpers/fs-decoy-spy');
 
 const src = (m) => require(path.join('..', 'src', m));
 const COUNCIL = ['run dir', '.claude', 'sessions dir', 'run .claude', 'run sessions dir', 'run wave w1', 'run leg l1', 'run.json'];
+/**
+ * How each planted row ends (measured; 'completed' rows degrade without naming the entry: listed as a
+ * concern in the fix-wave B report). The pointer sits in the sessions dir: a refused sessions dir is a
+ * thrown refusal; a refused run dir or entry below it is reported in the result.
+ */
+const STATUS = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported', 'run leg l1': 'reported' };
+const ABORT = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported',
+  'run sessions dir': 'reported', 'run wave w1': 'reported', 'run leg l1': 'reported' };
+const MCP_ABORT = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported' };
 
 defineFenceObservation('observe-council-', [
-  ['CLI status <council> --json', COUNCIL, (p) => src('cli-handlers-status').handleStatus({ _: ['status', 'r1'], cwd: p, json: true })],
-  ['CLI abort <council>', COUNCIL, (p) => src('cli-handlers-abort').handleAbort({ _: ['abort', 'r1'], cwd: p })],
-  ['MCP amicus_status <council>', COUNCIL, (p) => src('mcp-server').handlers.amicus_status({ taskId: 'r1' }, p)],
-  ['MCP amicus_abort <council>', COUNCIL, (p) => src('mcp-server').handlers.amicus_abort({ taskId: 'r1' }, p)],
+  ['CLI status <council> --json', COUNCIL, (p) => src('cli-handlers-status').handleStatus({ _: ['status', 'r1'], cwd: p, json: true }), STATUS],
+  ['CLI abort <council>', COUNCIL, (p) => src('cli-handlers-abort').handleAbort({ _: ['abort', 'r1'], cwd: p }), ABORT],
+  ['MCP amicus_status <council>', COUNCIL, (p) => src('mcp-server').handlers.amicus_status({ taskId: 'r1' }, p), STATUS],
+  ['MCP amicus_abort <council>', COUNCIL, (p) => src('mcp-server').handlers.amicus_abort({ taskId: 'r1' }, p), MCP_ABORT],
   ['MCP amicus_list (council rows)', ['run dir', 'run.json'], (p) => src('mcp-council-awareness').listCouncilRuns(p)],
 ]);
 
@@ -51,5 +60,5 @@ relOnly('a run dir `council-r1 -> sub/../x`, `sub -> a/b`, `x -> <decoy>`: statu
     try { r = await capture(() => src('cli-handlers-status').handleStatus({ _: ['status', 'r1'], cwd: project, json: true })); } finally { spy.uninstall(); }
     expect(spy.touches).toEqual([]);
     expect(JSON.parse(r.out)).toMatchObject({ runId: 'r1', status: 'running' });
-  } finally { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); }
+  } finally { jest.restoreAllMocks(); removeTree(root); }
 });
