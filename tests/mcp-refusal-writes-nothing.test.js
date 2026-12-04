@@ -2,10 +2,14 @@
 'use strict';
 
 /**
- * A value the child-argv rule refuses is refused BEFORE amicus_start, amicus_continue, amicus_fanout
- * or amicus_council_run creates or marks any wave, session or run directory: the project tree is
- * byte-identical before and after (every path, and every file's bytes). child_process is a
- * recording spy, the shared engine refuses to start, routing is a passthrough.
+ * A value the child-argv rule refuses is refused BEFORE amicus_start (both of its paths),
+ * amicus_resume, amicus_continue, amicus_fanout or amicus_council_run writes anything: the project
+ * tree AND the user-level config dir (a temp one here; it holds the session index and config.json)
+ * are byte-identical before and after (every path, and every file's bytes). That includes the
+ * one-time "routing moved to direct" flag the router persists (src/utils/route-launch.js ::
+ * maybeMigrationNotice): the routing mock below behaves as the real router does for a vendor first
+ * routed direct, persisting the flag at once unless the caller asks it to wait. child_process is a
+ * recording spy and the shared engine refuses to start.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -13,6 +17,7 @@ const os = require('os');
 const path = require('path');
 
 const mockSpawns = [];
+let mockEngineStarts = 0;
 jest.mock('child_process', () => {
   const refuse = (name) => () => { throw new Error(`REFUSED child_process.${name}`); };
   return {
@@ -24,7 +29,7 @@ jest.mock('child_process', () => {
 jest.mock('../src/utils/shared-server', () => ({
   SharedServerManager: class {
     constructor() { this.enabled = true; }
-    async ensureServer() { throw new Error('REFUSED engine start'); }
+    async ensureServer() { mockEngineStarts += 1; throw new Error('REFUSED engine start'); }
     addSession() {}
     removeSession() {}
     getSessionWatchdog() { return null; }
@@ -32,7 +37,14 @@ jest.mock('../src/utils/shared-server', () => ({
   },
 }));
 jest.mock('../src/utils/route-launch', () => ({
-  resolveRouteForLaunch: jest.fn(async ({ model }) => ({ kind: 'resolved', gateway: 'direct', executableId: model, provenance: {} })),
+  ...jest.requireActual('../src/utils/route-launch'),
+  resolveRouteForLaunch: jest.fn(async ({ model, deferMigrationPersist }) => {
+    const r = { kind: 'resolved', gateway: 'direct', executableId: model, provenance: {} };
+    // As maybeMigrationNotice does for a vendor routed direct for the first time.
+    r.notice = 'Routing vendorx via direct API (previously OpenRouter).';
+    if (deferMigrationPersist) { r.migrationVendor = 'vendorx'; } else { require('../src/utils/config').markMigrationNotified('vendorx'); }
+    return r;
+  }),
 }));
 jest.mock('../src/sidecar/workspace-auto-open', () => ({
   shouldAutoOpenWorkspace: () => ({ open: false, reason: 'test' }),
@@ -41,16 +53,25 @@ jest.mock('../src/sidecar/workspace-auto-open', () => ({
 const { handlers } = require('../src/mcp-server');
 
 const V = '--mcp=a=b';
-let tmp;
+let tmp; let cfg; let prevCfg;
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-refuse-nowrite-'));
+  cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-refuse-nowrite-cfg-'));
+  prevCfg = process.env.AMICUS_CONFIG_DIR;
+  process.env.AMICUS_CONFIG_DIR = cfg;
+  fs.writeFileSync(path.join(cfg, 'config.json'), JSON.stringify({ routing: { migration_notified: {} } }));
   fs.writeFileSync(path.join(tmp, 'briefing.md'), 'Review this.');
   const dir = path.join(tmp, '.claude', 'amicus_sessions', 'nw-1');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId: 'nw-1', status: 'complete', model: 'a/b', pid: null }));
   mockSpawns.length = 0;
+  mockEngineStarts = 0;
 });
-afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+afterEach(() => {
+  if (prevCfg === undefined) { delete process.env.AMICUS_CONFIG_DIR; } else { process.env.AMICUS_CONFIG_DIR = prevCfg; }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(cfg, { recursive: true, force: true });
+});
 
 /** Every path under `dir` with its kind and, for a file, a hash of its bytes. */
 function snapshot(dir, rel = '') {
@@ -62,6 +83,7 @@ function snapshot(dir, rel = '') {
   }
   return out.sort();
 }
+const both = () => ({ project: snapshot(tmp), config: snapshot(cfg) });
 
 test.each([
   ['amicus_start', () => ({ prompt: 'p', model: 'a/b', noUi: false, coworkProcess: V })],
@@ -69,11 +91,26 @@ test.each([
   ['amicus_continue', () => ({ taskId: '--json', prompt: 'p' })],
   ['amicus_fanout', () => ({ prompt: 'p', models: ['a/b', 'c/d'], coworkProcess: V })],
   ['amicus_council_run', () => ({ briefingFile: path.join(tmp, 'briefing.md'), models: ['a/b', 'c/d', 'e/f'], chair: V })],
-])('%s: a refused value writes nothing (case %#)', async (tool, input) => {
-  const before = snapshot(tmp);
+  ['amicus_start', () => ({ prompt: 'p', model: 'a/b', noUi: true, coworkProcess: V })],
+  ['amicus_resume', () => ({ taskId: 'nw-1', timeout: V })],
+  ['amicus_continue', () => ({ taskId: '--json', prompt: 'p', model: 'a/b' })],
+])('%s: a refused value writes nothing, in the project or the config dir (case %#)', async (tool, input) => {
+  const before = both();
   const res = await handlers[tool](input(), tmp, null);
   expect(res.isError).toBe(true);
   expect(res.content[0].text).toMatch(/refused before start: the value for /);
   expect(mockSpawns).toEqual([]);
-  expect(snapshot(tmp)).toEqual(before);
+  expect(mockEngineStarts).toBe(0);
+  expect(both()).toEqual(before);
+});
+
+test.each([
+  ['amicus_start', () => ({ prompt: 'p', model: 'a/b', noUi: false })],
+  ['amicus_continue', () => ({ taskId: 'nw-1', prompt: 'p', model: 'a/b' })],
+])('%s: an accepted call still records the one-time routing notice as shown', async (tool, input) => {
+  const res = await handlers[tool](input(), tmp, null);
+  expect(res.isError).toBeUndefined();
+  expect(mockSpawns).toHaveLength(1);
+  const config = JSON.parse(fs.readFileSync(path.join(cfg, 'config.json'), 'utf-8'));
+  expect(config.routing.migration_notified).toEqual({ vendorx: true });
 });

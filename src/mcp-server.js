@@ -391,6 +391,7 @@ const handlers = {
       source: 'mcp',
       allowSelection: false,
       validateModel: true,
+      deferMigrationPersist: true, // the one-time notice is persisted only once the call goes ahead (below)
     });
     if (routeResult.kind !== 'resolved') {
       const { buildErrorDoc } = require('./utils/error-doc');
@@ -491,6 +492,7 @@ const handlers = {
     // The same argv rule judges every value here, before EITHER path below runs, so the in-process
     // shared-engine branch refuses exactly what the CLI child would (mcp-child-argv.js).
     try { buildChildArgv(args); } catch (err) { return textResult(`Failed to start Amicus: ${err.message}`, true); }
+    if (routeResult.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routeResult); } // after the rule accepted the call
 
     if (sharedServer.enabled && input.noUi) {
       // Shared server path: headless only, delegates to runHeadless()
@@ -1157,6 +1159,7 @@ const handlers = {
     // The no-`--model` inherit-prior-session-model path is UNCHANGED: nothing
     // below runs, and handleContinue reuses the prior concrete model verbatim.
     let resolvedModel;
+    let routedForNotice = null;
     if (input.model) {
       const { resolveGatewayMode } = require('./utils/config');
       const { resolveRouteForLaunch } = require('./utils/route-launch');
@@ -1170,6 +1173,7 @@ const handlers = {
         source: 'mcp',
         allowSelection: false,
         validateModel: true,
+        deferMigrationPersist: true, // persisted only once the call goes ahead (below)
       });
       if (routeResult.kind !== 'resolved') {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -1179,6 +1183,7 @@ const handlers = {
         };
       }
       resolvedModel = routeResult.executableId;
+      routedForNotice = routeResult;
     }
 
     const cwd = project || getProjectDir(input.project);
@@ -1207,6 +1212,7 @@ const handlers = {
     if (input.contextTurns)     { args.push('--context-turns', String(input.contextTurns)); }
     if (input.contextMaxTokens) { args.push('--context-max-tokens', String(input.contextMaxTokens)); }
     try { buildChildArgv(args); } catch (err) { return textResult(`Failed to continue: ${err.message}`, true); } // D3: judged before the session dir is written
+    if (routedForNotice && routedForNotice.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routedForNotice); }
     try {
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
       fs.writeFileSync(briefingPath, input.prompt, { mode: 0o600 });
