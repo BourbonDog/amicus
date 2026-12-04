@@ -84,6 +84,17 @@ function sessionOwnerProject(project, taskId) {
 }
 
 /**
+ * sessionOwnerProject and the session directory under that project, from ONE judgement (one index read,
+ * one door walk): the directory is the canonical one under `owner`, never looked up again.
+ * @returns {{owner: string, dir: string}}
+ * @throws {Error} as safeSessionDirUnder (an invalid id, a refused sessions dir)
+ */
+function sessionOwnerAndDir(project, taskId) {
+  const owner = sessionOwnerProject(project, taskId);
+  return { owner, dir: safeSessionDirUnder(owner, SESSIONS_DIR, taskId) };
+}
+
+/**
  * The project the user-level index recorded taskId under, when it may be used and differs from `project`;
  * else null. Over MCP the row's project must pass the project door (mcp-index-door.js :: admitIndexedProject:
  * the MCP server judges it as an agent-supplied `project`, its physical path is returned; a CLI child of the
@@ -95,4 +106,4 @@ function indexedOwner(project, taskId) {
   return admitted && canonicalProjectPath(admitted) !== canonicalProjectPath(project) ? admitted : null;
 }
 
-module.exports = { safeSessionDir, safeSessionDirUnder, sessionOwnerProject };
+module.exports = { safeSessionDir, safeSessionDirUnder, sessionOwnerProject, sessionOwnerAndDir };

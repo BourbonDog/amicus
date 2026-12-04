@@ -150,7 +150,7 @@ describe('wiring: the starters record by the pid they hold, never a file value',
   test('the MCP server records each CLI child it starts by the spawned pid (start, resume, fan-out)', () => {
     const t = code('src/mcp-server.js');
     expect(t).toMatch(/recordChild\(taskId, cwd, child\);\s*recordSession\(taskId, cwd\)/);
-    expect(t).toMatch(/const owner = require\('\.\/utils\/session-path'\)\.sessionOwnerProject\(cwd, input\.taskId\);[\s\S]{0,800}recordChild\(input\.taskId, owner, child\)/);
+    expect(t).toMatch(/const \{ owner, dir: sessionDir \} = require\('\.\/utils\/session-path'\)\.sessionOwnerAndDir\(cwd, input\.taskId\);[\s\S]{0,800}recordChild\(input\.taskId, owner, child\)/);
     expect(t).toMatch(/recordChild\(newTaskId, cwd, child\);/);
     expect(t).toMatch(/recordChild\(waveId, cwd, child\)/);
     expect(t).toMatch(/function recordChild\(id, project, child\) \{ require\('\.\/mcp-launch-record'\)\.recordLaunch\(id, project, child\); \}/);

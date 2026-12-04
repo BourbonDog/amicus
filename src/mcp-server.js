@@ -1111,10 +1111,9 @@ const handlers = {
 
   async amicus_resume(input, project, mcpServer) {
     const cwd = project || getProjectDir(input.project);
-    const sessionDir = safeSessionDir(cwd, input.taskId);
-    // The child gets the project this server judged for the session (utils/session-path.js :: sessionOwnerProject; an
-    // index row only through the project door, mcp-index-door.js), and records itself under it as the launch record does.
-    const owner = require('./utils/session-path').sessionOwnerProject(cwd, input.taskId);
+    // The project is judged ONCE (utils/session-path.js :: sessionOwnerAndDir; an index row only through the project door,
+    // mcp-index-door.js): the debug-log folder, the child's --cwd and the launch record all use that one result.
+    const { owner, dir: sessionDir } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId);
     const args = ['resume', input.taskId, '--client', detectClient(mcpServer), '--cwd', owner];
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
