@@ -206,6 +206,7 @@ src/
 ├── utils/
 │   ├── abort-coordinator.js
 │   ├── abort-result.js  # The abort-result document builder for `abort <taskId|--all> --json` (B21-rest).
+│   ├── abort-signal.js  # The one bridge from an abort to a signal. An abort of (project, kind, id) signals only the pid the
 │   ├── activity-poller.js
 │   ├── agent-mapping.js  # Agent Mapping Module
 │   ├── alias-audit.js  # Alias Audit (F5) — report + suggest for most classes; doctor --fix auto-repairs one narrow, mechanically-unambiguous class (B3).
@@ -318,6 +319,8 @@ src/
 │   ├── port-pid.js  # Cross-platform listener-PID lookup.
 │   ├── pricing.js
 │   ├── process-notices.js
+│   ├── process-record-io.js  # The checks behind the user-level process record (utils/process-record.js): the record folder and a
+│   ├── process-record.js  # The user-level process record: every process amicus starts and may later signal on an abort (a
 │   ├── program-path.js  # Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path.
 │   ├── project-config-finder.js
 │   ├── project-config-trust-cli.js
@@ -771,6 +774,7 @@ evals/
 | `template/store.js` |  | `templatesDir()`, `resolveTemplate()`, `isTemplatePath()`, `withJudgedPaths()`, `listTemplates()` |
 | `utils/abort-coordinator.js` |  | `abortGraceMs()`, `isAlive()`, `killPidBestEffort()`, `killPidHard()`, `waitThenKill()` |
 | `utils/abort-result.js` | The abort-result document builder for `abort <taskId|--all> --json` (B21-rest). | `buildAbortResult()` |
+| `utils/abort-signal.js` | The one bridge from an abort to a signal. An abort of (project, kind, id) signals only the pid the | `SENTENCES`, `refusedSentence()`, `planSignal()`, `mergePlans()`, `stopPlanned()` |
 | `utils/activity-poller.js` |  | `createActivityPoller()`, `killIfAlive()` |
 | `utils/agent-mapping.js` | Agent Mapping Module | `PRIMARY_AGENTS`, `OPENCODE_AGENTS`, `HEADLESS_SAFE_AGENTS`, `mapAgentToOpenCode()`, `isValidAgent()` |
 | `utils/alias-audit.js` | Alias Audit (F5) — report + suggest for most classes; doctor --fix auto-repairs one narrow, mechanically-unambiguous class (B3). | `collectAliasSources()`, `findStaleAliases()`, `findDriftedStoredAliases()`, `suggestReplacements()`, `findFabricatedAliasRepairs()` |
@@ -787,7 +791,7 @@ evals/
 | `utils/api-key-rejection.js` | Definitive key rejections besides a 401 (google API_KEY_INVALID, malformed keys). | `isMalformedKey()`, `invalidKey()`, `malformedKey()`, `isGoogleKeyInvalid()` |
 | `utils/api-key-store.js` | API Key Store — reading, saving, and validating API keys. | `getEnvPath()`, `isTestWriteToRealKeyStore()`, `loadEnvEntries()`, `readApiKeys()`, `readApiKeyHints()` |
 | `utils/api-key-validation.js` | API Key Validation — test API keys against provider endpoints. | `validateApiKey()`, `redactSecret()`, `validateOpenRouterKey()`, `checkOpenRouterCredit()`, `OPENROUTER_NO_CREDIT_WARNING` |
-| `utils/atomic-write.js` | Atomic file write helper. | `writeFileAtomic()`, `sleepSync()`, `LOCK_CODES` |
+| `utils/atomic-write.js` | Atomic file write helper. | `writeFileAtomic()`, `renameRetrying()`, `sleepSync()`, `LOCK_CODES` |
 | `utils/auth-json.js` | Auth JSON Reader | `readAuthJsonKeys()`, `importFromAuthJson()`, `checkAuthJson()`, `removeFromAuthJson()`, `AUTH_JSON_PATH()` |
 | `utils/base-url-classify.js` | v4.6.2 PR1 (spec §4, D1/D2): ANTHROPIC_BASE_URL classification, the | `classifyBaseUrl()`, `resolveBaseUrlOverride()`, `announceBaseUrlNormalizationOnce()`, `_resetBaseUrlNotice()` |
 | `utils/claude-register.js` | Registration core for amicus: skill install (chat skill + LLM Council), | `MCP_CONFIG`, `addMcpToConfigFile()`, `installSkill()`, `installCouncilSkill()`, `readPrevClaudeCodeAmicusEntry()` |
@@ -882,6 +886,8 @@ evals/
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
 | `utils/process-notices.js` |  | `recordProcessNotice()`, `processNotices()`, `resetProcessNotices()`, `mergeNotices()`, `withProcessNotices()` |
+| `utils/process-record-io.js` | The checks behind the user-level process record (utils/process-record.js): the record folder and a | `REASONS`, `judgeFolder()`, `readRecordFile()`, `readStartIdentity()` |
+| `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `MAX_AGE_MS`, `MAX_RECORDS`, `PRUNE_INTERVAL_MS`, `recordsDir()` |
 | `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `envPathKey()`, `setEnvPath()`, `pathEntriesInside()` |
 | `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
 | `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |
