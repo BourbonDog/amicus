@@ -50,7 +50,17 @@ function skillsRoot() {
   return path.join(os.homedir(), '.claude', 'skills');
 }
 
-const MCP_CONFIG = { command: 'npx', args: ['-y', 'amicus@latest', 'mcp'] };
+// env: NoDefaultCurrentDirectoryInExePath=1 asks Windows to look programs up on PATH only from the
+// host's start of the launch command on (exe-search-guard.js sets the same once amicus runs).
+const MCP_CONFIG = { command: 'npx', args: ['-y', 'amicus@latest', 'mcp'], env: { NoDefaultCurrentDirectoryInExePath: '1' } };
+
+/** An amicus-shaped previous entry merged with `config`: extra keys and every env key survive; config wins on a clash. */
+function mergeAmicusEntry(prev, config) {
+  if (!prev || !isAmicusMcpConfig(prev)) { return config; }
+  const merged = { ...prev, ...config };
+  if (prev.env || config.env) { merged.env = { ...(prev.env || {}), ...(config.env || {}) }; }
+  return merged;
+}
 
 /**
  * Add or update an MCP server in a JSON config file.
@@ -88,7 +98,7 @@ function addMcpToConfigFile(configPath, name, config) {
   if (!existing.mcpServers) { existing.mcpServers = {}; }
 
   const prev = existing.mcpServers[name];
-  const nextConfig = (prev && isAmicusMcpConfig(prev)) ? { ...prev, ...config } : config;
+  const nextConfig = mergeAmicusEntry(prev, config);
   const status = !prev ? 'added' : JSON.stringify(prev) !== JSON.stringify(nextConfig) ? 'updated' : 'unchanged';
 
   existing.mcpServers[name] = nextConfig;
@@ -176,7 +186,7 @@ function registerClaudeCode() {
     // from the bare MCP_CONFIG and delegated overwrite semantics to the
     // claude binary — which has no idea about the user's previous entry.
     const prev = readPrevClaudeCodeAmicusEntry();
-    const nextConfig = (prev && isAmicusMcpConfig(prev)) ? { ...prev, ...MCP_CONFIG } : MCP_CONFIG;
+    const nextConfig = mergeAmicusEntry(prev, MCP_CONFIG);
     // M18: the same status formula addMcpToConfigFile uses, computed from
     // data already in hand. The `claude` CLI itself reports no status, but we
     // know exactly what it is about to write (nextConfig) vs what was there

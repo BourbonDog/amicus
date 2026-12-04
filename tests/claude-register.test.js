@@ -35,7 +35,7 @@ describe('claude-register module surface', () => {
     for (const fn of ['installSkill', 'installCouncilSkill', 'registerClaudeCode', 'registerClaudeDesktop', 'migrateLegacyMcp', 'addMcpToConfigFile']) {
       expect(typeof reg[fn]).toBe('function');
     }
-    expect(reg.MCP_CONFIG).toEqual({ command: 'npx', args: ['-y', 'amicus@latest', 'mcp'] });
+    expect(reg.MCP_CONFIG).toEqual({ command: 'npx', args: ['-y', 'amicus@latest', 'mcp'], env: { NoDefaultCurrentDirectoryInExePath: '1' } });
   });
 
   // M9: the brief's original body here was a second vacuous typeof check
@@ -50,7 +50,7 @@ describe('claude-register module surface', () => {
     }, null, 2));
     reg.addMcpToConfigFile(file, 'amicus', reg.MCP_CONFIG);
     const after = JSON.parse(fs.readFileSync(file, 'utf-8'));
-    expect(after.mcpServers.amicus.env).toEqual({ AMICUS_LOG_LEVEL: 'debug' });   // user env survives
+    expect(after.mcpServers.amicus.env).toEqual({ AMICUS_LOG_LEVEL: 'debug', NoDefaultCurrentDirectoryInExePath: '1' }); // user env survives
     expect(after.mcpServers.amicus.args).toEqual(['-y', 'amicus@latest', 'mcp']); // config refreshed
     fs.rmSync(dir, { recursive: true, force: true });
   });

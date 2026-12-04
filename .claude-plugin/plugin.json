@@ -32,7 +32,8 @@
         "mcp"
       ],
       "env": {
-        "AMICUS_SKIP_POSTINSTALL": "1"
+        "AMICUS_SKIP_POSTINSTALL": "1",
+        "NoDefaultCurrentDirectoryInExePath": "1"
       }
     }
   }
