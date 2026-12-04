@@ -12,7 +12,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { engineFolderRefusal, refuseEngineFolder } = require('../../src/utils/engine-path-first');
+const { engineFolderRefusal, refuseEngineFolder, withEngineFirstOnPath } = require('../../src/utils/engine-path-first');
 const { plantDecoys } = require('../helpers/decoy-project');
 
 const winTest = process.platform === 'win32' ? test : test.skip;
@@ -131,6 +131,45 @@ describe('startServer refuses before anything else runs', () => {
     expect(err && err.message).toBe(FOUND('opencode.cmd'));
     expect(called).toEqual([]);
     expect(ran).toEqual([]);
+  });
+
+  winTest('Windows only: a file that appears after the first check (during self-heal) is refused by the check just before the SDK call', async () => {
+    const d = plantDecoys([['opencode', '.cmd']]);
+    const held = path.join(path.dirname(d.dir), 'held-opencode.cmd');
+    fs.renameSync(path.join(d.dir, 'opencode.cmd'), held);
+    const { startServer } = require('../../src/opencode-client');
+    const called = [];
+    const saved = process.cwd();
+    let err;
+    let ran;
+    try {
+      process.chdir(d.dir);
+      await startServer({
+        _hasOpencodeBinary: () => false,
+        _ensureEngine: async () => { called.push('ensureEngine'); fs.renameSync(held, path.join(d.dir, 'opencode.cmd')); return { ok: true }; },
+        _createOpencodeServer: async () => { called.push('createOpencodeServer'); throw new Error('not started'); },
+        _createClient: async () => ({}),
+      }).catch((e) => { err = e; });
+    } finally {
+      process.chdir(saved);
+      ran = d.ran();
+      d.cleanup();
+    }
+    expect(called).toEqual(['ensureEngine']);
+    expect(err && err.message).toBe(FOUND('opencode.cmd'));
+    expect(ran).toEqual([]);
+  });
+
+  test('withEngineFirstOnPath checks the folder again just before the call; a refusal there skips the call and restores PATH', () => {
+    const env = { PATH: 'A' };
+    const order = [];
+    const refuse = () => { order.push(`refuse:${env.PATH.split(path.delimiter)[0]}`); throw Object.assign(new Error('no'), { code: 'ENGINE_FOLDER_REFUSED' }); };
+    expect(() => withEngineFirstOnPath(() => { order.push('fn'); }, { env, refuse, findProgram: () => path.join(path.sep, 'eng', 'opencode') })).toThrow('no');
+    expect(order).toEqual([`refuse:${path.join(path.sep, 'eng')}`]);
+    expect(env).toEqual({ PATH: 'A' });
+    const order2 = [];
+    withEngineFirstOnPath(() => { order2.push('fn'); }, { env, refuse: () => order2.push('refuse'), findProgram: () => null });
+    expect(order2).toEqual(['refuse', 'fn']);
   });
 
   test('the real temp folder this file uses is clean, so the Windows row above is about the planted file', () => {

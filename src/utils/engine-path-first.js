@@ -4,7 +4,8 @@
  * The engine is started by the SDK's server-create function, which names the engine by its bare
  * command name through its launcher (cross-spawn); amicus cannot change that command.
  *
- * engineFolderRefusal / refuseEngineFolder (opencode-client.js :: startServer runs it first, on
+ * engineFolderRefusal / refuseEngineFolder (opencode-client.js :: startServer runs it first, and
+ * withEngineFirstOnPath again just before the SDK call; on
  * every engine start): on Windows the launcher looks in the process working folder first,
  * whatever the exe-search guard says, and a file it finds there decides what it starts: a file
  * whose first line names an interpreter is run as that interpreter's script (measured on
@@ -72,7 +73,7 @@ function refuseEngineFolder(deps) {
 
 /**
  * @param {() => *} fn the synchronous call that spawns the engine
- * @param {{env?: object, platform?: string, findProgram?: (name: string, deps: object) => (string|null)}} [deps]
+ * @param {{env?: object, platform?: string, refuse?: Function, findProgram?: (name: string, deps: object) => (string|null)}} [deps]
  * @returns {*} fn's result
  */
 function withEngineFirstOnPath(fn, deps = {}) {
@@ -83,7 +84,10 @@ function withEngineFirstOnPath(fn, deps = {}) {
   // PATH entries inside the working folder are kept here: amicus placed its own engine folders on
   // PATH (a project-local install lives inside the project), and engineFolderRefusal covers the folder.
   const engine = (deps.findProgram || findProgram)(ENGINE_COMMAND, { env, skipInside: false });
-  if (!engine) { return fn(); }
+  // The folder check again, the last thing before the spawn (nothing awaits in between):
+  // startServer's first check ran before the self-heal and the SDK load.
+  const refuse = deps.refuse || refuseEngineFolder;
+  if (!engine) { refuse(); return fn(); }
   const dir = p.dirname(engine);
   // Write through the key the spawn reads (a plain-object env may spell it Path on Windows).
   const key = envPathKey(env, platform) || 'PATH';
@@ -91,6 +95,7 @@ function withEngineFirstOnPath(fn, deps = {}) {
   // Never an empty element: on POSIX an empty PATH entry means the current folder.
   env[key] = saved ? `${dir}${p.delimiter}${saved}` : dir;
   try {
+    refuse();
     return fn();
   } finally {
     if (saved === undefined) { delete env[key]; } else { env[key] = saved; }
