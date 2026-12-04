@@ -367,6 +367,10 @@ All notable changes to Amicus are documented here. Format follows
   refuses, where the CLI prints `Skipped, not written: …`. An id read from a run's files is shown
   there, and in `amicus_status`'s leg rows, only when it is a valid task id; otherwise it reads
   `(an id that cannot be shown)`.
+- **The CLI's Workspace notice names the `--cwd` an outside run needs.** For a `council run` whose
+  directory is outside the project (a local-tool run), the notice now offers
+  `amicus watch <runId> --ui --cwd "<out-dir>"` (or `--cwd <your --out-dir>` when the directory
+  cannot be shown safely), since the launch directory cannot find such a run.
 - **The Council Workspace names where an outside run can be opened.** Its run-list row and its
   "Run unreadable" banner for a run whose directory is outside the project now show the same
   sentence the CLI prints, instead of the bare directory. (#281)
