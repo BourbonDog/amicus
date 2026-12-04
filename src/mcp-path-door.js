@@ -34,7 +34,9 @@ const OUTSIDE_READ_ROOTS = 'is not inside a folder amicus reads over MCP (the pr
  * THE root policy for files the MCP server reads on an agent's word (briefingFile, claudeReviewFile, a pack
  * given as a path, a template path named inside a pack): the call's project folder, unless it is or holds the
  * home folder (then "inside the project" would be all of home, so it does not count); a root the MCP client
- * declared; a folder listed in AMICUS_PROJECT_ROOTS; the operating system's temp folder (os.tmpdir(), a
+ * declared and a folder listed in AMICUS_PROJECT_ROOTS, by the same rule (one that is or holds the home folder
+ * does not count; such roots are listed on the result's non-enumerable `dropped`, and the refusal says so);
+ * the operating system's temp folder (os.tmpdir(), a
  * trusted root: containingRoot also matches its real path). The home folder as such is not one; nor are the
  * server's cwd and AMICUS_PROJECT_DIR (unless one of them is the project). The project/cwd argument and outDir
  * keep their own policy (project-root-allowlist.js :: allowedRoots).
@@ -42,19 +44,27 @@ const OUTSIDE_READ_ROOTS = 'is not inside a folder amicus reads over MCP (the pr
  * @returns {string[]}
  */
 function mcpReadRoots({ project, clientRoots = [] } = {}) {
-  const roots = [];
+  const roots = []; const dropped = [];
   if (project && !holdsHome(project)) { roots.push(project); }
-  roots.push(...clientRoots.filter(Boolean));
-  for (const r of String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter)) { if (r.trim()) { roots.push(r.trim()); } }
+  const listed = String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter).map((r) => r.trim()).filter(Boolean);
+  for (const r of [...clientRoots.filter(Boolean), ...listed]) { (holdsHome(r) ? dropped : roots).push(r); }
   roots.push(os.tmpdir());
-  return [...new Set(roots)];
+  const out = [...new Set(roots)];
+  Object.defineProperty(out, 'dropped', { value: dropped, enumerable: false });
+  return out;
 }
 
-/** Is `dir` the home folder, or a folder that holds it (by spelling, or by the home folder's real path)? */
+/** Appended to an outside-roots refusal when a declared or listed root was dropped for holding home. */
+const DROPPED_SENTENCE = ' A client root or AMICUS_PROJECT_ROOTS entry that is, or holds, the home folder does not count.';
+
+/**
+ * Is `dir` the home folder, or a folder that holds it (by spelling, or by the home folder's real path)?
+ * Fails closed: when the home folder's real path cannot be read, every `dir` counts as holding it.
+ */
 function holdsHome(dir) {
   const home = os.homedir();
   if (allow.isPathInside(home, dir)) { return true; }
-  try { return allow.isPathInside(require('./utils/trusted-real').trustedRealpath(home), dir); } catch { return false; }
+  try { return allow.isPathInside(require('./utils/trusted-real').trustedRealpath(home), dir); } catch { return true; }
 }
 
 /**
@@ -73,7 +83,10 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   try { abs = path.resolve(base || process.cwd(), value); } catch { return { ok: false, message: `${label} cannot be read (ENOENT).` }; }
   if (!allow.passesPathTextRule(abs, extraRoots)) { return { ok: false, message: `${label} ${allow.REMOTE_PATH_REFUSAL}` }; }
   const root = kind === 'file' ? allow.containingRoot(abs, [], roots || mcpReadRoots({})) : allow.containingRoot(abs, extraRoots);
-  if (root === null && kind === 'file') { return { ok: false, outside: true, message: `${label} ${OUTSIDE_READ_ROOTS}` }; }
+  if (root === null && kind === 'file') {
+    const dropped = roots && roots.dropped && roots.dropped.length ? DROPPED_SENTENCE : '';
+    return { ok: false, outside: true, message: `${label} ${OUTSIDE_READ_ROOTS}${dropped}` };
+  }
   const lw = require('./utils/fence-resolver');
   const o = lw.resolverOptions(deps);
   const P = o.platform === 'win32' ? path.win32 : path.posix;

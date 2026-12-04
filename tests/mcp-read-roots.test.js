@@ -42,6 +42,17 @@ const helpers = (calls = [], clientRoots) => ({ spawnFn: (a) => { calls.push(a);
   autoOpen: { decide: () => false, launch: () => {} } });
 const run = (input, proj = project, clientRoots) => require('../src/mcp-council-run').handleCouncilRunTool(
   { models: ['gemini', 'gpt'], ...input }, proj, helpers([], clientRoots));
+/** Run with a briefing whose text is unique; the briefing.md the run dir got (proof the file was READ and spawned), or the refusal. */
+async function briefed(file, proj = project, clientRoots) {
+  const text = `brief ${Math.random()}`;
+  write(file, text);
+  const calls = [];
+  const res = await require('../src/mcp-council-run').handleCouncilRunTool({ models: ['gemini', 'gpt'], briefingFile: file }, proj, helpers(calls, clientRoots));
+  if (!calls.length) { return `refused: ${res.content[0].text}`; }
+  const got = fs.readFileSync(path.join(calls[0][calls[0].indexOf('--out-dir') + 1], 'briefing.md'), 'utf-8');
+  return got === text ? 'read' : `read other text: ${got}`;
+}
+const OUTSIDE_REFUSED = /^refused: briefingFile is not inside a folder amicus reads over MCP/;
 const OUTSIDE = /^briefingFile is not inside a folder amicus reads over MCP \(the project, a root the MCP client declared, a folder listed in AMICUS_PROJECT_ROOTS, or the temp folder\)/;
 
 describe('refused: the home folder is not a read root', () => {
@@ -67,17 +78,16 @@ describe('refused: the home folder is not a read root', () => {
 });
 
 describe('allowed: project, client root, AMICUS_PROJECT_ROOTS, temp', () => {
-  const ok = (res) => expect(res.content[0].text).not.toMatch(/not inside a folder|goes through a link|Failed|Error/);
-  test('the project', async () => { ok(await run({ briefingFile: write(path.join(project, 'docs', 'b.md')) })); });
+  test('the project', async () => { expect(await briefed(path.join(project, 'docs', 'b.md'))).toBe('read'); });
   test('a root the MCP client declared', async () => {
     const client = path.join(root, 'client');
-    ok(await run({ briefingFile: write(path.join(client, 'b.md')) }, project, [client]));
+    expect(await briefed(path.join(client, 'b.md'), project, [client])).toBe('read');
   });
   test('a folder listed in AMICUS_PROJECT_ROOTS', async () => {
     process.env.AMICUS_PROJECT_ROOTS = path.join(root, 'listed');
-    ok(await run({ briefingFile: write(path.join(root, 'listed', 'b.md')) }));
+    expect(await briefed(path.join(root, 'listed', 'b.md'))).toBe('read');
   });
-  test('the temp folder', async () => { ok(await run({ briefingFile: write(path.join(tmp, 'b.md')) })); });
+  test('the temp folder', async () => { expect(await briefed(path.join(tmp, 'b.md'))).toBe('read'); });
   test('the client root reaches the door through the MCP server (amicus_start, a pack path)', async () => {
     const client = path.join(root, 'client');
     const pk = write(path.join(client, 'p.json'), '{ not json');
@@ -91,8 +101,7 @@ describe('the project IS the home folder', () => {
   test('a file under home is refused even though it is "inside the project"; temp still counts', async () => {
     const r1 = await run({ briefingFile: write(path.join(home, 'notes.md')) }, home);
     expect(r1.content[0].text).toMatch(OUTSIDE);
-    const r2 = await run({ briefingFile: write(path.join(tmp, 'b.md')) }, home);
-    expect(r2.content[0].text).not.toMatch(/not inside a folder/);
+    expect(await briefed(path.join(tmp, 'b.md'), home)).toBe('read');
   });
   test('a project that holds the home folder does not count either', async () => {
     const r = await run({ briefingFile: write(path.join(home, 'notes.md')) }, root);
@@ -100,10 +109,36 @@ describe('the project IS the home folder', () => {
   });
 });
 
+describe('a client root or listed root that is, or holds, the home folder does not count (and the refusal says so)', () => {
+  const DROPPED = /A client root or AMICUS_PROJECT_ROOTS entry that is, or holds, the home folder does not count\./;
+  test('a client root that IS the home folder', async () => {
+    const r = await run({ briefingFile: write(path.join(home, 'notes.md')) }, project, [home]);
+    expect(r.content[0].text).toMatch(OUTSIDE);
+    expect(r.content[0].text).toMatch(DROPPED);
+  });
+  test('an AMICUS_PROJECT_ROOTS entry that holds the home folder', async () => {
+    process.env.AMICUS_PROJECT_ROOTS = root;
+    const r = await run({ briefingFile: write(path.join(home, 'notes.md')) });
+    expect(r.content[0].text).toMatch(OUTSIDE);
+    expect(r.content[0].text).toMatch(DROPPED);
+  });
+  test('control: an ordinary refusal does not carry that sentence', async () => {
+    const r = await run({ briefingFile: write(path.join(home, 'notes.md')) });
+    expect(r.content[0].text).not.toMatch(DROPPED);
+  });
+});
+
+describe('the home check fails closed', () => {
+  test("when the home folder's real path cannot be read, a project does not count as a read root", async () => {
+    os.homedir.mockReturnValue(path.join(root, 'no-such-home'));
+    expect(await briefed(path.join(project, 'b.md'))).toMatch(OUTSIDE_REFUSED);
+  });
+});
+
 describe('temp under home (as on Windows)', () => {
   beforeEach(() => { tmp = path.join(home, 'AppData', 'Local', 'Temp'); fs.mkdirSync(tmp, { recursive: true }); os.tmpdir.mockReturnValue(tmp); });
   test('allowing temp does not allow the rest of home', async () => {
-    expect((await run({ briefingFile: write(path.join(tmp, 'b.md')) })).content[0].text).not.toMatch(/not inside a folder/);
+    expect(await briefed(path.join(tmp, 'b.md'))).toBe('read');
     expect((await run({ briefingFile: write(path.join(home, 'AppData', 'notes.md')) })).content[0].text).toMatch(OUTSIDE);
   });
   test('a link below temp is still refused, and its target is not touched', async () => {
@@ -149,6 +184,16 @@ describe('a template path named inside a pack goes through the same door (I1)', 
       { briefingFile: write(path.join(project, 'b.md'), 'the ask'), pack: packFile(path.join(project, 'TPL', 'REVIEW.MD')) }, project, helpers());
     const named = [...new Set(reads.mock.calls.map(([p]) => String(p)).filter((p) => /review\.md$/i.test(p)))];
     expect(named).toEqual([path.join(project, 'tpl', 'review.md')]);
+  });
+  test('when the first read of the pack fails, the pack is not read a second time (its template would go unjudged)', () => {
+    const tpl = write(path.join(home, '.decoy-ssh', 'tpl.md'), 'secret {{prompt}}');
+    const pk = packFile(tpl);
+    jest.spyOn(require('../src/pack/pack-store'), 'readPack').mockReturnValueOnce({ error: 'Error: cannot read pack (EBUSY)' });
+    const input = { briefingFile: 'b.md' };
+    const r = require('../src/mcp-pack-apply').applyPackForMcp({ toolName: 'amicus_council_run', packRef: pk, expectedKind: 'council', input,
+      paramMap: require('../src/mcp-council-pack-map').COUNCIL_PACK_PARAM_MAP, readRoots: require('../src/mcp-path-door').mcpReadRoots({ project }) });
+    expect(r.error && r.error.code).toBe('PACK_NOT_FOUND');
+    expect(input.template).toBeUndefined();
   });
   test('control: a template inside the project is applied', async () => {
     const tpl = write(path.join(project, 'tpl', 'review.md'), 'WRAPPED: {{prompt}}');

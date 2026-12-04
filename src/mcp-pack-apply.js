@@ -91,7 +91,9 @@ function applyPackForMcp({ toolName, packRef, expectedKind, input, paramMap, rea
   const { packListError, packInputError } = require('./mcp-pack-check');
   const invalid = (message) => ({ error: { code: ERROR_CODES.PACK_INVALID, message, hint: null } });
   const rp = require('./pack/pack-store').readPack(packRef);
-  if (!rp.error) { const le = packListError(toolName, rp.pack); if (le) { return invalid(le); } }
+  // A failed first read ends the call: reading again would apply a pack whose template no door judged.
+  if (rp.error) { return { error: mcpPackError({ code: ERROR_CODES.PACK_NOT_FOUND, message: rp.error, hint: 'amicus pack list' }, { packRef, expectedKind }) }; }
+  { const le = packListError(toolName, rp.pack); if (le) { return invalid(le); } }
   const tj = judgeTemplate(rp, readRoots); // a template PATH in the pack: through the same door as the other MCP-read files
   if (tj.error) { return invalid(tj.error); }
   const store = require('./template/store');
@@ -102,7 +104,7 @@ function applyPackForMcp({ toolName, packRef, expectedKind, input, paramMap, rea
     if (input.template === ref) { input.template = physical; }
     if (pr.forward && pr.forward.template === ref) { pr.forward.template = physical; }
   }
-  if (!rp.error && rp.hash !== pr.packRecord.hash) { return invalid(`Error: ${labelOf(pr.packRecord.name)} changed while it was being read; run the call again`); }
+  if (rp.hash !== pr.packRecord.hash) { return invalid(`Error: ${labelOf(pr.packRecord.name)} changed while it was being read; run the call again`); }
   const pe = packInputError(toolName, input, { paramMap, forward: pr.forward, packName: pr.packRecord.name });
   return pe ? invalid(pe) : pr;
 }
