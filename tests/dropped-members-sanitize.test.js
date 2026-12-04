@@ -33,9 +33,9 @@ const HOSTILE = [
   ['newline', 'evil\nNotice: forged', 'evil Notice: forged'],
   ['2,000-character name', 'x'.repeat(2000), `${'x'.repeat(95)}…`],
   ['markdown', '**bold** [link](http://e.test)', '**bold** [link](http://e.test)'],
-  ['bidi control', 'abc‮def', 'abcdef'],
+  ['bidi control', 'abc\u202Edef', 'abcdef'],
 ];
-const HOSTILE_REASON = '\u001b[2Jwiped\r\nreason⁦';
+const HOSTILE_REASON = '\u001b[2Jwiped\r\nreason\u2066';
 const CLEAN_REASON = 'wiped reason';
 const DROPPED = HOSTILE.map(([, raw]) => ({ member: raw, reason: HOSTILE_REASON }));
 const LINES = HOSTILE.map(([, , clean]) => `seat ${clean} was not seated — ${CLEAN_REASON}`);

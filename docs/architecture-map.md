@@ -34,6 +34,7 @@ src/
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
 │   ├── ledger.js
+│   ├── outside-run-hint.js
 │   ├── parse-stage2.js
 │   ├── peer-split.js
 │   ├── presets-cli.js
@@ -53,6 +54,7 @@ src/
 │   ├── run-finalize.js
 │   ├── run-finish.js
 │   ├── run-launch.js
+│   ├── run-pointer.js
 │   ├── run-retry-gate.js  # The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held, never relaunched.
 │   ├── run-retry-group.js
 │   ├── run-retry-keys.js
@@ -72,6 +74,7 @@ src/
 │   ├── run-stages.js
 │   ├── run-state.js
 │   ├── run-stats-entry.js
+│   ├── run-text.js  # A council run's own text, with control and bidi characters removed before it is shown.
 │   ├── run-verdict-files.js
 │   ├── run.js
 │   ├── seat-tools.js
@@ -81,7 +84,8 @@ src/
 │   ├── tally.js
 │   ├── verdict-seat-loss.js
 │   ├── verdict-seats-reviewed.js  # #202: the bench-seat census for verdict.json, as a spreadable fragment.
-│   └── verdict.js
+│   ├── verdict.js
+│   └── wave-legs.js  # Read-time leg counts and usage of a council stage's sub-waves, below the stage's physical root.
 ├── design/
 │   ├── fonts/
 │   │   ├── IBMPlexMono-400.ttf
@@ -106,6 +110,7 @@ src/
 │   ├── pack-cli.js
 │   ├── pack-forward.js
 │   ├── pack-resolve.js
+│   ├── pack-run-fields.js  # What `pack save --from-run` may keep from a run's own documents.
 │   ├── pack-store.js
 │   └── pack-validate.js
 ├── prompts/
@@ -259,6 +264,10 @@ src/
 │   ├── env-write-guard.js  # Issue 212 — refuse a write to the REAL user's amicus key store from inside a
 │   ├── error-classify.js
 │   ├── error-doc.js
+│   ├── fence-memo.js  # The resolver's per-call memo (utils/fence-resolver.js, contract point 5).
+│   ├── fence-messages.js  # What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the
+│   ├── fence-names.js  # The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no
+│   ├── fence-resolver.js  # THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree.
 │   ├── fold-marker.js  # Fold marker construction/parsing helpers — shared by prompt-builder.js
 │   ├── format-duration.js
 │   ├── free-models.js  # Free OpenRouter model detection (Unit A).
@@ -316,6 +325,7 @@ src/
 │   ├── result-schema-rebuild.js
 │   ├── result-schema-version.js  # The single SCHEMA_VERSION constant shared by result-schema.js and
 │   ├── result-schema.js
+│   ├── root-gate.js  # The pointer fence's TEXT rules: pure string work, no filesystem call and no network call.
 │   ├── route-error.js  # Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a
 │   ├── route-launch.js  # Route-launch views (#61 gateway routing integration, Task 4.2).
 │   ├── route-suggestions.js
@@ -382,6 +392,7 @@ src/
 ├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment, then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
 ├── mcp-notify.js  # Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'`
+├── mcp-path-args.js  # amicus_council_run's path arguments, judged by their text before any filesystem call.
 ├── mcp-server.js  # @module mcp-server — Amicus MCP Server (stdio transport)
 ├── mcp-spend.js
 ├── mcp-tools.js  # MCP Tool Definitions for Amicus
@@ -545,14 +556,15 @@ evals/
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment, then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
 | `mcp-notify.js` | Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'` | `validateOnComplete()`, `buildNotifyPayload()`, `requestMcpNotify()`, `consumeMcpNotify()` |
+| `mcp-path-args.js` | amicus_council_run's path arguments, judged by their text before any filesystem call. | `mcpPathArgsError()` |
 | `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `getClientRoot()` |
 | `mcp-spend.js` |  | `amicus_spend()`, `buildSpendResult()` |
 | `mcp-tools.js` | MCP Tool Definitions for Amicus | `getTools()`, `getGuideText()`, `safeTaskId()`, `safeModel()` |
 | `mcp-wait.js` | Engine for the amicus_wait MCP tool: blocks inside one tool call until a session/wave reaches a terminal state or the wait window closes. | `runWait()`, `registerInProcessRun()`, `settleInProcessRun()`, `hasInProcessRun()`, `clampTimeout()` |
 | `opencode-client.js` | OpenCode SDK Client Wrapper | `INSUFFICIENT_CREDITS_REASON`, `providerErrorReason()`, `parseModelString()`, `createClient()`, `createSession()` |
-| `project-root-allowlist.js` | The MCP `project` / cwd input becomes the session-store parent AND the spawned | `isAllowedProjectRoot()`, `isPathInside()`, `allowedRoots()`, `resolvedPath()` |
+| `project-root-allowlist.js` | The MCP `project` / cwd input becomes the session-store parent AND the spawned | `isAllowedProjectRoot()`, `isPathInside()`, `allowedRoots()`, `resolvedPath()`, `passesPathTextRule()` |
 | `prompt-builder.js` | System Prompt Builder | `buildSystemPrompt()`, `buildPrompts()`, `buildEnvironmentSection()`, `getSummaryTemplate()`, `SUMMARY_TEMPLATE` |
-| `session-manager.js` | Session Manager Module | `getSessionDir()`, `resolveExistingSessionDir()`, `SESSIONS_DIR`, `SUBAGENTS_DIR` |
+| `session-manager.js` | Session Manager Module | `assertRunDirWritable()`, `resolveSessionsPath()`, `getRunSessionDir()`, `sessionsPathRefusal()`, `sessionsRootIfSafe()` |
 | `session.js` | Session Resolver | `encodeProjectPath()`, `getSessionDirectory()`, `resolveSession()` |
 | `spend-query.js` |  | `filterRows()`, `groupRows()`, `computeWasted()`, `emptyTokens()`, `addTokens()` |
 | `council/anonymize.js` |  | `assignLabels()`, `toGlobalId()`, `toGlobalFindings()`, `rankingToOrder()`, `LETTERS` |
@@ -570,6 +582,7 @@ evals/
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |
+| `council/outside-run-hint.js` |  | `outsideRunNotice()`, `outsideRunHint()`, `outsideRunHintField()`, `outsideRunHintForId()`, `isSafeDisplayDir()` |
 | `council/parse-stage2.js` |  | `parseJudgeOutput()`, `parseChairVerdict()`, `CHAIR_VERDICTS`, `JUDGE_VERDICTS`, `parseChairAnswer()` |
 | `council/peer-split.js` |  | `peersOf()`, `unattributedPeerDrops()` |
 | `council/presets-cli.js` |  | `runSave()`, `runList()`, `runShow()` |
@@ -589,6 +602,7 @@ evals/
 | `council/run-finalize.js` |  | `statusForExit()`, `resolveTerminalExit()`, `writeRunTerminal()`, `SIGNAL_EXIT` |
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
+| `council/run-pointer.js` |  | `pointerPath()`, `writePointer()`, `readPointer()`, `listPointers()`, `stripPrefix()` |
 | `council/run-retry-gate.js` | The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held, never relaunched. | `isOutputLengthLoss()`, `outputLengthSkipClause()`, `OUTPUT_LENGTH_SKIP_CLAUSE` |
 | `council/run-retry-group.js` |  | `lensIndexOf()`, `recordFailure()`, `groupStage1Losses()`, `planStillDeadSources()`, `seatKey()` |
 | `council/run-retry-keys.js` |  | `seatKey()`, `twinAliases()`, `legLossKey()`, `srcLegClaimer()` |
@@ -608,6 +622,7 @@ evals/
 | `council/run-stages.js` |  | `runStage1()`, `runStage2()`, `isAbortExit()`, `slug()`, `roleFor()` |
 | `council/run-state.js` |  | `RUN_FILE`, `readRun()`, `initRun()`, `initCouncilRun()`, `checkpoint()` |
 | `council/run-stats-entry.js` |  | `buildRunStatsEntry()` |
+| `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
@@ -618,6 +633,7 @@ evals/
 | `council/verdict-seat-loss.js` |  | `summarizeSeatLoss()`, `deriveSeatLoss()` |
 | `council/verdict-seats-reviewed.js` | #202: the bench-seat census for verdict.json, as a spreadable fragment. | `seatsReviewedOf()`, `isBenchRole()`, `isUnverifiedSeat()`, `isRefusedSeat()`, `seatLabel()` |
 | `council/verdict.js` |  | `buildVerdict()`, `summarizeSeatLoss()`, `deriveSeatLoss()`, `readOverallVerdict()`, `readPriorVerdictSurfaces()` |
+| `council/wave-legs.js` | Read-time leg counts and usage of a council stage's sub-waves, below the stage's physical root. | `countWaveLegs()`, `waveLegIds()`, `legUsage()` |
 | `design/tokens.js` |  | `tokenCss()`, `TOKENS` |
 | `observe/council-legs.js` |  | `buildLegRows()` |
 | `observe/events.js` |  | `appendEvent()`, `createEventTail()`, `EVENTS_FILE`, `EVENTS_SCHEMA_VERSION`, `emitWaveStarted()` |
@@ -628,6 +644,7 @@ evals/
 | `pack/pack-cli.js` |  | `applyPackOrExit()` |
 | `pack/pack-forward.js` |  | `prepareForward()` |
 | `pack/pack-resolve.js` |  | `applyPackToArgs()`, `applyPackToMcpInput()` |
+| `pack/pack-run-fields.js` | What `pack save --from-run` may keep from a run's own documents. | `isBareTemplateName()`, `fenceRunPack()`, `DROPPED_TEMPLATE_WARNING` |
 | `pack/pack-store.js` |  | `packsDir()`, `canonicalHash()`, `resolvePackRef()`, `readPack()`, `writePack()` |
 | `pack/pack-validate.js` |  | `validatePack()`, `KIND_OPTIONS`, `KINDS` |
 | `prompts/cowork-agent-prompt.js` | Cowork Agent Prompt | `buildCoworkAgentPrompt()` |
@@ -776,6 +793,10 @@ evals/
 | `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()`, `assertNotTestWriteToRealKeyStore()` |
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
+| `utils/fence-memo.js` | The resolver's per-call memo (utils/fence-resolver.js, contract point 5). | `withFenceMemo()`, `currentFenceMemo()`, `createFenceMemo()` |
+| `utils/fence-messages.js` | What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the | `refusalSentence()`, `nameKind()`, `runDirUnreadableText()` |
+| `utils/fence-names.js` | The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no | `refusedName()`, `refusedRel()`, `hasControl()` |
+| `utils/fence-resolver.js` | THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree. | `listedNames()`, `resolvePhysical()`, `resolveBelow()`, `linksIn()`, `resolverOptions()` |
 | `utils/fold-marker.js` | Fold marker construction/parsing helpers — shared by prompt-builder.js | `FOLD_MARKER_PREFIX`, `generateFoldNonce()`, `buildFoldMarker()`, `trailingFoldMarkerRegex()`, `extractNonceFromText()` |
 | `utils/format-duration.js` |  | `formatDuration()` |
 | `utils/free-models.js` | Free OpenRouter model detection (Unit A). | `isFreeModel()`, `listFreeModels()`, `suggestFreeCouncil()`, `PINNED_FREE_MODELS` |
@@ -813,7 +834,7 @@ evals/
 | `utils/node-version-guard.js` |  | `checkNodeVersion()`, `MIN_NODE` |
 | `utils/openrouter-credit.js` | The OpenRouter credit/limit probe, split out of api-key-validation.js to keep | `checkOpenRouterCredit()`, `checkOpenRouterBalance()`, `OPENROUTER_NO_CREDIT_WARNING`, `OPENROUTER_FREE_TIER_WARNING` |
 | `utils/output-length.js` | #218 PR 3: name the "Mode 2" death. | `OUTPUT_LENGTH_PREFIX`, `isOutputLengthDeath()`, `formatOutputLengthReason()` |
-| `utils/path-fence.js` | Shared realpath-containment fence. | `isRealpathContained()`, `containsOnDisk()` |
+| `utils/path-fence.js` | Shared realpath-containment fence. | `runDirLinkText()`, `resolveInProject()`, `fencedRunDir()`, `isRealpathContained()`, `containsOnDisk()` |
 | `utils/path-setup.js` |  | `ensureNodeModulesBinInPath()`, `hasOpencodeBinary()`, `opencodeRoots()` |
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
@@ -833,6 +854,7 @@ evals/
 | `utils/result-schema-rebuild.js` |  | `buildRunResultFromSession()`, `buildWaveResultFromSession()` |
 | `utils/result-schema-version.js` | The single SCHEMA_VERSION constant shared by result-schema.js and | `SCHEMA_VERSION` |
 | `utils/result-schema.js` |  | `SCHEMA_VERSION`, `TERMINAL_STATUSES`, `durationBetween()`, `statusFromResult()`, `buildRunResult()` |
+| `utils/root-gate.js` | The pointer fence's TEXT rules: pure string work, no filesystem call and no network call. | `NETWORK_OR_DEVICE_ROOT`, `windowsRootKey()`, `isUnderNet()`, `netHostKey()`, `passesRootGate()` |
 | `utils/route-error.js` | Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a | `toStructuredError()`, `toCliMessage()`, `toErrorDocFields()`, `REASON_TEXT`, `ROUTE_ERROR_REASONS` |
 | `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `resolveRouteSync()`, `buildSuggestions()` |
 | `utils/route-suggestions.js` |  | `buildSuggestions()`, `applySuggestions()` |

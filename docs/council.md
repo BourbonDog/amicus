@@ -193,7 +193,38 @@ Key semantics:
   `amicus abort <councilRunId>` (and the MCP tools via the sessions-dir pointer file
   `council-<runId>.json`) work on council runs; `status`/`list` resolve them the same way.
   There is no CLI `wait` — the MCP `amicus_wait` tool is the blocking primitive and resolves
-  council runs the same way.
+  council runs the same way. A run whose directory is outside the project (a local-tool run's
+  `--out-dir`) keeps a second pointer in that directory: address it with `--cwd <out-dir>` (MCP:
+  `project`). Asked from the launch directory instead, the CLI's `status`, `abort`, `list` and
+  `watch` name that directory and the flag when its recorded path is a plain absolute local path
+  (ASCII letters, digits and `_ - . / \`; a path with a space does not qualify); otherwise they
+  name no directory and ask for your own: `--cwd <your --out-dir>`.
+  Every reader judges a pointer's recorded directory by its text before touching the disk: a
+  network share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`) is refused unless
+  the project itself lives on that same share, and on macOS so is a path under `/net` unless the
+  project is under the same `/net/<host>`. A symlink or junction on the way to a run directory, or
+  as the project's `.claude` directory or its sessions directory, is looked at first and followed
+  only when its target passes the same check, so a `.claude` shared across worktrees keeps working;
+  amicus then works on the directory it reached, never on the path spelled through the link (with a
+  linked `.claude`, the session paths it prints are the link's target). Inside a run directory or
+  the sessions directory amicus creates no links, and it follows none there, wherever one points,
+  whether it reads or writes: a run directory that holds a link is refused (the Workspace names the
+  entry), and opening a session through one, or launching a run into one, stops with a message
+  naming it (replace it with the real file or directory). Ids and every path component are judged
+  too: a session id must be a plain id, a name must be one its folder lists (another letter case
+  takes the listed spelling; a short 8.3 name, a stream or a reserved device name is refused), and
+  a directory on the way that cannot be listed is refused. A project under OneDrive is not
+  affected. Open a project the same way each
+  time: one opened as a mapped drive (`Z:\proj`) does not see runs recorded under its share name
+  (`\\server\share\proj`), or the reverse. A run directory on a drive letter passes the text check
+  even when the letter is a mapped network drive (it is your own mapping, not a name a file chose),
+  so a disconnected mapped drive can still make a reader wait while Windows tries to reach it.
+  The same spelling rule applies to an MCP tool's `project` or file path on a share: it is accepted
+  only when its text lies under an allowed root, so a root listed as a mapped drive (`Z:\`) does not
+  admit the same share spelled `\\server\share\…`; list that spelling in `AMICUS_PROJECT_ROOTS` too.
+  `status`, `list`, `watch` (including `--json` event lines) and the Workspace run list and fold
+  print a run's own strings (its id, status, stage names, reason, tag, chair text) with control,
+  bidi and invisible characters removed.
 
 **Exit codes and degradation:**
 
@@ -441,7 +472,10 @@ P2-R43). `--agent Plan` restores v4.9.7's per-wave behaviour exactly.
 not be able to read this run's sibling sessions, so with any local tool opted in the run dir
 must sit **outside** the project tree (`--out-dir`), under your home, tmp or
 `AMICUS_PROJECT_ROOTS`; the seats are then scoped to the project tree (`external_directory:
-deny`) while their metadata stays in the run dir. Over MCP the run dir stays inside the
+deny`) while their metadata stays in the run dir. The launch directory's pointer cannot reach a run
+dir outside the project, so the run also writes its pointer into the run dir itself: `status`,
+`abort`, `list` and `watch` find the run with `--cwd <out-dir>` (MCP: `project`); the CLI prints a
+Notice with that command when the run starts. Over MCP the run dir stays inside the
 project, so local tools are refused there with the CLI named; tools that never touch the tree
 (`webfetch`, `websearch`, `todowrite`) over MCP are fine.
 
@@ -538,7 +572,10 @@ launch:
 
 - **Run list** (bare `--ui`, no id) — every council run in the current project, newest first,
   discovered from the sessions-dir pointer files (`council-<runId>.json`); each row shows status,
-  the chair's `overallVerdict` chip once one exists, and cost.
+  the chair's `overallVerdict` chip once one exists, and cost. A run whose directory is outside the
+  project shows as unreadable, with the same sentence: the `--cwd <out-dir>` address that opens it
+  when the recorded path is a plain local path, otherwise a request for your own `--out-dir`. A run
+  whose directory cannot be read shows `run dir unreadable (<code>)`, without the directory.
 - **Run detail** (`--ui <runId>`) — header + status/verdict chips, a stage rail, a live **Seats**
   table (model, role, status, stage, messages, tokens, cost, last activity, and a trailing flag
   cell — `⏳ stalled` while live, or on a finished run `↻ retried once` marking a reviewing seat

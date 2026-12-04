@@ -87,9 +87,10 @@ async function handleStatus(args) {
   const result = await handlers.amicus_status({ taskId: String(taskId) }, project);
   const text = result.content[0].text;
   if (result.isError) {
-    if (useJson) { return failJson(true, { code: ERROR_CODES.BAD_SESSION, message: text }); }
-    process.stderr.write(`${text}\n`);
-    return 1;
+    // #281: an outside run is fenced out of amicus_status; when the launch directory's pointer names one,
+    // say where to ask (council/outside-run-hint.js). failJson prints `message\n` alone when hint is null.
+    const hint = require('./council/outside-run-hint').outsideRunHintForId(project, String(taskId));
+    return failJson(useJson, { code: ERROR_CODES.BAD_SESSION, message: text, hint });
   }
 
   let data;

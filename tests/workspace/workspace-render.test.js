@@ -570,6 +570,55 @@ describe('workspace-render.js (headless painter proof — the 3 gaps the plan-ma
     });
   });
 
+  // #281: an error row for a run whose directory is outside the project carries `hint`; the sub
+  // line shows it (the address), and a row without one still shows its runDir.
+  describe('renderRunList error rows (#281 hint)', () => {
+    test('an error row with a hint shows the hint in its sub line', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside1', runDir: '/elsewhere/run', error: 'run directory escapes project',
+        hint: 'council run outside1 was launched here, but its directory is outside this project; HINT-TAIL',
+      }], null, () => {}, false, () => null);
+      expect(container.children[0].children[1].textContent).toContain('HINT-TAIL');
+    });
+
+    // Review M5: a hint is text, never markup (el() appends a text node).
+    test('markup in a hint stays text in the sub line', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside3', runDir: null, error: 'run directory escapes project',
+        hint: 'x <img src=x onerror=alert(1)> y',
+      }], null, () => {}, false, () => null);
+      const sub = container.children[0].children[1];
+      expect(sub.textContent).toBe('x <img src=x onerror=alert(1)> y');
+      expect(sub.querySelector('img')).toBeNull();
+    });
+
+    test('an error row without a hint still shows its runDir (unchanged)', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside2', runDir: '/elsewhere/run', error: 'run directory escapes project',
+      }], null, () => {}, false, () => null);
+      expect(container.children[0].children[1].textContent).toBe('/elsewhere/run');
+    });
+  });
+
+  // A planted file can hold a number where a string is expected (a pointer's runDir): el() turns any
+  // non-object child into a text node, so the real DOM's appendChild never receives a non-Node.
+  describe('el() with a non-string child', () => {
+    test.each([[12345], [true]])('%p lands as one text node holding its String() form', (value) => {
+      const node = AmicusRender.el('div', {}, [value]);
+      expect(node.childNodes).toEqual([{ data: String(value) }]);
+      expect(node.textContent).toBe(String(value));
+    });
+
+    test('an element child is still appended as the element itself', () => {
+      const child = AmicusRender.el('span', {}, ['x']);
+      const node = AmicusRender.el('div', {}, [child]);
+      expect(node.childNodes[0]).toBe(child);
+    });
+  });
+
   describe('seatCellClass (v4.6.3 PR2 dedup)', () => {
     test('num for cells 4-6, stalled-flag for 8, empty otherwise', () => {
       const expected = ['', '', '', '', 'num', 'num', 'num', '', 'stalled-flag'];

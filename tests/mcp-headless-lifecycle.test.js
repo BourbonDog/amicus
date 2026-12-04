@@ -248,8 +248,10 @@ describe('MCP Headless Lifecycle Integration', () => {
   describe('Abort workflow: start -> abort -> verify', () => {
     test('abort running session with live PID (marker-first: kill only after the grace window)', async () => {
       const taskId = 'abort-live-001';
-      // Use process.pid as a known-alive PID
-      createSession(tmpDir, taskId, { status: 'running', pid: process.pid });
+      // A recorded pid the mocked process.kill reports alive. Not process.pid: abort refuses to signal
+      // its own process or parent (abort-coordinator.js :: isSignallablePid); the next test pins that.
+      const PID = 424242;
+      createSession(tmpDir, taskId, { status: 'running', pid: PID });
 
       // Mock process.kill BEFORE aborting and keep the mock installed until
       // every grace-kill timer has been drained — a real SIGTERM here would
@@ -270,11 +272,11 @@ describe('MCP Headless Lifecycle Integration', () => {
 
         // Marker-first contract (Phase 3): the tool returns with the marker
         // durable but NO SIGTERM sent yet.
-        expect(killSpy).not.toHaveBeenCalledWith(process.pid, 'SIGTERM');
+        expect(killSpy).not.toHaveBeenCalledWith(PID, 'SIGTERM');
 
         // Drain the grace window (60ms) + the coordinator's poll cycle.
         await jest.advanceTimersByTimeAsync(1000);
-        expect(killSpy).toHaveBeenCalledWith(process.pid, 'SIGTERM');
+        expect(killSpy).toHaveBeenCalledWith(PID, 'SIGTERM');
 
         // Verify status persisted
         const status = await handlers.amicus_status({ taskId }, tmpDir);
@@ -289,6 +291,30 @@ describe('MCP Headless Lifecycle Integration', () => {
         delete process.env.AMICUS_ABORT_GRACE_MS;
       }
     });
+
+    // The session is still marked aborted (the marker comes first and a marker-honouring session stops
+    // itself); only the fallback signal is refused, and the result says so with the CLI's sentence.
+    test.each([['own', () => process.pid], ['parent', () => process.ppid]])(
+      'abort when the recorded pid is the %s process: marked aborted, fixed notice, no signal ever sent', async (_label, pidOf) => {
+        const taskId = 'abort-self-001';
+        createSession(tmpDir, taskId, { status: 'running', pid: pidOf() });
+        const killSpy = jest.spyOn(process, 'kill').mockImplementation(() => {});
+        jest.useFakeTimers();
+        process.env.AMICUS_ABORT_GRACE_MS = '60';
+        try {
+          const data = parseResult(await handlers.amicus_abort({ taskId }, tmpDir));
+          expect(data.status).toBe('aborted');
+          expect(data.notice).toBe(require('../src/utils/abort-coordinator').REFUSED_PID_MESSAGE.trim());
+          await jest.advanceTimersByTimeAsync(1000);
+          expect(killSpy.mock.calls.filter(([, sig]) => sig !== 0)).toEqual([]);
+          expect(parseResult(await handlers.amicus_status({ taskId }, tmpDir)).status).toBe('aborted');
+        } finally {
+          jest.clearAllTimers();
+          jest.useRealTimers();
+          killSpy.mockRestore();
+          delete process.env.AMICUS_ABORT_GRACE_MS;
+        }
+      });
 
     test('abort a non-running session returns informational message', async () => {
       const taskId = 'abort-done-001';

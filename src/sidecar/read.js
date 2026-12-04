@@ -8,7 +8,6 @@
 const fs = require('fs');
 const path = require('path');
 const { safeSessionDir, TASK_ID_PATTERN } = require('../utils/validators');
-const { SESSIONS_DIR } = require('../session-manager');
 const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 // F8 D15 (errata E-PR3-5) search core — split out (T6 review) to keep this
 // file under its line budget; both list surfaces still reach it through
@@ -46,15 +45,15 @@ function formatAge(dateStr) {
  * @returns {Array<{id, model, status, agent, briefing, createdAt}>}
  */
 function enumerateSessions(project, opts = {}) {
-  const root = path.join(project, '.claude', SESSIONS_DIR);
-
+  // The sessions dir as the resolver reached it (utils/fence-resolver.js): every read below is spelled from it.
+  const root = require('../session-manager').sessionsRootIfSafe(project);
   const byId = new Map();
-  if (fs.existsSync(root)) {
-    for (const d of fs.readdirSync(root)) {
+  if (root && fs.existsSync(root)) {
+    for (const d of require('../utils/fence-resolver').listedNames(root)) { // the resolver's own listing
       if (!TASK_ID_PATTERN.test(d)) { continue; }
       if (byId.has(d)) { continue; }
       const metaPath = path.join(root, d, 'metadata.json');
-      if (!fs.existsSync(metaPath)) { continue; }
+      if (!require('../session-manager').isSafeSessionsEntry(root, path.join(d, 'metadata.json')) || !fs.existsSync(metaPath)) { continue; }
       try {
         const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
         byId.set(d, {
@@ -295,6 +294,6 @@ module.exports = {
   enumerateSessions,
   enumerateAllProjects,
   searchSessions,
-  listSidecars,
+  listSidecars: (options) => require('../utils/fence-memo').withFenceMemo(() => listSidecars(options)), // one memo per call
   readSidecar
 };

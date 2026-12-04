@@ -51,6 +51,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (typeof input.briefingFile !== 'string' || !input.briefingFile.trim()) {
     return textResult("amicus_council_run requires 'briefingFile' (a path to the briefing).", true);
   }
+  { const pathErr = require('./mcp-path-args').mcpPathArgsError(input, project); if (pathErr) { return textResult(pathErr, true); } } // text rule before any fs call on these
   let briefing;
   try { briefing = fs.readFileSync(input.briefingFile, 'utf-8'); }
   catch (e) { return textResult(`Cannot read briefingFile ${input.briefingFile}: ${e.message}`, true); }

@@ -27,7 +27,7 @@
     }
     (children || []).forEach(function (c) {
       if (c === null || c === undefined) { return; }
-      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+      node.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
     });
     return node;
   }
@@ -83,7 +83,7 @@
             el('span', { className: 'mono' }, [row.runId]),
             el('span', {}, ['unreadable']),
           ]),
-          el('div', { className: 'run-row-sub' }, [row.runDir || row.error]),
+          el('div', { className: 'run-row-sub' }, [row.hint || row.runDir || row.error]),
         ]));
         return;
       }

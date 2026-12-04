@@ -15,7 +15,7 @@
 const fsReal = require('fs');
 const path = require('path');
 const { readPointer } = require('./run-scan');
-const { isRealpathContained } = require('../utils/path-fence');
+const { isRealpathContained, fenceRunDir } = require('../utils/path-fence');
 // v4.8 PR5a: name derivation moved to ./artifact-names (the 300-line gate). The two
 // constants and artifactAllowlist are re-exported below unchanged, so every existing
 // caller and test keeps importing them from here.
@@ -54,19 +54,21 @@ function truncateUtf8(buf, max) {
  * @param {string} project
  * @param {string} runId
  * @param {string} name artifact filename (must be allowlisted)
- * @param {object} [deps] TEST-ONLY dependency injection: {realpathSync}. Never populate this
+ * @param {object} [deps] TEST-ONLY dependency injection: {fs} with realpathSync, lstatSync,
+ *   readlinkSync and readdirSync together (utils/fence-resolver.js :: resolveFenceFs). Never populate this
  *   from renderer/caller-supplied input in production — an attacker-controlled realpathSync
  *   would silently erase fence 2 (the realpath containment check below).
  * @returns {{text: string, truncated?: true} | {error: string}}
  */
 function readRunArtifact(project, runId, name, deps = {}) {
-  const realpathSync = deps.realpathSync || ((p) => fsReal.realpathSync(p));
+  require('../utils/fence-resolver').resolveFenceFs(deps); // one filesystem, all or nothing: a partial injection throws
   const ptr = readPointer(project, runId);
   if (ptr.error) { return { error: ptr.error }; }
 
-  let realDir;
-  try { realDir = realpathSync(ptr.runDir); }
-  catch { return { error: 'run dir unreadable' }; }
+  // One door from the pointer's runDir to the filesystem (path-fence.js :: fenceRunDir): its TEXT is
+  // judged first, then both sides are resolved. The error strings are the ones this function had.
+  const fence = fenceRunDir(project, ptr.runDir, deps.fs ? { fs: deps.fs } : {});
+  if (fence.reason === 'unreadable') { return { error: 'run dir unreadable' }; }
 
   // ⚠️ COUNCIL REVIEW R2 (A1) / ROUND 4 ORDERING FIX (third live paid council, blocker):
   // this outer fence — "runDir ITSELF (straight from the pointer file's JSON, validated
@@ -83,15 +85,15 @@ function readRunArtifact(project, runId, name, deps = {}) {
   // helper, same check, same error wording — now correctly ordered on the channel that
   // actually serves artifact bytes (workspace:read-artifact and workspace:fold's
   // chair-output.md read both funnel through this function).
-  let realProject;
-  try { realProject = realpathSync(project); }
-  catch { return { error: 'project unreadable' }; }
-  if (!isRealpathContained(realProject, realDir)) {
+  if (fence.reason === 'dir-unreadable') { return { error: 'project unreadable' }; }
+  if (fence.link) { return { error: require('../utils/path-fence').runDirLinkText(fence.link) }; }
+  if (!fence.ok) {
     return { error: 'run directory escapes project' };
   }
+  const realDir = fence.realTarget;
 
   let run;
-  try { run = JSON.parse(fsReal.readFileSync(path.join(ptr.runDir, 'run.json'), 'utf-8')); }
+  try { run = JSON.parse(fsReal.readFileSync(path.join(realDir, 'run.json'), 'utf-8')); }
   // Generic message (round 4): a readFileSync failure's err.message embeds the full
   // resolved path it tried to open — interpolating it here would hand the renderer an
   // internal filesystem path (in the pre-fence-ordering bug, potentially one entirely
@@ -100,30 +102,17 @@ function readRunArtifact(project, runId, name, deps = {}) {
 
   if (!artifactAllowlist(run).includes(name)) { return { error: `artifact not allowed: ${name}` }; }
 
-  let realTarget;
-  try { realTarget = realpathSync(path.join(ptr.runDir, name)); }
-  catch (err) {
-    // ⚠️ v4.4.1 RN-10: this catch used to answer `not written yet: <name>` for ANY realpath
-    // failure — ENOENT, EACCES, EPERM, EIO, ELOOP, a dangling symlink — so a permission problem
-    // was indistinguishable from a file the council simply has not produced yet. That is not a
-    // cosmetic conflation: electron/ipc-workspace.js's workspace:fold reads chair-output.md
-    // through this function, and on a permission error it produced a silent CHAIRLESS fold that
-    // still reported {ok: true}. The logger.warn it now emits was the mitigation — but it logged
-    // this string, so the log said "not written yet" about a file that was right there.
-    //
-    // ⚠️ Keep the sanitization. Do NOT re-interpolate `err.message`: a realpath failure's message
-    // embeds the full resolved path it tried to open, which round 4 deliberately stopped handing
-    // back over IPC (see the run.json catch above). `err.code` is a bare symbolic errno with no
-    // path in it, and it is the one piece an operator reading the fold warning actually needs —
-    // whitelisted to the errno character class so nothing else can ever ride out through here.
-    const code = err && typeof err.code === 'string' && /^[A-Z][A-Z0-9_]{1,15}$/.test(err.code)
-      ? err.code : 'unknown';
-    if (code === 'ENOENT') { return { error: `not written yet: ${name}` }; }
-    return { error: `artifact unreadable (${code}): ${name}` };
-  }
-  if (!isRealpathContained(realDir, realTarget)) {
-    return { error: 'artifact escapes run directory' };
-  }
+  // The artifact is resolved below the PHYSICAL run dir (utils/fence-resolver.js :: resolveBelow): a link
+  // there is never followed, and Node's realpath never touches a run's own files.
+  // ⚠️ v4.4.1 RN-10: a failure that is not ENOENT (EACCES, EPERM, EIO, ELOOP) is its own answer, never
+  // "not written yet": workspace:fold reads chair-output.md through this function, and a permission error
+  // there once produced a silent CHAIRLESS fold. ⚠️ Keep the sanitization: only the bare symbolic errno
+  // (root-gate.js :: errorCode, whitelisted) rides out, never an err.message, which embeds the path.
+  const g = require('../utils/fence-resolver').resolveBelow(realDir, name, deps.fs ? { fs: deps.fs } : {}, project);
+  if (!g.ok && g.reason === 'unreadable') { return { error: `artifact unreadable (${g.code === 'UNKNOWN' ? 'unknown' : g.code}): ${name}` }; }
+  if (!g.ok) { return { error: 'artifact escapes run directory' }; }
+  if (!g.exists) { return { error: `not written yet: ${name}` }; }
+  const realTarget = g.physical;
 
   let buf;
   try { buf = fsReal.readFileSync(realTarget); }

@@ -23,6 +23,8 @@ const { TERMINAL } = require('./live-doc');
 // drift risk as TERMINAL above) — mapExitCode's non-passthrough branch
 // delegates here instead of hand-rolling the complete/partial/else mapping.
 const { waveExitCode } = require('../utils/result-schema');
+// Event lines come from a file in the run dir: control and bidi characters out (council/run-text.js).
+const { runText, sanitizeRunText } = require('../council/run-text');
 
 const DASH = '—';
 const legCost = (leg) => (leg.usage && leg.usage.cost ? formatCost(leg.usage.cost) : DASH);
@@ -75,7 +77,7 @@ function renderPlainLines(events, doc) {
     const cost = doc.usage && doc.usage.cost ? formatCost(doc.usage.cost) : DASH;
     lines.push(`… ${doc.status} ${typeof doc.legsTotal === 'number' ? `${doc.legsComplete}/${doc.legsTotal} legs ` : ''}cost ${cost}`);
   }
-  return lines;
+  return lines.map(runText);
 }
 
 /** Exit mapping (spec 5.1). Council passes through its recorded exitCode. */
@@ -104,9 +106,9 @@ async function runWatchLoop(target, args, project, deps = {}) {
   // (src/utils/path-fence.js) and reports through the SAME failJson
   // BAD_SESSION envelope handleWatch uses for an unresolvable id, so a --json
   // caller still gets exactly one typed error doc.
+  const runDir = target.kind === 'council' ? require('../utils/path-fence').fencedRunDir(project, target.runDir) : null;
   if (target.kind === 'council') {
-    const { containsOnDisk } = require('../utils/path-fence');
-    if (!containsOnDisk(project, target.runDir)) {
+    if (!runDir) {
       const { failJson, ERROR_CODES } = require('../utils/error-doc');
       return failJson(!!args.json, {
         code: ERROR_CODES.BAD_SESSION,
@@ -123,7 +125,7 @@ async function runWatchLoop(target, args, project, deps = {}) {
   const { getSessionDir } = require('../session-manager');
   const path = require('path');
   const eventsFile = target.kind === 'council'
-    ? path.join(target.runDir, EVENTS_FILE)
+    ? path.join(runDir, EVENTS_FILE) // the physical run dir the fence returned, never the text handed in
     : path.join(getSessionDir(project, target.id), EVENTS_FILE);
   const tail = createEventTail(eventsFile);
   let prevJson = null;
@@ -137,7 +139,7 @@ async function runWatchLoop(target, args, project, deps = {}) {
     const events = tail.poll();
     const isTerminal = doc && TERMINAL.has(doc.status);
     if (args.json) {
-      for (const e of events) { process.stdout.write(JSON.stringify(e) + '\n'); }
+      for (const e of events) { process.stdout.write(JSON.stringify(sanitizeRunText(e)) + '\n'); }
       if (doc) { const c = emitJsonChange(doc, prevJson); if (c.emit) { process.stdout.write(c.text + '\n'); prevJson = c.text; } }
     } else if (isTTY && !args.plain) {
       if (lastLineCount) { process.stdout.write(`\x1b[${lastLineCount}A\x1b[0J`); }

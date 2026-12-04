@@ -15,6 +15,17 @@ const { failJson, ERROR_CODES } = require('./utils/error-doc');
 const { buildAbortResult } = require('./utils/result-schema');
 
 /**
+ * A wave's leg dir, or null after naming the leg on stderr when the session door refuses its id (a leg
+ * id comes from the wave's metadata.json): one refused leg is skipped, never written, never a crash.
+ */
+function legDirOrSkip(resolveDir, project, legId) {
+  try { return resolveDir(project, legId); } catch (err) {
+    process.stderr.write(`Skipped leg ${require('./council/run-text').runText(String(legId))}: ${err.message}\n`);
+    return null;
+  }
+}
+
+/**
  * Council-run abort via the sessions-dir pointer (v4.0 §8). Returns the exit
  * code when the taskId was a council run, or null to fall through to the
  * ordinary session/wave paths.
@@ -36,6 +47,8 @@ function tryCouncilAbort(project, taskId, useJson) {
   } else {
     console.log(`Council run ${taskId} marked as aborted (${res.cascaded} running leg(s) aborted).`);
   }
+  if (res.pidRefused) { process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE); }
+  if (res.refused) { process.stderr.write(`Skipped, not written: ${res.refused.join('; ')}\n`); }
   return 0;
 }
 
@@ -72,7 +85,9 @@ async function handleAbortTaskJson(args, taskId) {
   if (!fs.existsSync(metaPath)) {
     const council = tryCouncilAbort(project, taskId, true);
     if (council !== null) { return council; }
-    process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: `Session ${taskId} not found` }));
+    // #281: name an outside run's directory (council/outside-run-hint.js) instead of a bare not-found.
+    const hint = require('./council/outside-run-hint').outsideRunHintForId(project, taskId);
+    process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: `Session ${taskId} not found`, hint }));
   }
 
   let meta;
@@ -97,7 +112,8 @@ async function handleAbortTaskJson(args, taskId) {
     const { resolveExistingSessionDir } = require('./session-manager');
     const aborted = [];
     for (const legId of meta.legs || []) {
-      const legDir = resolveExistingSessionDir(project, legId);
+      const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
+      if (!legDir) { continue; }
       try {
         const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
         if (legMeta.status === 'running') {
@@ -120,7 +136,10 @@ async function handleAbortTaskJson(args, taskId) {
   // equivalent block in handleAbort below) — json mode still needs the
   // process actually signalled, it just can't narrate it on stdout (stdout
   // must carry ONLY the doc). Route the same chatter to stderr instead.
-  if (meta.pid) {
+  // A pid read from metadata.json is signalled only when it is a valid target (abort-coordinator.js :: isSignallablePid).
+  if (meta.pid && !require('./utils/abort-coordinator').isSignallablePid(meta.pid)) {
+    process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE);
+  } else if (meta.pid) {
     const { waitThenKill, abortGraceMs } = require('./utils/abort-coordinator');
     const graceSec = Math.ceil(abortGraceMs() / 1000);
     process.stderr.write(`Waiting up to ${graceSec}s for the session process (pid ${meta.pid}) to exit gracefully...\n`);
@@ -201,6 +220,8 @@ async function handleAbort(args) {
     const council = tryCouncilAbort(project, taskId, false);
     if (council !== null) { return council; }
     console.error(`Session ${taskId} not found`);
+    const hint = require('./council/outside-run-hint').outsideRunHintForId(project, taskId);
+    if (hint) { console.error(`  → ${hint}`); }
     process.exit(1);
   }
 
@@ -228,7 +249,8 @@ async function handleAbort(args) {
     const { resolveExistingSessionDir } = require('./session-manager');
     let aborted = 0;
     for (const legId of meta.legs || []) {
-      const legDir = resolveExistingSessionDir(project, legId);
+      const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
+      if (!legDir) { continue; }
       try {
         const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
         // TOCTOU: a leg may complete between this read and markAborted —
@@ -252,7 +274,10 @@ async function handleAbort(args) {
   // the grace window; only a wedged/legacy process gets SIGTERM. The wait is
   // awaited on purpose — bin/amicus.js arms its force-exit watchdog only
   // after this handler returns.
-  if (meta.pid) {
+  // A pid read from metadata.json is signalled only when it is a valid target (abort-coordinator.js :: isSignallablePid).
+  if (meta.pid && !require('./utils/abort-coordinator').isSignallablePid(meta.pid)) {
+    process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE);
+  } else if (meta.pid) {
     const { waitThenKill, abortGraceMs } = require('./utils/abort-coordinator');
     const graceSec = Math.ceil(abortGraceMs() / 1000);
     console.log(`Waiting up to ${graceSec}s for the session process (pid ${meta.pid}) to exit gracefully...`);

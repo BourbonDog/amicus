@@ -122,7 +122,7 @@
       $('abort-btn').hidden = true;
       R.renderBanner($('banner'),
         'Run unreadable: ' + ((d && d.error) || (d && d.run && d.run.parseError) || 'unknown') +
-        (d && d.runDir ? ' — ' + d.runDir : ''), '');
+        (d && d.hint ? ' — ' + d.hint : (d && d.runDir ? ' — ' + d.runDir : '')), '');
       return;
     }
 

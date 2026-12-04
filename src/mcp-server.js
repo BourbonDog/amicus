@@ -7,13 +7,14 @@ const { getTools, getGuideText } = require('./mcp-tools');
 const os = require('os');
 const { logger } = require('./utils/logger');
 const { safeSessionDir } = require('./utils/validators');
-const { getSessionDir, SESSIONS_DIR } = require('./session-manager');
+const { getSessionDir, sessionsRootIfSafe } = require('./session-manager');
+const { isProbeablePid, isSignallablePid, REFUSED_PID_MESSAGE } = require('./utils/abort-coordinator');
 const { readProgress, isStalled } = require('./sidecar/progress');
 const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
 const { durationBetween } = require('./utils/result-schema');
 const { canonicalProjectPath } = require('./utils/project-path');
-const { isAllowedProjectRoot, isPathInside, resolvedPath } = require('./project-root-allowlist');
+const { isAllowedProjectRoot, isPathInside, resolvedPath, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
 const { recordSession } = require('./utils/session-index');
 const { fileURLToPath } = require('url');
 const { RUNNING_VERSION, versionWarning } = require('./utils/version-info');
@@ -73,6 +74,8 @@ function getProjectDir(explicitProject) {
   // env/cwd/home chain rather than throwing — this sync helper's callers rely on
   // its string contract. resolveProjectDir() (the MCP dispatch path) rejects
   // loudly instead.
+  // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule).
+  if (explicitProject && !passesPathTextRule(explicitProject)) { return getProjectDir(undefined); }
   if (explicitProject && fs.existsSync(explicitProject) && isAllowedProjectRoot(explicitProject)) {
     return resolvedPath(explicitProject);
   }
@@ -145,6 +148,12 @@ async function getClientRoot(mcpServer) {
  * @returns {Promise<string>}
  */
 async function resolveProjectDir(explicitProject, mcpServer) {
+  // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule):
+  // a network or device project is accepted only under an allowed root, the client's included.
+  if (explicitProject && !passesPathTextRule(explicitProject)) {
+    const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
+    if (!clientRoot || !passesPathTextRule(explicitProject, [clientRoot])) { throw new Error(`project ${REMOTE_PATH_REFUSAL}`); }
+  }
   if (explicitProject && fs.existsSync(explicitProject)) {
     // Fast path: allowed by home/cwd/env — no roots round-trip needed.
     // Slow path: consult the client's advertised root (a client legitimately
@@ -284,6 +293,11 @@ function checkPackForward(packForward, packRecord, prompt, project) {
   });
 }
 
+/** A recorded pid that is not a valid target is never signalled; say so (the CLI's sentence). */
+function pidNotice(pid) {
+  return pid && !isSignallablePid(pid) ? { notice: REFUSED_PID_MESSAGE.trim() } : {};
+}
+
 /** Tool handler implementations */
 const handlers = {
   async amicus_start(input, project, mcpServer) {
@@ -300,6 +314,7 @@ const handlers = {
     // below; the in-process shared-server branch further down) — a pack must
     // not behave differently depending on which path fired.
     let packForward = {};
+    if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [project])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
     if (input.pack !== undefined) {
       const { applyPackToMcpInput } = require('./pack/pack-resolve');
       const pr = applyPackToMcpInput({
@@ -802,7 +817,7 @@ const handlers = {
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
       const legs = (metadata.legs || []).map((legId) => {
-        const m = readMetadata(legId, cwd);
+        let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
         const leg = { taskId: legId, model: (m && m.model) || null, status: (m && m.status) || 'unknown' };
         try {
           const p = readProgress(getSessionDir(cwd, legId));
@@ -826,7 +841,7 @@ const handlers = {
 
       // Crash-detection for hard-killed fanout processes: the wave branch
       // returns early, so the single-session pid probe below never runs here.
-      if (metadata.status === 'running' && metadata.pid) {
+      if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
         try { process.kill(metadata.pid, 0); } catch (err) {
           // EPERM means the pid exists but we lack permission to signal it —
           // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
@@ -881,7 +896,7 @@ const handlers = {
       return { content };
     }
 
-    if (metadata.status === 'running' && metadata.pid) {
+    if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
         // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
@@ -1059,8 +1074,8 @@ const handlers = {
 
   async amicus_list(input, project) {
     const cwd = project || getProjectDir(input.project);
-    const root = path.join(cwd, '.claude', SESSIONS_DIR);
-    if (!fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
+    const root = sessionsRootIfSafe(cwd); // the resolver's path (src/utils/fence-resolver.js), or null
+    if (!root || !fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
 
     // v4.7 F8 (D14): one enumeration behind both the CLI and MCP list surfaces
     // — enumerateSessions is the shared core (src/sidecar/read.js).
@@ -1248,7 +1263,7 @@ const handlers = {
       // must not block on the grace period.
       waitThenKill([metadata.pid, metadata.goPid]).catch(() => { /* best-effort */ });
       return textResult(JSON.stringify(stampEnvelope('abort', {
-        taskId: input.taskId, status: 'aborted', legsAborted,
+        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
           'the fan-out process will terminate shortly.',
       })));
@@ -1264,7 +1279,7 @@ const handlers = {
     waitThenKill(metadata.pid).catch(() => { /* best-effort */ });
 
     return textResult(JSON.stringify(stampEnvelope('abort', {
-      taskId: input.taskId, status: 'aborted',
+      taskId: input.taskId, status: 'aborted', ...pidNotice(metadata.pid),
       message: 'Session abort requested. The Amicus process will terminate shortly.',
     })));
   },
@@ -1292,6 +1307,7 @@ const handlers = {
     // instead of turning them into an ignore-notice; this handler forwards
     // them to the spawned CLI child's argv below.
     let packForward = {};
+    if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [cwd])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
     if (input.pack !== undefined) {
       const { applyPackToMcpInput } = require('./pack/pack-resolve');
       const pr = applyPackToMcpInput({
@@ -1578,6 +1594,8 @@ const handlers = {
   // `project` itself.
   amicus_spend: (input, project) => require('./mcp-spend').amicus_spend(input, project),
 };
+// One resolver memo per status poll (utils/fence-memo.js): each directory is listed once, not once per leg.
+handlers.amicus_status = ((f) => (input, project) => require('./utils/fence-memo').withFenceMemo(() => f.call(handlers, input, project)))(handlers.amicus_status);
 
 /** Start the MCP server on stdio transport */
 async function startMcpServer() {
