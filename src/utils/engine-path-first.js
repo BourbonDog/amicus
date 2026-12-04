@@ -12,9 +12,12 @@
  * cross-spawn 7.0.6's parse function: `opencode.cmd` starting `#!/usr/bin/env node` gives the
  * command `node` with that file as its first argument, guard or not, engine folder first on PATH
  * or not). So on Windows amicus does not start the engine from a working folder holding a
- * non-folder entry named like the engine command (no extension, or a PATHEXT extension; any letter
- * case), and it does not start it from a folder it cannot list. `opencode.json` and
- * `opencode.jsonc` are ordinary project files unless PATHEXT lists their extension. On POSIX the
+ * non-folder entry whose name (any letter case, trailing dots and spaces dropped as Windows does
+ * when opening a file) is the engine command, the engine command followed by a dot and anything,
+ * or the engine command followed by any PATHEXT element as written; nor from a folder it cannot
+ * list. The match does not depend on PATHEXT's form. ENGINE_FILE_EXCEPTIONS lists the ordinary
+ * project files that begin with the engine name and a dot; each is refused only when PATHEXT
+ * lists its extension. On POSIX the
  * launcher does not look in the working folder (read in cross-spawn 7.0.6 and which 2.0.2), so
  * nothing is checked there.
  *
@@ -32,7 +35,18 @@ const fs = require('fs');
 const path = require('path');
 const { safeFragment } = require('./text-sanitize');
 
+/** The engine command; the installed SDK starts the engine by this name (tests/engine-command-sdk.test.js). */
 const ENGINE_COMMAND = 'opencode';
+/**
+ * Project files of the engine's own conventions that begin with `opencode.`, found in the engine
+ * package and amicus's docs and fixtures: the project configuration file in its two spellings. The
+ * engine's other `opencode.*` files (opencode.db, opencode.log) live in its data and log folders,
+ * not in a project.
+ */
+const ENGINE_FILE_EXCEPTIONS = Object.freeze({
+  'opencode.json': 'the engine project configuration file',
+  'opencode.jsonc': 'the engine project configuration file (JSON with comments)',
+});
 const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
 const UNLISTED = 'amicus did not start the engine: the files in this folder could not be listed to check for one named '
   + 'like the engine program. Run amicus from another folder.';
@@ -56,10 +70,13 @@ function engineFolderRefusal(deps = {}) {
   const env = deps.env || process.env;
   let entries;
   try { entries = fsx.readdirSync(dir, { withFileTypes: true }); } catch { return UNLISTED; }
-  const exts = String(env.PATHEXT || DEFAULT_PATHEXT).split(';')
-    .map((e) => e.trim().toLowerCase()).filter((e) => /^\.[^.\\/]+$/.test(e));
-  const names = new Set([ENGINE_COMMAND, ...exts.map((e) => ENGINE_COMMAND + e)]);
-  const found = entries.filter((e) => names.has(String(e.name).toLowerCase()) && !isFolder(fsx, dir, e));
+  const elements = String(env.PATHEXT || DEFAULT_PATHEXT).split(';').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const engineNamed = (raw) => {
+    const n = String(raw).replace(/[. ]+$/, '').toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(ENGINE_FILE_EXCEPTIONS, n)) { return elements.includes(n.slice(ENGINE_COMMAND.length)); }
+    return n === ENGINE_COMMAND || n.startsWith(`${ENGINE_COMMAND}.`) || elements.some((e) => n === ENGINE_COMMAND + e);
+  };
+  const found = entries.filter((e) => engineNamed(e.name) && !isFolder(fsx, dir, e));
   if (!found.length) { return null; }
   return `amicus did not start the engine: a file in this folder has the same name as the engine program (${found.map((e) => safeFragment(e.name)).join(', ')}), `
     + 'and amicus will not start the engine from a folder that holds one. Run amicus from another folder or rename the file.';
@@ -102,4 +119,4 @@ function withEngineFirstOnPath(fn, deps = {}) {
   }
 }
 
-module.exports = { withEngineFirstOnPath, engineFolderRefusal, refuseEngineFolder };
+module.exports = { withEngineFirstOnPath, engineFolderRefusal, refuseEngineFolder, ENGINE_COMMAND, ENGINE_FILE_EXCEPTIONS };

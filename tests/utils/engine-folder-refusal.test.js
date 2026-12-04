@@ -56,7 +56,13 @@ describe('engineFolderRefusal on Windows (model folders)', () => {
     ['OpenCode.CMD', [['OpenCode.CMD', 'file']]],
     ['opencode.cmd', [['README.md', 'file'], ['opencode.cmd', 'link-file']]],
     ['opencode.cmd', [['opencode.cmd', 'link-dangling']]],
-  ])('refuses when the folder holds %s', (name, entries) => {
+    ['opencode.cmd.txt', [['opencode.cmd.txt', 'file']]],
+    ['opencode.js', [['opencode.js', 'file']]],
+    ['opencode.md', [['opencode.md', 'file']]],
+    ['opencode.cmd.', [['opencode.cmd.', 'file']]],
+    ['opencode.cmd', [['opencode.cmd ', 'file']]], // a trailing space; the sentence shows the name collapsed
+    ['opencode.', [['opencode.', 'file']]],
+  ])('refuses when the folder holds %j (the engine name alone, or followed by a dot)', (name, entries) => {
     expect(refusal(entries)).toBe(FOUND(name));
   });
 
@@ -65,21 +71,28 @@ describe('engineFolderRefusal on Windows (model folders)', () => {
     ['a folder named opencode', [['opencode', 'dir']]],
     ['a folder named opencode.cmd', [['opencode.cmd', 'dir']]],
     ['a link to a folder named opencode.cmd', [['opencode.cmd', 'link-dir']]],
-    ['.opencode, my-opencode.cmd, opencode-x.cmd, opencode.cmd.txt', [['.opencode', 'dir'], ['my-opencode.cmd', 'file'], ['opencode-x.cmd', 'file'], ['opencode.cmd.txt', 'file']]],
-    ['opencode.js while PATHEXT does not list .JS', [['opencode.js', 'file']]],
+    ['.opencode, my-opencode.cmd, opencode-x.cmd, opencodes.cmd', [['.opencode', 'dir'], ['my-opencode.cmd', 'file'], ['opencode-x.cmd', 'file'], ['opencodes.cmd', 'file']]],
+    ['OpenCode.JSON and opencode.jsonc. (the exceptions, any case, a trailing dot)', [['OpenCode.JSON', 'file'], ['opencode.jsonc.', 'file']]],
     ['nothing', []],
   ])('starts when the folder holds %s', (_label, entries) => {
     expect(refusal(entries)).toBeNull();
   });
 
-  test('PATHEXT decides: with .JSON listed, opencode.json refuses; with .JS listed, opencode.js refuses', () => {
+  test('an exception refuses when PATHEXT lists its extension (.JSON, .jsonc)', () => {
     expect(refusal([['opencode.json', 'file']], { pathExt: '.COM;.EXE;.JSON' })).toBe(FOUND('opencode.json'));
-    expect(refusal([['opencode.js', 'file']], { pathExt: '.cmd;.js' })).toBe(FOUND('opencode.js'));
+    expect(refusal([['opencode.jsonc', 'file']], { pathExt: '.cmd; .jsonc ' })).toBe(FOUND('opencode.jsonc'));
+    expect(refusal([['opencode.json', 'file']], { pathExt: '.JSONC' })).toBeNull();
   });
 
-  test('no PATHEXT: the default .COM;.EXE;.BAT;.CMD', () => {
+  test('a PATHEXT element without a dot also names a refused file (CMD: opencodeCMD), and only then', () => {
+    expect(refusal([['opencodeCMD', 'file']], { pathExt: '.EXE;CMD' })).toBe(FOUND('opencodeCMD'));
+    expect(refusal([['opencodeCMD', 'file']])).toBeNull();
+  });
+
+  test('no PATHEXT: the same rule (the name alone or followed by a dot)', () => {
     expect(refusal([['opencode.bat', 'file']], { pathExt: undefined })).toBe(FOUND('opencode.bat'));
-    expect(refusal([['opencode.js', 'file']], { pathExt: undefined })).toBeNull();
+    expect(refusal([['opencode.js', 'file']], { pathExt: undefined })).toBe(FOUND('opencode.js'));
+    expect(refusal([['opencode.json', 'file']], { pathExt: undefined })).toBeNull();
   });
 
   test('a folder that cannot be listed refuses (fails closed)', () => {
