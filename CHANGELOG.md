@@ -102,6 +102,38 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
+- **The Council Review workflow's pre-flight now stops a seat that would review as a model the
+  alias map did not choose.** A seat missing from `.github/amicus-ci-aliases.json` used to resolve
+  silently to the pin the installed amicus ships; now a partial map fails the run before any
+  spend with one line naming each missing seat and the pin it would have used. **Upgrade note
+  for reusable-workflow callers:** a caller with NO alias map on its base branch now fails the
+  pre-flight too, unless it sets the new `allow_shipped_aliases: true` input (default `false`),
+  which accepts the shipped pins and says so in a warning. Add a map (or pass full model ids) to
+  keep reviewing with models you chose. This repository's own PRs are unaffected: its map binds
+  every seat its bench uses.
+- **The Council Review sticky comment names why each lost seat was lost.** A "Lost seats"
+  section lists each seat that did not review with the cause the run recorded, or "answered with
+  reasoning only" for a seat that answered only in its reasoning channel. Each cause is redacted
+  inside the workflow (provider key shapes and key ids, so a gap in the installed release's own
+  redaction cannot reach the PR), collapsed to one line, capped at 300 characters, rendered as
+  inert code and passed through the comment's existing neutralizer. The section is bounded
+  (12 seats). When the whole comment would exceed 58,000 bytes, which keeps it under GitHub's
+  comment limit, the workflow now posts a short comment that points at the check run and the
+  evidence artifact instead.
+- **The sticky comment's key redaction matches the main redactor's shapes.** The Council Review
+  workflow redacts, inside its own step, a bare key of these formats wherever it sits in a lost
+  seat's cause: `sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` (32 or more letters and digits), `AKIA`,
+  `ghp_`, `AIza`, and (new) OpenAI service-account `sk-svcacct-` and admin `sk-admin-` keys, xAI
+  `xai-` and Groq `gsk_` keys, plus `/keys/<id>` URLs, key query parameters and private-key blocks.
+  A loose prefix is redacted only when the text after it looks like key material, so a hyphenated
+  word that contains one stays a word. The four new formats are ASSUMPTIONS, not vendor-verified: a
+  key must have at least 40 letters, digits, `_` or `-` after its prefix, and a shorter key of those
+  formats is not matched. Not matched: GitHub tokens other than `ghp_` (`github_pat_`, `gho_`), other
+  vendors' formats, and a `/keys/<id>` that is JSON-escaped or percent-encoded. Invisible
+  format characters (the whole Unicode Cf category plus U+034F) are removed before redaction, so a
+  key split by one is redacted whole; a key split by a line break, or written with escaped or
+  encoded hyphens, is still not matched.
+
 - **A solo answer that is only the model's reasoning now says so.** When the engine's last
   message carried reasoning and no text, the reasoning is printed as the answer (unchanged since
   4.14.0) and nothing said what it was. `amicus start`, `amicus continue` and `amicus resume` now

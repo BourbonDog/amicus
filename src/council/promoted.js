@@ -83,14 +83,18 @@ const FINISH_LONE_UNDERSCORE = /(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
  * each reader (repo rule #219, and the house rule that one value has one
  * sanitizer).
  *
- * NOT the sticky PR comment, which council r1 and r2 both named and r3
+ * NOT the sticky PR comment's prose, which council r1 and r2 both named and r3
  * measured: .github/workflows/council-review.yml composes that comment from the
  * verdict line, the tier table, the four tier sections and the
  * withdrawn-in-debate list (each one run through the workflow's own
- * byte-identical `neutralize()` sed filter), the street-cred table, and a
- * status/cost footer carrying the seat census.
- * `seatLoss` and `degrades` are interpolated NOWHERE in that step, which is
- * what makes the guarantee STRUCTURAL rather than a matter of configuration:
+ * byte-identical `neutralize()` sed filter), the street-cred table, a lost-seat
+ * list and a status/cost footer carrying the seat census. The lost-seat list
+ * (B-CI-11, 2026-12-03) reads MACHINE fields of `degrades[]` only — the channel and kind
+ * that select a lost seat, its seat/wave identifiers, `data.reason` (redacted, capped and
+ * code-spanned by the workflow itself) and whether `data.promoted` is `true` or a plain
+ * object (printed as fixed words) — never the prose this module builds, and
+ * `seatLoss` is read NOWHERE in that step. That keeps the guarantee
+ * STRUCTURAL rather than a matter of configuration:
  * the default PR path asks for no `--critic`, but the `critic`
  * `workflow_call` input can ask for one (the workflow has no `workflow_dispatch`
  * trigger at all) and this prose still would not reach the comment.
