@@ -304,8 +304,11 @@ describe('the ttftMs emit gate is ONE predicate (PR #207 round 3, B3)', () => {
    * about it. The behavioural pin stays where it was — "buildRunResult drops a
    * dishonest metadata.ttftMs" above drives the moved gate THROUGH
    * buildRunResult, which is the rebuild path a caller actually reaches.
+   *
+   * `sidecar/fanout-leg-meta.js`: `clearAttemptFields`, moved there verbatim from fanout-leg.js for the
+   * size gate, deletes a dead attempt's `ttftMs` before a substitute runs; it never emits one.
    */
-  const MENTIONS_ONLY = ['src/council/debate.js', 'src/utils/result-schema.js'];
+  const MENTIONS_ONLY = ['src/council/debate.js', 'src/utils/result-schema.js', 'src/sidecar/fanout-leg-meta.js'];
 
   /** Every .js file under src/, repo-relative, forward-slashed. */
   function srcFiles(dir = 'src') {
