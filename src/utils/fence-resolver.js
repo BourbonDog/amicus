@@ -59,6 +59,23 @@ function realOfTrusted(o, trusted) {
   return String(remembered(o.memo, 'real', key, () => o.io.realpathSync(trusted)));
 }
 
+/**
+ * THE `inside` test (resolvePhysical's `inside` option, council/run-dir-guard.js :: insideProject): does `p` lie
+ * at or below the trusted root `trusted`, by its spelling or, only when that fails, by its real path?
+ * @param {{io: object, platform: string, memo: object|null}} o
+ * @param {string} trusted
+ * @param {string} p a physical path
+ * @param {() => (string|null)} [realBase] the trusted root's real path when the caller already has it (else realOfTrusted)
+ * @returns {boolean}
+ */
+function insideTrusted(o, trusted, p, realBase) {
+  const P = pathFor(o.platform || process.platform);
+  if (within(P, P.resolve(trusted), p) !== null) { return true; }
+  let real = null;
+  try { real = realBase ? realBase() : realOfTrusted(o, trusted); } catch { /* the spelling only, then */ }
+  return !!real && within(P, real, p) !== null;
+}
+
 /** The options every resolver call takes; `deps` as resolveFenceFs, `memo` defaulting to the current call's. */
 function resolverOptions(deps = {}) {
   return { io: resolveFenceFs(deps), platform: deps.platform || process.platform,
@@ -123,7 +140,7 @@ function resolvePhysical(trusted, target, o) {
       return variants.length === 1 ? variants[0] : null;
     };
     /** With `inside`: does `p` lie outside `trusted`, by its spelling and by its real path? */
-    const out = (p) => !!o.inside && within(P, base, p) === null && !(realOfBase() && within(P, realOfBase(), p) !== null);
+    const out = (p) => !!o.inside && !insideTrusted(o, base, p, realOfBase);
     const abs = P.resolve(base, String(target));
     if (!gate(abs)) { return refuse('escapes', abs); }
     const depth = o.linkDepth === undefined ? Infinity : o.linkDepth;
@@ -253,5 +270,6 @@ function listedNames(dir) {
 }
 
 module.exports = {
+  insideTrusted,
   listedNames, resolvePhysical, resolveBelow, linksIn, resolverOptions, realOfTrusted, resolveFenceFs, FENCE_FS_KEYS, MAX_LINKS,
 };

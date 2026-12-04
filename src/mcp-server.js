@@ -184,7 +184,7 @@ async function resolveProjectDir(explicitProject, mcpServer) {
     }
     if (d.outside) {
       throw new Error(
-        `project "${explicitProject}" is outside the allowed project roots ` +
+        'project is outside the allowed project roots ' + // never the agent's value
         '(home, cwd, the client root, or AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS). ' +
         'Point it at a directory under your home or workspace, or set AMICUS_PROJECT_ROOTS.'
       );

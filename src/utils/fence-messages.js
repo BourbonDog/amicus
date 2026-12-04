@@ -130,6 +130,9 @@ function agentPathSentence(r, label, named) {
       + 'name, a stream or a reserved name). Pass the path exactly as the folder shows it.';
   }
   if (r.reason === 'not-file') { return `${label} is not a regular file.`; }
+  if (r.reason === 'hard-link') {
+    return `${label} is a file shared with another name on disk (a hard link), so amicus does not read it over MCP. Pass a file with one name.`;
+  }
   if (r.reason === 'missing') { return `${label} does not exist.`; }
   if (r.reason === 'unreadable' && (r.code === 'EACCES' || r.code === 'EPERM')) {
     return `${label} cannot be checked for links: a directory on the way cannot be listed (permission denied).`;

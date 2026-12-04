@@ -93,6 +93,7 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   let st;
   try { st = o.io.lstatSync(r.physical); } catch (err) { return refused({ reason: 'unreadable', code: require('./utils/root-gate').errorCode(err) }); }
   if (!st || typeof st.isFile !== 'function' || !st.isFile()) { return refused({ reason: 'not-file' }); }
+  if (typeof st.nlink === 'number' && st.nlink > 1) { return refused({ reason: 'hard-link' }); } // a second name on disk
   return { ok: true, physical: r.physical, exists: true };
 }
 

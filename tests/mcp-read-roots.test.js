@@ -117,7 +117,7 @@ describe('temp under home (as on Windows)', () => {
   });
 });
 
-describe("a template path named inside a pack goes through the same door (I1)", () => {
+describe('a template path named inside a pack goes through the same door (I1)', () => {
   const pack = (template) => ({ schemaVersion: 1, type: 'pack', name: 'tpl-review', version: '1.0.0', kind: 'council',
     description: 'x', bench: ['vendorx/model-a', 'vendorx/model-b'], chair: 'vendorx/pack-chair', critic: null, lenses: null,
     options: {}, briefing: { template } });

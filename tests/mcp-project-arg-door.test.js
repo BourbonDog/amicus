@@ -74,10 +74,15 @@ describe('a component that is a link to a network location: refused, with no fil
     expect(r).toEqual({ out: false, threw: null, touches: [] });
   });
 
-  test('amicus_verdict outDir', async () => {
+  test('amicus_verdict outDir (a record that builds, so the outDir door is what answers)', async () => {
+    const record = { schemaVersion: 2, type: 'council-tally',
+      meta: { runId: 'r1', runType: 'headless', date: 'd', chair: 'deepseek', models: ['gemini', 'gpt'], claudeInCouncil: false },
+      findings: [], rankings: [], streetCred: [], runStats: [], tierCounts: { Confirmed: 0, Contested: 0, Singleton: 0, Disputed: 0 }, judged: true };
     const r = await throughShare(() => require('../src/mcp-server').handlers.amicus_verdict(
-      { runId: 'r1', outDir: path.join('share', 'out'), render: true, record: {} }, project));
+      { outDir: path.join('share', 'out'), render: true, record, decisions: [] }, project));
     expect(r.touches).toEqual([]);
+    expect(r.out.isError).toBe(true);
+    expect(r.out.content[0].text).toMatch(/^The run directory .* is, or is reached through a link to, a network or device location/);
   });
 });
 
