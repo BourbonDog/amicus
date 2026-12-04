@@ -40,6 +40,9 @@ const safeModel = z.string().regex(
   'Model must be 1-200 chars, start with alphanumeric, and contain only provider/model characters'
 );
 
+/** Ruling D5: the `notices` field of a run-starting tool's result is not exhaustive (mcp-notices.js). */
+const NOTICES_NOTE = ' A `notices` array in the result, when present, holds only the project-level engine configuration notice for now; other notices arrive as separate text lines.';
+
 /**
  * Build all MCP tools with dynamic descriptions that include live alias names.
  * @returns {Array<{name: string, description: string, inputSchema: object}>}
@@ -69,7 +72,7 @@ function getTools() {
       'For interactive mode, do not poll. Wait for the user to tell you ' +
       'they\'ve clicked Fold, then use amicus_read. ' +
       'Call amicus_guide first if you need help choosing a model or writing a good briefing.' +
-      ' Pass includeContext: false when the briefing is fully self-contained.',
+      ' Pass includeContext: false when the briefing is fully self-contained.' + NOTICES_NOTE,
     inputSchema: {
       model: safeModel.optional().describe(
         `Short alias (${aliasNames}) or full model ID ` +
@@ -248,7 +251,7 @@ function getTools() {
       'Reopen a previous Amicus session with full conversation history ' +
       'preserved. The session continues in the same OpenCode session. ' +
       'Returns a task ID immediately — use amicus_wait to block until done ' +
-      '(or poll amicus_status).',
+      '(or poll amicus_status).' + NOTICES_NOTE,
     inputSchema: {
       taskId: safeTaskId.describe(
         'The task ID of the session to resume.'
@@ -271,7 +274,7 @@ function getTools() {
       'Start a new Amicus session that inherits a previous session\'s ' +
       'conversation as context. The previous session\'s messages become ' +
       'read-only background for the new task. Returns a task ID ' +
-      'immediately — use amicus_wait to block until done (or poll amicus_status).',
+      'immediately — use amicus_wait to block until done (or poll amicus_status).' + NOTICES_NOTE,
     inputSchema: {
       taskId: safeTaskId.describe(
         'The task ID of the previous session to continue from.'
@@ -340,7 +343,7 @@ function getTools() {
       'Fallback (no amicus_wait tool available): poll amicus_status with the ' +
       'waveId (run `sleep 25` between polls). Either way, amicus_read the waveId ' +
       'when done for the aggregated JSON wave document (per-leg summaries ' +
-      'inside). Each leg is also an ordinary session readable by taskId.',
+      'inside). Each leg is also an ordinary session readable by taskId.' + NOTICES_NOTE,
     inputSchema: {
       models: z.array(safeModel).min(1).max(10).optional().describe(
         `1-10 models (2+ for genuine fan-out). Short aliases (${aliasNames}) or full model IDs — ` +
@@ -577,7 +580,7 @@ function getTools() {
       'Returns {runId, runDir} immediately (async). Preferred: call amicus_wait ' +
       'with the runId; re-call while it returns timedOut: true. Artifacts land ' +
       'in runDir. Exit semantics: run.json status complete (full run), partial ' +
-      '(degraded: dead leg / thin judging / no chair verdict), error, aborted.',
+      '(degraded: dead leg / thin judging / no chair verdict), error, aborted.' + NOTICES_NOTE,
     inputSchema: {
       briefingFile: z.string().describe(
         'Path to the briefing file (self-contained material + criteria). The file is ' +

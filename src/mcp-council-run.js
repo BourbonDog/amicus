@@ -238,6 +238,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   // ★ v4.5 auto-open (spec §6): mcp-council-auto-open.js :: autoOpenWorkspace (moved there for the size gate).
   const { workspaceOpened, workspaceOpenReason } = require('./mcp-council-auto-open').autoOpenWorkspace(input, project, runId, helpers);
 
+  const pcn = require('./mcp-notices').projectConfigNotice(project); // once per result (mcp-notices.js)
   const body = JSON.stringify({
     schemaVersion: 2, type: 'council-run', runId, runDir, status: 'running',
     message: 'Council run started. Preferred: call amicus_wait with the runId — one blocking ' +
@@ -247,9 +248,10 @@ async function handleCouncilRunTool(input, project, helpers) {
     ...(workspaceOpenReason ? { workspaceOpenReason } : {}),
     // v4.5 Wave 2: otherwise invisible here short of separately reading run.json.
     ...(droppedMembers.length ? { droppedMembers } : {}),
+    ...pcn.fields,
   });
   // Born-fenced (spec §8): council MCP tool text is wrapped like amicus_read.
-  const content = [{ type: 'text', text: fenceSidecarOutput(body) }];
+  const content = [{ type: 'text', text: fenceSidecarOutput(body) }, ...pcn.blocks];
   // v4.5 Task 15: pack/template notices (e.g. a bench-override) are non-fatal —
   // surfaced as extra unfenced content blocks, same precedent as
   // mcp-server.js's routeResult.notice (amicus_start). PR #207 round 2 (A1)

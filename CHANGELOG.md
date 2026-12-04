@@ -255,9 +255,11 @@ All notable changes to Amicus are documented here. Format follows
   config key. An `OPENCODE_DISABLE_PROJECT_CONFIG` your own environment sets is respected. When
   project-level configuration was present and ignored, a one-line notice on stderr names what was
   ignored and how to trust the project; a trust setting that could not be applied is always named.
-  Under the MCP server the notice names no opt-in route; it goes to the run's `debug.log` for a
-  tool that runs a CLI child, and a setting that could not be applied on the shared engine goes to
-  the MCP server's own stderr. Per the engine's source, the same switch also stops it loading the
+  Under the MCP server the notice names no opt-in route; the results of `amicus_start`,
+  `amicus_resume`, `amicus_continue`, `amicus_fanout` and `amicus_council_run` carry it once (a
+  `notices` entry and a text line), a tool that runs a CLI child also writes it to the run's
+  `debug.log`, and a setting that could not be applied on the shared engine also goes to the MCP
+  server's own stderr. Per the engine's source, the same switch also stops it loading the
   project's root-level instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`); Amicus does not
   verify this. Instruction files in subdirectories are still attached by the engine when a file there
   is read. A relative `instructions` entry in your global engine configuration no longer resolves

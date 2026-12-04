@@ -24,6 +24,7 @@ const { detectClient } = require('./utils/client-detect');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { sliceForRead } = require('./utils/read-slice');
 const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
+const { projectConfigNotice } = require('./mcp-notices');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -699,8 +700,9 @@ const handlers = {
         });
 
         // Return immediately
+        const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
         const body = JSON.stringify(stampEnvelope('run', {
-          taskId, status: 'running', mode: 'headless',
+          taskId, status: 'running', mode: 'headless', ...pcn.fields,
           message: 'Amicus started in headless mode. Use amicus_status to check progress.',
         }));
         // FIX 2 (#61 whole-branch review): surface the router's one-shot
@@ -708,7 +710,7 @@ const handlers = {
         // the migration_notified flag for this vendor when it built
         // routeResult above, so this is the only chance to show it on the
         // shared-server path (no CLI stderr exists for an MCP caller).
-        const sharedServerContent = [{ type: 'text', text: body }];
+        const sharedServerContent = [{ type: 'text', text: body }, ...pcn.blocks];
         if (routeResult.notice) { sharedServerContent.push({ type: 'text', text: routeResult.notice }); }
         // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
         // surfaced as extra content blocks, same precedent as routeResult.notice above.
@@ -777,11 +779,12 @@ const handlers = {
         "Tell the user: 'Let me know when you're done with the session and have clicked Fold.' " +
         'Then wait for the user to tell you. Use amicus_read to get results once they confirm.';
 
-    const body = JSON.stringify(stampEnvelope('run', { taskId, status: 'running', mode, message }));
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const body = JSON.stringify(stampEnvelope('run', { taskId, status: 'running', mode, ...pcn.fields, message }));
     // FIX 2 (#61 whole-branch review): the spawn path never touches stderr of
     // the CLI child that will do the routing print — this handler already
     // resolved the route in-process above, so surface its notice here.
-    const spawnContent = [{ type: 'text', text: body }];
+    const spawnContent = [{ type: 'text', text: body }, ...pcn.blocks];
     if (routeResult.notice) { spawnContent.push({ type: 'text', text: routeResult.notice }); }
     // W1-M6/M7: NOT dead code. This is the same idiom applyPackToMcpInput's
     // orphan-knob notices always use — amicus_fanout genuinely reaches it today
@@ -1142,10 +1145,13 @@ const handlers = {
     try { spawnSidecarProcess(args, sessionDir); } catch (err) {
       return textResult(`Failed to resume: ${err.message}`, true);
     }
-    return textResult(JSON.stringify(stampEnvelope('run', {
-      taskId: input.taskId, status: 'running',
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const res = textResult(JSON.stringify(stampEnvelope('run', {
+      taskId: input.taskId, status: 'running', ...pcn.fields,
       message: 'Session resumed. Use amicus_status to check progress.',
     })));
+    res.content.push(...pcn.blocks);
+    return res;
   },
 
   async amicus_continue(input, project, mcpServer) {
@@ -1221,10 +1227,13 @@ const handlers = {
       return textResult(`Failed to continue: ${err.message}`, true);
     }
     recordSession(newTaskId, cwd); // #40: global index for cross-project lookup
-    return textResult(JSON.stringify(stampEnvelope('run', {
-      taskId: newTaskId, status: 'running',
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const res = textResult(JSON.stringify(stampEnvelope('run', {
+      taskId: newTaskId, status: 'running', ...pcn.fields,
       message: 'Continuation started. Use amicus_status to check progress.',
     })));
+    res.content.push(...pcn.blocks);
+    return res;
   },
 
   async amicus_abort(input, project) {
@@ -1498,15 +1507,16 @@ const handlers = {
     // is the only code that later sees this wave reach terminal state.
     if (oc.mode === 'mcp-notify') { requestMcpNotify(waveId); }
 
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const body = JSON.stringify(stampEnvelope('wave', {
-      waveId, taskIds: legIds, status: 'running', mode: 'headless',
+      waveId, taskIds: legIds, status: 'running', mode: 'headless', ...pcn.fields,
       // A council seat that did not resolve: same {member, reason} shape amicus_council_run returns.
       ...(droppedMembers.length ? { droppedMembers } : {}),
       message: 'Fan-out started. Preferred: call amicus_wait with the waveId — one blocking call ' +
         'replaces polling; re-call it while it returns timedOut: true. Fallback: poll amicus_status ' +
         'with the waveId. Either way, amicus_read the waveId when complete.',
     }));
-    const waveContent = [{ type: 'text', text: body }];
+    const waveContent = [{ type: 'text', text: body }, ...pcn.blocks];
     // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
     // surfaced as extra content blocks, same precedent as amicus_start's
     // routeResult.notice handling above.
