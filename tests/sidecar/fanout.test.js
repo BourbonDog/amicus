@@ -672,7 +672,7 @@ describe('runFanout orchestrator', () => {
 
   it('#257: clearAttemptFields drops promoted before a substitute attempt', () => {
     // Named mutant "SCRUBKEEPSPROMOTED": remove `'promoted'` from the scrub list in
-    // fanout-leg.js :: clearAttemptFields — a substitute that answers NORMALLY would then be
+    // fanout-leg-meta.js :: clearAttemptFields — a substitute that answers NORMALLY would then be
     // credited with the dead attempt's promoted reasoning answer, the #251 item 1 carry again.
     const { clearAttemptFields } = require('../../src/sidecar/fanout-leg');
     const legDir = fsReal.mkdtempSync(pathReal.join(os.tmpdir(), 'amicus-scrub-'));

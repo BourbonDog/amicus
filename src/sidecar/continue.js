@@ -188,6 +188,7 @@ async function continueSidecar(options) {
   // Lock the NEW continuation session dir too — not just the previous one — so a
   // concurrent operation on the new session is blocked for its whole lifetime.
   acquireLock(sessionDir, headless ? 'headless' : 'interactive');
+  require('../utils/process-record').recordOwn('session', newTaskId, project); // its own process record, once it holds the lock
 
   saveInitialContext(sessionDir, systemPrompt, userMessage);
 

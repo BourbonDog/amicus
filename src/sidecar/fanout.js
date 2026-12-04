@@ -19,7 +19,7 @@ const { ERROR_CODES } = require('../utils/error-doc');
 // Wave-document persistence lives in ./fanout-wave-io (size-gate split, v4.4.1
 // Task 0.5). writeWaveMetadata is re-exported below — fanout-retry.js and the
 // fanout tests import it from here.
-const { writeWaveMetadata, writeWaveDoc, finishWave, stampLegAttribution } = require('./fanout-wave-io');
+const { writeWaveMetadata, recordWaveEngine, writeWaveDoc, finishWave, stampLegAttribution } = require('./fanout-wave-io');
 // Leg-id derivation lives in ./leg-ids (v4.8 PR0 size-gate split).
 // deriveLegIds is re-exported below — mcp-server.js, fanout-retry.js and
 // the fanout tests import it from here.
@@ -230,10 +230,10 @@ async function runFanout(options) {
       return errorWave(waveId, `Failed to start server: ${err.message}`, waveDir);
     }
   }
-  // Only an OWNED server's pid belongs in this wave's metadata: mcp-server.js's
-  // wave abort SIGTERMs `metadata.goPid` as "the orchestrator + its OWNED
-  // OpenCode server", which on an injected server would kill every sibling wave.
-  if (!externalServer && server.goPid) { writeWaveMetadata(waveDir, { goPid: server.goPid }); }
+  // Only an OWNED server is recorded (and named in this wave's metadata): a wave
+  // abort SIGTERMs the recorded engine (utils/process-record.js) as "the orchestrator
+  // + its OWNED OpenCode server", which on an injected server would kill every sibling wave.
+  if (!externalServer && server.goPid) { recordWaveEngine(waveDir, { waveId, project, goPid: server.goPid }); }
 
   // 5. Signal abort (./fanout-signals owns the handler — size gate): mark wave +
   // all legs aborted, close an OWNED server, then let NORMAL control flow

@@ -154,6 +154,7 @@ src/
 │   ├── fallback-chains.js
 │   ├── fanout-budget.js
 │   ├── fanout-leg-fallback.js
+│   ├── fanout-leg-meta.js  # A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate;
 │   ├── fanout-leg.js
 │   ├── fanout-output.js
 │   ├── fanout-retry.js
@@ -181,6 +182,7 @@ src/
 │   ├── read.js  # Sidecar Read Operations Module
 │   ├── reopen-notices.js  # The stderr Notice a reopen owes the user for the effort level it does NOT carry (#218 PR 4, council #235 r5 J1/A3).
 │   ├── reopen-spend.js  # Spend finalization for a REOPENED session (continue/resume). Split out of
+│   ├── resume-drift.js  # The drift notice a resumed session's prompt carries (moved verbatim out of resume.js for the size gate;
 │   ├── resume.js  # Sidecar Resume Operations - Handles resuming previous sidecar sessions
 │   ├── session-finalize.js
 │   ├── session-utils.js  # Sidecar Session Utilities - Shared functionality for session management
@@ -206,6 +208,7 @@ src/
 ├── utils/
 │   ├── abort-coordinator.js
 │   ├── abort-result.js  # The abort-result document builder for `abort <taskId|--all> --json` (B21-rest).
+│   ├── abort-signal.js  # The one bridge from an abort to a signal. An abort of (project, kind, id) signals only the pid the
 │   ├── activity-poller.js
 │   ├── agent-mapping.js  # Agent Mapping Module
 │   ├── alias-audit.js  # Alias Audit (F5) — report + suggest for most classes; doctor --fix auto-repairs one narrow, mechanically-unambiguous class (B3).
@@ -293,6 +296,7 @@ src/
 │   ├── local-probe.js
 │   ├── local-providers.js
 │   ├── logger.js  # Structured Logger Module
+│   ├── machine-token.js  # This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process
 │   ├── mcp-discovery.js  # MCP Discovery - Discovers MCP servers from parent LLM configuration
 │   ├── mcp-self-identity.js
 │   ├── mcp-validators.js  # MCP Validators
@@ -318,6 +322,11 @@ src/
 │   ├── port-pid.js  # Cross-platform listener-PID lookup.
 │   ├── pricing.js
 │   ├── process-notices.js
+│   ├── process-record-io.js  # The checks behind the user-level process record (utils/process-record.js): the record folder and a
+│   ├── process-record-machine.js  # Is a process record from this boot of this machine? (utils/process-record.js)
+│   ├── process-record-own.js  # The records this process wrote about itself (utils/process-record.js :: recordOwn) or about a process
+│   ├── process-record-prune.js  # Prune of the process record folder (utils/process-record.js). It runs on a record write at most once per
+│   ├── process-record.js  # The user-level process record: every process amicus starts and may later signal on an abort (a
 │   ├── program-path.js  # Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path.
 │   ├── project-config-finder.js
 │   ├── project-config-trust-cli.js
@@ -354,6 +363,7 @@ src/
 │   ├── shared-server.js
 │   ├── spend-ledger.js
 │   ├── start-helpers.js  # Start Command Helpers
+│   ├── test-write-guard.js  # Inside a test run, refuse a write into the REAL user's amicus folders that the process record
 │   ├── text-sanitize.js  # One third-party string, safe to render: no escapes, no bidi, one short line.
 │   ├── thinking-validators.js  # Thinking Level Validators
 │   ├── trusted-real.js  # The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd,
@@ -374,6 +384,7 @@ src/
 │   ├── run-detail.js  # Council Workspace — run detail: defensive parse of run.json / tally.json /
 │   ├── run-scan.js  # Council Workspace — run discovery (v4.4 spec §4.3 / §5.1).
 │   └── seat-space.js  # Council Workspace — the seat-space PREDICATES (v4.8 PR5b).
+├── abort-process.js  # The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js)
 ├── cli-abort-wave.js  # `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's
 ├── cli-council-run-bench.js  # Bench and input resolution for the council run command.
 ├── cli-council-run-render.js
@@ -410,6 +421,7 @@ src/
 ├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
 ├── mcp-debug-log.js  # The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to
+├── mcp-launch-record.js  # The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue,
 ├── mcp-not-found.js
 ├── mcp-notices.js
 ├── mcp-notify.js  # Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'`
@@ -549,6 +561,7 @@ evals/
 <!-- AUTO:modules -->
 | Module | Purpose | Key Exports |
 |--------|---------|-------------|
+| `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `MAX_LISTED`, `plansFor()`, `processesField()`, `noticeField()`, `stopSentence()` |
 | `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
@@ -585,6 +598,7 @@ evals/
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
 | `mcp-debug-log.js` | The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to | `openDebugLog()`, `logNoticeBlocks()` |
+| `mcp-launch-record.js` | The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue, | `recordLaunch()` |
 | `mcp-not-found.js` |  | `notFoundResult()` |
 | `mcp-notices.js` |  | `projectConfigNotice()` |
 | `mcp-notify.js` | Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'` | `validateOnComplete()`, `buildNotifyPayload()`, `requestMcpNotify()`, `consumeMcpNotify()` |
@@ -721,12 +735,13 @@ evals/
 | `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
 | `sidecar/fanout-budget.js` |  | `preflightBudget()` |
 | `sidecar/fanout-leg-fallback.js` |  | `runLegWithFallback()`, `recordAttemptSpend()`, `sumAttemptUsage()` |
+| `sidecar/fanout-leg-meta.js` | A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate; | `writeLegPatch()`, `clearAttemptFields()` |
 | `sidecar/fanout-leg.js` |  | `legStatusFromResult()`, `writeLegPatch()`, `clearAttemptFields()`, `runLeg()`, `buildRoutingFailureLeg()` |
 | `sidecar/fanout-output.js` |  | `formatWaveHuman()`, `fmtDuration()` |
 | `sidecar/fanout-retry.js` |  | `ELIGIBLE_RETRY`, `parseInitialContext()`, `buildRetryPlan()`, `retryFailedWave()` |
 | `sidecar/fanout-signals.js` |  | `installWaveAbort()`, `WAVE_FORCE_EXIT_MS` |
 | `sidecar/fanout-validate.js` |  | `parseModelsList()`, `DEFAULT_MAX_LEGS`, `maxFanoutLegs()`, `validateFanoutModels()` |
-| `sidecar/fanout-wave-io.js` |  | `writeWaveMetadata()`, `writeWaveDoc()`, `finishWave()`, `stampLegAttribution()` |
+| `sidecar/fanout-wave-io.js` |  | `writeWaveMetadata()`, `recordWaveEngine()`, `writeWaveDoc()`, `finishWave()`, `stampLegAttribution()` |
 | `sidecar/fanout.js` |  | `parseModelsList()`, `deriveLegIds()`, `validateFanoutModels()`, `DEFAULT_MAX_LEGS`, `runFanout()` |
 | `sidecar/heartbeat.js` |  | `HEARTBEAT_INTERVAL`, `createHeartbeat()` |
 | `sidecar/interactive-abort.js` |  | `startAbortWatch()`, `markResultAborted()`, `readAbortedMarker()`, `DEFAULT_INTERVAL_MS` |
@@ -748,6 +763,7 @@ evals/
 | `sidecar/read.js` | Sidecar Read Operations Module | `formatAge()`, `enumerateSessions()`, `enumerateAllProjects()`, `searchSessions()`, `listSidecars()` |
 | `sidecar/reopen-notices.js` | The stderr Notice a reopen owes the user for the effort level it does NOT carry (#218 PR 4, council #235 r5 J1/A3). | `formatDroppedLevelNotice()`, `noticeDroppedLevel()` |
 | `sidecar/reopen-spend.js` | Spend finalization for a REOPENED session (continue/resume). Split out of | `finalizeSpendForReopen()` |
+| `sidecar/resume-drift.js` | The drift notice a resumed session's prompt carries (moved verbatim out of resume.js for the size gate; | `buildDriftWarning()` |
 | `sidecar/resume.js` | Sidecar Resume Operations - Handles resuming previous sidecar sessions | `loadSessionMetadata()`, `loadInitialContext()`, `checkFileDrift()`, `buildDriftWarning()`, `buildResumeUserMessage()` |
 | `sidecar/session-finalize.js` |  | `resolveTerminalState()`, `finalizeHeadlessResult()`, `stampBackstop()` |
 | `sidecar/session-utils.js` | Sidecar Session Utilities - Shared functionality for session management | `HEARTBEAT_INTERVAL`, `SessionPaths`, `saveInitialContext()`, `finalizeSession()`, `outputSummary()` |
@@ -771,6 +787,7 @@ evals/
 | `template/store.js` |  | `templatesDir()`, `resolveTemplate()`, `isTemplatePath()`, `withJudgedPaths()`, `listTemplates()` |
 | `utils/abort-coordinator.js` |  | `abortGraceMs()`, `isAlive()`, `killPidBestEffort()`, `killPidHard()`, `waitThenKill()` |
 | `utils/abort-result.js` | The abort-result document builder for `abort <taskId|--all> --json` (B21-rest). | `buildAbortResult()` |
+| `utils/abort-signal.js` | The one bridge from an abort to a signal. An abort of (project, kind, id) signals only the pid the | `SENTENCES`, `refusedSentence()`, `planSignal()`, `mergePlans()`, `stopPlanned()` |
 | `utils/activity-poller.js` |  | `createActivityPoller()`, `killIfAlive()` |
 | `utils/agent-mapping.js` | Agent Mapping Module | `PRIMARY_AGENTS`, `OPENCODE_AGENTS`, `HEADLESS_SAFE_AGENTS`, `mapAgentToOpenCode()`, `isValidAgent()` |
 | `utils/alias-audit.js` | Alias Audit (F5) — report + suggest for most classes; doctor --fix auto-repairs one narrow, mechanically-unambiguous class (B3). | `collectAliasSources()`, `findStaleAliases()`, `findDriftedStoredAliases()`, `suggestReplacements()`, `findFabricatedAliasRepairs()` |
@@ -787,7 +804,7 @@ evals/
 | `utils/api-key-rejection.js` | Definitive key rejections besides a 401 (google API_KEY_INVALID, malformed keys). | `isMalformedKey()`, `invalidKey()`, `malformedKey()`, `isGoogleKeyInvalid()` |
 | `utils/api-key-store.js` | API Key Store — reading, saving, and validating API keys. | `getEnvPath()`, `isTestWriteToRealKeyStore()`, `loadEnvEntries()`, `readApiKeys()`, `readApiKeyHints()` |
 | `utils/api-key-validation.js` | API Key Validation — test API keys against provider endpoints. | `validateApiKey()`, `redactSecret()`, `validateOpenRouterKey()`, `checkOpenRouterCredit()`, `OPENROUTER_NO_CREDIT_WARNING` |
-| `utils/atomic-write.js` | Atomic file write helper. | `writeFileAtomic()`, `sleepSync()`, `LOCK_CODES` |
+| `utils/atomic-write.js` | Atomic file write helper. | `writeFileAtomic()`, `renameRetrying()`, `sleepSync()`, `LOCK_CODES` |
 | `utils/auth-json.js` | Auth JSON Reader | `readAuthJsonKeys()`, `importFromAuthJson()`, `checkAuthJson()`, `removeFromAuthJson()`, `AUTH_JSON_PATH()` |
 | `utils/base-url-classify.js` | v4.6.2 PR1 (spec §4, D1/D2): ANTHROPIC_BASE_URL classification, the | `classifyBaseUrl()`, `resolveBaseUrlOverride()`, `announceBaseUrlNormalizationOnce()`, `_resetBaseUrlNotice()` |
 | `utils/claude-register.js` | Registration core for amicus: skill install (chat skill + LLM Council), | `MCP_CONFIG`, `addMcpToConfigFile()`, `installSkill()`, `installCouncilSkill()`, `readPrevClaudeCodeAmicusEntry()` |
@@ -857,6 +874,7 @@ evals/
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
 | `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `validateProviderEntry()`, `resolveLocalRouteInputs()` |
 | `utils/logger.js` | Structured Logger Module | `logger`, `LOG_LEVELS` |
+| `utils/machine-token.js` | This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process | `TOKEN_FILE`, `STALE_MS`, `tokenDir()`, `machineToken()` |
 | `utils/mcp-discovery.js` | MCP Discovery - Discovers MCP servers from parent LLM configuration | `discoverParentMcps()`, `discoverClaudeCodeMcps()`, `discoverCoworkMcps()`, `hasAmicusRegistration()`, `readAmicusMcpConfig()` |
 | `utils/mcp-self-identity.js` |  | `SELF_MCP_NAMES`, `isAmicusMcpConfig()`, `stripSelfMcpEntries()`, `normalizeToken()` |
 | `utils/mcp-validators.js` | MCP Validators | `validateMcpSpec()`, `validateMcpConfigFile()` |
@@ -882,6 +900,11 @@ evals/
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
 | `utils/process-notices.js` |  | `recordProcessNotice()`, `processNotices()`, `resetProcessNotices()`, `mergeNotices()`, `withProcessNotices()` |
+| `utils/process-record-io.js` | The checks behind the user-level process record (utils/process-record.js): the record folder and a | `REASONS`, `judgeFolder()`, `readRecordFile()`, `readStartIdentity()`, `readBootId()` |
+| `utils/process-record-machine.js` | Is a process record from this boot of this machine? (utils/process-record.js) | `MAX_BOOT_TOLERANCE_MS`, `DEFAULTS`, `currentMachine()`, `toleranceFor()`, `sameBoot()` |
+| `utils/process-record-own.js` | The records this process wrote about itself (utils/process-record.js :: recordOwn) or about a process | `HEARTBEAT_MS`, `ownRecords()`, `noteOwn()`, `forget()`, `heartbeatOwnRecords()` |
+| `utils/process-record-prune.js` | Prune of the process record folder (utils/process-record.js). It runs on a record write at most once per | `MAX_RECORDS`, `PRUNE_INTERVAL_MS`, `maybePrune()`, `pruneRecords()` |
+| `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `SLOTTED`, `MAX_AGE_MS`, `LAUNCH_MAX_AGE_MS`, `DELETE_STATES` |
 | `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `envPathKey()`, `setEnvPath()`, `pathEntriesInside()` |
 | `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
 | `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |
@@ -913,11 +936,12 @@ evals/
 | `utils/session-index.js` | Global session index (issue #40). | `INDEX_FILENAME`, `recordSession()`, `lookupSessionProject()`, `readIndex()`, `isAbsoluteProjectPath()` |
 | `utils/session-lock.js` |  | `acquireLock()`, `releaseLock()`, `isLockStale()`, `isPidAlive()` |
 | `utils/session-metadata-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionMetadataTmpFiles()`, `unlinkSessionMetadataTmp()`, `evaluateSessionMetadataTmpSweep()` |
-| `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()` |
+| `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()`, `sessionOwnerProject()` |
 | `utils/session-status.js` | #202: render the engine's SESSION STATUS as a clause on a leg's death report. | `formatSessionStatusSuffix()`, `probeUnknown()`, `isProbeOutcome()`, `isRenderableStatus()`, `MAX_STATUS_MESSAGE_CHARS` |
 | `utils/shared-server.js` |  | `SharedServerManager()` |
 | `utils/spend-ledger.js` |  | `appendSpend()`, `readSpendRows()`, `SPEND_LEDGER_FILE`, `SPEND_LEDGER_SCHEMA_VERSION` |
 | `utils/start-helpers.js` | Start Command Helpers | `resolveLaunchModel()`, `deriveAlias()`, `maybeOfferProviderDefaults()` |
+| `utils/test-write-guard.js` | Inside a test run, refuse a write into the REAL user's amicus folders that the process record | `realDefaultFolders()`, `isTestWriteToRealUserFolder()` |
 | `utils/text-sanitize.js` | One third-party string, safe to render: no escapes, no bidi, one short line. | `collapseExcerpt()`, `MAX_EXCERPT_CHARS`, `safeFragment()`, `MAX_FRAGMENT_CHARS` |
 | `utils/thinking-validators.js` | Thinking Level Validators | `VARIANT_LEVELS`, `validateThinkingLevel()` |
 | `utils/trusted-real.js` | The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd, | `trustedRealpath()` |

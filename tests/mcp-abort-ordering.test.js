@@ -13,6 +13,7 @@ function writeSession(projectDir, taskId, meta) {
 const readMeta = (projectDir, taskId) => JSON.parse(fs.readFileSync(
   path.join(projectDir, '.claude', 'amicus_sessions', taskId, 'metadata.json'), 'utf-8'));
 const parseResult = (r) => JSON.parse(r.content[0].text);
+const { plantRecord } = require('./helpers/process-record'); // the user-level record amicus writes when it starts a run
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 describe('amicus_abort ordering (Phase 3)', () => {
@@ -33,6 +34,7 @@ describe('amicus_abort ordering (Phase 3)', () => {
 
   test('wave abort marks wave + all running legs BEFORE any kill; pid+goPid SIGTERMed only after grace', async () => {
     writeSession(tmpDir, 'cafe0001', { type: 'wave', legs: ['cafe0001-1', 'cafe0001-2'], pid: 4242, goPid: 4343 });
+    plantRecord(tmpDir, 'wave', 'cafe0001', 4242); plantRecord(tmpDir, 'wave-engine', 'cafe0001', 4343);
     writeSession(tmpDir, 'cafe0001-1', { parentWave: 'cafe0001' });                     // running
     writeSession(tmpDir, 'cafe0001-2', { parentWave: 'cafe0001', status: 'complete' }); // finished
 
@@ -68,6 +70,7 @@ describe('amicus_abort ordering (Phase 3)', () => {
 
   test('single session: marker immediate, wedged pid killed only after grace', async () => {
     writeSession(tmpDir, 'beef0003', { pid: 5555 });
+    plantRecord(tmpDir, 'session', 'beef0003', 5555);
     await handlers.amicus_abort({ taskId: 'beef0003' }, tmpDir);
     expect(readMeta(tmpDir, 'beef0003').status).toBe('aborted');
     expect(readMeta(tmpDir, 'beef0003').abortedAt).toBeDefined();

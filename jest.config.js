@@ -11,6 +11,8 @@ module.exports = {
   // Pin config/keys dirs to a per-worker scratch dir so no unit test can touch the real
   // ~/.config/amicus. Unit runs only — see the runningIntegration note above.
   ...(runningIntegration ? {} : { setupFiles: ['<rootDir>/tests/setup/hermetic-config-dir.js'] }),
+  // ...and fail any unit test that reached a real signal, even one production code caught (unit runs only).
+  ...(runningIntegration ? {} : { setupFilesAfterEnv: ['<rootDir>/tests/setup/no-real-signal.js'] }),
   testMatch: ['**/tests/**/*.test.js'],
   testPathIgnorePatterns: [
     '/node_modules/',

@@ -1846,7 +1846,7 @@ describe('MCP Server Handlers', () => {
   });
 
   describe('amicus_abort PID killing', () => {
-    test('sends SIGTERM to process when PID is stored in metadata (marker-first: kill only after the grace window)', async () => {
+    test('sends SIGTERM to the recorded process (marker-first: kill only after the grace window)', async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-abort-pid-'));
       const sessDir = path.join(tmpDir, '.claude', 'amicus_sessions', 'killme1');
       fs.mkdirSync(sessDir, { recursive: true });
@@ -1855,6 +1855,7 @@ describe('MCP Server Handlers', () => {
         pid: 99999,
         createdAt: new Date().toISOString(),
       }));
+      require('./helpers/process-record').plantRecord(tmpDir, 'session', 'killme1', 99999); // the user-level record amicus writes at start
 
       // Marker-first ordering (Phase 3): the SIGTERM is a fallback that only
       // fires after the grace window. Fake timers + a short grace let us

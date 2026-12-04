@@ -1,12 +1,11 @@
 'use strict';
 /**
  * A process id read from a FILE (a council run.json `pid`, a run's spawn.pid, a session's
- * metadata.json `pid`, a lock file) is signalled only when it is a safe integer above 1 that is not
- * this process and not its parent (utils/abort-coordinator.js :: isSignallablePid). Anything else
- * (-1, which on POSIX signals every process the user owns; 0 and negatives, which signal a process
- * group; 1; this process; a string; a fraction; a value past 2^53) is refused with a fixed message
- * and no signal. This does NOT stop a planted ordinary pid: that needs the pid anchored outside the
- * project, which is a separate change.
+ * metadata.json `pid`) is never signalled: an abort signals only the pid amicus recorded itself in the
+ * user-level process record (utils/abort-signal.js). A run with a pid in its file and no record gets the
+ * earlier-version sentence and no signal, whatever the value (-1, 0, 1, this process, a string, a
+ * fraction, a value past 2^53, an ordinary pid). The signal helpers still refuse an unusable pid shape
+ * (utils/abort-coordinator.js :: isSignallablePid), and a lock file's pid is probed only when it is one.
  *
  * process.kill is replaced by a recording mock for every test (the abort coordinator binds it at
  * call time, so even a late timer only ever reaches the mock); no real process is signalled.
@@ -27,7 +26,9 @@ const { handleAbort } = require('../src/cli-handlers');
 const sessionLock = require('../src/utils/session-lock');
 
 const REFUSED_PIDS = [[-1], [0], [1], [-4242], [process.pid], [process.ppid], ['4242'], [4242.5], [2 ** 60], [NaN], [null], [{}]];
-const MESSAGE = 'The run record names a process id that is not a valid target (a whole number above 1, not this process or its parent); no signal was sent.\n';
+const { plantRecord } = require('./helpers/process-record');
+const MESSAGE = require('../src/utils/abort-signal').SENTENCES.none;
+const named = (p) => coordinator.isProbeablePid(p); // a file value that names a pid at all (else nothing is said about a process)
 
 let killSpy; let project; let errSpy; let logSpy;
 beforeEach(() => {
@@ -87,31 +88,38 @@ describe('council abort with a planted run.json pid', () => {
     runState.writePointer(project, 'pg1', runDir);
   }
 
-  test.each(REFUSED_PIDS.filter(([p]) => p))('run.json pid %p: aborted, refused, no signal', async (pid) => {
+  test.each(REFUSED_PIDS.filter(([p]) => p))('run.json pid %p and no record: aborted, no signal (the no-record sentence only for a pid-shaped value)', async (pid) => {
     seed(pid);
-    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0, pidRefused: true });
+    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0, ...(named(pid) ? { notices: [MESSAGE] } : {}) });
     await new Promise((r) => setTimeout(r, 60));
     expect(killSpy).not.toHaveBeenCalled();
   });
 
-  test.each([['1'], [String(process.pid)]])('spawn.pid %p: refused, no signal', async (spawnPid) => {
+  test.each([['1'], [String(process.pid)]])('spawn.pid %p and no record: no signal (the no-record sentence only for a pid-shaped value)', async (spawnPid) => {
     seed(undefined, spawnPid);
-    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0, pidRefused: true });
+    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0, ...(named(Number(spawnPid)) ? { notices: [MESSAGE] } : {}) });
     await new Promise((r) => setTimeout(r, 60));
     expect(killSpy).not.toHaveBeenCalled();
   });
 
-  test('CLI abort prints the fixed message and sends no signal', async () => {
-    seed(-1);
+  test('CLI abort prints the no-record sentence and sends no signal', async () => {
+    seed(54321);
     expect(await handleAbort({ _: ['abort', 'pg1'], cwd: project })).toBe(0);
     await new Promise((r) => setTimeout(r, 60));
     expect(stderr()).toContain(MESSAGE);
     expect(killSpy).not.toHaveBeenCalled();
   });
 
-  test('an ordinary pid is still signalled after the grace window (unchanged)', async () => {
+  test('an ordinary pid in run.json and no record: not signalled', async () => {
     seed(54321);
-    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0 });
+    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0, notices: [MESSAGE] });
+    await new Promise((r) => setTimeout(r, 400)); // grace 20 ms, then one 250 ms poll
+    expect(killSpy).not.toHaveBeenCalledWith(54321, 'SIGTERM');
+  });
+
+  test('the recorded pid is signalled after the grace window', async () => {
+    seed(54321); plantRecord(project, 'council', 'pg1', 54321);
+    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0, signalPlanned: true, processes: [{ kind: 'council', pid: 54321 }] });
     await new Promise((r) => setTimeout(r, 400)); // grace 20 ms, then one 250 ms poll
     expect(killSpy).toHaveBeenCalledWith(54321, 'SIGTERM');
   });
@@ -174,14 +182,14 @@ describe('session abort with a planted metadata.json pid', () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId, status: 'running', pid }));
   }
-  test.each([[-1], [1], [process.pid]])('CLI abort with pid %p: marked aborted, fixed message, no signal', async (pid) => {
+  test.each([[-1], [1], [process.pid]])('CLI abort with pid %p and no record: marked aborted, no signal (the sentence only for a pid-shaped value)', async (pid) => {
     writeSession('beefa0a1', pid);
     expect(await handleAbort({ _: ['abort', 'beefa0a1'], cwd: project })).toBe(0);
-    expect(stderr()).toContain(MESSAGE);
+    expect(stderr().includes(MESSAGE)).toBe(named(pid));
     expect(killSpy).not.toHaveBeenCalled();
   });
-  test('CLI abort --json with pid -1: fixed message on stderr, no signal', async () => {
-    writeSession('beefa0a2', -1);
+  test('CLI abort --json with pid 54321 and no record: the sentence on stderr, no signal', async () => {
+    writeSession('beefa0a2', 54321);
     expect(await handleAbort({ _: ['abort', 'beefa0a2'], cwd: project, json: true })).toBe(0);
     expect(stderr()).toContain(MESSAGE);
     expect(killSpy).not.toHaveBeenCalled();

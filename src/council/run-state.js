@@ -127,6 +127,7 @@ function initRun(runDir, seed) {
  */
 function initCouncilRun(o) {
   require('./run-dir-guard').assertRunDirGuarded(o.project, o.runDir); // resolved physically, no link in it, before the first write
+  const pr = require('../utils/process-record'); pr.recordOwn('council', o.runId, o.project); // this process, before run.json names its pid
   initRun(o.runDir, {
     schemaVersion: 2, type: 'council-run', runId: o.runId, status: 'running', stages: [],
     bench: o.models.slice(), chair: o.chair, critic: o.critic, lenses: o.lenses,
@@ -168,6 +169,7 @@ function initCouncilRun(o) {
   // reader of the launch pointer above; a second pointer inside the run dir lets `--cwd <runDir>` reach it.
   // A twin that cannot be written must not kill a run whose record already exists (review M3): say so and go on.
   if (!containsOnDisk(o.project, o.runDir)) {
+    pr.recordOwn('council', o.runId, o.runDir); // the twin pointer's project is the run dir
     try { writePointer(o.runDir, o.runId, o.runDir); } catch (err) {
       process.stderr.write(`Warning: could not write council run ${o.runId}'s pointer into its run directory `
         + `(${(err && err.code) || 'error'}); the run continues, but --cwd <out-dir> will not find it.\n`);

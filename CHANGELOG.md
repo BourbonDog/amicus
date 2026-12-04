@@ -7,6 +7,35 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Security
 
+- **`amicus abort` and `amicus_abort` signal only a process amicus recorded itself.** When amicus
+  starts a session, a fan-out wave, a wave's own engine or a council run, it records that process in
+  the user-level amicus folder (`process-records`, beside the session index; `AMICUS_CONFIG_DIR` moves
+  it). An abort that has to stop a process signals the recorded one, never a process id written in the
+  run's own files; when the two differ, the result says the file's value was ignored. The record is read
+  again immediately before each signal. Nothing is signalled, and one sentence says why, when the
+  recorded process has exited; when a process with the recorded id is running but the record was made
+  during an earlier start of the machine or on another machine, so amicus cannot confirm it is the one it
+  started; when the process id now belongs to another process (Linux); or when the record has not been
+  refreshed by its process for more than 24 hours. A record made during an earlier start of the machine
+  or on another machine is kept until it is 24 hours old and never signalled. The machine is identified
+  by a random token amicus creates once per machine and user in a local folder that sync does not carry
+  (copying or syncing that folder defeats the check; `AMICUS_MACHINE_TOKEN_DIR` moves it), and the start
+  of the machine by the kernel's boot id on Linux and by the boot time elsewhere. The host name decides
+  nothing. A process the MCP server starts gets its own launch record, which never replaces another and
+  goes when that process exits or records itself (only once it owns the session or run; a start, resume
+  or continue, once it holds the session's lock); the server refreshes it while the process runs. An abort
+  stops every process amicus has confirmed for the id and lists each once; a record for the id that cannot
+  be used safely is reported, so aborting a session resumed while its original was still running stops both, or
+  the original alone when the resume could not take the lock. Continued sessions are recorded too. If
+  amicus cannot write a record when a run starts, it says so then, and names the folder kind it could
+  not use. **Upgrade note:** a run started by an earlier
+  version has no record. Aborting it still marks it aborted, which a running session sees and stops on,
+  but amicus sends no signal and says that it has no record of the run's process; if that process is
+  still running, end it yourself (Task Manager on Windows, Activity Monitor or `kill` on macOS and Linux).
+- **`amicus abort <waveId>` now waits out the grace period and then stops the wave's process.** Like
+  `amicus_abort`, a command-line abort of a fan-out wave marks the wave and its legs aborted, waits up to
+  the grace period (5 s, `AMICUS_ABORT_GRACE_MS`), then stops the wave's recorded process and the engine
+  the wave started, if they are still running. Before, it marked the wave and returned at once.
 - **MCP tool arguments are passed to amicus as values and can no longer be read as options.** Each
   value reaches the amicus process an MCP tool starts as one `--name=value` argument, or the call is
   refused before anything starts.

@@ -52,4 +52,4 @@ function writeFileAtomic(filePath, data, opts = {}) {
   }
 }
 
-module.exports = { writeFileAtomic, sleepSync, LOCK_CODES };
+module.exports = { writeFileAtomic, renameRetrying, sleepSync, LOCK_CODES };

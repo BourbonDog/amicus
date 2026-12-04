@@ -45,6 +45,7 @@ const CATALOG = path.resolve(__dirname, '../src/utils/model-catalog');
 const FANOUT = path.resolve(__dirname, '../src/sidecar/fanout');
 
 let tmp; let errSpy;
+const PINNED_CONFIG_DIR = process.env.AMICUS_CONFIG_DIR; // the hermetic pin (tests/setup/hermetic-config-dir.js), restored after each test
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dm-sanitize-'));
   process.env.AMICUS_CONFIG_DIR = tmp;
@@ -52,7 +53,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   errSpy.mockRestore();
-  delete process.env.AMICUS_CONFIG_DIR; fs.rmSync(tmp, { recursive: true, force: true });
+  process.env.AMICUS_CONFIG_DIR = PINNED_CONFIG_DIR; fs.rmSync(tmp, { recursive: true, force: true });
   for (const m of [CONFIG, CATALOG, FANOUT]) { jest.dontMock(m); }
   jest.resetModules();
 });

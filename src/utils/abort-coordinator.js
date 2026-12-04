@@ -42,19 +42,15 @@ function isProbeablePid(pid) {
 }
 
 /**
- * May this pid, read from a FILE (a run.json `pid`, spawn.pid, a session's metadata.json), be
- * signalled? Only a pid shape that is not this process and not its parent. This removes the -1, 0,
- * group, init, self and junk cases; it does NOT prove the pid belongs to the run (a planted
- * ordinary pid still passes: anchoring the pid outside the project is a separate change).
+ * May this pid be signalled? Only a pid shape that is not this process and not its parent. This removes
+ * the -1, 0, group, init, self and junk cases. An abort reaches the helpers below only with a pid from
+ * the user-level process record (utils/abort-signal.js), never with one read from a file in the project.
  * @param {unknown} pid
  * @returns {boolean}
  */
 function isSignallablePid(pid) {
   return isProbeablePid(pid) && pid !== process.pid && pid !== process.ppid;
 }
-
-/** Printed when a recorded pid is refused. Fixed text: it never repeats the recorded value. */
-const REFUSED_PID_MESSAGE = 'The run record names a process id that is not a valid target (a whole number above 1, not this process or its parent); no signal was sent.\n';
 
 /**
  * @returns {boolean} true when a process with this pid exists. EPERM means
@@ -110,8 +106,12 @@ function killPidHard(pid, kill = process.kill.bind(process)) {
  * (MCP handler) fire-and-forget the returned promise instead.
  *
  * @param {number|null|Array<number|null>} pids
- * @param {{graceMs?:number, pollMs?:number, escalate?:{killGraceMs?:number}, deps?:{kill?:Function, sleep?:Function}}} [opts]
- * @returns {Promise<{killed:number[], exited:number[], escalated:number[]}>}
+ * `verify` (abort-signal.js :: stopPlanned): called with each pid immediately before its SIGTERM and its
+ * SIGKILL; a pid it does not confirm is not signalled and is listed in `refused`.
+ *
+ * @param {number|null|Array<number|null>} pids
+ * @param {{graceMs?:number, pollMs?:number, escalate?:{killGraceMs?:number}, verify?:(pid:number)=>boolean, deps?:{kill?:Function, sleep?:Function}}} [opts]
+ * @returns {Promise<{killed:number[], exited:number[], escalated?:number[], refused?:number[]}>}
  */
 async function waitThenKill(pids, opts = {}) {
   const graceMs = opts.graceMs !== undefined ? opts.graceMs : abortGraceMs();
@@ -127,7 +127,9 @@ async function waitThenKill(pids, opts = {}) {
     await sleep(pollMs);
     remaining = remaining.filter((pid) => isAlive(pid, kill));
   }
-  const killed = remaining.filter((pid) => killPidBestEffort(pid, kill));
+  const verify = opts.verify || (() => true); const refused = [];
+  const confirmed = (pid) => { if (verify(pid)) { return true; } refused.push(pid); return false; };
+  const killed = remaining.filter((pid) => confirmed(pid) && killPidBestEffort(pid, kill));
   const exited = targets.filter((pid) => !remaining.includes(pid));
 
   let escalated = [];
@@ -141,11 +143,11 @@ async function waitThenKill(pids, opts = {}) {
     }
     // Anyone SIGTERM'd that isn't in the final stillAlive set exited on its
     // own during the kill-grace window; anyone left gets SIGKILL'd here.
-    escalated = stillAlive.filter((pid) => killPidHard(pid, kill));
+    escalated = stillAlive.filter((pid) => confirmed(pid) && killPidHard(pid, kill));
     for (const pid of killed) { exited.push(pid); }
   }
 
-  return opts.escalate ? { killed, exited, escalated } : { killed, exited };
+  return { killed, exited, ...(opts.escalate ? { escalated } : {}), ...(opts.verify ? { refused } : {}) };
 }
 
 /**
@@ -168,5 +170,5 @@ function checkSessionLiveness(metadata) {
 
 module.exports = {
   abortGraceMs, isAlive, killPidBestEffort, killPidHard, waitThenKill, checkSessionLiveness,
-  isProbeablePid, isSignallablePid, REFUSED_PID_MESSAGE,
+  isProbeablePid, isSignallablePid,
 };

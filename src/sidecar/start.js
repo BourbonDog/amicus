@@ -143,10 +143,11 @@ async function startSidecar(options) {
   );
 
   const sessDir = createSessionMetadata(taskId, effectiveProject, {
-    model, prompt: effectivePrompt, noUi: effectiveHeadless, agent, thinking, pack, tag
+    model, prompt: effectivePrompt, noUi: effectiveHeadless, agent, thinking, pack, tag, record: false, // recorded below, once it holds the lock
   });
   saveInitialContext(sessDir, systemPrompt, userMessage);
   acquireLock(sessDir, effectiveHeadless ? 'headless' : 'interactive');
+  require('../utils/process-record').recordOwn('session', taskId, effectiveProject); // its own process record, once it owns the session
 
   const heartbeat = createHeartbeat(HEARTBEAT_INTERVAL, sessDir);
   let summary;

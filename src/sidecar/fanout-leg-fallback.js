@@ -203,7 +203,7 @@ async function runLegWithFallback(args, deps = {}) {
   for (;;) {
     const startedAt = new Date().toISOString();
     // #251 item 1 (final review F3): a substitute must not inherit the dead attempt's
-    // per-attempt fields — see `src/sidecar/fanout-leg.js :: clearAttemptFields`. Taken
+    // per-attempt fields — see `src/sidecar/fanout-leg-meta.js :: clearAttemptFields`. Taken
     // through the SAME lazy require as runSingleAttempt (a module-scope one would close
     // the cycle fanout-leg.js already opens on this module). Named mutant
     // "STALEATTEMPTFIELDS" (tests/sidecar/runleg-fallback.test.js): drop this call.

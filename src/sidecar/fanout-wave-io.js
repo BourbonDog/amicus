@@ -39,6 +39,9 @@ function writeWaveMetadata(waveDir, patch) {
     delete safePatch.status;
   }
   const merged = { ...existing, ...safePatch };
+  // The wave's own process records ITSELF (utils/process-record.js) before the metadata names its pid; the
+  // ids come from this call's patch, never from the file read above.
+  if (patch.pid === process.pid && patch.taskId && patch.project) { require('../utils/process-record').recordOwn('wave', patch.taskId, patch.project); }
   writeFileAtomic(metaPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
   return merged;
 }
@@ -65,6 +68,7 @@ async function finishWave({ wave, waveDir, waveId, project, exitCode, completedA
   const { emitWaveTerminal } = require('../observe/events');
   const wavePath = writeWaveDoc(waveDir, wave);
   writeWaveMetadata(waveDir, { status: wave.status, completedAt });
+  require('../utils/process-record').removeOwnRecord('wave', waveId, project); // the wave has ended: its record goes now
   emitWaveTerminal(waveDir, waveId, { status: wave.status, counts: wave.counts, usage: wave.usage, exitCode }, follow);
   await require('../observe/on-complete').fireWaveOnComplete(onComplete, wave,
     { waveId, waveDir, wavePath, exitCode, project }, onCompleteDeps);
@@ -109,4 +113,14 @@ function stampLegAttribution(legs, options) {
   }
 }
 
-module.exports = { writeWaveMetadata, writeWaveDoc, finishWave, stampLegAttribution };
+/**
+ * Record the engine a wave started for itself (an OWNED server) in the user-level process record, by the pid
+ * its server handle reports, then name it in the wave's metadata (display and liveness only). The record is
+ * removed when this process exits, which reaps that engine.
+ */
+function recordWaveEngine(waveDir, { waveId, project, goPid }) {
+  require('../utils/process-record').recordStarted('wave-engine', waveId, project, goPid, { removeAtExit: true }); // warns when it cannot
+  return writeWaveMetadata(waveDir, { goPid });
+}
+
+module.exports = { writeWaveMetadata, recordWaveEngine, writeWaveDoc, finishWave, stampLegAttribution };

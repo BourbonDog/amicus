@@ -302,8 +302,10 @@ CLI, both written by the MCP handler before it spawns the engine:
 ```
 
 `spawn.pid` exists so a child that dies *before* the engine checkpoints its own pid into
-`run.json` is still detectable: `amicus status` crash detection and `amicus abort`'s process
-fallback both read `run.json`'s pid first and fall back to this file. It is deliberately a
+`run.json` is still detectable: `amicus status` crash detection reads `run.json`'s pid first and
+falls back to this file. `amicus abort` never signals either value: it signals only the process
+amicus recorded for the run in the user-level process record (see docs/usage.md, "How `amicus
+abort` stops a process"), and uses these two only to say when they disagree with that record. It is deliberately a
 separate single-write file rather than a field patched into `run.json` — the spawning process and
 the engine child both write `run.json`, and its checkpoint is a read-merge-write with no
 cross-process lock.

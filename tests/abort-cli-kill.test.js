@@ -9,6 +9,7 @@ jest.mock('../src/utils/logger', () => ({
 }));
 
 const { handleAbort } = require('../src/cli-handlers');
+const { plantRecord } = require('./helpers/process-record'); // the user-level record amicus writes when it starts a session
 
 describe('abort <taskId> fallback kill (Phase 3)', () => {
   let project; let logSpy; let killSpy;
@@ -39,6 +40,7 @@ describe('abort <taskId> fallback kill (Phase 3)', () => {
   it('wedged interactive session: marker first, then SIGTERM after the grace window, honest message', async () => {
     killSpy.mockImplementation(() => {}); // pid always "alive"
     writeSession('beef0010', { status: 'running', pid: 54321, headless: false });
+    plantRecord(project, 'session', 'beef0010', 54321);
 
     await handleAbort({ _: ['abort', 'beef0010'], cwd: project });
 
@@ -49,10 +51,13 @@ describe('abort <taskId> fallback kill (Phase 3)', () => {
   });
 
   it('process that honors the marker is never signalled and gets the clean-exit message', async () => {
+    let probes = 0;
     killSpy.mockImplementation((pid, sig) => {
-      if (pid === 54322 && sig === 0) { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; }
-    }); // liveness probe: already exited
+      if (pid === 54322 && sig === 0 && ++probes > 1) { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; }
+    }); // alive when the record is looked up, then exited (it honoured the marker)
     writeSession('beef0011', { status: 'running', pid: 54322 });
+    plantRecord(project, 'session', 'beef0011', 54322);
+    probes = 0; // count from the abort (planting the record may prune, which probes too)
 
     await handleAbort({ _: ['abort', 'beef0011'], cwd: project });
 
@@ -78,6 +83,7 @@ describe('abort <taskId> fallback kill (Phase 3)', () => {
       const e = new Error('EPERM'); e.code = 'EPERM'; throw e;
     }); // liveness probe: EPERM = alive; SIGTERM also refused (3.1 contract: pid in NEITHER array)
     writeSession('beef0014', { status: 'running', pid: 54323 });
+    plantRecord(project, 'session', 'beef0014', 54323);
 
     await handleAbort({ _: ['abort', 'beef0014'], cwd: project });
 

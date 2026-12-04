@@ -23,11 +23,13 @@ const readConfig = (dir) =>
   JSON.parse(fs.readFileSync(path.join(dir, '.config', 'amicus', 'config.json'), 'utf-8'));
 
 describe('handleProvider', () => {
-  const savedEnv = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  const savedEnv = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE,
+    AMICUS_CONFIG_DIR: process.env.AMICUS_CONFIG_DIR, AMICUS_ENV_DIR: process.env.AMICUS_ENV_DIR };
   afterEach(() => {
     jest.resetModules();
-    process.env.HOME = savedEnv.HOME;
-    process.env.USERPROFILE = savedEnv.USERPROFILE;
+    // tmpHome() deletes the folder overrides to test the HOME fallback (HOME is a temp folder then);
+    // restore every one, so nothing after a test resolves the real home's folders.
+    for (const [k, v] of Object.entries(savedEnv)) { process.env[k] = v; }
   });
 
   function load(probe) {

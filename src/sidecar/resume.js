@@ -60,24 +60,8 @@ function checkFileDrift(metadata, project) {
   return { hasChanges: changedFiles.length > 0, changedFiles, lastActivityTime };
 }
 
-/** Build drift warning message */
-function buildDriftWarning(changedFiles, lastActivityTime) {
-  const timeSince = Date.now() - lastActivityTime;
-  const hours = Math.floor(timeSince / 3600000);
-
-  return `
-## ⚠️ RESUME NOTICE
-
-This session is being resumed after a pause. **The file system has changed since your last message.**
-
-**Time since last activity:** ${hours > 0 ? hours + ' hours' : 'Less than an hour'}
-
-**Changed files:**
-${changedFiles.map(f => `- ${f}`).join('\n')}
-
-Please verify your previous findings against the current state of these files before continuing.
-`;
-}
+// buildDriftWarning lives in ./resume-drift (size gate); re-exported below.
+const { buildDriftWarning } = require('./resume-drift');
 
 /** Build user message for headless resume, including conversation history */
 function buildResumeUserMessage(briefing, conversation) {
@@ -114,6 +98,7 @@ function updateSessionStatus(sessionDir, status) {
   meta.status = status;
   if (status === 'running') {
     meta.resumedAt = new Date().toISOString();
+    meta.pid = process.pid; // this process is the session's now (it records itself: utils/process-record.js)
     // #218 PR 4 whole-branch review (REC-3): the per-attempt fields are this attempt's to stamp
     // — an abort or crash of the resumed run must not ship the previous attempt's as its own
     // (the terminal writers preserve every key they do not set). Named mutant
@@ -190,6 +175,9 @@ async function resumeSidecar(options) {
 
     // Update metadata (get updated metadata with resumedAt)
     const updatedMetadata = updateSessionStatus(sessionDir, 'running');
+    // This process is the session's now: it records itself (utils/process-record.js; as `resume` while the original is still alive), so
+    // an abort signals it, never the pid an earlier attempt left in metadata.json.
+    require('../utils/process-record').recordResume(taskId, require('../utils/session-path').sessionOwnerProject(project, taskId));
 
     // Start heartbeat
     heartbeat = createHeartbeat();
