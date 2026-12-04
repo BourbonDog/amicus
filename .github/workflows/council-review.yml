@@ -1468,9 +1468,11 @@ jobs:
                 --json --max-cost "$CEILING" --timeout 16)
           if [ -n "$CRITIC" ]; then ARGS+=(--critic "$CRITIC"); fi
           if [ "$DEBATE" = "true" ]; then ARGS+=(--debate); fi
-          # Project-level engine configuration is loaded only when trusted. This job checks out no
-          # pull-request code, so the run folder holds only what the steps above wrote; trust it
-          # only when the routing experiment's document was written there.
+          # Project-level engine configuration is loaded only when trusted. When the routing
+          # experiment's document was written, trust is turned on for this whole council run
+          # process: every directory its engine serves (the run folder, the workspace and their
+          # parents), not only the run folder. That is acceptable here only because this job checks
+          # out no pull-request code, so those directories hold only what the steps above wrote.
           if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi
           set +e
           amicus council run "${ARGS[@]}" > council-cli.json
