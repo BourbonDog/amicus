@@ -26,7 +26,7 @@ const { sanitizeRunText } = require('../council/run-text');
 
 // ⚠️ DE-ROT (F25): widened from /^council-([0-9a-f]{8})\.json$/ to match the shipped
 // walker's pattern (src/council/run-state.js:148) so ids that are not 8 hex still list.
-const POINTER_RE = /^council-([a-zA-Z0-9_-]{1,64})\.json$/;
+const POINTER_RE = /^council-([a-zA-Z0-9_][a-zA-Z0-9_-]{0,63})\.json$/; // TASK_ID_PATTERN's id (utils/validators.js)
 
 // Same character class as POINTER_RE's capture group / run-state.js:148's enumeration
 // pattern. readPointer() below is a DIRECT lookup keyed on caller-supplied runId (unlike
@@ -34,7 +34,7 @@ const POINTER_RE = /^council-([a-zA-Z0-9_-]{1,64})\.json$/;
 // — without this check a runId containing '/', '..', or backslashes reaches
 // runState.readPointer's `council-${runId}.json` path.join unfiltered and can collapse
 // out of the sessions dir entirely (Task 4 review finding: traversal via unvalidated runId).
-const RUN_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const RUN_ID_RE = require('../utils/validators').TASK_ID_PATTERN; // the id every other layer accepts (no leading dash)
 
 function readJson(file) {
   try { return { doc: JSON.parse(fs.readFileSync(file, 'utf-8')) }; }
