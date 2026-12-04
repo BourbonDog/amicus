@@ -21,6 +21,7 @@ const path = require('path');
 const { z } = require('zod');
 const { handleCouncilRunTool } = require('../../src/mcp-council-run');
 const { getTools } = require('../../src/mcp-tools');
+const { splitChildArgv } = require('../helpers/child-argv'); // a child's values arrive as --flag=value (src/mcp-child-argv.js)
 const { readRun } = require('../../src/council/run-state');
 const { applyPackToMcpInput } = require('../../src/pack/pack-resolve');
 const { ERROR_CODES } = require('../../src/utils/error-doc');
@@ -787,7 +788,7 @@ describe('amicus_fanout: renders briefing.md at the pre-seed so an aborted wave 
   async function callFanoutCapturingArgv(input, project) {
     let result; let spawnMock; let argv;
     await jest.isolateModulesAsync(async () => {
-      spawnMock = jest.fn((cmd, cmdArgs) => { argv = cmdArgs; return { pid: 4242, unref: jest.fn() }; });
+      spawnMock = jest.fn((cmd, cmdArgs) => { argv = splitChildArgv(cmdArgs); return { pid: 4242, unref: jest.fn() }; });
       jest.doMock('child_process', () => ({ spawn: spawnMock }));
       const { handlers: h } = require('../../src/mcp-server');
       result = await h.amicus_fanout(input, project);

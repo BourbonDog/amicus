@@ -926,7 +926,7 @@ Session statuses: `running`, `complete`, `aborted`, `crashed`, `error`, `timed-o
 
 ### MCP tool parameters
 
-Every tool below also takes an optional `project` — an absolute path naming the working directory the call resolves against, auto-detected from the caller's cwd when omitted. `amicus_setup` and `amicus_guide` take no parameters at all; `amicus_council_stats` takes only `project`; and `amicus_spend`'s nine filters are described in the paragraph above. A handful of parameters not listed here are filled in by the calling agent from facts only it can see (the Cowork VM process name, the parent session UUID) rather than chosen by you — they are documented in the tool schema the agent reads, and pinned as such in `tests/mcp-tool-params-docs.test.js`.
+Every tool below also takes an optional `project` — an absolute path naming the working directory the call resolves against, auto-detected from the caller's cwd when omitted. `amicus_setup` and `amicus_guide` take no parameters at all; `amicus_council_stats` takes only `project`; and `amicus_spend`'s nine filters are described in the paragraph above. A handful of parameters not listed here are filled in by the calling agent from facts only it can see (the Cowork VM process name, the parent session UUID) rather than chosen by you — they are documented in the tool schema the agent reads, and pinned as such in `tests/mcp-tool-params-docs.test.js`. Every value a tool passes on to the amicus process it starts travels as one `--flag=value` argument and must match that parameter's format; a value that does not (a `tag`, `taskId` or session id that starts with `-`, for example) is refused and nothing is launched.
 
 **`amicus_start`** — spawn a session with another model.
 
@@ -944,7 +944,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `summaryLength` — fold-summary verbosity: `brief`, `normal` (default), or `verbose`.
 - `windowPosition` — where the interactive window lands: `right` (default), `left`, or `center`.
 - `pack` — [policy pack](#policy-packs) name or path supplying defaults; explicit params still win.
-- `tag` — a 1-64 character label (letters, digits, `_`, `-`) for `list`/`search`/`spend` grouping.
+- `tag` — a 1-64 character label (letters, digits, `_`, `-`; not starting with `-`) for `list`/`search`/`spend` grouping.
 
 **`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id).
 

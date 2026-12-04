@@ -23,6 +23,7 @@ const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
 const { detectClient } = require('./utils/client-detect');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { sliceForRead } = require('./utils/read-slice');
+const { buildChildArgv } = require('./mcp-child-argv');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -257,6 +258,9 @@ const SOLO_PACK_PARAM_MAP = {
 
 /** Spawn an Amicus CLI process (fire-and-forget) */
 function spawnSidecarProcess(args, sessionDir) {
+  // The one argv rule (mcp-child-argv.js :: buildChildArgv): every value leaves as one --flag=value
+  // token, or the whole command line is refused (thrown) before debug.log is opened or anything spawns.
+  const childArgs = buildChildArgv(args);
   const sidecarBin = path.join(__dirname, '..', 'bin', 'amicus.js');
   let stderrFd = 'ignore';
   if (sessionDir) {
@@ -265,7 +269,7 @@ function spawnSidecarProcess(args, sessionDir) {
       stderrFd = fs.openSync(path.join(sessionDir, 'debug.log'), 'w');
     } catch { /* fall back to ignore */ }
   }
-  const child = spawn('node', [sidecarBin, ...args], {
+  const child = spawn('node', [sidecarBin, ...childArgs], {
     cwd: getProjectDir(),
     stdio: ['ignore', 'ignore', stderrFd],
     env: { ...process.env, LOG_LEVEL: process.env.LOG_LEVEL || 'info' },
@@ -483,6 +487,9 @@ const handlers = {
     // that branch stamps input.tag directly into its own metadata write instead.
     if (input.tag) { args.push('--tag', input.tag); }
     args.push('--cwd', cwd);
+    // The same argv rule judges every value here, before EITHER path below runs, so the in-process
+    // shared-engine branch refuses exactly what the CLI child would (mcp-child-argv.js).
+    try { buildChildArgv(args); } catch (err) { return textResult(`Failed to start Amicus: ${err.message}`, true); }
 
     if (sharedServer.enabled && input.noUi) {
       // Shared server path: headless only, delegates to runHeadless()
@@ -1198,6 +1205,7 @@ const handlers = {
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
     if (input.contextTurns)     { args.push('--context-turns', String(input.contextTurns)); }
     if (input.contextMaxTokens) { args.push('--context-max-tokens', String(input.contextMaxTokens)); }
+    try { buildChildArgv(args); } catch (err) { return textResult(`Failed to continue: ${err.message}`, true); } // D3: judged before the session dir is written
     try {
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
       fs.writeFileSync(briefingPath, input.prompt, { mode: 0o600 });
@@ -1382,47 +1390,12 @@ const handlers = {
     const legIds = deriveLegIds(waveId, effectiveModels.length);
     const waveDir = getSessionDir(cwd, waveId);
 
-    let briefingPath;
-    let childPromptPath;
-    try {
-      fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
-      briefingPath = path.join(waveDir, 'briefing.md');
-      // ⚠️ W1-M4 (v4.7 PR7): this default is LOAD-BEARING. Omit it and every non-template wave
-      // spawns with `--prompt-file undefined`.
-      childPromptPath = briefingPath;
-      // The prompt goes via file: the spawned command line must NOT carry it,
-      // or it re-hits the ~32KB Windows argument cap (F4 spec §4.2).
-      // ⚠️ W1-M4: briefing.md is the SEARCH CORPUS — src/sidecar/list-search.js reads it verbatim
-      // — and a child that aborts before fanout.js:145 never re-renders it, leaving the wave
-      // permanently unfindable by the text the user actually sees. Write the RENDERED text here
-      // (parity with src/mcp-server.js :: amicus_start, whose own `renderedPrompt` was hoisted
-      // above both of its branches in v4.9 W12 — see its W1-M4 block) and hand the child the raw input in a
-      // sibling file, so its own later re-render still produces byte-identical output and
-      // promptMeta.template provenance survives.
-      const briefingText = fwd.renderedPrompt !== undefined ? fwd.renderedPrompt : input.prompt;
-      fs.writeFileSync(briefingPath, briefingText, { mode: 0o600 });
-      if (fwd.renderedPrompt !== undefined) {
-        childPromptPath = path.join(waveDir, 'briefing-input.md');
-        fs.writeFileSync(childPromptPath, input.prompt, { mode: 0o600 });
-      }
-      // ⚠️ W1-M4 rider (owner-approved fold): the `briefing` key below must stay — without it the
-      // `list` BRIEFING column renders EMPTY for an aborted MCP wave, since only fanout.js:147
-      // ever wrote a briefing key and an aborted child never reaches it.
-      writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify({
-        taskId: waveId, type: 'wave', status: 'running', legs: legIds,
-        models: effectiveModels, headless: true, createdAt: new Date().toISOString(),
-        briefing: briefingText.slice(0, 200),
-        // v4.5 Task 15: additive-only — absent (not null) without a pack.
-        ...(packRecord ? { pack: packRecord } : {}),
-      }, null, 2), { mode: 0o600 });
-      // #40: index the wave AND each leg so status/read of any leg resolves the
-      // project even when the default later defaults to a different one.
-      recordSession(waveId, cwd);
-      for (const legId of legIds) { recordSession(legId, cwd); }
-    } catch (err) {
-      return textResult(`Failed to prepare fan-out wave: ${err.message}`, true);
-    }
-
+    // ⚠️ W1-M4 (v4.7 PR7): childPromptPath is LOAD-BEARING: briefing.md, or briefing-input.md when a pack
+    // template rendered (the child must never get `--prompt-file undefined`). Both paths are known before
+    // anything is written, so the child's complete command line is built and judged HERE (lane
+    // mcp-followups D3, mcp-child-argv.js): a refused value writes nothing.
+    const briefingPath = path.join(waveDir, 'briefing.md');
+    const childPromptPath = fwd.renderedPrompt !== undefined ? path.join(waveDir, 'briefing-input.md') : briefingPath;
     const args = [
       'fanout', '--models', effectiveModels.join(','),
       '--prompt-file', childPromptPath, '--wave-id', waveId,
@@ -1456,6 +1429,41 @@ const handlers = {
     // metadata itself (Task 3), so fanout.js's metaTag inherit arm has no MCP
     // producer and is defense-in-depth only.
     if (input.tag) { args.push('--tag', input.tag); }
+    try { buildChildArgv(args); } catch (err) { return textResult(`Failed to start fan-out: ${err.message}`, true); }
+
+    try {
+      fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
+      // The prompt goes via file: the spawned command line must NOT carry it,
+      // or it re-hits the ~32KB Windows argument cap (F4 spec §4.2).
+      // ⚠️ W1-M4: briefing.md is the SEARCH CORPUS — src/sidecar/list-search.js reads it verbatim
+      // — and a child that aborts before fanout.js:145 never re-renders it, leaving the wave
+      // permanently unfindable by the text the user actually sees. Write the RENDERED text here
+      // (parity with src/mcp-server.js :: amicus_start, whose own `renderedPrompt` was hoisted
+      // above both of its branches in v4.9 W12 — see its W1-M4 block) and hand the child the raw input in a
+      // sibling file, so its own later re-render still produces byte-identical output and
+      // promptMeta.template provenance survives.
+      const briefingText = fwd.renderedPrompt !== undefined ? fwd.renderedPrompt : input.prompt;
+      fs.writeFileSync(briefingPath, briefingText, { mode: 0o600 });
+      if (fwd.renderedPrompt !== undefined) {
+        fs.writeFileSync(childPromptPath, input.prompt, { mode: 0o600 });
+      }
+      // ⚠️ W1-M4 rider (owner-approved fold): the `briefing` key below must stay — without it the
+      // `list` BRIEFING column renders EMPTY for an aborted MCP wave, since only fanout.js:147
+      // ever wrote a briefing key and an aborted child never reaches it.
+      writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify({
+        taskId: waveId, type: 'wave', status: 'running', legs: legIds,
+        models: effectiveModels, headless: true, createdAt: new Date().toISOString(),
+        briefing: briefingText.slice(0, 200),
+        // v4.5 Task 15: additive-only — absent (not null) without a pack.
+        ...(packRecord ? { pack: packRecord } : {}),
+      }, null, 2), { mode: 0o600 });
+      // #40: index the wave AND each leg so status/read of any leg resolves the
+      // project even when the default later defaults to a different one.
+      recordSession(waveId, cwd);
+      for (const legId of legIds) { recordSession(legId, cwd); }
+    } catch (err) {
+      return textResult(`Failed to prepare fan-out wave: ${err.message}`, true);
+    }
 
     let child;
     try { child = spawnSidecarProcess(args, waveDir); } catch (err) {
@@ -1569,7 +1577,7 @@ const handlers = {
   async amicus_council_run(input, project, mcpServer) {
     const cwd = project || getProjectDir(input.project);
     return require('./mcp-council-run').handleCouncilRunTool(input, cwd, {
-      spawnFn: spawnSidecarProcess, clientName: detectClient(mcpServer),
+      spawnFn: spawnSidecarProcess, checkArgv: buildChildArgv, clientName: detectClient(mcpServer),
     });
   },
 

@@ -138,37 +138,6 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (rd.error) { return textResult(rd.error, true); }
   const runDir = rd.runDir;
   const briefingPath = path.join(runDir, 'briefing.md');
-  try {
-    fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
-    require('./utils/run-file-write').writeRunFile(briefingPath, briefing, { mode: 0o600 }); // refused when briefing.md is a link
-    runState.initRun(runDir, {
-      schemaVersion: 2, type: 'council-run', runId, status: 'running', stages: [],
-      bench, chair, critic, lenses, labelMap: null,
-      options: {
-        timeout: input.timeoutMinutes || null,
-        maxCost: (typeof input.maxCost === 'number') ? input.maxCost : null,
-        gateway: input.gateway || 'auto', outDir: runDir,
-      },
-      // v4.5 Task 15: additive-only — absent (not null) without a pack. The
-      // spawned child's own seed omits `pack` (never passed --pack); initRun's
-      // plain shallow merge (run-state.js) preserves this pre-seeded value —
-      // pinned behavior, Task 12.
-      ...(packRecord ? { pack: packRecord } : {}),
-      // v4.5 Wave 2: additive, same preserved-across-the-child's-own-initRun
-      // precedent as `pack` above — absent (never []) when nothing dropped.
-      ...(droppedMembers.length ? { droppedMembers } : {}),
-      // T15-m2 (v4.7): additive-only — absent (not null) without a pack-forwarded
-      // template. Same preserved-across-the-child's-own-initRun precedent as
-      // `pack`/`droppedMembers` above (run-state.js:104-110).
-      ...(templateMeta ? { template: templateMeta } : {}),
-      // Never add `pid` or `completedAt` here, nor a status other than 'running': `council/run-state.js :: otherRunInDir` exempts only this live same-id pre-seed, and a refused child is silent (its stdout is discarded).
-      usage: null, createdAt: new Date().toISOString(),
-    });
-    runState.writePointer(project, runId, runDir);
-  } catch (err) {
-    return textResult(`Failed to prepare council run: ${err.message}`, true);
-  }
-
   const args = [
     'council', 'run', '--prompt-file', briefingPath, '--run-id', runId,
     '--out-dir', runDir, '--json', '--cwd', project,
@@ -209,6 +178,37 @@ async function handleCouncilRunTool(input, project, helpers) {
   // Named mutant TOOLSEMITALWAYS: `mt.ids` (an array) is always truthy even when empty — swapping `.length` for a bare `mt.ids` check pushes `--tools ''` on every run; reddens 'absent tools/agent leave the argv byte-identical' in tests/mcp-council-run.test.js.
   if (mt.ids.length) { args.push('--tools', mt.ids.join(',')); }
   if (input.agent) { args.push('--agent', input.agent); }
+  if (helpers.checkArgv) { try { helpers.checkArgv(args); } catch (err) { return textResult(`Failed to start council run: ${err.message}`, true); } } // D3: judged before the first write
+  try {
+    fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
+    require('./utils/run-file-write').writeRunFile(briefingPath, briefing, { mode: 0o600 }); // refused when briefing.md is a link
+    runState.initRun(runDir, {
+      schemaVersion: 2, type: 'council-run', runId, status: 'running', stages: [],
+      bench, chair, critic, lenses, labelMap: null,
+      options: {
+        timeout: input.timeoutMinutes || null,
+        maxCost: (typeof input.maxCost === 'number') ? input.maxCost : null,
+        gateway: input.gateway || 'auto', outDir: runDir,
+      },
+      // v4.5 Task 15: additive-only — absent (not null) without a pack. The
+      // spawned child's own seed omits `pack` (never passed --pack); initRun's
+      // plain shallow merge (run-state.js) preserves this pre-seeded value —
+      // pinned behavior, Task 12.
+      ...(packRecord ? { pack: packRecord } : {}),
+      // v4.5 Wave 2: additive, same preserved-across-the-child's-own-initRun
+      // precedent as `pack` above — absent (never []) when nothing dropped.
+      ...(droppedMembers.length ? { droppedMembers } : {}),
+      // T15-m2 (v4.7): additive-only — absent (not null) without a pack-forwarded
+      // template. Same preserved-across-the-child's-own-initRun precedent as
+      // `pack`/`droppedMembers` above (run-state.js:104-110).
+      ...(templateMeta ? { template: templateMeta } : {}),
+      // Never add `pid` or `completedAt` here, nor a status other than 'running': `council/run-state.js :: otherRunInDir` exempts only this live same-id pre-seed, and a refused child is silent (its stdout is discarded).
+      usage: null, createdAt: new Date().toISOString(),
+    });
+    runState.writePointer(project, runId, runDir);
+  } catch (err) {
+    return textResult(`Failed to prepare council run: ${err.message}`, true);
+  }
 
   let child;
   try { child = helpers.spawnFn(args, runDir); } catch (err) {

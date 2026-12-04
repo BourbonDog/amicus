@@ -7,6 +7,7 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Security
 
+- **MCP tool arguments are passed to amicus as values and can no longer be read as options.**
 - **A council pointer that names a network or device path is refused before any filesystem
   call.** `status`, `abort`, `watch`, `list`, `pack save --from-run`, the MCP status, wait, abort and
   list tools and the Council Workspace now judge the run directory a pointer file records by its text
