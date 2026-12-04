@@ -496,7 +496,20 @@ amicus abort <id>                    # Stop one running session
 amicus abort <id> --json             # Machine-readable abort result
 amicus abort --all                   # Stop all running sessions in this project
 amicus abort --all --json            # Machine-readable abort result (scope: "all")
+```
 
+**How `amicus abort` stops a process.** It marks the run aborted first; a running session, wave or
+council run sees the mark within a few seconds and stops itself. Only if the process is still running
+after the grace window does amicus send it a stop signal, and only to a process amicus recorded itself
+when it started that run. That record lives in the user-level amicus folder (`process-records`, next
+to the session index; `AMICUS_CONFIG_DIR` moves both), one small file per process. A process id
+written in a run's own files is never signalled. A run started by an earlier version of amicus has no
+record: abort still marks it aborted, sends no signal, and says so; if that process is still running,
+end it yourself (Task Manager on Windows, Activity Monitor or `kill` on macOS and Linux). A record whose
+process has ended, or (on Linux) whose process id now belongs to another process, is removed and
+nothing is signalled.
+
+```bash
 amicus setup --api-keys              # Open just the API-key window
 amicus setup --add-alias fast=google/gemini-2.5-flash   # Add/override one alias (bare canonical)
 ```
@@ -950,7 +963,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 
 **`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text. Over MCP every string in the documents of `amicus_status`, `amicus_wait`, `amicus_list` and `amicus_abort` comes back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`, at most 800 characters), and a `status`, `mode` or `phase` outside its fixed list reads `(a status that cannot be shown)` (or `mode`, `phase`). `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
 
-**`amicus_abort`** — stop a running session. Takes `taskId`. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
+**`amicus_abort`** — stop a running session. Takes `taskId`. It signals only a process amicus recorded itself when it started the run (see "How `amicus abort` stops a process" above); a `notice` says when nothing was signalled and why. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
 
 **`amicus_wait`** — block until a run reaches a terminal state, replacing a sleep+poll loop.
 

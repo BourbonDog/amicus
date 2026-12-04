@@ -7,6 +7,16 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Security
 
+- **`amicus abort` and `amicus_abort` signal only a process amicus recorded itself.** When amicus
+  starts a session, a fan-out wave, a wave's own engine or a council run, it records that process in
+  the user-level amicus folder (`process-records`, beside the session index; `AMICUS_CONFIG_DIR` moves
+  it). An abort that has to stop a process signals the recorded one, never a process id written in the
+  run's own files; when the two differ, the result says the file's value was ignored. A record whose
+  process has ended, or on Linux whose process id now names another process, is removed and nothing is
+  signalled. **Upgrade note:** a run started by an earlier version has no record. Aborting it still
+  marks it aborted, which a running session sees and stops on, but amicus sends no signal and says so;
+  if that process is still running, end it yourself (Task Manager on Windows, Activity Monitor or
+  `kill` on macOS and Linux).
 - **MCP tool arguments are passed to amicus as values and can no longer be read as options.** Each
   value reaches the amicus process an MCP tool starts as one `--name=value` argument, or the call is
   refused before anything starts.
