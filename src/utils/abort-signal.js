@@ -14,8 +14,14 @@ const SENTENCES = Object.freeze({
   none: "amicus has no record of starting this run's process on this machine, so it did not stop it. "
     + 'The run may have been started by an earlier version of amicus, on another machine, or with another '
     + `configuration folder (AMICUS_CONFIG_DIR). ${BY_HAND}`,
-  gone: 'The process amicus recorded for this run is no longer running on this machine (it has exited, the '
-    + 'machine has restarted since, or the record was made on another machine), so no signal was sent.',
+  gone: 'The process amicus recorded for this run has exited, so no signal was sent.',
+  unconfirmed: 'A process with the id amicus recorded for this run is running, but amicus cannot confirm it is the '
+    + 'one it started (the record was made during an earlier start of this machine, or on another machine), '
+    + `so amicus did not stop it. ${BY_HAND}`,
+  otherBoot: "amicus's record of this run's process was made during an earlier start of this machine, or on "
+    + 'another machine, and no process with that id is running here, so no signal was sent. If the run is '
+    + 'still running on another machine, end it yourself there (Task Manager on Windows, Activity Monitor or '
+    + 'kill on macOS and Linux).',
   mismatch: 'The process id amicus recorded for this run now belongs to a different process, so no signal was sent. '
     + BY_HAND,
   overAge: "amicus's record of this run's process is more than 24 hours old, so amicus did not stop it. " + BY_HAND,
@@ -33,7 +39,9 @@ function refusedSentence(reason) {
   return `amicus could not read its process record safely (${REASONS[reason] || REASONS.unreadable}), so no signal was sent. ${BY_HAND}`;
 }
 
-const STATE_SENTENCE = Object.freeze({ gone: 'gone', mismatch: 'mismatch', overAge: 'overAge' });
+const STATE_SENTENCE = Object.freeze({ gone: 'gone', mismatch: 'mismatch', overAge: 'overAge', unconfirmed: 'unconfirmed', otherBoot: 'otherBoot' });
+// At the re-lookup before a signal: the record has gone because its run ended (not a disagreement).
+const ENDED = new Set(['none', 'gone']);
 
 /**
  * Which process to stop for an abort, and what to say.
@@ -69,20 +77,26 @@ function mergePlans(plans) {
 /**
  * Stop the planned (recorded) processes: wait for them to honour the abort marker, then SIGTERM a survivor
  * (abort-coordinator.js :: waitThenKill). Immediately before each signal the record is looked up again
- * (`verify`): it must still be there, pass every check (host, boot, liveness, age, Linux start identity)
- * and name the same pid, or that pid is not signalled. Nothing else is ever passed to a signal helper
- * from an abort.
+ * (`verify`): it must still be there, pass every check (age, boot, liveness, Linux start identity) and
+ * name the same pid, or that pid is not signalled. Nothing else is ever passed to a signal helper from an
+ * abort.
  * @param {Array<{pid: number|null, key: object}>} plans
  * @param {object} [opts] waitThenKill's options; `lookupDeps`: tests only, for the re-lookup
- * @returns {Promise<{killed: number[], exited: number[], refused: number[]}>}
+ * @returns {Promise<{killed: number[], exited: number[], ended: number[], refused: number[]}>} `ended`: not
+ *   signalled because the record went with its run; `refused`: not signalled because the record disagreed
  */
-function stopPlanned(plans, opts = {}) {
+async function stopPlanned(plans, opts = {}) {
   const { lookupRecord } = require('./process-record');
+  const why = new Map();
   const verify = (pid) => plans.some((p) => p.pid === pid && (() => {
     const again = lookupRecord(p.key, opts.lookupDeps);
-    return again.state === 'ok' && again.pid === pid;
+    if (again.state === 'ok' && again.pid === pid) { return true; }
+    why.set(pid, again.state);
+    return false;
   })());
-  return require('./abort-coordinator').waitThenKill(mergePlans(plans).pids, { ...opts, verify });
+  const r = await require('./abort-coordinator').waitThenKill(mergePlans(plans).pids, { ...opts, verify });
+  const ended = r.refused.filter((pid) => ENDED.has(why.get(pid)));
+  return { ...r, ended, refused: r.refused.filter((pid) => !ended.includes(pid)) };
 }
 
 module.exports = { SENTENCES, refusedSentence, planSignal, mergePlans, stopPlanned };

@@ -58,6 +58,9 @@ const patchRecord = (kind, id, patch) => {
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf-8')), ...patch }), { mode: 0o600 });
 };
 const PLANNED = /amicus stops it/; // the MCP message when a signal is planned
+// A record as if written during an earlier start of this machine (or on another machine, with `host`).
+const otherBoot = (r, host) => ({ boot: r.boot - 10 * 60_000, bootId: typeof r.bootId === 'string' ? 'another-boot-id' : null, ...(host ? { host } : {}) });
+const readRecord = (kind, id) => JSON.parse(fs.readFileSync(rec.recordFilePath(project, kind, id), 'utf-8'));
 
 function seedSession(id, meta) {
   const dir = path.join(project, '.claude', 'amicus_sessions', id);
@@ -110,21 +113,32 @@ describe.each(Object.keys(PATHS))('%s', (name) => {
 
   test('a record older than the age limit: no signal, the over-age sentence', async () => {
     P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
-    patchRecord(P.kind, P.id, { recordedAt: new Date(Date.now() - rec.MAX_AGE_MS - 60_000).toISOString() });
+    patchRecord(P.kind, P.id, { seenAt: new Date(Date.now() - rec.MAX_AGE_MS - 60_000).toISOString() }); // not refreshed by its owner for over a day
     const out = await P.abort();
     expect(sent()).toEqual([]);
     expect(out).toContain(SENTENCES.overAge);
     expect(out).not.toMatch(PLANNED);
   });
 
-  test.each([['another boot', { bootTime: true }], ['another host', { host: 'not-this-machine' }]])(
-    'a record from %s: no signal, the gone sentence', async (_n, patch) => {
+  test.each([['an earlier start of this machine', null], ['another machine (a synced folder)', 'not-this-machine']])(
+    'a record from %s whose pid is alive here: no signal, the unconfirmed sentence, the record kept', async (_n, host) => {
       P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
-      patchRecord(P.kind, P.id, patch.bootTime ? { boot: rec.bootTime() - 10 * 60_000 } : patch);
+      patchRecord(P.kind, P.id, otherBoot(readRecord(P.kind, P.id), host));
       const out = await P.abort();
       expect(sent()).toEqual([]);
-      expect(out).toContain(SENTENCES.gone);
+      expect(out).toContain(SENTENCES.unconfirmed);
+      expect(out).not.toContain(SENTENCES.gone);
+      expect(fs.existsSync(rec.recordFilePath(project, P.kind, P.id))).toBe(true);
     });
+
+  test('a record from an earlier start of this machine whose pid is not running: no signal, the other-boot sentence, the record kept', async () => {
+    P.seed(REC_PID); plant(P.kind, P.id, REC_PID); deadPids.add(REC_PID);
+    patchRecord(P.kind, P.id, otherBoot(readRecord(P.kind, P.id)));
+    const out = await P.abort();
+    expect(sent()).toEqual([]);
+    expect(out).toContain(SENTENCES.otherBoot);
+    expect(fs.existsSync(rec.recordFilePath(project, P.kind, P.id))).toBe(true);
+  });
 
   test('a record naming the process running the abort: no signal, the self sentence', async () => {
     P.seed(process.pid); plant(P.kind, P.id, process.pid);
@@ -219,6 +233,31 @@ describe('the kind of process is taken from the records, never from the type in 
     if (via === 'CLI') { await handleAbort({ _: ['abort', 'cafe8002'], cwd: project }); }
     else { await handlers.amicus_abort({ taskId: 'cafe8002' }, project); await sleep(450); }
     expect(sent().sort()).toEqual([REC_PID, REC_GO].sort());
+  });
+});
+
+describe('a resumed session whose original is still alive', () => {
+  test.each(['CLI', 'MCP'])('%s: abort stops both recorded processes (session and resume)', async (via) => {
+    seedSession('beef9001', { pid: REC_PID });
+    plant('session', 'beef9001', FILE_PID); plant('resume', 'beef9001', REC_PID);
+    if (via === 'CLI') { await handleAbort({ _: ['abort', 'beef9001'], cwd: project }); }
+    else { await handlers.amicus_abort({ taskId: 'beef9001' }, project); await sleep(450); }
+    expect(sent().sort()).toEqual([FILE_PID, REC_PID].sort());
+  });
+});
+
+describe('the CLI narration when a record goes with its run during the grace period', () => {
+  test('says the record went with its run, not that it disagrees', async () => {
+    seedSession('beef9101', { pid: REC_PID }); plant('session', 'beef9101', REC_PID);
+    let probes = 0;
+    killSpy.mockImplementation((pid, s) => {
+      if (s === 0 && pid === REC_PID && ++probes === 2) { rec.removeOwnRecords(); fs.rmSync(rec.recordFilePath(project, 'session', 'beef9101'), { force: true }); }
+      return true;
+    }); // alive throughout; the record goes (its run ended) after the plan and before the signal
+    await handleAbort({ _: ['abort', 'beef9101'], cwd: project });
+    expect(sent()).toEqual([]);
+    expect(said()).toMatch(/record of process \d+ was removed during the grace period \(its run ended\)/);
+    expect(said()).not.toMatch(/no longer matches/);
   });
 });
 

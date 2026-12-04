@@ -22,7 +22,8 @@ const ALIVE = () => true;
 const dead = () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; };
 const eperm = () => { const e = new Error('EPERM'); e.code = 'EPERM'; throw e; };
 const BOOT = 1_700_000_000_000; const HOST = 'host-a';
-const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, hostname: () => HOST };
+const UP = 3_600_000; // the machine has been up an hour when the record is written: tolerance min(60 s, UP - 1 s) = 60 s
+const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, uptime: () => UP, bootId: () => null, hostname: () => HOST };
 
 let project; let decoy;
 beforeEach(() => {
@@ -51,15 +52,16 @@ describe('where the record lives', () => {
     expect(names[0]).toMatch(/^[0-9a-f]{40}\.json$/);
     expect(names[0]).not.toContain('abcd1234');
     const physical = rec.physicalProject(project);
-    const want = crypto.createHash('sha256').update(`v2\0${physical}\0session\0abcd1234`).digest('hex').slice(0, 40);
+    const want = crypto.createHash('sha256').update(`v3\0${physical}\0session\0abcd1234`).digest('hex').slice(0, 40);
     expect(names[0]).toBe(`${want}.json`);
   });
 
-  test('the record holds pid, kind, id, the physical project, when, the start identity, the boot time and the host', () => {
-    rec.recordProcess({ kind: 'wave', id: 'w1', project, pid: 4242 }, { ...base, readStart: () => 'proc:77' });
+  test('the record holds pid, kind, id, the physical project, when, the start identity, and the boot identity (id, time, uptime; host for diagnostics)', () => {
+    rec.recordProcess({ kind: 'wave', id: 'w1', project, pid: 4242 }, { ...base, readStart: () => 'proc:77', bootId: () => 'b-1' });
     const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'wave', 'w1'), 'utf-8'));
-    expect(r).toMatchObject({ v: 2, pid: 4242, kind: 'wave', id: 'w1', project: rec.physicalProject(project), start: 'proc:77', boot: BOOT, host: HOST });
+    expect(r).toMatchObject({ v: 3, pid: 4242, kind: 'wave', id: 'w1', project: rec.physicalProject(project), start: 'proc:77', bootId: 'b-1', boot: BOOT, uptime: UP, host: HOST });
     expect(typeof r.recordedAt).toBe('string');
+    expect(r.seenAt).toBe(r.recordedAt);
   });
 
   (process.platform === 'win32' ? test.skip : test)('POSIX: folder 0700, file 0600', () => {
@@ -117,17 +119,72 @@ describe('lookup', () => {
     expect(look({ readStart: () => null })).toEqual({ state: 'mismatch' });
   });
 
-  test('a record from another boot of this machine: gone, file removed (the tolerance is BOOT_TOLERANCE_MS)', () => {
+  const exists = () => fs.existsSync(rec.recordFilePath(project, 'session', 's1'));
+
+  test('derived boot time: within min(60 s, recorded uptime - 1 s) is this boot; beyond it a live process is unconfirmed and the record is KEPT', () => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
-    expect(look({ bootTime: () => BOOT + rec.BOOT_TOLERANCE_MS - 1 })).toEqual({ state: 'ok', pid: 4242 });
-    expect(look({ bootTime: () => BOOT - rec.BOOT_TOLERANCE_MS + 1 })).toEqual({ state: 'ok', pid: 4242 });
-    expect(look({ bootTime: () => BOOT + rec.BOOT_TOLERANCE_MS + 1 })).toEqual({ state: 'gone' });
-    expect(fs.existsSync(rec.recordFilePath(project, 'session', 's1'))).toBe(false);
+    expect(look({ bootTime: () => BOOT + 59_999 })).toEqual({ state: 'ok', pid: 4242 });
+    expect(look({ bootTime: () => BOOT - 59_999 })).toEqual({ state: 'ok', pid: 4242 });
+    expect(look({ bootTime: () => BOOT + 60_001 })).toEqual({ state: 'unconfirmed' });
+    expect(exists()).toBe(true);
   });
 
-  test('a record made on another machine (host name differs): gone', () => {
+  test('derived boot time: a record written 10 s after boot allows only 9 s', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, uptime: () => 10_000 });
+    expect(look({ bootTime: () => BOOT + 8_999 })).toEqual({ state: 'ok', pid: 4242 });
+    expect(look({ bootTime: () => BOOT + 9_001 })).toEqual({ state: 'unconfirmed' });
+  });
+
+  test('Linux boot_id: compared exactly; the derived time and the host name are not consulted', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, bootId: () => 'boot-a' });
+    expect(look({ bootId: () => 'boot-a', bootTime: () => BOOT + 10 * 60_000, hostname: () => 'renamed' })).toEqual({ state: 'ok', pid: 4242 });
+    expect(look({ bootId: () => 'boot-b' })).toEqual({ state: 'unconfirmed' });
+    expect(exists()).toBe(true);
+    expect(look({ bootId: () => null })).toEqual({ state: 'unconfirmed' }); // boot_id no longer readable: cannot confirm
+  });
+
+  test('without a boot_id, a different host name means another machine: a live process is unconfirmed, the record kept', () => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
-    expect(look({ hostname: () => 'host-b' })).toEqual({ state: 'gone' });
+    expect(look({ hostname: () => 'host-b' })).toEqual({ state: 'unconfirmed' });
+    expect(exists()).toBe(true);
+  });
+
+  test('another boot or machine and no such process here: otherBoot, the record KEPT', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    expect(look({ bootTime: () => BOOT + 10 * 60_000, kill: dead })).toEqual({ state: 'otherBoot' });
+    expect(exists()).toBe(true);
+  });
+
+  test('this boot and the process is gone: gone, the record removed', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    expect(look({ kill: dead })).toEqual({ state: 'gone' });
+    expect(exists()).toBe(false);
+  });
+
+  test('another machine and over the age limit: overAge, removed', () => {
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, now: () => t0 });
+    expect(look({ hostname: () => 'host-b', now: () => t0 + rec.MAX_AGE_MS + 1 })).toEqual({ state: 'overAge' });
+    expect(exists()).toBe(false);
+  });
+
+  test('the owner refreshes its records (heartbeat): the age limit counts from when the owner was last seen', () => {
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
+    rec.recordOwn('session', 's1', project, { ...base, now: () => t0 });
+    rec.heartbeatOwnRecords({ ...base, now: () => t0 + rec.MAX_AGE_MS - 1000 });
+    expect(look({ now: () => t0 + rec.MAX_AGE_MS + 1 })).toEqual({ state: 'ok', pid: process.pid });
+    const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's1'), 'utf-8'));
+    expect(r.recordedAt).toBe(new Date(t0).toISOString());
+    expect(r.seenAt).toBe(new Date(t0 + rec.MAX_AGE_MS - 1000).toISOString());
+    rec.removeOwnRecords();
+  });
+
+  test('the heartbeat leaves a record another process has since replaced', () => {
+    rec.recordOwn('session', 's1', project, base);
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    rec.heartbeatOwnRecords(base);
+    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's1'), 'utf-8')).pid).toBe(4242);
+    rec.removeOwnRecords();
   });
 
   test('a record older than MAX_AGE_MS at lookup: overAge, file removed, even when its process is alive', () => {
@@ -158,10 +215,13 @@ describe('lookup', () => {
     ['another project', { project: '/elsewhere' }],
     ['a pid that is not a valid target', { pid: -1 }],
     ['a string pid', { pid: '4242' }],
-    ['another version', { v: 1 }],
+    ['another version', { v: 2 }],
     ['a non-string identity', { start: 5 }],
     ['no boot time', { boot: 'x' }],
     ['no host', { host: 5 }],
+    ['no uptime', { uptime: 'x' }],
+    ['a non-string boot id', { bootId: 5 }],
+    ['no seen time', { seenAt: 'x' }],
   ])('a record with %s is malformed: refused', (_n, patch) => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
     const file = rec.recordFilePath(project, 'session', 's1');
@@ -215,18 +275,21 @@ describe('lookup', () => {
 });
 
 describe('stale records and the folder bound', () => {
-  test('prune removes records whose process is gone, malformed records, and records past the age bound; keeps live ones', () => {
+  test('prune removes records of this boot whose process is gone, records past the age limit, and malformed files older than it; keeps live ones', () => {
     rec.recordProcess({ kind: 'session', id: 'live', project, pid: 4242 }, base);
     rec.recordProcess({ kind: 'session', id: 'dead', project, pid: 4343 }, base);
     rec.recordProcess({ kind: 'session', id: 'old', project, pid: 4444 }, base);
     fs.writeFileSync(path.join(rec.recordsDir(), `${'0'.repeat(40)}.json`), '{bad', { mode: 0o600 });
+    const longAgo = (Date.now() - rec.MAX_AGE_MS - 60_000) / 1000;
+    fs.writeFileSync(path.join(rec.recordsDir(), `${'1'.repeat(40)}.json`), '{bad', { mode: 0o600 });
+    fs.utimesSync(path.join(rec.recordsDir(), `${'1'.repeat(40)}.json`), longAgo, longAgo);
     const oldFile = rec.recordFilePath(project, 'session', 'old');
     const r = JSON.parse(fs.readFileSync(oldFile, 'utf-8'));
-    fs.writeFileSync(oldFile, JSON.stringify({ ...r, recordedAt: new Date(Date.now() - rec.MAX_AGE_MS - 1000).toISOString() }), { mode: 0o600 });
+    fs.writeFileSync(oldFile, JSON.stringify({ ...r, seenAt: new Date(Date.now() - rec.MAX_AGE_MS - 1000).toISOString() }), { mode: 0o600 });
     const kill = (pid) => { if (pid === 4343) { dead(); } return true; };
     expect(rec.pruneRecords({ ...base, kill })).toBe(3);
-    const left = fs.readdirSync(rec.recordsDir()).filter((n) => n.endsWith('.json'));
-    expect(left).toEqual([path.basename(rec.recordFilePath(project, 'session', 'live'))]);
+    const left = fs.readdirSync(rec.recordsDir()).filter((n) => n.endsWith('.json')).sort();
+    expect(left).toEqual([`${'0'.repeat(40)}.json`, path.basename(rec.recordFilePath(project, 'session', 'live'))].sort()); // a new malformed file waits for the age limit
   });
 
   test('over MAX_RECORDS: prune drops only dead, mismatched or over-age records; live matching ones are all kept and one warning is logged', () => {
@@ -242,6 +305,18 @@ describe('stale records and the folder bound', () => {
     expect(left).toHaveLength(rec.MAX_RECORDS + 3);
     expect(fs.existsSync(rec.recordFilePath(project, 'session', 's0'))).toBe(true);
     expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  test('prune leaves records from another boot or machine alone, alive or not, until they are over the age limit', () => {
+    const t0 = Date.now();
+    rec.recordProcess({ kind: 'session', id: 'otherA', project, pid: 4242 }, { ...base, hostname: () => 'host-b', now: () => t0 });
+    rec.recordProcess({ kind: 'session', id: 'otherD', project, pid: 4343 }, { ...base, bootTime: () => BOOT - 3_600_000, now: () => t0 });
+    rec.recordProcess({ kind: 'session', id: 'otherOld', project, pid: 4444 }, { ...base, hostname: () => 'host-b', now: () => t0 - rec.MAX_AGE_MS - 1000 });
+    const kill = (pid) => { if (pid === 4343 || pid === 4444) { dead(); } return true; };
+    expect(rec.pruneRecords({ ...base, kill, now: () => t0 })).toBe(1);
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 'otherA'))).toBe(true);
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 'otherD'))).toBe(true);
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 'otherOld'))).toBe(false);
   });
 
   test('a record write prunes at most once per interval (a stamp file in the folder)', () => {
@@ -306,6 +381,36 @@ describe('a process records itself and removes the record when it ends', () => {
     rec.recordProcess({ kind: 'council', id: 'r2', project, pid: 4242 }, base);
     rec.removeOwnRecords();
     expect(JSON.parse(fs.readFileSync(file, 'utf-8')).pid).toBe(4242);
+  });
+});
+
+describe('the exit step touches only what is still its own', () => {
+  test('a record that is not ours is never moved aside (no window in which it is missing)', () => {
+    rec.recordOwn('council', 'r9', project, base);
+    rec.recordProcess({ kind: 'council', id: 'r9', project, pid: 4242 }, base);
+    const spy = jest.spyOn(fs, 'renameSync');
+    let calls = [];
+    try { rec.removeOwnRecords(); } finally { calls = spy.mock.calls.slice(); spy.mockRestore(); }
+    expect(calls.map((c) => path.basename(String(c[0])))).not.toContain(path.basename(rec.recordFilePath(project, 'council', 'r9')));
+    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'council', 'r9'), 'utf-8')).pid).toBe(4242);
+  });
+});
+
+describe('a resume does not replace the record of a live original', () => {
+  test('a live, matching original: the resume records itself under its own key (resume), the original stays', () => {
+    rec.recordProcess({ kind: 'session', id: 's7', project, pid: 4242 }, base);
+    expect(rec.recordResume('s7', project, base)).toBe('resume');
+    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's7'), 'utf-8')).pid).toBe(4242);
+    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'resume', 's7'), 'utf-8')).pid).toBe(process.pid);
+    rec.removeOwnRecords();
+  });
+
+  test('no original record, or one whose process is gone: the resume records itself as the session', () => {
+    expect(rec.recordResume('s8', project, base)).toBe('session');
+    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's8'), 'utf-8')).pid).toBe(process.pid);
+    rec.recordProcess({ kind: 'session', id: 's9', project, pid: 4343 }, base);
+    expect(rec.recordResume('s9', project, { ...base, kill: (pid) => { if (pid === 4343) { dead(); } return true; } })).toBe('session');
+    rec.removeOwnRecords();
   });
 });
 

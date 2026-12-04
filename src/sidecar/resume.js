@@ -175,9 +175,9 @@ async function resumeSidecar(options) {
 
     // Update metadata (get updated metadata with resumedAt)
     const updatedMetadata = updateSessionStatus(sessionDir, 'running');
-    // This process is the session's now: it records itself (utils/process-record.js), so an abort signals it
-    // and never the pid an earlier attempt left in metadata.json.
-    require('../utils/process-record').recordOwn('session', taskId, require('../utils/session-path').sessionOwnerProject(project, taskId));
+    // This process is the session's now: it records itself (utils/process-record.js; as `resume` while the original is still alive), so
+    // an abort signals it, never the pid an earlier attempt left in metadata.json.
+    require('../utils/process-record').recordResume(taskId, require('../utils/session-path').sessionOwnerProject(project, taskId));
 
     // Start heartbeat
     heartbeat = createHeartbeat();

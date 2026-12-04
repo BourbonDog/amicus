@@ -114,4 +114,19 @@ function readStartIdentity(pid, deps) {
   } catch { return null; }
 }
 
-module.exports = { REASONS, judgeFolder, readRecordFile, readStartIdentity };
+/**
+ * This boot's identity where the platform keeps one in a file: Linux /proc/sys/kernel/random/boot_id, a
+ * random id the kernel draws at each boot (unchanged by sleep, clock steps or a VM pause). Null elsewhere.
+ * @param {object} [deps] tests only: {fs, platform}
+ * @returns {string|null}
+ */
+function readBootId(deps) {
+  const s = seams(deps);
+  if (s.platform !== 'linux') { return null; }
+  try {
+    const id = s.fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf-8').trim();
+    return /^[0-9a-f-]{32,40}$/i.test(id) ? id : null;
+  } catch { return null; }
+}
+
+module.exports = { REASONS, judgeFolder, readRecordFile, readStartIdentity, readBootId };

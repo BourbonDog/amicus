@@ -17,7 +17,7 @@ const { waitThenKill } = require('../src/utils/abort-coordinator');
 const ALIVE = () => true;
 const dead = () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; };
 const BOOT = 1_700_000_000_000;
-const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, hostname: () => 'h' };
+const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, uptime: () => 3_600_000, bootId: () => null, hostname: () => 'h' };
 
 let project;
 beforeEach(() => { project = tempRoot('asig-'); fs.rmSync(rec.recordsDir(), { recursive: true, force: true }); });
@@ -63,10 +63,22 @@ describe('planSignal: one fixed sentence per outcome', () => {
     expect(plan(null)).toEqual({ pid: null, notices: [sig.SENTENCES.self] });
   });
 
-  test('a record whose process is gone, or from another boot or host: no pid, the gone sentence', () => {
+  test('this boot, the process has exited: no pid, the gone sentence, which says it exited', () => {
     plant(4242); expect(plan(4242, { kill: dead })).toEqual({ pid: null, notices: [sig.SENTENCES.gone] });
-    plant(4242); expect(plan(4242, { bootTime: () => BOOT + 60_000 })).toEqual({ pid: null, notices: [sig.SENTENCES.gone] });
-    plant(4242); expect(plan(4242, { hostname: () => 'other' })).toEqual({ pid: null, notices: [sig.SENTENCES.gone] });
+    expect(sig.SENTENCES.gone).toMatch(/has exited/);
+  });
+
+  test('another boot or machine and a process with that id alive here: no pid, the unconfirmed sentence', () => {
+    plant(4242); expect(plan(4242, { bootTime: () => BOOT + 120_000 })).toEqual({ pid: null, notices: [sig.SENTENCES.unconfirmed] });
+    expect(plan(4242, { hostname: () => 'other' })).toEqual({ pid: null, notices: [sig.SENTENCES.unconfirmed] });
+    expect(sig.SENTENCES.unconfirmed).toMatch(/cannot confirm/);
+    expect(sig.SENTENCES.unconfirmed).toMatch(/end it yourself/);
+    expect(sig.SENTENCES.unconfirmed).not.toMatch(/no longer running|has exited/);
+  });
+
+  test('another boot or machine and no such process here: no pid, the other-boot sentence', () => {
+    plant(4242); expect(plan(4242, { bootTime: () => BOOT + 120_000, kill: dead })).toEqual({ pid: null, notices: [sig.SENTENCES.otherBoot] });
+    expect(sig.SENTENCES.otherBoot).toMatch(/end it yourself/);
   });
 
   test('a record whose Linux start identity differs: no pid, the mismatch sentence', () => {
@@ -111,13 +123,23 @@ describe('stopPlanned signals only planned pids, and looks the record up again b
     expect(r.refused).toEqual([]);
   });
 
-  test('the record removed during the grace window: not signalled, listed as refused', async () => {
+  test('the record removed during the grace window (its run ended): not signalled, listed as ended, not refused', async () => {
     plant(4242);
     const kill = jest.fn(ALIVE);
     const sleep = async () => { fs.rmSync(rec.recordFilePath(project, 'session', 's1'), { force: true }); };
     const r = await sig.stopPlanned([{ pid: 4242, notices: [], key: key() }], { graceMs: 5, pollMs: 1, deps: { kill, sleep }, lookupDeps: base });
     expect(kill.mock.calls.filter((c) => c[1] !== 0)).toEqual([]);
+    expect(r.ended).toEqual([4242]);
+    expect(r.refused).toEqual([]);
+  });
+
+  test('the record naming another pid at the signal: refused, not ended', async () => {
+    plant(4242);
+    const kill = jest.fn(ALIVE);
+    const sleep = async () => { plant(5151); };
+    const r = await sig.stopPlanned([{ pid: 4242, notices: [], key: key() }], { graceMs: 5, pollMs: 1, deps: { kill, sleep }, lookupDeps: base });
     expect(r.refused).toEqual([4242]);
+    expect(r.ended).toEqual([]);
   });
 
   test('the record now naming another pid: not signalled', async () => {

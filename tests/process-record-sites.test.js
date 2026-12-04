@@ -166,8 +166,9 @@ describe('wiring: the starters record by the pid they hold, never a file value',
     expect(code('src/sidecar/fanout-wave-io.js')).toMatch(/writeWaveMetadata\(waveDir, \{ status: wave\.status, completedAt \}\);\s*require\('\.\.\/utils\/process-record'\)\.removeOwnRecord\('wave', waveId, project\);/);
   });
 
-  test('a resumed session records itself under the project that holds the session', () => {
-    expect(code('src/sidecar/resume.js')).toMatch(/recordOwn\('session', taskId, require\('\.\.\/utils\/session-path'\)\.sessionOwnerProject\(project, taskId\)\)/);
+  test('a resumed session records itself under the project that holds the session, never over a live original (recordResume)', () => {
+    expect(code('src/sidecar/resume.js')).toMatch(/recordResume\(taskId, require\('\.\.\/utils\/session-path'\)\.sessionOwnerProject\(project, taskId\)\)/);
+    expect(code('src/sidecar/resume.js')).not.toMatch(/recordOwn\(/);
   });
 
   test('a fan-out records its engine through recordWaveEngine, and only an owned one', () => {

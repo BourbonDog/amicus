@@ -6,10 +6,13 @@
  * line) anywhere, in any form the patterns know, fails this test until it is reviewed and pinned. The
  * forms: process.kill with any arguments (a missing signal is SIGTERM), process['kill'], process.kill
  * bound or aliased, kill destructured from process, require('process'), the abort-coordinator helpers
- * under any alias, a kill program named in a string (taskkill, kill, ...), any `.kill(` or bare `kill(`
- * call, and a plan built or changed by hand outside the bridge (utils/abort-signal.js) and the one
- * planning function (abort-process.js :: plansFor). A text scan cannot see a kill reached through
- * computed property names or eval; it is a tripwire for every plain form, not a proof.
+ * under any alias, a kill program named in a string (taskkill, kill, ... by any path or with arguments),
+ * PowerShell's Stop-Process, wmic, a tree-kill style package, any `.kill(` or bare `kill(` call, and a
+ * plan built or changed by hand outside the bridge (utils/abort-signal.js) and the one planning function
+ * (abort-process.js :: plansFor). Every file under bin/ is scanned, whatever its extension. For the
+ * pinned kills outside abort, the lines that choose the pid are pinned too (PID_SOURCES), so the pid
+ * cannot be switched to a file value unseen. A text scan cannot see a kill reached through computed
+ * property names or eval; it is a tripwire for every plain form, not a proof.
  */
 const fs = require('fs');
 const path = require('path');
@@ -26,7 +29,19 @@ const PATTERNS = [
   /\.\s*kill\s*\(/,
   /(?<![\w$.])kill\s*\(/,
   /\bplans?\s*\.\s*(push|unshift|splice|concat|fill|copyWithin)\s*\(|\bplans?\s*\[[^\]]*\]\s*=|\bplan\s*\.\s*pid\s*=|\bpid:\s*[^,}]+,\s*notices/,
+  /Stop-Process|\bwmic\b|tree[-_]?kill/i,
 ];
+
+// The pinned kills outside abort take their pid from these lines only (in memory or an OS query, never a file).
+const PID_SOURCE = /\b(?:const|let|var)\s+(?:pid|goPid)\b|\bgoPid\s*[:=]/;
+const PID_SOURCES = {
+  'src/utils/lifecycle.js': ['const pid = server && server.goPid;'],
+  'src/opencode-client.js': [
+    'const goPid = sdkServer.pid || (sdkServer.process && sdkServer.process.pid) || findPid(serverPort);',
+    'const pid = server.goPid;',
+  ],
+  'src/utils/server-setup.js': ['const pid = getPortPid(port);'],
+};
 
 // Every pinned line, by file, as it reads with comments removed and runs of spaces collapsed.
 const PINS = {
@@ -37,12 +52,12 @@ const PINS = {
     'if (STATE_SENTENCE[state]) { return { pid: null, notices: [SENTENCES[STATE_SENTENCE[state]]], key, state }; }',
     "if (state === 'refused') { return { pid: null, notices: [refusedSentence(found.reason)], key, state }; }",
     "return { pid: null, notices: hasFilePid ? [SENTENCES.none] : [], key, state: 'none' };",
-    'function stopPlanned(plans, opts = {}) {',
-    "return require('./abort-coordinator').waitThenKill(mergePlans(plans).pids, { ...opts, verify });",
+    'async function stopPlanned(plans, opts = {}) {',
+    "const r = await require('./abort-coordinator').waitThenKill(mergePlans(plans).pids, { ...opts, verify });",
     'module.exports = { SENTENCES, refusedSentence, planSignal, mergePlans, stopPlanned };',
   ],
   // Callers of the bridge: plans come from plansFor / planSignal in the same file (checked below).
-  'src/abort-process.js': ['const { killed, exited, refused } = await sig.stopPlanned(plans);'],
+  'src/abort-process.js': ['const { killed, exited, ended, refused } = await sig.stopPlanned(plans);'],
   'src/council/abort-council.js': ['try { sig.stopPlanned([plan]).catch(() => {}); } catch { }'],
   'src/mcp-server.js': [
     "require('./utils/abort-signal').stopPlanned(plans).catch(() => { });",
@@ -94,13 +109,13 @@ const PINS = {
 const norm = (l) => l.trim().replace(/\s+/g, ' ');
 const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 const hits = (text) => strip(text).split('\n').filter((l) => PATTERNS.some((re) => re.test(l))).map(norm);
-const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+const files = (dir, any = false) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = path.join(dir, e.name);
-  if (e.isDirectory()) { return e.name === 'node_modules' ? [] : files(p); }
-  return e.name.endsWith('.js') ? [p] : [];
+  if (e.isDirectory()) { return e.name === 'node_modules' ? [] : files(p, any); }
+  return any || e.name.endsWith('.js') ? [p] : [];
 });
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
-const ALL = ['src', 'electron', 'bin'].flatMap((d) => (fs.existsSync(path.join(ROOT, d)) ? files(path.join(ROOT, d)) : []));
+const ALL = ['src', 'electron', 'bin'].flatMap((d) => (fs.existsSync(path.join(ROOT, d)) ? files(path.join(ROOT, d), d === 'bin') : []));
 const code = (r) => strip(fs.readFileSync(path.join(ROOT, r), 'utf8'));
 
 describe('the census patterns catch every plain form of a signal', () => {
@@ -121,6 +136,10 @@ describe('the census patterns catch every plain form of a signal', () => {
     ["spawn('C:\\\\Windows\\\\System32\\\\taskkill.exe', a);"],
     ["execSync('kill -9 ' + pid);"],
     ["execSync(`taskkill /T /PID ${pid}`);"],
+    ["spawn('powershell', ['-Command', 'Stop-Process -Id ' + pid]);"],
+    ["execFileSync('wmic', ['process', 'where', 'ProcessId=' + pid, 'delete']);"],
+    ["require('tree-kill')(pid);"],
+    ['treeKill(pid);'],
     ['child.kill();'],
     ['deps.kill(pid, sig);'],
     ['kill(pid, "SIGTERM");'],
@@ -142,6 +161,13 @@ describe('every hit in src/, electron/ and bin/ is pinned by its own line conten
   test('no unpinned hit, and no pinned file has gained or lost a hit', () => {
     const want = Object.fromEntries(Object.entries(PINS).map(([f, ls]) => [f, ls.map(norm).sort()]));
     expect(found).toEqual(want);
+  });
+
+  test('the pid of each pinned kill outside abort comes only from its pinned source lines', () => {
+    for (const [r, want] of Object.entries(PID_SOURCES)) {
+      const got = strip(fs.readFileSync(path.join(ROOT, r), 'utf8')).split('\n').filter((l) => PID_SOURCE.test(l)).map(norm).sort();
+      expect(`${r}: ${JSON.stringify(got)}`).toBe(`${r}: ${JSON.stringify(want.map(norm).sort())}`);
+    }
   });
 });
 
