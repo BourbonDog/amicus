@@ -93,3 +93,14 @@ test('any other inline value is a named usage error before dispatch, and is not 
   expect(stderr).not.toContain('INVALID-VALUE-7f3a');
   expect(stderr).not.toContain('council run takes --prompt-file only');
 });
+
+test.each([
+  [['list', '--cwd']],
+  [['council', 'tally', '--cwd']],
+  [['models', '--live', '--cwd']],
+])('%j with --trust-project-config is a usage error before dispatch', (head) => {
+  const { code, stderr } = run([...head, proj, '--trust-project-config']);
+  expect(code).toBe(1);
+  expect(stderr).toContain('Error: --trust-project-config applies only to commands that start the engine: '
+    + 'start, continue, resume, fanout, council run, models --check --live');
+});

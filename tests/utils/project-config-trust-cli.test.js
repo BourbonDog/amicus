@@ -103,3 +103,45 @@ describe('the --trust-project-config value', () => {
     expect(C.trustFlagUsageError({ _: ['start'] })).toBeNull();
   });
 });
+
+describe('which commands start an engine', () => {
+  const deps = () => ({ env: {}, configPath: absentCfg(), home: tmp });
+  const LIVE = { check: true, live: true };
+
+  it.each([
+    [{ _: ['start'] }, true], [{ _: ['continue'] }, true], [{ _: ['resume'] }, true], [{ _: ['fanout'] }, true],
+    [{ _: ['council', 'run'] }, true], [{ _: ['models'], ...LIVE }, true],
+    [{ _: ['models'] }, false], [{ _: ['models'], check: true }, false], [{ _: ['models'], live: true }, false],
+    [{ _: ['models'], ...LIVE, refresh: true }, false],
+    [{ _: ['council', 'tally'] }, false], [{ _: ['list'] }, false], [{ _: ['mcp'] }, false], [{ _: ['setup'] }, false],
+  ])('%j -> %s', (args, expected) => {
+    expect(C.startsEngine(args)).toBe(expected);
+  });
+
+  it('the models live probe gets the notice like any other engine-starting command', () => {
+    const repo = gitDir('proj');
+    fs.writeFileSync(path.join(repo, 'opencode.json'), '{}');
+    const lines = [];
+    C.applyCliTrust({ _: ['models'], ...LIVE, cwd: repo }, (l) => lines.push(l), deps());
+    expect(lines).toEqual([`${T.formatIgnoredNotice({ kinds: ['opencode.json'] })}\n`]);
+  });
+
+  it.each([
+    [{ _: ['list'] }], [{ _: ['council', 'tally'] }], [{ _: ['models'] }], [{ _: ['models'], live: true }],
+    [{ _: ['mcp'] }], [{ _: ['setup'] }], [{ _: ['read'] }],
+  ])('%j with the flag is a named usage error, whatever its value', (args) => {
+    for (const v of [true, 'true', '1', 'false', '0']) {
+      expect(C.trustFlagUsageError({ ...args, 'trust-project-config': v })).toEqual({
+        code: 'BAD_ARGS',
+        message: 'Error: --trust-project-config applies only to commands that start the engine: '
+          + 'start, continue, resume, fanout, council run, models --check --live',
+        hint: null,
+      });
+    }
+  });
+
+  it('an engine-starting command with the flag is not an error', () => {
+    expect(C.trustFlagUsageError({ _: ['models'], ...LIVE, 'trust-project-config': true })).toBeNull();
+    expect(C.trustFlagUsageError({ _: ['council', 'run'], 'trust-project-config': '0' })).toBeNull();
+  });
+});

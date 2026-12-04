@@ -31,3 +31,8 @@ test.each(['true', '1', 'false', '0', 'yes', '', ' 1', 'TRUE'])(
 test('another boolean flag still discards an inline value (unchanged in this lane)', () => {
   expect(parseArgs(['start', '--json=false']).json).toBe(true);
 });
+
+test('the help names the commands that accept the flag, and that =false does not trust', () => {
+  const u = getUsage('models');
+  expect(u).toContain('start, continue,\nresume, fanout, council run, models --check --live); =false or =0 does not trust.');
+});
