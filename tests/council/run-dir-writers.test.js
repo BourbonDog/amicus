@@ -217,3 +217,20 @@ test.each(WRITERS)('%s writes files only through the run-file helper', (file) =>
   const text = fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
   expect(text.match(/\bfs\.(writeFileSync|appendFileSync|createWriteStream)\(/g)).toBeNull();
 });
+
+describe('the doors hand on the PHYSICAL run dir: a new run dir reached through an in-project link is created at its target', () => {
+  beforeEach(() => {
+    fs.mkdirSync(path.join(project, 'real'));
+    fs.symlinkSync(path.join(project, 'real'), path.join(project, 'via'), DIR_LINK);
+  });
+  test('MCP outDir', () => {
+    expect(require('../../src/mcp-council-run-dir').resolveMcpRunDir({ outDir: path.join('via', 'new-run') }, project, 'r9'))
+      .toEqual({ runDir: path.join(project, 'real', 'new-run') });
+  });
+  test('CLI --out-dir', () => {
+    const dir = path.join('via', 'new-run');
+    const r = require('../../src/cli-council-run-tools').checkCouncilRunTools({
+      args: { 'out-dir': dir }, explicitKeys: new Set(), runDir: path.resolve(project, dir), project, runId: 'r9' });
+    expect(r).toMatchObject({ error: null, runDir: path.join(project, 'real', 'new-run') });
+  });
+});
