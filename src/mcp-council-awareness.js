@@ -19,11 +19,13 @@ const runState = require('./council/run-state');
 // (src/utils/path-fence.js) precisely so any surface can require it —
 // requiring it here adds no cycle and keeps ONE implementation of the check
 // shared with the v4.4 workspace reads.
-const { containsOnDisk, isRunOwnRoot } = require('./utils/path-fence');
+const { fencedRunDir, isRunOwnRoot } = require('./utils/path-fence');
 const { RUNNING_VERSION } = require('./utils/version-info');
-const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
+const { markLive, rollupWaveUsage } = require('./observe/live-doc');
 const { buildLegRows } = require('./observe/council-legs');
 const { sanitizeRunText } = require('./council/run-text');
+const { countWaveLegs, waveLegIds, legUsage } = require('./council/wave-legs');
+const { withFenceMemo } = require('./utils/fence-memo');
 
 /**
  * Every wave a stage launched: the primary `waveId` plus the recorded
@@ -46,64 +48,6 @@ function enginePid(run, runDir, use = 'signal') {
   return ok(run.pid) ? run.pid : (ok(spawnPid) ? spawnPid : null);
 }
 
-/** @returns {{total: number, complete: number}|null} null when not on disk yet */
-function countWaveLegs(project, waveId) {
-  const { getSessionDir } = require('./session-manager');
-  const { TERMINAL_STATUSES } = require('./utils/result-schema');
-  let legs;
-  try {
-    legs = JSON.parse(fs.readFileSync(
-      path.join(getSessionDir(project, waveId), 'metadata.json'), 'utf-8')).legs;
-  } catch { return null; }
-  // A hand-edited or half-written metadata.json can carry a non-array `legs`;
-  // treat anything that is not an array as no legs rather than throwing out of
-  // a status read.
-  if (!Array.isArray(legs)) { return { total: 0, complete: 0 }; }
-  const complete = legs.filter((id) => {
-    try {
-      const m = JSON.parse(fs.readFileSync(
-        path.join(getSessionDir(project, id), 'metadata.json'), 'utf-8'));
-      return TERMINAL_STATUSES.includes(m.status);
-    } catch { return false; }
-  }).length;
-  return { total: legs.length, complete };
-}
-
-/**
- * Leg ids recorded on a sub-wave's metadata.json, or [] when the wave record
- * is absent/malformed. A small sibling to countWaveLegs — kept separate so
- * that helper's {total, complete} contract (other callers depend on it) isn't
- * overloaded into returning ids too.
- * @returns {string[]}
- */
-function waveLegIds(project, waveId) {
-  const { getSessionDir } = require('./session-manager');
-  let legs;
-  try {
-    legs = JSON.parse(fs.readFileSync(
-      path.join(getSessionDir(project, waveId), 'metadata.json'), 'utf-8')).legs;
-  } catch { return []; }
-  return Array.isArray(legs) ? legs : [];
-}
-
-/**
- * Read-time cost-by-seat for one leg (A8: progress.json only, never a ledger).
- * Tolerates a leg with no progress.usage yet — contributes nothing (N3).
- */
-function legUsage(project, legId) {
-  const { getSessionDir } = require('./session-manager');
-  const { readProgress } = require('./sidecar/progress');
-  let model = null;
-  try {
-    model = JSON.parse(fs.readFileSync(
-      path.join(getSessionDir(project, legId), 'metadata.json'), 'utf-8')).model || null;
-  } catch { /* leg metadata not written yet */ }
-  let progressUsage;
-  try { progressUsage = readProgress(getSessionDir(project, legId)).usage; }
-  catch { /* no progress.json yet */ }
-  return enrichLegUsage({ model }, progressUsage);
-}
-
 /**
  * readPointer PLUS the containment check the pointer file itself cannot
  * provide. runState.readPointer validates `council-<id>.json`'s {runId, runDir}
@@ -124,11 +68,24 @@ function legUsage(project, legId) {
  * :1005) and `amicus abort` keeps falling through to its own not-found path.
  * No new error shape, and — because the fence runs before readRun — no read or
  * write ever reaches the escaping directory.
- * @returns {{runId: string, runDir: string}|null}
+ * @returns {{runId: string, runDir: string, physical: string}|null} `physical`: the run dir the resolver
+ *   reached (utils/fence-resolver.js), the ONLY path a reader or writer operates on below it; `runDir`
+ *   stays the recorded text, for display and for isRunOwnRoot.
  */
 function readFencedPointer(project, taskId) {
   const ptr = runState.readPointer(project, taskId);
-  return ptr && containsOnDisk(project, ptr.runDir) ? ptr : null;
+  const physical = ptr && fencedRunDir(project, ptr.runDir);
+  return physical ? { ...ptr, physical } : null;
+}
+
+/**
+ * The PHYSICAL root a stage's recorded `project` stands for: the fenced run dir or its `_scratch`
+ * (utils/path-fence.js :: isRunOwnRoot) as the resolver reached it, or null for any other value (never
+ * followed).
+ */
+function stageRoot(stageProject, ptr) {
+  if (!isRunOwnRoot(stageProject, ptr.runDir)) { return null; }
+  return path.relative(path.resolve(ptr.runDir), path.resolve(stageProject)) === '' ? ptr.physical : path.join(ptr.physical, '_scratch');
 }
 
 function elapsedOf(run) {
@@ -137,19 +94,23 @@ function elapsedOf(run) {
   return `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`;
 }
 
-/** Status payload for a council runId, or null when the id is not a council run. */
+/** Status payload for a council runId, or null when the id is not a council run. One resolver memo per call. */
 function buildCouncilStatusPayload(project, taskId) {
+  return withFenceMemo(() => statusPayload(project, taskId));
+}
+
+function statusPayload(project, taskId) {
   const ptr = readFencedPointer(project, taskId);
   if (!ptr) { return null; }
-  const run = runState.readRun(ptr.runDir);
+  const run = runState.readRun(ptr.physical);
   if (!run) { return null; }
 
   // Crash detection: a running run.json whose engine pid is gone is 'error'.
-  const pid = run.status === 'running' ? enginePid(run, ptr.runDir, 'probe') : null; // a probe: signal 0
+  const pid = run.status === 'running' ? enginePid(run, ptr.physical, 'probe') : null; // a probe: signal 0
   if (pid) {
     try { process.kill(pid, 0); } catch (err) {
       if (err.code !== 'EPERM') {
-        runState.checkpoint(ptr.runDir, {
+        runState.checkpoint(ptr.physical, {
           status: 'error', completedAt: new Date().toISOString(),
           error: { code: 'INTERNAL', message: 'Council engine process exited unexpectedly' },
         });
@@ -176,8 +137,8 @@ function buildCouncilStatusPayload(project, taskId) {
   const usageLegs = [];
   const allLegIds = [];
   // run.json is a file in the tree, so a stage's `project` is believed only when it is one of the two
-  // roots the engine records for this fenced run dir (utils/path-fence.js :: isRunOwnRoot); never followed otherwise.
-  const legRoot = active && isRunOwnRoot(active.project, ptr.runDir) ? active.project : null;
+  // roots the engine records for this fenced run dir, and then read at its PHYSICAL path (stageRoot above).
+  const legRoot = active ? stageRoot(active.project, ptr) : null;
   for (const waveId of legRoot ? subWaveIds(active) : []) {
     const c = countWaveLegs(legRoot, waveId);
     if (!c) { continue; }
@@ -224,11 +185,12 @@ function listCouncilRuns(project, onEscaped) {
     // Skipping is the right failure mode here: an escaping pointer degrades
     // exactly like the unreadable-run.json case below, so one tampered pointer
     // can never blank the rest of the list.
-    if (!containsOnDisk(project, ptr.runDir, { memo })) { if (typeof onEscaped === 'function') { onEscaped(ptr); } continue; }
-    const run = runState.readRun(ptr.runDir);
+    const runDir = fencedRunDir(project, ptr.runDir, { memo }); // the physical run dir, or null (refused)
+    if (!runDir) { if (typeof onEscaped === 'function') { onEscaped(ptr); } continue; }
+    const run = runState.readRun(runDir);
     if (!run) { continue; }
     let briefing = '';
-    try { briefing = fs.readFileSync(path.join(ptr.runDir, 'briefing.md'), 'utf-8'); }
+    try { briefing = fs.readFileSync(path.join(runDir, 'briefing.md'), 'utf-8'); }
     catch { /* optional */ }
     const active = (run.stages || []).find(s => s.status === 'running');
     out.push(sanitizeRunText({
@@ -245,8 +207,8 @@ function listCouncilRuns(project, onEscaped) {
 /** Mark one sub-wave and its legs aborted. @returns {number} legs newly marked */
 function cascadeWave(project, waveId) {
   const { markAborted } = require('./utils/session-abort');
-  const { getSessionDir } = require('./session-manager');
-  const waveDir = getSessionDir(project, waveId);
+  const { getRunSessionDir } = require('./session-manager');
+  const waveDir = getRunSessionDir(project, waveId);
   let meta = {};
   try { meta = JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8')); }
   catch { /* wave record may not exist yet */ }
@@ -254,7 +216,7 @@ function cascadeWave(project, waveId) {
   // Non-array `legs` (hand-edited or half-written) would throw out of the
   // for..of and lose the wave-level mark below.
   for (const legId of Array.isArray(meta.legs) ? meta.legs : []) {
-    try { if (markAborted(getSessionDir(project, legId), 'council abort')) { n++; } }
+    try { if (markAborted(getRunSessionDir(project, legId), 'council abort')) { n++; } }
     catch { /* skip leg */ }
   }
   // Guarded so a failure here cannot discard the legs already marked: the
@@ -271,21 +233,22 @@ function cascadeWave(project, waveId) {
 function abortCouncilRun(project, taskId) {
   const ptr = readFencedPointer(project, taskId);
   if (!ptr) { return null; }
-  const run = runState.readRun(ptr.runDir);
+  const run = runState.readRun(ptr.physical);
   if (!run) { return null; }
   if (run.status !== 'running') { return { alreadyTerminal: true, status: run.status }; }
 
   let cascaded = 0;
   for (const s of run.stages || []) {
-    // A stage's `project` is followed only when it is this run dir's own root (utils/path-fence.js :: isRunOwnRoot).
-    if (s.status !== 'running' || !isRunOwnRoot(s.project, ptr.runDir)) { continue; }
+    // A stage's `project` is followed only when it is this run dir's own root, at its physical path (stageRoot).
+    const sRoot = s.status === 'running' ? stageRoot(s.project, ptr) : null;
+    if (!sRoot) { continue; }
     for (const waveId of subWaveIds(s)) {
-      try { cascaded += cascadeWave(s.project, waveId); } catch { /* skip sub-wave */ }
+      try { cascaded += cascadeWave(sRoot, waveId); } catch { /* skip sub-wave */ }
     }
   }
-  runState.checkpoint(ptr.runDir, { status: 'aborted', completedAt: new Date().toISOString() });
-  const pid = enginePid(run, ptr.runDir);
-  const pidRefused = !pid && !!(run.pid || runState.readSpawnPid(ptr.runDir)); // recorded but not signallable
+  runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });
+  const pid = enginePid(run, ptr.physical);
+  const pidRefused = !pid && !!(run.pid || runState.readSpawnPid(ptr.physical)); // recorded but not signallable
   if (pid) {
     try { require('./utils/abort-coordinator').waitThenKill(pid).catch(() => {}); }
     catch { /* best-effort */ }

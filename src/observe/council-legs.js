@@ -100,8 +100,8 @@ function legRole({ bench, critic, lenses, stageName, modelInput }) {
  * @returns {{row: object, stalledMs: number|null}}
  */
 function buildLegRow(project, legId, runCtx) {
-  const { getSessionDir } = require('../session-manager');
-  const legDir = getSessionDir(project, legId);
+  const { getRunSessionDir } = require('../session-manager'); // below a run dir: no link followed
+  const legDir = getRunSessionDir(project, legId);
   let meta = {};
   // ⚠️ v4.4.1 LC-9: the catch stays ALL-OR-NOTHING on purpose (Appendix A-9) —
   // it mirrors the wave branch, and a half-parsed metadata object is worse than

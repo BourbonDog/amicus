@@ -158,6 +158,19 @@ function containsOnDisk(dirPath, targetPath, deps) {
   return fenceRunDir(dirPath, targetPath, deps).ok;
 }
 
+/**
+ * The PHYSICAL run dir fenceRunDir reached, the only path a reader or writer may operate on below it
+ * (utils/fence-resolver.js, contract point 1), or null when the fence refuses it.
+ * @param {string} dirPath
+ * @param {unknown} targetPath
+ * @param {object} [deps] tests only, and `memo` (see fenceRunDir)
+ * @returns {string|null}
+ */
+function fencedRunDir(dirPath, targetPath, deps) {
+  const f = fenceRunDir(dirPath, targetPath, deps);
+  return f.ok ? f.realTarget : null;
+}
+
 module.exports = {
-  isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText,
+  fencedRunDir, isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText,
 };

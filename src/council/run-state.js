@@ -223,10 +223,11 @@ function writePointer(project, runId, runDir) {
 /** @returns {{runId: string, runDir: string}|null} */
 function readPointer(project, runId) {
   // A link on the way is followed only to a target the text gate passes (session-manager.js :: sessionsRootIfSafe).
-  const root = sessionsRootIfSafe(project);
-  if (!root || !isSafeSessionsEntry(root, path.basename(pointerPath(project, runId)))) { return null; }
+  const root = sessionsRootIfSafe(project); // the resolver's path: the pointer is read below it
+  const name = path.basename(pointerPath(project, runId));
+  if (!root || !isSafeSessionsEntry(root, name)) { return null; }
   try {
-    const ptr = JSON.parse(fs.readFileSync(pointerPath(project, runId), 'utf-8'));
+    const ptr = JSON.parse(fs.readFileSync(path.join(root, name), 'utf-8'));
     return (ptr && ptr.runId && ptr.runDir) ? ptr : null;
   } catch { return null; }
 }
