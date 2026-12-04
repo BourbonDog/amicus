@@ -98,7 +98,9 @@ function allowedRoots(extraRoots = []) {
 
 /**
  * The deepest allowed root that holds `abs` by its text; when none does, by the root's own real path (a
- * root is trusted; its realpath is asked only then, so a listed share is not contacted for a local path).
+ * root is trusted; its realpath is asked only then, so a listed share is not contacted for a path some
+ * root already holds by text; a path no root holds by text makes every root, a listed share included,
+ * go through realpath).
  * @param {string} abs
  * @param {string[]} [extraRoots]
  * @param {string[]} [roots] the roots to choose from instead of allowedRoots(extraRoots) (mcp-path-door.js :: mcpReadRoots)
@@ -125,7 +127,10 @@ function physicalCandidate(candidate, extraRoots = [], deps = {}) {
   return lw.resolvePhysical(containingRoot(abs, extraRoots) || process.cwd(), abs, lw.resolverOptions(deps));
 }
 
-/** Does the physical path `p` lie under an allowed root: by a root's text, else (asked only then) its real path? */
+/**
+ * Does the physical path `p` lie under an allowed root: by a root's text, else (asked only then) its real path?
+ * The roots' realpath uses the real fs even when a test injects `deps` into the walk (roots are trusted).
+ */
 function insideAllowedRoot(p, extraRoots = []) {
   const roots = allowedRoots(extraRoots);
   return roots.some((root) => isPathInside(p, root)) || roots.some((root) => isPathInside(p, realPath(root)));

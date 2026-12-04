@@ -1064,7 +1064,8 @@ const handlers = {
       // metadata is small structured JSON: exempt from offset/limit/tail (a
       // caller slicing JSON would just break parsing), but still cap-defended
       // defensively — apply the SAME notice convention. It is file text, so it
-      // goes inside the untrusted-output fence like the summary.
+      // goes inside the untrusted-output fence like the summary (the caller
+      // parses the JSON between the fence's notice and its closing tag).
       const metaText = fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8');
       const { body } = sliceForRead(agentMetadataText(metaText), {});
       return textResult(fenceSidecarOutput(body));
