@@ -21,7 +21,7 @@ const src = (m) => require(path.join('..', 'src', m));
 const inCwd = (project, fn) => { jest.spyOn(process, 'cwd').mockReturnValue(project); return fn(); };
 const sweep = () => src('utils/session-metadata-tmp-sweep');
 const SESSION = ['.claude', 'sessions dir', 'session s1', 's1 metadata.json'];
-const DOCTOR = ['.claude', 'sessions dir', 'leg l2', 'l2 subagents'];
+const DOCTOR = ['.claude', 'sessions dir', 'leg l2', 'l2 subagents', 'l2 sub1', 'l2 tmp file (a directory link)'];
 /** A read or write of one session by its id: the door refuses, and says why. */
 const REFUSED = 'refused';
 
@@ -30,9 +30,9 @@ defineFenceObservation('observe-doctor-', [
   ['doctor --fix: the metadata-tmp sweep deletes', DOCTOR, (p) => inCwd(p, () => sweep().evaluateSessionMetadataTmpSweep({
     listSessionMetadataTmpFiles: sweep().listSessionMetadataTmpFiles, unlinkSessionMetadataTmp: sweep().unlinkSessionMetadataTmp,
     fix: true, now: () => Date.now() }))],
-  ['doctor --fix: one named tmp file deleted', ['l2 subagents'],
+  ['doctor --fix: one named tmp file deleted', ['l2 subagents', 'l2 sub1', 'l2 tmp file (a directory link)'],
     (p) => inCwd(p, () => sweep().unlinkSessionMetadataTmp(path.join('l2', 'subagents', 'sub1', '.metadata.json.1.tmp'))), REFUSED],
-  ['resume: the drift check', ['lib (a filesRead dir)'], (p) => src('sidecar/resume').checkFileDrift(
+  ['resume: the drift check', ['lib (a filesRead dir)', 'lib a.txt (a directory link)'], (p) => src('sidecar/resume').checkFileDrift(
     { filesRead: ['lib/a.txt'], completedAt: '2026-01-01T00:00:00.000Z' }, p)],
   ['resume: the session read', SESSION, (p) => {
     const dir = src('sidecar/session-utils').SessionPaths.resolveSessionDir(p, 's1');

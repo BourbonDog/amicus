@@ -92,6 +92,9 @@ const PLANTS = {
   'wave w2': { at: path.join('.claude', 'amicus_sessions', 'w2') },
   'leg l2': { at: path.join('.claude', 'amicus_sessions', 'l2') },
   'l2 subagents': { at: path.join('.claude', 'amicus_sessions', 'l2', 'subagents') },
+  'l2 sub1': { at: path.join('.claude', 'amicus_sessions', 'l2', 'subagents', 'sub1') },
+  'l2 tmp file (a directory link)': { at: path.join('.claude', 'amicus_sessions', 'l2', 'subagents', 'sub1', '.metadata.json.1.tmp'), asDir: true },
+  'lib a.txt (a directory link)': { at: path.join('lib', 'a.txt'), asDir: true, way: true }, // a filesRead entry: followed when gated
   'run.json': { at: path.join('council-r1', 'run.json'), file: true },
   'report.html': { at: path.join('council-r1', 'report.html'), file: true },
   'review-a.md': { at: path.join('council-r1', 'review-a.md'), file: true },

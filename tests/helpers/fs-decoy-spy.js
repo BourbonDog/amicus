@@ -102,7 +102,8 @@ function installDecoySpy(watched, { refuse = true, textBelow = [], reach = [] } 
 
 /** A decoy's contents (relative path, size, mtime) to compare before and after: nothing written or deleted. */
 function snapshot(dir) {
-  const top = fs.lstatSync(dir);
+  let top;
+  try { top = fs.lstatSync(dir); } catch { return ['(gone)']; } // deleted: a control's own tmp file, or a decoy emptied
   if (!top.isDirectory()) { return [`|${top.size}|${top.mtimeMs}`]; } // a watched FILE (a positive control)
   const out = [];
   const walk = (d) => {

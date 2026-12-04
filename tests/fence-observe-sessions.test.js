@@ -48,4 +48,11 @@ defineFenceObservation('observe-sessions-', [
   ['MCP amicus_read <session>', SESSION, (p) => mcp().amicus_read({ taskId: 's1' }, p), REFUSED],
   ['MCP amicus_list', ['.claude', 'sessions dir', 'session s1', 'wave w2', 'run dir'], (p) => mcp().amicus_list({}, p)],
   ['MCP amicus_abort <wave>', WAVE, (p) => mcp().amicus_abort({ taskId: 'w2' }, p), WAVE_REFUSED],
+  // Writers that create: a council run's pointer, and a NEW session dir under a fresh id (what fanout and start do).
+  ['writer: a new council pointer (writePointer)', ['.claude', 'sessions dir'],
+    (p) => src('council/run-pointer').writePointer(p, 'r9', path.join(p, 'council-r9')), REFUSED],
+  ['writer: a NEW session dir', ['.claude', 'sessions dir'], (p) => {
+    const fs = require('fs'); const d = src('session-manager').getSessionDir(p, 'n1');
+    fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'metadata.json'), '{}');
+  }, REFUSED],
 ]);
