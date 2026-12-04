@@ -74,3 +74,14 @@ describe('the unit setup pins every folder unconditionally', () => {
     expect(src).not.toMatch(/if \(!process\.env\.AMICUS_MACHINE_TOKEN_DIR\)/);
   });
 });
+
+describe('the real folders of the account running the suite (evaluated, never written)', () => {
+  test('the guard recognises them under the test runner', () => {
+    const { realHomedir } = require('../src/utils/env-write-guard');
+    const home = realHomedir();
+    if (!home) { return; } // no account record: the guard declines, as the key store's does
+    const d = guard.realDefaultFolders();
+    expect(guard.isTestWriteToRealUserFolder(path.join(d.config, 'process-records'))).toBe(true);
+    expect(guard.isTestWriteToRealUserFolder(path.join(d.token, mt.TOKEN_FILE))).toBe(true);
+  });
+});
