@@ -65,6 +65,10 @@ All notable changes to Amicus are documented here. Format follows
   name on the way must be one its directory lists under that exact name (another letter case takes
   the listed spelling; a short name, a stream or a reserved device name is refused). A refused leg is
   one row of `amicus status` that says so, and `amicus abort` skips and names it without writing.
+  A council run whose `--out-dir` holds a link where amicus writes its sessions (`.claude`, its
+  sessions directory, `_scratch`) is refused before anything is written, naming the entry. A name
+  in another letter case is judged on the entry its directory lists. Each refusal now says why: a
+  spelling the folder does not store, a name Windows reserves, a directory that cannot be listed.
 - **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs
