@@ -10,6 +10,10 @@ const path = require('path');
 const crypto = require('crypto');
 const { tempRoot } = require('./helpers/temp-root');
 
+jest.mock('../src/utils/logger', () => ({
+  logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
+}));
+const { logger } = require('../src/utils/logger');
 const rec = require('../src/utils/process-record');
 const io = require('../src/utils/process-record-io');
 const { getConfigDir } = require('../src/utils/config');
@@ -17,7 +21,8 @@ const { getConfigDir } = require('../src/utils/config');
 const ALIVE = () => true;
 const dead = () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; };
 const eperm = () => { const e = new Error('EPERM'); e.code = 'EPERM'; throw e; };
-const base = { kill: ALIVE, readStart: () => null };
+const BOOT = 1_700_000_000_000; const HOST = 'host-a';
+const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, hostname: () => HOST };
 
 let project; let decoy;
 beforeEach(() => {
@@ -46,14 +51,14 @@ describe('where the record lives', () => {
     expect(names[0]).toMatch(/^[0-9a-f]{40}\.json$/);
     expect(names[0]).not.toContain('abcd1234');
     const physical = rec.physicalProject(project);
-    const want = crypto.createHash('sha256').update(`v1\0${physical}\0session\0abcd1234`).digest('hex').slice(0, 40);
+    const want = crypto.createHash('sha256').update(`v2\0${physical}\0session\0abcd1234`).digest('hex').slice(0, 40);
     expect(names[0]).toBe(`${want}.json`);
   });
 
-  test('the record holds pid, kind, id, the physical project, when, and the start identity', () => {
+  test('the record holds pid, kind, id, the physical project, when, the start identity, the boot time and the host', () => {
     rec.recordProcess({ kind: 'wave', id: 'w1', project, pid: 4242 }, { ...base, readStart: () => 'proc:77' });
     const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'wave', 'w1'), 'utf-8'));
-    expect(r).toMatchObject({ v: 1, pid: 4242, kind: 'wave', id: 'w1', project: rec.physicalProject(project), start: 'proc:77' });
+    expect(r).toMatchObject({ v: 2, pid: 4242, kind: 'wave', id: 'w1', project: rec.physicalProject(project), start: 'proc:77', boot: BOOT, host: HOST });
     expect(typeof r.recordedAt).toBe('string');
   });
 
@@ -101,15 +106,45 @@ describe('lookup', () => {
     expect(fs.existsSync(rec.recordFilePath(project, 'session', 's1'))).toBe(false);
   });
 
-  test('a start identity that no longer matches (pid reuse): gone, file removed', () => {
+  test('a start identity that no longer matches (pid reuse): mismatch, file removed', () => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, readStart: () => 'proc:1' });
-    expect(look({ readStart: () => 'proc:2' })).toEqual({ state: 'gone' });
+    expect(look({ readStart: () => 'proc:2' })).toEqual({ state: 'mismatch' });
     expect(fs.existsSync(rec.recordFilePath(project, 'session', 's1'))).toBe(false);
   });
 
-  test('a recorded identity that can no longer be read: gone', () => {
+  test('a recorded identity that can no longer be read: mismatch', () => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, readStart: () => 'proc:1' });
-    expect(look({ readStart: () => null })).toEqual({ state: 'gone' });
+    expect(look({ readStart: () => null })).toEqual({ state: 'mismatch' });
+  });
+
+  test('a record from another boot of this machine: gone, file removed (the tolerance is BOOT_TOLERANCE_MS)', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    expect(look({ bootTime: () => BOOT + rec.BOOT_TOLERANCE_MS - 1 })).toEqual({ state: 'ok', pid: 4242 });
+    expect(look({ bootTime: () => BOOT - rec.BOOT_TOLERANCE_MS + 1 })).toEqual({ state: 'ok', pid: 4242 });
+    expect(look({ bootTime: () => BOOT + rec.BOOT_TOLERANCE_MS + 1 })).toEqual({ state: 'gone' });
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 's1'))).toBe(false);
+  });
+
+  test('a record made on another machine (host name differs): gone', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    expect(look({ hostname: () => 'host-b' })).toEqual({ state: 'gone' });
+  });
+
+  test('a record older than MAX_AGE_MS at lookup: overAge, file removed, even when its process is alive', () => {
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, now: () => t0 });
+    expect(look({ now: () => t0 + rec.MAX_AGE_MS - 1 })).toEqual({ state: 'ok', pid: 4242 });
+    expect(look({ now: () => t0 + rec.MAX_AGE_MS + 1 })).toEqual({ state: 'overAge' });
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 's1'))).toBe(false);
+    expect(rec.MAX_AGE_MS).toBe(24 * 60 * 60 * 1000);
+  });
+
+  test('Linux: a record written while the identity cannot be read logs one warning', () => {
+    logger.warn.mockClear();
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, platform: 'linux', readStart: () => null });
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    rec.recordProcess({ kind: 'session', id: 's2', project, pid: 4242 }, { ...base, platform: 'win32', readStart: () => null });
+    expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
   test('a matching identity: ok', () => {
@@ -123,8 +158,10 @@ describe('lookup', () => {
     ['another project', { project: '/elsewhere' }],
     ['a pid that is not a valid target', { pid: -1 }],
     ['a string pid', { pid: '4242' }],
-    ['another version', { v: 2 }],
+    ['another version', { v: 1 }],
     ['a non-string identity', { start: 5 }],
+    ['no boot time', { boot: 'x' }],
+    ['no host', { host: 5 }],
   ])('a record with %s is malformed: refused', (_n, patch) => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
     const file = rec.recordFilePath(project, 'session', 's1');
@@ -192,15 +229,19 @@ describe('stale records and the folder bound', () => {
     expect(left).toEqual([path.basename(rec.recordFilePath(project, 'session', 'live'))]);
   });
 
-  test('prune keeps at most MAX_RECORDS, dropping the oldest', () => {
+  test('over MAX_RECORDS: prune drops only dead, mismatched or over-age records; live matching ones are all kept and one warning is logged', () => {
+    const t0 = 1_000_000_000_000;
     for (let i = 0; i < rec.MAX_RECORDS + 3; i++) {
-      rec.recordProcess({ kind: 'session', id: `s${i}`, project, pid: 5000 + i }, { ...base, now: () => 1_000_000_000_000 + i * 1000 });
+      rec.recordProcess({ kind: 'session', id: `s${i}`, project, pid: 5000 + i }, { ...base, now: () => t0 + i * 1000 });
     }
-    rec.pruneRecords({ ...base, now: () => 1_000_000_000_000 + rec.MAX_RECORDS * 1000 });
+    rec.recordProcess({ kind: 'session', id: 'gone1', project, pid: 4343 }, { ...base, now: () => t0 });
+    logger.warn.mockClear();
+    const kill = (pid) => { if (pid === 4343) { dead(); } return true; };
+    expect(rec.pruneRecords({ ...base, kill, now: () => t0 + rec.MAX_RECORDS * 1000 })).toBe(1);
     const left = fs.readdirSync(rec.recordsDir()).filter((n) => n.endsWith('.json'));
-    expect(left).toHaveLength(rec.MAX_RECORDS);
-    expect(fs.existsSync(rec.recordFilePath(project, 'session', 's0'))).toBe(false);
-    expect(fs.existsSync(rec.recordFilePath(project, 'session', `s${rec.MAX_RECORDS + 2}`))).toBe(true);
+    expect(left).toHaveLength(rec.MAX_RECORDS + 3);
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 's0'))).toBe(true);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
   test('a record write prunes at most once per interval (a stamp file in the folder)', () => {
@@ -222,12 +263,43 @@ describe('a process records itself and removes the record when it ends', () => {
     expect(fs.existsSync(file)).toBe(false);
   });
 
+  test('removeOwnRecord: a finished leg or sub-wave drops only its own record, at once', () => {
+    rec.recordOwn('session', 'leg1', project, base);
+    rec.recordOwn('session', 'leg2', project, base);
+    rec.removeOwnRecord('session', 'leg1', project);
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 'leg1'))).toBe(false);
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 'leg2'))).toBe(true);
+    rec.recordProcess({ kind: 'session', id: 'leg3', project, pid: 4242 }, base); // not this process: never removed by it
+    rec.removeOwnRecord('session', 'leg3', project);
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 'leg3'))).toBe(true);
+  });
+
+  test('a record renamed into place while the exit step runs is kept (the step moves the file aside before reading it)', () => {
+    rec.recordOwn('council', 'r3', project, base);
+    const file = rec.recordFilePath(project, 'council', 'r3');
+    const realRename = fs.renameSync;
+    const spy = jest.spyOn(fs, 'renameSync').mockImplementation((a, b) => {
+      realRename(a, b);
+      if (a === file) { rec.recordProcess({ kind: 'council', id: 'r3', project, pid: 4242 }, base); } // lands right after the move
+    });
+    try { rec.removeOwnRecords(); } finally { spy.mockRestore(); }
+    expect(JSON.parse(fs.readFileSync(file, 'utf-8')).pid).toBe(4242);
+  });
+
   test('the exit step leaves a record another process has since replaced', () => {
     rec.recordOwn('council', 'r2', project, base);
     const file = rec.recordFilePath(project, 'council', 'r2');
     rec.recordProcess({ kind: 'council', id: 'r2', project, pid: 4242 }, base);
     rec.removeOwnRecords();
     expect(JSON.parse(fs.readFileSync(file, 'utf-8')).pid).toBe(4242);
+  });
+});
+
+describe('a record file swapped between the check and the read', () => {
+  test('the open handle must be the file that was checked: refused', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    const swapped = { ...fs, fstatSync: (fd) => { const st = fs.fstatSync(fd); return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { ino: -1 }); } };
+    expect(rec.lookupRecord({ project, kind: 'session', id: 's1' }, { ...base, fs: swapped })).toEqual({ state: 'refused', reason: 'link' });
   });
 });
 

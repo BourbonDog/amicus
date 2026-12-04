@@ -554,7 +554,7 @@ evals/
 <!-- AUTO:modules -->
 | Module | Purpose | Key Exports |
 |--------|---------|-------------|
-| `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `plansFor()`, `noticeField()`, `stopAndNarrate()` |
+| `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `plansFor()`, `noticeField()`, `stopSentence()`, `stopAndNarrate()` |
 | `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
@@ -891,7 +891,7 @@ evals/
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
 | `utils/process-notices.js` |  | `recordProcessNotice()`, `processNotices()`, `resetProcessNotices()`, `mergeNotices()`, `withProcessNotices()` |
 | `utils/process-record-io.js` | The checks behind the user-level process record (utils/process-record.js): the record folder and a | `REASONS`, `judgeFolder()`, `readRecordFile()`, `readStartIdentity()` |
-| `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `MAX_AGE_MS`, `MAX_RECORDS`, `PRUNE_INTERVAL_MS`, `recordsDir()` |
+| `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `MAX_AGE_MS`, `BOOT_TOLERANCE_MS`, `MAX_RECORDS`, `PRUNE_INTERVAL_MS` |
 | `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `envPathKey()`, `setEnvPath()`, `pathEntriesInside()` |
 | `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
 | `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |

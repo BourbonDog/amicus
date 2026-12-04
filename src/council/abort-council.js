@@ -51,8 +51,9 @@ function readWave(waveDir) {
 /**
  * Abort a council run via its pointer: checkpoint run.json aborted (abort-wins)
  * and cascade to every in-flight sub-wave + its legs so they settle.
- * @returns {null|{alreadyTerminal: true, status}|{refusedTooMany: string}|{aborted: true, cascaded: number, notices?: string[], refused?: string[], refusedIds?: object[], legsCut?: true, refusedCount?: number}}
- *   `notices`: what was not signalled and why, fixed sentences (utils/abort-signal.js);
+ * @returns {null|{alreadyTerminal: true, status}|{refusedTooMany: string}|{aborted: true, cascaded: number, signalPlanned?: true, notices?: string[], refused?: string[], refusedIds?: object[], legsCut?: true, refusedCount?: number}}
+ *   `signalPlanned`: the recorded process is signalled if it outlives the grace period; `notices`: what
+ *   was not signalled and why, fixed sentences (utils/abort-signal.js);
  *   `refusedTooMany`: over a ceiling, nothing changed; `refused`: why each refused wave or leg id was skipped
  *   (cascadeWave), named through runText, at most legCap() of them; `refusedIds`: the same as `{ id, why }`.
  */
@@ -101,7 +102,7 @@ function abortCouncilRun(project, taskId) {
     try { sig.stopPlanned([plan]).catch(() => {}); } catch { /* best-effort */ }
   }
   const shown = lb.reportList(refused); const shownIds = lb.reportList(refusedIds).list;
-  return { aborted: true, cascaded, ...(plan.notices.length ? { notices: plan.notices } : {}),
+  return { aborted: true, cascaded, ...(plan.pid ? { signalPlanned: true } : {}), ...(plan.notices.length ? { notices: plan.notices } : {}),
     ...(refused.length ? { refused: shown.list, refusedIds: shownIds } : {}),
     ...(shown.cut ? { legsCut: true, refusedCount: shown.count } : {}) };
 }

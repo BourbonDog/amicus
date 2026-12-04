@@ -1,34 +1,47 @@
 /**
  * The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js)
  * and amicus_abort (mcp-server.js). The process to stop is the one amicus recorded itself in the
- * user-level record (utils/process-record.js), looked up through utils/abort-signal.js; the pid in the
- * session's metadata.json is only compared with it, never signalled and never printed.
+ * user-level record (utils/process-record.js), looked up through utils/abort-signal.js. Which processes
+ * those are is decided by the records found for the id, never by the `type` in the session's
+ * metadata.json; the pids in that file are only compared with the records, never signalled, never printed.
  */
 'use strict';
 
 const sig = require('./utils/abort-signal');
 
 /**
- * The plans for a running session or wave: a session's own process; a wave's process and the engine the
- * wave started for itself. Keyed by the project whose sessions directory holds the session.
+ * The plans for a running session or wave id. Every kind is looked up for the id, keyed by the project
+ * whose sessions directory holds it: a recorded session process; else a recorded wave process and the
+ * engine that wave started; else nothing to signal (and the no-record sentence when the file names a pid).
+ * This is the one place plans for a session or wave are built.
  * @param {{project: string, taskId: string, meta: object}} o `meta`: the session's metadata.json
- * @returns {Array<{pid: number|null, notices: string[]}>}
+ * @returns {Array<{pid: number|null, notices: string[], key: object, state: string}>}
  */
 function plansFor({ project, taskId, meta }) {
   const owner = require('./utils/session-path').sessionOwnerProject(project, taskId);
-  if (meta.type === 'wave') {
-    return [
-      sig.planSignal({ project: owner, kind: 'wave', id: taskId, filePid: meta.pid }),
-      sig.planSignal({ project: owner, kind: 'wave-engine', id: taskId, filePid: meta.goPid }),
-    ];
-  }
-  return [sig.planSignal({ project: owner, kind: 'session', id: taskId, filePid: meta.pid })];
+  const plan = (kind, filePid) => sig.planSignal({ project: owner, kind, id: taskId, filePid });
+  const [session, wave, engine] = [plan('session', meta.pid), plan('wave', meta.pid), plan('wave-engine', meta.goPid)];
+  const has = (p) => p.state !== 'none';
+  if (has(session)) { return [session, ...[wave, engine].filter(has)]; } // a session's own goPid is never signalled
+  if (has(wave)) { return [wave, engine]; }
+  return [session, ...(has(engine) ? [engine] : [])];
 }
 
 /** The `notice` field of an amicus_abort result: every sentence once, or nothing. */
 function noticeField(plans) {
   const { notices } = sig.mergePlans(plans);
   return notices.length ? { notice: notices.join(' ') } : {};
+}
+
+/**
+ * What an amicus_abort result says will happen to the process: a stop only when one is planned.
+ * @param {'session'|'fan-out'|'council run'} what
+ * @param {boolean} planned a recorded pid will be signalled if it outlives the grace period
+ */
+function stopSentence(what, planned) {
+  return planned
+    ? `if the ${what} process amicus recorded is still running after the grace period, amicus stops it.`
+    : `the ${what} stops itself at its next check of the abort mark; amicus is not stopping its process.`;
 }
 
 /**
@@ -43,14 +56,14 @@ async function stopAndNarrate({ project, taskId, meta, say }) {
   for (const n of notices) { process.stderr.write(`${n}\n`); }
   if (pids.length === 0) { return; }
   const graceSec = Math.ceil(require('./utils/abort-coordinator').abortGraceMs() / 1000);
-  const what = meta.type === 'wave' ? 'wave' : 'session';
-  say(`Waiting up to ${graceSec}s for the ${what} process (pid ${pids.join(', ')}) to exit gracefully...`);
-  const { killed, exited } = await sig.stopPlanned(plans);
-  const stuck = pids.filter((p) => !killed.includes(p) && !exited.includes(p));
+  say(`Waiting up to ${graceSec}s for the process amicus recorded (pid ${pids.join(', ')}) to exit gracefully...`);
+  const { killed, exited, refused } = await sig.stopPlanned(plans);
+  const stuck = pids.filter((p) => !killed.includes(p) && !exited.includes(p) && !refused.includes(p));
   if (killed.length > 0) { say(`Process ${killed.join(', ')} did not exit in time — sent SIGTERM (a hard kill on Windows).`); }
-  else if (stuck.length === 0) { say('Process exited cleanly.'); }
+  else if (stuck.length === 0 && refused.length === 0) { say('Process exited cleanly.'); }
+  if (refused.length > 0) { say(`Process ${refused.join(', ')} no longer matches amicus's record, so it was not signalled.`); }
   // 3.1 contract: an EPERM-unkillable pid lands in NEITHER array — it is still alive and could not be signalled.
   if (stuck.length > 0) { say(`Process ${stuck.join(', ')} is still running — could not signal it (insufficient permission). It may require manual termination.`); }
 }
 
-module.exports = { plansFor, noticeField, stopAndNarrate };
+module.exports = { plansFor, noticeField, stopSentence, stopAndNarrate };

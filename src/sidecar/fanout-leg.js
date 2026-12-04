@@ -255,6 +255,7 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
   if (legDir) {
     if (summary) { require('../utils/run-file-write').writeSessionFile(SessionPaths.summaryFile(legDir), summary, { mode: 0o600 }); }
     finalMeta = writeLegPatch(legDir, legPatch);
+    require('../utils/process-record').removeOwnRecord('session', legId, project); // the leg has ended: its record goes now
   }
   if (waveDir) {
     try {

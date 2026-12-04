@@ -341,7 +341,8 @@ function checkPackForward(packForward, packRecord, prompt, project) {
  * user-level process record (utils/process-record.js). The child records itself too when it starts.
  */
 function recordChild(kind, id, project, child) {
-  if (child && typeof child.pid === 'number') { require('./utils/process-record').recordProcess({ kind, id, project, pid: child.pid }); }
+  // A record that cannot be written is said on this result (the child's notice, logNoticeBlocks).
+  if (child && typeof child.pid === 'number') { require('./utils/process-record').recordStarted(kind, id, project, child.pid, { child }); }
 }
 
 /** An abort's `notice` field from a list of fixed sentences (utils/abort-signal.js), or nothing. */
@@ -1312,7 +1313,7 @@ const handlers = {
           taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...noticesField(council.notices), ...refusedField(council.refusedIds),
           ...(council.legsCut ? { legsCut: true, refusedCount: council.refusedCount } : {}), // the refused list, cut (utils/leg-budget.js)
           message: `Council run abort requested. ${council.cascaded} running leg(s) marked aborted; ` +
-            'the engine process will finalize run.json as aborted shortly.',
+            require('./abort-process').stopSentence('council run', !!council.signalPlanned),
         }, opts)));
       }
       return notFoundResult(input.taskId, cwd, opts); // #281: names an outside council run's address (mcp-not-found.js)
@@ -1357,22 +1358,22 @@ const handlers = {
         taskId: input.taskId, status: 'aborted', legsAborted, ...ap.noticeField(plans), ...refusedField(lb.reportList(refused).list),
         ...(lb.reportList(refused).cut ? { legsCut: true, refusedCount: refused.length } : {}),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
-          'the fan-out process will terminate shortly.',
+          ap.stopSentence('fan-out', require('./utils/abort-signal').mergePlans(plans).pids.length > 0),
       }), opts)));
     }
 
     // Single session: marker FIRST — the headless loop and the interactive
     // abort watch honor it within ~2s and tear down gracefully (mirror flush,
     // usage persist, server-side abortSession). SIGTERM only a process that
-    // outlives the grace window. NEVER touch goPid here: on the shared-server
-    // path it is the server every session shares (pid is null there, so that
-    // path is marker-only by construction).
+    // outlives the grace window. A session's goPid is never signalled (abort-process.js :: plansFor):
+    // on the shared-server path it is the server every session shares (pid is null there and nothing is
+    // recorded, so that path is marker-only by construction).
     markAborted(sessionDir, 'manual abort (MCP)');
     require('./utils/abort-signal').stopPlanned(plans).catch(() => { /* best-effort */ });
 
     return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
       taskId: input.taskId, status: 'aborted', ...ap.noticeField(plans),
-      message: 'Session abort requested. The Amicus process will terminate shortly.',
+      message: `Session abort requested. The session is marked aborted; ${ap.stopSentence('session', require('./utils/abort-signal').mergePlans(plans).pids.length > 0)}`,
     }), opts)));
   },
 

@@ -3,7 +3,7 @@
  * The MCP server's own session paths follow the lane's two rules:
  * - a pid read from a session's metadata.json is never signalled: amicus_abort signals only the pid in
  *   the user-level process record (utils/abort-signal.js) and, with none, says so with the CLI's fixed
- *   sentence (SENTENCES.legacy); amicus_status probes it only when it is a valid shape, else reads no pid;
+ *   sentence (SENTENCES.none) when the file names a pid; amicus_status probes it only when it is a valid shape, else reads no pid;
  * - a `.claude` or sessions dir that is itself a link is never followed: getSessionDir and the
  *   session path resolver refuse it, and amicus_list does not list through it.
  * process.kill is a recording mock in every test; no real process is signalled.
@@ -18,7 +18,7 @@ jest.mock('../src/utils/logger', () => ({
 }));
 
 const { handlers } = require('../src/mcp-server');
-const LEGACY = require('../src/utils/abort-signal').SENTENCES.legacy;
+const LEGACY = require('../src/utils/abort-signal').SENTENCES.none;
 const { plantRecord } = require('./helpers/process-record');
 const { getSessionDir } = require('../src/session-manager');
 const { safeSessionDir } = require('../src/utils/session-path');
@@ -50,7 +50,7 @@ describe('amicus_abort: a metadata.json pid with no record is reported with the 
     writeSession('beefb0b1', { status: 'running', pid });
     const body = parse(await handlers.amicus_abort({ taskId: 'beefb0b1' }, project));
     expect(body.status).toBe('aborted');
-    expect(body.notice).toBe(LEGACY);
+    expect(body.notice).toBe(pid > 1 ? LEGACY : undefined); // a value that is no pid shape says nothing about a process
     await new Promise((r) => setTimeout(r, 300));
     expect(killSpy).not.toHaveBeenCalled();
   });
@@ -58,7 +58,7 @@ describe('amicus_abort: a metadata.json pid with no record is reported with the 
   test('wave, pid -1', async () => {
     writeSession('beefb0b2', { status: 'running', type: 'wave', legs: [], pid: -1 });
     const body = parse(await handlers.amicus_abort({ taskId: 'beefb0b2' }, project));
-    expect(body.notice).toBe(LEGACY);
+    expect(body.notice).toBeUndefined(); // -1 is no pid shape
     await new Promise((r) => setTimeout(r, 300));
     expect(killSpy.mock.calls.filter(([p]) => p === -1)).toEqual([]);
   });

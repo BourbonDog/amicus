@@ -74,8 +74,23 @@ function readRecordFile(file, deps) {
   if (!st.isFile() || st.nlink > 1) { return { reason: 'link' }; }
   const r = ownerModeReason(st, s);
   if (r) { return { reason: r }; }
+  // Read through one handle, opened without following a link where the platform can, and only when that
+  // handle is the very file judged above (same device and inode): a swap in between is refused.
+  const c = s.fs.constants || fsDefault.constants;
+  const flags = c.O_RDONLY | (s.platform !== 'win32' && typeof c.O_NOFOLLOW === 'number' ? c.O_NOFOLLOW : 0);
+  let fd;
+  try { fd = s.fs.openSync(file, flags); } catch (err) {
+    if (err && err.code === 'ENOENT') { return { missing: true }; }
+    return { reason: err && err.code === 'ELOOP' ? 'link' : 'unreadable' };
+  }
+  let text;
   try {
-    const record = JSON.parse(s.fs.readFileSync(file, 'utf-8'));
+    const fst = s.fs.fstatSync(fd);
+    if (!fst.isFile() || fst.nlink > 1 || fst.ino !== st.ino || fst.dev !== st.dev) { return { reason: 'link' }; }
+    text = s.fs.readFileSync(fd, 'utf-8');
+  } catch { return { reason: 'unreadable' }; } finally { try { s.fs.closeSync(fd); } catch { /* closed */ } }
+  try {
+    const record = JSON.parse(text);
     return record && typeof record === 'object' && !Array.isArray(record) ? { record } : { reason: 'malformed' };
   } catch { return { reason: 'malformed' }; }
 }

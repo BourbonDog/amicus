@@ -45,3 +45,15 @@ test('amicus_resume: the started child is recorded by its spawned pid, for the p
   expect(r).toMatchObject({ pid: 47474, kind: 'session', id: 'beef6001' });
   expect(killSpy.mock.calls.every((c) => c[1] === 0)).toBe(true);
 });
+
+test('a record that cannot be written is said on the tool result: abort cannot stop this run', async () => {
+  const dir = path.join(project, '.claude', 'amicus_sessions', 'beef6002');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId: 'beef6002', status: 'complete' }));
+  fs.mkdirSync(path.dirname(rec.recordsDir()), { recursive: true });
+  fs.writeFileSync(rec.recordsDir(), 'x');
+  try {
+    const res = await handlers.amicus_resume({ taskId: 'beef6002' }, project);
+    expect(res.content.map((c) => c.text).join('\n')).toContain(require('../src/utils/abort-signal').SENTENCES.unrecorded);
+  } finally { fs.rmSync(rec.recordsDir(), { force: true }); }
+});

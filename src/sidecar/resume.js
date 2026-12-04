@@ -98,6 +98,7 @@ function updateSessionStatus(sessionDir, status) {
   meta.status = status;
   if (status === 'running') {
     meta.resumedAt = new Date().toISOString();
+    meta.pid = process.pid; // this process is the session's now (it records itself: utils/process-record.js)
     // #218 PR 4 whole-branch review (REC-3): the per-attempt fields are this attempt's to stamp
     // — an abort or crash of the resumed run must not ship the previous attempt's as its own
     // (the terminal writers preserve every key they do not set). Named mutant

@@ -68,6 +68,7 @@ async function finishWave({ wave, waveDir, waveId, project, exitCode, completedA
   const { emitWaveTerminal } = require('../observe/events');
   const wavePath = writeWaveDoc(waveDir, wave);
   writeWaveMetadata(waveDir, { status: wave.status, completedAt });
+  require('../utils/process-record').removeOwnRecord('wave', waveId, project); // the wave has ended: its record goes now
   emitWaveTerminal(waveDir, waveId, { status: wave.status, counts: wave.counts, usage: wave.usage, exitCode }, follow);
   await require('../observe/on-complete').fireWaveOnComplete(onComplete, wave,
     { waveId, waveDir, wavePath, exitCode, project }, onCompleteDeps);
@@ -118,7 +119,7 @@ function stampLegAttribution(legs, options) {
  * removed when this process exits, which reaps that engine.
  */
 function recordWaveEngine(waveDir, { waveId, project, goPid }) {
-  require('../utils/process-record').recordProcess({ kind: 'wave-engine', id: waveId, project, pid: goPid, removeAtExit: true });
+  require('../utils/process-record').recordStarted('wave-engine', waveId, project, goPid, { removeAtExit: true }); // warns when it cannot
   return writeWaveMetadata(waveDir, { goPid });
 }
 

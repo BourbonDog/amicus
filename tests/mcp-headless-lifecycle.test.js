@@ -305,7 +305,7 @@ describe('MCP Headless Lifecycle Integration', () => {
         try {
           const data = parseResult(await handlers.amicus_abort({ taskId }, tmpDir));
           expect(data.status).toBe('aborted');
-          expect(data.notice).toBe(require('../src/utils/abort-signal').SENTENCES.legacy);
+          expect(data.notice).toBe(require('../src/utils/abort-signal').SENTENCES.none);
           await jest.advanceTimersByTimeAsync(1000);
           expect(killSpy.mock.calls.filter(([, sig]) => sig !== 0)).toEqual([]);
           expect(parseResult(await handlers.amicus_status({ taskId }, tmpDir)).status).toBe('aborted');

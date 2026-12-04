@@ -106,8 +106,12 @@ function killPidHard(pid, kill = process.kill.bind(process)) {
  * (MCP handler) fire-and-forget the returned promise instead.
  *
  * @param {number|null|Array<number|null>} pids
- * @param {{graceMs?:number, pollMs?:number, escalate?:{killGraceMs?:number}, deps?:{kill?:Function, sleep?:Function}}} [opts]
- * @returns {Promise<{killed:number[], exited:number[], escalated:number[]}>}
+ * `verify` (abort-signal.js :: stopPlanned): called with each pid immediately before its SIGTERM and its
+ * SIGKILL; a pid it does not confirm is not signalled and is listed in `refused`.
+ *
+ * @param {number|null|Array<number|null>} pids
+ * @param {{graceMs?:number, pollMs?:number, escalate?:{killGraceMs?:number}, verify?:(pid:number)=>boolean, deps?:{kill?:Function, sleep?:Function}}} [opts]
+ * @returns {Promise<{killed:number[], exited:number[], escalated?:number[], refused?:number[]}>}
  */
 async function waitThenKill(pids, opts = {}) {
   const graceMs = opts.graceMs !== undefined ? opts.graceMs : abortGraceMs();
@@ -123,7 +127,9 @@ async function waitThenKill(pids, opts = {}) {
     await sleep(pollMs);
     remaining = remaining.filter((pid) => isAlive(pid, kill));
   }
-  const killed = remaining.filter((pid) => killPidBestEffort(pid, kill));
+  const verify = opts.verify || (() => true); const refused = [];
+  const confirmed = (pid) => { if (verify(pid)) { return true; } refused.push(pid); return false; };
+  const killed = remaining.filter((pid) => confirmed(pid) && killPidBestEffort(pid, kill));
   const exited = targets.filter((pid) => !remaining.includes(pid));
 
   let escalated = [];
@@ -137,11 +143,11 @@ async function waitThenKill(pids, opts = {}) {
     }
     // Anyone SIGTERM'd that isn't in the final stillAlive set exited on its
     // own during the kill-grace window; anyone left gets SIGKILL'd here.
-    escalated = stillAlive.filter((pid) => killPidHard(pid, kill));
+    escalated = stillAlive.filter((pid) => confirmed(pid) && killPidHard(pid, kill));
     for (const pid of killed) { exited.push(pid); }
   }
 
-  return opts.escalate ? { killed, exited, escalated } : { killed, exited };
+  return { killed, exited, ...(opts.escalate ? { escalated } : {}), ...(opts.verify ? { refused } : {}) };
 }
 
 /**

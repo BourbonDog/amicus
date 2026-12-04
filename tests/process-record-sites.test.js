@@ -63,6 +63,42 @@ describe('a process records itself', () => {
     } finally { fs.rmSync(outside, { recursive: true, force: true }); }
   });
 
+  test('a finished wave (finishWave) drops its own record at once; the engine record stays until exit', async () => {
+    const { writeWaveMetadata, finishWave, recordWaveEngine } = require('../src/sidecar/fanout-wave-io');
+    const waveDir = path.join(project, '.claude', 'amicus_sessions', 'cafe5101');
+    fs.mkdirSync(waveDir, { recursive: true });
+    writeWaveMetadata(waveDir, { taskId: 'cafe5101', type: 'wave', status: 'running', pid: process.pid, project });
+    jest.spyOn(process, 'kill').mockImplementation(() => true);
+    try { recordWaveEngine(waveDir, { waveId: 'cafe5101', project, goPid: 4343 }); } finally { jest.restoreAllMocks(); }
+    await finishWave({ wave: { status: 'complete', counts: {}, usage: null }, waveDir, waveId: 'cafe5101', project, exitCode: 0,
+      completedAt: new Date().toISOString(), follow: false, emit: () => {}, onComplete: undefined });
+    expect(readRec(project, 'wave', 'cafe5101')).toBeNull();
+    expect(readRec(project, 'wave-engine', 'cafe5101')).toMatchObject({ pid: 4343 });
+  });
+
+  test('a record that cannot be written: one warning on stderr that abort cannot stop this run', () => {
+    const { createSessionMetadata } = require('../src/sidecar/start-metadata');
+    const { SENTENCES } = require('../src/utils/abort-signal');
+    fs.mkdirSync(path.dirname(rec.recordsDir()), { recursive: true });
+    fs.writeFileSync(rec.recordsDir(), 'x'); // the folder cannot be created
+    const err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      createSessionMetadata('beef5003', project, { model: 'm', prompt: 'p', noUi: true });
+      createSessionMetadata('beef5004', project, { model: 'm', prompt: 'p', noUi: true });
+    } finally { fs.rmSync(rec.recordsDir(), { force: true }); }
+    const calls = err.mock.calls.slice(); err.mockRestore();
+    const lines = calls.map((c) => String(c[0])).filter((s) => s.includes(SENTENCES.unrecorded));
+    expect(lines).toEqual([`Warning: ${SENTENCES.unrecorded}\n`]);
+  });
+
+  test('a resumed session names its own process in metadata.json too (no file/record disagreement)', () => {
+    const { updateSessionStatus } = require('../src/sidecar/resume');
+    const dir = path.join(project, '.claude', 'amicus_sessions', 'beef5005');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId: 'beef5005', status: 'complete', pid: 51515 }));
+    expect(updateSessionStatus(dir, 'running').pid).toBe(process.pid);
+  });
+
   test('the exit step removes what this process recorded for itself', () => {
     const { createSessionMetadata } = require('../src/sidecar/start-metadata');
     createSessionMetadata('beef5002', project, { model: 'm', prompt: 'p', noUi: true });
@@ -116,11 +152,18 @@ describe('wiring: the starters record by the pid they hold, never a file value',
     expect(t).toMatch(/recordChild\('session', taskId, cwd, child\);\s*recordSession\(taskId, cwd\)/);
     expect(t).toMatch(/recordChild\('session', input\.taskId, [^\n]*sessionOwnerProject\(cwd, input\.taskId\), child\)/);
     expect(t).toMatch(/recordChild\('wave', waveId, cwd, child\)/);
-    expect(t).toMatch(/recordProcess\(\{ kind, id, project, pid: child\.pid \}\)/);
+    expect(t).toMatch(/recordStarted\(kind, id, project, child\.pid, \{ child \}\)/);
   });
 
-  test('the MCP council handler records its CLI child by the spawned pid', () => {
-    expect(code('src/mcp-council-run.js')).toMatch(/recordProcess\(\{ kind: 'council', id: runId, project, pid: child\.pid \}\)/);
+  test('the MCP council handler records its CLI child by the spawned pid, before spawn.pid names it', () => {
+    const t = code('src/mcp-council-run.js');
+    expect(t).toMatch(/recordStarted\('council', runId, project, child\.pid, \{ child \}\)/);
+    expect(t.indexOf("recordStarted('council'")).toBeLessThan(t.indexOf('runState.writeSpawnPid(runDir, child.pid)'));
+  });
+
+  test('a fan-out leg drops its record as soon as its terminal status is written; a wave as soon as it finishes', () => {
+    expect(code('src/sidecar/fanout-leg.js')).toMatch(/finalMeta = writeLegPatch\(legDir, legPatch\);\s*require\('\.\.\/utils\/process-record'\)\.removeOwnRecord\('session', legId, project\);/);
+    expect(code('src/sidecar/fanout-wave-io.js')).toMatch(/writeWaveMetadata\(waveDir, \{ status: wave\.status, completedAt \}\);\s*require\('\.\.\/utils\/process-record'\)\.removeOwnRecord\('wave', waveId, project\);/);
   });
 
   test('a resumed session records itself under the project that holds the session', () => {

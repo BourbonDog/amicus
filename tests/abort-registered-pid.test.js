@@ -53,6 +53,11 @@ afterEach(async () => {
 const sent = () => killSpy.mock.calls.filter((c) => c[1] !== 0).map((c) => c[0]);
 const said = () => [...errSpy.mock.calls.map((c) => String(c[0])), ...logSpy.mock.calls.map((c) => c.join(' '))].join('\n');
 const plant = (kind, id, pid, deps = {}) => rec.recordProcess({ kind, id, project, pid }, { readStart: () => null, ...deps });
+const patchRecord = (kind, id, patch) => {
+  const file = rec.recordFilePath(project, kind, id);
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf-8')), ...patch }), { mode: 0o600 });
+};
+const PLANNED = /amicus stops it/; // the MCP message when a signal is planned
 
 function seedSession(id, meta) {
   const dir = path.join(project, '.claude', 'amicus_sessions', id);
@@ -86,18 +91,53 @@ const PATHS = {
 describe.each(Object.keys(PATHS))('%s', (name) => {
   const P = PATHS[name];
 
-  test('a pid in the project file and no record: no signal, and the earlier-version sentence', async () => {
+  test('a pid in the project file and no record: no signal, and the no-record sentence', async () => {
     P.seed(FILE_PID);
     const out = await P.abort();
     expect(sent()).toEqual([]);
-    expect(out).toContain(SENTENCES.legacy);
+    expect(out).toContain(SENTENCES.none);
+    expect(out).not.toMatch(PLANNED);
+    expect(out).not.toMatch(/terminate shortly/);
   });
 
-  test("a matching record: the recorded pid is signalled", async () => {
+  test('a matching record: the recorded pid is signalled (and over MCP the message says a stop is planned)', async () => {
     P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
     const out = await P.abort();
     expect(sent()).toEqual([REC_PID]);
-    expect(out).not.toContain(SENTENCES.legacy);
+    expect(out).not.toContain(SENTENCES.none);
+    if (name.startsWith('MCP')) { expect(out).toMatch(PLANNED); }
+  });
+
+  test('a record older than the age limit: no signal, the over-age sentence', async () => {
+    P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
+    patchRecord(P.kind, P.id, { recordedAt: new Date(Date.now() - rec.MAX_AGE_MS - 60_000).toISOString() });
+    const out = await P.abort();
+    expect(sent()).toEqual([]);
+    expect(out).toContain(SENTENCES.overAge);
+    expect(out).not.toMatch(PLANNED);
+  });
+
+  test.each([['another boot', { bootTime: true }], ['another host', { host: 'not-this-machine' }]])(
+    'a record from %s: no signal, the gone sentence', async (_n, patch) => {
+      P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
+      patchRecord(P.kind, P.id, patch.bootTime ? { boot: rec.bootTime() - 10 * 60_000 } : patch);
+      const out = await P.abort();
+      expect(sent()).toEqual([]);
+      expect(out).toContain(SENTENCES.gone);
+    });
+
+  test('a record naming the process running the abort: no signal, the self sentence', async () => {
+    P.seed(process.pid); plant(P.kind, P.id, process.pid);
+    const out = await P.abort();
+    expect(sent()).toEqual([]);
+    expect(out).toContain(SENTENCES.self);
+  });
+
+  test('the start identity changes between the plan and the delayed signal: no signal', async () => {
+    P.seed(REC_PID); plant(P.kind, P.id, REC_PID, { readStart: () => 'proc:1' });
+    jest.spyOn(io, 'readStartIdentity').mockReturnValueOnce('proc:1').mockReturnValue('proc:2');
+    await P.abort();
+    expect(sent()).toEqual([]);
   });
 
   test("a record and a different file pid: the record's pid is signalled, the file's is ignored and said so", async () => {
@@ -115,12 +155,12 @@ describe.each(Object.keys(PATHS))('%s', (name) => {
     expect(fs.existsSync(rec.recordFilePath(project, P.kind, P.id))).toBe(false);
   });
 
-  test('a record whose start identity no longer matches (pid reuse): no signal', async () => {
+  test('a record whose start identity no longer matches (pid reuse): no signal, the mismatch sentence', async () => {
     P.seed(REC_PID); plant(P.kind, P.id, REC_PID, { readStart: () => 'proc:1' });
     jest.spyOn(io, 'readStartIdentity').mockReturnValue('proc:2');
     const out = await P.abort();
     expect(sent()).toEqual([]);
-    expect(out).toContain(SENTENCES.gone);
+    expect(out).toContain(SENTENCES.mismatch);
   });
 
   test('a record folder that is a link to a local decoy: no signal, one sentence', async () => {
@@ -160,7 +200,34 @@ describe('the wave engine (goPid)', () => {
     plant('wave', 'cafe3002', REC_PID);
     const r = await handlers.amicus_abort({ taskId: 'cafe3002' }, project); await sleep(450);
     expect(sent()).toEqual([REC_PID]);
-    expect(r.content[0].text).toContain(SENTENCES.legacy);
+    expect(r.content[0].text).toContain(SENTENCES.none);
+  });
+});
+
+describe('the kind of process is taken from the records, never from the type in the project file', () => {
+  test.each(['CLI', 'MCP'])('%s: a session whose file says it is a wave: its recorded session process is signalled', async (via) => {
+    seedSession('beef8001', { type: 'wave', legs: [], pid: FILE_PID });
+    plant('session', 'beef8001', REC_PID);
+    if (via === 'CLI') { await handleAbort({ _: ['abort', 'beef8001'], cwd: project }); }
+    else { await handlers.amicus_abort({ taskId: 'beef8001' }, project); await sleep(450); }
+    expect(sent()).toEqual([REC_PID]);
+  });
+
+  test.each(['CLI', 'MCP'])('%s: a wave whose file names no type: its recorded wave process and engine are signalled', async (via) => {
+    seedSession('cafe8002', { pid: FILE_PID });
+    plant('wave', 'cafe8002', REC_PID); plant('wave-engine', 'cafe8002', REC_GO);
+    if (via === 'CLI') { await handleAbort({ _: ['abort', 'cafe8002'], cwd: project }); }
+    else { await handlers.amicus_abort({ taskId: 'cafe8002' }, project); await sleep(450); }
+    expect(sent().sort()).toEqual([REC_PID, REC_GO].sort());
+  });
+});
+
+describe('a file value that is no pid', () => {
+  test.each([['x'], [0], [false]])('pid %p and no record: no signal and nothing said about a process', async (v) => {
+    seedSession('beef8101', { pid: v });
+    const r = await handlers.amicus_abort({ taskId: 'beef8101' }, project); await sleep(100);
+    expect(sent()).toEqual([]);
+    expect(r.content[0].text).not.toContain(SENTENCES.none);
   });
 });
 
