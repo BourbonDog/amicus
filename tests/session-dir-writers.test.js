@@ -246,3 +246,23 @@ describe('the session writers write through the helper', () => {
     expect(snapshot(decoy)).toEqual(before);
   });
 });
+
+describe('MCP amicus_council_run: a child log that was not opened is said once in the result', () => {
+  const run = async (child) => {
+    const project = path.join(root, 'proj');
+    const briefingFile = path.join(root, 'brief-in.md');
+    fs.writeFileSync(briefingFile, 'Review this.');
+    return require('../src/mcp-council-run').handleCouncilRunTool({ briefingFile, models: ['gemini', 'gpt', 'qwen'], outDir: 'cr1' }, project, {
+      spawnFn: () => child, clientName: 'cowork', autoOpen: { decide: () => ({ open: false, reason: 'test' }), launch: () => ({ launched: false }) },
+    });
+  };
+  test('the notice the spawn stamped is one text block', async () => {
+    const res = await run({ pid: undefined, logNotice: 'Notice: this run started without a log file (debug.log was not opened): x' });
+    expect(res.isError).toBeFalsy();
+    expect(res.content.filter((c) => /debug\.log/.test(c.text))).toHaveLength(1);
+  });
+  test('control: no notice, no block', async () => {
+    const res = await run({ pid: undefined });
+    expect(res.content.filter((c) => /debug\.log/.test(c.text))).toEqual([]);
+  });
+});

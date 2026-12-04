@@ -231,6 +231,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   // PR #207 round 2 (A1) + round 5 (A1): the alias-shadow notice's MCP surface,
   // sited past every return that discards `notices` — rationale on its own def.
   auditBenchAliases(bench, chair, critic, notices);
+  if (child && typeof child.logNotice === 'string') { notices.push(child.logNotice); } // mcp-debug-log.js: the child started without its log
   // Task 15 (spec §5.3): the run is now known-launched under runId — mark it
   // for a best-effort terminal notify. runWait's poll loop (mcp-wait.js) is
   // the only code that later sees this council run reach terminal state.
