@@ -243,6 +243,13 @@ test('the merge keeps a non-boolean as it is for an inverted entry, so the schem
   expect(merged('false')).toBe('false');
 });
 
+test('a key a pack could fill with no rule in the schema is refused, not passed', () => {
+  const { packInputError } = require('../src/mcp-pack-check');
+  const pe = packInputError('amicus_start', { unruled: true }, { paramMap: { unruled: 'unruled' }, packName: 'p1' });
+  expect(pe).toContain('options.unruled (for unruled)');
+  expect(packInputError('amicus_start', { noUi: true }, { paramMap: SOLO_PACK_PARAM_MAP, packName: 'p1' })).toBeNull();
+});
+
 // GREEN at base (preservation).
 test('typed values from a pack work as before: noUi, noContext, debate, maxCost and template', async () => {
   const solo = await run('amicus_start', { ...PACK, kind: 'solo', model: 'a/b', options: { noUi: true, noContext: true } });
