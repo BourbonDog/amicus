@@ -18,3 +18,8 @@ test('setupHooks starts setup-hooks.js with the absolute path of the running Nod
   expect(cmd).toBe(process.execPath);
   expect(args[0]).toMatch(/setup-hooks\.js$/);
 });
+
+test('setupHooks runs with the OS temp folder as its working folder', () => {
+  postinstall.setupHooks();
+  expect(execFileSync.mock.calls[0][2].cwd).toBe(require('../src/utils/program-path').NEUTRAL_CWD);
+});
