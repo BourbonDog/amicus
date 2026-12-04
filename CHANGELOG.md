@@ -229,22 +229,22 @@ All notable changes to Amicus are documented here. Format follows
   instead of throwing; an empty body is logged as it was); an MCP-spawned run persists both in
   its session `debug.log`.
   (lane sec review M3)
-- **Over MCP, amicus reads a named file only from the project, a client root, a listed root or the
+- **Over MCP, amicus reads a named file only from a folder the client opened, a listed folder or the
   temp folder, and not through a link.** amicus_council_run's `briefingFile` and `claudeReviewFile`,
   a `pack` given as a path to amicus_start, amicus_fanout or amicus_council_run, and a template path
-  named inside such a pack (`briefing.template`) must lie, by their real location, inside the call's
-  project folder, a root the MCP client declared, a folder listed in `AMICUS_PROJECT_ROOTS`, or the
-  operating system's temp folder. The home folder as such is not one of these places; when the
-  project is the home folder itself (or a folder that holds it), only the other three count. The file
-  is resolved one directory at a time from that folder: no directory on the way below it, and not the
-  file itself, may be a link or junction; it must be a regular file with a single name on disk; and
-  amicus reads it (or hands the engine) at the path it reached. Anything else is refused with a
-  sentence that names the allowed places and how to add one, without repeating the value.
-  **Upgrade note:** over MCP these files must now be in the project, a client root, a folder listed
-  in `AMICUS_PROJECT_ROOTS` or the temp folder (a briefing kept elsewhere under the home folder, for
-  example, is refused: move it into the project or list its folder), and one kept behind a link must
-  be named by its real path. A missing `claudeReviewFile` is refused before the run starts. The
-  command line (`--prompt-file`, `--claude-review`, `--pack`, `--template`) is unchanged.
+  named inside such a pack (`briefing.template`) must lie, by their real location, inside a root the
+  MCP client declared, a folder listed in `AMICUS_PROJECT_ROOTS`, or the operating system's temp
+  folder. The call's project counts too when it lies in one of those, in `AMICUS_PROJECT_DIR`, or in
+  the folder the MCP server was started in. None of these counts when it is the home folder or holds
+  it (the refusal says so when such a root was set). The file is resolved one directory at a time from
+  that folder: no directory on the way below it, and not the file itself, may be a link or junction;
+  it must be a regular file with a single name on disk; and amicus reads it (or hands the engine) at
+  the path it reached. Anything else is refused with a sentence that names the allowed places and how
+  to add one, without repeating the value. **Upgrade note:** a host that declares no folders and starts
+  the MCP server outside the project now needs these files in the temp folder or in a folder listed in
+  `AMICUS_PROJECT_ROOTS`; a file kept behind a link must be named by its real path; a missing
+  `claudeReviewFile` is refused before the run starts. The command line (`--prompt-file`,
+  `--claude-review`, `--pack`, `--template`) is unchanged.
 - **amicus's sessions folder stays inside the project.** A project's `.claude` or
   `.claude/amicus_sessions` may still be a link to another folder of the same project, but one that
   leads outside the project is refused, for every command and MCP tool that reads or writes sessions
@@ -262,22 +262,26 @@ All notable changes to Amicus are documented here. Format follows
   by its spelling; one that does not exist falls through to the next source, as before
   (`AMICUS_PROJECT_DIR`, the client's root, the server's folder). The project is then used at the
   folder the walk reached: for a project reached through a link to a local, allowed folder, sessions,
-  pointers and the spawned process's folder are recorded under the link's target. A plain local
-  project and a project on a share listed in `AMICUS_PROJECT_ROOTS` work as before.
+  pointers and the spawned process's folder are recorded under the link's target, and `amicus list
+  --all` shows such a project once. A folder on the way to the client's root that cannot be listed is
+  judged without its listing; a client root that cannot be checked at all is not used, and amicus says
+  so once, in its log and as a notice on the next tool result. A plain local project and a project on
+  a share listed in `AMICUS_PROJECT_ROOTS` work as before.
 - **`amicus list`, `amicus read` and `amicus abort` print values from session and run files without
-  control or bidi characters**, as `status` and `watch` already did; `amicus list --json` and
-  `amicus read --json` write bidi and invisible characters as JSON escapes, so the output stays valid
-  JSON and parses back to the same values. Over MCP, amicus_read puts the metadata it shows (mode
-  `metadata`, and the model and reason given for a failed session with no summary) inside the
-  untrusted-output fence, like the summary. **Upgrade note:** a caller that parses amicus_read
-  `metadata` output as JSON now takes the text between the fence's notice and its closing tag.
-- **One status, abort or read call handles at most 64 wave records and 256 leg ids from them**
-  (more when `AMICUS_FANOUT_MAX_LEGS` sets the fan-out cap higher). This holds for amicus_status,
-  amicus_abort and amicus_read on a council run or a fan-out wave, for `amicus abort` on a wave, and
-  for `--retry-failed`, which refuses such a wave. Past either bound the result says the list was
-  cut (`legsCut: true`, or a line on stderr). A wave launched under a higher `AMICUS_FANOUT_MAX_LEGS`
-  than the aborting process has gets its first legs and itself marked aborted; abort the rest by id.
-
+  control or bidi characters**, as `status` and `watch` already did. Every `--json` output that can
+  carry such text (`list`, `read`, `status`, `abort`, and the `watch` and `--follow` event lines) writes
+  bidi and invisible characters as JSON escapes, so the output stays valid JSON and parses back to the
+  same values. Over MCP, amicus_read puts the metadata it shows (mode `metadata`, and the model and
+  reason given for a failed session with no summary) inside the untrusted-output fence, like the
+  summary, and a briefing that cannot be read is reported by its error code only. **Upgrade note:** a
+  caller that parses amicus_read `metadata` output as JSON now takes the text between the fence's
+  notice and its closing tag.
+- **Wave records: status and read report a bounded list; abort and retry act on every leg up to a
+  ceiling.** amicus_status and amicus_read inspect at most 64 wave records and list at most 256 legs
+  in one call (more when `AMICUS_FANOUT_MAX_LEGS` sets the fan-out cap higher), and say when they cut
+  (`legsCut: true`). `amicus abort`, amicus_abort and `--retry-failed` act on every leg a wave lists,
+  up to 4096 legs (and 64 sub-waves for a council run); a record over that is refused before anything
+  is changed. The list an abort returns holds at most 256 ids, with the cut and the true count given.
 ### Added
 
 - **`--json` documents carry the project-configuration and council-member notices.** The run
