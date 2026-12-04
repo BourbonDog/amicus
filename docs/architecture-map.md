@@ -223,6 +223,7 @@ src/
 │   ├── council-credit-preflight.js  # #256: the ruling the CI council's credit preflight makes, as a pure function.
 │   ├── council-credit-reservation.js  # #256 / council #264 r2 (HQ1): price the thing OpenRouter actually refuses.
 │   ├── council-presets.js  # Built-in council benches (B23).
+│   ├── council-seat-route.js  # Which executable id would the ROUTER launch this council member with, given
 │   ├── curated-models.js  # Family definitions (match rules) over the shipped pins in ./curated-pins.json (v3).
 │   ├── curated-pins.js  # The shipped pin set (#238 D8): src/utils/curated-pins.json, loaded, validated and written here.
 │   ├── curated-pins.json
@@ -239,6 +240,7 @@ src/
 │   ├── doctor-mcp-checks.js  # B14/Task 4.3: the two MCP-registration doctor checks ('mcp' and
 │   ├── doctor-output-budget-check.js  # #218 PR 2: the 'output-budget' doctor row.
 │   ├── doctor-summary.js  # Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the
+│   ├── dropped-members.js  # ONE home for the sentence that says a council preset member was not seated.
 │   ├── engine-ensure.js  # ensureEngine() — runtime engine self-heal at server start (report #2).
 │   ├── engine-install-scan.js  # Discover + probe every amicus install that could serve the MCP (running,
 │   ├── engine-lock.js  # Stale-aware single-flight lock for the engine self-heal (report #2).
@@ -731,6 +733,7 @@ evals/
 | `utils/council-credit-preflight.js` | #256: the ruling the CI council's credit preflight makes, as a pure function. | `decideCreditPreflight()` |
 | `utils/council-credit-reservation.js` | #256 / council #264 r2 (HQ1): price the thing OpenRouter actually refuses. | `resolveBenchIds()`, `priceBenchReservation()`, `fetchOpenRouterModelPrices()`, `catalogKey()` |
 | `utils/council-presets.js` | Built-in council benches (B23). | `BUDGET_ALIASES`, `FRONTIER_ALIASES`, `resolveBuiltinCouncil()`, `listBuiltinCouncilNames()` |
+| `utils/council-seat-route.js` | Which executable id would the ROUTER launch this council member with, given | `routedSeatId()` |
 | `utils/curated-models.js` | Family definitions (match rules) over the shipped pins in ./curated-pins.json (v3). | `getFamilies()`, `toDefaultAliases()`, `stripGatewayPrefix()`, `listCuratedRoutes()`, `toGatewayRoutes()` |
 | `utils/curated-pins.js` | The shipped pin set (#238 D8): src/utils/curated-pins.json, loaded, validated and written here. | `loadCuratedPins()`, `validateCuratedPins()`, `saveCuratedPins()`, `setPinRoute()`, `setPinRuling()` |
 | `utils/degrade.js` |  | `makeDegrade()`, `formatDegrade()`, `DEGRADE_CHANNELS` |
@@ -746,6 +749,7 @@ evals/
 | `utils/doctor-mcp-checks.js` | B14/Task 4.3: the two MCP-registration doctor checks ('mcp' and | `evaluateMcpRegistration()`, `evaluateLegacyMcpEntry()` |
 | `utils/doctor-output-budget-check.js` | #218 PR 2: the 'output-budget' doctor row. | `evaluateOutputBudget()` |
 | `utils/doctor-summary.js` | Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the | `summarizeDoctor()` |
+| `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
 | `utils/engine-ensure.js` | ensureEngine() — runtime engine self-heal at server start (report #2). | `ensureEngine()`, `_resetEnsureEngine()` |
 | `utils/engine-install-scan.js` | Discover + probe every amicus install that could serve the MCP (running, | `listAmicusInstalls()`, `scanEngineInstalls()`, `classifyLaunch()`, `resolveNpmRootG()` |
 | `utils/engine-lock.js` | Stale-aware single-flight lock for the engine self-heal (report #2). | `acquireRepairLock()`, `isStaleLock()`, `lockPathFor()`, `STALE_MS` |
@@ -817,7 +821,7 @@ evals/
 | `utils/result-schema-version.js` | The single SCHEMA_VERSION constant shared by result-schema.js and | `SCHEMA_VERSION` |
 | `utils/result-schema.js` |  | `SCHEMA_VERSION`, `TERMINAL_STATUSES`, `durationBetween()`, `statusFromResult()`, `buildRunResult()` |
 | `utils/route-error.js` | Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a | `toStructuredError()`, `toCliMessage()`, `toErrorDocFields()`, `REASON_TEXT`, `ROUTE_ERROR_REASONS` |
-| `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `buildSuggestions()`, `ROUTE_VERSION` |
+| `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `resolveRouteSync()`, `buildSuggestions()` |
 | `utils/route-suggestions.js` |  | `buildSuggestions()`, `applySuggestions()` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `killPortProcess()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()` |

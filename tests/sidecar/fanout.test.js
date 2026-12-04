@@ -738,6 +738,20 @@ describe('runFanout orchestrator', () => {
     expect(meta.status).toBe('error');
   });
 
+  it('options.councilNotices ride wave.notices (dropped council preset members), in wave.json too', async () => {
+    const routingFailure = async () => ({
+      kind: 'error', type: 'model_route_error', field: 'model', requested: 'x',
+      reason: 'no_key_for_vendor', preferredGateway: 'direct', suggestions: [],
+    });
+    mockResolveRouteForLaunch.mockImplementationOnce(routingFailure).mockImplementationOnce(routingFailure);
+    const note = 'seat deepseek was not seated — resolved id is not present in the cached model catalog';
+    const { wave } = await runFanout({ ...baseOpts(), waveId: 'cafe4444', councilNotices: [note] });
+    expect(wave.notices).toEqual([note]);
+    const stored = JSON.parse(fsReal.readFileSync(
+      pathReal.join(project, '.claude', 'amicus_sessions', 'cafe4444', 'wave.json'), 'utf-8'));
+    expect(stored.notices).toEqual([note]);
+  });
+
   it('a leg whose MODEL never routes fails ONLY that leg — sibling still runs (#61 Task 7.3)', async () => {
     mockResolveRouteForLaunch.mockImplementationOnce(async () => ({
       kind: 'error', type: 'model_route_error', field: 'model', requested: 'openrouter/a/b',

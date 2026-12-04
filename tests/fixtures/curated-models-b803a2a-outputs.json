@@ -21,8 +21,7 @@
       "direct": "deepseek/deepseek-v4-pro"
     },
     "gpt-pro": {
-      "openrouter": "openrouter/openai/gpt-5.6-sol-pro",
-      "direct": "openai/gpt-5.6-sol-pro"
+      "openrouter": "openrouter/openai/gpt-5.6-sol-pro"
     },
     "codex": {
       "openrouter": "openrouter/openai/gpt-5.3-codex",
@@ -81,7 +80,7 @@
     "gpt": "openai/gpt-5.6-terra",
     "opus": "anthropic/claude-opus-5",
     "deepseek": "deepseek/deepseek-v4-pro",
-    "gpt-pro": "openai/gpt-5.6-sol-pro",
+    "gpt-pro": "openrouter/openai/gpt-5.6-sol-pro",
     "codex": "openai/gpt-5.3-codex",
     "claude": "anthropic/claude-sonnet-5",
     "sonnet": "anthropic/claude-sonnet-5",
@@ -120,7 +119,7 @@
       "gatewayOnly": false
     },
     "gpt-pro": {
-      "directForm": "derived",
+      "directForm": "none",
       "gatewayOnly": true
     },
     "codex": {

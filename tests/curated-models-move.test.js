@@ -11,6 +11,28 @@
  * live file, so the shipped pins may move (the D3 baseline session) without
  * touching this proof.
  *
+ * AMENDMENT 2026-12-03 (frontier `gpt-pro` seat drop). The OUTPUT snapshot is
+ * no longer a pure pre-move record in three keys. The b803a2a input carries
+ * `gpt-pro` with `gatewayOnly: true`; the pre-move builders ignored that flag
+ * and so recorded a DERIVED direct form for it (`openai/gpt-5.6-sol-pro`, an id
+ * OpenAI's direct namespace never served). `curated-models.js :: directFormFor`
+ * now honours `gatewayOnly`, and exactly these keys of the snapshot moved with
+ * it: `routes.gpt-pro.direct` (removed), `defaults.gpt-pro` (now
+ * `openrouter/openai/gpt-5.6-sol-pro`) and `provenance.gpt-pro.directForm`
+ * (`derived` -> `none`). Every other key is still byte-identical to the
+ * pre-move source; the INPUT fixture is untouched. The snapshot was amended by
+ * key (scratch script, asserting the three old values), never regenerated.
+ *
+ * RE-MEASURED 2026-12-03, mutants restored from a COPY of the file (the recipe
+ * below says `git checkout --`, which destroys uncommitted work: commit first):
+ *   LOOPORDER — RED (1): "every builder equals the b803a2a snapshot ...". The
+ *               "live shipped file today" test it names above was deleted in
+ *               the D3 baseline commit.
+ *   FAMILYPIN — RED (1): "a family without a pin is a named defect ...".
+ *   GATEWAYONLY (guard line removed from directFormFor) — RED (3): "every
+ *               builder equals the b803a2a snapshot ...", "a gatewayOnly flag
+ *               removes the direct form ...", "gatewayOnly wins over an
+ *               authored direct route ...".
  * Named mutants — MEASURED RED sets (2026-09-14, `npx jest
  * tests/curated-models-move.test.js` after each mutation, restored via
  * `git checkout --` between mutants):
@@ -43,7 +65,7 @@ function loadWith(docFactory) {
 
 describe('curated-models over the b803a2a data file', () => {
   const input = () => JSON.parse(fs.readFileSync(INPUT, 'utf8'));
-  test('every builder is byte-identical to the pre-move source (spec §6.8)', () => {
+  test('every builder equals the b803a2a snapshot: the pre-move source output, except the three gatewayOnly keys amended 2026-12-03 (spec §6.8)', () => {
     const cm = loadWith(input);
     const out = {
       routes: cm.toGatewayRoutes(),
@@ -79,5 +101,22 @@ describe('curated-models over the b803a2a data file', () => {
   test('a family pin may carry gatewayOnly and provenance honours it (the owner can rule it later without a code change)', () => {
     const cm = loadWith(() => { const d = input(); d.pins.gpt.gatewayOnly = true; return d; });
     expect(cm.directFormProvenance().gpt.gatewayOnly).toBe(true);
+  });
+  test('a gatewayOnly flag removes the direct form from the routes, the default alias and the provenance (frozen pins, flag set on gpt)', () => {
+    const cm = loadWith(() => { const d = input(); d.pins.gpt.gatewayOnly = true; return d; });
+    const orRoute = input().pins.gpt.routes.openrouter;
+    expect(cm.toGatewayRoutes().gpt).toEqual({ openrouter: orRoute });
+    expect(cm.toDefaultAliases().gpt).toBe(orRoute);
+    expect(cm.directFormProvenance().gpt).toEqual({ directForm: 'none', gatewayOnly: true });
+    // a neighbour without the flag is untouched
+    expect(cm.toGatewayRoutes().codex.direct).toBe('openai/gpt-5.3-codex');
+  });
+  test('gatewayOnly wins over an authored direct route (frozen pins, flag set on opus)', () => {
+    const cm = loadWith(() => { const d = input(); d.pins.opus.gatewayOnly = true; return d; });
+    const pin = input().pins.opus.routes;
+    expect(pin.anthropic).toBeDefined(); // the frozen opus pin AUTHORS a direct route
+    expect(cm.toGatewayRoutes().opus).toEqual({ openrouter: pin.openrouter });
+    expect(cm.toDefaultAliases().opus).toBe(pin.openrouter);
+    expect(cm.directFormProvenance().opus).toEqual({ directForm: 'none', gatewayOnly: true });
   });
 });

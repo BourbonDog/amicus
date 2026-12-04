@@ -249,6 +249,8 @@ amicus council show budget [--json]                         # Works on built-ins
 | `budget` | 3 cheap workhorse aliases across 3 distinct vendor families | Static — fixed aliases from the default alias table |
 | `frontier` | 3 premium flagship aliases across 3 distinct vendor families | Static — fixed aliases from the default alias table |
 
+**Which members seat.** A member is seated when its own resolved id is in the cached catalog, or when the router (the same alias and key decision a launch makes, under your default gateway mode, `routing.prefer`) would launch it through a gateway whose row IS listed: with an OpenRouter key `gemini-pro` and `deepseek` seat through `openrouter/…` even though your catalog lists no direct `google/…` or `deepseek/…` row. A member listed in neither form is dropped with its reason ("resolved id is not present in the cached model catalog"), and an alias that no longer maps to a model is dropped with "alias no longer resolves to a known model". A local-provider member whose alias resolves is always seated, and an empty catalog never causes the catalog drop (an alias that no longer resolves is still dropped). A member whose own id is listed is seated without a key check, so it can still fail at launch. The check cannot see a per-run `--gateway`: with `--gateway direct`, a member seated through OpenRouter fails at launch with the router's own error (`no_direct_key` when you hold no key for that vendor's direct API), reported as a lost seat. With `--no-validate-model`, a user alias seated through catalog pairing (an Anthropic id whose OpenRouter row uses a different spelling) launches under its unpaired `openrouter/…` spelling, with the "Model availability not validated" notice. `amicus council show` and `council run` apply the same check.
+
 **Precedence: user config always shadows a built-in of the same name.** If you `amicus setup` the wizard's free-OpenRouter-council flow, it seeds `councils.free` in your config — that saved list then wins over the built-in `free` bench (this is the pre-existing behavior, unchanged). The same shadowing applies if you `amicus council save budget --models ...`. `amicus council list` marks a built-in `shadowed: true` when a saved council of the same name exists.
 
 ---
@@ -397,7 +399,7 @@ amicus models --check --live   # + probe every stored alias with a real leg (spe
 authored) is not reported STALE when that direct form is missing from the vendor's
 direct namespace while the OpenRouter route still serves — a gateway-only route with
 no direct sibling is a routing choice, not staleness. Deliberately gateway-only
-entries (e.g. `gpt-pro`) are annotated as such and are never offered a retarget.
+entries (e.g. `gpt-pro`) are annotated as such (`gatewayOnly`) and have no direct form at all, authored or derived: the default alias is the pin's own `openrouter/...` id, so a launch goes through OpenRouter, `--gateway direct` on it stops with `gateway_conflict`, and no missing direct form is ever reported STALE or offered a retarget. If that OpenRouter route itself is delisted, `models --check` reports it STALE like any other alias, with a `fix: amicus setup --add-alias ...` line when the catalog has a same-vendor candidate.
 
 ### Aliases: following vs pinned
 
