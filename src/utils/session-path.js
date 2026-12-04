@@ -24,6 +24,8 @@ function safeSessionDirUnder(project, root, taskId) {
   if (!resolved.startsWith(sessionsDir + path.sep)) {
     throw new Error('Invalid task ID: path traversal detected');
   }
+  const v = require('./validators').validateTaskId(taskId); // ids reach here from files too (a wave's `legs`)
+  if (!v.valid) { throw new Error(v.error); }
   // Resolved by the resolver (session-manager.js :: resolveSessionsPath): operate on the path returned.
   if (root !== SESSIONS_DIR) { return resolved; }
   const r = resolveSessionsPath(project, taskId);

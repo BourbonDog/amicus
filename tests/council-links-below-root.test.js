@@ -135,10 +135,10 @@ describe('file links, through an injected model filesystem (every platform)', ()
           throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
         },
         readlinkSync: (p) => { calls.push(['readlink', p]); return links[P.resolve(p)]; },
-        readdirSync: (p, o) => {
+        readdirSync: (p, o) => { // every directory and link the model holds, listed in its parent
           calls.push(['readdir', p]);
-          const names = Object.keys(links).filter((k) => P.dirname(k) === P.resolve(p)).map((k) => P.basename(k));
-          return o && o.withFileTypes ? names.map((name) => ({ name, isSymbolicLink: () => true })) : names;
+          const names = [...Object.keys(links), ...dirs].filter((k) => P.dirname(k) !== k && P.dirname(k) === P.resolve(p)).map((k) => P.basename(k));
+          return o && o.withFileTypes ? names.map((name) => ({ name, isSymbolicLink: () => isLink(P.join(p, name)) })) : names;
         },
       },
     };

@@ -118,9 +118,13 @@ describe('the macOS /net rule (platform injected)', () => {
 describe('fenceRunDir: legitimate places keep working (injected realpath, no real share)', () => {
   const REAL_P = path.join(os.tmpdir(), 'fence-fake', 'proj');
   const REAL_R = path.join(REAL_P, 'council-a1');
-  /** A whole injected filesystem (fence-resolver.js :: resolveFenceFs): no component is a link. */
+  /**
+   * A whole injected filesystem (fence-resolver.js :: resolveFenceFs): no component is a link; a `proj`
+   * directory lists its run dir (the resolver steps only through a component its parent lists).
+   */
   const fakeFs = (realpathSync) => ({ realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
-    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] });
+    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); },
+    readdirSync: (p) => (path.win32.basename(String(p)) === 'proj' ? [{ name: 'council-a1', isSymbolicLink: () => false }] : []) });
   const fakeRealpath = (map) => jest.fn((p) => {
     if (Object.prototype.hasOwnProperty.call(map, p)) { return map[p]; }
     throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });

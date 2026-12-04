@@ -50,10 +50,18 @@ function fakeWindowPair() {
 const CHANNELS = ['workspace:list-runs', 'workspace:get-run', 'workspace:get-live',
   'workspace:read-artifact', 'workspace:abort-run', 'workspace:fold', 'workspace:open-report'];
 
-/** The fence's ONE injected filesystem (src/utils/fence-resolver.js :: resolveFenceFs): no link anywhere. */
+/**
+ * The fence's ONE injected filesystem (src/utils/fence-resolver.js :: resolveFenceFs): no link anywhere.
+ * A directory lists the entries the fixture's paths name in it (the resolver steps only through a
+ * component its parent lists).
+ */
 function fenceFs(realpathSync) {
+  const known = [RUN_DIR, path.join(RUN_DIR, 'report.html'), ESCAPE_DIR];
   return { realpathSync, lstatSync: () => ({ isSymbolicLink: () => false }),
-    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] };
+    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); },
+    readdirSync: (p) => [...new Set(known.map((k) => path.relative(path.resolve(String(p)), k))
+      .filter((r) => r && !r.startsWith('..') && !path.isAbsolute(r)).map((r) => r.split(path.sep)[0]))]
+      .map((name) => ({ name, isSymbolicLink: () => false })) };
 }
 
 function setup(depsOverride = {}) {
@@ -353,20 +361,32 @@ describe('registerWorkspaceHandlers — extra security-gate coverage', () => {
       expect(res.error).toMatch(/invalid runId/);
     });
 
-    test('get-live: safeSessionDir\'s containment check rejects it (amicus_status throws, handler catches)', async () => {
+    test('get-live: the run-id check at the door rejects it before amicus_status runs', async () => {
       const { ipc, goodEvent } = realSetup();
       const res = await ipc.invoke('workspace:get-live', goodEvent, MALICIOUS_RUN_ID);
       expect(res.ok).toBe(false);
-      expect(res.error).toMatch(/path traversal detected/);
+      expect(res.error).toMatch(/invalid runId/);
     });
 
-    test('abort-run: safeSessionDir\'s containment check rejects it (amicus_abort throws, handler catches)', async () => {
+    test('abort-run: the run-id check at the door rejects it before amicus_abort runs', async () => {
       const { ipc, goodEvent } = realSetup();
       const res = await ipc.invoke('workspace:abort-run', goodEvent, MALICIOUS_RUN_ID);
       expect(res.ok).toBe(false);
-      expect(res.error).toMatch(/path traversal detected/);
+      expect(res.error).toMatch(/invalid runId/);
     });
   });
+
+  test.each([['..'], ['../x'], ['C:x'], ['x/y'], ['x\\y'], ['.'], [''], ['x.'], ['x '], ['x~1'], ['x::$DATA'],
+    ['a'.repeat(300)], [`x${String.fromCharCode(1)}y`], [7], [{ id: 'r1' }], [null]])(
+    'get-live and abort-run: run id %p never reaches the handlers', async (runId) => {
+      const seen = [];
+      const { ipc, goodEvent } = setup({ handlers: () => ({
+        amicus_status: async (i) => { seen.push(i); return { content: [{ text: '{}' }] }; },
+        amicus_abort: async (i) => { seen.push(i); return { content: [{ text: '' }] }; } }) });
+      expect(await ipc.invoke('workspace:get-live', goodEvent, runId)).toEqual({ ok: false, error: 'invalid runId' });
+      expect(await ipc.invoke('workspace:abort-run', goodEvent, runId)).toEqual({ ok: false, error: 'invalid runId' });
+      expect(seen).toEqual([]);
+    });
 });
 
 describe('workspace:fold — code-review follow-ups', () => {

@@ -7,7 +7,7 @@
  * for truthiness by src/council/run-state.js's readPointer, so nothing
  * upstream of this check guarantees it stays inside the project).
  *
- * It is a LEAF: `fs` + `path` at load time and nothing else, no require cycle
+ * It is a LEAF: `path` and its own leaves (root-gate, fence-resolver) at load time, no require cycle
  * possible. (SEC-3's debug-mode diagnostic requires src/utils/logger.js lazily,
  * inside the flag branch — logger.js has zero requires of its own, so even that
  * cannot introduce a cycle, and nothing is loaded at all with the flag unset.)
@@ -30,7 +30,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 // Leaves: the text rules, and the resolver (utils/fence-resolver.js: read its contract).
 const {
@@ -49,7 +48,7 @@ const { resolvePhysical, linksIn, resolverOptions, realOfTrusted } = require('./
  * fence must never become the failure it exists to prevent. Every step is wrapped, and a
  * non-existent path is a legitimate argument here (callers fence paths before probing
  * them), so it is not reported. The logger is required lazily so this module keeps its
- * `fs` + `path` load-time surface (see the header) for the 99.99% of calls that run with
+ * small load-time surface (see the header) for the 99.99% of calls that run with
  * the flag unset.
  * @param {string} dir already-stringified dirRealPath
  * @param {string} target already-stringified targetRealPath
@@ -62,11 +61,12 @@ function assertResolvedArgs(dir, target) {
         logger.warn('path-fence: argument is not absolute', { arg: name, value: p });
         continue;
       }
-      try {
-        if (fs.existsSync(p) && fs.realpathSync(p) !== p) {
-          logger.warn('path-fence: argument is not realpath-resolved', { arg: name, value: p });
-        }
-      } catch { /* unreadable / dangling: not this diagnostic's business */ }
+      // Through the resolver, never Node's realpath (the target may come from a file: fence-resolver.js,
+      // contract point 3); a path it refuses or cannot find is not this diagnostic's business.
+      const r = resolvePhysical(path.parse(p).root, p, resolverOptions());
+      if (r.ok && r.exists && r.physical !== p) {
+        logger.warn('path-fence: argument is not realpath-resolved', { arg: name, value: p });
+      }
     }
   } catch { /* a broken logger must never break the fence */ }
 }
@@ -126,6 +126,8 @@ function fenceRunDir(dirPath, targetPath, deps = {}) {
     return { ok: false, reason: 'dir-unreadable', code: errorCode(err) };
   }
   const r = resolvePhysical(dirPath, targetPath, { ...o, realBase: realDir, spellReal: true });
+  // A name its parent does not list (fence-resolver.js contract point 6) is, to the fence, not there.
+  if (r.reason === 'name') { return { ok: false, reason: 'unreadable', code: 'ENOENT' }; }
   if (!r.ok) { return r.reason === 'unreadable' ? { ok: false, reason: 'unreadable', code: r.code } : { ok: false, reason: 'escapes' }; }
   if (!r.exists) { return { ok: false, reason: 'unreadable', code: 'ENOENT' }; }
   const inside = (base) => {

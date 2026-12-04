@@ -817,7 +817,7 @@ const handlers = {
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
       const legs = (metadata.legs || []).map((legId) => {
-        const m = readMetadata(legId, cwd);
+        let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
         const leg = { taskId: legId, model: (m && m.model) || null, status: (m && m.status) || 'unknown' };
         try {
           const p = readProgress(getSessionDir(cwd, legId));

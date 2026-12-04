@@ -17,6 +17,8 @@ const { pathToFileURL } = require('url');
 const { logger } = require('../src/utils/logger');
 const { isPrivilegedSender } = require('./ipc-guard');
 const { fenceRunDir, runDirLinkText } = require('../src/utils/path-fence');
+// The renderer's run id, checked at the door before any handler sees it (the session doors judge it again).
+const isRunId = (runId) => typeof runId === 'string' && require('../src/utils/validators').TASK_ID_PATTERN.test(runId);
 
 function defaultDeps() {
   return {
@@ -151,6 +153,7 @@ function registerWorkspaceHandlers(getWindow, ctx) {
 
   ipc.handle('workspace:get-live', async (event, runId) => {
     if (!fromWorkspace(event)) { return { ok: false, error: 'unauthorized' }; }
+    if (!isRunId(runId)) { return { ok: false, error: 'invalid runId' }; }
     try {
       const result = await deps.handlers().amicus_status({ taskId: String(runId) }, project);
       const text = result && result.content && result.content[0] ? result.content[0].text : '';
@@ -171,6 +174,7 @@ function registerWorkspaceHandlers(getWindow, ctx) {
 
   ipc.handle('workspace:abort-run', async (event, runId) => {
     if (!fromWorkspace(event)) { return { ok: false, error: 'unauthorized' }; }
+    if (!isRunId(runId)) { return { ok: false, error: 'invalid runId' }; }
     try {
       const result = await deps.handlers().amicus_abort({ taskId: String(runId) }, project);
       const text = result && result.content && result.content[0] ? result.content[0].text : '';

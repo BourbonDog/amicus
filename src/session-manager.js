@@ -26,15 +26,9 @@ const SUBAGENTS_DIR = 'subagents';
  * // Returns: '/path/to/project/.claude/amicus_sessions/abc123'
  */
 function getSessionDir(projectDir, taskId) {
-  const sessionDir = path.join(projectDir, '.claude', SESSIONS_DIR, taskId);
-  // Defense-in-depth: reject a taskId that would escape the sessions dir
-  // (path separators / '..'). Callers pre-validate today; this is a backstop.
-  const base = path.resolve(projectDir, '.claude', SESSIONS_DIR);
-  const resolved = path.resolve(sessionDir);
-  if (resolved !== base && !resolved.startsWith(base + path.sep)) {
-    throw new Error('Invalid task ID: path traversal detected');
-  }
-  // Resolved by the resolver (utils/fence-resolver.js); the caller operates on the path returned.
+  // Ids reach this door from files too (a wave's `legs`): the id must be a task id (utils/validators.js ::
+  // TASK_ID_PATTERN), and the resolver (utils/fence-resolver.js) judges every component again.
+  assertTaskId(taskId);
   const r = resolveSessionsPath(projectDir, taskId);
   if (!r.ok) { throw new Error(r.message); }
   return r.physical;
@@ -53,15 +47,24 @@ function resolveExistingSessionDir(projectDir, taskId) {
   return getSessionDir(projectDir, taskId);
 }
 
+/** Throws unless `taskId` is a task id (utils/validators.js :: TASK_ID_PATTERN): never `''`, `.` or a path. */
+function assertTaskId(taskId) {
+  const { validateTaskId } = require('./utils/validators');
+  if (typeof taskId === 'string' && /[\\/]|\.\./.test(taskId)) { throw new Error('Invalid task ID: path traversal detected'); }
+  const v = typeof taskId === 'string' ? validateTaskId(taskId) : { valid: false };
+  if (!v.valid) { throw new Error(v.error || 'Invalid task ID format. Must be 1-64 alphanumeric, hyphen, or underscore characters.'); }
+}
+
 /**
  * Resolve `<projectDir>/.claude/amicus_sessions[/rel]` through the resolver (utils/fence-resolver.js: read
  * its contract). `.claude` and the sessions dir may be links (one `.claude` shared across worktrees, a
  * dotfiles-managed one): each is followed when its target passes the text gate. Below the sessions dir
- * amicus owns every entry and never creates a link, so the entry `rel` and anything directly inside it
- * that is a link is refused. The project directory itself is trusted. Never throws (except on a
- * malformed test injection).
+ * amicus owns every entry and never creates a link, so a link at any component of `rel`, or directly
+ * inside the entry `rel` names, is refused; `rel` must be one plain relative path, resolved strictly
+ * below the sessions dir (utils/fence-resolver.js :: resolveBelow). The project directory itself is
+ * trusted. Never throws (except on a malformed test injection).
  * @param {string} projectDir
- * @param {string} [rel] an entry of the sessions dir, or '' for the dir itself
+ * @param {string} [rel] a path below the sessions dir (an entry, or a file in one), or '' for the dir itself
  * @param {object} [opts] tests only: {fs, platform, memo} (see utils/fence-resolver.js :: resolveFenceFs)
  * @returns {{ok: true, physical: string, exists: boolean} | {ok: false, message: string}}
  *   `physical`: the path to operate on; spelled as `path.join(projectDir, '.claude', …)` when no link
@@ -71,10 +74,22 @@ function resolveSessionsPath(projectDir, rel = '', opts = {}) {
   const lw = require('./utils/fence-resolver');
   const o = lw.resolverOptions(opts);
   const P = o.platform === 'win32' ? path.win32 : path.posix;
-  const asGiven = P.join(projectDir, '.claude', SESSIONS_DIR, ...(rel ? [String(rel)] : []));
   const project = P.resolve(projectDir);
+  const dir = P.resolve(P.join(projectDir, '.claude', SESSIONS_DIR));
+  if (rel !== '' && require('./utils/fence-names').refusedRel(rel, o.platform)) {
+    return { ok: false, message: sessionsRefusalText(P, project, { reason: 'name', at: dir }) };
+  }
+  const asGiven = P.join(projectDir, '.claude', SESSIONS_DIR, ...(rel ? [rel] : []));
   const target = P.resolve(asGiven);
-  let r = lw.resolvePhysical(project, target, { ...o, linkDepth: 2 }); // `.claude` and amicus_sessions only
+  let r = lw.resolvePhysical(project, dir, { ...o, linkDepth: 2 }); // `.claude` and amicus_sessions only
+  if (r.ok && rel && r.exists) { // below the physical sessions dir: no link at any depth, nothing outside it
+    const b = lw.resolveBelow(r.physical, rel, { fs: o.io, platform: o.platform, memo: o.memo }, project);
+    r = b.ok || r.physical === dir ? b : { ...b, at: P.join(dir, rel) }; // a refusal names the entry under the project
+  } else if (r.ok && rel) { // the sessions dir does not exist yet: `rel` is created below it, so plain names only
+    const fresh = rel.split(o.platform === 'win32' ? /[\\/]/ : '/');
+    r = fresh.some((c) => require('./utils/fence-names').refusedName(c, o.platform, true)) ? { ok: false, reason: 'name', at: target }
+      : { ok: true, physical: P.join(r.physical, ...fresh), exists: false };
+  }
   if (r.ok && rel && r.exists) {
     const l = lw.linksIn(r.physical, o);
     if (!l.ok) { r = { ok: false, reason: 'unreadable', code: l.code, at: target }; }
@@ -92,6 +107,10 @@ function sessionsRefusalText(P, project, r) {
   if (r.reason === 'link') {
     return `The project's ${runText(named)} is a link inside amicus's sessions directory, where amicus creates `
       + 'no links and follows none. Replace it with the real file or directory.';
+  }
+  if (r.reason === 'name') {
+    return `The project's ${runText(named)} is not a plain entry of amicus's sessions directory (a path, `
+      + 'another spelling or a reserved name), so amicus does not use it. Use the session id exactly as `amicus list` shows it.';
   }
   return `The project's ${runText(named)} is a link to a network, device or unreadable location, which amicus `
     + 'does not follow. Replace it with a real directory, or with a link to a local one.';
@@ -143,19 +162,19 @@ function isSafeSessionsEntry(root, name) {
  */
 function getRunSessionDir(root, taskId) {
   const lw = require('./utils/fence-resolver');
-  const rel = path.join('.claude', SESSIONS_DIR, String(taskId));
-  if (path.relative(path.join(root, '.claude', SESSIONS_DIR), path.join(root, rel)) !== String(taskId)) {
-    throw new Error('Invalid task ID: path traversal detected');
-  }
+  assertTaskId(taskId); // wave and leg ids come from files: run.json `stages`, a wave's `legs`
+  const rel = path.join('.claude', SESSIONS_DIR, taskId);
   const o = lw.resolverOptions();
   let r = lw.resolveBelow(root, rel);
   if (r.ok && r.exists) {
     const l = lw.linksIn(r.physical, o);
-    if (!l.ok || l.links.length) { r = { ok: false }; }
+    if (!l.ok || l.links.length) { r = { ok: false, reason: l.ok ? 'link' : 'unreadable' }; }
   }
   if (!r.ok) {
     const { runText } = require('./council/run-text');
-    throw new Error(`The run directory's ${runText(rel)} holds a link, which amicus does not follow inside a run directory.`);
+    throw new Error(r.reason === 'name'
+      ? `The run directory's ${runText(rel)} is not a plain entry of its sessions directory, so amicus does not use it.`
+      : `The run directory's ${runText(rel)} holds a link, which amicus does not follow inside a run directory.`);
   }
   return r.physical;
 }

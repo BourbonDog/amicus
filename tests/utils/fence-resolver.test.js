@@ -25,7 +25,8 @@ function modelFs(platform, nodes) {
   const map = new Map(Object.entries(nodes).map(([k, v]) => [key(k), v]));
   const calls = [];
   const fail = (code, p) => Object.assign(new Error(`${code} ${p}`), { code });
-  const node = (p) => { if (!map.has(key(p))) { throw fail('ENOENT', p); } return map.get(key(p)); };
+  // A filesystem root always exists and is a directory (the resolver lists each parent it steps through).
+  const node = (p) => { if (P.parse(P.resolve(p)).root === P.resolve(p)) { return 'dir'; } if (!map.has(key(p))) { throw fail('ENOENT', p); } return map.get(key(p)); };
   const isLink = (n) => typeof n === 'object';
   return {
     calls,
@@ -224,10 +225,17 @@ describe('agreement with fs.realpathSync.native on local paths', () => {
     ['a junction or symlink inside the project', path.join(project, 'j', 'b')],
     ['a chain of two links', path.join(project, 'jj', 'b')],
     ...(process.platform === 'win32' ? [['another letter case', path.join(project, 'A', 'B')]] : []),
-    ...(shortName(path.join(project, 'a', 'b', 'averylongdirectoryname'))
-      ? [['an 8.3 short name below the project', path.join(project, 'a', 'b', path.basename(shortName(path.join(project, 'a', 'b', 'averylongdirectoryname'))))]] : []),
     ...(shortName(project) ? [['a project and run both spelled with 8.3 short names', path.join(shortName(project), 'a', 'b'), shortName(project)]] : []),
   ];
+  // Fix wave A (fence-resolver.js contract point 6): a component below the project must be listed by its
+  // parent under the name it is spelled by, so an 8.3 short name there is refused (it is an alias), while a
+  // letter-case variant takes the listed spelling (above).
+  test('an 8.3 short name below the project is refused', () => {
+    const s = shortName(path.join(project, 'a', 'b', 'averylongdirectoryname'));
+    if (!s) { return; } // short names are off on this volume (or not Windows): nothing to alias
+    expect(fenceRunDir(project, path.join(project, 'a', 'b', path.basename(s))).ok).toBe(false);
+  });
+
   test('every case reaches the same directory as fs.realpathSync.native', () => {
     for (const [label, target, spelled] of cases()) {
       const r = fenceRunDir(spelled || project, target);

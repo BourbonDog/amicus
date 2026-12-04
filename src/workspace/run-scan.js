@@ -15,8 +15,6 @@ const { formatCost } = require('../utils/pricing');
 // ⚠️ DE-ROT (F25): v4.0 module (not v4.3) — safe for Phase 1. Single source of truth
 // for reading/validating council pointer files; do not re-parse them here.
 const runState = require('../council/run-state');
-// Same constant run-state.js itself imports (src/council/run-state.js:20), so a
-// future rename can't silently desync this module's walk from its pointer reads.
 // ⚠️ THIRD COUNCIL-REVIEW PASS: readPointer (below) only validates {runId, runDir}
 // for truthiness — a tampered/stale pointer can point runDir anywhere on disk. This
 // is the shared realpath-containment primitive (also used by artifact-guard.js's
@@ -80,12 +78,16 @@ function readPointer(project, runId) {
  * @returns {Array<object>} RunRow[] sorted startedAt desc; error rows inline.
  */
 function scanCouncilRuns(project) {
+  return require('../utils/fence-memo').withFenceMemo(() => scanRuns(project)); // one resolver memo for the whole scan
+}
+
+function scanRuns(project) {
   let names = [];
   // The sessions dir as the resolver reached it (utils/fence-resolver.js): every read below is spelled from it.
   const root = require('../session-manager').sessionsRootIfSafe(project);
   if (!root) { return []; }
   try { names = fs.readdirSync(root); } catch { return []; }
-  const rows = []; const memo = require('../utils/fence-memo').createFenceMemo(); // one memo for this call
+  const rows = [];
   for (const name of names) {
     const m = POINTER_RE.exec(name);
     if (!m || !require('../session-manager').isSafeSessionsEntry(root, name)) { continue; }
@@ -104,7 +106,7 @@ function scanCouncilRuns(project) {
     // One door from the pointer's runDir to the filesystem (path-fence.js :: fenceRunDir): its TEXT is
     // judged first (a network, device or macOS /net root other than the project's is refused with no
     // filesystem call), then both sides are resolved. No error row carries the raw runDir or OS text.
-    const fence = fenceRunDir(project, ptr.runDir, { memo });
+    const fence = fenceRunDir(project, ptr.runDir);
     if (!fence.ok && fence.reason !== 'escapes') {
       rows.push({
         runId: m[1], runDir: null, error: `run dir unreadable (${fence.code})`,

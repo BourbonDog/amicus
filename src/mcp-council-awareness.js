@@ -177,15 +177,19 @@ function statusPayload(project, taskId) {
  * hears each pointer the fence below skips (#281: `amicus list` names where those runs live).
  */
 function listCouncilRuns(project, onEscaped) {
+  return withFenceMemo(() => listRuns(project, onEscaped)); // one resolver memo for the whole listing
+}
+
+function listRuns(project, onEscaped) {
   const { sanitizePreview } = require('./sidecar/progress-fields');
-  const out = []; const memo = require('./utils/fence-memo').createFenceMemo(); // one memo for this call
+  const out = [];
   for (const ptr of runState.listPointers(project)) {
     // Same fence as readFencedPointer, applied per enumerated pointer
     // (listPointers parses the files itself and is no stricter about runDir).
     // Skipping is the right failure mode here: an escaping pointer degrades
     // exactly like the unreadable-run.json case below, so one tampered pointer
     // can never blank the rest of the list.
-    const runDir = fencedRunDir(project, ptr.runDir, { memo }); // the physical run dir, or null (refused)
+    const runDir = fencedRunDir(project, ptr.runDir); // the physical run dir, or null (refused)
     if (!runDir) { if (typeof onEscaped === 'function') { onEscaped(ptr); } continue; }
     const run = runState.readRun(runDir);
     if (!run) { continue; }
@@ -204,11 +208,20 @@ function listCouncilRuns(project, onEscaped) {
   return out;
 }
 
-/** Mark one sub-wave and its legs aborted. @returns {number} legs newly marked */
-function cascadeWave(project, waveId) {
+/**
+ * Mark one sub-wave and its legs aborted. A wave or leg id the session door refuses (they come from
+ * run.json and the wave's metadata.json) is skipped, never written, and its refusal is added to `refused`.
+ * @returns {number} legs newly marked
+ */
+function cascadeWave(project, waveId, refused = []) {
   const { markAborted } = require('./utils/session-abort');
   const { getRunSessionDir } = require('./session-manager');
-  const waveDir = getRunSessionDir(project, waveId);
+  const { runText } = require('./council/run-text');
+  const dirOf = (id) => {
+    try { return getRunSessionDir(project, id); } catch (err) { refused.push(`${runText(String(id))}: ${err.message}`); return null; }
+  };
+  const waveDir = dirOf(waveId);
+  if (!waveDir) { return 0; }
   let meta = {};
   try { meta = JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8')); }
   catch { /* wave record may not exist yet */ }
@@ -216,7 +229,8 @@ function cascadeWave(project, waveId) {
   // Non-array `legs` (hand-edited or half-written) would throw out of the
   // for..of and lose the wave-level mark below.
   for (const legId of Array.isArray(meta.legs) ? meta.legs : []) {
-    try { if (markAborted(getRunSessionDir(project, legId), 'council abort')) { n++; } }
+    const legDir = dirOf(legId);
+    try { if (legDir && markAborted(legDir, 'council abort')) { n++; } }
     catch { /* skip leg */ }
   }
   // Guarded so a failure here cannot discard the legs already marked: the
@@ -228,7 +242,8 @@ function cascadeWave(project, waveId) {
 /**
  * Abort a council run via its pointer: checkpoint run.json aborted (abort-wins)
  * and cascade to every in-flight sub-wave + its legs so they settle.
- * @returns {null|{notFound?: true}|{alreadyTerminal: true, status}|{aborted: true, cascaded: number}}
+ * @returns {null|{notFound?: true}|{alreadyTerminal: true, status}|{aborted: true, cascaded: number, refused?: string[]}}
+ *   `refused`: why each refused wave or leg id was skipped (cascadeWave), named through runText.
  */
 function abortCouncilRun(project, taskId) {
   const ptr = readFencedPointer(project, taskId);
@@ -237,13 +252,13 @@ function abortCouncilRun(project, taskId) {
   if (!run) { return null; }
   if (run.status !== 'running') { return { alreadyTerminal: true, status: run.status }; }
 
-  let cascaded = 0;
+  let cascaded = 0; const refused = [];
   for (const s of run.stages || []) {
     // A stage's `project` is followed only when it is this run dir's own root, at its physical path (stageRoot).
     const sRoot = s.status === 'running' ? stageRoot(s.project, ptr) : null;
     if (!sRoot) { continue; }
     for (const waveId of subWaveIds(s)) {
-      try { cascaded += cascadeWave(sRoot, waveId); } catch { /* skip sub-wave */ }
+      try { cascaded += cascadeWave(sRoot, waveId, refused); } catch { /* skip sub-wave */ }
     }
   }
   runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });
@@ -253,7 +268,7 @@ function abortCouncilRun(project, taskId) {
     try { require('./utils/abort-coordinator').waitThenKill(pid).catch(() => {}); }
     catch { /* best-effort */ }
   }
-  return { aborted: true, cascaded, ...(pidRefused ? { pidRefused } : {}) };
+  return { aborted: true, cascaded, ...(pidRefused ? { pidRefused } : {}), ...(refused.length ? { refused } : {}) };
 }
 
 module.exports = {

@@ -123,10 +123,16 @@ describe('the walk with an injected filesystem (every platform, no real link)', 
   function fakeFs(platform, target) {
     const lstatCalls = []; const realpathCalls = [];
     const isLink = (p) => p.replace(/\\/g, '/').endsWith('/p/run');
+    const P = platform === 'win32' ? path.win32 : path.posix;
+    // Every directory on the paths this model holds lists the next component (the resolver steps only
+    // through a component its parent lists).
+    const known = [P.join(ROOT[platform], 'run'), P.join(ROOT[platform], 'real-run'), P.join(ROOT[platform], 'council-a1'), P.resolve(target)];
+    const readdirSync = (p) => known.map((k) => P.relative(P.resolve(p), k)).filter((r) => r && !r.startsWith('..') && !P.isAbsolute(r))
+      .map((r) => ({ name: r.split(P.sep)[0], isSymbolicLink: () => isLink(P.join(p, r.split(P.sep)[0])) }));
     return {
       lstatCalls, realpathCalls,
       deps: {
-        platform,
+        platform, readdirSync,
         lstatSync: (p) => { lstatCalls.push(p); return { isSymbolicLink: () => isLink(p) }; },
         readlinkSync: (p) => { if (!isLink(p)) { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); } return target; },
         realpathSync: (p) => { realpathCalls.push(p); return p; },
@@ -168,14 +174,15 @@ describe('the walk with an injected filesystem (every platform, no real link)', 
     expect(pureFence(ROOT[HOST], join(HOST, ROOT[HOST], 'run'), f.deps).value).toEqual({ ok: false, reason: 'unreadable', code: 'ELOOP' });
   });
 
-  // The walk lists a component's PARENT only when lstat fails, to tell a missing name from a link Windows
-  // cannot lstat. A project whose directories cannot be listed must still work for an ordinary run.
-  test('lstat finds every component: an unlistable parent is never listed and the run is contained', () => {
+  // Fix wave A (fence-resolver.js contract point 6): the walk lists each component's PARENT, so a
+  // component is used only under the name its parent lists (an alias is never stepped through). A
+  // directory on the way that cannot be listed is therefore refused (it could hide an alias).
+  test('lstat finds every component but a parent cannot be listed: refused as unreadable', () => {
     const f = fakeFs(HOST, join(HOST, ROOT[HOST], 'unused'));
     const readdir = jest.fn((p) => { if (p === ROOT[HOST]) { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } return []; });
     const res = pureFence(ROOT[HOST], join(HOST, ROOT[HOST], 'council-a1'), { ...f.deps, readdirSync: readdir });
-    expect(res.value).toMatchObject({ ok: true });
-    expect(readdir.mock.calls.map(([p]) => p)).toEqual([join(HOST, ROOT[HOST], 'council-a1')]); // the run dir's own listing only
+    expect(res.value).toEqual({ ok: false, reason: 'unreadable', code: 'EACCES' });
+    expect(readdir.mock.calls.map(([p]) => p)).toEqual([ROOT[HOST]]);
   });
 
   test('the run dir itself cannot be listed: refused as unreadable (a link in it could not be ruled out)', () => {

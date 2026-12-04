@@ -109,10 +109,10 @@ describe('below the sessions dir no link is followed, wherever it points', () =>
       realpathSync: (p) => { calls.push(['realpath', p]); return path.posix.resolve(p); },
       lstatSync: (p) => { calls.push(['lstat', p]); if (has(p) || dirs.has(path.posix.resolve(p))) { return { isSymbolicLink: () => has(p) }; } throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
       readlinkSync: (p) => { calls.push(['readlink', p]); return links[path.posix.resolve(p)]; },
-      readdirSync: (p, o) => {
+      readdirSync: (p, o) => { // every directory and link the model holds, listed in its parent
         calls.push(['readdir', p]);
-        const names = Object.keys(links).filter((k) => path.posix.dirname(k) === path.posix.resolve(p)).map((k) => path.posix.basename(k));
-        return o && o.withFileTypes ? names.map((name) => ({ name, isSymbolicLink: () => true })) : names;
+        const names = [...Object.keys(links), ...dirs].filter((k) => k !== '/' && path.posix.dirname(k) === path.posix.resolve(p)).map((k) => path.posix.basename(k));
+        return o && o.withFileTypes ? names.map((name) => ({ name, isSymbolicLink: () => has(path.posix.join(p, name)) })) : names;
       },
     };
     const all = installFsTouchSpy(['']);
@@ -165,7 +165,12 @@ describe('a link on the way whose target is a network path is refused, naming th
       realpathSync: (p) => { calls.push(['realpath', p]); return p; },
       lstatSync: (p) => { calls.push(['lstat', p]); return { isSymbolicLink: () => isLink(p) }; },
       readlinkSync: (p) => { calls.push(['readlink', p]); return target; },
-      readdirSync: (p) => { calls.push(['readdir', p]); return []; },
+      // A directory lists the next component of the link's path (the resolver steps only through a listed one).
+      readdirSync: (p) => {
+        calls.push(['readdir', p]);
+        const below = P.relative(P.resolve(p), P.resolve(linkAt));
+        return below && !below.startsWith('..') && !P.isAbsolute(below) ? [{ name: below.split(P.sep)[0], isSymbolicLink: () => isLink(P.join(p, below.split(P.sep)[0])) }] : [];
+      },
     };
     const all = installFsTouchSpy(['']);
     let msg;
@@ -182,5 +187,34 @@ describe('ordinary layouts are unchanged', () => {
     fs.mkdirSync(project);
     expect(sessionsPathRefusal(project, 'cafe0004')).toBeNull();
     expect(getSessionDir(project, 'cafe0004')).toBe(path.join(project, '.claude', 'amicus_sessions', 'cafe0004'));
+  });
+});
+
+describe('fix wave A: the physical path is the one returned, for readers and for a new session', () => {
+  test('sessionsRootIfSafe returns the PHYSICAL sessions dir when .claude is a link to a local directory', () => {
+    const project = path.join(root, 'proj');
+    const shared = path.join(root, 'shared');
+    fs.mkdirSync(project);
+    fs.mkdirSync(path.join(shared, 'amicus_sessions'), { recursive: true });
+    fs.symlinkSync(shared, path.join(project, '.claude'), DIR_LINK);
+    try {
+      expect(require('../src/session-manager').sessionsRootIfSafe(project)).toBe(path.join(shared, 'amicus_sessions'));
+    } finally { fs.unlinkSync(path.join(project, '.claude')); }
+  });
+
+  test('a writer creating a NEW session dir below a followed .claude link creates it at the physical path', () => {
+    const project = path.join(root, 'proj');
+    const shared = path.join(root, 'shared');
+    fs.mkdirSync(project);
+    fs.mkdirSync(shared);
+    fs.symlinkSync(shared, path.join(project, '.claude'), DIR_LINK);
+    try {
+      const sd = getSessionDir(project, 'newsess1');
+      expect(sd).toBe(path.join(shared, 'amicus_sessions', 'newsess1'));
+      fs.mkdirSync(sd, { recursive: true });
+      fs.writeFileSync(path.join(sd, 'metadata.json'), '{}');
+      expect(fs.existsSync(path.join(shared, 'amicus_sessions', 'newsess1', 'metadata.json'))).toBe(true);
+      expect(getSessionDir(project, 'newsess1')).toBe(sd); // the same physical path once it exists
+    } finally { fs.unlinkSync(path.join(project, '.claude')); }
   });
 });

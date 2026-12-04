@@ -61,6 +61,10 @@ All notable changes to Amicus are documented here. Format follows
   through a refused link stops with a message naming it (replace it with a real directory, or with
   a link to a local one inside the same directory); the council readers treat a run behind one as
   unreadable or outside the project. The project directory itself may be reached through a link.
+  A session, wave or leg id read from a file is used only when it is a plain session id, and every
+  name on the way must be one its directory lists under that exact name (another letter case takes
+  the listed spelling; a short name, a stream or a reserved device name is refused). A refused leg is
+  one row of `amicus status` that says so, and `amicus abort` skips and names it without writing.
 - **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs

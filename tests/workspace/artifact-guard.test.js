@@ -424,9 +424,14 @@ describe('readRunArtifact', () => {
   /**
    * ONE injected fence filesystem (src/utils/fence-resolver.js :: resolveFenceFs): a test realpath (used on
    * the project only) and a test lstat, which is what now looks at an artifact (no realpath touches it).
+   * Listings are the real ones of the seeded temp tree, less any entry the test lstat calls missing (the
+   * resolver steps only through a listed name).
    */
   const fenceFs = (realpathSync, lstatSync = () => ({ isSymbolicLink: () => false })) => ({ realpathSync, lstatSync,
-    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); }, readdirSync: () => [] });
+    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); },
+    readdirSync: (p, o) => fs.readdirSync(p, o).filter((d) => {
+      try { lstatSync(path.join(p, d.name || d)); return true; } catch (e) { return e.code !== 'ENOENT'; }
+    }) });
 
   describe('RN-10: a realpath failure that is NOT ENOENT is reported as its own thing', () => {
     const errWithCode = (code) => { const e = new Error(`${code}: permission denied, lstat 'C:\\Users\\someone\\.claude\\x'`); e.code = code; return e; };

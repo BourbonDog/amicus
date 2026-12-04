@@ -101,7 +101,13 @@ function legRole({ bench, critic, lenses, stageName, modelInput }) {
  */
 function buildLegRow(project, legId, runCtx) {
   const { getRunSessionDir } = require('../session-manager'); // below a run dir: no link followed
-  const legDir = getRunSessionDir(project, legId);
+  let legDir;
+  // A leg id comes from a wave's metadata.json: one the door refuses is one row saying so, never a crash.
+  try { legDir = getRunSessionDir(project, legId); } catch (err) {
+    const { runText } = require('../council/run-text');
+    return { row: { taskId: runText(String(legId)), model: null, status: 'refused', modelInput: null, role: null, seat: null,
+      reason: runText(err.message) }, stalledMs: null };
+  }
   let meta = {};
   // ⚠️ v4.4.1 LC-9: the catch stays ALL-OR-NOTHING on purpose (Appendix A-9) —
   // it mirrors the wave branch, and a half-parsed metadata object is worse than

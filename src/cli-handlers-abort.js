@@ -15,6 +15,17 @@ const { failJson, ERROR_CODES } = require('./utils/error-doc');
 const { buildAbortResult } = require('./utils/result-schema');
 
 /**
+ * A wave's leg dir, or null after naming the leg on stderr when the session door refuses its id (a leg
+ * id comes from the wave's metadata.json): one refused leg is skipped, never written, never a crash.
+ */
+function legDirOrSkip(resolveDir, project, legId) {
+  try { return resolveDir(project, legId); } catch (err) {
+    process.stderr.write(`Skipped leg ${require('./council/run-text').runText(String(legId))}: ${err.message}\n`);
+    return null;
+  }
+}
+
+/**
  * Council-run abort via the sessions-dir pointer (v4.0 §8). Returns the exit
  * code when the taskId was a council run, or null to fall through to the
  * ordinary session/wave paths.
@@ -37,6 +48,7 @@ function tryCouncilAbort(project, taskId, useJson) {
     console.log(`Council run ${taskId} marked as aborted (${res.cascaded} running leg(s) aborted).`);
   }
   if (res.pidRefused) { process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE); }
+  if (res.refused) { process.stderr.write(`Skipped, not written: ${res.refused.join('; ')}\n`); }
   return 0;
 }
 
@@ -100,7 +112,8 @@ async function handleAbortTaskJson(args, taskId) {
     const { resolveExistingSessionDir } = require('./session-manager');
     const aborted = [];
     for (const legId of meta.legs || []) {
-      const legDir = resolveExistingSessionDir(project, legId);
+      const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
+      if (!legDir) { continue; }
       try {
         const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
         if (legMeta.status === 'running') {
@@ -236,7 +249,8 @@ async function handleAbort(args) {
     const { resolveExistingSessionDir } = require('./session-manager');
     let aborted = 0;
     for (const legId of meta.legs || []) {
-      const legDir = resolveExistingSessionDir(project, legId);
+      const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
+      if (!legDir) { continue; }
       try {
         const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
         // TOCTOU: a leg may complete between this read and markAborted —
