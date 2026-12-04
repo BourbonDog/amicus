@@ -12,6 +12,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const cp = require('child_process');
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
 const { resolvePhysical, resolveBelow, linksIn, MAX_LINKS } = require('../../src/utils/fence-resolver');
@@ -202,7 +203,7 @@ describe('fail closed: an answer of no known shape is a refusal', () => {
 describe('agreement with fs.realpathSync.native on local paths', () => {
   let root; let project;
   beforeAll(() => {
-    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'resolver-agree-')));
+    root = tempRoot('resolver-agree-');
     project = path.join(root, 'proj');
     fs.mkdirSync(path.join(project, 'a', 'b', 'averylongdirectoryname'), { recursive: true });
     fs.symlinkSync(path.join(project, 'a'), path.join(project, 'j'), process.platform === 'win32' ? 'junction' : 'dir');

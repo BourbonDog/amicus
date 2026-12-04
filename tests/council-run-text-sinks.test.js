@@ -9,6 +9,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_OR_BIDI = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/;
@@ -22,7 +23,7 @@ const clean = (s) => !CONTROL_OR_BIDI.test(s.replace(/\r/g, '\u0000'));
 let root; let project; let runDir;
 beforeEach(() => {
   jest.resetModules();
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'run-text-sinks-'));
+  root = tempRoot('run-text-sinks-');
   project = path.join(root, 'proj');
   runDir = path.join(project, 'council-h1');
   fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });

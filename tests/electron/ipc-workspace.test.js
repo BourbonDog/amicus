@@ -316,7 +316,7 @@ describe('registerWorkspaceHandlers — extra security-gate coverage', () => {
     let tmp;
     beforeEach(() => {
       jest.resetModules();
-      tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ipc-workspace-traversal-'));
+      tmp = require('../helpers/temp-root').tempRoot('ipc-workspace-traversal-'); // canonical (8.3 names expanded)
     });
     afterEach(() => {
       fs.rmSync(tmp, { recursive: true, force: true });

@@ -11,6 +11,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
 const { resolveTemplate } = require('../../src/template/store');
 
@@ -18,7 +19,7 @@ const REFUSED = 'Error: a template path that names a network or device location 
 
 let cfg;
 beforeEach(() => {
-  cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'tpl-gate-'));
+  cfg = tempRoot('tpl-gate-');
   process.env.AMICUS_CONFIG_DIR = cfg;
 });
 afterEach(() => {

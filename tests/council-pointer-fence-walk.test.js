@@ -14,6 +14,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('./helpers/fs-touch-spy');
 
 // [label, planted run dir, marker that identifies it in an fs argument]
@@ -32,7 +33,7 @@ const NET_FORM = ['macOS /net automount', '/net/192.0.2.1/export', '/net/192.0.2
 let root;
 beforeEach(() => {
   jest.resetModules();
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'ptr-walk-'));
+  root = tempRoot('ptr-walk-');
 });
 afterEach(() => {
   jest.restoreAllMocks();

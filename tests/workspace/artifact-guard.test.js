@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 
 const {
   artifactAllowlist, readRunArtifact, isRealpathContained,
@@ -15,7 +16,7 @@ const FX = path.join(__dirname, '..', 'fixtures');
 // litter from this file doesn't accumulate across runs.
 const SCRATCH_DIRS = [];
 function mkScratchDir(prefix) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const dir = tempRoot(prefix);
   SCRATCH_DIRS.push(dir);
   return dir;
 }

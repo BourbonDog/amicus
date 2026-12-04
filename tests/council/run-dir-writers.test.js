@@ -10,13 +10,14 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installDecoySpy, snapshot, removeTree } = require('../helpers/fs-decoy-spy');
 
 const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
 let root; let project; let runDir; let decoy;
 beforeEach(() => {
   jest.resetModules();
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'run-writers-')));
+  root = tempRoot('run-writers-');
   project = path.join(root, 'proj');
   runDir = path.join(project, 'out');
   decoy = path.join(root, 'decoy');

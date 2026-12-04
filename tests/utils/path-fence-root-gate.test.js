@@ -10,6 +10,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
 const { passesRootGate, fenceRunDir, containsOnDisk, isRunOwnRoot } = require('../../src/utils/path-fence');
 
@@ -187,7 +188,7 @@ describe('fenceRunDir takes ONE injected filesystem object', () => {
 
 describe('fenceRunDir and containsOnDisk on the real disk', () => {
   let root;
-  beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fence-real-'))); });
+  beforeEach(() => { root = tempRoot('fence-real-'); });
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   test('a nested run dir is contained; a sibling outside is not', () => {

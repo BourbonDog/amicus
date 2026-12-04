@@ -20,6 +20,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./temp-root'); // canonical temp roots (8.3 names expanded)
 
 const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
 const OLD = new Date('2026-01-01T00:00:00.000Z');
@@ -181,7 +182,7 @@ async function capture(fn) {
 function defineFenceObservation(prefix, entryPoints) {
   const { installDecoySpy, snapshot, removeTree } = require('./fs-decoy-spy');
   let root;
-  beforeEach(() => { jest.resetModules(); root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); });
+  beforeEach(() => { jest.resetModules(); root = tempRoot(prefix); });
   afterEach(() => { jest.restoreAllMocks(); removeTree(root); });
   const cases = [];
   for (const [label, plants, run, expected] of entryPoints) {

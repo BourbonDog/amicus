@@ -8,13 +8,14 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { listCouncilRuns } = require('../src/mcp-council-awareness');
 const { scanCouncilRuns } = require('../src/workspace/run-scan');
 
 const N = 500;
 let root; let project;
 beforeAll(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dangling-cost-')));
+  root = tempRoot('dangling-cost-');
   project = path.join(root, 'proj');
   const sd = path.join(project, '.claude', 'amicus_sessions');
   fs.mkdirSync(sd, { recursive: true });

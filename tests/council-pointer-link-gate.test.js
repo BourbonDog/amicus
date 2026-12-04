@@ -16,6 +16,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy, wrapEveryFsFunction } = require('./helpers/fs-touch-spy');
 const { fenceRunDir } = require('../src/utils/path-fence');
 const runState = require('../src/council/run-state');
@@ -30,7 +31,7 @@ const winOnly = process.platform === 'win32' ? test : test.skip;
 const darwinOnly = process.platform === 'darwin' ? test : test.skip;
 
 let root;
-beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'link-gate-'))); });
+beforeEach(() => { root = tempRoot('link-gate-'); });
 afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
 /** A directory link `link` -> `target`, or null when this machine refuses to create one. */

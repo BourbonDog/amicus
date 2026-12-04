@@ -10,11 +10,12 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
 const { checkFileDrift } = require('../../src/sidecar/resume');
 
 let project;
-beforeEach(() => { project = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-drift-')); });
+beforeEach(() => { project = tempRoot('resume-drift-'); });
 afterEach(() => { fs.rmSync(project, { recursive: true, force: true }); });
 
 test.each([

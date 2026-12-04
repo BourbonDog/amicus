@@ -19,6 +19,7 @@ jest.mock('fs', () => {
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { getSessionDir, sessionsPathRefusal, resolveSessionsPath } = require('../src/session-manager');
 const { fenceRunDir } = require('../src/utils/path-fence');
 
@@ -31,7 +32,7 @@ afterEach(() => {
   }
 });
 function tree({ linkedClaude = false } = {}) {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fail-closed-')));
+  root = tempRoot('fail-closed-');
   const project = path.join(root, 'proj');
   fs.mkdirSync(path.join(project, 'council-r1'), { recursive: true });
   if (linkedClaude) {

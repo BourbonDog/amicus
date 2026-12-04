@@ -8,12 +8,13 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { resolveInProject } = require('../../src/utils/path-fence');
 
 const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
 let root; let project; let outside;
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'in-project-')));
+  root = tempRoot('in-project-');
   project = path.join(root, 'proj');
   outside = path.join(root, 'outside');
   fs.mkdirSync(path.join(project, 'src'), { recursive: true });

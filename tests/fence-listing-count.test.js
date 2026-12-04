@@ -9,6 +9,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { wrapEveryFsFunction } = require('./helpers/fs-touch-spy');
 const { capture } = require('./helpers/hostile-tree');
 const { removeTree } = require('./helpers/fs-decoy-spy');
@@ -21,7 +22,7 @@ const src = (m) => require(path.join('..', 'src', m));
 let root; let project;
 beforeEach(() => {
   jest.resetModules();
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'listing-count-')));
+  root = tempRoot('listing-count-');
   project = path.join(root, 'proj');
   const sessions = path.join(project, '.claude', 'amicus_sessions');
   const legs = Array.from({ length: 12 }, (_, i) => `leg${i}`);

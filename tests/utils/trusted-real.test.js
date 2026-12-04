@@ -24,11 +24,13 @@ function withRealpath(js, native, fn) {
 }
 
 describe('the resolver\'s trusted-root realpath', () => {
-  beforeEach(() => { jest.resetModules(); });
+  // Loaded BEFORE realpath is replaced: loading a module cold (jest's transform) calls realpath itself.
+  let io;
+  beforeEach(() => { jest.resetModules(); require('../../src/utils/trusted-real'); io = require('../../src/utils/fence-resolver').resolverOptions().io; });
   test('goes through fs.realpathSync.native (which expands an 8.3 short name)', () => {
     const js = jest.fn(() => { throw new Error('JS realpath used'); });
     const native = jest.fn(() => path.join(path.parse(process.cwd()).root, 'Long Name', 'proj'));
-    const got = withRealpath(js, native, () => require('../../src/utils/fence-resolver').resolverOptions().io.realpathSync('anything'));
+    const got = withRealpath(js, native, () => io.realpathSync('anything'));
     expect(got).toBe(path.join(path.parse(process.cwd()).root, 'Long Name', 'proj'));
     expect(native).toHaveBeenCalledTimes(1);
     expect(js).not.toHaveBeenCalled();
@@ -36,7 +38,7 @@ describe('the resolver\'s trusted-root realpath', () => {
   test('keeps the root as opened when the native answer is a share and the root was not one (a mapped drive)', () => {
     const js = jest.fn(() => 'Z:\\proj');
     const native = jest.fn(() => '\\\\192.0.2.9\\share\\proj'); // TEST-NET-1: a stand-in's answer, never a real call
-    const got = withRealpath(js, native, () => require('../../src/utils/fence-resolver').resolverOptions().io.realpathSync('Z:\\proj'));
+    const got = withRealpath(js, native, () => io.realpathSync('Z:\\proj'));
     expect(got).toBe('Z:\\proj');
   });
 });

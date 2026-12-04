@@ -9,11 +9,12 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { validatePack } = require('../../src/pack/pack-validate');
 
 let cfg;
 beforeEach(() => {
-  cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-tpl-warn-'));
+  cfg = tempRoot('pack-tpl-warn-');
   process.env.AMICUS_CONFIG_DIR = cfg;
   fs.writeFileSync(path.join(cfg, 'config.json'), JSON.stringify({ aliases: { a: 'v/a', b: 'v/b' } }));
 });

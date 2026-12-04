@@ -14,6 +14,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 
 const winOnly = process.platform === 'win32' ? test : test.skip;
 const BOUND_MS = 2000;
@@ -24,7 +25,7 @@ const unc = () => `\\\\192.0.2.${BASE + next++}\\share\\x`;
 
 let root;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'ptr-timing-'));
+  root = tempRoot('ptr-timing-');
 });
 
 // Warm-up (review M6): load every reader module and run each reader once against an ordinary local
@@ -32,7 +33,7 @@ beforeEach(() => {
 // cold module loading. Local paths only.
 beforeAll(async () => {
   if (process.platform !== 'win32') { return; }
-  const warm = fs.mkdtempSync(path.join(os.tmpdir(), 'ptr-timing-warm-'));
+  const warm = tempRoot('ptr-timing-warm-');
   try {
     const project = path.join(warm, 'proj');
     fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });

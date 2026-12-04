@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { handlers } = require('../src/mcp-server');
 
 // Scratch tree this suite owns: `project` is what the handler treats as the
@@ -11,7 +12,7 @@ const { handlers } = require('../src/mcp-server');
 // racy — sibling suites create and delete dirs there in parallel.)
 let root; let project;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-render-'));
+  root = tempRoot('mcp-render-');
   project = path.join(root, 'proj');
   fs.mkdirSync(project);
 });
