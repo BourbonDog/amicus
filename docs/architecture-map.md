@@ -664,7 +664,7 @@ evals/
 | `council/verdict-seat-loss.js` |  | `summarizeSeatLoss()`, `deriveSeatLoss()` |
 | `council/verdict-seats-reviewed.js` | #202: the bench-seat census for verdict.json, as a spreadable fragment. | `seatsReviewedOf()`, `isBenchRole()`, `isUnverifiedSeat()`, `isRefusedSeat()`, `seatLabel()` |
 | `council/verdict.js` |  | `buildVerdict()`, `summarizeSeatLoss()`, `deriveSeatLoss()`, `readOverallVerdict()`, `readPriorVerdictSurfaces()` |
-| `council/wave-legs.js` | Read-time leg counts and usage of a council stage's sub-waves, below the stage's physical root. | `countWaveLegs()`, `waveLegIds()`, `legUsage()` |
+| `council/wave-legs.js` | Read-time leg counts and usage of a council stage's sub-waves, below the stage's physical root. | `countWaveLegs()`, `waveLegIds()`, `legUsage()`, `waveLegsCap()` |
 | `design/tokens.js` |  | `tokenCss()`, `TOKENS` |
 | `observe/council-legs.js` |  | `buildLegRows()` |
 | `observe/events.js` |  | `appendEvent()`, `createEventTail()`, `EVENTS_FILE`, `EVENTS_SCHEMA_VERSION`, `emitWaveStarted()` |
@@ -719,7 +719,7 @@ evals/
 | `sidecar/fanout-output.js` |  | `formatWaveHuman()`, `fmtDuration()` |
 | `sidecar/fanout-retry.js` |  | `ELIGIBLE_RETRY`, `parseInitialContext()`, `buildRetryPlan()`, `retryFailedWave()` |
 | `sidecar/fanout-signals.js` |  | `installWaveAbort()`, `WAVE_FORCE_EXIT_MS` |
-| `sidecar/fanout-validate.js` |  | `parseModelsList()`, `DEFAULT_MAX_LEGS`, `validateFanoutModels()` |
+| `sidecar/fanout-validate.js` |  | `parseModelsList()`, `DEFAULT_MAX_LEGS`, `maxFanoutLegs()`, `validateFanoutModels()` |
 | `sidecar/fanout-wave-io.js` |  | `writeWaveMetadata()`, `writeWaveDoc()`, `finishWave()`, `stampLegAttribution()` |
 | `sidecar/fanout.js` |  | `parseModelsList()`, `deriveLegIds()`, `validateFanoutModels()`, `DEFAULT_MAX_LEGS`, `runFanout()` |
 | `sidecar/heartbeat.js` |  | `HEARTBEAT_INTERVAL`, `createHeartbeat()` |

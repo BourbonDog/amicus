@@ -183,7 +183,7 @@ async function listSidecars(options) {
       (all ? '  PROJECT' : '')
     );
     console.log('─'.repeat(all ? 100 : 80));
-    sessions.forEach(s => {
+    sessions.forEach((row) => { const s = require('../council/run-text').sanitizeRunText(row); // file-derived fields, for the terminal
       const age = formatAge(s.createdAt);
       const briefingShort = (s.briefing || '').slice(0, 30) +
         ((s.briefing?.length > 30) ? '...' : '');

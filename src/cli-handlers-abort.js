@@ -38,7 +38,7 @@ function tryCouncilAbort(project, taskId, useJson) {
     if (useJson) {
       console.log(JSON.stringify(buildAbortResult({ scope: 'council-run', taskId, aborted: [] }), null, 2));
     } else {
-      console.log(`Council run ${taskId} is not running (status: ${res.status}).`);
+      console.log(`Council run ${taskId} is not running (status: ${require('./council/run-text').runText(res.status)}).`); // run.json's, for the terminal
     }
     return 0;
   }
@@ -187,7 +187,7 @@ async function handleAbort(args) {
     for (const s of running) {
       if (markAborted(resolveExistingSessionDir(project, s.id), 'abort --all')) {
         aborted++;
-        console.log(`Aborted ${s.id}`);
+        console.log(`Aborted ${require('./council/run-text').runText(s.id)}`);
       }
     }
     console.log(`Aborted ${aborted} running session(s).`);
@@ -238,7 +238,7 @@ async function handleAbort(args) {
   // now owns that (possibly recycled) pid. Mirrors MCP's amicus_abort guard
   // (src/mcp-server.js) — same wording, no re-mark, no kill.
   if (meta.status !== 'running') {
-    console.log(`Session ${taskId} is not running (status: ${meta.status}).`);
+    console.log(`Session ${taskId} is not running (status: ${require('./council/run-text').runText(meta.status)}).`); // metadata.json's, for the terminal
     return 0;
   }
 
