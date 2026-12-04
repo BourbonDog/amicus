@@ -221,7 +221,10 @@ All notable changes to Amicus are documented here. Format follows
   of any `--json` refusal (validation, the budget gate) gain a top-level `notices` array when there
   is something to say, and have no such key otherwise; a `fanout` wave document's `notices` array
   (always present) carries the same. Today that is the project-level engine configuration notice,
-  which still goes to stderr as well. The schemas declare the field.
+  which still goes to stderr as well, and `fanout`'s council-member notices, which under `--json`
+  are now carried in the wave document or the error envelope instead of stderr. With `--quiet`, a
+  `fanout --json` refused before any document is written prints no envelope, so those notices are
+  not shown. The schemas declare the field.
 - **Council ledger rows record a seat lost to its reasoning channel.** A row of
   `council-ledger.jsonl` carries `promoted: true` when that model (alias and resolved model)
   ended the run with a bench seat that answered only in its reasoning channel and so was not
@@ -242,6 +245,15 @@ All notable changes to Amicus are documented here. Format follows
 
 - **Values that begin with a dash are no longer accepted for MCP tool arguments such as tags, ids
   and names.** The tool schemas refuse them, and `--tag` on the command line follows the same pattern.
+- **A task id that begins with a dash is refused on the command line too,** as it already was over
+  MCP (`status`, `abort`, `read`, `resume`, `continue` and the other commands that take an id).
+- **Numeric MCP tool arguments are checked against the values the command accepts.** `timeout`,
+  `timeoutMinutes`, `contextTurns` and `contextMaxTokens` must be whole positive numbers (the two
+  counts at most 999999999) and `maxCost` a positive number; a fraction, zero or a negative value is
+  refused by the tool's schema.
+- **Over MCP, a project whose path holds a character Amicus will not pass to a child process** (a
+  control character, or a Unicode line or paragraph separator) is still refused by the tools that
+  start a run; the message now says to move or rename the folder.
 - **Over MCP, a pack whose values are not of the documented type is now refused.** A number or
   `true`/`false` written in quotes (`"timeout": "30"`, `"noUi": "true"`), or a list entry that is not
   text or holds a comma, is refused with a message naming the pack and the field; write the value
