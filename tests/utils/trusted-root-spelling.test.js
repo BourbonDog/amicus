@@ -179,3 +179,21 @@ describe('real file system with an 8.3 short TEMP', () => {
     expect(fenceRunDir(path.join(root, 'proj'), path.join(shortTmp, 'rec-run'))).toEqual({ ok: false, reason: 'escapes' });
   });
 });
+
+describe('real file system: the root an MCP client declares, spelled with 8.3 short names', () => {
+  afterEach(() => { jest.restoreAllMocks(); });
+  const fakeServer = (p) => ({ server: { getClientCapabilities: () => ({ roots: {} }),
+    listRoots: async () => ({ roots: [{ uri: require('url').pathToFileURL(p).href }] }) } });
+
+  realShort('is used at its long spelling, wherever it lies', async () => {
+    jest.spyOn(os, 'tmpdir').mockReturnValue(path.resolve('/amicus-no-such-temp')); // not under a trusted folder by text
+    const { getClientRoot } = require('../../src/mcp-client-root');
+    const { canonicalProjectPath } = require('../../src/utils/project-path');
+    expect(await getClientRoot(fakeServer(shortTmp))).toBe(canonicalProjectPath(longTmp));
+  });
+
+  realShort('a short spelling that names no folder is not used', async () => {
+    const { getClientRoot } = require('../../src/mcp-client-root');
+    expect(await getClientRoot(fakeServer(path.join(shortTmp, 'NOSUCH~1')))).toBeNull();
+  });
+});

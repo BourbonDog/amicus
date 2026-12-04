@@ -105,7 +105,8 @@ describe('resolveProjectDir — MCP roots round-trip', () => {
       const fileUrl = require('url').pathToFileURL(tmp).href;
       const { server } = makeFakeServer([{ uri: fileUrl, name: 'proj' }]);
       const result = await resolveProjectDir(undefined, server);
-      expect(result).toBe(canonicalProjectPath(tmp));
+      // os.tmpdir() as the OS spells it (an 8.3 short name on a Windows runner, /var on macOS): used at its real path.
+      expect(result).toBe(canonicalProjectPath(fs.realpathSync.native(tmp)));
     } finally {
       fs.rmSync(tmp, { recursive: true });
     }
@@ -121,7 +122,7 @@ describe('resolveProjectDir — MCP roots round-trip', () => {
         { uri: fileUrl },
       ]);
       const result = await resolveProjectDir(undefined, server);
-      expect(result).toBe(canonicalProjectPath(tmp));
+      expect(result).toBe(canonicalProjectPath(fs.realpathSync.native(tmp)));
     } finally {
       fs.rmSync(tmp, { recursive: true });
     }

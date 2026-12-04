@@ -66,12 +66,26 @@ async function fetchClientRoot(mcpServer, core) {
     // A folder on the way that cannot be listed is judged by lstat alone (the root is the host's choice).
     const r = lw.resolvePhysical(path.parse(path.resolve(p)).root, p, { ...lw.resolverOptions(), gateDir: p, lstatWhenUnlistable: true });
     if (r.ok && r.exists) { return canonicalProjectPath(r.physical); }
+    // The host's root is a TRUSTED folder: one spelled otherwise than its folder stores it (an 8.3 short name)
+    // is used at its real path (utils/trusted-real.js), unless that is a network or device location.
+    const real = !r.ok && r.reason === 'name' ? trustedRootReal(p) : null;
+    if (real) { return canonicalProjectPath(real); }
     clientRootRefused(mcpServer, p, r.ok ? 'ENOENT' : (r.code || r.reason)); // said once, never silent
     return null;
   } catch (err) {
     logger.warn('roots/list failed, falling back to cwd', { error: err.message }); // once: the null is cached
     return null;
   }
+}
+
+/** `p`'s real path through the trusted-root realpath, or null when it fails or names a network or device root. */
+function trustedRootReal(p) {
+  const { isRemoteRootText } = require('./utils/root-gate');
+  if (isRemoteRootText(String(p))) { return null; }
+  try {
+    const real = require('./utils/trusted-real').trustedRealpath(p);
+    return isRemoteRootText(String(real)) ? null : real;
+  } catch { return null; }
 }
 
 /** The client root already in the cache, or null (not fetched yet, none, or failed). Synchronous. */
