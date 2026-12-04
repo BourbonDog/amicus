@@ -47,18 +47,23 @@ const plant = (project, id, meta = {}) => {
 const unindex = () => fs.rmSync(path.join(process.env.AMICUS_CONFIG_DIR, INDEX_FILENAME), { force: true });
 const text = (r) => r.content.map((c) => c.text).join('\n');
 const statusOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf-8')).status;
-/** The same call with the index row, then without it: the two answers must be byte-identical. */
-async function sameAsUnknown(run) {
+/**
+ * The same call with the index row, then for a truly unknown id: the row removed, and whatever the first call
+ * created in the call project for the ids in `ids` removed too. What the caller sees (`view`: by default the
+ * isError flag and the text) must be byte-identical.
+ */
+async function sameAsUnknown(run, { ids = [], view = (r) => `${!!r.isError}\n${text(r)}` } = {}) {
   const withRow = await run();
+  const seenWithRow = view(withRow);
   unindex();
-  const without = await run();
-  expect(text(withRow)).toBe(text(without));
-  expect(!!withRow.isError).toBe(!!without.isError);
+  for (const id of ids) { fs.rmSync(path.join(call, '.claude', 'amicus_sessions', id), { recursive: true, force: true }); }
+  expect(ids.every((id) => !fs.existsSync(path.join(call, '.claude', 'amicus_sessions', id)))).toBe(true);
+  expect(view(await run())).toBe(seenWithRow);
   return withRow;
 }
+const lastArgv = () => childProcess.spawn.mock.calls[childProcess.spawn.mock.calls.length - 1][1];
 const cwdArg = () => {
-  const argv = childProcess.spawn.mock.calls[childProcess.spawn.mock.calls.length - 1][1];
-  const t = argv.find((a) => typeof a === 'string' && a.startsWith('--cwd='));
+  const t = lastArgv().find((a) => typeof a === 'string' && a.startsWith('--cwd='));
   return t ? t.slice('--cwd='.length) : null;
 };
 
@@ -114,38 +119,47 @@ describe('an indexed session in a project under no source: the same answer as an
     const r = await sameAsUnknown(() => handlers.amicus_wait({ taskId: 'idxw0001', timeoutMs: 1000 }, call));
     expect(r.isError).toBe(true);
   });
-  test('amicus_abort: the session is not marked, and the process record looked up is the call project\'s', async () => {
+  test('amicus_abort: no process record is looked up, and the session is not marked', async () => {
     const dir = plant(outside, 'idxa0001', { status: 'running' }); recordSession('idxa0001', outside);
     const lookups = jest.spyOn(rec, 'lookupAll');
-    const r = await sameAsUnknown(() => handlers.amicus_abort({ taskId: 'idxa0001' }, call));
+    const r = await handlers.amicus_abort({ taskId: 'idxa0001' }, call);
+    expect(lookups).not.toHaveBeenCalled();
     expect(r.isError).toBe(true);
     expect(statusOf(dir)).toBe('running');
-    expect(lookups.mock.calls.every(([o]) => canonicalProjectPath(o.project) === canonicalProjectPath(call))).toBe(true);
+    recordSession('idxa0001', outside);
+    await sameAsUnknown(() => handlers.amicus_abort({ taskId: 'idxa0001' }, call));
+    expect(statusOf(dir)).toBe('running');
   });
   test('amicus_abort of a wave: a leg the index places there is not marked', async () => {
-    plant(call, 'idxwv001', { type: 'wave', status: 'running', legs: ['idxlg001'] });
     const leg = plant(outside, 'idxlg001', { status: 'running' }); recordSession('idxlg001', outside);
-    const r = await handlers.amicus_abort({ taskId: 'idxwv001' }, call);
+    const r = await sameAsUnknown(() => {
+      plant(call, 'idxwv001', { type: 'wave', status: 'running', legs: ['idxlg001'] });
+      return handlers.amicus_abort({ taskId: 'idxwv001' }, call);
+    });
     expect(JSON.parse(text(r).split('\n')[0]).legsAborted).toBe(0);
     expect(statusOf(leg)).toBe('running');
   });
   test('amicus_status of a wave: a leg the index places there reads as unknown', async () => {
     plant(call, 'idxwv002', { type: 'wave', status: 'complete', legs: ['idxlg002'] });
     plant(outside, 'idxlg002'); recordSession('idxlg002', outside);
-    const doc = JSON.parse(text(await handlers.amicus_status({ taskId: 'idxwv002' }, call)).split('\n')[0]);
-    expect(doc.legs[0]).toMatchObject({ status: 'unknown', model: null });
+    const r = await sameAsUnknown(() => handlers.amicus_status({ taskId: 'idxwv002' }, call));
+    expect(JSON.parse(text(r).split('\n')[0]).legs[0]).toMatchObject({ status: 'unknown', model: null });
   });
   test('amicus_resume: the child gets the call project, and the launch record is the call project\'s', async () => {
     plant(outside, 'idxm0001'); recordSession('idxm0001', outside);
-    const r = await sameAsUnknown(async () => {
-      fs.rmSync(rec.recordsDir(), { recursive: true, force: true });
-      const res = await handlers.amicus_resume({ taskId: 'idxm0001' }, call);
-      expect(cwdArg()).toBe(call);
-      expect(fs.existsSync(rec.recordFilePath(call, 'launch', 'idxm0001', '47475'))).toBe(true);
-      expect(fs.existsSync(rec.recordFilePath(outside, 'launch', 'idxm0001', '47475'))).toBe(false);
-      return res;
+    const seen = (r) => JSON.stringify({
+      isError: !!r.isError, text: text(r), argv: lastArgv(),
+      recordInCall: fs.existsSync(rec.recordFilePath(call, 'launch', 'idxm0001', '47475')),
+      recordElsewhere: fs.existsSync(rec.recordFilePath(outside, 'launch', 'idxm0001', '47475')),
     });
+    const r = await sameAsUnknown(() => {
+      fs.rmSync(rec.recordsDir(), { recursive: true, force: true });
+      return handlers.amicus_resume({ taskId: 'idxm0001' }, call);
+    }, { ids: ['idxm0001'], view: seen });
     expect(r.isError).toBeFalsy();
+    expect(cwdArg()).toBe(call);
+    expect(fs.existsSync(rec.recordFilePath(call, 'launch', 'idxm0001', '47475'))).toBe(true);
+    expect(fs.existsSync(rec.recordFilePath(outside, 'launch', 'idxm0001', '47475'))).toBe(false);
   });
 });
 
@@ -162,9 +176,12 @@ describe('an indexed session in a project under a source: found as today, at its
     plant(inside, 'idxw0002'); recordSession('idxw0002', inside);
     expect((await handlers.amicus_wait({ taskId: 'idxw0002', timeoutMs: 1000 }, call)).isError).toBeFalsy();
   });
-  test('amicus_abort', async () => {
+  test('amicus_abort: the session is marked, and the process records looked up are its project\'s', async () => {
     const dir = plant(inside, 'idxa0002', { status: 'running' }); recordSession('idxa0002', inside);
+    const lookups = jest.spyOn(rec, 'lookupAll');
     const r = await handlers.amicus_abort({ taskId: 'idxa0002' }, call);
+    expect(lookups).toHaveBeenCalled();
+    expect(lookups.mock.calls.map(([o]) => canonicalProjectPath(o.project))).toEqual(lookups.mock.calls.map(() => canonicalProjectPath(inside)));
     expect(r.isError).toBeFalsy();
     expect(statusOf(dir)).toBe('aborted');
   });
@@ -182,10 +199,14 @@ describe('an indexed session in a project under a source: found as today, at its
     expect(doc.legs[0]).toMatchObject({ status: 'complete', model: 'planted-model' });
   });
   test('amicus_resume: the child gets the physical project the door judged, and the launch record is that project\'s', async () => {
-    plant(inside, 'idxm0002'); recordSession('idxm0002', inside);
+    const dir = plant(inside, 'idxm0002'); recordSession('idxm0002', inside);
+    const judged = jest.spyOn(idxDoor, 'admitIndexedProject');
     expect((await handlers.amicus_resume({ taskId: 'idxm0002' }, call)).isError).toBeFalsy();
+    expect(judged).toHaveBeenCalledTimes(1); // one judgement for the debug-log folder, the child and the record
     expect(cwdArg()).toBe(canonicalProjectPath(inside));
     expect(fs.existsSync(rec.recordFilePath(inside, 'launch', 'idxm0002', '47475'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'debug.log'))).toBe(true);
+    expect(fs.existsSync(path.join(call, '.claude', 'amicus_sessions', 'idxm0002'))).toBe(false);
   });
   test.each([
     ['the folder the server was started in', () => mk(root, 'start', 'other')],

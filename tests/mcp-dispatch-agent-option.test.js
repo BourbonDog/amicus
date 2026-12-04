@@ -51,6 +51,7 @@ beforeEach(async () => {
   await require('../src/mcp-server').startMcpServer();
 });
 afterEach(() => {
+  require('../src/mcp-index-door').clearIndexDoor(); // startMcpServer installs it for the whole module registry
   for (const s of spies) { s.mockRestore(); }
   process.env = { ...originalEnv };
   for (const sig of ['SIGTERM', 'SIGINT']) {

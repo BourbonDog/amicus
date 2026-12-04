@@ -28,6 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.restoreAllMocks();
+  require('../src/mcp-index-door').clearIndexDoor(); // startMcpServer installs it for the whole module registry
   require('../src/mcp-path-door').setServerStartDir(null);
   fs.rmSync(root, { recursive: true, force: true });
   for (const [k, v] of [['AMICUS_PROJECT_ROOTS', saved.roots], ['AMICUS_PROJECT_DIR', saved.dir]]) {
