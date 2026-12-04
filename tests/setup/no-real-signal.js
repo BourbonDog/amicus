@@ -37,9 +37,9 @@ function assertNoRefusedSignals() {
 }
 
 if (typeof afterEach === 'function' && !globalThis.__amicusSignalCheckInstalled) {
-  globalThis.__amicusSignalCheckInstalled = { afterEach: true, afterAll: true };
-  afterEach(assertNoRefusedSignals);
-  afterAll(assertNoRefusedSignals);
+  const installed = {};
+  for (const [name, hook] of Object.entries({ afterEach, afterAll })) { hook(assertNoRefusedSignals); installed[name] = true; }
+  globalThis.__amicusSignalCheckInstalled = installed;
 }
 
 module.exports = { takeRefusedSignals, assertNoRefusedSignals };
