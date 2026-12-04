@@ -50,4 +50,6 @@ defineFenceObservation('observe-writers-', [
     'refused'],
   ['council run: a review file', ['review-a.md', 'review-a.md (a directory link)'],
     (p) => src('council/run-launch').materializeReviews(RUN(p), [{ status: 'complete', summary: 'a review', model: 'a' }], null), 'refused'],
+  ['MCP amicus_verdict render into an existing out-dir', ['report.html', 'report.html (a directory link)'],
+    (p) => src('mcp-server').handlers.amicus_verdict({ record: RECORD, decisions: [], render: true, outDir: 'council-r1' }, p), 'reported'],
 ]);

@@ -1550,8 +1550,11 @@ const handlers = {
         if (!isPathInside(outDir, cwd)) {
           return textResult(`outDir must resolve to a path inside the project directory (${cwd}).`, true);
         }
-        fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
-        fs.writeFileSync(path.join(outDir, 'report.html'), buildReport({ verdict }, { format: 'html' }), { mode: 0o600 });
+        // The write door (council/run-dir-guard.js): resolved physically and inside the project, no link in it.
+        const g = require('./council/run-dir-guard').guardRunDir(cwd, outDir, { inside: true, flag: 'an outDir' });
+        if (!g.ok) { return textResult(g.message, true); }
+        fs.mkdirSync(g.physical, { recursive: true, mode: 0o700 });
+        require('./utils/run-file-write').writeRunFile(path.join(g.physical, 'report.html'), buildReport({ verdict }, { format: 'html' }), { mode: 0o600 });
       }
       return textResult(fenceSidecarOutput(md));
     } catch (err) { return textResult(`verdict build failed: ${err.message}`, true); }

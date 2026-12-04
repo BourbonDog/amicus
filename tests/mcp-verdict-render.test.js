@@ -56,3 +56,17 @@ test('amicus_verdict without render is byte-compatible with v4.0 (fenced, compac
   expect(text).toContain('<untrusted_sidecar_output');
   expect(text).toContain('"type":"council-verdict"'); // JSON.stringify(verdict) — compact, never pretty-printed
 });
+
+// Fix round 4 (W2): the outDir is resolved physically (council/run-dir-guard.js), so an outDir that is a link
+// to a folder outside the project writes nothing there. A LOCAL decoy only; a junction on Windows.
+test('amicus_verdict outDir that is a link to a folder outside the project → isError, nothing written there', async () => {
+  const decoy = path.join(root, 'decoy');
+  fs.mkdirSync(decoy);
+  fs.symlinkSync(decoy, path.join(project, 'out'), process.platform === 'win32' ? 'junction' : 'dir');
+  try {
+    const res = await handlers.amicus_verdict({ record: record(), render: true, outDir: 'out' }, project);
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/inside the project directory/);
+    expect(fs.readdirSync(decoy)).toEqual([]);
+  } finally { fs.unlinkSync(path.join(project, 'out')); } // the link first, never a recursive delete through it
+});
