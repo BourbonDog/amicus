@@ -130,6 +130,12 @@ describe('lookup', () => {
     expect(exists()).toBe(true);
   });
 
+  test('derived boot time: a record written in the first second after boot still allows 1 s (whole-second rounding)', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, uptime: () => 500 });
+    expect(look({ bootTime: () => BOOT + 900 })).toEqual({ state: 'ok', pid: 4242 });
+    expect(look({ bootTime: () => BOOT + 1_100 })).toEqual({ state: 'unconfirmed' });
+  });
+
   test('derived boot time: a record written 10 s after boot allows only 9 s', () => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, uptime: () => 10_000 });
     expect(look({ bootTime: () => BOOT + 8_999 })).toEqual({ state: 'ok', pid: 4242 });
@@ -209,6 +215,29 @@ describe('lookup', () => {
     const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's1'), 'utf-8'));
     expect(r.recordedAt).toBe(new Date(t0).toISOString());
     expect(r.seenAt).toBe(new Date(t0 + rec.MAX_AGE_MS - 1000).toISOString());
+    rec.removeOwnRecords();
+  });
+
+  test('the heartbeat never overwrites a record renamed into place while it refreshes', () => {
+    rec.recordOwn('session', 's1', project, base);
+    const file = rec.recordFilePath(project, 'session', 's1');
+    const realRead = io.readRecordFile;
+    let landed = false;
+    const spy = jest.spyOn(io, 'readRecordFile').mockImplementation((...a) => {
+      const out = realRead(...a);
+      if (!landed) { landed = true; rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base); }
+      return out;
+    });
+    try { rec.heartbeatOwnRecords(base); } finally { spy.mockRestore(); }
+    expect(JSON.parse(fs.readFileSync(file, 'utf-8')).pid).toBe(4242);
+    rec.removeOwnRecords();
+  });
+
+  test('the heartbeat does not refresh the record of a process it owns that has ended (a wave engine)', () => {
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
+    rec.recordProcess({ kind: 'wave-engine', id: 'w1', project, pid: 4343, removeAtExit: true }, { ...base, now: () => t0 });
+    rec.heartbeatOwnRecords({ ...base, kill: (pid) => { if (pid === 4343) { dead(); } return true; }, now: () => t0 + 3_600_000 });
+    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'wave-engine', 'w1'), 'utf-8')).seenAt).toBe(new Date(t0).toISOString());
     rec.removeOwnRecords();
   });
 

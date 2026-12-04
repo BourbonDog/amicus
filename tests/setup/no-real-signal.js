@@ -4,7 +4,8 @@
  * Fails any unit test that sent, or tried to send, a real signal (wired via jest.config.js
  * setupFilesAfterEnv; unit runs only). tests/setup/hermetic-config-dir.js replaces process.kill with a
  * guard that passes a probe (signal 0) through and refuses every other signal, recording the attempt in
- * globalThis.__amicusRefusedSignals. Production code often catches that refusal (a best-effort kill),
+ * a closure there, readable only through the frozen globalThis.__amicusSignalLog (no test can empty or
+ * replace it). Production code often catches that refusal (a best-effort kill),
  * so the throw alone would not fail the test; the checks below do: after each test, and once more after
  * the file's last test (an attempt made by fire-and-forget work that outlived its test). The record is
  * append-only; only tests/hermetic-signal-guard.test.js, which makes attempts on purpose, may
@@ -15,9 +16,9 @@ const GUARD_TEST = /[\\/]tests[\\/]hermetic-signal-guard\.test\.js$/;
 let checked = 0; // attempts already reported or acknowledged
 
 const unseen = () => {
-  const list = globalThis.__amicusRefusedSignals || [];
-  const out = list.slice(checked);
-  checked = list.length;
+  const log = globalThis.__amicusSignalLog; // frozen, read-only (tests/setup/hermetic-config-dir.js)
+  const out = log.since(checked);
+  checked = log.count();
   return out;
 };
 

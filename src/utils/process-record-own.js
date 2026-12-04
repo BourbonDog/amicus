@@ -38,10 +38,24 @@ function noteOwn(file, entry) { ownRecords().set(file, entry); }
 function heartbeatOwnRecords(deps) {
   const own = process[OWN];
   if (!own) { return; }
+  const kill = (deps && deps.kill) || ((p) => process.kill(p, 0)); // a probe by construction
   for (const [file, e] of own) {
-    const r = io.readRecordFile(file);
-    if (r.record && r.record.pid === e.pid) { rec().refreshRecord(file, r.record, deps); }
+    // An owned process that is not this one (a wave's engine) is refreshed only while it is alive.
+    if (e.pid !== process.pid && !require('./abort-coordinator').isAlive(e.pid, kill)) { continue; }
+    // Moved aside (atomic), checked, refreshed there, and put back only if no newer record has landed:
+    // a lookup meanwhile sees no record (it deletes nothing), and a newer record is never overwritten.
+    const aside = asideOf(file);
+    try { fs.renameSync(file, aside); } catch { continue; } // gone: nothing to refresh
+    const r = io.readRecordFile(aside);
+    if (r.record && r.record.pid === e.pid) { rec().refreshRecord(aside, r.record, deps); }
+    try { fs.linkSync(aside, file); } catch { /* a newer record is in place: it stays */ }
+    try { fs.unlinkSync(aside); } catch { /* gone */ }
   }
+}
+
+/** A private temp name beside `file` (the prune removes a stale one after an hour). */
+function asideOf(file) {
+  return path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
 }
 
 /**
@@ -52,7 +66,7 @@ function heartbeatOwnRecords(deps) {
 function removeIfOurs(file, pid) {
   const first = io.readRecordFile(file);
   if (!(first.record && first.record.pid === pid)) { return; }
-  const aside = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const aside = asideOf(file);
   try { fs.renameSync(file, aside); } catch { return; } // already gone
   const r = io.readRecordFile(aside);
   if (!(r.record && r.record.pid === pid)) { try { fs.linkSync(aside, file); } catch { /* a newer record is in place */ } }

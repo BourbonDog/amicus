@@ -41,3 +41,11 @@ test('the global check is installed for every unit test file, after each test an
   expect(globalThis.__amicusSignalCheckInstalled).toEqual({ afterEach: true, afterAll: true });
   expect(require('../jest.config.js').setupFilesAfterEnv).toEqual(['<rootDir>/tests/setup/no-real-signal.js']);
 });
+
+test('the record of attempts cannot be emptied or replaced by a test', () => {
+  try { process.kill(4646, 'SIGTERM'); } catch { /* swallowed */ }
+  expect(Object.isFrozen(globalThis.__amicusSignalLog)).toBe(true);
+  try { globalThis.__amicusSignalLog = { count: () => 0, since: () => [] }; } catch { /* refused */ }
+  try { globalThis.__amicusRefusedSignals = []; } catch { /* nothing there to replace */ }
+  expect(() => guard.assertNoRefusedSignals()).toThrow(/4646/);
+});

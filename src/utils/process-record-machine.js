@@ -11,9 +11,10 @@
  *
  * The boot elsewhere (and on Linux when boot_id cannot be read): the boot time derived as
  * now - os.uptime(). Two boots' derived times differ by at least the first boot's uptime at the moment its
- * record was written (the record was written during that boot), so a tolerance of
- * min(60 s, recorded uptime - 1 s) never takes one boot for another and absorbs rounding (os.uptime() is
- * whole seconds on some platforms) and ordinary drift between the uptime counter and the wall clock.
+ * record was written plus the time a restart takes (several seconds at the very least), so a tolerance of
+ * min(60 s, max(1 s, recorded uptime - 1 s)) never takes one boot for another and absorbs rounding
+ * (os.uptime() is whole seconds on some platforms, hence the 1 s floor for a record written in the first
+ * second) and ordinary drift between the uptime counter and the wall clock.
  * A record that fails either check is not from this boot of this machine as far as amicus can tell:
  * never signalled, never deleted before it is over-age (utils/process-record.js :: judgeProcess).
  */
@@ -39,7 +40,7 @@ function currentMachine(s) {
 }
 
 /** @returns {number} how far a derived boot time may move and still be the recorded boot */
-function toleranceFor(rec) { return Math.max(0, Math.min(MAX_BOOT_TOLERANCE_MS, rec.uptime - 1000)); }
+function toleranceFor(rec) { return Math.min(MAX_BOOT_TOLERANCE_MS, Math.max(1000, rec.uptime - 1000)); }
 
 /**
  * @returns {boolean} the record was written on this machine (the same machine token, which both sides must
