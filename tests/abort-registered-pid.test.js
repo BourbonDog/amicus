@@ -164,6 +164,22 @@ describe('the wave engine (goPid)', () => {
   });
 });
 
+describe('a session found through the user-level index under another project', () => {
+  test.each(['CLI', 'MCP'])('%s: the record kept for the project that holds the session is the one used', async (via) => {
+    const other = tempRoot('apid-other-');
+    try {
+      const dir = path.join(other, '.claude', 'amicus_sessions', 'beef7001');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId: 'beef7001', status: 'running', pid: REC_PID }));
+      require('../src/utils/session-index').recordSession('beef7001', other);
+      rec.recordProcess({ kind: 'session', id: 'beef7001', project: other, pid: REC_PID }, { readStart: () => null });
+      if (via === 'CLI') { await handleAbort({ _: ['abort', 'beef7001'], cwd: project }); }
+      else { await handlers.amicus_abort({ taskId: 'beef7001' }, project); await sleep(450); }
+      expect(sent()).toEqual([REC_PID]);
+    } finally { fs.rmSync(other, { recursive: true, force: true }); }
+  });
+});
+
 describe('results never echo a value from a project file', () => {
   test('a planted pid with control characters never reaches the output', async () => {
     seedSession('beef4001', { pid: '\u001b]0;x\u0007' });
