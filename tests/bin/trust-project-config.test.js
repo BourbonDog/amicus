@@ -143,7 +143,7 @@ test.each([
   expect(stderr).not.toContain('council run takes --prompt-file only');
 });
 
-test.each(['false', 'TRUE', '0'])('--trust-project-config %s (a space, not =) is a usage error before dispatch', (v) => {
+test.each(['false', 'TRUE', '0', 'no', 'Off'])('--trust-project-config %s (a space, not =) is a usage error before dispatch', (v) => {
   const { code, stderr } = run(['council', 'run', '--cwd', proj, '--trust-project-config', v, '--prompt', 'x']);
   expect(code).toBe(1);
   expect(stderr).toContain('Error: --trust-project-config does not take a separate value');

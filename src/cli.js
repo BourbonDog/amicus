@@ -45,9 +45,9 @@ function parseArgs(argv) {
     ...DEFAULTS
   };
   result.__explicit = new Set();
-  // INLINE_VALUE_BOOLEANS flags typed bare and immediately followed by a true/false/1/0 positional
-  // (a value written with a space). Not consumed; the flag's handler refuses it. Non-enumerable so
-  // it never shows up in a copy of the parsed args.
+  // INLINE_VALUE_BOOLEANS flags typed bare and immediately followed by a boolean-looking positional
+  // (true/false/1/0/yes/no/on/off/y/n, any case: a value written with a space). Not consumed; the
+  // flag's handler refuses it. Non-enumerable so it never shows up in a copy of the parsed args.
   Object.defineProperty(result, '__spacedValues', { value: new Set(), enumerable: false });
 
   for (let i = 0; i < argv.length; i++) {
@@ -71,7 +71,7 @@ function parseArgs(argv) {
         if (INLINE_VALUE_BOOLEANS.includes(key)) {
           // Every occurrence is kept (an array once repeated): its handler refuses a conflict.
           const v = inlineValue !== undefined ? inlineValue : true;
-          if (inlineValue === undefined && typeof next === 'string' && /^(true|false|1|0)$/i.test(next)) {
+          if (inlineValue === undefined && typeof next === 'string' && /^(true|false|1|0|yes|no|on|off|y|n)$/i.test(next)) {
             result.__spacedValues.add(key);
           }
           result[key] = result.__explicit.has(key) ? [].concat(result[key], [v]) : v;

@@ -34,7 +34,7 @@ function occurrences(args) {
 }
 
 /**
- * True when either form was typed bare and immediately followed by a true/false/1/0 positional
+ * True when either form was typed bare and immediately followed by a boolean-looking positional
  * (cli.js :: parseArgs records it without consuming the token: a prompt word keeps its meaning).
  * @param {object} args parsed CLI args
  * @returns {boolean}

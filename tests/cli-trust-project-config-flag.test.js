@@ -56,7 +56,7 @@ test('a single occurrence stays a single value', () => {
   expect(parseArgs(['start', '--trust-project-config'])['trust-project-config']).toBe(true);
 });
 
-test.each(['false', 'FALSE', 'True', 'true', '1', '0'])(
+test.each(['false', 'FALSE', 'True', 'true', '1', '0', 'yes', 'No', 'ON', 'off', 'y', 'N'])(
   'the bare flag followed by the positional %j: recorded as spaced, not consumed', (v) => {
     const r = parseArgs(['start', '--trust-project-config', v, '--prompt', 'x']);
     expect(r['trust-project-config']).toBe(true);
@@ -69,7 +69,7 @@ test('the negative form followed by a boolean-looking positional is recorded too
 });
 
 test.each([
-  [['--trust-project-config', 'yes']], [['--trust-project-config', 'x']], [['--trust-project-config=1', 'false']],
+  [['--trust-project-config', 'yess']], [['--trust-project-config', 'x']], [['--trust-project-config', 'nope']], [['--trust-project-config=1', 'false']],
   [['--trust-project-config', '--prompt', 'false']], [['--json', 'false']],
 ])('%j: nothing is recorded as spaced', (flags) => {
   expect([...parseArgs(['start', ...flags]).__spacedValues]).toEqual([]);
