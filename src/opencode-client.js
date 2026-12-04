@@ -771,6 +771,9 @@ function buildServerHandle(sdkServer, deps = {}) {
  * @returns {Promise<{client: object, server: {url: string, close: Function}}>}
  */
 async function startServer(options = {}) {
+  // First, on every engine start: on Windows, no engine start from a working folder holding a file
+  // named like the engine program (utils/engine-path-first.js :: refuseEngineFolder says why).
+  require('./utils/engine-path-first').refuseEngineFolder();
   // Fail fast when the opencode engine binary is absent (skipped
   // optionalDependency install or AV quarantine). Before giving up, attempt an
   // in-place self-heal: COPY the opencode-* packages from a healthy sibling
@@ -825,6 +828,7 @@ async function startServer(options = {}) {
   // against a fake engine on PATH. Engine-side canary: probe rows K6/K12/K13,
   // run in CI's keyless job by tests/probe-flag-canary.integration.test.js.
   const { withOutputTokenFlag, OUTPUT_TOKEN_FLAG } = require('./utils/engine-output-flag');
+  const { withEngineFirstOnPath } = require('./utils/engine-path-first');
 
   // Measure the healthy path. The v4.5.2 timeout had to be sized from the
   // asymmetry of the failure (a slow start costs latency, a failed one costs a
@@ -848,7 +852,7 @@ async function startServer(options = {}) {
   const projectTrust = resolveProjectConfigTrust();
   reportTrustProblem(projectTrust); // a trust setting that was not applied is never silent
   const sdkServer = await withProjectConfigFlag(projectTrust.trusted,
-    () => withOutputTokenFlag(outputBudget, () => createOpencodeServer(serverOptions)));
+    () => withOutputTokenFlag(outputBudget, () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))));
   const { logger } = require('./utils/logger');
   logger.debug('OpenCode server started', {
     startMs: Date.now() - startedAt,

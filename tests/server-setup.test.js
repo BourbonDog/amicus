@@ -10,6 +10,12 @@ const { execFileSync } = require('child_process');
 jest.mock('child_process', () => ({
   execFileSync: jest.fn()
 }));
+// lsof is the file the PATH lookup finds (port-pid.js); a path that is never run.
+jest.mock('../src/utils/program-path', () => ({
+  ...jest.requireActual('../src/utils/program-path'),
+  resolveOnPath: jest.fn(() => '/usr/sbin/lsof'),
+}));
+const { system32Exe } = require('../src/utils/program-path');
 
 jest.mock('../src/utils/logger', () => ({
   logger: {
@@ -61,7 +67,7 @@ describe('server-setup', () => {
       const pid = getPortPid(4096);
       expect(pid).toBe(12345);
       expect(execFileSync).toHaveBeenCalledWith(
-        'lsof', ['-ti', ':4096', '-sTCP:LISTEN'],
+        '/usr/sbin/lsof', ['-ti', ':4096', '-sTCP:LISTEN'],
         expect.objectContaining({ encoding: 'utf8' })
       );
     });
@@ -74,7 +80,7 @@ describe('server-setup', () => {
       );
       expect(getPortPid(4096)).toBe(4321);
       expect(execFileSync).toHaveBeenCalledWith(
-        'netstat', ['-ano', '-p', 'TCP'],
+        system32Exe('netstat'), ['-ano', '-p', 'TCP'],
         expect.objectContaining({ encoding: 'utf8' })
       );
     });
@@ -157,7 +163,7 @@ describe('server-setup', () => {
       execFileSync.mockImplementation(() => { throw new Error('exit 1'); });
       ensurePortAvailable();
       expect(execFileSync).toHaveBeenCalledWith(
-        'lsof', ['-ti', ':4096', '-sTCP:LISTEN'],
+        '/usr/sbin/lsof', ['-ti', ':4096', '-sTCP:LISTEN'],
         expect.anything()
       );
     });
@@ -166,7 +172,7 @@ describe('server-setup', () => {
       execFileSync.mockImplementation(() => { throw new Error('exit 1'); });
       ensurePortAvailable(8080);
       expect(execFileSync).toHaveBeenCalledWith(
-        'lsof', ['-ti', ':8080', '-sTCP:LISTEN'],
+        '/usr/sbin/lsof', ['-ti', ':8080', '-sTCP:LISTEN'],
         expect.anything()
       );
     });

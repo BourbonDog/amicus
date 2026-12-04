@@ -255,6 +255,7 @@ src/
 │   ├── engine-log-tail.js  # One engine-log FILE: read its tail, find the newest usable excerpt in it.
 │   ├── engine-log.js  # Resolve the OpenCode engine's own error line for one session.
 │   ├── engine-output-flag.js  # #218 PR 2 — the one engine env flag amicus sets: OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX.
+│   ├── engine-path-first.js  # The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH.
 │   ├── engine-repair.js  # Engine self-heal primitive (report #2): make the opencode engine present ON
 │   ├── engine-skew-records.js  # Server identity and the bounded store of standing engine-skew records.
 │   ├── engine-skew.js  # Runtime detection of an opencode ENGINE version skew: server vs installed.
@@ -265,6 +266,7 @@ src/
 │   ├── env-write-guard.js  # Issue 212 — refuse a write to the REAL user's amicus key store from inside a
 │   ├── error-classify.js
 │   ├── error-doc.js
+│   ├── exe-search-guard.js  # Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH.
 │   ├── fence-memo.js  # The resolver's per-call memo (utils/fence-resolver.js, contract point 5).
 │   ├── fence-messages.js  # What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the
 │   ├── fence-names.js  # The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no
@@ -302,6 +304,7 @@ src/
 │   ├── model-shortlist.js  # Vendor model shortlist (#138) -- the family -> model second level.
 │   ├── model-tiers.js  # Per-vendor cost tiers (economy/balanced/frontier) + resolution against the
 │   ├── model-validator.js  # Model Validator
+│   ├── neutral-cwd.js  # The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder.
 │   ├── no-output-backstop.js  # v4.6.2 PR2 (spec §5, D4): fail a headless leg fast when the model produces
 │   ├── node-version-guard.js
 │   ├── openrouter-credit.js  # The OpenRouter credit/limit probe, split out of api-key-validation.js to keep
@@ -311,6 +314,7 @@ src/
 │   ├── port-pid.js  # Cross-platform listener-PID lookup.
 │   ├── pricing.js
 │   ├── process-notices.js
+│   ├── program-path.js  # Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path.
 │   ├── project-config-finder.js
 │   ├── project-config-trust-cli.js
 │   ├── project-config-trust.js
@@ -332,6 +336,7 @@ src/
 │   ├── route-launch.js  # Route-launch views (#61 gateway routing integration, Task 4.2).
 │   ├── route-suggestions.js
 │   ├── run-file-write.js  # The one write call of the council run-dir writers (and of the events stream, which also lives in a run
+│   ├── same-name-notice.js  # A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses.
 │   ├── secret-patterns.js  # The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
 │   ├── server-setup.js  # Server Setup Utilities
 │   ├── session-abort.js  # Session abort utilities: signal handler installation and terminal metadata writes.
@@ -804,6 +809,7 @@ evals/
 | `utils/engine-log-tail.js` | One engine-log FILE: read its tail, find the newest usable excerpt in it. | `newestExcerptInFile()` |
 | `utils/engine-log.js` | Resolve the OpenCode engine's own error line for one session. | `engineErrorForSession()`, `engineLogDirCandidates()`, `isErrorLine()`, `extractMessage()`, `collapseExcerpt()` |
 | `utils/engine-output-flag.js` | #218 PR 2 — the one engine env flag amicus sets: OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX. | `withOutputTokenFlag()`, `outputTokenFlagValue()`, `OUTPUT_TOKEN_FLAG`, `ENGINE_DEFAULT_OUTPUT_TOKENS`, `PLAIN_OUTPUT_TOKEN_FLAG` |
+| `utils/engine-path-first.js` | The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH. | `withEngineFirstOnPath()`, `engineFolderRefusal()`, `refuseEngineFolder()`, `ENGINE_COMMAND`, `ENGINE_FILE_EXCEPTIONS` |
 | `utils/engine-repair.js` | Engine self-heal primitive (report #2): make the opencode engine present ON | `repairEngine()`, `findDonor()`, `engineSourceRoot()`, `copyEnginePackages()`, `runningPkgDir()` |
 | `utils/engine-skew-records.js` | Server identity and the bounded store of standing engine-skew records. | `serverKeyForClient()`, `currentEngineSkew()`, `skewForKey()`, `rememberSkew()`, `forgetSkew()` |
 | `utils/engine-skew.js` | Runtime detection of an opencode ENGINE version skew: server vs installed. | `noteSessionVersion()`, `currentEngineSkew()`, `serverKeyForClient()`, `formatSkewWarning()`, `formatSkewSuffix()` |
@@ -814,6 +820,7 @@ evals/
 | `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()`, `assertNotTestWriteToRealKeyStore()` |
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
+| `utils/exe-search-guard.js` | Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH. | `applyExeSearchGuard()`, `EXE_SEARCH_VAR` |
 | `utils/fence-memo.js` | The resolver's per-call memo (utils/fence-resolver.js, contract point 5). | `withFenceMemo()`, `currentFenceMemo()`, `createFenceMemo()` |
 | `utils/fence-messages.js` | What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the | `refusalSentence()`, `nameKind()`, `runDirUnreadableText()`, `outDirLinkSentence()`, `hardLinkSentence()` |
 | `utils/fence-names.js` | The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no | `refusedName()`, `refusedRel()`, `hasControl()` |
@@ -851,6 +858,7 @@ evals/
 | `utils/model-shortlist.js` | Vendor model shortlist (#138) -- the family -> model second level. | `buildModelShortlist()`, `compareShortlistRows()`, `SHORTLIST_LIMIT` |
 | `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()` |
 | `utils/model-validator.js` | Model Validator | `filterRelevantModels()`, `validateAgainstCatalog()`, `warnIfNotInCatalog()`, `promptRouteSelection()` |
+| `utils/neutral-cwd.js` | The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder. | `neutralCwd()`, `neutralDir()`, `evaluateNeutralCwd()`, `NEUTRAL_FOLDER_NAME`, `_resetForTests()` |
 | `utils/no-output-backstop.js` | v4.6.2 PR2 (spec §5, D4): fail a headless leg fast when the model produces | `resolveNoOutputBackstopMs()`, `createNoOutputBackstop()`, `extendWindowMs()`, `decideBackstopExtension()`, `undecidedBackstopRecord()` |
 | `utils/node-version-guard.js` |  | `checkNodeVersion()`, `MIN_NODE` |
 | `utils/openrouter-credit.js` | The OpenRouter credit/limit probe, split out of api-key-validation.js to keep | `checkOpenRouterCredit()`, `checkOpenRouterBalance()`, `OPENROUTER_NO_CREDIT_WARNING`, `OPENROUTER_FREE_TIER_WARNING` |
@@ -860,6 +868,7 @@ evals/
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
 | `utils/process-notices.js` |  | `recordProcessNotice()`, `processNotices()`, `resetProcessNotices()`, `mergeNotices()`, `withProcessNotices()` |
+| `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `envPathKey()`, `setEnvPath()`, `pathEntriesInside()` |
 | `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
 | `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |
 | `utils/project-config-trust.js` |  | `TRUST_FLAG`, `TRUST_ENV`, `TRUST_CONFIG_KEY`, `MCP_SERVER_ENV`, `ENGINE_DISABLE_ENV` |
@@ -881,6 +890,7 @@ evals/
 | `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `resolveRouteSync()`, `buildSuggestions()` |
 | `utils/route-suggestions.js` |  | `buildSuggestions()`, `applySuggestions()` |
 | `utils/run-file-write.js` | The one write call of the council run-dir writers (and of the events stream, which also lives in a run | `writeRunFile()`, `appendRunFile()` |
+| `utils/same-name-notice.js` | A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses. | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `killPortProcess()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()` |

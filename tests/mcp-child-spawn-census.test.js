@@ -55,5 +55,5 @@ test('in mcp-server.js the one spawn call sits inside spawnSidecarProcess, after
   const end = src.indexOf('\n}\n', start);
   const body = src.slice(start, end);
   expect(body.indexOf('buildChildArgv(args)')).toBeGreaterThan(-1);
-  expect(body.indexOf("spawn('node', [sidecarBin, ...childArgs]")).toBeGreaterThan(body.indexOf('buildChildArgv(args)'));
+  expect(body.indexOf('spawn(process.execPath, [sidecarBin, ...childArgs]')).toBeGreaterThan(body.indexOf('buildChildArgv(args)'));
 });

@@ -7,6 +7,9 @@
  * Routes commands to appropriate handlers.
  */
 
+// Programs are looked up on PATH, never in the current folder (src/utils/exe-search-guard.js).
+require('../src/utils/exe-search-guard').applyExeSearchGuard();
+
 // Node version guard: fail fast on unsupported Node versions
 const { checkNodeVersion } = require('../src/utils/node-version-guard');
 const _nv = checkNodeVersion(process.version);
