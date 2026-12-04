@@ -36,6 +36,7 @@ const {
   passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText, errorCode,
 } = require('./root-gate');
 const { resolvePhysical, linksIn, resolverOptions, realOfTrusted } = require('./fence-resolver');
+const { nameKind } = require('./fence-messages');
 
 /**
  * ⚠️ SEC-3: isRealpathContained is a pure string-prefix comparison, and it is only SOUND
@@ -125,16 +126,18 @@ function fenceRunDir(dirPath, targetPath, deps = {}) {
   try { realDir = realOfTrusted(o, dirPath); } catch (err) {
     return { ok: false, reason: 'dir-unreadable', code: errorCode(err) };
   }
-  const r = resolvePhysical(dirPath, targetPath, { ...o, realBase: realDir, spellReal: true });
-  // A name its parent does not list (fence-resolver.js contract point 6) is, to the fence, not there.
-  if (r.reason === 'name') { return { ok: false, reason: 'unreadable', code: 'ENOENT', spelling: true }; }
-  if (!r.ok) { return r.reason === 'unreadable' ? { ok: false, reason: 'unreadable', code: r.code } : { ok: false, reason: 'escapes' }; }
-  if (!r.exists) { return { ok: false, reason: 'unreadable', code: 'ENOENT' }; }
-  const inside = (base) => {
-    const rel = P.relative(base, r.physical);
+  const inside = (base, p) => {
+    const rel = P.relative(base, p);
     return rel === '' || (rel !== '..' && !rel.startsWith(`..${P.sep}`) && !P.isAbsolute(rel));
   };
-  if (!inside(P.resolve(dirPath)) && !inside(realDir)) { return { ok: false, reason: 'escapes' }; }
+  const r = resolvePhysical(dirPath, targetPath, { ...o, realBase: realDir, spellReal: true });
+  // A name its parent does not list (fence-resolver.js contract point 6) is, to the fence, not there.
+  if (r.reason === 'name') { // a plain name its folder stores under another spelling is said so (utils/fence-messages.js)
+    return { ok: false, reason: 'unreadable', code: 'ENOENT', ...(nameKind(P.basename(r.at), o.platform) === 'spelling' ? { spelling: true } : {}) };
+  }
+  if (!r.ok) { return r.reason === 'unreadable' ? { ok: false, reason: 'unreadable', code: r.code } : { ok: false, reason: 'escapes' }; }
+  if (!r.exists) { return { ok: false, reason: 'unreadable', code: 'ENOENT' }; }
+  if (!inside(P.resolve(dirPath), r.physical) && !inside(realDir, r.physical)) { return { ok: false, reason: 'escapes' }; }
   if (deps.entries !== null) {
     const l = linksIn(r.physical, o);
     if (!l.ok) { return { ok: false, reason: 'unreadable', code: l.code }; }
