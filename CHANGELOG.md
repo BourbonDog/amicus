@@ -13,9 +13,14 @@ All notable changes to Amicus are documented here. Format follows
   it). An abort that has to stop a process signals the recorded one, never a process id written in the
   run's own files; when the two differ, the result says the file's value was ignored. The record is read
   again immediately before each signal. Nothing is signalled, and one sentence says why, when the
-  recorded process has exited, the record comes from another boot or another machine, the process id
-  now belongs to another process (Linux), or the record is more than 24 hours old. If amicus cannot
-  write a record when a run starts, it says so then. **Upgrade note:** a run started by an earlier
+  recorded process has exited; when a process with the recorded id is running but the record was made
+  during an earlier start of the machine or on another machine, so amicus cannot confirm it is the one it
+  started; when the process id now belongs to another process (Linux); or when the record has not been
+  refreshed by its process for more than 24 hours. A record made during an earlier start of the machine
+  or on another machine is kept until it is 24 hours old and never signalled. The start of the machine
+  is identified by the kernel's boot id on Linux, and elsewhere by the boot time and the host name. A
+  session resumed while its original process is still running is recorded beside it, and aborting the
+  session stops both. If amicus cannot write a record when a run starts, it says so then. **Upgrade note:** a run started by an earlier
   version has no record. Aborting it still marks it aborted, which a running session sees and stops on,
   but amicus sends no signal and says that it has no record of the run's process; if that process is
   still running, end it yourself (Task Manager on Windows, Activity Monitor or `kill` on macOS and Linux).

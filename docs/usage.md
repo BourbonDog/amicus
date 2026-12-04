@@ -505,18 +505,34 @@ process amicus recorded itself when it started that run. `amicus abort <waveId>`
 that grace window and then stops the wave's recorded process and the engine the wave started, as
 `amicus_abort` already did. The record lives in the user-level amicus folder (`process-records`, next to
 the session index; `AMICUS_CONFIG_DIR` moves both), one small file per process, holding the process id,
-the machine's boot time and host name, and on Linux the process's start time. A process id written in a
-run's own files is never signalled. Immediately before each signal amicus reads the record again. No
-signal is sent, and the result says why in one sentence, when:
+the identity of this start of the machine, and on Linux the process's start time. The start of the
+machine is identified on Linux by the kernel's boot id; elsewhere by the boot time amicus derives from
+the clock and the system uptime, together with the host name. The process that owns a record refreshes
+it every few minutes while it runs. A process id written in a run's own files is never signalled.
+Immediately before each signal amicus reads the record again. No signal is sent, and the result says
+why in one sentence, when:
 
 - there is no record of the run's process on this machine (for example, the run was started by an
   earlier version, on another machine, or with another `AMICUS_CONFIG_DIR`);
-- the recorded process has exited, or the record comes from an earlier boot or another machine;
+- the recorded process has exited;
+- a process with the recorded id is running, but amicus cannot confirm it is the one it started,
+  because the record was made during an earlier start of this machine or on another machine;
+- the record was made during an earlier start of this machine or on another machine, and no process
+  with that id is running here;
 - on Linux, the recorded process id now belongs to a different process;
-- the record is more than 24 hours old (the run is still marked aborted and stops itself at its next
-  check);
+- the record has not been refreshed for more than 24 hours (the run is still marked aborted and stops
+  itself at its next check);
 - the record names the process running the abort;
 - the record folder or file cannot be read safely.
+
+A record from an earlier start of this machine or from another machine (for example, a configuration
+folder synced between machines) is kept until it is 24 hours old, and is never signalled. Outside Linux,
+changing the host name or setting the clock by more than a minute makes amicus unable to confirm a
+record made before the change; and on Windows, turning the machine off with Fast Startup on resumes the
+same start of the machine, so a record left by a process that ended in that shutdown still counts as
+this start until it is checked or 24 hours old. When a session is resumed while its original process
+is still running, the resumed process is recorded beside the original, and aborting the session stops
+both.
 
 If a process amicus did not stop is still running, end it yourself (Task Manager on Windows, Activity
 Monitor or `kill` on macOS and Linux). If amicus cannot write a record when a run starts, it says so then
