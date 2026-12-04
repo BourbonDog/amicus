@@ -94,3 +94,31 @@ describe('createEventTail poll protocol', () => {
     expect(tail.poll()).toEqual([]);
   });
 });
+
+// Polish round (N5): a refused events.jsonl write (here a link at the file: utils/run-file-write.js) left only a
+// debug line, so `watch` showed a run that looked stalled. It is now said once per run dir at warn level.
+describe('a refused events.jsonl write is surfaced once per run dir', () => {
+  const { logger } = require('../../src/utils/logger');
+  const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
+  test('two refused appends in one dir warn once; another dir warns again; nothing is written through the link', () => {
+    const root = require('../helpers/temp-root').tempRoot('events-warn-');
+    const decoy = path.join(root, 'decoy');
+    fs.mkdirSync(decoy);
+    const dirs = ['run-a', 'run-b'].map((d) => path.join(root, d));
+    for (const d of dirs) { fs.mkdirSync(d); fs.symlinkSync(decoy, path.join(d, EVENTS_FILE), DIR_LINK); }
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    try {
+      appendEvent(dirs[0], { event: 'x', id: 'r1' });
+      appendEvent(dirs[0], { event: 'y', id: 'r1' });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toMatch(/events\.jsonl/);
+      appendEvent(dirs[1], { event: 'x', id: 'r2' });
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(fs.readdirSync(decoy)).toEqual([]);
+    } finally {
+      warn.mockRestore();
+      for (const d of dirs) { fs.unlinkSync(path.join(d, EVENTS_FILE)); } // the links first, never a recursive delete through one
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
