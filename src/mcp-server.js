@@ -1181,15 +1181,18 @@ const handlers = {
   async amicus_resume(input, project, mcpServer) {
     const cwd = project || getProjectDir(input.project);
     const sessionDir = safeSessionDir(cwd, input.taskId);
-    const args = ['resume', input.taskId, '--client', detectClient(mcpServer), '--cwd', cwd];
+    // The child gets the project this server judged for the session (utils/session-path.js :: sessionOwnerProject; an
+    // index row only through the project door, mcp-index-door.js), and records itself under it as the launch record does.
+    const owner = require('./utils/session-path').sessionOwnerProject(cwd, input.taskId);
+    const args = ['resume', input.taskId, '--client', detectClient(mcpServer), '--cwd', owner];
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
     let child;
     try { child = spawnSidecarProcess(args, sessionDir); } catch (err) {
       return textResult(agentLine('Failed to resume:', err.message), true);
     }
-    recordChild(input.taskId, require('./utils/session-path').sessionOwnerProject(cwd, input.taskId), child);
-    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    recordChild(input.taskId, owner, child);
+    const pcn = projectConfigNotice(owner); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const res = textResult(JSON.stringify(stampEnvelope('run', {
       taskId: input.taskId, status: 'running', ...pcn.fields,
       message: 'Session resumed. Use amicus_status to check progress.',
@@ -1696,6 +1699,9 @@ async function startMcpServer() {
     // can request them (roots/list) when no explicit project is supplied.
     { capabilities: { roots: {} } }
   );
+  // Every session-index lookup in this process goes through the project door (mcp-index-door.js), with the client's
+  // root as cached by getClientRoot (fetched below before a call that names an id).
+  require('./mcp-index-door').installIndexDoor(() => (_rootsCache.has(server) ? _rootsCache.get(server) : null));
 
   // MCP update notice (spec 2026-08-03): the MCP server replaces the CLI's
   // deliberately-skipped pre-command update check. Fire-and-forget — startup
@@ -1719,6 +1725,7 @@ async function startMcpServer() {
       async (input) => {
         try {
           const project = await resolveProjectDir(input.project, server);
+          if (input && (input.taskId || input.waveId)) { await getClientRoot(server); } // cached for the index door (mcp-index-door.js)
           return maybeAppendUpdateNotice(withClientRootNotice(await handlers[tool.name](input, project, server, AGENT_FACING), server)); // agent-facing (mcp-agent-doc.js)
         }
         catch (err) {
