@@ -6,7 +6,7 @@
  * agent. Every hostile value is built from code points, so no raw control byte sits in this file.
  */
 const {
-  agentText, lateErrorField, agentMetadataText, councilStatusText, shownId, refusedField, MAX_AGENT_TEXT_CHARS, ID_NOT_SHOWN,
+  agentText, lateErrorField, agentMetadataText, councilStatusText, shownId, refusedField, MAX_AGENT_TEXT_CHARS, ID_NOT_SHOWN, METADATA_NOT_OBJECT,
 } = require('../src/mcp-agent-text');
 
 const C = String.fromCharCode;
@@ -103,9 +103,8 @@ describe('agentMetadataText', () => {
     expect(out.reason).not.toContain('<system>');
     expect(out.lateError).toBe('["a","b"]');
   });
-  test('text that is not a JSON object comes back as it is', () => {
-    expect(agentMetadataText('{not json')).toBe('{not json');
-    expect(agentMetadataText('[1]')).toBe('[1]');
+  test('text that is not a JSON object becomes the fixed sentence, never the text', () => {
+    for (const t of ['{not json', '[1]', '"x"', 'null', '42']) { expect(agentMetadataText(t)).toBe(METADATA_NOT_OBJECT); }
   });
 });
 

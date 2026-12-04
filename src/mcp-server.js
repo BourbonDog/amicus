@@ -1010,7 +1010,7 @@ const handlers = {
     }
 
     const readMeta = (() => {
-      try { return JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); }
+      try { const m = JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); return m && typeof m === 'object' ? m : {}; }
       catch { return {}; }
     })();
     if (readMeta.type === 'wave' && (input.mode || 'summary') === 'summary') {
@@ -1056,7 +1056,7 @@ const handlers = {
     // Default: summary
     const summaryPath = path.join(sessionDir, 'summary.md');
     const metaForRead = (() => {
-      try { return JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); }
+      try { const m = JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); return m && typeof m === 'object' ? m : {}; }
       catch { return {}; }
     })();
     const summaryText = fs.existsSync(summaryPath)

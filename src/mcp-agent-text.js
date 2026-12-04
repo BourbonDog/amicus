@@ -38,17 +38,21 @@ function lateErrorField(record) {
   return record && isLateError(record.lateError) ? { lateError: agentText(record.lateError) } : {};
 }
 
+/** What `amicus_read` mode `metadata` says for a metadata.json that is not a JSON object: nothing of the file. */
+const METADATA_NOT_OBJECT = "The session's metadata file could not be read as a JSON object.";
+
 /**
- * metadata.json as `amicus_read` mode `metadata` returns it: the file's own text when its
- * `reason` and `lateError` need no change (or it does not parse as an object), else the record
- * re-serialized with those two fields through agentText.
+ * metadata.json as `amicus_read` mode `metadata` returns it: METADATA_NOT_OBJECT when the text does
+ * not parse as a plain JSON object (never the text itself); else the file's own text when its
+ * `reason` and `lateError` need no change, or the record re-serialized with those two fields
+ * through agentText.
  * @param {string} text the file's text
  * @returns {string}
  */
 function agentMetadataText(text) {
   let meta;
-  try { meta = JSON.parse(text); } catch { return text; }
-  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) { return text; }
+  try { meta = JSON.parse(text); } catch { return METADATA_NOT_OBJECT; }
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) { return METADATA_NOT_OBJECT; }
   let changed = false;
   for (const key of ['reason', 'lateError']) {
     const v = meta[key];
@@ -142,7 +146,10 @@ function refusedField(list) {
     ? { refused: list.map((r) => `${shownId(r && r.id)}: ${agentText(r && r.why)}`) } : {};
 }
 
+/** The option the MCP dispatch passes to a handler it calls for an agent (mcp-server.js :: startMcpServer). */
+const AGENT_FACING = Object.freeze({ agentFacing: true });
+
 module.exports = {
   agentText, lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField,
-  MAX_AGENT_TEXT_CHARS, ID_NOT_SHOWN,
+  MAX_AGENT_TEXT_CHARS, ID_NOT_SHOWN, METADATA_NOT_OBJECT, AGENT_FACING,
 };

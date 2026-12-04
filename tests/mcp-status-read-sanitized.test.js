@@ -32,6 +32,7 @@ jest.mock('../src/utils/shared-server', () => ({
 const { handlers } = require('../src/mcp-server');
 const { agentText } = require('../src/mcp-agent-text');
 const runState = require('../src/council/run-state');
+const { AGENT_FACING } = require('../src/mcp-agent-text');
 const { HOSTILE, rawParts, watchStdout } = require('./helpers/mcp-agent-hostile');
 
 const SAFE = agentText(HOSTILE);
@@ -140,4 +141,27 @@ test('amicus_read metadata mode: a clean record comes back byte for byte', async
   const dir = plant('rd-clean', { status: 'complete', model: 'a/b', lateError: 'Key limit exceeded' });
   const text = (await handlers.amicus_read({ taskId: 'rd-clean', mode: 'metadata' }, tmp)).content[0].text;
   expect(text).toBe(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf-8'));
+});
+
+describe('amicus_read metadata mode: a file that is not a JSON object is never returned as text', () => {
+  const { METADATA_NOT_OBJECT } = require('../src/mcp-agent-text');
+  function plantText(id, text) {
+    const dir = path.join(tmp, '.claude', 'amicus_sessions', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'metadata.json'), text);
+  }
+  test.each([
+    ['the marker as the whole file', HOSTILE],
+    ['an array', JSON.stringify([HOSTILE, { reason: HOSTILE }])],
+    ['a string', JSON.stringify(HOSTILE)],
+    ['null', 'null'],
+    ['a number', '42'],
+  ])('%s: one fixed sentence, nothing from the file', async (_name, text) => {
+    plantText('rd-nobj', text);
+    const res = await handlers.amicus_read({ taskId: 'rd-nobj', mode: 'metadata' }, tmp, undefined, AGENT_FACING);
+    expect(res.content).toHaveLength(1);
+    expect(res.content[0].text).toBe(METADATA_NOT_OBJECT);
+    expect(rawParts(allText(res))).toEqual([]);
+    expect(allText(res)).not.toContain('MARKA');
+  });
 });
