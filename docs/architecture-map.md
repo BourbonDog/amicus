@@ -181,6 +181,7 @@ src/
 │   ├── read.js  # Sidecar Read Operations Module
 │   ├── reopen-notices.js  # The stderr Notice a reopen owes the user for the effort level it does NOT carry (#218 PR 4, council #235 r5 J1/A3).
 │   ├── reopen-spend.js  # Spend finalization for a REOPENED session (continue/resume). Split out of
+│   ├── resume-drift.js  # The drift notice a resumed session's prompt carries (moved verbatim out of resume.js for the size gate;
 │   ├── resume.js  # Sidecar Resume Operations - Handles resuming previous sidecar sessions
 │   ├── session-finalize.js
 │   ├── session-utils.js  # Sidecar Session Utilities - Shared functionality for session management
@@ -377,6 +378,7 @@ src/
 │   ├── run-detail.js  # Council Workspace — run detail: defensive parse of run.json / tally.json /
 │   ├── run-scan.js  # Council Workspace — run discovery (v4.4 spec §4.3 / §5.1).
 │   └── seat-space.js  # Council Workspace — the seat-space PREDICATES (v4.8 PR5b).
+├── abort-process.js  # The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js)
 ├── cli-abort-wave.js  # `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's
 ├── cli-council-run-bench.js  # Bench and input resolution for the council run command.
 ├── cli-council-run-render.js
@@ -552,6 +554,7 @@ evals/
 <!-- AUTO:modules -->
 | Module | Purpose | Key Exports |
 |--------|---------|-------------|
+| `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `plansFor()`, `noticeField()`, `stopAndNarrate()` |
 | `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
@@ -729,7 +732,7 @@ evals/
 | `sidecar/fanout-retry.js` |  | `ELIGIBLE_RETRY`, `parseInitialContext()`, `buildRetryPlan()`, `retryFailedWave()` |
 | `sidecar/fanout-signals.js` |  | `installWaveAbort()`, `WAVE_FORCE_EXIT_MS` |
 | `sidecar/fanout-validate.js` |  | `parseModelsList()`, `DEFAULT_MAX_LEGS`, `maxFanoutLegs()`, `validateFanoutModels()` |
-| `sidecar/fanout-wave-io.js` |  | `writeWaveMetadata()`, `writeWaveDoc()`, `finishWave()`, `stampLegAttribution()` |
+| `sidecar/fanout-wave-io.js` |  | `writeWaveMetadata()`, `recordWaveEngine()`, `writeWaveDoc()`, `finishWave()`, `stampLegAttribution()` |
 | `sidecar/fanout.js` |  | `parseModelsList()`, `deriveLegIds()`, `validateFanoutModels()`, `DEFAULT_MAX_LEGS`, `runFanout()` |
 | `sidecar/heartbeat.js` |  | `HEARTBEAT_INTERVAL`, `createHeartbeat()` |
 | `sidecar/interactive-abort.js` |  | `startAbortWatch()`, `markResultAborted()`, `readAbortedMarker()`, `DEFAULT_INTERVAL_MS` |
@@ -751,6 +754,7 @@ evals/
 | `sidecar/read.js` | Sidecar Read Operations Module | `formatAge()`, `enumerateSessions()`, `enumerateAllProjects()`, `searchSessions()`, `listSidecars()` |
 | `sidecar/reopen-notices.js` | The stderr Notice a reopen owes the user for the effort level it does NOT carry (#218 PR 4, council #235 r5 J1/A3). | `formatDroppedLevelNotice()`, `noticeDroppedLevel()` |
 | `sidecar/reopen-spend.js` | Spend finalization for a REOPENED session (continue/resume). Split out of | `finalizeSpendForReopen()` |
+| `sidecar/resume-drift.js` | The drift notice a resumed session's prompt carries (moved verbatim out of resume.js for the size gate; | `buildDriftWarning()` |
 | `sidecar/resume.js` | Sidecar Resume Operations - Handles resuming previous sidecar sessions | `loadSessionMetadata()`, `loadInitialContext()`, `checkFileDrift()`, `buildDriftWarning()`, `buildResumeUserMessage()` |
 | `sidecar/session-finalize.js` |  | `resolveTerminalState()`, `finalizeHeadlessResult()`, `stampBackstop()` |
 | `sidecar/session-utils.js` | Sidecar Session Utilities - Shared functionality for session management | `HEARTBEAT_INTERVAL`, `SessionPaths`, `saveInitialContext()`, `finalizeSession()`, `outputSummary()` |
@@ -919,7 +923,7 @@ evals/
 | `utils/session-index.js` | Global session index (issue #40). | `INDEX_FILENAME`, `recordSession()`, `lookupSessionProject()`, `readIndex()`, `isAbsoluteProjectPath()` |
 | `utils/session-lock.js` |  | `acquireLock()`, `releaseLock()`, `isLockStale()`, `isPidAlive()` |
 | `utils/session-metadata-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionMetadataTmpFiles()`, `unlinkSessionMetadataTmp()`, `evaluateSessionMetadataTmpSweep()` |
-| `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()` |
+| `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()`, `sessionOwnerProject()` |
 | `utils/session-status.js` | #202: render the engine's SESSION STATUS as a clause on a leg's death report. | `formatSessionStatusSuffix()`, `probeUnknown()`, `isProbeOutcome()`, `isRenderableStatus()`, `MAX_STATUS_MESSAGE_CHARS` |
 | `utils/shared-server.js` |  | `SharedServerManager()` |
 | `utils/spend-ledger.js` |  | `appendSpend()`, `readSpendRows()`, `SPEND_LEDGER_FILE`, `SPEND_LEDGER_SCHEMA_VERSION` |
