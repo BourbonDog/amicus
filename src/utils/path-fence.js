@@ -191,6 +191,19 @@ function resolveInProject(project, rel) {
   return isUnder(P, P.resolve(project), r.physical) || (real !== null && isUnder(P, real, r.physical)) ? r : { ok: false };
 }
 
+/**
+ * What a Workspace row or panel says for a run dir fenceRunDir refused because an entry in it is a link
+ * (its `link`): the entry named (control and bidi characters removed: council/run-text.js :: runText)
+ * and what to do.
+ * @param {string} link
+ * @returns {string}
+ */
+function runDirLinkText(link) {
+  const { runText } = require('../council/run-text');
+  return `run directory holds a link (${runText(String(link))}), which amicus does not follow inside a run directory: `
+    + 'replace it with the real file or directory';
+}
+
 /** Is `p` at or below `base`? Pure. */
 function isUnder(P, base, p) {
   const rel = P.relative(base, p);
@@ -198,5 +211,5 @@ function isUnder(P, base, p) {
 }
 
 module.exports = {
-  resolveInProject, fencedRunDir, isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText,
+  runDirLinkText, resolveInProject, fencedRunDir, isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText,
 };

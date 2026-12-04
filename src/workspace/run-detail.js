@@ -52,11 +52,12 @@ const STAGE_LABELS = {
   verdict: 'Verdict',
 };
 
-function readDoc(runDir, name) {
-  const rawPath = path.join(runDir, name);
-  if (!fs.existsSync(rawPath)) { return null; }
-  try { return JSON.parse(fs.readFileSync(rawPath, 'utf-8')); }
-  catch (err) { return { parseError: runText(err.message), rawPath }; }
+/** `name` read below `runDir` (the physical run dir); `shownDir` is the run dir as the pointer recorded it. */
+function readDoc(runDir, name, shownDir = runDir) {
+  const file = path.join(runDir, name);
+  if (!fs.existsSync(file)) { return null; }
+  try { return JSON.parse(fs.readFileSync(file, 'utf-8')); }
+  catch (err) { return { parseError: runText(err.message), rawPath: path.join(shownDir, name) }; }
 }
 
 function stageRail(run) {
@@ -205,15 +206,16 @@ function getRunDetail(project, runId) {
   const fence = fenceRunDir(project, runDir);
   if (fence.reason === 'dir-unreadable') { return { runId: ptr.runId, runDir: null, error: `project unreadable (${fence.code})` }; }
   if (fence.reason === 'unreadable') { return { runId: ptr.runId, runDir: null, error: `run dir unreadable (${fence.code})` }; }
+  if (fence.link) { return { runId: ptr.runId, runDir: null, error: require('../utils/path-fence').runDirLinkText(fence.link) }; }
   if (!fence.ok) {
     // #281: an outside run's address (council/outside-run-hint.js :: outsideRunHintField), or no key.
     return { runId: ptr.runId, runDir: null, error: 'run directory escapes project', ...require('../council/outside-run-hint').outsideRunHintField(project, ptr.runId, ptr) };
   }
-
-  const run = readDoc(runDir, 'run.json');
+  const physical = fence.realTarget; // every read below is spelled from the physical run dir (utils/fence-resolver.js)
+  const run = readDoc(physical, 'run.json', runDir);
   if (!run) { return { runId: ptr.runId, runDir, error: 'run.json missing' }; }
-  const tally = readDoc(runDir, 'tally.json');
-  const verdict = readDoc(runDir, 'verdict.json');
+  const tally = readDoc(physical, 'tally.json', runDir);
+  const verdict = readDoc(physical, 'verdict.json', runDir);
 
   let derived = null;
   // Computed once, outside the `!run.parseError` guard's block so both the derived model
@@ -276,9 +278,8 @@ function getRunDetail(project, runId) {
   const names = artifactNames;
   for (const name of [...names, 'report.html', 'run.json', 'tally.json', 'verdict.json']) {
     try {
-      // An artifact that is a link is never followed (utils/fence-resolver.js :: resolveBelow).
-      if (!require('../utils/fence-resolver').resolveBelow(runDir, name, {}, project).ok) { throw new Error('refused'); }
-      const st = fs.statSync(path.join(runDir, name));
+      // The fence refused any run dir holding a link, so a name here is a plain entry of the physical run dir.
+      const st = fs.statSync(path.join(physical, name));
       artifacts[name] = { present: true, bytes: st.size };
     } catch {
       artifacts[name] = { present: false, bytes: 0 };

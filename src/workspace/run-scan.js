@@ -17,14 +17,13 @@ const { formatCost } = require('../utils/pricing');
 const runState = require('../council/run-state');
 // Same constant run-state.js itself imports (src/council/run-state.js:20), so a
 // future rename can't silently desync this module's walk from its pointer reads.
-const { SESSIONS_DIR } = require('../session-manager');
 // ⚠️ THIRD COUNCIL-REVIEW PASS: readPointer (below) only validates {runId, runDir}
 // for truthiness — a tampered/stale pointer can point runDir anywhere on disk. This
 // is the shared realpath-containment primitive (also used by artifact-guard.js's
 // readRunArtifact and run-detail.js's getRunDetail); it lives in its own leaf module
 // specifically so this file can require it without creating a cycle — artifact-guard.js
 // already requires THIS file for readPointer.
-const { fenceRunDir } = require('../utils/path-fence');
+const { fenceRunDir, runDirLinkText } = require('../utils/path-fence');
 const { sanitizeRunText } = require('../council/run-text');
 
 // ⚠️ DE-ROT (F25): widened from /^council-([0-9a-f]{8})\.json$/ to match the shipped
@@ -38,10 +37,6 @@ const POINTER_RE = /^council-([a-zA-Z0-9_-]{1,64})\.json$/;
 // runState.readPointer's `council-${runId}.json` path.join unfiltered and can collapse
 // out of the sessions dir entirely (Task 4 review finding: traversal via unvalidated runId).
 const RUN_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
-
-function sessionsDir(project) {
-  return path.join(project, '.claude', SESSIONS_DIR);
-}
 
 function readJson(file) {
   try { return { doc: JSON.parse(fs.readFileSync(file, 'utf-8')) }; }
@@ -86,14 +81,15 @@ function readPointer(project, runId) {
  */
 function scanCouncilRuns(project) {
   let names = [];
-  // A link on the way is followed only to a target the text gate passes (session-manager.js).
-  if (!require('../session-manager').sessionsRootIfSafe(project)) { return []; }
-  try { names = fs.readdirSync(sessionsDir(project)); } catch { return []; }
+  // The sessions dir as the resolver reached it (utils/fence-resolver.js): every read below is spelled from it.
+  const root = require('../session-manager').sessionsRootIfSafe(project);
+  if (!root) { return []; }
+  try { names = fs.readdirSync(root); } catch { return []; }
   const rows = []; const memo = require('../utils/fence-memo').createFenceMemo(); // one memo for this call
   for (const name of names) {
     const m = POINTER_RE.exec(name);
-    if (!m || !require('../session-manager').isSafeSessionsEntry(sessionsDir(project), name)) { continue; }
-    const pointerPath = path.join(sessionsDir(project), name);
+    if (!m || !require('../session-manager').isSafeSessionsEntry(root, name)) { continue; }
+    const pointerPath = path.join(root, name);
     const ptr = readPointer(project, m[1]);
     if (ptr.error) {
       rows.push({ runId: m[1], runDir: null, error: ptr.error, pointerPath, startedAt: startedAtOf(null, pointerPath) });
@@ -118,7 +114,7 @@ function scanCouncilRuns(project) {
     }
     if (!fence.ok) {
       rows.push({
-        runId: m[1], runDir: null, error: 'run directory escapes project',
+        runId: m[1], runDir: null, error: fence.link ? runDirLinkText(fence.link) : 'run directory escapes project',
         pointerPath, startedAt: startedAtOf(null, pointerPath),
         // #281: an outside run's address (council/outside-run-hint.js :: outsideRunHintField), or no key.
         ...require('../council/outside-run-hint').outsideRunHintField(project, m[1], ptr),
@@ -126,7 +122,7 @@ function scanCouncilRuns(project) {
       continue;
     }
 
-    const r = readJson(path.join(ptr.runDir, 'run.json'));
+    const r = readJson(path.join(fence.realTarget, 'run.json')); // below the physical run dir only
     if (r.error) {
       rows.push(sanitizeRunText({ runId: m[1], runDir: ptr.runDir, error: `run.json: ${r.error}`, pointerPath, startedAt: startedAtOf(null, pointerPath) }));
       continue;
@@ -144,7 +140,7 @@ function scanCouncilRuns(project) {
       tierCounts: null,
       overallVerdict: null,
     };
-    const v = readJson(path.join(ptr.runDir, 'verdict.json'));
+    const v = readJson(path.join(fence.realTarget, 'verdict.json'));
     if (!v.error && v.doc) {
       row.overallVerdict = v.doc.overallVerdict === undefined ? null : v.doc.overallVerdict;
       row.tierCounts = v.doc.tierCounts || null;

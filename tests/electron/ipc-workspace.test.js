@@ -31,7 +31,6 @@ const path = require('path');
 const PROJECT = path.join('C:', 'proj');
 const RUN_DIR = path.join(PROJECT, 'council-aaaa1111');
 const ESCAPE_DIR = path.join(path.dirname(PROJECT), 'totally-unrelated', 'external-dir');
-const ESCAPE_REPORT = path.join(path.dirname(RUN_DIR), 'somewhere-else', 'report.html');
 
 function fakeIpc() {
   const handlers = new Map();
@@ -248,7 +247,8 @@ describe('registerWorkspaceHandlers', () => {
   // legitimate.
   test('open-report refuses when report.html is a symlink escaping the run dir', async () => {
     const { ipc, goodEvent, deps } = setup({
-      fs: fenceFs(jest.fn((p) => (String(p).endsWith('report.html') ? ESCAPE_REPORT : p))),
+      // report.html is a link (the model's lstat says so); no realpath ever looks at it any more.
+      fs: { ...fenceFs(jest.fn((p) => p)), lstatSync: (p) => ({ isSymbolicLink: () => String(p).endsWith('report.html') }) },
     });
     const res = await ipc.invoke('workspace:open-report', goodEvent, 'aaaa1111');
     expect(res.ok).toBe(false);

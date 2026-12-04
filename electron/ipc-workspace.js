@@ -13,12 +13,10 @@
  */
 'use strict';
 
-const path = require('path');
 const { pathToFileURL } = require('url');
 const { logger } = require('../src/utils/logger');
 const { isPrivilegedSender } = require('./ipc-guard');
-const { isRealpathContained } = require('../src/workspace/artifact-guard');
-const { fenceRunDir } = require('../src/utils/path-fence');
+const { fenceRunDir, runDirLinkText } = require('../src/utils/path-fence');
 
 function defaultDeps() {
   return {
@@ -246,30 +244,17 @@ function registerWorkspaceHandlers(getWindow, ctx) {
       // its TEXT is judged first, then both sides are resolved (deps.fs when a test injects one).
       const fence = fenceRunDir(project, ptr.runDir, deps.fs ? { fs: deps.fs } : {});
       if (!fence.ok && fence.reason !== 'escapes') { return { ok: false, error: 'run directory unreadable' }; }
-      if (!fence.ok) { return { ok: false, error: 'run directory escapes project' }; }
-      const realRunDir = fence.realTarget;
+      if (!fence.ok) { return { ok: false, error: fence.link ? runDirLinkText(fence.link) : 'run directory escapes project' }; }
 
-      const report = path.join(ptr.runDir, 'report.html');
-      if (!deps.existsSync(report)) { return { ok: false, error: 'report.html not written' }; }
-
-      // Inner fence (independent of the one above): report.html must resolve inside
-      // runDir too — a symlinked report.html can't escape the run dir either. Fail
-      // closed on any realpath error (permission, dangling symlink) rather than let
-      // it fall through to openExternal. Generic message (round 4): a readFileSync/
-      // realpathSync failure's err.message embeds the full resolved path it tried to
-      // open — interpolating it here would hand the renderer an internal filesystem
-      // path via the IPC response.
-      let realReport;
-      try {
-        realReport = (deps.fs || require('fs')).realpathSync(report);
-      } catch {
-        return { ok: false, error: 'report path unreadable' };
-      }
-      if (!isRealpathContained(realRunDir, realReport)) {
-        return { ok: false, error: 'report escapes run directory' };
-      }
-
-      deps.openExternal(pathToFileURL(realReport).href);
+      // report.html below the PHYSICAL run dir, through the resolver (src/utils/fence-resolver.js ::
+      // resolveBelow): a link there is never followed, and Node's realpath never touches a run's own
+      // files. Fail closed on anything it cannot read rather than let it fall through to openExternal.
+      // Generic messages (round 4): no err.message, which embeds the path, goes back over IPC.
+      const r = require('../src/utils/fence-resolver').resolveBelow(fence.realTarget, 'report.html', deps.fs ? { fs: deps.fs } : {}, project);
+      if (!r.ok && r.reason !== 'unreadable') { return { ok: false, error: 'report escapes run directory' }; }
+      if (!r.ok) { return { ok: false, error: 'report path unreadable' }; }
+      if (!r.exists || !deps.existsSync(r.physical)) { return { ok: false, error: 'report.html not written' }; }
+      deps.openExternal(pathToFileURL(r.physical).href);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };

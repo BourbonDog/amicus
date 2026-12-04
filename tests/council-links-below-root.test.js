@@ -82,7 +82,8 @@ describe('a link BELOW the fenced run dir that leads out of it is not followed',
       const target = where === 'outside' ? path.join(root, 'outside', 'r') : path.join(runDir, 'kept-review');
       fs.mkdirSync(target, { recursive: true });
       fs.symlinkSync(target, path.join(runDir, 'review-a.md'), DIR_LINK);
-      expect(getRunDetail(project, 'lb1').error).toBe('run directory escapes project');
+      expect(getRunDetail(project, 'lb1').error).toBe('run directory holds a link (review-a.md), which amicus does not follow '
+        + 'inside a run directory: replace it with the real file or directory');
     });
 
   winOnly('_scratch as a junction to a TEST-NET-1 UNC path: refused, no call on it', () => {
