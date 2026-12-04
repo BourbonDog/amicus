@@ -80,7 +80,9 @@ function withEngineFirstOnPath(fn, deps = {}) {
   const platform = deps.platform || process.platform;
   const p = platform === 'win32' ? path.win32 : path.posix;
   const { findProgram, envPathKey } = require('./program-path');
-  const engine = (deps.findProgram || findProgram)(ENGINE_COMMAND, { env });
+  // PATH entries inside the working folder are kept here: amicus placed its own engine folders on
+  // PATH (a project-local install lives inside the project), and engineFolderRefusal covers the folder.
+  const engine = (deps.findProgram || findProgram)(ENGINE_COMMAND, { env, skipInside: false });
   if (!engine) { return fn(); }
   const dir = p.dirname(engine);
   // Write through the key the spawn reads (a plain-object env may spell it Path on Windows).

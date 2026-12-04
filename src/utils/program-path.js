@@ -104,7 +104,7 @@ function isRunnable(fsx, file, platform) {
 
 /**
  * @param {string} name a bare program name (no folder part)
- * @param {{env?: object, platform?: string, fs?: object, cwd?: string, home?: string}} [deps]
+ * @param {{env?: object, platform?: string, fs?: object, cwd?: string, home?: string, skipInside?: boolean}} [deps]
  * @returns {string|null} the absolute path of the first match on PATH, or null
  */
 function resolveOnPath(name, deps = {}) {
@@ -117,7 +117,8 @@ function resolveOnPath(name, deps = {}) {
   const lower = name.toLowerCase();
   const asWritten = platform !== 'win32' || exts.some((e) => lower.endsWith(e.toLowerCase()));
   const names = asWritten ? [name] : exts.map((e) => name + e);
-  const skip = skippedFolder(deps, platform);
+  // skipInside: false keeps entries inside the working folder (the engine lookup: engine-path-first.js).
+  const skip = deps.skipInside === false ? null : skippedFolder(deps, platform);
   for (const folder of pathFolders(envValue(env, 'PATH', platform), platform)) {
     if (skip && isInside(folder, skip, p)) { continue; }
     for (const n of names) {
