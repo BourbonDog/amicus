@@ -284,8 +284,8 @@ All notable changes to Amicus are documented here. Format follows
   (`legsCut: true`). `amicus abort`, amicus_abort and `--retry-failed` act on every leg a wave lists,
   up to 4096 legs (and 64 sub-waves for a council run); a record over that is refused before anything
   is changed. The list an abort returns holds at most 256 ids, with the cut and the true count given.
-- **Over MCP, a `project` must lie in a folder the client opened, the folder the server was started in,
-  a listed folder or the temp folder.** An agent-supplied `project` (or cwd) is accepted only when its
+- **Over MCP, a `project` must lie in a folder the client opened, `AMICUS_PROJECT_DIR`, the folder the
+  server was started in, a listed folder or the temp folder.** An agent-supplied `project` (or cwd) is accepted only when its
   real location is in, or below, a root the MCP client declared, `AMICUS_PROJECT_DIR`, the folder the
   MCP server was started in (even when that is the home folder), a folder listed in
   `AMICUS_PROJECT_ROOTS`, or the temp folder; anything else is refused with a sentence that names those
