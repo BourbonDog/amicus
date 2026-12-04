@@ -15,15 +15,24 @@ const { GROUP_DIMS, ROWS_CAP } = require('./spend-query');
 
 /** Zod pattern for safe task IDs (alphanumeric, hyphens, underscores only) */
 const safeTaskId = z.string().regex(
-  /^[a-zA-Z0-9_-]{1,64}$/,
-  'Task ID must be 1-64 alphanumeric, hyphen, or underscore characters'
+  /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$/,
+  'Task ID must be 1-64 alphanumeric, hyphen, or underscore characters, not starting with a hyphen'
 );
 
 /** Zod pattern for a Claude Code session id ('current', a UUID, optionally `.jsonl`) — never a path */
 const safeSessionId = z.string().regex(
-  /^[a-zA-Z0-9_-]{1,128}(\.jsonl)?$/,
-  'Session ID must be 1-128 alphanumeric, hyphen, or underscore characters'
+  /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}(\.jsonl)?$/,
+  'Session ID must be 1-128 alphanumeric, hyphen, or underscore characters, not starting with a hyphen'
 );
+
+/**
+ * The formats these values must have to reach an amicus child (src/mcp-child-argv.js applies the
+ * same rules to the command line), so a caller hears a refusal from the schema itself.
+ */
+const safeTag = z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$/, '1-64 chars, letters/digits/_/- only, not starting with -');
+const safeCowork = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/, 'Cowork process name: letters, digits, ., _ and -, starting with a letter or digit');
+const safeDuration = z.string().regex(/^\d{1,6}[mhd]$/, 'a duration such as 30m, 2h or 1d');
+const safeLens = z.string().regex(/^[^,-][^,]{0,199}$/, 'a lens name: 1-200 characters, no comma, not starting with -');
 
 /** Zod pattern for safe model identifiers (must not start with -) */
 const safeModel = z.string().regex(
@@ -96,7 +105,7 @@ function getTools() {
       contextTurns: z.number().optional().describe(
         'Max conversation turns to include from your Claude session. Default: 50.'
       ),
-      contextSince: z.string().optional().describe(
+      contextSince: safeDuration.optional().describe(
         'Time filter for context — include only turns from the last N minutes/hours/days. ' +
         'Format: 30m, 2h, 1d. Overrides contextTurns when set.'
       ),
@@ -112,7 +121,7 @@ function getTools() {
         + 'Default: true. Set to false when the briefing is self-contained '
         + 'and does not depend on prior conversation. See amicus_guide for guidance.'
       ),
-      coworkProcess: z.string().optional().describe(
+      coworkProcess: safeCowork.optional().describe(
         'Cowork VM process name (e.g., "modest-laughing-goodall"). ' +
         'Extract from CWD: /sessions/<name>/. Required for parent context loading.'
       ),
@@ -127,7 +136,7 @@ function getTools() {
           'left: flush against the left edge. center: centered.'
         ),
       pack: z.string().optional().describe('Policy pack name or path — bench/chair/options/template defaults for this run; explicit params override pack values (recorded either way).'),
-      tag: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, '1-64 chars, letters/digits/_/- only').optional().describe('Label this session for list/search/spend grouping'),
+      tag: safeTag.optional().describe('Label this session for list/search/spend grouping'),
       project: z.string().optional().describe(
         'Optional project directory path. Auto-detected from working directory if omitted.'
       ),
@@ -366,7 +375,7 @@ function getTools() {
         'Include parent conversation context (built once, shared by all legs). ' +
         'Default: true. Set false for self-contained briefings.'
       ),
-      coworkProcess: z.string().optional().describe(
+      coworkProcess: safeCowork.optional().describe(
         'Cowork VM process name (e.g., "modest-laughing-goodall"). ' +
         'Extract from CWD: /sessions/<name>/. Required for parent context loading from Cowork.'
       ),
@@ -380,7 +389,7 @@ function getTools() {
         'commands are NOT accepted over MCP.'
       ),
       pack: z.string().optional().describe('Policy pack name or path — bench/chair/options/template defaults for this run; explicit params override pack values (recorded either way).'),
-      tag: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, '1-64 chars, letters/digits/_/- only').optional().describe('Label this session for list/search/spend grouping'),
+      tag: safeTag.optional().describe('Label this session for list/search/spend grouping'),
       project: z.string().optional().describe(
         'Optional project directory path. Auto-detected from working directory if omitted.'
       ),
@@ -580,14 +589,14 @@ function getTools() {
       council: z.string().optional().describe(
         "Run a saved council or built-in bench ('free', 'budget', 'frontier') instead of 'models'."
       ),
-      chair: z.string().optional().describe(
+      chair: safeModel.optional().describe(
         "Chair model (default 'deepseek'). Must NOT be a bench seat; synthesizes the verdict."
       ),
-      critic: z.string().optional().describe(
+      critic: safeModel.optional().describe(
         'Optional critic seat: one bench member swaps to an adversarial brief. Must BE a bench seat. ' +
         'Mutually exclusive with lenses.'
       ),
-      lenses: z.array(z.string()).optional().describe(
+      lenses: z.array(safeLens).optional().describe(
         'Optional expert lenses, one per seat (count must equal seat count). Forces no-ledger. ' +
         'Mutually exclusive with critic.'
       ),
@@ -621,7 +630,7 @@ function getTools() {
         'commands are NOT accepted over MCP.'
       ),
       pack: z.string().optional().describe('Policy pack name or path — bench/chair/options/template defaults for this run; explicit params override pack values (recorded either way).'),
-      tag: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, '1-64 chars, letters/digits/_/- only').optional().describe('Label this session for list/search/spend grouping'),
+      tag: safeTag.optional().describe('Label this session for list/search/spend grouping'),
       // v4.9 W5.2: `.optional()` never `.default()` — absent IS 'review'.
       intent: z.enum(['review', 'task']).optional().describe(
         "Run intent (v4.9). 'task' marks a task-mode run, recorded as intent: 'task' on " +

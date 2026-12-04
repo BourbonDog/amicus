@@ -9,7 +9,7 @@
         "properties": {
           "taskId": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "project": {
             "type": "string"
@@ -37,7 +37,7 @@
         "properties": {
           "taskId": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "prompt": {
             "type": "string"
@@ -108,15 +108,18 @@
             "type": "string"
           },
           "chair": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_/.@:][a-zA-Z0-9_/.@:-]{0,199}$"
           },
           "critic": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_/.@:][a-zA-Z0-9_/.@:-]{0,199}$"
           },
           "lenses": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[^,-][^,]{0,199}$"
             }
           },
           "outDir": {
@@ -156,7 +159,7 @@
           },
           "tag": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "intent": {
             "type": "string",
@@ -506,11 +509,12 @@
             "type": "boolean"
           },
           "coworkProcess": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
           },
           "parentSession": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,128}(\\.jsonl)?$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}(\\.jsonl)?$"
           },
           "onComplete": {
             "type": "string",
@@ -523,7 +527,7 @@
           },
           "tag": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "project": {
             "type": "string"
@@ -595,7 +599,7 @@
         "properties": {
           "taskId": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "mode": {
             "default": "summary",
@@ -645,7 +649,7 @@
         "properties": {
           "taskId": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "noUi": {
             "default": false,
@@ -800,7 +804,8 @@
             "type": "number"
           },
           "contextSince": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\d{1,6}[mhd]$"
           },
           "contextMaxTokens": {
             "type": "number"
@@ -817,11 +822,12 @@
             "type": "boolean"
           },
           "coworkProcess": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
           },
           "parentSession": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,128}(\\.jsonl)?$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}(\\.jsonl)?$"
           },
           "windowPosition": {
             "default": "right",
@@ -837,7 +843,7 @@
           },
           "tag": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "project": {
             "type": "string"
@@ -865,7 +871,7 @@
         "properties": {
           "taskId": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "project": {
             "type": "string"
@@ -1019,11 +1025,11 @@
         "properties": {
           "taskId": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "waveId": {
             "type": "string",
-            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$"
           },
           "timeoutMs": {
             "type": "integer",

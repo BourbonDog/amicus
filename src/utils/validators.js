@@ -24,7 +24,8 @@ const { PROVIDER_KEY_MAP } = require('./provider-registry');
 /** Task ID format: alphanumeric, hyphens, underscores, 1-64 chars */
 const TASK_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
-const TAG_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+// Not starting with '-': the MCP tool schemas use this same pattern (mcp-tools.js :: safeTag; pinned equal by tests).
+const TAG_PATTERN = /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$/;
 /**
  * v4.7 F8 (D13): tag validation REJECTS (unlike sanitizeCouncilName, which
  * cleans) — a stored tag is a user-chosen search key, so silent truncation
