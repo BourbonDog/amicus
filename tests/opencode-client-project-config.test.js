@@ -86,6 +86,15 @@ describe('startServer and project-level engine configuration', () => {
     expect(server.projectConfigTrusted).toBe(true);
   });
 
+  it('trusted, but the user environment sets OPENCODE_DISABLE_PROJECT_CONFIG=1: kept, and the handle says not trusted', async () => {
+    process.env.AMICUS_TRUST_PROJECT_CONFIG = '1';
+    process.env.OPENCODE_DISABLE_PROJECT_CONFIG = '1';
+    const { server } = await startServer(OK);
+    expect(seen[0].atCall).toBe('1');
+    expect(server.projectConfigTrusted).toBe(false);
+    expect(process.env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1');
+  });
+
   it('both flags ride the same synchronous spawn', async () => {
     config.getOutputBudget.mockReturnValue(40000);
     await startServer(OK);

@@ -43,6 +43,7 @@ const PROBLEMS = Object.freeze({
   envValue: `${TRUST_ENV} must be 1, true, 0 or false`,
   configUnreadable: 'the amicus config could not be read',
   configValue: `${TRUST_CONFIG_KEY} in the amicus config must be true or false`,
+  engineEnvSet: `your environment sets ${ENGINE_DISABLE_ENV}, so project-level engine configuration stays ignored`,
 });
 
 let cliFlag = false;
@@ -95,12 +96,36 @@ function readConfigOptIn(configPath, fsImpl) {
 }
 
 /**
- * Decide whether project-level engine configuration is trusted. Never throws.
+ * True when the user's own environment already sets the engine variable to a value the engine
+ * reads as set (its parser: lower-cased `true`, or `1`).
+ * @param {object} env
+ * @returns {boolean}
+ */
+function engineEnvDisables(env) {
+  const v = env[ENGINE_DISABLE_ENV];
+  return typeof v === 'string' && (v.toLowerCase() === 'true' || v === '1');
+}
+
+/**
+ * Decide whether project-level engine configuration is trusted. Never throws. An opt-in is not
+ * applied when the user's own environment sets OPENCODE_DISABLE_PROJECT_CONFIG: that variable is
+ * respected (the engine ignores project configuration), and the result says so.
  * @param {{env?: object, configPath?: string, flag?: boolean, fs?: object}} [deps]
  * @returns {{trusted: boolean, source: 'flag'|'env'|'config'|null, problem: string|null}}
  */
 function resolveProjectConfigTrust(deps = {}) {
   const env = deps.env || process.env;
+  const t = readOptIn(env, deps);
+  if (t.trusted && engineEnvDisables(env)) { return { trusted: false, source: t.source, problem: PROBLEMS.engineEnvSet }; }
+  return t;
+}
+
+/**
+ * @param {object} env
+ * @param {{configPath?: string, flag?: boolean, fs?: object}} deps
+ * @returns {{trusted: boolean, source: 'flag'|'env'|'config'|null, problem: string|null}}
+ */
+function readOptIn(env, deps) {
   const flag = deps.flag === undefined ? cliFlag : deps.flag === true;
   if (flag) {
     if (env[MCP_SERVER_ENV] === '1') { return { trusted: false, source: 'flag', problem: PROBLEMS.flagUnderMcp }; }

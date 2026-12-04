@@ -114,6 +114,29 @@ describe('resolveProjectConfigTrust', () => {
       .toEqual({ trusted: false, source: 'flag', problem: '--trust-project-config is not accepted when amicus runs under its MCP server' });
   });
 
+  const ENV_STAYS = 'your environment sets OPENCODE_DISABLE_PROJECT_CONFIG, so project-level engine configuration stays ignored';
+
+  it.each(['1', 'true', 'TRUE', 'True'])(
+    'trusted, but the user environment sets OPENCODE_DISABLE_PROJECT_CONFIG=%j (the engine reads it as set): not trusted, and says why',
+    (v) => {
+      expect(decide({ AMICUS_TRUST_PROJECT_CONFIG: '1', OPENCODE_DISABLE_PROJECT_CONFIG: v }, absentCfg()))
+        .toEqual({ trusted: false, source: 'env', problem: ENV_STAYS });
+      expect(decide({ OPENCODE_DISABLE_PROJECT_CONFIG: v }, absentCfg(), true))
+        .toEqual({ trusted: false, source: 'flag', problem: ENV_STAYS });
+      expect(decide({ OPENCODE_DISABLE_PROJECT_CONFIG: v }, cfgFile({ trustProjectConfig: true })))
+        .toEqual({ trusted: false, source: 'config', problem: ENV_STAYS });
+    });
+
+  it.each(['0', 'false', '', ' 1', 'yes'])(
+    'an OPENCODE_DISABLE_PROJECT_CONFIG of %j (the engine reads it as unset) leaves trust alone', (v) => {
+      expect(decide({ AMICUS_TRUST_PROJECT_CONFIG: '1', OPENCODE_DISABLE_PROJECT_CONFIG: v }, absentCfg()))
+        .toEqual({ trusted: true, source: 'env', problem: null });
+    });
+
+  it('untrusted with the user environment setting OPENCODE_DISABLE_PROJECT_CONFIG: no extra problem', () => {
+    expect(decide({ OPENCODE_DISABLE_PROJECT_CONFIG: '1' }, absentCfg())).toEqual({ trusted: false, source: null, problem: null });
+  });
+
   it('without an explicit flag it reads the process-wide CLI flag', () => {
     T.setCliTrustFlag(true);
     expect(T.resolveProjectConfigTrust({ env: {}, configPath: absentCfg() }).trusted).toBe(true);
@@ -317,6 +340,14 @@ describe('projectConfigNotice', () => {
     const line = T.projectConfigNotice(project(), { env: { AMICUS_TRUST_PROJECT_CONFIG: 'INVALID-VALUE-7f3a' }, configPath: absentCfg(), flag: false, home: tmp });
     expect(line).toContain('The trust setting was not applied: AMICUS_TRUST_PROJECT_CONFIG must be 1, true, 0 or false.');
     expect(line).not.toContain('INVALID-VALUE-7f3a');
+  });
+
+  it('trusted, but the user environment keeps project configuration ignored: the notice says so', () => {
+    const line = T.projectConfigNotice(project(), {
+      env: { AMICUS_TRUST_PROJECT_CONFIG: '1', OPENCODE_DISABLE_PROJECT_CONFIG: '1' }, configPath: absentCfg(), flag: false, home: tmp,
+    });
+    expect(line).toContain('The trust setting was not applied: your environment sets OPENCODE_DISABLE_PROJECT_CONFIG, '
+      + 'so project-level engine configuration stays ignored.');
   });
 
   it('under the MCP server marker the sentence never offers the flag', () => {
