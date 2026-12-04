@@ -6,7 +6,7 @@
  * startServer (no MCP, no session, no prompt, no model), asks GET /config for a temp git repo whose
  * only project-level settings are two `instructions` entries naming files that do not exist (one in
  * `opencode.json`, a second, distinct one in `.opencode/opencode.json` for the directory walk),
- * prints `PROBE_PC_JSON {"trusted":…,"instructions":[…],"mark":…,"markDotOpencode":…}` and closes
+ * prints `PROBE_PC_JSON {"trusted":…,"instructions":[…],"mark":…,"markDotOpencode":…,"nodeModulesAfter":[…]}` and closes
  * the engine. Trust comes from the
  * caller's AMICUS_TRUST_PROJECT_CONFIG. A separate script because the SDK is ESM-only (P2-R21,
  * same reason as scripts/probe-council-agents.js).
@@ -69,7 +69,11 @@ async function main() {
     }
     if (!cfg) { throw new Error('the engine never answered GET /config'); }
     const instructions = Array.isArray(cfg.instructions) ? cfg.instructions : [];
-    process.stdout.write(`PROBE_PC_JSON ${JSON.stringify({ trusted: server.projectConfigTrusted, instructions, mark: MARK, markDotOpencode: MARK_DOT_OPENCODE })}\n`);
+    // What the engine left in .opencode/node_modules: it must stay empty (no dependency install ran).
+    const nodeModulesAfter = fs.readdirSync(path.join(dot, 'node_modules'));
+    process.stdout.write(`PROBE_PC_JSON ${JSON.stringify({
+      trusted: server.projectConfigTrusted, instructions, mark: MARK, markDotOpencode: MARK_DOT_OPENCODE, nodeModulesAfter,
+    })}\n`);
   } finally {
     if (server) { try { await server.close(); } catch { /* best-effort */ } }
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }

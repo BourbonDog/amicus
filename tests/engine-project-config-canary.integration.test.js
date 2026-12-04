@@ -85,4 +85,12 @@ describe('the .opencode/ directory (its own opencode.json mark)', () => {
     expect(r.trusted).toBe(true);
     expect(r.instructions).toContain(r.markDotOpencode);
   }, 130000);
+
+  // The fixture pre-lists the dependency the engine installs into a walked .opencode/, so nothing
+  // should be fetched. A future engine that starts installing anyway turns this red (and would
+  // have used the network).
+  test('trusted: .opencode/node_modules is still empty after the start (no install ran)', () => {
+    const r = probeOnce('1');
+    expect(r.nodeModulesAfter).toEqual([]);
+  }, 130000);
 });
