@@ -104,12 +104,13 @@ function allowedRoots(extraRoots = []) {
  * @param {string} abs
  * @param {string[]} [extraRoots]
  * @param {string[]} [roots] the roots to choose from instead of allowedRoots(extraRoots) (mcp-path-door.js :: mcpReadRoots)
+ * @param {object} [deps] tests only: an injected `deps.fs` answers the roots' realpath too
  * @returns {string|null}
  */
-function containingRoot(abs, extraRoots = [], roots = null) {
+function containingRoot(abs, extraRoots = [], roots = null, deps = {}) {
   const deepest = (holds) => (roots || allowedRoots(extraRoots)).map(canonicalProjectPath).filter(holds)
     .reduce((best, root) => (best === null || path.resolve(root).length > path.resolve(best).length ? root : best), null);
-  const real = (root) => { try { return canonicalProjectPath(require('./utils/trusted-real').trustedRealpath(root)); } catch { return null; } };
+  const real = (root) => { try { return canonicalProjectPath(rootRealpath(root, deps)); } catch { return null; } };
   return deepest((root) => isPathInside(abs, root)) || deepest((root) => { const r = real(root); return r !== null && isPathInside(abs, r); });
 }
 
@@ -124,16 +125,22 @@ function containingRoot(abs, extraRoots = [], roots = null) {
 function physicalCandidate(candidate, extraRoots = [], deps = {}) {
   const lw = require('./utils/fence-resolver');
   const abs = resolvedPath(candidate);
-  return lw.resolvePhysical(containingRoot(abs, extraRoots) || process.cwd(), abs, lw.resolverOptions(deps));
+  return lw.resolvePhysical(containingRoot(abs, extraRoots, null, deps) || process.cwd(), abs, lw.resolverOptions(deps));
+}
+
+/** A trusted root's real path: the injected `deps.fs` when a test gives one, else utils/trusted-real.js. Throws as realpath does. */
+function rootRealpath(root, deps = {}) {
+  return deps.fs ? String(deps.fs.realpathSync(root)) : require('./utils/trusted-real').trustedRealpath(root);
 }
 
 /**
  * Does the physical path `p` lie under an allowed root: by a root's text, else (asked only then) its real path?
- * The roots' realpath uses the real fs even when a test injects `deps` into the walk (roots are trusted).
+ * An injected `deps.fs` (tests) answers the roots' realpath too.
  */
-function insideAllowedRoot(p, extraRoots = []) {
+function insideAllowedRoot(p, extraRoots = [], deps = {}) {
   const roots = allowedRoots(extraRoots);
-  return roots.some((root) => isPathInside(p, root)) || roots.some((root) => isPathInside(p, realPath(root)));
+  const real = (root) => { if (!deps.fs) { return realPath(root); } try { return canonicalProjectPath(rootRealpath(root, deps)); } catch { return resolvedPath(root); } };
+  return roots.some((root) => isPathInside(p, root)) || roots.some((root) => isPathInside(p, real(root)));
 }
 
 /**
@@ -146,7 +153,7 @@ function insideAllowedRoot(p, extraRoots = []) {
 function isAllowedProjectRoot(candidate, extraRoots = [], deps = {}) {
   if (!candidate) { return false; }
   const r = physicalCandidate(candidate, extraRoots, deps);
-  return r.ok && insideAllowedRoot(canonicalProjectPath(r.physical), extraRoots); // refused or unreadable: not allowed
+  return r.ok && insideAllowedRoot(canonicalProjectPath(r.physical), extraRoots, deps); // refused or unreadable: not allowed
 }
 
 /** The refusal for an MCP path argument that fails passesPathTextRule. It never repeats the value. */

@@ -103,7 +103,9 @@ function enumerateAllProjects(opts = {}) {
   const byCanonical = new Map();
   for (const p of [project, ...Object.values(index)]) {
     if (!p || typeof p !== 'string') { continue; }
-    const key = canonicalProjectPath(p);
+    // One project, one key, however the index spells it (a link spelling from the CLI, the physical folder from MCP):
+    // the index is the user's own file, so its entries are trusted roots and may go through realpath (utils/trusted-real.js).
+    let key; try { key = canonicalProjectPath(require('../utils/trusted-real').trustedRealpath(p)); } catch { key = canonicalProjectPath(p); }
     if (!byCanonical.has(key)) { byCanonical.set(key, p); }
   }
 

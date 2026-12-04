@@ -113,8 +113,15 @@ describe('isAllowedProjectRoot never decides a candidate on its lexical path whe
     jest.spyOn(process, 'cwd').mockReturnValue(at());
     jest.spyOn(os, 'tmpdir').mockReturnValue(at('tmp'));
     const allow = require('../src/project-root-allowlist');
-    expect(allow.isAllowedProjectRoot(at('p', 'out', 'new'), [], { fs: m.fs, platform })).toBe(false);
-    expect(allow.isAllowedProjectRoot(at('p', 'new'), [], { fs: m.fs, platform })).toBe(true);
+    const all = require('./helpers/fs-touch-spy').installFsTouchSpy(['amicus-model-']);
+    let r1; let r2;
+    try {
+      r1 = allow.isAllowedProjectRoot(at('p', 'out', 'new'), [], { fs: m.fs, platform });
+      r2 = allow.isAllowedProjectRoot(at('p', 'new'), [], { fs: m.fs, platform });
+    } finally { all.uninstall(); }
+    expect(all.touches).toEqual([]); // the injected fs reaches the roots' realpath too (no real call)
+    expect(r1).toBe(false);
+    expect(r2).toBe(true);
   });
 });
 
