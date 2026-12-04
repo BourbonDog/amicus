@@ -13,14 +13,18 @@ All notable changes to Amicus are documented here. Format follows
   `models --check --live`, the MCP tools and the GUI), and Amicus no longer copies MCP servers from
   a project's `opencode.json`, with or without `--no-mcp`. Your global configuration
   (`~/.config/opencode/`) and a file you name with `--mcp-config` are unaffected. To trust a
-  project, pass `--trust-project-config` (`=false` or `=0` does not trust; it is accepted only by the
-  commands that start the engine, and is a usage error elsewhere), set
-  `AMICUS_TRUST_PROJECT_CONFIG=1`, or set `"trustProjectConfig": true` in the amicus config; any
-  other value leaves the project untrusted. The MCP tools honour only the environment variable and
-  the config key. An `OPENCODE_DISABLE_PROJECT_CONFIG` your own environment sets is respected. When
+  project, pass `--trust-project-config`, set `AMICUS_TRUST_PROJECT_CONFIG=1`, or set
+  `"trustProjectConfig": true` in the amicus config; any other value leaves the project untrusted.
+  An explicit false on the command line (`--trust-project-config=false`, `=0` or
+  `--no-trust-project-config`) overrides the environment and the config. The flag is accepted only
+  by the commands that start the engine; elsewhere, with any other value, or given twice with one
+  trust and one no, it is a usage error. The MCP tools honour only the environment variable and the
+  config key. An `OPENCODE_DISABLE_PROJECT_CONFIG` your own environment sets is respected. When
   project-level configuration was present and ignored, a one-line notice on stderr names what was
-  ignored and how to trust the project; a trust setting that could not be applied is always named
-  (under the MCP server, in the run's `debug.log` and the server's stderr).
+  ignored and how to trust the project; a trust setting that could not be applied is always named.
+  Under the MCP server the notice names no opt-in route; it goes to the run's `debug.log` for a
+  tool that runs a CLI child, and a setting that could not be applied on the shared engine goes to
+  the MCP server's own stderr.
   See [docs/configuration.md](docs/configuration.md#project-level-engine-configuration).
 
 ## [4.16.2] - 2026-11-19

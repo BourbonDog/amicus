@@ -335,9 +335,11 @@ and so does a file you name with `--mcp-config <path>`.
   does not read MCP servers from the project's `opencode.json`.
 - To trust a project, use one of these (the first one that is set decides):
   1. `--trust-project-config` on the command line (CLI only). The bare flag, `=true` and `=1`
-     trust; `=false` and `=0` do not; any other value is a usage error. It is accepted only by the
-     commands that start the engine (`start`, `continue`, `resume`, `fanout`, `council run`,
-     `models --check --live`); on any other command it is a usage error;
+     trust. `=false`, `=0` and `--no-trust-project-config` are an explicit no: an explicit false
+     on the command line overrides the environment and the config. Any other value is a usage
+     error, and so is giving the flag twice with one trust and one no (whatever the order). The
+     flag is accepted only by the commands that start the engine (`start`, `continue`, `resume`,
+     `fanout`, `council run`, `models --check --live`); on any other command it is a usage error;
   2. `AMICUS_TRUST_PROJECT_CONFIG`: `1` or `true` trusts; `0`, `false` or empty does not; any other
      value is treated as not trusted;
   3. `"trustProjectConfig": true` in `config.json`; `false` does not trust, and any non-boolean
@@ -349,9 +351,17 @@ and so does a file you name with `--mcp-config <path>`.
   and the notice says so.
 - When project-level configuration was present and ignored, a one-line `Notice:` on stderr names
   what was ignored (file kinds only) and how to trust the project. When a trust setting was present
-  but could not be applied, the notice says why, even when there was nothing to ignore; under the
-  MCP server that line goes to the run's `debug.log` and to the MCP server's own stderr. Nothing is
+  but could not be applied, the notice says why, even when there was nothing to ignore. Nothing is
   printed when there was nothing to ignore and no trust setting failed to apply.
+- Under the MCP server the notice says that project-level configuration was not loaded and that
+  the person running Amicus can choose to trust the project (pointing here); it names no flag,
+  variable or key. Where it appears depends on how the tool runs:
+  - a tool that runs a CLI child (`amicus_continue`, `amicus_resume`, `amicus_fanout`,
+    `amicus_council_run`, and `amicus_start` when it falls back to a child): the notice is written
+    to that run's `debug.log`;
+  - `amicus_start` on the MCP server's shared engine (the default): no "ignored here" line is
+    written; a trust setting that could not be applied is written once per distinct reason to the
+    MCP server's own stderr, which your MCP client keeps in its server log.
 - The MCP shared server reads the setting when it starts: restart the MCP server after changing it.
 
 ---

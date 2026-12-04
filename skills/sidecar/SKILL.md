@@ -245,7 +245,7 @@ amicus start \
   - `name=url` - Remote MCP server (e.g., `--mcp "db=postgresql://localhost:5432/mydb"`)
   - `name=command` - Local MCP server (spawns process)
 - `--mcp-config <path>`: Path to opencode.json file with MCP server configuration. Alternative to `--mcp` for complex setups.
-- `--trust-project-config`: Load the project's own engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode/`), which is otherwise not loaded. CLI only; under the MCP server use `AMICUS_TRUST_PROJECT_CONFIG=1` in the server's environment.
+- `--trust-project-config`: Load the project's own engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode/`), which is otherwise not loaded. CLI only. Under the MCP server, trusting a project is the decision of the person running Amicus (see the configuration docs).
 - `--client <type>`: Client entry point (`code-local`, `code-web`, `cowork`). Affects system prompt personality. Default: `code-local`.
 - `--prompt-file <path>`: Read the prompt/briefing from a UTF-8 file (mutually exclusive with
   `--prompt`). Use for long or multi-line briefings.
