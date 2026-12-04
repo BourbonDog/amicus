@@ -83,7 +83,7 @@ amicus start --model deepseek --prompt "Generate tests" --no-ui --timeout 30
 | `--mcp <spec>` | Add an MCP server (`name=url` or `name=command`). | |
 | `--mcp-config <path>` | Path to an `opencode.json` with MCP config. | |
 | `--no-mcp` | Don't inherit MCP servers from the parent. | off |
-| `--trust-project-config` | Load the project's own engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode/`), which is otherwise not loaded. CLI only. See [Configuration](configuration.md#project-level-engine-configuration). | off |
+| `--trust-project-config` | Load the project's own engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode/`), which is otherwise not loaded. CLI only; `=false` or `=0` does not trust. Accepted by `start`, `continue`, `resume`, `fanout`, `council run` and `models --check --live`. See [Configuration](configuration.md#project-level-engine-configuration). | off |
 | `--exclude-mcp <name>` | Exclude a specific inherited MCP server (repeatable). | |
 | `--session-id <id\|current>` | Session to pull context from. | `current` |
 | `--cwd <path>` | Project directory. | cwd |

@@ -334,16 +334,24 @@ and so does a file you name with `--mcp-config <path>`.
 - Untrusted (the default): Amicus starts the engine with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and
   does not read MCP servers from the project's `opencode.json`.
 - To trust a project, use one of these (the first one that is set decides):
-  1. `--trust-project-config` on the command line (CLI only);
+  1. `--trust-project-config` on the command line (CLI only). The bare flag, `=true` and `=1`
+     trust; `=false` and `=0` do not; any other value is a usage error. It is accepted only by the
+     commands that start the engine (`start`, `continue`, `resume`, `fanout`, `council run`,
+     `models --check --live`); on any other command it is a usage error;
   2. `AMICUS_TRUST_PROJECT_CONFIG`: `1` or `true` trusts; `0`, `false` or empty does not; any other
      value is treated as not trusted;
   3. `"trustProjectConfig": true` in `config.json`; `false` does not trust, and any non-boolean
      value is treated as not trusted.
 - The MCP server honours only the environment variable (in the server's own environment) and the
   config key; a flag on a command an MCP tool starts is not honoured.
+- If your own environment already sets `OPENCODE_DISABLE_PROJECT_CONFIG` (to `1` or `true`), that
+  setting is respected: project-level configuration stays ignored even when you trust the project,
+  and the notice says so.
 - When project-level configuration was present and ignored, a one-line `Notice:` on stderr names
   what was ignored (file kinds only) and how to trust the project. When a trust setting was present
-  but could not be applied, the notice says why. Nothing is printed when there was nothing to ignore.
+  but could not be applied, the notice says why, even when there was nothing to ignore; under the
+  MCP server that line goes to the run's `debug.log` and to the MCP server's own stderr. Nothing is
+  printed when there was nothing to ignore and no trust setting failed to apply.
 - The MCP shared server reads the setting when it starts: restart the MCP server after changing it.
 
 ---
