@@ -58,8 +58,9 @@ const patchRecord = (kind, id, patch) => {
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf-8')), ...patch }), { mode: 0o600 });
 };
 const PLANNED = /amicus stops it/; // the MCP message when a signal is planned
-// A record as if written during an earlier start of this machine (or on another machine, with `host`).
-const otherBoot = (r, host) => ({ boot: r.boot - 10 * 60_000, bootId: typeof r.bootId === 'string' ? 'another-boot-id' : null, ...(host ? { host } : {}) });
+// A record as if written during an earlier start of this machine.
+const otherBoot = (r) => ({ boot: r.boot - 10 * 60_000, bootId: typeof r.bootId === 'string' ? 'another-boot-id' : null });
+const OTHER_TOKEN = 'f'.repeat(32); // another machine's token
 const readRecord = (kind, id) => JSON.parse(fs.readFileSync(rec.recordFilePath(project, kind, id), 'utf-8'));
 
 function seedSession(id, meta) {
@@ -120,16 +121,24 @@ describe.each(Object.keys(PATHS))('%s', (name) => {
     expect(out).not.toMatch(PLANNED);
   });
 
-  test.each([['an earlier start of this machine', null], ['another machine (a synced folder)', 'not-this-machine']])(
-    'a record from %s whose pid is alive here: no signal, the unconfirmed sentence, the record kept', async (_n, host) => {
+  test.each([['an earlier start of this machine', 'boot'], ['another machine (another token)', 'token'], ['a record with no token', 'none']])(
+    'a record from %s whose pid is alive here: no signal, the unconfirmed sentence, the record kept', async (_n, how) => {
       P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
-      patchRecord(P.kind, P.id, otherBoot(readRecord(P.kind, P.id), host));
+      const r = readRecord(P.kind, P.id);
+      patchRecord(P.kind, P.id, how === 'boot' ? otherBoot(r) : { token: how === 'token' ? OTHER_TOKEN : null });
       const out = await P.abort();
       expect(sent()).toEqual([]);
       expect(out).toContain(SENTENCES.unconfirmed);
       expect(out).not.toContain(SENTENCES.gone);
       expect(fs.existsSync(rec.recordFilePath(project, P.kind, P.id))).toBe(true);
     });
+
+  test('a host name change alone: still signalled (the host name decides nothing)', async () => {
+    P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
+    patchRecord(P.kind, P.id, { host: 'renamed-on-another-network' });
+    await P.abort();
+    expect(sent()).toEqual([REC_PID]);
+  });
 
   test('a record from an earlier start of this machine whose pid is not running: no signal, the other-boot sentence, the record kept', async () => {
     P.seed(REC_PID); plant(P.kind, P.id, REC_PID); deadPids.add(REC_PID);
@@ -233,6 +242,50 @@ describe('the kind of process is taken from the records, never from the type in 
     if (via === 'CLI') { await handleAbort({ _: ['abort', 'cafe8002'], cwd: project }); }
     else { await handlers.amicus_abort({ taskId: 'cafe8002' }, project); await sleep(450); }
     expect(sent().sort()).toEqual([REC_PID, REC_GO].sort());
+  });
+});
+
+describe('two machines sharing a synced config folder (two token folders, one config folder)', () => {
+  test('neither signals nor deletes the other machine\'s records', async () => {
+    const tokA = tempRoot('apid-tokA-'); const tokB = tempRoot('apid-tokB-');
+    const saved = process.env.AMICUS_MACHINE_TOKEN_DIR;
+    try {
+      process.env.AMICUS_MACHINE_TOKEN_DIR = tokA; // machine A starts a run
+      seedSession('beefa101', { pid: REC_PID }); plant('session', 'beefa101', REC_PID);
+      process.env.AMICUS_MACHINE_TOKEN_DIR = tokB; // machine B starts one
+      seedSession('beefb101', { pid: FILE_PID }); plant('session', 'beefb101', FILE_PID);
+      // B aborts A's run; A aborts B's run
+      const r = await handlers.amicus_abort({ taskId: 'beefa101' }, project); await sleep(450);
+      expect(r.content.map((c) => c.text).join('')).toContain(SENTENCES.unconfirmed);
+      process.env.AMICUS_MACHINE_TOKEN_DIR = tokA;
+      await handleAbort({ _: ['abort', 'beefb101'], cwd: project });
+      expect(said()).toContain(SENTENCES.unconfirmed);
+      rec.pruneRecords({ kill: () => true });
+      process.env.AMICUS_MACHINE_TOKEN_DIR = tokB; rec.pruneRecords({ kill: () => true });
+      expect(sent()).toEqual([]);
+      expect(fs.existsSync(rec.recordFilePath(project, 'session', 'beefa101'))).toBe(true);
+      expect(fs.existsSync(rec.recordFilePath(project, 'session', 'beefb101'))).toBe(true);
+    } finally {
+      process.env.AMICUS_MACHINE_TOKEN_DIR = saved;
+      fs.rmSync(tokA, { recursive: true, force: true }); fs.rmSync(tokB, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('no machine token, and none can be created', () => {
+  test('the run starts with the warning that abort cannot stop it, and abort sends no signal', async () => {
+    const saved = process.env.AMICUS_MACHINE_TOKEN_DIR;
+    const blocker = path.join(project, 'blocker'); fs.writeFileSync(blocker, 'x');
+    process.env.AMICUS_MACHINE_TOKEN_DIR = path.join(blocker, 'tok');
+    try {
+      const { createSessionMetadata } = require('../src/sidecar/start-metadata');
+      createSessionMetadata('beefc101', project, { model: 'm', prompt: 'p', noUi: true });
+      expect(said()).toContain(`Warning: ${SENTENCES.unrecorded}`);
+      seedSession('beefc101', { pid: REC_PID });
+      const r = await handlers.amicus_abort({ taskId: 'beefc101' }, project); await sleep(450);
+      expect(sent()).toEqual([]);
+      expect(r.content.map((c) => c.text).join('')).toContain(SENTENCES.none);
+    } finally { process.env.AMICUS_MACHINE_TOKEN_DIR = saved; }
   });
 });
 

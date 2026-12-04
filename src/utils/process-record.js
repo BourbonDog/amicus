@@ -8,8 +8,9 @@
  *
  * One small file per record, named by a hash of (physical project, kind, id), never by that text;
  * written to an exclusive-create temp file and renamed into place. The folder is created 0700 and judged
- * before every read (process-record-io.js). A record holds this boot's identity
- * (process-record-machine.js) and, on Linux, the process's start time. At lookup (judgeProcess):
+ * before every read (process-record-io.js). A record holds this machine's token (machine-token.js; no
+ * token, nothing is recorded), this boot's identity (process-record-machine.js) and, on Linux, the
+ * process's start time; "this boot" below means the same token and the same boot. At lookup (judgeProcess):
  *   overAge     not refreshed by its owner for MAX_AGE_MS (process-record-own.js :: heartbeat)  -> deleted
  *   unconfirmed another boot or machine as far as amicus can tell, a process with that id is alive  -> kept
  *   otherBoot   another boot or machine, no process with that id here                            -> kept
@@ -49,7 +50,7 @@ function physicalProject(project) {
 }
 
 function fileName(physical, kind, id) {
-  return `${crypto.createHash('sha256').update(`v3\0${physical}\0${kind}\0${id}`).digest('hex').slice(0, 40)}.json`;
+  return `${crypto.createHash('sha256').update(`v4\0${physical}\0${kind}\0${id}`).digest('hex').slice(0, 40)}.json`;
 }
 
 /** @returns {string} where the record for (project, kind, id) lives */
@@ -65,6 +66,7 @@ function seams(deps = {}) {
     bootTime: deps.bootTime || machine.DEFAULTS.bootTime,
     uptime: deps.uptime || machine.DEFAULTS.uptime,
     hostname: deps.hostname || machine.DEFAULTS.hostname,
+    token: deps.token || (() => require('./machine-token').machineToken()),
     now: deps.now || Date.now,
     platform: deps.platform || process.platform,
     ioDeps: { fs: deps.fs, platform: deps.platform, getuid: deps.getuid },
@@ -110,10 +112,12 @@ function recordProcess({ kind, id, project, pid, removeAtExit = false }, deps) {
     if (!dir) { return false; }
     const physical = physicalProject(project);
     const file = path.join(dir, fileName(physical, kind, id));
+    const here = machine.currentMachine(s);
+    if (here.token === null) { return false; } // no machine token: nothing this record could later be confirmed by
     const start = s.readStart(pid);
     if (start === null && s.platform === 'linux') { logger.warn('Process start identity unreadable; the record holds none', { kind }); }
     const at = new Date(s.now()).toISOString();
-    writeRecordFile(s, file, { v: 3, pid, kind, id, project: physical, recordedAt: at, seenAt: at, start, ...machine.currentMachine(s) });
+    writeRecordFile(s, file, { v: 4, pid, kind, id, project: physical, recordedAt: at, seenAt: at, start, ...here });
     if (removeAtExit) { own.noteOwn(file, { pid, kind, id, project }); }
     prune.maybePrune(s, dir);
     return true;
@@ -161,10 +165,10 @@ function recordStarted(kind, id, project, pid, { child = null, removeAtExit = fa
 function matches(r, physical, kind, id) {
   const { isProbeablePid } = require('./abort-coordinator');
   const time = (t) => typeof t === 'string' && Number.isFinite(Date.parse(t));
-  return r.v === 3 && r.kind === kind && r.id === id && r.project === physical && isProbeablePid(r.pid)
+  return r.v === 4 && r.kind === kind && r.id === id && r.project === physical && isProbeablePid(r.pid)
     && (r.start === null || typeof r.start === 'string') && time(r.recordedAt) && time(r.seenAt)
     && (r.bootId === null || typeof r.bootId === 'string') && Number.isFinite(r.boot) && Number.isFinite(r.uptime)
-    && typeof r.host === 'string';
+    && typeof r.host === 'string' && (r.token === null || typeof r.token === 'string');
 }
 
 /** One of the states in the module comment. */

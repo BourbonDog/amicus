@@ -17,7 +17,7 @@ const { waitThenKill } = require('../src/utils/abort-coordinator');
 const ALIVE = () => true;
 const dead = () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; };
 const BOOT = 1_700_000_000_000;
-const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, uptime: () => 3_600_000, bootId: () => null, hostname: () => 'h' };
+const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, uptime: () => 3_600_000, bootId: () => null, hostname: () => 'h', token: () => 'a'.repeat(32) };
 
 let project;
 beforeEach(() => { project = tempRoot('asig-'); fs.rmSync(rec.recordsDir(), { recursive: true, force: true }); });
@@ -70,7 +70,7 @@ describe('planSignal: one fixed sentence per outcome', () => {
 
   test('another boot or machine and a process with that id alive here: no pid, the unconfirmed sentence', () => {
     plant(4242); expect(plan(4242, { bootTime: () => BOOT + 120_000 })).toEqual({ pid: null, notices: [sig.SENTENCES.unconfirmed] });
-    expect(plan(4242, { hostname: () => 'other' })).toEqual({ pid: null, notices: [sig.SENTENCES.unconfirmed] });
+    expect(plan(4242, { token: () => 'b'.repeat(32) })).toEqual({ pid: null, notices: [sig.SENTENCES.unconfirmed] });
     expect(sig.SENTENCES.unconfirmed).toMatch(/cannot confirm/);
     expect(sig.SENTENCES.unconfirmed).toMatch(/end it yourself/);
     expect(sig.SENTENCES.unconfirmed).not.toMatch(/no longer running|has exited/);

@@ -23,7 +23,8 @@ const dead = () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; };
 const eperm = () => { const e = new Error('EPERM'); e.code = 'EPERM'; throw e; };
 const BOOT = 1_700_000_000_000; const HOST = 'host-a';
 const UP = 3_600_000; // the machine has been up an hour when the record is written: tolerance min(60 s, UP - 1 s) = 60 s
-const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, uptime: () => UP, bootId: () => null, hostname: () => HOST };
+const TOKEN = 'a'.repeat(32);
+const base = { kill: ALIVE, readStart: () => null, bootTime: () => BOOT, uptime: () => UP, bootId: () => null, hostname: () => HOST, token: () => TOKEN };
 
 let project; let decoy;
 beforeEach(() => {
@@ -52,14 +53,14 @@ describe('where the record lives', () => {
     expect(names[0]).toMatch(/^[0-9a-f]{40}\.json$/);
     expect(names[0]).not.toContain('abcd1234');
     const physical = rec.physicalProject(project);
-    const want = crypto.createHash('sha256').update(`v3\0${physical}\0session\0abcd1234`).digest('hex').slice(0, 40);
+    const want = crypto.createHash('sha256').update(`v4\0${physical}\0session\0abcd1234`).digest('hex').slice(0, 40);
     expect(names[0]).toBe(`${want}.json`);
   });
 
-  test('the record holds pid, kind, id, the physical project, when, the start identity, and the boot identity (id, time, uptime; host for diagnostics)', () => {
+  test('the record holds pid, kind, id, the physical project, when, the start identity, the machine token, and the boot identity (id, time, uptime; host for diagnostics)', () => {
     rec.recordProcess({ kind: 'wave', id: 'w1', project, pid: 4242 }, { ...base, readStart: () => 'proc:77', bootId: () => 'b-1' });
     const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'wave', 'w1'), 'utf-8'));
-    expect(r).toMatchObject({ v: 3, pid: 4242, kind: 'wave', id: 'w1', project: rec.physicalProject(project), start: 'proc:77', bootId: 'b-1', boot: BOOT, uptime: UP, host: HOST });
+    expect(r).toMatchObject({ v: 4, pid: 4242, kind: 'wave', id: 'w1', project: rec.physicalProject(project), start: 'proc:77', token: TOKEN, bootId: 'b-1', boot: BOOT, uptime: UP, host: HOST });
     expect(typeof r.recordedAt).toBe('string');
     expect(r.seenAt).toBe(r.recordedAt);
   });
@@ -143,10 +144,41 @@ describe('lookup', () => {
     expect(look({ bootId: () => null })).toEqual({ state: 'unconfirmed' }); // boot_id no longer readable: cannot confirm
   });
 
-  test('without a boot_id, a different host name means another machine: a live process is unconfirmed, the record kept', () => {
+  test('the host name decides nothing: a renamed machine with the same token and boot is this machine', () => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
-    expect(look({ hostname: () => 'host-b' })).toEqual({ state: 'unconfirmed' });
+    expect(look({ hostname: () => 'host-b' })).toEqual({ state: 'ok', pid: 4242 });
+  });
+
+  test('another machine token with the process alive: unconfirmed, the record kept (any platform, a boot_id match included)', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, bootId: () => 'boot-a' });
+    expect(look({ bootId: () => 'boot-a', token: () => 'b'.repeat(32) })).toEqual({ state: 'unconfirmed' });
     expect(exists()).toBe(true);
+  });
+
+  test('no token on this machine now: cannot confirm, the record kept', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    expect(look({ token: () => null })).toEqual({ state: 'unconfirmed' });
+    expect(look({ token: () => null, kill: dead })).toEqual({ state: 'otherBoot' });
+    expect(exists()).toBe(true);
+  });
+
+  test('another machine token and the process not running here: otherBoot, kept (never deleted before over-age)', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    expect(look({ token: () => 'b'.repeat(32), kill: dead })).toEqual({ state: 'otherBoot' });
+    expect(exists()).toBe(true);
+  });
+
+  test('a record that carries no token: cannot confirm, kept', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    const file = rec.recordFilePath(project, 'session', 's1');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf-8')), token: null }), { mode: 0o600 });
+    expect(look({})).toEqual({ state: 'unconfirmed' });
+    expect(exists()).toBe(true);
+  });
+
+  test('no token on this machine when a run starts: nothing is recorded', () => {
+    expect(rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, token: () => null })).toBe(false);
+    expect(exists()).toBe(false);
   });
 
   test('another boot or machine and no such process here: otherBoot, the record KEPT', () => {
@@ -164,7 +196,7 @@ describe('lookup', () => {
   test('another machine and over the age limit: overAge, removed', () => {
     const t0 = Date.parse('2026-01-01T00:00:00Z');
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, now: () => t0 });
-    expect(look({ hostname: () => 'host-b', now: () => t0 + rec.MAX_AGE_MS + 1 })).toEqual({ state: 'overAge' });
+    expect(look({ token: () => 'b'.repeat(32), now: () => t0 + rec.MAX_AGE_MS + 1 })).toEqual({ state: 'overAge' });
     expect(exists()).toBe(false);
   });
 
@@ -218,7 +250,8 @@ describe('lookup', () => {
     ['another project', { project: '/elsewhere' }],
     ['a pid that is not a valid target', { pid: -1 }],
     ['a string pid', { pid: '4242' }],
-    ['another version', { v: 2 }],
+    ['another version', { v: 3 }],
+    ['a non-string token', { token: 5 }],
     ['a non-string identity', { start: 5 }],
     ['no boot time', { boot: 'x' }],
     ['no host', { host: 5 }],
@@ -312,9 +345,9 @@ describe('stale records and the folder bound', () => {
 
   test('prune leaves records from another boot or machine alone, alive or not, until they are over the age limit', () => {
     const t0 = Date.now();
-    rec.recordProcess({ kind: 'session', id: 'otherA', project, pid: 4242 }, { ...base, hostname: () => 'host-b', now: () => t0 });
+    rec.recordProcess({ kind: 'session', id: 'otherA', project, pid: 4242 }, { ...base, token: () => 'b'.repeat(32), now: () => t0 });
     rec.recordProcess({ kind: 'session', id: 'otherD', project, pid: 4343 }, { ...base, bootTime: () => BOOT - 3_600_000, now: () => t0 });
-    rec.recordProcess({ kind: 'session', id: 'otherOld', project, pid: 4444 }, { ...base, hostname: () => 'host-b', now: () => t0 - rec.MAX_AGE_MS - 1000 });
+    rec.recordProcess({ kind: 'session', id: 'otherOld', project, pid: 4444 }, { ...base, token: () => 'b'.repeat(32), now: () => t0 - rec.MAX_AGE_MS - 1000 });
     const kill = (pid) => { if (pid === 4343 || pid === 4444) { dead(); } return true; };
     expect(rec.pruneRecords({ ...base, kill, now: () => t0 })).toBe(1);
     expect(fs.existsSync(rec.recordFilePath(project, 'session', 'otherA'))).toBe(true);
