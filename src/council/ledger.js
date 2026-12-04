@@ -88,6 +88,9 @@ function mergeConformance(a, b) {
 // split T3.0 used for ./ledger-stats. Read their docblocks there before
 // changing any call site below.
 const { benchLegs, credFor, splitFindingsBySeat } = require('./ledger-join');
+// #257 r3 C2: the census's own bench-seat predicate (a leaf), so `promoted` below means exactly
+// what `seatsReviewed` counts as a seat — never a judge, chair, repair or superseded row.
+const { isBenchRole } = require('./verdict-seats-reviewed');
 
 /**
  * One row per distinct (model, resolvedModel) pair on the bench. Rates are over
@@ -222,6 +225,13 @@ function buildLedgerRows(record) {
             legs[0].conformance || 'clean')
           : 'clean',
         ...(resolvedKey ? { resolvedModel: resolvedKey } : {}),
+        // #257 r3 C2 (owner decision 2026-12-03): this (alias, resolvedModel) ended the run with a
+        // bench seat LOST BY PROMOTION — the seat row the census refuses to count because it carries
+        // `promoted: true` (verdict-seats-reviewed.js :: seatsReviewedOf counts `r.status ===
+        // 'complete' && r.promoted !== true`). A seat its retry rescued is not here: its promoted
+        // first attempt is a `superseded` row, which never joins (joinsLedger). Emit-when-true, last
+        // key, so every other row is byte-identical. Read by council/doctor-seat-promotion.js.
+        ...(group.some(r => isBenchRole(r.role) && r.promoted === true) ? { promoted: true } : {}),
       });
     });
   }

@@ -5,6 +5,24 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Council ledger rows record a seat lost to its reasoning channel.** A row of
+  `council-ledger.jsonl` carries `promoted: true` when that model (alias and resolved model)
+  ended the run with a bench seat that answered only in its reasoning channel and so was not
+  counted as a review. A seat its once-only retry rescued is not marked; on a bench that repeats
+  an alias, the shared row is marked when any of its seats was lost. The key is absent on every
+  other row, so existing rows and readers are unchanged. (#257)
+
+- **`amicus doctor` warns about a seat that keeps answering only in its reasoning channel.** A
+  `seat-promotion` row ("Reasoning-only seats") warns when an alias — with the model it
+  resolved to — had a seat lost that way in 2 of its last 3 council runs, names it with the count, and
+  says to re-seat it. It only warns: `doctor`'s exit code does not move. It reads the ledger's
+  `promoted` field, so it cannot fire until two council runs have been recorded by a release
+  after 4.16.2, nor where the config directory starts empty on every run, as in amicus's own
+  council-review workflow; a CI job that keeps its config directory between runs can fire it. A
+  check inside `council run` itself is not part of this. (#257)
+
 ### Changed
 
 - **A council preset member is now seated when the router would launch it through a gateway whose catalog row is listed, not only when its own id is listed.** `council show`, `council run`, `fanout --council` and MCP all ask the same check, and it used to require the alias's own resolved id (for `gemini-pro`: `google/…`) in the cached catalog, so a user holding only an OpenRouter key lost every member whose direct row their catalog lacks, on every built-in preset. The check now also asks the router (`route-launch.js :: resolveRouteSync`, the synchronous core a launch uses: same alias, gateway-pairing, keys and default gateway mode) and seats the member when the executable id it returns is itself a catalog row. Per key set, with the frozen pins and synthetic catalogs the tests use (`tests/council-seat-route-matrix.test.js`): with an OpenRouter key, alone or with an OpenAI key, a Google key or every key, `frontier` seats `gpt-pro`, `opus` and `gemini-pro` (an OpenRouter-only or OpenRouter-plus-OpenAI user used to lose `gemini-pro`) and `budget` seats `minimax`, `qwen-coder` and `deepseek` (any such user without a DeepSeek key used to lose `deepseek`); a user alias pinned to a direct id whose OpenRouter twin is listed (for example a hand-pinned `openai/…-sol-pro`) is seated too; `free` is unchanged. With no OpenRouter key (no keys at all, or a direct key such as OpenAI only) nothing changes: `gemini-pro` and `deepseek` stay dropped, with the same reason, because the router cannot launch them. An id listed in neither form is still dropped, a local-provider member is unaffected, and an empty catalog still never causes the catalog drop (an alias that no longer resolves is still dropped, as before). A member whose own id is listed is still seated without a key check, so with no OpenRouter key `gpt-pro` (whose OpenRouter id is listed) stays seated and fails at launch with the router's own error; that is unchanged and left to the owner. The check uses the default gateway mode (`routing.prefer`) and cannot see a per-run `--gateway`: a member that used to be dropped up front and is now seated through OpenRouter fails at launch under `--gateway direct`, with the router's own error (`no_direct_key` when you hold no key for that vendor's direct API), reported as a lost seat. The seats launch through OpenRouter under their `openrouter/…` executable ids, which is what the leg record, the price lookup and cost gate, the spend ledger and the council ledger already key on; no routing notice is printed for an OpenRouter launch.
