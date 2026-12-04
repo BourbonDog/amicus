@@ -112,6 +112,11 @@ async function main() {
     return sdk.createOpencodeServer(serverOptions);
   };
 
+  // The PROBE_TREE_* rows measure what the engine renders when a tree's own opencode.json IS loaded,
+  // i.e. a trusted project (the case the agent-rendering tripwire still guards). Project-level
+  // engine configuration is not loaded unless trusted (src/utils/project-config-trust.js), so this
+  // probe opts in for its own process.
+  process.env.AMICUS_TRUST_PROJECT_CONFIG = '1';
   const { client, server } = await oc.startServer({ _createOpencodeServer: factory, port: 0 });
   const treeDirs = [];
   try {

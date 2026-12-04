@@ -83,6 +83,7 @@ amicus start --model deepseek --prompt "Generate tests" --no-ui --timeout 30
 | `--mcp <spec>` | Add an MCP server (`name=url` or `name=command`). | |
 | `--mcp-config <path>` | Path to an `opencode.json` with MCP config. | |
 | `--no-mcp` | Don't inherit MCP servers from the parent. | off |
+| `--trust-project-config` | Load the project's own engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode/`), which is otherwise not loaded. CLI only; `=false`, `=0` or `--no-trust-project-config` is an explicit no that overrides the environment and the config. Accepted by `start`, `continue`, `resume`, `fanout`, `council run` and `models --check --live`. See [Configuration](configuration.md#project-level-engine-configuration). | off |
 | `--exclude-mcp <name>` | Exclude a specific inherited MCP server (repeatable). | |
 | `--session-id <id\|current>` | Session to pull context from. | `current` |
 | `--cwd <path>` | Project directory. | cwd |
@@ -1034,7 +1035,7 @@ The `--agent` option controls which OpenCode agent drives the session:
 | **Build** | Full-access primary agent (headless default) | Read, write, bash, task |
 | **Plan** | Analysis without edits | Read, search, bash; no edits |
 
-`--agent Chat` is interactive-only and incompatible with `--no-ui`. Custom agents defined in `~/.config/opencode/agents/` or `.opencode/agents/` are also supported.
+`--agent Chat` is interactive-only and incompatible with `--no-ui`. Custom agents defined in `~/.config/opencode/agents/` are also supported, and a project's own `.opencode/agents/` when the project is trusted ([Project-level engine configuration](configuration.md#project-level-engine-configuration)).
 
 ---
 

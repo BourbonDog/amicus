@@ -300,6 +300,9 @@ src/
 │   ├── path-setup.js
 │   ├── port-pid.js  # Cross-platform listener-PID lookup.
 │   ├── pricing.js
+│   ├── project-config-finder.js
+│   ├── project-config-trust-cli.js
+│   ├── project-config-trust.js
 │   ├── project-path.js  # Canonical project-path helper.
 │   ├── project-root-sanity.js
 │   ├── prompt-source.js
@@ -449,6 +452,7 @@ scripts/
 ├── benchmark-api-direct.js  # Direct OpenRouter API Benchmark for Thinking Levels
 ├── benchmark-thinking.js  # Benchmark Thinking Levels
 ├── build-social-card.js  # Builds the site's link-preview card from the hero in site/index.html.
+├── canary-env.js
 ├── capture-mcp-schema.js
 ├── check-ci-alias-pins.js  # Drift gate for the CI alias map (.github/amicus-ci-aliases.json).
 ├── check-citations.js  # Cross-file citation enforcement for the pre-commit hook and the whole-tree
@@ -474,6 +478,7 @@ scripts/
 ├── probe-council-agents.js  # Spec 2026-09-11 §4 — the ENGINE side of the council agents (ruling P2-R21).
 ├── probe-darwin-extract.js
 ├── probe-max-tokens.js  # Wire probe for issue #218: what max_tokens / reasoning / thinking does the
+├── probe-project-config-canary.js
 ├── probe-provider-routing.js  # Wire probe for issue #202 Lever 2: does an OpenRouter PROVIDER-ROUTING
 ├── probe-sandbox.js  # Wave 3.0 Read D — the credential-scrubbed sandbox + capture server, factored
 ├── probe-session-obs.js  # Wave 3.0 Read D — the observation half of the two Read D probes: what the
@@ -812,6 +817,9 @@ evals/
 | `utils/path-setup.js` |  | `ensureNodeModulesBinInPath()`, `hasOpencodeBinary()`, `opencodeRoots()` |
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
+| `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
+| `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |
+| `utils/project-config-trust.js` |  | `TRUST_FLAG`, `TRUST_ENV`, `TRUST_CONFIG_KEY`, `MCP_SERVER_ENV`, `ENGINE_DISABLE_ENV` |
 | `utils/project-path.js` | Canonical project-path helper. | `canonicalProjectPath()` |
 | `utils/project-root-sanity.js` |  | `assessProjectRoot()`, `looksLikeInstallDir()`, `INSTALL_PATTERNS` |
 | `utils/prompt-source.js` |  | `resolvePromptSource()` |

@@ -322,6 +322,56 @@ more.
 | `AMICUS_MAX_SESSIONS` | Maximum number of concurrent sessions the shared OpenCode server (`src/utils/shared-server.js`) will track before rejecting new ones. Renamed from `SIDECAR_MAX_SESSIONS` in v2.0.0. | `20` |
 | `AMICUS_BASE_URL_NORMALIZE` | Set `0` to stop amicus from carrying a host-form `ANTHROPIC_BASE_URL` into the engine as `<value>/v1`. Host-form is the Anthropic-SDK convention (the SDK appends `/v1`); OpenCode treats the value as a full prefix, so unnormalized host-form 404s every direct-Anthropic leg. | `1` |
 | `AMICUS_NO_NETWORK_PROBES` | Set `1` to turn off the live provider probes `amicus doctor` runs AND the weekly background catalog refresh + the once-a-day alias notice (#238 D5). Only the literal `1` counts. | *(unset)* |
+| `AMICUS_TRUST_PROJECT_CONFIG` | Trust project-level engine configuration (see below). `1` or `true` trusts; `0`, `false` or empty does not; any other value is treated as not trusted. | *(unset)* |
+
+### Project-level engine configuration
+
+Project-level engine configuration is no longer loaded unless trusted. "Project-level" means an
+`opencode.json`, `opencode.jsonc` or `.opencode/` directory in the project directory or in any
+parent up to the repository root. Your global configuration (`~/.config/opencode/`) still loads,
+and so does a file you name with `--mcp-config <path>`.
+
+- Untrusted (the default): Amicus starts the engine with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and
+  does not read MCP servers from the project's `opencode.json`.
+- Project instruction files: according to the engine's source, the same switch also stops the
+  engine from loading instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`) at the project
+  root and in its parents into the system prompt. That is the engine's behaviour, which Amicus does not verify, so
+  the notice does not list these files. Instruction files in subdirectories are different: the
+  engine still attaches a subdirectory's `AGENTS.md` when a file in that directory is read, trusted
+  or not, so that text from the project still reaches the model.
+  Measured: with project configuration not loaded, a relative `instructions` entry in your global
+  engine configuration no longer resolves against the project directory; use an absolute path
+  (or trust the project) if you relied on that.
+- To trust a project, use one of these (the first one that is set decides):
+  1. `--trust-project-config` on the command line (CLI only). The bare flag, `=true` and `=1`
+     trust. `=false`, `=0` and `--no-trust-project-config` are an explicit no: an explicit false
+     on the command line overrides the environment and the config. Any other value is a usage
+     error, and so is giving the flag twice with one trust and one no (whatever the order). The
+     flag is accepted only by the commands that start the engine (`start`, `continue`, `resume`,
+     `fanout`, `council run`, `models --check --live`); on any other command it is a usage error;
+  2. `AMICUS_TRUST_PROJECT_CONFIG`: `1` or `true` trusts; `0`, `false` or empty does not; any other
+     value is treated as not trusted;
+  3. `"trustProjectConfig": true` in `config.json`; `false` does not trust, and any non-boolean
+     value is treated as not trusted.
+- The MCP server honours only the environment variable (in the server's own environment) and the
+  config key; a flag on a command an MCP tool starts is not honoured.
+- If your own environment already sets `OPENCODE_DISABLE_PROJECT_CONFIG` (to `1` or `true`), that
+  setting is respected: project-level configuration stays ignored even when you trust the project,
+  and the notice says so.
+- When project-level configuration was present and ignored, a one-line `Notice:` on stderr names
+  what was ignored (file kinds only) and how to trust the project. When a trust setting was present
+  but could not be applied, the notice says why, even when there was nothing to ignore. Nothing is
+  printed when there was nothing to ignore and no trust setting failed to apply.
+- Under the MCP server the notice says that project-level configuration was not loaded and that
+  the person running Amicus can choose to trust the project (pointing here); it names no flag,
+  variable or key. Where it appears depends on how the tool runs:
+  - a tool that runs a CLI child (`amicus_continue`, `amicus_resume`, `amicus_fanout`,
+    `amicus_council_run`, and `amicus_start` when it falls back to a child): the notice is written
+    to that run's `debug.log`;
+  - `amicus_start` on the MCP server's shared engine (the default): no "ignored here" line is
+    written; a trust setting that could not be applied is written once per distinct reason to the
+    MCP server's own stderr, which your MCP client keeps in its server log.
+- The MCP shared server reads the setting when it starts: restart the MCP server after changing it.
 
 ---
 
@@ -753,7 +803,11 @@ level includes everything above it.
   // the hard guards both take precedence over this key either way).
   "workspace": {
     "autoOpen": false
-  }
+  },
+
+  // Project-level engine configuration is not loaded unless trusted. `true` trusts every project
+  // (prefer AMICUS_TRUST_PROJECT_CONFIG=1 per run). See "Project-level engine configuration".
+  "trustProjectConfig": false
 }
 ```
 

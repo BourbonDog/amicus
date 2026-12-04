@@ -316,7 +316,7 @@ declares none at all. The dump says whose row it is: Amicus writes exactly one c
 entry (`limit`, at `src/utils/config.js:406`), so a row that also carries a release
 date, family, display name, pricing or capabilities reads as a declaration, and an empty
 `variants` there is a real answer (record M23). That dump is the engine's MERGED view of its own
-catalogue and your `opencode.json`, so declaring model metadata there (a display name, family,
+catalogue and your `opencode.json` (the global one; a project's own only when the project is trusted, see [Configuration](./configuration.md#project-level-engine-configuration)), so declaring model metadata there (a display name, family,
 release date, pricing or capabilities) makes Amicus read the row as declared: a model you add that
 way with no `variants` block is refused rather than waited for — add the block, or omit
 `--thinking`. A declared

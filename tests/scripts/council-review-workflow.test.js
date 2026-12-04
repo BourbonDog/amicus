@@ -2819,3 +2819,23 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     });
   });
 });
+
+describe('project-level engine configuration: trusted only for the routing experiment', () => {
+  const read = () => fs.readFileSync(WF, 'utf-8');
+  const paidCommands = () => {
+    const y = read();
+    return y.slice(y.indexOf('Run the adjudicated council'), y.indexOf('Collect the spend receipt'))
+      .split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  };
+
+  test('the paid step trusts project configuration only when the routing document was written', () => {
+    const s = paidCommands();
+    expect(s).toContain('if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi');
+    expect(s.indexOf('export AMICUS_TRUST_PROJECT_CONFIG=1'))
+      .toBeLessThan(s.indexOf('amicus council run "${ARGS[@]}"'));
+  });
+
+  test('nothing else in the workflow sets the trust variable', () => {
+    expect((read().match(/AMICUS_TRUST_PROJECT_CONFIG/g) || []).length).toBe(1);
+  });
+});

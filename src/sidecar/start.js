@@ -45,7 +45,7 @@ function generateTaskId() {
  * @param {boolean} [options.noMcp] - Skip MCP inheritance from parent
  * @param {string[]} [options.excludeMcp] - Server names to exclude
  * @param {string} [options.projectDir] - Target project directory used to resolve
- *   a project-scoped opencode.json (NOT process.cwd() under Claude Code/MCP/Cowork)
+ *   a project-scoped opencode.json, read only when trusted (NOT process.cwd() under Claude Code/MCP/Cowork)
  * @returns {object|null} MCP server configs or null
  */
 function buildMcpConfig(options) {

@@ -102,6 +102,30 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
+- **Project-level engine configuration is no longer loaded unless trusted.** A project's own
+  `opencode.json`, `opencode.jsonc` and `.opencode/` directory are now ignored by every command
+  that starts the engine (`start`, `continue`, `resume`, `fanout`, `council run`,
+  `models --check --live`, the MCP tools and the GUI), and Amicus no longer copies MCP servers from
+  a project's `opencode.json`, with or without `--no-mcp`. Your global configuration
+  (`~/.config/opencode/`) and a file you name with `--mcp-config` are unaffected. To trust a
+  project, pass `--trust-project-config`, set `AMICUS_TRUST_PROJECT_CONFIG=1`, or set
+  `"trustProjectConfig": true` in the amicus config; any other value leaves the project untrusted.
+  An explicit false on the command line (`--trust-project-config=false`, `=0` or
+  `--no-trust-project-config`) overrides the environment and the config. The flag is accepted only
+  by the commands that start the engine; elsewhere, with any other value, or given twice with one
+  trust and one no, it is a usage error. The MCP tools honour only the environment variable and the
+  config key. An `OPENCODE_DISABLE_PROJECT_CONFIG` your own environment sets is respected. When
+  project-level configuration was present and ignored, a one-line notice on stderr names what was
+  ignored and how to trust the project; a trust setting that could not be applied is always named.
+  Under the MCP server the notice names no opt-in route; it goes to the run's `debug.log` for a
+  tool that runs a CLI child, and a setting that could not be applied on the shared engine goes to
+  the MCP server's own stderr. Per the engine's source, the same switch also stops it loading the
+  project's root-level instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`); Amicus does not
+  verify this. Instruction files in subdirectories are still attached by the engine when a file there
+  is read. A relative `instructions` entry in your global engine configuration no longer resolves
+  against the project directory.
+  See [docs/configuration.md](docs/configuration.md#project-level-engine-configuration).
+
 - **The Council Review workflow's pre-flight now stops a seat that would review as a model the
   alias map did not choose.** A seat missing from `.github/amicus-ci-aliases.json` used to resolve
   silently to the pin the installed amicus ships; now a partial map fails the run before any

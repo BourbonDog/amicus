@@ -45,6 +45,10 @@ function parseArgs(argv) {
     ...DEFAULTS
   };
   result.__explicit = new Set();
+  // INLINE_VALUE_BOOLEANS flags typed bare and immediately followed by a boolean-looking positional
+  // (true/false/1/0/yes/no/on/off/y/n, any case: a value written with a space). Not consumed; the
+  // flag's handler refuses it. Non-enumerable so it never shows up in a copy of the parsed args.
+  Object.defineProperty(result, '__spacedValues', { value: new Set(), enumerable: false });
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -61,9 +65,19 @@ function parseArgs(argv) {
         key = key.slice(0, eqIdx);
       }
 
-      // Boolean flags (no value expected)
+      // Boolean flags (no value expected). A flag in INLINE_VALUE_BOOLEANS keeps an inline
+      // `=value` verbatim for its own handler to judge; every other one discards it.
       if (isBooleanFlag(key)) {
-        result[key] = true;
+        if (INLINE_VALUE_BOOLEANS.includes(key)) {
+          // Every occurrence is kept (an array once repeated): its handler refuses a conflict.
+          const v = inlineValue !== undefined ? inlineValue : true;
+          if (inlineValue === undefined && typeof next === 'string' && /^(true|false|1|0|yes|no|on|off|y|n)$/i.test(next)) {
+            result.__spacedValues.add(key);
+          }
+          result[key] = result.__explicit.has(key) ? [].concat(result[key], [v]) : v;
+        } else {
+          result[key] = true;
+        }
         result.__explicit.add(key);
         continue;
       }
@@ -165,7 +179,17 @@ const BOOLEAN_FLAGS = [
      'ui',                   // watch: open the Council Workspace window; aliases: open the setup window on the Routing step (#238 D4)
      'follow',               // fanout / council run: stream this run's own events to stderr (v4.3 Task 13)
      'fallback',             // fanout / council run: opt-in cheaper-model substitution (v4.3 Task 18, spec 6.2); --no-fallback negates via the generic no-* catch-all below
+     'trust-project-config', // start/continue/resume/fanout/council run/models --check --live: load project-level engine configuration (src/utils/project-config-trust-cli.js)
+     'no-trust-project-config', // the same commands: an explicit no, which overrides the env var and the config key
 ];
+
+/**
+ * Boolean flags whose inline `--flag=value` is kept verbatim rather than discarded, and whose
+ * repeats are all kept, so the flag's handler can tell `=false` from the bare flag and refuse
+ * anything else or a conflict
+ * (utils/project-config-trust-cli.js :: trustFlagUsageError).
+ */
+const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config'];
 
 /**
  * Check if a flag is boolean (doesn't take a value)
@@ -762,8 +786,14 @@ OpenCode Agent Types:
   NOTE: --agent chat is interactive-only (incompatible with --no-ui).
   Headless mode defaults to build agent.
 
-Custom agents defined in ~/.config/opencode/agents/ or
-.opencode/agents/ are also supported.
+Custom agents defined in ~/.config/opencode/agents/ are also supported, and a
+project's own .opencode/agents/ when the project is trusted (see below).
+
+Project-level engine configuration (opencode.json, opencode.jsonc, .opencode/)
+is not loaded unless the project is trusted: pass --trust-project-config (CLI only),
+set AMICUS_TRUST_PROJECT_CONFIG=1, or set "trustProjectConfig": true in the amicus
+config. The flag is accepted by the commands that start the engine (start, continue,
+resume, fanout, council run, models --check --live); =false or =0 does not trust.
 
 Examples:
   amicus start --model google/gemini-2.5 --prompt "Debug auth issue"
