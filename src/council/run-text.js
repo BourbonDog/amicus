@@ -79,4 +79,20 @@ function sanitizeRunText(doc, depth = 0) {
   return out;
 }
 
-module.exports = { runText, runTextBlock, sanitizeRunText };
+/** Every character UNSAFE names, for a global replace. */
+const UNSAFE_ALL = new RegExp(UNSAFE.source, 'gu');
+const BACKSLASH = String.fromCharCode(92);
+
+/**
+ * A serialized JSON document for a terminal: every character UNSAFE names (bidi, invisible, DEL, C1; C0 is left
+ * alone: JSON.stringify escapes it inside strings, and outside them it is the layout) is written as its JSON escape (backslash, u, four hex digits per UTF-16 unit). Such a
+ * character can only stand inside a JSON string, so the text stays valid JSON and parses back to the same value.
+ * @param {string} json
+ * @returns {string}
+ */
+function escapeJsonText(json) {
+  return String(json).replace(UNSAFE_ALL, (ch) => (ch.charCodeAt(0) < 0x20 ? ch : Array.from({ length: ch.length },
+    (_, i) => `${BACKSLASH}u${ch.charCodeAt(i).toString(16).padStart(4, '0')}`).join('')));
+}
+
+module.exports = { runText, runTextBlock, sanitizeRunText, escapeJsonText };
