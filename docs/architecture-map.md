@@ -296,6 +296,7 @@ src/
 │   ├── path-setup.js
 │   ├── port-pid.js  # Cross-platform listener-PID lookup.
 │   ├── pricing.js
+│   ├── project-config-trust-cli.js
 │   ├── project-config-trust.js
 │   ├── project-path.js  # Canonical project-path helper.
 │   ├── project-root-sanity.js
@@ -804,6 +805,7 @@ evals/
 | `utils/path-setup.js` |  | `ensureNodeModulesBinInPath()`, `hasOpencodeBinary()`, `opencodeRoots()` |
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `lookupPricing()`, `hasObservedTokens()`, `resolveLegCost()` |
+| `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `applyCliTrust()` |
 | `utils/project-config-trust.js` |  | `TRUST_FLAG`, `TRUST_ENV`, `TRUST_CONFIG_KEY`, `MCP_SERVER_ENV`, `ENGINE_DISABLE_ENV` |
 | `utils/project-path.js` | Canonical project-path helper. | `canonicalProjectPath()` |
 | `utils/project-root-sanity.js` |  | `assessProjectRoot()`, `looksLikeInstallDir()`, `INSTALL_PATTERNS` |

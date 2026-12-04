@@ -37,8 +37,6 @@ const MCP_SERVER_ENV = 'AMICUS_UNDER_MCP_SERVER';
 const ENGINE_DISABLE_ENV = 'OPENCODE_DISABLE_PROJECT_CONFIG';
 /** The project-level entries the engine loads by walking up from a directory. */
 const ENGINE_CONFIG_ENTRIES = Object.freeze(['opencode.json', 'opencode.jsonc', '.opencode']);
-/** CLI commands that start an engine scoped to the project (`council` only with `run`). */
-const ENGINE_COMMANDS = Object.freeze(['start', 'continue', 'resume', 'fanout']);
 
 const PROBLEMS = Object.freeze({
   flagUnderMcp: `--${TRUST_FLAG} is not accepted when amicus runs under its MCP server`,
@@ -204,29 +202,9 @@ function projectConfigNotice(dir, deps = {}) {
   return formatIgnoredNotice({ kinds, problem: t.problem, viaMcp: env[MCP_SERVER_ENV] === '1' });
 }
 
-/**
- * CLI entry (bin/amicus.js): record the flag for this process and, for a command that starts an
- * engine for a project, write the notice to `write` once. `mcp` never records the flag.
- * @param {object} args parsed CLI args (`args._[0]` command, `args.cwd` project)
- * @param {(line: string) => void} write
- * @param {object} [deps] forwarded to projectConfigNotice
- * @returns {string|null} the line written, or null
- */
-function applyCliTrust(args, write, deps = {}) {
-  const command = args._ && args._[0];
-  if (command === 'mcp') { return null; }
-  setCliTrustFlag(args[TRUST_FLAG] === true);
-  const startsEngine = ENGINE_COMMANDS.includes(command) || (command === 'council' && args._[1] === 'run');
-  if (!startsEngine) { return null; }
-  const dir = typeof args.cwd === 'string' && args.cwd ? args.cwd : process.cwd();
-  const line = projectConfigNotice(dir, deps);
-  if (line) { try { write(`${line}\n`); } catch { /* a dead stderr never blocks the run */ } }
-  return line;
-}
-
 module.exports = {
   TRUST_FLAG, TRUST_ENV, TRUST_CONFIG_KEY, MCP_SERVER_ENV, ENGINE_DISABLE_ENV, ENGINE_CONFIG_ENTRIES,
-  ENGINE_COMMANDS, PROBLEMS,
+  PROBLEMS,
   setCliTrustFlag, getCliTrustFlag, resolveProjectConfigTrust, withProjectConfigFlag,
-  findProjectEngineConfig, formatIgnoredNotice, projectConfigNotice, applyCliTrust,
+  findProjectEngineConfig, formatIgnoredNotice, projectConfigNotice,
 };

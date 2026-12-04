@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * bin/amicus.js wires src/utils/project-config-trust.js :: applyCliTrust before dispatch. Every
+ * bin/amicus.js wires src/utils/project-config-trust-cli.js :: applyCliTrust before dispatch. Every
  * spawn here is `council run --prompt x`, which the handler refuses (council run takes
  * --prompt-file only) before anything launches, so each run is $0. Fixture projects hold only
  * `{}` and an empty `.opencode/` directory.
