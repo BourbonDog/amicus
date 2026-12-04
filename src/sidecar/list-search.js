@@ -17,17 +17,18 @@ const COUNCIL_MATERIAL_SEPARATOR = '--- MATERIAL / BRIEFING ---';
 // rows into the CLI list too — it was MCP-only): runDir/briefing.md when readable
 // (MCP-launched runs write one before the engine spawns), else the portion of
 // briefing-stage1.md after the separator (CLI-launched runs have only this),
-// else null. Re-derives runDir from the pointer and re-fences it with
-// containsOnDisk exactly as mcp-council-awareness.js:214 — never a bare join.
+// else null. Re-derives runDir from the pointer and reads below the physical run dir
+// path-fence.js :: fencedRunDir returns, as mcp-council-awareness.js :: listCouncilRuns does.
 function councilSearchMaterial(project, runId) {
   if (!project) { return null; }
   const { readPointer } = require('../council/run-state');
-  const { containsOnDisk } = require('../utils/path-fence');
+  const { fencedRunDir } = require('../utils/path-fence');
   const ptr = readPointer(project, runId);
-  if (!ptr || !containsOnDisk(project, ptr.runDir)) { return null; }
-  try { return fs.readFileSync(path.join(ptr.runDir, 'briefing.md'), 'utf-8'); } catch { /* try stage1 */ }
+  const runDir = ptr && fencedRunDir(project, ptr.runDir); // the physical run dir, or null (refused)
+  if (!runDir) { return null; }
+  try { return fs.readFileSync(path.join(runDir, 'briefing.md'), 'utf-8'); } catch { /* try stage1 */ }
   try {
-    const s1 = fs.readFileSync(path.join(ptr.runDir, 'briefing-stage1.md'), 'utf-8');
+    const s1 = fs.readFileSync(path.join(runDir, 'briefing-stage1.md'), 'utf-8');
     const idx = s1.indexOf(COUNCIL_MATERIAL_SEPARATOR);
     return idx === -1 ? null : s1.slice(idx + COUNCIL_MATERIAL_SEPARATOR.length);
   } catch { return null; }

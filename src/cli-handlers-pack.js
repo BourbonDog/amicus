@@ -122,14 +122,15 @@ function packFromSolo(name, version, meta) {
  */
 function buildPackFromRun(name, id, project, args) {
   const runState = require('./council/run-state');
-  const { containsOnDisk } = require('./utils/path-fence');
+  const { fencedRunDir } = require('./utils/path-fence');
   const version = args['pack-version'] || '1.0.0'; // see buildPackFromFlags — never args.version
 
   // The pointer's runDir goes through the same fence as every other reader's
-  // (utils/path-fence.js :: containsOnDisk: its text first, then realpath containment)
-  // before run.json is read from it; a refused pointer falls through to not-found.
+  // (utils/path-fence.js :: fencedRunDir: its text first, then the resolver), and run.json is read
+  // below the physical run dir it returns; a refused pointer falls through to not-found.
   const ptr = runState.readPointer(project, id); // {runId, runDir}|null (run-state.js :: readPointer)
-  const run = ptr && containsOnDisk(project, ptr.runDir) ? runState.readRun(ptr.runDir) : null;
+  const runDir = ptr && fencedRunDir(project, ptr.runDir);
+  const run = runDir ? runState.readRun(runDir) : null;
   let pack;
   if (run && run.type === 'council-run') {
     pack = packFromCouncilRun(name, version, run);

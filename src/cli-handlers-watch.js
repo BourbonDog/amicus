@@ -29,7 +29,7 @@ function resolveWatchTarget(id, project) {
   const clean = String(id).replace(/^council-/, '');
 
   const { readPointer } = require('./council/run-state');
-  const { containsOnDisk } = require('./utils/path-fence');
+  const { fencedRunDir } = require('./utils/path-fence');
   const ptr = readPointer(project, clean);
   // readPointer validates `council-<id>.json`'s {runId, runDir} only for
   // truthiness (run-state.js :: readPointer), so a tampered or stale pointer can point
@@ -43,9 +43,8 @@ function resolveWatchTarget(id, project) {
   // handleWatch's not-found names that directory. An escaping pointer falls
   // through to the session lookup and then 'unknown', the same outcome a missing
   // pointer already produces, so handleWatch's BAD_SESSION contract is unchanged.
-  if (ptr && containsOnDisk(project, ptr.runDir)) {
-    return { kind: 'council', id: clean, runDir: ptr.runDir };
-  }
+  const runDir = ptr && fencedRunDir(project, ptr.runDir); // the physical run dir (utils/fence-resolver.js)
+  if (runDir) { return { kind: 'council', id: clean, runDir }; }
 
   // getSessionDir THROWS on a path-traversal id ('..' / separators) — this
   // resolver is exported and docblocked "pure over disk", so it must be

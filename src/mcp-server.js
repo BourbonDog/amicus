@@ -7,7 +7,7 @@ const { getTools, getGuideText } = require('./mcp-tools');
 const os = require('os');
 const { logger } = require('./utils/logger');
 const { safeSessionDir } = require('./utils/validators');
-const { getSessionDir, SESSIONS_DIR, sessionsRootIfSafe } = require('./session-manager');
+const { getSessionDir, sessionsRootIfSafe } = require('./session-manager');
 const { isProbeablePid, isSignallablePid, REFUSED_PID_MESSAGE } = require('./utils/abort-coordinator');
 const { readProgress, isStalled } = require('./sidecar/progress');
 const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
@@ -1074,8 +1074,8 @@ const handlers = {
 
   async amicus_list(input, project) {
     const cwd = project || getProjectDir(input.project);
-    const root = path.join(cwd, '.claude', SESSIONS_DIR);
-    if (!sessionsRootIfSafe(cwd) || !fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
+    const root = sessionsRootIfSafe(cwd); // the resolver's path (src/utils/fence-resolver.js), or null
+    if (!root || !fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
 
     // v4.7 F8 (D14): one enumeration behind both the CLI and MCP list surfaces
     // — enumerateSessions is the shared core (src/sidecar/read.js).

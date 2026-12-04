@@ -8,7 +8,6 @@
 const fs = require('fs');
 const path = require('path');
 const { safeSessionDir, TASK_ID_PATTERN } = require('../utils/validators');
-const { SESSIONS_DIR } = require('../session-manager');
 const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 // F8 D15 (errata E-PR3-5) search core — split out (T6 review) to keep this
 // file under its line budget; both list surfaces still reach it through
@@ -46,10 +45,10 @@ function formatAge(dateStr) {
  * @returns {Array<{id, model, status, agent, briefing, createdAt}>}
  */
 function enumerateSessions(project, opts = {}) {
-  const root = path.join(project, '.claude', SESSIONS_DIR);
-
+  // The sessions dir as the resolver reached it (utils/fence-resolver.js): every read below is spelled from it.
+  const root = require('../session-manager').sessionsRootIfSafe(project);
   const byId = new Map();
-  if (require('../session-manager').sessionsRootIfSafe(project) && fs.existsSync(root)) { // links: followed only to gated targets
+  if (root && fs.existsSync(root)) {
     for (const d of fs.readdirSync(root)) {
       if (!TASK_ID_PATTERN.test(d)) { continue; }
       if (byId.has(d)) { continue; }

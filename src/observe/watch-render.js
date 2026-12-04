@@ -106,9 +106,9 @@ async function runWatchLoop(target, args, project, deps = {}) {
   // (src/utils/path-fence.js) and reports through the SAME failJson
   // BAD_SESSION envelope handleWatch uses for an unresolvable id, so a --json
   // caller still gets exactly one typed error doc.
+  const runDir = target.kind === 'council' ? require('../utils/path-fence').fencedRunDir(project, target.runDir) : null;
   if (target.kind === 'council') {
-    const { containsOnDisk } = require('../utils/path-fence');
-    if (!containsOnDisk(project, target.runDir)) {
+    if (!runDir) {
       const { failJson, ERROR_CODES } = require('../utils/error-doc');
       return failJson(!!args.json, {
         code: ERROR_CODES.BAD_SESSION,
@@ -125,7 +125,7 @@ async function runWatchLoop(target, args, project, deps = {}) {
   const { getSessionDir } = require('../session-manager');
   const path = require('path');
   const eventsFile = target.kind === 'council'
-    ? path.join(target.runDir, EVENTS_FILE)
+    ? path.join(runDir, EVENTS_FILE) // the physical run dir the fence returned, never the text handed in
     : path.join(getSessionDir(project, target.id), EVENTS_FILE);
   const tail = createEventTail(eventsFile);
   let prevJson = null;
