@@ -54,7 +54,7 @@ async function handleCouncilRunTool(input, project, helpers) {
     return textResult("amicus_council_run requires 'briefingFile' (a path to the briefing).", true);
   }
   { const pathErr = require('./mcp-path-args').mcpPathArgsError(input, project); if (pathErr) { return textResult(pathErr, true); } } // text rule before any fs call on these
-  const files = require('./mcp-path-args').mcpFileArgs(input, project); // then the door: no link below the root, a regular file
+  const files = require('./mcp-path-args').mcpFileArgs(input, project, helpers.clientRoots); // then the door (mcp-path-door.js)
   if (files.error) { return textResult(files.error, true); }
   let briefing;
   try { briefing = fs.readFileSync(files.briefingFile, 'utf-8'); } // the physical path the door returned
@@ -72,7 +72,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (input.pack !== undefined) {
     // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
     const pr = require('./mcp-pack-apply').applyPackForMcp({
-      toolName: 'amicus_council_run', packRef: files.pack, expectedKind: 'council', input, paramMap: COUNCIL_PACK_PARAM_MAP,
+      toolName: 'amicus_council_run', packRef: files.pack, expectedKind: 'council', input, paramMap: COUNCIL_PACK_PARAM_MAP, readRoots: files.roots,
     });
     // v4.5 final-review T15-m1: amicus_start's own pack-error branch
     // (mcp-server.js) keeps code+hint via buildErrorDoc's JSON envelope; this

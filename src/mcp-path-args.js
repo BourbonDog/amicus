@@ -40,12 +40,13 @@ function mcpPathArgsError(input, project) {
  * @param {string} [project]
  * @returns {{ref: string|undefined} | {error: string}}
  */
-function mcpPackRef(pack, project) {
+function mcpPackRef(pack, project, clientRoots = []) {
   if (pack === undefined) { return { ref: undefined }; }
   if (!passesPathTextRule(String(pack), [project])) { return { error: `pack ${REMOTE_PATH_REFUSAL}` }; }
   const r = require('./pack/pack-store').resolvePackRef(pack);
   if (r.kind !== 'path') { return { ref: pack }; } // a name (or a malformed one, which readPack refuses)
-  const d = require('./mcp-path-door').agentPath(r.path, { label: 'pack', extraRoots: [project] });
+  const door = require('./mcp-path-door');
+  const d = door.agentPath(r.path, { label: 'pack', roots: door.mcpReadRoots({ project, clientRoots }) });
   return d.ok ? { ref: d.physical } : { error: d.message };
 }
 
@@ -55,19 +56,21 @@ function mcpPackRef(pack, project) {
  * @param {string} project
  * @returns {{briefingFile: string, claudeReviewFile?: string, pack?: string} | {error: string}}
  */
-function mcpFileArgs(input, project) {
-  const { agentPath } = require('./mcp-path-door');
+function mcpFileArgs(input, project, clientRoots = []) {
+  const { agentPath, mcpReadRoots } = require('./mcp-path-door');
+  const roots = mcpReadRoots({ project, clientRoots }); // the one root policy for these reads
   const out = {};
   const files = [['briefingFile', input.briefingFile, undefined], ['claudeReviewFile', input.claudeReviewFile, project]];
   for (const [key, value, base] of files) {
     if (value === undefined || value === null || value === '') { continue; }
-    const d = agentPath(String(value), { label: key, base, extraRoots: [project] });
+    const d = agentPath(String(value), { label: key, base, roots });
     if (!d.ok) { return { error: d.message }; }
     out[key] = d.physical;
   }
-  const pk = mcpPackRef(input.pack, project);
+  const pk = mcpPackRef(input.pack, project, clientRoots);
   if (pk.error) { return { error: pk.error }; }
   if (pk.ref !== undefined) { out.pack = pk.ref; }
+  out.roots = roots; // for a template path inside the pack (mcp-pack-apply.js)
   return out;
 }
 

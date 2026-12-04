@@ -101,10 +101,11 @@ function allowedRoots(extraRoots = []) {
  * root is trusted; its realpath is asked only then, so a listed share is not contacted for a local path).
  * @param {string} abs
  * @param {string[]} [extraRoots]
+ * @param {string[]} [roots] the roots to choose from instead of allowedRoots(extraRoots) (mcp-path-door.js :: mcpReadRoots)
  * @returns {string|null}
  */
-function containingRoot(abs, extraRoots = []) {
-  const deepest = (holds) => allowedRoots(extraRoots).filter(holds)
+function containingRoot(abs, extraRoots = [], roots = null) {
+  const deepest = (holds) => (roots || allowedRoots(extraRoots)).map(canonicalProjectPath).filter(holds)
     .reduce((best, root) => (best === null || path.resolve(root).length > path.resolve(best).length ? root : best), null);
   const real = (root) => { try { return canonicalProjectPath(require('./utils/trusted-real').trustedRealpath(root)); } catch { return null; } };
   return deepest((root) => isPathInside(abs, root)) || deepest((root) => { const r = real(root); return r !== null && isPathInside(abs, r); });

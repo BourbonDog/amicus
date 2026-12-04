@@ -86,17 +86,38 @@ function mcpPackError(error, { packRef, expectedKind, packName }) {
  * @param {{toolName: string, packRef: string, expectedKind: string, input: object, paramMap: object}} opts
  * @returns {{packRecord: object, notices: string[], forward: object}|{error: {code, message, hint}}}
  */
-function applyPackForMcp({ toolName, packRef, expectedKind, input, paramMap }) {
+function applyPackForMcp({ toolName, packRef, expectedKind, input, paramMap, readRoots }) {
   const { ERROR_CODES } = require('./utils/error-doc');
   const { packListError, packInputError } = require('./mcp-pack-check');
   const invalid = (message) => ({ error: { code: ERROR_CODES.PACK_INVALID, message, hint: null } });
   const rp = require('./pack/pack-store').readPack(packRef);
   if (!rp.error) { const le = packListError(toolName, rp.pack); if (le) { return invalid(le); } }
-  const pr = require('./pack/pack-resolve').applyPackToMcpInput({ packRef, expectedKind, input, paramMap });
+  const tj = judgeTemplate(rp, readRoots); // a template PATH in the pack: through the same door as the other MCP-read files
+  if (tj.error) { return invalid(tj.error); }
+  const store = require('./template/store');
+  const pr = store.withJudgedPaths(tj.map, () => require('./pack/pack-resolve').applyPackToMcpInput({ packRef, expectedKind, input, paramMap }));
   if (pr.error) { return { error: mcpPackError(pr.error, { packRef, expectedKind }) }; }
+  if (tj.map) { // every later read of the template (pack-forward, applyTemplate, the child's --template) uses the physical path
+    const [[ref, physical]] = [...tj.map];
+    if (input.template === ref) { input.template = physical; }
+    if (pr.forward && pr.forward.template === ref) { pr.forward.template = physical; }
+  }
   if (!rp.error && rp.hash !== pr.packRecord.hash) { return invalid(`Error: ${labelOf(pr.packRecord.name)} changed while it was being read; run the call again`); }
   const pe = packInputError(toolName, input, { paramMap, forward: pr.forward, packName: pr.packRecord.name });
   return pe ? invalid(pe) : pr;
+}
+
+/**
+ * A pack's `briefing.template`, when it is a PATH, through mcp-path-door.js (kind 'file', mcpReadRoots); a
+ * template NAME is left alone. The refusal names no entry: the value came from the pack file.
+ * @returns {{map: Map<string,string>|null} | {error: string}}
+ */
+function judgeTemplate(rp, readRoots) {
+  const ref = !rp.error && rp.pack && rp.pack.briefing && rp.pack.briefing.template;
+  if (typeof ref !== 'string' || !ref || !require('./template/store').isTemplatePath(ref)) { return { map: null }; }
+  const door = require('./mcp-path-door');
+  const d = door.agentPath(ref, { label: 'briefing.template', roots: readRoots || door.mcpReadRoots({}), named: false });
+  return d.ok ? { map: new Map([[ref, d.physical]]) } : { error: `Error: ${labelOf(rp.pack.name)}: ${d.message}` };
 }
 
 module.exports = { applyPackForMcp, mcpPackError };

@@ -5,8 +5,9 @@
  * (project-root-allowlist.js :: containingRoot; the roots are trusted, so only a root goes through Node's
  * realpath, utils/trusted-real.js). Before that walk the path is judged by its text only
  * (passesPathTextRule), and nothing calls existsSync, statSync or realpath on it.
- * - kind 'file' (a file the MCP server opens for reading): no component below the root may be a link or
- *   junction, the last one included; the file must exist and be a regular file.
+ * - kind 'file' (a file the MCP server opens for reading): it must lie inside one of mcpReadRoots (the ONE
+ *   root policy for these reads); no component below that root may be a link or junction, the last one
+ *   included; the file must exist and be a regular file.
  * - kind 'dir' (a project): a link on the way is followed when its target passes the text gate, and the
  *   PHYSICAL path reached must lie under an allowed root; one that does not exist is refused (`missing`).
  * Operate on `physical`. Refusals name the argument, never its value raw (utils/fence-messages.js ::
@@ -14,6 +15,7 @@
  */
 'use strict';
 
+const os = require('os');
 const path = require('path');
 const allow = require('./project-root-allowlist');
 
@@ -24,6 +26,37 @@ const OUTSIDE_ROOTS = 'is outside the allowed project roots (home, cwd, the clie
 const NETWORK_LINK = 'is, or goes through a link to, a network or device location outside the allowed project roots; '
   + 'pass a local path, or add its root to AMICUS_PROJECT_ROOTS.';
 
+/** The refusal for a file read over MCP that lies in none of mcpReadRoots. */
+const OUTSIDE_READ_ROOTS = 'is not inside a folder amicus reads over MCP (the project, a root the MCP client declared, a folder listed in '
+  + 'AMICUS_PROJECT_ROOTS, or the temp folder); move it there, or add its folder to AMICUS_PROJECT_ROOTS.';
+
+/**
+ * THE root policy for files the MCP server reads on an agent's word (briefingFile, claudeReviewFile, a pack
+ * given as a path, a template path named inside a pack): the call's project folder, unless it is or holds the
+ * home folder (then "inside the project" would be all of home, so it does not count); a root the MCP client
+ * declared; a folder listed in AMICUS_PROJECT_ROOTS; the operating system's temp folder (os.tmpdir(), a
+ * trusted root: containingRoot also matches its real path). The home folder as such is not one; nor are the
+ * server's cwd and AMICUS_PROJECT_DIR (unless one of them is the project). The project/cwd argument and outDir
+ * keep their own policy (project-root-allowlist.js :: allowedRoots).
+ * @param {{project?: string, clientRoots?: string[]}} call `project`: the call's PHYSICAL project folder
+ * @returns {string[]}
+ */
+function mcpReadRoots({ project, clientRoots = [] } = {}) {
+  const roots = [];
+  if (project && !holdsHome(project)) { roots.push(project); }
+  roots.push(...clientRoots.filter(Boolean));
+  for (const r of String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter)) { if (r.trim()) { roots.push(r.trim()); } }
+  roots.push(os.tmpdir());
+  return [...new Set(roots)];
+}
+
+/** Is `dir` the home folder, or a folder that holds it (by spelling, or by the home folder's real path)? */
+function holdsHome(dir) {
+  const home = os.homedir();
+  if (allow.isPathInside(home, dir)) { return true; }
+  try { return allow.isPathInside(require('./utils/trusted-real').trustedRealpath(home), dir); } catch { return false; }
+}
+
 /**
  * Judge the path an MCP argument names. Never throws (except on a malformed test injection).
  * @param {unknown} value the argument's value
@@ -33,14 +66,14 @@ const NETWORK_LINK = 'is, or goes through a link to, a network or device locatio
  *   tests only (utils/fence-resolver.js :: resolverOptions)
  * @returns {{ok: true, physical: string, exists: boolean} | {ok: false, message: string, missing?: true, outside?: true}}
  */
-function agentPath(value, { label, base, extraRoots = [], kind = 'file', deps = {} }) {
+function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots = null, named: nameIt = true, deps = {} }) {
   const { agentPathSentence } = require('./utils/fence-messages');
   if (typeof value !== 'string' || !value) { return { ok: false, message: `${label} must be a path.` }; }
   let abs;
   try { abs = path.resolve(base || process.cwd(), value); } catch { return { ok: false, message: `${label} cannot be read (ENOENT).` }; }
   if (!allow.passesPathTextRule(abs, extraRoots)) { return { ok: false, message: `${label} ${allow.REMOTE_PATH_REFUSAL}` }; }
-  const root = allow.containingRoot(abs, extraRoots);
-  if (root === null && kind === 'file') { return { ok: false, outside: true, message: `${label} ${OUTSIDE_ROOTS}` }; }
+  const root = kind === 'file' ? allow.containingRoot(abs, [], roots || mcpReadRoots({})) : allow.containingRoot(abs, extraRoots);
+  if (root === null && kind === 'file') { return { ok: false, outside: true, message: `${label} ${OUTSIDE_READ_ROOTS}` }; }
   const lw = require('./utils/fence-resolver');
   const o = lw.resolverOptions(deps);
   const P = o.platform === 'win32' ? path.win32 : path.posix;
@@ -48,7 +81,7 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', deps = 
   const refused = (x, extra = {}) => {
     const rel = x.at && root !== null ? P.relative(P.resolve(root), x.at) : '';
     const named = rel && rel !== '..' && !rel.startsWith(`..${P.sep}`) && !P.isAbsolute(rel) ? rel : P.basename(abs);
-    return { ok: false, ...extra, message: x.reason === 'escapes' ? `${label} ${NETWORK_LINK}` : agentPathSentence(x, label, named) };
+    return { ok: false, ...extra, message: x.reason === 'escapes' ? `${label} ${NETWORK_LINK}` : agentPathSentence(x, label, nameIt ? named : null) };
   };
   if (!r.ok) { return refused(r); }
   if (!r.exists) { return refused({ reason: 'missing' }, { missing: true }); }
@@ -63,4 +96,4 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', deps = 
   return { ok: true, physical: r.physical, exists: true };
 }
 
-module.exports = { agentPath, OUTSIDE_ROOTS, NETWORK_LINK };
+module.exports = { agentPath, mcpReadRoots, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };

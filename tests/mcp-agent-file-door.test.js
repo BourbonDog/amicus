@@ -86,7 +86,7 @@ describe('other refusals', () => {
     let res;
     try { res = await handleCouncilRunTool(councilInput({ briefingFile: outside }), project, helpers()); } finally { all.uninstall(); }
     expect(all.touches).toEqual([]);
-    expect(res.content[0].text).toMatch(/^briefingFile is outside the allowed project roots/);
+    expect(res.content[0].text).toMatch(/^briefingFile is not inside a folder amicus reads over MCP/);
   });
 
   test('a briefingFile that is a directory is refused as not a regular file', async () => {

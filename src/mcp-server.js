@@ -138,6 +138,12 @@ async function getClientRoot(mcpServer) {
   return resolved;
 }
 
+/** The roots the MCP client declared, as a list (getClientRoot: its first file:// root), for mcp-path-door.js :: mcpReadRoots. */
+async function clientRootsOf(mcpServer) {
+  const r = mcpServer ? await getClientRoot(mcpServer) : null;
+  return r ? [r] : [];
+}
+
 /**
  * Resolve the project directory, consulting the MCP client's roots when no
  * explicit project / env override is given.
@@ -330,12 +336,14 @@ const handlers = {
     // below; the in-process shared-server branch further down) — a pack must
     // not behave differently depending on which path fired.
     let packForward = {};
-    const pk = require('./mcp-path-args').mcpPackRef(input.pack, project); // the text rule, then the door for a pack FILE
+    const clientRoots = input.pack !== undefined ? await clientRootsOf(mcpServer) : []; // mcp-path-door.js :: mcpReadRoots
+    const pk = require('./mcp-path-args').mcpPackRef(input.pack, project, clientRoots); // the text rule, then the door for a pack FILE
     if (pk.error) { return textResult(pk.error, true); }
     if (input.pack !== undefined) {
       // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
       const pr = require('./mcp-pack-apply').applyPackForMcp({
         toolName: 'amicus_start', packRef: pk.ref, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
+        readRoots: require('./mcp-path-door').mcpReadRoots({ project, clientRoots }),
       });
       if (pr.error) {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -1355,12 +1363,14 @@ const handlers = {
     // instead of turning them into an ignore-notice; this handler forwards
     // them to the spawned CLI child's argv below.
     let packForward = {};
-    const pk = require('./mcp-path-args').mcpPackRef(input.pack, cwd); // the text rule, then the door for a pack FILE
+    const clientRoots = input.pack !== undefined ? await clientRootsOf(mcpServer) : []; // mcp-path-door.js :: mcpReadRoots
+    const pk = require('./mcp-path-args').mcpPackRef(input.pack, cwd, clientRoots); // the text rule, then the door for a pack FILE
     if (pk.error) { return textResult(pk.error, true); }
     if (input.pack !== undefined) {
       // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
       const pr = require('./mcp-pack-apply').applyPackForMcp({
         toolName: 'amicus_fanout', packRef: pk.ref, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
+        readRoots: require('./mcp-path-door').mcpReadRoots({ project: cwd, clientRoots }),
       });
       // v4.5 final-review T15-m1: amicus_start's own pack-error branch above
       // keeps code+hint via buildErrorDoc's JSON envelope; amicus_fanout's
@@ -1620,6 +1630,7 @@ const handlers = {
     const cwd = project || getProjectDir(input.project);
     return require('./mcp-council-run').handleCouncilRunTool(input, cwd, {
       spawnFn: (a, d) => spawnSidecarProcess(a, d, 'run'), clientName: detectClient(mcpServer),
+      clientRoots: await clientRootsOf(mcpServer), // mcp-path-door.js :: mcpReadRoots
     });
   },
 

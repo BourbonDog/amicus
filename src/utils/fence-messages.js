@@ -120,12 +120,13 @@ function runDirUnreadableText(fence) {
  * @returns {string}
  */
 function agentPathSentence(r, label, named) {
+  const entry = named === null ? '' : ` (${runText(String(named))})`; // null: name no entry (the value came from a file)
   if (r.reason === 'link') {
-    return `${label} goes through a link (${runText(String(named))}), which amicus does not follow for a path an agent passes. `
+    return `${label} goes through a link${entry}, which amicus does not follow for a path an agent passes. `
       + 'Pass the real path instead.';
   }
   if (r.reason === 'name') {
-    return `${label} names an entry (${runText(String(named))}) that its folder does not list under that spelling (a short 8.3 `
+    return `${label} names an entry${entry} that its folder does not list under that spelling (a short 8.3 `
       + 'name, a stream or a reserved name). Pass the path exactly as the folder shows it.';
   }
   if (r.reason === 'not-file') { return `${label} is not a regular file.`; }

@@ -589,7 +589,7 @@ evals/
 | `mcp-pack-apply.js` |  | `applyPackForMcp()`, `mcpPackError()` |
 | `mcp-pack-check.js` |  | `packInputError()`, `packListError()` |
 | `mcp-path-args.js` | The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's | `mcpPathArgsError()`, `mcpPackRef()`, `mcpFileArgs()` |
-| `mcp-path-door.js` | The door from a path an MCP tool argument names (an agent's word, which hostile repository content can | `agentPath()`, `OUTSIDE_ROOTS`, `NETWORK_LINK` |
+| `mcp-path-door.js` | The door from a path an MCP tool argument names (an agent's word, which hostile repository content can | `agentPath()`, `mcpReadRoots()`, `OUTSIDE_ROOTS`, `OUTSIDE_READ_ROOTS`, `NETWORK_LINK` |
 | `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `getClientRoot()` |
 | `mcp-spend.js` |  | `amicus_spend()`, `buildSpendResult()` |
 | `mcp-tools.js` | MCP Tool Definitions for Amicus | `getTools()`, `getGuideText()`, `safeTaskId()`, `safeModel()` |
@@ -764,7 +764,7 @@ evals/
 | `sidecar/zip-stall-bound.js` | WHEN AMICUS GIVES UP ON AN IN-MEMORY EXTRACTION, and how it stops the work. | `IDLE_MS`, `MAX_MS`, `UNWIND_MS`, `stalled()`, `awaitUnwind()` |
 | `template/apply.js` |  | `applyTemplate()`, `ARTIFACT_CAP_BYTES` |
 | `template/render.js` |  | `renderTemplate()`, `KNOWN_VARIABLES` |
-| `template/store.js` |  | `templatesDir()`, `resolveTemplate()`, `listTemplates()`, `BUILTIN_TEMPLATES` |
+| `template/store.js` |  | `templatesDir()`, `resolveTemplate()`, `isTemplatePath()`, `withJudgedPaths()`, `listTemplates()` |
 | `utils/abort-coordinator.js` |  | `abortGraceMs()`, `isAlive()`, `killPidBestEffort()`, `killPidHard()`, `waitThenKill()` |
 | `utils/abort-result.js` | The abort-result document builder for `abort <taskId|--all> --json` (B21-rest). | `buildAbortResult()` |
 | `utils/activity-poller.js` |  | `createActivityPoller()`, `killIfAlive()` |
