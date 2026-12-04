@@ -11,7 +11,7 @@
  *    gated by its text before it is stepped through, and `..` pops the physical path reached so far.
  * 3. Node's fs.realpathSync (JS or native) is never called on file-derived input. Only the TRUSTED root
  *    (the user's own cwd, --cwd or --project, or an MCP argument that has passed the text gate and the
- *    allowlist) may go through realpath, and only to place an absolute path that lies outside its text.
+ *    allowlist) may go through realpath (utils/trusted-real.js), only to place a path outside its text.
  * 4. Links. On the way FROM the trusted root TO the sessions dir or a run dir (`.claude` included) a
  *    link is followed when its target passes the text gate. BELOW a run dir or the sessions dir amicus
  *    owns every entry and never creates a link: any link found there is refused (reason 'link').
@@ -48,7 +48,7 @@ function resolveFenceFs(deps = {}) {
   if (loose.length) { throw new TypeError(`fence: inject ${loose.join(', ')} as deps.fs together with ${FENCE_FS_KEYS.join(', ')}`); }
   if (deps.fs === undefined) {
     const fs = require('fs');
-    return { realpathSync: (p) => fs.realpathSync(p), lstatSync: (p) => fs.lstatSync(p),
+    return { realpathSync: (p) => require('./trusted-real').trustedRealpath(p), lstatSync: (p) => fs.lstatSync(p), // the trusted root only
       readlinkSync: (p) => fs.readlinkSync(p), readdirSync: (p, o) => fs.readdirSync(p, o) };
   }
   const missing = FENCE_FS_KEYS.filter((k) => !deps.fs || typeof deps.fs[k] !== 'function');
