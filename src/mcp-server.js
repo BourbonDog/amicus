@@ -1591,8 +1591,8 @@ const handlers = {
   // `project` itself.
   amicus_spend: (input, project) => require('./mcp-spend').amicus_spend(input, project),
 };
-// One resolver memo per status poll (utils/fence-memo.js): each directory is listed once, not once per leg.
-handlers.amicus_status = ((f) => (input, project) => require('./utils/fence-memo').withFenceMemo(() => f.call(handlers, input, project)))(handlers.amicus_status);
+// One resolver memo per status poll and per list (utils/fence-memo.js): each directory is listed once, not once per leg or session.
+for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (input, project) => require('./utils/fence-memo').withFenceMemo(() => f.call(handlers, input, project)))(handlers[k]); }
 
 /** Start the MCP server on stdio transport */
 async function startMcpServer() {

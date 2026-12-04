@@ -168,7 +168,7 @@ async function handleAbortTaskJson(args, taskId) {
 async function handleAbort(args) {
   const useJson = !!args.json;
 
-  if (args.all) {
+  if (args.all) { return require('./utils/fence-memo').withFenceMemo(() => { // one resolver memo: the sessions dir is listed once, not once per session
     const project = args.cwd || process.cwd();
     if (useJson) { return handleAbortAllJson(project); }
 
@@ -192,7 +192,7 @@ async function handleAbort(args) {
     }
     console.log(`Aborted ${aborted} running session(s).`);
     return 0;
-  }
+  }); }
 
   const taskId = args._[1];
 

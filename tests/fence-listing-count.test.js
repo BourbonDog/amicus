@@ -69,3 +69,26 @@ test('one status poll of a 12-leg wave (MCP amicus_status): each directory is li
   const o = await listedTwice(() => src('mcp-server').handlers.amicus_status({ taskId: 'w1' }, project));
   expect(o.twice).toEqual([]);
 });
+
+// Fix round 4 (W3): the MCP `amicus_list` and `amicus abort --all` enumerations judge every session entry
+// through the resolver, which lists the sessions dir to do so: without one memo for the whole call that is
+// one listing per session (N sessions, N listings of N entries). 40 running sessions make the old growth a
+// count of about 40 listings of the sessions dir instead of 1. No session has a pid: abort signals nothing.
+describe('many sessions: the sessions dir is listed once per call, however many sessions it holds', () => {
+  const MANY = 40;
+  const sessionsDir = () => path.join(project, '.claude', 'amicus_sessions');
+  beforeEach(() => {
+    for (let i = 0; i < MANY; i++) {
+      json(path.join(sessionsDir(), `many${i}`, 'metadata.json'), { taskId: `many${i}`, status: 'running', model: 'm', createdAt: NOW });
+    }
+  });
+  test.each([
+    ['MCP amicus_list', () => src('mcp-server').handlers.amicus_list({}, project)],
+    ['amicus abort --all', () => src('cli-handlers-abort').handleAbort({ _: ['abort'], all: true, cwd: project })],
+    ['amicus abort --all --json', () => src('cli-handlers-abort').handleAbort({ _: ['abort'], all: true, json: true, cwd: project })],
+  ])('%s', async (_label, fn) => {
+    const o = await listedTwice(fn);
+    expect(o.counts.get(sessionsDir().toLowerCase())).toBe(1);
+    expect(o.twice).toEqual([]);
+  });
+});
