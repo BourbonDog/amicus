@@ -5,7 +5,8 @@
  * the same directories hundreds of times: every pointer's run dir sits in the same project, every leg
  * of a wave in the same sessions dir. withFenceMemo(fn) gives every resolver call made while fn runs,
  * synchronously or across its awaits, ONE memo of lstat, readlink, listing and trusted-root answers;
- * the memo is dropped when fn returns, so a second call sees the tree as it is then. A resolver call
+ * the memo is closed when fn returns (or its promise settles), so a second call, and any continuation
+ * the first one left behind, sees the tree as it is then. A resolver call
  * outside any withFenceMemo remembers nothing. Leaf module: node's async_hooks only.
  */
 'use strict';
@@ -27,12 +28,25 @@ function createFenceMemo() {
  * @returns {T}
  */
 function withFenceMemo(fn) {
-  return store.getStore() ? fn() : store.run(createFenceMemo(), fn);
+  if (store.getStore()) { return fn(); }
+  // A timer, listener or promise continuation started inside fn keeps this store after fn is done: the
+  // memo is CLOSED when fn returns (or the promise it returned settles), and a closed memo answers
+  // nothing and stores nothing (currentFenceMemo reads it as no memo), so it never outlives the call.
+  const memo = createFenceMemo();
+  const close = () => { memo.closed = true; for (const k of ['lstat', 'readlink', 'list', 'real']) { memo[k].clear(); } };
+  let out;
+  try { out = store.run(memo, fn); } catch (err) { close(); throw err; }
+  if (out && typeof out.then === 'function') {
+    return out.then((v) => { close(); return v; }, (err) => { close(); throw err; });
+  }
+  close();
+  return out;
 }
 
-/** The memo of the reader call in progress, or null outside withFenceMemo. */
+/** The memo of the reader call in progress, or null outside withFenceMemo (or once that call is over). */
 function currentFenceMemo() {
-  return store.getStore() || null;
+  const memo = store.getStore();
+  return memo && !memo.closed ? memo : null;
 }
 
 module.exports = { withFenceMemo, currentFenceMemo, createFenceMemo };
