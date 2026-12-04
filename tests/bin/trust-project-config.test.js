@@ -60,9 +60,9 @@ test('nothing to ignore: no notice, even with a malformed opt-in', () => {
 });
 
 test('a malformed env opt-in is named in the notice and its value is not printed', () => {
-  const { stderr } = run(councilRun(proj), { AMICUS_TRUST_PROJECT_CONFIG: 'HOSTILE-VALUE-7f3a' });
+  const { stderr } = run(councilRun(proj), { AMICUS_TRUST_PROJECT_CONFIG: 'INVALID-VALUE-7f3a' });
   expect(stderr).toContain('The trust setting was not applied: AMICUS_TRUST_PROJECT_CONFIG must be 1, true, 0 or false.');
-  expect(stderr).not.toContain('HOSTILE-VALUE-7f3a');
+  expect(stderr).not.toContain('INVALID-VALUE-7f3a');
 });
 
 test('under the MCP server marker, a flag that reached argv through another flag\'s value is not honoured', () => {

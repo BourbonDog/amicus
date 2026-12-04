@@ -283,9 +283,9 @@ describe('projectConfigNotice', () => {
   });
 
   it('a malformed env opt-in is named, and its value never appears', () => {
-    const line = T.projectConfigNotice(project(), { env: { AMICUS_TRUST_PROJECT_CONFIG: 'HOSTILE-VALUE-7f3a' }, configPath: absentCfg(), flag: false, home: tmp });
+    const line = T.projectConfigNotice(project(), { env: { AMICUS_TRUST_PROJECT_CONFIG: 'INVALID-VALUE-7f3a' }, configPath: absentCfg(), flag: false, home: tmp });
     expect(line).toContain('The trust setting was not applied: AMICUS_TRUST_PROJECT_CONFIG must be 1, true, 0 or false.');
-    expect(line).not.toContain('HOSTILE-VALUE-7f3a');
+    expect(line).not.toContain('INVALID-VALUE-7f3a');
   });
 
   it('under the MCP server marker the sentence never offers the flag', () => {
