@@ -33,7 +33,7 @@ function buildElectronEnv(taskId, model, project, nodeModulesBin, existingPath, 
   const { client, windowPosition, sessionDirectory, foldNonce } = options;
   const env = {
     ...process.env,
-    PATH: `${nodeModulesBin}${path.delimiter}${existingPath}`,
+    PATH: existingPath ? `${nodeModulesBin}${path.delimiter}${existingPath}` : nodeModulesBin,
     AMICUS_TASK_ID: taskId,
     AMICUS_MODEL: model
   };
