@@ -367,6 +367,7 @@ src/
 │   ├── text-sanitize.js  # One third-party string, safe to render: no escapes, no bidi, one short line.
 │   ├── thinking-validators.js  # Thinking Level Validators
 │   ├── trusted-real.js  # The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd,
+│   ├── trusted-roots.js  # The folders amicus takes from a TRUSTED source, never from a file or an agent's word: the operating
 │   ├── ttft.js  # The one honesty predicate for the time-to-first-token probe (v4.9 W13).
 │   ├── untrusted-fence.js  # Untrusted sidecar output fence.
 │   ├── update-notice.js  # The MCP server is the one entry point that skips bin/amicus.js's update
@@ -949,6 +950,7 @@ evals/
 | `utils/text-sanitize.js` | One third-party string, safe to render: no escapes, no bidi, one short line. | `collapseExcerpt()`, `MAX_EXCERPT_CHARS`, `safeFragment()`, `MAX_FRAGMENT_CHARS` |
 | `utils/thinking-validators.js` | Thinking Level Validators | `VARIANT_LEVELS`, `validateThinkingLevel()` |
 | `utils/trusted-real.js` | The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd, | `trustedRealpath()` |
+| `utils/trusted-roots.js` | The folders amicus takes from a TRUSTED source, never from a file or an agent's word: the operating | `trustedRootTexts()`, `trustedPrefix()` |
 | `utils/ttft.js` | The one honesty predicate for the time-to-first-token probe (v4.9 W13). | `isMeasuredTtft()` |
 | `utils/untrusted-fence.js` | Untrusted sidecar output fence. | `fenceSidecarOutput()`, `defangOutboundFenceTags()`, `OUTBOUND_FENCE_TAGS` |
 | `utils/update-notice.js` | The MCP server is the one entry point that skips bin/amicus.js's update | `classifySelfInstall()`, `upgradeInstruction()`, `buildUpdateNotice()`, `maybeAppendUpdateNotice()`, `guideUpdateLine()` |

@@ -22,7 +22,7 @@
  *    names ignore case; a short name or a stream is refused, reason 'name'); one that does not exist yet
  *    must be a plain name (utils/fence-names.js :: refusedName). resolveBelow takes one plain relative path
  *    and returns only a path strictly below its root.
- * Leaf module: `path`, ./root-gate, ./fence-names, ./fence-memo and ./fence-io at load time; the real `fs`
+ * Leaf module: `path`, ./root-gate, ./fence-names, ./fence-memo, ./fence-io and ./trusted-roots at load time; the real `fs`
  * only lazily.
  * path-fence.js :: fenceRunDir is the run dir's door onto it; session-manager.js :: resolveSessionsPath
  * the sessions dir's.
@@ -33,6 +33,7 @@ const path = require('path');
 const rootGate = require('./root-gate');
 const { currentFenceMemo } = require('./fence-memo');
 const names = require('./fence-names');
+const { trustedPrefix } = require('./trusted-roots');
 // The filesystem injection, the memo and the listing (split out for the size gate; re-exported below).
 const { resolveFenceFs, FENCE_FS_KEYS, remembered, listing } = require('./fence-io');
 
@@ -98,6 +99,7 @@ function resolverOptions(deps = {}) {
  *   that cannot be LISTED (EACCES/EPERM: traverse without read) does not refuse the walk; its child is judged
  *   by lstat alone (a link still only through the text gate), at the cost of the spelling check that listing
  *   gives (a case variant or 8.3 name is not detected there). For a host-declared root only (mcp-server.js).
+ *   `trustedRoots`: tests only, the trusted folders (utils/trusted-roots.js), or false for none.
  * @returns {{ok: true, physical: string, exists: boolean}
  *   | {ok: false, reason: 'escapes'|'link'|'name'|'unreadable'|'outside', code?: string, at: string}}
  *   `exists: false`: a component is missing; `physical` then joins the rest below the last component
@@ -118,11 +120,21 @@ function resolvePhysical(trusted, target, o) {
       if (realBase === undefined) { try { realBase = realOfTrusted(o, base); } catch { realBase = null; } }
       return realBase;
     };
-    /** Where to walk an absolute path from: `base` when it lies inside `trusted` (by its text or its real spelling), else its own root. */
+    /**
+     * Where to walk an absolute path from: `base` when it lies inside `trusted` by its text (spelled from the real
+     * path when it lies there only by the real spelling); else the REAL path of a trusted folder its leading
+     * components are, by text (utils/trusted-roots.js: a short or linked spelling of TEMP or home), also when that
+     * folder lies below `trusted`; else its own root. Only a walk with every link allowed takes a trusted folder.
+     */
     const start = (abs) => {
-      let r = within(P, base, abs);
-      if (r === null && realOfBase()) { r = within(P, realOfBase(), abs); }
-      if (r !== null) { return { cur: o.spellReal && realOfBase() ? realOfBase() : base, rest: parts(r), under: true }; }
+      let r = within(P, base, abs); let byReal = false;
+      if (r === null && realOfBase()) { r = within(P, realOfBase(), abs); byReal = r !== null; }
+      const t = o.linkDepth === undefined && o.trustedRoots !== false ? trustedPrefix(P, abs, platform, o.trustedRoots || undefined) : null;
+      const deeper = !!t && !!within(P, base, P.resolve(t.root)); // '' (the folder is `trusted`) and null are not deeper
+      const fromBase = () => ({ cur: (byReal || o.spellReal) && realOfBase() ? realOfBase() : base, rest: parts(r), under: true });
+      if (r !== null && !deeper) { return fromBase(); }
+      if (t) { try { return { cur: realOfTrusted(o, t.root), rest: parts(t.rel), under: false }; } catch { /* its own spelling, then */ } }
+      if (r !== null) { return fromBase(); }
       const root = P.parse(abs).root;
       return { cur: root, rest: parts(abs.slice(root.length)), under: false };
     };
