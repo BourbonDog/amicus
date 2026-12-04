@@ -267,7 +267,7 @@ amicus start \
   - `Build` **(headless default)**: Full tool access - all operations auto-approved
 
   **Custom Agents:**
-  Custom agents defined in `~/.config/opencode/agents/` are passed through directly, and a project's own `.opencode/agents/` when the project is trusted (`AMICUS_TRUST_PROJECT_CONFIG=1`).
+  Custom agents defined in `~/.config/opencode/agents/` are passed through directly, and a project's own `.opencode/agents/` when the project is trusted (see the configuration docs).
 
 ### Input Validation
 
