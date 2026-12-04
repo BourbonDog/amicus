@@ -49,26 +49,34 @@ All notable changes to Amicus are documented here. Format follows
   disconnected one can still stall a reader. On macOS a run directory under `/net` (an automount map)
   is refused unless the project is under the same `/net/<host>`; that rule comes from reading the
   macOS defaults and was not measured on a Mac. On Linux only the Windows-path rule applies.
-- **Links are looked at before they are followed.** A link is followed only when its target passes
-  the same text check; a symlink or junction to another machine (or into macOS `/net`) is refused
-  without being followed, and a relative link target is walked as the operating system resolves it,
-  one component at a time. A project's `.claude` directory and its sessions directory may link
-  anywhere local, so a `.claude` shared across worktrees or kept with your dotfiles works as
-  before. Below a directory that has already been checked (a run directory, the sessions directory),
-  a link is followed only when it also stays inside that directory: this covers a run's `run.json`,
-  `events.jsonl`, briefing, tally and verdict files, `report.html`, `_scratch` and `.claude`, its
-  artifacts, and a session's directory and the files read from it. A command that opens a session
-  through a refused link stops with a message naming it (replace it with a real directory, or with
-  a link to a local one inside the same directory); the council readers treat a run behind one as
-  unreadable or outside the project. The project directory itself may be reached through a link.
-  A session, wave or leg id read from a file is used only when it is a plain session id, and every
-  name on the way must be one its directory lists under that exact name (another letter case takes
-  the listed spelling; a short name, a stream or a reserved device name is refused). A refused leg is
-  one row of `amicus status` that says so, and `amicus abort` skips and names it without writing.
-  A council run whose `--out-dir` holds a link where amicus writes its sessions (`.claude`, its
-  sessions directory, `_scratch`) is refused before anything is written, naming the entry. A name
-  in another letter case is judged on the entry its directory lists. Each refusal now says why: a
-  spelling the folder does not store, a name Windows reserves, a directory that cannot be listed.
+- **Links are looked at before they are followed, and amicus works only on the path it checked.**
+  A path amicus takes from a file in the project tree (a council pointer's run directory, a stage's
+  directory in `run.json`, a session, wave or leg id, a resumed session's `filesRead` entry) is
+  resolved by amicus itself, one directory at a time, each link looked at before it is stepped
+  through; amicus then reads, writes and deletes only at the path it reached, and no longer hands the
+  recorded text to the system's own path resolution, which could reach a different directory than
+  the one checked. On the way to the sessions directory or a run directory (the project's `.claude`,
+  its sessions directory, the run directory itself) a link is followed only when its target is local
+  by the same text check, so a `.claude` shared across worktrees or kept with your dotfiles works as
+  before; a link to another machine (or into macOS `/net`) is refused without being followed, and a
+  directory on the way that cannot be listed is refused too. Below a run directory or the sessions
+  directory amicus creates no links, and it follows none there, wherever one points, for readers and
+  for writers alike: a run directory that holds a link is refused (the Council Workspace names the
+  entry), a command that opens a session through one stops with a message naming it (replace it with
+  the real file or directory), and a council run whose `--out-dir` holds a link where amicus writes
+  its sessions (`.claude`, its sessions directory, `_scratch`) is refused before anything is
+  written. This covers a run's `run.json`, `events.jsonl`, briefing, tally and verdict files,
+  `report.html`, its artifacts, a session's directory and the files read from it, `amicus doctor`'s
+  orphaned-tmp check and the files its `--fix` deletes, and `amicus resume`'s check for changed
+  files. A session, wave or leg id read from a file is used only when it is a plain session id, and
+  every name on the way must be one its directory lists under that exact name (another letter case
+  takes the listed spelling; a short name, a stream or a reserved device name is refused). A refused
+  leg is one row of `amicus status` that says so, and `amicus abort` skips and names it without
+  writing. Each refusal now says why: a spelling the folder does not store, a name Windows reserves,
+  a directory that cannot be listed. When `.claude` or the sessions directory is a link, the session
+  paths amicus prints (for example a `--json` document's `sessionDir`) are the link's target. The
+  project directory itself may be reached through a link, and a project kept under OneDrive is not
+  affected (cloud placeholders do not read as links; measured on Windows).
 - **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs

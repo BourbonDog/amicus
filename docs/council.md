@@ -204,11 +204,17 @@ Key semantics:
   the project itself lives on that same share, and on macOS so is a path under `/net` unless the
   project is under the same `/net/<host>`. A symlink or junction on the way to a run directory, or
   as the project's `.claude` directory or its sessions directory, is looked at first and followed
-  only when its target passes the same check, so a `.claude` shared across worktrees keeps working.
-  Inside a run directory or the sessions directory (a run's files, `_scratch`, a session's
-  directory and files), a link is also followed only when it stays inside that directory. A link
-  that fails is not followed; opening a session through one stops with a message naming it
-  (replace it with a real directory, or a link to a local one). Open a project the same way each
+  only when its target passes the same check, so a `.claude` shared across worktrees keeps working;
+  amicus then works on the directory it reached, never on the path spelled through the link (with a
+  linked `.claude`, the session paths it prints are the link's target). Inside a run directory or
+  the sessions directory amicus creates no links, and it follows none there, wherever one points,
+  whether it reads or writes: a run directory that holds a link is refused (the Workspace names the
+  entry), and opening a session through one, or launching a run into one, stops with a message
+  naming it (replace it with the real file or directory). Ids and every path component are judged
+  too: a session id must be a plain id, a name must be one its folder lists (another letter case
+  takes the listed spelling; a short 8.3 name, a stream or a reserved device name is refused), and
+  a directory on the way that cannot be listed is refused. A project under OneDrive is not
+  affected. Open a project the same way each
   time: one opened as a mapped drive (`Z:\proj`) does not see runs recorded under its share name
   (`\\server\share\proj`), or the reverse. A run directory on a drive letter passes the text check
   even when the letter is a mapped network drive (it is your own mapping, not a name a file chose),

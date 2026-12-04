@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await new Promise((r) => setTimeout(r, 300)); // fire-and-forget aborts finish against the mock
-  killSpy.mockRestore();
+  jest.restoreAllMocks(); // killSpy, and the text-gate spy the linked-sessions tests install
   delete process.env.AMICUS_ABORT_GRACE_MS;
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -96,23 +96,28 @@ describe('amicus_status: an unusable metadata.json pid is not probed (it reads a
   });
 });
 
-// Fix round 2 (review N3): a link to a LOCAL directory is followed (tests/session-dir-links.test.js);
-// a link whose target is a network path is refused. A Windows junction to a TEST-NET-1 UNC path.
-const winOnly = process.platform === 'win32' ? test : test.skip;
+// A link to a LOCAL directory is followed (tests/session-dir-links.test.js); a link whose target is a
+// network path is refused. On every platform: a real link (a junction on Windows, a symlink elsewhere)
+// to a LOCAL decoy directory that the text gate is made to judge as a network path
+// (tests/helpers/hostile-tree.js :: markRemote), so no network-shaped string reaches a filesystem call.
 describe('a .claude or sessions dir linked to a network path is never followed by the MCP session paths', () => {
   function linkSessions() {
+    const decoy = path.join(root, 'decoy');
+    fs.mkdirSync(path.join(decoy, 'beefb0d1'), { recursive: true });
+    fs.writeFileSync(path.join(decoy, 'beefb0d1', 'metadata.json'), JSON.stringify({ taskId: 'beefb0d1', status: 'complete' }));
     fs.mkdirSync(path.join(project, '.claude'));
-    fs.symlinkSync('\\\\192.0.2.3\\share\\x', path.join(project, '.claude', 'amicus_sessions'), 'junction');
+    fs.symlinkSync(decoy, path.join(project, '.claude', 'amicus_sessions'), DIR_LINK);
+    require('./helpers/hostile-tree').markRemote([decoy]);
   }
   const LINKED = /^The project's \.claude[\\/]amicus_sessions is a link to a network, device or unreadable location, which amicus does not follow\. Replace it with a real directory, or with a link to a local one\.$/;
 
-  winOnly('getSessionDir and safeSessionDir refuse it, naming the entry', () => {
+  test('getSessionDir and safeSessionDir refuse it, naming the entry', () => {
     linkSessions();
     expect(() => getSessionDir(project, 'beefb0d1')).toThrow(LINKED);
     expect(() => safeSessionDir(project, 'beefb0d1')).toThrow(LINKED);
   });
 
-  winOnly('amicus_list lists nothing through it, and nothing under it is read', async () => {
+  test('amicus_list lists nothing through it, and nothing under it is read', async () => {
     linkSessions();
     const reads = jest.spyOn(fs, 'readFileSync');
     const lists = jest.spyOn(fs, 'readdirSync');
@@ -125,7 +130,7 @@ describe('a .claude or sessions dir linked to a network path is never followed b
     expect(under(exists)).toEqual([]); // existsSync on the linked dir would follow it
   });
 
-  winOnly('amicus_status on a session behind the link is an error, and nothing under it is read', async () => {
+  test('amicus_status on a session behind the link is an error, and nothing under it is read', async () => {
     linkSessions();
     const reads = jest.spyOn(fs, 'readFileSync');
     let res;
