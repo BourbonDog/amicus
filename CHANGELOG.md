@@ -22,9 +22,10 @@ All notable changes to Amicus are documented here. Format follows
   (copying or syncing that folder defeats the check; `AMICUS_MACHINE_TOKEN_DIR` moves it), and the start
   of the machine by the kernel's boot id on Linux and by the boot time elsewhere. The host name decides
   nothing. A process the MCP server starts gets its own launch record, which never replaces another and
-  goes when that process exits or records itself (only once it owns the session or run; a resume or
-  continue, once it holds the session's lock). An abort stops every process amicus has confirmed for the
-  id and lists them, so aborting a session resumed while its original was still running stops both, or
+  goes when that process exits or records itself (only once it owns the session or run; a start, resume
+  or continue, once it holds the session's lock); the server refreshes it while the process runs. An abort
+  stops every process amicus has confirmed for the id and lists each once; a record for the id that cannot
+  be used safely is reported, so aborting a session resumed while its original was still running stops both, or
   the original alone when the resume could not take the lock. Continued sessions are recorded too. If
   amicus cannot write a record when a run starts, it says so then, and names the folder kind it could
   not use. **Upgrade note:** a run started by an earlier

@@ -542,9 +542,12 @@ this start until it is checked or 24 hours old.
 When the MCP server starts an amicus process (`amicus_start`, `amicus_resume`, `amicus_continue`,
 `amicus_fanout`, `amicus_council_run`), it records that process in its own launch record, which never
 replaces another record. The server removes it when the process exits, and the process removes it once
-it has recorded itself, which it does only once it owns the session or run (a resumed or continued
-session: once it holds the session's lock). A launch record that neither removes is not used after ten
-minutes. An abort stops every process amicus has confirmed for the id, and lists them. So a resume of a
+it has recorded itself, which it does only once it owns the session or run (a started, resumed or
+continued session: once it holds the session's lock). While the process runs, the server refreshes its
+launch record; a launch record that is not refreshed is not used after ten minutes, and the server's own
+exit removes the ones it still holds. An abort stops every process amicus has confirmed for the id, and
+lists each one once (at most 16 in a result). A record for the id that cannot be used safely is reported,
+not passed over. So a resume of a
 session that is still running leaves the original's record alone: if the resumed process cannot take
 the lock it exits and its launch record goes, and an abort stops the original; if it can, both are
 recorded and an abort stops both. A continued session is recorded like a started one.
