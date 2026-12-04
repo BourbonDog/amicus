@@ -162,10 +162,17 @@ function labelOf(command, flag) {
   return args ? `${args} (--${flag})` : `--${flag}`;
 }
 
+const CONTROL_WHY = 'must not contain control characters';
+/**
+ * A path the handler builds from the project folder (--cwd, and the files it writes there) that holds
+ * such a character: the caller cannot pass another, so the refusal says what the user can do.
+ */
+const pathControl = (label, what) => `the value for ${label} (${what}) contains a character amicus will not pass to a child process; move or rename the folder`;
+
 /** Why `value` cannot be passed under `rule`, or null when it can. */
 function valueProblem(vr, value) {
   if (typeof value !== 'string' || value === '') { return 'must be a non-empty string'; }
-  if (CONTROL.test(value)) { return 'must not contain control characters'; }
+  if (CONTROL.test(value)) { return CONTROL_WHY; }
   if (value.startsWith('-')) { return "must not start with '-'"; }
   return vr.test(value) ? null : vr.says;
 }
@@ -200,6 +207,7 @@ function buildChildArgv(list) {
     seen.add(flag);
     if (flagRule === BOOL) { out.push(`--${flag}`); i += 1; continue; }
     const why = i + 1 < list.length ? valueProblem(flagRule, list[i + 1]) : 'is missing';
+    if (why === CONTROL_WHY && flagRule === PATH) { refuse(pathControl(labelOf(name, flag), flag === 'cwd' ? "the project folder's path" : 'a path in the project folder')); }
     if (why) { refuse(`the value for ${labelOf(name, flag)} ${why}`); }
     out.push(`--${flag}=${list[i + 1]}`);
     i += 2;
