@@ -131,8 +131,10 @@ async function getClientRoot(mcpServer) {
         // The resolver's walk is the first filesystem contact (a link followed only when its target passes the text
         // gate, judged against the root's own share), never existsSync; the physical path is used.
         const lw = require('./utils/fence-resolver');
-        const r = lw.resolvePhysical(path.parse(path.resolve(p)).root, p, { ...lw.resolverOptions(), gateDir: p });
+        // A folder on the way that cannot be listed is judged by lstat alone (the root is the host's choice).
+        const r = lw.resolvePhysical(path.parse(path.resolve(p)).root, p, { ...lw.resolverOptions(), gateDir: p, lstatWhenUnlistable: true });
         if (r.ok && r.exists) { resolved = canonicalProjectPath(r.physical); }
+        else { clientRootRefused(mcpServer, p, r.ok ? 'ENOENT' : (r.code || r.reason)); } // said once, never silent
       }
     }
   } catch (err) {
@@ -140,6 +142,27 @@ async function getClientRoot(mcpServer) {
   }
   _rootsCache.set(mcpServer, resolved);
   return resolved;
+}
+
+// A client root that could not be used: logged once, and a notice on the next tool result (withClientRootNotice).
+const _rootNotices = new WeakMap();
+function clientRootRefused(mcpServer, p, why) {
+  const { runText } = require('./council/run-text');
+  const notice = `Notice: the root the MCP client declared (${runText(String(p))}) could not be checked (${runText(String(why))}), `
+    + "so amicus does not use it: files there are not read, and the project comes from AMICUS_PROJECT_DIR or the server's folder.";
+  logger.warn('MCP client root not used: it could not be checked', { root: String(p), why: String(why) });
+  _rootNotices.set(mcpServer, notice);
+}
+/** The pending client-root notice for `mcpServer`, once (then null). */
+function takeClientRootNotice(mcpServer) {
+  const n = _rootNotices.get(mcpServer) || null;
+  if (n) { _rootNotices.set(mcpServer, null); }
+  return n;
+}
+/** `result` with the pending client-root notice appended as one more text block (once). */
+function withClientRootNotice(result, mcpServer) {
+  const n = takeClientRootNotice(mcpServer);
+  return n && result && Array.isArray(result.content) ? { ...result, content: [...result.content, { type: 'text', text: n }] } : result;
 }
 
 /** The roots the MCP client declared, as a list (getClientRoot: its first file:// root), for mcp-path-door.js :: mcpReadRoots. */
@@ -1702,7 +1725,7 @@ async function startMcpServer() {
       async (input) => {
         try {
           const project = await resolveProjectDir(input.project, server);
-          return maybeAppendUpdateNotice(await handlers[tool.name](input, project, server, AGENT_FACING)); // agent-facing (mcp-agent-doc.js)
+          return maybeAppendUpdateNotice(withClientRootNotice(await handlers[tool.name](input, project, server, AGENT_FACING), server)); // agent-facing (mcp-agent-doc.js)
         }
         catch (err) {
           logger.error(`MCP tool error: ${name}`, { error: err.message });
@@ -1726,6 +1749,6 @@ async function startMcpServer() {
 }
 
 module.exports = {
-  handlers, startMcpServer, getProjectDir, resolveProjectDir, getClientRoot,
+  handlers, startMcpServer, getProjectDir, resolveProjectDir, getClientRoot, takeClientRootNotice, withClientRootNotice,
   FANOUT_PACK_PARAM_MAP, SOLO_PACK_PARAM_MAP,
 };

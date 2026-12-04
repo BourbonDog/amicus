@@ -94,7 +94,10 @@ function resolverOptions(deps = {}) {
  *   `trusted` from its REAL path (what realpath would have answered for an ordinary layout) instead of
  *   from `trusted` as given. `inside`: every component the walk steps to (and the path it ends on) must lie
  *   inside `trusted` (by its spelling or its real path); one outside is refused (reason 'outside') BEFORE it
- *   is looked at, so a link that leads out is never stepped through.
+ *   is looked at, so a link that leads out is never stepped through. `lstatWhenUnlistable`: a folder on the way
+ *   that cannot be LISTED (EACCES/EPERM: traverse without read) does not refuse the walk; its child is judged
+ *   by lstat alone (a link still only through the text gate), at the cost of the spelling check that listing
+ *   gives (a case variant or 8.3 name is not detected there). For a host-declared root only (mcp-server.js).
  * @returns {{ok: true, physical: string, exists: boolean}
  *   | {ok: false, reason: 'escapes'|'link'|'name'|'unreadable'|'outside', code?: string, at: string}}
  *   `exists: false`: a component is missing; `physical` then joins the rest below the last component
@@ -132,6 +135,7 @@ function resolvePhysical(trusted, target, o) {
       let list;
       try { list = listing(io, memo, dir); } catch (e) {
         if (['ENOENT', 'ENOTDIR'].includes(rootGate.errorCode(e))) { return null; }
+        if (o.lstatWhenUnlistable && ['EACCES', 'EPERM'].includes(rootGate.errorCode(e))) { return { name, link: undefined }; } // lstat judges it
         throw e;
       }
       const exact = list.find((d) => d.name === name);
