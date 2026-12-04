@@ -33,7 +33,7 @@ function appendEvent(dir, payload) {
       schemaVersion: EVENTS_SCHEMA_VERSION, type: 'event',
       event, ts: new Date().toISOString(), id, ...rest,
     }) + '\n';
-    fs.appendFileSync(path.join(dir, EVENTS_FILE), line);
+    require('../utils/run-file-write').appendRunFile(path.join(dir, EVENTS_FILE), line); // refused when events.jsonl is a link
   } catch (e) {
     logger.debug('events append failed (best-effort, run unaffected)', { error: e.message });
   }

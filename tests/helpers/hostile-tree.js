@@ -98,11 +98,15 @@ const PLANTS = {
   'run.json': { at: path.join('council-r1', 'run.json'), file: true },
   'report.html': { at: path.join('council-r1', 'report.html'), file: true },
   'review-a.md': { at: path.join('council-r1', 'review-a.md'), file: true },
+  'briefing.md': { at: path.join('council-r1', 'briefing.md'), file: true },
+  'chair-output.md': { at: path.join('council-r1', 'chair-output.md'), file: true },
   's1 metadata.json': { at: path.join('.claude', 'amicus_sessions', 's1', 'metadata.json'), file: true },
   // A file's name taken by a DIRECTORY link (a junction on Windows, where a file link needs privilege).
   'run.json (a directory link)': { at: path.join('council-r1', 'run.json'), asDir: true },
   'report.html (a directory link)': { at: path.join('council-r1', 'report.html'), asDir: true },
   'review-a.md (a directory link)': { at: path.join('council-r1', 'review-a.md'), asDir: true },
+  'briefing.md (a directory link)': { at: path.join('council-r1', 'briefing.md'), asDir: true },
+  'chair-output.md (a directory link)': { at: path.join('council-r1', 'chair-output.md'), asDir: true },
 };
 
 /**

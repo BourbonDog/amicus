@@ -9,7 +9,7 @@
  * reassembly in ./debate.js. Launchers are injected via ctx (repo DI pattern).
  */
 
-const fs = require('fs');
+const { writeRunFile } = require('../utils/run-file-write'); // refuses a link at the file (council/run-dir-guard.js checked the dir)
 const path = require('path');
 const dbrief = require('./briefings-debate');
 const { parseDebateDefense } = require('./parse-stage2');
@@ -258,7 +258,7 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
         id, verdict: rv.verdict, reason: rv.reason || null, applied: true });
     }
   }
-  fs.writeFileSync(path.join(ctx.o.runDir, 'debate.json'),
+  writeRunFile(path.join(ctx.o.runDir, 'debate.json'),
     JSON.stringify({ findings: debateFindings, revotes: revotesJson }, null, 2), { mode: 0o600 });
 
   const counts = { defended: 0, amended: 0, withdrawn: 0, noResponse: 0 };
