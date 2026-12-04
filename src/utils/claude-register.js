@@ -22,7 +22,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
-const { findProgram, needsShell, NEUTRAL_CWD } = require('./program-path');
+const { findProgram, needsShell } = require('./program-path');
+const { neutralCwd } = require('./neutral-cwd');
 
 // B13: sibling of this file under src/utils/ — was '../src/utils/mcp-self-identity'
 // when this code lived in scripts/postinstall.js.
@@ -201,7 +202,7 @@ function registerClaudeCode() {
     execFileSync(claudeBin, ['mcp', 'add-json', 'amicus', mcpJson, '--scope', 'user'], {
       stdio: 'pipe',
       timeout: 10000,
-      cwd: NEUTRAL_CWD,
+      cwd: neutralCwd('claude'),
     });
     console.log('[amicus] MCP registered in Claude Code (via CLI).');
 

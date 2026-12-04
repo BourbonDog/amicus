@@ -3,13 +3,14 @@
  *
  * Finds the PID of the process LISTENING on a local TCP port. Replaces the
  * Unix-only `lsof` call so the OpenCode Go server can be force-killed on
- * Windows too (F3 #15). Both tools run from their installed locations with the
- * OS temp folder as the working folder (program-path.js): netstat from System32,
+ * Windows too (F3 #15). Both tools run from their installed locations with
+ * neutral-cwd.js :: neutralCwd as the working folder: netstat from System32,
  * lsof from PATH (no lsof on PATH reads as "none found").
  */
 
 const { execFileSync } = require('child_process');
-const { resolveOnPath, system32Exe, NEUTRAL_CWD } = require('./program-path');
+const { resolveOnPath, system32Exe } = require('./program-path');
+const { neutralCwd } = require('./neutral-cwd');
 
 /**
  * @param {number} port - TCP port to inspect
@@ -19,7 +20,7 @@ function findListenerPid(port) {
   try {
     if (process.platform === 'win32') {
       const out = execFileSync(system32Exe('netstat'), ['-ano', '-p', 'TCP'], {
-        encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: NEUTRAL_CWD,
+        encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: neutralCwd('netstat'),
       });
       for (const line of out.split(/\r?\n/)) {
         // Columns: Proto  Local  Foreign  State  PID
@@ -31,7 +32,7 @@ function findListenerPid(port) {
     const lsof = resolveOnPath('lsof');
     if (!lsof) { return null; }
     const out = execFileSync(lsof, ['-ti', `:${port}`, '-sTCP:LISTEN'], {
-      encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: NEUTRAL_CWD,
+      encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: neutralCwd('lsof'),
     }).trim();
     // take only the first PID if multiple processes share the port
     const pid = parseInt(out.split(/\s+/)[0], 10);

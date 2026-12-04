@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * npm runs from its installed location with the OS temp folder as its working folder at both
+ * npm runs from its installed location with the amicus empty working folder as its working folder at both
  * amicus sites that start it: utils/updater.js :: performUpdate (`npm install -g amicus@latest`;
  * child_process is a recording spy here, nothing is installed) and utils/engine-install-scan.js ::
  * resolveNpmRootG (`npm root -g`; the "Windows only:" rows run it in a child Node process, from a
@@ -11,6 +11,8 @@
  */
 const { execFileSync } = require('child_process');
 const EventEmitter = require('events');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { plantDecoys } = require('./helpers/decoy-project');
 
@@ -33,21 +35,22 @@ describe('performUpdate starts npm from its installed location', () => {
     jest.dontMock('../src/utils/program-path');
   });
 
-  test('the command program-path builds is the one spawned, with the OS temp folder as the working folder', async () => {
+  test('the command program-path builds is the one spawned, with the amicus empty working folder as the working folder', async () => {
     const calls = [];
     jest.doMock('child_process', () => ({ spawn: jest.fn((cmd, args, opts) => { calls.push({ cmd, args, opts }); return fakeProc(); }) }));
     jest.doMock('../src/utils/program-path', () => ({
       ...jest.requireActual('../src/utils/program-path'),
       commandFor: jest.fn(() => ({ command: '"C:\\nodejs\\npm.cmd" install -g amicus@latest', args: [], shell: true })),
     }));
-    const { NEUTRAL_CWD, commandFor } = require('../src/utils/program-path');
+    const { commandFor } = require('../src/utils/program-path');
+    const { neutralCwd } = require('../src/utils/neutral-cwd');
     const result = await require('../src/utils/updater').performUpdate();
     expect(result).toEqual({ success: true });
     expect(commandFor).toHaveBeenCalledWith('npm', ['install', '-g', 'amicus@latest']);
     expect(calls).toEqual([{
       cmd: '"C:\\nodejs\\npm.cmd" install -g amicus@latest',
       args: [],
-      opts: { stdio: ['ignore', 'pipe', 'pipe'], shell: true, cwd: NEUTRAL_CWD },
+      opts: { stdio: ['ignore', 'pipe', 'pipe'], shell: true, cwd: neutralCwd('npm') },
     }]);
   });
 
@@ -61,6 +64,30 @@ describe('performUpdate starts npm from its installed location', () => {
     const result = await require('../src/utils/updater').performUpdate();
     expect(result).toEqual({ success: false, error: NOT_STARTED });
     expect(spawn).not.toHaveBeenCalled();
+  });
+
+  test('an amicus working folder that is not empty: the update says so and nothing is spawned', async () => {
+    const spawn = jest.fn(() => fakeProc());
+    jest.doMock('child_process', () => ({ spawn }));
+    jest.doMock('../src/utils/program-path', () => ({
+      ...jest.requireActual('../src/utils/program-path'),
+      commandFor: jest.fn(() => ({ command: '"C:\\nodejs\\npm.cmd" install -g amicus@latest', args: [], shell: true })),
+    }));
+    const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-sites-cfg-'));
+    const saved = process.env.AMICUS_CONFIG_DIR;
+    process.env.AMICUS_CONFIG_DIR = cfg;
+    try {
+      const { NEUTRAL_FOLDER_NAME } = require('../src/utils/neutral-cwd');
+      fs.mkdirSync(path.join(cfg, NEUTRAL_FOLDER_NAME));
+      fs.writeFileSync(path.join(cfg, NEUTRAL_FOLDER_NAME, '.npmrc'), 'inert=1\n');
+      const result = await require('../src/utils/updater').performUpdate();
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/^amicus did not start npm: its working folder .* is not empty\./);
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      if (saved === undefined) { delete process.env.AMICUS_CONFIG_DIR; } else { process.env.AMICUS_CONFIG_DIR = saved; }
+      fs.rmSync(cfg, { recursive: true, force: true });
+    }
   });
 
   winTest('Windows only: from a working folder holding planted npm scripts, the spawned line names npm by its absolute path outside that folder', async () => {
@@ -87,9 +114,10 @@ describe('performUpdate starts npm from its installed location', () => {
 });
 
 describe('resolveNpmRootG runs npm root -g from its installed location', () => {
-  test('without an injected command it runs the one program-path builds, from the OS temp folder', () => {
+  test('without an injected command it runs the one program-path builds, from the amicus empty working folder', () => {
     const { resolveNpmRootG } = require('../src/utils/engine-install-scan');
-    const { commandFor, NEUTRAL_CWD } = require('../src/utils/program-path');
+    const { commandFor } = require('../src/utils/program-path');
+    const { neutralCwd } = require('../src/utils/neutral-cwd');
     const expected = commandFor('npm', ['root', '-g']);
     const calls = [];
     const fake = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return '/g/node_modules\n'; };
@@ -104,7 +132,7 @@ describe('resolveNpmRootG runs npm root -g from its installed location', () => {
     expect(calls[0].cmd).toBe(expected.command);
     expect(calls[0].args).toEqual(expected.args);
     expect(calls[0].opts.shell).toBe(expected.shell);
-    expect(calls[0].opts.cwd).toBe(NEUTRAL_CWD);
+    expect(calls[0].opts.cwd).toBe(neutralCwd('npm'));
   });
 
   /**

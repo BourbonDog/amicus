@@ -13,7 +13,8 @@
  */
 
 const { spawn } = require('child_process');
-const { commandFor, NEUTRAL_CWD } = require('./program-path');
+const { commandFor } = require('./program-path');
+const { neutralCwd } = require('./neutral-cwd');
 const path = require('path');
 const { logger } = require('./logger');
 const { loadUpdateNotifier } = require('./update-notifier-loader');
@@ -127,16 +128,21 @@ function performUpdate() {
 
     // npm from its installed location (program-path.js :: commandFor): on Windows npm is a .cmd,
     // so the command is its quoted absolute path and fixed words, run through the shell. The
-    // working folder is the OS temp folder: never the project, never the package this replaces.
+    // working folder is neutral-cwd.js :: neutralCwd: never the project, never the package this replaces.
     const npm = commandFor('npm', ['install', '-g', 'amicus@latest']);
     if (!npm) {
       resolve({ success: false, error: NPM_NOT_STARTED });
       return;
     }
+    let cwd;
+    try { cwd = neutralCwd('npm'); } catch (err) {
+      resolve({ success: false, error: err.message });
+      return;
+    }
     const proc = spawn(npm.command, npm.args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: npm.shell,
-      cwd: NEUTRAL_CWD,
+      cwd,
     });
 
     proc.stderr.on('data', (data) => {

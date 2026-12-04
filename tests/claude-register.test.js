@@ -26,7 +26,8 @@ jest.mock('../src/utils/program-path', () => ({
   ...jest.requireActual('../src/utils/program-path'),
   findProgram: jest.fn(() => mockClaudeBin),
 }));
-const { findProgram, NEUTRAL_CWD } = require('../src/utils/program-path');
+const { findProgram } = require('../src/utils/program-path');
+const { neutralCwd } = require('../src/utils/neutral-cwd');
 
 const reg = require('../src/utils/claude-register');
 
@@ -136,7 +137,7 @@ describe('registration core — isolated from real Claude config', () => {
     execFileSync.mockImplementation(() => Buffer.from('')); // CLI "succeeds"
     const status = reg.registerClaudeCode();
     expect(status).toBe('added');
-    expect(execFileSync).toHaveBeenCalledWith(mockClaudeBin, expect.arrayContaining(['add-json']), expect.objectContaining({ cwd: NEUTRAL_CWD }));
+    expect(execFileSync).toHaveBeenCalledWith(mockClaudeBin, expect.arrayContaining(['add-json']), expect.objectContaining({ cwd: neutralCwd('claude') }));
   });
 
   test('no claude CLI on PATH: nothing is started; the file edit registers', () => {

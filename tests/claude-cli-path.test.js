@@ -16,7 +16,8 @@ jest.mock('child_process', () => ({
   execFileSync: jest.fn((cmd, args, opts) => { mockCalls.push({ cmd, args, opts }); throw new Error('recorded, not started'); }),
 }));
 const reg = require('../src/utils/claude-register');
-const { needsShell, NEUTRAL_CWD } = require('../src/utils/program-path');
+const { needsShell } = require('../src/utils/program-path');
+const { neutralCwd } = require('../src/utils/neutral-cwd');
 const { plantDecoys } = require('./helpers/decoy-project');
 
 const winTest = process.platform === 'win32' ? test : test.skip;
@@ -41,7 +42,7 @@ winTest('Windows only: from a folder holding planted claude scripts, a claude CL
     expect(path.isAbsolute(c.cmd)).toBe(true);
     expect(path.dirname(c.cmd).toLowerCase()).not.toBe(d.dir.toLowerCase());
     expect(needsShell(c.cmd)).toBe(false);
-    expect(c.opts.cwd).toBe(NEUTRAL_CWD);
+    expect(c.opts.cwd).toBe(neutralCwd('claude'));
   }
   expect(ran).toEqual([]);
 });

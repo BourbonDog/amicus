@@ -22,7 +22,7 @@ const { execFileSync } = require('child_process');
 const { repairElectron } = require('../src/sidecar/electron-install');
 const HINTS = require('../src/utils/remediation-hints');
 const reg = require('../src/utils/claude-register');
-const { NEUTRAL_CWD } = require('../src/utils/program-path');
+const { neutralCwd } = require('../src/utils/neutral-cwd');
 const {
   installSkill, installCouncilSkill, registerClaudeCode, registerClaudeDesktop,
   migrateLegacyMcp, addMcpToConfigFile, COUNCIL_FILES,
@@ -154,7 +154,7 @@ async function provisionElectron(deps = {}) {
 function setupHooks(deps = {}) {
   try {
     execFileSync(process.execPath, [SETUP_HOOKS_SCRIPT], {
-      cwd: NEUTRAL_CWD,
+      cwd: neutralCwd('node'),
       stdio: 'inherit',
       env: deps.env || process.env,
     });

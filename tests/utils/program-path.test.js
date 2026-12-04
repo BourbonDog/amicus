@@ -134,8 +134,8 @@ describe('the other helpers (any platform)', () => {
     expect(pp.commandFor('npm', ['root'], { platform: 'win32', resolve: () => 'C:\\a%b\\npm.cmd' })).toBeNull();
   });
 
-  test('NEUTRAL_CWD is the OS temp folder', () => {
-    expect(pp.NEUTRAL_CWD).toBe(os.tmpdir());
+  test('program-path names no working folder: neutral-cwd.js :: neutralCwd does', () => {
+    expect(pp.NEUTRAL_CWD).toBeUndefined();
   });
 });
 
@@ -177,7 +177,7 @@ describe('on the real PATH, from a folder holding planted program scripts', () =
       const marker = path.join(root, 'args.txt');
       fs.writeFileSync(path.join(dir, 'tool.cmd'), `@echo %*>"${marker}"\r\n`);
       const line = pp.shellLine(path.join(dir, 'tool.cmd'), ['root', '-g']);
-      spawnSync(line, { shell: true, cwd: pp.NEUTRAL_CWD, encoding: 'utf8', timeout: 60000 });
+      spawnSync(line, { shell: true, cwd: require('../../src/utils/neutral-cwd').neutralCwd('npm'), encoding: 'utf8', timeout: 60000 });
       expect(fs.readFileSync(marker, 'utf8').trim()).toBe('root -g');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

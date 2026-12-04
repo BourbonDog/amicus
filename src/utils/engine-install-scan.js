@@ -29,8 +29,8 @@ function defaultNpmCacheDir(platform) {
 
 /**
  * Best-effort `npm root -g`. Never throws; returns null on any failure.
- * npm runs from its installed location (program-path.js :: commandFor) with the OS temp folder as
- * the working folder. ⚠️ On Windows npm is a .cmd shim, and Node 24's CVE-2024-27980 hardening
+ * npm runs from its installed location (program-path.js :: commandFor) with neutral-cwd.js ::
+ * neutralCwd as the working folder. ⚠️ On Windows npm is a .cmd shim, and Node 24's CVE-2024-27980 hardening
  * rejects a .cmd without a shell (`npm.cmd` → EINVAL), so there the command is one line (the
  * quoted absolute path, then `root -g`) run with shell:true and NO args array (an args array with
  * shell:true is deprecated, DEP0190). Without the global root the whole scan was blind to the
@@ -40,12 +40,12 @@ function defaultNpmCacheDir(platform) {
  */
 function resolveNpmRootG({ execFileSync, platform, npmCommand } = {}) {
   try {
-    const { commandFor, NEUTRAL_CWD } = require('./program-path');
+    const { commandFor } = require('./program-path');
     const npm = npmCommand || commandFor('npm', ['root', '-g'], { platform: platform || process.platform });
     if (!npm) { return null; }
     const exec = execFileSync || require('child_process').execFileSync;
     const out = exec(npm.command, npm.args, {
-      encoding: 'utf-8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'], shell: npm.shell, cwd: NEUTRAL_CWD,
+      encoding: 'utf-8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'], shell: npm.shell, cwd: require('./neutral-cwd').neutralCwd('npm'),
     });
     return String(out).trim() || null;
   } catch (_e) {

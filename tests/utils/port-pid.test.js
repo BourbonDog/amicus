@@ -5,7 +5,8 @@ jest.mock('../../src/utils/program-path', () => ({
   ...jest.requireActual('../../src/utils/program-path'),
   resolveOnPath: jest.fn(() => '/usr/sbin/lsof'),
 }));
-const { resolveOnPath, system32Exe, NEUTRAL_CWD } = require('../../src/utils/program-path');
+const { resolveOnPath, system32Exe } = require('../../src/utils/program-path');
+const { neutralCwd } = require('../../src/utils/neutral-cwd');
 const { execFileSync } = require('child_process');
 const { findListenerPid } = require('../../src/utils/port-pid');
 
@@ -46,23 +47,23 @@ describe('findListenerPid', () => {
 });
 
 describe('findListenerPid runs each tool from its installed location', () => {
-  test("win32: netstat is System32's, with the OS temp folder as the working folder", () => {
+  test("win32: netstat is System32's, with the amicus empty working folder as the working folder", () => {
     setPlatform('win32');
     execFileSync.mockReturnValue('');
     findListenerPid(4096);
     const [cmd, , opts] = execFileSync.mock.calls[0];
     expect(cmd).toBe(system32Exe('netstat'));
-    expect(opts.cwd).toBe(NEUTRAL_CWD);
+    expect(opts.cwd).toBe(neutralCwd('netstat'));
   });
 
-  test('unix: lsof is the file the PATH lookup found, with the OS temp folder as the working folder', () => {
+  test('unix: lsof is the file the PATH lookup found, with the amicus empty working folder as the working folder', () => {
     setPlatform('linux');
     execFileSync.mockReturnValue('5678\n');
     expect(findListenerPid(4096)).toBe(5678);
     expect(resolveOnPath).toHaveBeenCalledWith('lsof');
     const [cmd, , opts] = execFileSync.mock.calls[0];
     expect(cmd).toBe('/usr/sbin/lsof');
-    expect(opts.cwd).toBe(NEUTRAL_CWD);
+    expect(opts.cwd).toBe(neutralCwd('lsof'));
   });
 
   test('unix: no lsof on PATH reads as none found, and nothing is started', () => {

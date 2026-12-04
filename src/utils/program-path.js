@@ -1,23 +1,18 @@
-'use strict';
-
 /**
- * Where amicus finds the programs it runs by name (npm, claude, lsof, the engine).
+ * Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path.
  *
  * PATH only. An entry that is empty, `.` or any other relative folder is skipped, so the
  * current folder is never searched, whatever PATH says. On Windows each folder is tried with
  * every PATHEXT extension in PATHEXT order (cmd.exe's order); a name that already carries a
  * PATHEXT extension is tried as written. Returns an absolute path, or null when nothing on
- * PATH matches, so a caller says the program was not found instead of guessing.
- *
- * NEUTRAL_CWD is the working folder for every child that does not need the project as its
- * folder: the OS temp folder, which always exists, is never the project, and is never the
- * package an update replaces.
+ * PATH matches, so a caller says the program was not found instead of guessing. The working
+ * folder those programs start in is neutral-cwd.js :: neutralCwd.
  */
+'use strict';
+
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
-const NEUTRAL_CWD = os.tmpdir();
 const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
 const WIN_ABSOLUTE = /^(?:[A-Za-z]:[\\/]|\\\\)/;
 
@@ -128,5 +123,5 @@ function commandFor(name, args, deps = {}) {
 }
 
 module.exports = {
-  NEUTRAL_CWD, resolveOnPath, findProgram, pathFolders, system32Exe, needsShell, shellLine, commandFor,
+  resolveOnPath, findProgram, pathFolders, system32Exe, needsShell, shellLine, commandFor,
 };
