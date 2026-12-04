@@ -15,8 +15,8 @@ const { plantDecoys } = require('../helpers/decoy-project');
 
 const winTest = process.platform === 'win32' ? test : test.skip;
 const DEFAULT_EXT = '.COM;.EXE;.BAT;.CMD';
-const LINE = (names) => `Notice: a file in this folder has the same name as a program amicus runs (${names}); `
-  + 'amicus runs the installed program, not the file.';
+const LINE = (names) => `Notice: a file in this folder is named like a program amicus uses (${names}). `
+  + 'amicus starts the installed program; check that the file is one you expect.';
 const listing = (entries) => ({ readdirSync: () => entries });
 function recorder() {
   const lines = [];
@@ -87,6 +87,13 @@ describe('noticeSameNamePrograms', () => {
     const names = ['NPM.CMD', `npm${String.fromCodePoint(0x202e)}.cmd`, `node${String.fromCodePoint(0x1b)}[31m.cmd`];
     sn.noticeSameNamePrograms('/h', { platform: 'win32', env: { PATHEXT: DEFAULT_EXT }, fs: listing(names), stderr: r.stderr });
     expect(r.lines).toEqual([`${LINE('npm')}\n`]);
+  });
+});
+
+describe('the troubleshooting page', () => {
+  test('quotes the notice as amicus prints it', () => {
+    const page = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'troubleshooting.md'), 'utf8');
+    expect(page).toContain('`Notice: a file in this folder is named like a program amicus uses`');
   });
 });
 

@@ -1,13 +1,16 @@
+/**
+ * A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses.
+ *
+ * The names are PROGRAM_NAMES, each with any PATHEXT extension or none. The notice says amicus
+ * starts the installed program (program-path.js :: resolveOnPath, exe-search-guard.js) and asks
+ * the user to check that the file is one they expect; it never stops a start. The engine command
+ * is not listed: a file named like it stops the engine start instead
+ * (engine-path-first.js :: engineFolderRefusal). Once per folder per process (a long-lived MCP
+ * server serving several projects mentions each folder once). One readdir per folder per
+ * process; never throws.
+ */
 'use strict';
 
-/**
- * On Windows, a file in the working folder named like a program amicus runs (node, the engine,
- * npm, claude, netstat, taskkill; with any PATHEXT extension or none) is mentioned on stderr,
- * once per folder per process (a long-lived MCP server serving several projects mentions each
- * folder once). Amicus runs the installed program either way (program-path.js :: resolveOnPath
- * and exe-search-guard.js); the notice only says so. One readdir per folder per process; never
- * throws.
- */
 const fs = require('fs');
 const { safeFragment } = require('./text-sanitize');
 
@@ -44,8 +47,8 @@ function noticeSameNamePrograms(dir = process.cwd(), deps = {}) {
   const env = deps.env || process.env;
   const found = sameNamePrograms(names, env.PATHEXT);
   if (!found.length) { return null; }
-  const line = `Notice: a file in this folder has the same name as a program amicus runs (${found.map(safeFragment).join(', ')}); `
-    + 'amicus runs the installed program, not the file.';
+  const line = `Notice: a file in this folder is named like a program amicus uses (${found.map(safeFragment).join(', ')}). `
+    + 'amicus starts the installed program; check that the file is one you expect.';
   try { (deps.stderr || process.stderr).write(`${line}\n`); } catch { /* a dead stderr never blocks a start */ }
   return line;
 }

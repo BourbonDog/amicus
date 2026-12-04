@@ -334,7 +334,7 @@ src/
 │   ├── route-launch.js  # Route-launch views (#61 gateway routing integration, Task 4.2).
 │   ├── route-suggestions.js
 │   ├── run-file-write.js  # The one write call of the council run-dir writers (and of the events stream, which also lives in a run
-│   ├── same-name-notice.js
+│   ├── same-name-notice.js  # A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses.
 │   ├── secret-patterns.js  # The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
 │   ├── server-setup.js  # Server Setup Utilities
 │   ├── session-abort.js  # Session abort utilities: signal handler installation and terminal metadata writes.
@@ -870,7 +870,7 @@ evals/
 | `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `resolveRouteSync()`, `buildSuggestions()` |
 | `utils/route-suggestions.js` |  | `buildSuggestions()`, `applySuggestions()` |
 | `utils/run-file-write.js` | The one write call of the council run-dir writers (and of the events stream, which also lives in a run | `writeRunFile()`, `appendRunFile()` |
-| `utils/same-name-notice.js` |  | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
+| `utils/same-name-notice.js` | A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses. | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `killPortProcess()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()` |
