@@ -17,9 +17,11 @@ All notable changes to Amicus are documented here. Format follows
   during an earlier start of the machine or on another machine, so amicus cannot confirm it is the one it
   started; when the process id now belongs to another process (Linux); or when the record has not been
   refreshed by its process for more than 24 hours. A record made during an earlier start of the machine
-  or on another machine is kept until it is 24 hours old and never signalled. The start of the machine
-  is identified by the kernel's boot id on Linux, and elsewhere by the boot time and the host name. A
-  session resumed while its original process is still running is recorded beside it, and aborting the
+  or on another machine is kept until it is 24 hours old and never signalled. The machine is identified
+  by a random token amicus creates once per machine and user in a local folder that sync does not carry
+  (copying or syncing that folder defeats the check; `AMICUS_MACHINE_TOKEN_DIR` moves it), and the start
+  of the machine by the kernel's boot id on Linux and by the boot time elsewhere. The host name decides
+  nothing. A session resumed while its original process is still running is recorded beside it, and aborting the
   session stops both. If amicus cannot write a record when a run starts, it says so then. **Upgrade note:** a run started by an earlier
   version has no record. Aborting it still marks it aborted, which a running session sees and stops on,
   but amicus sends no signal and says that it has no record of the run's process; if that process is

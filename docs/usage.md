@@ -505,10 +505,16 @@ process amicus recorded itself when it started that run. `amicus abort <waveId>`
 that grace window and then stops the wave's recorded process and the engine the wave started, as
 `amicus_abort` already did. The record lives in the user-level amicus folder (`process-records`, next to
 the session index; `AMICUS_CONFIG_DIR` moves both), one small file per process, holding the process id,
-the identity of this start of the machine, and on Linux the process's start time. The start of the
-machine is identified on Linux by the kernel's boot id; elsewhere by the boot time amicus derives from
-the clock and the system uptime, together with the host name. The process that owns a record refreshes
-it every few minutes while it runs. A process id written in a run's own files is never signalled.
+this machine's token, the identity of this start of the machine, and on Linux the process's start time.
+The machine token is a random id amicus creates once per machine and user, in a local folder that file
+sync and roaming do not normally carry (`%LOCALAPPDATA%\amicus\` on Windows,
+`~/Library/Application Support/amicus/` on macOS, `$XDG_STATE_HOME/amicus/` or `~/.local/state/amicus/`
+elsewhere; `AMICUS_MACHINE_TOKEN_DIR` moves it, `AMICUS_CONFIG_DIR` does not). Copying or syncing that
+folder between machines defeats the check. If no token can be created, runs start with a warning that
+`abort` cannot stop their process. The start of the machine is identified on Linux by the kernel's boot
+id, and elsewhere by the boot time amicus derives from the clock and the system uptime. The host name is
+recorded for diagnostics only. The process that owns a record refreshes it every few minutes while it
+runs. A process id written in a run's own files is never signalled.
 Immediately before each signal amicus reads the record again. No signal is sent, and the result says
 why in one sentence, when:
 
@@ -516,7 +522,8 @@ why in one sentence, when:
   earlier version, on another machine, or with another `AMICUS_CONFIG_DIR`);
 - the recorded process has exited;
 - a process with the recorded id is running, but amicus cannot confirm it is the one it started,
-  because the record was made during an earlier start of this machine or on another machine;
+  because the record was made during an earlier start of this machine or on another machine (another
+  machine token, or no token);
 - the record was made during an earlier start of this machine or on another machine, and no process
   with that id is running here;
 - on Linux, the recorded process id now belongs to a different process;
@@ -527,8 +534,8 @@ why in one sentence, when:
 
 A record from an earlier start of this machine or from another machine (for example, a configuration
 folder synced between machines) is kept until it is 24 hours old, and is never signalled. Outside Linux,
-changing the host name or setting the clock by more than a minute makes amicus unable to confirm a
-record made before the change; and on Windows, turning the machine off with Fast Startup on resumes the
+setting the clock by more than a minute makes amicus unable to confirm a record made before the change;
+changing the host name has no effect. On Windows, turning the machine off with Fast Startup on resumes the
 same start of the machine, so a record left by a process that ended in that shutdown still counts as
 this start until it is checked or 24 hours old. When a session is resumed while its original process
 is still running, the resumed process is recorded beside the original, and aborting the session stops
