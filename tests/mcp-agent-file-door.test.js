@@ -135,6 +135,13 @@ describe('the door itself', () => {
     expect(args[args.indexOf('--claude-review') + 1]).toBe(path.join(project, 'real', 'review.md'));
   });
 
+  foldsCase('the briefing is read at the path as its folder spells it', async () => {
+    const reads = jest.spyOn(fs, 'readFileSync');
+    await handleCouncilRunTool(councilInput({ briefingFile: path.join(project, 'REAL', 'BRIEF.MD') }), project, helpers());
+    const named = reads.mock.calls.map(([p]) => String(p)).filter((p) => /brief\.md$/i.test(p));
+    expect(named).toEqual([path.join(project, 'real', 'brief.md')]);
+  });
+
   test('a network path is refused by its text, before any filesystem call', () => {
     const all = installFsTouchSpy(['192.0.2.7']);
     let r;
