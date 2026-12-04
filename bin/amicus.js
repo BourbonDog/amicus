@@ -146,6 +146,11 @@ async function main() {
     process.exit(0);
   }
 
+  // Project-level engine configuration is loaded only when trusted: records --trust-project-config
+  // for this process and prints the one-line notice for a command that starts an engine
+  // (src/utils/project-config-trust.js :: applyCliTrust).
+  require('../src/utils/project-config-trust').applyCliTrust(args, (line) => process.stderr.write(line));
+
   let exitCode = 0;
   try {
     switch (command) {

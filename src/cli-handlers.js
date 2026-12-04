@@ -103,6 +103,9 @@ async function handleUpdate() {
  * Starts the MCP server on stdio transport
  */
 async function handleMcp() {
+  // Inherited by every CLI child the MCP server spawns: a --trust-project-config that reaches a
+  // child's argv is then not honoured (utils/project-config-trust.js :: resolveProjectConfigTrust).
+  process.env.AMICUS_UNDER_MCP_SERVER = '1';
   const { startMcpServer } = require('./mcp-server');
   await startMcpServer();
 }

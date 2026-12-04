@@ -334,10 +334,16 @@ and so does a file you name with `--mcp-config <path>`.
 - Untrusted (the default): Amicus starts the engine with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and
   does not read MCP servers from the project's `opencode.json`.
 - To trust a project, use one of these (the first one that is set decides):
-  1. `AMICUS_TRUST_PROJECT_CONFIG`: `1` or `true` trusts; `0`, `false` or empty does not; any other
+  1. `--trust-project-config` on the command line (CLI only);
+  2. `AMICUS_TRUST_PROJECT_CONFIG`: `1` or `true` trusts; `0`, `false` or empty does not; any other
      value is treated as not trusted;
-  2. `"trustProjectConfig": true` in `config.json`; `false` does not trust, and any non-boolean
+  3. `"trustProjectConfig": true` in `config.json`; `false` does not trust, and any non-boolean
      value is treated as not trusted.
+- The MCP server honours only the environment variable (in the server's own environment) and the
+  config key; a flag on a command an MCP tool starts is not honoured.
+- When project-level configuration was present and ignored, a one-line `Notice:` on stderr names
+  what was ignored (file kinds only) and how to trust the project. When a trust setting was present
+  but could not be applied, the notice says why. Nothing is printed when there was nothing to ignore.
 - The MCP shared server reads the setting when it starts: restart the MCP server after changing it.
 
 ---

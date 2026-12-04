@@ -165,6 +165,7 @@ const BOOLEAN_FLAGS = [
      'ui',                   // watch: open the Council Workspace window; aliases: open the setup window on the Routing step (#238 D4)
      'follow',               // fanout / council run: stream this run's own events to stderr (v4.3 Task 13)
      'fallback',             // fanout / council run: opt-in cheaper-model substitution (v4.3 Task 18, spec 6.2); --no-fallback negates via the generic no-* catch-all below
+     'trust-project-config', // start/continue/resume/fanout/council run: load project-level engine configuration (src/utils/project-config-trust.js)
 ];
 
 /**
@@ -766,8 +767,9 @@ Custom agents defined in ~/.config/opencode/agents/ are also supported, and a
 project's own .opencode/agents/ when the project is trusted (see below).
 
 Project-level engine configuration (opencode.json, opencode.jsonc, .opencode/)
-is not loaded unless the project is trusted: set AMICUS_TRUST_PROJECT_CONFIG=1
-or "trustProjectConfig": true in the amicus config.
+is not loaded unless the project is trusted: pass --trust-project-config (CLI only),
+set AMICUS_TRUST_PROJECT_CONFIG=1, or set "trustProjectConfig": true in the amicus
+config.
 
 Examples:
   amicus start --model google/gemini-2.5 --prompt "Debug auth issue"
