@@ -33,7 +33,7 @@ const waveReads = (spy) => spy.mock.calls.filter(([p]) => /[\\/]w\d{5}[\\/]metad
 function councilWithWaves(n) {
   const s = seedProject(root);
   const waves = ids(n, 'w');
-  for (const w of waves) { json(path.join(s.runSessions, w, 'metadata.json'), { type: 'wave', legs: ids(256) }); }
+  waves.forEach((w, i) => { json(path.join(s.runSessions, w, 'metadata.json'), { type: 'wave', legs: ids(256).map((_, j) => `l${String(i * 256 + j).padStart(5, '0')}`) }); }); // distinct leg ids per wave
   const run = JSON.parse(fs.readFileSync(path.join(s.runDir, 'run.json'), 'utf-8'));
   run.stages[0].waveIds = waves;
   fs.writeFileSync(path.join(s.runDir, 'run.json'), JSON.stringify(run));
@@ -98,7 +98,10 @@ describe('abort', () => {
   test('MCP council abort: at most 64 wave records and 256 leg ids, cut and said', async () => {
     const { project } = councilWithWaves(100);
     const reads = jest.spyOn(fs, 'readFileSync');
+    const lstats = jest.spyOn(fs, 'lstatSync');
     const res = await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'r1' }, project);
+    const legIdsTouched = new Set(lstats.mock.calls.map(([p]) => (String(p).match(/l[0-9]{5}/) || [])[0]).filter(Boolean));
+    expect(legIdsTouched.size).toBeLessThanOrEqual(256); // leg ids looked at: one budget for the call
     expect(waveReads(reads)).toBeLessThanOrEqual(64 * 2); // each record read for its ids, then by its own abort mark
     expect(reads.mock.calls.filter(([p]) => /[\\/]l\d{5}[\\/]/.test(String(p))).length).toBeLessThanOrEqual(256); // leg ids: one budget for the call
     const doc = JSON.parse(res.content[0].text);
