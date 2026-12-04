@@ -35,6 +35,7 @@ beforeEach(() => {
   for (const sig of ['SIGTERM', 'SIGINT']) { sigBaseline[sig] = process.listeners(sig); }
 });
 afterEach(() => {
+  require('../src/mcp-index-door').clearIndexDoor(); // startMcpServer installs it for the whole module registry
   delete process.env.AMICUS_LEGACY_ALIASES;
   for (const sig of ['SIGTERM', 'SIGINT']) {
     for (const l of process.listeners(sig)) {

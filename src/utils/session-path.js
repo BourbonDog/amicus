@@ -47,9 +47,10 @@ function existingDirUnderProject(project, taskId) {
  * taskId was actually recorded under and probe there — so a session created
  * under project A is still found when the lookup defaulted to project B. The
  * index read is guarded (corrupt index → null), the indexed project is
- * re-validated through the same traversal guard, and an index hit is only
- * returned when the dir actually exists; otherwise fall back to the canonical
- * (writeable) path under the given project.
+ * admitted by indexedOwner (over MCP: the project door), re-validated through
+ * the same traversal guard, and an index hit is only returned when the dir
+ * actually exists; otherwise fall back to the canonical (writeable) path under
+ * the given project.
  *
  * @throws {Error} If resolved path escapes the sessions directory
  */
@@ -57,9 +58,9 @@ function safeSessionDir(project, taskId) {
   const local = existingDirUnderProject(project, taskId);
   if (local) { return local; }
 
-  const indexedProject = lookupSessionProject(taskId);
-  if (indexedProject && canonicalProjectPath(indexedProject) !== canonicalProjectPath(project)) {
-    const indexed = existingDirUnderProject(indexedProject, taskId);
+  const owner = indexedOwner(project, taskId);
+  if (owner) {
+    const indexed = existingDirUnderProject(owner, taskId);
     if (indexed) { return indexed; }
   }
 
@@ -69,17 +70,40 @@ function safeSessionDir(project, taskId) {
 
 /**
  * The project whose session directory safeSessionDir picks for taskId: the given project when the session
- * is there, else the project the user-level index recorded it under (when it is there), else the given
+ * is there, else the project the user-level index recorded it under (when indexedOwner admits it and it is there), else the given
  * project. The process record of a session is keyed by this project (utils/process-record.js).
  * @returns {string}
  */
 function sessionOwnerProject(project, taskId) {
   try { if (existingDirUnderProject(project, taskId)) { return project; } } catch { return project; }
-  const indexedProject = lookupSessionProject(taskId);
-  if (indexedProject && canonicalProjectPath(indexedProject) !== canonicalProjectPath(project)) {
-    try { if (existingDirUnderProject(indexedProject, taskId)) { return indexedProject; } } catch { /* the given project */ }
+  const owner = indexedOwner(project, taskId);
+  if (owner) {
+    try { if (existingDirUnderProject(owner, taskId)) { return owner; } } catch { /* the given project */ }
   }
   return project;
 }
 
-module.exports = { safeSessionDir, safeSessionDirUnder, sessionOwnerProject };
+/**
+ * sessionOwnerProject and the session directory under that project, from ONE judgement (one index read,
+ * one door walk): the directory is the canonical one under `owner`, never looked up again.
+ * @returns {{owner: string, dir: string}}
+ * @throws {Error} as safeSessionDirUnder (an invalid id, a refused sessions dir)
+ */
+function sessionOwnerAndDir(project, taskId) {
+  const owner = sessionOwnerProject(project, taskId);
+  return { owner, dir: safeSessionDirUnder(owner, SESSIONS_DIR, taskId) };
+}
+
+/**
+ * The project the user-level index recorded taskId under, when it may be used and differs from `project`;
+ * else null. Over MCP the row's project must pass the project door (mcp-index-door.js :: admitIndexedProject:
+ * the MCP server judges it as an agent-supplied `project`, its physical path is returned; a CLI child of the
+ * MCP server uses no row); on the command line the row is used as recorded.
+ * @returns {string|null}
+ */
+function indexedOwner(project, taskId) {
+  const admitted = require('../mcp-index-door').admitIndexedProject(lookupSessionProject(taskId));
+  return admitted && canonicalProjectPath(admitted) !== canonicalProjectPath(project) ? admitted : null;
+}
+
+module.exports = { safeSessionDir, safeSessionDirUnder, sessionOwnerProject, sessionOwnerAndDir };

@@ -144,4 +144,30 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   return { ok: true, physical: r.physical, exists: true };
 }
 
-module.exports = { agentPath, mcpReadRoots, mcpProjectRoots, OUTSIDE_PROJECT_ROOTS, setServerStartDir, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };
+/**
+ * THE project door over MCP, one function for an agent-supplied `project` (mcp-server.js :: resolveProjectDir)
+ * and for a project the user-level session index names for an id (mcp-index-door.js): the text rule first
+ * (passesPathTextRule), then agentPath (kind 'dir', mcpProjectRoots). The client's declared root is asked
+ * for only when the path needs it (it fails the text rule, or lies outside the other sources), through
+ * `clientRoot()`, which returns it or null.
+ * @param {unknown} value
+ * @param {() => (string|null)} [clientRoot]
+ * @returns {{ok: true, physical: string, exists: boolean} | {ok: false, message: string, missing?: true, outside?: true}}
+ */
+function judgeMcpProject(value, clientRoot = () => null) {
+  const root = () => { try { return clientRoot() || null; } catch { return null; } };
+  let extra = [];
+  if (!allow.passesPathTextRule(value)) {
+    const r = root();
+    if (!r || !allow.passesPathTextRule(value, [r])) { return { ok: false, message: `project ${allow.REMOTE_PATH_REFUSAL}` }; }
+    extra = [r];
+  }
+  let d = agentPath(value, { label: 'project', kind: 'dir', extraRoots: extra });
+  if (d.outside && !extra.length) {
+    const r = root();
+    if (r) { d = agentPath(value, { label: 'project', kind: 'dir', extraRoots: [r] }); }
+  }
+  return d;
+}
+
+module.exports = { agentPath, judgeMcpProject, mcpReadRoots, mcpProjectRoots, OUTSIDE_PROJECT_ROOTS, setServerStartDir, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };

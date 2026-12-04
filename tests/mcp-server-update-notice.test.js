@@ -40,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  require('../src/mcp-index-door').clearIndexDoor(); // startMcpServer installs it for the whole module registry
   process.env = { ...originalEnv };
   for (const sig of ['SIGTERM', 'SIGINT']) {
     for (const l of process.listeners(sig)) {
