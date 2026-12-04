@@ -89,7 +89,7 @@ function mapExitCode(doc) {
 
 /** Stable-stringify diff: emit the composed doc only when it changed. */
 function emitJsonChange(doc, prevText) {
-  const text = JSON.stringify(doc);
+  const text = require('../council/run-text').terminalJson(doc); // the one --json serializer (bidi as escapes)
   return text === prevText ? { emit: false } : { emit: true, text };
 }
 
