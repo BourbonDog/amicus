@@ -179,7 +179,31 @@ function getRunSessionDir(root, taskId) {
   return r.physical;
 }
 
+/** The entries below a council run dir a WRITER creates session dirs through (a stage root is the run dir or its `_scratch`). */
+const RUN_WRITE_WAY = [['.claude'], ['.claude', SESSIONS_DIR], ['_scratch'], ['_scratch', '.claude'], ['_scratch', '.claude', SESSIONS_DIR]];
+
+/**
+ * Throws, naming the entry, when a link sits where a writer would create session dirs below the council
+ * run dir `runDir` (or a stage root inside it): writers follow no link below a run dir, as readers do
+ * (getRunSessionDir; utils/fence-resolver.js contract point 4). A missing entry is fine: it is created.
+ * @param {string} runDir the run dir, or a stage root (`<runDir>/_scratch`)
+ */
+function assertRunDirWritable(runDir) {
+  const lw = require('./utils/fence-resolver');
+  const run = path.basename(path.resolve(runDir)) === '_scratch' ? path.dirname(path.resolve(runDir)) : runDir; // a stage root
+  for (const parts of RUN_WRITE_WAY) {
+    const rel = path.join(...parts);
+    const r = lw.resolveBelow(run, rel);
+    if (!r.ok) {
+      const { runText } = require('./council/run-text');
+      throw new Error(`The run directory's ${runText(rel)} is a link inside the run directory, where amicus creates no links and `
+        + 'follows none. Choose an --out-dir that holds no links, or replace the link with a real directory.');
+    }
+  }
+}
+
 module.exports = {
+  assertRunDirWritable,
   resolveSessionsPath,
   getRunSessionDir,
   sessionsPathRefusal,

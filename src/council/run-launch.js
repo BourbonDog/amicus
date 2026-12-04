@@ -98,6 +98,7 @@ function createLaunchers(deps = {}) {
    * @returns {Promise<{wave: object|null, exitCode: number}>}
    */
   async function launchWave(opts) {
+    require('../session-manager').assertRunDirWritable(opts.project); // writers follow no link below a run dir
     fs.mkdirSync(opts.project, { recursive: true });
     // v4.4: arm fanout's SOFT total-$ ceiling with the council's remaining
     // allowance. Previously omitted, so fanout fell back to `cfg.maxCost` (a key

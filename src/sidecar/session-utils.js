@@ -16,7 +16,6 @@ const { isBackstopRecord } = require('../utils/no-output-backstop'); // #251 ite
 // below for backward-compatible imports.
 const { isAlive: isProcessAlive, checkSessionLiveness } = require('../utils/abort-coordinator');
 const {
-  SESSIONS_DIR,
   getSessionDir,
   resolveExistingSessionDir
 } = require('../session-manager');
@@ -28,9 +27,11 @@ const { HEARTBEAT_INTERVAL, createHeartbeat } = require('./heartbeat');
 
 /** Session path utilities - eliminates magic strings across modules */
 const SessionPaths = {
-  /** Get canonical root sessions directory (amicus) — used for WRITES. */
+  /** The sessions dir, through its door (session-manager.js :: resolveSessionsPath); throws when refused. No production caller. */
   rootDir(project) {
-    return path.join(project, '.claude', SESSIONS_DIR);
+    const r = require('../session-manager').resolveSessionsPath(project);
+    if (!r.ok) { throw new Error(r.message); }
+    return r.physical;
   },
 
   /** Get canonical session directory for a specific task — used for WRITES. */

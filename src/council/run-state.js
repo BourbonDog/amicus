@@ -126,6 +126,7 @@ function initRun(runDir, seed) {
  * @param {object} o the council run's resolved options
  */
 function initCouncilRun(o) {
+  require('../session-manager').assertRunDirWritable(o.runDir); // no link below a run dir, for writers too
   initRun(o.runDir, {
     schemaVersion: 2, type: 'council-run', runId: o.runId, status: 'running', stages: [],
     bench: o.models.slice(), chair: o.chair, critic: o.critic, lenses: o.lenses,
