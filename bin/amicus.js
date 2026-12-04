@@ -148,8 +148,11 @@ async function main() {
 
   // Project-level engine configuration is loaded only when trusted: records --trust-project-config
   // for this process and prints the one-line notice for a command that starts an engine
-  // (src/utils/project-config-trust-cli.js :: applyCliTrust).
-  require('../src/utils/project-config-trust-cli').applyCliTrust(args, (line) => process.stderr.write(line));
+  // (src/utils/project-config-trust-cli.js :: applyCliTrust). A malformed flag is a usage error.
+  const trustCli = require('../src/utils/project-config-trust-cli');
+  const trustUsage = trustCli.trustFlagUsageError(args);
+  if (trustUsage) { process.exit(failJson(!!args.json, trustUsage)); }
+  trustCli.applyCliTrust(args, (line) => process.stderr.write(line));
 
   let exitCode = 0;
   try {

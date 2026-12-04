@@ -39,7 +39,7 @@ describe('applyCliTrust', () => {
     expect(T.getCliTrustFlag()).toBe(false);
   });
 
-  it('records the flag only when it is boolean true', () => {
+  it('records the flag for this process from the parsed value', () => {
     C.applyCliTrust({ _: ['list'], 'trust-project-config': true }, () => {}, deps());
     expect(T.getCliTrustFlag()).toBe(true);
     C.applyCliTrust({ _: ['list'], 'trust-project-config': 'false' }, () => {}, deps());
@@ -67,5 +67,39 @@ describe('applyCliTrust', () => {
     const repo = gitDir('proj');
     fs.writeFileSync(path.join(repo, 'opencode.json'), '{}');
     expect(() => C.applyCliTrust({ _: ['start'], cwd: repo }, () => { throw new Error('EPIPE'); }, deps())).not.toThrow();
+  });
+});
+describe('the --trust-project-config value', () => {
+  const deps = () => ({ env: {}, configPath: absentCfg(), home: tmp });
+  const flagged = (v) => ({ _: ['start'], 'trust-project-config': v });
+
+  it.each([[true], ['true'], ['1']])('%j trusts', (v) => {
+    C.applyCliTrust(flagged(v), () => {}, deps());
+    expect(T.getCliTrustFlag()).toBe(true);
+    expect(C.trustFlagUsageError(flagged(v))).toBeNull();
+  });
+
+  it.each([['false'], ['0']])('%j does not trust and is not an error', (v) => {
+    T.setCliTrustFlag(true);
+    C.applyCliTrust(flagged(v), () => {}, deps());
+    expect(T.getCliTrustFlag()).toBe(false);
+    expect(C.trustFlagUsageError(flagged(v))).toBeNull();
+  });
+
+  it.each([['True'], ['TRUE'], [' 1'], ['1 '], ['yes'], [''], ['2'], [42], [{}], [false]])(
+    '%j is a named usage error, does not trust, and is not echoed', (v) => {
+      T.setCliTrustFlag(true);
+      C.applyCliTrust(flagged(v), () => {}, deps());
+      expect(T.getCliTrustFlag()).toBe(false);
+      const err = C.trustFlagUsageError(flagged(v));
+      expect(err).toEqual({
+        code: 'BAD_ARGS',
+        message: 'Error: --trust-project-config takes no value, or one of true, 1, false, 0',
+        hint: null,
+      });
+    });
+
+  it('absent: no error', () => {
+    expect(C.trustFlagUsageError({ _: ['start'] })).toBeNull();
   });
 });

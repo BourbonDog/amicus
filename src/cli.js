@@ -61,9 +61,10 @@ function parseArgs(argv) {
         key = key.slice(0, eqIdx);
       }
 
-      // Boolean flags (no value expected)
+      // Boolean flags (no value expected). A flag in INLINE_VALUE_BOOLEANS keeps an inline
+      // `=value` verbatim for its own handler to judge; every other one discards it.
       if (isBooleanFlag(key)) {
-        result[key] = true;
+        result[key] = inlineValue !== undefined && INLINE_VALUE_BOOLEANS.includes(key) ? inlineValue : true;
         result.__explicit.add(key);
         continue;
       }
@@ -167,6 +168,13 @@ const BOOLEAN_FLAGS = [
      'fallback',             // fanout / council run: opt-in cheaper-model substitution (v4.3 Task 18, spec 6.2); --no-fallback negates via the generic no-* catch-all below
      'trust-project-config', // start/continue/resume/fanout/council run: load project-level engine configuration (src/utils/project-config-trust.js)
 ];
+
+/**
+ * Boolean flags whose inline `--flag=value` is kept verbatim rather than discarded, so the
+ * flag's handler can tell `=false` from the bare flag and refuse anything else
+ * (utils/project-config-trust-cli.js :: trustFlagUsageError).
+ */
+const INLINE_VALUE_BOOLEANS = ['trust-project-config'];
 
 /**
  * Check if a flag is boolean (doesn't take a value)

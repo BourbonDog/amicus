@@ -20,3 +20,14 @@ test.each(['start', 'fanout', 'continue', 'resume', 'council'])('`%s --help` nam
   expect(u).toContain('AMICUS_TRUST_PROJECT_CONFIG=1');
   expect(u).toContain('"trustProjectConfig": true');
 });
+
+test.each(['true', '1', 'false', '0', 'yes', '', ' 1', 'TRUE'])(
+  'an inline value (--trust-project-config=%j) is kept verbatim for the trust handler to judge', (v) => {
+    const r = parseArgs(['start', `--trust-project-config=${v}`]);
+    expect(r['trust-project-config']).toBe(v);
+    expect(r._).toEqual(['start']);
+  });
+
+test('another boolean flag still discards an inline value (unchanged in this lane)', () => {
+  expect(parseArgs(['start', '--json=false']).json).toBe(true);
+});

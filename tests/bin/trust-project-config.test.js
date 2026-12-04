@@ -75,3 +75,21 @@ test('under the MCP server marker, a flag that reached argv through another flag
 test('a command that starts no engine prints no notice', () => {
   expect(noticeLines(run(['list', '--cwd', proj]).stderr)).toEqual([]);
 });
+
+test.each(['false', '0'])('--trust-project-config=%s does not trust: the notice is printed', (v) => {
+  const lines = noticeLines(run(councilRun(proj, `--trust-project-config=${v}`)).stderr);
+  expect(lines).toHaveLength(1);
+  expect(lines[0].startsWith(LEAD)).toBe(true);
+});
+
+test.each(['true', '1'])('--trust-project-config=%s trusts: no notice', (v) => {
+  expect(noticeLines(run(councilRun(proj, `--trust-project-config=${v}`)).stderr)).toEqual([]);
+});
+
+test('any other inline value is a named usage error before dispatch, and is not echoed', () => {
+  const { code, stderr } = run(councilRun(proj, '--trust-project-config=INVALID-VALUE-7f3a'));
+  expect(code).toBe(1);
+  expect(stderr).toContain('Error: --trust-project-config takes no value, or one of true, 1, false, 0');
+  expect(stderr).not.toContain('INVALID-VALUE-7f3a');
+  expect(stderr).not.toContain('council run takes --prompt-file only');
+});

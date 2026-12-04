@@ -10,6 +10,27 @@
 
 const T = require('./project-config-trust');
 
+/** The flag's accepted inline values (`--trust-project-config=<v>`); the bare flag is `true`. */
+const FLAG_VALUES = new Map([[true, true], ['true', true], ['1', true], ['false', false], ['0', false]]);
+const FLAG_VALUE_ERROR = `Error: --${T.TRUST_FLAG} takes no value, or one of true, 1, false, 0`;
+
+/**
+ * @param {*} value `args['trust-project-config']` as parseArgs left it
+ * @returns {boolean} true only for the bare flag, `=true` or `=1`
+ */
+function readTrustFlag(value) { return FLAG_VALUES.get(value) === true; }
+
+/**
+ * The usage error for this command's `--trust-project-config`, or null. The value is never echoed.
+ * @param {object} args parsed CLI args
+ * @returns {{code: string, message: string, hint: string|null}|null}
+ */
+function trustFlagUsageError(args) {
+  if (!Object.prototype.hasOwnProperty.call(args, T.TRUST_FLAG) || args[T.TRUST_FLAG] === undefined) { return null; }
+  if (!FLAG_VALUES.has(args[T.TRUST_FLAG])) { return { code: 'BAD_ARGS', message: FLAG_VALUE_ERROR, hint: null }; }
+  return null;
+}
+
 /** CLI commands that start an engine scoped to the project (`council` only with `run`). */
 const ENGINE_COMMANDS = Object.freeze(['start', 'continue', 'resume', 'fanout']);
 
@@ -33,7 +54,7 @@ function startsEngine(args) {
 function applyCliTrust(args, write, deps = {}) {
   const command = args._ && args._[0];
   if (command === 'mcp') { return null; }
-  T.setCliTrustFlag(args[T.TRUST_FLAG] === true);
+  T.setCliTrustFlag(readTrustFlag(args[T.TRUST_FLAG]));
   if (!startsEngine(args)) { return null; }
   const dir = typeof args.cwd === 'string' && args.cwd ? args.cwd : process.cwd();
   const line = T.projectConfigNotice(dir, deps);
@@ -41,4 +62,4 @@ function applyCliTrust(args, write, deps = {}) {
   return line;
 }
 
-module.exports = { ENGINE_COMMANDS, startsEngine, applyCliTrust };
+module.exports = { ENGINE_COMMANDS, startsEngine, readTrustFlag, trustFlagUsageError, applyCliTrust };
