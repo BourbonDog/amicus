@@ -29,3 +29,8 @@ test('a probe is not recorded', () => {
   try { process.kill(process.pid, 0); } catch { /* not reached */ }
   expect(guard.takeRefusedSignals()).toEqual([]);
 });
+
+test('the global check is installed for every unit test file (jest.config.js setupFilesAfterEnv)', () => {
+  expect(globalThis.__amicusSignalCheckInstalled).toBe(true);
+  expect(require('../jest.config.js').setupFilesAfterEnv).toEqual(['<rootDir>/tests/setup/no-real-signal.js']);
+});

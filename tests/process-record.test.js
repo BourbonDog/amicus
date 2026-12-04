@@ -286,6 +286,20 @@ describe('a process records itself and removes the record when it ends', () => {
     expect(JSON.parse(fs.readFileSync(file, 'utf-8')).pid).toBe(4242);
   });
 
+  test('a record renamed into place while the exit step reads is kept', () => {
+    rec.recordOwn('council', 'r4', project, base);
+    const file = rec.recordFilePath(project, 'council', 'r4');
+    const realRead = io.readRecordFile;
+    let landed = false;
+    const spy = jest.spyOn(io, 'readRecordFile').mockImplementation((...a) => {
+      const out = realRead(...a);
+      if (!landed) { landed = true; rec.recordProcess({ kind: 'council', id: 'r4', project, pid: 4242 }, base); } // lands between the read and the removal
+      return out;
+    });
+    try { rec.removeOwnRecords(); } finally { spy.mockRestore(); }
+    expect(JSON.parse(fs.readFileSync(file, 'utf-8')).pid).toBe(4242);
+  });
+
   test('the exit step leaves a record another process has since replaced', () => {
     rec.recordOwn('council', 'r2', project, base);
     const file = rec.recordFilePath(project, 'council', 'r2');
