@@ -25,8 +25,10 @@ All notable changes to Amicus are documented here. Format follows
   Under the MCP server the notice names no opt-in route; it goes to the run's `debug.log` for a
   tool that runs a CLI child, and a setting that could not be applied on the shared engine goes to
   the MCP server's own stderr. Per the engine's source, the same switch also stops it loading the
-  project's root-level instruction files (`AGENTS.md`, `CLAUDE.md`); Amicus does not verify this.
-  Instruction files in subdirectories are still attached by the engine when a file there is read.
+  project's root-level instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`); Amicus does not
+  verify this. Instruction files in subdirectories are still attached by the engine when a file there
+  is read. A relative `instructions` entry in your global engine configuration no longer resolves
+  against the project directory.
   See [docs/configuration.md](docs/configuration.md#project-level-engine-configuration).
 
 ## [4.16.2] - 2026-11-19

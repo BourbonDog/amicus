@@ -334,11 +334,14 @@ and so does a file you name with `--mcp-config <path>`.
 - Untrusted (the default): Amicus starts the engine with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and
   does not read MCP servers from the project's `opencode.json`.
 - Project instruction files: according to the engine's source, the same switch also stops the
-  engine from loading instruction files (`AGENTS.md`, `CLAUDE.md`) at the project root and in its
-  parents into the system prompt. That is the engine's behaviour, which Amicus does not verify, so
+  engine from loading instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`) at the project
+  root and in its parents into the system prompt. That is the engine's behaviour, which Amicus does not verify, so
   the notice does not list these files. Instruction files in subdirectories are different: the
   engine still attaches a subdirectory's `AGENTS.md` when a file in that directory is read, trusted
   or not, so that text from the project still reaches the model.
+  Measured: with project configuration not loaded, a relative `instructions` entry in your global
+  engine configuration no longer resolves against the project directory; use an absolute path
+  (or trust the project) if you relied on that.
 - To trust a project, use one of these (the first one that is set decides):
   1. `--trust-project-config` on the command line (CLI only). The bare flag, `=true` and `=1`
      trust. `=false`, `=0` and `--no-trust-project-config` are an explicit no: an explicit false
