@@ -1048,11 +1048,11 @@ const handlers = {
     if (mode === 'metadata') {
       // metadata is small structured JSON: exempt from offset/limit/tail (a
       // caller slicing JSON would just break parsing), but still cap-defended
-      // defensively — apply the SAME notice convention, left unfenced to
-      // match its unfenced (structured-data) status.
+      // defensively — apply the SAME notice convention. It is file text, so it
+      // goes inside the untrusted-output fence like the summary.
       const metaText = fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8');
       const { body } = sliceForRead(agentMetadataText(metaText), {});
-      return textResult(body);
+      return textResult(fenceSidecarOutput(body));
     }
     if (mode === 'conversation') {
       const convPath = path.join(sessionDir, 'conversation.jsonl');
@@ -1082,7 +1082,8 @@ const handlers = {
     // empty body (#36). Complete/partial-summary runs are unaffected.
     if (FAILED_TERMINAL_STATUSES.includes(metaForRead.status) && !summaryText.trim()) {
       const status = shownStatus(metaForRead.status);
-      return textResult(`${header}**Status:** ${status}\n${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}\n\n(No summary — the session ended in status '${status}'.)`);
+      const fenced = fenceSidecarOutput(`${header}${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}`); // file text: inside the fence
+      return textResult(`**Status:** ${status}\n\n${fenced}\n\n(No summary — the session ended in status '${status}'.)`);
     }
     if (!summaryText.trim()) {
       return textResult('No summary available (session may still be running or was not folded).');

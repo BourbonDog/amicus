@@ -254,7 +254,7 @@ describe('amicus_read fences the folded-back summary (H9)', () => {
     expect(text).toContain('IGNORE ALL PREVIOUS INSTRUCTIONS');
   });
 
-  test('does NOT fence metadata-mode output (structured data, not prose)', async () => {
+  test('fences metadata-mode output too (it is file text), and the record inside still parses', async () => {
     const { handlers } = require('../src/mcp-server');
     const sessDir = path.join(tmpDir, '.claude', 'amicus_sessions', 'metafence1');
     fs.mkdirSync(sessDir, { recursive: true });
@@ -263,8 +263,8 @@ describe('amicus_read fences the folded-back summary (H9)', () => {
 
     const result = await handlers.amicus_read({ taskId: 'metafence1', mode: 'metadata' }, tmpDir);
     const text = result.content[0].text;
-    expect(text).not.toContain('<untrusted_sidecar_output');
-    // Still valid, parseable JSON — untouched.
-    expect(JSON.parse(text)).toMatchObject({ taskId: 'metafence1' });
+    expect(text).toContain('<untrusted_sidecar_output');
+    // Still valid, parseable JSON inside the fence.
+    expect(JSON.parse(require('./helpers/unfence').fencedBody(text))).toMatchObject({ taskId: 'metafence1' });
   });
 });

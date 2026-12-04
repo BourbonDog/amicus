@@ -1676,7 +1676,7 @@ describe('MCP Server Handlers', () => {
 
       try {
         const result = await handlers.amicus_read({ taskId: 'meta1', mode: 'metadata' }, tmpDir);
-        const parsed = JSON.parse(result.content[0].text);
+        const parsed = JSON.parse(require('./helpers/unfence').fencedBody(result.content[0].text)); // file text: fenced
         expect(parsed.taskId).toBe('meta1');
         expect(parsed.status).toBe('complete');
       } finally {

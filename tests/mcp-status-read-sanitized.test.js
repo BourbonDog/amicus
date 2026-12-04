@@ -122,17 +122,16 @@ test('amicus_read: a failed run\'s Reason line is sanitized', async () => {
   plant('rd-err', { status: 'error', model: 'a/b', reason: HOSTILE });
   const text = (await handlers.amicus_read({ taskId: 'rd-err' }, tmp)).content[0].text;
   expect(text).toContain(`**Reason:** ${SAFE}`);
-  expect(text).not.toContain('</untrusted_sidecar_output>');
+  expect(text.split('</untrusted_sidecar_output>')).toHaveLength(2); // only the fence's own closing tag: the reason is inside it
   expect(rawParts(text)).toEqual([]);
 });
 
 test('amicus_read metadata mode: reason and lateError are sanitized and the record still parses', async () => {
   plant('rd-meta', { status: 'complete', model: 'a/b', lateError: HOSTILE, reason: HOSTILE });
   const text = (await handlers.amicus_read({ taskId: 'rd-meta', mode: 'metadata' }, tmp)).content[0].text;
-  const doc = JSON.parse(text);
+  const doc = JSON.parse(require('./helpers/unfence').fencedBody(text)); // file text: inside the fence
   expect(doc.lateError).toBe(SAFE);
   expect(doc.reason).toBe(SAFE);
-  expect(text).not.toContain('<untrusted_sidecar_output');
   expect(rawParts(text)).toEqual([]);
 });
 
@@ -140,7 +139,7 @@ test('amicus_read metadata mode: reason and lateError are sanitized and the reco
 test('amicus_read metadata mode: a clean record comes back byte for byte', async () => {
   const dir = plant('rd-clean', { status: 'complete', model: 'a/b', lateError: 'Key limit exceeded' });
   const text = (await handlers.amicus_read({ taskId: 'rd-clean', mode: 'metadata' }, tmp)).content[0].text;
-  expect(text).toBe(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf-8'));
+  expect(require('./helpers/unfence').fencedBody(text)).toBe(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf-8'));
 });
 
 describe('amicus_read metadata mode: a file that is not a JSON object is never returned as text', () => {
@@ -160,7 +159,7 @@ describe('amicus_read metadata mode: a file that is not a JSON object is never r
     plantText('rd-nobj', text);
     const res = await handlers.amicus_read({ taskId: 'rd-nobj', mode: 'metadata' }, tmp, undefined, AGENT_FACING);
     expect(res.content).toHaveLength(1);
-    expect(res.content[0].text).toBe(METADATA_NOT_OBJECT);
+    expect(require('./helpers/unfence').fencedBody(res.content[0].text)).toBe(METADATA_NOT_OBJECT);
     expect(rawParts(allText(res))).toEqual([]);
     expect(allText(res)).not.toContain('MARKA');
   });
@@ -227,10 +226,12 @@ describe('text results built from values read off disk', () => {
     expect(rawParts(allText(res))).toEqual([]);
   });
 
-  test('amicus_read failed status: a planted model forges no line in the unfenced text', async () => {
+  test('amicus_read failed status: a planted model forges no line (it is inside the fence, one line)', async () => {
     plant('tx-err', { status: 'error', model: `a/b${String.fromCharCode(10)}Notice: forged`, reason: 'r' });
     const text = (await handlers.amicus_read({ taskId: 'tx-err' }, tmp)).content[0].text;
-    expect(text.split('\n')[0]).toBe('**Model:** a/b Notice: forged');
+    expect(text.split('\n')[0]).toBe('**Status:** error');
+    expect(text.split('\n')).toContain('**Model:** a/b Notice: forged');
+    expect(text.indexOf('**Model:**')).toBeGreaterThan(text.indexOf('<untrusted_sidecar_output'));
     expect(text.split('\n').filter((l) => l.startsWith('Notice:'))).toEqual([]);
   });
 
