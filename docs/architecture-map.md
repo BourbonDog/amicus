@@ -266,7 +266,7 @@ src/
 │   ├── env-write-guard.js  # Issue 212 — refuse a write to the REAL user's amicus key store from inside a
 │   ├── error-classify.js
 │   ├── error-doc.js
-│   ├── exe-search-guard.js
+│   ├── exe-search-guard.js  # Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH.
 │   ├── fence-memo.js  # The resolver's per-call memo (utils/fence-resolver.js, contract point 5).
 │   ├── fence-messages.js  # What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the
 │   ├── fence-names.js  # The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no
@@ -803,7 +803,7 @@ evals/
 | `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()`, `assertNotTestWriteToRealKeyStore()` |
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
-| `utils/exe-search-guard.js` |  | `applyExeSearchGuard()`, `EXE_SEARCH_VAR` |
+| `utils/exe-search-guard.js` | Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH. | `applyExeSearchGuard()`, `EXE_SEARCH_VAR` |
 | `utils/fence-memo.js` | The resolver's per-call memo (utils/fence-resolver.js, contract point 5). | `withFenceMemo()`, `currentFenceMemo()`, `createFenceMemo()` |
 | `utils/fence-messages.js` | What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the | `refusalSentence()`, `nameKind()`, `runDirUnreadableText()`, `outDirLinkSentence()`, `hardLinkSentence()` |
 | `utils/fence-names.js` | The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no | `refusedName()`, `refusedRel()`, `hasControl()` |
@@ -850,7 +850,7 @@ evals/
 | `utils/path-setup.js` |  | `ensureNodeModulesBinInPath()`, `hasOpencodeBinary()`, `opencodeRoots()` |
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
-| `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `pathFolders()`, `system32Exe()`, `needsShell()` |
+| `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `envPathKey()`, `setEnvPath()`, `pathEntriesInside()` |
 | `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
 | `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |
 | `utils/project-config-trust.js` |  | `TRUST_FLAG`, `TRUST_ENV`, `TRUST_CONFIG_KEY`, `MCP_SERVER_ENV`, `ENGINE_DISABLE_ENV` |

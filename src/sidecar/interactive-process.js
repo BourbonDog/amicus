@@ -31,9 +31,10 @@ function checkElectronAvailable() {
 /** Build environment variables for Electron process */
 function buildElectronEnv(taskId, model, project, nodeModulesBin, existingPath, options = {}) {
   const { client, windowPosition, sessionDirectory, foldNonce } = options;
+  // One PATH key (program-path.js :: setEnvPath): a spread of process.env may already hold `Path`.
   const env = {
-    ...process.env,
-    PATH: existingPath ? `${nodeModulesBin}${path.delimiter}${existingPath}` : nodeModulesBin,
+    ...require('../utils/program-path').setEnvPath(process.env,
+      existingPath ? `${nodeModulesBin}${path.delimiter}${existingPath}` : nodeModulesBin),
     AMICUS_TASK_ID: taskId,
     AMICUS_MODEL: model
   };

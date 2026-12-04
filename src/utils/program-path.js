@@ -5,22 +5,76 @@
  * current folder is never searched, whatever PATH says. On Windows each folder is tried with
  * every PATHEXT extension in PATHEXT order (cmd.exe's order); a name that already carries a
  * PATHEXT extension is tried as written. Returns an absolute path, or null when nothing on
- * PATH matches, so a caller says the program was not found instead of guessing. The working
- * folder those programs start in is neutral-cwd.js :: neutralCwd.
+ * PATH matches, so a caller says the program was not found instead of guessing. An absolute
+ * entry inside the working folder (the folder the program is started from) is skipped too, like
+ * a relative one: a project is not a source of programs. That rule is off when the working folder
+ * is a filesystem root, the home folder or a folder above it, where every installed program lives.
+ * The working folder those programs start in is neutral-cwd.js :: neutralCwd.
  */
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
 const WIN_ABSOLUTE = /^(?:[A-Za-z]:[\\/]|\\\\)/;
 
-/** The value of `name` in `env`, matched case-insensitively on Windows (Path vs PATH). */
+/**
+ * The key of `name` in `env` as Node's spawn picks it: on Windows, of the keys that match in any
+ * letter case (Path, PATH), the first in sorted order; elsewhere `name` itself.
+ */
+function envKey(env, name, platform) {
+  if (platform !== 'win32') { return name; }
+  return Object.keys(env).sort().find((k) => k.toUpperCase() === name);
+}
+
 function envValue(env, name, platform) {
-  if (platform !== 'win32') { return env[name]; }
-  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
+  const key = envKey(env, name, platform);
   return key === undefined ? undefined : env[key];
+}
+
+/** The key a plain-object env holds PATH under, as Node's spawn reads it (undefined when absent). */
+function envPathKey(env, platform = process.platform) { return envKey(env, 'PATH', platform); }
+
+/** A copy of `env` with PATH set to `value` under one key (on Windows any other letter case of it removed). */
+function setEnvPath(env, value, platform = process.platform) {
+  const out = { ...env };
+  if (platform === 'win32') { for (const k of Object.keys(out)) { if (k.toUpperCase() === 'PATH') { delete out[k]; } } }
+  out.PATH = value;
+  return out;
+}
+
+/** True when `folder` is `dir` or inside it. */
+function isInside(folder, dir, p) {
+  const r = p.relative(dir, folder);
+  return r === '' || (r !== '..' && !r.startsWith(`..${p.sep}`) && !p.isAbsolute(r));
+}
+
+/** The working folder whose PATH entries are skipped, or null (a root, the home folder or above it). */
+function skippedFolder(deps, platform) {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const cwd = deps.cwd || process.cwd();
+  if (!cwd || !p.isAbsolute(cwd)) { return null; }
+  const dir = p.normalize(cwd);
+  if (p.dirname(dir) === dir) { return null; }
+  const home = deps.home || os.homedir();
+  if (home && isInside(p.normalize(home), dir, p)) { return null; }
+  return dir;
+}
+
+/**
+ * The absolute PATH entries the lookup skips because they lie inside the working folder.
+ * @param {object} env
+ * @param {{cwd?: string, platform?: string, home?: string}} [deps]
+ * @returns {string[]}
+ */
+function pathEntriesInside(env, deps = {}) {
+  const platform = deps.platform || process.platform;
+  const dir = skippedFolder(deps, platform);
+  if (!dir) { return []; }
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  return pathFolders(envValue(env, 'PATH', platform), platform).filter((f) => isInside(f, dir, p));
 }
 
 /** The absolute folders of a PATH value; empty, `.` and relative entries are dropped. */
@@ -50,7 +104,7 @@ function isRunnable(fsx, file, platform) {
 
 /**
  * @param {string} name a bare program name (no folder part)
- * @param {{env?: object, platform?: string, fs?: object}} [deps]
+ * @param {{env?: object, platform?: string, fs?: object, cwd?: string, home?: string}} [deps]
  * @returns {string|null} the absolute path of the first match on PATH, or null
  */
 function resolveOnPath(name, deps = {}) {
@@ -63,7 +117,9 @@ function resolveOnPath(name, deps = {}) {
   const lower = name.toLowerCase();
   const asWritten = platform !== 'win32' || exts.some((e) => lower.endsWith(e.toLowerCase()));
   const names = asWritten ? [name] : exts.map((e) => name + e);
+  const skip = skippedFolder(deps, platform);
   for (const folder of pathFolders(envValue(env, 'PATH', platform), platform)) {
+    if (skip && isInside(folder, skip, p)) { continue; }
     for (const n of names) {
       const file = p.join(folder, n);
       if (isRunnable(fsx, file, platform)) { return file; }
@@ -84,9 +140,15 @@ function findProgram(name, deps = {}) {
   return resolveOnPath(name, deps);
 }
 
-/** A Windows system program's absolute path, the way unzip.js :: nativeUnzipPlan names tar. */
+/**
+ * A Windows system program's absolute path, the way unzip.js :: nativeUnzipPlan names tar; null
+ * when the Windows folder (SystemRoot, else windir, else C:\\Windows) is not an absolute drive or
+ * network folder.
+ */
 function system32Exe(base, env = process.env) {
-  return path.win32.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', `${base}.exe`);
+  const root = env.SystemRoot || env.windir || 'C:\\Windows';
+  if (!/^(?:[A-Za-z]:[\\/]|\\\\[^\\])/.test(root)) { return null; }
+  return path.win32.join(root, 'System32', `${base}.exe`);
 }
 
 /** True when Node needs a shell to start `file` (a .cmd or .bat on Windows). */
@@ -123,5 +185,5 @@ function commandFor(name, args, deps = {}) {
 }
 
 module.exports = {
-  resolveOnPath, findProgram, pathFolders, system32Exe, needsShell, shellLine, commandFor,
+  resolveOnPath, findProgram, envPathKey, setEnvPath, pathEntriesInside, pathFolders, system32Exe, needsShell, shellLine, commandFor,
 };

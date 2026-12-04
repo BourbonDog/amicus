@@ -27,8 +27,8 @@ beforeEach(() => { sn._resetForTests(); });
 
 describe('sameNamePrograms', () => {
   test('matches a program name with any PATHEXT extension or none, in any letter case', () => {
-    expect(sn.sameNamePrograms(['NODE.EXE', 'opencode.cmd', 'npm', 'netstat.bat', 'readme.md'], DEFAULT_EXT))
-      .toEqual(['node', 'npm', 'netstat']);
+    expect(sn.sameNamePrograms(['GIT.EXE', 'opencode.cmd', 'npm', 'powershell.bat', 'node.exe', 'readme.md'], DEFAULT_EXT))
+      .toEqual(['npm', 'git', 'powershell']);
   });
 
   test('an extension outside PATHEXT, a longer name, or a name inside another is no match', () => {
@@ -36,24 +36,24 @@ describe('sameNamePrograms', () => {
       .toEqual([]);
   });
 
-  test('PATHEXT decides the extensions (.JS listed: Node.js matches)', () => {
-    expect(sn.sameNamePrograms(['Node.js'], `${DEFAULT_EXT};.JS`)).toEqual(['node']);
+  test('PATHEXT decides the extensions (.JS listed: Git.js matches)', () => {
+    expect(sn.sameNamePrograms(['Git.js'], `${DEFAULT_EXT};.JS`)).toEqual(['git']);
   });
 
-  test('the engine command is not in the list: a file named like it stops the engine start instead (engine-path-first.js)', () => {
-    expect(sn.PROGRAM_NAMES).toEqual(['node', 'npm', 'claude', 'netstat', 'taskkill']);
+  test('the programs Windows looks up by name for amicus: npm and claude (its own lookup), git, powershell and taskkill (started by name); not the engine, whose file stops the start instead', () => {
+    expect(sn.PROGRAM_NAMES).toEqual(['npm', 'claude', 'git', 'powershell', 'taskkill']);
   });
 });
 
 describe('noticeSameNamePrograms', () => {
   test('win32: one stderr line naming the programs, once per folder per process', () => {
     const r = recorder();
-    const deps = { platform: 'win32', env: { PATHEXT: DEFAULT_EXT }, fs: listing(['npm.cmd', 'node.bat']), stderr: r.stderr };
-    expect(sn.noticeSameNamePrograms('/p1', deps)).toBe(LINE('node, npm'));
+    const deps = { platform: 'win32', env: { PATHEXT: DEFAULT_EXT }, fs: listing(['npm.cmd', 'git.bat']), stderr: r.stderr };
+    expect(sn.noticeSameNamePrograms('/p1', deps)).toBe(LINE('npm, git'));
     expect(sn.noticeSameNamePrograms('/p1', deps)).toBeNull();
-    expect(sn.noticeSameNamePrograms('/p2', deps)).toBe(LINE('node, npm'));
+    expect(sn.noticeSameNamePrograms('/p2', deps)).toBe(LINE('npm, git'));
     expect(sn.noticeSameNamePrograms('/p2', deps)).toBeNull();
-    expect(r.lines).toEqual([`${LINE('node, npm')}\n`, `${LINE('node, npm')}\n`]);
+    expect(r.lines).toEqual([`${LINE('npm, git')}\n`, `${LINE('npm, git')}\n`]);
   });
 
   test('win32: a folder with no such file prints nothing, and a later folder still can', () => {

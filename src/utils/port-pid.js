@@ -19,7 +19,9 @@ const { neutralCwd } = require('./neutral-cwd');
 function findListenerPid(port) {
   try {
     if (process.platform === 'win32') {
-      const out = execFileSync(system32Exe('netstat'), ['-ano', '-p', 'TCP'], {
+      const netstat = system32Exe('netstat');
+      if (!netstat) { return null; }
+      const out = execFileSync(netstat, ['-ano', '-p', 'TCP'], {
         encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], cwd: neutralCwd('netstat'),
       });
       for (const line of out.split(/\r?\n/)) {

@@ -5,7 +5,8 @@
  * starts the installed program (program-path.js :: resolveOnPath, exe-search-guard.js) and asks
  * the user to check that the file is one they expect; it never stops a start. The engine command
  * is not listed: a file named like it stops the engine start instead
- * (engine-path-first.js :: engineFolderRefusal). Once per folder per process (a long-lived MCP
+ * (engine-path-first.js :: engineFolderRefusal). The same check also says when a PATH entry
+ * inside the folder was not used (program-path.js :: pathEntriesInside). Once per folder per process (a long-lived MCP
  * server serving several projects mentions each folder once). One readdir per folder per
  * process; never throws.
  */
@@ -14,7 +15,11 @@
 const fs = require('fs');
 const { safeFragment } = require('./text-sanitize');
 
-const PROGRAM_NAMES = Object.freeze(['node', 'npm', 'claude', 'netstat', 'taskkill']);
+// The programs Windows looks up by name for amicus: npm and claude through amicus's own lookup
+// (program-path.js :: findProgram), git, powershell and taskkill started by name (the guard keeps
+// that lookup on PATH). Node and netstat are started by absolute path, so they are not listed.
+const PROGRAM_NAMES = Object.freeze(['npm', 'claude', 'git', 'powershell', 'taskkill']);
+const PATH_LINE = 'Notice: a PATH entry inside this folder was not used to find the programs amicus uses.';
 
 /**
  * @param {string[]} fileNames entries of one folder
@@ -35,22 +40,29 @@ function _resetForTests() { checked.clear(); }
 
 /**
  * @param {string} [dir] the folder a program is about to be started from
- * @param {{platform?: string, env?: object, fs?: object, stderr?: {write: Function}}} [deps]
- * @returns {string|null} the notice when this call printed it, else null
+ * @param {{platform?: string, env?: object, fs?: object, home?: string, stderr?: {write: Function}}} [deps]
+ * @returns {string|null} the notice lines this call printed (joined by a newline), else null
  */
 function noticeSameNamePrograms(dir = process.cwd(), deps = {}) {
   const platform = deps.platform || process.platform;
   if (platform !== 'win32' || checked.has(dir)) { return null; }
   checked.add(dir);
   let names;
-  try { names = (deps.fs || fs).readdirSync(dir); } catch { return null; }
+  try { names = (deps.fs || fs).readdirSync(dir); } catch { names = []; }
   const env = deps.env || process.env;
   const found = sameNamePrograms(names, env.PATHEXT);
-  if (!found.length) { return null; }
-  const line = `Notice: a file in this folder is named like a program amicus uses (${found.map(safeFragment).join(', ')}). `
-    + 'amicus starts the installed program; check that the file is one you expect.';
-  try { (deps.stderr || process.stderr).write(`${line}\n`); } catch { /* a dead stderr never blocks a start */ }
-  return line;
+  const lines = [];
+  if (found.length) {
+    lines.push(`Notice: a file in this folder is named like a program amicus uses (${found.map(safeFragment).join(', ')}). `
+      + 'amicus starts the installed program; check that the file is one you expect.');
+  }
+  const { pathEntriesInside } = require('./program-path');
+  if (pathEntriesInside(env, { cwd: dir, platform, home: deps.home }).length) { lines.push(PATH_LINE); }
+  if (!lines.length) { return null; }
+  for (const line of lines) {
+    try { (deps.stderr || process.stderr).write(`${line}\n`); } catch { /* a dead stderr never blocks a start */ }
+  }
+  return lines.join('\n');
 }
 
 module.exports = { PROGRAM_NAMES, sameNamePrograms, noticeSameNamePrograms, _resetForTests };

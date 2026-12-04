@@ -72,22 +72,26 @@ function refuseEngineFolder(deps) {
 
 /**
  * @param {() => *} fn the synchronous call that spawns the engine
- * @param {{env?: object, findProgram?: (name: string, deps: object) => (string|null)}} [deps]
+ * @param {{env?: object, platform?: string, findProgram?: (name: string, deps: object) => (string|null)}} [deps]
  * @returns {*} fn's result
  */
 function withEngineFirstOnPath(fn, deps = {}) {
   const env = deps.env || process.env;
-  const find = deps.findProgram || require('./program-path').findProgram;
-  const engine = find(ENGINE_COMMAND, { env });
+  const platform = deps.platform || process.platform;
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const { findProgram, envPathKey } = require('./program-path');
+  const engine = (deps.findProgram || findProgram)(ENGINE_COMMAND, { env });
   if (!engine) { return fn(); }
-  const dir = path.dirname(engine);
-  const saved = env.PATH;
+  const dir = p.dirname(engine);
+  // Write through the key the spawn reads (a plain-object env may spell it Path on Windows).
+  const key = envPathKey(env, platform) || 'PATH';
+  const saved = env[key];
   // Never an empty element: on POSIX an empty PATH entry means the current folder.
-  env.PATH = saved ? `${dir}${path.delimiter}${saved}` : dir;
+  env[key] = saved ? `${dir}${p.delimiter}${saved}` : dir;
   try {
     return fn();
   } finally {
-    if (saved === undefined) { delete env.PATH; } else { env.PATH = saved; }
+    if (saved === undefined) { delete env[key]; } else { env[key] = saved; }
   }
 }
 
