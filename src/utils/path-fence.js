@@ -171,6 +171,32 @@ function fencedRunDir(dirPath, targetPath, deps) {
   return f.ok ? f.realTarget : null;
 }
 
+/**
+ * A path a file recorded RELATIVE to the project (a session's `filesRead` entry), through the resolver
+ * (utils/fence-resolver.js): its text must stay inside the project (isInsideByText), a link on the way is
+ * followed only to a target the text gate passes, and the physical path reached must stay inside the
+ * project. Operate on `physical` only. Never throws.
+ * @param {string} project the trusted project
+ * @param {unknown} rel
+ * @returns {{ok: true, physical: string, exists: boolean} | {ok: false}}
+ */
+function resolveInProject(project, rel) {
+  if (!isInsideByText(project, rel)) { return { ok: false }; }
+  const o = resolverOptions();
+  const r = resolvePhysical(project, rel, o);
+  if (!r.ok) { return { ok: false }; }
+  const P = o.platform === 'win32' ? path.win32 : path.posix;
+  let real = null;
+  try { real = realOfTrusted(o, project); } catch { /* only the project's own spelling, then */ }
+  return isUnder(P, P.resolve(project), r.physical) || (real !== null && isUnder(P, real, r.physical)) ? r : { ok: false };
+}
+
+/** Is `p` at or below `base`? Pure. */
+function isUnder(P, base, p) {
+  const rel = P.relative(base, p);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${P.sep}`) && !P.isAbsolute(rel));
+}
+
 module.exports = {
-  fencedRunDir, isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText,
+  resolveInProject, fencedRunDir, isRealpathContained, containsOnDisk, fenceRunDir, passesRootGate, isRunOwnRoot, isRemoteRootText, isInsideByText,
 };

@@ -4,7 +4,6 @@
  */
 
 const fs = require('fs');
-const path = require('path');
 
 const { writeFileAtomic } = require('../utils/atomic-write');
 const { runInteractive, buildMcpConfig } = require('./start');
@@ -48,9 +47,10 @@ function checkFileDrift(metadata, project) {
   const changedFiles = [];
 
   for (const file of filesRead) {
-    const filePath = path.join(project, file); // a recorded entry: looked at only if its text stays in the project
-    if (require('../utils/path-fence').isInsideByText(project, file) && fs.existsSync(filePath)) {
-      const stat = fs.statSync(filePath);
+    // A recorded entry: looked at only where the resolver reaches it inside the project (path-fence.js :: resolveInProject).
+    const r = require('../utils/path-fence').resolveInProject(project, file);
+    if (r.ok && r.exists) {
+      const stat = fs.statSync(r.physical);
       if (stat.mtimeMs > lastActivityTime) {
         changedFiles.push(file);
       }
