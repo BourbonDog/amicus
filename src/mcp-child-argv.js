@@ -33,13 +33,18 @@ const { GATEWAY_MODES } = require('./utils/model-descriptor');
 const { VARIANT_LEVELS } = require('./utils/thinking-validators');
 const { collapseExcerpt } = require('./utils/text-sanitize');
 
-/** C0 controls and DEL, built from code points so no raw control byte sits in this file. */
-const CONTROL = new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(31)}${String.fromCharCode(127)}]`);
+/**
+ * C0 controls, DEL, C1 controls (U+0080-U+009F) and the line and paragraph separators (U+2028,
+ * U+2029), built from code points so no raw control byte sits in this file.
+ */
+const cp = String.fromCharCode;
+const CONTROL = new RegExp(`[${cp(0)}-${cp(0x1f)}${cp(0x7f)}-${cp(0x9f)}${cp(0x2028)}${cp(0x2029)}]`);
 
 const rule = (says, test) => Object.freeze({ says, test });
 const re = (says, pattern) => rule(says, (v) => pattern.test(v));
 const oneOf = (list) => rule(`must be one of: ${list.join(', ')}`, (v) => list.includes(v));
-const csv = (says, item) => rule(says, (v) => v.split(',').every((x) => item.test(x)));
+/** A comma-joined list; `item` is each element's pattern (judgeChildArgv judges a list item by item before the join). */
+const csv = (says, item) => Object.freeze({ says, test: (v) => v.split(',').every((x) => item.test(x)), item });
 /** A flag that takes no value: only the handler adds it, as a bare `--flag`. */
 const BOOL = Object.freeze({ bool: true });
 
@@ -56,8 +61,9 @@ const COWORK = re('must be a Cowork process name (letters, digits, ., _ and -)',
 const SESSION = re('must be a session id', /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}(\.jsonl)?$/);
 const DURATION = re('must be a duration such as 30m, 2h or 1d', /^\d{1,6}[mhd]$/); // cli.js :: isValidDurationFormat
 const COUNT = re('must be a whole number', /^\d{1,9}$/);
-// The forms String(number) writes for a positive number, the exponent included (String(1e-9) is '1e-9').
-const AMOUNT = re('must be a number', /^\d{1,9}(\.\d{1,9})?(e[+-]?\d{1,3})?$/);
+// Exactly the text String(number) writes for a positive finite number (String(1e-9) is '1e-9'): what every producer emits.
+const AMOUNT = rule('must be a positive number written in its shortest form (as String(number) writes it)',
+  (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 && String(n) === v; });
 const SUMMARY = re('must be brief, normal or verbose', /^(brief|normal|verbose)$/i);
 const TOOLS = csv('must be a comma-separated list of tool ids', /^[a-z][a-z0-9_-]{0,63}$/);
 const JSON_ARRAY = rule('must be a JSON array', (v) => { try { return Array.isArray(JSON.parse(v)); } catch { return false; } });
@@ -85,7 +91,7 @@ const COMMANDS = Object.freeze({
   'council run': { positionals: 0, flags: {
     'prompt-file': PATH, 'run-id': ID, 'out-dir': PATH, json: BOOL, cwd: PATH, models: MODELS, chair: MODEL,
     client: CLIENT, critic: MODEL, lenses: LENSES, timeout: AMOUNT, 'max-cost': AMOUNT, gateway: GATEWAY,
-    'council-name': REF,'dropped-members': JSON_ARRAY, debate: BOOL, 'claude-review': PATH,
+    'council-name': REF, 'dropped-members': JSON_ARRAY, debate: BOOL, 'claude-review': PATH,
     'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT } },
   setup: { positionals: 0, flags: {} },
 });
@@ -178,6 +184,7 @@ function buildChildArgv(list) {
   const spec = Object.prototype.hasOwnProperty.call(COMMANDS, name) ? COMMANDS[name] : null;
   if (!spec) { refuse('the MCP server does not start that command'); }
   const out = [...words];
+  const seen = new Set();
   let i = words.length;
   for (let p = 0; p < spec.positionals; p += 1, i += 1) {
     const why = valueProblem(ID, list[i]);
@@ -189,6 +196,8 @@ function buildChildArgv(list) {
     const flag = typeof token === 'string' && token.startsWith('--') ? token.slice(2) : null;
     const flagRule = flag !== null && Object.prototype.hasOwnProperty.call(spec.flags, flag) ? spec.flags[flag] : null;
     if (!flagRule) { refuse(`the MCP server does not pass that option to ${name}`); }
+    if (seen.has(flag)) { refuse(`${labelOf(name, flag)} is given more than once`); }
+    seen.add(flag);
     if (flagRule === BOOL) { out.push(`--${flag}`); i += 1; continue; }
     const why = i + 1 < list.length ? valueProblem(flagRule, list[i + 1]) : 'is missing';
     if (why) { refuse(`the value for ${labelOf(name, flag)} ${why}`); }
@@ -198,4 +207,38 @@ function buildChildArgv(list) {
   return out;
 }
 
-module.exports = { buildChildArgv, ChildArgvRefused, COMMANDS, TOOL_COMMANDS, MCP_ARG_ROUTES, BOOL };
+/** Why one list item cannot be passed under `csvRule`, or null when it can. */
+function itemProblem(csvRule, item) {
+  if (typeof item !== 'string' || item === '') { return 'must be a non-empty string'; }
+  if (CONTROL.test(item)) { return 'must not contain control characters'; }
+  if (item.includes(',')) { return 'must not contain a comma'; }
+  if (item.startsWith('-')) { return "must not start with '-'"; }
+  return csvRule.item.test(item) ? null : `does not meet its rule: ${csvRule.says}`;
+}
+
+/**
+ * buildChildArgv, after judging each list a handler joins with commas ITEM BY ITEM: `lists` maps a
+ * list flag of the command (`models`, `lenses`, `tools`) to the items the handler joined, so an
+ * item holding a comma (which the child's split would make two items) is refused, never joined.
+ * @param {Array<string>} list
+ * @param {Object<string, Array<string>|null|undefined>} [lists]
+ * @returns {string[]}
+ * @throws {ChildArgvRefused}
+ */
+function judgeChildArgv(list, lists = {}) {
+  const name = Array.isArray(list) && list[0] === 'council' ? `council ${String(list[1])}` : String(Array.isArray(list) ? list[0] : '');
+  const flags = Object.prototype.hasOwnProperty.call(COMMANDS, name) ? COMMANDS[name].flags : {};
+  for (const [flag, items] of Object.entries(lists)) {
+    if (items === null || items === undefined) { continue; }
+    const csvRule = Object.prototype.hasOwnProperty.call(flags, flag) ? flags[flag] : null;
+    if (!csvRule || !csvRule.item) { refuse(`the MCP server does not pass that option to ${name}`); }
+    if (!Array.isArray(items)) { refuse(`the value for ${labelOf(name, flag)} must be a list`); }
+    for (const item of items) {
+      const why = itemProblem(csvRule, item);
+      if (why) { refuse(`an item of ${labelOf(name, flag)} ${why}`); }
+    }
+  }
+  return buildChildArgv(list);
+}
+
+module.exports = { buildChildArgv, judgeChildArgv, ChildArgvRefused, COMMANDS, TOOL_COMMANDS, MCP_ARG_ROUTES, BOOL };

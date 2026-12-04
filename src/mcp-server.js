@@ -23,7 +23,7 @@ const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
 const { detectClient } = require('./utils/client-detect');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { sliceForRead } = require('./utils/read-slice');
-const { buildChildArgv } = require('./mcp-child-argv');
+const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -292,9 +292,10 @@ function checkPackForward(packForward, packRecord, prompt, project) {
   if (packForward.maxCost === undefined && packForward.template === undefined) {
     return { notices: [] };
   }
-  return require('./pack/pack-forward').prepareForward({
+  const r = require('./pack/pack-forward').prepareForward({
     forward: packForward, packRef: packRecord.name, prompt, project,
   });
+  return r.error ? { ...r, error: require('./mcp-pack-apply').mcpPackError(r.error, { packName: packRecord.name }) } : r; // value-free over MCP
 }
 
 /** A recorded pid that is not a valid target is never signalled; say so (the CLI's sentence). */
@@ -320,9 +321,9 @@ const handlers = {
     let packForward = {};
     if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [project])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
     if (input.pack !== undefined) {
-      const { applyPackToMcpInput } = require('./pack/pack-resolve');
-      const pr = applyPackToMcpInput({
-        packRef: input.pack, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
+      // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
+      const pr = require('./mcp-pack-apply').applyPackForMcp({
+        toolName: 'amicus_start', packRef: input.pack, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
       });
       if (pr.error) {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -332,8 +333,6 @@ const handlers = {
       packNotices.push(...pr.notices);
       packForward = pr.forward;
     }
-    // A pack's values meet the same schema a typed call meets (mcp-pack-check.js), before either path.
-    if (packRecord) { const pe = require('./mcp-pack-check').packInputError('amicus_start', input, { paramMap: SOLO_PACK_PARAM_MAP, forward: packForward, packName: packRecord.name }); if (pe) { const { buildErrorDoc, ERROR_CODES } = require('./utils/error-doc'); return { isError: true, content: [{ type: 'text', text: JSON.stringify(buildErrorDoc({ code: ERROR_CODES.PACK_INVALID, message: pe })) }] }; } }
 
     // Validate non-model inputs (prompt/timeout/agent) before any session creation.
     const { validateStartInputs } = require('./utils/input-validators');
@@ -1319,9 +1318,9 @@ const handlers = {
     let packForward = {};
     if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [cwd])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
     if (input.pack !== undefined) {
-      const { applyPackToMcpInput } = require('./pack/pack-resolve');
-      const pr = applyPackToMcpInput({
-        packRef: input.pack, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
+      // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
+      const pr = require('./mcp-pack-apply').applyPackForMcp({
+        toolName: 'amicus_fanout', packRef: input.pack, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
       });
       // v4.5 final-review T15-m1: amicus_start's own pack-error branch above
       // keeps code+hint via buildErrorDoc's JSON envelope; amicus_fanout's
@@ -1334,7 +1333,6 @@ const handlers = {
       packNotices.push(...pr.notices);
       packForward = pr.forward;
     }
-    if (packRecord) { const pe = require('./mcp-pack-check').packInputError('amicus_fanout', input, { paramMap: FANOUT_PACK_PARAM_MAP, forward: packForward, packName: packRecord.name }); if (pe) { return textResult(pe, true); } } // the same schema as a typed call (mcp-pack-check.js)
     // v4.5 Wave-1 review fix (I1/I2): validated HERE, before any wave dir /
     // metadata write — never blind. Same posture as the pack-error branch
     // above (plain text + appended hint; this handler is born-fenced, not JSON).
@@ -1432,7 +1430,7 @@ const handlers = {
     // metadata itself (Task 3), so fanout.js's metaTag inherit arm has no MCP
     // producer and is defense-in-depth only.
     if (input.tag) { args.push('--tag', input.tag); }
-    try { buildChildArgv(args); } catch (err) { return textResult(`Failed to start fan-out: ${err.message}`, true); }
+    try { judgeChildArgv(args, { models: effectiveModels }); } catch (err) { return textResult(`Failed to start fan-out: ${err.message}`, true); } // list items judged before the join
 
     try {
       fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
@@ -1580,7 +1578,7 @@ const handlers = {
   async amicus_council_run(input, project, mcpServer) {
     const cwd = project || getProjectDir(input.project);
     return require('./mcp-council-run').handleCouncilRunTool(input, cwd, {
-      spawnFn: spawnSidecarProcess, checkArgv: buildChildArgv, clientName: detectClient(mcpServer),
+      spawnFn: spawnSidecarProcess, clientName: detectClient(mcpServer),
     });
   },
 

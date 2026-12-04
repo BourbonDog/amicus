@@ -38,7 +38,8 @@ const { COUNCIL_PACK_PARAM_MAP } = require('./mcp-council-pack-map');
  * @param {object} input tool input
  * @param {string} project resolved project dir
  * @param {{spawnFn: Function, clientName: string, autoOpen?: {decide: Function, launch: Function}}} helpers
- *   injected by mcp-server; `autoOpen` is a v4.5 test seam (real modules used when absent)
+ *   injected by mcp-server (`spawnFn` avoids a require cycle; a call without one is refused before any
+ *   write); `autoOpen` is a v4.5 test seam (real modules used when absent). The argv rule is not injected.
  */
 async function handleCouncilRunTool(input, project, helpers) {
   // Task 15 (spec §5.3): validate onComplete FIRST, before any run dir is
@@ -66,9 +67,9 @@ async function handleCouncilRunTool(input, project, helpers) {
   let packRecord = null;
   const notices = [];
   if (input.pack !== undefined) {
-    const { applyPackToMcpInput } = require('./pack/pack-resolve');
-    const pr = applyPackToMcpInput({
-      packRef: input.pack, expectedKind: 'council', input, paramMap: COUNCIL_PACK_PARAM_MAP,
+    // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
+    const pr = require('./mcp-pack-apply').applyPackForMcp({
+      toolName: 'amicus_council_run', packRef: input.pack, expectedKind: 'council', input, paramMap: COUNCIL_PACK_PARAM_MAP,
     });
     // v4.5 final-review T15-m1: amicus_start's own pack-error branch
     // (mcp-server.js) keeps code+hint via buildErrorDoc's JSON envelope; this
@@ -80,7 +81,6 @@ async function handleCouncilRunTool(input, project, helpers) {
     packRecord = pr.packRecord;
     notices.push(...pr.notices);
   }
-  if (packRecord) { const pe = require('./mcp-pack-check').packInputError('amicus_council_run', input, { paramMap: COUNCIL_PACK_PARAM_MAP, packName: packRecord.name }); if (pe) { return textResult(pe, true); } } // the same schema as a typed call (mcp-pack-check.js)
   // MCP has no template param of its own — a pack's briefing.template (merged
   // onto input.template above) is the only way one reaches this handler.
   // {{prompt}} = the briefingFile content; the RENDERED text is what lands in
@@ -103,11 +103,11 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (bench.length < 2) { return textResult('A council needs at least 2 seats.', true); }
   const chair = (typeof input.chair === 'string' && input.chair.trim()) ? input.chair.trim() : CHAIR_DEFAULT;
   if (bench.includes(chair)) {
-    return textResult(`Chair '${chair}' is a bench seat — pick a chair outside the bench (default: ${CHAIR_DEFAULT}).`, true);
+    return textResult(`The chair is a bench seat — pick a chair outside the bench (default: ${CHAIR_DEFAULT}).`, true); // never the value
   }
   const critic = (typeof input.critic === 'string' && input.critic.trim()) ? input.critic.trim() : null;
   if (critic && !bench.includes(critic)) {
-    return textResult(`Critic '${critic}' must be one of the bench seats (${bench.join(', ')}).`, true);
+    return textResult('The critic must be one of the bench seats.', true); // never the value
   }
   const lenses = Array.isArray(input.lenses) && input.lenses.length ? input.lenses : null;
   if (critic && lenses) { return textResult('critic and lenses are mutually exclusive in v4.0.', true); }
@@ -179,7 +179,9 @@ async function handleCouncilRunTool(input, project, helpers) {
   // Named mutant TOOLSEMITALWAYS: `mt.ids` (an array) is always truthy even when empty — swapping `.length` for a bare `mt.ids` check pushes `--tools ''` on every run; reddens 'absent tools/agent leave the argv byte-identical' in tests/mcp-council-run.test.js.
   if (mt.ids.length) { args.push('--tools', mt.ids.join(',')); }
   if (input.agent) { args.push('--agent', input.agent); }
-  if (helpers.checkArgv) { try { helpers.checkArgv(args); } catch (err) { return textResult(`Failed to start council run: ${err.message}`, true); } } // D3: judged before the first write
+  // Fail closed, before the first write: the rule is required here, never injected, and the starter must be present.
+  if (typeof helpers.spawnFn !== 'function') { return textResult('Failed to start council run: no child process starter was supplied.', true); }
+  try { require('./mcp-child-argv').judgeChildArgv(args, { models: bench, lenses, tools: mt.ids }); } catch (err) { return textResult(`Failed to start council run: ${err.message}`, true); }
   try {
     fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
     require('./utils/run-file-write').writeRunFile(briefingPath, briefing, { mode: 0o600 }); // refused when briefing.md is a link

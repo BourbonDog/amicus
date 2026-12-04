@@ -40,7 +40,7 @@ afterEach(() => {
 // shouldAutoOpenWorkspace/launchWorkspaceWindowDetached modules.
 const helpers = ({ spawnCalls = [], autoOpen } = {}) => ({
   spawnFn: (args, dir) => { spawnCalls.push({ args, dir }); return { pid: 4242 }; },
-  clientName: 'claude-code',
+  clientName: 'cowork',
   ...(autoOpen ? { autoOpen } : {}),
 });
 const input = (extra = {}) => ({ briefingFile, models: ['gemini', 'gpt', 'qwen'], ...extra });

@@ -139,4 +139,18 @@ describe('amicus_council_run and pack path arguments', () => {
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain('pack names a network or device path');
   });
+
+  test('amicus_council_run refuses a network pack path before reading it (as amicus_start and amicus_fanout do)', async () => {
+    const spawnFn = jest.fn(() => { throw new Error('must not spawn'); });
+    const spy = installFsTouchSpy(MARKERS);
+    let res;
+    try {
+      res = await handleCouncilRunTool({ briefingFile: 'b.md', pack: REMOTE[0][1] }, project,
+        { spawnFn, clientName: 'cowork', autoOpen: { decide: () => false, launch: () => {} } });
+    } finally { spy.uninstall(); }
+    expect(spy.touches).toEqual([]);
+    expect(spawnFn).not.toHaveBeenCalled();
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain('pack names a network or device path');
+  });
 });

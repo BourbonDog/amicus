@@ -33,7 +33,7 @@ function mcpCouncilRun(project, root) {
   const briefingFile = path.join(root, 'brief-in.md');
   fs.writeFileSync(briefingFile, 'Review this.');
   return src('mcp-council-run').handleCouncilRunTool({ briefingFile, models: ['gemini', 'gpt', 'qwen'], outDir: 'council-r1' }, project, {
-    spawnFn: () => undefined, clientName: 'claude-code',
+    spawnFn: () => undefined, clientName: 'cowork',
     autoOpen: { decide: () => ({ open: false, reason: 'test' }), launch: () => ({ launched: false }) },
   });
 }

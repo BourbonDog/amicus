@@ -113,7 +113,7 @@ describe('buildChildArgv: refusals', () => {
 
   test.each([
     [['start', '--context-since', '2 hours'], 'must be a duration'],
-    [['start', '--timeout', 'NaN'], 'must be a number'],
+    [['start', '--timeout', 'NaN'], 'must be a positive number'],
     [['start', '--context-turns', '2.5'], 'must be a whole number'],
     [['fanout', '--models', 'a b,c/d'], 'model aliases'],
     [['council', 'run', '--lenses', 'cost,-x'], 'lens names'],
@@ -165,5 +165,52 @@ describe('why the rule is shaped this way (measured on src/cli.js :: parseArgs)'
     const p = parseArgs(['resume', '--', '-x']);
     expect(p._).toEqual(['resume']);
     expect(p['']).toBe('-x');
+  });
+});
+
+describe('fix wave: amounts, repeated flags, wider controls, list items', () => {
+  const { judgeChildArgv } = require('../src/mcp-child-argv');
+
+  test('an amount passes only as the exact text String(number) writes for a positive finite number', () => {
+    for (const n of [2.5, 30, 1e-9, 0.1 + 0.2, 1234567890, 1e21]) {
+      const out = buildChildArgv(['start', '--max-cost', String(n)]);
+      expect(out).toEqual(['start', `--max-cost=${String(n)}`]);
+      expect(parseArgs(out)['max-cost']).toBe(n);
+    }
+    for (const bad of ['1e999', 'Infinity', 'NaN', '0x10', '+1', '0', '00', '1.50', '01', ' 1', '1 ', '1E5', '.5', '1.', '0.0']) {
+      const err = refusal(['start', '--max-cost', bad]);
+      expect(err).toBeInstanceOf(ChildArgvRefused);
+      expect(err.message).toContain('must be a positive number written in its shortest form');
+    }
+  });
+
+  test('a flag given twice in one list is refused, never last-one-wins', () => {
+    const err = refusal(['start', '--tag', 'a', '--tag', 'b']);
+    expect(err).toBeInstanceOf(ChildArgvRefused);
+    expect(err.message).toBe('refused before start: tag (--tag) is given more than once');
+    expect(refusal(['fanout', '--json', '--json'])).toBeInstanceOf(ChildArgvRefused);
+  });
+
+  test('C1 controls and the two Unicode line separators are refused like C0 controls', () => {
+    for (const cp of [0x80, 0x85, 0x9f, 0x2028, 0x2029]) {
+      const err = refusal(['start', '--template', `a${C(cp)}b`]);
+      expect(err).toBeInstanceOf(ChildArgvRefused);
+      expect(err.message).toContain('must not contain control characters');
+    }
+    expect(buildChildArgv(['start', '--template', `a${C(0xa0)}b`])).toHaveLength(2);
+  });
+
+  test('a list is judged item by item before it is joined: an item holding a comma is refused', () => {
+    const list = (lenses) => ['council', 'run', '--lenses', lenses.join(',')];
+    expect(judgeChildArgv(list(['cost', 'security review']), { lenses: ['cost', 'security review'] }))
+      .toEqual(['council', 'run', '--lenses=cost,security review']);
+    for (const items of [['a,b', 'c'], ['-x', 'c'], ['', 'c'], [1, 'c'], [`a${C(10)}`, 'c']]) {
+      const err = (() => { try { judgeChildArgv(list(items.map(String)), { lenses: items }); } catch (e) { return e; } return null; })();
+      expect(err).toBeInstanceOf(ChildArgvRefused);
+      expect(err.message).toMatch(/^refused before start: an item of lenses \(--lenses\) /);
+    }
+    const m = (() => { try { judgeChildArgv(['fanout', '--models', 'a/b,c/d'], { models: ['a/b,c/d'] }); } catch (e) { return e; } return null; })();
+    expect(m).toBeInstanceOf(ChildArgvRefused);
+    expect(m.message).toContain('must not contain a comma');
   });
 });

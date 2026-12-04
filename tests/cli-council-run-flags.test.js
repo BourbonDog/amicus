@@ -503,7 +503,7 @@ describe('an --out-dir already in use (D-04, SL-4)', () => {
     let argv = null;
     const res = await handleCouncilRunTool({ briefingFile, models: ['gemini', 'gpt', 'qwen'] }, tmp, {
       spawnFn: (a) => { argv = a; },
-      clientName: 'claude-code',
+      clientName: 'cowork',
       autoOpen: { decide: () => ({ open: false, reason: 'test' }), launch: () => ({}) },
     });
     expect(res.isError).toBeUndefined();

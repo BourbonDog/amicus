@@ -49,4 +49,40 @@ function packInputError(toolName, input, { paramMap, forward = {}, packName }) {
   return refuse(fields[arg], arg, r.error.issues[0].message);
 }
 
-module.exports = { packInputError };
+/** The base schema under optional/default/nullable (zod 4). */
+function baseOf(s) {
+  let t = s;
+  while (t && t._zod && ['optional', 'default', 'nullable'].includes(t._zod.def.type)) { t = t._zod.def.innerType; }
+  return t;
+}
+
+/**
+ * A pack's lists (`bench` for `models`; `lenses` on amicus_council_run), judged as lists of the tool
+ * schema's item type BEFORE the pack merge joins them with commas and splits them back
+ * (`pack/pack-resolve.js :: toArgValue/fromArgValue`, shared with the CLI and left as it is): a
+ * non-text item, or an item holding a comma, would otherwise come out of the merge reshaped.
+ * @param {string} toolName a tool that takes `pack`
+ * @param {object} pack the pack as read (`pack/pack-store.js :: readPack`), not yet validated
+ * @returns {string|null} the refusal (names the pack, the field and the argument, never a value), or null
+ */
+function packListError(toolName, pack) {
+  const tool = require('./mcp-tools').getTools().find((t) => t.name === toolName);
+  const schema = (tool && tool.inputSchema) || {};
+  const name = typeof pack.name === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(pack.name) ? pack.name : null;
+  const refuse = (field, arg, rule) => collapseExcerpt(`Error: ${name ? `pack '${name}'` : 'the pack'} sets ${field} (for ${arg}), which does not meet that argument's rule: ${rule}`, 400);
+  const lists = [['bench', 'models', pack.bench, Array.isArray(pack.bench)]];
+  if (toolName === 'amicus_council_run') { lists.push(['lenses', 'lenses', pack.lenses, pack.lenses !== undefined && pack.lenses !== null]); }
+  for (const [field, arg, value, judged] of lists) {
+    const list = baseOf(schema[arg]);
+    if (!judged || !list || !list._zod || list._zod.def.type !== 'array') { continue; }
+    if (!Array.isArray(value)) { return refuse(field, arg, 'it must be a list'); }
+    for (const item of value) {
+      if (typeof item === 'string' && item.includes(',')) { return refuse(field, arg, 'an item must not contain a comma'); }
+      const r = list._zod.def.element.safeParse(item);
+      if (!r.success) { return refuse(field, arg, `each item: ${r.error.issues[0].message}`); }
+    }
+  }
+  return null;
+}
+
+module.exports = { packInputError, packListError };
