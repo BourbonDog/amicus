@@ -34,6 +34,11 @@ function tryCouncilAbort(project, taskId, useJson) {
   const { abortCouncilRun } = require('./mcp-council-run');
   const res = abortCouncilRun(project, taskId);
   if (!res) { return null; }
+  if (res.refusedTooMany) { // over a ceiling (utils/leg-budget.js): nothing was changed
+    if (useJson) { process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: res.refusedTooMany })); }
+    console.error(res.refusedTooMany);
+    return 1;
+  }
   if (res.alreadyTerminal) {
     if (useJson) {
       console.log(JSON.stringify(buildAbortResult({ scope: 'council-run', taskId, aborted: [] }), null, 2));
@@ -109,14 +114,17 @@ async function handleAbortTaskJson(args, taskId) {
   const { markAborted } = require('./utils/session-abort');
 
   if (meta.type === 'wave') {
-    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // the call's leg budget
-    const aborted = w.aborted;
+    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // every leg, up to the ceiling
+    if (w.refused) { process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: w.refused })); }
+    const shown = require('./utils/leg-budget').reportList(w.aborted); // at most 256 ids listed, the true count given
+    const aborted = shown.list;
     // Only report the wave itself as aborted if its own markAborted write
     // succeeded — mirrors the leg gating above and the --all/single-session
     // gating (aborted[] must list ids ACTUALLY marked aborted per
     // buildAbortResult's doc-comment).
     if (markAborted(sessionDir, 'manual abort')) { aborted.unshift(taskId); }
-    console.log(JSON.stringify({ ...buildAbortResult({ scope: 'wave', taskId, aborted }), ...(w.cut ? { legsCut: true } : {}) }, null, 2));
+    console.log(JSON.stringify({ ...buildAbortResult({ scope: 'wave', taskId, aborted }),
+      ...(shown.cut ? { legsCut: true, legsAbortedCount: shown.count } : {}) }, null, 2));
     return 0;
   }
 
@@ -236,10 +244,10 @@ async function handleAbort(args) {
 
   // F4: aborting a wave aborts every still-running leg too.
   if (meta.type === 'wave') {
-    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // the call's leg budget
+    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // every leg, up to the ceiling
+    if (w.refused) { console.error(w.refused); return 1; }
     markAborted(sessionDir, 'manual abort');
     console.log(`Wave ${taskId} marked as aborted (${w.aborted.length} running leg(s) aborted).`);
-    if (w.cut) { console.error(require('./utils/leg-budget').cutSentence(w.cap)); }
     return 0;
   }
 

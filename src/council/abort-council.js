@@ -1,0 +1,104 @@
+/**
+ * Abort a council run through its pointer (moved out of mcp-council-awareness.js for the size gate, which
+ * re-exports both functions). An abort acts on EVERY leg of every running sub-wave, up to the ceilings in
+ * utils/leg-budget.js (MAX_WAVES sub-waves, ACTION_CEILING legs in total); above either it refuses before
+ * changing anything. The refusal lists it returns are cut at legCap() with the true count given.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+/**
+ * Mark one sub-wave and its legs aborted. A wave or leg id the session door refuses (they come from
+ * run.json and the wave's metadata.json) is skipped, never written, and its refusal is added to `refused`
+ * (and, when given, to `refusedIds` as `{ id, why }`, unformatted, for amicus_abort: mcp-agent-text.js :: refusedField).
+ * @returns {number} legs newly marked
+ */
+function cascadeWave(project, waveId, refused = [], refusedIds = null) {
+  const { markAborted } = require('../utils/session-abort');
+  const { runText } = require('./run-text');
+  const dirOf = (id) => {
+    try { return require('../session-manager').getRunSessionDir(project, id); } catch (err) {
+      refused.push(`${runText(String(id))}: ${err.message}`);
+      if (refusedIds) { refusedIds.push({ id, why: err.message }); }
+      return null;
+    }
+  };
+  const waveDir = dirOf(waveId);
+  if (!waveDir) { return 0; }
+  const meta = readWave(waveDir);
+  let n = 0;
+  // Non-array `legs` (hand-edited or half-written) would throw out of the
+  // for..of and lose the wave-level mark below.
+  for (const legId of Array.isArray(meta.legs) ? meta.legs : []) {
+    const legDir = dirOf(legId);
+    try { if (legDir && markAborted(legDir, 'council abort')) { n++; } }
+    catch { /* skip leg */ }
+  }
+  // Guarded so a failure here cannot discard the legs already marked: the
+  // caller only learns the count through the return value.
+  try { markAborted(waveDir, 'council abort'); } catch { /* best-effort */ }
+  return n;
+}
+
+/** A wave dir's metadata.json, or {} when it is not there yet or unreadable. */
+function readWave(waveDir) {
+  try { return JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8')) || {}; } catch { return {}; }
+}
+
+/**
+ * Abort a council run via its pointer: checkpoint run.json aborted (abort-wins)
+ * and cascade to every in-flight sub-wave + its legs so they settle.
+ * @returns {null|{alreadyTerminal: true, status}|{refusedTooMany: string}|{aborted: true, cascaded: number, refused?: string[], refusedIds?: object[], legsCut?: true, refusedCount?: number}}
+ *   `refusedTooMany`: over a ceiling, nothing changed; `refused`: why each refused wave or leg id was skipped
+ *   (cascadeWave), named through runText, at most legCap() of them; `refusedIds`: the same as `{ id, why }`.
+ */
+function abortCouncilRun(project, taskId) {
+  const aw = require('../mcp-council-awareness');
+  const runState = require('./run-state');
+  const lb = require('../utils/leg-budget');
+  const ptr = aw.readFencedPointer(project, taskId);
+  if (!ptr) { return null; }
+  const run = runState.readRun(ptr.physical);
+  if (!run) { return null; }
+  if (run.status !== 'running') { return { alreadyTerminal: true, status: run.status }; }
+
+  // Count first, change nothing until every ceiling is known to hold.
+  const waves = [];
+  for (const s of run.stages || []) {
+    // A stage's `project` is followed only when it is this run dir's own root, at its physical path (stageRoot).
+    const sRoot = s.status === 'running' ? aw.stageRoot(s.project, ptr) : null;
+    if (!sRoot) { continue; }
+    for (const waveId of aw.subWaveIds(s)) {
+      if (waves.length >= lb.MAX_WAVES) { return { refusedTooMany: lb.wavesSentence() }; }
+      waves.push([sRoot, waveId]);
+    }
+  }
+  let legs = 0;
+  for (const [sRoot, waveId] of waves) {
+    let dir = null;
+    try { dir = require('../session-manager').getRunSessionDir(sRoot, waveId); } catch { continue; } // refused later, by cascadeWave
+    const l = readWave(dir).legs;
+    legs += Array.isArray(l) ? l.length : 0;
+    if (legs > lb.ACTION_CEILING) { return { refusedTooMany: lb.ceilingSentence() }; }
+  }
+
+  let cascaded = 0; const refused = []; const refusedIds = [];
+  for (const [sRoot, waveId] of waves) {
+    try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds); } catch { /* skip sub-wave */ }
+  }
+  runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });
+  const pid = aw.enginePid(run, ptr.physical);
+  const pidRefused = !pid && !!(run.pid || runState.readSpawnPid(ptr.physical)); // recorded but not signallable
+  if (pid) {
+    try { require('../utils/abort-coordinator').waitThenKill(pid).catch(() => {}); }
+    catch { /* best-effort */ }
+  }
+  const shown = lb.reportList(refused); const shownIds = lb.reportList(refusedIds).list;
+  return { aborted: true, cascaded, ...(pidRefused ? { pidRefused } : {}),
+    ...(refused.length ? { refused: shown.list, refusedIds: shownIds } : {}),
+    ...(shown.cut ? { legsCut: true, refusedCount: shown.count } : {}) };
+}
+
+module.exports = { cascadeWave, abortCouncilRun };

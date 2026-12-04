@@ -19,6 +19,7 @@ bin/
 └── amicus.js  # Amicus CLI Entry Point
 src/
 ├── council/
+│   ├── abort-council.js  # Abort a council run through its pointer (moved out of mcp-council-awareness.js for the size gate, which
 │   ├── anonymize.js
 │   ├── briefings-chair-task.js
 │   ├── briefings-chair.js
@@ -373,7 +374,7 @@ src/
 │   ├── run-detail.js  # Council Workspace — run detail: defensive parse of run.json / tally.json /
 │   ├── run-scan.js  # Council Workspace — run discovery (v4.4 spec §4.3 / §5.1).
 │   └── seat-space.js  # Council Workspace — the seat-space PREDICATES (v4.8 PR5b).
-├── cli-abort-wave.js  # `amicus abort <waveId>`: mark a wave's still-running legs aborted, the leg ids taken from the wave's
+├── cli-abort-wave.js  # `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's
 ├── cli-council-run-bench.js  # Bench and input resolution for the council run command.
 ├── cli-council-run-render.js
 ├── cli-council-run-tools.js  # `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`.
@@ -548,7 +549,7 @@ evals/
 <!-- AUTO:modules -->
 | Module | Purpose | Key Exports |
 |--------|---------|-------------|
-| `cli-abort-wave.js` | `amicus abort <waveId>`: mark a wave's still-running legs aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
+| `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
 | `cli-council-run-tools.js` | `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`. | `checkCouncilRunTools()` |
@@ -578,7 +579,7 @@ evals/
 | `mcp-agent-text.js` |  | `agentText()`, `lateErrorField()`, `agentMetadataText()`, `councilStatusText()`, `readNotesBlock()` |
 | `mcp-child-argv.js` |  | `buildChildArgv()`, `judgeChildArgv()`, `ChildArgvRefused()`, `COMMANDS`, `TOOL_COMMANDS` |
 | `mcp-council-auto-open.js` |  | `autoOpenWorkspace()` |
-| `mcp-council-awareness.js` |  | `subWaveIds()`, `countWaveLegs()`, `elapsedOf()`, `enginePid()`, `buildCouncilStatusPayload()` |
+| `mcp-council-awareness.js` |  | `subWaveIds()`, `countWaveLegs()`, `elapsedOf()`, `enginePid()`, `readFencedPointer()` |
 | `mcp-council-bench.js` |  | `resolveBenchInput()`, `auditBenchAliases()` |
 | `mcp-council-pack-map.js` | COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16). | `COUNCIL_PACK_PARAM_MAP` |
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
@@ -601,6 +602,7 @@ evals/
 | `session-manager.js` | Session Manager Module | `assertRunDirWritable()`, `resolveSessionsPath()`, `getRunSessionDir()`, `sessionsPathRefusal()`, `sessionsRootIfSafe()` |
 | `session.js` | Session Resolver | `encodeProjectPath()`, `getSessionDirectory()`, `resolveSession()` |
 | `spend-query.js` |  | `filterRows()`, `groupRows()`, `computeWasted()`, `emptyTokens()`, `addTokens()` |
+| `council/abort-council.js` | Abort a council run through its pointer (moved out of mcp-council-awareness.js for the size gate, which | `cascadeWave()`, `abortCouncilRun()` |
 | `council/anonymize.js` |  | `assignLabels()`, `toGlobalId()`, `toGlobalFindings()`, `rankingToOrder()`, `LETTERS` |
 | `council/briefings-chair-task.js` |  | `CHAIR_ANSWER_VALUES`, `ANSWER_SCALE_ADDENDUM`, `TASK_CHAIR_SYNTHESIS`, `TASK_CHAIR_SYNTHESIS_NO_CLAIMS`, `TASK_CONCURRENCE_CAVEAT` |
 | `council/briefings-chair.js` |  | `dateLine()`, `CHAIR_NO_TOOLS_LEAD`, `CHAIR_NO_TOOLS_PREAMBLE`, `chairRepairPromptFor()`, `CHAIR_VERDICT_VALUES` |
@@ -847,7 +849,7 @@ evals/
 | `utils/input-validators.js` |  | `validateStartInputs()`, `levenshteinDistance()`, `suggestCommand()` |
 | `utils/known-flags.js` |  | `getKnownFlags()`, `unknownFlags()`, `INTERNAL_FLAGS` |
 | `utils/late-error.js` | N-01 (owner decision 2026-12-03): an error the engine reported AFTER a leg had produced usable | `LATE_ERROR_MAX_CHARS`, `lateErrorText()`, `lateErrorRider()`, `isLateError()`, `lateErrorNote()` |
-| `utils/leg-budget.js` | One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word): | `legBudget()`, `legCap()`, `MAX_WAVES`, `cutSentence()` |
+| `utils/leg-budget.js` | One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word): | `legBudget()`, `legCap()`, `MAX_WAVES`, `ACTION_CEILING`, `actionLegs()` |
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |

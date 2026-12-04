@@ -1,15 +1,10 @@
 'use strict';
 /**
- * One call's budget for leg ids and wave records taken from files (src/utils/leg-budget.js): a status,
- * abort or read result carries at most LEG_CAP leg rows in total across all waves (256, or the fan-out cap
- * when AMICUS_FANOUT_MAX_LEGS sets it higher) and inspects at most 64 wave records. Past either bound the
- * result is cut and says so (`legsCut: true`, or a sentence for the terminal).
- *
- * A real wave can list more legs than the bound only when it was launched under a higher
- * AMICUS_FANOUT_MAX_LEGS than the abort runs with. Then the first LEG_CAP legs are marked aborted, the
- * wave itself is marked aborted, the rest keep running until they end on their own, and the result says
- * the list was cut (each remaining leg can be aborted by its own id). With the same setting every leg is
- * aborted. Both cases are rows below.
+ * A status or read call inspects at most 64 wave records and reports at most 256 leg rows in total (or the
+ * fan-out cap when AMICUS_FANOUT_MAX_LEGS sets it higher), saying so when it cut (`legsCut: true`). An
+ * abort or a --retry-failed acts on EVERY leg a wave lists, up to a ceiling of 4096 legs (and 64 sub-waves
+ * for a council run); above it the whole operation is refused before anything changes. The list it
+ * returns is cut at 256 with the cut stated and the true count given (src/utils/leg-budget.js).
  */
 const fs = require('fs');
 const path = require('path');
@@ -84,72 +79,102 @@ describe('status', () => {
   });
 });
 
-describe('abort', () => {
-  test('MCP wave abort: at most 256 leg ids taken from the record, cut and said', async () => {
-    const project = path.join(root, 'p'); fs.mkdirSync(project);
-    fanoutWave(project, 'wbig', ids(5000));
-    const reads = jest.spyOn(fs, 'readFileSync');
-    const res = await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'wbig' }, project);
-    const legReads = reads.mock.calls.filter(([p]) => /[\\/]l\d{5}[\\/]/.test(String(p))).length;
-    expect(legReads).toBeLessThanOrEqual(256);
-    expect(JSON.parse(res.content[0].text).legsCut).toBe(true);
-  });
+describe('abort and retry act on every leg up to the ceiling (4096), and report at most 256', () => {
+  const CEIL = /lists more legs than amicus acts on in one abort or retry \(4096\); nothing was changed/;
+  const waveStatus = (project, id) => JSON.parse(fs.readFileSync(path.join(project, '.claude', 'amicus_sessions', id, 'metadata.json'), 'utf-8')).status;
 
-  test('MCP council abort: at most 64 wave records and 256 leg ids, cut and said', async () => {
-    const { project } = councilWithWaves(100);
-    const reads = jest.spyOn(fs, 'readFileSync');
-    const lstats = jest.spyOn(fs, 'lstatSync');
-    const res = await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'r1' }, project);
-    const legIdsTouched = new Set(lstats.mock.calls.map(([p]) => (String(p).match(/l[0-9]{5}/) || [])[0]).filter(Boolean));
-    expect(legIdsTouched.size).toBeLessThanOrEqual(256); // leg ids looked at: one budget for the call
-    expect(waveReads(reads)).toBeLessThanOrEqual(64 * 2); // each record read for its ids, then by its own abort mark
-    expect(reads.mock.calls.filter(([p]) => /[\\/]l\d{5}[\\/]/.test(String(p))).length).toBeLessThanOrEqual(256); // leg ids: one budget for the call
-    const doc = JSON.parse(res.content[0].text);
-    expect(doc.legsCut).toBe(true);
-  });
-
-  test('CLI abort --json on a wave: cut and said', async () => {
-    const project = path.join(root, 'p'); fs.mkdirSync(project);
-    fanoutWave(project, 'wbig', ids(5000));
-    const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wbig'], cwd: project, json: true }));
-    expect(JSON.parse(r.out).legsCut).toBe(true);
-  });
-
-  test('CLI abort on a wave: cut and said on stderr', async () => {
-    const project = path.join(root, 'p'); fs.mkdirSync(project);
-    fanoutWave(project, 'wbig', ids(5000));
-    const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wbig'], cwd: project }));
-    expect(r.err).toMatch(/lists more legs than amicus reads from one call \(256\)/);
-  });
-
-  test('a real wave of 300 running legs, aborted with the same AMICUS_FANOUT_MAX_LEGS it ran under: every leg is aborted', async () => {
-    process.env.AMICUS_FANOUT_MAX_LEGS = '300';
+  test('CLI abort --json, a wave of 300 running legs: all 300 aborted; the list is cut at 256 and the true count given', async () => {
     const project = path.join(root, 'p'); fs.mkdirSync(project);
     fanoutWave(project, 'wreal', ids(300), 300);
     const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wreal'], cwd: project, json: true }));
     const doc = JSON.parse(r.out);
-    expect(doc.aborted).toHaveLength(301); // the wave and its 300 legs
-    expect(doc).not.toHaveProperty('legsCut');
+    expect(ids(300).filter((id) => legStatus(project, id) !== 'aborted')).toEqual([]);
+    expect(doc.aborted).toHaveLength(257); // the wave and the first 256 legs
+    expect(doc).toMatchObject({ legsCut: true, legsAbortedCount: 300 });
+  });
+
+  test('CLI abort (human), 300 running legs: all aborted, the count says 300', async () => {
+    const project = path.join(root, 'p'); fs.mkdirSync(project);
+    fanoutWave(project, 'wreal', ids(300), 300);
+    const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wreal'], cwd: project }));
+    expect(r.out).toMatch(/Wave wreal marked as aborted \(300 running leg\(s\) aborted\)/);
     expect(ids(300).filter((id) => legStatus(project, id) !== 'aborted')).toEqual([]);
   });
 
-  test('the same wave aborted WITHOUT that setting: the first 256 legs and the wave are aborted, 44 keep running, and it says so', async () => {
+  test('CLI abort, a record listing 4097 legs: refused before anything is changed', async () => {
+    const project = path.join(root, 'p'); fs.mkdirSync(project);
+    fanoutWave(project, 'wbig', ids(4097), 3);
+    const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wbig'], cwd: project }));
+    expect(`${r.out}${r.err}`).toMatch(CEIL);
+    expect(r.ret).toBe(1);
+    expect(waveStatus(project, 'wbig')).toBe('running');
+    expect(ids(3).map((id) => legStatus(project, id))).toEqual(['running', 'running', 'running']);
+  });
+
+  test('CLI abort --json, 4097 legs: refused as a JSON error, nothing changed', async () => {
+    const project = path.join(root, 'p'); fs.mkdirSync(project);
+    fanoutWave(project, 'wbig', ids(4097), 3);
+    const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wbig'], cwd: project, json: true }));
+    expect(`${r.out}${r.err}`).toMatch(CEIL);
+    expect(waveStatus(project, 'wbig')).toBe('running');
+    expect(legStatus(project, ids(1)[0])).toBe('running');
+  });
+
+  test('MCP wave abort, 300 running legs: all aborted, legsAborted 300', async () => {
     const project = path.join(root, 'p'); fs.mkdirSync(project);
     fanoutWave(project, 'wreal', ids(300), 300);
-    const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wreal'], cwd: project, json: true }));
-    const doc = JSON.parse(r.out);
-    expect(doc.aborted).toHaveLength(257);
-    expect(doc.legsCut).toBe(true);
-    expect(ids(300).filter((id) => legStatus(project, id) === 'running')).toEqual(ids(300).slice(256));
+    const doc = JSON.parse((await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'wreal' }, project)).content[0].text);
+    expect(doc.legsAborted).toBe(300);
+    expect(ids(300).filter((id) => legStatus(project, id) !== 'aborted')).toEqual([]);
   });
-});
 
-describe('retry', () => {
-  test('a retry of a wave whose record lists more legs than one call reads is refused before anything is launched', () => {
+  test('MCP wave abort, 4097 legs: refused, nothing changed', async () => {
     const project = path.join(root, 'p'); fs.mkdirSync(project);
-    fanoutWave(project, 'wbig', ids(5000), 0, 'complete');
+    fanoutWave(project, 'wbig', ids(4097), 3);
+    const res = await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'wbig' }, project);
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(CEIL);
+    expect(waveStatus(project, 'wbig')).toBe('running');
+    expect(legStatus(project, ids(1)[0])).toBe('running');
+  });
+
+  test('council abort, more than 64 sub-wave records: refused, run.json unchanged', async () => {
+    const { project, runDir } = councilWithWaves(65);
+    const res = await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'r1' }, project);
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/more sub-waves than amicus acts on in one abort \(64\); nothing was changed/);
+    expect(JSON.parse(fs.readFileSync(path.join(runDir, 'run.json'), 'utf-8')).status).toBe('running');
+  });
+
+  test('council abort, 17 sub-waves of 256 legs (4352 > 4096): refused, nothing changed', async () => {
+    const { project, runDir } = councilWithWaves(16); // plus the stage's own w1: 17 records
+    const res = await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'r1' }, project);
+    expect(res.content[0].text).toMatch(/acts on in one abort or retry \(4096\); nothing was changed/);
+    expect(JSON.parse(fs.readFileSync(path.join(runDir, 'run.json'), 'utf-8')).status).toBe('running');
+  });
+
+  test('control: council abort within the bounds aborts the run', async () => {
+    const { project, runDir } = councilWithWaves(2);
+    const doc = JSON.parse((await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'r1' }, project)).content[0].text);
+    expect(doc.status).toBe('aborted');
+    expect(JSON.parse(fs.readFileSync(path.join(runDir, 'run.json'), 'utf-8')).status).toBe('aborted');
+  });
+
+  test('retry, a record listing 300 legs: every leg is considered', () => {
+    const project = path.join(root, 'p'); fs.mkdirSync(project);
+    const sessions = path.join(project, '.claude', 'amicus_sessions');
+    fanoutWave(project, 'wdone', ids(300), 0, 'complete');
+    for (const id of ids(300)) { json(path.join(sessions, id, 'metadata.json'), { taskId: id, status: 'error', model: 'm' }); }
+    const plan = require('../src/sidecar/fanout-retry').buildRetryPlan('wdone', project, {});
+    expect(plan.error).toBeUndefined();
+    expect(plan.eligible).toHaveLength(300);
+  });
+
+  test('retry, a record listing 4097 legs: refused before anything is launched', () => {
+    const project = path.join(root, 'p'); fs.mkdirSync(project);
+    fanoutWave(project, 'wbig', ids(4097), 0, 'complete');
     const plan = require('../src/sidecar/fanout-retry').buildRetryPlan('wbig', project, {});
     expect(plan.eligible).toEqual([]);
-    expect(plan.error).toMatch(/lists more legs than amicus reads from one call \(256\)/);
+    expect(plan.error).toMatch(CEIL);
   });
 });

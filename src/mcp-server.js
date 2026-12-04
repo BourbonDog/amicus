@@ -1277,12 +1277,13 @@ const handlers = {
       // mark run.json aborted + cascade to the active wave/leg records.
       const council = require('./mcp-council-run').abortCouncilRun(cwd, input.taskId);
       if (council) {
+        if (council.refusedTooMany) { return textResult(council.refusedTooMany, true); } // over a ceiling: nothing changed
         if (council.alreadyTerminal) {
           return textResult(`Council run ${input.taskId} is not running (status: ${shownStatus(council.status)}).`);
         }
         return textResult(JSON.stringify(forCaller({
           taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...refusedField(council.refusedIds),
-          ...(council.legsCut ? { legsCut: true } : {}), // utils/leg-budget.js: the record listed more than one call reads
+          ...(council.legsCut ? { legsCut: true, refusedCount: council.refusedCount } : {}), // the refused list, cut (utils/leg-budget.js)
           message: `Council run abort requested. ${council.cascaded} running leg(s) marked aborted; ` +
             'the engine process will finalize run.json as aborted shortly.',
         }, opts)));
@@ -1306,8 +1307,10 @@ const handlers = {
       // so a live orchestrator settles gracefully during the grace window.
       let legsAborted = 0;
       const refused = []; // a leg id the session door refuses: named and skipped, never written (the CLI's legDirOrSkip)
-      const budget = require('./utils/leg-budget').legBudget(); // at most 256 leg ids from the record (utils/leg-budget.js)
-      for (const legId of budget.legs(metadata.legs)) {
+      const lb = require('./utils/leg-budget');
+      const allLegs = lb.actionLegs(metadata.legs); // every leg, up to the ceiling; above it nothing is changed
+      if (!allLegs) { return textResult(lb.ceilingSentence(), true); }
+      for (const legId of allLegs) {
         try { safeSessionDir(cwd, legId); } catch (err) { refused.push({ id: legId, why: err.message }); continue; }
         try {
           const legMeta = readMetadata(legId, cwd);
@@ -1323,8 +1326,8 @@ const handlers = {
       // must not block on the grace period.
       waitThenKill([metadata.pid, metadata.goPid]).catch(() => { /* best-effort */ });
       return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
-        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid), ...refusedField(refused),
-        ...(budget.cut ? { legsCut: true } : {}),
+        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid), ...refusedField(lb.reportList(refused).list),
+        ...(lb.reportList(refused).cut ? { legsCut: true, refusedCount: refused.length } : {}),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
           'the fan-out process will terminate shortly.',
       }), opts)));

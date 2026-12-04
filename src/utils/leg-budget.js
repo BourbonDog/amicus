@@ -8,8 +8,10 @@
  * legCap() is 256, or the fan-out cap when AMICUS_FANOUT_MAX_LEGS sets it higher
  * (sidecar/fanout-validate.js :: maxFanoutLegs: a wave amicus launches under that setting lists no more
  * legs than that). MAX_WAVES is 64: no documented limit on sub-waves per stage exists to derive it from.
- * Ids are taken in the record's order, so an abort of a real wave launched under a higher fan-out cap than
- * the aborting process has marks the first legCap() legs and reports the list as cut.
+ * An ABORT or a --retry-failed is not bounded by legCap(): it acts on every leg a wave lists, up to
+ * ACTION_CEILING (no documented maximum of AMICUS_FANOUT_MAX_LEGS exists, so 4096), and on at most MAX_WAVES
+ * sub-waves of a council run; above either it refuses the whole operation before changing anything
+ * (actionLegs, ceilingSentence, wavesSentence). The list it then returns is cut at legCap() (reportList).
  * Leaf module: ../sidecar/fanout-validate only lazily.
  */
 'use strict';
@@ -45,10 +47,32 @@ function legBudget() {
   return b;
 }
 
-/** The terminal sentence for a cut list. */
-function cutSentence(cap) {
-  return `The wave record lists more legs than amicus reads from one call (${cap}); only those were handled. `
-    + 'Abort or read any other leg by its own id.';
+/** An abort or a retry acts on at most this many legs; above it the operation is refused, nothing changed. */
+const ACTION_CEILING = 4096;
+
+/** Every leg id an abort or a retry acts on, or null when the record lists more than ACTION_CEILING (refuse). */
+function actionLegs(ids) {
+  const list = Array.isArray(ids) ? ids : [];
+  return list.length > ACTION_CEILING ? null : list;
 }
 
-module.exports = { legBudget, legCap, MAX_WAVES, cutSentence };
+/** A list an abort returns: at most legCap() entries; `cut` and the true `count` when it held more. */
+function reportList(list) {
+  const cap = legCap();
+  return list.length > cap ? { list: list.slice(0, cap), cut: true, count: list.length } : { list, cut: false, count: list.length };
+}
+
+/** The refusal for a wave record over ACTION_CEILING. */
+function ceilingSentence() {
+  return `The wave record lists more legs than amicus acts on in one abort or retry (${ACTION_CEILING}); nothing was changed. `
+    + 'Abort or retry its legs by their own ids.';
+}
+
+/** The refusal for a council run over MAX_WAVES sub-waves. */
+function wavesSentence() {
+  return `The run lists more sub-waves than amicus acts on in one abort (${MAX_WAVES}); nothing was changed. Abort its waves by their own ids.`;
+}
+
+module.exports = {
+  legBudget, legCap, MAX_WAVES, ACTION_CEILING, actionLegs, reportList, ceilingSentence, wavesSentence,
+};
