@@ -119,7 +119,7 @@ describe('council abort with a planted run.json pid', () => {
 
   test('the recorded pid is signalled after the grace window', async () => {
     seed(54321); plantRecord(project, 'council', 'pg1', 54321);
-    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0, signalPlanned: true });
+    expect(abortCouncilRun(project, 'pg1')).toEqual({ aborted: true, cascaded: 0, signalPlanned: true, processes: [{ kind: 'council', pid: 54321 }] });
     await new Promise((r) => setTimeout(r, 400)); // grace 20 ms, then one 250 ms poll
     expect(killSpy).toHaveBeenCalledWith(54321, 'SIGTERM');
   });

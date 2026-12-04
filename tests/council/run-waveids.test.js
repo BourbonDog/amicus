@@ -160,7 +160,7 @@ describe('full loop: engine-written run.json is abortable per leg', () => {
     };
     await runCouncil(baseOptions(tmp), deps(scriptedLaunchers(script)));
 
-    expect(outcome).toEqual({ aborted: true, cascaded: 1, signalPlanned: true });
+    expect(outcome).toEqual({ aborted: true, cascaded: 1, signalPlanned: true, processes: [{ kind: 'council', pid: 424242 }] });
     expect(JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8')).status)
       .toBe('aborted');
     expect(runState.readRun(runDir()).status).toBe('aborted');   // abort-wins survives finalize

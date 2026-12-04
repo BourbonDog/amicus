@@ -105,6 +105,8 @@ const PINS = {
   'src/utils/engine-lock.js': ['process.kill(meta.pid, 0);'],
   'src/utils/session-lock.js': ['process.kill(pid, 0);'],
   'src/utils/process-record.js': ['kill: deps.kill || ((p) => process.kill(p, 0)),'],
+  // the heartbeat's liveness probe of an engine it owns (signal 0, the recorded pid).
+  'src/utils/process-record-own.js': ['const kill = (deps && deps.kill) || ((p) => process.kill(p, 0));'],
   // a list of program names the same-name notice checks; nothing is started from it.
   'src/utils/same-name-notice.js': ["const PROGRAM_NAMES = Object.freeze(['npm', 'claude', 'git', 'powershell', 'taskkill']);"],
 };
