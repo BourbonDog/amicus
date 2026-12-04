@@ -188,6 +188,13 @@ function resolvePhysical(trusted, target, o) {
       let entry; // the parent lists every component the walk steps through, under the name it is spelled by
       try { entry = listed(cur, it.c); } catch (err) { return refuse('unreadable', firstLink || it.t, rootGate.errorCode(lerr || err)); }
       const next = P.join(cur, entry ? entry.name : it.c); // a letter-case variant: the listed spelling
+      if (entry && entry.name !== it.c) {
+        // Judge the LISTED entry, never the caller's spelling: the volume's case table and JS lowercasing can
+        // disagree, so the caller's text may open another entry than the one the walk steps through.
+        if (!gate(next)) { return refuse('escapes', firstLink || it.t); }
+        st = undefined; lerr = null;
+        try { st = remembered(memo, 'lstat', next, () => io.lstatSync(next)); } catch (err) { lerr = err; }
+      }
       if (lerr) {
         // Missing: nothing beyond it can be a link. Windows reports ENOENT from lstat on a junction whose
         // target is a network path, so ENOENT counts as missing only when the parent's listing lacks the name.
