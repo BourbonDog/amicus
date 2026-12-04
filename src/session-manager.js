@@ -8,6 +8,8 @@
 const path = require('path');
 // The refusal sentences: a leaf (no require cycle), loaded with this module so a refusal never loads one.
 const { refusalSentence } = require('./utils/fence-messages');
+// The run-folder guard's `inside` test, shared (a leaf over the resolver: it does not require this module).
+const { insideProject } = require('./council/run-dir-guard');
 
 /** Canonical session dir name — new sessions are written here. */
 const SESSIONS_DIR = 'amicus_sessions';
@@ -88,7 +90,7 @@ function resolveSessionsPath(projectDir, rel = '', opts = {}) {
   const target = P.resolve(asGiven);
   const inside = !isHomeFolder(P, project, o.platform); // the home store keeps a `.claude` linked elsewhere
   let r = lw.resolvePhysical(project, dir, { ...o, linkDepth: 2, inside }); // `.claude` and amicus_sessions only
-  if (r.ok && inside && !require('./council/run-dir-guard').insideProject(project, r.physical, o)) { r = { ok: false, reason: 'outside', at: dir }; }
+  if (r.ok && inside && !insideProject(project, r.physical, o)) { r = { ok: false, reason: 'outside', at: dir }; }
   if (r.ok && rel && r.exists) { // below the physical sessions dir: no link at any depth, nothing outside it
     const b = lw.resolveBelow(r.physical, rel, { fs: o.io, platform: o.platform, memo: o.memo }, project);
     r = b.ok || r.physical === dir ? b : { ...b, at: P.join(dir, rel) }; // a refusal names the entry under the project

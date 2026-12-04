@@ -277,11 +277,12 @@ describe('the pointer readers refuse a linked sessions dir or pointer file', () 
     fs.mkdirSync(path.join(p, 'council-a1'), { recursive: true });
     return p;
   }
-  // Fix round 2 (review N3): a link to a LOCAL directory is followed (shared .claude, dotfiles); only a
-  // network, device or unreadable target is refused (tests/session-dir-links.test.js pins those).
+  // Fix round 2 (review N3): a link to a LOCAL directory inside the project is followed; a network, device
+  // or unreadable target is refused (tests/session-dir-links.test.js), and so is one outside the project
+  // (tests/session-dir-inside-project.test.js).
   test('a sessions dir that is a link to a local directory is read through the link', () => {
     const p = project();
-    const elsewhere = path.join(root, 'elsewhere');
+    const elsewhere = path.join(p, 'elsewhere');
     fs.mkdirSync(elsewhere);
     fs.writeFileSync(path.join(elsewhere, 'council-a1.json'), JSON.stringify({ runId: 'a1', runDir: path.join(p, 'council-a1') }));
     fs.mkdirSync(path.join(p, '.claude'));
@@ -293,7 +294,7 @@ describe('the pointer readers refuse a linked sessions dir or pointer file', () 
 
   test('a .claude dir that is a link to a local directory is read through the link too', () => {
     const p = project();
-    const elsewhere = path.join(root, 'elsewhere');
+    const elsewhere = path.join(p, 'elsewhere');
     fs.mkdirSync(path.join(elsewhere, 'amicus_sessions'), { recursive: true });
     fs.writeFileSync(path.join(elsewhere, 'amicus_sessions', 'council-a1.json'), JSON.stringify({ runId: 'a1', runDir: path.join(p, 'council-a1') }));
     expect(linkDir(elsewhere, path.join(p, '.claude'))).not.toBeNull();

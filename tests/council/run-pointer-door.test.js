@@ -65,10 +65,12 @@ describe('accepted (controls)', () => {
     expect(runState().readPointer(project, 'r1')).toEqual({ runId: 'r1', runDir: runDir() });
   });
 
-  test('a .claude linked to a LOCAL directory: the pointer is written below the physical sessions dir', () => {
-    link(path.join(project, '.claude'));
+  test('a .claude linked to a LOCAL directory inside the project: the pointer is written below the physical sessions dir', () => {
+    const inner = path.join(project, 'kept-claude');
+    fs.mkdirSync(inner, { recursive: true });
+    fs.symlinkSync(inner, path.join(project, '.claude'), DIR_LINK); links.push(path.join(project, '.claude'));
     const p = runState().writePointer(project, 'council-r1', runDir());
-    expect(p).toBe(path.join(decoy, 'amicus_sessions', 'council-r1.json'));
+    expect(p).toBe(path.join(inner, 'amicus_sessions', 'council-r1.json'));
     expect(JSON.parse(fs.readFileSync(p, 'utf-8'))).toEqual({ runId: 'r1', runDir: runDir() });
     expect(runState().readPointer(project, 'r1')).toEqual({ runId: 'r1', runDir: runDir() });
   });
