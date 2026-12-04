@@ -16,6 +16,8 @@ const FLAG_VALUES = new Map([[true, true], ['true', true], ['1', true], ['false'
 const NO_FLAG = `no-${T.TRUST_FLAG}`;
 const FLAG_VALUE_ERROR = `Error: --${T.TRUST_FLAG} takes no value, or one of true, 1, false, 0`;
 const NO_FLAG_VALUE_ERROR = `Error: --${NO_FLAG} takes no value`;
+const FLAG_SPACED_ERROR = `Error: --${T.TRUST_FLAG} does not take a separate value: write `
+  + `--${T.TRUST_FLAG}=<value>, or use --${NO_FLAG}`;
 const FLAG_CONFLICT_ERROR = `Error: --${T.TRUST_FLAG} was given both to trust and not to trust the project`;
 const FLAG_COMMAND_ERROR = `Error: --${T.TRUST_FLAG} applies only to commands that start the engine: `
   + 'start, continue, resume, fanout, council run, models --check --live';
@@ -32,6 +34,17 @@ function occurrences(args) {
 }
 
 /**
+ * True when either form was typed bare and immediately followed by a true/false/1/0 positional
+ * (cli.js :: parseArgs records it without consuming the token: a prompt word keeps its meaning).
+ * @param {object} args parsed CLI args
+ * @returns {boolean}
+ */
+function spaced(args) {
+  const s = args.__spacedValues;
+  return !!s && typeof s.has === 'function' && (s.has(T.TRUST_FLAG) || s.has(NO_FLAG));
+}
+
+/**
  * This process's choice: true (trust), false (an explicit no, which decides), null (not given).
  * Anything a usage error would refuse reads as false, so it never trusts.
  * @param {object} args parsed CLI args
@@ -40,6 +53,7 @@ function occurrences(args) {
 function readTrustFlag(args) {
   const occ = occurrences(args);
   if (!occ.length) { return null; }
+  if (spaced(args)) { return false; }
   return occ.every((o) => o === 'yes');
 }
 
@@ -54,6 +68,7 @@ function trustFlagUsageError(args) {
   const occ = occurrences(args);
   const err = (message) => ({ code: 'BAD_ARGS', message, hint: null });
   if (!occ.length) { return null; }
+  if (spaced(args)) { return err(FLAG_SPACED_ERROR); }
   if (occ.includes('bad')) { return err(FLAG_VALUE_ERROR); }
   if (occ.includes('badNo')) { return err(NO_FLAG_VALUE_ERROR); }
   if (occ.includes('yes') && occ.includes('no')) { return err(FLAG_CONFLICT_ERROR); }

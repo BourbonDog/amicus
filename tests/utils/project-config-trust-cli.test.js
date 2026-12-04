@@ -212,3 +212,15 @@ describe('the flag given more than once', () => {
         + 'start, continue, resume, fanout, council run, models --check --live');
   });
 });
+
+describe('a boolean-looking positional right after the flag', () => {
+  const SPACED = 'Error: --trust-project-config does not take a separate value: write '
+    + '--trust-project-config=<value>, or use --no-trust-project-config';
+
+  it.each([['trust-project-config'], ['no-trust-project-config']])('after --%s: a usage error that does not trust', (key) => {
+    const args = { _: ['start', 'false'], [key]: true, __spacedValues: new Set([key]) };
+    expect(C.trustFlagUsageError(args)).toEqual({ code: 'BAD_ARGS', message: SPACED, hint: null });
+    C.applyCliTrust(args, () => {}, { env: {}, configPath: absentCfg(), home: tmp });
+    expect(T.getCliTrustFlag()).toBe(false);
+  });
+});
