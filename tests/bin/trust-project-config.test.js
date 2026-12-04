@@ -55,8 +55,22 @@ test('--trust-project-config: no notice', () => {
   expect(noticeLines(run(councilRun(proj, '--trust-project-config')).stderr)).toEqual([]);
 });
 
-test('nothing to ignore: no notice, even with a malformed opt-in', () => {
-  expect(noticeLines(run(councilRun(empty), { AMICUS_TRUST_PROJECT_CONFIG: 'yes' }).stderr)).toEqual([]);
+test('nothing to ignore and no problem: no notice', () => {
+  expect(noticeLines(run(councilRun(empty)).stderr)).toEqual([]);
+});
+
+test.each([
+  ['the env var', { AMICUS_TRUST_PROJECT_CONFIG: 'yes' }, null, 'AMICUS_TRUST_PROJECT_CONFIG must be 1, true, 0 or false'],
+  ['the config key', {}, '{"trustProjectConfig":"true"}', 'trustProjectConfig in the amicus config must be true or false'],
+])('nothing to ignore, but a malformed opt-in in %s (with --json too): one line names the problem', (_l, env, cfg, problem) => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'cfg-'));
+  if (cfg) { fs.writeFileSync(path.join(dir, 'config.json'), cfg); }
+  for (const extra of [[], ['--json']]) {
+    const lines = noticeLines(run([...councilRun(empty), ...extra], { ...env, AMICUS_CONFIG_DIR: dir }).stderr);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(`The trust setting was not applied: ${problem}.`);
+    expect(lines[0]).not.toContain('ignored here');
+  }
 });
 
 test('a malformed env opt-in is named in the notice and its value is not printed', () => {

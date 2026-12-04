@@ -63,7 +63,10 @@ function applyCliTrust(args, write, deps = {}) {
   if (!startsEngine(args)) { return null; }
   const dir = typeof args.cwd === 'string' && args.cwd ? args.cwd : process.cwd();
   const line = T.projectConfigNotice(dir, deps);
-  if (line) { try { write(`${line}\n`); } catch { /* a dead stderr never blocks the run */ } }
+  if (line) {
+    try { write(`${line}\n`); } catch { /* a dead stderr never blocks the run */ }
+    T.setTrustProblemSurfaced(true);
+  }
   return line;
 }
 

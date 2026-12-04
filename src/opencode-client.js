@@ -844,8 +844,9 @@ async function startServer(options = {}) {
   // spawn only, the same set-around-the-call pattern as withOutputTokenFlag
   // (utils/project-config-trust.js :: withProjectConfigFlag). This is the one createOpencodeServer
   // call in src/, so every engine amicus starts goes through it.
-  const { resolveProjectConfigTrust, withProjectConfigFlag } = require('./utils/project-config-trust');
+  const { resolveProjectConfigTrust, withProjectConfigFlag, reportTrustProblem } = require('./utils/project-config-trust');
   const projectTrust = resolveProjectConfigTrust();
+  reportTrustProblem(projectTrust); // a trust setting that was not applied is never silent
   const sdkServer = await withProjectConfigFlag(projectTrust.trusted,
     () => withOutputTokenFlag(outputBudget, () => createOpencodeServer(serverOptions)));
   const { logger } = require('./utils/logger');

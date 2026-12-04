@@ -63,6 +63,16 @@ describe('applyCliTrust', () => {
     expect(lines).toEqual([]);
   });
 
+  it('an engine command with nothing to ignore but a malformed opt-in writes the problem line and marks it surfaced', () => {
+    const repo = gitDir('proj');
+    const lines = [];
+    T.setTrustProblemSurfaced(false);
+    C.applyCliTrust({ _: ['start'], cwd: repo }, (l) => lines.push(l), { ...deps(), env: { AMICUS_TRUST_PROJECT_CONFIG: 'yes' } });
+    expect(lines).toEqual([`${T.formatIgnoredNotice({ kinds: [], problem: T.PROBLEMS.envValue })}\n`]);
+    expect(T.getTrustProblemSurfaced()).toBe(true);
+    T.setTrustProblemSurfaced(false);
+  });
+
   it('a write that throws does not throw out of applyCliTrust', () => {
     const repo = gitDir('proj');
     fs.writeFileSync(path.join(repo, 'opencode.json'), '{}');

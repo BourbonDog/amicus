@@ -37,6 +37,7 @@ jest.mock('../src/utils/config', () => {
 });
 
 const config = require('../src/utils/config');
+const { logger } = require('../src/utils/logger');
 const { startServer } = require('../src/opencode-client');
 const trust = require('../src/utils/project-config-trust');
 
@@ -57,6 +58,7 @@ describe('startServer and project-level engine configuration', () => {
     throwOnSpawn = false;
     for (const k of VARS) { delete process.env[k]; }
     trust.setCliTrustFlag(false);
+    trust.setTrustProblemSurfaced(false);
     config.getOutputBudget.mockReturnValue(null);
   });
   afterAll(() => {
@@ -93,6 +95,41 @@ describe('startServer and project-level engine configuration', () => {
     expect(seen[0].atCall).toBe('1');
     expect(server.projectConfigTrusted).toBe(false);
     expect(process.env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe('1');
+  });
+
+  describe('a trust setting that was not applied is never silent', () => {
+    const SENTENCE = trust.formatIgnoredNotice({ kinds: [], problem: trust.PROBLEMS.envValue });
+    let writes;
+    let spy;
+    beforeEach(() => {
+      writes = [];
+      spy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { writes.push(String(s)); return true; });
+    });
+    afterEach(() => { spy.mockRestore(); trust.setTrustProblemSurfaced(false); });
+
+    it('a malformed opt-in: logger.warn carries the sentence, and stderr gets it once per process', async () => {
+      process.env.AMICUS_TRUST_PROJECT_CONFIG = 'yes';
+      const { server } = await startServer(OK);
+      await startServer(OK);
+      expect(server.projectConfigTrusted).toBe(false);
+      expect(logger.warn).toHaveBeenCalledWith(SENTENCE);
+      expect(logger.warn).toHaveBeenCalledTimes(2);
+      expect(writes.filter((w) => w.includes('The trust setting was not applied'))).toEqual([`${SENTENCE}\n`]);
+    });
+
+    it('already surfaced by the CLI notice: logger.warn only, no second stderr line', async () => {
+      process.env.AMICUS_TRUST_PROJECT_CONFIG = 'yes';
+      trust.setTrustProblemSurfaced(true);
+      await startServer(OK);
+      expect(logger.warn).toHaveBeenCalledWith(SENTENCE);
+      expect(writes.filter((w) => w.includes('The trust setting was not applied'))).toEqual([]);
+    });
+
+    it('no problem: nothing is logged or written', async () => {
+      await startServer(OK);
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(writes.filter((w) => w.includes('project-level engine configuration'))).toEqual([]);
+    });
   });
 
   it('both flags ride the same synchronous spawn', async () => {

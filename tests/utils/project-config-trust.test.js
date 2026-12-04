@@ -299,6 +299,13 @@ describe('findProjectEngineConfig', () => {
 });
 
 describe('the notice sentence', () => {
+  it('no kinds, a problem: the problem-only form', () => {
+    expect(T.formatIgnoredNotice({ kinds: [], problem: T.PROBLEMS.envValue })).toBe(
+      'Notice: project-level engine configuration is no longer loaded unless trusted. To trust it, pass '
+      + '--trust-project-config, set AMICUS_TRUST_PROJECT_CONFIG=1, or set "trustProjectConfig": true in the amicus '
+      + 'config. The trust setting was not applied: AMICUS_TRUST_PROJECT_CONFIG must be 1, true, 0 or false.');
+  });
+
   it('CLI form: names the kinds and all three ways to trust', () => {
     expect(T.formatIgnoredNotice({ kinds: ['opencode.json', '.opencode/'] })).toBe(
       'Notice: project-level engine configuration is no longer loaded unless trusted; ignored here: '
@@ -326,9 +333,17 @@ describe('projectConfigNotice', () => {
     expect(T.projectConfigNotice(project(), { env: { AMICUS_TRUST_PROJECT_CONFIG: '1' }, configPath: absentCfg(), flag: false, home: tmp })).toBeNull();
   });
 
-  it('nothing to ignore: no notice, even when the opt-in is malformed', () => {
+  it('nothing to ignore and no problem: no notice', () => {
     const empty = gitDir('empty');
-    expect(T.projectConfigNotice(empty, { env: { AMICUS_TRUST_PROJECT_CONFIG: 'yes' }, configPath: absentCfg(), flag: false, home: tmp })).toBeNull();
+    expect(T.projectConfigNotice(empty, { env: {}, configPath: absentCfg(), flag: false, home: tmp })).toBeNull();
+  });
+
+  it('nothing to ignore, but a malformed opt-in: the problem is still surfaced, with no kinds', () => {
+    const empty = gitDir('empty');
+    expect(T.projectConfigNotice(empty, { env: { AMICUS_TRUST_PROJECT_CONFIG: 'yes' }, configPath: absentCfg(), flag: false, home: tmp }))
+      .toBe('Notice: project-level engine configuration is no longer loaded unless trusted. To trust it, pass '
+      + '--trust-project-config, set AMICUS_TRUST_PROJECT_CONFIG=1, or set "trustProjectConfig": true in the amicus '
+      + 'config. The trust setting was not applied: AMICUS_TRUST_PROJECT_CONFIG must be 1, true, 0 or false.');
   });
 
   it('untrusted with configuration present: the CLI sentence', () => {
