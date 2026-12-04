@@ -1006,7 +1006,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 
 **`amicus_council_run`** — the full headless council engine, no orchestrating agent required.
 
-- `briefingFile` — path to the briefing (self-contained material + criteria). Councils always brief via file; the file is copied into the run dir.
+- `briefingFile` — path to the briefing (self-contained material + criteria). Councils always brief via file; the file is copied into the run dir. It must lie under an allowed project root, be a regular file, and be reached with no link or junction on the way below that root (the file itself included): pass the real path of a file kept behind a link. The same applies to `claudeReviewFile` and to a `pack` given as a path.
 - `models` — 2-10 bench seats, or `council` to name a saved council or a built-in bench instead.
 - `chair` — the synthesizing model (default `deepseek`). Must NOT be a bench seat.
 - `critic` — swap one bench seat to an adversarial brief. Must BE a bench seat; mutually exclusive with `lenses`.

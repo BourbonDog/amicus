@@ -44,8 +44,8 @@ All notable changes to Amicus are documented here. Format follows
   recorded text to the system's own path resolution, which could reach a different directory than
   the one checked. On the way to the sessions directory or a run directory (the project's `.claude`,
   its sessions directory, the run directory itself) a link is followed only when its target is local
-  by the same text check, so a `.claude` shared across worktrees or kept with your dotfiles works as
-  before; a link to another machine (or into macOS `/net`) is refused without being followed, and a
+  by the same text check (and, for the sessions directory, only when the folder it leads to is inside
+  the project: see the entry on the sessions folder below); a link to another machine (or into macOS `/net`) is refused without being followed, and a
   directory on the way that cannot be listed is refused too. Below a run directory or the sessions
   directory amicus creates no links, and it follows none there, wherever one points. A reader refuses
   a run directory that holds a link (the Council Workspace names the entry), and a command that opens
@@ -228,6 +228,40 @@ All notable changes to Amicus are documented here. Format follows
   instead of throwing; an empty body is logged as it was); an MCP-spawned run persists both in
   its session `debug.log`.
   (lane sec review M3)
+- **A file an MCP tool argument names is read only at the path amicus checked, and not through a
+  link.** amicus_council_run's `briefingFile` and `claudeReviewFile`, and a `pack` given as a path
+  to amicus_start, amicus_fanout or amicus_council_run, are resolved one directory at a time from
+  the allowed project root that holds them (home, the server's folder, the temp folder,
+  `AMICUS_PROJECT_DIR`, `AMICUS_PROJECT_ROOTS` or the client's root). No directory on the way below
+  that root, and not the file itself, may be a link or junction; the file must exist and be a
+  regular file; amicus reads it (or hands the engine) at the path it reached. A file outside every
+  allowed root is refused. **Upgrade note:** a briefing, review or pack file kept behind a link
+  inside the project can no longer be named over MCP; the refusal says the path goes through a link,
+  and passing the file's real path works. The command line (`--prompt-file`, `--claude-review`,
+  `--pack`) is unchanged.
+- **amicus's sessions folder stays inside the project.** A project's `.claude` or
+  `.claude/amicus_sessions` may still be a link to another folder of the same project, but one that
+  leads outside the project is refused, for every command and MCP tool that reads or writes sessions
+  or council pointers, before anything in the target is looked at; the message names the entry and
+  says the sessions folder must be inside the project. The user's home folder (the store the MCP
+  server falls back to without a project) keeps a `~/.claude` linked elsewhere, as before.
+  **Upgrade note:** a project whose `.claude` links to a folder outside the project (for example one
+  `.claude` shared by several clones) now has no usable sessions folder; replace the link with a real
+  directory, or point it at a folder inside the project.
+- **An MCP `project` is not looked at before its path is checked.** The MCP server no longer asks
+  the system whether a `project` exists or where it really lies before amicus has walked it one
+  directory at a time, following a link only when its target is local by its text; the allowed-roots
+  check then judges the folder reached. A `project` that cannot be resolved (a folder on the way that
+  cannot be read) is refused instead of being judged by its spelling; one that does not exist yet is
+  judged by the folder it would be created in. A plain local project, a project on a share listed in
+  `AMICUS_PROJECT_ROOTS` and a project reached through a link to a local, allowed folder work as before.
+- **`amicus list` and `amicus abort` print values from session and run files without control or bidi
+  characters**, as `status` and `watch` already did. Over MCP, amicus_read puts the metadata it shows
+  (mode `metadata`, and the reason given for a failed session with no summary) inside the
+  untrusted-output fence, like the summary.
+- **A wave record lists at most 256 legs to amicus** (or the fan-out cap, when `AMICUS_FANOUT_MAX_LEGS`
+  sets it higher). `amicus status`, amicus_status and the Council Workspace count and read only that
+  many from one record, and amicus_status reports `legsCut: true` when a record lists more.
 
 ### Added
 

@@ -204,7 +204,9 @@ Key semantics:
   the project itself lives on that same share, and on macOS so is a path under `/net` unless the
   project is under the same `/net/<host>`. A symlink or junction on the way to a run directory, or
   as the project's `.claude` directory or its sessions directory, is looked at first and followed
-  only when its target passes the same check, so a `.claude` shared across worktrees keeps working;
+  only when its target passes the same check (the sessions directory must still lie inside the project:
+  a `.claude` that leads outside it is refused, naming the entry; the home folder's own `~/.claude` is
+  exempt);
   amicus then works on the directory it reached, never on the path spelled through the link (with a
   linked `.claude`, the session paths it prints are the link's target). Inside a run directory or
   the sessions directory amicus creates no links, and it follows none there, wherever one points:
@@ -235,8 +237,8 @@ Key semantics:
   bidi and invisible characters removed.
   What these checks do not cover: they judge the folders as they are when amicus looks, so a process
   that can write the project tree while a run is in progress can replace a checked directory with a
-  link after the check. A `.claude` directory that is itself a link to a local folder is followed,
-  for reads and writes. "Local" means not shaped like a network path by its text: a mount that is
+  link after the check. A `.claude` directory that is itself a link to a local folder inside the
+  project is followed, for reads and writes. "Local" means not shaped like a network path by its text: a mount that is
   network-backed but has a local-looking path, or a mapped drive letter, is treated as local. A
   process id recorded in a run's files is signalled on abort once its shape passes a check; nothing
   else confirms that the process belongs to the run. Following a link to its target needs permission
