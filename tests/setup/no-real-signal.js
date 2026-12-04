@@ -5,26 +5,41 @@
  * setupFilesAfterEnv; unit runs only). tests/setup/hermetic-config-dir.js replaces process.kill with a
  * guard that passes a probe (signal 0) through and refuses every other signal, recording the attempt in
  * globalThis.__amicusRefusedSignals. Production code often catches that refusal (a best-effort kill),
- * so the throw alone would not fail the test; the afterEach below does.
+ * so the throw alone would not fail the test; the checks below do: after each test, and once more after
+ * the file's last test (an attempt made by fire-and-forget work that outlived its test). The record is
+ * append-only; only tests/hermetic-signal-guard.test.js, which makes attempts on purpose, may
+ * acknowledge them. An attempt made after the file's afterAll is beyond any check.
  */
 
-/** @returns {Array<{pid: unknown, signal: unknown}>} the attempts recorded since the last call, cleared */
-function takeRefusedSignals() {
+const GUARD_TEST = /[\\/]tests[\\/]hermetic-signal-guard\.test\.js$/;
+let checked = 0; // attempts already reported or acknowledged
+
+const unseen = () => {
   const list = globalThis.__amicusRefusedSignals || [];
-  return list.splice(0, list.length);
+  const out = list.slice(checked);
+  checked = list.length;
+  return out;
+};
+
+/** The guard's own test only: the attempts since the last check, acknowledged. */
+function takeRefusedSignals() {
+  const at = (typeof expect === 'function' && expect.getState && expect.getState().testPath) || '';
+  if (!GUARD_TEST.test(at)) { throw new Error('only tests/hermetic-signal-guard.test.js may acknowledge a refused signal'); }
+  return unseen();
 }
 
-/** Throws, naming each attempt, when any real signal was attempted since the last check; clears them. */
+/** Throws, naming each attempt, when any real signal was attempted since the last check. */
 function assertNoRefusedSignals() {
-  const seen = takeRefusedSignals();
+  const seen = unseen();
   if (seen.length) {
     throw new Error(`A unit test reached a real signal (mock process.kill instead): ${seen.map((s) => `${String(s.pid)} ${String(s.signal)}`).join(', ')}`);
   }
 }
 
 if (typeof afterEach === 'function' && !globalThis.__amicusSignalCheckInstalled) {
-  globalThis.__amicusSignalCheckInstalled = true;
+  globalThis.__amicusSignalCheckInstalled = { afterEach: true, afterAll: true };
   afterEach(assertNoRefusedSignals);
+  afterAll(assertNoRefusedSignals);
 }
 
 module.exports = { takeRefusedSignals, assertNoRefusedSignals };

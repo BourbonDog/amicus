@@ -30,7 +30,14 @@ test('a probe is not recorded', () => {
   expect(guard.takeRefusedSignals()).toEqual([]);
 });
 
-test('the global check is installed for every unit test file (jest.config.js setupFilesAfterEnv)', () => {
-  expect(globalThis.__amicusSignalCheckInstalled).toBe(true);
+test('another test file cannot clear the record of attempts', () => {
+  try { process.kill(4545, 'SIGTERM'); } catch { /* swallowed */ }
+  const st = jest.spyOn(expect, 'getState').mockReturnValue({ testPath: '/x/tests/some-other.test.js' });
+  try { expect(() => guard.takeRefusedSignals()).toThrow(/only tests\/hermetic-signal-guard\.test\.js/); } finally { st.mockRestore(); }
+  expect(guard.takeRefusedSignals()).toEqual([{ pid: 4545, signal: 'SIGTERM' }]); // still there for the check
+});
+
+test('the global check is installed for every unit test file, after each test and after the file (jest.config.js setupFilesAfterEnv)', () => {
+  expect(globalThis.__amicusSignalCheckInstalled).toEqual({ afterEach: true, afterAll: true });
   expect(require('../jest.config.js').setupFilesAfterEnv).toEqual(['<rootDir>/tests/setup/no-real-signal.js']);
 });
