@@ -916,6 +916,8 @@ flags for MCP-only hosts.
 claude mcp add-json amicus '{"command":"npx","args":["-y","amicus@latest","mcp"]}' --scope user
 ```
 
+The MCP registrations amicus manages (Claude Code, Claude Desktop) are updated the next time registration runs: an install, an upgrade or `amicus init`. When the `claude` launcher found on PATH is a script (such as `claude.cmd`), amicus registers through the Claude Code configuration file instead of running it.
+
 MCP tools: `amicus_start`, `amicus_status`, `amicus_wait`, `amicus_read`, `amicus_list`, `amicus_resume`, `amicus_continue`, `amicus_abort`, `amicus_setup`, `amicus_guide`, `amicus_fanout`, `amicus_council_tally`, `amicus_council_stats`, `amicus_verdict`, `amicus_council_run`, `amicus_spend`
 
 The async pattern is **start → status → read**: `amicus_start` (or `amicus_fanout`) returns immediately, you poll `amicus_status`, then call `amicus_read` once the status is terminal.

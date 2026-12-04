@@ -6,6 +6,8 @@
  * object. The "Windows only:" rows start a child Node process whose env lacks the variable; the
  * child applies the guard, then starts `npm --version` through cmd.exe from a folder holding a
  * planted npm script (tests/helpers/decoy-project.js). The real npm answers; the decoy never runs.
+ * Those rows deliberately run the real `npm --version`: they are the unit suite's only check that
+ * the command shell itself honours the variable, which no model or recording can show.
  */
 const { execFileSync } = require('child_process');
 const path = require('path');

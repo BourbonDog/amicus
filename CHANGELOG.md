@@ -13,7 +13,9 @@ All notable changes to Amicus are documented here. Format follows
   does not start the engine from a folder that holds a file named like the engine program, and
   says why. When a folder holds a file named like another program amicus uses, amicus says so on
   stderr, once for that folder. These protections apply once amicus itself is running; how another
-  application starts amicus is outside them.
+  application starts amicus is outside them. The MCP registrations amicus manages are updated the
+  next time registration runs (an install, an upgrade or `amicus init`), and a `claude` launcher
+  that is a script is registered through the Claude Code configuration file.
 - **A council pointer that names a network or device path is refused before any filesystem
   call.** `status`, `abort`, `watch`, `list`, `pack save --from-run`, the MCP status, wait, abort and
   list tools and the Council Workspace now judge the run directory a pointer file records by its text
