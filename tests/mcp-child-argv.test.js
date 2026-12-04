@@ -127,14 +127,14 @@ describe('buildChildArgv: refusals', () => {
     [['start', '--on-complete', 'x']], [['fanout', '--mcp', 'a=b']], [['fanout', '--mcp-config', ABS]],
     [['resume', 't1', '--trust-project-config']], [['start', '--json']], [['setup', '--json']],
     [['start', 'stray']], [['continue', 't1', '--prompt', 'p']], [['start', '--model', 'a/b', 'stray']],
-  ])('a flag or token outside the command table is refused: %j', (list) => {
+  ])('a flag or token outside the command table is refused (row %#)', (list) => {
     const err = refusal(list);
     expect(err).toBeInstanceOf(ChildArgvRefused);
     expect(err.message).toMatch(/does not pass that option to /);
   });
 
   test.each([[['resume', '--json']], [['resume', '-o']], [['resume', '--']], [['resume', '-x']], [['continue']], [['resume', 'a/b']]])(
-    'a positional must be a task id that does not start with -: %j', (list) => {
+    'a positional must be a task id that does not start with - (row %#)', (list) => {
       const err = refusal(list);
       expect(err).toBeInstanceOf(ChildArgvRefused);
       expect(err.message).toMatch(/^refused before start: the value for taskId /);
