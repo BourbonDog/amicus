@@ -179,11 +179,14 @@ describe('lookup', () => {
     rec.removeOwnRecords();
   });
 
-  test('the heartbeat leaves a record another process has since replaced', () => {
+  test('the heartbeat leaves a record another process has since replaced (not even refreshing it)', () => {
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
     rec.recordOwn('session', 's1', project, base);
-    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
-    rec.heartbeatOwnRecords(base);
-    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's1'), 'utf-8')).pid).toBe(4242);
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, { ...base, now: () => t0 });
+    rec.heartbeatOwnRecords({ ...base, now: () => t0 + 3_600_000 });
+    const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's1'), 'utf-8'));
+    expect(r.pid).toBe(4242);
+    expect(r.seenAt).toBe(new Date(t0).toISOString());
     rec.removeOwnRecords();
   });
 
