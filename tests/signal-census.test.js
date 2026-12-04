@@ -32,6 +32,9 @@ const PATTERNS = [
   /Stop-Process|\bwmic\b|tree[-_]?kill/i,
 ];
 
+// A non-.js file under bin/ (a shell or batch script) names a kill program as a bare word.
+const SCRIPT_PATTERN = /\b(taskkill|tskill|pkill|killall|Stop-Process|wmic)\b|(^|[\s;&|(])kill(\s|$)/i;
+
 // The pinned kills outside abort take their pid from these lines only (in memory or an OS query, never a file).
 const PID_SOURCE = /\b(?:const|let|var)\s+(?:pid|goPid)\b|\bgoPid\s*[:=]/;
 const PID_SOURCES = {
@@ -108,7 +111,8 @@ const PINS = {
 
 const norm = (l) => l.trim().replace(/\s+/g, ' ');
 const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
-const hits = (text) => strip(text).split('\n').filter((l) => PATTERNS.some((re) => re.test(l))).map(norm);
+const hits = (text, script = false) => strip(text).split('\n')
+  .filter((l) => PATTERNS.some((re) => re.test(l)) || (script && SCRIPT_PATTERN.test(l.trim()))).map(norm);
 const files = (dir, any = false) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = path.join(dir, e.name);
   if (e.isDirectory()) { return e.name === 'node_modules' ? [] : files(p, any); }
@@ -149,6 +153,10 @@ describe('the census patterns catch every plain form of a signal', () => {
     ['const extra = { pid: metadata.pid, notices: [] };'],
   ])('%s', (line) => { expect(hits(line)).toEqual([norm(line)]); });
 
+  test.each([['taskkill /T /PID %1'], ['kill -TERM "$PID"'], ['ps | xargs kill'], ['Stop-Process -Id $pid']])('in a script under bin/: %s', (line) => {
+    expect(hits(line, true)).toEqual([norm(line)]);
+  });
+
   test('ordinary text is not a hit', () => {
     expect(hits("const killed = []; const skill = 'x'; // process.kill(1)\n/* kill(1) */ log('kill switch');")).toEqual([]);
   });
@@ -156,7 +164,7 @@ describe('the census patterns catch every plain form of a signal', () => {
 
 describe('every hit in src/, electron/ and bin/ is pinned by its own line content, and every pin still exists', () => {
   const found = {};
-  for (const f of ALL) { const h = hits(fs.readFileSync(f, 'utf8')); if (h.length) { found[rel(f)] = h.sort(); } }
+  for (const f of ALL) { const h = hits(fs.readFileSync(f, 'utf8'), !f.endsWith('.js')); if (h.length) { found[rel(f)] = h.sort(); } }
 
   test('no unpinned hit, and no pinned file has gained or lost a hit', () => {
     const want = Object.fromEntries(Object.entries(PINS).map(([f, ls]) => [f, ls.map(norm).sort()]));
