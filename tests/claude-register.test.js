@@ -20,6 +20,13 @@ jest.mock('child_process', () => ({
   execFileSync: jest.fn(),
 }));
 const { execFileSync } = require('child_process');
+// The claude CLI the PATH lookup "finds": a path that is never run (child_process is mocked above).
+const mockClaudeBin = require('path').join(require('os').tmpdir(), 'claude-cli-not-run', process.platform === 'win32' ? 'claude.exe' : 'claude');
+jest.mock('../src/utils/program-path', () => ({
+  ...jest.requireActual('../src/utils/program-path'),
+  findProgram: jest.fn(() => mockClaudeBin),
+}));
+const { findProgram, NEUTRAL_CWD } = require('../src/utils/program-path');
 
 const reg = require('../src/utils/claude-register');
 
@@ -129,7 +136,23 @@ describe('registration core — isolated from real Claude config', () => {
     execFileSync.mockImplementation(() => Buffer.from('')); // CLI "succeeds"
     const status = reg.registerClaudeCode();
     expect(status).toBe('added');
-    expect(execFileSync).toHaveBeenCalledWith('claude', expect.arrayContaining(['add-json']), expect.anything());
+    expect(execFileSync).toHaveBeenCalledWith(mockClaudeBin, expect.arrayContaining(['add-json']), expect.objectContaining({ cwd: NEUTRAL_CWD }));
+  });
+
+  test('no claude CLI on PATH: nothing is started; the file edit registers', () => {
+    findProgram.mockReturnValueOnce(null);
+    execFileSync.mockImplementation(() => Buffer.from(''));
+    expect(reg.registerClaudeCode()).toBe('added');
+    expect(execFileSync).not.toHaveBeenCalled();
+    const config = JSON.parse(fs.readFileSync(path.join(tmpHome, '.claude.json'), 'utf-8'));
+    expect(config.mcpServers.amicus).toEqual(reg.MCP_CONFIG);
+  });
+
+  (process.platform === 'win32' ? test : test.skip)('Windows only: a claude CLI found as a .cmd is not started; the file edit registers', () => {
+    findProgram.mockReturnValueOnce('C:\\tools\\claude.cmd');
+    execFileSync.mockImplementation(() => Buffer.from(''));
+    expect(reg.registerClaudeCode()).toBe('added');
+    expect(execFileSync).not.toHaveBeenCalled();
   });
 
   test('registerClaudeCode (CLI succeeds) returns "unchanged" when the prior entry is identical', () => {

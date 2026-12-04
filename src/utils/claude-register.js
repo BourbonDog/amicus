@@ -22,6 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
+const { findProgram, needsShell, NEUTRAL_CWD } = require('./program-path');
 
 // B13: sibling of this file under src/utils/ — was '../src/utils/mcp-self-identity'
 // when this code lived in scripts/postinstall.js.
@@ -183,9 +184,14 @@ function registerClaudeCode() {
     // below would, so this is the truth, not a guess.
     const status = !prev ? 'added' : JSON.stringify(prev) !== JSON.stringify(nextConfig) ? 'updated' : 'unchanged';
     const mcpJson = JSON.stringify(nextConfig);
-    execFileSync('claude', ['mcp', 'add-json', 'amicus', mcpJson, '--scope', 'user'], {
+    // The claude CLI from its installed location only, and never a .cmd/.bat (that would need a shell
+    // for the JSON argument): one not on PATH, or one that needs a shell, takes the file edit below.
+    const claudeBin = findProgram('claude');
+    if (!claudeBin || needsShell(claudeBin)) { throw new Error('claude CLI not startable without a shell'); }
+    execFileSync(claudeBin, ['mcp', 'add-json', 'amicus', mcpJson, '--scope', 'user'], {
       stdio: 'pipe',
       timeout: 10000,
+      cwd: NEUTRAL_CWD,
     });
     console.log('[amicus] MCP registered in Claude Code (via CLI).');
 

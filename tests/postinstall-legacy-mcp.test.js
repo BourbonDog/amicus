@@ -12,6 +12,12 @@ jest.mock('child_process', () => ({
   execFileSync: jest.fn(),
 }));
 const { execFileSync } = require('child_process');
+// The claude CLI the PATH lookup "finds": a path that is never run (child_process is mocked above).
+const mockClaudeBin = require('path').join(require('os').tmpdir(), 'claude-cli-not-run', process.platform === 'win32' ? 'claude.exe' : 'claude');
+jest.mock('../src/utils/program-path', () => ({
+  ...jest.requireActual('../src/utils/program-path'),
+  findProgram: jest.fn(() => mockClaudeBin),
+}));
 
 const { registerClaudeCode, registerClaudeDesktop, addMcpToConfigFile } = require('../scripts/postinstall');
 const MCP_CONFIG = { command: 'npx', args: ['-y', 'amicus@latest', 'mcp'] }; // scripts/postinstall.js:40
@@ -47,7 +53,7 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
     execFileSync.mockImplementation(() => Buffer.from('')); // CLI "succeeds"
     registerClaudeCode();
     const registeredNames = execFileSync.mock.calls
-      .filter(([cmd, args]) => cmd === 'claude' && args[1] === 'add-json')
+      .filter(([cmd, args]) => cmd === mockClaudeBin && args[1] === 'add-json')
       .map(([, args]) => args[2]);
     expect(registeredNames).toEqual(['amicus']); // exactly one registration, no shim
   });
@@ -69,7 +75,7 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
 
       registerClaudeCode();
 
-      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === 'claude' && args[1] === 'add-json');
+      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === mockClaudeBin && args[1] === 'add-json');
       const payload = JSON.parse(call[1][3]);
       expect(payload.env).toEqual({ AMICUS_LEGACY_ALIASES: '1' });
       expect(payload.command).toBe(MCP_CONFIG.command);
@@ -85,7 +91,7 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
 
       registerClaudeCode();
 
-      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === 'claude' && args[1] === 'add-json');
+      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === mockClaudeBin && args[1] === 'add-json');
       const payload = JSON.parse(call[1][3]);
       expect(payload.args).toEqual(MCP_CONFIG.args); // canonical args win, not the stale ones
       expect(payload.env).toEqual({ FOO: 'bar' });    // prev env still carried forward
@@ -96,7 +102,7 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
 
       registerClaudeCode();
 
-      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === 'claude' && args[1] === 'add-json');
+      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === mockClaudeBin && args[1] === 'add-json');
       const payload = JSON.parse(call[1][3]);
       expect(payload).toEqual(MCP_CONFIG);
     });
