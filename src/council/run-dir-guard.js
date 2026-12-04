@@ -17,7 +17,7 @@
 
 const path = require('path');
 const { resolvePhysical, linksIn, resolverOptions, realOfTrusted } = require('../utils/fence-resolver');
-const { refusalSentence } = require('../utils/fence-messages');
+const { refusalSentence, outDirLinkSentence } = require('../utils/fence-messages');
 const { runText } = require('./run-text');
 
 /** session-manager.js :: SESSIONS_DIR (not required here: session-manager requires this module). */
@@ -50,10 +50,10 @@ function linkBelowRun(run, o) {
   return null;
 }
 
-/** The sentence for linkBelowRun's answer, with what to do. */
+/** The sentence for linkBelowRun's answer: a link leads with a dedicated out-dir (it may be the user's own, unrelated link). */
 function belowText(bad, flag) {
-  const tail = bad.reason === 'link' ? ` Or choose ${flag} that holds no links.` : '';
-  return refusalSentence({ reason: bad.reason, code: bad.code, component: path.basename(bad.named) }, bad.named, 'run') + tail;
+  if (bad.reason === 'link') { return outDirLinkSentence(bad.named, flag.replace(/^an? /, '')); }
+  return refusalSentence({ reason: bad.reason, code: bad.code, component: path.basename(bad.named) }, bad.named, 'run');
 }
 
 /**

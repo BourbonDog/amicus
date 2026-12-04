@@ -67,6 +67,30 @@ function refusalSentence(r, named, where) {
 }
 
 /**
+ * The launch refusal for a link in an existing out-dir's own listing (council/run-dir-guard.js). The link
+ * may be the user's own and unrelated (a node_modules junction with `--out-dir .`), so the sentence leads
+ * with the remedy that is always right, a dedicated out-dir, and only then names the entry.
+ * @param {string} named the entry, relative to the run dir (sanitized here)
+ * @param {string} option how the caller's option is spelled ('--out-dir', 'outDir')
+ * @returns {string}
+ */
+function outDirLinkSentence(named, option) {
+  return `Choose a dedicated ${option} (an empty folder, or one only amicus writes to). This one holds a link, `
+    + `${runText(String(named))}, and amicus creates no links in a run directory and follows none there, so it writes nothing into it.`;
+}
+
+/**
+ * The refusal for a run file that is an existing regular file with more than one name on disk (a hard
+ * link: utils/run-file-write.js). Writing to it would change the other name's contents too.
+ * @param {string} named the file (sanitized here)
+ * @returns {string}
+ */
+function hardLinkSentence(named) {
+  return `The run directory's ${runText(String(named))} is a file shared with another name on disk (a hard link), so amicus `
+    + 'will not write through it. Delete it, or choose a dedicated out-dir (an empty folder).';
+}
+
+/**
  * A Workspace row's text for a run dir the resolver refused by NAME (path-fence.js :: fenceRunDir's
  * `spelling`): a recorded path whose spelling its folder does not list; otherwise the unreadable code.
  * @param {{code?: string, spelling?: boolean}} fence fenceRunDir's refusal
@@ -80,4 +104,4 @@ function runDirUnreadableText(fence) {
   return `run dir unreadable (${fence.code})`;
 }
 
-module.exports = { refusalSentence, nameKind, runDirUnreadableText };
+module.exports = { refusalSentence, nameKind, runDirUnreadableText, outDirLinkSentence, hardLinkSentence };

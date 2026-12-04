@@ -12,7 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { refusalSentence } = require('./fence-messages');
+const { refusalSentence, hardLinkSentence } = require('./fence-messages');
 
 /**
  * The write options with O_NOFOLLOW open flags for a write (`'w'`) or an append (`'a'`) where the
@@ -28,7 +28,8 @@ function noFollow(opts, kind) {
 }
 
 /**
- * Throws, naming the file, unless `file` is missing or is not a link. Fails closed: an lstat that fails
+ * Throws, naming the file, unless `file` is missing, or is neither a link nor a regular file with another
+ * name on disk (a hard link). Fails closed: an lstat that fails
  * other than ENOENT is thrown, never read as "not a link".
  * @param {string} file
  * @param {{lstatSync: Function}} io
@@ -44,6 +45,8 @@ function refuseLinkAt(file, io) {
     throw new Error(refusalSentence({ reason: 'unreadable', code: 'EINVAL' }, name, 'run'));
   }
   if (st.isSymbolicLink()) { throw new Error(refusalSentence({ reason: 'link', component: name }, name, 'run')); }
+  // A regular file with another name on disk (a hard link): writing it would change that name's contents too.
+  if (typeof st.isFile === 'function' && st.isFile() && st.nlink > 1) { throw new Error(hardLinkSentence(name)); }
 }
 
 /**
