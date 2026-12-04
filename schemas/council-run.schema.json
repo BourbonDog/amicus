@@ -136,6 +136,7 @@
         }
       }
     },
+    "notices": { "type": "array", "items": { "type": "string" }, "description": "Optional, on the `council run --json` document only (never in run.json on disk). Notices the command wrote to stderr that a reader of stdout would otherwise miss, without their `Notice: ` prefix. Absent when there are none." },
     "debate": {
       "type": "object",
       "properties": {

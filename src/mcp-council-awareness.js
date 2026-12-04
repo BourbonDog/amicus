@@ -210,15 +210,20 @@ function listRuns(project, onEscaped) {
 
 /**
  * Mark one sub-wave and its legs aborted. A wave or leg id the session door refuses (they come from
- * run.json and the wave's metadata.json) is skipped, never written, and its refusal is added to `refused`.
+ * run.json and the wave's metadata.json) is skipped, never written, and its refusal is added to `refused`
+ * (and, when given, to `refusedIds` as `{ id, why }`, unformatted, for amicus_abort: mcp-agent-text.js :: refusedField).
  * @returns {number} legs newly marked
  */
-function cascadeWave(project, waveId, refused = []) {
+function cascadeWave(project, waveId, refused = [], refusedIds = null) {
   const { markAborted } = require('./utils/session-abort');
   const { getRunSessionDir } = require('./session-manager');
   const { runText } = require('./council/run-text');
   const dirOf = (id) => {
-    try { return getRunSessionDir(project, id); } catch (err) { refused.push(`${runText(String(id))}: ${err.message}`); return null; }
+    try { return getRunSessionDir(project, id); } catch (err) {
+      refused.push(`${runText(String(id))}: ${err.message}`);
+      if (refusedIds) { refusedIds.push({ id, why: err.message }); }
+      return null;
+    }
   };
   const waveDir = dirOf(waveId);
   if (!waveDir) { return 0; }
@@ -242,8 +247,9 @@ function cascadeWave(project, waveId, refused = []) {
 /**
  * Abort a council run via its pointer: checkpoint run.json aborted (abort-wins)
  * and cascade to every in-flight sub-wave + its legs so they settle.
- * @returns {null|{notFound?: true}|{alreadyTerminal: true, status}|{aborted: true, cascaded: number, refused?: string[]}}
- *   `refused`: why each refused wave or leg id was skipped (cascadeWave), named through runText.
+ * @returns {null|{notFound?: true}|{alreadyTerminal: true, status}|{aborted: true, cascaded: number, refused?: string[], refusedIds?: object[]}}
+ *   `refused`: why each refused wave or leg id was skipped (cascadeWave), named through runText;
+ *   `refusedIds`: the same refusals as `{ id, why }` (amicus_abort names them by its own rule).
  */
 function abortCouncilRun(project, taskId) {
   const ptr = readFencedPointer(project, taskId);
@@ -252,13 +258,13 @@ function abortCouncilRun(project, taskId) {
   if (!run) { return null; }
   if (run.status !== 'running') { return { alreadyTerminal: true, status: run.status }; }
 
-  let cascaded = 0; const refused = [];
+  let cascaded = 0; const refused = []; const refusedIds = [];
   for (const s of run.stages || []) {
     // A stage's `project` is followed only when it is this run dir's own root, at its physical path (stageRoot).
     const sRoot = s.status === 'running' ? stageRoot(s.project, ptr) : null;
     if (!sRoot) { continue; }
     for (const waveId of subWaveIds(s)) {
-      try { cascaded += cascadeWave(sRoot, waveId, refused); } catch { /* skip sub-wave */ }
+      try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds); } catch { /* skip sub-wave */ }
     }
   }
   runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });
@@ -268,7 +274,7 @@ function abortCouncilRun(project, taskId) {
     try { require('./utils/abort-coordinator').waitThenKill(pid).catch(() => {}); }
     catch { /* best-effort */ }
   }
-  return { aborted: true, cascaded, ...(pidRefused ? { pidRefused } : {}), ...(refused.length ? { refused } : {}) };
+  return { aborted: true, cascaded, ...(pidRefused ? { pidRefused } : {}), ...(refused.length ? { refused, refusedIds } : {}) };
 }
 
 module.exports = {

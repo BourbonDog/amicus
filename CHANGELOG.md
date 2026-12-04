@@ -7,6 +7,8 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Security
 
+- **MCP tool arguments are passed to amicus as values and can no longer be read as options.**
+- **Pack values are checked against the same rules as direct arguments.**
 - **A council pointer that names a network or device path is refused before any filesystem
   call.** `status`, `abort`, `watch`, `list`, `pack save --from-run`, the MCP status, wait, abort and
   list tools and the Council Workspace now judge the run directory a pointer file records by its text
@@ -214,6 +216,15 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Added
 
+- **`--json` documents carry the notices a reader of stdout would otherwise miss.** The run
+  document of `start`, `continue` and `resume`, the `council run` document and the error envelope
+  of any `--json` refusal (validation, the budget gate) gain a top-level `notices` array when there
+  is something to say, and have no such key otherwise; a `fanout` wave document's `notices` array
+  (always present) carries the same. Today that is the project-level engine configuration notice,
+  which still goes to stderr as well, and `fanout`'s council-member notices, which under `--json`
+  are now carried in the wave document or the error envelope instead of stderr. With `--quiet`, a
+  `fanout --json` refused before any document is written prints no envelope, so those notices are
+  not shown. The schemas declare the field.
 - **Council ledger rows record a seat lost to its reasoning channel.** A row of
   `council-ledger.jsonl` carries `promoted: true` when that model (alias and resolved model)
   ended the run with a bench seat that answered only in its reasoning channel and so was not
@@ -232,6 +243,21 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
+- **Values that begin with a dash are no longer accepted for MCP tool arguments such as tags, ids
+  and names.** The tool schemas refuse them, and `--tag` on the command line follows the same pattern.
+- **A task id that begins with a dash is refused on the command line too,** as it already was over
+  MCP (`status`, `abort`, `read`, `resume`, `continue` and the other commands that take an id).
+- **Numeric MCP tool arguments are checked against the values the command accepts.** `timeout`,
+  `timeoutMinutes`, `contextTurns` and `contextMaxTokens` must be whole positive numbers (the two
+  counts at most 999999999) and `maxCost` a positive number; a fraction, zero or a negative value is
+  refused by the tool's schema.
+- **Over MCP, a project whose path holds a character Amicus will not pass to a child process** (a
+  control character, or a Unicode line or paragraph separator) is still refused by the tools that
+  start a run; the message now says to move or rename the folder.
+- **Over MCP, a pack whose values are not of the documented type is now refused.** A number or
+  `true`/`false` written in quotes (`"timeout": "30"`, `"noUi": "true"`), or a list entry that is not
+  text or holds a comma, is refused with a message naming the pack and the field; write the value
+  unquoted. The command line still accepts such a pack, so the stricter check applies to MCP calls only.
 - **Project-level engine configuration is no longer loaded unless trusted.** A project's own
   `opencode.json`, `opencode.jsonc` and `.opencode/` directory are now ignored by every command
   that starts the engine (`start`, `continue`, `resume`, `fanout`, `council run`,
@@ -247,9 +273,12 @@ All notable changes to Amicus are documented here. Format follows
   config key. An `OPENCODE_DISABLE_PROJECT_CONFIG` your own environment sets is respected. When
   project-level configuration was present and ignored, a one-line notice on stderr names what was
   ignored and how to trust the project; a trust setting that could not be applied is always named.
-  Under the MCP server the notice names no opt-in route; it goes to the run's `debug.log` for a
-  tool that runs a CLI child, and a setting that could not be applied on the shared engine goes to
-  the MCP server's own stderr. Per the engine's source, the same switch also stops it loading the
+  Under `--json` the same sentence is also an entry of the stdout document's `notices` array.
+  Under the MCP server the notice names no opt-in route; the results of `amicus_start`,
+  `amicus_resume`, `amicus_continue`, `amicus_fanout` and `amicus_council_run` carry it once (a
+  `notices` entry and a text line), a tool that runs a CLI child also writes it to the run's
+  `debug.log`, and a setting that could not be applied on the shared engine also goes to the MCP
+  server's own stderr. Per the engine's source, the same switch also stops it loading the
   project's root-level instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`); Amicus does not
   verify this. Instruction files in subdirectories are still attached by the engine when a file there
   is read. A relative `instructions` entry in your global engine configuration no longer resolves
@@ -295,8 +324,8 @@ All notable changes to Amicus are documented here. Format follows
   answered only in its reasoning channel (40332 reasoning / 1 output tokens, finish 'stop').`,
   with `token usage not reported` in place of the counts when the provider reported none. stdout
   stays the model's text; a `--json` run prints no note and its document carries the fact as
-  data (`promoted: true`, unchanged). The MCP `amicus_read` result does not carry the line yet.
-  (#257)
+  data (`promoted: true`, unchanged). The MCP `amicus_read` result (`summary` mode) carries the
+  same line inside its fenced text, after the model header. (#257)
 
 - **`amicus fanout` marks that leg too.** A fanout leg whose answer is only the model's reasoning
   now has the same `Note:` line printed right after its text, inside its own section, in
@@ -334,6 +363,28 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Fixed
 
+- **MCP `amicus_status` shows `lateError`, and the MCP readers return file-derived text as one
+  sanitized line.** `amicus_status` now shows N-01's `lateError` on a session and on each wave
+  leg. For a call made over MCP, every string in the documents of `amicus_status`, `amicus_wait`,
+  `amicus_list` and `amicus_abort`, and in `amicus_read` in `metadata` mode, is redacted, collapsed
+  to one line of at most 800 characters with no escape, bidi or control characters, and has every
+  `<` written as `&lt;`; a `status`, `mode` or `phase` outside its fixed list is shown as a
+  placeholder. The text lines of these results that quote a model, a reason, a status or an error
+  message are built from the same values. A `metadata` record that needs no change is returned
+  byte for byte, and a metadata file that is not a JSON object is answered with one fixed sentence.
+  `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
+- **The MCP readers name an outside council run's address, and MCP `amicus_abort` lists the ids
+  it skipped.** For an id whose launch pointer names a council run directory outside the project,
+  the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` now ends with the same
+  hint the CLI prints (`amicus status` still prints it once). `amicus_abort` returns `refused`
+  (each `id: reason`, one sanitized line) for a wave leg or council sub-wave id the session store
+  refuses, where the CLI prints `Skipped, not written: …`. An id read from a run's files is shown
+  there, and in `amicus_status`'s leg rows, only when it is a valid task id; otherwise it reads
+  `(an id that cannot be shown)`.
+- **The CLI's Workspace notice names the `--cwd` an outside run needs.** For a `council run` whose
+  directory is outside the project (a local-tool run), the notice now offers
+  `amicus watch <runId> --ui --cwd "<out-dir>"` (or `--cwd <your --out-dir>` when the directory
+  cannot be shown safely), since the launch directory cannot find such a run.
 - **The Council Workspace names where an outside run can be opened.** Its run-list row and its
   "Run unreadable" banner for a run whose directory is outside the project now show the same
   sentence the CLI prints, instead of the bare directory. (#281)
@@ -376,9 +427,8 @@ All notable changes to Amicus are documented here. Format follows
   error is then only in amicus's log line `Session error detected in assistant message`. An engine
   error whose message is blank is kept as the error's name (for example `APIError`; no status code
   is added), or as `Unknown model error` when it has no name; a message that is left empty once
-  control characters are removed is kept as `(no message)`. Not covered yet:
-  `amicus_status` and `amicus_read` in `summary` mode do not show the field (`amicus_read` in
-  `metadata` mode does), human `amicus read <taskId>` and `amicus status` do not print the note,
+  control characters are removed is kept as `(no message)`. Over MCP, `amicus_status` shows the
+  field and `amicus_read` carries the note in `summary` mode. Not covered yet: human `amicus read <taskId>` and `amicus status` do not print the note,
   an interactive (GUI) session never detects the case, and the CI sticky comment does not list
   it. The run document gains one optional field, so the release that ships this is a minor
   version.
@@ -406,7 +456,7 @@ All notable changes to Amicus are documented here. Format follows
   Workspace cost panel marks that leg's status `· engine error after output`, with the error as the
   cell's tooltip except in blind mode, where a provider's text could name the model (N-01).
 
-- **A council preset member that does not resolve is now announced with its reason on every fan-out surface.** `amicus fanout --council <name>` printed only `Notice: dropped unavailable council member(s): deepseek` (no reason) on stderr, and nothing at all under `--json`; the MCP `amicus_fanout` tool with `council` returned nothing about it. Now `fanout --council` prints `Notice: seat deepseek was not seated — resolved id is not present in the cached model catalog` (the same sentence `council run` announces); under `--json` that sentence is an entry of the wave document's `notices` array instead of a stderr line (also on the error wave when the server never starts; when the run is refused before any wave, by validation or the budget gate, stdout is the usual error envelope and the sentence goes to stderr); and the `amicus_fanout` MCP acknowledgement carries `droppedMembers: [{member, reason}]` (the shape `amicus_council_run` returns) plus the same notice as an extra text block.
+- **A council preset member that does not resolve is now announced with its reason on every fan-out surface.** `amicus fanout --council <name>` printed only `Notice: dropped unavailable council member(s): deepseek` (no reason) on stderr, and nothing at all under `--json`; the MCP `amicus_fanout` tool with `council` returned nothing about it. Now `fanout --council` prints `Notice: seat deepseek was not seated — resolved id is not present in the cached model catalog` (the same sentence `council run` announces); under `--json` that sentence is an entry of the wave document's `notices` array instead of a stderr line (also on the error wave when the server never starts; when the run is refused before any wave, by validation or the budget gate, the sentence is an entry of the stdout error envelope's `notices` array); and the `amicus_fanout` MCP acknowledgement carries `droppedMembers: [{member, reason}]` (the shape `amicus_council_run` returns) plus the same notice as an extra text block.
 
 - **The built-in `frontier` council bench now seats `gpt-pro`.** A curated pin marked `gatewayOnly` (today only `gpt-pro`, whose direct OpenAI namespace serves no `-sol-pro` row) was still given a *derived* direct form, `openai/gpt-6.1-sol-pro`, an id that is in no catalog. So `amicus council show frontier` dropped the seat ("resolved id is not present in the cached model catalog") for every key set, and launching `gpt-pro` with an OpenAI key failed with `model_not_found`. The default alias table, the per-gateway route table and the audit provenance now agree that a `gatewayOnly` pin has no direct form: `gpt-pro` is `openrouter/openai/gpt-6.1-sol-pro`. Launching `gpt-pro` now behaves like this, by key set: an OpenRouter key (with or without an OpenAI key) resolves through OpenRouter (an OpenRouter-plus-OpenAI user used to get `model_not_found`); an OpenAI key alone stops with `no_openrouter_key` ("No OpenRouter API key is configured.") instead of `model_not_found`; `--gateway direct` stops with `gateway_conflict` ("This model must go through OpenRouter, but --gateway direct was forced.") instead of `model_not_found` or `no_direct_key`. A shipped pin whose OpenRouter route is delisted is still reported stale by `amicus models --check`. An OpenRouter-only user's `gemini-pro` seat is covered by the Changed entry above.
 

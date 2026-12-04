@@ -15,21 +15,33 @@ const { GROUP_DIMS, ROWS_CAP } = require('./spend-query');
 
 /** Zod pattern for safe task IDs (alphanumeric, hyphens, underscores only) */
 const safeTaskId = z.string().regex(
-  /^[a-zA-Z0-9_-]{1,64}$/,
-  'Task ID must be 1-64 alphanumeric, hyphen, or underscore characters'
+  /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$/,
+  'Task ID must be 1-64 alphanumeric, hyphen, or underscore characters, not starting with a hyphen'
 );
 
 /** Zod pattern for a Claude Code session id ('current', a UUID, optionally `.jsonl`) — never a path */
 const safeSessionId = z.string().regex(
-  /^[a-zA-Z0-9_-]{1,128}(\.jsonl)?$/,
-  'Session ID must be 1-128 alphanumeric, hyphen, or underscore characters'
+  /^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}(\.jsonl)?$/,
+  'Session ID must be 1-128 alphanumeric, hyphen, or underscore characters, not starting with a hyphen'
 );
+
+/**
+ * The formats these values must have to reach an amicus child (src/mcp-child-argv.js applies the
+ * same rules to the command line), so a caller hears a refusal from the schema itself.
+ */
+const safeTag = z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63}$/, '1-64 chars, letters/digits/_/- only, not starting with -');
+const safeCowork = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/, 'Cowork process name: letters, digits, ., _ and -, starting with a letter or digit');
+const safeDuration = z.string().regex(/^\d{1,6}[mhd]$/, 'a duration such as 30m, 2h or 1d');
+const safeLens = z.string().regex(/^[^,-][^,]{0,199}$/, 'a lens name: 1-200 characters, no comma, not starting with -');
 
 /** Zod pattern for safe model identifiers (must not start with -) */
 const safeModel = z.string().regex(
   /^[a-zA-Z0-9_/.@:][a-zA-Z0-9_/.@:-]{0,199}$/,
   'Model must be 1-200 chars, start with alphanumeric, and contain only provider/model characters'
 );
+
+/** Ruling D5: the `notices` field of a run-starting tool's result is not exhaustive (mcp-notices.js). */
+const NOTICES_NOTE = ' A `notices` array in the result, when present, holds only the project-level engine configuration notice for now; other notices arrive as separate text lines.';
 
 /**
  * Build all MCP tools with dynamic descriptions that include live alias names.
@@ -60,7 +72,7 @@ function getTools() {
       'For interactive mode, do not poll. Wait for the user to tell you ' +
       'they\'ve clicked Fold, then use amicus_read. ' +
       'Call amicus_guide first if you need help choosing a model or writing a good briefing.' +
-      ' Pass includeContext: false when the briefing is fully self-contained.',
+      ' Pass includeContext: false when the briefing is fully self-contained.' + NOTICES_NOTE,
     inputSchema: {
       model: safeModel.optional().describe(
         `Short alias (${aliasNames}) or full model ID ` +
@@ -90,17 +102,17 @@ function getTools() {
       ]).optional().describe(
         'Reasoning effort level. Omitted: nothing is sent and the provider\'s own default effort governs. A level the model does not declare is refused before anything is spent (the engine lists what each model declares). A model the engine\'s catalogue does not know in time is sent the level unverified (variantUnverified: true on the record).'
       ),
-      timeout: z.number().optional().describe(
+      timeout: z.number().int('must be a whole number of minutes').positive('must be a positive number of minutes').optional().describe(
         'Headless timeout in minutes. Default: 15. Only applies when noUi is true.'
       ),
-      contextTurns: z.number().optional().describe(
+      contextTurns: z.number().int('must be a whole number').positive('must be a positive number').max(999999999).optional().describe(
         'Max conversation turns to include from your Claude session. Default: 50.'
       ),
-      contextSince: z.string().optional().describe(
+      contextSince: safeDuration.optional().describe(
         'Time filter for context — include only turns from the last N minutes/hours/days. ' +
         'Format: 30m, 2h, 1d. Overrides contextTurns when set.'
       ),
-      contextMaxTokens: z.number().optional().describe(
+      contextMaxTokens: z.number().int('must be a whole number').positive('must be a positive number').max(999999999).optional().describe(
         'Cap on context size in tokens. Default: 80000.'
       ),
       summaryLength: z.enum(['brief', 'normal', 'verbose']).optional().describe(
@@ -112,7 +124,7 @@ function getTools() {
         + 'Default: true. Set to false when the briefing is self-contained '
         + 'and does not depend on prior conversation. See amicus_guide for guidance.'
       ),
-      coworkProcess: z.string().optional().describe(
+      coworkProcess: safeCowork.optional().describe(
         'Cowork VM process name (e.g., "modest-laughing-goodall"). ' +
         'Extract from CWD: /sessions/<name>/. Required for parent context loading.'
       ),
@@ -127,7 +139,7 @@ function getTools() {
           'left: flush against the left edge. center: centered.'
         ),
       pack: z.string().optional().describe('Policy pack name or path — bench/chair/options/template defaults for this run; explicit params override pack values (recorded either way).'),
-      tag: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, '1-64 chars, letters/digits/_/- only').optional().describe('Label this session for list/search/spend grouping'),
+      tag: safeTag.optional().describe('Label this session for list/search/spend grouping'),
       project: z.string().optional().describe(
         'Optional project directory path. Auto-detected from working directory if omitted.'
       ),
@@ -239,7 +251,7 @@ function getTools() {
       'Reopen a previous Amicus session with full conversation history ' +
       'preserved. The session continues in the same OpenCode session. ' +
       'Returns a task ID immediately — use amicus_wait to block until done ' +
-      '(or poll amicus_status).',
+      '(or poll amicus_status).' + NOTICES_NOTE,
     inputSchema: {
       taskId: safeTaskId.describe(
         'The task ID of the session to resume.'
@@ -247,7 +259,7 @@ function getTools() {
       noUi: z.boolean().optional().default(false).describe(
         'Resume in headless mode. Default false (opens Electron window).'
       ),
-      timeout: z.number().optional().describe(
+      timeout: z.number().int('must be a whole number of minutes').positive('must be a positive number of minutes').optional().describe(
         'Headless timeout in minutes. Default: 15. Only applies when noUi is true.'
       ),
       project: z.string().optional().describe(
@@ -262,7 +274,7 @@ function getTools() {
       'Start a new Amicus session that inherits a previous session\'s ' +
       'conversation as context. The previous session\'s messages become ' +
       'read-only background for the new task. Returns a task ID ' +
-      'immediately — use amicus_wait to block until done (or poll amicus_status).',
+      'immediately — use amicus_wait to block until done (or poll amicus_status).' + NOTICES_NOTE,
     inputSchema: {
       taskId: safeTaskId.describe(
         'The task ID of the previous session to continue from.'
@@ -282,13 +294,13 @@ function getTools() {
       noUi: z.boolean().optional().default(false).describe(
         'Run headless. Default false (opens Electron window).'
       ),
-      timeout: z.number().optional().describe(
+      timeout: z.number().int('must be a whole number of minutes').positive('must be a positive number of minutes').optional().describe(
         'Headless timeout in minutes. Default: 15. Only applies when noUi is true.'
       ),
-      contextTurns: z.number().optional().describe(
+      contextTurns: z.number().int('must be a whole number').positive('must be a positive number').max(999999999).optional().describe(
         'Max turns from the previous session\'s conversation to include as context. Default: 80000 tokens.'
       ),
-      contextMaxTokens: z.number().optional().describe(
+      contextMaxTokens: z.number().int('must be a whole number').positive('must be a positive number').max(999999999).optional().describe(
         'Cap on previous session context size in tokens. Default: 80000.'
       ),
       project: z.string().optional().describe(
@@ -331,7 +343,7 @@ function getTools() {
       'Fallback (no amicus_wait tool available): poll amicus_status with the ' +
       'waveId (run `sleep 25` between polls). Either way, amicus_read the waveId ' +
       'when done for the aggregated JSON wave document (per-leg summaries ' +
-      'inside). Each leg is also an ordinary session readable by taskId.',
+      'inside). Each leg is also an ordinary session readable by taskId.' + NOTICES_NOTE,
     inputSchema: {
       models: z.array(safeModel).min(1).max(10).optional().describe(
         `1-10 models (2+ for genuine fan-out). Short aliases (${aliasNames}) or full model IDs — ` +
@@ -356,7 +368,7 @@ function getTools() {
       thinking: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional().describe(
         'Reasoning effort for every leg. Omitted: nothing is sent and each provider\'s own default effort governs. A leg whose model does not declare the level is refused before anything is spent; the other legs run. A leg whose model the engine\'s catalogue does not know in time is sent the level unverified.'
       ),
-      timeout: z.number().positive('timeout must be a positive number of minutes').optional().describe(
+      timeout: z.number().int('timeout must be a whole number of minutes').positive('timeout must be a positive number of minutes').optional().describe(
         'Per-leg timeout in minutes (wall-clock ≈ slowest leg). Default: 15.'
       ),
       summaryLength: z.enum(['brief', 'normal', 'verbose']).optional().describe(
@@ -366,7 +378,7 @@ function getTools() {
         'Include parent conversation context (built once, shared by all legs). ' +
         'Default: true. Set false for self-contained briefings.'
       ),
-      coworkProcess: z.string().optional().describe(
+      coworkProcess: safeCowork.optional().describe(
         'Cowork VM process name (e.g., "modest-laughing-goodall"). ' +
         'Extract from CWD: /sessions/<name>/. Required for parent context loading from Cowork.'
       ),
@@ -380,7 +392,7 @@ function getTools() {
         'commands are NOT accepted over MCP.'
       ),
       pack: z.string().optional().describe('Policy pack name or path — bench/chair/options/template defaults for this run; explicit params override pack values (recorded either way).'),
-      tag: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, '1-64 chars, letters/digits/_/- only').optional().describe('Label this session for list/search/spend grouping'),
+      tag: safeTag.optional().describe('Label this session for list/search/spend grouping'),
       project: z.string().optional().describe(
         'Optional project directory path. Auto-detected from working directory if omitted.'
       ),
@@ -568,7 +580,7 @@ function getTools() {
       'Returns {runId, runDir} immediately (async). Preferred: call amicus_wait ' +
       'with the runId; re-call while it returns timedOut: true. Artifacts land ' +
       'in runDir. Exit semantics: run.json status complete (full run), partial ' +
-      '(degraded: dead leg / thin judging / no chair verdict), error, aborted.',
+      '(degraded: dead leg / thin judging / no chair verdict), error, aborted.' + NOTICES_NOTE,
     inputSchema: {
       briefingFile: z.string().describe(
         'Path to the briefing file (self-contained material + criteria). The file is ' +
@@ -580,24 +592,24 @@ function getTools() {
       council: z.string().optional().describe(
         "Run a saved council or built-in bench ('free', 'budget', 'frontier') instead of 'models'."
       ),
-      chair: z.string().optional().describe(
+      chair: safeModel.optional().describe(
         "Chair model (default 'deepseek'). Must NOT be a bench seat; synthesizes the verdict."
       ),
-      critic: z.string().optional().describe(
+      critic: safeModel.optional().describe(
         'Optional critic seat: one bench member swaps to an adversarial brief. Must BE a bench seat. ' +
         'Mutually exclusive with lenses.'
       ),
-      lenses: z.array(z.string()).optional().describe(
+      lenses: z.array(safeLens).optional().describe(
         'Optional expert lenses, one per seat (count must equal seat count). Forces no-ledger. ' +
         'Mutually exclusive with critic.'
       ),
       outDir: z.string().optional().describe(
         'Run directory (default <project>/council-<runId>/).'
       ),
-      maxCost: z.number().optional().describe(
+      maxCost: z.number().positive('maxCost must be a positive number').optional().describe(
         'Whole-run USD ceiling, checked before each paid stage launch.'
       ),
-      timeoutMinutes: z.number().optional().describe(
+      timeoutMinutes: z.number().int('must be a whole number of minutes').positive('must be a positive number of minutes').optional().describe(
         'Per-leg timeout in minutes (existing fanout semantics). Default: 15.'
       ),
       gateway: z.enum(GATEWAY_MODES).optional().describe(
@@ -621,7 +633,7 @@ function getTools() {
         'commands are NOT accepted over MCP.'
       ),
       pack: z.string().optional().describe('Policy pack name or path — bench/chair/options/template defaults for this run; explicit params override pack values (recorded either way).'),
-      tag: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, '1-64 chars, letters/digits/_/- only').optional().describe('Label this session for list/search/spend grouping'),
+      tag: safeTag.optional().describe('Label this session for list/search/spend grouping'),
       // v4.9 W5.2: `.optional()` never `.default()` — absent IS 'review'.
       intent: z.enum(['review', 'task']).optional().describe(
         "Run intent (v4.9). 'task' marks a task-mode run, recorded as intent: 'task' on " +

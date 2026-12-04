@@ -28,7 +28,8 @@ const COUNCIL = ['run dir', '.claude', 'sessions dir', 'run .claude', 'run sessi
 const STATUS = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported', 'run leg l1': 'reported' };
 const ABORT = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported',
   'run sessions dir': 'reported', 'run wave w1': 'reported', 'run leg l1': 'reported' };
-const MCP_ABORT = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported' };
+// MCP amicus_abort names a refused sub-wave or leg in `refused` as the CLI's abort does (mcp-agent-text.js :: refusedField).
+const MCP_ABORT = ABORT;
 
 defineFenceObservation('observe-council-', [
   ['CLI status <council> --json', COUNCIL, (p) => src('cli-handlers-status').handleStatus({ _: ['status', 'r1'], cwd: p, json: true }), STATUS],

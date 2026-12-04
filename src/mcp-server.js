@@ -23,6 +23,11 @@ const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
 const { detectClient } = require('./utils/client-detect');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { sliceForRead } = require('./utils/read-slice');
+const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
+const { projectConfigNotice } = require('./mcp-notices');
+const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
+const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
+const { notFoundResult } = require('./mcp-not-found');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -257,6 +262,9 @@ const SOLO_PACK_PARAM_MAP = {
 
 /** Spawn an Amicus CLI process (fire-and-forget) */
 function spawnSidecarProcess(args, sessionDir) {
+  // The one argv rule (mcp-child-argv.js :: buildChildArgv): every value leaves as one --flag=value
+  // token, or the whole command line is refused (thrown) before debug.log is opened or anything spawns.
+  const childArgs = buildChildArgv(args);
   const sidecarBin = path.join(__dirname, '..', 'bin', 'amicus.js');
   let stderrFd = 'ignore';
   if (sessionDir) {
@@ -265,7 +273,7 @@ function spawnSidecarProcess(args, sessionDir) {
       stderrFd = fs.openSync(path.join(sessionDir, 'debug.log'), 'w');
     } catch { /* fall back to ignore */ }
   }
-  const child = spawn('node', [sidecarBin, ...args], {
+  const child = spawn('node', [sidecarBin, ...childArgs], {
     cwd: getProjectDir(),
     stdio: ['ignore', 'ignore', stderrFd],
     env: { ...process.env, LOG_LEVEL: process.env.LOG_LEVEL || 'info' },
@@ -288,9 +296,10 @@ function checkPackForward(packForward, packRecord, prompt, project) {
   if (packForward.maxCost === undefined && packForward.template === undefined) {
     return { notices: [] };
   }
-  return require('./pack/pack-forward').prepareForward({
+  const r = require('./pack/pack-forward').prepareForward({
     forward: packForward, packRef: packRecord.name, prompt, project,
   });
+  return r.error ? { ...r, error: require('./mcp-pack-apply').mcpPackError(r.error, { packName: packRecord.name }) } : r; // value-free over MCP
 }
 
 /** A recorded pid that is not a valid target is never signalled; say so (the CLI's sentence). */
@@ -316,9 +325,9 @@ const handlers = {
     let packForward = {};
     if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [project])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
     if (input.pack !== undefined) {
-      const { applyPackToMcpInput } = require('./pack/pack-resolve');
-      const pr = applyPackToMcpInput({
-        packRef: input.pack, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
+      // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
+      const pr = require('./mcp-pack-apply').applyPackForMcp({
+        toolName: 'amicus_start', packRef: input.pack, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
       });
       if (pr.error) {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -386,6 +395,7 @@ const handlers = {
       source: 'mcp',
       allowSelection: false,
       validateModel: true,
+      deferMigrationPersist: true, // the one-time notice is persisted only once the call goes ahead (below)
     });
     if (routeResult.kind !== 'resolved') {
       const { buildErrorDoc } = require('./utils/error-doc');
@@ -483,6 +493,10 @@ const handlers = {
     // that branch stamps input.tag directly into its own metadata write instead.
     if (input.tag) { args.push('--tag', input.tag); }
     args.push('--cwd', cwd);
+    // The same argv rule judges every value here, before EITHER path below runs, so the in-process
+    // shared-engine branch refuses exactly what the CLI child would (mcp-child-argv.js).
+    try { buildChildArgv(args); } catch (err) { return textResult(`Failed to start Amicus: ${err.message}`, true); }
+    if (routeResult.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routeResult); } // after the rule accepted the call
 
     if (sharedServer.enabled && input.noUi) {
       // Shared server path: headless only, delegates to runHeadless()
@@ -689,8 +703,9 @@ const handlers = {
         });
 
         // Return immediately
+        const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
         const body = JSON.stringify(stampEnvelope('run', {
-          taskId, status: 'running', mode: 'headless',
+          taskId, status: 'running', mode: 'headless', ...pcn.fields,
           message: 'Amicus started in headless mode. Use amicus_status to check progress.',
         }));
         // FIX 2 (#61 whole-branch review): surface the router's one-shot
@@ -698,7 +713,7 @@ const handlers = {
         // the migration_notified flag for this vendor when it built
         // routeResult above, so this is the only chance to show it on the
         // shared-server path (no CLI stderr exists for an MCP caller).
-        const sharedServerContent = [{ type: 'text', text: body }];
+        const sharedServerContent = [{ type: 'text', text: body }, ...pcn.blocks];
         if (routeResult.notice) { sharedServerContent.push({ type: 'text', text: routeResult.notice }); }
         // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
         // surfaced as extra content blocks, same precedent as routeResult.notice above.
@@ -736,7 +751,7 @@ const handlers = {
       }
       child = spawnSidecarProcess(args, sessionDir);
     } catch (err) {
-      return textResult(`Failed to start Amicus: ${err.message}`, true);
+      return textResult(agentLine('Failed to start Amicus:', err.message), true);
     }
 
     if (child && child.pid) {
@@ -767,11 +782,12 @@ const handlers = {
         "Tell the user: 'Let me know when you're done with the session and have clicked Fold.' " +
         'Then wait for the user to tell you. Use amicus_read to get results once they confirm.';
 
-    const body = JSON.stringify(stampEnvelope('run', { taskId, status: 'running', mode, message }));
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const body = JSON.stringify(stampEnvelope('run', { taskId, status: 'running', mode, ...pcn.fields, message }));
     // FIX 2 (#61 whole-branch review): the spawn path never touches stderr of
     // the CLI child that will do the routing print — this handler already
     // resolved the route in-process above, so surface its notice here.
-    const spawnContent = [{ type: 'text', text: body }];
+    const spawnContent = [{ type: 'text', text: body }, ...pcn.blocks];
     if (routeResult.notice) { spawnContent.push({ type: 'text', text: routeResult.notice }); }
     // W1-M6/M7: NOT dead code. This is the same idiom applyPackToMcpInput's
     // orphan-knob notices always use — amicus_fanout genuinely reaches it today
@@ -794,31 +810,31 @@ const handlers = {
     return { content: spawnContent };
   },
 
-  async amicus_status(input, project) {
+  async amicus_status(input, project, mcpServer, opts) {
+    const agent = !!(opts && opts.agentFacing === true); // the MCP dispatch: one pass at the boundary (mcp-agent-doc.js)
     const cwd = project || getProjectDir(input.project);
     const sessionDir = safeSessionDir(cwd, input.taskId);
     const metadata = readMetadata(input.taskId, cwd);
     if (!metadata) {
       // Council runs live behind sessions-dir pointer files, not session dirs
       // (v4.0 spec §8). Resolve them before failing.
-      const council = require('./mcp-council-run').buildCouncilStatusPayload(cwd, input.taskId);
+      const council = councilStatusText(require('./mcp-council-run').buildCouncilStatusPayload(cwd, input.taskId));
       if (council) {
-        const content = [{ type: 'text', text: JSON.stringify(council) }];
+        const content = [{ type: 'text', text: JSON.stringify(forCaller(council, opts)) }];
         appendVersionWarning(content);
         if (council.status === 'running') {
           content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
         }
         return { content };
       }
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd, opts); // #281: names an outside council run's address (mcp-not-found.js)
     }
 
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
       const legs = (metadata.legs || []).map((legId) => {
         let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
-        const leg = { taskId: legId, model: (m && m.model) || null, status: (m && m.status) || 'unknown' };
+        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...(agent ? lateErrorField(m) : {}) };
         try {
           const p = readProgress(getSessionDir(cwd, legId));
           leg.messages = p.messages;
@@ -888,7 +904,7 @@ const handlers = {
       // progress.json only, never a ledger) — safe even when no leg priced.
       response.usage = rollupWaveUsage(legs);
       markLive(response);
-      const content = [{ type: 'text', text: JSON.stringify(response) }];
+      const content = [{ type: 'text', text: JSON.stringify(forCaller(response, opts)) }];
       appendVersionWarning(content);
       if (metadata.status === 'running') {
         content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
@@ -961,8 +977,9 @@ const handlers = {
     if (metadata.status === 'crashed' || metadata.status === 'error') {
       response.reason = metadata.reason || 'Unknown error';
     }
+    if (agent) { Object.assign(response, lateErrorField(metadata)); } // N-01's rider, for an agent (mcp-agent-text.js)
     require('./observe/live-doc').markLive(response);
-    const content = [{ type: 'text', text: JSON.stringify(response) }];
+    const content = [{ type: 'text', text: JSON.stringify(forCaller(response, opts)) }];
     appendVersionWarning(content);
     if (metadata.status === 'running' && metadata.headless) {
       content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
@@ -970,11 +987,11 @@ const handlers = {
     return { content };
   },
 
-  async amicus_wait(input, project, mcpServer) {
+  async amicus_wait(input, project, mcpServer, opts) {
     // statusFn injection avoids a circular require and inherits amicus_status's
     // crash detection + wave leg rollup on every poll tick.
     return runWait(input, project, {
-      statusFn: (i, p) => handlers.amicus_status(i, p),
+      statusFn: (i, p) => handlers.amicus_status(i, p, mcpServer, opts),
       // Task 15 (spec §5.3): best-effort mcp-notify delivery. mcpServer here
       // is the McpServer instance the dispatch loop passes as the 3rd arg
       // (server.js:register); mcpServer.server is the underlying low-level
@@ -991,12 +1008,11 @@ const handlers = {
     const cwd = project || getProjectDir(input.project);
     const sessionDir = safeSessionDir(cwd, input.taskId);
     if (!fs.existsSync(sessionDir)) {
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd, AGENT_FACING); // #281: names an outside council run's address (mcp-not-found.js)
     }
 
     const readMeta = (() => {
-      try { return JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); }
+      try { const m = JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); return m && typeof m === 'object' ? m : {}; }
       catch { return {}; }
     })();
     if (readMeta.type === 'wave' && (input.mode || 'summary') === 'summary') {
@@ -1015,7 +1031,7 @@ const handlers = {
       const msg = stillRunning
         ? `Wave ${input.taskId} is still running (${legsTotal} legs). Preferred: call amicus_wait ` +
           'with this waveId — one blocking call replaces polling. Fallback: poll amicus_status.'
-        : `Wave ${input.taskId} ended with status '${readMeta.status}' before writing wave.json ` +
+        : `Wave ${input.taskId} ended with status '${shownStatus(readMeta.status)}' before writing wave.json ` +
           '(fan-out may have been killed). Read individual legs by taskId, or use mode \'metadata\'.';
       return textResult(msg);
     }
@@ -1027,7 +1043,7 @@ const handlers = {
       // defensively — apply the SAME notice convention, left unfenced to
       // match its unfenced (structured-data) status.
       const metaText = fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8');
-      const { body } = sliceForRead(metaText, {});
+      const { body } = sliceForRead(agentMetadataText(metaText), {});
       return textResult(body);
     }
     if (mode === 'conversation') {
@@ -1042,21 +1058,23 @@ const handlers = {
     // Default: summary
     const summaryPath = path.join(sessionDir, 'summary.md');
     const metaForRead = (() => {
-      try { return JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); }
+      try { const m = JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); return m && typeof m === 'object' ? m : {}; }
       catch { return {}; }
     })();
     const summaryText = fs.existsSync(summaryPath)
       ? fs.readFileSync(summaryPath, 'utf-8')
       : '';
-    const header = metaForRead.model ? `**Model:** ${metaForRead.model}\n\n` : '';
+    // The header and the notes are built from sanitized values (a planted model forges no line) and come
+    // first on the first page only; offset/limit/tail page the summary text itself (docs/usage.md).
+    const header = metaForRead.model ? `${agentLine('**Model:**', metaForRead.model)}\n\n` : '';
     // A run that ended in a failed terminal status may have no usable summary:
     // a crashed/timed-out run never writes summary.md, and a fast-failed
     // shared-server run writes an EXISTING 0-byte summary.md. In both cases
     // surface metadata.reason instead of a bare "No summary available" or an
     // empty body (#36). Complete/partial-summary runs are unaffected.
     if (FAILED_TERMINAL_STATUSES.includes(metaForRead.status) && !summaryText.trim()) {
-      const reason = metaForRead.reason || 'Unknown error';
-      return textResult(`${header}**Status:** ${metaForRead.status}\n**Reason:** ${reason}\n\n(No summary — the session ended in status '${metaForRead.status}'.)`);
+      const status = shownStatus(metaForRead.status);
+      return textResult(`${header}**Status:** ${status}\n${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}\n\n(No summary — the session ended in status '${status}'.)`);
     }
     if (!summaryText.trim()) {
       return textResult('No summary available (session may still be running or was not folded).');
@@ -1068,11 +1086,12 @@ const handlers = {
     // Sliced BEFORE fencing (15a.3/B17). The model header is prepended before
     // slicing, so it counts against offset/limit/the cap like the rest of the
     // body — an explicit offset can page past it, same as any other prose.
-    const { body: slicedSummary } = sliceForRead(header + summaryText, input);
-    return textResult(fenceSidecarOutput(slicedSummary));
+    const { body: slicedSummary } = sliceForRead(summaryText, input);
+    const firstPage = !(typeof input.offset === 'number' && input.offset > 0);
+    return textResult(fenceSidecarOutput((firstPage ? header + readNotesBlock(metaForRead) : '') + slicedSummary));
   },
 
-  async amicus_list(input, project) {
+  async amicus_list(input, project, mcpServer, opts) {
     const cwd = project || getProjectDir(input.project);
     const root = sessionsRootIfSafe(cwd); // the resolver's path (src/utils/fence-resolver.js), or null
     if (!root || !fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
@@ -1120,7 +1139,7 @@ const handlers = {
       }
     }
 
-    return textResult(JSON.stringify(sessions, null, 2));
+    return textResult(JSON.stringify(forCaller(sessions, opts), null, 2));
   },
 
   async amicus_resume(input, project, mcpServer) {
@@ -1130,12 +1149,15 @@ const handlers = {
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
     try { spawnSidecarProcess(args, sessionDir); } catch (err) {
-      return textResult(`Failed to resume: ${err.message}`, true);
+      return textResult(agentLine('Failed to resume:', err.message), true);
     }
-    return textResult(JSON.stringify(stampEnvelope('run', {
-      taskId: input.taskId, status: 'running',
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const res = textResult(JSON.stringify(stampEnvelope('run', {
+      taskId: input.taskId, status: 'running', ...pcn.fields,
       message: 'Session resumed. Use amicus_status to check progress.',
     })));
+    res.content.push(...pcn.blocks);
+    return res;
   },
 
   async amicus_continue(input, project, mcpServer) {
@@ -1149,6 +1171,7 @@ const handlers = {
     // The no-`--model` inherit-prior-session-model path is UNCHANGED: nothing
     // below runs, and handleContinue reuses the prior concrete model verbatim.
     let resolvedModel;
+    let routedForNotice = null;
     if (input.model) {
       const { resolveGatewayMode } = require('./utils/config');
       const { resolveRouteForLaunch } = require('./utils/route-launch');
@@ -1162,6 +1185,7 @@ const handlers = {
         source: 'mcp',
         allowSelection: false,
         validateModel: true,
+        deferMigrationPersist: true, // persisted only once the call goes ahead (below)
       });
       if (routeResult.kind !== 'resolved') {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -1171,6 +1195,7 @@ const handlers = {
         };
       }
       resolvedModel = routeResult.executableId;
+      routedForNotice = routeResult;
     }
 
     const cwd = project || getProjectDir(input.project);
@@ -1198,21 +1223,26 @@ const handlers = {
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
     if (input.contextTurns)     { args.push('--context-turns', String(input.contextTurns)); }
     if (input.contextMaxTokens) { args.push('--context-max-tokens', String(input.contextMaxTokens)); }
+    try { buildChildArgv(args); } catch (err) { return textResult(`Failed to continue: ${err.message}`, true); } // D3: judged before the session dir is written
+    if (routedForNotice && routedForNotice.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routedForNotice); }
     try {
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
       fs.writeFileSync(briefingPath, input.prompt, { mode: 0o600 });
       spawnSidecarProcess(args, sessionDir);
     } catch (err) {
-      return textResult(`Failed to continue: ${err.message}`, true);
+      return textResult(agentLine('Failed to continue:', err.message), true);
     }
     recordSession(newTaskId, cwd); // #40: global index for cross-project lookup
-    return textResult(JSON.stringify(stampEnvelope('run', {
-      taskId: newTaskId, status: 'running',
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const res = textResult(JSON.stringify(stampEnvelope('run', {
+      taskId: newTaskId, status: 'running', ...pcn.fields,
       message: 'Continuation started. Use amicus_status to check progress.',
     })));
+    res.content.push(...pcn.blocks);
+    return res;
   },
 
-  async amicus_abort(input, project) {
+  async amicus_abort(input, project, mcpServer, opts) {
     const cwd = project || getProjectDir(input.project);
     const metadata = readMetadata(input.taskId, cwd);
     if (!metadata) {
@@ -1221,19 +1251,18 @@ const handlers = {
       const council = require('./mcp-council-run').abortCouncilRun(cwd, input.taskId);
       if (council) {
         if (council.alreadyTerminal) {
-          return textResult(`Council run ${input.taskId} is not running (status: ${council.status}).`);
+          return textResult(`Council run ${input.taskId} is not running (status: ${shownStatus(council.status)}).`);
         }
-        return textResult(JSON.stringify({
-          taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded,
+        return textResult(JSON.stringify(forCaller({
+          taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...refusedField(council.refusedIds),
           message: `Council run abort requested. ${council.cascaded} running leg(s) marked aborted; ` +
             'the engine process will finalize run.json as aborted shortly.',
-        }));
+        }, opts)));
       }
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd, opts); // #281: names an outside council run's address (mcp-not-found.js)
     }
     if (metadata.status !== 'running') {
-      return textResult(`Session ${input.taskId} is not running (status: ${metadata.status}).`);
+      return textResult(`Session ${input.taskId} is not running (status: ${shownStatus(metadata.status)}).`);
     }
 
     const sessionDir = safeSessionDir(cwd, input.taskId);
@@ -1248,7 +1277,9 @@ const handlers = {
       // to strand legs 'running' forever. Legs poll their own marker (~2s),
       // so a live orchestrator settles gracefully during the grace window.
       let legsAborted = 0;
+      const refused = []; // a leg id the session door refuses: named and skipped, never written (the CLI's legDirOrSkip)
       for (const legId of metadata.legs || []) {
+        try { safeSessionDir(cwd, legId); } catch (err) { refused.push({ id: legId, why: err.message }); continue; }
         try {
           const legMeta = readMetadata(legId, cwd);
           if (legMeta && legMeta.status === 'running' &&
@@ -1262,11 +1293,11 @@ const handlers = {
       // if they outlive the grace window. Fire-and-forget — the tool result
       // must not block on the grace period.
       waitThenKill([metadata.pid, metadata.goPid]).catch(() => { /* best-effort */ });
-      return textResult(JSON.stringify(stampEnvelope('abort', {
-        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid),
+      return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
+        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid), ...refusedField(refused),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
           'the fan-out process will terminate shortly.',
-      })));
+      }), opts)));
     }
 
     // Single session: marker FIRST — the headless loop and the interactive
@@ -1278,10 +1309,10 @@ const handlers = {
     markAborted(sessionDir, 'manual abort (MCP)');
     waitThenKill(metadata.pid).catch(() => { /* best-effort */ });
 
-    return textResult(JSON.stringify(stampEnvelope('abort', {
+    return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
       taskId: input.taskId, status: 'aborted', ...pidNotice(metadata.pid),
       message: 'Session abort requested. The Amicus process will terminate shortly.',
-    })));
+    }), opts)));
   },
 
   async amicus_fanout(input, project, mcpServer) {
@@ -1309,9 +1340,9 @@ const handlers = {
     let packForward = {};
     if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [cwd])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
     if (input.pack !== undefined) {
-      const { applyPackToMcpInput } = require('./pack/pack-resolve');
-      const pr = applyPackToMcpInput({
-        packRef: input.pack, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
+      // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
+      const pr = require('./mcp-pack-apply').applyPackForMcp({
+        toolName: 'amicus_fanout', packRef: input.pack, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
       });
       // v4.5 final-review T15-m1: amicus_start's own pack-error branch above
       // keeps code+hint via buildErrorDoc's JSON envelope; amicus_fanout's
@@ -1382,47 +1413,12 @@ const handlers = {
     const legIds = deriveLegIds(waveId, effectiveModels.length);
     const waveDir = getSessionDir(cwd, waveId);
 
-    let briefingPath;
-    let childPromptPath;
-    try {
-      fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
-      briefingPath = path.join(waveDir, 'briefing.md');
-      // ⚠️ W1-M4 (v4.7 PR7): this default is LOAD-BEARING. Omit it and every non-template wave
-      // spawns with `--prompt-file undefined`.
-      childPromptPath = briefingPath;
-      // The prompt goes via file: the spawned command line must NOT carry it,
-      // or it re-hits the ~32KB Windows argument cap (F4 spec §4.2).
-      // ⚠️ W1-M4: briefing.md is the SEARCH CORPUS — src/sidecar/list-search.js reads it verbatim
-      // — and a child that aborts before fanout.js:145 never re-renders it, leaving the wave
-      // permanently unfindable by the text the user actually sees. Write the RENDERED text here
-      // (parity with src/mcp-server.js :: amicus_start, whose own `renderedPrompt` was hoisted
-      // above both of its branches in v4.9 W12 — see its W1-M4 block) and hand the child the raw input in a
-      // sibling file, so its own later re-render still produces byte-identical output and
-      // promptMeta.template provenance survives.
-      const briefingText = fwd.renderedPrompt !== undefined ? fwd.renderedPrompt : input.prompt;
-      fs.writeFileSync(briefingPath, briefingText, { mode: 0o600 });
-      if (fwd.renderedPrompt !== undefined) {
-        childPromptPath = path.join(waveDir, 'briefing-input.md');
-        fs.writeFileSync(childPromptPath, input.prompt, { mode: 0o600 });
-      }
-      // ⚠️ W1-M4 rider (owner-approved fold): the `briefing` key below must stay — without it the
-      // `list` BRIEFING column renders EMPTY for an aborted MCP wave, since only fanout.js:147
-      // ever wrote a briefing key and an aborted child never reaches it.
-      writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify({
-        taskId: waveId, type: 'wave', status: 'running', legs: legIds,
-        models: effectiveModels, headless: true, createdAt: new Date().toISOString(),
-        briefing: briefingText.slice(0, 200),
-        // v4.5 Task 15: additive-only — absent (not null) without a pack.
-        ...(packRecord ? { pack: packRecord } : {}),
-      }, null, 2), { mode: 0o600 });
-      // #40: index the wave AND each leg so status/read of any leg resolves the
-      // project even when the default later defaults to a different one.
-      recordSession(waveId, cwd);
-      for (const legId of legIds) { recordSession(legId, cwd); }
-    } catch (err) {
-      return textResult(`Failed to prepare fan-out wave: ${err.message}`, true);
-    }
-
+    // ⚠️ W1-M4 (v4.7 PR7): childPromptPath is LOAD-BEARING: briefing.md, or briefing-input.md when a pack
+    // template rendered (the child must never get `--prompt-file undefined`). Both paths are known before
+    // anything is written, so the child's complete command line is built and judged HERE (lane
+    // mcp-followups D3, mcp-child-argv.js): a refused value writes nothing.
+    const briefingPath = path.join(waveDir, 'briefing.md');
+    const childPromptPath = fwd.renderedPrompt !== undefined ? path.join(waveDir, 'briefing-input.md') : briefingPath;
     const args = [
       'fanout', '--models', effectiveModels.join(','),
       '--prompt-file', childPromptPath, '--wave-id', waveId,
@@ -1456,6 +1452,41 @@ const handlers = {
     // metadata itself (Task 3), so fanout.js's metaTag inherit arm has no MCP
     // producer and is defense-in-depth only.
     if (input.tag) { args.push('--tag', input.tag); }
+    try { judgeChildArgv(args, { models: effectiveModels }); } catch (err) { return textResult(`Failed to start fan-out: ${err.message}`, true); } // list items judged before the join
+
+    try {
+      fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
+      // The prompt goes via file: the spawned command line must NOT carry it,
+      // or it re-hits the ~32KB Windows argument cap (F4 spec §4.2).
+      // ⚠️ W1-M4: briefing.md is the SEARCH CORPUS — src/sidecar/list-search.js reads it verbatim
+      // — and a child that aborts before fanout.js:145 never re-renders it, leaving the wave
+      // permanently unfindable by the text the user actually sees. Write the RENDERED text here
+      // (parity with src/mcp-server.js :: amicus_start, whose own `renderedPrompt` was hoisted
+      // above both of its branches in v4.9 W12 — see its W1-M4 block) and hand the child the raw input in a
+      // sibling file, so its own later re-render still produces byte-identical output and
+      // promptMeta.template provenance survives.
+      const briefingText = fwd.renderedPrompt !== undefined ? fwd.renderedPrompt : input.prompt;
+      fs.writeFileSync(briefingPath, briefingText, { mode: 0o600 });
+      if (fwd.renderedPrompt !== undefined) {
+        fs.writeFileSync(childPromptPath, input.prompt, { mode: 0o600 });
+      }
+      // ⚠️ W1-M4 rider (owner-approved fold): the `briefing` key below must stay — without it the
+      // `list` BRIEFING column renders EMPTY for an aborted MCP wave, since only fanout.js:147
+      // ever wrote a briefing key and an aborted child never reaches it.
+      writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify({
+        taskId: waveId, type: 'wave', status: 'running', legs: legIds,
+        models: effectiveModels, headless: true, createdAt: new Date().toISOString(),
+        briefing: briefingText.slice(0, 200),
+        // v4.5 Task 15: additive-only — absent (not null) without a pack.
+        ...(packRecord ? { pack: packRecord } : {}),
+      }, null, 2), { mode: 0o600 });
+      // #40: index the wave AND each leg so status/read of any leg resolves the
+      // project even when the default later defaults to a different one.
+      recordSession(waveId, cwd);
+      for (const legId of legIds) { recordSession(legId, cwd); }
+    } catch (err) {
+      return textResult(agentLine('Failed to prepare fan-out wave:', err.message), true);
+    }
 
     let child;
     try { child = spawnSidecarProcess(args, waveDir); } catch (err) {
@@ -1466,7 +1497,7 @@ const handlers = {
         Object.assign(m, { status: 'error', reason: err.message, completedAt: new Date().toISOString() });
         writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify(m, null, 2), { mode: 0o600 });
       } catch { /* best-effort */ }
-      return textResult(`Failed to start fan-out: ${err.message}`, true);
+      return textResult(agentLine('Failed to start fan-out:', err.message), true);
     }
 
     // v4.5 Wave-1 fix (I4): merge the child pid into the pre-seeded wave metadata
@@ -1483,15 +1514,16 @@ const handlers = {
     // is the only code that later sees this wave reach terminal state.
     if (oc.mode === 'mcp-notify') { requestMcpNotify(waveId); }
 
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const body = JSON.stringify(stampEnvelope('wave', {
-      waveId, taskIds: legIds, status: 'running', mode: 'headless',
+      waveId, taskIds: legIds, status: 'running', mode: 'headless', ...pcn.fields,
       // A council seat that did not resolve: same {member, reason} shape amicus_council_run returns.
       ...(droppedMembers.length ? { droppedMembers } : {}),
       message: 'Fan-out started. Preferred: call amicus_wait with the waveId — one blocking call ' +
         'replaces polling; re-call it while it returns timedOut: true. Fallback: poll amicus_status ' +
         'with the waveId. Either way, amicus_read the waveId when complete.',
     }));
-    const waveContent = [{ type: 'text', text: body }];
+    const waveContent = [{ type: 'text', text: body }, ...pcn.blocks];
     // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
     // surfaced as extra content blocks, same precedent as amicus_start's
     // routeResult.notice handling above.
@@ -1517,14 +1549,14 @@ const handlers = {
       // model prose entering the orchestrating agent's context. JSON intact
       // inside the fence; CLI --json stays unfenced (the programmatic channel).
       return textResult(fenceSidecarOutput(JSON.stringify(record)));
-    } catch (err) { return textResult(`council tally failed: ${err.message}`, true); }
+    } catch (err) { return textResult(agentLine('council tally failed:', err.message), true); }
   },
 
   async amicus_council_stats() {
     try {
       const { deriveReliability, buildStatsDoc } = require('./council/ledger');
       return textResult(fenceSidecarOutput(JSON.stringify(buildStatsDoc(deriveReliability()))));
-    } catch (err) { return textResult(`council stats failed: ${err.message}`, true); }
+    } catch (err) { return textResult(agentLine('council stats failed:', err.message), true); }
   },
 
   async amicus_verdict(input, project) {
@@ -1563,7 +1595,7 @@ const handlers = {
         require('./utils/run-file-write').writeRunFile(path.join(g.physical, 'report.html'), buildReport({ verdict }, { format: 'html' }), { mode: 0o600 });
       }
       return textResult(fenceSidecarOutput(md));
-    } catch (err) { return textResult(`verdict build failed: ${err.message}`, true); }
+    } catch (err) { return textResult(agentLine('verdict build failed:', err.message), true); }
   },
 
   async amicus_council_run(input, project, mcpServer) {
@@ -1584,7 +1616,7 @@ const handlers = {
       );
     }
     try { spawnSidecarProcess(['setup']); } catch (err) {
-      return textResult(`Failed to launch setup: ${err.message}`, true);
+      return textResult(agentLine('Failed to launch setup:', err.message), true);
     }
     return textResult('Setup wizard launched. The Electron window should appear on your desktop.');
   },
@@ -1598,7 +1630,7 @@ const handlers = {
   amicus_spend: (input, project) => require('./mcp-spend').amicus_spend(input, project),
 };
 // One resolver memo per status poll and per list (utils/fence-memo.js): each directory is listed once, not once per leg or session.
-for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (input, project) => require('./utils/fence-memo').withFenceMemo(() => f.call(handlers, input, project)))(handlers[k]); }
+for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (...a) => require('./utils/fence-memo').withFenceMemo(() => f.apply(handlers, a)))(handlers[k]); }
 
 /** Start the MCP server on stdio transport */
 async function startMcpServer() {
@@ -1633,11 +1665,11 @@ async function startMcpServer() {
       async (input) => {
         try {
           const project = await resolveProjectDir(input.project, server);
-          return maybeAppendUpdateNotice(await handlers[tool.name](input, project, server));
+          return maybeAppendUpdateNotice(await handlers[tool.name](input, project, server, AGENT_FACING)); // agent-facing (mcp-agent-doc.js)
         }
         catch (err) {
           logger.error(`MCP tool error: ${name}`, { error: err.message });
-          return maybeAppendUpdateNotice(textResult(`Error: ${err.message}`, true));
+          return maybeAppendUpdateNotice(textResult(agentLine('Error:', err.message), true));
         }
       }
     );

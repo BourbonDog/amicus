@@ -162,6 +162,23 @@ function outsideRunHintForId(project, runId) {
   return outsideRunHint(project, runId, ptr);
 }
 
+/**
+ * The command the CLI's Workspace notice offers (cli-handlers-council-run.js): `amicus watch <id>
+ * --ui`, plus the `--cwd` that finds the run when its directory is outside the project (the launch
+ * directory cannot). The directory is the user's own --out-dir; it is quoted only when
+ * isSafeDisplayDir vouches for it, else the placeholder `<your --out-dir>` stands in.
+ * @param {string} project
+ * @param {string} runId
+ * @param {string|null} runDir
+ * @returns {string}
+ */
+function workspaceWatchCommand(project, runId, runDir) {
+  const base = `amicus watch ${safeFragment(String(runId).replace(/^council-/, ''))} --ui`;
+  if (typeof runDir !== 'string' || !runDir || typeof project !== 'string' || !project || isPathInside(runDir, project)) { return base; }
+  return `${base} --cwd ${isSafeDisplayDir(runDir) ? `"${runDir}"` : '<your --out-dir>'}`;
+}
+
 module.exports = {
   outsideRunNotice, outsideRunHint, outsideRunHintField, outsideRunHintForId, isSafeDisplayDir, MAX_DIR_CHARS,
+  workspaceWatchCommand,
 };

@@ -310,6 +310,7 @@ src/
 │   ├── path-setup.js
 │   ├── port-pid.js  # Cross-platform listener-PID lookup.
 │   ├── pricing.js
+│   ├── process-notices.js
 │   ├── project-config-finder.js
 │   ├── project-config-trust-cli.js
 │   ├── project-config-trust.js
@@ -389,12 +390,20 @@ src/
 ├── headless.js  # Headless Mode Runner
 ├── index.js  # Amicus - Main Module
 ├── jsonl-parser.js  # JSONL Parser
+├── mcp-agent-doc.js
+├── mcp-agent-text.js
+├── mcp-child-argv.js
+├── mcp-council-auto-open.js
 ├── mcp-council-awareness.js
 ├── mcp-council-bench.js
 ├── mcp-council-pack-map.js  # COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16).
 ├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
+├── mcp-not-found.js
+├── mcp-notices.js
 ├── mcp-notify.js  # Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'`
+├── mcp-pack-apply.js
+├── mcp-pack-check.js
 ├── mcp-path-args.js  # amicus_council_run's path arguments, judged by their text before any filesystem call.
 ├── mcp-server.js  # @module mcp-server — Amicus MCP Server (stdio transport)
 ├── mcp-spend.js
@@ -553,12 +562,20 @@ evals/
 | `headless.js` | Headless Mode Runner | `runHeadless()`, `waitForServer()`, `withTimeout()`, `extractSummary()`, `findTrailingFoldMarker()` |
 | `index.js` | Amicus - Main Module | `startAmicus()`, `listAmicus()`, `resumeAmicus()`, `continueAmicus()`, `readAmicus()` |
 | `jsonl-parser.js` | JSONL Parser | `parseJSONLLine()`, `readJSONL()`, `formatMessage()`, `formatContext()` |
+| `mcp-agent-doc.js` |  | `agentDoc()`, `agentLine()`, `shownStatus()`, `shownVocab()`, `forCaller()` |
+| `mcp-agent-text.js` |  | `agentText()`, `lateErrorField()`, `agentMetadataText()`, `councilStatusText()`, `readNotesBlock()` |
+| `mcp-child-argv.js` |  | `buildChildArgv()`, `judgeChildArgv()`, `ChildArgvRefused()`, `COMMANDS`, `TOOL_COMMANDS` |
+| `mcp-council-auto-open.js` |  | `autoOpenWorkspace()` |
 | `mcp-council-awareness.js` |  | `subWaveIds()`, `countWaveLegs()`, `elapsedOf()`, `enginePid()`, `buildCouncilStatusPayload()` |
 | `mcp-council-bench.js` |  | `resolveBenchInput()`, `auditBenchAliases()` |
 | `mcp-council-pack-map.js` | COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16). | `COUNCIL_PACK_PARAM_MAP` |
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
+| `mcp-not-found.js` |  | `notFoundResult()` |
+| `mcp-notices.js` |  | `projectConfigNotice()` |
 | `mcp-notify.js` | Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'` | `validateOnComplete()`, `buildNotifyPayload()`, `requestMcpNotify()`, `consumeMcpNotify()` |
+| `mcp-pack-apply.js` |  | `applyPackForMcp()`, `mcpPackError()` |
+| `mcp-pack-check.js` |  | `packInputError()`, `packListError()` |
 | `mcp-path-args.js` | amicus_council_run's path arguments, judged by their text before any filesystem call. | `mcpPathArgsError()` |
 | `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `getClientRoot()` |
 | `mcp-spend.js` |  | `amicus_spend()`, `buildSpendResult()` |
@@ -842,6 +859,7 @@ evals/
 | `utils/path-setup.js` |  | `ensureNodeModulesBinInPath()`, `hasOpencodeBinary()`, `opencodeRoots()` |
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
+| `utils/process-notices.js` |  | `recordProcessNotice()`, `processNotices()`, `resetProcessNotices()`, `mergeNotices()`, `withProcessNotices()` |
 | `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
 | `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |
 | `utils/project-config-trust.js` |  | `TRUST_FLAG`, `TRUST_ENV`, `TRUST_CONFIG_KEY`, `MCP_SERVER_ENV`, `ENGINE_DISABLE_ENV` |

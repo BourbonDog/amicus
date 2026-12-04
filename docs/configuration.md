@@ -362,15 +362,17 @@ and so does a file you name with `--mcp-config <path>`.
   what was ignored (file kinds only) and how to trust the project. When a trust setting was present
   but could not be applied, the notice says why, even when there was nothing to ignore. Nothing is
   printed when there was nothing to ignore and no trust setting failed to apply.
+- Under `--json`, the same sentence (without its `Notice: ` prefix) is also an entry of the
+  top-level `notices` array of the document on stdout: the run, wave or council-run document, or
+  the error envelope when the command is refused.
 - Under the MCP server the notice says that project-level configuration was not loaded and that
   the person running Amicus can choose to trust the project (pointing here); it names no flag,
-  variable or key. Where it appears depends on how the tool runs:
-  - a tool that runs a CLI child (`amicus_continue`, `amicus_resume`, `amicus_fanout`,
-    `amicus_council_run`, and `amicus_start` when it falls back to a child): the notice is written
-    to that run's `debug.log`;
-  - `amicus_start` on the MCP server's shared engine (the default): no "ignored here" line is
-    written; a trust setting that could not be applied is written once per distinct reason to the
-    MCP server's own stderr, which your MCP client keeps in its server log.
+  variable or key. The result of `amicus_start` (on the shared engine or a CLI child),
+  `amicus_resume`, `amicus_continue`, `amicus_fanout` and `amicus_council_run` carries it once: as
+  the one entry of a `notices` array in the tool's JSON and as one text line. A tool that runs a
+  CLI child also writes it to that run's `debug.log`, and on the shared engine a trust setting that
+  could not be applied is also written once per distinct reason to the MCP server's own stderr,
+  which your MCP client keeps in its server log.
 - The MCP shared server reads the setting when it starts: restart the MCP server after changing it.
 
 ---

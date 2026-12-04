@@ -895,7 +895,7 @@ describe('v4.9 W13 Task B: the alias-shadow notice (C5)', () => {
           const { handleCouncilRunTool } = require('../src/mcp-council-run');
           res = await handleCouncilRunTool(
             { briefingFile, models: ['kimi', 'glm'] },
-            tempDir, { spawnFn: () => {}, clientName: 'claude-code' });
+            tempDir, { spawnFn: () => {}, clientName: 'cowork' });
         } finally { jest.dontMock('../src/utils/config'); }
         const notice = res.content.map(c => c.text).find(t => t.includes('could not check'));
         expect(notice).toBeDefined();
@@ -973,7 +973,7 @@ describe('v4.9 W13 Task B: the alias-shadow notice (C5)', () => {
       const { handleCouncilRunTool } = require('../src/mcp-council-run');
       const res = await handleCouncilRunTool(
         { briefingFile, models: ['kimi', 'glm'] },
-        tempDir, { spawnFn: () => {}, clientName: 'claude-code' });
+        tempDir, { spawnFn: () => {}, clientName: 'cowork' });
       const notice = res.content.map(c => c.text).find(t => t.includes('curated ships'));
       expect(notice).toBeDefined();
       expectNeutralized(notice.endsWith('\n') ? notice : `${notice}\n`);
@@ -1199,7 +1199,7 @@ describe('v4.9 W13 Task B: the alias-shadow notice (C5)', () => {
       const { handleCouncilRunTool } = require('../src/mcp-council-run');
       const res = await handleCouncilRunTool(
         { briefingFile, models: ['glm', 'gpt'], ...extra },
-        tempDir, { spawnFn: () => {}, clientName: 'claude-code' });
+        tempDir, { spawnFn: () => {}, clientName: 'cowork' });
       return res.content.map(c => c.text);
     };
 
@@ -1256,7 +1256,7 @@ describe('v4.9 W13 Task B: the alias-shadow notice (C5)', () => {
       const { handleCouncilRunTool } = require('../src/mcp-council-run');
       const res = await handleCouncilRunTool(
         { briefingFile, models: ['kimi'], council: 'budget' },
-        tempDir, { spawnFn: () => {}, clientName: 'claude-code' });
+        tempDir, { spawnFn: () => {}, clientName: 'cowork' });
       expect(res.isError).toBe(true);
       expect(res.content.map(c => c.text).join('\n')).not.toContain('curated ships');
     });
@@ -1289,7 +1289,7 @@ describe('v4.9 W13 Task B: the alias-shadow notice (C5)', () => {
           const { handleCouncilRunTool } = require('../src/mcp-council-run');
           const res = await handleCouncilRunTool(
             { briefingFile, models: ['kimi', 'glm'], ...extra },
-            tempDir, { spawnFn: () => {}, clientName: 'claude-code' });
+            tempDir, { spawnFn: () => {}, clientName: 'cowork' });
           return { spy, res };
         } finally { jest.dontMock('../src/mcp-council-bench'); }
       }

@@ -90,7 +90,8 @@ async function handleStatus(args) {
     // #281: an outside run is fenced out of amicus_status; when the launch directory's pointer names one,
     // say where to ask (council/outside-run-hint.js). failJson prints `message\n` alone when hint is null.
     const hint = require('./council/outside-run-hint').outsideRunHintForId(project, String(taskId));
-    return failJson(useJson, { code: ERROR_CODES.BAD_SESSION, message: text, hint });
+    const message = hint && text.endsWith(`\n${hint}`) ? text.slice(0, -(hint.length + 1)) : text; // amicus_status carries it too (mcp-not-found.js)
+    return failJson(useJson, { code: ERROR_CODES.BAD_SESSION, message, hint });
   }
 
   let data;

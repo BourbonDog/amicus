@@ -18,6 +18,7 @@
         "hint": { "type": ["string", "null"] },
         "command": { "type": ["string", "null"] }
       }
-    }
+    },
+    "notices": { "type": "array", "items": { "type": "string" }, "description": "Optional. Notices the command wrote to stderr that a reader of stdout would otherwise miss (for example the project-level engine configuration notice), without their `Notice: ` prefix. Absent when there are none." }
   }
 }

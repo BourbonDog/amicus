@@ -253,7 +253,7 @@ async function startSidecar(options) {
       taskId, metadata: finalMeta, result, summary,
       modelInput, sessionDir: sessDir, usage: runUsage,
     });
-    console.log(JSON.stringify(doc, null, 2));
+    console.log(JSON.stringify(require('../utils/process-notices').withProcessNotices(doc), null, 2));
   }
 
   return terminal.exitCode;

@@ -345,6 +345,11 @@ direct-first, `openrouter/provider/model` forces OpenRouter; duplicates are allo
 `--thinking`, `--timeout`, `--summary-length`, `--no-context`, `--context-*`, `--mcp*`,
 `--no-validate-model`, `--gateway`, `--cwd`.
 
+A leg with `promoted: true` answered only in its reasoning channel: its `summary` is the model's
+reasoning, not an answer, so treat it as no answer from that model. A leg with `lateError`
+completed, but the engine reported an error after its text (often a key or credit limit); its
+`summary` is whatever arrived before it.
+
 ### Inspect the Model Catalog
 
 ```bash

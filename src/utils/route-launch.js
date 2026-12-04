@@ -64,10 +64,13 @@ const ROUTE_VERSION = 1;
  *  - the user holds an OpenRouter key (otherwise nothing is being migrated
  *    FROM)
  *  - this vendor hasn't already been notified (getRoutingConfig().migration_notified)
- * @param {{result:object, descriptor:object, gatewayMode:string, keys:object}} args
+ * With `deferMigrationPersist` the flag is not persisted here: the result carries
+ * `migrationVendor` and the caller persists it with `persistMigrationNotice` once the call
+ * goes ahead (an MCP call refused after routing must not use up the one-time notice).
+ * @param {{result:object, descriptor:object, gatewayMode:string, keys:object, deferMigrationPersist?:boolean}} args
  * @returns {object} the (possibly mutated) result
  */
-function maybeMigrationNotice({ result, descriptor, gatewayMode, keys }) {
+function maybeMigrationNotice({ result, descriptor, gatewayMode, keys, deferMigrationPersist }) {
   if (result.kind !== 'resolved' || result.gateway !== 'direct') { return result; }
   if (gatewayMode !== 'auto') { return result; }
   if (descriptor.isExplicitOpenRouter) { return result; }
@@ -79,7 +82,7 @@ function maybeMigrationNotice({ result, descriptor, gatewayMode, keys }) {
     const notice = `Routing ${descriptor.vendor} via direct API (previously OpenRouter). ` +
       'Set routing.prefer: "openrouter" (or use --gateway openrouter) to restore.';
     result.notice = result.notice ? `${result.notice} ${notice}` : notice;
-    markMigrationNotified(descriptor.vendor);
+    if (deferMigrationPersist) { result.migrationVendor = descriptor.vendor; } else { markMigrationNotified(descriptor.vendor); }
   } catch (_err) {
     // Advisory only: never let a lookup/persist failure change the routing
     // decision or block the launch.
@@ -219,7 +222,7 @@ function describeForRoute({ model, aliases, catalogInfo }) {
  * @param {{model:string, gatewayMode:string, source:string, allowSelection?:boolean, validateModel?:boolean}} opts
  * @returns {Promise<object>} RouteResult (resolved | selection_required | error)
  */
-async function resolveRouteForLaunch({ model, gatewayMode, source, allowSelection, validateModel }) {
+async function resolveRouteForLaunch({ model, gatewayMode, source, allowSelection, validateModel, deferMigrationPersist }) {
   // Lazy-required so jest.doMock('./config' | './model-descriptor' | './gateway-router', ...)
   // can intercept them per-test, matching the pattern already used above for model-catalog.
   const { getEffectiveAliases } = require('./config');
@@ -241,7 +244,7 @@ async function resolveRouteForLaunch({ model, gatewayMode, source, allowSelectio
     keys, catalogInfo, gatewayIds, localProviders, localLive });
   if (result.kind === 'resolved') {
     result.provenance = { ...result.provenance, resolutionVersion: ROUTE_VERSION };
-    result = maybeMigrationNotice({ result, descriptor, gatewayMode, keys });
+    result = maybeMigrationNotice({ result, descriptor, gatewayMode, keys, deferMigrationPersist });
   } else if (result.kind === 'selection_required') {
     applySuggestions(result, { descriptor, keys, catalogInfo, gatewayIds, localProviders });
   }
@@ -266,4 +269,10 @@ function resolveRouteSync({ model, gatewayMode, keys, catalogInfo }) {
     keys, catalogInfo, gatewayIds });
 }
 
-module.exports = { buildLaunchKeys, getRouteCatalogInfo, resolveRouteForLaunch, resolveRouteSync, buildSuggestions, ROUTE_VERSION };
+/** Persist a deferred one-time routing notice (`maybeMigrationNotice`); best-effort, a no-op without one. */
+function persistMigrationNotice(result) {
+  if (!result || !result.migrationVendor) { return; }
+  try { require('./config').markMigrationNotified(result.migrationVendor); } catch (_err) { /* best-effort */ }
+}
+
+module.exports = { buildLaunchKeys, getRouteCatalogInfo, resolveRouteForLaunch, resolveRouteSync, buildSuggestions, ROUTE_VERSION, maybeMigrationNotice, persistMigrationNotice };

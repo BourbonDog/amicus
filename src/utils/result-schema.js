@@ -163,7 +163,7 @@ function buildWaveResult({ waveId, legs = [], promptMeta = null, createdAt = nul
     completedAt,
     durationMs,
     usage: sumWaveUsage(legs),
-    notices: Array.isArray(notices) ? notices.filter(Boolean) : [],
+    notices: require('./process-notices').mergeNotices(notices),
     ...(pack ? { pack } : {}),
     ...(tag ? { tag } : {}),
   };

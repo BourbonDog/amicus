@@ -98,6 +98,7 @@
       "maxLength": 800,
       "description": "N-01, optional, emit-when-set. An error the engine reported AFTER this leg had produced usable output; the leg keeps the status it would have had (usually `complete`) and its `summary`. Stored redacted (utils/redact-provider-error.js) and then collapsed to one line of at most 800 characters (utils/text-sanitize.js :: collapseExcerpt), in that order (utils/late-error.js). Absent means no such error was observed. Never present on a leg whose status is 'error' — that leg's error is in `error`."
     },
+    "notices": { "type": "array", "items": { "type": "string" }, "description": "Optional, on the --json document of start/continue/resume only (never on a wave leg). Notices the command wrote to stderr that a reader of stdout would otherwise miss, without their `Notice: ` prefix. Absent when there are none." },
     "promoted": {
       "type": "boolean",
       "enum": [true],

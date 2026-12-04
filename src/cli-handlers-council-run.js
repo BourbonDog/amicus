@@ -233,7 +233,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
   // (runId/runDir already resolved, still before the engine await) so the
   // notice is useful WHILE the run is live, not just after it finishes.
   if (!useJson && deps.getElectronPath()) {
-    process.stderr.write(`Notice: the Council Workspace can render this run live — open it with: amicus watch ${runId} --ui\n`);
+    process.stderr.write(`Notice: the Council Workspace can render this run live — open it with: ${require('./council/outside-run-hint').workspaceWatchCommand(project, runId, runDir)}\n`);
   }
 
   const { exitCode, run } = await runCouncil({
@@ -284,7 +284,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
         code: run.error.code, message: run.error.message, command: 'council run',
       }), null, 2) + '\n');
     } else {
-      process.stdout.write(JSON.stringify(run, null, 2) + '\n');
+      process.stdout.write(JSON.stringify(require('./utils/process-notices').withProcessNotices(run), null, 2) + '\n');
     }
   } else {
     process.stdout.write(renderRunHuman(run));

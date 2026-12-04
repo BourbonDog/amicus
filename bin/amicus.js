@@ -152,7 +152,7 @@ async function main() {
   const trustCli = require('../src/utils/project-config-trust-cli');
   const trustUsage = trustCli.trustFlagUsageError(args);
   if (trustUsage) { process.exit(failJson(!!args.json, trustUsage)); }
-  trustCli.applyCliTrust(args, (line) => process.stderr.write(line));
+  trustCli.applyCliTrust(args, require('../src/utils/process-notices').recordingWriter((line) => process.stderr.write(line)));
 
   let exitCode = 0;
   try {

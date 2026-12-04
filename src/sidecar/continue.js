@@ -274,7 +274,7 @@ async function continueSidecar(options) {
     const { buildRunResult } = require('../utils/result-schema');
     const finalMeta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
     const doc = buildRunResult({ taskId: newTaskId, metadata: finalMeta, result, summary, sessionDir });
-    console.log(JSON.stringify(doc, null, 2));
+    console.log(JSON.stringify(require('../utils/process-notices').withProcessNotices(doc), null, 2));
   }
 
   return terminal.exitCode;

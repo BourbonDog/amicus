@@ -47,7 +47,7 @@ defineFenceObservation('observe-sessions-', [
   ['MCP amicus_status <wave>', WAVE, (p) => mcp().amicus_status({ taskId: 'w2' }, p), WAVE_REFUSED],
   ['MCP amicus_read <session>', SESSION, (p) => mcp().amicus_read({ taskId: 's1' }, p), REFUSED],
   ['MCP amicus_list', ['.claude', 'sessions dir', 'session s1', 'wave w2', 'run dir'], (p) => mcp().amicus_list({}, p)],
-  ['MCP amicus_abort <wave>', WAVE, (p) => mcp().amicus_abort({ taskId: 'w2' }, p), WAVE_REFUSED],
+  ['MCP amicus_abort <wave>', WAVE, (p) => mcp().amicus_abort({ taskId: 'w2' }, p), { ...WAVE_REFUSED, 'leg l2': 'reported' }], // `refused`, as the CLI
   // Writers that create: a council run's pointer, and a NEW session dir under a fresh id (what fanout and start do).
   ['writer: a new council pointer (writePointer)', ['.claude', 'sessions dir'],
     (p) => src('council/run-pointer').writePointer(p, 'r9', path.join(p, 'council-r9')), REFUSED],

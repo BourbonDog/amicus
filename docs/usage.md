@@ -926,7 +926,7 @@ Session statuses: `running`, `complete`, `aborted`, `crashed`, `error`, `timed-o
 
 ### MCP tool parameters
 
-Every tool below also takes an optional `project` — an absolute path naming the working directory the call resolves against, auto-detected from the caller's cwd when omitted. `amicus_setup` and `amicus_guide` take no parameters at all; `amicus_council_stats` takes only `project`; and `amicus_spend`'s nine filters are described in the paragraph above. A handful of parameters not listed here are filled in by the calling agent from facts only it can see (the Cowork VM process name, the parent session UUID) rather than chosen by you — they are documented in the tool schema the agent reads, and pinned as such in `tests/mcp-tool-params-docs.test.js`.
+Every tool below also takes an optional `project` — an absolute path naming the working directory the call resolves against, auto-detected from the caller's cwd when omitted. `amicus_setup` and `amicus_guide` take no parameters at all; `amicus_council_stats` takes only `project`; and `amicus_spend`'s nine filters are described in the paragraph above. A handful of parameters not listed here are filled in by the calling agent from facts only it can see (the Cowork VM process name, the parent session UUID) rather than chosen by you — they are documented in the tool schema the agent reads, and pinned as such in `tests/mcp-tool-params-docs.test.js`. Every value a tool passes on to the amicus process it starts travels as one `--flag=value` argument and must match that parameter's format; a value that does not (a `tag`, `taskId` or session id that starts with `-`, for example) is refused and nothing is launched. Values a `pack` supplies meet the same rules as values you pass directly: a pack value of the wrong type (a string where a boolean or a number belongs) is refused, naming the argument.
 
 **`amicus_start`** — spawn a session with another model.
 
@@ -944,11 +944,11 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `summaryLength` — fold-summary verbosity: `brief`, `normal` (default), or `verbose`.
 - `windowPosition` — where the interactive window lands: `right` (default), `left`, or `center`.
 - `pack` — [policy pack](#policy-packs) name or path supplying defaults; explicit params still win.
-- `tag` — a 1-64 character label (letters, digits, `_`, `-`) for `list`/`search`/`spend` grouping.
+- `tag` — a 1-64 character label (letters, digits, `_`, `-`; not starting with `-`) for `list`/`search`/`spend` grouping.
 
-**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id).
+**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text. Over MCP every string in the documents of `amicus_status`, `amicus_wait`, `amicus_list` and `amicus_abort` comes back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`, at most 800 characters), and a `status`, `mode` or `phase` outside its fixed list reads `(a status that cannot be shown)` (or `mode`, `phase`). `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
 
-**`amicus_abort`** — stop a running session. Takes `taskId`.
+**`amicus_abort`** — stop a running session. Takes `taskId`. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
 
 **`amicus_wait`** — block until a run reaches a terminal state, replacing a sleep+poll loop.
 
@@ -959,7 +959,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 **`amicus_read`** — read a finished session. Every mode is capped at ~50KB.
 
 - `taskId` — the task to read.
-- `mode` — `summary` (default), `conversation`, or `metadata`. Paging is ignored in `metadata`.
+- `mode` — `summary` (default), `conversation`, or `metadata`. Paging is ignored in `metadata`. In `summary` mode a run that answered only in its reasoning channel, or that got an engine error after its text, carries the same `Note:` line a solo run prints on stderr, after the model header. The header and the notes are one sanitized line each and come first on a read without `offset` (or with `offset` 0, `tail` included); `offset`/`limit`/`tail` page the summary text itself, so a later page omits them. In `metadata` mode every key and string of the record is sanitized the same way (a record that needs no change comes back as it is on disk), and a file that is not a JSON object is answered with one fixed sentence.
 - `offset` — byte offset to start from (0-based). Suppresses the cap and the truncation notice, and takes precedence over `tail`.
 - `limit` — max bytes to return (1-51200). Defaults to the cap.
 - `tail` — return the LAST `limit` bytes instead of the first. Ignored when `offset` is given; it is also the implicit behaviour when content exceeds the cap and neither is set.

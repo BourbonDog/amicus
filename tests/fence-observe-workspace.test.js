@@ -43,5 +43,5 @@ defineFenceObservation('observe-workspace-', [
   ['IPC workspace:read-artifact', [...RUN, 'review-a.md'], (p) => ipc(p, 'workspace:read-artifact', 'r1', 'review-a.md'), OPENED],
   ['IPC workspace:open-report', ['run dir', 'report.html', 'report.html (a directory link)'], (p) => ipc(p, 'workspace:open-report', 'r1'), OPENED],
   ['IPC workspace:get-live', ['run dir', 'run sessions dir', 'run wave w1', 'run leg l1'], (p) => ipc(p, 'workspace:get-live', 'r1'), { 'run dir': 'reported', 'run leg l1': 'reported' }],
-  ['IPC workspace:abort-run', ['run dir', 'run sessions dir', 'run wave w1', 'run leg l1'], (p) => ipc(p, 'workspace:abort-run', 'r1'), { 'run dir': 'reported' }],
+  ['IPC workspace:abort-run', ['run dir', 'run sessions dir', 'run wave w1', 'run leg l1'], (p) => ipc(p, 'workspace:abort-run', 'r1'), { default: 'reported' }], // amicus_abort's `refused`
 ]);

@@ -30,7 +30,7 @@ afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 // spawnFn is injected by mcp-server; capture the argv instead of spawning.
 const helpers = (spawnCalls) => ({
   spawnFn: (args, dir) => { spawnCalls.push({ args, dir }); return { pid: 4242 }; },
-  clientName: 'claude-code',
+  clientName: 'cowork',
 });
 // `models` is an ARRAY on this tool (resolveBenchInput ignores a comma string).
 const input = (extra = {}) => ({ briefingFile, models: ['gemini', 'gpt', 'qwen'], ...extra });

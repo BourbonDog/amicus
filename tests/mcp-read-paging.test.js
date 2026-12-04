@@ -192,12 +192,11 @@ describe('amicus_read size cap + paging (15a.3 / B17)', () => {
 
     test('metadata mode still applies the cap defensively (unfenced notice) if huge', async () => {
       const sessDir = writeSession('meta-big', { status: 'complete' });
-      // Pad metadata.json itself past the cap with a big filler field.
-      const meta = {
-        taskId: 'meta-big', status: 'complete',
-        filler: 'z'.repeat(READ_CAP_BYTES + 2000),
-        tailMarkerField: 'END_OF_META',
-      };
+      // Pad metadata.json itself past the cap. Each string an agent gets is one line of at most 800
+      // characters (src/mcp-agent-doc.js), so the record is made huge by many fields, not one.
+      const meta = { taskId: 'meta-big', status: 'complete' };
+      for (let i = 0; i < Math.ceil(READ_CAP_BYTES / 700) + 10; i += 1) { meta[`filler${i}`] = 'z'.repeat(700); }
+      meta.tailMarkerField = 'END_OF_META';
       fs.writeFileSync(path.join(sessDir, 'metadata.json'), JSON.stringify(meta));
 
       const result = await handlers.amicus_read({ taskId: 'meta-big', mode: 'metadata' }, tmpDir);

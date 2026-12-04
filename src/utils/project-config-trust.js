@@ -202,7 +202,7 @@ function formatIgnoredNotice({ kinds, problem = null, viaMcp = false }) {
 
 /**
  * @param {string} dir the project directory
- * @param {{env?: object, configPath?: string, flag?: boolean, fs?: object, home?: string}} [deps]
+ * @param {{env?: object, configPath?: string, flag?: boolean, fs?: object, home?: string, viaMcp?: boolean}} [deps] viaMcp: the MCP wording whatever the environment (mcp-notices.js)
  * @returns {string|null} the notice, or null when trusted, or when there is nothing to ignore and
  *   no trust setting failed to apply (a failed one is always surfaced)
  */
@@ -220,7 +220,7 @@ function noticeFor(dir, deps = {}) {
   if (t.trusted) { return { line: null, problem: null }; }
   const kinds = findProjectEngineConfig(dir, { fs: deps.fs, home: deps.home });
   if (!kinds.length && !t.problem) { return { line: null, problem: null }; }
-  return { line: formatIgnoredNotice({ kinds, problem: t.problem, viaMcp: env[MCP_SERVER_ENV] === '1' }), problem: t.problem };
+  return { line: formatIgnoredNotice({ kinds, problem: t.problem, viaMcp: deps.viaMcp === true || env[MCP_SERVER_ENV] === '1' }), problem: t.problem };
 }
 
 /**
