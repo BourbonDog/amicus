@@ -80,7 +80,8 @@ function remembered(memo, kind, key, fn) {
 function listing(io, memo, dir) {
   return remembered(memo, 'list', dir, () => {
     const raw = io.readdirSync(dir, { withFileTypes: true });
-    return (Array.isArray(raw) ? raw : []).map((d) => (typeof d === 'string' ? { name: d, link: undefined }
+    if (!Array.isArray(raw)) { throw Object.assign(new TypeError('fence: a listing that is not an array'), { code: 'EINVAL' }); }
+    return raw.map((d) => (typeof d === 'string' ? { name: d, link: undefined }
       : { name: String(d && d.name), link: d && typeof d.isSymbolicLink === 'function' ? d.isSymbolicLink() : undefined }));
   });
 }
@@ -182,8 +183,9 @@ function resolvePhysical(trusted, target, o) {
         }
         return refuse('unreadable', firstLink || it.t, code);
       }
-      // A stat object without isSymbolicLink (only a test's partial fs mock returns one) reads as "not a link".
-      if (!(st && typeof st.isSymbolicLink === 'function' && st.isSymbolicLink())) { cur = next; continue; }
+      // Fail closed: an answer of no known shape (a partial test mock) is refused, never read as "not a link".
+      if (!st || typeof st.isSymbolicLink !== 'function') { return refuse('unreadable', firstLink || it.t, 'EINVAL'); }
+      if (!st.isSymbolicLink()) { cur = next; continue; }
       if (!it.may) { return refuse('link', it.t); } // below a run dir or the sessions dir: never followed
       firstLink = firstLink || it.t;
       if (++links > MAX_LINKS) { return refuse('unreadable', firstLink, 'ELOOP'); }
@@ -223,7 +225,9 @@ function linksIn(dir, o) {
     const code = rootGate.errorCode(err);
     return code === 'ENOENT' || code === 'ENOTDIR' ? { ok: true, links: [] } : { ok: false, code };
   }
-  return { ok: true, links: entries.filter((d) => d.link === true).map((d) => d.name) };
+  // Fail closed: a listing that does not say which entries are links cannot rule one out.
+  if (entries.some((d) => d.link === undefined)) { return { ok: false, code: 'EINVAL' }; }
+  return { ok: true, links: entries.filter((d) => d.link).map((d) => d.name) };
 }
 
 /**

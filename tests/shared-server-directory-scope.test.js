@@ -15,7 +15,7 @@
 
 const fs = require('fs');
 
-jest.mock('fs', () => ({
+jest.mock('fs', () => require('./helpers/fs-mock-complete').completeFsMock({
   existsSync: jest.fn(),
   mkdirSync: jest.fn(),
   appendFileSync: jest.fn(),

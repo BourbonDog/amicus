@@ -180,6 +180,21 @@ describe('the memo lasts one reader call', () => {
   });
 });
 
+describe('fail closed: an answer of no known shape is a refusal', () => {
+  const io = (over) => ({ realpathSync: (p) => p, lstatSync: () => ({ isSymbolicLink: () => false }),
+    readlinkSync: () => { throw Object.assign(new Error('x'), { code: 'EINVAL' }); }, readdirSync: () => [], ...over });
+  test('a stat without isSymbolicLink is refused, never read as "not a link"', () => {
+    expect(resolvePhysical('/p', '/p/a', { io: io({ lstatSync: () => ({}) }), platform: 'linux', memo: null }))
+      .toEqual({ ok: false, reason: 'unreadable', code: 'EINVAL', at: '/p/a' });
+  });
+  test('a listing whose entries do not say whether they are links is refused', () => {
+    expect(linksIn('/r', { io: io({ readdirSync: () => ['run.json'] }), memo: null })).toEqual({ ok: false, code: 'EINVAL' });
+  });
+  test('a listing that is not an array is refused', () => {
+    expect(linksIn('/r', { io: io({ readdirSync: () => undefined }), memo: null })).toEqual({ ok: false, code: 'EINVAL' });
+  });
+});
+
 // The resolver against the operating system, on ordinary LOCAL paths: it reaches the directory
 // fs.realpathSync.native reaches (compared through native realpath on both, since the resolver keeps
 // the trusted project's own spelling), and no component it returns below the project is a link.

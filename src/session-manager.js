@@ -72,10 +72,6 @@ function resolveSessionsPath(projectDir, rel = '', opts = {}) {
   const o = lw.resolverOptions(opts);
   const P = o.platform === 'win32' ? path.win32 : path.posix;
   const asGiven = P.join(projectDir, '.claude', SESSIONS_DIR, ...(rel ? [String(rel)] : []));
-  // A test's partial fs mock (jest.mock('fs') without lstat/readdir) leaves nothing to look at.
-  if (opts.fs === undefined && lw.FENCE_FS_KEYS.some((k) => typeof require('fs')[k] !== 'function')) {
-    return { ok: true, physical: asGiven, exists: true };
-  }
   const project = P.resolve(projectDir);
   const target = P.resolve(asGiven);
   let r = lw.resolvePhysical(project, target, { ...o, linkDepth: 2 }); // `.claude` and amicus_sessions only
