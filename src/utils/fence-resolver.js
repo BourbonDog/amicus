@@ -223,7 +223,7 @@ function resolvePhysical(trusted, target, o) {
       raw = raw.replace(/^\\\\\?\\([A-Za-z]:\\)/, '$1'); // a junction's local target in the `\\?\C:\` spelling
       const spliced = (cs) => cs.map((c) => ({ c, may: true, t: it.t }));
       if (!P.isAbsolute(raw) && !/^[A-Za-z]:/.test(raw)) { items = spliced(parts(raw)).concat(items); continue; } // relative: from `cur`
-      const linkTarget = P.resolve(raw);
+      const linkTarget = P.resolve(P.parse(cur).root, raw); // a root-relative `\x` is on the LINK's drive, not the process's
       // Both spellings are judged: on POSIX resolve() folds a leading `//`, which the gate refuses as a root.
       if (!gate(raw) || !gate(linkTarget)) { return refuse('escapes', firstLink); }
       if (parts(raw).includes('..')) { // walked raw from its root, so its `..` too pops the physical path

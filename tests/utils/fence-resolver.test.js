@@ -250,3 +250,17 @@ describe('agreement with fs.realpathSync.native on local paths', () => {
     }
   });
 });
+
+// Fix round 4 (review M1): a Windows link target that is root-relative (`\data\run`: a root, no drive) names a
+// folder on the LINK's own drive, as Windows follows it, never on the drive the process happens to run from.
+describe('a win32 root-relative link target resolves on the link\'s drive', () => {
+  const W = (...parts) => path.win32.join(...parts);
+  test.each([['D:', W('D:\\', 'p')], ['E:', W('E:\\', 'work', 'p')]])('a link on %s', (drive, project) => {
+    const m = modelFs('win32', { [project]: 'dir', [W(project, '.claude')]: { link: W('\\', 'data', 'shared') },
+      [W(drive + '\\', 'data')]: 'dir', [W(drive + '\\', 'data', 'shared')]: 'dir',
+      [W('C:\\', 'data', 'shared')]: 'dir', [W('Z:\\', 'data', 'shared')]: 'dir' });
+    const r = pure(() => resolvePhysical(project, W(project, '.claude'), { io: m.fs, platform: 'win32', memo: null }));
+    expect(r.touches).toEqual([]);
+    expect(r.value).toEqual({ ok: true, physical: W(drive + '\\', 'data', 'shared'), exists: true });
+  });
+});
