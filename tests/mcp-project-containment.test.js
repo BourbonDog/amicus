@@ -152,7 +152,7 @@ describe('resolveProjectDir containment', () => {
 
   test('rejects a `..` escape from home (audit #4)', async () => {
     const { resolveProjectDir } = require('../src/mcp-server');
-    await expect(resolveProjectDir(`${os.homedir()}/../..`, undefined)).rejects.toThrow(/allowed project roots/i);
+    await expect(resolveProjectDir(`${os.homedir()}/../..`, undefined)).rejects.toThrow(/not inside a folder amicus accepts as a project over MCP/);
   });
 
   test('rejects an out-of-bounds explicit project', async () => {
@@ -162,7 +162,7 @@ describe('resolveProjectDir containment', () => {
       : '/etc';
     if (!fs.existsSync(sys)) { return; } // guard on exotic CI
     const { resolveProjectDir } = require('../src/mcp-server');
-    await expect(resolveProjectDir(sys, undefined)).rejects.toThrow(/allowed project roots/i);
+    await expect(resolveProjectDir(sys, undefined)).rejects.toThrow(/not inside a folder amicus accepts as a project over MCP/);
   });
 
   test('a client-advertised root allows an otherwise-out-of-bounds project', async () => {

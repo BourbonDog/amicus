@@ -45,7 +45,7 @@ test('a project outside the allowed roots is refused without repeating its path'
   jest.spyOn(process, 'cwd').mockReturnValue(path.join(root, 'home'));
   let err;
   try { await require('../src/mcp-server').resolveProjectDir(outside, null); } catch (e) { err = e; }
-  expect(err && err.message).toMatch(/^project is outside the allowed project roots/);
+  expect(err && err.message).toMatch(/^project is not inside a folder amicus accepts as a project over MCP/);
   expect(err.message).not.toContain('outside-proj-7c');
 });
 

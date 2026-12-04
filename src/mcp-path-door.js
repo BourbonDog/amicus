@@ -31,6 +31,25 @@ const OUTSIDE_READ_ROOTS = 'is not inside a folder amicus reads over MCP: it mus
   + "AMICUS_PROJECT_ROOTS, or the temp folder (the call's project counts when it lies in one of those, in AMICUS_PROJECT_DIR, or in "
   + 'the folder the server was started in). Move it there, or add its folder to AMICUS_PROJECT_ROOTS.';
 
+/** The refusal for an MCP `project` under none of mcpProjectRoots. */
+const OUTSIDE_PROJECT_ROOTS = 'is not inside a folder amicus accepts as a project over MCP: it must be in a folder the MCP client opened, '
+  + 'the folder the server was started in, a folder listed in AMICUS_PROJECT_ROOTS (or AMICUS_PROJECT_DIR), or the temp folder. '
+  + 'Add its folder to AMICUS_PROJECT_ROOTS to use it.';
+
+/**
+ * THE project policy over MCP: an agent-supplied `project` is accepted only at or below a root the client
+ * declared, AMICUS_PROJECT_DIR, the folder the server was started in (even when that is the home folder or
+ * holds it), an AMICUS_PROJECT_ROOTS entry, or the temp folder. The home folder as such and the server's
+ * call-time cwd are not in it. The read doors keep mcpReadRoots; the command line keeps
+ * project-root-allowlist.js :: allowedRoots.
+ * @param {{clientRoots?: string[]}} call
+ * @returns {string[]}
+ */
+function mcpProjectRoots({ clientRoots = [] } = {}) {
+  const listed = String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter).map((r) => r.trim()).filter(Boolean);
+  return [...new Set([...clientRoots, process.env.AMICUS_PROJECT_DIR, serverStartDir, ...listed, os.tmpdir()].filter(Boolean))];
+}
+
 /** The folder the MCP server process was started in (physical), captured once at start (mcp-server.js :: startMcpServer). */
 let serverStartDir = null;
 /** Capture (or, in tests, set or clear) the server's start folder. */
@@ -96,7 +115,8 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   let abs;
   try { abs = path.resolve(base || process.cwd(), value); } catch { return { ok: false, message: `${label} cannot be read (ENOENT).` }; }
   if (!allow.passesPathTextRule(abs, extraRoots)) { return { ok: false, message: `${label} ${allow.REMOTE_PATH_REFUSAL}` }; }
-  const root = kind === 'file' ? allow.containingRoot(abs, [], roots || mcpReadRoots({})) : allow.containingRoot(abs, extraRoots);
+  const projectRoots = kind === 'dir' ? mcpProjectRoots({ clientRoots: extraRoots }) : null;
+  const root = kind === 'file' ? allow.containingRoot(abs, [], roots || mcpReadRoots({})) : allow.containingRoot(abs, [], projectRoots);
   if (root === null && kind === 'file') {
     const dropped = roots && roots.dropped && roots.dropped.length ? DROPPED_SENTENCE : '';
     return { ok: false, outside: true, message: `${label} ${OUTSIDE_READ_ROOTS}${dropped}` };
@@ -114,7 +134,7 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   if (!r.exists) { return refused({ reason: 'missing' }, { missing: true }); }
   if (kind === 'dir') {
     const { canonicalProjectPath } = require('./utils/project-path');
-    if (!allow.insideAllowedRoot(canonicalProjectPath(r.physical), extraRoots)) { return { ok: false, outside: true, message: `${label} ${OUTSIDE_ROOTS}` }; }
+    if (!allow.insideAllowedRoot(canonicalProjectPath(r.physical), [], {}, projectRoots)) { return { ok: false, outside: true, message: `${label} ${OUTSIDE_PROJECT_ROOTS}` }; }
     return { ok: true, physical: r.physical, exists: true };
   }
   let st;
@@ -124,4 +144,4 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   return { ok: true, physical: r.physical, exists: true };
 }
 
-module.exports = { agentPath, mcpReadRoots, setServerStartDir, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };
+module.exports = { agentPath, mcpReadRoots, mcpProjectRoots, OUTSIDE_PROJECT_ROOTS, setServerStartDir, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };

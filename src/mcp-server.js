@@ -179,10 +179,10 @@ async function clientRootsOf(mcpServer) {
  * root → process.cwd() → $HOME. All branches are canonicalized.
  *
  * Containment: an explicit project supplied over MCP is untrusted (it becomes the
- * session-store parent and the sidecar --cwd). It must resolve under an allowed
- * root — home, cwd, AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS, or the client's
- * advertised root — or we reject it loudly instead of writing under, say,
- * C:/Windows or /etc. The env/cwd/home fallbacks are trusted-origin and skip the
+ * session-store parent and the sidecar --cwd). Its physical path must lie at or
+ * below a root the client declared, AMICUS_PROJECT_DIR, the folder the server was
+ * started in, an AMICUS_PROJECT_ROOTS entry or the temp folder (mcp-path-door.js ::
+ * mcpProjectRoots; the home folder as such is not one), or we reject it loudly. The env/cwd/home fallbacks are trusted-origin and skip the
  * check.
  * @param {string|undefined} explicitProject
  * @param {object} [mcpServer] - the McpServer wrapper (for the roots round-trip).
@@ -200,7 +200,7 @@ async function resolveProjectDir(explicitProject, mcpServer) {
   if (explicitProject) {
     // The door (mcp-path-door.js): the resolver's walk is the first filesystem contact (a link is followed
     // only when its target passes the text gate), then the PHYSICAL path must lie under an allowed root.
-    // Fast path: allowed by home/cwd/env — no roots round-trip needed. Slow path: consult the client's
+    // Fast path: allowed without the client root — no roots round-trip needed. Slow path: consult the client's
     // advertised root (a client legitimately reviewing its own workspace outside home) ONLY when the base
     // check fails, then reject loudly if it's still out of bounds. A project that does not exist falls through.
     const door = require('./mcp-path-door');
@@ -209,13 +209,7 @@ async function resolveProjectDir(explicitProject, mcpServer) {
       const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
       if (clientRoot) { d = door.agentPath(explicitProject, { label: 'project', kind: 'dir', extraRoots: [clientRoot] }); }
     }
-    if (d.outside) {
-      throw new Error(
-        'project is outside the allowed project roots ' + // never the agent's value
-        '(home, cwd, the client root, or AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS). ' +
-        'Point it at a directory under your home or workspace, or set AMICUS_PROJECT_ROOTS.'
-      );
-    }
+    if (d.outside) { throw new Error(d.message); } // never the agent's value (mcp-path-door.js :: OUTSIDE_PROJECT_ROOTS)
     if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
     if (!d.missing) { throw new Error(d.message); }
   }

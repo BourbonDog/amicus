@@ -137,8 +137,8 @@ function rootRealpath(root, deps = {}) {
  * Does the physical path `p` lie under an allowed root: by a root's text, else (asked only then) its real path?
  * An injected `deps.fs` (tests) answers the roots' realpath too.
  */
-function insideAllowedRoot(p, extraRoots = [], deps = {}) {
-  const roots = allowedRoots(extraRoots);
+function insideAllowedRoot(p, extraRoots = [], deps = {}, onlyRoots = null) {
+  const roots = onlyRoots ? onlyRoots.map(canonicalProjectPath) : allowedRoots(extraRoots); // `onlyRoots`: a caller's own root list (mcp-path-door.js)
   const real = (root) => { if (!deps.fs) { return realPath(root); } try { return canonicalProjectPath(rootRealpath(root, deps)); } catch { return resolvedPath(root); } };
   return roots.some((root) => isPathInside(p, root)) || roots.some((root) => isPathInside(p, real(root)));
 }
