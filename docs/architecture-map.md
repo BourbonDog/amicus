@@ -363,6 +363,7 @@ src/
 │   ├── shared-server.js
 │   ├── spend-ledger.js
 │   ├── start-helpers.js  # Start Command Helpers
+│   ├── test-write-guard.js  # Inside a test run, refuse a write into the REAL user's amicus folders that the process record
 │   ├── text-sanitize.js  # One third-party string, safe to render: no escapes, no bidi, one short line.
 │   ├── thinking-validators.js  # Thinking Level Validators
 │   ├── trusted-real.js  # The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd,
@@ -871,7 +872,7 @@ evals/
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
 | `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `validateProviderEntry()`, `resolveLocalRouteInputs()` |
 | `utils/logger.js` | Structured Logger Module | `logger`, `LOG_LEVELS` |
-| `utils/machine-token.js` | This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process | `TOKEN_FILE`, `tokenDir()`, `machineToken()` |
+| `utils/machine-token.js` | This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process | `TOKEN_FILE`, `STALE_MS`, `tokenDir()`, `machineToken()` |
 | `utils/mcp-discovery.js` | MCP Discovery - Discovers MCP servers from parent LLM configuration | `discoverParentMcps()`, `discoverClaudeCodeMcps()`, `discoverCoworkMcps()`, `hasAmicusRegistration()`, `readAmicusMcpConfig()` |
 | `utils/mcp-self-identity.js` |  | `SELF_MCP_NAMES`, `isAmicusMcpConfig()`, `stripSelfMcpEntries()`, `normalizeToken()` |
 | `utils/mcp-validators.js` | MCP Validators | `validateMcpSpec()`, `validateMcpConfigFile()` |
@@ -938,6 +939,7 @@ evals/
 | `utils/shared-server.js` |  | `SharedServerManager()` |
 | `utils/spend-ledger.js` |  | `appendSpend()`, `readSpendRows()`, `SPEND_LEDGER_FILE`, `SPEND_LEDGER_SCHEMA_VERSION` |
 | `utils/start-helpers.js` | Start Command Helpers | `resolveLaunchModel()`, `deriveAlias()`, `maybeOfferProviderDefaults()` |
+| `utils/test-write-guard.js` | Inside a test run, refuse a write into the REAL user's amicus folders that the process record | `realDefaultFolders()`, `isTestWriteToRealUserFolder()` |
 | `utils/text-sanitize.js` | One third-party string, safe to render: no escapes, no bidi, one short line. | `collapseExcerpt()`, `MAX_EXCERPT_CHARS`, `safeFragment()`, `MAX_FRAGMENT_CHARS` |
 | `utils/thinking-validators.js` | Thinking Level Validators | `VARIANT_LEVELS`, `validateThinkingLevel()` |
 | `utils/trusted-real.js` | The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd, | `trustedRealpath()` |

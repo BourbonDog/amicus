@@ -70,6 +70,7 @@ function seams(deps = {}) {
     now: deps.now || Date.now,
     platform: deps.platform || process.platform,
     ioDeps: { fs: deps.fs, platform: deps.platform, getuid: deps.getuid },
+    guardDeps: deps.realHomedir ? { homedir: deps.realHomedir } : {}, // tests only: a fake account home
   };
 }
 
@@ -78,6 +79,7 @@ const validId = (id) => typeof id === 'string' && id.length > 0 && id.length <= 
 /** Create the folder 0700 (tightening a loose mode on a folder this user owns), then judge it. */
 function ensureFolder(s) {
   const dir = recordsDir();
+  if (require('./test-write-guard').isTestWriteToRealUserFolder(dir, s.guardDeps)) { return null; } // a test run never writes the real folder
   s.fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   let j = io.judgeFolder(dir, s.ioDeps);
   if (j.reason === 'mode') { try { s.fs.chmodSync(dir, 0o700); } catch { /* judged again below */ } j = io.judgeFolder(dir, s.ioDeps); }
@@ -86,7 +88,8 @@ function ensureFolder(s) {
 
 /** Write a record object to `file`: an exclusive-create temp file, renamed into place. */
 function writeRecordFile(s, file, obj) {
-  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  if (require('./test-write-guard').isTestWriteToRealUserFolder(file, s.guardDeps)) { throw new Error('test run: real record folder'); }
+  const tmp =path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
   try {
     s.fs.writeFileSync(tmp, JSON.stringify(obj), { flag: 'wx', mode: 0o600 });
     require('./atomic-write').renameRetrying(tmp, file);

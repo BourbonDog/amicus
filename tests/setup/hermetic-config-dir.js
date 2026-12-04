@@ -10,9 +10,10 @@
  * read or write the developer's real ~/.config/amicus or its .env keys.
  *
  * Scoped to a per-worker scratch dir that is reset at the start of every test file, so
- * nothing leaks across files, across runs, or into real config. Set-if-unset: a test
- * that pins its own dir (the 40+ that already do) or the keyless integration wrapper
- * (which deletes these vars to force self-skip) still wins.
+ * nothing leaks across files, across runs, or into real config. Set unconditionally, so a
+ * value exported in the developer's shell never reaches a unit test; a test that pins its
+ * own dir (the 40+ that already do) sets it after this file runs and still wins. The
+ * integration rails do not load this file (jest.config.js) and manage their own env.
  *
  * This closes the config/keys-dir door only. It does NOT sandbox os.homedir()-based
  * reads (OpenCode auth.json); that credential door is handled separately by the
@@ -30,11 +31,14 @@ const scratch = path.join(os.tmpdir(), `amicus-hermetic-w${workerId}`);
 fs.rmSync(scratch, { recursive: true, force: true });
 fs.mkdirSync(scratch, { recursive: true });
 
-if (!process.env.AMICUS_CONFIG_DIR) { process.env.AMICUS_CONFIG_DIR = scratch; }
-if (!process.env.AMICUS_ENV_DIR) { process.env.AMICUS_ENV_DIR = scratch; }
+// Set unconditionally: a value exported in the developer's shell (possibly the real folders) must never
+// reach a unit test. A test file that needs its own folder sets it after this runs, and still wins.
+process.env.AMICUS_CONFIG_DIR = scratch; // the config folder, and the process-record folder inside it
+process.env.AMICUS_ENV_DIR = scratch;
 // The machine token (src/utils/machine-token.js) has its own override, separate from AMICUS_CONFIG_DIR on
-// purpose (a synced config folder must never move it): pin it here too, so no test writes the real one.
-if (!process.env.AMICUS_MACHINE_TOKEN_DIR) { process.env.AMICUS_MACHINE_TOKEN_DIR = path.join(scratch, 'machine-token'); }
+// purpose (a synced config folder must never move it): pinned here too, so no test writes the real one.
+// Behind these pins, src/utils/test-write-guard.js refuses the real default folders inside a test run.
+process.env.AMICUS_MACHINE_TOKEN_DIR = path.join(scratch, 'machine-token');
 
 // No unit test may send a real signal to any process: process.kill passes a probe (signal 0, which
 // delivers nothing) through and refuses every other signal, unless a test has replaced it with its own

@@ -56,9 +56,10 @@ const PRESETS = {
 const DROPPED_WITHOUT_OR = { frontier: ['gemini-pro'], budget: ['deepseek'] };
 
 let tmp; let state;
+const PINNED_CONFIG_DIR = process.env.AMICUS_CONFIG_DIR; // the hermetic pin (tests/setup/hermetic-config-dir.js), restored after each test
 beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'seat-matrix-')); process.env.AMICUS_CONFIG_DIR = tmp; });
 afterEach(() => {
-  delete process.env.AMICUS_CONFIG_DIR; fs.rmSync(tmp, { recursive: true, force: true });
+  process.env.AMICUS_CONFIG_DIR = PINNED_CONFIG_DIR; fs.rmSync(tmp, { recursive: true, force: true });
   for (const m of ['curated-pins', 'api-key-store', 'auth-json', 'model-catalog']) { jest.dontMock(U(m)); }
   jest.resetModules();
 });

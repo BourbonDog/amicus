@@ -165,9 +165,9 @@ describe('a stage project naming a network or device root inside an in-project r
 // A run.json's briefing template is copied into a pack and later resolved on disk, so `pack save
 // --from-run` keeps it only when it is a plain name (src/pack/pack-run-fields.js :: fenceRunPack).
 describe('a run.json template naming a network or device root: pack save --from-run never resolves it', () => {
-  let cfg;
+  let cfg; const PINNED_CONFIG_DIR = process.env.AMICUS_CONFIG_DIR; // the hermetic pin (tests/setup/hermetic-config-dir.js), restored after each test
   beforeEach(() => { cfg = fs.mkdtempSync(path.join(root, 'cfg-')); process.env.AMICUS_CONFIG_DIR = cfg; });
-  afterEach(() => { delete process.env.AMICUS_CONFIG_DIR; });
+  afterEach(() => { process.env.AMICUS_CONFIG_DIR = PINNED_CONFIG_DIR; });
   /** A fresh project with a real in-project complete run whose run.json records `template` as its template. */
   function plantTemplate(template) {
     const project = fs.mkdtempSync(path.join(root, 'proj-'));

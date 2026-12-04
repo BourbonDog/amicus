@@ -90,3 +90,41 @@ describe('create once, then read', () => {
     expect(mt.machineToken(at(path.join(root, 'blocker', 'tok')))).toBeNull();
   });
 });
+
+describe('healing and hardening', () => {
+  const old = (file) => { const t = (Date.now() - 60_000) / 1000; fs.utimesSync(file, t, t); };
+
+  test('an empty token file older than a few seconds (a crash between create and write) is replaced', () => {
+    const dir = path.join(root, 'tok'); fs.mkdirSync(dir, { mode: 0o700 });
+    const file = path.join(dir, mt.TOKEN_FILE);
+    fs.writeFileSync(file, '', { mode: 0o600 }); old(file);
+    const t = mt.machineToken(at(dir));
+    expect(t).toMatch(/^[0-9a-f]{32}$/);
+    expect(fs.readFileSync(file, 'utf-8')).toBe(t);
+  });
+
+  test('a fresh ill-shaped file (possibly another process mid-create) is left alone: no token this time', () => {
+    const dir = path.join(root, 'tok'); fs.mkdirSync(dir, { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, mt.TOKEN_FILE), '', { mode: 0o600 });
+    expect(mt.machineToken(at(dir))).toBeNull();
+    expect(fs.readFileSync(path.join(dir, mt.TOKEN_FILE), 'utf-8')).toBe('');
+  });
+
+  test('the token is published whole: no temp file is left, and the file has one name', () => {
+    const dir = path.join(root, 'tok');
+    mt.machineToken(at(dir));
+    expect(fs.readdirSync(dir)).toEqual([mt.TOKEN_FILE]);
+    expect(fs.statSync(path.join(dir, mt.TOKEN_FILE)).nlink).toBe(1);
+  });
+
+  test('a relative override is refused: no folder, no token', () => {
+    expect(mt.tokenDir({ env: { AMICUS_MACHINE_TOKEN_DIR: 'rel/tok' } })).toBeNull();
+    expect(mt.machineToken({ env: { AMICUS_MACHINE_TOKEN_DIR: 'rel/tok' } })).toBeNull();
+  });
+
+  (process.platform === 'win32' ? test.skip : test)('POSIX: a loose token folder this user owns is tightened to 0700', () => {
+    const dir = path.join(root, 'tok'); fs.mkdirSync(dir, { mode: 0o755 }); fs.chmodSync(dir, 0o755);
+    expect(mt.machineToken(at(dir))).toMatch(/^[0-9a-f]{32}$/);
+    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+  });
+});
