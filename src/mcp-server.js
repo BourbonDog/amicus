@@ -14,7 +14,7 @@ const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
 const { durationBetween } = require('./utils/result-schema');
 const { canonicalProjectPath } = require('./utils/project-path');
-const { isPathInside, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
+const { isPathInside, passesPathTextRule } = require('./project-root-allowlist');
 const { recordSession } = require('./utils/session-index');
 const { fileURLToPath } = require('url');
 const { RUNNING_VERSION, versionWarning } = require('./utils/version-info');
@@ -189,27 +189,17 @@ async function clientRootsOf(mcpServer) {
  * @returns {Promise<string>}
  */
 async function resolveProjectDir(explicitProject, mcpServer) {
-  // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule):
-  // a network or device project is accepted only under an allowed root, the client's included.
-  let extra = [];
-  if (explicitProject && !passesPathTextRule(explicitProject)) {
-    const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
-    if (!clientRoot || !passesPathTextRule(explicitProject, [clientRoot])) { throw new Error(`project ${REMOTE_PATH_REFUSAL}`); }
-    extra = [clientRoot];
-  }
   if (explicitProject) {
-    // The door (mcp-path-door.js): the resolver's walk is the first filesystem contact (a link is followed
-    // only when its target passes the text gate), then the PHYSICAL path must lie under an allowed root.
-    // Fast path: allowed without the client root — no roots round-trip needed. Slow path: consult the client's
-    // advertised root (a client legitimately reviewing its own workspace outside home) ONLY when the base
-    // check fails, then reject loudly if it's still out of bounds. A project that does not exist falls through.
+    // The door (mcp-path-door.js :: judgeMcpProject, shared with the session index's door, mcp-index-door.js): the text
+    // rule first, then the resolver's walk is the first filesystem contact (a link is followed only when its target
+    // passes the text gate), then the PHYSICAL path must lie under an allowed root. Fast path: judged without the
+    // client root — no roots round-trip needed. Slow path: the client's advertised root is fetched ONLY when the
+    // first pass asked for it, then the project is judged again with it. A project that does not exist falls through.
     const door = require('./mcp-path-door');
-    let d = door.agentPath(explicitProject, { label: 'project', kind: 'dir', extraRoots: extra });
-    if (d.outside && !extra.length) {
-      const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
-      if (clientRoot) { d = door.agentPath(explicitProject, { label: 'project', kind: 'dir', extraRoots: [clientRoot] }); }
-    }
-    if (d.outside) { throw new Error(d.message); } // never the agent's value (mcp-path-door.js :: OUTSIDE_PROJECT_ROOTS)
+    let asked = false;
+    let d = door.judgeMcpProject(explicitProject, () => { asked = true; return null; });
+    const clientRoot = asked && mcpServer ? await getClientRoot(mcpServer) : null;
+    if (clientRoot) { d = door.judgeMcpProject(explicitProject, () => clientRoot); }
     if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
     if (!d.missing) { throw new Error(d.message); }
   }
