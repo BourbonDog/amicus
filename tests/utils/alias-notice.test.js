@@ -132,7 +132,7 @@ describe('spawnDetachedRefresh — the workspace-window.js shape', () => {
     expect(rec.spawns).toEqual([{
       file: '/usr/bin/node',
       args: ['/repo/bin/amicus.js', 'models', '--refresh'],
-      opts: { detached: true, stdio: ['ignore', 7, 7], windowsHide: true, env: d.env },
+      opts: { detached: true, stdio: ['ignore', 7, 7], windowsHide: true, env: d.env, cwd: require('../../src/utils/program-path').NEUTRAL_CWD },
     }]);
     expect(rec.unrefs).toBe(1);
     expect(rec.listened).toEqual(['error']);
