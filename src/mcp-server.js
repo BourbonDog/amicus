@@ -332,6 +332,8 @@ const handlers = {
       packNotices.push(...pr.notices);
       packForward = pr.forward;
     }
+    // A pack's values meet the same schema a typed call meets (mcp-pack-check.js), before either path.
+    if (packRecord) { const pe = require('./mcp-pack-check').packInputError('amicus_start', input, { paramMap: SOLO_PACK_PARAM_MAP, forward: packForward, packName: packRecord.name }); if (pe) { const { buildErrorDoc, ERROR_CODES } = require('./utils/error-doc'); return { isError: true, content: [{ type: 'text', text: JSON.stringify(buildErrorDoc({ code: ERROR_CODES.PACK_INVALID, message: pe })) }] }; } }
 
     // Validate non-model inputs (prompt/timeout/agent) before any session creation.
     const { validateStartInputs } = require('./utils/input-validators');
@@ -1332,6 +1334,7 @@ const handlers = {
       packNotices.push(...pr.notices);
       packForward = pr.forward;
     }
+    if (packRecord) { const pe = require('./mcp-pack-check').packInputError('amicus_fanout', input, { paramMap: FANOUT_PACK_PARAM_MAP, forward: packForward, packName: packRecord.name }); if (pe) { return textResult(pe, true); } } // the same schema as a typed call (mcp-pack-check.js)
     // v4.5 Wave-1 review fix (I1/I2): validated HERE, before any wave dir /
     // metadata write — never blind. Same posture as the pack-error branch
     // above (plain text + appended hint; this handler is born-fenced, not JSON).

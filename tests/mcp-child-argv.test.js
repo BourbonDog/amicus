@@ -87,6 +87,14 @@ describe('buildChildArgv: refusals', () => {
     expect(refusal(['start', '--template', '--cwd', ABS]).message).toContain('the value for --template');
   });
 
+  test('template and council-name refuse a leading - by their own rule, not only by the general check', () => {
+    const rules = [COMMANDS.start.flags.template, COMMANDS.fanout.flags.template, COMMANDS['council run'].flags['council-name']];
+    for (const r of rules) {
+      expect([r.test('-x'), r.test('--json'), r.test('review'), r.test('templates/plain.md'), r.test('x'.repeat(501))])
+        .toEqual([false, false, true, true, false]);
+    }
+  });
+
   // V1..V8 are values that must never be read as options. The message names the argument, never the value.
   const LABEL = {
     template: '--template', cwd: '--cwd', tag: 'tag (--tag)', 'cowork-process': 'coworkProcess (--cowork-process)',

@@ -80,6 +80,7 @@ async function handleCouncilRunTool(input, project, helpers) {
     packRecord = pr.packRecord;
     notices.push(...pr.notices);
   }
+  if (packRecord) { const pe = require('./mcp-pack-check').packInputError('amicus_council_run', input, { paramMap: COUNCIL_PACK_PARAM_MAP, packName: packRecord.name }); if (pe) { return textResult(pe, true); } } // the same schema as a typed call (mcp-pack-check.js)
   // MCP has no template param of its own — a pack's briefing.template (merged
   // onto input.template above) is the only way one reaches this handler.
   // {{prompt}} = the briefingFile content; the RENDERED text is what lands in

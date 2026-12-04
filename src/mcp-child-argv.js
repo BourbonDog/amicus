@@ -48,7 +48,8 @@ const ID = re('must be a task id (letters, digits, _ and -)', /^[A-Za-z0-9_][A-Z
 const MODEL = re('must be a model alias or a provider/model id', MODEL_RE);
 const MODELS = csv('must be a comma-separated list of model aliases or provider/model ids', MODEL_RE);
 const PATH = rule('must be an absolute path', (v) => path.isAbsolute(v));
-const TEXT = rule('must be at most 500 characters', (v) => v.length <= 500);
+// A template or council name (filled from a pack or a saved council): its own rule refuses a leading '-'.
+const REF = rule("must be a name or path of at most 500 characters, not starting with '-'", (v) => v.length <= 500 && !v.startsWith('-'));
 const LENSES = csv('must be a comma-separated list of lens names', /^[^,-][^,]{0,199}$/);
 const AGENT = re('must be an agent name (letters, digits, ., _ and -)', /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/);
 const COWORK = re('must be a Cowork process name (letters, digits, ., _ and -)', /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
@@ -72,7 +73,7 @@ const COMMANDS = Object.freeze({
     'prompt-file': PATH, 'task-id': ID, client: CLIENT, model: MODEL, agent: AGENT, 'no-ui': BOOL,
     thinking: THINKING, timeout: AMOUNT, 'context-turns': COUNT, 'context-since': DURATION,
     'context-max-tokens': COUNT, 'summary-length': SUMMARY, 'no-context': BOOL, 'cowork-process': COWORK,
-    'session-id': SESSION, position: POSITION, 'max-cost': AMOUNT, template: TEXT, tag: ID, cwd: PATH } },
+    'session-id': SESSION, position: POSITION, 'max-cost': AMOUNT, template: REF, tag: ID, cwd: PATH } },
   resume: { positionals: 1, flags: { client: CLIENT, cwd: PATH, 'no-ui': BOOL, agent: AGENT, timeout: AMOUNT } },
   continue: { positionals: 1, flags: {
     'prompt-file': PATH, 'task-id': ID, client: CLIENT, cwd: PATH, model: MODEL, gateway: GATEWAY,
@@ -80,11 +81,11 @@ const COMMANDS = Object.freeze({
   fanout: { positionals: 0, flags: {
     models: MODELS, 'prompt-file': PATH, 'wave-id': ID, json: BOOL, client: CLIENT, cwd: PATH, agent: AGENT,
     gateway: GATEWAY, thinking: THINKING, timeout: AMOUNT, 'summary-length': SUMMARY, 'no-context': BOOL,
-    'cowork-process': COWORK, 'session-id': SESSION, 'max-cost': AMOUNT, template: TEXT, tag: ID } },
+    'cowork-process': COWORK, 'session-id': SESSION, 'max-cost': AMOUNT, template: REF, tag: ID } },
   'council run': { positionals: 0, flags: {
     'prompt-file': PATH, 'run-id': ID, 'out-dir': PATH, json: BOOL, cwd: PATH, models: MODELS, chair: MODEL,
     client: CLIENT, critic: MODEL, lenses: LENSES, timeout: AMOUNT, 'max-cost': AMOUNT, gateway: GATEWAY,
-    'council-name': TEXT, 'dropped-members': JSON_ARRAY, debate: BOOL, 'claude-review': PATH,
+    'council-name': REF,'dropped-members': JSON_ARRAY, debate: BOOL, 'claude-review': PATH,
     'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT } },
   setup: { positionals: 0, flags: {} },
 });
