@@ -7,13 +7,19 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Security
 
-- **MCP tool arguments are passed to amicus as values and can no longer be read as options.**
-- **Pack values are checked against the same rules as direct arguments.**
+- **MCP tool arguments are passed to amicus as values and can no longer be read as options.** Each
+  value reaches the amicus process an MCP tool starts as one `--name=value` argument, or the call is
+  refused before anything starts.
+- **Over MCP, pack values are checked against the same rules as direct arguments** (the Changed entry
+  "Over MCP, a pack whose values are not of the documented type" says what is refused).
 - **Amicus starts the programs it depends on from their installed locations.** On Windows every
   amicus process looks programs up on PATH only, and the processes it starts inherit that rule; the
-  MCP server starts each amicus process with the Node binary that runs the server itself. Amicus
-  does not start the engine from a folder that holds a file named like the engine program, and
-  says why. When a folder holds a file named like another program amicus uses, amicus says so on
+  MCP server starts each amicus process with the Node binary that runs the server itself. On
+  Windows, amicus does not start the engine when the folder it is run from (the process's own working
+  folder, not `--cwd` or an MCP `project`; under the MCP server, the server's own folder or
+  `AMICUS_PROJECT_DIR`) holds a file named like the engine program (`opencode`, or `opencode`
+  followed by a dot and anything, such as `opencode.cmd`), and says why; the configuration files
+  `opencode.json` and `opencode.jsonc` do not stop it. When a folder holds a file named like another program amicus uses, amicus says so on
   stderr, once for that folder. These protections apply once amicus itself is running; how another
   application starts amicus is outside them. The MCP registrations amicus manages are updated the
   next time registration runs (an install, an upgrade or `amicus init`), and a `claude` launcher
@@ -21,9 +27,7 @@ All notable changes to Amicus are documented here. Format follows
 - **A council pointer that names a network or device path is refused before any filesystem
   call.** `status`, `abort`, `watch`, `list`, `pack save --from-run`, the MCP status, wait, abort and
   list tools and the Council Workspace now judge the run directory a pointer file records by its text
-  first. On Windows, resolving a path whose root names another machine makes the system try to reach
-  that machine, and the fence did that resolve before it could refuse the path: a pointer naming an
-  unanswering address made each of these readers wait about 21 seconds. A run directory on a network
+  first, so a pointer naming an address that does not answer no longer makes these readers wait. A run directory on a network
   share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`, `\\.\…`) is now refused
   with no filesystem call unless the project itself lives on that same share, whose runs keep
   working. A project opened as a mapped drive (`Z:\proj`) in one session and by its share name
@@ -55,7 +59,11 @@ All notable changes to Amicus are documented here. Format follows
   into its run directory is checked again as it is written: the briefing, the reviews, the provisional
   tally, the debate and chair files, `report.html` and `events.jsonl` are refused, not written through,
   when one has become a link; `run.json`, `tally-input.json`, `tally.json` and `verdict.json` are
-  written by a rename, which replaces a link instead of following it. This covers a run's `run.json`,
+  written by a rename, which replaces a link instead of following it. The same check applies to every
+  file amicus writes into an existing session, wave or leg directory: the conversation, context and
+  summary files, the session lock and, for the MCP tools, the child's `debug.log` and briefing files.
+  A `debug.log` that is refused leaves that child without a log file, and the tool result says so in
+  one line. This covers a run's `run.json`,
   `events.jsonl`, briefing, tally and verdict files,
   `report.html`, its artifacts, a session's directory and the files read from it, `amicus doctor`'s
   orphaned-tmp check and the files its `--fix` deletes, and `amicus resume`'s check for changed
@@ -70,6 +78,13 @@ All notable changes to Amicus are documented here. Format follows
   affected (cloud placeholders do not read as links; measured on Windows).
 - **Use a dedicated `--out-dir` (MCP: `outDir`).** An existing one, `.` included, is refused when it holds any
   link, even an unrelated one such as a `node_modules` junction; choose an empty folder, or one only amicus writes to.
+- **A run or session file that has a second name on disk (a hard link) is refused,** naming it, and
+  is not written; delete it (or choose a dedicated `--out-dir`).
+- **An `--out-dir` outside the project typed in a short (8.3) spelling is refused** with the spelling
+  message (for example `%TEMP%` on Windows when your user name is longer than 8 characters or holds
+  a space). Type the folder's full name.
+- **A project reached through a link to a network share has its runs refused.** Open the project by
+  its local path, or by the share's own path.
 - **A project opened through an 8.3 short spelling sees its own runs.** amicus places the project's
   real path with the system's own long spelling (`C:\Users\RUNNER~1\...` becomes the full folder name),
   so a run recorded with the long spelling is no longer refused as lying outside a project whose
@@ -83,12 +98,9 @@ All notable changes to Amicus are documented here. Format follows
 - **The Council Workspace no longer shows a raw run directory or an OS error message for a run it
   cannot open.** Its run list, run detail, artifact reads and "Open report" go through the same
   fence. A run whose directory cannot be read shows `run dir unreadable (<code>)` (for example
-  `ENOENT`) without the directory: the recorded path comes from a file anyone who can write the
-  project tree can plant, and it could carry characters that rearrange the banner. A recorded value
-  that is not text no longer breaks the run list.
+  `ENOENT`) without the directory. A recorded value that is not text no longer breaks the run list.
 - **`amicus pack save --from-run` goes through the pointer fence and keeps only a plain template
-  name.** It read `run.json` from whatever directory a council pointer named; a pointer the other
-  readers refuse is now refused here as `Session <id> not found`, with the outside-run hint when the
+  name.** A pointer the other readers refuse is now refused here as `Session <id> not found`, with the outside-run hint when the
   pointer names a directory outside the project, and no pack is written. The briefing template a run
   or fanout wave records is copied into the pack only when it is a plain template name; anything
   else (a path) is dropped with a fixed warning. The 4.4.0 pointer-fence entry did not cover this
@@ -102,8 +114,7 @@ All notable changes to Amicus are documented here. Format follows
 - **A council run's `run.json` can no longer point `status` or `abort` at another directory.**
   Status (the CLI, the MCP status and wait tools, the Workspace's live view) reads a running
   stage's wave and leg records from the directory that stage records, and abort (the CLI, the MCP
-  tool, the Workspace's Abort button) marks them. That directory came from `run.json`, a file in the
-  project tree, and was followed without a check. Only the run directory itself and its `_scratch`
+  tool, the Workspace's Abort button) marks them. Only the run directory itself and its `_scratch`
   directory (where judge, debate and re-vote legs run) are followed now; any other value is ignored.
   This also corrects the 4.4.0 entry's "nothing is read or written from the escaping directory",
   which did not hold for this field.
@@ -118,36 +129,33 @@ All notable changes to Amicus are documented here. Format follows
 - **Abort signals a recorded process id only when it is a valid target.** A council run's
   `run.json` `pid`, its `spawn.pid`, and a session's `metadata.json` `pid` are files in the project
   tree. A value that is not a whole number above 1, or that names amicus's own process or its
-  parent, is no longer signalled (on POSIX, `-1` would signal every process you own, and `0` or a
-  negative value a process group); `amicus abort` and `amicus_abort` say so in a fixed message, and
+  parent, is no longer signalled; `amicus abort` and `amicus_abort` say so in a fixed message, and
   status treats such a record as one with no pid. A liveness check (which sends no signal) needs only
   a whole number above 1, so amicus's own process may still be checked; lock files are checked the
   same way.
-  This does not stop a planted ORDINARY process id from being signalled by an abort you run.
 - **`amicus resume` looks only at files inside the project when it checks for changes.** A
   session's recorded `filesRead` entries that are absolute or climb out of the project are ignored.
 - **Control, bidi and invisible characters in a run's own files no longer reach the council
   surfaces.** `amicus status`, `amicus list` (council rows), `amicus watch` (the table, the plain
   milestone lines and `--json` event lines), `amicus_status`, `amicus_list` (council rows), the
   Workspace run list and the Workspace fold printed strings from `run.json`, `briefing.md`,
-  `events.jsonl` and the chair's output as written, so a planted file could clear the screen, forge
-  output lines (in the fold, a `VERDICT:` line) or add a terminal hyperlink. A string holding a
+  `events.jsonl` and the chair's output as written. A string holding a
   control character (newline, tab and escape included), a bidi control, a line or paragraph
   separator, an invisible format character or a Unicode tag character now goes through the house
-  sanitizer, as one line with no length cap (the fold's chair text keeps its line breaks, and fold
+  sanitizer, as one line (on the CLI and in the Workspace with no length cap; over MCP, as the Fixed
+  entry on the MCP readers says, at most 800 characters with every `<` written as `&lt;`) (the fold's chair text keeps its line breaks, and fold
   markers are removed after cleaning, so a hidden one cannot reappear); zero-width joiners stay, so
   names and most emoji are unchanged, but the England, Scotland and Wales flags, built from tag
   characters, lose them. An ordinary string is unchanged byte for byte, and words are never
   rewritten. A `runDir` holding such a character is reported as `null`. Errors and
   warnings from `pack save --from-run` that quote a run's values are cleaned the same way.
-- **Not covered by these entries.** An abort you run still signals a planted ORDINARY process id.
+- **Not covered by the pointer, path and council-text entries above.** An abort you run still signals a planted ORDINARY process id.
   Plain (non-council) session rows in `amicus list`, and `amicus read`, `amicus status` and
   `amicus watch` of a plain session, still print a session's own `metadata.json` strings as
   written. The Workspace's detail panels show `run.json`, tally and verdict prose without removing
   bidi controls (as text, never as markup). Every macOS rule above comes from reading and was not
   measured on a Mac. WebDAV forms (`\\host@SSL\…`) are refused by their text, but behaviour with the
   Windows WebClient service running was not measured.
-
 - **The outbound fences neutralize every spelling of their own tags.** In text embedded in a
   `<council_briefing>` or `<previous_conversation>` fence, the `<` that opens a tag of either name
   now reads `&lt;`, whatever follows it: attributes (including ones holding `<` or `>`), a trailing
@@ -169,9 +177,7 @@ All notable changes to Amicus are documented here. Format follows
   visible-glyph exemptions, and by
   idempotence tests. Still a soft boundary: it removes the literal tag, and the fence's preamble
   remains the protection. (#206 round 4, C1)
-- **The inbound `<untrusted_sidecar_output>` fence escapes its own tag inside the body.** Model
-  output carrying a close of that fence or a lone open could end the fence early or pair with the
-  real close. The `<` that opens any tag of that name now reads `&lt;` before fencing, by the same
+- **The inbound `<untrusted_sidecar_output>` fence escapes its own tag inside the body.** The `<` that opens any tag of that name now reads `&lt;` before fencing, by the same
   rule as the outbound fences, on every channel that fences (`amicus read`, the foreground summary
   echo, and the MCP read and council tools); the fenced output holds only the fence's own two tags.
   Other text is emitted byte for byte, no `>` is rewritten, and fenced council JSON still parses:
@@ -225,7 +231,7 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Added
 
-- **`--json` documents carry the notices a reader of stdout would otherwise miss.** The run
+- **`--json` documents carry the project-configuration and council-member notices.** The run
   document of `start`, `continue` and `resume`, the `council run` document and the error envelope
   of any `--json` refusal (validation, the budget gate) gain a top-level `notices` array when there
   is something to say, and have no such key otherwise; a `fanout` wave document's `notices` array
@@ -233,7 +239,8 @@ All notable changes to Amicus are documented here. Format follows
   which still goes to stderr as well, and `fanout`'s council-member notices, which under `--json`
   are now carried in the wave document or the error envelope instead of stderr. With `--quiet`, a
   `fanout --json` refused before any document is written prints no envelope, so those notices are
-  not shown. The schemas declare the field.
+  not shown. Other notices (a local-tool council run's start notice, the notices about the programs
+  amicus starts) stay on stderr only. The schemas declare the field.
 - **Council ledger rows record a seat lost to its reasoning channel.** A row of
   `council-ledger.jsonl` carries `promoted: true` when that model (alias and resolved model)
   ended the run with a bench seat that answered only in its reasoning channel and so was not
@@ -267,6 +274,22 @@ All notable changes to Amicus are documented here. Format follows
   `true`/`false` written in quotes (`"timeout": "30"`, `"noUi": "true"`), or a list entry that is not
   text or holds a comma, is refused with a message naming the pack and the field; write the value
   unquoted. The command line still accepts such a pack, so the stricter check applies to MCP calls only.
+- **Helper programs start in a dedicated empty folder.** Amicus starts the programs it runs that do
+  not need the project (npm, `claude`, `netstat`, `lsof`, the background catalog refresh) in
+  `empty-workdir` inside the amicus config folder, created empty on first use. When that folder
+  holds anything, or is not a plain folder, amicus does not start the program there, never empties
+  the folder, and says once on stderr what it does instead: `amicus update` does not run, the
+  catalog is not refreshed in the background, the engine checks skip the global npm folder, amicus
+  registers itself by editing the Claude Code configuration file, and an engine is stopped only
+  through the SDK's own stop. `amicus doctor` has a row for the folder.
+- **A PATH entry inside the folder amicus is run from is not used to find helper programs,** unless
+  that folder is a filesystem root, your home folder or a folder above it. On Windows amicus says so
+  on stderr, once for that folder.
+- **The engine is started with the folder that holds it first on PATH.** Amicus finds the engine on
+  PATH only and puts its folder first for the engine's start; the programs the engine runs inherit
+  that PATH.
+- **`amicus update` says when npm cannot be found on PATH:** it reports that npm could not be
+  started from its installed location and asks you to run `npm install -g amicus@latest` yourself.
 - **Project-level engine configuration is no longer loaded unless trusted.** A project's own
   `opencode.json`, `opencode.jsonc` and `.opencode/` directory are now ignored by every command
   that starts the engine (`start`, `continue`, `resume`, `fanout`, `council run`,
@@ -275,6 +298,8 @@ All notable changes to Amicus are documented here. Format follows
   (`~/.config/opencode/`) and a file you name with `--mcp-config` are unaffected. To trust a
   project, pass `--trust-project-config`, set `AMICUS_TRUST_PROJECT_CONFIG=1`, or set
   `"trustProjectConfig": true` in the amicus config; any other value leaves the project untrusted.
+  The environment variable and the config key trust every project, including any directory an MCP
+  tool call names as its project.
   An explicit false on the command line (`--trust-project-config=false`, `=0` or
   `--no-trust-project-config`) overrides the environment and the config. The flag is accepted only
   by the commands that start the engine; elsewhere, with any other value, or given twice with one
@@ -287,10 +312,13 @@ All notable changes to Amicus are documented here. Format follows
   `amicus_resume`, `amicus_continue`, `amicus_fanout` and `amicus_council_run` carry it once (a
   `notices` entry and a text line), a tool that runs a CLI child also writes it to the run's
   `debug.log`, and a setting that could not be applied on the shared engine also goes to the MCP
-  server's own stderr. Per the engine's source, the same switch also stops it loading the
-  project's root-level instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`); Amicus does not
-  verify this. Instruction files in subdirectories are still attached by the engine when a file there
-  is read. A relative `instructions` entry in your global engine configuration no longer resolves
+  server's own stderr. The MCP shared engine keeps the setting it started with: when the setting has
+  changed since, an `amicus_start` result on that engine describes what the engine does and says that
+  restarting the MCP server applies the current setting. When a project is not trusted, its
+  root-level instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, at the project root and in
+  its parents) are not loaded by the engine either (the engine's behaviour, read in its source and not
+  verified by amicus), and amicus prints no notice for those files. Instruction files in
+  subdirectories are still attached by the engine when a file there is read. A relative `instructions` entry in your global engine configuration no longer resolves
   against the project directory.
   See [docs/configuration.md](docs/configuration.md#project-level-engine-configuration).
 
@@ -399,13 +427,12 @@ All notable changes to Amicus are documented here. Format follows
   sentence the CLI prints, instead of the bare directory. (#281)
 - **`status`, `abort`, `watch` and `list` say how to reach an outside run instead of a bare "not
   found".** Asked from the launch directory, the CLI still refuses a run whose directory is outside
-  the project, but now adds where to address it. The directory comes from a pointer file anyone
-  who can write the project tree can plant, so it is named, with an `amicus status <id> --cwd
+  the project, but now adds where to address it. The directory is named, with an `amicus status <id> --cwd
   "<dir>"` command, only when the recorded path is a plain absolute local path (ASCII letters,
   digits and `_ - . / \`, no spaces, at most 400 characters); otherwise the message names no
   directory and asks for the `--out-dir` you launched the run with. The run id in it is the one you
   typed or the pointer's file name, never the file's contents, and the directory is never opened.
-  The MCP tools still answer a bare not-found. (#281)
+  (#281)
 - **A local-tool council run says where to address it when it starts.** The CLI prints a Notice on
   stderr, in human and `--json` mode alike, naming the run directory and the
   `amicus status <runId> --cwd "<out-dir>"` command; the same `--cwd` works for `abort`, `list` and

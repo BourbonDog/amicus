@@ -333,10 +333,10 @@ and so does a file you name with `--mcp-config <path>`.
 
 - Untrusted (the default): Amicus starts the engine with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and
   does not read MCP servers from the project's `opencode.json`.
-- Project instruction files: according to the engine's source, the same switch also stops the
-  engine from loading instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`) at the project
-  root and in its parents into the system prompt. That is the engine's behaviour, which Amicus does not verify, so
-  the notice does not list these files. Instruction files in subdirectories are different: the
+- Project instruction files: when a project is not trusted, its instruction files (`AGENTS.md`,
+  `CLAUDE.md`, `CONTEXT.md`) at the project root and in its parents are not loaded by the engine
+  either (the engine's behaviour, read in its source; Amicus does not verify it), and Amicus prints
+  no notice for these files. Instruction files in subdirectories are different: the
   engine still attaches a subdirectory's `AGENTS.md` when a file in that directory is read, trusted
   or not, so that text from the project still reaches the model.
   Measured: with project configuration not loaded, a relative `instructions` entry in your global
@@ -353,6 +353,9 @@ and so does a file you name with `--mcp-config <path>`.
      value is treated as not trusted;
   3. `"trustProjectConfig": true` in `config.json`; `false` does not trust, and any non-boolean
      value is treated as not trusted.
+
+  The environment variable and the config key trust every project, including any directory an MCP
+  tool call names as its project.
 - The MCP server honours only the environment variable (in the server's own environment) and the
   config key; a flag on a command an MCP tool starts is not honoured.
 - If your own environment already sets `OPENCODE_DISABLE_PROJECT_CONFIG` (to `1` or `true`), that
@@ -374,6 +377,9 @@ and so does a file you name with `--mcp-config <path>`.
   could not be applied is also written once per distinct reason to the MCP server's own stderr,
   which your MCP client keeps in its server log.
 - The MCP shared server reads the setting when it starts: restart the MCP server after changing it.
+  Until then, an `amicus_start` result served by that engine describes what the engine does (for
+  example that project-level configuration is loaded for the call) and says that restarting the MCP
+  server applies the current setting.
 
 ---
 
