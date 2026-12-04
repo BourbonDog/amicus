@@ -9,6 +9,8 @@ Schemas leave `additionalProperties` open for exactly this reason — a doc with
 
 **Leg riders.** A run document (and each `wave.json` leg) may also carry emit-when-set riders that `run.schema.json` declares: `ttftMs`, `finish`, `variant`, `variantUnverified`, `backstop`, `promoted` and, since N-01, `lateError` — an error the engine reported after the leg had produced usable output, stored redacted and capped at 800 characters. A council copies `lateError` onto that leg's `runStats` row in `tally.json` and `verdict.json`.
 
+**Notices.** A `start`, `continue`, `resume` or `council run` document on stdout, and the error envelope of any `--json` refusal (`error.schema.json`), carry a top-level `notices` array of sentences (no `Notice: ` prefix) when the command wrote a notice a reader of stdout would otherwise miss, such as the project-level engine configuration notice; absent means none. A wave document's `notices` array (always present) carries the same.
+
 ## Families
 
 | Family | schemaVersion | Types |

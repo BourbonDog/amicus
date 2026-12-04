@@ -98,7 +98,7 @@ async function runFanout(options) {
     if (!options.quiet) {
       if (options.json) {
         const { buildErrorDoc } = require('../utils/error-doc');
-        console.log(JSON.stringify(buildErrorDoc({ code, message, hint }), null, 2));
+        console.log(JSON.stringify(buildErrorDoc({ code, message, hint, notices: options.councilNotices }), null, 2));
       } else {
         console.error(hint ? `${message}\n${hint}` : message);
       }

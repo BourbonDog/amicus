@@ -32,16 +32,16 @@ const ERROR_CODES = Object.freeze({
 });
 
 /**
- * @param {{code: string, message: string, hint?: string, command?: string}} opts
+ * @param {{code: string, message: string, hint?: string, command?: string, notices?: string[]}} opts
  * @returns {object} error document
  */
-function buildErrorDoc({ code, message, hint = null, command = null }) {
-  return {
+function buildErrorDoc({ code, message, hint = null, command = null, notices = [] }) {
+  return require('./process-notices').withProcessNotices({ // `notices` only when there is one (process-notices.js)
     schemaVersion: SCHEMA_VERSION,
     type: 'error',
     ok: false,
     error: { code, message, hint: hint || null, command: command || null },
-  };
+  }, notices);
 }
 
 /**

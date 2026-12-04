@@ -279,7 +279,7 @@ async function resumeSidecar(options) {
       const { buildRunResult } = require('../utils/result-schema');
       const finalMeta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
       const doc = buildRunResult({ taskId, metadata: finalMeta, result, summary, sessionDir });
-      console.log(JSON.stringify(doc, null, 2));
+      console.log(JSON.stringify(require('../utils/process-notices').withProcessNotices(doc), null, 2));
     }
 
     return terminal.exitCode; // finally below still releases the lock first

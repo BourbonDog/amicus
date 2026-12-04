@@ -10,15 +10,15 @@
  * - server never started (`errorWave`): the error WAVE document already has a
  *   `notices` array; the dropped-member sentence rides it (stdout).
  * - validation error and budget refusal (`failPre`): the JSON on stdout is the
- *   error envelope (`utils/error-doc.js :: buildErrorDoc`), which has no
- *   notices field; no new shape is invented, so the sentence goes to stderr as
- *   the human path prints it, and stdout stays that one valid JSON document.
+ *   error envelope (`utils/error-doc.js :: buildErrorDoc`), whose top-level
+ *   `notices` array carries the sentence (lane mcp-followups); stderr stays
+ *   empty, as for a wave, and stdout stays that one valid JSON document.
  *
  * Named mutants, MEASURED 2026-12-03:
  *  ERRWAVE (fanout.js errorWave: `status: 'error', notices })` -> `status:
  *           'error' })`): RED (1) "server never started ...".
- *  PREFAIL (cli-handlers-fanout.js: the `if (errorDoc) { ... stderr ... }` line
- *           removed): RED (2) "validation error ...", "budget refusal ...".
+ *  PREFAIL (fanout.js failPre: `notices: options.councilNotices` dropped from
+ *           its buildErrorDoc call): RED (2) "validation error ...", "budget refusal ...".
  */
 jest.mock('child_process', () => ({ spawn: jest.fn(() => ({ pid: 4242, unref: jest.fn() })) }));
 
@@ -80,18 +80,22 @@ function load(failure) {
 const ARGS = () => ({ prompt: 'p', council: 'trio', json: true, cwd: project, 'no-cost-gate': true });
 
 describe('fanout --council --json: the dropped-member sentence survives an early exit', () => {
-  test('validation error: stdout is the error envelope; the sentence is on stderr', async () => {
+  test('validation error: stdout is the error envelope, carrying the sentence in notices; nothing on stderr', async () => {
     const code = await load('validation')(ARGS());
     expect(code).toBe(1);
-    expect(JSON.parse(out)).toMatchObject({ type: 'error', error: { code: 'BAD_ARGS', message: 'Error: forced validation failure' } });
-    expect(err).toBe(`Notice: ${LINE}\n`);
+    const doc = JSON.parse(out);
+    expect(doc).toMatchObject({ type: 'error', error: { code: 'BAD_ARGS', message: 'Error: forced validation failure' } });
+    expect(doc.notices).toEqual([LINE]);
+    expect(err).toBe('');
   });
 
-  test('budget refusal: stdout is the error envelope; the sentence is on stderr', async () => {
+  test('budget refusal: stdout is the error envelope, carrying the sentence in notices; nothing on stderr', async () => {
     const code = await load('budget')({ ...ARGS(), 'no-cost-gate': false });
     expect(code).toBe(1);
-    expect(JSON.parse(out)).toMatchObject({ type: 'error', error: { code: 'BUDGET_EXCEEDED' } });
-    expect(err).toBe(`Notice: ${LINE}\n`);
+    const doc = JSON.parse(out);
+    expect(doc).toMatchObject({ type: 'error', error: { code: 'BUDGET_EXCEEDED' } });
+    expect(doc.notices).toEqual([LINE]);
+    expect(err).toBe('');
   });
 
   test('server never started: the error wave carries the sentence in notices (stdout), nothing on stderr', async () => {

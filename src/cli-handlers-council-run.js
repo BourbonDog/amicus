@@ -284,7 +284,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
         code: run.error.code, message: run.error.message, command: 'council run',
       }), null, 2) + '\n');
     } else {
-      process.stdout.write(JSON.stringify(run, null, 2) + '\n');
+      process.stdout.write(JSON.stringify(require('./utils/process-notices').withProcessNotices(run), null, 2) + '\n');
     }
   } else {
     process.stdout.write(renderRunHuman(run));

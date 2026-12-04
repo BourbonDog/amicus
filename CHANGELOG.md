@@ -216,6 +216,12 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Added
 
+- **`--json` documents carry the notices a reader of stdout would otherwise miss.** The run
+  document of `start`, `continue` and `resume`, the `council run` document and the error envelope
+  of any `--json` refusal (validation, the budget gate) gain a top-level `notices` array when there
+  is something to say, and have no such key otherwise; a `fanout` wave document's `notices` array
+  (always present) carries the same. Today that is the project-level engine configuration notice,
+  which still goes to stderr as well. The schemas declare the field.
 - **Council ledger rows record a seat lost to its reasoning channel.** A row of
   `council-ledger.jsonl` carries `promoted: true` when that model (alias and resolved model)
   ended the run with a bench seat that answered only in its reasoning channel and so was not
@@ -255,6 +261,7 @@ All notable changes to Amicus are documented here. Format follows
   config key. An `OPENCODE_DISABLE_PROJECT_CONFIG` your own environment sets is respected. When
   project-level configuration was present and ignored, a one-line notice on stderr names what was
   ignored and how to trust the project; a trust setting that could not be applied is always named.
+  Under `--json` the same sentence is also an entry of the stdout document's `notices` array.
   Under the MCP server the notice names no opt-in route; the results of `amicus_start`,
   `amicus_resume`, `amicus_continue`, `amicus_fanout` and `amicus_council_run` carry it once (a
   `notices` entry and a text line), a tool that runs a CLI child also writes it to the run's
@@ -416,7 +423,7 @@ All notable changes to Amicus are documented here. Format follows
   Workspace cost panel marks that leg's status `· engine error after output`, with the error as the
   cell's tooltip except in blind mode, where a provider's text could name the model (N-01).
 
-- **A council preset member that does not resolve is now announced with its reason on every fan-out surface.** `amicus fanout --council <name>` printed only `Notice: dropped unavailable council member(s): deepseek` (no reason) on stderr, and nothing at all under `--json`; the MCP `amicus_fanout` tool with `council` returned nothing about it. Now `fanout --council` prints `Notice: seat deepseek was not seated — resolved id is not present in the cached model catalog` (the same sentence `council run` announces); under `--json` that sentence is an entry of the wave document's `notices` array instead of a stderr line (also on the error wave when the server never starts; when the run is refused before any wave, by validation or the budget gate, stdout is the usual error envelope and the sentence goes to stderr); and the `amicus_fanout` MCP acknowledgement carries `droppedMembers: [{member, reason}]` (the shape `amicus_council_run` returns) plus the same notice as an extra text block.
+- **A council preset member that does not resolve is now announced with its reason on every fan-out surface.** `amicus fanout --council <name>` printed only `Notice: dropped unavailable council member(s): deepseek` (no reason) on stderr, and nothing at all under `--json`; the MCP `amicus_fanout` tool with `council` returned nothing about it. Now `fanout --council` prints `Notice: seat deepseek was not seated — resolved id is not present in the cached model catalog` (the same sentence `council run` announces); under `--json` that sentence is an entry of the wave document's `notices` array instead of a stderr line (also on the error wave when the server never starts; when the run is refused before any wave, by validation or the budget gate, the sentence is an entry of the stdout error envelope's `notices` array); and the `amicus_fanout` MCP acknowledgement carries `droppedMembers: [{member, reason}]` (the shape `amicus_council_run` returns) plus the same notice as an extra text block.
 
 - **The built-in `frontier` council bench now seats `gpt-pro`.** A curated pin marked `gatewayOnly` (today only `gpt-pro`, whose direct OpenAI namespace serves no `-sol-pro` row) was still given a *derived* direct form, `openai/gpt-6.1-sol-pro`, an id that is in no catalog. So `amicus council show frontier` dropped the seat ("resolved id is not present in the cached model catalog") for every key set, and launching `gpt-pro` with an OpenAI key failed with `model_not_found`. The default alias table, the per-gateway route table and the audit provenance now agree that a `gatewayOnly` pin has no direct form: `gpt-pro` is `openrouter/openai/gpt-6.1-sol-pro`. Launching `gpt-pro` now behaves like this, by key set: an OpenRouter key (with or without an OpenAI key) resolves through OpenRouter (an OpenRouter-plus-OpenAI user used to get `model_not_found`); an OpenAI key alone stops with `no_openrouter_key` ("No OpenRouter API key is configured.") instead of `model_not_found`; `--gateway direct` stops with `gateway_conflict` ("This model must go through OpenRouter, but --gateway direct was forced.") instead of `model_not_found` or `no_direct_key`. A shipped pin whose OpenRouter route is delisted is still reported stale by `amicus models --check`. An OpenRouter-only user's `gemini-pro` seat is covered by the Changed entry above.
 
