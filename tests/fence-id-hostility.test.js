@@ -75,21 +75,36 @@ function seed(root, id, { pid } = {}) {
   json(path.join(sessions, 'l3', 'metadata.json'), { taskId: 'l3', status: 'running', model: 'm', createdAt: NOW });
   fs.symlinkSync(outside, path.join(runSessions, LINK), DIR_LINK);
   fs.symlinkSync(outside, path.join(sessions, LINK), DIR_LINK);
-  return { project, outside, runSessions, sessions, links: [path.join(runSessions, LINK), path.join(sessions, LINK)] };
+  return { id, project, outside, runSessions, sessions, links: [path.join(runSessions, LINK), path.join(sessions, LINK)] };
 }
 const statusOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf-8')).status;
+
+/**
+ * Is `id` refused on `platform`, by the SAME rules the doors and the resolver apply: the task id pattern
+ * (utils/validators.js :: validateTaskId, which session-manager.js :: assertTaskId uses), the
+ * platform's name rule (utils/fence-names.js :: refusedName: `CON` is reserved on win32 only), and the
+ * planted link itself, which another letter case also names where names ignore case (win32, darwin).
+ * Anything else is an ordinary, missing session id: not refused, just not there.
+ */
+function refusedOn(platform, id) {
+  if (typeof id !== 'string' || /[\\/]|\.\./.test(id) || !src('utils/validators').validateTaskId(id).valid) { return true; }
+  if (src('utils/fence-names').refusedName(id, platform, true)) { return true; }
+  return id === LINK || ((platform === 'win32' || platform === 'darwin') && id.toLowerCase() === LINK);
+}
 
 /** [label, run(project), control(result, tree)] */
 const ENTRY_POINTS = [
   ['council status (CLI status and MCP amicus_status)', (p) => src('mcp-council-awareness').buildCouncilStatusPayload(p, 'r1'),
-    (ret) => {
+    (ret, t) => {
       expect(ret.legs.find((l) => l.taskId === 'l1')).toMatchObject({ status: 'running' });
-      expect(ret.legs.filter((l) => l.status === 'refused')).toHaveLength(1); // the refused leg is one row that says so
+      // a refused leg is one row that says so; an id the platform accepts is an ordinary missing leg
+      expect(ret.legs.filter((l) => l.status === 'refused')).toHaveLength(refusedOn(process.platform, t.id) ? 1 : 0);
     }],
   ['council abort (CLI abort and MCP amicus_abort)', (p) => src('mcp-council-awareness').abortCouncilRun(p, 'r1'),
     (ret, t) => {
       expect(ret).toMatchObject({ aborted: true }); expect(statusOf(path.join(t.runSessions, 'l1'))).toBe('aborted');
-      expect(ret.refused.length).toBeGreaterThan(0); // the sub-wave id (unless empty: never a wave) and the leg id, named
+      // the sub-wave id (unless empty: never a wave) and the leg id, named, when the platform refuses the id
+      expect((ret.refused || []).length > 0).toBe(refusedOn(process.platform, t.id));
     }],
   ['MCP amicus_status <wave> (the leg rows, and the crashed-wave cascade write)', (p) => src('mcp-server').handlers.amicus_status({ taskId: 'w3' }, p),
     (ret, t) => { expect(JSON.parse(ret.content[0].text).legs.find((l) => l.taskId === 'l3')).toBeDefined(); expect(statusOf(path.join(t.sessions, 'l3'))).toBe('crashed'); },
@@ -168,7 +183,8 @@ describe('the doors themselves', () => {
         try { out.push(['returned', call()]); } catch (e) { out.push(['refused', typeof e.message]); }
       }
     } finally { spy.uninstall(); }
-    expect({ label, out, touches: spy.touches }).toEqual({ label, out: [['refused', 'string'], ['refused', 'string'], ['refused', 'string']], touches: [] });
+    const want = refusedOn(process.platform, id) ? ['refused', 'string'] : ['returned', expect.any(String)];
+    expect({ label, out, touches: spy.touches }).toEqual({ label, out: [want, want, want], touches: [] });
   });
 
   test('control: a plain id is accepted by every door', () => {
@@ -183,5 +199,27 @@ describe('the doors themselves', () => {
     const spy = installDecoySpy([t.outside]);
     try { src('utils/session-abort').markAborted(t.links[0], 'probe'); } finally { spy.uninstall(); }
     expect(spy.touches.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the platform rules, on a model filesystem for linux, darwin and win32 (every platform, on this machine)', () => {
+  const { modelFs } = require('./helpers/model-fs');
+  const PLATFORM_IDS = [['CON', 'CON'], ['con', 'con'], ['the link in another letter case', LINK.toUpperCase()], ['the link itself', LINK], ['a plain missing id', 'zz9']];
+  const rows = [];
+  for (const platform of ['linux', 'darwin', 'win32']) { for (const [label, id] of PLATFORM_IDS) { rows.push([platform, label, id]); } }
+  test.each(rows)('%s: %s', (platform, _label, id) => {
+    const P = platform === 'win32' ? path.win32 : path.posix;
+    const proj = platform === 'win32' ? 'C:\\m\\proj' : '/m/proj';
+    const sessions = P.join(proj, '.claude', 'amicus_sessions');
+    const m = modelFs(platform, { [P.parse(proj).root]: 'dir', [P.dirname(proj)]: 'dir', [proj]: 'dir', [P.join(proj, '.claude')]: 'dir', [sessions]: 'dir',
+      [P.join(sessions, 'l2')]: 'dir', [P.join(sessions, LINK)]: { link: P.join(P.dirname(proj), 'outside') } });
+    const sm = src('session-manager');
+    const spy = require('./helpers/fs-touch-spy').installFsTouchSpy(['/m/proj', '\\m\\proj']); // a real call on the model's paths: refused
+    let r;
+    try { r = sm.resolveSessionsPath(proj, id, { fs: m.fs, platform, memo: null }); } finally { spy.uninstall(); }
+    expect(spy.touches).toEqual([]);
+    expect({ platform, id, ok: r.ok }).toEqual({ platform, id, ok: !refusedOn(platform, id) });
+    if (r.ok) { expect(r).toMatchObject({ exists: false }); }
+    expect(m.calls.some(([, p]) => String(p).toLowerCase().includes('outside'))).toBe(false);
   });
 });
