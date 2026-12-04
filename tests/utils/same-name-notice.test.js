@@ -28,7 +28,7 @@ beforeEach(() => { sn._resetForTests(); });
 describe('sameNamePrograms', () => {
   test('matches a program name with any PATHEXT extension or none, in any letter case', () => {
     expect(sn.sameNamePrograms(['NODE.EXE', 'opencode.cmd', 'npm', 'netstat.bat', 'readme.md'], DEFAULT_EXT))
-      .toEqual(['node', 'opencode', 'npm', 'netstat']);
+      .toEqual(['node', 'npm', 'netstat']);
   });
 
   test('an extension outside PATHEXT, a longer name, or a name inside another is no match', () => {
@@ -40,8 +40,8 @@ describe('sameNamePrograms', () => {
     expect(sn.sameNamePrograms(['Node.js'], `${DEFAULT_EXT};.JS`)).toEqual(['node']);
   });
 
-  test('the six programs amicus runs by name', () => {
-    expect(sn.PROGRAM_NAMES).toEqual(['node', 'opencode', 'npm', 'claude', 'netstat', 'taskkill']);
+  test('the engine command is not in the list: a file named like it stops the engine start instead (engine-path-first.js)', () => {
+    expect(sn.PROGRAM_NAMES).toEqual(['node', 'npm', 'claude', 'netstat', 'taskkill']);
   });
 });
 

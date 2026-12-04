@@ -771,6 +771,9 @@ function buildServerHandle(sdkServer, deps = {}) {
  * @returns {Promise<{client: object, server: {url: string, close: Function}}>}
  */
 async function startServer(options = {}) {
+  // First, on every engine start: on Windows, no engine start from a working folder holding a file
+  // named like the engine program (utils/engine-path-first.js :: refuseEngineFolder says why).
+  require('./utils/engine-path-first').refuseEngineFolder();
   // Fail fast when the opencode engine binary is absent (skipped
   // optionalDependency install or AV quarantine). Before giving up, attempt an
   // in-place self-heal: COPY the opencode-* packages from a healthy sibling

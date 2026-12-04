@@ -255,7 +255,7 @@ src/
 │   ├── engine-log-tail.js  # One engine-log FILE: read its tail, find the newest usable excerpt in it.
 │   ├── engine-log.js  # Resolve the OpenCode engine's own error line for one session.
 │   ├── engine-output-flag.js  # #218 PR 2 — the one engine env flag amicus sets: OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX.
-│   ├── engine-path-first.js
+│   ├── engine-path-first.js  # The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH.
 │   ├── engine-repair.js  # Engine self-heal primitive (report #2): make the opencode engine present ON
 │   ├── engine-skew-records.js  # Server identity and the bounded store of standing engine-skew records.
 │   ├── engine-skew.js  # Runtime detection of an opencode ENGINE version skew: server vs installed.
@@ -791,7 +791,7 @@ evals/
 | `utils/engine-log-tail.js` | One engine-log FILE: read its tail, find the newest usable excerpt in it. | `newestExcerptInFile()` |
 | `utils/engine-log.js` | Resolve the OpenCode engine's own error line for one session. | `engineErrorForSession()`, `engineLogDirCandidates()`, `isErrorLine()`, `extractMessage()`, `collapseExcerpt()` |
 | `utils/engine-output-flag.js` | #218 PR 2 — the one engine env flag amicus sets: OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX. | `withOutputTokenFlag()`, `outputTokenFlagValue()`, `OUTPUT_TOKEN_FLAG`, `ENGINE_DEFAULT_OUTPUT_TOKENS`, `PLAIN_OUTPUT_TOKEN_FLAG` |
-| `utils/engine-path-first.js` |  | `withEngineFirstOnPath()` |
+| `utils/engine-path-first.js` | The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH. | `withEngineFirstOnPath()`, `engineFolderRefusal()`, `refuseEngineFolder()` |
 | `utils/engine-repair.js` | Engine self-heal primitive (report #2): make the opencode engine present ON | `repairEngine()`, `findDonor()`, `engineSourceRoot()`, `copyEnginePackages()`, `runningPkgDir()` |
 | `utils/engine-skew-records.js` | Server identity and the bounded store of standing engine-skew records. | `serverKeyForClient()`, `currentEngineSkew()`, `skewForKey()`, `rememberSkew()`, `forgetSkew()` |
 | `utils/engine-skew.js` | Runtime detection of an opencode ENGINE version skew: server vs installed. | `noteSessionVersion()`, `currentEngineSkew()`, `serverKeyForClient()`, `formatSkewWarning()`, `formatSkewSuffix()` |

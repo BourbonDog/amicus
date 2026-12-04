@@ -18,9 +18,15 @@ const path = require('path');
     process.env.PATHEXT = `${process.env.PATHEXT || ''};.CMD`;
   }
   const { startServer } = require('../../src/opencode-client');
+  // The real SDK create function, wrapped only to record (in ENGINE_LOOKUP_SDK_LOG) that it was called.
+  const { createOpencodeServer } = await import('@opencode-ai/sdk');
   const { server } = await startServer({
     _hasOpencodeBinary: () => true,
     _createClient: async () => ({}),
+    _createOpencodeServer: (opts) => {
+      if (process.env.ENGINE_LOOKUP_SDK_LOG) { fs.writeFileSync(process.env.ENGINE_LOOKUP_SDK_LOG, 'called'); }
+      return createOpencodeServer(opts);
+    },
     timeout: 15000,
   });
   const seen = JSON.parse(fs.readFileSync(process.env.FAKE_ENGINE_OUT, 'utf8'));

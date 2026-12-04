@@ -1,22 +1,74 @@
+/**
+ * The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH.
+ *
+ * The engine is started by the SDK's server-create function, which names the engine by its bare
+ * command name through its launcher (cross-spawn); amicus cannot change that command.
+ *
+ * engineFolderRefusal / refuseEngineFolder (opencode-client.js :: startServer runs it first, on
+ * every engine start): on Windows the launcher looks in the process working folder first,
+ * whatever the exe-search guard says, and a file it finds there decides what it starts: a file
+ * whose first line names an interpreter is run as that interpreter's script (measured on
+ * cross-spawn 7.0.6's parse function: `opencode.cmd` starting `#!/usr/bin/env node` gives the
+ * command `node` with that file as its first argument, guard or not, engine folder first on PATH
+ * or not). So on Windows amicus does not start the engine from a working folder holding a
+ * non-folder entry named like the engine command (no extension, or a PATHEXT extension; any letter
+ * case), and it does not start it from a folder it cannot list. `opencode.json` and
+ * `opencode.jsonc` are ordinary project files unless PATHEXT lists their extension. On POSIX the
+ * launcher does not look in the working folder (read in cross-spawn 7.0.6 and which 2.0.2), so
+ * nothing is checked there.
+ *
+ * withEngineFirstOnPath: around the one synchronous create call (the SDK spreads process.env into
+ * the spawn before its first await; tests/opencode-client-sdk-spawn-timing.test.js pins that),
+ * amicus finds the engine on PATH only (program-path.js :: findProgram) and puts the folder
+ * holding it FIRST on PATH, then restores PATH. With no engine on PATH nothing changes. For a
+ * folder that passed the refusal, the launcher hands the bare name to cmd.exe or to Node's own
+ * lookup, which skip the working folder only because every amicus entry applies
+ * exe-search-guard.js; tests/entry-exe-search-guard.test.js checks that.
+ */
 'use strict';
 
-/**
- * The engine is started by the SDK's server-create function, which names the engine by its bare
- * command name; amicus cannot change that command. So, around that one synchronous call (the SDK
- * spreads process.env into the spawn before its first await; tests/opencode-client-sdk-spawn-timing.test.js
- * pins that), amicus finds the engine on PATH only (program-path.js :: findProgram) and puts the
- * folder holding it FIRST on PATH, then restores PATH. The working folder is not searched on
- * Windows because every amicus entry process applies exe-search-guard.js, which the engine
- * spawn inherits. With no engine on PATH nothing changes: startServer has already checked the
- * engine binary, and the SDK reports a missing engine itself.
- *
- * What remains if that guard were ever absent from an entry process: the SDK's launcher looks in
- * the process working folder first on Windows whatever the guard says, and then hands the bare
- * name to cmd.exe or to Node's own lookup; only the guard keeps those two from taking a file named
- * like the engine in the working folder. tests/entry-exe-search-guard.test.js and the
- * `Windows only:` rows of tests/opencode-client-engine-lookup.test.js check it.
- */
+const fs = require('fs');
 const path = require('path');
+const { safeFragment } = require('./text-sanitize');
+
+const ENGINE_COMMAND = 'opencode';
+const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD';
+const UNLISTED = 'amicus did not start the engine: the files in this folder could not be listed to check for one named '
+  + 'like the engine program. Run amicus from another folder.';
+
+/** True when a listed entry is a folder, or a link to one (a dangling link is not). */
+function isFolder(fsx, dir, entry) {
+  if (entry.isDirectory()) { return true; }
+  if (!entry.isSymbolicLink()) { return false; }
+  try { return fsx.statSync(path.join(dir, entry.name)).isDirectory(); } catch { return false; }
+}
+
+/**
+ * @param {{cwd?: string, platform?: string, env?: object, fs?: object}} [deps]
+ * @returns {string|null} the refusal sentence, or null when the engine may start from this folder
+ */
+function engineFolderRefusal(deps = {}) {
+  const platform = deps.platform || process.platform;
+  if (platform !== 'win32') { return null; }
+  const fsx = deps.fs || fs;
+  const dir = deps.cwd || process.cwd();
+  const env = deps.env || process.env;
+  let entries;
+  try { entries = fsx.readdirSync(dir, { withFileTypes: true }); } catch { return UNLISTED; }
+  const exts = String(env.PATHEXT || DEFAULT_PATHEXT).split(';')
+    .map((e) => e.trim().toLowerCase()).filter((e) => /^\.[^.\\/]+$/.test(e));
+  const names = new Set([ENGINE_COMMAND, ...exts.map((e) => ENGINE_COMMAND + e)]);
+  const found = entries.filter((e) => names.has(String(e.name).toLowerCase()) && !isFolder(fsx, dir, e));
+  if (!found.length) { return null; }
+  return `amicus did not start the engine: a file in this folder has the same name as the engine program (${found.map((e) => safeFragment(e.name)).join(', ')}), `
+    + 'and amicus will not start the engine from a folder that holds one. Run amicus from another folder or rename the file.';
+}
+
+/** Throws engineFolderRefusal's sentence (code ENGINE_FOLDER_REFUSED) when there is one. */
+function refuseEngineFolder(deps) {
+  const sentence = engineFolderRefusal(deps);
+  if (sentence) { throw Object.assign(new Error(sentence), { code: 'ENGINE_FOLDER_REFUSED' }); }
+}
 
 /**
  * @param {() => *} fn the synchronous call that spawns the engine
@@ -26,7 +78,7 @@ const path = require('path');
 function withEngineFirstOnPath(fn, deps = {}) {
   const env = deps.env || process.env;
   const find = deps.findProgram || require('./program-path').findProgram;
-  const engine = find('opencode', { env });
+  const engine = find(ENGINE_COMMAND, { env });
   if (!engine) { return fn(); }
   const dir = path.dirname(engine);
   const saved = env.PATH;
@@ -39,4 +91,4 @@ function withEngineFirstOnPath(fn, deps = {}) {
   }
 }
 
-module.exports = { withEngineFirstOnPath };
+module.exports = { withEngineFirstOnPath, engineFolderRefusal, refuseEngineFolder };

@@ -11,7 +11,7 @@
 const fs = require('fs');
 const { safeFragment } = require('./text-sanitize');
 
-const PROGRAM_NAMES = Object.freeze(['node', 'opencode', 'npm', 'claude', 'netstat', 'taskkill']);
+const PROGRAM_NAMES = Object.freeze(['node', 'npm', 'claude', 'netstat', 'taskkill']);
 
 /**
  * @param {string[]} fileNames entries of one folder
