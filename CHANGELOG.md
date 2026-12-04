@@ -11,12 +11,18 @@ All notable changes to Amicus are documented here. Format follows
   starts a session, a fan-out wave, a wave's own engine or a council run, it records that process in
   the user-level amicus folder (`process-records`, beside the session index; `AMICUS_CONFIG_DIR` moves
   it). An abort that has to stop a process signals the recorded one, never a process id written in the
-  run's own files; when the two differ, the result says the file's value was ignored. A record whose
-  process has ended, or on Linux whose process id now names another process, is removed and nothing is
-  signalled. **Upgrade note:** a run started by an earlier version has no record. Aborting it still
-  marks it aborted, which a running session sees and stops on, but amicus sends no signal and says so;
-  if that process is still running, end it yourself (Task Manager on Windows, Activity Monitor or
-  `kill` on macOS and Linux).
+  run's own files; when the two differ, the result says the file's value was ignored. The record is read
+  again immediately before each signal. Nothing is signalled, and one sentence says why, when the
+  recorded process has exited, the record comes from another boot or another machine, the process id
+  now belongs to another process (Linux), or the record is more than 24 hours old. If amicus cannot
+  write a record when a run starts, it says so then. **Upgrade note:** a run started by an earlier
+  version has no record. Aborting it still marks it aborted, which a running session sees and stops on,
+  but amicus sends no signal and says that it has no record of the run's process; if that process is
+  still running, end it yourself (Task Manager on Windows, Activity Monitor or `kill` on macOS and Linux).
+- **`amicus abort <waveId>` now waits out the grace period and then stops the wave's process.** Like
+  `amicus_abort`, a command-line abort of a fan-out wave marks the wave and its legs aborted, waits up to
+  the grace period (5 s, `AMICUS_ABORT_GRACE_MS`), then stops the wave's recorded process and the engine
+  the wave started, if they are still running. Before, it marked the wave and returned at once.
 - **MCP tool arguments are passed to amicus as values and can no longer be read as options.** Each
   value reaches the amicus process an MCP tool starts as one `--name=value` argument, or the call is
   refused before anything starts.

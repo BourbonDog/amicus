@@ -500,14 +500,30 @@ amicus abort --all --json            # Machine-readable abort result (scope: "al
 
 **How `amicus abort` stops a process.** It marks the run aborted first; a running session, wave or
 council run sees the mark within a few seconds and stops itself. Only if the process is still running
-after the grace window does amicus send it a stop signal, and only to a process amicus recorded itself
-when it started that run. That record lives in the user-level amicus folder (`process-records`, next
-to the session index; `AMICUS_CONFIG_DIR` moves both), one small file per process. A process id
-written in a run's own files is never signalled. A run started by an earlier version of amicus has no
-record: abort still marks it aborted, sends no signal, and says so; if that process is still running,
-end it yourself (Task Manager on Windows, Activity Monitor or `kill` on macOS and Linux). A record whose
-process has ended, or (on Linux) whose process id now belongs to another process, is removed and
-nothing is signalled.
+after the grace window (5 s, `AMICUS_ABORT_GRACE_MS`) does amicus send it a stop signal, and only to a
+process amicus recorded itself when it started that run. `amicus abort <waveId>` now also waits out
+that grace window and then stops the wave's recorded process and the engine the wave started, as
+`amicus_abort` already did. The record lives in the user-level amicus folder (`process-records`, next to
+the session index; `AMICUS_CONFIG_DIR` moves both), one small file per process, holding the process id,
+the machine's boot time and host name, and on Linux the process's start time. A process id written in a
+run's own files is never signalled. Immediately before each signal amicus reads the record again. No
+signal is sent, and the result says why in one sentence, when:
+
+- there is no record of the run's process on this machine (for example, the run was started by an
+  earlier version, on another machine, or with another `AMICUS_CONFIG_DIR`);
+- the recorded process has exited, or the record comes from an earlier boot or another machine;
+- on Linux, the recorded process id now belongs to a different process;
+- the record is more than 24 hours old (the run is still marked aborted and stops itself at its next
+  check);
+- the record names the process running the abort;
+- the record folder or file cannot be read safely.
+
+If a process amicus did not stop is still running, end it yourself (Task Manager on Windows, Activity
+Monitor or `kill` on macOS and Linux). If amicus cannot write a record when a run starts, it says so then
+(a warning line on stderr, or a notice on the MCP result): `abort` can mark that run but not stop its
+process. On macOS and Linux amicus checks that the record folder is a real folder owned by you and closed
+to other users; it does not check the folders above it (`~/.config/amicus`, `~/.config`), so keep those
+writable only by you.
 
 ```bash
 amicus setup --api-keys              # Open just the API-key window
@@ -963,7 +979,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 
 **`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text. Over MCP every string in the documents of `amicus_status`, `amicus_wait`, `amicus_list` and `amicus_abort` comes back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`, at most 800 characters), and a `status`, `mode` or `phase` outside its fixed list reads `(a status that cannot be shown)` (or `mode`, `phase`). `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
 
-**`amicus_abort`** — stop a running session. Takes `taskId`. It signals only a process amicus recorded itself when it started the run (see "How `amicus abort` stops a process" above); a `notice` says when nothing was signalled and why. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
+**`amicus_abort`** — stop a running session. Takes `taskId`. It signals only a process amicus recorded itself when it started the run (see "How `amicus abort` stops a process" above); its `message` says a stop is planned only when one is, and a `notice` says when nothing was signalled and why. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
 
 **`amicus_wait`** — block until a run reaches a terminal state, replacing a sleep+poll loop.
 
