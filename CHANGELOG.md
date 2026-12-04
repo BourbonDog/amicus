@@ -262,7 +262,8 @@ All notable changes to Amicus are documented here. Format follows
 - **Values that begin with a dash are no longer accepted for MCP tool arguments such as tags, ids
   and names.** The tool schemas refuse them, and `--tag` on the command line follows the same pattern.
 - **A task id that begins with a dash is refused on the command line too,** as it already was over
-  MCP (`status`, `abort`, `read`, `resume`, `continue` and the other commands that take an id).
+  MCP (`status`, `abort`, `read`, `resume`, `continue` and the other commands that take an id). The
+  Council Workspace no longer lists or opens a council run whose id begins with a dash.
 - **Numeric MCP tool arguments are checked against the values the command accepts.** `timeout`,
   `timeoutMinutes`, `contextTurns` and `contextMaxTokens` must be whole positive numbers (the two
   counts at most 999999999) and `maxCost` a positive number; a fraction, zero or a negative value is
