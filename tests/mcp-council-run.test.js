@@ -106,7 +106,8 @@ describe('amicus_council_run handler', () => {
 
   test.each([
     ['missing briefingFile', { briefingFile: undefined }, /briefingFile/],
-    ['unreadable briefingFile', { briefingFile: '/nope/missing.md' }, /cannot read/i],
+    ['missing briefingFile on disk', { briefingFile: path.join(os.tmpdir(), 'amicus-nope-9c1', 'missing.md') }, /^briefingFile does not exist.$/],
+    ['briefingFile outside the folders amicus reads over MCP', { briefingFile: path.join(path.parse(os.tmpdir()).root, 'amicus-nope-9c1', 'missing.md') }, /^briefingFile is not inside a folder amicus reads over MCP/],
     ['models + council', { council: 'budget' }, /exactly one/],
     ['<2 seats', { models: ['gemini'] }, /at least 2/],
     ['chair in bench', { chair: 'gpt' }, /bench seat/],

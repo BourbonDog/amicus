@@ -44,9 +44,10 @@ All notable changes to Amicus are documented here. Format follows
   recorded text to the system's own path resolution, which could reach a different directory than
   the one checked. On the way to the sessions directory or a run directory (the project's `.claude`,
   its sessions directory, the run directory itself) a link is followed only when its target is local
-  by the same text check, so a `.claude` shared across worktrees or kept with your dotfiles works as
-  before; a link to another machine (or into macOS `/net`) is refused without being followed, and a
-  directory on the way that cannot be listed is refused too. Below a run directory or the sessions
+  by the same text check (and, for the sessions directory, only when the folder it leads to is inside
+  the project: see the entry on the sessions folder below); a link to another machine (or into macOS
+  `/net`) is refused without being followed, and a directory on the way that cannot be listed is
+  refused too. Below a run directory or the sessions
   directory amicus creates no links, and it follows none there, wherever one points. A reader refuses
   a run directory that holds a link (the Council Workspace names the entry), and a command that opens
   a session through one stops with a message naming it (replace it with the real file or directory).
@@ -228,6 +229,70 @@ All notable changes to Amicus are documented here. Format follows
   instead of throwing; an empty body is logged as it was); an MCP-spawned run persists both in
   its session `debug.log`.
   (lane sec review M3)
+- **Over MCP, amicus reads a named file only from a folder the client opened, a listed folder or the
+  temp folder, and not through a link.** amicus_council_run's `briefingFile` and `claudeReviewFile`,
+  a `pack` given as a path to amicus_start, amicus_fanout or amicus_council_run, and a template path
+  named inside such a pack (`briefing.template`) must lie, by their real location, inside a root the
+  MCP client declared, a folder listed in `AMICUS_PROJECT_ROOTS`, or the operating system's temp
+  folder. The call's project counts too when it lies in one of those, in `AMICUS_PROJECT_DIR`, or in
+  the folder the MCP server was started in. None of these counts when it is the home folder or holds
+  it (the refusal says so when such a root was set). The file is resolved one directory at a time from
+  that folder: no directory on the way below it, and not the file itself, may be a link or junction;
+  it must be a regular file with a single name on disk; and amicus reads it (or hands the engine) at
+  the path it reached. Anything else is refused with a sentence that names the allowed places and how
+  to add one, without repeating the value. **Upgrade note:** a host that declares no folders and starts
+  the MCP server outside the project now needs these files in the temp folder or in a folder listed in
+  `AMICUS_PROJECT_ROOTS`, and so does a host that starts the server in the home folder (there the
+  project is accepted, but a source that is or holds home does not count for these files); a file
+  kept behind a link must be named by its real path; a missing `claudeReviewFile` is refused before
+  the run starts. The command line (`--prompt-file`, `--claude-review`, `--pack`, `--template`) is
+  unchanged.
+- **amicus's sessions folder stays inside the project.** A project's `.claude` or
+  `.claude/amicus_sessions` may still be a link to another folder of the same project, but one that
+  leads outside the project is refused, for every command and MCP tool that reads or writes sessions
+  or council pointers, before anything in the target is looked at; the message names the entry and
+  says the sessions folder must be inside the project. The user's home folder (the store the MCP
+  server falls back to without a project) keeps a `~/.claude` linked elsewhere, as before.
+  **Upgrade note:** a project whose `.claude` links to a folder outside the project (for example one
+  `.claude` shared by several clones) now has no usable sessions folder; replace the link with a real
+  directory, or point it at a folder inside the project.
+- **An MCP `project`, and the root an MCP client declares, are not looked at before their path is
+  checked.** The MCP server no longer asks the system whether either exists or where it really lies
+  before amicus has walked it one directory at a time, following a link only when its target is local
+  by its text; for a `project` the allowed-roots check then judges the folder reached. A `project`
+  that cannot be resolved (a folder on the way that cannot be read) is refused instead of being judged
+  by its spelling; one that does not exist falls through to the next source, as before
+  (`AMICUS_PROJECT_DIR`, the client's root, the server's folder). The project is then used at the
+  folder the walk reached: for a project reached through a link to a local, allowed folder, sessions,
+  pointers and the spawned process's folder are recorded under the link's target, and `amicus list
+  --all` shows such a project once. A folder on the way to the client's root that cannot be listed is
+  judged without its listing; a client root that cannot be checked at all is not used, and amicus says
+  so once, in its log and as a notice on the next tool result. A plain local project and a project on
+  a share listed in `AMICUS_PROJECT_ROOTS` work as before.
+- **`amicus list`, `amicus read` and `amicus abort` print values from session and run files without
+  control or bidi characters**, as `status` and `watch` already did. Every `--json` output that can
+  carry such text (`list`, `read`, `status`, `abort`, and the `watch` and `--follow` event lines) writes
+  bidi and invisible characters as JSON escapes, so the output stays valid JSON and parses back to the
+  same values. Over MCP, amicus_read puts the metadata it shows (mode `metadata`, and the model and
+  reason given for a failed session with no summary) inside the untrusted-output fence, like the
+  summary, and a briefing that cannot be read is reported by its error code only. **Upgrade note:** a
+  caller that parses amicus_read `metadata` output as JSON now takes the text between the fence's
+  notice and its closing tag.
+- **Wave records: status and read report a bounded list; abort and retry act on every leg up to a
+  ceiling.** amicus_status and amicus_read inspect at most 64 wave records and list at most 256 legs
+  in one call (more when `AMICUS_FANOUT_MAX_LEGS` sets the fan-out cap higher), and say when they cut
+  (`legsCut: true`). `amicus abort`, amicus_abort and `--retry-failed` act on every leg a wave lists,
+  up to 4096 legs (and 64 sub-waves for a council run); a record over that is refused before anything
+  is changed. The list an abort returns holds at most 256 ids, with the cut and the true count given.
+- **Over MCP, a `project` must lie in a folder the client opened, `AMICUS_PROJECT_DIR`, the folder the
+  server was started in, a listed folder or the temp folder.** An agent-supplied `project` (or cwd) is accepted only when its
+  real location is in, or below, a root the MCP client declared, `AMICUS_PROJECT_DIR`, the folder the
+  MCP server was started in (even when that is the home folder), a folder listed in
+  `AMICUS_PROJECT_ROOTS`, or the temp folder; anything else is refused with a sentence that names those
+  places. The home folder as such no longer counts. With no `project` argument the default (the
+  client's root, `AMICUS_PROJECT_DIR`, the server's folder, the home folder) is unchanged, and so is
+  the command line. **Upgrade note:** to pass a project elsewhere, add its folder (or a folder above
+  it) to `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
 
 ### Added
 

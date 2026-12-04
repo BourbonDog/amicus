@@ -39,6 +39,10 @@ function refusalSentence(r, named, where) {
   const owner = where === 'run' ? "The run directory's" : "The project's";
   const inside = where === 'run' ? 'a run directory' : "amicus's sessions directory";
   const entry = `${owner} ${runText(String(named))}`;
+  if (r.reason === 'outside') { // the resolver's `inside` rule (utils/fence-resolver.js)
+    return `${entry} is a link to a folder outside the project. amicus's sessions folder must be inside the project: `
+      + 'replace the link with a real directory, or with a link to a folder inside the project.';
+  }
   if (r.reason === 'link') {
     return `${entry} is a link inside ${inside}, where amicus creates no links and follows none. `
       + 'Replace it with the real file or directory.';
@@ -107,4 +111,33 @@ function runDirUnreadableText(fence) {
   return `run dir unreadable (${fence.code})`;
 }
 
-module.exports = { refusalSentence, nameKind, runDirUnreadableText, outDirLinkSentence, hardLinkSentence };
+/**
+ * The refusal for a path an MCP tool argument names (mcp-path-door.js), naming the argument (a fixed key)
+ * and the refused entry (sanitized here), and saying what to do. The argument's value is never echoed raw.
+ * @param {{reason: string, code?: string, component?: string, platform?: string}} r the door's refusal
+ * @param {string} label the argument's name ('briefingFile', 'pack', 'project' ...)
+ * @param {string} named the refused entry, relative to the allowed root it lies in
+ * @returns {string}
+ */
+function agentPathSentence(r, label, named) {
+  const entry = named === null ? '' : ` (${runText(String(named))})`; // null: name no entry (the value came from a file)
+  if (r.reason === 'link') {
+    return `${label} goes through a link${entry}, which amicus does not follow for a path an agent passes. `
+      + 'Pass the real path instead.';
+  }
+  if (r.reason === 'name') {
+    return `${label} names an entry${entry} that its folder does not list under that spelling (a short 8.3 `
+      + 'name, a stream or a reserved name). Pass the path exactly as the folder shows it.';
+  }
+  if (r.reason === 'not-file') { return `${label} is not a regular file.`; }
+  if (r.reason === 'hard-link') {
+    return `${label} is a file shared with another name on disk (a hard link), so amicus does not read it over MCP. Pass a file with one name.`;
+  }
+  if (r.reason === 'missing') { return `${label} does not exist.`; }
+  if (r.reason === 'unreadable' && (r.code === 'EACCES' || r.code === 'EPERM')) {
+    return `${label} cannot be checked for links: a directory on the way cannot be listed (permission denied).`;
+  }
+  return `${label} cannot be read (${runText(String(r.code || 'unreadable'))}).`;
+}
+
+module.exports = { refusalSentence, nameKind, runDirUnreadableText, outDirLinkSentence, hardLinkSentence, agentPathSentence };

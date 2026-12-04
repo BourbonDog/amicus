@@ -18,9 +18,13 @@
  *     - any extra root the caller passes (e.g. the MCP client's advertised root)
  *   REJECT anything outside all of the above (e.g. C:/Windows, /etc).
  *
- * isPathInside is lexical (path.resolve collapses `..`); isAllowedProjectRoot
- * also realpaths existing paths so a link under home is judged by its target.
- * Never throws.
+ * isPathInside is lexical (path.resolve collapses `..`). isAllowedProjectRoot judges the
+ * candidate's PHYSICAL path, reached by the resolver's component walk (utils/fence-resolver.js) from the
+ * allowed root that holds it: the first filesystem contact on a candidate is that walk, in which a link is
+ * followed only when its target passes the text gate; Node's realpath touches only the ROOTS, which are
+ * trusted. A candidate the walk refuses or cannot read is NOT allowed (never decided on its lexical path);
+ * one that does not exist yet is judged by the physical path of its deepest existing folder plus its
+ * plain-name tail. Never throws.
  */
 const fs = require('fs');
 const os = require('os');
@@ -33,7 +37,7 @@ function resolvedPath(p) {
   return canonicalProjectPath(path.resolve(canonicalProjectPath(p)));
 }
 
-/** resolvedPath, then the symlink/junction target when the path exists. */
+/** resolvedPath, then the symlink/junction target when the path exists. For the trusted ROOTS only. */
 function realPath(p) {
   const r = resolvedPath(p);
   try { return canonicalProjectPath(fs.realpathSync.native(r)); } catch { return r; }
@@ -93,15 +97,63 @@ function allowedRoots(extraRoots = []) {
 }
 
 /**
- * Decide whether `candidate` is an allowed project root.
+ * The deepest allowed root that holds `abs` by its text; when none does, by the root's own real path (a
+ * root is trusted; its realpath is asked only then, so a listed share is not contacted for a path some
+ * root already holds by text; a path no root holds by text makes every root, a listed share included,
+ * go through realpath).
+ * @param {string} abs
+ * @param {string[]} [extraRoots]
+ * @param {string[]} [roots] the roots to choose from instead of allowedRoots(extraRoots) (mcp-path-door.js :: mcpReadRoots)
+ * @param {object} [deps] tests only: an injected `deps.fs` answers the roots' realpath too
+ * @returns {string|null}
+ */
+function containingRoot(abs, extraRoots = [], roots = null, deps = {}) {
+  const deepest = (holds) => (roots || allowedRoots(extraRoots)).map(canonicalProjectPath).filter(holds)
+    .reduce((best, root) => (best === null || path.resolve(root).length > path.resolve(best).length ? root : best), null);
+  const real = (root) => { try { return canonicalProjectPath(rootRealpath(root, deps)); } catch { return null; } };
+  return deepest((root) => isPathInside(abs, root)) || deepest((root) => { const r = real(root); return r !== null && isPathInside(abs, r); });
+}
+
+/**
+ * A candidate path (an agent's word) resolved PHYSICALLY: the resolver's walk from the allowed root that holds
+ * it by text (else from the process cwd, an allowed root, whose local root the text gate then compares with).
+ * @param {string} candidate
+ * @param {string[]} [extraRoots]
+ * @param {object} [deps] tests only (utils/fence-resolver.js :: resolverOptions)
+ * @returns {{ok: true, physical: string, exists: boolean} | {ok: false, reason: string, code?: string, at: string}}
+ */
+function physicalCandidate(candidate, extraRoots = [], deps = {}) {
+  const lw = require('./utils/fence-resolver');
+  const abs = resolvedPath(candidate);
+  return lw.resolvePhysical(containingRoot(abs, extraRoots, null, deps) || process.cwd(), abs, lw.resolverOptions(deps));
+}
+
+/** A trusted root's real path: the injected `deps.fs` when a test gives one, else utils/trusted-real.js. Throws as realpath does. */
+function rootRealpath(root, deps = {}) {
+  return deps.fs ? String(deps.fs.realpathSync(root)) : require('./utils/trusted-real').trustedRealpath(root);
+}
+
+/**
+ * Does the physical path `p` lie under an allowed root: by a root's text, else (asked only then) its real path?
+ * An injected `deps.fs` (tests) answers the roots' realpath too.
+ */
+function insideAllowedRoot(p, extraRoots = [], deps = {}, onlyRoots = null) {
+  const roots = onlyRoots ? onlyRoots.map(canonicalProjectPath) : allowedRoots(extraRoots); // `onlyRoots`: a caller's own root list (mcp-path-door.js)
+  const real = (root) => { if (!deps.fs) { return realPath(root); } try { return canonicalProjectPath(rootRealpath(root, deps)); } catch { return resolvedPath(root); } };
+  return roots.some((root) => isPathInside(p, root)) || roots.some((root) => isPathInside(p, real(root)));
+}
+
+/**
+ * Decide whether `candidate` is an allowed project root, on its PHYSICAL path (see the module doc).
  * @param {string} candidate the resolved project/cwd path.
  * @param {string[]} [extraRoots] additional allowed roots (e.g. client root).
+ * @param {object} [deps] tests only
  * @returns {boolean}
  */
-function isAllowedProjectRoot(candidate, extraRoots = []) {
+function isAllowedProjectRoot(candidate, extraRoots = [], deps = {}) {
   if (!candidate) { return false; }
-  const real = realPath(candidate);
-  return allowedRoots(extraRoots).some((root) => isPathInside(real, realPath(root)));
+  const r = physicalCandidate(candidate, extraRoots, deps);
+  return r.ok && insideAllowedRoot(canonicalProjectPath(r.physical), extraRoots, deps); // refused or unreadable: not allowed
 }
 
 /** The refusal for an MCP path argument that fails passesPathTextRule. It never repeats the value. */
@@ -129,4 +181,7 @@ function passesPathTextRule(candidate, extraRoots = [], platform = process.platf
   } catch { return false; }
 }
 
-module.exports = { isAllowedProjectRoot, isPathInside, allowedRoots, resolvedPath, passesPathTextRule, REMOTE_PATH_REFUSAL };
+module.exports = {
+  isAllowedProjectRoot, isPathInside, allowedRoots, resolvedPath, passesPathTextRule, containingRoot, physicalCandidate, insideAllowedRoot,
+  REMOTE_PATH_REFUSAL,
+};

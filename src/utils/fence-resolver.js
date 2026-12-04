@@ -22,7 +22,8 @@
  *    names ignore case; a short name or a stream is refused, reason 'name'); one that does not exist yet
  *    must be a plain name (utils/fence-names.js :: refusedName). resolveBelow takes one plain relative path
  *    and returns only a path strictly below its root.
- * Leaf module: `path`, ./root-gate, ./fence-names and ./fence-memo at load time; the real `fs` only lazily.
+ * Leaf module: `path`, ./root-gate, ./fence-names, ./fence-memo and ./fence-io at load time; the real `fs`
+ * only lazily.
  * path-fence.js :: fenceRunDir is the run dir's door onto it; session-manager.js :: resolveSessionsPath
  * the sessions dir's.
  */
@@ -32,29 +33,8 @@ const path = require('path');
 const rootGate = require('./root-gate');
 const { currentFenceMemo } = require('./fence-memo');
 const names = require('./fence-names');
-
-/** The four filesystem calls the resolver makes, injected together or not at all. */
-const FENCE_FS_KEYS = ['realpathSync', 'lstatSync', 'readlinkSync', 'readdirSync'];
-
-/**
- * The filesystem the resolver uses: `deps.fs` when a caller injects one (it must carry ALL of
- * realpathSync, lstatSync, readlinkSync and readdirSync), else the real `fs`. A partial injection, or
- * one of those functions passed loose on `deps`, throws. Production callers inject nothing.
- * @param {object} [deps]
- * @returns {{realpathSync: Function, lstatSync: Function, readlinkSync: Function, readdirSync: Function}}
- */
-function resolveFenceFs(deps = {}) {
-  const loose = FENCE_FS_KEYS.filter((k) => deps[k] !== undefined);
-  if (loose.length) { throw new TypeError(`fence: inject ${loose.join(', ')} as deps.fs together with ${FENCE_FS_KEYS.join(', ')}`); }
-  if (deps.fs === undefined) {
-    const fs = require('fs');
-    return { realpathSync: (p) => require('./trusted-real').trustedRealpath(p), lstatSync: (p) => fs.lstatSync(p), // the trusted root only
-      readlinkSync: (p) => fs.readlinkSync(p), readdirSync: (p, o) => fs.readdirSync(p, o) };
-  }
-  const missing = FENCE_FS_KEYS.filter((k) => !deps.fs || typeof deps.fs[k] !== 'function');
-  if (missing.length) { throw new TypeError(`fence: an injected deps.fs must also provide ${missing.join(', ')}`); }
-  return deps.fs;
-}
+// The filesystem injection, the memo and the listing (split out for the size gate; re-exported below).
+const { resolveFenceFs, FENCE_FS_KEYS, remembered, listing } = require('./fence-io');
 
 /** More links than this on one path is refused as a loop (ELOOP); real layouts need a handful. */
 const MAX_LINKS = 16;
@@ -65,31 +45,6 @@ const pathFor = (platform) => (platform === 'win32' ? path.win32 : path.posix);
 function within(P, base, abs) {
   const r = P.relative(base, abs);
   return r === '' || (r !== '..' && !r.startsWith(`..${P.sep}`) && !P.isAbsolute(r)) ? r : null;
-}
-
-/** fn() remembered in `memo[kind]` under `key` (its throw too); every time without a memo. */
-function remembered(memo, kind, key, fn) {
-  if (!memo || memo.closed) { return fn(); } // a closed memo (fence-memo.js) answers nothing and stores nothing
-  const map = memo[kind];
-  if (!map.has(key)) {
-    try { map.set(key, { value: fn() }); } catch (err) { map.set(key, { err }); }
-  }
-  const hit = map.get(key);
-  if (hit.err) { throw hit.err; }
-  return hit.value;
-}
-
-/**
- * `dir`'s entries as `{name, link}`, listed once per memo. `link` is undefined when the filesystem
- * did not say (a model filesystem that lists bare names).
- */
-function listing(io, memo, dir) {
-  return remembered(memo, 'list', dir, () => {
-    const raw = io.readdirSync(dir, { withFileTypes: true });
-    if (!Array.isArray(raw)) { throw Object.assign(new TypeError('fence: a listing that is not an array'), { code: 'EINVAL' }); }
-    return raw.map((d) => (typeof d === 'string' ? { name: d, link: undefined }
-      : { name: String(d && d.name), link: d && typeof d.isSymbolicLink === 'function' ? d.isSymbolicLink() : undefined }));
-  });
 }
 
 /**
@@ -104,6 +59,23 @@ function realOfTrusted(o, trusted) {
   return String(remembered(o.memo, 'real', key, () => o.io.realpathSync(trusted)));
 }
 
+/**
+ * THE `inside` test (resolvePhysical's `inside` option, council/run-dir-guard.js :: insideProject): does `p` lie
+ * at or below the trusted root `trusted`, by its spelling or, only when that fails, by its real path?
+ * @param {{io: object, platform: string, memo: object|null}} o
+ * @param {string} trusted
+ * @param {string} p a physical path
+ * @param {() => (string|null)} [realBase] the trusted root's real path when the caller already has it (else realOfTrusted)
+ * @returns {boolean}
+ */
+function insideTrusted(o, trusted, p, realBase) {
+  const P = pathFor(o.platform || process.platform);
+  if (within(P, P.resolve(trusted), p) !== null) { return true; }
+  let real = null;
+  try { real = realBase ? realBase() : realOfTrusted(o, trusted); } catch { /* the spelling only, then */ }
+  return !!real && within(P, real, p) !== null;
+}
+
 /** The options every resolver call takes; `deps` as resolveFenceFs, `memo` defaulting to the current call's. */
 function resolverOptions(deps = {}) {
   return { io: resolveFenceFs(deps), platform: deps.platform || process.platform,
@@ -116,13 +88,18 @@ function resolverOptions(deps = {}) {
  * @param {string} trusted the trusted root, as given (never a file-derived string)
  * @param {string} target an absolute path, or one relative to `trusted`
  * @param {{io: object, platform: string, memo: object|null, gateDir?: string, linkDepth?: number,
- *   realBase?: string, spellReal?: boolean}} o  `linkDepth`: how many of `target`'s own components
+ *   realBase?: string, spellReal?: boolean, inside?: boolean}} o  `linkDepth`: how many of `target`'s own components
  *   below `trusted` may be links (default: all); a link at a deeper component is refused. `realBase`:
  *   `trusted` through realpath when the caller already has it. `spellReal`: spell a path inside
  *   `trusted` from its REAL path (what realpath would have answered for an ordinary layout) instead of
- *   from `trusted` as given.
+ *   from `trusted` as given. `inside`: every component the walk steps to (and the path it ends on) must lie
+ *   inside `trusted` (by its spelling or its real path); one outside is refused (reason 'outside') BEFORE it
+ *   is looked at, so a link that leads out is never stepped through. `lstatWhenUnlistable`: a folder on the way
+ *   that cannot be LISTED (EACCES/EPERM: traverse without read) does not refuse the walk; its child is judged
+ *   by lstat alone (a link still only through the text gate), at the cost of the spelling check that listing
+ *   gives (a case variant or 8.3 name is not detected there). For a host-declared root only (mcp-server.js).
  * @returns {{ok: true, physical: string, exists: boolean}
- *   | {ok: false, reason: 'escapes'|'link'|'name'|'unreadable', code?: string, at: string}}
+ *   | {ok: false, reason: 'escapes'|'link'|'name'|'unreadable'|'outside', code?: string, at: string}}
  *   `exists: false`: a component is missing; `physical` then joins the rest below the last component
  *   that exists. `at`: the refused entry spelled as the caller spelled `target`.
  */
@@ -158,6 +135,7 @@ function resolvePhysical(trusted, target, o) {
       let list;
       try { list = listing(io, memo, dir); } catch (e) {
         if (['ENOENT', 'ENOTDIR'].includes(rootGate.errorCode(e))) { return null; }
+        if (o.lstatWhenUnlistable && ['EACCES', 'EPERM'].includes(rootGate.errorCode(e))) { return { name, link: undefined }; } // lstat judges it
         throw e;
       }
       const exact = list.find((d) => d.name === name);
@@ -165,6 +143,8 @@ function resolvePhysical(trusted, target, o) {
       const variants = list.filter((d) => d.name.toLowerCase() === name.toLowerCase());
       return variants.length === 1 ? variants[0] : null;
     };
+    /** With `inside`: does `p` lie outside `trusted`, by its spelling and by its real path? */
+    const out = (p) => !!o.inside && !insideTrusted(o, base, p, realOfBase);
     const abs = P.resolve(base, String(target));
     if (!gate(abs)) { return refuse('escapes', abs); }
     const depth = o.linkDepth === undefined ? Infinity : o.linkDepth;
@@ -183,6 +163,7 @@ function resolvePhysical(trusted, target, o) {
       if (names.refusedName(it.c, platform, false)) { return refuse('name', firstLink || it.t); } // fence-names.js
       const spelled = P.join(cur, it.c);
       if (!gate(spelled)) { return refuse('escapes', firstLink || it.t); } // judged before it is looked at
+      if (out(spelled)) { return refuse('outside', firstLink || it.t); } // so is the `inside` rule
       let st; let lerr = null;
       try { st = remembered(memo, 'lstat', spelled, () => io.lstatSync(spelled)); } catch (err) { lerr = err; }
       let entry; // the parent lists every component the walk steps through, under the name it is spelled by
@@ -192,6 +173,7 @@ function resolvePhysical(trusted, target, o) {
         // Judge the LISTED entry, never the caller's spelling: the volume's case table and JS lowercasing can
         // disagree, so the caller's text may open another entry than the one the walk steps through.
         if (!gate(next)) { return refuse('escapes', firstLink || it.t); }
+        if (out(next)) { return refuse('outside', firstLink || it.t); }
         st = undefined; lerr = null;
         try { st = remembered(memo, 'lstat', next, () => io.lstatSync(next)); } catch (err) { lerr = err; }
       }
@@ -235,6 +217,7 @@ function resolvePhysical(trusted, target, o) {
       cur = s.cur;
       items = spliced(s.rest).concat(items);
     }
+    if (out(cur)) { return refuse('outside', firstLink || String(target)); } // a link whose target is itself outside
     return { ok: true, physical: cur, exists: true };
   } catch (err) { return refuse('unreadable', String(target), rootGate.errorCode(err)); }
 }
@@ -291,5 +274,6 @@ function listedNames(dir) {
 }
 
 module.exports = {
+  insideTrusted,
   listedNames, resolvePhysical, resolveBelow, linksIn, resolverOptions, realOfTrusted, resolveFenceFs, FENCE_FS_KEYS, MAX_LINKS,
 };

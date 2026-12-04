@@ -47,14 +47,18 @@ function parseModelsList(modelsArg) {
  *   present only when `opts.fallback.enabled`; the caller falls back to
  *   `okLegs.map(l => l.model)` when absent (unchanged today).
  */
+/** The fan-out cap: AMICUS_FANOUT_MAX_LEGS, or DEFAULT_MAX_LEGS when it is unset, invalid or not positive. */
+function maxFanoutLegs() {
+  const envCap = Number(process.env.AMICUS_FANOUT_MAX_LEGS);
+  return (Number.isInteger(envCap) && envCap > 0) ? envCap : DEFAULT_MAX_LEGS;
+}
+
 async function validateFanoutModels(modelsArg, opts = {}) {
   const raw = parseModelsList(modelsArg);
   if (raw.length === 0) {
     return { error: 'Error: --models requires a comma-separated list (e.g. gemini,gpt,deepseek)', code: 'BAD_ARGS' };
   }
-  // Invalid or non-positive AMICUS_FANOUT_MAX_LEGS (0, negative, garbage) falls back to the default.
-  const envCap = Number(process.env.AMICUS_FANOUT_MAX_LEGS);
-  const maxLegs = (Number.isInteger(envCap) && envCap > 0) ? envCap : DEFAULT_MAX_LEGS;
+  const maxLegs = maxFanoutLegs();
   if (raw.length > maxLegs) {
     return { error: `Error: --models exceeds the fan-out cap of ${maxLegs} legs (set AMICUS_FANOUT_MAX_LEGS to raise)`, code: 'BAD_ARGS' };
   }
@@ -116,4 +120,4 @@ async function validateFanoutModels(modelsArg, opts = {}) {
   return { legs, serverModels };
 }
 
-module.exports = { parseModelsList, DEFAULT_MAX_LEGS, validateFanoutModels };
+module.exports = { parseModelsList, DEFAULT_MAX_LEGS, maxFanoutLegs, validateFanoutModels };

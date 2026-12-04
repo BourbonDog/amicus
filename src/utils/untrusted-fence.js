@@ -14,9 +14,9 @@
  * start/continue/resume summary echo), and — since v4.0 (H9) — the council
  * MCP tools' JSON returns (amicus_council_tally / amicus_council_stats /
  * amicus_verdict), whose docs embed untrusted model-raised findings; the JSON
- * stays intact inside the fence. It must NOT be applied to CLI --json stdout
- * (the byte-parseable programmatic channel) or amicus_read mode=metadata —
- * structured data a caller parses, where wrapping would break the contract.
+ * stays intact inside the fence, and amicus_read mode=metadata (the record is
+ * file text; the caller parses the JSON inside the fence). It must NOT be
+ * applied to CLI --json stdout (the byte-parseable programmatic channel).
  *
  * This module ALSO hosts the OUTBOUND family's tag neutralizer
  * (`defangOutboundFenceTags`, PR #200 tails B2/C2; close tags only until PR

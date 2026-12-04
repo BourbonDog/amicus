@@ -1,0 +1,147 @@
+/**
+ * The door from a path an MCP tool argument names (an agent's word, which hostile repository content can
+ * steer) to the filesystem. Its first filesystem contact is the resolver's component walk
+ * (utils/fence-resolver.js: read its contract), from the allowed project root that holds the path
+ * (project-root-allowlist.js :: containingRoot; the roots are trusted, so only a root goes through Node's
+ * realpath, utils/trusted-real.js). Before that walk the path is judged by its text only
+ * (passesPathTextRule), and nothing calls existsSync, statSync or realpath on it.
+ * - kind 'file' (a file the MCP server opens for reading): it must lie inside one of mcpReadRoots (the ONE
+ *   root policy for these reads); no component below that root may be a link or junction, the last one
+ *   included; the file must exist and be a regular file.
+ * - kind 'dir' (a project): a link on the way is followed when its target passes the text gate, and the
+ *   PHYSICAL path reached must lie under an allowed root; one that does not exist is refused (`missing`).
+ * Operate on `physical`. Refusals name the argument, never its value raw (utils/fence-messages.js ::
+ * agentPathSentence).
+ */
+'use strict';
+
+const os = require('os');
+const path = require('path');
+const allow = require('./project-root-allowlist');
+
+/** The refusal for a path that no allowed root holds. */
+const OUTSIDE_ROOTS = 'is outside the allowed project roots (home, cwd, the client root, or AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS); '
+  + 'pass a path inside one, or add its root to AMICUS_PROJECT_ROOTS.';
+/** The refusal for a path the walk refused because it is, or a link on it leads to, a network or device location. */
+const NETWORK_LINK = 'is, or goes through a link to, a network or device location outside the allowed project roots; '
+  + 'pass a local path, or add its root to AMICUS_PROJECT_ROOTS.';
+
+/** The refusal for a file read over MCP that lies in none of mcpReadRoots. */
+const OUTSIDE_READ_ROOTS = 'is not inside a folder amicus reads over MCP: it must be in a folder the MCP client opened, a folder listed in '
+  + "AMICUS_PROJECT_ROOTS, or the temp folder (the call's project counts when it lies in one of those, in AMICUS_PROJECT_DIR, or in "
+  + 'the folder the server was started in). Move it there, or add its folder to AMICUS_PROJECT_ROOTS.';
+
+/** The refusal for an MCP `project` under none of mcpProjectRoots. */
+const OUTSIDE_PROJECT_ROOTS = 'is not inside a folder amicus accepts as a project over MCP: it must be in a folder the MCP client opened, '
+  + 'the folder the server was started in, a folder listed in AMICUS_PROJECT_ROOTS (or AMICUS_PROJECT_DIR), or the temp folder. '
+  + 'Add its folder to AMICUS_PROJECT_ROOTS to use it.';
+
+/**
+ * THE project policy over MCP: an agent-supplied `project` is accepted only at or below a root the client
+ * declared, AMICUS_PROJECT_DIR, the folder the server was started in (even when that is the home folder or
+ * holds it), an AMICUS_PROJECT_ROOTS entry, or the temp folder. The home folder as such and the server's
+ * call-time cwd are not in it. The read doors keep mcpReadRoots; the command line keeps
+ * project-root-allowlist.js :: allowedRoots.
+ * @param {{clientRoots?: string[]}} call
+ * @returns {string[]}
+ */
+function mcpProjectRoots({ clientRoots = [] } = {}) {
+  const listed = String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter).map((r) => r.trim()).filter(Boolean);
+  return [...new Set([...clientRoots, process.env.AMICUS_PROJECT_DIR, serverStartDir, ...listed, os.tmpdir()].filter(Boolean))];
+}
+
+/** The folder the MCP server process was started in (physical), captured once at start (mcp-server.js :: startMcpServer). */
+let serverStartDir = null;
+/** Capture (or, in tests, set or clear) the server's start folder. */
+function setServerStartDir(dir) { serverStartDir = dir ? String(dir) : null; }
+
+/**
+ * THE root policy for files the MCP server reads on an agent's word (briefingFile, claudeReviewFile, a pack
+ * given as a path, a template path named inside a pack): the call's project folder, unless it is or holds the
+ * home folder (then "inside the project" would be all of home, so it does not count); a root the MCP client
+ * declared and a folder listed in AMICUS_PROJECT_ROOTS, by the same rule (one that is or holds the home folder
+ * does not count; such roots are listed on the result's non-enumerable `dropped`, and the refusal says so);
+ * the operating system's temp folder (os.tmpdir(), a
+ * trusted root: containingRoot also matches its real path). The home folder as such is not one; nor are the
+ * server's cwd and AMICUS_PROJECT_DIR (unless one of them is the project). The project/cwd argument and outDir
+ * keep their own policy (project-root-allowlist.js :: allowedRoots).
+ * @param {{project?: string, clientRoots?: string[]}} call `project`: the call's PHYSICAL project folder
+ * @returns {string[]}
+ */
+function mcpReadRoots({ project, clientRoots = [] } = {}) {
+  const roots = []; const dropped = [];
+  const listed = String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter).map((r) => r.trim()).filter(Boolean);
+  for (const r of [...clientRoots.filter(Boolean), ...listed]) { (holdsHome(r) ? dropped : roots).push(r); }
+  // The agent picks `project`: it counts only at or below a source the agent cannot pick (none of them home).
+  const sources = [...roots, process.env.AMICUS_PROJECT_DIR, serverStartDir].filter((x) => x && !holdsHome(x));
+  if (project && !holdsHome(project) && sources.some((src) => below(project, src))) { roots.push(project); }
+  roots.push(os.tmpdir());
+  const out = [...new Set(roots)];
+  Object.defineProperty(out, 'dropped', { value: dropped, enumerable: false });
+  return out;
+}
+
+/** Appended to an outside-roots refusal when a declared or listed root was dropped for holding home. */
+const DROPPED_SENTENCE = ' A client root or AMICUS_PROJECT_ROOTS entry that is, or holds, the home folder does not count.';
+
+/** Is the physical `p` at or below `src` (by its spelling, or by `src`'s trusted real path)? */
+function below(p, src) {
+  if (allow.isPathInside(p, src)) { return true; }
+  try { return allow.isPathInside(p, require('./utils/trusted-real').trustedRealpath(src)); } catch { return false; }
+}
+
+/**
+ * Is `dir` the home folder, or a folder that holds it (by spelling, or by the home folder's real path)?
+ * Fails closed: when the home folder's real path cannot be read, every `dir` counts as holding it.
+ */
+function holdsHome(dir) {
+  const home = os.homedir();
+  if (allow.isPathInside(home, dir)) { return true; }
+  try { return allow.isPathInside(require('./utils/trusted-real').trustedRealpath(home), dir); } catch { return true; }
+}
+
+/**
+ * Judge the path an MCP argument names. Never throws (except on a malformed test injection).
+ * @param {unknown} value the argument's value
+ * @param {{label: string, base?: string, extraRoots?: string[], kind?: 'file'|'dir', deps?: object}} opts `label`: the
+ *   argument's name; `base`: what a relative value is resolved against (default: the process cwd);
+ *   `extraRoots`: allowed roots beyond allowedRoots' own (the resolved project, the client root); `deps`:
+ *   tests only (utils/fence-resolver.js :: resolverOptions)
+ * @returns {{ok: true, physical: string, exists: boolean} | {ok: false, message: string, missing?: true, outside?: true}}
+ */
+function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots = null, named: nameIt = true, deps = {} }) {
+  const { agentPathSentence } = require('./utils/fence-messages');
+  if (typeof value !== 'string' || !value) { return { ok: false, message: `${label} must be a path.` }; }
+  let abs;
+  try { abs = path.resolve(base || process.cwd(), value); } catch { return { ok: false, message: `${label} cannot be read (ENOENT).` }; }
+  if (!allow.passesPathTextRule(abs, extraRoots)) { return { ok: false, message: `${label} ${allow.REMOTE_PATH_REFUSAL}` }; }
+  const projectRoots = kind === 'dir' ? mcpProjectRoots({ clientRoots: extraRoots }) : null;
+  const root = kind === 'file' ? allow.containingRoot(abs, [], roots || mcpReadRoots({})) : allow.containingRoot(abs, [], projectRoots);
+  if (root === null && kind === 'file') {
+    const dropped = roots && roots.dropped && roots.dropped.length ? DROPPED_SENTENCE : '';
+    return { ok: false, outside: true, message: `${label} ${OUTSIDE_READ_ROOTS}${dropped}` };
+  }
+  const lw = require('./utils/fence-resolver');
+  const o = lw.resolverOptions(deps);
+  const P = o.platform === 'win32' ? path.win32 : path.posix;
+  const r = lw.resolvePhysical(root === null ? process.cwd() : root, abs, { ...o, ...(kind === 'file' ? { linkDepth: 0 } : {}) });
+  const refused = (x, extra = {}) => {
+    const rel = x.at && root !== null ? P.relative(P.resolve(root), x.at) : '';
+    const named = rel && rel !== '..' && !rel.startsWith(`..${P.sep}`) && !P.isAbsolute(rel) ? rel : P.basename(abs);
+    return { ok: false, ...extra, message: x.reason === 'escapes' ? `${label} ${NETWORK_LINK}` : agentPathSentence(x, label, nameIt ? named : null) };
+  };
+  if (!r.ok) { return refused(r); }
+  if (!r.exists) { return refused({ reason: 'missing' }, { missing: true }); }
+  if (kind === 'dir') {
+    const { canonicalProjectPath } = require('./utils/project-path');
+    if (!allow.insideAllowedRoot(canonicalProjectPath(r.physical), [], {}, projectRoots)) { return { ok: false, outside: true, message: `${label} ${OUTSIDE_PROJECT_ROOTS}` }; }
+    return { ok: true, physical: r.physical, exists: true };
+  }
+  let st;
+  try { st = o.io.lstatSync(r.physical); } catch (err) { return refused({ reason: 'unreadable', code: require('./utils/root-gate').errorCode(err) }); }
+  if (!st || typeof st.isFile !== 'function' || !st.isFile()) { return refused({ reason: 'not-file' }); }
+  if (typeof st.nlink === 'number' && st.nlink > 1) { return refused({ reason: 'hard-link' }); } // a second name on disk
+  return { ok: true, physical: r.physical, exists: true };
+}
+
+module.exports = { agentPath, mcpReadRoots, mcpProjectRoots, OUTSIDE_PROJECT_ROOTS, setServerStartDir, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };

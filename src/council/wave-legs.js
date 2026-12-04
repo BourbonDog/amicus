@@ -12,10 +12,18 @@ const fs = require('fs');
 const path = require('path');
 const { enrichLegUsage } = require('../observe/live-doc');
 
-/** @returns {{total: number, complete: number}|null} null when not on disk yet */
-function countWaveLegs(project, waveId) {
+/**
+ * At most this many leg ids are taken from one wave record. The fan-out cap (sidecar/fanout-validate.js ::
+ * maxFanoutLegs, DEFAULT_MAX_LEGS or AMICUS_FANOUT_MAX_LEGS) bounds the waves amicus launches, not what a
+ * file on disk lists (it can be raised, and a wave read later may be read under another setting), so it
+ * cannot be the cap itself: 256, or the fan-out cap when that is higher.
+ * @returns {number}
+ */
+function waveLegsCap() { return require('../utils/leg-budget').legCap(); } // the one cap (utils/leg-budget.js)
+
+/** A wave record's leg ids, at most waveLegsCap() of them (`cut`: the record lists more); null when not on disk yet. */
+function recordedLegs(project, waveId) {
   const { getRunSessionDir } = require('../session-manager');
-  const { TERMINAL_STATUSES } = require('../utils/result-schema');
   let legs;
   try {
     legs = JSON.parse(fs.readFileSync(
@@ -24,15 +32,25 @@ function countWaveLegs(project, waveId) {
   // A hand-edited or half-written metadata.json can carry a non-array `legs`;
   // treat anything that is not an array as no legs rather than throwing out of
   // a status read.
-  if (!Array.isArray(legs)) { return { total: 0, complete: 0 }; }
-  const complete = legs.filter((id) => {
+  if (!Array.isArray(legs)) { return { legs: [], cut: false }; }
+  const cap = waveLegsCap();
+  return legs.length > cap ? { legs: legs.slice(0, cap), cut: true } : { legs, cut: false };
+}
+
+/** @returns {{total: number, complete: number, cut?: true}|null} null when not on disk yet; `cut`: only the capped part counted */
+function countWaveLegs(project, waveId) {
+  const { getRunSessionDir } = require('../session-manager');
+  const { TERMINAL_STATUSES } = require('../utils/result-schema');
+  const r = recordedLegs(project, waveId);
+  if (!r) { return null; }
+  const complete = r.legs.filter((id) => {
     try {
       const m = JSON.parse(fs.readFileSync(
         path.join(getRunSessionDir(project, id), 'metadata.json'), 'utf-8'));
       return TERMINAL_STATUSES.includes(m.status);
     } catch { return false; }
   }).length;
-  return { total: legs.length, complete };
+  return r.cut ? { total: r.legs.length, complete, cut: true } : { total: r.legs.length, complete };
 }
 
 /**
@@ -40,16 +58,12 @@ function countWaveLegs(project, waveId) {
  * is absent/malformed. A small sibling to countWaveLegs — kept separate so
  * that helper's {total, complete} contract (other callers depend on it) isn't
  * overloaded into returning ids too.
+ * At most waveLegsCap() of them (countWaveLegs says when the record lists more).
  * @returns {string[]}
  */
 function waveLegIds(project, waveId) {
-  const { getRunSessionDir } = require('../session-manager');
-  let legs;
-  try {
-    legs = JSON.parse(fs.readFileSync(
-      path.join(getRunSessionDir(project, waveId), 'metadata.json'), 'utf-8')).legs;
-  } catch { return []; }
-  return Array.isArray(legs) ? legs : [];
+  const r = recordedLegs(project, waveId);
+  return r ? r.legs : [];
 }
 
 /**
@@ -70,4 +84,14 @@ function legUsage(project, legId) {
   return enrichLegUsage({ model }, progressUsage);
 }
 
-module.exports = { countWaveLegs, waveLegIds, legUsage };
+/** How many of `ids` (leg ids of a wave below `project`) have a terminal status. */
+function countComplete(project, ids) {
+  const { getRunSessionDir } = require('../session-manager');
+  const { TERMINAL_STATUSES } = require('../utils/result-schema');
+  return ids.filter((id) => {
+    try { return TERMINAL_STATUSES.includes(JSON.parse(fs.readFileSync(path.join(getRunSessionDir(project, id), 'metadata.json'), 'utf-8')).status); }
+    catch { return false; }
+  }).length;
+}
+
+module.exports = { countWaveLegs, waveLegIds, waveLegs: recordedLegs, countComplete, legUsage, waveLegsCap };

@@ -19,6 +19,7 @@ bin/
 └── amicus.js  # Amicus CLI Entry Point
 src/
 ├── council/
+│   ├── abort-council.js  # Abort a council run through its pointer (moved out of mcp-council-awareness.js for the size gate, which
 │   ├── anonymize.js
 │   ├── briefings-chair-task.js
 │   ├── briefings-chair.js
@@ -176,6 +177,7 @@ src/
 │   ├── models.js  # `amicus models` (F5) — list/search the catalog, refresh it, audit aliases.
 │   ├── progress-fields.js  # Derived, agent-facing progress fields shared by the MCP status/list
 │   ├── progress.js  # Sidecar Progress Reader
+│   ├── read-session.js  # `amicus read`: one session's summary, conversation, metadata or wave report (split out of read.js for the size
 │   ├── read.js  # Sidecar Read Operations Module
 │   ├── reopen-notices.js  # The stderr Notice a reopen owes the user for the effort level it does NOT carry (#218 PR 4, council #235 r5 J1/A3).
 │   ├── reopen-spend.js  # Spend finalization for a REOPENED session (continue/resume). Split out of
@@ -267,6 +269,7 @@ src/
 │   ├── error-classify.js
 │   ├── error-doc.js
 │   ├── exe-search-guard.js  # Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH.
+│   ├── fence-io.js  # The resolver's filesystem and memo plumbing (utils/fence-resolver.js: read its contract). Split out of
 │   ├── fence-memo.js  # The resolver's per-call memo (utils/fence-resolver.js, contract point 5).
 │   ├── fence-messages.js  # What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the
 │   ├── fence-names.js  # The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no
@@ -282,6 +285,7 @@ src/
 │   ├── input-validators.js
 │   ├── known-flags.js
 │   ├── late-error.js  # N-01 (owner decision 2026-12-03): an error the engine reported AFTER a leg had produced usable
+│   ├── leg-budget.js  # One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word):
 │   ├── leg-riders.js  # The emit-when-set rider block every leg run document carries.
 │   ├── legacy-mcp-migration.js
 │   ├── lifecycle.js
@@ -370,6 +374,7 @@ src/
 │   ├── run-detail.js  # Council Workspace — run detail: defensive parse of run.json / tally.json /
 │   ├── run-scan.js  # Council Workspace — run discovery (v4.4 spec §4.3 / §5.1).
 │   └── seat-space.js  # Council Workspace — the seat-space PREDICATES (v4.8 PR5b).
+├── cli-abort-wave.js  # `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's
 ├── cli-council-run-bench.js  # Bench and input resolution for the council run command.
 ├── cli-council-run-render.js
 ├── cli-council-run-tools.js  # `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`.
@@ -410,7 +415,8 @@ src/
 ├── mcp-notify.js  # Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'`
 ├── mcp-pack-apply.js
 ├── mcp-pack-check.js
-├── mcp-path-args.js  # amicus_council_run's path arguments, judged by their text before any filesystem call.
+├── mcp-path-args.js  # The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's
+├── mcp-path-door.js  # The door from a path an MCP tool argument names (an agent's word, which hostile repository content can
 ├── mcp-server.js  # @module mcp-server — Amicus MCP Server (stdio transport)
 ├── mcp-spend.js
 ├── mcp-tools.js  # MCP Tool Definitions for Amicus
@@ -543,6 +549,7 @@ evals/
 <!-- AUTO:modules -->
 | Module | Purpose | Key Exports |
 |--------|---------|-------------|
+| `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
 | `cli-council-run-tools.js` | `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`. | `checkCouncilRunTools()` |
@@ -572,7 +579,7 @@ evals/
 | `mcp-agent-text.js` |  | `agentText()`, `lateErrorField()`, `agentMetadataText()`, `councilStatusText()`, `readNotesBlock()` |
 | `mcp-child-argv.js` |  | `buildChildArgv()`, `judgeChildArgv()`, `ChildArgvRefused()`, `COMMANDS`, `TOOL_COMMANDS` |
 | `mcp-council-auto-open.js` |  | `autoOpenWorkspace()` |
-| `mcp-council-awareness.js` |  | `subWaveIds()`, `countWaveLegs()`, `elapsedOf()`, `enginePid()`, `buildCouncilStatusPayload()` |
+| `mcp-council-awareness.js` |  | `subWaveIds()`, `countWaveLegs()`, `elapsedOf()`, `enginePid()`, `readFencedPointer()` |
 | `mcp-council-bench.js` |  | `resolveBenchInput()`, `auditBenchAliases()` |
 | `mcp-council-pack-map.js` | COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16). | `COUNCIL_PACK_PARAM_MAP` |
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
@@ -583,7 +590,8 @@ evals/
 | `mcp-notify.js` | Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'` | `validateOnComplete()`, `buildNotifyPayload()`, `requestMcpNotify()`, `consumeMcpNotify()` |
 | `mcp-pack-apply.js` |  | `applyPackForMcp()`, `mcpPackError()` |
 | `mcp-pack-check.js` |  | `packInputError()`, `packListError()` |
-| `mcp-path-args.js` | amicus_council_run's path arguments, judged by their text before any filesystem call. | `mcpPathArgsError()` |
+| `mcp-path-args.js` | The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's | `mcpPathArgsError()`, `mcpPackRef()`, `mcpFileArgs()` |
+| `mcp-path-door.js` | The door from a path an MCP tool argument names (an agent's word, which hostile repository content can | `agentPath()`, `mcpReadRoots()`, `mcpProjectRoots()`, `OUTSIDE_PROJECT_ROOTS`, `setServerStartDir()` |
 | `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `getClientRoot()` |
 | `mcp-spend.js` |  | `amicus_spend()`, `buildSpendResult()` |
 | `mcp-tools.js` | MCP Tool Definitions for Amicus | `getTools()`, `getGuideText()`, `safeTaskId()`, `safeModel()` |
@@ -594,6 +602,7 @@ evals/
 | `session-manager.js` | Session Manager Module | `assertRunDirWritable()`, `resolveSessionsPath()`, `getRunSessionDir()`, `sessionsPathRefusal()`, `sessionsRootIfSafe()` |
 | `session.js` | Session Resolver | `encodeProjectPath()`, `getSessionDirectory()`, `resolveSession()` |
 | `spend-query.js` |  | `filterRows()`, `groupRows()`, `computeWasted()`, `emptyTokens()`, `addTokens()` |
+| `council/abort-council.js` | Abort a council run through its pointer (moved out of mcp-council-awareness.js for the size gate, which | `cascadeWave()`, `abortCouncilRun()` |
 | `council/anonymize.js` |  | `assignLabels()`, `toGlobalId()`, `toGlobalFindings()`, `rankingToOrder()`, `LETTERS` |
 | `council/briefings-chair-task.js` |  | `CHAIR_ANSWER_VALUES`, `ANSWER_SCALE_ADDENDUM`, `TASK_CHAIR_SYNTHESIS`, `TASK_CHAIR_SYNTHESIS_NO_CLAIMS`, `TASK_CONCURRENCE_CAVEAT` |
 | `council/briefings-chair.js` |  | `dateLine()`, `CHAIR_NO_TOOLS_LEAD`, `CHAIR_NO_TOOLS_PREAMBLE`, `chairRepairPromptFor()`, `CHAIR_VERDICT_VALUES` |
@@ -626,7 +635,7 @@ evals/
 | `council/run-debate-stage.js` |  | `runDebateStage()` |
 | `council/run-debate.js` |  | `runDebate()`, `nothingToDebate()`, `disputingJudges()`, `debateTargets()` |
 | `council/run-degrade.js` |  | `createDegradeSink()`, `noteDroppedMembers()` |
-| `council/run-dir-guard.js` | A council run dir's door for WRITERS (utils/fence-resolver.js: read its contract). Called once by every | `guardRunDir()`, `assertRunDirGuarded()`, `assertNoLinkBelowRun()`, `WRITTEN` |
+| `council/run-dir-guard.js` | A council run dir's door for WRITERS (utils/fence-resolver.js: read its contract). Called once by every | `guardRunDir()`, `assertRunDirGuarded()`, `assertNoLinkBelowRun()`, `insideProject()`, `WRITTEN` |
 | `council/run-finalize.js` |  | `statusForExit()`, `resolveTerminalExit()`, `writeRunTerminal()`, `SIGNAL_EXIT` |
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
@@ -650,7 +659,7 @@ evals/
 | `council/run-stages.js` |  | `runStage1()`, `runStage2()`, `isAbortExit()`, `slug()`, `roleFor()` |
 | `council/run-state.js` |  | `RUN_FILE`, `readRun()`, `initRun()`, `initCouncilRun()`, `checkpoint()` |
 | `council/run-stats-entry.js` |  | `buildRunStatsEntry()` |
-| `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()` |
+| `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()`, `escapeJsonText()`, `terminalJson()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
@@ -661,7 +670,7 @@ evals/
 | `council/verdict-seat-loss.js` |  | `summarizeSeatLoss()`, `deriveSeatLoss()` |
 | `council/verdict-seats-reviewed.js` | #202: the bench-seat census for verdict.json, as a spreadable fragment. | `seatsReviewedOf()`, `isBenchRole()`, `isUnverifiedSeat()`, `isRefusedSeat()`, `seatLabel()` |
 | `council/verdict.js` |  | `buildVerdict()`, `summarizeSeatLoss()`, `deriveSeatLoss()`, `readOverallVerdict()`, `readPriorVerdictSurfaces()` |
-| `council/wave-legs.js` | Read-time leg counts and usage of a council stage's sub-waves, below the stage's physical root. | `countWaveLegs()`, `waveLegIds()`, `legUsage()` |
+| `council/wave-legs.js` | Read-time leg counts and usage of a council stage's sub-waves, below the stage's physical root. | `countWaveLegs()`, `waveLegIds()`, `waveLegs()`, `countComplete()`, `legUsage()` |
 | `design/tokens.js` |  | `tokenCss()`, `TOKENS` |
 | `observe/council-legs.js` |  | `buildLegRows()` |
 | `observe/events.js` |  | `appendEvent()`, `createEventTail()`, `EVENTS_FILE`, `EVENTS_SCHEMA_VERSION`, `emitWaveStarted()` |
@@ -716,7 +725,7 @@ evals/
 | `sidecar/fanout-output.js` |  | `formatWaveHuman()`, `fmtDuration()` |
 | `sidecar/fanout-retry.js` |  | `ELIGIBLE_RETRY`, `parseInitialContext()`, `buildRetryPlan()`, `retryFailedWave()` |
 | `sidecar/fanout-signals.js` |  | `installWaveAbort()`, `WAVE_FORCE_EXIT_MS` |
-| `sidecar/fanout-validate.js` |  | `parseModelsList()`, `DEFAULT_MAX_LEGS`, `validateFanoutModels()` |
+| `sidecar/fanout-validate.js` |  | `parseModelsList()`, `DEFAULT_MAX_LEGS`, `maxFanoutLegs()`, `validateFanoutModels()` |
 | `sidecar/fanout-wave-io.js` |  | `writeWaveMetadata()`, `writeWaveDoc()`, `finishWave()`, `stampLegAttribution()` |
 | `sidecar/fanout.js` |  | `parseModelsList()`, `deriveLegIds()`, `validateFanoutModels()`, `DEFAULT_MAX_LEGS`, `runFanout()` |
 | `sidecar/heartbeat.js` |  | `HEARTBEAT_INTERVAL`, `createHeartbeat()` |
@@ -735,6 +744,7 @@ evals/
 | `sidecar/models.js` | `amicus models` (F5) — list/search the catalog, refresh it, audit aliases. | `handleModels()`, `buildFallbackDriftReport()` |
 | `sidecar/progress-fields.js` | Derived, agent-facing progress fields shared by the MCP status/list | `sanitizePreview()`, `latestAssistantPreview()`, `deriveStage()`, `COARSE_STAGES`, `TERMINAL_PROGRESS_STAGES` |
 | `sidecar/progress.js` | Sidecar Progress Reader | `readProgress()`, `writeProgress()`, `writeTerminalProgressSafe()`, `extractLatest()`, `computeLastActivity()` |
+| `sidecar/read-session.js` | `amicus read`: one session's summary, conversation, metadata or wave report (split out of read.js for the size | `readSidecar()` |
 | `sidecar/read.js` | Sidecar Read Operations Module | `formatAge()`, `enumerateSessions()`, `enumerateAllProjects()`, `searchSessions()`, `listSidecars()` |
 | `sidecar/reopen-notices.js` | The stderr Notice a reopen owes the user for the effort level it does NOT carry (#218 PR 4, council #235 r5 J1/A3). | `formatDroppedLevelNotice()`, `noticeDroppedLevel()` |
 | `sidecar/reopen-spend.js` | Spend finalization for a REOPENED session (continue/resume). Split out of | `finalizeSpendForReopen()` |
@@ -758,7 +768,7 @@ evals/
 | `sidecar/zip-stall-bound.js` | WHEN AMICUS GIVES UP ON AN IN-MEMORY EXTRACTION, and how it stops the work. | `IDLE_MS`, `MAX_MS`, `UNWIND_MS`, `stalled()`, `awaitUnwind()` |
 | `template/apply.js` |  | `applyTemplate()`, `ARTIFACT_CAP_BYTES` |
 | `template/render.js` |  | `renderTemplate()`, `KNOWN_VARIABLES` |
-| `template/store.js` |  | `templatesDir()`, `resolveTemplate()`, `listTemplates()`, `BUILTIN_TEMPLATES` |
+| `template/store.js` |  | `templatesDir()`, `resolveTemplate()`, `isTemplatePath()`, `withJudgedPaths()`, `listTemplates()` |
 | `utils/abort-coordinator.js` |  | `abortGraceMs()`, `isAlive()`, `killPidBestEffort()`, `killPidHard()`, `waitThenKill()` |
 | `utils/abort-result.js` | The abort-result document builder for `abort <taskId|--all> --json` (B21-rest). | `buildAbortResult()` |
 | `utils/activity-poller.js` |  | `createActivityPoller()`, `killIfAlive()` |
@@ -823,10 +833,11 @@ evals/
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
 | `utils/exe-search-guard.js` | Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH. | `applyExeSearchGuard()`, `EXE_SEARCH_VAR` |
+| `utils/fence-io.js` | The resolver's filesystem and memo plumbing (utils/fence-resolver.js: read its contract). Split out of | `resolveFenceFs()`, `FENCE_FS_KEYS`, `remembered()`, `listing()` |
 | `utils/fence-memo.js` | The resolver's per-call memo (utils/fence-resolver.js, contract point 5). | `withFenceMemo()`, `currentFenceMemo()`, `createFenceMemo()` |
 | `utils/fence-messages.js` | What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the | `refusalSentence()`, `nameKind()`, `runDirUnreadableText()`, `outDirLinkSentence()`, `hardLinkSentence()` |
 | `utils/fence-names.js` | The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no | `refusedName()`, `refusedRel()`, `hasControl()` |
-| `utils/fence-resolver.js` | THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree. | `listedNames()`, `resolvePhysical()`, `resolveBelow()`, `linksIn()`, `resolverOptions()` |
+| `utils/fence-resolver.js` | THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree. | `insideTrusted()`, `listedNames()`, `resolvePhysical()`, `resolveBelow()`, `linksIn()` |
 | `utils/fold-marker.js` | Fold marker construction/parsing helpers — shared by prompt-builder.js | `FOLD_MARKER_PREFIX`, `generateFoldNonce()`, `buildFoldMarker()`, `trailingFoldMarkerRegex()`, `extractNonceFromText()` |
 | `utils/format-duration.js` |  | `formatDuration()` |
 | `utils/free-models.js` | Free OpenRouter model detection (Unit A). | `isFreeModel()`, `listFreeModels()`, `suggestFreeCouncil()`, `PINNED_FREE_MODELS` |
@@ -838,6 +849,7 @@ evals/
 | `utils/input-validators.js` |  | `validateStartInputs()`, `levenshteinDistance()`, `suggestCommand()` |
 | `utils/known-flags.js` |  | `getKnownFlags()`, `unknownFlags()`, `INTERNAL_FLAGS` |
 | `utils/late-error.js` | N-01 (owner decision 2026-12-03): an error the engine reported AFTER a leg had produced usable | `LATE_ERROR_MAX_CHARS`, `lateErrorText()`, `lateErrorRider()`, `isLateError()`, `lateErrorNote()` |
+| `utils/leg-budget.js` | One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word): | `legBudget()`, `legCap()`, `MAX_WAVES`, `ACTION_CEILING`, `actionLegs()` |
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |

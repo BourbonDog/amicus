@@ -16,7 +16,7 @@
 'use strict';
 
 const path = require('path');
-const { resolvePhysical, linksIn, resolverOptions, realOfTrusted } = require('../utils/fence-resolver');
+const { resolvePhysical, linksIn, resolverOptions, insideTrusted } = require('../utils/fence-resolver');
 const { refusalSentence, outDirLinkSentence } = require('../utils/fence-messages');
 const { runText } = require('./run-text');
 
@@ -31,6 +31,19 @@ const pathFor = (platform) => (platform === 'win32' ? path.win32 : path.posix);
 function isUnder(P, base, p) {
   const r = P.relative(base, p);
   return r === '' || (r !== '..' && !r.startsWith(`..${P.sep}`) && !P.isAbsolute(r));
+}
+
+/**
+ * The `inside` requirement: does the PHYSICAL path `physical` (one the resolver returned) lie inside the
+ * trusted `project`, by the project's own spelling or its real path? The one test for the run dir (here) and
+ * for amicus's sessions folder (session-manager.js :: resolveSessionsPath). Never throws.
+ * @param {string} project
+ * @param {string} physical
+ * @param {object} o resolverOptions
+ * @returns {boolean}
+ */
+function insideProject(project, physical, o) {
+  return insideTrusted(o, project, physical); // the resolver's own `inside` test: one mechanism
 }
 
 /**
@@ -69,8 +82,11 @@ function guardRunDir(project, runDir, opts = {}) {
   const o = resolverOptions(opts.deps || {});
   const P = pathFor(o.platform);
   const flag = opts.flag || 'an --out-dir';
-  const r = resolvePhysical(project, String(runDir), o);
+  const r = resolvePhysical(project, String(runDir), { ...o, ...(opts.inside ? { inside: true } : {}) }); // a link out is refused before it is stepped through
+  const outside = () => ({ ok: false, message: `The run directory ${runText(String(runDir))} leads, through a link, to a folder outside the project `
+    + `(${runText(String(project))}); ${flag.replace(/^an? /, '')} must resolve to a path inside the project directory.` });
   if (!r.ok) {
+    if (r.reason === 'outside') { return outside(); }
     if (r.reason === 'escapes') {
       return { ok: false, message: `The run directory ${runText(String(runDir))} is, or is reached through a link to, a network or `
         + `device location, which amicus does not write to. Choose ${flag} on a local disk.` };
@@ -79,14 +95,7 @@ function guardRunDir(project, runDir, opts = {}) {
     const named = rel && isUnder(P, P.resolve(project), r.at) ? rel : r.at;
     return { ok: false, message: refusalSentence({ ...r, component: P.basename(r.at), platform: o.platform }, named, 'run') };
   }
-  if (opts.inside) {
-    let real = null;
-    try { real = realOfTrusted(o, project); } catch { /* the project's own spelling only, then */ }
-    if (!isUnder(P, P.resolve(project), r.physical) && !(real !== null && isUnder(P, real, r.physical))) {
-      return { ok: false, message: `The run directory ${runText(String(runDir))} leads, through a link, to a folder outside the project `
-        + `(${runText(String(project))}); ${flag.replace(/^an? /, '')} must resolve to a path inside the project directory.` };
-    }
-  }
+  if (opts.inside && !insideProject(project, r.physical, o)) { return outside(); }
   if (r.exists) {
     const bad = linkBelowRun(r.physical, o);
     if (bad) { return { ok: false, message: belowText(bad, flag) }; }
@@ -118,4 +127,4 @@ function assertNoLinkBelowRun(run, flag = 'an --out-dir') {
   if (bad) { throw new Error(belowText(bad, flag)); }
 }
 
-module.exports = { guardRunDir, assertRunDirGuarded, assertNoLinkBelowRun, WRITTEN };
+module.exports = { guardRunDir, assertRunDirGuarded, assertNoLinkBelowRun, insideProject, WRITTEN };

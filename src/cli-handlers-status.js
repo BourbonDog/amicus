@@ -98,7 +98,7 @@ async function handleStatus(args) {
   try { data = JSON.parse(text); } catch { process.stdout.write(`${text}\n`); return 0; }
   delete data.next_poll; // MCP-agent polling guidance, not CLI output
 
-  if (args.json) { process.stdout.write(`${JSON.stringify(data, null, 2)}\n`); return 0; }
+  if (args.json) { process.stdout.write(`${require('./council/run-text').terminalJson(data, 2)}\n`); return 0; } // bidi as escapes
   const rendered = data.type === 'wave' ? formatWaveHumanStatus(data)
     : data.type === 'council-run' ? formatCouncilHuman(data)
     : formatRunHuman(data);

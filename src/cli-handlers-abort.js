@@ -13,6 +13,7 @@ const path = require('path');
 const { validateTaskId, safeSessionDir } = require('./utils/validators');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
 const { buildAbortResult } = require('./utils/result-schema');
+const { terminalJson } = require('./council/run-text'); // the one --json serializer (bidi as escapes)
 
 /**
  * A wave's leg dir, or null after naming the leg on stderr when the session door refuses its id (a leg
@@ -34,16 +35,21 @@ function tryCouncilAbort(project, taskId, useJson) {
   const { abortCouncilRun } = require('./mcp-council-run');
   const res = abortCouncilRun(project, taskId);
   if (!res) { return null; }
+  if (res.refusedTooMany) { // over a ceiling (utils/leg-budget.js): nothing was changed
+    if (useJson) { process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: res.refusedTooMany })); }
+    console.error(res.refusedTooMany);
+    return 1;
+  }
   if (res.alreadyTerminal) {
     if (useJson) {
-      console.log(JSON.stringify(buildAbortResult({ scope: 'council-run', taskId, aborted: [] }), null, 2));
+      console.log(terminalJson(buildAbortResult({ scope: 'council-run', taskId, aborted: [] }), 2));
     } else {
-      console.log(`Council run ${taskId} is not running (status: ${res.status}).`);
+      console.log(`Council run ${taskId} is not running (status: ${require('./council/run-text').runText(res.status)}).`); // run.json's, for the terminal
     }
     return 0;
   }
   if (useJson) {
-    console.log(JSON.stringify(buildAbortResult({ scope: 'council-run', taskId, aborted: [taskId] }), null, 2));
+    console.log(terminalJson(buildAbortResult({ scope: 'council-run', taskId, aborted: [taskId] }), 2));
   } else {
     console.log(`Council run ${taskId} marked as aborted (${res.cascaded} running leg(s) aborted).`);
   }
@@ -65,7 +71,7 @@ function handleAbortAllJson(project) {
   for (const s of running) {
     if (markAborted(resolveExistingSessionDir(project, s.id), 'abort --all')) { aborted.push(s.id); }
   }
-  console.log(JSON.stringify(buildAbortResult({ scope: 'all', taskId: null, aborted }), null, 2));
+  console.log(terminalJson(buildAbortResult({ scope: 'all', taskId: null, aborted }), 2));
   return 0;
 }
 
@@ -102,31 +108,24 @@ async function handleAbortTaskJson(args, taskId) {
     // Scope must reflect the task's own type (wave vs session), not assume
     // 'session' — a terminal wave still has meta.type === 'wave'.
     const scope = meta.type === 'wave' ? 'wave' : 'session';
-    console.log(JSON.stringify(buildAbortResult({ scope, taskId, aborted: [] }), null, 2));
+    console.log(terminalJson(buildAbortResult({ scope, taskId, aborted: [] }), 2));
     return 0;
   }
 
   const { markAborted } = require('./utils/session-abort');
 
   if (meta.type === 'wave') {
-    const { resolveExistingSessionDir } = require('./session-manager');
-    const aborted = [];
-    for (const legId of meta.legs || []) {
-      const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
-      if (!legDir) { continue; }
-      try {
-        const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
-        if (legMeta.status === 'running') {
-          if (markAborted(legDir, 'wave abort')) { aborted.push(legId); }
-        }
-      } catch { /* skip unreadable leg */ }
-    }
+    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // every leg, up to the ceiling
+    if (w.refused) { process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: w.refused })); }
+    const shown = require('./utils/leg-budget').reportList(w.aborted); // at most 256 ids listed, the true count given
+    const aborted = shown.list;
     // Only report the wave itself as aborted if its own markAborted write
     // succeeded — mirrors the leg gating above and the --all/single-session
     // gating (aborted[] must list ids ACTUALLY marked aborted per
     // buildAbortResult's doc-comment).
     if (markAborted(sessionDir, 'manual abort')) { aborted.unshift(taskId); }
-    console.log(JSON.stringify(buildAbortResult({ scope: 'wave', taskId, aborted }), null, 2));
+    console.log(terminalJson({ ...buildAbortResult({ scope: 'wave', taskId, aborted }),
+      ...(shown.cut ? { legsCut: true, legsAbortedCount: shown.count } : {}) }, 2));
     return 0;
   }
 
@@ -155,7 +154,7 @@ async function handleAbortTaskJson(args, taskId) {
 
   // aborted[] must list ids ACTUALLY marked aborted (buildAbortResult's doc
   // comment) — gate on markAborted's own return, matching --all/wave-leg gating.
-  console.log(JSON.stringify(buildAbortResult({ scope: 'session', taskId, aborted: wasMarked ? [taskId] : [] }), null, 2));
+  console.log(terminalJson(buildAbortResult({ scope: 'session', taskId, aborted: wasMarked ? [taskId] : [] }), 2));
   return 0;
 }
 
@@ -187,7 +186,7 @@ async function handleAbort(args) {
     for (const s of running) {
       if (markAborted(resolveExistingSessionDir(project, s.id), 'abort --all')) {
         aborted++;
-        console.log(`Aborted ${s.id}`);
+        console.log(`Aborted ${require('./council/run-text').runText(s.id)}`);
       }
     }
     console.log(`Aborted ${aborted} running session(s).`);
@@ -238,7 +237,7 @@ async function handleAbort(args) {
   // now owns that (possibly recycled) pid. Mirrors MCP's amicus_abort guard
   // (src/mcp-server.js) — same wording, no re-mark, no kill.
   if (meta.status !== 'running') {
-    console.log(`Session ${taskId} is not running (status: ${meta.status}).`);
+    console.log(`Session ${taskId} is not running (status: ${require('./council/run-text').runText(meta.status)}).`); // metadata.json's, for the terminal
     return 0;
   }
 
@@ -246,22 +245,10 @@ async function handleAbort(args) {
 
   // F4: aborting a wave aborts every still-running leg too.
   if (meta.type === 'wave') {
-    const { resolveExistingSessionDir } = require('./session-manager');
-    let aborted = 0;
-    for (const legId of meta.legs || []) {
-      const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
-      if (!legDir) { continue; }
-      try {
-        const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
-        // TOCTOU: a leg may complete between this read and markAborted —
-        // best-effort, same contract as abort --all above.
-        if (legMeta.status === 'running') {
-          if (markAborted(legDir, 'wave abort')) { aborted++; }
-        }
-      } catch { /* skip unreadable leg */ }
-    }
+    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // every leg, up to the ceiling
+    if (w.refused) { console.error(w.refused); return 1; }
     markAborted(sessionDir, 'manual abort');
-    console.log(`Wave ${taskId} marked as aborted (${aborted} running leg(s) aborted).`);
+    console.log(`Wave ${taskId} marked as aborted (${w.aborted.length} running leg(s) aborted).`);
     return 0;
   }
 

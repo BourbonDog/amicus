@@ -36,8 +36,8 @@ function tree({ linkedClaude = false } = {}) {
   const project = path.join(root, 'proj');
   fs.mkdirSync(path.join(project, 'council-r1'), { recursive: true });
   if (linkedClaude) {
-    fs.mkdirSync(path.join(root, 'shared', 'amicus_sessions'), { recursive: true });
-    fs.symlinkSync(path.join(root, 'shared'), path.join(project, '.claude'), process.platform === 'win32' ? 'junction' : 'dir');
+    fs.mkdirSync(path.join(project, 'shared', 'amicus_sessions'), { recursive: true }); // inside the project (session-manager.js)
+    fs.symlinkSync(path.join(project, 'shared'), path.join(project, '.claude'), process.platform === 'win32' ? 'junction' : 'dir');
   } else { fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true }); }
   return project;
 }

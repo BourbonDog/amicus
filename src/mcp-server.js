@@ -14,7 +14,7 @@ const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
 const { durationBetween } = require('./utils/result-schema');
 const { canonicalProjectPath } = require('./utils/project-path');
-const { isAllowedProjectRoot, isPathInside, resolvedPath, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
+const { isPathInside, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
 const { recordSession } = require('./utils/session-index');
 const { fileURLToPath } = require('url');
 const { RUNNING_VERSION, versionWarning } = require('./utils/version-info');
@@ -83,11 +83,12 @@ function getProjectDir(explicitProject) {
   // loudly instead.
   // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule).
   if (explicitProject && !passesPathTextRule(explicitProject)) { return getProjectDir(undefined); }
-  if (explicitProject && fs.existsSync(explicitProject) && isAllowedProjectRoot(explicitProject)) {
-    return resolvedPath(explicitProject);
-  }
-  if (explicitProject && fs.existsSync(explicitProject)) {
-    logger.warn('explicit project outside allowed roots, ignoring', { project: explicitProject });
+  if (explicitProject) {
+    // The door (mcp-path-door.js): the resolver's walk is the first filesystem contact (a link is followed
+    // only when its target passes the text gate), then the physical path must lie under an allowed root.
+    const d = require('./mcp-path-door').agentPath(explicitProject, { label: 'project', kind: 'dir' });
+    if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
+    if (!d.missing) { logger.warn('explicit project refused, ignoring', { reason: d.message }); }
   }
   const envProject = process.env.AMICUS_PROJECT_DIR;
   if (envProject && fs.existsSync(envProject)) {
@@ -127,7 +128,13 @@ async function getClientRoot(mcpServer) {
         : null;
       if (fileRoot) {
         const p = fileURLToPath(fileRoot.uri);
-        if (fs.existsSync(p)) { resolved = canonicalProjectPath(p); }
+        // The resolver's walk is the first filesystem contact (a link followed only when its target passes the text
+        // gate, judged against the root's own share), never existsSync; the physical path is used.
+        const lw = require('./utils/fence-resolver');
+        // A folder on the way that cannot be listed is judged by lstat alone (the root is the host's choice).
+        const r = lw.resolvePhysical(path.parse(path.resolve(p)).root, p, { ...lw.resolverOptions(), gateDir: p, lstatWhenUnlistable: true });
+        if (r.ok && r.exists) { resolved = canonicalProjectPath(r.physical); }
+        else { clientRootRefused(mcpServer, p, r.ok ? 'ENOENT' : (r.code || r.reason)); } // said once, never silent
       }
     }
   } catch (err) {
@@ -135,6 +142,33 @@ async function getClientRoot(mcpServer) {
   }
   _rootsCache.set(mcpServer, resolved);
   return resolved;
+}
+
+// A client root that could not be used: logged once, and a notice on the next tool result (withClientRootNotice).
+const _rootNotices = new WeakMap();
+function clientRootRefused(mcpServer, p, why) {
+  const { runText } = require('./council/run-text');
+  const notice = `Notice: the root the MCP client declared (${runText(String(p))}) could not be checked (${runText(String(why))}), `
+    + "so amicus does not use it: files there are not read, and the project comes from AMICUS_PROJECT_DIR or the server's folder.";
+  logger.warn('MCP client root not used: it could not be checked', { root: String(p), why: String(why) });
+  _rootNotices.set(mcpServer, notice);
+}
+/** The pending client-root notice for `mcpServer`, once (then null). */
+function takeClientRootNotice(mcpServer) {
+  const n = _rootNotices.get(mcpServer) || null;
+  if (n) { _rootNotices.set(mcpServer, null); }
+  return n;
+}
+/** `result` with the pending client-root notice appended as one more text block (once). */
+function withClientRootNotice(result, mcpServer) {
+  const n = takeClientRootNotice(mcpServer);
+  return n && result && Array.isArray(result.content) ? { ...result, content: [...result.content, { type: 'text', text: n }] } : result;
+}
+
+/** The roots the MCP client declared, as a list (getClientRoot: its first file:// root), for mcp-path-door.js :: mcpReadRoots. */
+async function clientRootsOf(mcpServer) {
+  const r = mcpServer ? await getClientRoot(mcpServer) : null;
+  return r ? [r] : [];
 }
 
 /**
@@ -145,10 +179,10 @@ async function getClientRoot(mcpServer) {
  * root → process.cwd() → $HOME. All branches are canonicalized.
  *
  * Containment: an explicit project supplied over MCP is untrusted (it becomes the
- * session-store parent and the sidecar --cwd). It must resolve under an allowed
- * root — home, cwd, AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS, or the client's
- * advertised root — or we reject it loudly instead of writing under, say,
- * C:/Windows or /etc. The env/cwd/home fallbacks are trusted-origin and skip the
+ * session-store parent and the sidecar --cwd). Its physical path must lie at or
+ * below a root the client declared, AMICUS_PROJECT_DIR, the folder the server was
+ * started in, an AMICUS_PROJECT_ROOTS entry or the temp folder (mcp-path-door.js ::
+ * mcpProjectRoots; the home folder as such is not one), or we reject it loudly. The env/cwd/home fallbacks are trusted-origin and skip the
  * check.
  * @param {string|undefined} explicitProject
  * @param {object} [mcpServer] - the McpServer wrapper (for the roots round-trip).
@@ -157,26 +191,27 @@ async function getClientRoot(mcpServer) {
 async function resolveProjectDir(explicitProject, mcpServer) {
   // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule):
   // a network or device project is accepted only under an allowed root, the client's included.
+  let extra = [];
   if (explicitProject && !passesPathTextRule(explicitProject)) {
     const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
     if (!clientRoot || !passesPathTextRule(explicitProject, [clientRoot])) { throw new Error(`project ${REMOTE_PATH_REFUSAL}`); }
+    extra = [clientRoot];
   }
-  if (explicitProject && fs.existsSync(explicitProject)) {
-    // Fast path: allowed by home/cwd/env — no roots round-trip needed.
-    // Slow path: consult the client's advertised root (a client legitimately
-    // reviewing its own workspace outside home) ONLY when the base check fails,
-    // then reject loudly if it's still out of bounds.
-    if (!isAllowedProjectRoot(explicitProject)) {
+  if (explicitProject) {
+    // The door (mcp-path-door.js): the resolver's walk is the first filesystem contact (a link is followed
+    // only when its target passes the text gate), then the PHYSICAL path must lie under an allowed root.
+    // Fast path: allowed without the client root — no roots round-trip needed. Slow path: consult the client's
+    // advertised root (a client legitimately reviewing its own workspace outside home) ONLY when the base
+    // check fails, then reject loudly if it's still out of bounds. A project that does not exist falls through.
+    const door = require('./mcp-path-door');
+    let d = door.agentPath(explicitProject, { label: 'project', kind: 'dir', extraRoots: extra });
+    if (d.outside && !extra.length) {
       const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
-      if (!clientRoot || !isAllowedProjectRoot(explicitProject, [clientRoot])) {
-        throw new Error(
-          `project "${explicitProject}" is outside the allowed project roots ` +
-          '(home, cwd, the client root, or AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS). ' +
-          'Point it at a directory under your home or workspace, or set AMICUS_PROJECT_ROOTS.'
-        );
-      }
+      if (clientRoot) { d = door.agentPath(explicitProject, { label: 'project', kind: 'dir', extraRoots: [clientRoot] }); }
     }
-    return resolvedPath(explicitProject);
+    if (d.outside) { throw new Error(d.message); } // never the agent's value (mcp-path-door.js :: OUTSIDE_PROJECT_ROOTS)
+    if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
+    if (!d.missing) { throw new Error(d.message); }
   }
   const envProject = process.env.AMICUS_PROJECT_DIR;
   if (envProject && fs.existsSync(envProject)) {
@@ -322,11 +357,14 @@ const handlers = {
     // below; the in-process shared-server branch further down) — a pack must
     // not behave differently depending on which path fired.
     let packForward = {};
-    if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [project])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
+    const clientRoots = input.pack !== undefined ? await clientRootsOf(mcpServer) : []; // mcp-path-door.js :: mcpReadRoots
+    const pk = require('./mcp-path-args').mcpPackRef(input.pack, project, clientRoots); // the text rule, then the door for a pack FILE
+    if (pk.error) { return textResult(pk.error, true); }
     if (input.pack !== undefined) {
       // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
       const pr = require('./mcp-pack-apply').applyPackForMcp({
-        toolName: 'amicus_start', packRef: input.pack, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
+        toolName: 'amicus_start', packRef: pk.ref, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
+        readRoots: require('./mcp-path-door').mcpReadRoots({ project, clientRoots }),
       });
       if (pr.error) {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -831,7 +869,8 @@ const handlers = {
 
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
-      const legs = (metadata.legs || []).map((legId) => {
+      const budget = require('./utils/leg-budget').legBudget(); // at most 256 leg ids from the record (utils/leg-budget.js)
+      const legs = budget.legs(metadata.legs).map((legId) => {
         let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
         const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...(agent ? lateErrorField(m) : {}) };
         try {
@@ -891,7 +930,7 @@ const handlers = {
       const ms = elapsedMs(metadata);
       const response = stampEnvelope('wave', {
         taskId: metadata.taskId, status: metadata.status,
-        legsComplete: done, legsTotal: legs.length, legs,
+        legsComplete: done, legsTotal: legs.length, legs, ...(budget.cut ? { legsCut: true } : {}),
         elapsed: `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`,
         version: RUNNING_VERSION,
       });
@@ -1025,7 +1064,9 @@ const handlers = {
         const { body } = sliceForRead(fs.readFileSync(wavePath, 'utf-8'), input);
         return textResult(fenceSidecarOutput(body));
       }
-      const legsTotal = (readMeta.legs || []).length;
+      const legCount = Array.isArray(readMeta.legs) ? readMeta.legs.length : 0;
+      const cap = require('./utils/leg-budget').legCap(); // a count only, but never the file's own number past the cap
+      const legsTotal = legCount > cap ? `more than ${cap}` : legCount;
       const stillRunning = !readMeta.status || readMeta.status === 'running';
       const msg = stillRunning
         ? `Wave ${input.taskId} is still running (${legsTotal} legs). Preferred: call amicus_wait ` +
@@ -1039,11 +1080,12 @@ const handlers = {
     if (mode === 'metadata') {
       // metadata is small structured JSON: exempt from offset/limit/tail (a
       // caller slicing JSON would just break parsing), but still cap-defended
-      // defensively — apply the SAME notice convention, left unfenced to
-      // match its unfenced (structured-data) status.
+      // defensively — apply the SAME notice convention. It is file text, so it
+      // goes inside the untrusted-output fence like the summary (the caller
+      // parses the JSON between the fence's notice and its closing tag).
       const metaText = fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8');
       const { body } = sliceForRead(agentMetadataText(metaText), {});
-      return textResult(body);
+      return textResult(fenceSidecarOutput(body));
     }
     if (mode === 'conversation') {
       const convPath = path.join(sessionDir, 'conversation.jsonl');
@@ -1073,7 +1115,8 @@ const handlers = {
     // empty body (#36). Complete/partial-summary runs are unaffected.
     if (FAILED_TERMINAL_STATUSES.includes(metaForRead.status) && !summaryText.trim()) {
       const status = shownStatus(metaForRead.status);
-      return textResult(`${header}**Status:** ${status}\n${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}\n\n(No summary — the session ended in status '${status}'.)`);
+      const fenced = fenceSidecarOutput(`${header}${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}`); // file text: inside the fence
+      return textResult(`**Status:** ${status}\n\n${fenced}\n\n(No summary — the session ended in status '${status}'.)`);
     }
     if (!summaryText.trim()) {
       return textResult('No summary available (session may still be running or was not folded).');
@@ -1251,11 +1294,13 @@ const handlers = {
       // mark run.json aborted + cascade to the active wave/leg records.
       const council = require('./mcp-council-run').abortCouncilRun(cwd, input.taskId);
       if (council) {
+        if (council.refusedTooMany) { return textResult(council.refusedTooMany, true); } // over a ceiling: nothing changed
         if (council.alreadyTerminal) {
           return textResult(`Council run ${input.taskId} is not running (status: ${shownStatus(council.status)}).`);
         }
         return textResult(JSON.stringify(forCaller({
           taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...refusedField(council.refusedIds),
+          ...(council.legsCut ? { legsCut: true, refusedCount: council.refusedCount } : {}), // the refused list, cut (utils/leg-budget.js)
           message: `Council run abort requested. ${council.cascaded} running leg(s) marked aborted; ` +
             'the engine process will finalize run.json as aborted shortly.',
         }, opts)));
@@ -1279,7 +1324,10 @@ const handlers = {
       // so a live orchestrator settles gracefully during the grace window.
       let legsAborted = 0;
       const refused = []; // a leg id the session door refuses: named and skipped, never written (the CLI's legDirOrSkip)
-      for (const legId of metadata.legs || []) {
+      const lb = require('./utils/leg-budget');
+      const allLegs = lb.actionLegs(metadata.legs); // every leg, up to the ceiling; above it nothing is changed
+      if (!allLegs) { return textResult(lb.ceilingSentence(), true); }
+      for (const legId of allLegs) {
         try { safeSessionDir(cwd, legId); } catch (err) { refused.push({ id: legId, why: err.message }); continue; }
         try {
           const legMeta = readMetadata(legId, cwd);
@@ -1295,7 +1343,8 @@ const handlers = {
       // must not block on the grace period.
       waitThenKill([metadata.pid, metadata.goPid]).catch(() => { /* best-effort */ });
       return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
-        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid), ...refusedField(refused),
+        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid), ...refusedField(lb.reportList(refused).list),
+        ...(lb.reportList(refused).cut ? { legsCut: true, refusedCount: refused.length } : {}),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
           'the fan-out process will terminate shortly.',
       }), opts)));
@@ -1339,11 +1388,14 @@ const handlers = {
     // instead of turning them into an ignore-notice; this handler forwards
     // them to the spawned CLI child's argv below.
     let packForward = {};
-    if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [cwd])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
+    const clientRoots = input.pack !== undefined ? await clientRootsOf(mcpServer) : []; // mcp-path-door.js :: mcpReadRoots
+    const pk = require('./mcp-path-args').mcpPackRef(input.pack, cwd, clientRoots); // the text rule, then the door for a pack FILE
+    if (pk.error) { return textResult(pk.error, true); }
     if (input.pack !== undefined) {
       // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
       const pr = require('./mcp-pack-apply').applyPackForMcp({
-        toolName: 'amicus_fanout', packRef: input.pack, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
+        toolName: 'amicus_fanout', packRef: pk.ref, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
+        readRoots: require('./mcp-path-door').mcpReadRoots({ project: cwd, clientRoots }),
       });
       // v4.5 final-review T15-m1: amicus_start's own pack-error branch above
       // keeps code+hint via buildErrorDoc's JSON envelope; amicus_fanout's
@@ -1603,6 +1655,7 @@ const handlers = {
     const cwd = project || getProjectDir(input.project);
     return require('./mcp-council-run').handleCouncilRunTool(input, cwd, {
       spawnFn: (a, d) => spawnSidecarProcess(a, d, 'run'), clientName: detectClient(mcpServer),
+      clientRoots: await clientRootsOf(mcpServer), // mcp-path-door.js :: mcpReadRoots
     });
   },
 
@@ -1635,6 +1688,8 @@ for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (...a)
 
 /** Start the MCP server on stdio transport */
 async function startMcpServer() {
+  // The folder this process was started in, physical, captured once: a read root's anchor (mcp-path-door.js :: mcpReadRoots).
+  try { require('./mcp-path-door').setServerStartDir(require('./utils/trusted-real').trustedRealpath(process.cwd())); } catch { /* none: it does not count */ }
   const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
   const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
   const server = new McpServer(
@@ -1666,7 +1721,7 @@ async function startMcpServer() {
       async (input) => {
         try {
           const project = await resolveProjectDir(input.project, server);
-          return maybeAppendUpdateNotice(await handlers[tool.name](input, project, server, AGENT_FACING)); // agent-facing (mcp-agent-doc.js)
+          return maybeAppendUpdateNotice(withClientRootNotice(await handlers[tool.name](input, project, server, AGENT_FACING), server)); // agent-facing (mcp-agent-doc.js)
         }
         catch (err) {
           logger.error(`MCP tool error: ${name}`, { error: err.message });
@@ -1690,6 +1745,6 @@ async function startMcpServer() {
 }
 
 module.exports = {
-  handlers, startMcpServer, getProjectDir, resolveProjectDir, getClientRoot,
+  handlers, startMcpServer, getProjectDir, resolveProjectDir, getClientRoot, takeClientRootNotice, withClientRootNotice,
   FANOUT_PACK_PARAM_MAP, SOLO_PACK_PARAM_MAP,
 };

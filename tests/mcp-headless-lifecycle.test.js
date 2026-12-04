@@ -239,7 +239,7 @@ describe('MCP Headless Lifecycle Integration', () => {
       });
 
       const read = await handlers.amicus_read({ taskId, mode: 'metadata' }, tmpDir);
-      const meta = JSON.parse(getText(read));
+      const meta = JSON.parse(require('./helpers/unfence').fencedBody(getText(read)));
       expect(meta.timedOut).toBe(true);
       expect(meta.model).toBe('o3');
     });
@@ -402,7 +402,7 @@ describe('MCP Headless Lifecycle Integration', () => {
 
       // Metadata mode shows error details
       const metaResult = await handlers.amicus_read({ taskId, mode: 'metadata' }, tmpDir);
-      const meta = JSON.parse(getText(metaResult));
+      const meta = JSON.parse(require('./helpers/unfence').fencedBody(getText(metaResult)));
       expect(meta.error).toContain('crashed');
     });
   });
@@ -618,7 +618,7 @@ describe('MCP Headless Lifecycle Integration', () => {
       });
 
       const result = await handlers.amicus_read({ taskId, mode: 'metadata' }, tmpDir);
-      const meta = JSON.parse(getText(result));
+      const meta = JSON.parse(require('./helpers/unfence').fencedBody(getText(result)));
       expect(meta.model).toBe('gpt-4o');
       expect(meta.briefing).toBe('Test read modes');
     });

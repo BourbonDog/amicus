@@ -54,11 +54,13 @@ async function handleCouncilRunTool(input, project, helpers) {
     return textResult("amicus_council_run requires 'briefingFile' (a path to the briefing).", true);
   }
   { const pathErr = require('./mcp-path-args').mcpPathArgsError(input, project); if (pathErr) { return textResult(pathErr, true); } } // text rule before any fs call on these
+  const files = require('./mcp-path-args').mcpFileArgs(input, project, helpers.clientRoots); // then the door (mcp-path-door.js)
+  if (files.error) { return textResult(files.error, true); }
   let briefing;
-  try { briefing = fs.readFileSync(input.briefingFile, 'utf-8'); }
-  catch (e) { return textResult(agentLine(`Cannot read briefingFile ${input.briefingFile}:`, e.message), true); }
+  try { briefing = fs.readFileSync(files.briefingFile, 'utf-8'); } // the physical path the door returned
+  catch (e) { return textResult(`Cannot read briefingFile (${require('./council/run-text').runText(String(e.code || 'unreadable'))}).`, true); } // never the path
   if (briefing.charCodeAt(0) === 0xFEFF) { briefing = briefing.slice(1); }
-  if (!briefing.trim()) { return textResult(`briefingFile ${input.briefingFile} is empty.`, true); }
+  if (!briefing.trim()) { return textResult('briefingFile is empty.', true); } // never the agent's value
 
   // v4.5 Task 15 (B7/F5): resolve `pack` IN-PROCESS, before bench/chair/etc
   // resolution, so a pack-filled input.models/council/chair/critic/lenses/
@@ -70,7 +72,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (input.pack !== undefined) {
     // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
     const pr = require('./mcp-pack-apply').applyPackForMcp({
-      toolName: 'amicus_council_run', packRef: input.pack, expectedKind: 'council', input, paramMap: COUNCIL_PACK_PARAM_MAP,
+      toolName: 'amicus_council_run', packRef: files.pack, expectedKind: 'council', input, paramMap: COUNCIL_PACK_PARAM_MAP, readRoots: files.roots,
     });
     // v4.5 final-review T15-m1: amicus_start's own pack-error branch
     // (mcp-server.js) keeps code+hint via buildErrorDoc's JSON envelope; this
@@ -168,7 +170,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   // is the run dir. Validation of the file itself stays in the spawned engine's
   // pre-flight (run-assemble.preflightClaudeReview), so every entry point shares it.
   if (input.debate) { args.push('--debate'); }
-  if (input.claudeReviewFile) { args.push('--claude-review', path.resolve(project, String(input.claudeReviewFile))); }
+  if (files.claudeReviewFile) { args.push('--claude-review', files.claudeReviewFile); } // the door's physical path
   if (input.noCostGate) { args.push('--no-cost-gate'); }
   // v4.7 F8 (D13): the spawned CLI child's own cli-handlers-council-run.js
   // stores the tag on the run.json seed (Task 3) — this handler only forwards.

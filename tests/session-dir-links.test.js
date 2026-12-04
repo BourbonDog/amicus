@@ -1,9 +1,10 @@
 'use strict';
 /**
  * A project's `.claude` directory and its sessions directory (`.claude/amicus_sessions`) can be links:
- * one `.claude` shared across git worktrees, a dotfiles-managed `.claude`, a project that is the home
- * directory while `~/.claude` is a link. Such a link is FOLLOWED when its target passes the text gate (a
- * local directory), for readers and writers alike, and the session path amicus returns is the PHYSICAL
+ * a `.claude` kept in another folder of the project, a project that is the home directory while
+ * `~/.claude` is a link. Such a link is FOLLOWED when its target passes the text gate (a local directory)
+ * and the sessions directory stays inside the project (tests/session-dir-inside-project.test.js), for
+ * readers and writers alike, and the session path amicus returns is the PHYSICAL
  * one the resolver reached (src/utils/fence-resolver.js, contract point 1). It is REFUSED when its target
  * is a network, device or (macOS) /net path, cannot be read, or a chain is too long.
  *
@@ -57,7 +58,7 @@ async function listJson(project) {
   return { cli: out, mcp };
 }
 
-describe('a link to a LOCAL directory on the way is followed, for readers and writers; the physical path is returned', () => {
+describe('a link to a LOCAL directory inside the project on the way is followed, for readers and writers; the physical path is returned', () => {
   test.each([['.claude', ''], [path.join('.claude', 'amicus_sessions'), 'amicus_sessions']])('%s as a junction/symlink: same listings as a real directory', async (linked, under) => {
     const realProject = path.join(root, 'real-proj');
     fs.mkdirSync(realProject);
@@ -65,7 +66,7 @@ describe('a link to a LOCAL directory on the way is followed, for readers and wr
 
     const project = path.join(root, 'linked-proj');
     fs.mkdirSync(path.dirname(path.join(project, linked)), { recursive: true });
-    const shared = path.join(root, 'shared');
+    const shared = path.join(project, 'shared');
     fs.mkdirSync(shared);
     fs.symlinkSync(shared, path.join(project, linked), DIR_LINK);
     populate(project); // the WRITERS (writePointer, getSessionDir + mkdir) go through the link
@@ -194,7 +195,7 @@ describe('ordinary layouts are unchanged', () => {
 describe('fix wave A: the physical path is the one returned, for readers and for a new session', () => {
   test('sessionsRootIfSafe returns the PHYSICAL sessions dir when .claude is a link to a local directory', () => {
     const project = path.join(root, 'proj');
-    const shared = path.join(root, 'shared');
+    const shared = path.join(project, 'shared');
     fs.mkdirSync(project);
     fs.mkdirSync(path.join(shared, 'amicus_sessions'), { recursive: true });
     fs.symlinkSync(shared, path.join(project, '.claude'), DIR_LINK);
@@ -205,7 +206,7 @@ describe('fix wave A: the physical path is the one returned, for readers and for
 
   test('a writer creating a NEW session dir below a followed .claude link creates it at the physical path', () => {
     const project = path.join(root, 'proj');
-    const shared = path.join(root, 'shared');
+    const shared = path.join(project, 'shared');
     fs.mkdirSync(project);
     fs.mkdirSync(shared);
     fs.symlinkSync(shared, path.join(project, '.claude'), DIR_LINK);
