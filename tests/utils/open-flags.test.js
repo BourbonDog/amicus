@@ -78,3 +78,9 @@ test('POSIX: a process record is read through one handle opened with O_NOFOLLOW,
   expect(io.readRecordFile('/rec/r1.json', { fs: model, platform: 'linux', getuid: () => 501, constants: LINUX })).toEqual({ record: { id: 'r1' } });
   expect(openSync).toHaveBeenCalledWith('/rec/r1.json', LINUX.O_RDONLY | LINUX.O_NOFOLLOW);
 });
+
+test('the table the writers use is Node\'s own (fs/promises), present though fs is replaced', () => {
+  const t = rfw().platformConstants();
+  expect(t).toBe(require('fs/promises').constants);
+  expect(typeof t.O_WRONLY).toBe('number');
+});
