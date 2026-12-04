@@ -58,7 +58,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (files.error) { return textResult(files.error, true); }
   let briefing;
   try { briefing = fs.readFileSync(files.briefingFile, 'utf-8'); } // the physical path the door returned
-  catch (e) { return textResult(agentLine('Cannot read briefingFile:', e.message), true); }
+  catch (e) { return textResult(`Cannot read briefingFile (${require('./council/run-text').runText(String(e.code || 'unreadable'))}).`, true); } // never the path
   if (briefing.charCodeAt(0) === 0xFEFF) { briefing = briefing.slice(1); }
   if (!briefing.trim()) { return textResult('briefingFile is empty.', true); } // never the agent's value
 

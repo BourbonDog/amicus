@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { safeSessionDir } = require('../utils/validators');
 const { fenceSidecarOutput } = require('../utils/untrusted-fence');
-const { runTextBlock, escapeJsonText } = require('../council/run-text');
+const { runTextBlock, terminalJson } = require('../council/run-text');
 
 /**
  * Read sidecar session data
@@ -40,7 +40,7 @@ async function readSidecar(options) {
     const doc = meta.type === 'wave'
       ? buildWaveResultFromSession(project, taskId)
       : buildRunResultFromSession(project, taskId);
-    console.log(escapeJsonText(JSON.stringify(doc, null, 2))); // bidi/invisible as escapes: valid JSON, nothing lost
+    console.log(terminalJson(doc, 2)); // bidi/invisible as escapes: valid JSON, nothing lost
     return;
   }
 

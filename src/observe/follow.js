@@ -16,7 +16,7 @@ function createFollowPrinter({ json, stream } = {}) {
   const out = stream || process.stderr;
   return {
     onEvent(event) {
-      if (json) { out.write(JSON.stringify(event) + '\n'); return; }
+      if (json) { out.write(require('../council/run-text').terminalJson(event) + '\n'); return; } // bidi as escapes
       const [line] = renderPlainLines([event], null);
       if (line) { out.write(line + '\n'); }
     },

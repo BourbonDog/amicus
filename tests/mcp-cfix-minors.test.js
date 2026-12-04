@@ -115,3 +115,15 @@ describe("the MCP client's declared root is walked by the resolver before anythi
     expect(got).toBe(require('../src/utils/project-path').canonicalProjectPath(ws));
   });
 });
+
+test('a briefing that cannot be read is refused with its error code only, never its path', async () => {
+  const f = path.join(root, 'secret-name-7c.md');
+  fs.writeFileSync(f, 'a briefing');
+  const orig = fs.readFileSync;
+  jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...a) => {
+    if (String(p) === f) { throw Object.assign(new Error(`EIO: i/o error, open '${f}'`), { code: 'EIO' }); }
+    return orig.call(fs, p, ...a);
+  });
+  const res = await require('../src/mcp-council-run').handleCouncilRunTool({ briefingFile: f, models: ['gemini', 'gpt'] }, root, helpers());
+  expect(res.content[0].text).toBe('Cannot read briefingFile (EIO).');
+});

@@ -139,7 +139,7 @@ async function runWatchLoop(target, args, project, deps = {}) {
     const events = tail.poll();
     const isTerminal = doc && TERMINAL.has(doc.status);
     if (args.json) {
-      for (const e of events) { process.stdout.write(JSON.stringify(sanitizeRunText(e)) + '\n'); }
+      for (const e of events) { process.stdout.write(require('../council/run-text').terminalJson(sanitizeRunText(e)) + '\n'); }
       if (doc) { const c = emitJsonChange(doc, prevJson); if (c.emit) { process.stdout.write(c.text + '\n'); prevJson = c.text; } }
     } else if (isTTY && !args.plain) {
       if (lastLineCount) { process.stdout.write(`\x1b[${lastLineCount}A\x1b[0J`); }
@@ -163,7 +163,7 @@ async function runWatchLoop(target, args, project, deps = {}) {
       }
     }
     if (isTerminal) {
-      if (args.json) { process.stdout.write(JSON.stringify(doc) + '\n'); }
+      if (args.json) { process.stdout.write(require('../council/run-text').terminalJson(doc) + '\n'); }
       return mapExitCode(doc);
     }
     await sleep(intervalSec * 1000);

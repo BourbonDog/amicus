@@ -95,4 +95,15 @@ function escapeJsonText(json) {
     (_, i) => `${BACKSLASH}u${ch.charCodeAt(i).toString(16).padStart(4, '0')}`).join('')));
 }
 
-module.exports = { runText, runTextBlock, sanitizeRunText, escapeJsonText };
+/**
+ * THE serializer for CLI --json output that can carry text from files (read, list, status, abort, the --follow
+ * event lines): JSON.stringify, then escapeJsonText. Valid JSON; parses back to the same value.
+ * @param {unknown} value
+ * @param {number} [indent]
+ * @returns {string}
+ */
+function terminalJson(value, indent) {
+  return escapeJsonText(JSON.stringify(value, null, indent));
+}
+
+module.exports = { runText, runTextBlock, sanitizeRunText, escapeJsonText, terminalJson };

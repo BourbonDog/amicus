@@ -13,6 +13,7 @@ const path = require('path');
 const { validateTaskId, safeSessionDir } = require('./utils/validators');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
 const { buildAbortResult } = require('./utils/result-schema');
+const { terminalJson } = require('./council/run-text'); // the one --json serializer (bidi as escapes)
 
 /**
  * A wave's leg dir, or null after naming the leg on stderr when the session door refuses its id (a leg
@@ -41,14 +42,14 @@ function tryCouncilAbort(project, taskId, useJson) {
   }
   if (res.alreadyTerminal) {
     if (useJson) {
-      console.log(JSON.stringify(buildAbortResult({ scope: 'council-run', taskId, aborted: [] }), null, 2));
+      console.log(terminalJson(buildAbortResult({ scope: 'council-run', taskId, aborted: [] }), null, 2));
     } else {
       console.log(`Council run ${taskId} is not running (status: ${require('./council/run-text').runText(res.status)}).`); // run.json's, for the terminal
     }
     return 0;
   }
   if (useJson) {
-    console.log(JSON.stringify(buildAbortResult({ scope: 'council-run', taskId, aborted: [taskId] }), null, 2));
+    console.log(terminalJson(buildAbortResult({ scope: 'council-run', taskId, aborted: [taskId] }), null, 2));
   } else {
     console.log(`Council run ${taskId} marked as aborted (${res.cascaded} running leg(s) aborted).`);
   }
@@ -70,7 +71,7 @@ function handleAbortAllJson(project) {
   for (const s of running) {
     if (markAborted(resolveExistingSessionDir(project, s.id), 'abort --all')) { aborted.push(s.id); }
   }
-  console.log(JSON.stringify(buildAbortResult({ scope: 'all', taskId: null, aborted }), null, 2));
+  console.log(terminalJson(buildAbortResult({ scope: 'all', taskId: null, aborted }), null, 2));
   return 0;
 }
 
@@ -107,7 +108,7 @@ async function handleAbortTaskJson(args, taskId) {
     // Scope must reflect the task's own type (wave vs session), not assume
     // 'session' — a terminal wave still has meta.type === 'wave'.
     const scope = meta.type === 'wave' ? 'wave' : 'session';
-    console.log(JSON.stringify(buildAbortResult({ scope, taskId, aborted: [] }), null, 2));
+    console.log(terminalJson(buildAbortResult({ scope, taskId, aborted: [] }), null, 2));
     return 0;
   }
 
@@ -123,7 +124,7 @@ async function handleAbortTaskJson(args, taskId) {
     // gating (aborted[] must list ids ACTUALLY marked aborted per
     // buildAbortResult's doc-comment).
     if (markAborted(sessionDir, 'manual abort')) { aborted.unshift(taskId); }
-    console.log(JSON.stringify({ ...buildAbortResult({ scope: 'wave', taskId, aborted }),
+    console.log(terminalJson({ ...buildAbortResult({ scope: 'wave', taskId, aborted }),
       ...(shown.cut ? { legsCut: true, legsAbortedCount: shown.count } : {}) }, null, 2));
     return 0;
   }
@@ -153,7 +154,7 @@ async function handleAbortTaskJson(args, taskId) {
 
   // aborted[] must list ids ACTUALLY marked aborted (buildAbortResult's doc
   // comment) — gate on markAborted's own return, matching --all/wave-leg gating.
-  console.log(JSON.stringify(buildAbortResult({ scope: 'session', taskId, aborted: wasMarked ? [taskId] : [] }), null, 2));
+  console.log(terminalJson(buildAbortResult({ scope: 'session', taskId, aborted: wasMarked ? [taskId] : [] }), null, 2));
   return 0;
 }
 

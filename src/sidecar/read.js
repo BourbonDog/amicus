@@ -173,7 +173,7 @@ async function listSidecars(options) {
   if (truncated) { sessions = sessions.slice(0, cap); }
 
   if (json) {
-    console.log(require('../council/run-text').escapeJsonText(JSON.stringify(sessions, null, 2))); // bidi/invisible as escapes
+    console.log(require('../council/run-text').terminalJson(sessions, 2)); // bidi/invisible as escapes
     // No silent caps or failures — both on stderr, so stdout stays one parseable document.
     if (truncated) { console.error(truncationNotice(cap, total)); }
     if (unavailable) { console.error(unavailable); } // D-08: after the cap, the human branch's order
