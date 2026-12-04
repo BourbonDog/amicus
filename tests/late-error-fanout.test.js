@@ -7,7 +7,7 @@
  *                          -> reds 'legRiders carries …', 'the note sits right after …', 'promoted AND late: …'
  *                             here, and the e2e solo '--json: …', '--json start: no file, stream or ledger row …'
  *                             and fanout 'metadata.json, the returned document and wave.json …'.
- *   SCRUBKEEPSLATE         fanout-leg.js :: clearAttemptFields — remove `'lateError'` from the list.
+ *   SCRUBKEEPSLATE         fanout-leg-meta.js :: clearAttemptFields — remove `'lateError'` from the list.
  *                          -> reds 'clearAttemptFields drops lateError …'.
  *   FANOUTLATENOTEDROPPED  fanout-output.js — delete `if (late) { lines.push(late); }`.
  *                          -> reds 'the note sits right after …', 'promoted AND late: …' and the e2e fanout

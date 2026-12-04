@@ -154,6 +154,7 @@ src/
 │   ├── fallback-chains.js
 │   ├── fanout-budget.js
 │   ├── fanout-leg-fallback.js
+│   ├── fanout-leg-meta.js  # A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate;
 │   ├── fanout-leg.js
 │   ├── fanout-output.js
 │   ├── fanout-retry.js
@@ -321,6 +322,9 @@ src/
 │   ├── pricing.js
 │   ├── process-notices.js
 │   ├── process-record-io.js  # The checks behind the user-level process record (utils/process-record.js): the record folder and a
+│   ├── process-record-machine.js  # Is a process record from this boot of this machine? (utils/process-record.js)
+│   ├── process-record-own.js  # The records this process wrote about itself (utils/process-record.js :: recordOwn) or about a process
+│   ├── process-record-prune.js  # Prune of the process record folder (utils/process-record.js). It runs on a record write at most once per
 │   ├── process-record.js  # The user-level process record: every process amicus starts and may later signal on an abort (a
 │   ├── program-path.js  # Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path.
 │   ├── project-config-finder.js
@@ -727,6 +731,7 @@ evals/
 | `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
 | `sidecar/fanout-budget.js` |  | `preflightBudget()` |
 | `sidecar/fanout-leg-fallback.js` |  | `runLegWithFallback()`, `recordAttemptSpend()`, `sumAttemptUsage()` |
+| `sidecar/fanout-leg-meta.js` | A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate; | `writeLegPatch()`, `clearAttemptFields()` |
 | `sidecar/fanout-leg.js` |  | `legStatusFromResult()`, `writeLegPatch()`, `clearAttemptFields()`, `runLeg()`, `buildRoutingFailureLeg()` |
 | `sidecar/fanout-output.js` |  | `formatWaveHuman()`, `fmtDuration()` |
 | `sidecar/fanout-retry.js` |  | `ELIGIBLE_RETRY`, `parseInitialContext()`, `buildRetryPlan()`, `retryFailedWave()` |
@@ -890,8 +895,11 @@ evals/
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
 | `utils/process-notices.js` |  | `recordProcessNotice()`, `processNotices()`, `resetProcessNotices()`, `mergeNotices()`, `withProcessNotices()` |
-| `utils/process-record-io.js` | The checks behind the user-level process record (utils/process-record.js): the record folder and a | `REASONS`, `judgeFolder()`, `readRecordFile()`, `readStartIdentity()` |
-| `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `MAX_AGE_MS`, `BOOT_TOLERANCE_MS`, `MAX_RECORDS`, `PRUNE_INTERVAL_MS` |
+| `utils/process-record-io.js` | The checks behind the user-level process record (utils/process-record.js): the record folder and a | `REASONS`, `judgeFolder()`, `readRecordFile()`, `readStartIdentity()`, `readBootId()` |
+| `utils/process-record-machine.js` | Is a process record from this boot of this machine? (utils/process-record.js) | `MAX_BOOT_TOLERANCE_MS`, `DEFAULTS`, `currentMachine()`, `toleranceFor()`, `sameBoot()` |
+| `utils/process-record-own.js` | The records this process wrote about itself (utils/process-record.js :: recordOwn) or about a process | `HEARTBEAT_MS`, `ownRecords()`, `noteOwn()`, `heartbeatOwnRecords()`, `removeIfOurs()` |
+| `utils/process-record-prune.js` | Prune of the process record folder (utils/process-record.js). It runs on a record write at most once per | `MAX_RECORDS`, `PRUNE_INTERVAL_MS`, `maybePrune()`, `pruneRecords()` |
+| `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `MAX_AGE_MS`, `DELETE_STATES`, `MAX_RECORDS`, `PRUNE_INTERVAL_MS` |
 | `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `envPathKey()`, `setEnvPath()`, `pathEntriesInside()` |
 | `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
 | `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |
