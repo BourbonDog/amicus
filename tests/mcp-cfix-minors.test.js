@@ -92,3 +92,26 @@ test('an outDir link that leads out of the project is refused before its target 
   expect(spy.touches).toEqual([]);
   expect(g.message).toMatch(/leads, through a link, to a folder outside the project/);
 });
+
+describe("the MCP client's declared root is walked by the resolver before anything else", () => {
+  const serverWith = (dir) => ({ server: { getClientCapabilities: () => ({ roots: {} }),
+    listRoots: async () => ({ roots: [{ uri: require('url').pathToFileURL(dir).href }] }) } });
+  test('a root reached through a link to a network location is not used, and its target is not touched', async () => {
+    const { installDecoySpy } = require('./helpers/fs-decoy-spy');
+    const { markRemote } = require('./helpers/hostile-tree');
+    const decoy = path.join(root, 'decoy'); fs.mkdirSync(path.join(decoy, 'ws'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'c'));
+    fs.symlinkSync(decoy, path.join(root, 'c', 'share'), process.platform === 'win32' ? 'junction' : 'dir');
+    markRemote([decoy]);
+    const spy = installDecoySpy([decoy]);
+    let got;
+    try { got = await require('../src/mcp-server').resolveProjectDir(undefined, serverWith(path.join(root, 'c', 'share', 'ws'))); } finally { spy.uninstall(); fs.unlinkSync(path.join(root, 'c', 'share')); }
+    expect(spy.touches).toEqual([]);
+    expect(got).not.toMatch(/share/);
+  });
+  test('control: a plain declared root is used, at its physical path', async () => {
+    const ws = path.join(root, 'ws'); fs.mkdirSync(ws);
+    const got = await require('../src/mcp-server').resolveProjectDir(undefined, serverWith(ws));
+    expect(got).toBe(require('../src/utils/project-path').canonicalProjectPath(ws));
+  });
+});

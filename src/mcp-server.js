@@ -128,7 +128,11 @@ async function getClientRoot(mcpServer) {
         : null;
       if (fileRoot) {
         const p = fileURLToPath(fileRoot.uri);
-        if (fs.existsSync(p)) { resolved = canonicalProjectPath(p); }
+        // The resolver's walk is the first filesystem contact (a link followed only when its target passes the text
+        // gate, judged against the root's own share), never existsSync; the physical path is used.
+        const lw = require('./utils/fence-resolver');
+        const r = lw.resolvePhysical(path.parse(path.resolve(p)).root, p, { ...lw.resolverOptions(), gateDir: p });
+        if (r.ok && r.exists) { resolved = canonicalProjectPath(r.physical); }
       }
     }
   } catch (err) {
