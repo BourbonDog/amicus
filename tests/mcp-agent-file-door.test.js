@@ -125,3 +125,21 @@ describe('control: plain files are read at their physical path', () => {
     expect(r.prompt).toBe('briefing in decoy');
   });
 });
+
+describe('the door itself', () => {
+  const foldsCase = process.platform === 'win32' || process.platform === 'darwin' ? test : test.skip;
+  foldsCase('the engine is handed the path as its folder spells it, not as the agent spelled it', async () => {
+    const calls = [];
+    await handleCouncilRunTool(councilInput({ claudeReviewFile: path.join('REAL', 'REVIEW.MD') }), project, helpers(calls));
+    const args = calls[0];
+    expect(args[args.indexOf('--claude-review') + 1]).toBe(path.join(project, 'real', 'review.md'));
+  });
+
+  test('a network path is refused by its text, before any filesystem call', () => {
+    const all = installFsTouchSpy(['192.0.2.7']);
+    let r;
+    try { r = require('../src/mcp-path-door').agentPath(path.win32.join('//192.0.2.7/share', 'b.md'), { label: 'briefingFile' }); } finally { all.uninstall(); }
+    expect(all.touches).toEqual([]);
+    expect(r).toEqual({ ok: false, message: 'briefingFile names a network or device path outside the allowed project roots; pass a local path, or add its root to AMICUS_PROJECT_ROOTS.' });
+  });
+});
