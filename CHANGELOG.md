@@ -234,6 +234,12 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
+- **Values that begin with a dash are no longer accepted for MCP tool arguments such as tags, ids
+  and names.** The tool schemas refuse them, and `--tag` on the command line follows the same pattern.
+- **Over MCP, a pack whose values are not of the documented type is now refused.** A number or
+  `true`/`false` written in quotes (`"timeout": "30"`, `"noUi": "true"`), or a list entry that is not
+  text or holds a comma, is refused with a message naming the pack and the field; write the value
+  unquoted. The command line still accepts such a pack, so the stricter check applies to MCP calls only.
 - **Project-level engine configuration is no longer loaded unless trusted.** A project's own
   `opencode.json`, `opencode.jsonc` and `.opencode/` directory are now ignored by every command
   that starts the engine (`start`, `continue`, `resume`, `fanout`, `council run`,

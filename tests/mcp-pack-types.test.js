@@ -113,13 +113,20 @@ function baseType(s) {
   return t && t._zod ? t._zod.def.type : null;
 }
 
-/** Hostile values per schema type (rows name them by index only). */
+/** A marker a refusal must never repeat. */
+const MARK = 'zqmarker';
+/**
+ * Hostile values per schema type that a pack FILE can hold (rows name them by index only): wrong
+ * types, negative numbers, out-of-vocabulary strings. A JSON null is "not set" (the merge skips it),
+ * and NaN or an object with valueOf cannot be written to a pack file: those meet the check directly
+ * in the last test of this file.
+ */
 const HOSTILE = {
-  boolean: ['false', '0', '', 'no', [], {}],
-  number: ['5'],
-  string: [['x'], ['review']],
-  enum: [['x'], ['review']],
-  array: [5, {}],
+  boolean: ['false', '0', '', 'no', [], {}, -1, MARK],
+  number: ['5', -5, -0.5, MARK, true],
+  string: [['x'], ['review'], -1, true],
+  enum: [['x'], ['review'], MARK, -1],
+  array: [5, {}, -1, MARK],
 };
 
 /**
@@ -150,6 +157,14 @@ function packWith(spec, place, value) {
   return pack;
 }
 
+/**
+ * The layers after the pack check that refuse a pack value of the right type but the wrong range
+ * or vocabulary: pack validation, the forwarded max-cost check, the child argv rule, and the
+ * start and council handlers' own positive-number checks (start's names the number it got: a
+ * number, never text).
+ */
+const LATER_LAYERS = [/failed validation: /, /sets options\.maxCost \(for max-cost\)/, /refused before start: /, /must be a positive number/, /each item: |it must be a list/];
+
 async function run(tool, pack) {
   mockSpawns.length = 0;
   mockEngineStarts = 0;
@@ -175,8 +190,14 @@ test.each(Object.keys(TOOLS))('%s: a pack value of the wrong type is refused bef
       if (!res || !res.isError) { problems.push(`${label}: not refused`); continue; }
       if (spawns.length || engineStarts) { problems.push(`${label}: something started`); }
       if (wrote.length) { problems.push(`${label}: wrote ${wrote.length} path(s)`); }
-      const text = res.content[0].text;
-      if (!text.includes(mcpKey) && !text.includes(place[place.length - 1])) { problems.push(`${label}: the refusal names neither the argument nor the pack field`); }
+      const text = res.content.map((c) => c.text).join('\n');
+      if (text.toLowerCase().includes(MARK)) { problems.push(`${label}: the refusal repeats the value`); }
+      if (text.includes("which does not meet that argument's rule")) {
+        // The pack check: it names the pack field AND the argument, exactly.
+        if (!text.includes(`sets ${place.join('.')} (for ${mcpKey})`)) { problems.push(`${label}: the refusal does not name both the pack field and the argument`); }
+      } else if (!LATER_LAYERS.some((re) => re.test(text)) || (!text.includes(mcpKey) && !text.includes(place[place.length - 1]))) {
+        problems.push(`${label}: refused by an unexpected layer, or without naming the argument or the field`);
+      }
     }
   }
   expect(problems).toEqual([]);
@@ -263,4 +284,23 @@ test('typed values from a pack work as before: noUi, noContext, debate, maxCost 
   expect(fanout.res.isError).toBeFalsy();
   expect(fanout.spawns[0]).toContain('--max-cost=3');
   expect(fanout.spawns[0]).not.toContain('--no-context');
+});
+
+test('NaN, null and an object with valueOf meet every pack-fillable argument\'s rule directly, refused by name only', () => {
+  const { packInputError } = require('../src/mcp-pack-check');
+  const values = [Number.NaN, null, { valueOf: () => 7, toString: () => MARK }];
+  const problems = [];
+  for (const [tool, mcpKey, place] of packArguments()) {
+    const spec = TOOLS[tool];
+    const forwarded = Object.prototype.hasOwnProperty.call(spec.forwarded, mcpKey);
+    for (const [i, value] of values.entries()) {
+      const pe = forwarded
+        ? packInputError(tool, {}, { paramMap: {}, forward: { [mcpKey]: value }, packName: 'p1' })
+        : packInputError(tool, { [mcpKey]: value }, { paramMap: { [mcpKey]: spec.paramMap[mcpKey] }, packName: 'p1' });
+      if (!pe) { problems.push(`${tool} ${mcpKey} row ${i}: not refused`); continue; }
+      if (!pe.includes(`sets ${place.join('.')} (for ${mcpKey})`)) { problems.push(`${tool} ${mcpKey} row ${i}: names not both field and argument`); }
+      if (pe.includes(MARK)) { problems.push(`${tool} ${mcpKey} row ${i}: repeats the value`); }
+    }
+  }
+  expect(problems).toEqual([]);
 });
