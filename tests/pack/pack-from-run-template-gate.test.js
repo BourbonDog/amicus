@@ -12,6 +12,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
 const { parseArgs } = require('../../src/cli');
 const { handlePack } = require('../../src/cli-handlers-pack');
@@ -25,12 +26,12 @@ const DROPPED = 'Warning: the source run records a briefing template that is not
 
 let cfg; let project; let out; let err;
 beforeEach(() => {
-  cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-tpl-cfg-'));
+  cfg = tempRoot('pack-tpl-cfg-');
   process.env.AMICUS_CONFIG_DIR = cfg;
   fs.writeFileSync(path.join(cfg, 'config.json'), JSON.stringify({
     aliases: { alpha: 'vendorx/alpha-model', beta: 'vendorx/beta-model', chairmodel: 'vendorx/chair-model' },
   }));
-  project = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-tpl-proj-'));
+  project = tempRoot('pack-tpl-proj-');
   out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
   err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
 });

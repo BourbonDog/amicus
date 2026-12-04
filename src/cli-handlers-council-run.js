@@ -238,7 +238,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
 
   const { exitCode, run } = await runCouncil({
     briefing: promptRes.prompt, models: bench, chair, critic, lenses,
-    project, runId, runDir,
+    project, runId, runDir: tf.runDir || runDir, // the physical run dir the write door returned (cli-council-run-tools.js)
     timeout: args.timeout, maxCost: mc !== undefined ? mc : null,
     gateway: resolveGatewayMode(args.gateway),
     noValidateModel: !!args['no-validate-model'],

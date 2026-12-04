@@ -17,6 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('./helpers/fs-touch-spy');
 const { fenceRunDir } = require('../src/utils/path-fence');
 const { buildCouncilStatusPayload } = require('../src/mcp-council-awareness');
@@ -27,7 +28,7 @@ const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
 const winOnly = process.platform === 'win32' ? test : test.skip;
 
 let root;
-beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'links-below-'))); });
+beforeEach(() => { root = tempRoot('links-below-'); });
 afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
 /** A project with a running council run whose one stage records `stageProject` (default: the run dir). */

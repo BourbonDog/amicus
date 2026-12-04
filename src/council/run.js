@@ -17,7 +17,7 @@
  * Never rejects for run errors: always resolves {exitCode, run}.
  */
 
-const fs = require('fs');
+const { writeRunFile } = require('../utils/run-file-write'); // refuses a link at the file (council/run-dir-guard.js checked the dir)
 const path = require('path');
 const { tally } = require('./tally');
 const { assignLabels, toGlobalFindings } = require('./anonymize');
@@ -145,7 +145,7 @@ async function runCouncil(options, deps = {}) {
       ...(o.seatTools && o.seatTools.length ? { seatTools: o.seatTools } : {}), ...(o.agent ? { agentOverride: o.agent } : {}) });
 
     // Composed Stage-1 seat briefing persisted for auditability (spec §4 layout).
-    fs.writeFileSync(path.join(o.runDir, 'briefing-stage1.md'),
+    writeRunFile(path.join(o.runDir, 'briefing-stage1.md'),
       briefings.stage1SeatBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent }), { mode: 0o600 });
 
     // ---- Stage 1: independent reviews ----

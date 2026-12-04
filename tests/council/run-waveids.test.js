@@ -2,6 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const os = require('os');
 const { runCouncil } = require('../../src/council/run');
 const runState = require('../../src/council/run-state');
@@ -18,7 +19,7 @@ jest.mock('../../src/utils/abort-coordinator', () => ({
 }));
 
 let tmp;
-beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'council-waveids-')); });
+beforeEach(() => { tmp = tempRoot('council-waveids-'); });
 afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
 const noSignals = () => () => {};

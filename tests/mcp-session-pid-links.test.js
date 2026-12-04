@@ -11,6 +11,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 
 jest.mock('../src/utils/logger', () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
@@ -26,7 +27,7 @@ let root; let project; let killSpy;
 beforeEach(() => {
   process.env.AMICUS_ABORT_GRACE_MS = '20';
   killSpy = jest.spyOn(process, 'kill').mockImplementation(() => true);
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-pid-links-')));
+  root = tempRoot('mcp-pid-links-');
   project = path.join(root, 'proj');
   fs.mkdirSync(project);
 });

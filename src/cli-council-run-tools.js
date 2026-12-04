@@ -36,7 +36,8 @@ const { parseToolsFlag, isLocal, agentToolsConflict } = require('./council/seat-
 /**
  * @param {{args: object, explicitKeys: Set<string>, runDir: string, project: string, runId: string}} ctx
  * @returns {{error: ({code: string, message: string, hint?: string}|null),
- *   toolIds?: string[], agentOverride?: ('Plan'|'Build'), notices?: string[]}}
+ *   toolIds?: string[], agentOverride?: ('Plan'|'Build'), notices?: string[], runDir?: string}}
+ *   `runDir`: the PHYSICAL run dir (council/run-dir-guard.js), the only one the run may write.
  */
 function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
   // Spec 2026-09-11 §4: shape only (refusals + the engine check live in
@@ -115,6 +116,11 @@ function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
       },
     };
   }
+  // The write door (council/run-dir-guard.js): the run dir resolved physically (inside the project unless a
+  // local tool puts it outside), no link in it; every later step uses the physical path it returns.
+  const g = require('./council/run-dir-guard').guardRunDir(project, runDir, { inside: !wantsLocalTool, flag: 'an --out-dir' });
+  if (!g.ok) { return { error: { code: ERROR_CODES.BAD_ARGS, message: `Error: ${g.message}` } }; }
+  runDir = g.physical; // from here on: the physical run dir, also handed back to the caller
 
   // D-04 (SL-4): a run dir already holding ANOTHER run's run.json, or an earlier
   // or dead record under this run's own id, is refused before anything is
@@ -200,7 +206,7 @@ function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
       'directory (inside the project) as its working directory.');
   }
 
-  return { error: null, toolIds, agentOverride, ...(notices.length ? { notices } : {}) };
+  return { error: null, toolIds, agentOverride, runDir, ...(notices.length ? { notices } : {}) };
 }
 
 module.exports = { checkCouncilRunTools };

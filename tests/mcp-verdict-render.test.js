@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { handlers } = require('../src/mcp-server');
 
 // Scratch tree this suite owns: `project` is what the handler treats as the
@@ -11,7 +12,7 @@ const { handlers } = require('../src/mcp-server');
 // racy — sibling suites create and delete dirs there in parallel.)
 let root; let project;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-render-'));
+  root = tempRoot('mcp-render-');
   project = path.join(root, 'proj');
   fs.mkdirSync(project);
 });
@@ -55,4 +56,18 @@ test('amicus_verdict without render is byte-compatible with v4.0 (fenced, compac
   const text = res.content[0].text;
   expect(text).toContain('<untrusted_sidecar_output');
   expect(text).toContain('"type":"council-verdict"'); // JSON.stringify(verdict) — compact, never pretty-printed
+});
+
+// Fix round 4 (W2): the outDir is resolved physically (council/run-dir-guard.js), so an outDir that is a link
+// to a folder outside the project writes nothing there. A LOCAL decoy only; a junction on Windows.
+test('amicus_verdict outDir that is a link to a folder outside the project → isError, nothing written there', async () => {
+  const decoy = path.join(root, 'decoy');
+  fs.mkdirSync(decoy);
+  fs.symlinkSync(decoy, path.join(project, 'out'), process.platform === 'win32' ? 'junction' : 'dir');
+  try {
+    const res = await handlers.amicus_verdict({ record: record(), render: true, outDir: 'out' }, project);
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/inside the project directory/);
+    expect(fs.readdirSync(decoy)).toEqual([]);
+  } finally { fs.unlinkSync(path.join(project, 'out')); } // the link first, never a recursive delete through it
 });

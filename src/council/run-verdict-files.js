@@ -14,7 +14,7 @@
  * `./report` requires, so the two came with it.
  */
 
-const fs = require('fs');
+const { writeRunFile } = require('../utils/run-file-write'); // refuses a link at the file (council/run-dir-guard.js checked the dir)
 const path = require('path');
 const { buildVerdict, summarizeSeatLoss, deriveSeatLoss, writeVerdictAtomic } = require('./verdict');
 const { buildReport } = require('./report');
@@ -42,9 +42,9 @@ function writeVerdictFiles({ runDir, record, overallVerdict, chairText, critic, 
   verdict.overallVerdict = (overallVerdict === undefined) ? null : overallVerdict;
   writeVerdictAtomic(path.join(runDir, 'verdict.json'), verdict);
   const html = buildReport({ verdict }, { format: 'html' });
-  fs.writeFileSync(path.join(runDir, 'report.html'), html, { mode: 0o600 });
+  writeRunFile(path.join(runDir, 'report.html'), html, { mode: 0o600 });
   if (chairText) {
-    fs.writeFileSync(path.join(runDir, 'chair-output.md'), chairText, { mode: 0o600 });
+    writeRunFile(path.join(runDir, 'chair-output.md'), chairText, { mode: 0o600 });
   }
   return verdict;
 }

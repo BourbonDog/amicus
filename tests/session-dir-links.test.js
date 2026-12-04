@@ -18,6 +18,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('./helpers/fs-touch-spy');
 const { getSessionDir, sessionsPathRefusal } = require('../src/session-manager');
 const { safeSessionDir } = require('../src/utils/session-path');
@@ -31,7 +32,7 @@ const BELOW = (rel) => `The project's ${rel} is a link inside amicus's sessions 
   + 'follows none. Replace it with the real file or directory.';
 
 let root;
-beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sessdir-links-'))); });
+beforeEach(() => { root = tempRoot('sessdir-links-'); });
 afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
 /** A project whose session store holds one council run and one ordinary session. */

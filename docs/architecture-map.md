@@ -51,6 +51,7 @@ src/
 │   ├── run-debate-stage.js
 │   ├── run-debate.js
 │   ├── run-degrade.js
+│   ├── run-dir-guard.js  # A council run dir's door for WRITERS (utils/fence-resolver.js: read its contract). Called once by every
 │   ├── run-finalize.js
 │   ├── run-finish.js
 │   ├── run-launch.js
@@ -329,6 +330,7 @@ src/
 │   ├── route-error.js  # Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a
 │   ├── route-launch.js  # Route-launch views (#61 gateway routing integration, Task 4.2).
 │   ├── route-suggestions.js
+│   ├── run-file-write.js  # The one write call of the council run-dir writers (and of the events stream, which also lives in a run
 │   ├── secret-patterns.js  # The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
 │   ├── server-setup.js  # Server Setup Utilities
 │   ├── session-abort.js  # Session abort utilities: signal handler installation and terminal metadata writes.
@@ -344,6 +346,7 @@ src/
 │   ├── start-helpers.js  # Start Command Helpers
 │   ├── text-sanitize.js  # One third-party string, safe to render: no escapes, no bidi, one short line.
 │   ├── thinking-validators.js  # Thinking Level Validators
+│   ├── trusted-real.js  # The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd,
 │   ├── ttft.js  # The one honesty predicate for the time-to-first-token probe (v4.9 W13).
 │   ├── untrusted-fence.js  # Untrusted sidecar output fence.
 │   ├── update-notice.js  # The MCP server is the one entry point that skips bin/amicus.js's update
@@ -389,7 +392,7 @@ src/
 ├── mcp-council-awareness.js
 ├── mcp-council-bench.js
 ├── mcp-council-pack-map.js  # COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16).
-├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment, then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
+├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
 ├── mcp-notify.js  # Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'`
 ├── mcp-path-args.js  # amicus_council_run's path arguments, judged by their text before any filesystem call.
@@ -553,7 +556,7 @@ evals/
 | `mcp-council-awareness.js` |  | `subWaveIds()`, `countWaveLegs()`, `elapsedOf()`, `enginePid()`, `buildCouncilStatusPayload()` |
 | `mcp-council-bench.js` |  | `resolveBenchInput()`, `auditBenchAliases()` |
 | `mcp-council-pack-map.js` | COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16). | `COUNCIL_PACK_PARAM_MAP` |
-| `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment, then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
+| `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
 | `mcp-notify.js` | Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'` | `validateOnComplete()`, `buildNotifyPayload()`, `requestMcpNotify()`, `consumeMcpNotify()` |
 | `mcp-path-args.js` | amicus_council_run's path arguments, judged by their text before any filesystem call. | `mcpPathArgsError()` |
@@ -599,6 +602,7 @@ evals/
 | `council/run-debate-stage.js` |  | `runDebateStage()` |
 | `council/run-debate.js` |  | `runDebate()`, `nothingToDebate()`, `disputingJudges()`, `debateTargets()` |
 | `council/run-degrade.js` |  | `createDegradeSink()`, `noteDroppedMembers()` |
+| `council/run-dir-guard.js` | A council run dir's door for WRITERS (utils/fence-resolver.js: read its contract). Called once by every | `guardRunDir()`, `assertRunDirGuarded()`, `assertNoLinkBelowRun()`, `WRITTEN` |
 | `council/run-finalize.js` |  | `statusForExit()`, `resolveTerminalExit()`, `writeRunTerminal()`, `SIGNAL_EXIT` |
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
@@ -794,7 +798,7 @@ evals/
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
 | `utils/fence-memo.js` | The resolver's per-call memo (utils/fence-resolver.js, contract point 5). | `withFenceMemo()`, `currentFenceMemo()`, `createFenceMemo()` |
-| `utils/fence-messages.js` | What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the | `refusalSentence()`, `nameKind()`, `runDirUnreadableText()` |
+| `utils/fence-messages.js` | What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the | `refusalSentence()`, `nameKind()`, `runDirUnreadableText()`, `outDirLinkSentence()`, `hardLinkSentence()` |
 | `utils/fence-names.js` | The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no | `refusedName()`, `refusedRel()`, `hasControl()` |
 | `utils/fence-resolver.js` | THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree. | `listedNames()`, `resolvePhysical()`, `resolveBelow()`, `linksIn()`, `resolverOptions()` |
 | `utils/fold-marker.js` | Fold marker construction/parsing helpers — shared by prompt-builder.js | `FOLD_MARKER_PREFIX`, `generateFoldNonce()`, `buildFoldMarker()`, `trailingFoldMarkerRegex()`, `extractNonceFromText()` |
@@ -858,6 +862,7 @@ evals/
 | `utils/route-error.js` | Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a | `toStructuredError()`, `toCliMessage()`, `toErrorDocFields()`, `REASON_TEXT`, `ROUTE_ERROR_REASONS` |
 | `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `resolveRouteSync()`, `buildSuggestions()` |
 | `utils/route-suggestions.js` |  | `buildSuggestions()`, `applySuggestions()` |
+| `utils/run-file-write.js` | The one write call of the council run-dir writers (and of the events stream, which also lives in a run | `writeRunFile()`, `appendRunFile()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `killPortProcess()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()` |
@@ -873,6 +878,7 @@ evals/
 | `utils/start-helpers.js` | Start Command Helpers | `resolveLaunchModel()`, `deriveAlias()`, `maybeOfferProviderDefaults()` |
 | `utils/text-sanitize.js` | One third-party string, safe to render: no escapes, no bidi, one short line. | `collapseExcerpt()`, `MAX_EXCERPT_CHARS`, `safeFragment()`, `MAX_FRAGMENT_CHARS` |
 | `utils/thinking-validators.js` | Thinking Level Validators | `VARIANT_LEVELS`, `validateThinkingLevel()` |
+| `utils/trusted-real.js` | The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd, | `trustedRealpath()` |
 | `utils/ttft.js` | The one honesty predicate for the time-to-first-token probe (v4.9 W13). | `isMeasuredTtft()` |
 | `utils/untrusted-fence.js` | Untrusted sidecar output fence. | `fenceSidecarOutput()`, `defangOutboundFenceTags()`, `OUTBOUND_FENCE_TAGS` |
 | `utils/update-notice.js` | The MCP server is the one entry point that skips bin/amicus.js's update | `classifySelfInstall()`, `upgradeInstruction()`, `buildUpdateNotice()`, `maybeAppendUpdateNotice()`, `guideUpdateLine()` |

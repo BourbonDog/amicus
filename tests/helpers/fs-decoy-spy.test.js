@@ -9,14 +9,14 @@
  * tests/fence-fs-forms.test.js fails if production code uses one of them.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./temp-root'); // canonical temp roots (8.3 names expanded)
 const { installDecoySpy, removeTree } = require('./fs-decoy-spy');
 
 const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
 let root; let decoy; let link;
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'spy-self-')));
+  root = tempRoot('spy-self-');
   decoy = path.join(root, 'decoy');
   fs.mkdirSync(path.join(decoy, 'sub'), { recursive: true });
   fs.writeFileSync(path.join(decoy, 'x.json'), '{"a":1}');

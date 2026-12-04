@@ -32,12 +32,20 @@ All notable changes to Amicus are documented here. Format follows
   by the same text check, so a `.claude` shared across worktrees or kept with your dotfiles works as
   before; a link to another machine (or into macOS `/net`) is refused without being followed, and a
   directory on the way that cannot be listed is refused too. Below a run directory or the sessions
-  directory amicus creates no links, and it follows none there, wherever one points, for readers and
-  for writers alike: a run directory that holds a link is refused (the Council Workspace names the
-  entry), a command that opens a session through one stops with a message naming it (replace it with
-  the real file or directory), and a council run whose `--out-dir` holds a link where amicus writes
-  its sessions (`.claude`, its sessions directory, `_scratch`) is refused before anything is
-  written. This covers a run's `run.json`, `events.jsonl`, briefing, tally and verdict files,
+  directory amicus creates no links, and it follows none there, wherever one points. A reader refuses
+  a run directory that holds a link (the Council Workspace names the entry), and a command that opens
+  a session through one stops with a message naming it (replace it with the real file or directory).
+  A council run (`council run`, MCP `amicus_council_run`) and MCP `amicus_verdict` with an
+  `outDir` resolve their run directory the same way before they create or write anything, and
+  refuse one that holds a link in it, in its `_scratch`, or in the `.claude` and sessions
+  directories below them, naming the entry. A run directory that does not exist yet is created below
+  the directory amicus reached, and an `outDir` (or an `--out-dir` of a run without a local tool)
+  that reaches a folder outside the project through a link is refused. Each file a run then writes
+  into its run directory is checked again as it is written: the briefing, the reviews, the provisional
+  tally, the debate and chair files, `report.html` and `events.jsonl` are refused, not written through,
+  when one has become a link; `run.json`, `tally-input.json`, `tally.json` and `verdict.json` are
+  written by a rename, which replaces a link instead of following it. This covers a run's `run.json`,
+  `events.jsonl`, briefing, tally and verdict files,
   `report.html`, its artifacts, a session's directory and the files read from it, `amicus doctor`'s
   orphaned-tmp check and the files its `--fix` deletes, and `amicus resume`'s check for changed
   files. A session, wave or leg id read from a file is used only when it is a plain session id, and
@@ -49,6 +57,14 @@ All notable changes to Amicus are documented here. Format follows
   paths amicus prints (for example a `--json` document's `sessionDir`) are the link's target. The
   project directory itself may be reached through a link, and a project kept under OneDrive is not
   affected (cloud placeholders do not read as links; measured on Windows).
+- **Use a dedicated `--out-dir` (MCP: `outDir`).** An existing one, `.` included, is refused when it holds any
+  link, even an unrelated one such as a `node_modules` junction; choose an empty folder, or one only amicus writes to.
+- **A project opened through an 8.3 short spelling sees its own runs.** amicus places the project's
+  real path with the system's own long spelling (`C:\Users\RUNNER~1\...` becomes the full folder name),
+  so a run recorded with the long spelling is no longer refused as lying outside a project whose
+  working directory, or TEMP, is spelled short. A project on a mapped drive keeps its drive letter. A
+  run recorded through a short spelling and read through the long one is still refused (the walk
+  accepts only names a folder lists); open a project the same way each time.
 - **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
   containment before touching the filesystem at all". For a network path the resolve was itself the
   touch: it reached the network before containment was decided. The text check above now runs

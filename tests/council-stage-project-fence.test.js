@@ -10,13 +10,14 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('./helpers/fs-touch-spy');
 const runState = require('../src/council/run-state');
 const { buildCouncilStatusPayload, abortCouncilRun } = require('../src/mcp-council-awareness');
 
 let root; let project; let runDir;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-project-'));
+  root = tempRoot('stage-project-');
   project = path.join(root, 'proj');
   runDir = path.join(project, 'council-sp1');
 });

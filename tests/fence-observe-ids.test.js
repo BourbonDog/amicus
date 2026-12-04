@@ -17,6 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installDecoySpy, snapshot, removeTree } = require('./helpers/fs-decoy-spy');
 const { wrapEveryFsFunction } = require('./helpers/fs-touch-spy');
 const { capture } = require('./helpers/hostile-tree');
@@ -105,7 +106,7 @@ const POINTER_READERS = [
 ];
 
 let root;
-beforeEach(() => { jest.resetModules(); root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ids-'))); });
+beforeEach(() => { jest.resetModules(); root = tempRoot('ids-'); });
 afterEach(() => { jest.restoreAllMocks(); removeTree(root); });
 
 const BAD_CHAR = (s) => [...s].some((ch) => { const c = ch.codePointAt(0); return (c < 32 && c !== 10 && c !== 13 && c !== 9) || c === 127 || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069); });

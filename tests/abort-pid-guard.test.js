@@ -14,6 +14,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 
 jest.mock('../src/utils/logger', () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
@@ -34,7 +35,7 @@ beforeEach(() => {
   killSpy = jest.spyOn(process, 'kill').mockImplementation(() => true); // every pid looks alive; nothing is forwarded
   errSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
-  project = fs.mkdtempSync(path.join(os.tmpdir(), 'pid-guard-'));
+  project = tempRoot('pid-guard-');
 });
 afterEach(async () => {
   await new Promise((r) => setTimeout(r, 300)); // let any fire-and-forget abort finish against the mock

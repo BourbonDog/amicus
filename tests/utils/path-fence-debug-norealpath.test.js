@@ -7,13 +7,14 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { isRealpathContained } = require('../../src/utils/path-fence');
 const { logger } = require('../../src/utils/logger');
 
 afterEach(() => { jest.restoreAllMocks(); delete process.env.AMICUS_DEBUG_FENCE; });
 
 test('the diagnostic never calls realpath, and still reports an unresolved target', () => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fence-debug-')));
+  const dir = tempRoot('fence-debug-');
   try {
     fs.mkdirSync(path.join(dir, 'sub'));
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});

@@ -57,7 +57,7 @@ test('council verdict --render writes report.html with { mode: 0o600 }', async (
     expect(code).toBe(0);
     const reportCall = spy.mock.calls.find(([p]) => p === reportPath);
     expect(reportCall).toBeDefined();
-    expect(reportCall[2]).toEqual({ mode: 0o600 });
+    expect(reportCall[2]).toMatchObject({ mode: 0o600 }); // plus O_NOFOLLOW flags where the platform has them (utils/run-file-write.js)
   } finally {
     spy.mockRestore();
   }

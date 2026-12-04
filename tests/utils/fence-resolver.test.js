@@ -12,6 +12,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const cp = require('child_process');
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
 const { resolvePhysical, resolveBelow, linksIn, MAX_LINKS } = require('../../src/utils/fence-resolver');
@@ -202,7 +203,7 @@ describe('fail closed: an answer of no known shape is a refusal', () => {
 describe('agreement with fs.realpathSync.native on local paths', () => {
   let root; let project;
   beforeAll(() => {
-    root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'resolver-agree-')));
+    root = tempRoot('resolver-agree-');
     project = path.join(root, 'proj');
     fs.mkdirSync(path.join(project, 'a', 'b', 'averylongdirectoryname'), { recursive: true });
     fs.symlinkSync(path.join(project, 'a'), path.join(project, 'j'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -248,5 +249,19 @@ describe('agreement with fs.realpathSync.native on local paths', () => {
         expect({ label, cur, link: fs.lstatSync(cur).isSymbolicLink() }).toEqual({ label, cur, link: false });
       }
     }
+  });
+});
+
+// Fix round 4 (review M1): a Windows link target that is root-relative (`\data\run`: a root, no drive) names a
+// folder on the LINK's own drive, as Windows follows it, never on the drive the process happens to run from.
+describe('a win32 root-relative link target resolves on the link\'s drive', () => {
+  const W = (...parts) => path.win32.join(...parts);
+  test.each([['D:', W('D:\\', 'p')], ['E:', W('E:\\', 'work', 'p')]])('a link on %s', (drive, project) => {
+    const m = modelFs('win32', { [project]: 'dir', [W(project, '.claude')]: { link: W('\\', 'data', 'shared') },
+      [W(drive + '\\', 'data')]: 'dir', [W(drive + '\\', 'data', 'shared')]: 'dir',
+      [W('C:\\', 'data', 'shared')]: 'dir', [W('Z:\\', 'data', 'shared')]: 'dir' });
+    const r = pure(() => resolvePhysical(project, W(project, '.claude'), { io: m.fs, platform: 'win32', memo: null }));
+    expect(r.touches).toEqual([]);
+    expect(r.value).toEqual({ ok: true, physical: W(drive + '\\', 'data', 'shared'), exists: true });
   });
 });

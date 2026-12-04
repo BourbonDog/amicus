@@ -66,3 +66,20 @@ test('the Workspace row: a spelling refusal says so; any other unreadable run di
   expect(runDirUnreadableText({ code: 'ENOENT', spelling: true })).toMatch(/^run dir is not spelled as its folder stores it/);
   expect(runDirUnreadableText({ code: 'EACCES' })).toBe('run dir unreadable (EACCES)');
 });
+
+// Polish round (N4): a link found in an existing out-dir's own listing may be the user's own, unrelated link
+// (a node_modules junction with `--out-dir .`): the launch refusal leads with the remedy that is always
+// right, a dedicated out-dir, then names the entry. (N1): a hard-linked run file has its own sentence.
+test('the launch refusal for a link in an out-dir leads with a dedicated out-dir, then names the entry', () => {
+  const { outDirLinkSentence } = require('../../src/utils/fence-messages');
+  expect(outDirLinkSentence('node_modules', '--out-dir')).toBe('Choose a dedicated --out-dir (an empty folder, or one only amicus '
+    + 'writes to). This one holds a link, node_modules, and amicus creates no links in a run directory and follows none there, '
+    + 'so it writes nothing into it.');
+  expect(outDirLinkSentence('_scratch/x', 'outDir')).toMatch(/^Choose a dedicated outDir \(/);
+  expect([...outDirLinkSentence(`a${String.fromCharCode(27)}b`, '--out-dir')].some((ch) => ch.codePointAt(0) < 32)).toBe(false);
+});
+test('a hard-linked run file: shared with another name on disk, not written through', () => {
+  const { hardLinkSentence } = require('../../src/utils/fence-messages');
+  expect(hardLinkSentence('report.html')).toBe("The run directory's report.html is a file shared with another name on disk "
+    + '(a hard link), so amicus will not write through it. Delete it, or choose a dedicated out-dir (an empty folder).');
+});

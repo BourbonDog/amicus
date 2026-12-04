@@ -173,26 +173,16 @@ function getRunSessionDir(root, taskId) {
   return r.physical;
 }
 
-/** The entries below a council run dir a WRITER creates session dirs through (a stage root is the run dir or its `_scratch`). */
-const RUN_WRITE_WAY = [['.claude'], ['.claude', SESSIONS_DIR], ['_scratch'], ['_scratch', '.claude'], ['_scratch', '.claude', SESSIONS_DIR]];
-
 /**
- * Throws, naming the entry, when a link sits where a writer would create session dirs below the council
- * run dir `runDir` (or a stage root inside it): writers follow no link below a run dir, as readers do
+ * Throws, naming the entry, when a link sits in a directory a writer writes into below the council run dir
+ * `runDir` (or a stage root inside it): the run dir itself, `_scratch` and the `.claude` / sessions dirs
+ * below them (council/run-dir-guard.js :: WRITTEN). Writers follow no link below a run dir, as readers do
  * (getRunSessionDir; utils/fence-resolver.js contract point 4). A missing entry is fine: it is created.
  * @param {string} runDir the run dir, or a stage root (`<runDir>/_scratch`)
  */
 function assertRunDirWritable(runDir) {
-  const lw = require('./utils/fence-resolver');
   const run = path.basename(path.resolve(runDir)) === '_scratch' ? path.dirname(path.resolve(runDir)) : runDir; // a stage root
-  for (const parts of RUN_WRITE_WAY) {
-    const rel = path.join(...parts);
-    const r = lw.resolveBelow(run, rel);
-    if (!r.ok) {
-      throw new Error(`${refusalSentence({ ...r, component: path.basename(rel) }, rel, 'run')} `
-        + 'Or choose an --out-dir that holds no links.');
-    }
-  }
+  require('./council/run-dir-guard').assertNoLinkBelowRun(run);
 }
 
 module.exports = {

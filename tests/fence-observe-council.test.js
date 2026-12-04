@@ -14,6 +14,7 @@
  * (hostile-tree.js :: markRemote): no network-shaped string reaches a real filesystem call here.
  */
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { defineFenceObservation, relativeLinks, seedProject, markRemote, capture } = require('./helpers/hostile-tree');
 const { installDecoySpy, removeTree } = require('./helpers/fs-decoy-spy');
 
@@ -43,7 +44,7 @@ defineFenceObservation('observe-council-', [
 const relOnly = relativeLinks ? test : test.skip;
 relOnly('a run dir `council-r1 -> sub/../x`, `sub -> a/b`, `x -> <decoy>`: status reads a/x and never the decoy', async () => {
   const fs = require('fs'); const os = require('os');
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'observe-n2b-')));
+  const root = tempRoot('observe-n2b-');
   try {
     const { project, runDir } = seedProject(root);
     const decoy = path.join(root, 'decoy-n2b');

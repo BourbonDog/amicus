@@ -1556,8 +1556,11 @@ const handlers = {
         if (!isPathInside(outDir, cwd)) {
           return textResult(`outDir must resolve to a path inside the project directory (${cwd}).`, true);
         }
-        fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
-        fs.writeFileSync(path.join(outDir, 'report.html'), buildReport({ verdict }, { format: 'html' }), { mode: 0o600 });
+        // The write door (council/run-dir-guard.js): resolved physically and inside the project, no link in it.
+        const g = require('./council/run-dir-guard').guardRunDir(cwd, outDir, { inside: true, flag: 'an outDir' });
+        if (!g.ok) { return textResult(g.message, true); }
+        fs.mkdirSync(g.physical, { recursive: true, mode: 0o700 });
+        require('./utils/run-file-write').writeRunFile(path.join(g.physical, 'report.html'), buildReport({ verdict }, { format: 'html' }), { mode: 0o600 });
       }
       return textResult(fenceSidecarOutput(md));
     } catch (err) { return textResult(`verdict build failed: ${err.message}`, true); }
@@ -1594,8 +1597,8 @@ const handlers = {
   // `project` itself.
   amicus_spend: (input, project) => require('./mcp-spend').amicus_spend(input, project),
 };
-// One resolver memo per status poll (utils/fence-memo.js): each directory is listed once, not once per leg.
-handlers.amicus_status = ((f) => (input, project) => require('./utils/fence-memo').withFenceMemo(() => f.call(handlers, input, project)))(handlers.amicus_status);
+// One resolver memo per status poll and per list (utils/fence-memo.js): each directory is listed once, not once per leg or session.
+for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (input, project) => require('./utils/fence-memo').withFenceMemo(() => f.call(handlers, input, project)))(handlers[k]); }
 
 /** Start the MCP server on stdio transport */
 async function startMcpServer() {

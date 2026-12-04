@@ -12,6 +12,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { buildFoldText } = require('../src/workspace/fold-format');
 const { runWatchLoop } = require('../src/observe/watch-render');
 
@@ -66,7 +67,7 @@ describe('the Workspace fold', () => {
 
 describe('amicus watch --json event lines', () => {
   let root;
-  beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'watch-json-')); });
+  beforeEach(() => { root = tempRoot('watch-json-'); });
   afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
   async function watchJson(events) {

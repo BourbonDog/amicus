@@ -18,6 +18,8 @@ const { logger } = require('../utils/logger');
 
 const EVENTS_FILE = 'events.jsonl';
 const EVENTS_SCHEMA_VERSION = 1;
+/** The dirs whose events.jsonl failure has been said at warn level in this process (once per run dir). */
+const warnedDirs = new Set();
 
 /**
  * Append one enveloped event line. Best-effort; swallows all failure.
@@ -33,9 +35,17 @@ function appendEvent(dir, payload) {
       schemaVersion: EVENTS_SCHEMA_VERSION, type: 'event',
       event, ts: new Date().toISOString(), id, ...rest,
     }) + '\n';
-    fs.appendFileSync(path.join(dir, EVENTS_FILE), line);
+    require('../utils/run-file-write').appendRunFile(path.join(dir, EVENTS_FILE), line); // refused when events.jsonl is a link
   } catch (e) {
-    logger.debug('events append failed (best-effort, run unaffected)', { error: e.message });
+    // Said once per dir at warn level: without events.jsonl a `watch` of this run shows no progress, so a
+    // refused or failed append (a link at the file, say) must not look like a stalled run. The run continues.
+    if (!warnedDirs.has(dir)) {
+      warnedDirs.add(dir);
+      logger.warn('events.jsonl could not be written, so `amicus watch` will not show this run\'s progress (the run continues)',
+        { dir, error: e.message });
+    } else {
+      logger.debug('events append failed (best-effort, run unaffected)', { error: e.message });
+    }
   }
 }
 

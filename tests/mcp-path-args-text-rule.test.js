@@ -12,6 +12,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('./helpers/fs-touch-spy');
 const mcp = require('../src/mcp-server');
 // Required lazily, so the reader tests above report their own result before these exports exist.
@@ -66,7 +67,7 @@ describe('the MCP project argument is judged by its text before any filesystem c
   });
 
   test('a local project under an allowed root still resolves', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-text-rule-'));
+    const dir = tempRoot('mcp-text-rule-');
     try {
       const { resolvedPath } = require('../src/project-root-allowlist');
       expect(await mcp.resolveProjectDir(dir, null)).toBe(resolvedPath(dir));

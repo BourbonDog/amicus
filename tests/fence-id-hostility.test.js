@@ -19,6 +19,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const cp = require('child_process');
 const { installDecoySpy, snapshot } = require('./helpers/fs-decoy-spy');
 const { capture } = require('./helpers/hostile-tree');
@@ -118,7 +119,7 @@ const ENTRY_POINTS = [
 ];
 
 let root;
-beforeEach(() => { jest.resetModules(); root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'id-hostility-'))); });
+beforeEach(() => { jest.resetModules(); root = tempRoot('id-hostility-'); });
 afterEach(() => {
   jest.restoreAllMocks();
   // Links first, so the tree delete never goes through one.

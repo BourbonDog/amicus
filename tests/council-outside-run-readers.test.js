@@ -22,12 +22,13 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const runState = require('../src/council/run-state');
 const { outsideRunHint } = require('../src/council/outside-run-hint');
 
 let root; let project; let outside;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-readers-'));
+  root = tempRoot('outside-readers-');
   project = path.join(root, 'proj');
   fs.mkdirSync(project);
   outside = path.join(root, 'out-run');

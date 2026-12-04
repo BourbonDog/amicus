@@ -193,7 +193,7 @@ amicus council run --prompt-file briefing.md --models gemini,glm --chair deepsee
 | `--chair <model>` | Verdict synthesizer. Default `deepseek`; must **not** be a bench seat (pre-flight error). |
 | `--critic <model>` | Optional adversarial seat; must **be** a bench seat. Mutually exclusive with `--lenses`. |
 | `--lenses <s1,s2,...>` | Expert lenses, one per seat (count must equal seat count); forces `--no-ledger` semantics. |
-| `--out-dir <dir>` | Run directory. Default `./council-<runId>/`. Must resolve inside the project directory — a path that escapes it is rejected with `BAD_ARGS`. A directory that already holds another run's `run.json`, or a finished record under the same run id, is refused with `BAD_ARGS` too, naming that run; a folder holding other files but no `run.json` (a briefing, say) is fine. Pick a fresh folder, or move the old run's folder aside; for a reused `--run-id`, pass a fresh one, or none. |
+| `--out-dir <dir>` | Run directory. Default `./council-<runId>/`. Must resolve inside the project directory — a path that escapes it is rejected with `BAD_ARGS`. A directory that already holds another run's `run.json`, or a finished record under the same run id, is refused with `BAD_ARGS` too, naming that run; a folder holding other files but no `run.json` (a briefing, say) is fine. Pick a fresh folder, or move the old run's folder aside; for a reused `--run-id`, pass a fresh one, or none. Make it a dedicated folder (an empty one, or one only amicus writes to): an existing folder that holds any link, even an unrelated one such as a `node_modules` junction when the out-dir is `.`, is refused. |
 | `--json` | Emit the council-run document on stdout (error envelope + documented exit codes on failure). |
 | `--max-cost <$>` | **Whole-run** ceiling on **known** spend, checked before each paid stage launch. A leg whose cost cannot be determined does not count against it and never halts the run; when the total is inexact and a ceiling is set, the run exits `2`. |
 | `--timeout <min>` | **Per-leg** timeout (fanout semantics); bound the aggregate with your CI job timeout. |
@@ -1009,7 +1009,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `chair` — the synthesizing model (default `deepseek`). Must NOT be a bench seat.
 - `critic` — swap one bench seat to an adversarial brief. Must BE a bench seat; mutually exclusive with `lenses`.
 - `lenses` — one expert lens per seat (count must equal seat count). Forces no-ledger; mutually exclusive with `critic`.
-- `outDir` — the run directory. Default `<project>/council-<runId>/`. Refused, before anything is written, when it already holds another run's `run.json`; the error names that run.
+- `outDir` — the run directory. Default `<project>/council-<runId>/`. Refused, before anything is written, when it already holds another run's `run.json` (the error names that run), when a folder the run writes in (the run directory, its `_scratch`, or the `.claude` and sessions folders below them) holds a link, or when it leads outside the project through one.
 - `maxCost` — whole-run USD ceiling, checked before each paid stage launch.
 - `noCostGate` — disable the per-leg price gate for the WHOLE run, repairs and chair included. Independent of `maxCost`, which still caps the total. See [Cost gate](configuration.md#cost-gate).
 - `timeoutMinutes` — per-leg timeout in minutes (fanout semantics). Default 15.

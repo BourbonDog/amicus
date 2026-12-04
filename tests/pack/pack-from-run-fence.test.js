@@ -9,6 +9,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
 const { parseArgs } = require('../../src/cli');
 const { handlePack } = require('../../src/cli-handlers-pack');
@@ -18,9 +19,9 @@ const { outsideRunHint } = require('../../src/council/outside-run-hint');
 const UNC = '\\\\192.0.2.1\\share\\x';
 let tmp; let root; let project; let out; let err;
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-fence-cfg-'));
+  tmp = tempRoot('pack-fence-cfg-');
   process.env.AMICUS_CONFIG_DIR = tmp;
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-fence-'));
+  root = tempRoot('pack-fence-');
   project = path.join(root, 'proj');
   fs.mkdirSync(project);
   out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);

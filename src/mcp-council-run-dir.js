@@ -1,6 +1,6 @@
 /**
  * @module mcp-council-run-dir
- * amicus_council_run's run dir: `outDir` resolved and refused before any write (containment, then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
+ * amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
  */
 
 'use strict';
@@ -30,12 +30,15 @@ function resolveMcpRunDir(input, project, runId) {
   if (!isPathInside(runDir, project)) {
     return { error: `outDir must resolve to a path inside the project directory (${project}).` };
   }
-  const other = otherRunInDir(runDir, runId);
+  // The write door (council/run-dir-guard.js): resolved physically and inside the project, no link in it.
+  const g = require('./council/run-dir-guard').guardRunDir(project, runDir, { inside: true, flag: 'an outDir' });
+  if (!g.ok) { return { error: g.message }; }
+  const other = otherRunInDir(g.physical, runId);
   if (other) {
     const held = other.runId ? `run ${other.runId}'s run.json` : 'a run.json that is not a readable run record';
-    return { error: `outDir '${runDir}' already holds ${held} — pick an outDir with no run.json in it, or move the old run's folder aside.` };
+    return { error: `outDir '${g.physical}' already holds ${held} — pick an outDir with no run.json in it, or move the old run's folder aside.` };
   }
-  return { runDir };
+  return { runDir: g.physical }; // the only path the handler creates and writes
 }
 
 module.exports = { resolveMcpRunDir };

@@ -140,7 +140,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   const briefingPath = path.join(runDir, 'briefing.md');
   try {
     fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(briefingPath, briefing, { mode: 0o600 });
+    require('./utils/run-file-write').writeRunFile(briefingPath, briefing, { mode: 0o600 }); // refused when briefing.md is a link
     runState.initRun(runDir, {
       schemaVersion: 2, type: 'council-run', runId, status: 'running', stages: [],
       bench, chair, critic, lenses, labelMap: null,

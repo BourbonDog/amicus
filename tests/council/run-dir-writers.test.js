@@ -10,13 +10,14 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installDecoySpy, snapshot, removeTree } = require('../helpers/fs-decoy-spy');
 
 const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
 let root; let project; let runDir; let decoy;
 beforeEach(() => {
   jest.resetModules();
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'run-writers-')));
+  root = tempRoot('run-writers-');
   project = path.join(root, 'proj');
   runDir = path.join(project, 'out');
   decoy = path.join(root, 'decoy');
@@ -42,7 +43,7 @@ describe('initCouncilRun: a link below the run dir is refused before anything is
     try { require('../../src/council/run-state').initCouncilRun(seed()); } catch (e) { threw = e; } finally { spy.uninstall(); }
     expect(spy.touches).toEqual([]);
     expect(snapshot(decoy)).toEqual(before);
-    expect(threw && threw.message).toMatch(/is a link inside a run directory/);
+    expect(threw && threw.message).toMatch(/^(Error: )?Choose a dedicated (--out-dir|outDir) \(an empty folder, or one only amicus writes to\)\. This one holds a link, /);
     expect(threw.message).toContain(rel.split(path.sep)[0]);
     expect(fs.existsSync(path.join(runDir, 'run.json'))).toBe(false);
   });
@@ -63,7 +64,7 @@ describe('launchWave: a stage root with a link below the run dir is refused, and
     try { await launchWave({ models: ['a'], prompt: 'p', project: stage, waveId: 'w1', role: 'seat' }); } catch (e) { threw = e; } finally { spy.uninstall(); }
     expect(spy.touches).toEqual([]);
     expect(fanoutFn).not.toHaveBeenCalled();
-    expect(threw && threw.message).toMatch(/is a link inside a run directory/);
+    expect(threw && threw.message).toMatch(/^(Error: )?Choose a dedicated (--out-dir|outDir) \(an empty folder, or one only amicus writes to\)\. This one holds a link, /);
   });
 });
 
@@ -71,4 +72,194 @@ test('the door writers used before (getSessionDir) follows a `.claude` link insi
   plantAt('.claude');
   const dir = require('../../src/session-manager').getSessionDir(runDir, 'n1');
   expect(path.relative(decoy, dir).startsWith('..')).toBe(false); // a NEW session dir would be created in the decoy
+});
+
+// ---- Fix round 4 (W1): a link at a FILE a run writes, and the run dir's own physical place ----
+const FILES = ['briefing.md', 'report.html', 'review-a.md', 'chair-output.md', 'run.json'];
+const { modelFs } = require('../helpers/model-fs');
+const { fileLinks } = require('../helpers/hostile-tree');
+/** Can a hard link be made here? (fs.linkSync needs no privilege on NTFS or POSIX; reported skipped by name if not.) */
+const hardLinks = (() => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-cap-'));
+  try { fs.writeFileSync(path.join(d, 'f'), ''); fs.linkSync(path.join(d, 'f'), path.join(d, 'g')); return true; } catch { return false; } finally { fs.rmSync(d, { recursive: true, force: true }); }
+})();
+
+function plantFileLink(name, asDir) {
+  const at = path.join(runDir, name);
+  if (asDir) { fs.symlinkSync(decoy, at, DIR_LINK); return decoy; }
+  const target = path.join(decoy, 'target.txt');
+  fs.writeFileSync(target, 'decoy');
+  fs.symlinkSync(target, at, 'file');
+  return target;
+}
+
+describe('the write door: a link at a file a run writes is refused up front, naming it (model filesystem, every platform)', () => {
+  const PLATFORMS = { win32: ['C:\\p', path.win32], darwin: ['/p', path.posix], linux: ['/p', path.posix] };
+  const rows = [];
+  for (const name of FILES) { for (const platform of Object.keys(PLATFORMS)) { rows.push([name, platform]); } }
+  const tree = (platform, extra) => {
+    const [proj, P] = PLATFORMS[platform];
+    const out = P.join(proj, 'out');
+    return { P, proj, out, m: modelFs(platform, { [proj]: 'dir', [out]: 'dir', [P.join(out, 'notes.md')]: 'file', [P.join(out, '_scratch')]: 'dir', ...extra(P, out, proj) }) };
+  };
+  test.each(rows)('%s on %s', (name, platform) => {
+    const { proj, out, m } = tree(platform, (Q, o, p) => ({ [Q.join(o, name)]: { link: Q.join(p, '..', 'elsewhere', 'target') } }));
+    const g = require('../../src/council/run-dir-guard').guardRunDir(proj, out, { deps: { fs: m.fs, platform } });
+    expect(g.ok).toBe(false);
+    expect(g.message).toMatch(/^(Error: )?Choose a dedicated (--out-dir|outDir) \(an empty folder, or one only amicus writes to\)\. This one holds a link, /);
+    expect(g.message).toContain(name);
+    expect(m.calls.filter(([, p]) => String(p).includes('elsewhere'))).toEqual([]); // never looked through
+  });
+  test.each(Object.keys(PLATFORMS))('a link inside `_scratch` is refused too (%s)', (platform) => {
+    const { proj, out, m } = tree(platform, (Q, o, p) => ({ [Q.join(o, '_scratch', 'bundle.md')]: { link: Q.join(p, '..', 'elsewhere') } }));
+    const g = require('../../src/council/run-dir-guard').guardRunDir(proj, out, { deps: { fs: m.fs, platform } });
+    expect(g.ok).toBe(false);
+    expect(g.message).toContain('bundle.md');
+  });
+  test.each(Object.keys(PLATFORMS))('control (%s): a run dir of plain files passes, and the physical path is returned', (platform) => {
+    const { out, proj, m } = tree(platform, () => ({}));
+    expect(require('../../src/council/run-dir-guard').guardRunDir(proj, out, { deps: { fs: m.fs, platform } }))
+      .toEqual({ ok: true, physical: out, exists: true });
+  });
+  test.each(Object.keys(PLATFORMS))('a run dir that does not exist yet is placed below its physically resolved parent (%s)', (platform) => {
+    const { P, proj, m } = tree(platform, (Q, o, p) => ({ [Q.join(p, 'via')]: { link: Q.join(p, 'real') }, [Q.join(p, 'real')]: 'dir' }));
+    const g = require('../../src/council/run-dir-guard').guardRunDir(proj, P.join(proj, 'via', 'new-run'), { deps: { fs: m.fs, platform } });
+    expect(g).toEqual({ ok: true, physical: P.join(proj, 'real', 'new-run'), exists: false });
+  });
+});
+
+describe('writeRunFile / appendRunFile: a link at the file itself is refused, and nothing is written', () => {
+  const writeRunFile = (...a) => require('../../src/utils/run-file-write').writeRunFile(...a); // loaded per test (jest.resetModules)
+  const appendRunFile = (...a) => require('../../src/utils/run-file-write').appendRunFile(...a);
+  const io = (st) => ({ lstatSync: jest.fn(() => { if (st instanceof Error) { throw st; } return st; }), writeFileSync: jest.fn(), appendFileSync: jest.fn() });
+  test.each([['writeRunFile', 'writeFileSync'], ['appendRunFile', 'appendFileSync']])('%s: a model lstat that says link', (fn, call) => {
+    const i = io({ isSymbolicLink: () => true });
+    const f = fn === 'writeRunFile' ? writeRunFile : appendRunFile;
+    expect(() => f(path.join('x', 'report.html'), 'd', {}, i)).toThrow(/report\.html is a link inside a run directory/);
+    expect(i[call]).not.toHaveBeenCalled();
+  });
+  test.each([['missing', Object.assign(new Error('ENOENT'), { code: 'ENOENT' })], ['plain', { isSymbolicLink: () => false }]])('control: a %s file is written', (_k, st) => {
+    const i = io(st);
+    writeRunFile(path.join('x', 'report.html'), 'd', { mode: 0o600 }, i);
+    expect(i.writeFileSync).toHaveBeenCalledTimes(1);
+    expect(i.writeFileSync.mock.calls[0][2]).toMatchObject({ mode: 0o600 });
+  });
+  // Polish round (N1): an existing regular file with another name on disk (a hard link) is not written through.
+  test('a model lstat that says regular file with two names: refused as a hard link, nothing written', () => {
+    const i = io({ isSymbolicLink: () => false, isFile: () => true, nlink: 2 });
+    expect(() => writeRunFile(path.join('x', 'report.html'), 'd', {}, i)).toThrow(/report\.html is a file shared with another name on disk \(a hard link\)/);
+    expect(i.writeFileSync).not.toHaveBeenCalled();
+  });
+  test('control: a regular file with one name is written', () => {
+    const i = io({ isSymbolicLink: () => false, isFile: () => true, nlink: 1 });
+    writeRunFile(path.join('x', 'report.html'), 'd', {}, i);
+    expect(i.writeFileSync).toHaveBeenCalledTimes(1);
+  });
+  (hardLinks ? test : test.skip)('a real hard link named report.html is refused, the other name left as it was (needs fs.linkSync)', () => {
+    const other = path.join(decoy, 'other.txt');
+    fs.writeFileSync(other, 'decoy');
+    fs.linkSync(other, path.join(runDir, 'report.html'));
+    expect(() => writeRunFile(path.join(runDir, 'report.html'), 'x')).toThrow(/a hard link/);
+    expect(fs.readFileSync(other, 'utf8')).toBe('decoy');
+  });
+  test('an honest second write of the same run file is not refused (amicus never hard-links run files)', () => {
+    writeRunFile(path.join(runDir, 'report.html'), 'one');
+    writeRunFile(path.join(runDir, 'report.html'), 'two');
+    expect(fs.readFileSync(path.join(runDir, 'report.html'), 'utf8')).toBe('two');
+  });
+  test('an lstat that fails otherwise is not written through (fail closed)', () => {
+    const i = io(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+    expect(() => writeRunFile('report.html', 'd', {}, i)).toThrow();
+    expect(i.writeFileSync).not.toHaveBeenCalled();
+  });
+  test.each(FILES)('a real directory link (a junction on Windows) named %s is refused, its target untouched', (name) => {
+    const watched = plantFileLink(name, true);
+    const before = snapshot(watched);
+    const spy = installDecoySpy([decoy]);
+    let threw = null;
+    try { writeRunFile(path.join(runDir, name), 'x'); } catch (e) { threw = e; } finally { spy.uninstall(); }
+    expect(spy.touches).toEqual([]);
+    expect(snapshot(watched)).toEqual(before);
+    expect(threw && threw.message).toMatch(/is a link inside a run directory/);
+  });
+  // A FILE symlink needs symlink privilege on Windows: listed as skipped BY NAME where it cannot be made; the
+  // model rows above cover the same names on every platform.
+  (fileLinks ? test.each(FILES) : test.skip.each(FILES))('a real FILE symlink named %s is refused, its target untouched (needs symlink privilege)', (name) => {
+    const target = plantFileLink(name, false);
+    let threw = null;
+    try { writeRunFile(path.join(runDir, name), 'x'); } catch (e) { threw = e; }
+    expect(fs.readFileSync(target, 'utf8')).toBe('decoy');
+    expect(threw && threw.message).toMatch(/is a link inside a run directory/);
+  });
+});
+
+describe('the CLI door (council run --out-dir): a link in the out-dir is refused before anything is written', () => {
+  const door = (dir, extra = {}) => require('../../src/cli-council-run-tools').checkCouncilRunTools({
+    args: { 'out-dir': dir, ...extra }, explicitKeys: new Set(), runDir: path.resolve(project, dir), project, runId: 'r9' });
+  test.each(FILES)('a directory link named %s', (name) => {
+    plantFileLink(name, true);
+    const before = snapshot(decoy);
+    const spy = installDecoySpy([decoy]);
+    let r;
+    try { r = door('out'); } finally { spy.uninstall(); }
+    expect(spy.touches).toEqual([]);
+    expect(snapshot(decoy)).toEqual(before);
+    expect(r.error && r.error.message).toMatch(/^(Error: )?Choose a dedicated (--out-dir|outDir) \(an empty folder, or one only amicus writes to\)\. This one holds a link, /);
+    expect(r.error.message).toContain(name);
+  });
+  test('control: a plain existing out-dir passes, and the physical run dir is handed on', () => {
+    expect(door('out')).toMatchObject({ error: null, runDir });
+  });
+  test('an out-dir that is itself a link to a folder outside the project is refused (no local tool)', () => {
+    fs.symlinkSync(decoy, path.join(project, 'elsewhere'), DIR_LINK);
+    const r = door('elsewhere');
+    expect(r.error && r.error.message).toMatch(/outside the project/);
+  });
+});
+
+describe('the MCP door (amicus_council_run outDir): resolved physically, and refused before any write', () => {
+  const door = (outDir) => require('../../src/mcp-council-run-dir').resolveMcpRunDir({ outDir }, project, 'r9');
+  test.each(FILES)('a directory link named %s', (name) => {
+    plantFileLink(name, true);
+    const before = snapshot(decoy);
+    const r = door('out');
+    expect(snapshot(decoy)).toEqual(before);
+    expect(r.error).toMatch(/^(Error: )?Choose a dedicated (--out-dir|outDir) \(an empty folder, or one only amicus writes to\)\. This one holds a link, /);
+    expect(r.error).toContain(name);
+  });
+  test('control: a plain existing out-dir resolves to its physical path', () => {
+    expect(door('out')).toEqual({ runDir });
+  });
+  test('an outDir that is a link to a folder outside the project, or below one, is refused', () => {
+    fs.symlinkSync(decoy, path.join(project, 'elsewhere'), DIR_LINK);
+    expect(door('elsewhere').error).toMatch(/inside the project/);
+    expect(door(path.join('elsewhere', 'run')).error).toMatch(/inside the project/);
+    expect(fs.existsSync(path.join(decoy, 'run'))).toBe(false);
+  });
+});
+
+/** Every run-dir writer writes through utils/run-file-write.js (one lstat, a link refused), never a bare fs write. */
+const WRITERS = ['src/mcp-council-run.js', 'src/council/run.js', 'src/council/run-launch.js', 'src/council/run-verdict-files.js',
+  'src/council/run-assemble.js', 'src/council/run-stage2.js', 'src/council/run-stage2-judge.js', 'src/council/run-debate.js',
+  'src/council/run-debate-stage.js', 'src/council/run-debate-revote.js', 'src/cli-handlers-council.js', 'src/observe/events.js'];
+test.each(WRITERS)('%s writes files only through the run-file helper', (file) => {
+  const text = fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
+  expect(text.match(/\bfs\.(writeFileSync|appendFileSync|createWriteStream)\(/g)).toBeNull();
+});
+
+describe('the doors hand on the PHYSICAL run dir: a new run dir reached through an in-project link is created at its target', () => {
+  beforeEach(() => {
+    fs.mkdirSync(path.join(project, 'real'));
+    fs.symlinkSync(path.join(project, 'real'), path.join(project, 'via'), DIR_LINK);
+  });
+  test('MCP outDir', () => {
+    expect(require('../../src/mcp-council-run-dir').resolveMcpRunDir({ outDir: path.join('via', 'new-run') }, project, 'r9'))
+      .toEqual({ runDir: path.join(project, 'real', 'new-run') });
+  });
+  test('CLI --out-dir', () => {
+    const dir = path.join('via', 'new-run');
+    const r = require('../../src/cli-council-run-tools').checkCouncilRunTools({
+      args: { 'out-dir': dir }, explicitKeys: new Set(), runDir: path.resolve(project, dir), project, runId: 'r9' });
+    expect(r).toMatchObject({ error: null, runDir: path.join(project, 'real', 'new-run') });
+  });
 });

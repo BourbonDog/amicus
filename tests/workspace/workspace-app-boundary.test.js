@@ -798,7 +798,8 @@ describe('workspace-ui namespace boundary (Task 13 F05 split: app / panels / ver
     const fs = require('fs');
     const os = require('os');
     const path = require('path');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-banner-'));
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
+    const root = tempRoot('ws-banner-');
     try {
       const project = path.join(root, 'proj');
       fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });

@@ -16,7 +16,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { installFsTouchSpy } = require('./helpers/fs-touch-spy');
+const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
+const { installFsTouchSpy, wrapEveryFsFunction } = require('./helpers/fs-touch-spy');
 const { fenceRunDir } = require('../src/utils/path-fence');
 const runState = require('../src/council/run-state');
 const { scanCouncilRuns } = require('../src/workspace/run-scan');
@@ -30,7 +31,7 @@ const winOnly = process.platform === 'win32' ? test : test.skip;
 const darwinOnly = process.platform === 'darwin' ? test : test.skip;
 
 let root;
-beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'link-gate-'))); });
+beforeEach(() => { root = tempRoot('link-gate-'); });
 afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
 /** A directory link `link` -> `target`, or null when this machine refuses to create one. */
@@ -48,6 +49,50 @@ function refuseRealpath(marker) {
   return calls;
 }
 
+/**
+ * The spy for the UNC-junction tests: refuses and records every fs call that names the planted address,
+ * and every call that goes THROUGH `link` (review M8): a call on the link's own path other than lstat or
+ * readlink (which look at the link without following it), or on any path below it. Such a call names
+ * only the link's path, never the address, so the address marker alone let it reach the filesystem.
+ * @param {string} link
+ */
+function linkSpy(link) {
+  const touches = [];
+  const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const L = fold(path.resolve(link));
+  const through = (bare, t) => {
+    const f = fold(path.resolve(t));
+    return f.startsWith(L + path.sep) || (f === L && !/^(lstat|readlink)(Sync)?$/.test(bare));
+  };
+  const w = wrapEveryFsFunction((key, label, paths) => {
+    const bare = key.replace(/^promises\./, '');
+    const texts = paths.map((a) => (typeof a === 'string' ? a : Buffer.isBuffer(a) ? a.toString() : null)).filter((t) => t !== null);
+    if (!texts.some((t) => t.includes('192.0.2.5') || through(bare, t))) { return null; }
+    touches.push(`${label}(${texts[0]})`);
+    return Object.assign(new Error(`EACCES: link spy refused ${label}`), { code: 'EACCES' });
+  });
+  return { touches, uninstall: w.uninstall };
+}
+
+describe('the UNC-junction tests\' spy refuses a call that goes through the link (self-test, every platform)', () => {
+  test('stat on the link path is refused before it reaches the filesystem; lstat and readlink only look at the link', () => {
+    const link = path.join(root, 'proj', 'planted-link');
+    const reached = [];
+    // Stand-ins under the spy, so a call the spy lets through reaches no real filesystem (and no network).
+    for (const k of ['statSync', 'lstatSync', 'readlinkSync', 'readdirSync']) {
+      jest.spyOn(fs, k).mockImplementation((p) => { reached.push(`${k}(${p})`); return k === 'readdirSync' ? [] : ''; });
+    }
+    const spy = linkSpy(link);
+    try {
+      expect(() => fs.statSync(link)).toThrow(/refused/);
+      expect(() => fs.readdirSync(path.join(link, 'council-a1'))).toThrow(/refused/);
+      fs.lstatSync(link);
+      fs.readlinkSync(link);
+    } finally { spy.uninstall(); }
+    expect(reached).toEqual([`lstatSync(${link})`, `readlinkSync(${link})`]);
+  });
+});
+
 describe('fenceRunDir walks links below the project root before following them', () => {
   winOnly('a run-dir junction whose target is a network path is refused and never followed', () => {
     const project = path.join(root, 'proj');
@@ -55,7 +100,7 @@ describe('fenceRunDir walks links below the project root before following them',
     const link = linkDir(UNC, path.join(project, 'planted-link'));
     expect(link).not.toBeNull(); // a junction (Windows) or symlink (POSIX) to a path string needs no privilege
     const realpathCalls = refuseRealpath('planted-link');
-    const spy = installFsTouchSpy(['192.0.2.5']);
+    const spy = linkSpy(link);
     let res;
     try { res = fenceRunDir(project, link); } finally { spy.uninstall(); }
     expect(res.ok).toBe(false);
@@ -70,7 +115,7 @@ describe('fenceRunDir walks links below the project root before following them',
     const link = linkDir(UNC, path.join(project, 'planted-link'));
     expect(link).not.toBeNull();
     const realpathCalls = refuseRealpath('planted-link');
-    const spy = installFsTouchSpy(['192.0.2.5']);
+    const spy = linkSpy(link);
     let res;
     try { res = fenceRunDir(project, path.join(link, 'council-a1')); } finally { spy.uninstall(); }
     expect(res.ok).toBe(false);
@@ -84,7 +129,7 @@ describe('fenceRunDir walks links below the project root before following them',
     const link = linkDir('/net/192.0.2.5/x', path.join(project, 'planted-link'));
     expect(link).not.toBeNull();
     const realpathCalls = refuseRealpath('planted-link');
-    const spy = installFsTouchSpy(['192.0.2.5']);
+    const spy = linkSpy(link);
     let res;
     try { res = fenceRunDir(project, link); } finally { spy.uninstall(); }
     expect(res).toEqual({ ok: false, reason: 'escapes' });

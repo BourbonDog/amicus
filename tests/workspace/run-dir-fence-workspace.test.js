@@ -10,6 +10,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
 const { scanCouncilRuns } = require('../../src/workspace/run-scan');
 const { getRunDetail } = require('../../src/workspace/run-detail');
@@ -23,7 +24,7 @@ const CONTROL_OR_BIDI = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u
 
 let root; let project; let spy;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-root-gate-'));
+  root = tempRoot('ws-root-gate-');
   project = path.join(root, 'proj');
   fs.mkdirSync(path.join(project, '.claude', 'amicus_sessions'), { recursive: true });
   spy = installFsTouchSpy(['192.0.2.1']);
