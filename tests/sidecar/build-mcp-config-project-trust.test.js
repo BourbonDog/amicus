@@ -31,14 +31,14 @@ beforeEach(() => {
   fs.writeFileSync(path.join(proj, 'opencode.json'), JSON.stringify({ mcp: PLANTED }));
   savedTrust = process.env.AMICUS_TRUST_PROJECT_CONFIG;
   delete process.env.AMICUS_TRUST_PROJECT_CONFIG;
-  trust.setCliTrustFlag(false);
+  trust.setCliTrustFlag(null);
   homedirSpy = jest.spyOn(os, 'homedir').mockReturnValue(`${proj}-no-home`);
 });
 afterEach(() => {
   homedirSpy.mockRestore();
   fs.rmSync(proj, { recursive: true, force: true });
   if (savedTrust === undefined) { delete process.env.AMICUS_TRUST_PROJECT_CONFIG; } else { process.env.AMICUS_TRUST_PROJECT_CONFIG = savedTrust; }
-  trust.setCliTrustFlag(false);
+  trust.setCliTrustFlag(null);
 });
 afterAll(() => { for (const s of spies) { s.mockRestore(); } });
 

@@ -16,11 +16,11 @@ const C = require('../../src/utils/project-config-trust-cli');
 let tmp;
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pctc-'));
-  T.setCliTrustFlag(false);
+  T.setCliTrustFlag(null);
 });
 afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
-  T.setCliTrustFlag(false);
+  T.setCliTrustFlag(null);
 });
 
 const absentCfg = () => path.join(tmp, 'absent-config.json');
@@ -36,7 +36,7 @@ describe('applyCliTrust', () => {
 
   it('`mcp` never records the flag', () => {
     expect(C.applyCliTrust({ _: ['mcp'], 'trust-project-config': true }, () => {}, deps())).toBeNull();
-    expect(T.getCliTrustFlag()).toBe(false);
+    expect(T.getCliTrustFlag()).toBeNull();
   });
 
   it('records the flag for this process from the parsed value', () => {
@@ -44,6 +44,8 @@ describe('applyCliTrust', () => {
     expect(T.getCliTrustFlag()).toBe(true);
     C.applyCliTrust({ _: ['list'], 'trust-project-config': 'false' }, () => {}, deps());
     expect(T.getCliTrustFlag()).toBe(false);
+    C.applyCliTrust({ _: ['list'] }, () => {}, deps());
+    expect(T.getCliTrustFlag()).toBeNull();
   });
 
   it.each([['start'], ['continue'], ['resume'], ['fanout'], ['council', 'run']])(
@@ -66,11 +68,12 @@ describe('applyCliTrust', () => {
   it('an engine command with nothing to ignore but a malformed opt-in writes the problem line and marks it surfaced', () => {
     const repo = gitDir('proj');
     const lines = [];
-    T.setTrustProblemSurfaced(false);
+    T.resetProblemsSurfaced();
     C.applyCliTrust({ _: ['start'], cwd: repo }, (l) => lines.push(l), { ...deps(), env: { AMICUS_TRUST_PROJECT_CONFIG: 'yes' } });
     expect(lines).toEqual([`${T.formatIgnoredNotice({ kinds: [], problem: T.PROBLEMS.envValue })}\n`]);
-    expect(T.getTrustProblemSurfaced()).toBe(true);
-    T.setTrustProblemSurfaced(false);
+    expect(T.isProblemSurfaced(T.PROBLEMS.envValue)).toBe(true);
+    expect(T.isProblemSurfaced(T.PROBLEMS.configValue)).toBe(false);
+    T.resetProblemsSurfaced();
   });
 
   it('a write that throws does not throw out of applyCliTrust', () => {
@@ -153,5 +156,59 @@ describe('which commands start an engine', () => {
   it('an engine-starting command with the flag is not an error', () => {
     expect(C.trustFlagUsageError({ _: ['models'], ...LIVE, 'trust-project-config': true })).toBeNull();
     expect(C.trustFlagUsageError({ _: ['council', 'run'], 'trust-project-config': '0' })).toBeNull();
+  });
+});
+
+describe('an explicit false on the command line', () => {
+  const withCfg = () => ({ env: { AMICUS_TRUST_PROJECT_CONFIG: '1' }, configPath: absentCfg(), home: tmp });
+
+  it.each([
+    [{ 'trust-project-config': 'false' }], [{ 'trust-project-config': '0' }], [{ 'no-trust-project-config': true }],
+  ])('%j records an explicit no, and the env opt-in no longer trusts: the ignored notice is printed', (flags) => {
+    const repo = gitDir('proj');
+    fs.writeFileSync(path.join(repo, 'opencode.json'), '{}');
+    const lines = [];
+    C.applyCliTrust({ _: ['start'], cwd: repo, ...flags }, (l) => lines.push(l), withCfg());
+    expect(T.getCliTrustFlag()).toBe(false);
+    expect(lines).toEqual([`${T.formatIgnoredNotice({ kinds: ['opencode.json'] })}\n`]);
+    expect(C.trustFlagUsageError({ _: ['start'], ...flags })).toBeNull();
+  });
+});
+
+describe('the flag given more than once', () => {
+  const VALUE = 'Error: --trust-project-config takes no value, or one of true, 1, false, 0';
+  const NO_VALUE = 'Error: --no-trust-project-config takes no value';
+  const CONFLICT = 'Error: --trust-project-config was given both to trust and not to trust the project';
+  const err = (message) => ({ code: 'BAD_ARGS', message, hint: null });
+  const start = (flags) => ({ _: ['start'], ...flags });
+
+  it.each([
+    ['bogus first', { 'trust-project-config': ['bogus', true] }, VALUE],
+    ['bogus last', { 'trust-project-config': [true, 'bogus'] }, VALUE],
+    ['bogus between agreeing values', { 'trust-project-config': ['0', 'bogus', 'false'] }, VALUE],
+    ['a value on the negative form', { 'no-trust-project-config': 'x' }, NO_VALUE],
+    ['a value on a repeated negative form', { 'no-trust-project-config': [true, 'x'] }, NO_VALUE],
+    ['true then false', { 'trust-project-config': [true, 'false'] }, CONFLICT],
+    ['0 then 1', { 'trust-project-config': ['0', '1'] }, CONFLICT],
+    ['the flag and its negative form', { 'trust-project-config': true, 'no-trust-project-config': true }, CONFLICT],
+  ])('%s: a usage error, never last-wins', (_l, flags, message) => {
+    expect(C.trustFlagUsageError(start(flags))).toEqual(err(message));
+    C.applyCliTrust(start(flags), () => {}, { env: {}, configPath: absentCfg(), home: tmp });
+    expect(T.getCliTrustFlag()).toBe(false);
+  });
+
+  it.each([
+    [{ 'trust-project-config': [true, '1', 'true'] }, true],
+    [{ 'trust-project-config': ['false', '0'], 'no-trust-project-config': [true, true] }, false],
+  ])('agreeing repeats are accepted: %j', (flags, expected) => {
+    expect(C.trustFlagUsageError(start(flags))).toBeNull();
+    C.applyCliTrust(start(flags), () => {}, { env: {}, configPath: absentCfg(), home: tmp });
+    expect(T.getCliTrustFlag()).toBe(expected);
+  });
+
+  it('the negative form on a command that starts no engine is the same usage error as the flag', () => {
+    expect(C.trustFlagUsageError({ _: ['list'], 'no-trust-project-config': true }).message)
+      .toBe('Error: --trust-project-config applies only to commands that start the engine: '
+        + 'start, continue, resume, fanout, council run, models --check --live');
   });
 });

@@ -64,7 +64,13 @@ function parseArgs(argv) {
       // Boolean flags (no value expected). A flag in INLINE_VALUE_BOOLEANS keeps an inline
       // `=value` verbatim for its own handler to judge; every other one discards it.
       if (isBooleanFlag(key)) {
-        result[key] = inlineValue !== undefined && INLINE_VALUE_BOOLEANS.includes(key) ? inlineValue : true;
+        if (INLINE_VALUE_BOOLEANS.includes(key)) {
+          // Every occurrence is kept (an array once repeated): its handler refuses a conflict.
+          const v = inlineValue !== undefined ? inlineValue : true;
+          result[key] = result.__explicit.has(key) ? [].concat(result[key], [v]) : v;
+        } else {
+          result[key] = true;
+        }
         result.__explicit.add(key);
         continue;
       }
@@ -167,14 +173,16 @@ const BOOLEAN_FLAGS = [
      'follow',               // fanout / council run: stream this run's own events to stderr (v4.3 Task 13)
      'fallback',             // fanout / council run: opt-in cheaper-model substitution (v4.3 Task 18, spec 6.2); --no-fallback negates via the generic no-* catch-all below
      'trust-project-config', // start/continue/resume/fanout/council run/models --check --live: load project-level engine configuration (src/utils/project-config-trust-cli.js)
+     'no-trust-project-config', // the same commands: an explicit no, which overrides the env var and the config key
 ];
 
 /**
- * Boolean flags whose inline `--flag=value` is kept verbatim rather than discarded, so the
- * flag's handler can tell `=false` from the bare flag and refuse anything else
+ * Boolean flags whose inline `--flag=value` is kept verbatim rather than discarded, and whose
+ * repeats are all kept, so the flag's handler can tell `=false` from the bare flag and refuse
+ * anything else or a conflict
  * (utils/project-config-trust-cli.js :: trustFlagUsageError).
  */
-const INLINE_VALUE_BOOLEANS = ['trust-project-config'];
+const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config'];
 
 /**
  * Check if a flag is boolean (doesn't take a value)

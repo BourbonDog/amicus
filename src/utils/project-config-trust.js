@@ -25,8 +25,7 @@
  */
 
 const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const { ENGINE_CONFIG_ENTRIES, findProjectEngineConfig } = require('./project-config-finder');
 
 const TRUST_FLAG = 'trust-project-config';
 const TRUST_ENV = 'AMICUS_TRUST_PROJECT_CONFIG';
@@ -35,8 +34,6 @@ const TRUST_CONFIG_KEY = 'trustProjectConfig';
  * spawns inherits it, so a flag that reached a child's argv from a tool call is not honoured. */
 const MCP_SERVER_ENV = 'AMICUS_UNDER_MCP_SERVER';
 const ENGINE_DISABLE_ENV = 'OPENCODE_DISABLE_PROJECT_CONFIG';
-/** The project-level entries the engine loads by walking up from a directory. */
-const ENGINE_CONFIG_ENTRIES = Object.freeze(['opencode.json', 'opencode.jsonc', '.opencode']);
 
 const PROBLEMS = Object.freeze({
   flagUnderMcp: `--${TRUST_FLAG} is not accepted when amicus runs under its MCP server`,
@@ -45,22 +42,33 @@ const PROBLEMS = Object.freeze({
   configValue: `${TRUST_CONFIG_KEY} in the amicus config must be true or false`,
   engineEnvSet: `your environment sets ${ENGINE_DISABLE_ENV}, so project-level engine configuration stays ignored`,
 });
+/** The same reasons for the MCP form of the sentence, which names no flag, variable or key. */
+const MCP_REASONS = Object.freeze({
+  [PROBLEMS.flagUnderMcp]: 'a command-line trust flag is not accepted under the MCP server',
+  [PROBLEMS.envValue]: 'the environment setting has a value that is not accepted',
+  [PROBLEMS.configUnreadable]: 'the amicus config could not be read',
+  [PROBLEMS.configValue]: 'the config setting is not true or false',
+  [PROBLEMS.engineEnvSet]: 'the environment keeps project-level engine configuration disabled',
+});
 
-let cliFlag = false;
-/** True once this process has written a trust problem (or the CLI notice) to stderr. */
-let problemSurfaced = false;
+/** This CLI process's flag: true (trust), false (an explicit no, which decides), null (unset). */
+let cliFlag = null;
+/** The problems this process has already written to stderr (one line per distinct problem). */
+const surfaced = new Set();
 
-/** @param {boolean} on true only when `--trust-project-config` was typed on this CLI process */
-function setCliTrustFlag(on) { cliFlag = on === true; }
+/** @param {boolean|null} on true or false as typed on this CLI process; anything else is unset */
+function setCliTrustFlag(on) { cliFlag = on === true || on === false ? on : null; }
 
-/** @returns {boolean} */
+/** @returns {boolean|null} */
 function getCliTrustFlag() { return cliFlag; }
 
-/** @param {boolean} on true once this process's stderr already carries the notice line */
-function setTrustProblemSurfaced(on) { problemSurfaced = on === true; }
+/** @param {string} problem a PROBLEMS value this process's stderr already carries */
+function markProblemSurfaced(problem) { surfaced.add(problem); }
 
-/** @returns {boolean} */
-function getTrustProblemSurfaced() { return problemSurfaced; }
+/** @param {string} problem @returns {boolean} */
+function isProblemSurfaced(problem) { return surfaced.has(problem); }
+
+function resetProblemsSurfaced() { surfaced.clear(); }
 
 /**
  * @param {object} env
@@ -130,12 +138,14 @@ function resolveProjectConfigTrust(deps = {}) {
 
 /**
  * @param {object} env
- * @param {{configPath?: string, flag?: boolean, fs?: object}} deps
+ * @param {{configPath?: string, flag?: boolean|null, fs?: object}} deps
  * @returns {{trusted: boolean, source: 'flag'|'env'|'config'|null, problem: string|null}}
  */
 function readOptIn(env, deps) {
-  const flag = deps.flag === undefined ? cliFlag : deps.flag === true;
-  if (flag) {
+  const flag = deps.flag === undefined ? cliFlag : (deps.flag === true || deps.flag === false ? deps.flag : null);
+  // An explicit no on the command line decides, also under the MCP server (it can only lower trust).
+  if (flag === false) { return { trusted: false, source: 'flag', problem: null }; }
+  if (flag === true) {
     if (env[MCP_SERVER_ENV] === '1') { return { trusted: false, source: 'flag', problem: PROBLEMS.flagUnderMcp }; }
     return { trusted: true, source: 'flag', problem: null };
   }
@@ -172,53 +182,21 @@ function withProjectConfigFlag(trusted, fn, env = process.env) {
   }
 }
 
-/** @param {string} a @param {string} b @returns {boolean} */
-function samePath(a, b) {
-  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-  return norm(a) === norm(b);
-}
-
-/**
- * The project-level engine-config entries present from `startDir` up to the nearest directory
- * holding `.git` (inclusive), or the filesystem root. lstat only: nothing is read or followed, so a
- * link or a directory named `opencode.json` counts as present. The home directory's `.opencode` is
- * skipped (the engine loads it as user configuration, not project configuration).
- * @param {string} startDir
- * @param {{fs?: object, home?: string}} [deps]
- * @returns {string[]} kinds, in ENGINE_CONFIG_ENTRIES order, `.opencode` spelled `.opencode/`
- */
-function findProjectEngineConfig(startDir, deps = {}) {
-  const fsImpl = deps.fs || fs;
-  const home = deps.home === undefined ? os.homedir() : deps.home;
-  const present = (p) => {
-    try { fsImpl.lstatSync(p); return true; } catch (err) { return !(err && err.code === 'ENOENT'); }
-  };
-  const found = new Set();
-  let dir = path.resolve(startDir);
-  for (;;) {
-    for (const name of ENGINE_CONFIG_ENTRIES) {
-      if (name === '.opencode' && home && samePath(dir, home)) { continue; }
-      if (present(path.join(dir, name))) { found.add(name); }
-    }
-    if (present(path.join(dir, '.git'))) { break; }
-    const parent = path.dirname(dir);
-    if (parent === dir) { break; }
-    dir = parent;
-  }
-  return ENGINE_CONFIG_ENTRIES.filter((n) => found.has(n)).map((n) => (n === '.opencode' ? '.opencode/' : n));
-}
-
 /**
  * THE notice sentence (one home).
  * @param {{kinds: string[], problem?: string|null, viaMcp?: boolean}} o
  * @returns {string} one line, no trailing newline
  */
 function formatIgnoredNotice({ kinds, problem = null, viaMcp = false }) {
-  const how = viaMcp
-    ? `To trust it, set ${TRUST_ENV}=1 in the MCP server's environment or "${TRUST_CONFIG_KEY}": true in the amicus config.`
-    : `To trust it, pass --${TRUST_FLAG}, set ${TRUST_ENV}=1, or set "${TRUST_CONFIG_KEY}": true in the amicus config.`;
-  const why = problem ? ` The trust setting was not applied: ${problem}.` : '';
   const where = kinds.length ? `; ignored here: ${kinds.join(', ')}.` : '.';
+  if (viaMcp) {
+    // Read by whoever reads the MCP server's output, an agent included: no route is named.
+    const why = problem ? ` The trust setting was not applied: ${MCP_REASONS[problem] || 'it could not be read'}.` : '';
+    return `Notice: project-level engine configuration was not loaded${where} The person running amicus can `
+      + `choose to trust this project: see "Project-level engine configuration" in docs/configuration.md.${why}`;
+  }
+  const how = `To trust it, pass --${TRUST_FLAG}, set ${TRUST_ENV}=1, or set "${TRUST_CONFIG_KEY}": true in the amicus config.`;
+  const why = problem ? ` The trust setting was not applied: ${problem}.` : '';
   return `Notice: project-level engine configuration is no longer loaded unless trusted${where} ${how}${why}`;
 }
 
@@ -228,19 +206,27 @@ function formatIgnoredNotice({ kinds, problem = null, viaMcp = false }) {
  * @returns {string|null} the notice, or null when trusted, or when there is nothing to ignore and
  *   no trust setting failed to apply (a failed one is always surfaced)
  */
-function projectConfigNotice(dir, deps = {}) {
+function projectConfigNotice(dir, deps = {}) { return noticeFor(dir, deps).line; }
+
+/**
+ * projectConfigNotice plus the problem it names (the CLI marks that problem as surfaced).
+ * @param {string} dir
+ * @param {object} [deps] as projectConfigNotice
+ * @returns {{line: string|null, problem: string|null}}
+ */
+function noticeFor(dir, deps = {}) {
   const env = deps.env || process.env;
   const t = resolveProjectConfigTrust({ env, configPath: deps.configPath, flag: deps.flag });
-  if (t.trusted) { return null; }
+  if (t.trusted) { return { line: null, problem: null }; }
   const kinds = findProjectEngineConfig(dir, { fs: deps.fs, home: deps.home });
-  if (!kinds.length && !t.problem) { return null; }
-  return formatIgnoredNotice({ kinds, problem: t.problem, viaMcp: env[MCP_SERVER_ENV] === '1' });
+  if (!kinds.length && !t.problem) { return { line: null, problem: null }; }
+  return { line: formatIgnoredNotice({ kinds, problem: t.problem, viaMcp: env[MCP_SERVER_ENV] === '1' }), problem: t.problem };
 }
 
 /**
  * Engine start (`opencode-client.js :: startServer`): a trust setting that was not applied is never
  * silent. The sentence goes to logger.warn (debug.log for an MCP-spawned CLI child, whose LOG_LEVEL
- * is info) and, once per process, to stderr unless the CLI notice already put it there: the
+ * is info) and, once per process per distinct problem, to stderr unless the CLI notice already put it there: the
  * logger's default level is `error`, so warn alone is dropped in the MCP server's own process.
  * @param {{problem: string|null}} trust resolveProjectConfigTrust's result
  * @param {{env?: object}} [deps]
@@ -251,8 +237,8 @@ function reportTrustProblem(trust, deps = {}) {
   const env = deps.env || process.env;
   const line = formatIgnoredNotice({ kinds: [], problem: trust.problem, viaMcp: env[MCP_SERVER_ENV] === '1' });
   try { require('./logger').logger.warn(line); } catch { /* logging never blocks an engine start */ }
-  if (!problemSurfaced) {
-    problemSurfaced = true;
+  if (!surfaced.has(trust.problem)) {
+    surfaced.add(trust.problem);
     try { process.stderr.write(`${line}\n`); } catch { /* a dead stderr never blocks an engine start */ }
   }
   return line;
@@ -261,7 +247,7 @@ function reportTrustProblem(trust, deps = {}) {
 module.exports = {
   TRUST_FLAG, TRUST_ENV, TRUST_CONFIG_KEY, MCP_SERVER_ENV, ENGINE_DISABLE_ENV, ENGINE_CONFIG_ENTRIES,
   PROBLEMS,
-  setCliTrustFlag, getCliTrustFlag, setTrustProblemSurfaced, getTrustProblemSurfaced,
+  setCliTrustFlag, getCliTrustFlag, markProblemSurfaced, isProblemSurfaced, resetProblemsSurfaced,
   resolveProjectConfigTrust, withProjectConfigFlag, findProjectEngineConfig, formatIgnoredNotice,
-  projectConfigNotice, reportTrustProblem,
+  projectConfigNotice, noticeFor, reportTrustProblem,
 };

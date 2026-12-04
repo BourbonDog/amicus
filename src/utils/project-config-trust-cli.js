@@ -12,25 +12,52 @@ const T = require('./project-config-trust');
 
 /** The flag's accepted inline values (`--trust-project-config=<v>`); the bare flag is `true`. */
 const FLAG_VALUES = new Map([[true, true], ['true', true], ['1', true], ['false', false], ['0', false]]);
+/** `--no-trust-project-config`: an explicit no, like `=false`; it takes no value. */
+const NO_FLAG = `no-${T.TRUST_FLAG}`;
 const FLAG_VALUE_ERROR = `Error: --${T.TRUST_FLAG} takes no value, or one of true, 1, false, 0`;
+const NO_FLAG_VALUE_ERROR = `Error: --${NO_FLAG} takes no value`;
+const FLAG_CONFLICT_ERROR = `Error: --${T.TRUST_FLAG} was given both to trust and not to trust the project`;
 const FLAG_COMMAND_ERROR = `Error: --${T.TRUST_FLAG} applies only to commands that start the engine: `
   + 'start, continue, resume, fanout, council run, models --check --live';
 
 /**
- * @param {*} value `args['trust-project-config']` as parseArgs left it
- * @returns {boolean} true only for the bare flag, `=true` or `=1`
+ * Every occurrence of either form, in typing order (parseArgs keeps repeats as an array).
+ * @param {object} args parsed CLI args
+ * @returns {Array<'yes'|'no'|'bad'|'badNo'>}
  */
-function readTrustFlag(value) { return FLAG_VALUES.get(value) === true; }
+function occurrences(args) {
+  const list = (k) => (Object.prototype.hasOwnProperty.call(args, k) && args[k] !== undefined ? [].concat(args[k]) : []);
+  const yesNo = list(T.TRUST_FLAG).map((v) => (FLAG_VALUES.has(v) ? (FLAG_VALUES.get(v) ? 'yes' : 'no') : 'bad'));
+  return yesNo.concat(list(NO_FLAG).map((v) => (v === true ? 'no' : 'badNo')));
+}
 
 /**
- * The usage error for this command's `--trust-project-config`, or null. The value is never echoed.
+ * This process's choice: true (trust), false (an explicit no, which decides), null (not given).
+ * Anything a usage error would refuse reads as false, so it never trusts.
+ * @param {object} args parsed CLI args
+ * @returns {boolean|null}
+ */
+function readTrustFlag(args) {
+  const occ = occurrences(args);
+  if (!occ.length) { return null; }
+  return occ.every((o) => o === 'yes');
+}
+
+/**
+ * The usage error for this command's `--trust-project-config` / `--no-trust-project-config`, or
+ * null. Any invalid occurrence, or a trust and a no together, is an error whatever the order (never
+ * last-wins). The value is never echoed.
  * @param {object} args parsed CLI args
  * @returns {{code: string, message: string, hint: string|null}|null}
  */
 function trustFlagUsageError(args) {
-  if (!Object.prototype.hasOwnProperty.call(args, T.TRUST_FLAG) || args[T.TRUST_FLAG] === undefined) { return null; }
-  if (!FLAG_VALUES.has(args[T.TRUST_FLAG])) { return { code: 'BAD_ARGS', message: FLAG_VALUE_ERROR, hint: null }; }
-  if (!startsEngine(args)) { return { code: 'BAD_ARGS', message: FLAG_COMMAND_ERROR, hint: null }; }
+  const occ = occurrences(args);
+  const err = (message) => ({ code: 'BAD_ARGS', message, hint: null });
+  if (!occ.length) { return null; }
+  if (occ.includes('bad')) { return err(FLAG_VALUE_ERROR); }
+  if (occ.includes('badNo')) { return err(NO_FLAG_VALUE_ERROR); }
+  if (occ.includes('yes') && occ.includes('no')) { return err(FLAG_CONFLICT_ERROR); }
+  if (!startsEngine(args)) { return err(FLAG_COMMAND_ERROR); }
   return null;
 }
 
@@ -59,13 +86,13 @@ function startsEngine(args) {
 function applyCliTrust(args, write, deps = {}) {
   const command = args._ && args._[0];
   if (command === 'mcp') { return null; }
-  T.setCliTrustFlag(readTrustFlag(args[T.TRUST_FLAG]));
+  T.setCliTrustFlag(readTrustFlag(args));
   if (!startsEngine(args)) { return null; }
   const dir = typeof args.cwd === 'string' && args.cwd ? args.cwd : process.cwd();
-  const line = T.projectConfigNotice(dir, deps);
+  const { line, problem } = T.noticeFor(dir, deps);
   if (line) {
     try { write(`${line}\n`); } catch { /* a dead stderr never blocks the run */ }
-    T.setTrustProblemSurfaced(true);
+    if (problem) { T.markProblemSurfaced(problem); }
   }
   return line;
 }

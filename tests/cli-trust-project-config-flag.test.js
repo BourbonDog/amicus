@@ -36,3 +36,22 @@ test('the help names the commands that accept the flag, and that =false does not
   const u = getUsage('models');
   expect(u).toContain('start, continue,\nresume, fanout, council run, models --check --live); =false or =0 does not trust.');
 });
+
+test('--no-trust-project-config is a known boolean flag', () => {
+  const r = parseArgs(['start', '--no-trust-project-config', 'x']);
+  expect(r['no-trust-project-config']).toBe(true);
+  expect(r._).toEqual(['start', 'x']);
+  expect(unknownFlags(r)).toEqual([]);
+});
+
+test.each([
+  [['--trust-project-config=bogus', '--trust-project-config'], 'trust-project-config', ['bogus', true]],
+  [['--trust-project-config', '--trust-project-config=0', '--trust-project-config=1'], 'trust-project-config', [true, '0', '1']],
+  [['--no-trust-project-config', '--no-trust-project-config=x'], 'no-trust-project-config', [true, 'x']],
+])('every occurrence of %j is kept, in order', (flags, key, expected) => {
+  expect(parseArgs(['start', ...flags])[key]).toEqual(expected);
+});
+
+test('a single occurrence stays a single value', () => {
+  expect(parseArgs(['start', '--trust-project-config'])['trust-project-config']).toBe(true);
+});

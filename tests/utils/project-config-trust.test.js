@@ -16,11 +16,11 @@ const T = require('../../src/utils/project-config-trust');
 let tmp;
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pct-'));
-  T.setCliTrustFlag(false);
+  T.setCliTrustFlag(null);
 });
 afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
-  T.setCliTrustFlag(false);
+  T.setCliTrustFlag(null);
 });
 
 let seq = 0;
@@ -31,7 +31,7 @@ const cfgFile = (body) => {
   return p;
 };
 const absentCfg = () => path.join(tmp, 'absent-config.json');
-const decide = (env, configPath, flag = false) => T.resolveProjectConfigTrust({ env, configPath, flag });
+const decide = (env, configPath, flag = null) => T.resolveProjectConfigTrust({ env, configPath, flag });
 const gitDir = (...parts) => {
   const d = path.join(tmp, ...parts);
   fs.mkdirSync(d, { recursive: true });
@@ -104,6 +104,23 @@ describe('resolveProjectConfigTrust', () => {
       .toEqual({ trusted: false, source: 'config', problem: 'the amicus config could not be read' });
   });
 
+  it('an explicit false flag decides untrusted over the env var and the config key', () => {
+    expect(decide({ AMICUS_TRUST_PROJECT_CONFIG: '1' }, cfgFile({ trustProjectConfig: true }), false))
+      .toEqual({ trusted: false, source: 'flag', problem: null });
+  });
+
+  it('an explicit false flag under the MCP server marker is honoured (it can only lower trust)', () => {
+    expect(decide({ AMICUS_UNDER_MCP_SERVER: '1', AMICUS_TRUST_PROJECT_CONFIG: '1' }, absentCfg(), false))
+      .toEqual({ trusted: false, source: 'flag', problem: null });
+  });
+
+  it('the process-wide explicit false decides too; null is unset', () => {
+    T.setCliTrustFlag(false);
+    expect(T.resolveProjectConfigTrust({ env: { AMICUS_TRUST_PROJECT_CONFIG: '1' }, configPath: absentCfg() }).trusted).toBe(false);
+    T.setCliTrustFlag(null);
+    expect(T.resolveProjectConfigTrust({ env: { AMICUS_TRUST_PROJECT_CONFIG: '1' }, configPath: absentCfg() }).trusted).toBe(true);
+  });
+
   it('the CLI flag trusts, and decides over the env var', () => {
     expect(decide({ AMICUS_TRUST_PROJECT_CONFIG: '0' }, absentCfg(), true))
       .toEqual({ trusted: true, source: 'flag', problem: null });
@@ -147,7 +164,7 @@ describe('resolveProjectConfigTrust', () => {
     process.env.AMICUS_CONFIG_DIR = tmp;
     try {
       fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ trustProjectConfig: true }));
-      expect(T.resolveProjectConfigTrust({ env: {}, flag: false })).toEqual({ trusted: true, source: 'config', problem: null });
+      expect(T.resolveProjectConfigTrust({ env: {}, flag: null })).toEqual({ trusted: true, source: 'config', problem: null });
     } finally {
       if (saved === undefined) { delete process.env.AMICUS_CONFIG_DIR; } else { process.env.AMICUS_CONFIG_DIR = saved; }
     }
@@ -313,13 +330,23 @@ describe('the notice sentence', () => {
       + 'AMICUS_TRUST_PROJECT_CONFIG=1, or set "trustProjectConfig": true in the amicus config.');
   });
 
-  it('MCP form: no flag, and the reason the trust setting was not applied', () => {
+  it('MCP form: says it was not loaded, that the person running amicus can trust it, and names no route', () => {
     expect(T.formatIgnoredNotice({ kinds: ['opencode.json'], viaMcp: true, problem: T.PROBLEMS.flagUnderMcp })).toBe(
-      'Notice: project-level engine configuration is no longer loaded unless trusted; ignored here: '
-      + 'opencode.json. To trust it, set AMICUS_TRUST_PROJECT_CONFIG=1 in the MCP server\'s environment '
-      + 'or "trustProjectConfig": true in the amicus config. The trust setting was not applied: '
-      + '--trust-project-config is not accepted when amicus runs under its MCP server.');
+      'Notice: project-level engine configuration was not loaded; ignored here: opencode.json. The person '
+      + 'running amicus can choose to trust this project: see "Project-level engine configuration" in '
+      + 'docs/configuration.md. The trust setting was not applied: a command-line trust flag is not '
+      + 'accepted under the MCP server.');
+    expect(T.formatIgnoredNotice({ kinds: [], viaMcp: true })).toBe(
+      'Notice: project-level engine configuration was not loaded. The person running amicus can choose to '
+      + 'trust this project: see "Project-level engine configuration" in docs/configuration.md.');
   });
+
+  it.each(Object.keys(require('../../src/utils/project-config-trust').PROBLEMS))(
+    'MCP form with the %s problem names no flag, variable or key', (key) => {
+      const line = T.formatIgnoredNotice({ kinds: ['.opencode/'], viaMcp: true, problem: T.PROBLEMS[key] });
+      expect(line).toContain('The trust setting was not applied: ');
+      expect(line).not.toMatch(/--|AMICUS_|OPENCODE_|trustProjectConfig|=1|: true/);
+    });
 });
 
 describe('projectConfigNotice', () => {
@@ -330,44 +357,45 @@ describe('projectConfigNotice', () => {
   };
 
   it('trusted: no notice', () => {
-    expect(T.projectConfigNotice(project(), { env: { AMICUS_TRUST_PROJECT_CONFIG: '1' }, configPath: absentCfg(), flag: false, home: tmp })).toBeNull();
+    expect(T.projectConfigNotice(project(), { env: { AMICUS_TRUST_PROJECT_CONFIG: '1' }, configPath: absentCfg(), flag: null, home: tmp })).toBeNull();
   });
 
   it('nothing to ignore and no problem: no notice', () => {
     const empty = gitDir('empty');
-    expect(T.projectConfigNotice(empty, { env: {}, configPath: absentCfg(), flag: false, home: tmp })).toBeNull();
+    expect(T.projectConfigNotice(empty, { env: {}, configPath: absentCfg(), flag: null, home: tmp })).toBeNull();
   });
 
   it('nothing to ignore, but a malformed opt-in: the problem is still surfaced, with no kinds', () => {
     const empty = gitDir('empty');
-    expect(T.projectConfigNotice(empty, { env: { AMICUS_TRUST_PROJECT_CONFIG: 'yes' }, configPath: absentCfg(), flag: false, home: tmp }))
+    expect(T.projectConfigNotice(empty, { env: { AMICUS_TRUST_PROJECT_CONFIG: 'yes' }, configPath: absentCfg(), flag: null, home: tmp }))
       .toBe('Notice: project-level engine configuration is no longer loaded unless trusted. To trust it, pass '
       + '--trust-project-config, set AMICUS_TRUST_PROJECT_CONFIG=1, or set "trustProjectConfig": true in the amicus '
       + 'config. The trust setting was not applied: AMICUS_TRUST_PROJECT_CONFIG must be 1, true, 0 or false.');
   });
 
   it('untrusted with configuration present: the CLI sentence', () => {
-    expect(T.projectConfigNotice(project(), { env: {}, configPath: absentCfg(), flag: false, home: tmp }))
+    expect(T.projectConfigNotice(project(), { env: {}, configPath: absentCfg(), flag: null, home: tmp }))
       .toBe(T.formatIgnoredNotice({ kinds: ['opencode.json'] }));
   });
 
   it('a malformed env opt-in is named, and its value never appears', () => {
-    const line = T.projectConfigNotice(project(), { env: { AMICUS_TRUST_PROJECT_CONFIG: 'INVALID-VALUE-7f3a' }, configPath: absentCfg(), flag: false, home: tmp });
+    const line = T.projectConfigNotice(project(), { env: { AMICUS_TRUST_PROJECT_CONFIG: 'INVALID-VALUE-7f3a' }, configPath: absentCfg(), flag: null, home: tmp });
     expect(line).toContain('The trust setting was not applied: AMICUS_TRUST_PROJECT_CONFIG must be 1, true, 0 or false.');
     expect(line).not.toContain('INVALID-VALUE-7f3a');
   });
 
   it('trusted, but the user environment keeps project configuration ignored: the notice says so', () => {
     const line = T.projectConfigNotice(project(), {
-      env: { AMICUS_TRUST_PROJECT_CONFIG: '1', OPENCODE_DISABLE_PROJECT_CONFIG: '1' }, configPath: absentCfg(), flag: false, home: tmp,
+      env: { AMICUS_TRUST_PROJECT_CONFIG: '1', OPENCODE_DISABLE_PROJECT_CONFIG: '1' }, configPath: absentCfg(), flag: null, home: tmp,
     });
     expect(line).toContain('The trust setting was not applied: your environment sets OPENCODE_DISABLE_PROJECT_CONFIG, '
       + 'so project-level engine configuration stays ignored.');
   });
 
   it('under the MCP server marker the sentence never offers the flag', () => {
-    const line = T.projectConfigNotice(project(), { env: { AMICUS_UNDER_MCP_SERVER: '1' }, configPath: absentCfg(), flag: false, home: tmp });
-    expect(line).not.toContain('pass --trust-project-config');
-    expect(line).toContain('in the MCP server\'s environment');
+    const line = T.projectConfigNotice(project(), { env: { AMICUS_UNDER_MCP_SERVER: '1' }, configPath: absentCfg(), flag: null, home: tmp });
+    expect(line).not.toContain('--trust-project-config');
+    expect(line).not.toContain('AMICUS_TRUST_PROJECT_CONFIG');
+    expect(line).toContain('The person running amicus can choose to trust this project');
   });
 });

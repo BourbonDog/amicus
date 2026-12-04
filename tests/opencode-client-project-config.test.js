@@ -57,13 +57,13 @@ describe('startServer and project-level engine configuration', () => {
     seen.length = 0;
     throwOnSpawn = false;
     for (const k of VARS) { delete process.env[k]; }
-    trust.setCliTrustFlag(false);
-    trust.setTrustProblemSurfaced(false);
+    trust.setCliTrustFlag(null);
+    trust.resetProblemsSurfaced();
     config.getOutputBudget.mockReturnValue(null);
   });
   afterAll(() => {
     for (const k of VARS) { if (ambient[k] === undefined) { delete process.env[k]; } else { process.env[k] = ambient[k]; } }
-    trust.setCliTrustFlag(false);
+    trust.setCliTrustFlag(null);
   });
 
   it('untrusted: "1" at the call, gone before the promise settles, and stamped on the handle', async () => {
@@ -105,7 +105,7 @@ describe('startServer and project-level engine configuration', () => {
       writes = [];
       spy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { writes.push(String(s)); return true; });
     });
-    afterEach(() => { spy.mockRestore(); trust.setTrustProblemSurfaced(false); });
+    afterEach(() => { spy.mockRestore(); trust.resetProblemsSurfaced(); });
 
     it('a malformed opt-in: logger.warn carries the sentence, and stderr gets it once per process', async () => {
       process.env.AMICUS_TRUST_PROJECT_CONFIG = 'yes';
@@ -119,10 +119,25 @@ describe('startServer and project-level engine configuration', () => {
 
     it('already surfaced by the CLI notice: logger.warn only, no second stderr line', async () => {
       process.env.AMICUS_TRUST_PROJECT_CONFIG = 'yes';
-      trust.setTrustProblemSurfaced(true);
+      trust.markProblemSurfaced(trust.PROBLEMS.envValue);
       await startServer(OK);
       expect(logger.warn).toHaveBeenCalledWith(SENTENCE);
       expect(writes.filter((w) => w.includes('The trust setting was not applied'))).toEqual([]);
+    });
+
+    it('a later, different problem is still written once (the latch is per sentence)', async () => {
+      process.env.AMICUS_TRUST_PROJECT_CONFIG = 'yes';
+      await startServer(OK);
+      await startServer(OK);
+      process.env.AMICUS_TRUST_PROJECT_CONFIG = '1';
+      process.env.OPENCODE_DISABLE_PROJECT_CONFIG = '1';
+      await startServer(OK);
+      await startServer(OK);
+      const notApplied = writes.filter((w) => w.includes('The trust setting was not applied'));
+      expect(notApplied).toEqual([
+        `${SENTENCE}\n`,
+        `${trust.formatIgnoredNotice({ kinds: [], problem: trust.PROBLEMS.engineEnvSet })}\n`,
+      ]);
     });
 
     it('no problem: nothing is logged or written', async () => {

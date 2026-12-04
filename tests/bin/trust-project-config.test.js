@@ -82,8 +82,10 @@ test('a malformed env opt-in is named in the notice and its value is not printed
 test('under the MCP server marker, a flag that reached argv through another flag\'s value is not honoured', () => {
   const { stderr } = run(['council', 'run', '--cwd', proj, '--model', '--trust-project-config', '--prompt', 'x'],
     { AMICUS_UNDER_MCP_SERVER: '1' });
-  expect(stderr).toContain('The trust setting was not applied: --trust-project-config is not accepted when amicus runs under its MCP server.');
-  expect(stderr).toContain('set AMICUS_TRUST_PROJECT_CONFIG=1 in the MCP server\'s environment');
+  expect(stderr).toContain('The trust setting was not applied: a command-line trust flag is not accepted under the MCP server.');
+  expect(stderr).not.toContain('--trust-project-config is not accepted');
+  expect(stderr).toContain('The person running amicus can choose to trust this project');
+  expect(stderr).not.toContain('AMICUS_TRUST_PROJECT_CONFIG=1');
 });
 
 test('a command that starts no engine prints no notice', () => {
@@ -117,4 +119,26 @@ test.each([
   expect(code).toBe(1);
   expect(stderr).toContain('Error: --trust-project-config applies only to commands that start the engine: '
     + 'start, continue, resume, fanout, council run, models --check --live');
+});
+
+test.each([
+  ['--trust-project-config=false', { AMICUS_TRUST_PROJECT_CONFIG: '1' }, null],
+  ['--trust-project-config=0', {}, '{"trustProjectConfig":true}'],
+  ['--no-trust-project-config', { AMICUS_TRUST_PROJECT_CONFIG: '1' }, '{"trustProjectConfig":true}'],
+])('%s overrides an env or config opt-in: the ignored notice is printed', (flag, env, cfg) => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'cfg-'));
+  if (cfg) { fs.writeFileSync(path.join(dir, 'config.json'), cfg); }
+  const lines = noticeLines(run(councilRun(proj, flag), { ...env, AMICUS_CONFIG_DIR: dir }).stderr);
+  expect(lines).toHaveLength(1);
+  expect(lines[0].startsWith(LEAD)).toBe(true);
+});
+
+test.each([
+  [['--trust-project-config=INVALID-VALUE-7f3a', '--trust-project-config'], 'Error: --trust-project-config takes no value, or one of true, 1, false, 0'],
+  [['--trust-project-config', '--trust-project-config=0'], 'Error: --trust-project-config was given both to trust and not to trust the project'],
+])('%j: a usage error before dispatch, never last-wins', (flags, message) => {
+  const { code, stderr } = run(councilRun(proj, ...flags));
+  expect(code).toBe(1);
+  expect(stderr).toContain(message);
+  expect(stderr).not.toContain('council run takes --prompt-file only');
 });
