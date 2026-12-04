@@ -119,13 +119,25 @@ describe('control: no change for ordinary layouts', () => {
     expect(await require('../src/mcp-server').resolveProjectDir(path.join(project, 'local'), null)).toBe(resolvedPath(path.join(project, 'local')));
   });
 
-  test('a project reached through a link to a local, allowed folder keeps its own spelling', async () => {
+  test('a project reached through a link to a local, allowed folder is used at its PHYSICAL path', async () => {
     const { resolvedPath } = require('../src/project-root-allowlist');
-    const spy = installDecoySpy([path.join(project, 'local')], { refuse: false });
-    let got;
-    try { got = await require('../src/mcp-server').resolveProjectDir(path.join(project, 'near'), null); } finally { spy.uninstall(); }
-    expect(got).toBe(resolvedPath(path.join(project, 'near')));
+    const spy = installDecoySpy([path.join(project, 'local')], { refuse: false, textBelow: [path.join(project, 'near')] });
+    let got; let sync;
+    try {
+      got = await require('../src/mcp-server').resolveProjectDir(path.join(project, 'near'), null);
+      sync = require('../src/mcp-server').getProjectDir(path.join(project, 'near'));
+    } finally { spy.uninstall(); }
+    expect(got).toBe(resolvedPath(path.join(project, 'local')));
+    expect(sync).toBe(resolvedPath(path.join(project, 'local')));
     expect(spy.touches.length).toBeGreaterThan(0);
+    expect(spy.below).toEqual([]); // nothing spelled through the link
+  });
+
+  test('a tool call on a project reached through a link works at the physical path: sessions land in the link target', async () => {
+    const res = await require('../src/mcp-server').handlers.amicus_list({ project: path.join(project, 'near') }, await require('../src/mcp-server').resolveProjectDir(path.join(project, 'near'), null));
+    expect(res.content[0].text).toBe('No amicus sessions found.');
+    expect(require('../src/session-manager').getSessionDir(await require('../src/mcp-server').resolveProjectDir(path.join(project, 'near'), null), 'cafe0001'))
+      .toBe(path.join(project, 'local', '.claude', 'amicus_sessions', 'cafe0001'));
   });
 
   const winOnly = process.platform === 'win32' ? test : test.skip;

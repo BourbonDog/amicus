@@ -14,7 +14,7 @@ const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
 const { durationBetween } = require('./utils/result-schema');
 const { canonicalProjectPath } = require('./utils/project-path');
-const { isPathInside, resolvedPath, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
+const { isPathInside, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
 const { recordSession } = require('./utils/session-index');
 const { fileURLToPath } = require('url');
 const { RUNNING_VERSION, versionWarning } = require('./utils/version-info');
@@ -87,7 +87,7 @@ function getProjectDir(explicitProject) {
     // The door (mcp-path-door.js): the resolver's walk is the first filesystem contact (a link is followed
     // only when its target passes the text gate), then the physical path must lie under an allowed root.
     const d = require('./mcp-path-door').agentPath(explicitProject, { label: 'project', kind: 'dir' });
-    if (d.ok) { return resolvedPath(explicitProject); }
+    if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
     if (!d.missing) { logger.warn('explicit project refused, ignoring', { reason: d.message }); }
   }
   const envProject = process.env.AMICUS_PROJECT_DIR;
@@ -183,7 +183,7 @@ async function resolveProjectDir(explicitProject, mcpServer) {
         'Point it at a directory under your home or workspace, or set AMICUS_PROJECT_ROOTS.'
       );
     }
-    if (d.ok) { return resolvedPath(explicitProject); }
+    if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
     if (!d.missing) { throw new Error(d.message); }
   }
   const envProject = process.env.AMICUS_PROJECT_DIR;
