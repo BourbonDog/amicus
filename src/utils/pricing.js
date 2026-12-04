@@ -15,23 +15,68 @@ function emptyUsageTotals() {
   return { tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, costReported: 0 };
 }
 
+const SUMMED_KEYS = ['input', 'output', 'reasoning', 'cacheRead', 'cacheWrite'];
+
+/**
+ * A token COUNT is a positive integer: tokens are whole units, and this is the same test
+ * `council/promoted.js :: reportedTokens` (and its pinned twin in utils/output-length.js) uses,
+ * so the leg record and the prose about it never disagree. NaN, +/-Infinity, fractions,
+ * negatives and non-numbers never count.
+ */
+const isCount = (n) => Number.isInteger(n) && n > 0;
+
+/**
+ * The five counts of one engine MESSAGE block (SDK `AssistantMessage.tokens`,
+ * node_modules/@opencode-ai/sdk/dist/gen/types.gen.d.ts: input, output, reasoning,
+ * cache.read, cache.write), keyed like a summed block. The ONE reader the per-message summer
+ * and its predicate share, so what is judged observed is exactly what is summed.
+ * @param {object|null|undefined} t
+ */
+function messageCounts(t) {
+  const m = t && typeof t === 'object' ? t : {};
+  return { input: m.input, output: m.output, reasoning: m.reasoning,
+    cacheRead: m.cache && m.cache.read, cacheWrite: m.cache && m.cache.write };
+}
+
+/** Does an engine MESSAGE block show a count in a field the per-message summer reads? */
+function hasPositiveMessageCount(t) {
+  const c = messageCounts(t);
+  return SUMMED_KEYS.some((k) => isCount(c[k]));
+}
+
+/**
+ * Does a SUMMED block (flat input/output/reasoning/cacheRead/cacheWrite: a leg total, a wave
+ * leg, a spend-ledger row) show a count in a field its summers read? Does NOT consult the
+ * nested `cache.{read,write}` of a message block: no summed site sums it.
+ */
+function hasPositiveSummedCount(t) {
+  return !!t && typeof t === 'object' && SUMMED_KEYS.some((k) => isCount(t[k]));
+}
+
 /**
  * Sum per-message usage. The poll loop re-reads ALL messages each poll, so the
  * caller stores the latest snapshot per message id in a Map; summing the Map's
  * values avoids double-counting streamed growth.
+ *
+ * `tokens` is `null` unless some message shows a POSITIVE count in some token field
+ * (`hasPositiveMessageCount`): a model call that completed cannot have used zero input and zero
+ * output, so the engine's all-zero placeholder block (and a provider that reports nothing)
+ * is "not observed", never a measurement of zero. A leg with any positive count, cache-only
+ * included, keeps its summed numbers. `costReported` is unchanged (0 when nothing was
+ * billed); cost resolution already treats an all-zero total as unobserved (resolveLegCost).
  * @param {Map<string,{tokens?:object, cost?:number}>} map
+ * @returns {{tokens: object|null, costReported: number}}
  */
 function sumPerMessageUsage(map) {
   const totals = emptyUsageTotals();
+  let observed = false;
   for (const v of map.values()) {
-    const t = v && v.tokens ? v.tokens : {};
-    totals.tokens.input += t.input || 0;
-    totals.tokens.output += t.output || 0;
-    totals.tokens.reasoning += t.reasoning || 0;
-    totals.tokens.cacheRead += (t.cache && t.cache.read) || 0;
-    totals.tokens.cacheWrite += (t.cache && t.cache.write) || 0;
+    if (v && hasPositiveMessageCount(v.tokens)) { observed = true; }
+    const c = messageCounts(v && v.tokens);
+    for (const k of SUMMED_KEYS) { totals.tokens[k] += c[k] || 0; }
     if (typeof v.cost === 'number') { totals.costReported += v.cost; }
   }
+  if (!observed) { totals.tokens = null; }
   return totals;
 }
 
@@ -152,7 +197,9 @@ function resolveUsage({ model, usageTotals, subtreeUnknown, subtree }) {
     const amount = subtree.costReported;
     usage.subtree = {
       sessions: subtree.sessions,
-      tokens: subtree.tokens || emptyUsageTotals().tokens,
+      // `null` (the walk priced children but none reported tokens) stays null; only a
+      // subtree record with no `tokens` key at all gets the zero shape.
+      tokens: subtree.tokens === undefined ? emptyUsageTotals().tokens : subtree.tokens,
       // A child session's price comes from OpenCode's own billing, never from a
       // catalog estimate (the SDK's Session record carries no model id, so an
       // estimate would be a guess). Children that exist but reported nothing are
@@ -184,6 +231,7 @@ function sumWaveUsage(legs) {
   let amount = 0; let anyAmount = false;
   let reportedLegs = 0, estimatedLegs = 0, unpricedLegs = 0, subtreeUnknownLegs = 0;
   let subtreeCost = 0, subtreeSessions = 0;
+  let anyTokens = false; // a wave whose legs observed no tokens sums to null, not to zeros
   for (const leg of legs) {
     const u = leg && leg.usage;
     if (u && u.subtreeUnknown) { subtreeUnknownLegs++; }
@@ -193,6 +241,7 @@ function sumWaveUsage(legs) {
       subtreeCost += st.cost.amount; subtreeSessions += st.sessions || 0;
     }
     if (!u || !u.cost) { unpricedLegs++; continue; }
+    if (hasPositiveSummedCount(u.tokens)) { anyTokens = true; }
     for (const k of Object.keys(tokens)) { tokens[k] += (u.tokens && u.tokens[k]) || 0; }
     if (typeof u.cost.amount === 'number') { amount += u.cost.amount; anyAmount = true; }
     if (u.cost.source === 'reported') { reportedLegs++; }
@@ -204,7 +253,7 @@ function sumWaveUsage(legs) {
   else if (estimatedLegs > 0 && reportedLegs === 0 && unpricedLegs === 0) { source = 'estimated'; }
   else if (reportedLegs === 0 && estimatedLegs === 0) { source = 'unknown'; }
   else { source = 'mixed'; }
-  return { tokens, cost: { amount: anyAmount ? amount : null, currency: 'USD', source,
+  return { tokens: anyTokens ? tokens : null, cost: { amount: anyAmount ? amount : null, currency: 'USD', source,
     reportedLegs, estimatedLegs, unpricedLegs, subtreeUnknownLegs, subtreeCost, subtreeSessions } };
 }
 
@@ -223,5 +272,5 @@ function formatCost(cost) {
   return (cost.source === 'estimated' || cost.source === 'mixed') ? `~${dollars}` : dollars;
 }
 
-module.exports = { emptyUsageTotals, sumPerMessageUsage, lookupPricing, hasObservedTokens,
+module.exports = { emptyUsageTotals, sumPerMessageUsage, hasPositiveSummedCount, isCount, lookupPricing, hasObservedTokens,
   resolveLegCost, resolveUsage, sumWaveUsage, formatCost };

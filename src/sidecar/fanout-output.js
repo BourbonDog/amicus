@@ -2,6 +2,8 @@
 'use strict';
 const { formatCost } = require('../utils/pricing');
 const { formatDuration } = require('../utils/format-duration');
+const { promotedFacts, reasoningOnlyAnswerNote } = require('../council/promoted'); // #257 R1: the one note, from its one home
+const { lateErrorNote } = require('../utils/late-error'); // N-01: the one late-error note
 
 /**
  * @module fanout-output
@@ -26,6 +28,11 @@ function formatWaveHuman(wave) {
     lines.push(`${'─'.repeat(8)} ${label} (${leg.taskId}) ${'─'.repeat(8)}`);
     if (leg.summary && leg.summary.trim()) {
       lines.push(leg.summary.trim());
+      // #257 R1 (owner decision 2026-12-03): a promoted leg's text is its reasoning; say so in its own section.
+      const note = reasoningOnlyAnswerNote(promotedFacts(leg));
+      if (note) { lines.push(note); }
+      const late = lateErrorNote(leg.lateError); // N-01: after the reasoning-only note, as on solo stderr
+      if (late) { lines.push(late); }
     } else {
       lines.push(`(no output) [${leg.status}${leg.error ? `: ${leg.error}` : ''}]`);
     }

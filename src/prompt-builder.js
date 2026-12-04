@@ -176,7 +176,7 @@ function buildContextSection(context) {
   // byte-identically.
   // ⚠️ THE BOUNDARY IS SOFT: an entity escape is a convention about how a
   // reading model interprets bytes, not a parser guarantee — some models decode
-  // `&lt;/…&gt;` back while reading. Defense in depth on top of the PREAMBLE
+  // `&lt;/…>` back while reading. Defense in depth on top of the PREAMBLE
   // below, which is the load-bearing protection. Stated at length in
   // src/utils/untrusted-fence.js :: defangOutboundFenceTags.
   return `<previous_conversation purpose="background_reference_only">

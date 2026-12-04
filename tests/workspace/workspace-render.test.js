@@ -191,6 +191,34 @@ describe('workspace-render.js (headless painter proof — the 3 gaps the plan-ma
     });
   });
 
+  // N-01: a leg whose runStats row carries `lateError` is marked in its status cell, the quoted error
+  // in the cell's title. Named mutant "CELLMARKDROPPED": restore `el('td', {}, [r.status || '—']),`.
+  describe('renderCost marks a leg whose row carries lateError (N-01)', () => {
+    test('the status cell says so and carries the error as its title; a row without it is unchanged', () => {
+      const container = document.createElement('div');
+      AmicusRender.renderCost(container, { rows: [
+        { model: 'gpt', role: 'seat', status: 'complete', durationMs: 1000, costDisplay: '$0.01', lateError: 'Key limit exceeded (monthly limit).' },
+        { model: 'qwen', role: 'seat', status: 'complete', durationMs: 1000, costDisplay: '$0.01' },
+      ], totalDisplay: '$0.02' }, false, () => null);
+      const tbody = container.children[0].children[1];
+      expect(tbody.children[0].children[2].textContent).toBe('complete · engine error after output');
+      expect(tbody.children[0].children[2].attributes.title).toBe('engine error after output: Key limit exceeded (monthly limit).');
+      expect(tbody.children[1].children[2].textContent).toBe('complete');
+      expect('title' in tbody.children[1].children[2].attributes).toBe(false);
+    });
+    // fix round 1 (review M8): blind mode masks the seat, and provider text can name a model, so the quote
+    // stays out of the title there; the marker stays. Named mutant "BLINDTITLELEAK": drop `!blindOn &&`.
+    test('blind mode keeps the marker and leaves the quoted error out of the title', () => {
+      const container = document.createElement('div');
+      AmicusRender.renderCost(container, { rows: [
+        { model: 'gpt', role: 'seat', status: 'complete', durationMs: 1000, costDisplay: '$0.01', lateError: 'No endpoints found for openai/gpt-x.' },
+      ], totalDisplay: '$0.01' }, true, () => 'Review A');
+      const cell = container.children[0].children[1].children[0].children[2];
+      expect(cell.textContent).toBe('complete · engine error after output');
+      expect('title' in cell.attributes).toBe(false);
+    });
+  });
+
   // ⚠️ R4 COUNCIL REVIEW (fourth live paid council, major, unanimous): renderHeaderChips and
   // renderRunList interpolated raw model ids directly, bypassing display(pair, blind) — every
   // OTHER identity surface (seat rows, cost rows, revote titles) masks correctly through it.

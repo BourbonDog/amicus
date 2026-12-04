@@ -312,7 +312,7 @@ async function sendPrompt(client, sessionId, options) {
     // rather than fatal. The polling loop will detect real failures via timeout.
     const { logger } = require('./utils/logger');
     logger.error('promptAsync returned error (continuing to poll)', {
-      error: result.error.message || JSON.stringify(result.error),
+      error: require('./utils/redact-provider-error').redactErrorBody(result.error),
       sessionId
     });
   }
@@ -345,7 +345,7 @@ async function getMessages(client, sessionId, directory) {
     logger.warn('getMessages: SDK response had no data array', {
       sessionId,
       status: (result.response && result.response.status) || (result.error && result.error.status),
-      error: result.error && (result.error.message || JSON.stringify(result.error))
+      error: result.error && require('./utils/redact-provider-error').redactErrorBody(result.error)
     });
     return [];
   }

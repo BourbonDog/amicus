@@ -154,3 +154,35 @@ describe('check-secrets', () => {
     });
   });
 });
+
+describe('ONE home for the shapes (owner amendment, 2026-12-03)', () => {
+  it('the scanner reads its patterns from src/utils/secret-patterns.js and keeps no literal of its own', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'check-secrets.js'), 'utf-8');
+    expect(src).toContain("require('../src/utils/secret-patterns')");
+    expect(src).toContain('patterns: SECRET_PATTERNS,');
+    expect(src).not.toMatch(/\{ regex: \//);
+  });
+});
+
+describe('the four shapes added by the owner decision of 2026-12-03 (fix round 2)', () => {
+  // Fake keys assembled at runtime; the tail floor (40) is the conservative assumption.
+  const Z = (n) => '0'.repeat(n);
+  const KEYS = {
+    'sk-svcacct-': ['sk', 'svcacct', `FAKE${Z(36)}`].join('-'),
+    'sk-admin-': ['sk', 'admin', `FAKE${Z(36)}`].join('-'),
+    'xai-': ['xai', `FAKE${Z(36)}`].join('-'),
+    gsk_: ['gsk', `FAKE${Z(36)}`].join('_'),
+  };
+
+  it.each(Object.entries(KEYS))('the scanner refuses a %s key with a 40-character tail', (name, key) => {
+    expect(scanForSecrets(`const k = '${key}';\n`, 'src/example.js').map((f) => f.pattern)).toContain(name);
+  });
+
+  it('the scanner leaves short words after the new prefixes alone (tail under 40)', () => {
+    const text = [
+      'pip install xai-sdk', 'see gsk_config', ['sk', 'admin', 'panel'].join('-'),
+      `${['sk', 'svcacct', ''].join('-')}setup`, `xai-${'a'.repeat(39)}`,
+    ].join('\n');
+    expect(scanForSecrets(text, 'src/example.js')).toEqual([]);
+  });
+});

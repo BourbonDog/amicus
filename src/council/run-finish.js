@@ -12,6 +12,8 @@ const runState = require('./run-state');
 const asm = require('./run-assemble');
 const { emitStageStarted, emitStageTerminal } = require('../observe/events');
 const { isUnverifiedSeat, isRefusedSeat, seatLabel } = require('./verdict-seats-reviewed');
+const { lateErrorRowsOf } = require('./report-lost-rows'); // N-01
+const { formatDegrade } = require('../utils/degrade');
 
 /**
  * Build the final tally, gate the ledger append, write tally+verdict
@@ -86,6 +88,10 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
     }
     process.stderr.write(`Notice: ${parts.join('; ')} — see "What was lost" in report.html\n`);
   }
+  // N-01 (owner decision 2026-12-03): one Notice per leg whose text arrived with an engine error after
+  // it, quoting the error. Render-only like the census line above: not a sink record, so `degraded`
+  // and the exit code never move. Silent when no row carries the rider (byte-identical stderr).
+  for (const row of lateErrorRowsOf(verdict && verdict.runStats)) { process.stderr.write(formatDegrade(row)); }
   runState.updateStage(o.runDir, 'verdict', { status: 'complete', completedAt: now() });
   emitStageStarted(o.runDir, o.runId, 'verdict', null, o.follow);
   emitStageTerminal(o.runDir, o.runId, 'verdict', 'complete', null, o.follow);

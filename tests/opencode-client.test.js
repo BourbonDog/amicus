@@ -653,6 +653,132 @@ describe('OpenCode Client Wrapper', () => {
     });
   });
 
+  // Lane sec fix round 1, review M3: the two log sinks that print an engine/SDK error body.
+  // MCP-spawned runs log at 'info' into <sessionDir>/debug.log, so both lines are persisted.
+  describe('the logged SDK error body is redacted (review M3)', () => {
+    // Obviously fake: 'FAKE' plus 60 zeros, in the `/keys/<id>` shape, plus a bare key
+    // assembled from pieces so this source never carries one.
+    const FAKE_ID = `FAKE${'0'.repeat(60)}`;
+    const BARE_ID = `FAKEBARE${'0'.repeat(56)}`;
+    const TAINT = `refused for ${['sk', 'or', 'v1', BARE_ID].join('-')}, see https://openrouter.ai/keys/${FAKE_ID}`;
+    const clean = (text) => {
+      expect(text).toContain('refused for <redacted>, see https://openrouter.ai/keys/<redacted>');
+      expect(text).not.toContain(FAKE_ID);
+      expect(text).not.toContain(BARE_ID);
+    };
+
+    it('M3a sendPrompt: a status-less error body logged at ERROR level carries no key', async () => {
+      const { logger } = require('../src/utils/logger');
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const mockClient = { session: { promptAsync: jest.fn().mockResolvedValue({ error: { message: TAINT } }) } };
+      await sendPrompt(mockClient, 'session-m3', {
+        model: 'openrouter/google/gemini-2.5-flash', parts: [{ type: 'text', text: 'Hello' }],
+      });
+      const line = errSpy.mock.calls.find((c) => c[0] === 'promptAsync returned error (continuing to poll)');
+      expect(line).toBeDefined();
+      clean(String(line[1].error));
+      errSpy.mockRestore();
+    });
+
+    it('M3b sendPrompt: an error body with no message is stringified, then redacted', async () => {
+      const { logger } = require('../src/utils/logger');
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const mockClient = { session: { promptAsync: jest.fn().mockResolvedValue({ error: { data: { detail: TAINT } } }) } };
+      await sendPrompt(mockClient, 'session-m3b', {
+        model: 'openrouter/google/gemini-2.5-flash', parts: [{ type: 'text', text: 'Hello' }],
+      });
+      const line = errSpy.mock.calls.find((c) => c[0] === 'promptAsync returned error (continuing to poll)');
+      clean(String(line[1].error));
+      errSpy.mockRestore();
+    });
+
+    it('M3c getMessages: the no-data-array warning carries no key', async () => {
+      const { logger } = require('../src/utils/logger');
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const mockClient = { session: { messages: jest.fn().mockResolvedValue({ error: { message: TAINT } }) } };
+      expect(await getMessages(mockClient, 'session-m3c')).toEqual([]);
+      clean(String(warnSpy.mock.calls[0][1].error));
+      warnSpy.mockRestore();
+    });
+
+    // Re-review R1-M2: a NON-string `.message` passed through the redactor untouched and the
+    // logger serialized it, key and all. Each sink now redacts the final string it logs.
+    const NON_STRING_MESSAGES = [
+      ['an object', { detail: TAINT }],
+      ['an array', ['first', TAINT]],
+    ];
+    const finalText = (value) => (typeof value === 'string' ? value : JSON.stringify(value));
+
+    it.each(NON_STRING_MESSAGES)('M3d sendPrompt: %s-valued message is stringified, then redacted', async (_kind, message) => {
+      const { logger } = require('../src/utils/logger');
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const mockClient = { session: { promptAsync: jest.fn().mockResolvedValue({ error: { message } }) } };
+      await sendPrompt(mockClient, 'session-m3d', {
+        model: 'openrouter/google/gemini-2.5-flash', parts: [{ type: 'text', text: 'Hello' }],
+      });
+      const line = errSpy.mock.calls.find((c) => c[0] === 'promptAsync returned error (continuing to poll)');
+      expect(typeof line[1].error).toBe('string');
+      clean(finalText(line[1].error));
+      errSpy.mockRestore();
+    });
+
+    it.each(NON_STRING_MESSAGES)('M3e getMessages: %s-valued message is stringified, then redacted', async (_kind, message) => {
+      const { logger } = require('../src/utils/logger');
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const mockClient = { session: { messages: jest.fn().mockResolvedValue({ error: { message } }) } };
+      expect(await getMessages(mockClient, 'session-m3e')).toEqual([]);
+      expect(typeof warnSpy.mock.calls[0][1].error).toBe('string');
+      clean(finalText(warnSpy.mock.calls[0][1].error));
+      warnSpy.mockRestore();
+    });
+
+    // Lane sec final round: serializing a non-string message must never throw on the launch
+    // path. A body that cannot be serialized logs a fixed placeholder, and the call goes on.
+    const circular = () => { const o = { detail: 'x' }; o.self = o; return o; };
+    const throwingGetter = () => ({ get detail() { throw new Error('boom'); } });
+    const UNSERIALIZABLE = [['a circular object', circular], ['an object whose getter throws', throwingGetter]];
+
+    it.each(UNSERIALIZABLE)('M3f sendPrompt: %s as the message logs a placeholder and does not throw', async (_kind, make) => {
+      const { logger } = require('../src/utils/logger');
+      const errSpy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+      const result = { error: { message: make() } };
+      const mockClient = { session: { promptAsync: jest.fn().mockResolvedValue(result) } };
+      await expect(sendPrompt(mockClient, 'session-m3f', {
+        model: 'openrouter/google/gemini-2.5-flash', parts: [{ type: 'text', text: 'Hello' }],
+      })).resolves.toBe(result);
+      const line = errSpy.mock.calls.find((c) => c[0] === 'promptAsync returned error (continuing to poll)');
+      expect(line[1].error).toBe('[unserializable error]');
+      errSpy.mockRestore();
+    });
+
+    it.each(UNSERIALIZABLE)('M3g getMessages: %s as the message logs a placeholder and returns []', async (_kind, make) => {
+      const { logger } = require('../src/utils/logger');
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const mockClient = { session: { messages: jest.fn().mockResolvedValue({ error: { message: make() } }) } };
+      await expect(getMessages(mockClient, 'session-m3g')).resolves.toEqual([]);
+      expect(warnSpy.mock.calls[0][1].error).toBe('[unserializable error]');
+      warnSpy.mockRestore();
+    });
+
+    // Lane sec close-out: an empty or missing error body logs exactly what base b8b871ec
+    // logged (`result.error && (result.error.message || JSON.stringify(result.error))`), never
+    // the text "undefined". A function-valued error serializes to undefined, as in base.
+    it.each([
+      ['an undefined error', { error: undefined }, undefined],
+      ['a null error', { error: null }, null],
+      ['an empty-string error', { error: '' }, ''],
+      ['a missing error field', {}, undefined],
+      ['a function-valued error', { error: function notSerializable() {} }, undefined],
+    ])('M3h getMessages: %s logs what base logged', async (_kind, response, expected) => {
+      const { logger } = require('../src/utils/logger');
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const mockClient = { session: { messages: jest.fn().mockResolvedValue(response) } };
+      await expect(getMessages(mockClient, 'session-m3h')).resolves.toEqual([]);
+      expect(warnSpy.mock.calls[0][1].error).toBe(expected);
+      warnSpy.mockRestore();
+    });
+  });
+
   describe('checkHealth', () => {
     it('should return true when server is healthy', async () => {
       const mockClient = {

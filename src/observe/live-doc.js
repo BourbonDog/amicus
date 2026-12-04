@@ -46,7 +46,11 @@ const TERMINAL = new Set(['complete', 'partial', 'error', 'crashed', 'aborted', 
  * the under-report one surface down from where it was fixed.
  */
 function enrichLegUsage(leg, progressUsage) {
-  if (!progressUsage || !progressUsage.tokens) { return leg; }
+  // `tokens: null` is a usage block with no positive token count shown (pricing.js ::
+  // sumPerMessageUsage), not an absent one: it still resolves, so the leg keeps its cost
+  // and any measured subtree. Only a missing block, or one with no `tokens` key at all,
+  // returns the bare leg.
+  if (!progressUsage || progressUsage.tokens === undefined) { return leg; }
   const resolved = resolveUsage({
     model: leg.model,
     usageTotals: progressUsage,

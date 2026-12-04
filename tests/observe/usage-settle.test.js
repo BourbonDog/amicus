@@ -155,7 +155,7 @@ describe('B1: the fold-marker fast path loses usage without a post-loop re-poll'
 
     expect(mockGetMessages).toHaveBeenCalledTimes(4); // 1 loop + 3 bounded settle polls
     // B2 composes here: no observation → unknown, never a fabricated $0.
-    expect(result.usage.tokens.input).toBe(0);
+    expect(result.usage.tokens).toBeNull(); // lane sp5: no token report is null, never zeros
     expect(result.completed).toBe(true);
   }, 20000);
 

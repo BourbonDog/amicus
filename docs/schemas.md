@@ -7,6 +7,8 @@ validate any `--json` output with them (e.g. `ajv validate -s node_modules/amicu
 **Stability contract:** within a `schemaVersion`, fields are only ever ADDED. Any rename/removal bumps the family's version.
 Schemas leave `additionalProperties` open for exactly this reason — a doc with extra fields still validates.
 
+**Leg riders.** A run document (and each `wave.json` leg) may also carry emit-when-set riders that `run.schema.json` declares: `ttftMs`, `finish`, `variant`, `variantUnverified`, `backstop`, `promoted` and, since N-01, `lateError` — an error the engine reported after the leg had produced usable output, stored redacted and capped at 800 characters. A council copies `lateError` onto that leg's `runStats` row in `tally.json` and `verdict.json`.
+
 ## Families
 
 | Family | schemaVersion | Types |
@@ -62,4 +64,4 @@ This is the one non-additive shape change in the envelope unification; migrate `
 - **`amicus_list`** (MCP): returns a bare JSON array of session rows; a wrap would be a second breaking change and is deliberately not taken.
 - **`setup` / `update` / `key`**: interactive-only commands with no `--json` mode.
 - **MCP acks and live-status snapshots** (start/resume/continue/abort acks, `amicus_status`/`amicus_wait` bodies): carry the envelope keys with subject-family types (`run`/`wave`/`abort`) but are point-in-time snapshots, not the durable result docs the published schemas describe.
-- **Fencing:** MCP council tool text arrives wrapped in the `<untrusted_sidecar_output>` fence with the JSON intact inside; CLI `--json` stdout is never fenced.
+- **Fencing:** MCP council tool text arrives wrapped in the `<untrusted_sidecar_output>` fence with the JSON intact inside; CLI `--json` stdout is never fenced. Inside the fence, the `<` that opens a tag of the fence's own name reads `&lt;` (a model quoting `</untrusted_sidecar_output>` reads `&lt;/untrusted_sidecar_output>`). The tag is recognised as a normalizing reader would see it: invisible characters (Unicode control, format, nonspacing and enclosing marks, separators, unassigned and private-use code points, every default-ignorable code point such as the Hangul fillers, and the braille blank U+2800) around the `/` or between the name's letters, and full-width or other NFKC-equivalent forms of `<` (U+FE64, U+FF1C), `/` and the letters, still make a tag, and its opener reads `&lt;`. A character that renders as a visible glyph (a letter of any script, a spacing mark, a digit, punctuation, a symbol) between the `<` and the name means a reader sees no tag, so it is left alone. A name spelled with look-alike letters of another script (for example a Cyrillic letter for its Latin twin) is not recognised and stays unescaped: an accepted residual. No other character is changed, so the JSON still parses and only the values holding such a tag differ.

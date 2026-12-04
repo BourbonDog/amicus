@@ -168,7 +168,7 @@ function debateRunStatsRows({ defenseLegs, revoteLegs, supersededLegs, repairLeg
   // corrected in W14): `mk` hands the entry a SYNTHETIC leg of five fields plus three explicit params,
   // so seat/findingsUnverified/repairRefused/summary — and any future leg-sourced field — reach these
   // rows ONLY by widening THIS list. MEASURED, already shipped: W13's `ttftMs` rides the leg into the
-  // entry and debate rows do not carry it. #257 R-X26: `promoted` is the ONE leg-sourced field `mk` DOES forward (widened below, emit-when-true, pin G1f) — a reasoning-only leg is the CAUSE of that row's `no-response`/unstructured outcome, which the row would otherwise hide. Every other field, `ttftMs` included, still needs its own decision and its own pins (G1e stays true and stays pinned).
+  // entry and debate rows do not carry it. #257 R-X26: `promoted` is a leg-sourced field `mk` DOES forward (widened below, emit-when-true, pin G1f), and N-01's `lateError` the other (emit-when-set; tests/council/late-error-debate.test.js) — a reasoning-only leg is the CAUSE of that row's `no-response`/unstructured outcome, which the row would otherwise hide. Every other field, `ttftMs` included, still needs its own decision and its own pins (G1e stays true and stays pinned).
   // ⚠️ The four lists hold NORMALIZED rows, not leg docs, and their model fields MIRROR the entry's
   // `leg` contract: `l.model` is the ALIAS and `l.resolvedModel` the executable id, where the entry
   // reads `leg.model` AS the resolved id and takes the alias as its own `model` — passing `l`
@@ -184,7 +184,7 @@ function debateRunStatsRows({ defenseLegs, revoteLegs, supersededLegs, repairLeg
   // in tests/council/runstats-byte-order.test.js.
   const mk = (role) => (l) => buildRunStatsEntry({
     leg: { status: l.status, durationMs: l.durationMs, usage: l.usage,
-      waveId: l.waveId, model: l.resolvedModel, ...(l.promoted === true ? { promoted: true } : {}) }, // #257 R-X26 (named mutant "DEBATEROWPROMOTEDDROPPED")
+      waveId: l.waveId, model: l.resolvedModel, ...(l.promoted === true ? { promoted: true } : {}), ...(typeof l.lateError === 'string' && l.lateError.trim() ? { lateError: l.lateError } : {}) }, // #257 R-X26 (named mutant "DEBATEROWPROMOTEDDROPPED"); N-01: lateError travels with promoted ("DEBATEROWLATEDROPPED")
     // #257 R-X45: `relaunch` is a TRANSPORT mark on the normalized row (run-debate-revote.js :: legRow's 4th argument), never a field of the runStats row — a promoted defence's or re-vote's retry is a RELAUNCH (R-X33), so the row it leaves behind when it produces nothing usable says so instead of calling itself a correction. Emit-when-true; every unmarked row keeps its list's role, byte for byte (named mutant "DEBATERELAUNCHROLEREPAIR").
     model: l.model, role: l.relaunch === true ? 'relaunch' : role, conformance: l.conformance });
   return [

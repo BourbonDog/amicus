@@ -823,3 +823,74 @@ describe('startOpenCodeServer lock-class start retry', () => {
     expect(mockWarn).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * #257 R1 (owner decision 2026-12-03): the solo commands follow a promoted answer with ONE
+ * stderr note; stdout stays the model's text. Named mutants:
+ *   NOTEDROPPED — delete the `for (const note of soloNotes(result)) …` line in outputSummary
+ *     → "a completed promoted result: …", "unreported usage …" and HOSTILE go red here (and the
+ *     start / continue / resume tests in their own files).
+ *   NOTEONERROR — in soloNotes replace
+ *     `resolveTerminalState(result).status === 'error' ? null : promotedFacts(result)` with
+ *     `promotedFacts(result)` → "an error result carrying promoted: true prints no note" goes red.
+ *   NOTEONSTDOUT — in outputSummary (ONE site; finalizeSession has another stderr write, leave it) replace
+ *     `soloNotes(result)) { process.stderr.write(` with `soloNotes(result)) { process.stdout.write(`
+ *     → measured red: "a completed promoted result: …", "unreported usage …" and HOSTILE.
+ *   FINISHRAW — in soloNotes replace `? null : promotedFacts(result);` with
+ *     `? null : promotedFacts(result) && { ...promotedFacts(result), finish: result.finish };`
+ *     → measured red: HOSTILE only (a bare spread of a non-promoted result would also print a note
+ *     for plain results, so the edit keeps the `promotedFacts(result) &&` guard).
+ */
+describe('#257 R1 — soloNotes and the stderr note', () => {
+  const { soloNotes: notesOf, outputSummary: printSummary } = require('../../src/sidecar/session-utils');
+  const USAGE = { tokens: { input: 10, output: 1, reasoning: 4000, cacheRead: 0, cacheWrite: 0 }, costReported: 0 };
+  const NOTE = "Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'stop').";
+  function capture(fn) {
+    const out = []; const err = [];
+    const logSpy = jest.spyOn(console, 'log').mockImplementation((s) => { out.push(String(s)); });
+    const errSpy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { err.push(String(s)); return true; });
+    try { fn(); } finally { logSpy.mockRestore(); errSpy.mockRestore(); }
+    return { out, err };
+  }
+
+  test('a completed promoted result: the answer once on stdout, ONE note on stderr', () => {
+    const { out, err } = capture(() => printSummary('Let me think...', { completed: true, promoted: true, finish: 'stop', usage: USAGE }));
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain('Let me think...');
+    expect(out[0]).not.toContain('reasoning channel');
+    expect(err).toEqual([`${NOTE}\n`]);
+  });
+
+  test('timed-out and aborted promoted results carry it too (metadata.json records promoted on both)', () => {
+    expect(notesOf({ completed: false, timedOut: true, promoted: true, finish: 'stop', usage: USAGE })).toEqual([NOTE]);
+    expect(notesOf({ completed: false, aborted: true, promoted: true, finish: 'stop', usage: USAGE })).toEqual([NOTE]);
+  });
+
+  test('an error result carrying promoted: true prints no note (spec R12: a death never carries the fact)', () => {
+    const { err } = capture(() => printSummary('', { completed: false, error: 'connection reset', promoted: true, usage: USAGE }));
+    expect(err).toEqual([]);
+  });
+
+  test('not promoted, no result, null, an interactive result: no note, and soloNotes is always an array', () => {
+    for (const r of [{ completed: true, usage: USAGE }, undefined, null, { completed: true, summary: 'x' }, { completed: true, promoted: 'true' }]) {
+      expect(notesOf(r)).toEqual([]);
+    }
+    const { err } = capture(() => printSummary('plain answer'));
+    expect(err).toEqual([]);
+  });
+
+  test('unreported usage — null counts, all zero, absent — says "token usage not reported"', () => {
+    const LEAD = "Note: the text shown is the model's reasoning — it answered only in its reasoning channel (token usage not reported";
+    expect(notesOf({ completed: true, promoted: true, usage: { tokens: { input: null, output: null, reasoning: null, cacheRead: null, cacheWrite: null }, costReported: null } }))
+      .toEqual([`${LEAD}).`]);
+    expect(notesOf({ completed: true, promoted: true, finish: 'stop', usage: { tokens: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, costReported: 0 } }))
+      .toEqual([`${LEAD}, finish 'stop').`]);
+    const { err } = capture(() => printSummary('Let me think...', { completed: true, promoted: true }));
+    expect(err).toEqual([`${LEAD}).\n`]);
+  });
+
+  test('HOSTILE: a provider-chosen finish reaches the stderr line only as identifier characters', () => {
+    const { err } = capture(() => printSummary('x', { completed: true, promoted: true, finish: '[click](http://x)\u001b[31m @someone', usage: USAGE }));
+    expect(err).toEqual(["Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'clickhttp:x31msomeone').\n"]);
+  });
+});

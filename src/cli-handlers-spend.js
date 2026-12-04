@@ -27,7 +27,7 @@
 const { readSpendRows } = require('./utils/spend-ledger');
 const { formatCost } = require('./utils/pricing');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
-const { filterRows, groupRows, computeWasted, emptyTokens, addTokens, GROUP_DIMS, ROWS_CAP } = require('./spend-query');
+const { filterRows, groupRows, computeWasted, addTokens, GROUP_DIMS, ROWS_CAP } = require('./spend-query');
 
 const CREDIT_CHECK_TIMEOUT_MS = 5000;
 
@@ -60,17 +60,17 @@ function parseSinceDays(since) {
  * @param {Array<object>} rows
  */
 function aggregateSpend(rows) {
-  const total = { amount: 0, tokens: emptyTokens(), runs: rows.length, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } };
+  const total = { amount: 0, tokens: null, runs: rows.length, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } };
   const byModelMap = new Map();
   for (const r of rows) {
     const model = r.model || 'unknown';
     if (!byModelMap.has(model)) {
-      byModelMap.set(model, { model, amount: 0, tokens: emptyTokens(), runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } });
+      byModelMap.set(model, { model, amount: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } });
     }
     const bucket = byModelMap.get(model);
     bucket.runs += 1;
-    addTokens(bucket.tokens, r.tokens);
-    addTokens(total.tokens, r.tokens);
+    addTokens(bucket, r.tokens);
+    addTokens(total, r.tokens);
     const cost = r.cost || {};
     const priced = typeof cost.amount === 'number';
     const amount = priced ? cost.amount : 0;
@@ -175,7 +175,8 @@ function renderHuman({ total, byModel, windowDays, credit, wasted }) {
   out += 'model                                            runs  tokens(in/out)      cost      sources\n';
   for (const m of byModel) {
     const mix = `r${m.sourceMix.reported}/e${m.sourceMix.estimated}/u${m.sourceMix.unknown}`;
-    const tokCol = `${m.tokens.input}/${m.tokens.output}`;
+    // `—` (the dash watch/Workspace use): no row in this bucket reported a token count.
+    const tokCol = m.tokens ? `${m.tokens.input}/${m.tokens.output}` : '—';
     out += `${String(m.model).slice(0, 48).padEnd(48)} ${String(m.runs).padStart(4)}  ` +
       `${tokCol.padStart(15)}  ` +
       `${bucketCost(m).padStart(9)}  ${mix}\n`;

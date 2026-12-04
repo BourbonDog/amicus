@@ -56,14 +56,18 @@ const { isMeasuredTtft } = require('./utils/ttft');
 //     assistant message's own error (poll loop) and at the engine-log excerpt a
 //     no-output backstop folds in (`engineErrorExcerptSafe`). Both redact, at
 //     the point of ENTRY, so no consumer downstream has to remember to.
+//   * ENGINE-AUTHORED text also rides the SESSION clause (a retry `message`, a
+//     probe `detail`) on both backstop sites and on RETRY_BEYOND_DEADLINE. That
+//     clause redacts at its one RENDER site, `utils/session-status.js ::
+//     formatSessionStatusSuffix` (#263-B1).
 //   * AMICUS-AUTHORED text — the #37 client boundary's fixed strings
 //     ('Insufficient credits' / 'Provider error: <status>', see
 //     opencode-client.js :: providerErrorReason), the backstop and stall
-//     templates, an HTTP/Node error message, the output-length reason — carries
-//     no provider prose and is left alone.
+//     templates, the output-length reason — carries no provider prose and is
+//     left alone. The F4 poll-failure reason's SDK error text IS redacted (#263-B1).
 // `src/sidecar/fanout-leg.js :: buildRoutingFailureLeg` builds a leg error
-// WITHOUT passing through here, and is safe for the same reason: its text is
-// amicus's own routing diagnosis.
+// WITHOUT passing through here; its routing diagnosis is amicus's own, and it
+// redacts its message anyway (B-SEC-5).
 // Every one of those sites is ENUMERATED and classified in
 // tests/utils/redaction-perimeter.test.js, so a new one fails the suite instead
 // of quietly bypassing redaction — which is what makes this comment checkable.
@@ -365,10 +369,10 @@ function readOutputBudgetSafe(server, read) {
 function engineErrorExcerptSafe(sessionId, engineLogOptions) {
   if (!sessionId) { return null; }
   try {
-    // #256: the engine log is the SECOND (and last) source of provider prose in
-    // a death reason — the assistant message's own error is the first, redacted
-    // at its own seam in the poll loop. Both are redacted where the text enters
-    // the reason, so no consumer downstream of either has to remember to.
+    // #256: the engine log is one source of provider prose in a death reason,
+    // beside the assistant message's error, the session clause and the F4 SDK
+    // text (the perimeter note at the top of this file). Each is redacted where
+    // its text enters; this excerpt is also redacted before its 200-char cut.
     return redactProviderError(engineErrorForSession(sessionId, engineLogOptions || {}));
   } catch (_e) {
     return null;
@@ -1694,7 +1698,7 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
         if (consecutivePollFailures >= maxConsecutivePollFailures) {
           // F4: a dead server otherwise burns the full timeout in futile polls.
           sessionError = sessionError
-            || `Polling failed ${consecutivePollFailures} consecutive times: ${pollError.message}`;
+            || `Polling failed ${consecutivePollFailures} consecutive times: ${redactProviderError(pollError.message)}`;
           logger.error('Exiting poll loop after consecutive failures', {
             consecutivePollFailures, taskId
           });
@@ -2150,6 +2154,12 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
       // classify — an L2/L4 OUTPUT_LENGTH death has a non-empty stand-in and is still a death).
       // Named mutants (tests/headless-output-length.test.js): PROMOTEDDROPPED, PROMOTEDONDEATH, PROMOTEDCOERCED.
       ...(mirror.promotedOutput.length > 0 ? { promoted: true } : {}),
+      // N-01 (owner decision 2026-12-03): an error that reaches THIS return arrived beside usable
+      // output, so F1 keeps the leg complete. It rides as `lateError`, emit-when-set, redacted then
+      // capped (utils/late-error.js :: lateErrorRider); the failed return above never carries it.
+      // Only when the engine's error came AT or AFTER the text (conversation-mirror.js :: errorAfterText):
+      // an earlier error the leg recovered from, or the #37 boundary seed, is not one (fix round 1, M2).
+      ...require('./utils/late-error').lateErrorRider(mirror.errorAfterText === true ? sessionError : null),
       exitCode: 0
     };
 
@@ -2212,14 +2222,15 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
     if (!writeTerminalProgressSafe(sessionDir, error.message)) {
       logger.debug('terminal progress write failed after exception (best-effort)', { taskId });
     }
-    const { emptyUsageTotals } = require('./utils/pricing');
     return {
       summary: '',
       completed: false,
       timedOut: false,
       aborted: false,
       taskId,
-      usage: emptyUsageTotals(),
+      // B-SP-5: no settled totals reach here (`mirror` is scoped to the try): null = "not carried";
+      // progress.json may still hold the last polled counts if the leg failed after the loop.
+      usage: { tokens: null, costReported: 0 },
       // #133 P1: measured, not assumed — `sessionId` (assigned in `runHeadless`
       // at the `createSession`/shared-session branches) is in scope
       // through this whole catch (it is already read at the `if (sessionId)`

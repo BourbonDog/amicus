@@ -11,6 +11,8 @@ const { logger } = require('../utils/logger');
 const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 const { writeFileAtomic } = require('../utils/atomic-write');
 const { isBackstopRecord } = require('../utils/no-output-backstop'); // #251 item 1
+const { isLateError, lateErrorNote } = require('../utils/late-error'); // N-01: the rider's predicate and its one note
+const { promotedFacts, reasoningOnlyAnswerNote } = require('../council/promoted'); // #257 R1: the one note, from its one home (a leaf)
 // isProcessAlive/checkSessionLiveness live in utils/abort-coordinator.js
 // (shared EPERM-aware liveness classification with isAlive); re-exported
 // below for backward-compatible imports.
@@ -110,6 +112,7 @@ function finalizeSession(sessionDir, summary, project, metadata, opts = {}) {
   if (typeof opts.variant === 'string') { metadata.variant = opts.variant; } else { delete metadata.variant; }
   if (opts.variantUnverified === true) { metadata.variantUnverified = true; } else { delete metadata.variantUnverified; }
   if (isBackstopRecord(opts.backstop)) { metadata.backstop = opts.backstop; } else { delete metadata.backstop; } // #251 item 1: same rule as finish; this is the path a leg the extension SAVED takes (named mutants "SOLOBACKSTOPDROPPED" / "STALEBACKSTOP", tests/sidecar/session-utils.test.js)
+  if (isLateError(opts.lateError)) { metadata.lateError = opts.lateError; } else { delete metadata.lateError; } // N-01: emit-when-set / delete-when-absent, like finish (named mutants "SOLOLATEDROPPED" / "STALELATE", tests/late-error-solo.test.js)
   if (opts.promoted === true) { metadata.promoted = true; } else { delete metadata.promoted; } // #257: emit-when-true / delete-when-absent, like finish (named mutants "SOLOPROMOTEDDROPPED" / "STALEPROMOTED", tests/sidecar/session-utils.test.js)
   metadata.status = opts.status || (hasSummary ? 'complete' : 'error');
   metadata.completedAt = new Date().toISOString();
@@ -119,12 +122,36 @@ function finalizeSession(sessionDir, summary, project, metadata, opts = {}) {
 }
 
 /**
- * Output the foreground summary echo to stdout, fenced as untrusted model
- * prose (B03). Shared seam for start.js/continue.js/resume.js's non-JSON
- * foreground path — fencing here covers all three callers at once.
+ * The stderr notes that follow a solo run's printed answer, one string per note, in print
+ * order (#257 R1, owner decision 2026-12-03). The first is the reasoning-only note
+ * (council/promoted.js :: reasoningOnlyAnswerNote), printed exactly when metadata.json
+ * records `promoted: true` — a promoted result whose terminal status is not 'error'
+ * (session-finalize.js :: resolveTerminalState; no error branch stamps the fact). The second
+ * (N-01, owner decision 2026-12-03) is the late-error note (utils/late-error.js :: lateErrorNote),
+ * printed when the result carries `lateError` and its status is not 'error'; it follows the first
+ * when both apply. outputSummary prints whatever this returns.
+ * @param {object|null|undefined} result the run's runHeadless / runInteractive result
+ * @returns {string[]}
  */
-function outputSummary(summary) {
+function soloNotes(result) {
+  const { resolveTerminalState } = require('./session-finalize'); // lazy, as start.js does: session-finalize lazily requires this file
+  const ok = resolveTerminalState(result).status !== 'error';
+  const facts = ok ? promotedFacts(result) : null;
+  // N-01 (owner decision 2026-12-03): the late-error note prints AFTER the reasoning-only note
+  // when both apply (named mutant "NOTEORDERSWAPPED", tests/late-error-solo.test.js).
+  return [reasoningOnlyAnswerNote(facts), ok ? lateErrorNote(result && result.lateError) : ''].filter(Boolean);
+}
+
+/**
+ * Output the foreground summary echo to stdout, fenced as untrusted model
+ * prose (B03), then each of soloNotes(result) on STDERR, so stdout stays the
+ * model's text. Shared seam for start.js/continue.js/resume.js's non-JSON
+ * foreground path — fencing and notes here cover all three callers at once.
+ * A `--json` run never calls this: its document carries `promoted: true` and `lateError` as data.
+ */
+function outputSummary(summary, result) {
   console.log(fenceSidecarOutput(summary));
+  for (const note of soloNotes(result)) { process.stderr.write(`${note}\n`); }
 }
 
 /**
@@ -203,6 +230,7 @@ module.exports = {
   saveInitialContext,
   finalizeSession,
   outputSummary,
+  soloNotes,
   createHeartbeat,
   startOpenCodeServer,
   isProcessAlive,

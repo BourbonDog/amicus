@@ -143,6 +143,11 @@ function buildRunStatsEntry({ leg, model, role, wasChair, conformance, findingsU
     // read off the leg, because the leg a rescued judge row is attributed to is the
     // PROMOTED one (#83) — a leg-sourced default would be exactly backwards.
     ...(rescued === true ? { rescued: true } : {}),
+    // N-01: an error the engine reported after this leg's text, carried off the leg document like
+    // `promoted`, emit-when-set, in the slot tally.js's allowlist also uses (after `rescued`, before
+    // `usage`: the G7b invariant, pinned by G7g). Hand-spelled because this module requires nothing;
+    // it is the shared `utils/late-error.js :: isLateError` predicate, pinned equal in its tests.
+    ...(leg && typeof leg.lateError === 'string' && leg.lateError.trim().length > 0 ? { lateError: leg.lateError } : {}),
     usage: (leg && leg.usage) || null,
   };
 }

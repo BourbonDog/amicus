@@ -5,6 +5,83 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Security
+
+- **The outbound fences neutralize every spelling of their own tags.** In text embedded in a
+  `<council_briefing>` or `<previous_conversation>` fence, the `<` that opens a tag of either name
+  now reads `&lt;`, whatever follows it: attributes (including ones holding `<` or `>`), a trailing
+  slash, a nested tag, any case, or no closing `>` at all. A reading model may read through
+  characters an HTML parser would not, so the tag is recognised the way a normalizing reader
+  would see it: any run of Unicode control, format, nonspacing or enclosing mark, separator,
+  unassigned or private-use characters (zero-width characters, bidi marks, soft hyphens, C1
+  controls, all whitespace, the default-ignorable Hangul fillers and the braille blank) may sit
+  around the `/` and between the name's letters, and full-width or other compatibility forms of
+  `<`, `/` and the letters count (NFKC). A character that renders as a visible glyph (a letter of
+  any script, a spacing mark, a digit, punctuation, a symbol) between them means a reader sees no
+  tag, and is left alone. Accepted residual: a name spelled with look-alike letters of another
+  script (a Cyrillic or Greek letter for its Latin twin) is not recognised and stays unescaped.
+  Nothing else is rewritten, and markup outside the house vocabulary
+  (`a </b> c`) or a longer name (`</council_briefingx>`) is left alone. Pinned by property tests
+  over a generated hostile corpus (nesting to depth 4, every such character at every position of
+  a tag), judged by the module's grammar and by an independent strict reader that keeps only `<`,
+  `/` and the name's characters, with a per-category sweep and a named table of the
+  visible-glyph exemptions, and by
+  idempotence tests. Still a soft boundary: it removes the literal tag, and the fence's preamble
+  remains the protection. (#206 round 4, C1)
+- **The inbound `<untrusted_sidecar_output>` fence escapes its own tag inside the body.** Model
+  output carrying a close of that fence or a lone open could end the fence early or pair with the
+  real close. The `<` that opens any tag of that name now reads `&lt;` before fencing, by the same
+  rule as the outbound fences, on every channel that fences (`amicus read`, the foreground summary
+  echo, and the MCP read and council tools); the fenced output holds only the fence's own two tags.
+  Other text is emitted byte for byte, no `>` is rewritten, and fenced council JSON still parses:
+  only a value holding such a tag differs. Same soft-boundary disclosure as the outbound fences.
+  (B-SEC-4)
+- **A death reason's session clause no longer carries a provider key id.** A `retry` status
+  message and a failed status probe's detail now pass through
+  `redact-provider-error.js :: redactProviderError` before they are truncated, on both no-output
+  backstop sites and on `RETRY_BEYOND_DEADLINE`, so the run document, `metadata.json` and the
+  error log line carry `<redacted>` for a `/keys/<id>` or key-query id. 4.12.0's "redacted from
+  death reasons" held only for the assistant message's error and the engine-log excerpt.
+  (#263 B1)
+- **The poll-failure death reason is redacted too.** `Polling failed N consecutive times: …`
+  carries the SDK's own error text, which now passes through the same redactor. (#263 B1)
+- **The engine-log excerpt in a death reason is redacted before it is cut to 200 characters.** It
+  was cut first, so a key id that the cut landed inside kept a fragment shorter than the
+  redactor's 32-character floor, and that fragment survived into the reason.
+- **A fanout leg that fails routing redacts its error message** with the same redactor, so no
+  field of a routing result can carry a key id into the leg's run document. The text is
+  amicus-authored today; this keeps that true if it changes. (B-SEC-5)
+- **Bare vendor keys are redacted from provider error text.** The key shapes the repo's own
+  secret scanner refuses (`sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more
+  alphanumerics, `AKIA`, `ghp_`, `AIza`) are replaced by `<redacted>` wherever amicus redacts a
+  provider error, before any truncation, whatever text precedes the key (a URL-encoded `=`,
+  `Bearer`, an ANSI colour code, a timestamp). For the three prefix shapes whose scanner pattern
+  is short or hyphen-friendly (`sk-or-`, `sk-ant-`, `sk-proj-`), a match is redacted only when the
+  text after the prefix looks like key material: a run of 12 or more letters and digits holding a
+  digit, or 20 or more characters mixing a digit, an uppercase and a lowercase letter. Nothing
+  looser: measured refusal texts, request ids, git shas, base64 blobs, ordinary hyphenated words
+  that merely contain a key prefix, and a bare mention of a prefix such as `sk-or-v1` pass byte
+  for byte. Measured residual: a short (48-character) `sk-proj-` tail fails the key-material test
+  about 3 times in 10,000. The shapes now live in one module, `utils/secret-patterns.js`, which
+  `scripts/check-secrets.js` also reads. (owner decision, 2026-12-03)
+- **The secret scanner and the redactor know four more key shapes.** OpenAI service-account
+  (`sk-svcacct-`) and admin (`sk-admin-`) keys, xAI (`xai-`) keys and Groq (`gsk_`) keys: the
+  prefix followed by 40 or more of `[A-Za-z0-9_-]`. That length is a conservative assumption, not
+  a vendor-published format. The commit-time scanner refuses them, and the redactor masks them
+  under the same key-material test as `sk-or-`, so a long hyphenated identifier after one of these
+  prefixes is left alone. Because those formats are assumptions, not vendor-verified, a key of
+  one of them with fewer than 40 characters after its prefix is NOT matched, by either the scanner
+  or the redactor. Also still NOT matched: GitHub tokens other than `ghp_`, other vendors'
+  formats, a `/keys/<id>` that is JSON-escaped or percent-encoded, and ids of 31 characters or
+  fewer. (owner decision, 2026-12-03)
+- **Two engine error-body log lines are redacted.** The `promptAsync returned error` and
+  `getMessages: SDK response had no data array` log lines carry the engine's error body, and now
+  pass the final string they log through the same redactor (a non-string message is serialized
+  first, then redacted, and a body that cannot be serialized logs `[unserializable error]`
+  instead of throwing; an empty body is logged as it was); an MCP-spawned run persists both in
+  its session `debug.log`.
+  (lane sec review M3)
+
 ### Added
 
 - **Council ledger rows record a seat lost to its reasoning channel.** A row of
@@ -25,9 +102,97 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
+- **A solo answer that is only the model's reasoning now says so.** When the engine's last
+  message carried reasoning and no text, the reasoning is printed as the answer (unchanged since
+  4.14.0) and nothing said what it was. `amicus start`, `amicus continue` and `amicus resume` now
+  follow it with one line on stderr — `Note: the text shown is the model's reasoning — it
+  answered only in its reasoning channel (40332 reasoning / 1 output tokens, finish 'stop').`,
+  with `token usage not reported` in place of the counts when the provider reported none. stdout
+  stays the model's text; a `--json` run prints no note and its document carries the fact as
+  data (`promoted: true`, unchanged). The MCP `amicus_read` result does not carry the line yet.
+  (#257)
+
+- **`amicus fanout` marks that leg too.** A fanout leg whose answer is only the model's reasoning
+  now has the same `Note:` line printed right after its text, inside its own section, in
+  `amicus fanout`, `amicus fanout --retry-failed` and `amicus read <waveId>`. A wave's `--json`
+  is unchanged (`promoted: true` on the leg). (#257)
+
+- **A leg that showed no positive token count now records `usage.tokens: null`, not a row of
+  zeros.** `pricing.js :: sumPerMessageUsage` started from zeros and added whatever each message
+  reported, so "nothing was reported", the engine's all-zero placeholder block and a genuine
+  report wrote the same `{ input: 0, output: 0, … }` into `progress.json`, the leg's
+  `metadata.json`, the `--json` run and wave documents, a council's `runStats` rows and the
+  spend ledger. It now returns `tokens: null` unless some message shows a positive count in
+  some token field (a completed model call cannot have used zero input and zero output); any
+  positive count, cache-only included, keeps the summed numbers. This supersedes the 4.14.0 note
+  that the leg document and the spend ledger still carried the summed zeros. A wave total over
+  legs that showed none is `null` too, and so is a subagent subtree whose billed child sessions
+  showed none. Cost is unchanged: such a leg already resolved to `unknown` (`?`), never `$0`.
+  `amicus watch` and the Workspace seat table show `—` for such a leg, and council notes say
+  `token usage not reported`, as they already did. A leg that ends in an exception before any
+  usage settles (for example a refused `--thinking` level) reads `tokens: null` as well.
+- **`amicus spend` prints `—`, and `--json` / `amicus_spend` carry `tokens: null`, for a bucket in
+  which no row reported a token count** (the `total`, each `byModel` entry, each `group`, and
+  `wasted`), instead of a `0/0` beside a `?` cost; a bucket sums the rows that did report. The
+  spend ledger keeps its schema version. Ledger rows written before this change that hold
+  all-zero tokens are treated as not reported, because a completed call cannot have used zero
+  tokens.
+
+- **An error leg whose engine error message was blank now records the error's name as its death
+  reason.** Where the engine's error carried a blank (whitespace-only) message, the leg's `reason`
+  in `metadata.json` and its run document was that blank; it is now the error's name (for example
+  `APIError`), or `Unknown model error` when the error has no name, so dead-leg notices print that
+  name instead of an empty clause or `no reason recorded`. (N-01)
+
 - **A council preset member is now seated when the router would launch it through a gateway whose catalog row is listed, not only when its own id is listed.** `council show`, `council run`, `fanout --council` and MCP all ask the same check, and it used to require the alias's own resolved id (for `gemini-pro`: `google/…`) in the cached catalog, so a user holding only an OpenRouter key lost every member whose direct row their catalog lacks, on every built-in preset. The check now also asks the router (`route-launch.js :: resolveRouteSync`, the synchronous core a launch uses: same alias, gateway-pairing, keys and default gateway mode) and seats the member when the executable id it returns is itself a catalog row. Per key set, with the frozen pins and synthetic catalogs the tests use (`tests/council-seat-route-matrix.test.js`): with an OpenRouter key, alone or with an OpenAI key, a Google key or every key, `frontier` seats `gpt-pro`, `opus` and `gemini-pro` (an OpenRouter-only or OpenRouter-plus-OpenAI user used to lose `gemini-pro`) and `budget` seats `minimax`, `qwen-coder` and `deepseek` (any such user without a DeepSeek key used to lose `deepseek`); a user alias pinned to a direct id whose OpenRouter twin is listed (for example a hand-pinned `openai/…-sol-pro`) is seated too; `free` is unchanged. With no OpenRouter key (no keys at all, or a direct key such as OpenAI only) nothing changes: `gemini-pro` and `deepseek` stay dropped, with the same reason, because the router cannot launch them. An id listed in neither form is still dropped, a local-provider member is unaffected, and an empty catalog still never causes the catalog drop (an alias that no longer resolves is still dropped, as before). A member whose own id is listed is still seated without a key check, so with no OpenRouter key `gpt-pro` (whose OpenRouter id is listed) stays seated and fails at launch with the router's own error; that is unchanged and left to the owner. The check uses the default gateway mode (`routing.prefer`) and cannot see a per-run `--gateway`: a member that used to be dropped up front and is now seated through OpenRouter fails at launch under `--gateway direct`, with the router's own error (`no_direct_key` when you hold no key for that vendor's direct API), reported as a lost seat. The seats launch through OpenRouter under their `openrouter/…` executable ids, which is what the leg record, the price lookup and cost gate, the spend ledger and the council ledger already key on; no routing notice is printed for an OpenRouter launch.
 
 ### Fixed
+
+- **An error that arrives after a leg's text is no longer dropped (N-01).** When the engine
+  reported a provider error after a leg had already produced usable text (measured twice: an
+  OpenRouter `Key limit exceeded (monthly limit)` on a CI council seat, and a local plan leg that
+  had streamed 62 KB), the leg ended `complete` and the error reached no document. The leg keeps
+  its status and its text, and the error now rides its record as `lateError`, in `metadata.json`
+  and the `--json` run document, redacted first and then collapsed to one line of at most 800
+  characters. `amicus start`, `amicus continue` and `amicus resume` print one line on stderr after
+  the answer, `Note: the engine reported an error after this leg's text was produced: <the error>`,
+  after the reasoning-only note when both apply; stdout is unchanged and a `--json` run carries it
+  only as data. The spend ledger gains no column. The field is set only when no text or reasoning
+  followed the error: the error is on the leg's last message with text or reasoning, or on a later
+  one (reasoning counts as text here). A leg that produced more text or reasoning after an error,
+  or that was refused at the client boundary and then streamed text, records no `lateError`; that
+  error is then only in amicus's log line `Session error detected in assistant message`. An engine
+  error whose message is blank is kept as the error's name (for example `APIError`; no status code
+  is added), or as `Unknown model error` when it has no name; a message that is left empty once
+  control characters are removed is kept as `(no message)`. Not covered yet:
+  `amicus_status` and `amicus_read` in `summary` mode do not show the field (`amicus_read` in
+  `metadata` mode does), human `amicus read <taskId>` and `amicus status` do not print the note,
+  an interactive (GUI) session never detects the case, and the CI sticky comment does not list
+  it. The run document gains one optional field, so the release that ships this is a minor
+  version.
+
+- **`amicus fanout` keeps it too.** A fanout leg's `metadata.json`, its run document and its entry in
+  `wave.json` carry `lateError`, and the human output of `amicus fanout`, `amicus fanout
+  --retry-failed` and `amicus read <waveId>` prints the same `Note:` line right after that leg's
+  text, inside its own section. The wave document gains the same optional field (N-01).
+
+- **A council keeps it on the leg's `runStats` row.** The row in `tally-input.json`, `tally.json`
+  and `verdict.json` carries `lateError` for every leg that has one: a seat, judge or chair leg,
+  their repair and relaunch legs, and a debate's rebuttal, re-vote, superseded and repair legs. It is emitted by the one row builder in the slot after `rescued`
+  and before `usage`, so the tally-input row and the verdict row stay the same shape. The seat
+  still counts as reviewed (`seatsReviewed` is unchanged) and the council ledger gains no column.
+  `council-tally.schema.json` declares the field (N-01).
+
+- **A council announces it.** Each leg whose `runStats` row carries `lateError` gets one `Notice:`
+  line on stderr at the end of the run, naming the leg, quoting the error and saying what happened
+  to its text (kept as it arrived; for a superseded or chair-attempt leg, or a judge, repair,
+  relaunch or re-vote leg none of whose asks parsed, the run did not use it), and a `late-error`
+  row under **What was lost** in `report.html` and `amicus council report`; a judge, chair or
+  debate leg is named by its role (`the revote leg for gpt …`). These rows are
+  render-only, like `unverified-repair` and `repair-refused`: the exit code, `degraded` and
+  `seatsReviewed` never move, and an older `verdict.json` without the field renders nothing new. The
+  Workspace cost panel marks that leg's status `· engine error after output`, with the error as the
+  cell's tooltip except in blind mode, where a provider's text could name the model (N-01).
 
 - **A council preset member that does not resolve is now announced with its reason on every fan-out surface.** `amicus fanout --council <name>` printed only `Notice: dropped unavailable council member(s): deepseek` (no reason) on stderr, and nothing at all under `--json`; the MCP `amicus_fanout` tool with `council` returned nothing about it. Now `fanout --council` prints `Notice: seat deepseek was not seated — resolved id is not present in the cached model catalog` (the same sentence `council run` announces); under `--json` that sentence is an entry of the wave document's `notices` array instead of a stderr line (also on the error wave when the server never starts; when the run is refused before any wave, by validation or the budget gate, stdout is the usual error envelope and the sentence goes to stderr); and the `amicus_fanout` MCP acknowledgement carries `droppedMembers: [{member, reason}]` (the shape `amicus_council_run` returns) plus the same notice as an extra text block.
 
