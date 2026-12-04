@@ -229,6 +229,37 @@ describe('findProjectEngineConfig', () => {
     expect(calls.some((p) => p === path.join(root, 'opencode.json'))).toBe(false);
   });
 
+  it('outside any git repository the walk ends at the filesystem root, which it checks once', () => {
+    // A temp tree with no .git. The injected lstat answers from the real fs inside the tree and
+    // ENOENT everywhere above it, so nothing outside the tree is touched. A walk that never ends
+    // trips the call guard (a non-ENOENT error reads as present, which stops the loop) and fails.
+    const proj = path.join(tmp, 'proj');
+    const deep = path.join(proj, 'a', 'b');
+    fs.mkdirSync(deep, { recursive: true });
+    fs.writeFileSync(path.join(proj, 'opencode.json'), '{}');
+    const inside = (p) => { const r = path.resolve(p); return r === tmp || r.startsWith(tmp + path.sep); };
+    const above = [];
+    let calls = 0;
+    let guardTripped = false;
+    const bounded = {
+      lstatSync: (p) => {
+        calls += 1;
+        if (calls > 1000) {
+          guardTripped = true;
+          const err = new Error('walk guard'); err.code = 'EWALKGUARD'; throw err;
+        }
+        if (inside(p)) { return fs.lstatSync(p); }
+        above.push(path.resolve(p));
+        const err = new Error('ENOENT'); err.code = 'ENOENT'; throw err;
+      },
+    };
+    expect(T.findProjectEngineConfig(deep, { fs: bounded, home: tmp })).toEqual(['opencode.json']);
+    expect(guardTripped).toBe(false);
+    const root = path.parse(path.resolve(tmp)).root;
+    expect(above.filter((p) => p === path.join(root, '.git'))).toHaveLength(1);
+    expect(above.filter((p) => p === path.join(root, 'opencode.json'))).toHaveLength(1);
+  });
+
   it('an entry lstat cannot read (not ENOENT) counts as present', () => {
     const root = path.resolve(path.sep, 'pct-virtual-root');
     const fsDenied = {
