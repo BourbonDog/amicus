@@ -32,6 +32,9 @@ const {
 } = require('../../src/sidecar/session-utils');
 
 const { detectConflicts } = require('../../src/conflict');
+// A session file is written with O_NOFOLLOW where the platform has it (utils/run-file-write.js), fs's own flag elsewhere.
+const { openFlags } = require('../../src/utils/run-file-write');
+const writeOpts = (opts) => (typeof openFlags('w') === 'number' ? { ...opts, flag: openFlags('w') } : opts);
 
 describe('Session Utils', () => {
   describe('HEARTBEAT_INTERVAL', () => {
@@ -95,7 +98,7 @@ describe('Session Utils', () => {
       expect(spy).toHaveBeenCalledWith(
         path.join(sessDir, 'initial_context.md'),
         '# System Prompt\n\nSystem prompt here\n\n# User Message (Task)\n\nUser message here',
-        { mode: 0o600 }
+        writeOpts({ mode: 0o600 })
       );
 
       spy.mockRestore();
@@ -135,7 +138,7 @@ describe('Session Utils', () => {
       expect(writeFileSyncSpy).toHaveBeenCalledWith(
         path.join(sessDir, 'summary.md'),
         summary,
-        { mode: 0o600 }
+        writeOpts({ mode: 0o600 })
       );
 
       // metadata.json is now written atomically: writeFileSync targets a

@@ -22,7 +22,9 @@ const REASONS = Object.freeze({
 /** @returns {{fs: object, platform: string, getuid: (Function|null)}} the injected seams, defaulted */
 function seams(deps = {}) {
   const getuid = deps.getuid !== undefined ? deps.getuid : (typeof process.getuid === 'function' ? process.getuid : null);
-  return { fs: deps.fs || fsDefault, platform: deps.platform || process.platform, getuid };
+  // The open flags come from Node's own table (fs/promises' `constants`), never from an injected or replaced fs.
+  const constants = deps.constants || require('fs/promises').constants;
+  return { fs: deps.fs || fsDefault, platform: deps.platform || process.platform, getuid, constants };
 }
 
 /**
@@ -60,7 +62,7 @@ function judgeFolder(dir, deps) {
  * Read one record file, refusing a link, a non-regular file, a file with another name on disk, and on
  * POSIX a file owned by another user or open to group/others.
  * @param {string} file
- * @param {object} [deps] tests only: {fs, platform, getuid}
+ * @param {object} [deps] tests only: {fs, platform, getuid, constants}
  * @returns {{record: object}|{missing: true}|{reason: string}}
  */
 function readRecordFile(file, deps) {
@@ -76,7 +78,7 @@ function readRecordFile(file, deps) {
   if (r) { return { reason: r }; }
   // Read through one handle, opened without following a link where the platform can, and only when that
   // handle is the very file judged above (same device and inode): a swap in between is refused.
-  const c = s.fs.constants || fsDefault.constants;
+  const c = s.constants;
   const flags = c.O_RDONLY | (s.platform !== 'win32' && typeof c.O_NOFOLLOW === 'number' ? c.O_NOFOLLOW : 0);
   let fd;
   try { fd = s.fs.openSync(file, flags); } catch (err) {

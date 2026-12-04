@@ -7,7 +7,10 @@
  * write (council/run-dir-guard.js); this check is the last one, at the file, for a link that appeared
  * later. Where the platform has O_NOFOLLOW the open refuses a link too, so one planted between the check
  * and the open is not followed either (Windows has no such flag: the check alone stands there).
- * Leaf module: fs, path and ./fence-messages.
+ * The open flags come from Node's own table of the platform's numbers (fs/promises' `constants`), never from
+ * an `fs` object: a test that replaces `fs` (a partial mock has no `constants`) or a caller that injects one
+ * cannot change or break them.
+ * Leaf module: fs, fs/promises, path and ./fence-messages.
  */
 'use strict';
 
@@ -15,16 +18,25 @@ const fs = require('fs');
 const path = require('path');
 const { refusalSentence, hardLinkSentence } = require('./fence-messages');
 
+/** Node's own table of this platform's open flags (the same object as the real fs.constants). */
+function platformConstants() { return require('fs/promises').constants; }
+
 /**
  * The open flags for a write (`'w'`) or an append (`'a'`): O_NOFOLLOW added where the platform has it,
- * fs's own string flag where it has not.
+ * fs's own string flag where it has not (Windows, or a table without the flag).
  * @param {'w'|'a'} kind
+ * @param {string} [platform] process.platform unless a test injects one
+ * @param {object} [c] the flag table: Node's own unless a test injects one
  * @returns {number|string}
  */
-function openFlags(kind) {
-  const c = fs.constants;
-  if (process.platform === 'win32' || typeof c.O_NOFOLLOW !== 'number') { return kind; }
+function openFlags(kind, platform = process.platform, c = platformConstants()) {
+  if (platform === 'win32' || !c || typeof c.O_NOFOLLOW !== 'number') { return kind; }
   return c.O_WRONLY | c.O_CREAT | c.O_NOFOLLOW | (kind === 'a' ? c.O_APPEND : c.O_TRUNC);
+}
+
+/** openFlags for a writer's `io`: a test's io may carry `platform` and `constants`; the real fs carries neither. */
+function flagsFor(kind, io) {
+  return io === fs ? openFlags(kind) : openFlags(kind, io.platform || process.platform, io.constants || platformConstants());
 }
 
 /**
@@ -32,10 +44,11 @@ function openFlags(kind) {
  * platform has the flag; `opts` unchanged (fs's own default flag) where it has not.
  * @param {object} opts
  * @param {'w'|'a'} kind
+ * @param {object} [io] the writer's io (flagsFor)
  * @returns {object}
  */
-function noFollow(opts, kind) {
-  const flag = openFlags(kind);
+function noFollow(opts, kind, io = fs) {
+  const flag = flagsFor(kind, io);
   return typeof flag === 'number' ? { ...opts, flag } : opts;
 }
 
@@ -67,11 +80,11 @@ function refuseLinkAt(file, io, where = 'run') {
  * @param {string} file
  * @param {string|Buffer} data
  * @param {{mode?: number}} [opts]
- * @param {object} [io] tests only: {lstatSync, writeFileSync}
+ * @param {object} [io] tests only: {lstatSync, writeFileSync, platform?, constants?}
  */
 function writeRunFile(file, data, opts = {}, io = fs) {
   refuseLinkAt(file, io);
-  io.writeFileSync(file, data, noFollow(opts, 'w'));
+  io.writeFileSync(file, data, noFollow(opts, 'w', io));
 }
 
 /**
@@ -79,11 +92,11 @@ function writeRunFile(file, data, opts = {}, io = fs) {
  * @param {string} file
  * @param {string|Buffer} data
  * @param {{mode?: number}} [opts]
- * @param {object} [io] tests only: {lstatSync, appendFileSync}
+ * @param {object} [io] tests only: {lstatSync, appendFileSync, platform?, constants?}
  */
 function appendRunFile(file, data, opts = {}, io = fs) {
   refuseLinkAt(file, io);
-  io.appendFileSync(file, data, noFollow(opts, 'a'));
+  io.appendFileSync(file, data, noFollow(opts, 'a', io));
 }
 
 /**
@@ -93,24 +106,24 @@ function appendRunFile(file, data, opts = {}, io = fs) {
  * @param {string} file
  * @param {'w'|'a'} [kind]
  * @param {'run'|'sessions'} [where]
- * @param {object} [io] tests only: {lstatSync, openSync}
+ * @param {object} [io] tests only: {lstatSync, openSync, platform?, constants?}
  * @returns {number}
  */
 function openRunFileForWrite(file, kind = 'w', where = 'run', io = fs) {
   refuseLinkAt(file, io, where);
-  return io.openSync(file, openFlags(kind));
+  return io.openSync(file, flagsFor(kind, io));
 }
 
 /** writeRunFile for a file inside a session directory: the refusal names the sessions directory. */
 function writeSessionFile(file, data, opts = {}, io = fs) {
   refuseLinkAt(file, io, 'sessions');
-  io.writeFileSync(file, data, noFollow(opts, 'w'));
+  io.writeFileSync(file, data, noFollow(opts, 'w', io));
 }
 
 /** appendRunFile for a file inside a session directory: the refusal names the sessions directory. */
 function appendSessionFile(file, data, opts = {}, io = fs) {
   refuseLinkAt(file, io, 'sessions');
-  io.appendFileSync(file, data, noFollow(opts, 'a'));
+  io.appendFileSync(file, data, noFollow(opts, 'a', io));
 }
 
-module.exports = { writeRunFile, appendRunFile, openRunFileForWrite, writeSessionFile, appendSessionFile, refuseLinkAt };
+module.exports = { writeRunFile, appendRunFile, openRunFileForWrite, writeSessionFile, appendSessionFile, refuseLinkAt, openFlags, platformConstants };
