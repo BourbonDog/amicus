@@ -5,7 +5,9 @@
  * src/mcp-agent-text.js: the one pass for file- or provider-derived text an MCP result hands an
  * agent. Every hostile value is built from code points, so no raw control byte sits in this file.
  */
-const { agentText, lateErrorField, agentMetadataText, councilStatusText, MAX_AGENT_TEXT_CHARS } = require('../src/mcp-agent-text');
+const {
+  agentText, lateErrorField, agentMetadataText, councilStatusText, shownId, refusedField, MAX_AGENT_TEXT_CHARS, ID_NOT_SHOWN,
+} = require('../src/mcp-agent-text');
 
 const C = String.fromCharCode;
 const ESC = C(27);
@@ -75,6 +77,10 @@ describe('councilStatusText', () => {
     expect(councilStatusText({ reason: `GET ${KEY_PATH}` }).reason).toBe('GET /api/v1/keys/<redacted>');
     expect(councilStatusText({ reason: 'z'.repeat(900) }).reason).toHaveLength(MAX_AGENT_TEXT_CHARS);
   });
+  test('a leg row id is shown only when it meets the task-id pattern', () => {
+    const out = councilStatusText({ legs: [{ taskId: 'l-1', status: 'complete' }, { taskId: `a b${C(0x202e)}<i>`, status: 'refused' }] });
+    expect(out.legs).toEqual([{ taskId: 'l-1', status: 'complete' }, { taskId: ID_NOT_SHOWN, status: 'refused' }]);
+  });
   test('a payload without a reason gains none', () => {
     expect(councilStatusText({ status: 'running' })).toEqual({ status: 'running' });
   });
@@ -100,5 +106,27 @@ describe('agentMetadataText', () => {
   test('text that is not a JSON object comes back as it is', () => {
     expect(agentMetadataText('{not json')).toBe('{not json');
     expect(agentMetadataText('[1]')).toBe('[1]');
+  });
+});
+
+describe('shownId and refusedField', () => {
+  test.each([
+    ['a task id', 'wv9-1', 'wv9-1'],
+    ['an id with a space', 'bad id!', ID_NOT_SHOWN],
+    ['a traversal', '../x', ID_NOT_SHOWN],
+    ['markup', '<b>x</b>', ID_NOT_SHOWN],
+    ['a bidi override', `a${C(0x202e)}b`, ID_NOT_SHOWN],
+    ['not a string', 42, ID_NOT_SHOWN],
+    ['nothing', undefined, ID_NOT_SHOWN],
+  ])('shownId: %s', (_name, id, expected) => {
+    expect(shownId(id)).toBe(expected);
+  });
+
+  test('each pair becomes `<id>: <why>`, the why through agentText', () => {
+    expect(refusedField([{ id: 'bad id!', why: `Invalid <b>x</b>${C(10)}y` }, { id: 'CON', why: 'reserved' }]))
+      .toEqual({ refused: [`${ID_NOT_SHOWN}: Invalid &lt;b>x&lt;/b> y`, 'CON: reserved'] });
+  });
+  test.each([[undefined], [null], [[]], ['x']])('nothing refused: no key (%j)', (list) => {
+    expect(refusedField(list)).toEqual({});
   });
 });

@@ -359,6 +359,14 @@ All notable changes to Amicus are documented here. Format follows
   characters, and have every `<` written as `&lt;`, so text from a provider or a file carries no
   markup into the agent's context; a `metadata` record that needs no change is returned byte for
   byte.
+- **The MCP readers name an outside council run's address, and MCP `amicus_abort` lists the ids
+  it skipped.** For an id whose launch pointer names a council run directory outside the project,
+  the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` now ends with the same
+  hint the CLI prints (`amicus status` still prints it once). `amicus_abort` returns `refused`
+  (each `id: reason`, one sanitized line) for a wave leg or council sub-wave id the session store
+  refuses, where the CLI prints `Skipped, not written: …`. An id read from a run's files is shown
+  there, and in `amicus_status`'s leg rows, only when it is a valid task id; otherwise it reads
+  `(an id that cannot be shown)`.
 - **The Council Workspace names where an outside run can be opened.** Its run-list row and its
   "Run unreadable" banner for a run whose directory is outside the project now show the same
   sentence the CLI prints, instead of the bare directory. (#281)

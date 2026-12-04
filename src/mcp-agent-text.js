@@ -75,8 +75,9 @@ function councilReasonText(value) {
 /**
  * A council run's amicus_status payload (mcp-council-awareness.js :: buildCouncilStatusPayload,
  * already through council/run-text.js :: sanitizeRunText) with its `reason` and each leg row's
- * `reason` through councilReasonText, so no markup, control character or key reaches an agent
- * there either. `null` stays `null`; the caller's object is not changed.
+ * `reason` through councilReasonText and each leg row's `taskId` through shownId, so no markup,
+ * control character or key reaches an agent there either. `null` stays `null`; the caller's
+ * object is not changed.
  * @param {object|null} payload
  * @returns {object|null}
  */
@@ -85,8 +86,13 @@ function councilStatusText(payload) {
   const out = { ...payload };
   if (out.reason !== undefined && out.reason !== null) { out.reason = councilReasonText(out.reason); }
   if (Array.isArray(out.legs)) {
-    out.legs = out.legs.map((l) => (l && typeof l === 'object' && l.reason !== undefined && l.reason !== null
-      ? { ...l, reason: councilReasonText(l.reason) } : l));
+    out.legs = out.legs.map((l) => {
+      if (!l || typeof l !== 'object') { return l; }
+      const row = { ...l };
+      if (row.taskId !== undefined) { row.taskId = shownId(row.taskId); } // a refused leg row carries the id from the file
+      if (row.reason !== undefined && row.reason !== null) { row.reason = councilReasonText(row.reason); }
+      return row;
+    });
   }
   return out;
 }
@@ -110,4 +116,33 @@ function readNotesBlock(meta) {
   return notes.length ? `${notes.join('\n')}\n\n` : '';
 }
 
-module.exports = { agentText, lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, MAX_AGENT_TEXT_CHARS };
+/** How an id read from a file is named when it does not meet the task-id pattern: no byte of it is shown. */
+const ID_NOT_SHOWN = '(an id that cannot be shown)';
+
+/**
+ * An id read from a file (a wave's leg list, a council run's sub-wave or leg list) as an agent may
+ * see it: the id itself when it is a string that meets the task-id pattern (utils/validators.js :: validateTaskId,
+ * the rule council/outside-run-hint.js applies to the ids its hint names), else ID_NOT_SHOWN.
+ * @param {unknown} id
+ * @returns {string}
+ */
+function shownId(id) {
+  return typeof id === 'string' && require('./utils/validators').validateTaskId(id).valid ? id : ID_NOT_SHOWN;
+}
+
+/**
+ * `{ refused }` for an abort that skipped ids, else `{}`: each `{ id, why }` becomes one line
+ * `<id>: <why>`, the id through shownId and the why through agentText (the CLI prints the same
+ * pairs as `Skipped, not written: …`).
+ * @param {unknown} list `[{ id, why }]`
+ * @returns {{refused?: string[]}}
+ */
+function refusedField(list) {
+  return Array.isArray(list) && list.length
+    ? { refused: list.map((r) => `${shownId(r && r.id)}: ${agentText(r && r.why)}`) } : {};
+}
+
+module.exports = {
+  agentText, lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField,
+  MAX_AGENT_TEXT_CHARS, ID_NOT_SHOWN,
+};

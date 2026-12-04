@@ -25,7 +25,8 @@ const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { sliceForRead } = require('./utils/read-slice');
 const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
 const { projectConfigNotice } = require('./mcp-notices');
-const { agentText, lateErrorField, agentMetadataText, councilStatusText, readNotesBlock } = require('./mcp-agent-text');
+const { agentText, lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField } = require('./mcp-agent-text');
+const { notFoundResult } = require('./mcp-not-found');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -824,15 +825,14 @@ const handlers = {
         }
         return { content };
       }
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd); // #281: names an outside council run's address (mcp-not-found.js)
     }
 
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
       const legs = (metadata.legs || []).map((legId) => {
         let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
-        const leg = { taskId: legId, model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...lateErrorField(m) };
+        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...lateErrorField(m) };
         try {
           const p = readProgress(getSessionDir(cwd, legId));
           leg.messages = p.messages;
@@ -1006,8 +1006,7 @@ const handlers = {
     const cwd = project || getProjectDir(input.project);
     const sessionDir = safeSessionDir(cwd, input.taskId);
     if (!fs.existsSync(sessionDir)) {
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd); // #281: names an outside council run's address (mcp-not-found.js)
     }
 
     const readMeta = (() => {
@@ -1250,13 +1249,12 @@ const handlers = {
           return textResult(`Council run ${input.taskId} is not running (status: ${council.status}).`);
         }
         return textResult(JSON.stringify({
-          taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded,
+          taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...refusedField(council.refusedIds),
           message: `Council run abort requested. ${council.cascaded} running leg(s) marked aborted; ` +
             'the engine process will finalize run.json as aborted shortly.',
         }));
       }
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd); // #281: names an outside council run's address (mcp-not-found.js)
     }
     if (metadata.status !== 'running') {
       return textResult(`Session ${input.taskId} is not running (status: ${metadata.status}).`);
@@ -1274,7 +1272,9 @@ const handlers = {
       // to strand legs 'running' forever. Legs poll their own marker (~2s),
       // so a live orchestrator settles gracefully during the grace window.
       let legsAborted = 0;
+      const refused = []; // a leg id the session door refuses: named and skipped, never written (the CLI's legDirOrSkip)
       for (const legId of metadata.legs || []) {
+        try { safeSessionDir(cwd, legId); } catch (err) { refused.push({ id: legId, why: err.message }); continue; }
         try {
           const legMeta = readMetadata(legId, cwd);
           if (legMeta && legMeta.status === 'running' &&
@@ -1289,7 +1289,7 @@ const handlers = {
       // must not block on the grace period.
       waitThenKill([metadata.pid, metadata.goPid]).catch(() => { /* best-effort */ });
       return textResult(JSON.stringify(stampEnvelope('abort', {
-        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid),
+        taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid), ...refusedField(refused),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
           'the fan-out process will terminate shortly.',
       })));

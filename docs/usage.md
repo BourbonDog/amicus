@@ -948,7 +948,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 
 **`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text; `reason` and `lateError` come back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`).
 
-**`amicus_abort`** — stop a running session. Takes `taskId`.
+**`amicus_abort`** — stop a running session. Takes `taskId`. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
 
 **`amicus_wait`** — block until a run reaches a terminal state, replacing a sleep+poll loop.
 

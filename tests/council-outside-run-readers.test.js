@@ -243,16 +243,20 @@ describe('a hostile runDir reaches no reader output, not even sanitized (review 
     for (const m of markers) { expect(rows).not.toContain(m); }
   });
 
-  // GREEN at base: MCP's text is unchanged here (Deferred to the follow-up on top of lane fr), and
-  // it must not echo the out-dir. Named mutant LAUNCHFENCEOPEN reddens it (the payload carries runDir).
-  test('MCP amicus_status and amicus_abort results echo nothing of the out-dir', async () => {
+  // The MCP not-found now ends with the CLI's hint (mcp-not-found.js), so the out-dir appears only
+  // inside that vouched hint and nowhere else. Named mutant LAUNCHFENCEOPEN reddens it (the payload
+  // carries runDir).
+  test('MCP amicus_status and amicus_abort results show the out-dir only inside the hint', async () => {
     seedOutside('mc281');
     const { handlers } = require('../src/mcp-server');
+    const hint = require('../src/council/outside-run-hint').outsideRunHintForId(project, 'mc281');
+    expect(hint).toContain(outside);
     for (const res of [await handlers.amicus_status({ taskId: 'mc281' }, project),
       await handlers.amicus_abort({ taskId: 'mc281' }, project)]) {
       const text = res.content.map((c) => c.text).join('\n');
       expect(res.isError).toBe(true);
-      expect(text).not.toContain(outside);
+      expect(text.endsWith(`\n${hint}`)).toBe(true);
+      expect(text.slice(0, -hint.length).includes(outside)).toBe(false);
     }
   });
 });
