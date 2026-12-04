@@ -946,7 +946,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `pack` — [policy pack](#policy-packs) name or path supplying defaults; explicit params still win.
 - `tag` — a 1-64 character label (letters, digits, `_`, `-`; not starting with `-`) for `list`/`search`/`spend` grouping.
 
-**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id).
+**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text; `reason` and `lateError` come back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`).
 
 **`amicus_abort`** — stop a running session. Takes `taskId`.
 

@@ -390,6 +390,7 @@ src/
 ├── headless.js  # Headless Mode Runner
 ├── index.js  # Amicus - Main Module
 ├── jsonl-parser.js  # JSONL Parser
+├── mcp-agent-text.js
 ├── mcp-child-argv.js
 ├── mcp-council-auto-open.js
 ├── mcp-council-awareness.js
@@ -559,6 +560,7 @@ evals/
 | `headless.js` | Headless Mode Runner | `runHeadless()`, `waitForServer()`, `withTimeout()`, `extractSummary()`, `findTrailingFoldMarker()` |
 | `index.js` | Amicus - Main Module | `startAmicus()`, `listAmicus()`, `resumeAmicus()`, `continueAmicus()`, `readAmicus()` |
 | `jsonl-parser.js` | JSONL Parser | `parseJSONLLine()`, `readJSONL()`, `formatMessage()`, `formatContext()` |
+| `mcp-agent-text.js` |  | `agentText()`, `lateErrorField()`, `agentMetadataText()`, `councilStatusText()`, `MAX_AGENT_TEXT_CHARS` |
 | `mcp-child-argv.js` |  | `buildChildArgv()`, `judgeChildArgv()`, `ChildArgvRefused()`, `COMMANDS`, `TOOL_COMMANDS` |
 | `mcp-council-auto-open.js` |  | `autoOpenWorkspace()` |
 | `mcp-council-awareness.js` |  | `subWaveIds()`, `countWaveLegs()`, `elapsedOf()`, `enginePid()`, `buildCouncilStatusPayload()` |

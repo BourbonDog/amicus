@@ -351,6 +351,14 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Fixed
 
+- **MCP `amicus_status` shows `lateError`, and every `reason` or `lateError` it or `amicus_read`
+  returns is one sanitized line.** `amicus_status` now shows N-01's `lateError` on a session and on
+  each wave leg. The `reason` and `lateError` that `amicus_status` (a session, a wave or a council
+  run), `amicus_read`'s failure line and `amicus_read` in `metadata` mode hand an agent are
+  redacted, collapsed to one line of at most 800 characters with no escape, bidi or control
+  characters, and have every `<` written as `&lt;`, so text from a provider or a file carries no
+  markup into the agent's context; a `metadata` record that needs no change is returned byte for
+  byte.
 - **The Council Workspace names where an outside run can be opened.** Its run-list row and its
   "Run unreadable" banner for a run whose directory is outside the project now show the same
   sentence the CLI prints, instead of the bare directory. (#281)
@@ -394,8 +402,8 @@ All notable changes to Amicus are documented here. Format follows
   error whose message is blank is kept as the error's name (for example `APIError`; no status code
   is added), or as `Unknown model error` when it has no name; a message that is left empty once
   control characters are removed is kept as `(no message)`. Not covered yet:
-  `amicus_status` and `amicus_read` in `summary` mode do not show the field (`amicus_read` in
-  `metadata` mode does), human `amicus read <taskId>` and `amicus status` do not print the note,
+  `amicus_read` in `summary` mode does not show the field (`amicus_status` and `amicus_read` in
+  `metadata` mode do), human `amicus read <taskId>` and `amicus status` do not print the note,
   an interactive (GUI) session never detects the case, and the CI sticky comment does not list
   it. The run document gains one optional field, so the release that ships this is a minor
   version.

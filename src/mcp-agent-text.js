@@ -1,0 +1,94 @@
+// src/mcp-agent-text.js
+'use strict';
+
+/**
+ * @module mcp-agent-text
+ * Text that reaches an agent in an MCP result but came from a file or a provider: a run's
+ * `reason`, a leg's `lateError`, a refused id's message. One pass, the house one, and in this
+ * order: `utils/redact-provider-error.js :: redactProviderError` FIRST (a cap that cut a key in
+ * half would leave a fragment the redactor no longer sees), then `utils/text-sanitize.js ::
+ * collapseExcerpt` (one line; no ANSI, bidi or control characters; capped), then every `<`
+ * entity-escaped as `&lt;` (the escape `utils/untrusted-fence.js` uses), so the value can open or
+ * close no markup in the agent's context. A JSON field gets this pass; prose an MCP result
+ * returns gets `untrusted-fence.js :: fenceSidecarOutput` instead.
+ */
+
+const { redactProviderError } = require('./utils/redact-provider-error');
+const { collapseExcerpt } = require('./utils/text-sanitize');
+const { isLateError } = require('./utils/late-error');
+
+/** The cap: the 800 a `lateError` is already stored at (utils/late-error.js :: LATE_ERROR_MAX_CHARS). */
+const MAX_AGENT_TEXT_CHARS = 800;
+
+/**
+ * @param {*} value
+ * @returns {string}
+ */
+function agentText(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return collapseExcerpt(redactProviderError(text), MAX_AGENT_TEXT_CHARS).replace(/<(?!redacted>)/g, '&lt;');
+}
+
+/**
+ * `{ lateError }` for a record that carries one (agentText applied), else `{}`.
+ * @param {object|null|undefined} record a session's or leg's metadata
+ * @returns {{lateError?: string}}
+ */
+function lateErrorField(record) {
+  return record && isLateError(record.lateError) ? { lateError: agentText(record.lateError) } : {};
+}
+
+/**
+ * metadata.json as `amicus_read` mode `metadata` returns it: the file's own text when its
+ * `reason` and `lateError` need no change (or it does not parse as an object), else the record
+ * re-serialized with those two fields through agentText.
+ * @param {string} text the file's text
+ * @returns {string}
+ */
+function agentMetadataText(text) {
+  let meta;
+  try { meta = JSON.parse(text); } catch { return text; }
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) { return text; }
+  let changed = false;
+  for (const key of ['reason', 'lateError']) {
+    const v = meta[key];
+    if (v === null || v === undefined) { continue; }
+    // A non-string value (an object a writer put there) becomes its one sanitized line too.
+    const safe = agentText(typeof v === 'string' ? v : JSON.stringify(v));
+    if (safe !== v) { meta[key] = safe; changed = true; }
+  }
+  return changed ? JSON.stringify(meta, null, 2) : text;
+}
+
+/**
+ * A council reason: agentText, except that a reason agentText would change only by joining runs of
+ * spaces comes back as it is. The council payload is also what `amicus status` prints, and
+ * council/run-text.js promises that an ordinary value reaches it byte for byte.
+ * @param {*} value
+ * @returns {*}
+ */
+function councilReasonText(value) {
+  const safe = agentText(value);
+  return typeof value === 'string' && safe === value.replace(/ {2,}/g, ' ').trim() ? value : safe;
+}
+
+/**
+ * A council run's amicus_status payload (mcp-council-awareness.js :: buildCouncilStatusPayload,
+ * already through council/run-text.js :: sanitizeRunText) with its `reason` and each leg row's
+ * `reason` through councilReasonText, so no markup, control character or key reaches an agent
+ * there either. `null` stays `null`; the caller's object is not changed.
+ * @param {object|null} payload
+ * @returns {object|null}
+ */
+function councilStatusText(payload) {
+  if (!payload || typeof payload !== 'object') { return payload; }
+  const out = { ...payload };
+  if (out.reason !== undefined && out.reason !== null) { out.reason = councilReasonText(out.reason); }
+  if (Array.isArray(out.legs)) {
+    out.legs = out.legs.map((l) => (l && typeof l === 'object' && l.reason !== undefined && l.reason !== null
+      ? { ...l, reason: councilReasonText(l.reason) } : l));
+  }
+  return out;
+}
+
+module.exports = { agentText, lateErrorField, agentMetadataText, councilStatusText, MAX_AGENT_TEXT_CHARS };

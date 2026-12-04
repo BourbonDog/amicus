@@ -25,6 +25,7 @@ const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { sliceForRead } = require('./utils/read-slice');
 const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
 const { projectConfigNotice } = require('./mcp-notices');
+const { agentText, lateErrorField, agentMetadataText, councilStatusText } = require('./mcp-agent-text');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -814,7 +815,7 @@ const handlers = {
     if (!metadata) {
       // Council runs live behind sessions-dir pointer files, not session dirs
       // (v4.0 spec §8). Resolve them before failing.
-      const council = require('./mcp-council-run').buildCouncilStatusPayload(cwd, input.taskId);
+      const council = councilStatusText(require('./mcp-council-run').buildCouncilStatusPayload(cwd, input.taskId));
       if (council) {
         const content = [{ type: 'text', text: JSON.stringify(council) }];
         appendVersionWarning(content);
@@ -831,7 +832,7 @@ const handlers = {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
       const legs = (metadata.legs || []).map((legId) => {
         let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
-        const leg = { taskId: legId, model: (m && m.model) || null, status: (m && m.status) || 'unknown' };
+        const leg = { taskId: legId, model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...lateErrorField(m) };
         try {
           const p = readProgress(getSessionDir(cwd, legId));
           leg.messages = p.messages;
@@ -894,7 +895,7 @@ const handlers = {
         version: RUNNING_VERSION,
       });
       if (metadata.status === 'crashed' || metadata.status === 'error') {
-        response.reason = metadata.reason || 'Unknown error';
+        response.reason = agentText(metadata.reason || 'Unknown error');
       }
       // Surface C (spec 4.3): additive read-time usage rollup + live marker.
       // sumWaveUsage tolerates legs with no usage (A8: cost-by-seat from
@@ -972,8 +973,9 @@ const handlers = {
       response.phase = deriveStage(metadata.status, undefined);        // 'terminal'
     }
     if (metadata.status === 'crashed' || metadata.status === 'error') {
-      response.reason = metadata.reason || 'Unknown error';
+      response.reason = agentText(metadata.reason || 'Unknown error');
     }
+    Object.assign(response, lateErrorField(metadata)); // N-01's rider, one sanitized line (mcp-agent-text.js)
     require('./observe/live-doc').markLive(response);
     const content = [{ type: 'text', text: JSON.stringify(response) }];
     appendVersionWarning(content);
@@ -1040,7 +1042,7 @@ const handlers = {
       // defensively — apply the SAME notice convention, left unfenced to
       // match its unfenced (structured-data) status.
       const metaText = fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8');
-      const { body } = sliceForRead(metaText, {});
+      const { body } = sliceForRead(agentMetadataText(metaText), {});
       return textResult(body);
     }
     if (mode === 'conversation') {
@@ -1068,7 +1070,7 @@ const handlers = {
     // surface metadata.reason instead of a bare "No summary available" or an
     // empty body (#36). Complete/partial-summary runs are unaffected.
     if (FAILED_TERMINAL_STATUSES.includes(metaForRead.status) && !summaryText.trim()) {
-      const reason = metaForRead.reason || 'Unknown error';
+      const reason = agentText(metaForRead.reason || 'Unknown error');
       return textResult(`${header}**Status:** ${metaForRead.status}\n**Reason:** ${reason}\n\n(No summary — the session ended in status '${metaForRead.status}'.)`);
     }
     if (!summaryText.trim()) {
