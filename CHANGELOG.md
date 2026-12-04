@@ -242,9 +242,11 @@ All notable changes to Amicus are documented here. Format follows
   the path it reached. Anything else is refused with a sentence that names the allowed places and how
   to add one, without repeating the value. **Upgrade note:** a host that declares no folders and starts
   the MCP server outside the project now needs these files in the temp folder or in a folder listed in
-  `AMICUS_PROJECT_ROOTS`; a file kept behind a link must be named by its real path; a missing
-  `claudeReviewFile` is refused before the run starts. The command line (`--prompt-file`,
-  `--claude-review`, `--pack`, `--template`) is unchanged.
+  `AMICUS_PROJECT_ROOTS`, and so does a host that starts the server in the home folder (there the
+  project is accepted, but a source that is or holds home does not count for these files); a file
+  kept behind a link must be named by its real path; a missing `claudeReviewFile` is refused before
+  the run starts. The command line (`--prompt-file`, `--claude-review`, `--pack`, `--template`) is
+  unchanged.
 - **amicus's sessions folder stays inside the project.** A project's `.claude` or
   `.claude/amicus_sessions` may still be a link to another folder of the same project, but one that
   leads outside the project is refused, for every command and MCP tool that reads or writes sessions
@@ -282,6 +284,16 @@ All notable changes to Amicus are documented here. Format follows
   (`legsCut: true`). `amicus abort`, amicus_abort and `--retry-failed` act on every leg a wave lists,
   up to 4096 legs (and 64 sub-waves for a council run); a record over that is refused before anything
   is changed. The list an abort returns holds at most 256 ids, with the cut and the true count given.
+- **Over MCP, a `project` must lie in a folder the client opened, the folder the server was started in,
+  a listed folder or the temp folder.** An agent-supplied `project` (or cwd) is accepted only when its
+  real location is in, or below, a root the MCP client declared, `AMICUS_PROJECT_DIR`, the folder the
+  MCP server was started in (even when that is the home folder), a folder listed in
+  `AMICUS_PROJECT_ROOTS`, or the temp folder; anything else is refused with a sentence that names those
+  places. The home folder as such no longer counts. With no `project` argument the default (the
+  client's root, `AMICUS_PROJECT_DIR`, the server's folder, the home folder) is unchanged, and so is
+  the command line. **Upgrade note:** to pass a project elsewhere, add its folder (or a folder above
+  it) to `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
+
 ### Added
 
 - **`--json` documents carry the project-configuration and council-member notices.** The run
