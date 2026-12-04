@@ -53,6 +53,7 @@ src/
 │   ├── run-finalize.js
 │   ├── run-finish.js
 │   ├── run-launch.js
+│   ├── run-pointer.js
 │   ├── run-retry-gate.js  # The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held, never relaunched.
 │   ├── run-retry-group.js
 │   ├── run-retry-keys.js
@@ -261,6 +262,7 @@ src/
 │   ├── error-classify.js
 │   ├── error-doc.js
 │   ├── fence-memo.js  # The resolver's per-call memo (utils/fence-resolver.js, contract point 5).
+│   ├── fence-names.js  # The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no
 │   ├── fence-resolver.js  # THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree.
 │   ├── fold-marker.js  # Fold marker construction/parsing helpers — shared by prompt-builder.js
 │   ├── format-duration.js
@@ -588,6 +590,7 @@ evals/
 | `council/run-finalize.js` |  | `statusForExit()`, `resolveTerminalExit()`, `writeRunTerminal()`, `SIGNAL_EXIT` |
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
+| `council/run-pointer.js` |  | `pointerPath()`, `writePointer()`, `readPointer()`, `listPointers()`, `stripPrefix()` |
 | `council/run-retry-gate.js` | The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held, never relaunched. | `isOutputLengthLoss()`, `outputLengthSkipClause()`, `OUTPUT_LENGTH_SKIP_CLAUSE` |
 | `council/run-retry-group.js` |  | `lensIndexOf()`, `recordFailure()`, `groupStage1Losses()`, `planStillDeadSources()`, `seatKey()` |
 | `council/run-retry-keys.js` |  | `seatKey()`, `twinAliases()`, `legLossKey()`, `srcLegClaimer()` |
@@ -777,6 +780,7 @@ evals/
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
 | `utils/fence-memo.js` | The resolver's per-call memo (utils/fence-resolver.js, contract point 5). | `withFenceMemo()`, `currentFenceMemo()`, `createFenceMemo()` |
+| `utils/fence-names.js` | The resolver's NAME rules (utils/fence-resolver.js: read its contract): pure string work, no | `refusedName()`, `refusedRel()`, `hasControl()` |
 | `utils/fence-resolver.js` | THE RESOLVER: the one door to the filesystem for a path that derives from a file inside a project tree. | `resolvePhysical()`, `resolveBelow()`, `linksIn()`, `resolverOptions()`, `realOfTrusted()` |
 | `utils/fold-marker.js` | Fold marker construction/parsing helpers — shared by prompt-builder.js | `FOLD_MARKER_PREFIX`, `generateFoldNonce()`, `buildFoldMarker()`, `trailingFoldMarkerRegex()`, `extractNonceFromText()` |
 | `utils/format-duration.js` |  | `formatDuration()` |

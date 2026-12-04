@@ -18,7 +18,6 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { writeFileAtomic, sleepSync, LOCK_CODES } = require('../utils/atomic-write');
-const { SESSIONS_DIR, sessionsRootIfSafe, isSafeSessionsEntry } = require('../session-manager');
 const { containsOnDisk } = require('../utils/path-fence');
 
 const RUN_FILE = 'run.json';
@@ -206,49 +205,8 @@ function appendStageWave(runDir, name, waveId) {
   return updateStage(runDir, name, { waveIds: [...waveIds, waveId] });
 }
 
-function stripPrefix(runId) { return String(runId).replace(/^council-/, ''); }
-
-/** `<project>/.claude/amicus_sessions/council-<runId>.json` */
-function pointerPath(project, runId) {
-  return path.join(project, '.claude', SESSIONS_DIR, `council-${stripPrefix(runId)}.json`);
-}
-
-function writePointer(project, runId, runDir) {
-  const p = pointerPath(project, runId);
-  fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 });
-  writeFileAtomic(p, JSON.stringify({ runId: stripPrefix(runId), runDir }, null, 2), { mode: 0o600 });
-  return p;
-}
-
-/** @returns {{runId: string, runDir: string}|null} */
-function readPointer(project, runId) {
-  // A link on the way is followed only to a target the text gate passes (session-manager.js :: sessionsRootIfSafe).
-  const root = sessionsRootIfSafe(project); // the resolver's path: the pointer is read below it
-  const name = path.basename(pointerPath(project, runId));
-  if (!root || !isSafeSessionsEntry(root, name)) { return null; }
-  try {
-    const ptr = JSON.parse(fs.readFileSync(path.join(root, name), 'utf-8'));
-    return (ptr && ptr.runId && ptr.runDir) ? ptr : null;
-  } catch { return null; }
-}
-
-/** All council pointers in the project sessions dir. */
-function listPointers(project) {
-  const root = sessionsRootIfSafe(project);
-  let names = [];
-  try { names = root ? fs.readdirSync(root) : []; } catch { return []; }
-  const out = [];
-  for (const n of names) {
-    const m = /^council-([a-zA-Z0-9_-]{1,64})\.json$/.exec(n);
-    if (!m || !isSafeSessionsEntry(root, n)) { continue; }
-    try {
-      const ptr = JSON.parse(fs.readFileSync(path.join(root, n), 'utf-8'));
-      // #281 (review C1): `pointerId` is the FILENAME's id, the one a caller may print; `runId` is file content.
-      if (ptr && ptr.runId && ptr.runDir) { out.push({ ...ptr, pointerId: m[1] }); }
-    } catch { /* skip corrupt pointer */ }
-  }
-  return out;
-}
+// The sessions-dir pointer (`council-<runId>.json`): council/run-pointer.js, through the sessions dir's door.
+const { pointerPath, writePointer, readPointer, listPointers } = require('./run-pointer');
 
 /**
  * D-04 (SL-4): the record already in `runDir`'s run.json, when it is not this run's own.
