@@ -124,7 +124,7 @@ function statusPayload(project, taskId) {
     name: s.name, status: s.status, waveId: s.waveId || null,
   }));
   const active = (run.stages || []).find(s => s.status === 'running') || null;
-  let legsTotal = null; let legsComplete = null;
+  let legsTotal = null; let legsComplete = null; let legsCut = false; // legsCut: a wave record listed more legs than wave-legs.js reads
   // Sum across every sub-wave the active stage launched: a lens stage1 has no
   // seat wave at all, and a critic solo runs beside one. Stays null until at
   // least one sub-wave record exists on disk.
@@ -144,6 +144,7 @@ function statusPayload(project, taskId) {
     if (!c) { continue; }
     legsTotal = (legsTotal || 0) + c.total;
     legsComplete = (legsComplete || 0) + c.complete;
+    if (c.cut) { legsCut = true; }
     for (const legId of waveLegIds(legRoot, waveId)) {
       allLegIds.push(legId);
       const enriched = legUsage(legRoot, legId);
@@ -157,6 +158,7 @@ function statusPayload(project, taskId) {
     exitCode: run.exitCode !== undefined ? run.exitCode : null,
     version: RUNNING_VERSION,
     degrades: run.degrades || [],
+    ...(legsCut ? { legsCut: true } : {}),
   };
   if (usageLegs.length) { payload.usage = rollupWaveUsage(usageLegs); }
   if (allLegIds.length) {
