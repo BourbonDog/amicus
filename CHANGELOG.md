@@ -142,8 +142,8 @@ All notable changes to Amicus are documented here. Format follows
   `events.jsonl` and the chair's output as written. A string holding a
   control character (newline, tab and escape included), a bidi control, a line or paragraph
   separator, an invisible format character or a Unicode tag character now goes through the house
-  sanitizer, as one line (on the CLI and in the Workspace with no length cap; over MCP, as the Fixed
-  entry on the MCP readers says, at most 800 characters with every `<` written as `&lt;`) (the fold's chair text keeps its line breaks, and fold
+  sanitizer, as one line: on the CLI and in the Workspace with no length cap, and over MCP, as the
+  Fixed entry on the MCP readers says, at most 800 characters with every `<` written as `&lt;` (the fold's chair text keeps its line breaks, and fold
   markers are removed after cleaning, so a hidden one cannot reappear); zero-width joiners stay, so
   names and most emoji are unchanged, but the England, Scotland and Wales flags, built from tag
   characters, lose them. An ordinary string is unchanged byte for byte, and words are never
