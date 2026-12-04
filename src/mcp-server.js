@@ -336,14 +336,8 @@ function checkPackForward(packForward, packRecord, prompt, project) {
   return r.error ? { ...r, error: require('./mcp-pack-apply').mcpPackError(r.error, { packName: packRecord.name }) } : r; // value-free over MCP
 }
 
-/**
- * Record an amicus CLI child this server started, by the pid spawn returned (never a file's), in the
- * user-level process record (utils/process-record.js). The child records itself too when it starts.
- */
-function recordChild(kind, id, project, child) {
-  // A record that cannot be written is said on this result (the child's notice, logNoticeBlocks).
-  if (child && typeof child.pid === 'number') { require('./utils/process-record').recordStarted(kind, id, project, child.pid, { child }); }
-}
+/** Record an amicus CLI child this server started, by the pid spawn returned, as a launch record (mcp-launch-record.js). */
+function recordChild(id, project, child) { require('./mcp-launch-record').recordLaunch(id, project, child); }
 
 /** An abort's `notice` field from a list of fixed sentences (utils/abort-signal.js), or nothing. */
 function noticesField(notices) {
@@ -801,7 +795,7 @@ const handlers = {
     }
 
     if (child && child.pid) {
-      recordChild('session', taskId, cwd, child); // the user-level process record, before metadata names the pid
+      recordChild(taskId, cwd, child); // the user-level process record, before metadata names the pid
       recordSession(taskId, cwd); // #40: global index for cross-project lookup
       const metaPath = path.join(sessionDir, 'metadata.json');
       if (!fs.existsSync(metaPath)) {
@@ -1204,7 +1198,7 @@ const handlers = {
     try { child = spawnSidecarProcess(args, sessionDir); } catch (err) {
       return textResult(agentLine('Failed to resume:', err.message), true);
     }
-    recordChild('session', input.taskId, require('./utils/session-path').sessionOwnerProject(cwd, input.taskId), child);
+    recordChild(input.taskId, require('./utils/session-path').sessionOwnerProject(cwd, input.taskId), child);
     const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const res = textResult(JSON.stringify(stampEnvelope('run', {
       taskId: input.taskId, status: 'running', ...pcn.fields,
@@ -1287,6 +1281,7 @@ const handlers = {
     } catch (err) {
       return textResult(agentLine('Failed to continue:', err.message), true);
     }
+    recordChild(newTaskId, cwd, child);
     recordSession(newTaskId, cwd); // #40: global index for cross-project lookup
     const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const res = textResult(JSON.stringify(stampEnvelope('run', {
@@ -1310,7 +1305,7 @@ const handlers = {
           return textResult(`Council run ${input.taskId} is not running (status: ${shownStatus(council.status)}).`);
         }
         return textResult(JSON.stringify(forCaller({
-          taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...noticesField(council.notices), ...refusedField(council.refusedIds),
+          taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...(council.processes ? { processes: council.processes } : {}), ...noticesField(council.notices), ...refusedField(council.refusedIds),
           ...(council.legsCut ? { legsCut: true, refusedCount: council.refusedCount } : {}), // the refused list, cut (utils/leg-budget.js)
           message: `Council run abort requested. ${council.cascaded} running leg(s) marked aborted; ` +
             require('./abort-process').stopSentence('council run', !!council.signalPlanned),
@@ -1355,7 +1350,7 @@ const handlers = {
       // must not block on the grace period.
       require('./utils/abort-signal').stopPlanned(plans).catch(() => { /* best-effort */ });
       return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
-        taskId: input.taskId, status: 'aborted', legsAborted, ...ap.noticeField(plans), ...refusedField(lb.reportList(refused).list),
+        taskId: input.taskId, status: 'aborted', legsAborted, ...ap.processesField(plans), ...ap.noticeField(plans), ...refusedField(lb.reportList(refused).list),
         ...(lb.reportList(refused).cut ? { legsCut: true, refusedCount: refused.length } : {}),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
           ap.stopSentence('fan-out', require('./utils/abort-signal').mergePlans(plans).pids.length > 0),
@@ -1372,7 +1367,7 @@ const handlers = {
     require('./utils/abort-signal').stopPlanned(plans).catch(() => { /* best-effort */ });
 
     return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
-      taskId: input.taskId, status: 'aborted', ...ap.noticeField(plans),
+      taskId: input.taskId, status: 'aborted', ...ap.processesField(plans), ...ap.noticeField(plans),
       message: `Session abort requested. The session is marked aborted; ${ap.stopSentence('session', require('./utils/abort-signal').mergePlans(plans).pids.length > 0)}`,
     }), opts)));
   },
@@ -1568,7 +1563,7 @@ const handlers = {
     // v4.5 Wave-1 fix (I4): merge the child pid into the pre-seeded wave metadata
     // so crash detection can probe pid-bearing records (absent pid = unreapable phantom).
     if (child && child.pid) {
-      recordChild('wave', waveId, cwd, child); // the user-level process record, before metadata names the pid
+      recordChild(waveId, cwd, child); // the user-level process record, before metadata names the pid
       try {
         const m = JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8'));
         Object.assign(m, { pid: child.pid });

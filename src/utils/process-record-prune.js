@@ -57,7 +57,7 @@ function pruneWith(s, dir) {
     const r = io.readRecordFile(file, s.ioDeps);
     if (r.missing) { continue; }
     const record = r.record;
-    if (r.reason || !matches(record, record.project, record.kind, record.id)) {
+    if (r.reason || !matches(record, record.project, record.kind, record.id, record.slot)) {
       if (oldFile(file) && remove(file)) { removed += 1; } else { kept += 1; }
       continue;
     }

@@ -149,16 +149,17 @@ describe('wiring: the starters record by the pid they hold, never a file value',
 
   test('the MCP server records each CLI child it starts by the spawned pid (start, resume, fan-out)', () => {
     const t = code('src/mcp-server.js');
-    expect(t).toMatch(/recordChild\('session', taskId, cwd, child\);\s*recordSession\(taskId, cwd\)/);
-    expect(t).toMatch(/recordChild\('session', input\.taskId, [^\n]*sessionOwnerProject\(cwd, input\.taskId\), child\)/);
-    expect(t).toMatch(/recordChild\('wave', waveId, cwd, child\)/);
-    expect(t).toMatch(/recordStarted\(kind, id, project, child\.pid, \{ child \}\)/);
+    expect(t).toMatch(/recordChild\(taskId, cwd, child\);\s*recordSession\(taskId, cwd\)/);
+    expect(t).toMatch(/recordChild\(input\.taskId, [^\n]*sessionOwnerProject\(cwd, input\.taskId\), child\)/);
+    expect(t).toMatch(/recordChild\(newTaskId, cwd, child\);/);
+    expect(t).toMatch(/recordChild\(waveId, cwd, child\)/);
+    expect(t).toMatch(/function recordChild\(id, project, child\) \{ require\('\.\/mcp-launch-record'\)\.recordLaunch\(id, project, child\); \}/);
   });
 
   test('the MCP council handler records its CLI child by the spawned pid, before spawn.pid names it', () => {
     const t = code('src/mcp-council-run.js');
-    expect(t).toMatch(/recordStarted\('council', runId, project, child\.pid, \{ child \}\)/);
-    expect(t.indexOf("recordStarted('council'")).toBeLessThan(t.indexOf('runState.writeSpawnPid(runDir, child.pid)'));
+    expect(t).toMatch(/recordLaunch\(runId, project, child\)/);
+    expect(t.indexOf('recordLaunch(runId')).toBeLessThan(t.indexOf('runState.writeSpawnPid(runDir, child.pid)'));
   });
 
   test('a fan-out leg drops its record as soon as its terminal status is written; a wave as soon as it finishes', () => {
@@ -169,6 +170,10 @@ describe('wiring: the starters record by the pid they hold, never a file value',
   test('a resumed session records itself under the project that holds the session, never over a live original (recordResume)', () => {
     expect(code('src/sidecar/resume.js')).toMatch(/recordResume\(taskId, require\('\.\.\/utils\/session-path'\)\.sessionOwnerProject\(project, taskId\)\)/);
     expect(code('src/sidecar/resume.js')).not.toMatch(/recordOwn\(/);
+  });
+
+  test('a continued session records itself only once it holds its session lock', () => {
+    expect(code('src/sidecar/continue.js')).toMatch(/acquireLock\(sessionDir, headless \? 'headless' : 'interactive'\);\s*require\('\.\.\/utils\/process-record'\)\.recordOwn\('session', newTaskId, project\);/);
   });
 
   test('a fan-out records its engine through recordWaveEngine, and only an owned one', () => {

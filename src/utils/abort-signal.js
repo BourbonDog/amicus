@@ -45,18 +45,20 @@ const ENDED = new Set(['none', 'gone']);
 
 /**
  * Which process to stop for an abort, and what to say.
- * @param {{project: string, kind: string, id: string, filePid?: unknown}} q `filePid`: the value the run's
- *   own file holds (compared only, never signalled)
+ * @param {{project: string, kind: string, id: string, slot?: string, filePid?: unknown, found?: object}} q
+ *   `filePid`: the value the run's own file holds (compared only, never signalled); `found`: the record's
+ *   lookup when the caller has just made it (utils/process-record.js :: lookupAll); a pid planned from it is still
+ *   looked up again by its key before any signal (stopPlanned)
  * @param {object} [deps] tests only, passed to the record lookup
  * @returns {{pid: number|null, notices: string[], key: {project: string, kind: string, id: string}, state: string}}
  *   `key`: what stopPlanned looks up again before it signals; `state`: the lookup's outcome, or 'self'
  */
-function planSignal({ project, kind, id, filePid }, deps) {
+function planSignal({ project, kind, id, slot = '', filePid, found: pre }, deps) {
   const { lookupRecord } = require('./process-record');
   const { isProbeablePid, isSignallablePid } = require('./abort-coordinator');
-  const key = { project, kind, id };
+  const key = { project, kind, id, slot };
   const hasFilePid = isProbeablePid(filePid);
-  const found = lookupRecord(key, deps);
+  const found = pre || lookupRecord(key, deps);
   const { state } = found;
   if (state === 'ok') {
     if (!isSignallablePid(found.pid)) { return { pid: null, notices: [SENTENCES.self], key, state: 'self' }; } // this process or its parent

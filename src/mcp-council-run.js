@@ -225,7 +225,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   }
   // The user-level process record first (what an abort signals), before any project file names the pid;
   // a record that cannot be written is said on this result through the child's notice (below).
-  if (typeof child?.pid === 'number') { require('./utils/process-record').recordStarted('council', runId, project, child.pid, { child }); }
+  require('./mcp-launch-record').recordLaunch(runId, project, child); // its own launch record (never another's)
   // Record the child's pid NOW: the engine writes its own pid at startup, but a
   // child that dies before that leaves a pid-less status:'running' run.json that
   // crash detection skips and abort cannot signal. Written to its own file, not

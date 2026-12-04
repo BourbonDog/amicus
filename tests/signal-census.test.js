@@ -61,7 +61,7 @@ const PINS = {
   ],
   // Callers of the bridge: plans come from plansFor / planSignal in the same file (checked below).
   'src/abort-process.js': ['const { killed, exited, ended, refused } = await sig.stopPlanned(plans);'],
-  'src/council/abort-council.js': ['try { sig.stopPlanned([plan]).catch(() => {}); } catch { }'],
+  'src/council/abort-council.js': ['try { sig.stopPlanned(plans).catch(() => {}); } catch { }'],
   'src/mcp-server.js': [
     "require('./utils/abort-signal').stopPlanned(plans).catch(() => { });",
     "require('./utils/abort-signal').stopPlanned(plans).catch(() => { });",
@@ -202,7 +202,7 @@ describe('plans reach the signal only from the record', () => {
     const pidSets = [...t.matchAll(/\bpid:\s*([^,}\n]+)/g)].map((m) => m[1].trim());
     expect(pidSets.length).toBeGreaterThan(0);
     expect(pidSets.every((v) => v === 'null' || v === 'found.pid')).toBe(true);
-    expect(t).toMatch(/const found = lookupRecord\(key, deps\);/);
+    expect(t).toMatch(/const found = pre \|\| lookupRecord\(key, deps\);/); // pre: a lookup the caller has just made (plansFor :: lookupAll)
   });
 
   test('no abort handler names a raw signal helper', () => {

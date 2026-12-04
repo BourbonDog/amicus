@@ -10,23 +10,35 @@
 const sig = require('./utils/abort-signal');
 
 /**
- * The plans for a running session or wave id. Every kind is looked up for the id, keyed by the project
- * whose sessions directory holds it: a recorded session process and a resumed one (a resume of a session
- * whose original was still alive records itself as `resume`: process-record-own.js :: recordResume); else
- * a recorded wave process and the engine that wave started; else nothing to signal (and the no-record
- * sentence when the file names a pid).
- * This is the one place plans for a session or wave are built.
- * @param {{project: string, taskId: string, meta: object}} o `meta`: the session's metadata.json
+ * The plans for a running session, wave or council run id: one per record amicus holds for the id
+ * (utils/process-record.js :: lookupAll), whatever its kind: the session's own process, a resumed one, a wave and
+ * the engine it started, a council run, and any launch record the MCP server wrote for a child it started.
+ * Each is signalled only if it is confirmed. With no record at all, one plan says so (the no-record
+ * sentence when the file names a pid). Keyed by the project whose sessions directory holds the session
+ * (`ownerKnown`: `project` is that project already, as for a council run's pointer).
+ * This is the one place plans for an abort are built.
+ * @param {{project: string, taskId: string, meta: object, ownerKnown?: boolean}} o `meta`: the run's own file
+ *   (its `pid` and `goPid` are compared with the records, never signalled)
  * @returns {Array<{pid: number|null, notices: string[], key: object, state: string}>}
  */
-function plansFor({ project, taskId, meta }) {
-  const owner = require('./utils/session-path').sessionOwnerProject(project, taskId);
-  const plan = (kind, filePid) => sig.planSignal({ project: owner, kind, id: taskId, filePid });
-  const [session, resume, wave, engine] = [plan('session', meta.pid), plan('resume', meta.pid), plan('wave', meta.pid), plan('wave-engine', meta.goPid)];
-  const has = (p) => p.state !== 'none';
-  if (has(session) || has(resume)) { return [session, resume, wave, engine].filter(has); } // a session's own goPid is never signalled
-  if (has(wave)) { return [wave, engine]; }
-  return [session, ...(has(engine) ? [engine] : [])];
+function plansFor({ project, taskId, meta, ownerKnown = false }) {
+  const owner = ownerKnown ? project : require('./utils/session-path').sessionOwnerProject(project, taskId);
+  const all = require('./utils/process-record').lookupAll({ project: owner, id: taskId });
+  // The file's pid is compared with the record of the process the file describes: the engine's goPid with
+  // the engine record; never with a launch or resume record (another process by design).
+  const filePid = (kind) => (kind === 'wave-engine' ? meta.goPid : (kind === 'launch' || kind === 'resume' ? undefined : meta.pid));
+  const recorded = all.map((f) => sig.planSignal({ project: owner, kind: f.kind, id: taskId, slot: f.slot, filePid: filePid(f.kind), found: f }));
+  const kinds = new Set(all.map((f) => f.kind));
+  // A wave whose file names an engine amicus holds no record of: said, never signalled (a session's own goPid is never said).
+  const engineNone = kinds.has('wave') && !kinds.has('wave-engine')
+    ? [sig.planSignal({ project: owner, kind: 'wave-engine', id: taskId, filePid: meta.goPid, found: { state: 'none' } })] : [];
+  return recorded.length ? [...recorded, ...engineNone] : [sig.planSignal({ project: owner, kind: 'session', id: taskId, filePid: meta.pid, found: { state: 'none' } })];
+}
+
+/** The `processes` field of an amicus_abort result: each recorded process a stop is planned for, or nothing. */
+function processesField(plans) {
+  const list = plans.filter((p) => p.pid !== null).map((p) => ({ kind: p.key.kind, pid: p.pid }));
+  return list.length ? { processes: list } : {};
 }
 
 /** The `notice` field of an amicus_abort result: every sentence once, or nothing. */
@@ -58,7 +70,8 @@ async function stopAndNarrate({ project, taskId, meta, say }) {
   for (const n of notices) { process.stderr.write(`${n}\n`); }
   if (pids.length === 0) { return; }
   const graceSec = Math.ceil(require('./utils/abort-coordinator').abortGraceMs() / 1000);
-  say(`Waiting up to ${graceSec}s for the process amicus recorded (pid ${pids.join(', ')}) to exit gracefully...`);
+  const named = plans.filter((p) => p.pid !== null).map((p) => `${p.key.kind} ${p.pid}`).join(', ');
+  say(`Waiting up to ${graceSec}s for the processes amicus recorded (${named}) to exit gracefully...`);
   const { killed, exited, ended, refused } = await sig.stopPlanned(plans);
   const stuck = pids.filter((p) => ![killed, exited, ended, refused].some((l) => l.includes(p)));
   if (killed.length > 0) { say(`Process ${killed.join(', ')} did not exit in time — sent SIGTERM (a hard kill on Windows).`); }
@@ -69,4 +82,4 @@ async function stopAndNarrate({ project, taskId, meta, say }) {
   if (stuck.length > 0) { say(`Process ${stuck.join(', ')} is still running — could not signal it (insufficient permission). It may require manual termination.`); }
 }
 
-module.exports = { plansFor, noticeField, stopSentence, stopAndNarrate };
+module.exports = { plansFor, processesField, noticeField, stopSentence, stopAndNarrate };

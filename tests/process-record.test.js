@@ -53,14 +53,14 @@ describe('where the record lives', () => {
     expect(names[0]).toMatch(/^[0-9a-f]{40}\.json$/);
     expect(names[0]).not.toContain('abcd1234');
     const physical = rec.physicalProject(project);
-    const want = crypto.createHash('sha256').update(`v4\0${physical}\0session\0abcd1234`).digest('hex').slice(0, 40);
+    const want = crypto.createHash('sha256').update(`v5\0${physical}\0session\0abcd1234\0`).digest('hex').slice(0, 40);
     expect(names[0]).toBe(`${want}.json`);
   });
 
   test('the record holds pid, kind, id, the physical project, when, the start identity, the machine token, and the boot identity (id, time, uptime; host for diagnostics)', () => {
     rec.recordProcess({ kind: 'wave', id: 'w1', project, pid: 4242 }, { ...base, readStart: () => 'proc:77', bootId: () => 'b-1' });
     const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'wave', 'w1'), 'utf-8'));
-    expect(r).toMatchObject({ v: 4, pid: 4242, kind: 'wave', id: 'w1', project: rec.physicalProject(project), start: 'proc:77', token: TOKEN, bootId: 'b-1', boot: BOOT, uptime: UP, host: HOST });
+    expect(r).toMatchObject({ v: 5, pid: 4242, kind: 'wave', id: 'w1', project: rec.physicalProject(project), start: 'proc:77', token: TOKEN, bootId: 'b-1', boot: BOOT, uptime: UP, host: HOST });
     expect(typeof r.recordedAt).toBe('string');
     expect(r.seenAt).toBe(r.recordedAt);
   });
@@ -251,7 +251,7 @@ describe('lookup', () => {
     ['another project', { project: '/elsewhere' }],
     ['a pid that is not a valid target', { pid: -1 }],
     ['a string pid', { pid: '4242' }],
-    ['another version', { v: 3 }],
+    ['another version', { v: 4 }],
     ['a non-string token', { token: 5 }],
     ['a non-string identity', { start: 5 }],
     ['no boot time', { boot: 'x' }],
@@ -438,7 +438,7 @@ describe('a resume does not replace the record of a live original', () => {
     rec.recordProcess({ kind: 'session', id: 's7', project, pid: 4242 }, base);
     expect(rec.recordResume('s7', project, base)).toBe('resume');
     expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's7'), 'utf-8')).pid).toBe(4242);
-    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'resume', 's7'), 'utf-8')).pid).toBe(process.pid);
+    expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'resume', 's7', String(process.pid)), 'utf-8')).pid).toBe(process.pid);
     rec.removeOwnRecords();
   });
 
@@ -447,6 +447,59 @@ describe('a resume does not replace the record of a live original', () => {
     expect(JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 's8'), 'utf-8')).pid).toBe(process.pid);
     rec.recordProcess({ kind: 'session', id: 's9', project, pid: 4343 }, base);
     expect(rec.recordResume('s9', project, { ...base, kill: (pid) => { if (pid === 4343) { dead(); } return true; } })).toBe('session');
+    rec.removeOwnRecords();
+  });
+});
+
+describe('launch records: what the MCP server writes for a child it starts', () => {
+  const launch = (id, pid, deps = base) => rec.recordProcess({ kind: 'launch', id, project, pid, slot: String(pid) }, deps);
+
+  test('keyed by the child pid too: several for one id coexist, and none overwrites another kind', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    launch('s1', 5151); launch('s1', 5252);
+    expect(rec.lookupAll({ project, id: 's1' }, base)).toEqual([
+      { kind: 'launch', slot: '5151', state: 'ok', pid: 5151 },
+      { kind: 'launch', slot: '5252', state: 'ok', pid: 5252 },
+      { kind: 'session', slot: '', state: 'ok', pid: 4242 },
+    ]);
+  });
+
+  test('lookupAll sees only this project and this id, and applies the same outcomes and deletion', () => {
+    launch('s1', 5151); launch('s2', 5252);
+    rec.recordProcess({ kind: 'session', id: 's1', project: path.join(project, 'sub'), pid: 4242 }, base);
+    const kill = (pid) => { if (pid === 5151) { dead(); } return true; };
+    expect(rec.lookupAll({ project, id: 's1' }, { ...base, kill })).toEqual([{ kind: 'launch', slot: '5151', state: 'gone' }]);
+    expect(fs.existsSync(rec.recordFilePath(project, 'launch', 's1', '5151'))).toBe(false);
+  });
+
+  test('a launch record is over-age after LAUNCH_MAX_AGE_MS, alive or not (nobody refreshes it)', () => {
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
+    launch('s1', 5151, { ...base, now: () => t0 });
+    expect(rec.LAUNCH_MAX_AGE_MS).toBe(10 * 60 * 1000);
+    expect(rec.lookupRecord({ project, kind: 'launch', id: 's1', slot: '5151' }, { ...base, now: () => t0 + rec.LAUNCH_MAX_AGE_MS - 1 })).toEqual({ state: 'ok', pid: 5151 });
+    expect(rec.lookupRecord({ project, kind: 'launch', id: 's1', slot: '5151' }, { ...base, now: () => t0 + rec.LAUNCH_MAX_AGE_MS + 1 })).toEqual({ state: 'overAge' });
+  });
+
+  test('a child that records itself removes the launch record naming its own pid, and only that one', () => {
+    launch('s1', process.pid); launch('s1', 5252);
+    rec.recordOwn('session', 's1', project, base);
+    expect(fs.existsSync(rec.recordFilePath(project, 'launch', 's1', String(process.pid)))).toBe(false);
+    expect(fs.existsSync(rec.recordFilePath(project, 'launch', 's1', '5252'))).toBe(true);
+    rec.removeOwnRecords();
+  });
+
+  test('removeLaunchRecord: the starter removes the launch record when its child exits, only if it still names that pid', () => {
+    launch('s1', 5151);
+    rec.removeLaunchRecord('s1', project, 5151);
+    expect(fs.existsSync(rec.recordFilePath(project, 'launch', 's1', '5151'))).toBe(false);
+  });
+
+  test('two concurrent resumes each keep their own record (keyed by pid)', () => {
+    rec.recordProcess({ kind: 'session', id: 's7', project, pid: 4242 }, base);
+    rec.recordProcess({ kind: 'resume', id: 's7', project, pid: 5151, slot: '5151' }, base);
+    expect(rec.recordResume('s7', project, base)).toBe('resume');
+    expect(fs.existsSync(rec.recordFilePath(project, 'resume', 's7', '5151'))).toBe(true);
+    expect(fs.existsSync(rec.recordFilePath(project, 'resume', 's7', String(process.pid)))).toBe(true);
     rec.removeOwnRecords();
   });
 });

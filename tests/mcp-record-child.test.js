@@ -41,8 +41,8 @@ test('amicus_resume: the started child is recorded by its spawned pid, for the p
   fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId: 'beef6001', status: 'complete', pid: 51515 }));
   const res = await handlers.amicus_resume({ taskId: 'beef6001' }, project);
   expect(res.isError).toBeFalsy();
-  const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'session', 'beef6001'), 'utf-8'));
-  expect(r).toMatchObject({ pid: 47474, kind: 'session', id: 'beef6001' });
+  const r = JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'launch', 'beef6001', '47474'), 'utf-8')); // its own launch record
+  expect(r).toMatchObject({ pid: 47474, kind: 'launch', id: 'beef6001' });
   expect(killSpy.mock.calls.every((c) => c[1] === 0)).toBe(true);
 });
 

@@ -421,6 +421,7 @@ src/
 ├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
 ├── mcp-debug-log.js  # The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to
+├── mcp-launch-record.js  # The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue,
 ├── mcp-not-found.js
 ├── mcp-notices.js
 ├── mcp-notify.js  # Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'`
@@ -560,7 +561,7 @@ evals/
 <!-- AUTO:modules -->
 | Module | Purpose | Key Exports |
 |--------|---------|-------------|
-| `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `plansFor()`, `noticeField()`, `stopSentence()`, `stopAndNarrate()` |
+| `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `plansFor()`, `processesField()`, `noticeField()`, `stopSentence()`, `stopAndNarrate()` |
 | `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
@@ -597,6 +598,7 @@ evals/
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
 | `mcp-debug-log.js` | The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to | `openDebugLog()`, `logNoticeBlocks()` |
+| `mcp-launch-record.js` | The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue, | `recordLaunch()` |
 | `mcp-not-found.js` |  | `notFoundResult()` |
 | `mcp-notices.js` |  | `projectConfigNotice()` |
 | `mcp-notify.js` | Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'` | `validateOnComplete()`, `buildNotifyPayload()`, `requestMcpNotify()`, `consumeMcpNotify()` |
@@ -902,7 +904,7 @@ evals/
 | `utils/process-record-machine.js` | Is a process record from this boot of this machine? (utils/process-record.js) | `MAX_BOOT_TOLERANCE_MS`, `DEFAULTS`, `currentMachine()`, `toleranceFor()`, `sameBoot()` |
 | `utils/process-record-own.js` | The records this process wrote about itself (utils/process-record.js :: recordOwn) or about a process | `HEARTBEAT_MS`, `ownRecords()`, `noteOwn()`, `heartbeatOwnRecords()`, `removeIfOurs()` |
 | `utils/process-record-prune.js` | Prune of the process record folder (utils/process-record.js). It runs on a record write at most once per | `MAX_RECORDS`, `PRUNE_INTERVAL_MS`, `maybePrune()`, `pruneRecords()` |
-| `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `MAX_AGE_MS`, `DELETE_STATES`, `MAX_RECORDS`, `PRUNE_INTERVAL_MS` |
+| `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `SLOTTED`, `MAX_AGE_MS`, `LAUNCH_MAX_AGE_MS`, `DELETE_STATES` |
 | `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `envPathKey()`, `setEnvPath()`, `pathEntriesInside()` |
 | `utils/project-config-finder.js` |  | `ENGINE_CONFIG_ENTRIES`, `findProjectEngineConfig()` |
 | `utils/project-config-trust-cli.js` |  | `ENGINE_COMMANDS`, `startsEngine()`, `readTrustFlag()`, `trustFlagUsageError()`, `applyCliTrust()` |

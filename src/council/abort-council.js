@@ -93,16 +93,17 @@ function abortCouncilRun(project, taskId) {
     try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds, counted); } catch { /* skip sub-wave */ }
   }
   runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });
-  // The run's process is the one amicus recorded for this run (utils/abort-signal.js); run.json's pid and
-  // spawn.pid are only compared with that record, never signalled.
-  const sig = require('../utils/abort-signal');
+  // The run's processes are the ones amicus recorded for this run (its own, and a launch record of the MCP
+  // server's); run.json's pid and spawn.pid are only compared with them, never signalled.
+  const sig = require('../utils/abort-signal'); const ap = require('../abort-process');
   const filePid = run.pid !== undefined && run.pid !== null ? run.pid : runState.readSpawnPid(ptr.physical);
-  const plan = sig.planSignal({ project, kind: 'council', id: taskId, filePid });
-  if (plan.pid) {
-    try { sig.stopPlanned([plan]).catch(() => {}); } catch { /* best-effort */ }
+  const plans = ap.plansFor({ project, taskId, meta: { pid: filePid }, ownerKnown: true });
+  const { pids, notices } = sig.mergePlans(plans);
+  if (pids.length) {
+    try { sig.stopPlanned(plans).catch(() => {}); } catch { /* best-effort */ }
   }
   const shown = lb.reportList(refused); const shownIds = lb.reportList(refusedIds).list;
-  return { aborted: true, cascaded, ...(plan.pid ? { signalPlanned: true } : {}), ...(plan.notices.length ? { notices: plan.notices } : {}),
+  return { aborted: true, cascaded, ...(pids.length ? { signalPlanned: true, ...ap.processesField(plans) } : {}), ...(notices.length ? { notices } : {}),
     ...(refused.length ? { refused: shown.list, refusedIds: shownIds } : {}),
     ...(shown.cut ? { legsCut: true, refusedCount: shown.count } : {}) };
 }

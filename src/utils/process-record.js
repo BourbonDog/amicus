@@ -30,7 +30,12 @@ const own = require('./process-record-own');
 const prune = require('./process-record-prune');
 
 const DIRNAME = 'process-records';
-const KINDS = Object.freeze(['session', 'resume', 'wave', 'wave-engine', 'council']);
+// `launch`: what the MCP server writes for a CLI child it starts, until the child records itself or exits;
+// `launch` and `resume` records are keyed by their pid too (SLOTTED), so several can exist for one id.
+const KINDS = Object.freeze(['session', 'resume', 'wave', 'wave-engine', 'council', 'launch']);
+const SLOTTED = new Set(['launch', 'resume']);
+// Nobody refreshes a launch record: it is needed only between the start and the child's own record (seconds).
+const LAUNCH_MAX_AGE_MS = 10 * 60 * 1000;
 // A record not refreshed by its owner for this long is over-age. The owner refreshes it every few minutes
 // while it runs, so a live run never reaches it unless its process is wedged for a day; a run that does
 // is still marked aborted by `abort` (and stops itself at its next check of the mark), but is not signalled.
@@ -49,12 +54,12 @@ function physicalProject(project) {
   }
 }
 
-function fileName(physical, kind, id) {
-  return `${crypto.createHash('sha256').update(`v4\0${physical}\0${kind}\0${id}`).digest('hex').slice(0, 40)}.json`;
+function fileName(physical, kind, id, slot = '') {
+  return `${crypto.createHash('sha256').update(`v5\0${physical}\0${kind}\0${id}\0${slot}`).digest('hex').slice(0, 40)}.json`;
 }
 
 /** @returns {string} where the record for (project, kind, id) lives */
-function recordFilePath(project, kind, id) { return path.join(recordsDir(), fileName(physicalProject(project), kind, id)); }
+function recordFilePath(project, kind, id, slot = '') { return path.join(recordsDir(), fileName(physicalProject(project), kind, id, slot)); }
 
 /** The injected seams (tests), defaulted. */
 function seams(deps = {}) {
@@ -114,13 +119,14 @@ function recordProcess({ kind, id, project, pid, removeAtExit = false }, deps) {
     const dir = ensureFolder(s);
     if (!dir) { return false; }
     const physical = physicalProject(project);
-    const file = path.join(dir, fileName(physical, kind, id));
+    const slot = SLOTTED.has(kind) ? String(pid) : '';
+    const file = path.join(dir, fileName(physical, kind, id, slot));
     const here = machine.currentMachine(s);
     if (here.token === null) { return false; } // no machine token: nothing this record could later be confirmed by
     const start = s.readStart(pid);
     if (start === null && s.platform === 'linux') { logger.warn('Process start identity unreadable; the record holds none', { kind }); }
     const at = new Date(s.now()).toISOString();
-    writeRecordFile(s, file, { v: 4, pid, kind, id, project: physical, recordedAt: at, seenAt: at, start, ...here });
+    writeRecordFile(s, file, { v: 5, pid, kind, id, slot, project: physical, recordedAt: at, seenAt: at, start, ...here });
     if (removeAtExit) { own.noteOwn(file, { pid, kind, id, project }); }
     prune.maybePrune(s, dir);
     return true;
@@ -146,8 +152,14 @@ function warnNotRecorded() {
 /** Record THIS process (its own pid); refreshed while it runs, removed when its run ends. Warns on failure. */
 function recordOwn(kind, id, project, deps) {
   const ok = recordProcess({ kind, id, project, pid: process.pid, removeAtExit: true }, deps);
-  if (!ok) { warnNotRecorded(); }
+  if (!ok) { warnNotRecorded(); return ok; }
+  removeLaunchRecord(id, project, process.pid); // this process records itself now: the starter's launch record goes
   return ok;
+}
+
+/** Remove the launch record for (project, id, pid), if it still names that pid (the child exited, or recorded itself). */
+function removeLaunchRecord(id, project, pid) {
+  own.removeIfOurs(recordFilePath(project, 'launch', id, String(pid)), pid);
 }
 
 /**
@@ -165,10 +177,10 @@ function recordStarted(kind, id, project, pid, { child = null, removeAtExit = fa
 }
 
 /** The record names what was asked for, in this format (this process may be named: abort-signal.js says so). */
-function matches(r, physical, kind, id) {
+function matches(r, physical, kind, id, slot = '') {
   const { isProbeablePid } = require('./abort-coordinator');
   const time = (t) => typeof t === 'string' && Number.isFinite(Date.parse(t));
-  return r.v === 4 && r.kind === kind && r.id === id && r.project === physical && isProbeablePid(r.pid)
+  return r.v === 5 && r.kind === kind && r.id === id && r.slot === slot && r.project === physical && isProbeablePid(r.pid)
     && (r.start === null || typeof r.start === 'string') && time(r.recordedAt) && time(r.seenAt)
     && (r.bootId === null || typeof r.bootId === 'string') && Number.isFinite(r.boot) && Number.isFinite(r.uptime)
     && typeof r.host === 'string' && (r.token === null || typeof r.token === 'string');
@@ -176,7 +188,7 @@ function matches(r, physical, kind, id) {
 
 /** One of the states in the module comment. */
 function judgeProcess(r, s) {
-  if (s.now() - Date.parse(r.seenAt) > MAX_AGE_MS) { return 'overAge'; }
+  if (s.now() - Date.parse(r.seenAt) > (r.kind === 'launch' ? LAUNCH_MAX_AGE_MS : MAX_AGE_MS)) { return 'overAge'; }
   const alive = require('./abort-coordinator').isAlive(r.pid, s.kill);
   if (!machine.sameBoot(r, machine.currentMachine(s))) { return alive ? 'unconfirmed' : 'otherBoot'; }
   if (!alive) { return 'gone'; }
@@ -192,28 +204,54 @@ function judgeProcess(r, s) {
  *   `none`: no record here; `refused`: the folder or the record could not be judged safe (a
  *   process-record-io.js REASONS key); the rest as in the module comment
  */
-function lookupRecord({ project, kind, id }, deps) {
+function lookupRecord({ project, kind, id, slot = '' }, deps) {
   const s = seams(deps);
   const dir = recordsDir();
   const folder = io.judgeFolder(dir, s.ioDeps);
   if (folder.missing) { return { state: 'none' }; }
   if (!folder.ok) { return { state: 'refused', reason: folder.reason }; }
   const physical = physicalProject(project);
-  const file = path.join(dir, fileName(physical, kind, id));
+  const file = path.join(dir, fileName(physical, kind, id, slot));
   const r = io.readRecordFile(file, s.ioDeps);
   if (r.missing) { return { state: 'none' }; }
   if (r.reason) { return { state: 'refused', reason: r.reason }; }
-  if (!matches(r.record, physical, kind, id)) { return { state: 'refused', reason: 'malformed' }; }
+  if (!matches(r.record, physical, kind, id, slot)) { return { state: 'refused', reason: 'malformed' }; }
   const state = judgeProcess(r.record, s);
   if (state === 'ok') { return { state, pid: r.record.pid }; }
   if (DELETE_STATES.has(state)) { try { s.fs.unlinkSync(file); } catch { /* gone */ } }
   return { state };
 }
 
+/**
+ * Every record for (project, id), whatever its kind: the folder is listed and each record that names this
+ * project and id is judged as lookupRecord judges it (and deleted by the same rule). A record of another
+ * format, project or id is passed over.
+ * @returns {Array<{kind: string, slot: string, state: string, pid?: number, reason?: string}>} sorted by kind,
+ *   then slot; one `refused` entry (kind null) when the folder cannot be judged safe
+ */
+function lookupAll({ project, id }, deps) {
+  const s = seams(deps);
+  const dir = recordsDir();
+  const folder = io.judgeFolder(dir, s.ioDeps);
+  if (folder.missing) { return []; }
+  if (!folder.ok) { return [{ kind: null, slot: '', state: 'refused', reason: folder.reason }]; }
+  const physical = physicalProject(project);
+  const out = [];
+  for (const name of s.fs.readdirSync(dir).filter((n) => /^[0-9a-f]{40}\.json$/.test(n))) {
+    const r = io.readRecordFile(path.join(dir, name), s.ioDeps);
+    const x = r.record;
+    if (!x || x.project !== physical || x.id !== id || !KINDS.includes(x.kind) || typeof x.slot !== 'string') { continue; }
+    if (name !== fileName(physical, x.kind, id, x.slot) || !matches(x, physical, x.kind, id, x.slot)) { continue; }
+    const found = lookupRecord({ project, kind: x.kind, id, slot: x.slot }, deps);
+    out.push({ kind: x.kind, slot: x.slot, ...found });
+  }
+  return out.sort((a, b) => (a.kind === b.kind ? a.slot.localeCompare(b.slot) : a.kind.localeCompare(b.kind)));
+}
+
 module.exports = {
-  KINDS, MAX_AGE_MS, DELETE_STATES, MAX_RECORDS: prune.MAX_RECORDS, PRUNE_INTERVAL_MS: prune.PRUNE_INTERVAL_MS,
+  KINDS, SLOTTED, MAX_AGE_MS, LAUNCH_MAX_AGE_MS, DELETE_STATES, MAX_RECORDS: prune.MAX_RECORDS, PRUNE_INTERVAL_MS: prune.PRUNE_INTERVAL_MS,
   recordsDir, physicalProject, recordFilePath, seams, matches, judgeProcess, refreshRecord,
-  recordProcess, recordOwn, recordStarted, lookupRecord,
+  recordProcess, recordOwn, recordStarted, lookupRecord, lookupAll, removeLaunchRecord,
   pruneRecords: prune.pruneRecords, heartbeatOwnRecords: own.heartbeatOwnRecords, recordResume: own.recordResume,
   removeOwnRecord: own.removeOwnRecord, removeOwnRecords: own.removeOwnRecords,
 };
