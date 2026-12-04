@@ -7,6 +7,8 @@
 
 Before working through any symptom below, run `amicus doctor` (plugin-only installs: `npx -y amicus@latest doctor`). It checks, in order: Node version, config directory, API keys, default model, catalog freshness, alias staleness and drift, the ANTHROPIC_BASE_URL form, the OpenCode binary, the OpenCode engine's MCP launch path, Electron, installed skills, MCP registration, the legacy sidecar MCP entry, session index and session metadata tmp files, OpenRouter credit, local providers, and the project root — and prints a targeted fix hint for every failing check. `amicus doctor --fix` self-heals what it can (e.g. re-installs a broken Electron in place); `--json` gives machine-readable output.
 
+If amicus prints `Notice: a file in this folder has the same name as a program amicus runs`, nothing needs fixing: amicus runs the programs it depends on (Node, npm, the engine, `claude`, `netstat`, `taskkill`) from their installed locations, and on Windows a file of the same name in the current folder is never run.
+
 ---
 
 ## MCP run fails with "budget gate refused the run"

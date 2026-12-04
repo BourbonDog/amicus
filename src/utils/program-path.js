@@ -77,6 +77,18 @@ function resolveOnPath(name, deps = {}) {
   return null;
 }
 
+/**
+ * resolveOnPath, after the once-per-folder notice when the folder the program is started from
+ * holds a file named like a program amicus runs (same-name-notice.js :: noticeSameNamePrograms).
+ * @param {string} name
+ * @param {{cwd?: string, env?: object, platform?: string, fs?: object, stderr?: object}} [deps]
+ * @returns {string|null}
+ */
+function findProgram(name, deps = {}) {
+  require('./same-name-notice').noticeSameNamePrograms(deps.cwd || process.cwd(), deps);
+  return resolveOnPath(name, deps);
+}
+
 /** A Windows system program's absolute path, the way unzip.js :: nativeUnzipPlan names tar. */
 function system32Exe(base, env = process.env) {
   return path.win32.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', `${base}.exe`);
@@ -108,7 +120,7 @@ function shellLine(file, args) {
  */
 function commandFor(name, args, deps = {}) {
   const platform = deps.platform || process.platform;
-  const file = (deps.resolve || resolveOnPath)(name, deps);
+  const file = (deps.resolve || findProgram)(name, deps);
   if (!file) { return null; }
   if (!needsShell(file, platform)) { return { command: file, args, shell: false }; }
   const line = shellLine(file, args);
@@ -116,5 +128,5 @@ function commandFor(name, args, deps = {}) {
 }
 
 module.exports = {
-  NEUTRAL_CWD, resolveOnPath, pathFolders, system32Exe, needsShell, shellLine, commandFor,
+  NEUTRAL_CWD, resolveOnPath, findProgram, pathFolders, system32Exe, needsShell, shellLine, commandFor,
 };
