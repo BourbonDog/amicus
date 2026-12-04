@@ -25,7 +25,7 @@ const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { sliceForRead } = require('./utils/read-slice');
 const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
 const { projectConfigNotice } = require('./mcp-notices');
-const { agentText, lateErrorField, agentMetadataText, councilStatusText } = require('./mcp-agent-text');
+const { agentText, lateErrorField, agentMetadataText, councilStatusText, readNotesBlock } = require('./mcp-agent-text');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -1083,7 +1083,7 @@ const handlers = {
     // Sliced BEFORE fencing (15a.3/B17). The model header is prepended before
     // slicing, so it counts against offset/limit/the cap like the rest of the
     // body — an explicit offset can page past it, same as any other prose.
-    const { body: slicedSummary } = sliceForRead(header + summaryText, input);
+    const { body: slicedSummary } = sliceForRead(header + readNotesBlock(metaForRead) + summaryText, input);
     return textResult(fenceSidecarOutput(slicedSummary));
   },
 

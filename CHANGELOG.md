@@ -312,8 +312,8 @@ All notable changes to Amicus are documented here. Format follows
   answered only in its reasoning channel (40332 reasoning / 1 output tokens, finish 'stop').`,
   with `token usage not reported` in place of the counts when the provider reported none. stdout
   stays the model's text; a `--json` run prints no note and its document carries the fact as
-  data (`promoted: true`, unchanged). The MCP `amicus_read` result does not carry the line yet.
-  (#257)
+  data (`promoted: true`, unchanged). The MCP `amicus_read` result (`summary` mode) carries the
+  same line inside its fenced text, after the model header. (#257)
 
 - **`amicus fanout` marks that leg too.** A fanout leg whose answer is only the model's reasoning
   now has the same `Note:` line printed right after its text, inside its own section, in
@@ -401,9 +401,8 @@ All notable changes to Amicus are documented here. Format follows
   error is then only in amicus's log line `Session error detected in assistant message`. An engine
   error whose message is blank is kept as the error's name (for example `APIError`; no status code
   is added), or as `Unknown model error` when it has no name; a message that is left empty once
-  control characters are removed is kept as `(no message)`. Not covered yet:
-  `amicus_read` in `summary` mode does not show the field (`amicus_status` and `amicus_read` in
-  `metadata` mode do), human `amicus read <taskId>` and `amicus status` do not print the note,
+  control characters are removed is kept as `(no message)`. Over MCP, `amicus_status` shows the
+  field and `amicus_read` carries the note in `summary` mode. Not covered yet: human `amicus read <taskId>` and `amicus status` do not print the note,
   an interactive (GUI) session never detects the case, and the CI sticky comment does not list
   it. The run document gains one optional field, so the release that ships this is a minor
   version.

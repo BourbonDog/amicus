@@ -91,4 +91,23 @@ function councilStatusText(payload) {
   return out;
 }
 
-module.exports = { agentText, lateErrorField, agentMetadataText, councilStatusText, MAX_AGENT_TEXT_CHARS };
+/**
+ * The notes amicus_read's summary mode puts after the model header, inside its fence: the
+ * reasoning-only note (#257, `council/promoted.js :: reasoningOnlyAnswerNote`) and the late-error
+ * note (N-01, `utils/late-error.js :: lateErrorNote`), the same lines and order a solo run prints
+ * on stderr (sidecar/session-utils.js :: soloNotes). The stored rider is read off disk, so it goes
+ * through agentText before the note quotes it: inside the fence too it is one line with no markup.
+ * None for a run whose status is 'error'.
+ * @param {object|null|undefined} meta the session's metadata
+ * @returns {string} '' or the notes, one per line, followed by a blank line
+ */
+function readNotesBlock(meta) {
+  if (!meta || typeof meta !== 'object' || meta.status === 'error') { return ''; }
+  const { promotedFacts, reasoningOnlyAnswerNote } = require('./council/promoted');
+  const { lateErrorNote } = require('./utils/late-error');
+  const late = isLateError(meta.lateError) ? agentText(meta.lateError) : null;
+  const notes = [reasoningOnlyAnswerNote(promotedFacts(meta)), lateErrorNote(late)].filter(Boolean);
+  return notes.length ? `${notes.join('\n')}\n\n` : '';
+}
+
+module.exports = { agentText, lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, MAX_AGENT_TEXT_CHARS };

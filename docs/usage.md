@@ -959,7 +959,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 **`amicus_read`** — read a finished session. Every mode is capped at ~50KB.
 
 - `taskId` — the task to read.
-- `mode` — `summary` (default), `conversation`, or `metadata`. Paging is ignored in `metadata`.
+- `mode` — `summary` (default), `conversation`, or `metadata`. Paging is ignored in `metadata`. In `summary` mode a run that answered only in its reasoning channel, or that got an engine error after its text, carries the same `Note:` line a solo run prints on stderr, after the model header.
 - `offset` — byte offset to start from (0-based). Suppresses the cap and the truncation notice, and takes precedence over `tail`.
 - `limit` — max bytes to return (1-51200). Defaults to the cap.
 - `tail` — return the LAST `limit` bytes instead of the first. Ignored when `offset` is given; it is also the implicit behaviour when content exceeds the cap and neither is set.
