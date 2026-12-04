@@ -322,6 +322,18 @@ All notable changes to Amicus are documented here. Format follows
   client's root, `AMICUS_PROJECT_DIR`, the server's folder, the home folder) is unchanged, and so is
   the command line. **Upgrade note:** to pass a project elsewhere, add its folder (or a folder above
   it) to `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
+- **Over MCP, a session in another project is reached by id only when that project is in an accepted
+  folder.** When a session, wave or fan-out leg is not in the call's project, amicus looks its id up in
+  the user-level session index (`sessions-index.json`). Over MCP, the project the index names is now
+  judged exactly like a `project` argument (its real location must be in, or below, a root the client
+  declared, `AMICUS_PROJECT_DIR`, the folder the server was started in, a folder listed in
+  `AMICUS_PROJECT_ROOTS`, or the temp folder); otherwise amicus_read, amicus_status, amicus_wait,
+  amicus_abort and amicus_resume answer as they do for an id that does not exist, and the legs of a wave
+  are read and aborted the same way. amicus_resume starts its child in the project it judged, and an
+  amicus CLI process the MCP server starts does not use the index. The command line is unchanged: any
+  indexed session is still reached by id there. **Upgrade note:** to reach a session in another project
+  over MCP, pass that project as `project`, or add its folder (or a folder above it) to
+  `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
 
 ### Added
 
