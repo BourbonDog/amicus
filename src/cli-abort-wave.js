@@ -21,15 +21,18 @@ function abortWaveLegs(project, legs, legDirOrSkip) {
   const all = lb.actionLegs(legs);
   if (!all) { return { refused: lb.ceilingSentence() }; }
   const aborted = [];
+  const cap = lb.legCap(); let skipped = 0; // at most `cap` skipped legs are named on stderr, the rest counted
+  const quiet = (resolveDir, p, id) => { try { return resolveDir(p, id); } catch { return null; } };
   for (const legId of all) {
-    const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
-    if (!legDir) { continue; }
+    const legDir = (skipped < cap ? legDirOrSkip : quiet)(resolveExistingSessionDir, project, legId);
+    if (!legDir) { skipped += 1; continue; }
     try {
       const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
       // TOCTOU: a leg may complete between this read and markAborted — best-effort, same contract as abort --all.
       if (legMeta.status === 'running' && markAborted(legDir, 'wave abort')) { aborted.push(legId); }
     } catch { /* skip unreadable leg */ }
   }
+  if (skipped > cap) { process.stderr.write(`... and ${skipped - cap} more legs skipped (refused by the session door).\n`); }
   return { aborted };
 }
 

@@ -178,3 +178,28 @@ describe('abort and retry act on every leg up to the ceiling (4096), and report 
     expect(plan.error).toMatch(CEIL);
   });
 });
+
+describe('fix round 3', () => {
+  test('council abort acts on the legs it counted, not on a record that changed after the count', async () => {
+    const { project, runSessions } = councilWithWaves(2);
+    const rec = path.join(runSessions, 'w00000', 'metadata.json');
+    const orig = fs.readFileSync;
+    let reads = 0;
+    jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...a) => {
+      if (path.resolve(String(p)) === path.resolve(rec) && ++reads === 2) { return JSON.stringify({ type: 'wave', legs: ids(5000, 'x') }); }
+      return orig.call(fs, p, ...a);
+    });
+    const lstats = jest.spyOn(fs, 'lstatSync');
+    await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'r1' }, project);
+    expect(lstats.mock.calls.filter(([p]) => /[\\/]x\d{5}/.test(String(p)))).toEqual([]); // the swapped-in ids are never looked at
+  });
+
+  test('CLI wave abort names at most 256 skipped legs on stderr, then one line with the rest counted', async () => {
+    const project = path.join(root, 'p'); fs.mkdirSync(project);
+    fanoutWave(project, 'wbad', Array.from({ length: 300 }, (_, i) => `bad/${i}`));
+    const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wbad'], cwd: project }));
+    const lines = r.err.split('\n').filter(Boolean);
+    expect(lines.filter((l) => l.startsWith('Skipped leg '))).toHaveLength(256);
+    expect(lines).toContain('... and 44 more legs skipped (refused by the session door).');
+  });
+});

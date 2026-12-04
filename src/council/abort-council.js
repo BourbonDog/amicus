@@ -15,7 +15,7 @@ const path = require('path');
  * (and, when given, to `refusedIds` as `{ id, why }`, unformatted, for amicus_abort: mcp-agent-text.js :: refusedField).
  * @returns {number} legs newly marked
  */
-function cascadeWave(project, waveId, refused = [], refusedIds = null) {
+function cascadeWave(project, waveId, refused = [], refusedIds = null, counted = undefined) {
   const { markAborted } = require('../utils/session-abort');
   const { runText } = require('./run-text');
   const dirOf = (id) => {
@@ -27,11 +27,12 @@ function cascadeWave(project, waveId, refused = [], refusedIds = null) {
   };
   const waveDir = dirOf(waveId);
   if (!waveDir) { return 0; }
-  const meta = readWave(waveDir);
+  // `counted`: the legs abortCouncilRun counted against the ceiling; the record is not read again (no count-then-act gap).
+  const legs = counted !== undefined ? counted : readWave(waveDir).legs;
   let n = 0;
   // Non-array `legs` (hand-edited or half-written) would throw out of the
   // for..of and lose the wave-level mark below.
-  for (const legId of Array.isArray(meta.legs) ? meta.legs : []) {
+  for (const legId of Array.isArray(legs) ? legs : []) {
     const legDir = dirOf(legId);
     try { if (legDir && markAborted(legDir, 'council abort')) { n++; } }
     catch { /* skip leg */ }
@@ -76,17 +77,18 @@ function abortCouncilRun(project, taskId) {
     }
   }
   let legs = 0;
-  for (const [sRoot, waveId] of waves) {
+  for (const w of waves) {
     let dir = null;
-    try { dir = require('../session-manager').getRunSessionDir(sRoot, waveId); } catch { continue; } // refused later, by cascadeWave
+    try { dir = require('../session-manager').getRunSessionDir(w[0], w[1]); } catch { continue; } // refused later, by cascadeWave
     const l = readWave(dir).legs;
-    legs += Array.isArray(l) ? l.length : 0;
+    w.push(Array.isArray(l) ? l : []); // what was counted is what is acted on
+    legs += w[2].length;
     if (legs > lb.ACTION_CEILING) { return { refusedTooMany: lb.ceilingSentence() }; }
   }
 
   let cascaded = 0; const refused = []; const refusedIds = [];
-  for (const [sRoot, waveId] of waves) {
-    try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds); } catch { /* skip sub-wave */ }
+  for (const [sRoot, waveId, counted] of waves) {
+    try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds, counted); } catch { /* skip sub-wave */ }
   }
   runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });
   const pid = aw.enginePid(run, ptr.physical);

@@ -8,7 +8,8 @@
  * asserted NOWHERE. Six of the seven `workspace:` IPC channels never write at all;
  * the seventh, `workspace:abort-run`, is the ONE verb that legitimately causes a
  * write — and even it does not perform that write in workspace code. It delegates
- * to the engine, and the checkpoint lands in `src/mcp-council-awareness.js`.
+ * to the engine, and the checkpoint lands in `src/council/abort-council.js` (re-exported by
+ * `src/mcp-council-awareness.js`, where it used to live).
  *
  * ⚠️ WHY THIS IS AN AST WALK AND NOT A SOURCE GREP.
  * The obvious implementation — regex-scan the file text for `writeFileSync` and

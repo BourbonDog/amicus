@@ -248,3 +248,21 @@ describe('a template path named inside a pack goes through the same door (I1)', 
     expect(fs.readFileSync(path.join(runDir, 'briefing.md'), 'utf-8')).toBe('WRAPPED: the ask');
   });
 });
+
+describe('a project below a legitimate source that leads out through a link does not count', () => {
+  test('<start folder>/lnk -> a folder under home: a file there is refused, and not touched', async () => {
+    delete process.env.AMICUS_PROJECT_DIR;
+    const start = path.join(root, 'start'); fs.mkdirSync(start);
+    const secret = path.join(home, '.decoy-ssh');
+    write(path.join(secret, 'id_decoy'), 'not a key');
+    fs.symlinkSync(secret, path.join(start, 'lnk'), DIR_LINK); links.push(path.join(start, 'lnk'));
+    require('../src/mcp-path-door').setServerStartDir(start);
+    // The project door hands back the PHYSICAL project (the link's target), which lies under no source.
+    const physicalProject = require('../src/mcp-server').getProjectDir(path.join(start, 'lnk'));
+    const spy = installDecoySpy([secret]);
+    let res;
+    try { res = await run({ briefingFile: path.join(secret, 'id_decoy') }, physicalProject, []); } finally { spy.uninstall(); }
+    expect(res.content[0].text).toMatch(OUTSIDE);
+    expect(spy.touches).toEqual([]);
+  });
+});
