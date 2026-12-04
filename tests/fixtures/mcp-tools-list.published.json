@@ -59,13 +59,19 @@
             "type": "boolean"
           },
           "timeout": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "contextTurns": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 999999999
           },
           "contextMaxTokens": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 999999999
           },
           "project": {
             "type": "string"
@@ -126,10 +132,13 @@
             "type": "string"
           },
           "maxCost": {
-            "type": "number"
+            "type": "number",
+            "exclusiveMinimum": 0
           },
           "timeoutMinutes": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "gateway": {
             "type": "string",
@@ -494,8 +503,9 @@
             ]
           },
           "timeout": {
-            "type": "number",
-            "exclusiveMinimum": 0
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "summaryLength": {
             "type": "string",
@@ -656,7 +666,9 @@
             "type": "boolean"
           },
           "timeout": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "project": {
             "type": "string"
@@ -798,17 +810,23 @@
             ]
           },
           "timeout": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "contextTurns": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 999999999
           },
           "contextSince": {
             "type": "string",
             "pattern": "^\\d{1,6}[mhd]$"
           },
           "contextMaxTokens": {
-            "type": "number"
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 999999999
           },
           "summaryLength": {
             "type": "string",

@@ -102,17 +102,17 @@ function getTools() {
       ]).optional().describe(
         'Reasoning effort level. Omitted: nothing is sent and the provider\'s own default effort governs. A level the model does not declare is refused before anything is spent (the engine lists what each model declares). A model the engine\'s catalogue does not know in time is sent the level unverified (variantUnverified: true on the record).'
       ),
-      timeout: z.number().optional().describe(
+      timeout: z.number().int('must be a whole number of minutes').positive('must be a positive number of minutes').optional().describe(
         'Headless timeout in minutes. Default: 15. Only applies when noUi is true.'
       ),
-      contextTurns: z.number().optional().describe(
+      contextTurns: z.number().int('must be a whole number').positive('must be a positive number').max(999999999).optional().describe(
         'Max conversation turns to include from your Claude session. Default: 50.'
       ),
       contextSince: safeDuration.optional().describe(
         'Time filter for context — include only turns from the last N minutes/hours/days. ' +
         'Format: 30m, 2h, 1d. Overrides contextTurns when set.'
       ),
-      contextMaxTokens: z.number().optional().describe(
+      contextMaxTokens: z.number().int('must be a whole number').positive('must be a positive number').max(999999999).optional().describe(
         'Cap on context size in tokens. Default: 80000.'
       ),
       summaryLength: z.enum(['brief', 'normal', 'verbose']).optional().describe(
@@ -259,7 +259,7 @@ function getTools() {
       noUi: z.boolean().optional().default(false).describe(
         'Resume in headless mode. Default false (opens Electron window).'
       ),
-      timeout: z.number().optional().describe(
+      timeout: z.number().int('must be a whole number of minutes').positive('must be a positive number of minutes').optional().describe(
         'Headless timeout in minutes. Default: 15. Only applies when noUi is true.'
       ),
       project: z.string().optional().describe(
@@ -294,13 +294,13 @@ function getTools() {
       noUi: z.boolean().optional().default(false).describe(
         'Run headless. Default false (opens Electron window).'
       ),
-      timeout: z.number().optional().describe(
+      timeout: z.number().int('must be a whole number of minutes').positive('must be a positive number of minutes').optional().describe(
         'Headless timeout in minutes. Default: 15. Only applies when noUi is true.'
       ),
-      contextTurns: z.number().optional().describe(
+      contextTurns: z.number().int('must be a whole number').positive('must be a positive number').max(999999999).optional().describe(
         'Max turns from the previous session\'s conversation to include as context. Default: 80000 tokens.'
       ),
-      contextMaxTokens: z.number().optional().describe(
+      contextMaxTokens: z.number().int('must be a whole number').positive('must be a positive number').max(999999999).optional().describe(
         'Cap on previous session context size in tokens. Default: 80000.'
       ),
       project: z.string().optional().describe(
@@ -368,7 +368,7 @@ function getTools() {
       thinking: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).optional().describe(
         'Reasoning effort for every leg. Omitted: nothing is sent and each provider\'s own default effort governs. A leg whose model does not declare the level is refused before anything is spent; the other legs run. A leg whose model the engine\'s catalogue does not know in time is sent the level unverified.'
       ),
-      timeout: z.number().positive('timeout must be a positive number of minutes').optional().describe(
+      timeout: z.number().int('timeout must be a whole number of minutes').positive('timeout must be a positive number of minutes').optional().describe(
         'Per-leg timeout in minutes (wall-clock ≈ slowest leg). Default: 15.'
       ),
       summaryLength: z.enum(['brief', 'normal', 'verbose']).optional().describe(
@@ -606,10 +606,10 @@ function getTools() {
       outDir: z.string().optional().describe(
         'Run directory (default <project>/council-<runId>/).'
       ),
-      maxCost: z.number().optional().describe(
+      maxCost: z.number().positive('maxCost must be a positive number').optional().describe(
         'Whole-run USD ceiling, checked before each paid stage launch.'
       ),
-      timeoutMinutes: z.number().optional().describe(
+      timeoutMinutes: z.number().int('must be a whole number of minutes').positive('must be a positive number of minutes').optional().describe(
         'Per-leg timeout in minutes (existing fanout semantics). Default: 15.'
       ),
       gateway: z.enum(GATEWAY_MODES).optional().describe(
