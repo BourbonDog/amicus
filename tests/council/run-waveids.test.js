@@ -150,10 +150,12 @@ describe('full loop: engine-written run.json is abortable per leg', () => {
     waitThenKill.mockClear();
     script['abc123-ch1'] = (opts) => {
       legDir = seedWaveOnDisk(runDir(), opts.waveId);
-      // An external `amicus abort` runs in ANOTHER process, so the engine pid it reads is not its own:
-      // stand that in (abort refuses to signal its own process or parent, abort-coordinator.js).
+      // An external `amicus abort` runs in ANOTHER process, so the engine pid it finds in the user-level
+      // record is not its own: stand that in (abort refuses to signal its own process or parent).
       runState.checkpoint(runDir(), { pid: 424242 });
-      outcome = abortCouncilRun(tmp, 'abc123');   // external `amicus abort`
+      require('../helpers/process-record').plantRecord(tmp, 'council', 'abc123', 424242);
+      const probe = jest.spyOn(process, 'kill').mockImplementation(() => true); // the stand-in reads alive
+      try { outcome = abortCouncilRun(tmp, 'abc123'); } finally { probe.mockRestore(); } // external `amicus abort`
       return okWave([mkLeg('deepseek', 'Synthesis.\nVERDICT: Ship it', 'complete', 0.03)]);
     };
     await runCouncil(baseOptions(tmp), deps(scriptedLaunchers(script)));
@@ -165,10 +167,10 @@ describe('full loop: engine-written run.json is abortable per leg', () => {
     expect(waitThenKill).toHaveBeenCalled();   // fallback still armed — just not what marked the leg
   });
 
-  // The engine records its OWN pid; an abort in that same process must not signal itself. The marker
-  // is still written (and the leg cascaded): the run is aborted, only the fallback signal is refused,
-  // because a marker-honouring engine stops on its own.
-  test('an abort whose recorded pid is the current process: marked aborted and cascaded, no signal, pidRefused', async () => {
+  // The engine records its OWN pid (run.json and the user-level record); an abort in that same process
+  // must not signal itself. The marker is still written (and the leg cascaded): the run is aborted, only
+  // the fallback signal is refused, because a marker-honouring engine stops on its own.
+  test('an abort whose recorded pid is the current process: marked aborted and cascaded, no signal, the self sentence', async () => {
     const { abortCouncilRun } = require('../../src/mcp-council-run');
     const { waitThenKill } = require('../../src/utils/abort-coordinator');
     waitThenKill.mockClear();
@@ -181,7 +183,7 @@ describe('full loop: engine-written run.json is abortable per leg', () => {
     };
     await runCouncil(baseOptions(tmp), deps(scriptedLaunchers(script)));
 
-    expect(outcome).toEqual({ aborted: true, cascaded: 1, pidRefused: true });
+    expect(outcome).toEqual({ aborted: true, cascaded: 1, notices: [require('../../src/utils/abort-signal').SENTENCES.self] });
     expect(JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8')).status).toBe('aborted');
     expect(runState.readRun(runDir()).status).toBe('aborted');
     expect(waitThenKill).not.toHaveBeenCalled();

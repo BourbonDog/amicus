@@ -122,7 +122,6 @@ describe('lookup', () => {
     ['another id', { id: 's2' }],
     ['another project', { project: '/elsewhere' }],
     ['a pid that is not a valid target', { pid: -1 }],
-    ['this process', { pid: process.pid }],
     ['a string pid', { pid: '4242' }],
     ['another version', { v: 2 }],
     ['a non-string identity', { start: 5 }],
@@ -132,6 +131,11 @@ describe('lookup', () => {
     const r = JSON.parse(fs.readFileSync(file, 'utf-8'));
     fs.writeFileSync(file, JSON.stringify({ ...r, ...patch }), { mode: 0o600 });
     expect(look({})).toEqual({ state: 'refused', reason: 'malformed' });
+  });
+
+  test('a record naming this process is returned as it is (the bridge refuses to signal it)', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: process.pid }, base);
+    expect(look({})).toEqual({ state: 'ok', pid: process.pid });
   });
 
   test('a record file that does not parse: refused', () => {

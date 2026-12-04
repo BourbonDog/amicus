@@ -126,9 +126,10 @@ function removeOwnRecords() {
   own.clear();
 }
 
+/** The record names what was asked for, with a process-id shape (this process may be named: abort-signal.js says so). */
 function matches(rec, physical, kind, id) {
-  const { isSignallablePid } = require('./abort-coordinator');
-  return rec.v === 1 && rec.kind === kind && rec.id === id && rec.project === physical && isSignallablePid(rec.pid)
+  const { isProbeablePid } = require('./abort-coordinator');
+  return rec.v === 1 && rec.kind === kind && rec.id === id && rec.project === physical && isProbeablePid(rec.pid)
     && (rec.start === null || typeof rec.start === 'string') && typeof rec.recordedAt === 'string';
 }
 

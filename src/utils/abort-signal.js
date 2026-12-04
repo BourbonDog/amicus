@@ -11,6 +11,8 @@ const SENTENCES = Object.freeze({
   legacy: 'This run was started by an earlier version of amicus, so amicus did not stop its process; '
     + 'if it is still running, end it yourself (Task Manager on Windows, Activity Monitor or kill on macOS and Linux).',
   gone: 'The process amicus recorded for this run has already exited, so no signal was sent.',
+  self: 'The process amicus recorded for this run is the one running this abort, so no signal was sent; '
+    + 'it stops at its next check of the abort mark.',
   fileIgnored: "The process id in this run's own files differs from amicus's record of the process it started; "
     + "amicus used its record and ignored the file's value.",
 });
@@ -33,6 +35,7 @@ function planSignal({ project, kind, id, filePid }, deps) {
   const hasFilePid = filePid !== undefined && filePid !== null;
   const found = lookupRecord({ project, kind, id }, deps);
   if (found.state === 'ok') {
+    if (!require('./abort-coordinator').isSignallablePid(found.pid)) { return { pid: null, notices: [SENTENCES.self] }; } // this process or its parent
     return { pid: found.pid, notices: hasFilePid && filePid !== found.pid ? [SENTENCES.fileIgnored] : [] };
   }
   if (found.state === 'gone') { return { pid: null, notices: [SENTENCES.gone] }; }

@@ -46,6 +46,13 @@ describe('planSignal', () => {
     expect(sig.SENTENCES.fileIgnored).not.toMatch(/5555/);
   });
 
+  test('a record naming this process or its parent: no pid, the self sentence', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: process.pid }, base);
+    expect(plan(process.pid)).toEqual({ pid: null, notices: [sig.SENTENCES.self] });
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: process.ppid }, base);
+    expect(plan(null)).toEqual({ pid: null, notices: [sig.SENTENCES.self] });
+  });
+
   test('a record whose process is gone: no pid, the gone sentence', () => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
     expect(plan(4242, { kill: dead })).toEqual({ pid: null, notices: [sig.SENTENCES.gone] });
