@@ -83,11 +83,14 @@ function outDirLinkSentence(named, option) {
  * The refusal for a run file that is an existing regular file with more than one name on disk (a hard
  * link: utils/run-file-write.js). Writing to it would change the other name's contents too.
  * @param {string} named the file (sanitized here)
+ * @param {'run'|'sessions'} [where] a run directory, or a session directory in amicus's sessions directory
  * @returns {string}
  */
-function hardLinkSentence(named) {
-  return `The run directory's ${runText(String(named))} is a file shared with another name on disk (a hard link), so amicus `
-    + 'will not write through it. Delete it, or choose a dedicated out-dir (an empty folder).';
+function hardLinkSentence(named, where = 'run') {
+  const owner = where === 'sessions' ? "The session's" : "The run directory's";
+  const remedy = where === 'sessions' ? 'Delete it.' : 'Delete it, or choose a dedicated out-dir (an empty folder).';
+  return `${owner} ${runText(String(named))} is a file shared with another name on disk (a hard link), so amicus `
+    + `will not write through it. ${remedy}`;
 }
 
 /**

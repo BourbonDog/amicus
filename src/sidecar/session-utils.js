@@ -3,13 +3,13 @@
  * Consolidates duplicated code from start.js, resume.js, continue.js
  */
 
-const fs = require('fs');
 const path = require('path');
 
 const { detectConflicts, formatConflictWarning } = require('../conflict');
 const { logger } = require('../utils/logger');
 const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 const { writeFileAtomic } = require('../utils/atomic-write');
+const { writeSessionFile } = require('../utils/run-file-write'); // refuses a link at the file
 const { isBackstopRecord } = require('../utils/no-output-backstop'); // #251 item 1
 const { isLateError, lateErrorNote } = require('../utils/late-error'); // N-01: the rider's predicate and its one note
 const { promotedFacts, reasoningOnlyAnswerNote } = require('../council/promoted'); // #257 R1: the one note, from its one home (a leaf)
@@ -73,7 +73,7 @@ const SessionPaths = {
 /** Save system prompt and user message to initial_context.md */
 function saveInitialContext(sessionDir, systemPrompt, userMessage) {
   const content = `# System Prompt\n\n${systemPrompt}\n\n# User Message (Task)\n\n${userMessage}`;
-  fs.writeFileSync(SessionPaths.contextFile(sessionDir), content, { mode: 0o600 });
+  writeSessionFile(SessionPaths.contextFile(sessionDir), content, { mode: 0o600 });
 }
 
 /** Finalize session - detect conflicts, save summary, update metadata. opts.finish (#218 PR 3) stamps metadata.finish when set and REMOVES a prior one otherwise; opts.variant / opts.variantUnverified (#218 PR 4), opts.backstop (#251 item 1, validated by isBackstopRecord) and opts.promoted (#257 — the literal `true` stamps metadata.promoted, anything else deletes a prior one) follow the same rule — a resumed run reuses the same metadata and must not inherit the last attempt's finish (council #232 r1 B1). */
@@ -99,7 +99,7 @@ function finalizeSession(sessionDir, summary, project, metadata, opts = {}) {
   }
 
   // Save summary
-  fs.writeFileSync(SessionPaths.summaryFile(sessionDir), summary, { mode: 0o600 });
+  writeSessionFile(SessionPaths.summaryFile(sessionDir), summary, { mode: 0o600 });
 
   // Update metadata to the resolved terminal status. Callers that know the
   // terminal state (CLI start.js, shared-server finalizeHeadlessResult) pass it

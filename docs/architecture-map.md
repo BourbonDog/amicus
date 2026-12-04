@@ -404,6 +404,7 @@ src/
 ├── mcp-council-pack-map.js  # COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16).
 ├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
+├── mcp-debug-log.js  # The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to
 ├── mcp-not-found.js
 ├── mcp-notices.js
 ├── mcp-notify.js  # Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'`
@@ -576,6 +577,7 @@ evals/
 | `mcp-council-pack-map.js` | COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16). | `COUNCIL_PACK_PARAM_MAP` |
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
+| `mcp-debug-log.js` | The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to | `openDebugLog()`, `logNoticeBlocks()` |
 | `mcp-not-found.js` |  | `notFoundResult()` |
 | `mcp-notices.js` |  | `projectConfigNotice()` |
 | `mcp-notify.js` | Pure helpers + in-process registry for the MCP `onComplete: 'mcp-notify'` | `validateOnComplete()`, `buildNotifyPayload()`, `requestMcpNotify()`, `consumeMcpNotify()` |
@@ -889,7 +891,7 @@ evals/
 | `utils/route-error.js` | Shared renderer (#61 Task 6.1): turns a router RouteResult — an error or a | `toStructuredError()`, `toCliMessage()`, `toErrorDocFields()`, `REASON_TEXT`, `ROUTE_ERROR_REASONS` |
 | `utils/route-launch.js` | Route-launch views (#61 gateway routing integration, Task 4.2). | `buildLaunchKeys()`, `getRouteCatalogInfo()`, `resolveRouteForLaunch()`, `resolveRouteSync()`, `buildSuggestions()` |
 | `utils/route-suggestions.js` |  | `buildSuggestions()`, `applySuggestions()` |
-| `utils/run-file-write.js` | The one write call of the council run-dir writers (and of the events stream, which also lives in a run | `writeRunFile()`, `appendRunFile()` |
+| `utils/run-file-write.js` | The one write call of the council run-dir writers (and of the events stream, which also lives in a run | `writeRunFile()`, `appendRunFile()`, `openRunFileForWrite()`, `writeSessionFile()`, `appendSessionFile()` |
 | `utils/same-name-notice.js` | A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses. | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `killPortProcess()` |

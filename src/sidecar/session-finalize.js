@@ -54,7 +54,6 @@ function stampBackstop(meta, result) {
 function finalizeHeadlessResult(sessionDir, result, project, metadata) {
   // Lazy require to avoid a circular dependency (session-utils requires nothing
   // here, but keep symmetry with start.js which also lazy-requires).
-  const fs = require('fs');
   const path = require('path');
   const { finalizeSession, SessionPaths } = require('./session-utils');
   const { writeFileAtomic } = require('../utils/atomic-write');
@@ -63,7 +62,7 @@ function finalizeHeadlessResult(sessionDir, result, project, metadata) {
   if (terminal.status === 'error') {
     // Write an existing (0-byte) summary so amicus_read hits the file-exists
     // branch and surfaces metadata.reason rather than "No summary available".
-    fs.writeFileSync(SessionPaths.summaryFile(sessionDir), result && result.summary ? result.summary : '', { mode: 0o600 });
+    require('../utils/run-file-write').writeSessionFile(SessionPaths.summaryFile(sessionDir), result && result.summary ? result.summary : '', { mode: 0o600 });
     metadata.status = 'error';
     metadata.reason = (result && result.error) ? String(result.error) : 'Incomplete';
     if (result && typeof result.finish === 'string') { metadata.finish = result.finish; } else { delete metadata.finish; } // #218 PR 3: emit-when-set; a stale one is removed (council #232 r1 B1)

@@ -253,7 +253,7 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
   };
   let finalMeta = legPatch;
   if (legDir) {
-    if (summary) { fs.writeFileSync(SessionPaths.summaryFile(legDir), summary, { mode: 0o600 }); }
+    if (summary) { require('../utils/run-file-write').writeSessionFile(SessionPaths.summaryFile(legDir), summary, { mode: 0o600 }); }
     finalMeta = writeLegPatch(legDir, legPatch);
   }
   if (waveDir) {

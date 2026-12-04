@@ -238,13 +238,34 @@ describe('the MCP door (amicus_council_run outDir): resolved physically, and ref
   });
 });
 
-/** Every run-dir writer writes through utils/run-file-write.js (one lstat, a link refused), never a bare fs write. */
+/**
+ * Every run-dir writer, and every writer into a session directory (a solo session, a wave, a leg, the MCP
+ * server's child debug.log), writes through utils/run-file-write.js (one lstat, a link refused), never a
+ * bare fs write or a bare open for writing. The session writers that write only by temp file + rename
+ * (utils/atomic-write.js: the rename replaces a link at the target, never writes through it) are listed too,
+ * so a bare write added to one of them later is caught here.
+ */
 const WRITERS = ['src/mcp-council-run.js', 'src/council/run.js', 'src/council/run-launch.js', 'src/council/run-verdict-files.js',
   'src/council/run-assemble.js', 'src/council/run-stage2.js', 'src/council/run-stage2-judge.js', 'src/council/run-debate.js',
-  'src/council/run-debate-stage.js', 'src/council/run-debate-revote.js', 'src/cli-handlers-council.js', 'src/observe/events.js'];
+  'src/council/run-debate-stage.js', 'src/council/run-debate-revote.js', 'src/cli-handlers-council.js', 'src/observe/events.js',
+  // session directories (tests/session-dir-writers.test.js observes each)
+  'src/mcp-server.js', 'src/mcp-debug-log.js', 'src/sidecar/conversation-mirror.js', 'src/sidecar/session-utils.js',
+  'src/sidecar/session-finalize.js', 'src/utils/session-abort.js', 'src/sidecar/fanout-leg.js', 'src/sidecar/fanout.js',
+  'src/sidecar/resume.js', 'src/sidecar/continue.js', 'src/sidecar/start.js', 'src/sidecar/start-metadata.js',
+  'src/sidecar/progress.js', 'src/sidecar/fanout-wave-io.js', 'src/sidecar/fanout-retry.js', 'src/sidecar/crash-handler.js',
+  'src/headless.js', 'src/sidecar/interactive-mirror.js'];
 test.each(WRITERS)('%s writes files only through the run-file helper', (file) => {
   const text = fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
-  expect(text.match(/\bfs\.(writeFileSync|appendFileSync|createWriteStream)\(/g)).toBeNull();
+  expect(text.match(/\bfs\.(writeFileSync|appendFileSync|createWriteStream|copyFileSync)\(/g)).toBeNull();
+  expect(text.match(/\bfs\.openSync\([^)]*,\s*['"`]?[wa]/g)).toBeNull(); // an open for writing or appending
+});
+test('the session lock creates its file only exclusively (a link already there is refused before it is read)', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'utils', 'session-lock.js'), 'utf8');
+  const writes = text.match(/\bfs\.writeFileSync\([^\n]*/g);
+  expect(writes.length).toBeGreaterThan(0);
+  for (const w of writes) { expect(w).toContain("flag: 'wx'"); }
+  expect(text.indexOf('refuseLinkAt(lockPath')).toBeGreaterThan(-1);
+  expect(text.indexOf('refuseLinkAt(lockPath')).toBeLessThan(text.indexOf('fs.readFileSync(lockPath'));
 });
 
 describe('the doors hand on the PHYSICAL run dir: a new run dir reached through an in-project link is created at its target', () => {

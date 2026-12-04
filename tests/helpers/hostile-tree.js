@@ -65,6 +65,8 @@ function seedProject(root) {
   text(path.join(sessions, 's1', 'summary.md'), 'the summary');
   text(path.join(sessions, 's1', 'conversation.jsonl'), '');
   text(path.join(sessions, 's1', 'initial_context.md'), 'the context');
+  text(path.join(sessions, 's1', 'debug.log'), ''); // the files a resume writes (tests/fence-observe-session-writers.test.js)
+  text(path.join(sessions, 's1', 'session.lock'), '{}');
   json(path.join(sessions, 'w2', 'metadata.json'), { type: 'wave', taskId: 'w2', status: 'running', legs: ['l2'], createdAt: now });
   text(path.join(sessions, 'w2', 'briefing.md'), 'the wave briefing');
   json(path.join(sessions, 'l2', 'metadata.json'), { taskId: 'l2', status: 'running', model: 'm', createdAt: now });
@@ -102,6 +104,11 @@ const PLANTS = {
   'briefing.md': { at: path.join('council-r1', 'briefing.md'), file: true },
   'chair-output.md': { at: path.join('council-r1', 'chair-output.md'), file: true },
   's1 metadata.json': { at: path.join('.claude', 'amicus_sessions', 's1', 'metadata.json'), file: true },
+  // The files written into an existing session (a resume): a FILE link, and the name taken by a DIRECTORY link.
+  ...Object.fromEntries(['debug.log', 'conversation.jsonl', 'summary.md', 'session.lock'].flatMap((n) => [
+    [`s1 ${n}`, { at: path.join('.claude', 'amicus_sessions', 's1', n), file: true }],
+    [`s1 ${n} (a directory link)`, { at: path.join('.claude', 'amicus_sessions', 's1', n), asDir: true }],
+  ])),
   // A file's name taken by a DIRECTORY link (a junction on Windows, where a file link needs privilege).
   'run.json (a directory link)': { at: path.join('council-r1', 'run.json'), asDir: true },
   'report.html (a directory link)': { at: path.join('council-r1', 'report.html'), asDir: true },

@@ -49,6 +49,9 @@ function acquireLock(sessionDir, mode) {
     mode,
   };
 
+  // A link at the lock is refused before any create or read (utils/run-file-write.js); the exclusive create
+  // below never follows one either, and the check is repeated before an existing lock is read.
+  require('./run-file-write').refuseLinkAt(lockPath, fs, 'sessions');
   // First attempt: atomic create
   try {
     fs.writeFileSync(lockPath, JSON.stringify(lockData, null, 2), { flag: 'wx', mode: 0o600 });
@@ -57,7 +60,8 @@ function acquireLock(sessionDir, mode) {
     if (err.code !== 'EEXIST') { throw err; }
   }
 
-  // Lock file exists - check if stale
+  // Lock file exists: a link there (one that appeared since the check above) is refused, never read through or replaced.
+  require('./run-file-write').refuseLinkAt(lockPath, fs, 'sessions');
   let existingLock;
   try {
     existingLock = JSON.parse(fs.readFileSync(lockPath, 'utf-8'));

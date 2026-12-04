@@ -28,6 +28,8 @@ const { projectConfigNotice } = require('./mcp-notices');
 const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
 const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
 const { notFoundResult } = require('./mcp-not-found');
+const { writeSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
+const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -261,18 +263,14 @@ const SOLO_PACK_PARAM_MAP = {
 };
 
 /** Spawn an Amicus CLI process (fire-and-forget) */
-function spawnSidecarProcess(args, sessionDir) {
+function spawnSidecarProcess(args, sessionDir, where = 'sessions') {
   // The one argv rule (mcp-child-argv.js :: buildChildArgv): every value leaves as one --flag=value
   // token, or the whole command line is refused (thrown) before debug.log is opened or anything spawns.
   const childArgs = buildChildArgv(args);
   const sidecarBin = path.join(__dirname, '..', 'bin', 'amicus.js');
   let stderrFd = 'ignore';
-  if (sessionDir) {
-    try {
-      fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-      stderrFd = fs.openSync(path.join(sessionDir, 'debug.log'), 'w');
-    } catch { /* fall back to ignore */ }
-  }
+  let logNotice = null; // mcp-debug-log.js: a log not opened (a link refused) leaves the child without one, said once in the result
+  if (sessionDir) { ({ fd: stderrFd, notice: logNotice } = openDebugLog(sessionDir, where)); }
   const child = spawn(process.execPath, [sidecarBin, ...childArgs], {
     cwd: getProjectDir(),
     stdio: ['ignore', 'ignore', stderrFd],
@@ -285,6 +283,7 @@ function spawnSidecarProcess(args, sessionDir) {
     try { fs.closeSync(stderrFd); } catch { /* best-effort */ }
   }
   child.unref();
+  if (logNotice) { child.logNotice = logNotice; }
   return child;
 }
 
@@ -745,9 +744,9 @@ const handlers = {
     let child;
     try {
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(briefingPath, renderedPrompt, { mode: 0o600 });
+      writeSessionFile(briefingPath, renderedPrompt, { mode: 0o600 });
       if (childPromptPath !== briefingPath) {
-        fs.writeFileSync(childPromptPath, input.prompt, { mode: 0o600 });
+        writeSessionFile(childPromptPath, input.prompt, { mode: 0o600 });
       }
       child = spawnSidecarProcess(args, sessionDir);
     } catch (err) {
@@ -787,7 +786,7 @@ const handlers = {
     // FIX 2 (#61 whole-branch review): the spawn path never touches stderr of
     // the CLI child that will do the routing print — this handler already
     // resolved the route in-process above, so surface its notice here.
-    const spawnContent = [{ type: 'text', text: body }, ...pcn.blocks];
+    const spawnContent = [{ type: 'text', text: body }, ...pcn.blocks, ...logNoticeBlocks(child)];
     if (routeResult.notice) { spawnContent.push({ type: 'text', text: routeResult.notice }); }
     // W1-M6/M7: NOT dead code. This is the same idiom applyPackToMcpInput's
     // orphan-knob notices always use — amicus_fanout genuinely reaches it today
@@ -1148,7 +1147,8 @@ const handlers = {
     const args = ['resume', input.taskId, '--client', detectClient(mcpServer), '--cwd', cwd];
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
-    try { spawnSidecarProcess(args, sessionDir); } catch (err) {
+    let child;
+    try { child = spawnSidecarProcess(args, sessionDir); } catch (err) {
       return textResult(agentLine('Failed to resume:', err.message), true);
     }
     const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
@@ -1156,7 +1156,7 @@ const handlers = {
       taskId: input.taskId, status: 'running', ...pcn.fields,
       message: 'Session resumed. Use amicus_status to check progress.',
     })));
-    res.content.push(...pcn.blocks);
+    res.content.push(...pcn.blocks, ...logNoticeBlocks(child));
     return res;
   },
 
@@ -1225,10 +1225,11 @@ const handlers = {
     if (input.contextMaxTokens) { args.push('--context-max-tokens', String(input.contextMaxTokens)); }
     try { buildChildArgv(args); } catch (err) { return textResult(`Failed to continue: ${err.message}`, true); } // D3: judged before the session dir is written
     if (routedForNotice && routedForNotice.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routedForNotice); }
+    let child;
     try {
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(briefingPath, input.prompt, { mode: 0o600 });
-      spawnSidecarProcess(args, sessionDir);
+      writeSessionFile(briefingPath, input.prompt, { mode: 0o600 });
+      child = spawnSidecarProcess(args, sessionDir);
     } catch (err) {
       return textResult(agentLine('Failed to continue:', err.message), true);
     }
@@ -1238,7 +1239,7 @@ const handlers = {
       taskId: newTaskId, status: 'running', ...pcn.fields,
       message: 'Continuation started. Use amicus_status to check progress.',
     })));
-    res.content.push(...pcn.blocks);
+    res.content.push(...pcn.blocks, ...logNoticeBlocks(child));
     return res;
   },
 
@@ -1466,9 +1467,9 @@ const handlers = {
       // sibling file, so its own later re-render still produces byte-identical output and
       // promptMeta.template provenance survives.
       const briefingText = fwd.renderedPrompt !== undefined ? fwd.renderedPrompt : input.prompt;
-      fs.writeFileSync(briefingPath, briefingText, { mode: 0o600 });
+      writeSessionFile(briefingPath, briefingText, { mode: 0o600 });
       if (fwd.renderedPrompt !== undefined) {
-        fs.writeFileSync(childPromptPath, input.prompt, { mode: 0o600 });
+        writeSessionFile(childPromptPath, input.prompt, { mode: 0o600 });
       }
       // ⚠️ W1-M4 rider (owner-approved fold): the `briefing` key below must stay — without it the
       // `list` BRIEFING column renders EMPTY for an aborted MCP wave, since only fanout.js:147
@@ -1523,7 +1524,7 @@ const handlers = {
         'replaces polling; re-call it while it returns timedOut: true. Fallback: poll amicus_status ' +
         'with the waveId. Either way, amicus_read the waveId when complete.',
     }));
-    const waveContent = [{ type: 'text', text: body }, ...pcn.blocks];
+    const waveContent = [{ type: 'text', text: body }, ...pcn.blocks, ...logNoticeBlocks(child)];
     // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
     // surfaced as extra content blocks, same precedent as amicus_start's
     // routeResult.notice handling above.
@@ -1601,7 +1602,7 @@ const handlers = {
   async amicus_council_run(input, project, mcpServer) {
     const cwd = project || getProjectDir(input.project);
     return require('./mcp-council-run').handleCouncilRunTool(input, cwd, {
-      spawnFn: spawnSidecarProcess, clientName: detectClient(mcpServer),
+      spawnFn: (a, d) => spawnSidecarProcess(a, d, 'run'), clientName: detectClient(mcpServer),
     });
   },
 

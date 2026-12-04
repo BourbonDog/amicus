@@ -137,7 +137,7 @@ async function runFanout(options) {
   const legIds = deriveLegIds(waveId, legs.length);
   const waveDir = getSessionDir(project, waveId);
   fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(path.join(waveDir, 'briefing.md'), options.prompt, { mode: 0o600 });
+  require('../utils/run-file-write').writeSessionFile(path.join(waveDir, 'briefing.md'), options.prompt, { mode: 0o600 });
   const waveMeta = writeWaveMetadata(waveDir, {
     taskId: waveId, type: 'wave', status: 'running', mode: 'headless',
     models: legs.map(l => (l.ok ? l.model : l.modelInput)), legs: legIds,
