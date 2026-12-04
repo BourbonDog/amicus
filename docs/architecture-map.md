@@ -627,7 +627,7 @@ evals/
 | `council/run-debate-stage.js` |  | `runDebateStage()` |
 | `council/run-debate.js` |  | `runDebate()`, `nothingToDebate()`, `disputingJudges()`, `debateTargets()` |
 | `council/run-degrade.js` |  | `createDegradeSink()`, `noteDroppedMembers()` |
-| `council/run-dir-guard.js` | A council run dir's door for WRITERS (utils/fence-resolver.js: read its contract). Called once by every | `guardRunDir()`, `assertRunDirGuarded()`, `assertNoLinkBelowRun()`, `WRITTEN` |
+| `council/run-dir-guard.js` | A council run dir's door for WRITERS (utils/fence-resolver.js: read its contract). Called once by every | `guardRunDir()`, `assertRunDirGuarded()`, `assertNoLinkBelowRun()`, `insideProject()`, `WRITTEN` |
 | `council/run-finalize.js` |  | `statusForExit()`, `resolveTerminalExit()`, `writeRunTerminal()`, `SIGNAL_EXIT` |
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |

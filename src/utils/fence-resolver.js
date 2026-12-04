@@ -71,13 +71,15 @@ function resolverOptions(deps = {}) {
  * @param {string} trusted the trusted root, as given (never a file-derived string)
  * @param {string} target an absolute path, or one relative to `trusted`
  * @param {{io: object, platform: string, memo: object|null, gateDir?: string, linkDepth?: number,
- *   realBase?: string, spellReal?: boolean}} o  `linkDepth`: how many of `target`'s own components
+ *   realBase?: string, spellReal?: boolean, inside?: boolean}} o  `linkDepth`: how many of `target`'s own components
  *   below `trusted` may be links (default: all); a link at a deeper component is refused. `realBase`:
  *   `trusted` through realpath when the caller already has it. `spellReal`: spell a path inside
  *   `trusted` from its REAL path (what realpath would have answered for an ordinary layout) instead of
- *   from `trusted` as given.
+ *   from `trusted` as given. `inside`: every component the walk steps to (and the path it ends on) must lie
+ *   inside `trusted` (by its spelling or its real path); one outside is refused (reason 'outside') BEFORE it
+ *   is looked at, so a link that leads out is never stepped through.
  * @returns {{ok: true, physical: string, exists: boolean}
- *   | {ok: false, reason: 'escapes'|'link'|'name'|'unreadable', code?: string, at: string}}
+ *   | {ok: false, reason: 'escapes'|'link'|'name'|'unreadable'|'outside', code?: string, at: string}}
  *   `exists: false`: a component is missing; `physical` then joins the rest below the last component
  *   that exists. `at`: the refused entry spelled as the caller spelled `target`.
  */
@@ -120,6 +122,8 @@ function resolvePhysical(trusted, target, o) {
       const variants = list.filter((d) => d.name.toLowerCase() === name.toLowerCase());
       return variants.length === 1 ? variants[0] : null;
     };
+    /** With `inside`: does `p` lie outside `trusted`, by its spelling and by its real path? */
+    const out = (p) => !!o.inside && within(P, base, p) === null && !(realOfBase() && within(P, realOfBase(), p) !== null);
     const abs = P.resolve(base, String(target));
     if (!gate(abs)) { return refuse('escapes', abs); }
     const depth = o.linkDepth === undefined ? Infinity : o.linkDepth;
@@ -138,6 +142,7 @@ function resolvePhysical(trusted, target, o) {
       if (names.refusedName(it.c, platform, false)) { return refuse('name', firstLink || it.t); } // fence-names.js
       const spelled = P.join(cur, it.c);
       if (!gate(spelled)) { return refuse('escapes', firstLink || it.t); } // judged before it is looked at
+      if (out(spelled)) { return refuse('outside', firstLink || it.t); } // so is the `inside` rule
       let st; let lerr = null;
       try { st = remembered(memo, 'lstat', spelled, () => io.lstatSync(spelled)); } catch (err) { lerr = err; }
       let entry; // the parent lists every component the walk steps through, under the name it is spelled by
@@ -147,6 +152,7 @@ function resolvePhysical(trusted, target, o) {
         // Judge the LISTED entry, never the caller's spelling: the volume's case table and JS lowercasing can
         // disagree, so the caller's text may open another entry than the one the walk steps through.
         if (!gate(next)) { return refuse('escapes', firstLink || it.t); }
+        if (out(next)) { return refuse('outside', firstLink || it.t); }
         st = undefined; lerr = null;
         try { st = remembered(memo, 'lstat', next, () => io.lstatSync(next)); } catch (err) { lerr = err; }
       }
@@ -190,6 +196,7 @@ function resolvePhysical(trusted, target, o) {
       cur = s.cur;
       items = spliced(s.rest).concat(items);
     }
+    if (out(cur)) { return refuse('outside', firstLink || String(target)); } // a link whose target is itself outside
     return { ok: true, physical: cur, exists: true };
   } catch (err) { return refuse('unreadable', String(target), rootGate.errorCode(err)); }
 }

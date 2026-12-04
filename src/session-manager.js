@@ -60,7 +60,10 @@ function assertTaskId(taskId) {
 /**
  * Resolve `<projectDir>/.claude/amicus_sessions[/rel]` through the resolver (utils/fence-resolver.js: read
  * its contract). `.claude` and the sessions dir may be links (one `.claude` shared across worktrees, a
- * dotfiles-managed one): each is followed when its target passes the text gate. Below the sessions dir
+ * dotfiles-managed one): each is followed when its target passes the text gate AND the physical sessions
+ * dir stays inside the project (council/run-dir-guard.js :: insideProject; a link that leads out is refused,
+ * reason 'outside', before its target is looked at). The user's home folder is exempt: it is the store the
+ * MCP server falls back to with no project, and its `.claude` is the user's own. Below the sessions dir
  * amicus owns every entry and never creates a link, so a link at any component of `rel`, or directly
  * inside the entry `rel` names, is refused; `rel` must be one plain relative path, resolved strictly
  * below the sessions dir (utils/fence-resolver.js :: resolveBelow). The project directory itself is
@@ -83,7 +86,9 @@ function resolveSessionsPath(projectDir, rel = '', opts = {}) {
   }
   const asGiven = P.join(projectDir, '.claude', SESSIONS_DIR, ...(rel ? [rel] : []));
   const target = P.resolve(asGiven);
-  let r = lw.resolvePhysical(project, dir, { ...o, linkDepth: 2 }); // `.claude` and amicus_sessions only
+  const inside = !isHomeFolder(P, project, o.platform); // the home store keeps a `.claude` linked elsewhere
+  let r = lw.resolvePhysical(project, dir, { ...o, linkDepth: 2, inside }); // `.claude` and amicus_sessions only
+  if (r.ok && inside && !require('./council/run-dir-guard').insideProject(project, r.physical, o)) { r = { ok: false, reason: 'outside', at: dir }; }
   if (r.ok && rel && r.exists) { // below the physical sessions dir: no link at any depth, nothing outside it
     const b = lw.resolveBelow(r.physical, rel, { fs: o.io, platform: o.platform, memo: o.memo }, project);
     r = b.ok || r.physical === dir ? b : { ...b, at: P.join(dir, rel) }; // a refusal names the entry under the project
@@ -99,6 +104,12 @@ function resolveSessionsPath(projectDir, rel = '', opts = {}) {
   }
   if (!r.ok) { return { ok: false, message: sessionsRefusalText(P, project, r, o.platform) }; }
   return { ok: true, physical: r.physical === target ? asGiven : r.physical, exists: r.exists };
+}
+
+/** Is `project` the user's home folder (os.homedir(), by its spelling)? Pure but for os.homedir(). */
+function isHomeFolder(P, project, platform) {
+  const fold = (p) => (platform === 'win32' || platform === 'darwin' ? p.toLowerCase() : p);
+  try { return fold(P.resolve(require('os').homedir())) === fold(project); } catch { return false; }
 }
 
 /** The refusal, naming the entry inside the user's own project and saying what to do (utils/fence-messages.js). */

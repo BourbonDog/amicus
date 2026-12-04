@@ -34,6 +34,22 @@ function isUnder(P, base, p) {
 }
 
 /**
+ * The `inside` requirement: does the PHYSICAL path `physical` (one the resolver returned) lie inside the
+ * trusted `project`, by the project's own spelling or its real path? The one test for the run dir (here) and
+ * for amicus's sessions folder (session-manager.js :: resolveSessionsPath). Never throws.
+ * @param {string} project
+ * @param {string} physical
+ * @param {object} o resolverOptions
+ * @returns {boolean}
+ */
+function insideProject(project, physical, o) {
+  const P = pathFor(o.platform);
+  let real = null;
+  try { real = realOfTrusted(o, project); } catch { /* the project's own spelling only, then */ }
+  return isUnder(P, P.resolve(project), physical) || (real !== null && isUnder(P, real, physical));
+}
+
+/**
  * The first link (or unlistable directory) in a directory a run writer writes into, below the PHYSICAL
  * run dir `run`, as {reason, code?, named} with `named` relative to the run dir; null when there is none.
  * @param {string} run
@@ -80,9 +96,7 @@ function guardRunDir(project, runDir, opts = {}) {
     return { ok: false, message: refusalSentence({ ...r, component: P.basename(r.at), platform: o.platform }, named, 'run') };
   }
   if (opts.inside) {
-    let real = null;
-    try { real = realOfTrusted(o, project); } catch { /* the project's own spelling only, then */ }
-    if (!isUnder(P, P.resolve(project), r.physical) && !(real !== null && isUnder(P, real, r.physical))) {
+    if (!insideProject(project, r.physical, o)) {
       return { ok: false, message: `The run directory ${runText(String(runDir))} leads, through a link, to a folder outside the project `
         + `(${runText(String(project))}); ${flag.replace(/^an? /, '')} must resolve to a path inside the project directory.` };
     }
@@ -118,4 +132,4 @@ function assertNoLinkBelowRun(run, flag = 'an --out-dir') {
   if (bad) { throw new Error(belowText(bad, flag)); }
 }
 
-module.exports = { guardRunDir, assertRunDirGuarded, assertNoLinkBelowRun, WRITTEN };
+module.exports = { guardRunDir, assertRunDirGuarded, assertNoLinkBelowRun, insideProject, WRITTEN };

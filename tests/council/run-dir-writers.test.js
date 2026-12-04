@@ -68,10 +68,13 @@ describe('launchWave: a stage root with a link below the run dir is refused, and
   });
 });
 
-test('the door writers used before (getSessionDir) follows a `.claude` link inside a run dir: why the launch checks first', () => {
+test('the session door (getSessionDir) refuses a `.claude` link inside a run dir that leads outside it, touching nothing there', () => {
   plantAt('.claude');
-  const dir = require('../../src/session-manager').getSessionDir(runDir, 'n1');
-  expect(path.relative(decoy, dir).startsWith('..')).toBe(false); // a NEW session dir would be created in the decoy
+  const spy = installDecoySpy([decoy]);
+  let threw = null;
+  try { require('../../src/session-manager').getSessionDir(runDir, 'n1'); } catch (e) { threw = e; } finally { spy.uninstall(); }
+  expect(spy.touches).toEqual([]);
+  expect(threw && threw.message).toMatch(/is a link to a folder outside the project/);
 });
 
 // ---- Fix round 4 (W1): a link at a FILE a run writes, and the run dir's own physical place ----

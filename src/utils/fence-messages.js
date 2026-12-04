@@ -39,6 +39,10 @@ function refusalSentence(r, named, where) {
   const owner = where === 'run' ? "The run directory's" : "The project's";
   const inside = where === 'run' ? 'a run directory' : "amicus's sessions directory";
   const entry = `${owner} ${runText(String(named))}`;
+  if (r.reason === 'outside') { // the resolver's `inside` rule (utils/fence-resolver.js)
+    return `${entry} is a link to a folder outside the project. amicus's sessions folder must be inside the project: `
+      + 'replace the link with a real directory, or with a link to a folder inside the project.';
+  }
   if (r.reason === 'link') {
     return `${entry} is a link inside ${inside}, where amicus creates no links and follows none. `
       + 'Replace it with the real file or directory.';
