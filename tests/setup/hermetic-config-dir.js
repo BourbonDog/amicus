@@ -36,10 +36,13 @@ if (!process.env.AMICUS_ENV_DIR) { process.env.AMICUS_ENV_DIR = scratch; }
 // No unit test may send a real signal to any process: process.kill passes a probe (signal 0, which
 // delivers nothing) through and refuses every other signal, unless a test has replaced it with its own
 // mock (jest.spyOn), which then sees every call. The pids in fixtures are numbers that may name real
-// processes on the machine running the suite.
+// processes on the machine running the suite. Each refused attempt is recorded; tests/setup/no-real-signal.js
+// fails the test in a global afterEach, even when production code caught the refusal.
 const realKill = process.kill.bind(process);
+globalThis.__amicusRefusedSignals = [];
 process.kill = function hermeticKill(pid, signal) {
   if (signal === 0) { return realKill(pid, 0); }
+  globalThis.__amicusRefusedSignals.push({ pid, signal: signal === undefined ? 'SIGTERM' : signal });
   const err = new Error(`a unit test tried to send ${String(signal)} to a real process; mock process.kill instead`);
   err.code = 'ETESTSIGNAL';
   throw err;

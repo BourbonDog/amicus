@@ -1,0 +1,31 @@
+'use strict';
+/**
+ * The unit suite's guard against real signals (tests/setup/hermetic-config-dir.js and
+ * tests/setup/no-real-signal.js): a non-zero process.kill that reaches the real function is refused AND
+ * recorded, and a global afterEach fails the test that made it, even when production code caught the
+ * refusal. A probe (signal 0) passes through. Nothing here reaches a real signal: the guard refuses it.
+ */
+const guard = require('./setup/no-real-signal');
+
+afterEach(() => { guard.takeRefusedSignals(); }); // this file makes attempts on purpose; clear them before the global check
+
+test('a refused signal is recorded even when the caller swallows the throw', () => {
+  try { process.kill(4242, 'SIGTERM'); } catch { /* production code swallows this */ }
+  expect(guard.takeRefusedSignals()).toEqual([{ pid: 4242, signal: 'SIGTERM' }]);
+});
+
+test('process.kill with no signal argument (a SIGTERM) is refused and recorded too', () => {
+  try { process.kill(4343); } catch { /* swallowed */ }
+  expect(guard.takeRefusedSignals()).toEqual([{ pid: 4343, signal: 'SIGTERM' }]);
+});
+
+test('the global check throws, naming the attempts, when any is left', () => {
+  try { process.kill(4444, 'SIGKILL'); } catch { /* swallowed */ }
+  expect(() => guard.assertNoRefusedSignals()).toThrow(/4444.*SIGKILL/);
+  expect(guard.takeRefusedSignals()).toEqual([]); // the check clears what it reported
+});
+
+test('a probe is not recorded', () => {
+  try { process.kill(process.pid, 0); } catch { /* not reached */ }
+  expect(guard.takeRefusedSignals()).toEqual([]);
+});
