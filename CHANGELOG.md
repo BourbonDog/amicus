@@ -7,6 +7,11 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Security
 
+- **Amicus runs the programs it depends on from their installed locations.** On Windows, a file in
+  the current folder that has the same name as one of them (Node, npm, the engine, `claude`,
+  `netstat`, `taskkill`) is never run in its place: every amicus process looks programs up on PATH
+  only, and the processes it starts inherit that rule. The MCP server starts each amicus process
+  with the Node binary that runs the server itself.
 - **A council pointer that names a network or device path is refused before any filesystem
   call.** `status`, `abort`, `watch`, `list`, `pack save --from-run`, the MCP status, wait, abort and
   list tools and the Council Workspace now judge the run directory a pointer file records by its text

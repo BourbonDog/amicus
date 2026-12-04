@@ -265,7 +265,7 @@ function spawnSidecarProcess(args, sessionDir) {
       stderrFd = fs.openSync(path.join(sessionDir, 'debug.log'), 'w');
     } catch { /* fall back to ignore */ }
   }
-  const child = spawn('node', [sidecarBin, ...args], {
+  const child = spawn(process.execPath, [sidecarBin, ...args], {
     cwd: getProjectDir(),
     stdio: ['ignore', 'ignore', stderrFd],
     env: { ...process.env, LOG_LEVEL: process.env.LOG_LEVEL || 'info' },

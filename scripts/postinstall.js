@@ -14,6 +14,8 @@
  * provisioning, and the top-level never-fail wrapper below).
  */
 
+// Programs are looked up on PATH, never in the current folder (src/utils/exe-search-guard.js).
+require('../src/utils/exe-search-guard').applyExeSearchGuard();
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -150,7 +152,7 @@ async function provisionElectron(deps = {}) {
  */
 function setupHooks(deps = {}) {
   try {
-    execFileSync('node', [SETUP_HOOKS_SCRIPT], {
+    execFileSync(process.execPath, [SETUP_HOOKS_SCRIPT], {
       stdio: 'inherit',
       env: deps.env || process.env,
     });

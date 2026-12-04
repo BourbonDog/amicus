@@ -12,6 +12,8 @@
  * Spec Reference: §4.4 Electron Wrapper
  */
 
+// Programs are looked up on PATH, never in the current folder (src/utils/exe-search-guard.js).
+require('../src/utils/exe-search-guard').applyExeSearchGuard();
 const { app, BrowserWindow, WebContentsView, globalShortcut, ipcMain, screen } = require('electron');
 const path = require('path');
 const { logger } = require('../src/utils/logger');
