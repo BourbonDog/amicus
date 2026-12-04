@@ -296,6 +296,7 @@ src/
 │   ├── local-probe.js
 │   ├── local-providers.js
 │   ├── logger.js  # Structured Logger Module
+│   ├── machine-token.js  # This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process
 │   ├── mcp-discovery.js  # MCP Discovery - Discovers MCP servers from parent LLM configuration
 │   ├── mcp-self-identity.js
 │   ├── mcp-validators.js  # MCP Validators
@@ -870,6 +871,7 @@ evals/
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
 | `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `validateProviderEntry()`, `resolveLocalRouteInputs()` |
 | `utils/logger.js` | Structured Logger Module | `logger`, `LOG_LEVELS` |
+| `utils/machine-token.js` | This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process | `TOKEN_FILE`, `tokenDir()`, `machineToken()` |
 | `utils/mcp-discovery.js` | MCP Discovery - Discovers MCP servers from parent LLM configuration | `discoverParentMcps()`, `discoverClaudeCodeMcps()`, `discoverCoworkMcps()`, `hasAmicusRegistration()`, `readAmicusMcpConfig()` |
 | `utils/mcp-self-identity.js` |  | `SELF_MCP_NAMES`, `isAmicusMcpConfig()`, `stripSelfMcpEntries()`, `normalizeToken()` |
 | `utils/mcp-validators.js` | MCP Validators | `validateMcpSpec()`, `validateMcpConfigFile()` |

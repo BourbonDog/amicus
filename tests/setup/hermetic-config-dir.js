@@ -32,6 +32,9 @@ fs.mkdirSync(scratch, { recursive: true });
 
 if (!process.env.AMICUS_CONFIG_DIR) { process.env.AMICUS_CONFIG_DIR = scratch; }
 if (!process.env.AMICUS_ENV_DIR) { process.env.AMICUS_ENV_DIR = scratch; }
+// The machine token (src/utils/machine-token.js) has its own override, separate from AMICUS_CONFIG_DIR on
+// purpose (a synced config folder must never move it): pin it here too, so no test writes the real one.
+if (!process.env.AMICUS_MACHINE_TOKEN_DIR) { process.env.AMICUS_MACHINE_TOKEN_DIR = path.join(scratch, 'machine-token'); }
 
 // No unit test may send a real signal to any process: process.kill passes a probe (signal 0, which
 // delivers nothing) through and refuses every other signal, unless a test has replaced it with its own
