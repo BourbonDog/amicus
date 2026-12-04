@@ -232,40 +232,8 @@ async function handleCouncilRunTool(input, project, helpers) {
   // the only code that later sees this council run reach terminal state.
   if (oc.mode === 'mcp-notify') { requestMcpNotify(runId); }
 
-  // ★ v4.5 auto-open (spec §6): decide via the pure helper, launch detached,
-  // never await, never fail the run. helpers.autoOpen is a test seam.
-  const ao = helpers.autoOpen || {
-    decide: (ctx) => require('./sidecar/workspace-auto-open').shouldAutoOpenWorkspace(ctx),
-    launch: (opts) => require('./sidecar/workspace-window').launchWorkspaceWindowDetached(opts),
-  };
-  let workspaceOpened = false;
-  let workspaceOpenReason = null;
-  try {
-    const { probeElectronState } = require('./sidecar/electron-state');
-    const { getWorkspaceAutoOpen } = require('./utils/config');
-    const es = probeElectronState(); // 3-state (#76): splits absent vs broken
-    const decision = ao.decide({
-      client: helpers.clientName,
-      electronState: es.state,
-      electronDir: es.electronDir,
-      platform: process.platform,
-      env: process.env,
-      autoOpenConfig: getWorkspaceAutoOpen(),
-      uiParam: input.ui,
-    });
-    if (decision.open) {
-      const r = ao.launch({ project, runId });
-      if (r && r.launched === false) {
-        workspaceOpenReason = r.reason;
-      } else {
-        workspaceOpened = true;
-      }
-    } else {
-      workspaceOpenReason = decision.reason;
-    }
-  } catch (err) {
-    workspaceOpenReason = `auto-open-failed: ${err.message}`;
-  }
+  // ★ v4.5 auto-open (spec §6): mcp-council-auto-open.js :: autoOpenWorkspace (moved there for the size gate).
+  const { workspaceOpened, workspaceOpenReason } = require('./mcp-council-auto-open').autoOpenWorkspace(input, project, runId, helpers);
 
   const body = JSON.stringify({
     schemaVersion: 2, type: 'council-run', runId, runDir, status: 'running',
