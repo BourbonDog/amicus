@@ -13,11 +13,14 @@
  */
 
 const { spawn } = require('child_process');
+const { commandFor, NEUTRAL_CWD } = require('./program-path');
 const path = require('path');
 const { logger } = require('./logger');
 const { loadUpdateNotifier } = require('./update-notifier-loader');
 
 const pkg = require(path.join(__dirname, '..', '..', 'package.json'));
+
+const NPM_NOT_STARTED = 'npm could not be started from its installed location; run `npm install -g amicus@latest` yourself.';
 
 const MOCK_MODES = ['available', 'updating', 'success', 'error'];
 const FAKE_LATEST = '99.0.0';
@@ -122,9 +125,18 @@ function performUpdate() {
   return new Promise((resolve) => {
     let stderr = '';
 
-    const proc = spawn('npm', ['install', '-g', 'amicus@latest'], {
+    // npm from its installed location (program-path.js :: commandFor): on Windows npm is a .cmd,
+    // so the command is its quoted absolute path and fixed words, run through the shell. The
+    // working folder is the OS temp folder: never the project, never the package this replaces.
+    const npm = commandFor('npm', ['install', '-g', 'amicus@latest']);
+    if (!npm) {
+      resolve({ success: false, error: NPM_NOT_STARTED });
+      return;
+    }
+    const proc = spawn(npm.command, npm.args, {
       stdio: ['ignore', 'pipe', 'pipe'],
-      shell: true
+      shell: npm.shell,
+      cwd: NEUTRAL_CWD,
     });
 
     proc.stderr.on('data', (data) => {

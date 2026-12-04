@@ -29,19 +29,23 @@ function defaultNpmCacheDir(platform) {
 
 /**
  * Best-effort `npm root -g`. Never throws; returns null on any failure.
- * ⚠️ Windows needs shell:true — npm is a .cmd shim, and Node 24's
- * CVE-2024-27980 hardening rejects .cmd via execFileSync without a shell
- * (bare `npm` → ENOENT, `npm.cmd` → EINVAL). Without this the global install
- * was invisible to the whole scan, which also blinded engine-repair's donor
- * search: `doctor --fix` reported "no healthy sibling install" while one sat
- * at %AppData%\npm\node_modules.
+ * npm runs from its installed location (program-path.js :: commandFor) with the OS temp folder as
+ * the working folder. ⚠️ On Windows npm is a .cmd shim, and Node 24's CVE-2024-27980 hardening
+ * rejects a .cmd without a shell (`npm.cmd` → EINVAL), so there the command is one line (the
+ * quoted absolute path, then `root -g`) run with shell:true and NO args array (an args array with
+ * shell:true is deprecated, DEP0190). Without the global root the whole scan was blind to the
+ * global install, and so was engine-repair's donor search.
+ * @param {{execFileSync?: Function, platform?: string, npmCommand?: {command: string, args: string[], shell: boolean}}} [deps]
+ * @returns {string|null}
  */
-function resolveNpmRootG({ execFileSync, platform } = {}) {
-  const win = (platform || process.platform) === 'win32';
+function resolveNpmRootG({ execFileSync, platform, npmCommand } = {}) {
   try {
+    const { commandFor, NEUTRAL_CWD } = require('./program-path');
+    const npm = npmCommand || commandFor('npm', ['root', '-g'], { platform: platform || process.platform });
+    if (!npm) { return null; }
     const exec = execFileSync || require('child_process').execFileSync;
-    const out = exec(win ? 'npm root -g' : 'npm', win ? [] : ['root', '-g'], {
-      encoding: 'utf-8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'], shell: win,
+    const out = exec(npm.command, npm.args, {
+      encoding: 'utf-8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'], shell: npm.shell, cwd: NEUTRAL_CWD,
     });
     return String(out).trim() || null;
   } catch (_e) {

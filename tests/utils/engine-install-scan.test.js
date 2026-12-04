@@ -91,6 +91,8 @@ describe('listAmicusInstalls', () => {
 });
 
 describe('resolveNpmRootG', () => {
+  // The command program-path.js :: commandFor builds for a Windows npm.cmd: the quoted absolute path, then fixed words.
+  const WIN_NPM = { command: '"C:\\nodejs\\npm.cmd" root -g', args: [], shell: true };
   it('resolves the global root on win32, where bare `npm` is not spawnable without a shell', () => {
     // Node 24 hardening (CVE-2024-27980) rejects .cmd without shell:true, so
     // execFileSync('npm', …) throws ENOENT and execFileSync('npm.cmd', …) throws
@@ -102,7 +104,7 @@ describe('resolveNpmRootG', () => {
       if (!opts || opts.shell !== true) { const e = new Error('spawnSync ENOENT'); e.code = 'ENOENT'; throw e; }
       return 'C:\\Users\\t\\AppData\\Roaming\\npm\\node_modules\n';
     };
-    expect(resolveNpmRootG({ execFileSync, platform: 'win32' }))
+    expect(resolveNpmRootG({ execFileSync, platform: 'win32', npmCommand: WIN_NPM }))
       .toBe('C:\\Users\\t\\AppData\\Roaming\\npm\\node_modules');
     expect(calls.some((c) => c.shell === true)).toBe(true);
     // DEP0190 (Node >=24): passing an args array together with shell:true is
@@ -127,7 +129,7 @@ describe('resolveNpmRootG', () => {
       seenShell = opts && opts.shell;
       return '/usr/local/lib/node_modules\n';
     };
-    expect(resolveNpmRootG({ execFileSync, platform: 'linux' })).toBe('/usr/local/lib/node_modules');
+    expect(resolveNpmRootG({ execFileSync, platform: 'linux', npmCommand: { command: '/usr/bin/npm', args: ['root', '-g'], shell: false } })).toBe('/usr/local/lib/node_modules');
     expect(seenShell).toBeFalsy();
   });
 });
