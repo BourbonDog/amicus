@@ -31,7 +31,7 @@ jest.mock('../src/utils/shared-server', () => ({
 }));
 
 const { handlers } = require('../src/mcp-server');
-const { agentText, ID_NOT_SHOWN } = require('../src/mcp-agent-text');
+const { agentText, ID_NOT_SHOWN, AGENT_FACING } = require('../src/mcp-agent-text');
 const { HOSTILE, rawParts, watchStdout } = require('./helpers/mcp-agent-hostile');
 
 let tmp; let cfg; let savedCfg; let quiet;
@@ -72,7 +72,7 @@ function plantCouncil(legId) {
 
 test('a council run: a leg id the session door refuses is listed with a placeholder and a sanitized why; the other leg is aborted', async () => {
   const { runSessions } = plantCouncil(HOSTILE);
-  const res = await handlers.amicus_abort({ taskId: 'cr1' }, tmp);
+  const res = await handlers.amicus_abort({ taskId: 'cr1' }, tmp, undefined, AGENT_FACING);
   const doc = json(res);
   expect(doc.status).toBe('aborted');
   expect(doc.legsAborted).toBe(1);
@@ -87,13 +87,13 @@ test('a council run: a leg id the session door refuses is listed with a placehol
 // GREEN at base (preservation): named mutant REFUSEDALWAYS reddens it.
 test('a council run with nothing refused has no refused key', async () => {
   plantCouncil('l0');
-  expect(json(await handlers.amicus_abort({ taskId: 'cr1' }, tmp))).not.toHaveProperty('refused');
+  expect(json(await handlers.amicus_abort({ taskId: 'cr1' }, tmp, undefined, AGENT_FACING))).not.toHaveProperty('refused');
 });
 
 test('a wave: a leg id the session door refuses is named by placeholder and skipped; the other legs are aborted', async () => {
   plant('wv9', { type: 'wave', status: 'running', legs: ['wv9-1', HOSTILE] });
   plant('wv9-1', { status: 'running' });
-  const res = await handlers.amicus_abort({ taskId: 'wv9' }, tmp);
+  const res = await handlers.amicus_abort({ taskId: 'wv9' }, tmp, undefined, AGENT_FACING);
   const doc = json(res);
   expect(doc.legsAborted).toBe(1);
   expect(doc.refused).toHaveLength(1);
@@ -107,7 +107,7 @@ test('a wave: a refused id that meets the task-id pattern is shown as it is', as
   // ordinary missing leg and nothing is refused.
   plant('wv7', { type: 'wave', status: 'running', legs: ['wv7-1', 'CON'] });
   plant('wv7-1', { status: 'running' });
-  const doc = json(await handlers.amicus_abort({ taskId: 'wv7' }, tmp));
+  const doc = json(await handlers.amicus_abort({ taskId: 'wv7' }, tmp, undefined, AGENT_FACING));
   expect(doc.legsAborted).toBe(1);
   if (process.platform === 'win32') { expect(doc.refused).toEqual([expect.stringMatching(/^CON: /)]); }
   else { expect(doc).not.toHaveProperty('refused'); }
@@ -117,7 +117,7 @@ describe('amicus_status names a leg id from the file by the same rule', () => {
   test('a wave: a leg id that does not meet the task-id pattern is the placeholder', async () => {
     plant('wv6', { type: 'wave', status: 'complete', legs: ['wv6-1', HOSTILE] });
     plant('wv6-1', { status: 'complete', model: 'a/b' });
-    const res = await handlers.amicus_status({ taskId: 'wv6' }, tmp);
+    const res = await handlers.amicus_status({ taskId: 'wv6' }, tmp, undefined, AGENT_FACING);
     expect(json(res).legs.map((l) => l.taskId)).toEqual(['wv6-1', ID_NOT_SHOWN]);
     expect(rawParts(res.content.map((c) => c.text).join('\n'))).toEqual([]);
     expect(res.content[0].text).not.toContain('MARKA');
@@ -125,7 +125,7 @@ describe('amicus_status names a leg id from the file by the same rule', () => {
 
   test('a council run: the refused leg row is the placeholder; the other row keeps its id', async () => {
     plantCouncil(HOSTILE);
-    const res = await handlers.amicus_status({ taskId: 'cr1' }, tmp);
+    const res = await handlers.amicus_status({ taskId: 'cr1' }, tmp, undefined, AGENT_FACING);
     const rows = json(res).legs;
     expect(rows.find((l) => l.status === 'refused')).toMatchObject({ taskId: ID_NOT_SHOWN });
     expect(rows.find((l) => l.taskId === 'l1')).toBeDefined();
@@ -138,5 +138,5 @@ describe('amicus_status names a leg id from the file by the same rule', () => {
 test('a wave with no refused leg has no refused key', async () => {
   plant('wv8', { type: 'wave', status: 'running', legs: ['wv8-1'] });
   plant('wv8-1', { status: 'running' });
-  expect(json(await handlers.amicus_abort({ taskId: 'wv8' }, tmp))).not.toHaveProperty('refused');
+  expect(json(await handlers.amicus_abort({ taskId: 'wv8' }, tmp, undefined, AGENT_FACING))).not.toHaveProperty('refused');
 });

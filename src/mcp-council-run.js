@@ -16,6 +16,7 @@ const path = require('path');
 const runState = require('./council/run-state');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
+const { agentLine } = require('./mcp-agent-doc'); // error lines that quote a message (mcp-agent-doc.js)
 // v4.6 Plan 4 Task 4b: resolveBenchInput moved to its own leaf (size gate) —
 // see mcp-council-bench.js's module docblock for why.
 const { resolveBenchInput, auditBenchAliases } = require('./mcp-council-bench');
@@ -55,7 +56,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   { const pathErr = require('./mcp-path-args').mcpPathArgsError(input, project); if (pathErr) { return textResult(pathErr, true); } } // text rule before any fs call on these
   let briefing;
   try { briefing = fs.readFileSync(input.briefingFile, 'utf-8'); }
-  catch (e) { return textResult(`Cannot read briefingFile ${input.briefingFile}: ${e.message}`, true); }
+  catch (e) { return textResult(agentLine(`Cannot read briefingFile ${input.briefingFile}:`, e.message), true); }
   if (briefing.charCodeAt(0) === 0xFEFF) { briefing = briefing.slice(1); }
   if (!briefing.trim()) { return textResult(`briefingFile ${input.briefingFile} is empty.`, true); }
 
@@ -210,7 +211,7 @@ async function handleCouncilRunTool(input, project, helpers) {
     });
     runState.writePointer(project, runId, runDir);
   } catch (err) {
-    return textResult(`Failed to prepare council run: ${err.message}`, true);
+    return textResult(agentLine('Failed to prepare council run:', err.message), true);
   }
 
   let child;
@@ -218,7 +219,7 @@ async function handleCouncilRunTool(input, project, helpers) {
     try {
       runState.checkpoint(runDir, { status: 'error', error: { code: 'INTERNAL', message: err.message }, completedAt: new Date().toISOString() });
     } catch { /* best-effort */ }
-    return textResult(`Failed to start council run: ${err.message}`, true);
+    return textResult(agentLine('Failed to start council run:', err.message), true);
   }
   // Record the child's pid NOW: the engine writes its own pid at startup, but a
   // child that dies before that leaves a pid-less status:'running' run.json that

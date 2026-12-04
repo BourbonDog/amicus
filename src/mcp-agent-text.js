@@ -43,9 +43,9 @@ const METADATA_NOT_OBJECT = "The session's metadata file could not be read as a 
 
 /**
  * metadata.json as `amicus_read` mode `metadata` returns it: METADATA_NOT_OBJECT when the text does
- * not parse as a plain JSON object (never the text itself); else the file's own text when its
- * `reason` and `lateError` need no change, or the record re-serialized with those two fields
- * through agentText.
+ * not parse as a plain JSON object (never the text itself); else the file's own text when no key
+ * or value needs a change, or the record re-serialized with every key and string through
+ * `mcp-agent-doc.js :: agentDoc`.
  * @param {string} text the file's text
  * @returns {string}
  */
@@ -53,34 +53,15 @@ function agentMetadataText(text) {
   let meta;
   try { meta = JSON.parse(text); } catch { return METADATA_NOT_OBJECT; }
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) { return METADATA_NOT_OBJECT; }
-  let changed = false;
-  for (const key of ['reason', 'lateError']) {
-    const v = meta[key];
-    if (v === null || v === undefined) { continue; }
-    // A non-string value (an object a writer put there) becomes its one sanitized line too.
-    const safe = agentText(typeof v === 'string' ? v : JSON.stringify(v));
-    if (safe !== v) { meta[key] = safe; changed = true; }
-  }
-  return changed ? JSON.stringify(meta, null, 2) : text;
-}
-
-/**
- * A council reason: agentText, except that a reason agentText would change only by joining runs of
- * spaces comes back as it is. The council payload is also what `amicus status` prints, and
- * council/run-text.js promises that an ordinary value reaches it byte for byte.
- * @param {*} value
- * @returns {*}
- */
-function councilReasonText(value) {
-  const safe = agentText(value);
-  return typeof value === 'string' && safe === value.replace(/ {2,}/g, ' ').trim() ? value : safe;
+  const safe = require('./mcp-agent-doc').agentDoc(meta); // every key and string value (mcp-agent-doc.js)
+  return JSON.stringify(safe) === JSON.stringify(meta) ? text : JSON.stringify(safe, null, 2);
 }
 
 /**
  * A council run's amicus_status payload (mcp-council-awareness.js :: buildCouncilStatusPayload,
- * already through council/run-text.js :: sanitizeRunText) with its `reason` and each leg row's
- * `reason` through councilReasonText and each leg row's `taskId` through shownId, so no markup,
- * control character or key reaches an agent there either. `null` stays `null`; the caller's
+ * already through council/run-text.js :: sanitizeRunText) with each leg row's `taskId` through
+ * shownId, on every path (a refused leg row carries the id from the file). Everything else an agent
+ * gets is the boundary pass's business (mcp-agent-doc.js). `null` stays `null`; the caller's
  * object is not changed.
  * @param {object|null} payload
  * @returns {object|null}
@@ -88,13 +69,11 @@ function councilReasonText(value) {
 function councilStatusText(payload) {
   if (!payload || typeof payload !== 'object') { return payload; }
   const out = { ...payload };
-  if (out.reason !== undefined && out.reason !== null) { out.reason = councilReasonText(out.reason); }
   if (Array.isArray(out.legs)) {
     out.legs = out.legs.map((l) => {
       if (!l || typeof l !== 'object') { return l; }
       const row = { ...l };
-      if (row.taskId !== undefined) { row.taskId = shownId(row.taskId); } // a refused leg row carries the id from the file
-      if (row.reason !== undefined && row.reason !== null) { row.reason = councilReasonText(row.reason); }
+      if (row.taskId !== undefined) { row.taskId = shownId(row.taskId); }
       return row;
     });
   }

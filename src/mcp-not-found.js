@@ -16,10 +16,12 @@
 /**
  * @param {string} taskId the id the caller asked for
  * @param {string} cwd the project directory asked from
+ * @param {object} [opts] the handler's option argument: for an agent the path goes through agentText
  * @returns {{content: Array<{type: 'text', text: string}>, isError: true}}
  */
-function notFoundResult(taskId, cwd) {
-  const base = `Session ${taskId} not found in project ${cwd}. `
+function notFoundResult(taskId, cwd, opts) {
+  const shown = opts && opts.agentFacing === true ? require('./mcp-agent-text').agentText(cwd) : cwd;
+  const base = `Session ${taskId} not found in project ${shown}. `
     + 'If you ran it in a different project, pass the original "project".';
   let hint = null;
   try { hint = require('./council/outside-run-hint').outsideRunHintForId(cwd, String(taskId)); }

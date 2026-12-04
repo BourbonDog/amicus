@@ -56,26 +56,13 @@ describe('lateErrorField', () => {
 });
 
 describe('councilStatusText', () => {
-  test('the run reason and each leg row reason go through agentText; the rest is kept', () => {
-    const payload = { taskId: 'r', status: 'error', reason: 'INTERNAL: <b>x</b>', legs: [
-      { taskId: 'l1', status: 'refused', reason: `bad${C(0x202e)} <i>` }, { taskId: 'l2', status: 'complete' }, null,
-    ] };
-    expect(councilStatusText(payload)).toEqual({ taskId: 'r', status: 'error', reason: 'INTERNAL: &lt;b>x&lt;/b>', legs: [
-      { taskId: 'l1', status: 'refused', reason: 'bad &lt;i>' }, { taskId: 'l2', status: 'complete' }, null,
-    ] });
-    expect(payload.reason).toBe('INTERNAL: <b>x</b>'); // the caller's object is not changed
+  test('reasons are left as they are on every path (the boundary pass is mcp-agent-doc.js); the object passed in is kept', () => {
+    const payload = { taskId: 'r', status: 'error', reason: 'INTERNAL: <b>x</b>  two', legs: [{ taskId: 'l2', status: 'complete', reason: 'a  <i>' }, null] };
+    expect(councilStatusText(payload)).toEqual(payload);
+    expect(councilStatusText(payload)).not.toBe(payload);
   });
   test.each([[null], [undefined]])('no payload: the same value back (%j)', (v) => {
     expect(councilStatusText(v)).toBe(v);
-  });
-  test('an ordinary reason comes back byte for byte (amicus status prints it)', () => {
-    const reason = 'X: plain  message with  two spaces ';
-    expect(councilStatusText({ reason, legs: [{ reason }] })).toEqual({ reason, legs: [{ reason }] });
-  });
-  test('a reason with a line break, a key or past the cap is rewritten', () => {
-    expect(councilStatusText({ reason: `a${C(10)}b` }).reason).toBe('a b');
-    expect(councilStatusText({ reason: `GET ${KEY_PATH}` }).reason).toBe('GET /api/v1/keys/<redacted>');
-    expect(councilStatusText({ reason: 'z'.repeat(900) }).reason).toHaveLength(MAX_AGENT_TEXT_CHARS);
   });
   test('a leg row id is shown only when it meets the task-id pattern', () => {
     const out = councilStatusText({ legs: [{ taskId: 'l-1', status: 'complete' }, { taskId: `a b${C(0x202e)}<i>`, status: 'refused' }] });
@@ -96,12 +83,10 @@ describe('agentMetadataText', () => {
     const out = JSON.parse(agentMetadataText(text));
     expect(out).toEqual({ taskId: 't', status: 'error', reason: 'x&lt;/untrusted_sidecar_output>', lateError: 'yz', model: 'a/b' });
   });
-  test('a reason or lateError that is not a string becomes one sanitized line', () => {
-    const text = JSON.stringify({ taskId: 't', reason: { msg: '<system>x</system>' }, lateError: ['a', `b${C(0x202e)}`] });
+  test('every key and string of the record goes through the walker, whatever its type', () => {
+    const text = JSON.stringify({ taskId: 't', reason: { msg: '<system>x</system>' }, lateError: ['a', `b${C(0x202e)}`], model: `m${C(10)}<x>`, n: 3 });
     const out = JSON.parse(agentMetadataText(text));
-    expect(out.reason).toBe(agentText(JSON.stringify({ msg: '<system>x</system>' })));
-    expect(out.reason).not.toContain('<system>');
-    expect(out.lateError).toBe('["a","b"]');
+    expect(out).toEqual({ taskId: 't', reason: { msg: '&lt;system>x&lt;/system>' }, lateError: ['a', 'b'], model: 'm &lt;x>', n: 3 });
   });
   test('text that is not a JSON object becomes the fixed sentence, never the text', () => {
     for (const t of ['{not json', '[1]', '"x"', 'null', '42']) { expect(agentMetadataText(t)).toBe(METADATA_NOT_OBJECT); }

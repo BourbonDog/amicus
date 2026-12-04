@@ -351,14 +351,16 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Fixed
 
-- **MCP `amicus_status` shows `lateError`, and every `reason` or `lateError` it or `amicus_read`
-  returns is one sanitized line.** `amicus_status` now shows N-01's `lateError` on a session and on
-  each wave leg. The `reason` and `lateError` that `amicus_status` (a session, a wave or a council
-  run), `amicus_read`'s failure line and `amicus_read` in `metadata` mode hand an agent are
-  redacted, collapsed to one line of at most 800 characters with no escape, bidi or control
-  characters, and have every `<` written as `&lt;`, so text from a provider or a file carries no
-  markup into the agent's context; a `metadata` record that needs no change is returned byte for
-  byte.
+- **MCP `amicus_status` shows `lateError`, and the MCP readers return file-derived text as one
+  sanitized line.** `amicus_status` now shows N-01's `lateError` on a session and on each wave
+  leg. For a call made over MCP, every string in the documents of `amicus_status`, `amicus_wait`,
+  `amicus_list` and `amicus_abort`, and in `amicus_read` in `metadata` mode, is redacted, collapsed
+  to one line of at most 800 characters with no escape, bidi or control characters, and has every
+  `<` written as `&lt;`; a `status`, `mode` or `phase` outside its fixed list is shown as a
+  placeholder. The text lines of these results that quote a model, a reason, a status or an error
+  message are built from the same values. A `metadata` record that needs no change is returned
+  byte for byte, and a metadata file that is not a JSON object is answered with one fixed sentence.
+  `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
 - **The MCP readers name an outside council run's address, and MCP `amicus_abort` lists the ids
   it skipped.** For an id whose launch pointer names a council run directory outside the project,
   the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` now ends with the same

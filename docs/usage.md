@@ -946,7 +946,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `pack` — [policy pack](#policy-packs) name or path supplying defaults; explicit params still win.
 - `tag` — a 1-64 character label (letters, digits, `_`, `-`; not starting with `-`) for `list`/`search`/`spend` grouping.
 
-**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text; `reason` and `lateError` come back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`).
+**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text. Over MCP every string in the documents of `amicus_status`, `amicus_wait`, `amicus_list` and `amicus_abort` comes back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`, at most 800 characters), and a `status`, `mode` or `phase` outside its fixed list reads `(a status that cannot be shown)` (or `mode`, `phase`). `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
 
 **`amicus_abort`** — stop a running session. Takes `taskId`. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
 
@@ -959,7 +959,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 **`amicus_read`** — read a finished session. Every mode is capped at ~50KB.
 
 - `taskId` — the task to read.
-- `mode` — `summary` (default), `conversation`, or `metadata`. Paging is ignored in `metadata`. In `summary` mode a run that answered only in its reasoning channel, or that got an engine error after its text, carries the same `Note:` line a solo run prints on stderr, after the model header.
+- `mode` — `summary` (default), `conversation`, or `metadata`. Paging is ignored in `metadata`. In `summary` mode a run that answered only in its reasoning channel, or that got an engine error after its text, carries the same `Note:` line a solo run prints on stderr, after the model header. The header and the notes are one sanitized line each and come first on a read without `offset` (or with `offset` 0, `tail` included); `offset`/`limit`/`tail` page the summary text itself, so a later page omits them. In `metadata` mode every key and string of the record is sanitized the same way (a record that needs no change comes back as it is on disk), and a file that is not a JSON object is answered with one fixed sentence.
 - `offset` — byte offset to start from (0-based). Suppresses the cap and the truncation notice, and takes precedence over `tail`.
 - `limit` — max bytes to return (1-51200). Defaults to the cap.
 - `tail` — return the LAST `limit` bytes instead of the first. Ignored when `offset` is given; it is also the implicit behaviour when content exceeds the cap and neither is set.
