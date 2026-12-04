@@ -182,16 +182,28 @@ function withProjectConfigFlag(trusted, fn, env = process.env) {
   }
 }
 
+/** The MCP shared engine's trust was decided when it started; the present setting differs (noticeFor's engineTrusted). */
+const ENGINE_RESTART = 'The engine serving this call was started under a different trust setting; restarting the MCP server applies the current one.';
+
 /**
  * THE notice sentence (one home).
- * @param {{kinds: string[], problem?: string|null, viaMcp?: boolean}} o
+ * `engineTrusted` (MCP wording only): the trust the MCP shared engine serving the call was started under, given
+ * only when it differs from the present setting. true: the line says the configuration is loaded for this call;
+ * false: that it was not loaded. Either way it ends with what restarting the MCP server does, in place of the
+ * route sentence.
+ * @param {{kinds: string[], problem?: string|null, viaMcp?: boolean, engineTrusted?: boolean}} o
  * @returns {string} one line, no trailing newline
  */
-function formatIgnoredNotice({ kinds, problem = null, viaMcp = false }) {
+function formatIgnoredNotice({ kinds, problem = null, viaMcp = false, engineTrusted }) {
   const where = kinds.length ? `; ignored here: ${kinds.join(', ')}.` : '.';
   if (viaMcp) {
     // Read by whoever reads the MCP server's output, an agent included: no route is named.
     const why = problem ? ` The trust setting was not applied: ${MCP_REASONS[problem] || 'it could not be read'}.` : '';
+    if (engineTrusted === true) {
+      const found = kinds.length ? `: ${kinds.join(', ')}.` : '.';
+      return `Notice: project-level engine configuration is loaded for this call${found} ${ENGINE_RESTART}${why}`;
+    }
+    if (engineTrusted === false) { return `Notice: project-level engine configuration was not loaded${where} ${ENGINE_RESTART}${why}`; }
     return `Notice: project-level engine configuration was not loaded${where} The person running amicus can `
       + `choose to trust this project: see "Project-level engine configuration" in docs/configuration.md.${why}`;
   }
@@ -202,7 +214,7 @@ function formatIgnoredNotice({ kinds, problem = null, viaMcp = false }) {
 
 /**
  * @param {string} dir the project directory
- * @param {{env?: object, configPath?: string, flag?: boolean, fs?: object, home?: string, viaMcp?: boolean}} [deps] viaMcp: the MCP wording whatever the environment (mcp-notices.js)
+ * @param {{env?: object, configPath?: string, flag?: boolean, fs?: object, home?: string, viaMcp?: boolean, engineTrusted?: boolean}} [deps] viaMcp: the MCP wording whatever the environment (mcp-notices.js); engineTrusted: the trust the MCP shared engine serving the call was started under (its handle's projectConfigTrusted), which decides over the present setting
  * @returns {string|null} the notice, or null when trusted, or when there is nothing to ignore and
  *   no trust setting failed to apply (a failed one is always surfaced)
  */
@@ -217,10 +229,13 @@ function projectConfigNotice(dir, deps = {}) { return noticeFor(dir, deps).line;
 function noticeFor(dir, deps = {}) {
   const env = deps.env || process.env;
   const t = resolveProjectConfigTrust({ env, configPath: deps.configPath, flag: deps.flag });
-  if (t.trusted) { return { line: null, problem: null }; }
+  // The shared engine serves the call with the trust it started under; a present setting that differs is named.
+  const engine = typeof deps.engineTrusted === 'boolean' && deps.engineTrusted !== t.trusted ? deps.engineTrusted : undefined;
+  if (engine === undefined && t.trusted) { return { line: null, problem: null }; }
   const kinds = findProjectEngineConfig(dir, { fs: deps.fs, home: deps.home });
   if (!kinds.length && !t.problem) { return { line: null, problem: null }; }
-  return { line: formatIgnoredNotice({ kinds, problem: t.problem, viaMcp: deps.viaMcp === true || env[MCP_SERVER_ENV] === '1' }), problem: t.problem };
+  const viaMcp = deps.viaMcp === true || env[MCP_SERVER_ENV] === '1';
+  return { line: formatIgnoredNotice({ kinds, problem: t.problem, viaMcp, engineTrusted: viaMcp ? engine : undefined }), problem: t.problem };
 }
 
 /**
