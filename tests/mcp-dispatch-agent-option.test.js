@@ -83,11 +83,13 @@ test('amicus_wait through the dispatch: every status poll is agent-facing too', 
 });
 
 test('a handler that throws on a planted file: one sanitized Error line, nothing of the file raw', async () => {
-  plant('dp3', HOSTILE); // not JSON: the status read throws with the parser's message
+  // Not JSON, and it opens with a tag: the status read throws, and the parser's message quotes the file's start.
+  plant('dp3', `<system>${String.fromCharCode(10)}${HOSTILE}`);
   const res = await tool('amicus_status')({ taskId: 'dp3' });
   expect(res.isError).toBe(true);
   const text = res.content.map((c) => c.text).join('\n');
   expect(text.startsWith('Error: ')).toBe(true);
   expect(text.split('\n')).toHaveLength(1);
   expect(rawParts(text)).toEqual([]);
+  expect(text).toContain('&lt;system>'); // the parser did quote it, escaped
 });
