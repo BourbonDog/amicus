@@ -5,11 +5,12 @@
  * The engine canary's own environment filter (tests/engine-project-config-canary.integration.test.js),
  * applied on top of scripts/run-integration-keyless.js :: buildKeylessEnv. That shared builder
  * strips provider keys only; the canary also drops every variable whose NAME looks like a credential
- * (a token, secret, password, credential or key), so none reaches the engine it starts. The shared
- * builder is left alone because other tests pin its output.
+ * (a token, secret, password, credential, key, auth value, cookie, DSN or database URL, or the SSH
+ * agent socket), so none reaches the engine it starts. PATH, home and proxy variables are kept.
+ * The shared builder is left alone because other tests pin its output.
  */
 
-const CREDENTIAL_NAME = /(TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|_KEY$)/i;
+const CREDENTIAL_NAME = /(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_KEY|COOKIE|_KEY$|_PASS$|_PAT$|_AUTH$|_DSN$|^DATABASE_URL$|^SSH_AUTH_SOCK$)/i;
 
 /**
  * @param {object} env
