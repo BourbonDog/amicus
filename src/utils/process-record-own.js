@@ -1,6 +1,6 @@
 /**
  * The records this process wrote about itself (utils/process-record.js :: recordOwn) or about a process
- * it owns (a wave's engine): it refreshes them while it runs (a heartbeat, so the age limit counts from
+ * it owns (a wave's engine; an MCP-started child, until the child records itself): it refreshes them while it runs (a heartbeat, so the age limit counts from
  * when the owner was last seen, not from when the run started), removes each when that run ends
  * (removeOwnRecord: a fan-out leg, a sub-wave) and the rest when it exits. It never touches a record
  * another process has since written under the same key.
@@ -39,19 +39,24 @@ function heartbeatOwnRecords(deps) {
   const own = process[OWN];
   if (!own) { return; }
   const kill = (deps && deps.kill) || ((p) => process.kill(p, 0)); // a probe by construction
+  const readStart = (deps && deps.readStart) || ((pid) => io.readStartIdentity(pid, deps));
   for (const [file, e] of own) {
-    // An owned process that is not this one (a wave's engine) is refreshed only while it is alive.
-    if (e.pid !== process.pid && !require('./abort-coordinator').isAlive(e.pid, kill)) { continue; }
-    // Moved aside (atomic), checked, refreshed there, and put back only if no newer record has landed:
-    // a lookup meanwhile sees no record (it deletes nothing), and a newer record is never overwritten.
-    const aside = asideOf(file);
-    try { fs.renameSync(file, aside); } catch { continue; } // gone: nothing to refresh
-    const r = io.readRecordFile(aside);
-    if (r.record && r.record.pid === e.pid) { rec().refreshRecord(aside, r.record, deps); }
-    try { fs.linkSync(aside, file); } catch { /* a newer record is in place: it stays */ }
-    try { fs.unlinkSync(aside); } catch { /* gone */ }
+    if (e.stopped) { continue; }
+    const r = io.readRecordFile(file);
+    if (!(r.record && r.record.pid === e.pid)) { continue; } // gone, or replaced by another process: not ours to refresh
+    // A process owned on behalf of another (a wave's engine, an MCP-started child) is refreshed only while it
+    // is alive and, where the platform gives one (Linux), still has its recorded start time; once it is seen
+    // gone or changed, never again (its record is then left to lookup and prune).
+    if (e.pid !== process.pid) {
+      const same = typeof r.record.start !== 'string' || readStart(e.pid) === r.record.start;
+      if (!require('./abort-coordinator').isAlive(e.pid, kill) || !same) { e.stopped = true; continue; }
+    }
+    rec().refreshRecord(file, r.record, deps); // a new file renamed over it, re-checked just before the rename
   }
 }
+
+/** Stop owning a record (its process has ended and the record is gone or someone else's). */
+function forget(file) { const own = process[OWN]; if (own) { own.delete(file); } }
 
 /** A private temp name beside `file` (the prune removes a stale one after an hour). */
 function asideOf(file) {
@@ -106,4 +111,4 @@ function recordResume(taskId, project, deps) {
   return kind;
 }
 
-module.exports = { HEARTBEAT_MS, ownRecords, noteOwn, heartbeatOwnRecords, removeIfOurs, removeOwnRecord, removeOwnRecords, recordResume };
+module.exports = { HEARTBEAT_MS, ownRecords, noteOwn, forget, heartbeatOwnRecords, removeIfOurs, removeOwnRecord, removeOwnRecords, recordResume };

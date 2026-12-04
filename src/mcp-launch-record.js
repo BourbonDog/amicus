@@ -5,7 +5,7 @@
  * (a resume of a running session, say). The server removes it when that child exits (it holds the
  * handle); the child removes it itself once it has written its own record, which it does only after the
  * checks that make it the session's or run's owner (for a resume, after it holds the session lock). If the
- * server dies before the child exits, the record is judged like any other (machine token, boot, liveness,
+ * server exits first, its exit step removes the record; if it dies without one, the record is judged like any other (machine token, boot, liveness,
  * Linux start time) and is over-age after utils/process-record.js :: LAUNCH_MAX_AGE_MS.
  */
 'use strict';
@@ -21,7 +21,9 @@ function recordLaunch(id, project, child) {
   if (!child || typeof child.pid !== 'number') { return; }
   const pr = require('./utils/process-record');
   const pid = child.pid;
-  if (!pr.recordProcess({ kind: 'launch', id, project, pid })) {
+  // Owned by this server (removeAtExit): refreshed while the child is alive and keeps its start identity, so a
+  // slow child keeps its record past LAUNCH_MAX_AGE_MS; removed at the child's exit, or at this server's.
+  if (!pr.recordProcess({ kind: 'launch', id, project, pid, removeAtExit: true })) {
     const n = require('./utils/abort-signal').SENTENCES.unrecorded;
     child.logNotice = typeof child.logNotice === 'string' ? `${child.logNotice} ${n}` : n;
     return;

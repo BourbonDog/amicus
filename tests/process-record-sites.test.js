@@ -172,6 +172,12 @@ describe('wiring: the starters record by the pid they hold, never a file value',
     expect(code('src/sidecar/resume.js')).not.toMatch(/recordOwn\(/);
   });
 
+  test('m-c: a started session records itself only once it holds its session lock', () => {
+    const t = code('src/sidecar/start.js');
+    expect(t).toMatch(/createSessionMetadata\(taskId, effectiveProject, \{[^}]*record: false/);
+    expect(t).toMatch(/acquireLock\(sessDir, effectiveHeadless \? 'headless' : 'interactive'\);\s*require\('\.\.\/utils\/process-record'\)\.recordOwn\('session', taskId, effectiveProject\);/);
+  });
+
   test('a continued session records itself only once it holds its session lock', () => {
     expect(code('src/sidecar/continue.js')).toMatch(/acquireLock\(sessionDir, headless \? 'headless' : 'interactive'\);\s*require\('\.\.\/utils\/process-record'\)\.recordOwn\('session', newTaskId, project\);/);
   });

@@ -85,3 +85,11 @@ describe('the real folders of the account running the suite (evaluated, never wr
     expect(guard.isTestWriteToRealUserFolder(path.join(d.token, mt.TOKEN_FILE))).toBe(true);
   });
 });
+
+describe('m-e: a redirected LOCALAPPDATA', () => {
+  test('Windows: the token folder under the current LOCALAPPDATA is refused too', () => {
+    const local = path.join(fakeHome, 'Elsewhere', 'Local');
+    const deps = { env: { JEST_WORKER_ID: '1', LOCALAPPDATA: local }, homedir: () => fakeHome, platform: 'win32' };
+    expect(guard.isTestWriteToRealUserFolder(path.join(local, 'amicus', mt.TOKEN_FILE), deps)).toBe(true);
+  });
+});

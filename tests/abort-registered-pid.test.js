@@ -349,3 +349,31 @@ describe('results never echo a value from a project file', () => {
     expect(sent()).toEqual([]);
   });
 });
+
+describe('m-a: a record for this id that cannot be used is reported, never passed over', () => {
+  test.each(['CLI', 'MCP'])('%s: only a hard-linked record: the could-not-read-safely sentence, no signal', async (via) => {
+    seedSession('beefe001', { pid: REC_PID }); plant('session', 'beefe001', REC_PID);
+    fs.linkSync(rec.recordFilePath(project, 'session', 'beefe001'), path.join(project, 'twin'));
+    let out;
+    if (via === 'CLI') { await handleAbort({ _: ['abort', 'beefe001'], cwd: project }); out = said(); }
+    else { const r = await handlers.amicus_abort({ taskId: 'beefe001' }, project); await sleep(100); out = r.content.map((c) => c.text).join(''); }
+    expect(sent()).toEqual([]);
+    expect(out).toContain(refusedSentence('link'));
+    expect(out).not.toContain(SENTENCES.none);
+  });
+
+  test('CLI: when a refused record exists, the narration never says a record went with its run', async () => {
+    seedSession('beefe002', { pid: REC_PID }); plant('session', 'beefe002', REC_PID);
+    rec.recordProcess({ kind: 'launch', id: 'beefe002', project, pid: FILE_PID }, { readStart: () => null });
+    const lf = rec.recordFilePath(project, 'launch', 'beefe002', String(FILE_PID));
+    fs.writeFileSync(lf, JSON.stringify({ ...JSON.parse(fs.readFileSync(lf, 'utf-8')), start: 5 }), { mode: 0o600 });
+    let probes = 0;
+    killSpy.mockImplementation((pid, s) => {
+      if (s === 0 && pid === REC_PID && ++probes === 2) { fs.rmSync(rec.recordFilePath(project, 'session', 'beefe002'), { force: true }); }
+      return true;
+    });
+    await handleAbort({ _: ['abort', 'beefe002'], cwd: project });
+    expect(sent()).toEqual([]);
+    expect(said()).not.toMatch(/its run ended/);
+  });
+});

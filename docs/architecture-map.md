@@ -561,7 +561,7 @@ evals/
 <!-- AUTO:modules -->
 | Module | Purpose | Key Exports |
 |--------|---------|-------------|
-| `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `plansFor()`, `processesField()`, `noticeField()`, `stopSentence()`, `stopAndNarrate()` |
+| `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `MAX_LISTED`, `plansFor()`, `processesField()`, `noticeField()`, `stopSentence()` |
 | `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
@@ -902,7 +902,7 @@ evals/
 | `utils/process-notices.js` |  | `recordProcessNotice()`, `processNotices()`, `resetProcessNotices()`, `mergeNotices()`, `withProcessNotices()` |
 | `utils/process-record-io.js` | The checks behind the user-level process record (utils/process-record.js): the record folder and a | `REASONS`, `judgeFolder()`, `readRecordFile()`, `readStartIdentity()`, `readBootId()` |
 | `utils/process-record-machine.js` | Is a process record from this boot of this machine? (utils/process-record.js) | `MAX_BOOT_TOLERANCE_MS`, `DEFAULTS`, `currentMachine()`, `toleranceFor()`, `sameBoot()` |
-| `utils/process-record-own.js` | The records this process wrote about itself (utils/process-record.js :: recordOwn) or about a process | `HEARTBEAT_MS`, `ownRecords()`, `noteOwn()`, `heartbeatOwnRecords()`, `removeIfOurs()` |
+| `utils/process-record-own.js` | The records this process wrote about itself (utils/process-record.js :: recordOwn) or about a process | `HEARTBEAT_MS`, `ownRecords()`, `noteOwn()`, `forget()`, `heartbeatOwnRecords()` |
 | `utils/process-record-prune.js` | Prune of the process record folder (utils/process-record.js). It runs on a record write at most once per | `MAX_RECORDS`, `PRUNE_INTERVAL_MS`, `maybePrune()`, `pruneRecords()` |
 | `utils/process-record.js` | The user-level process record: every process amicus starts and may later signal on an abort (a | `KINDS`, `SLOTTED`, `MAX_AGE_MS`, `LAUNCH_MAX_AGE_MS`, `DELETE_STATES` |
 | `utils/program-path.js` | Where amicus finds the programs it runs by name (npm, claude, lsof, the engine): PATH only, as an absolute path. | `resolveOnPath()`, `findProgram()`, `envPathKey()`, `setEnvPath()`, `pathEntriesInside()` |

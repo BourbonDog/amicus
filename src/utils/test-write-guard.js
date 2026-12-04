@@ -35,7 +35,11 @@ function isTestWriteToRealUserFolder(target, { env = process.env, homedir = real
   if (!env.JEST_WORKER_ID) { return false; }
   const d = realDefaultFolders({ homedir, platform });
   if (!d) { return false; }
-  return isWithin(target, d.config, platform) || isWithin(target, d.token, platform);
+  // Also the token folder under the current LOCALAPPDATA / XDG_STATE_HOME, where machine-token.js looks first.
+  const base = platform === 'win32' ? env.LOCALAPPDATA : (platform === 'darwin' ? null : env.XDG_STATE_HOME);
+  const envToken = base && path.isAbsolute(base) ? path.join(base, 'amicus') : null;
+  return isWithin(target, d.config, platform) || isWithin(target, d.token, platform)
+    || (envToken !== null && isWithin(target, envToken, platform));
 }
 
 module.exports = { realDefaultFolders, isTestWriteToRealUserFolder };

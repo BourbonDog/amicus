@@ -533,6 +533,59 @@ describe('launch records: what the MCP server writes for a child it starts', () 
   });
 });
 
+describe('round 5: nothing passed over silently, no absent moment, an owned engine refreshed only while confirmed', () => {
+  test('m-a: lookupAll reports a record for this id that is unsafe (a hard link) or malformed, instead of passing over it', () => {
+    rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);
+    fs.linkSync(rec.recordFilePath(project, 'session', 's1'), path.join(project, 'twin'));
+    rec.recordProcess({ kind: 'launch', id: 's1', project, pid: 5151 }, base);
+    const lf = rec.recordFilePath(project, 'launch', 's1', '5151');
+    fs.writeFileSync(lf, JSON.stringify({ ...JSON.parse(fs.readFileSync(lf, 'utf-8')), start: 5 }), { mode: 0o600 });
+    expect(rec.lookupAll({ project, id: 's1' }, base)).toEqual([
+      { kind: 'launch', slot: '5151', state: 'refused', reason: 'malformed' },
+      { kind: 'session', slot: '', state: 'refused', reason: 'link' },
+    ]);
+  });
+
+  test('m-b: the heartbeat refreshes by writing a new file and renaming it over the record: the record is never absent and never has two names', () => {
+    rec.recordOwn('session', 's1', project, base);
+    const file = rec.recordFilePath(project, 'session', 's1');
+    const ren = jest.spyOn(fs, 'renameSync'); const lnk = jest.spyOn(fs, 'linkSync');
+    let renames = []; let links = [];
+    try { rec.heartbeatOwnRecords(base); } finally { renames = ren.mock.calls.slice(); links = lnk.mock.calls.slice(); ren.mockRestore(); lnk.mockRestore(); }
+    expect(renames.filter((c) => String(c[0]) === file)).toEqual([]); // never moved away
+    expect(renames.filter((c) => String(c[1]) === file)).toHaveLength(1); // replaced in one rename
+    expect(links).toEqual([]);
+    rec.removeOwnRecords();
+  });
+
+  test('m-d: an owned engine whose start identity no longer matches is not refreshed, and never again', () => {
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
+    rec.recordProcess({ kind: 'wave-engine', id: 'w1', project, pid: 4343, removeAtExit: true }, { ...base, readStart: () => 'proc:1', now: () => t0 });
+    const seen = () => JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'wave-engine', 'w1'), 'utf-8')).seenAt;
+    rec.heartbeatOwnRecords({ ...base, readStart: () => 'proc:2', now: () => t0 + 1000 });
+    expect(seen()).toBe(new Date(t0).toISOString());
+    rec.heartbeatOwnRecords({ ...base, readStart: () => 'proc:1', now: () => t0 + 2000 });
+    expect(seen()).toBe(new Date(t0).toISOString()); // stopped for good
+    rec.removeOwnRecords();
+  });
+
+  test('m-d: an owned engine seen gone once is never refreshed again, even if its pid is alive later', () => {
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
+    rec.recordProcess({ kind: 'wave-engine', id: 'w2', project, pid: 4444, removeAtExit: true }, { ...base, now: () => t0 });
+    const seen = () => JSON.parse(fs.readFileSync(rec.recordFilePath(project, 'wave-engine', 'w2'), 'utf-8')).seenAt;
+    rec.heartbeatOwnRecords({ ...base, kill: (pid) => { if (pid === 4444) { dead(); } return true; }, now: () => t0 + 1000 });
+    rec.heartbeatOwnRecords({ ...base, now: () => t0 + 2000 });
+    expect(seen()).toBe(new Date(t0).toISOString());
+    rec.removeOwnRecords();
+  });
+
+  test('m-c: createSessionMetadata can leave the record to its caller (a start records itself after its lock)', () => {
+    const { createSessionMetadata } = require('../src/sidecar/start-metadata');
+    createSessionMetadata('s5', project, { model: 'm', prompt: 'p', noUi: true, record: false });
+    expect(fs.existsSync(rec.recordFilePath(project, 'session', 's5'))).toBe(false);
+  });
+});
+
 describe('a record file swapped between the check and the read', () => {
   test('the open handle must be the file that was checked: refused', () => {
     rec.recordProcess({ kind: 'session', id: 's1', project, pid: 4242 }, base);

@@ -104,3 +104,25 @@ test('a launch record that cannot be written is said on the result', async () =>
     expect(res.content.map((c) => c.text).join('\n')).toContain(require('../src/utils/abort-signal').SENTENCES.unrecorded);
   } finally { fs.rmSync(rec.recordsDir(), { force: true }); }
 });
+
+test('m-f: the server refreshes a launch record while its child is alive, so a slow child keeps it past ten minutes', async () => {
+  seed('beefd004', { pid: ORIGINAL }); alive.delete(ORIGINAL);
+  const t0 = Date.now();
+  await handlers.amicus_resume({ taskId: 'beefd004' }, project);
+  const child = children[0];
+  rec.heartbeatOwnRecords({ now: () => t0 + 9 * 60_000 });
+  const later = { now: () => t0 + 15 * 60_000 };
+  expect(rec.lookupAll({ project, id: 'beefd004' }, later).map((r) => `${r.kind}:${r.state}`)).toEqual(['launch:ok']);
+  alive.delete(child.pid); child.emit('exit', 0, null);
+  expect(rec.lookupAll({ project, id: 'beefd004' })).toEqual([]);
+});
+
+test('m-g: the processes list names each pid once, and is capped', () => {
+  const ap = require('../src/abort-process');
+  const plan = (kind, pid) => ({ pid, notices: [], key: { kind } });
+  expect(ap.processesField([plan('session', 5), plan('launch', 5)])).toEqual({ processes: [{ kind: 'session', pid: 5 }] });
+  const many = Array.from({ length: 20 }, (_, i) => plan('launch', 100 + i));
+  const f = ap.processesField(many);
+  expect(f.processes).toHaveLength(ap.MAX_LISTED);
+  expect(f).toMatchObject({ processesCut: true, processesCount: 20 });
+});

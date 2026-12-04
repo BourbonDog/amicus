@@ -60,7 +60,7 @@ const PINS = {
     'module.exports = { SENTENCES, refusedSentence, planSignal, mergePlans, stopPlanned };',
   ],
   // Callers of the bridge: plans come from plansFor / planSignal in the same file (checked below).
-  'src/abort-process.js': ['const { killed, exited, ended, refused } = await sig.stopPlanned(plans);'],
+  'src/abort-process.js': ['const done = await sig.stopPlanned(plans);'],
   'src/council/abort-council.js': ['try { sig.stopPlanned(plans).catch(() => {}); } catch { }'],
   'src/mcp-server.js': [
     "require('./utils/abort-signal').stopPlanned(plans).catch(() => { });",

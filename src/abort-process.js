@@ -37,8 +37,23 @@ function plansFor({ project, taskId, meta, ownerKnown = false }) {
 
 /** The `processes` field of an amicus_abort result: each recorded process a stop is planned for, or nothing. */
 function processesField(plans) {
-  const list = plans.filter((p) => p.pid !== null).map((p) => ({ kind: p.key.kind, pid: p.pid }));
-  return list.length ? { processes: list } : {};
+  const list = byPid(plans).map((g) => ({ kind: g.kinds[0], pid: g.pid }));
+  if (!list.length) { return {}; }
+  return list.length > MAX_LISTED
+    ? { processes: list.slice(0, MAX_LISTED), processesCut: true, processesCount: list.length } : { processes: list };
+}
+
+// At most this many processes are listed in a result or a line (in practice there are a few).
+const MAX_LISTED = 16;
+
+/** The planned processes, one entry per pid (a launch record and the child's own record name one process). */
+function byPid(plans) {
+  const groups = new Map();
+  for (const p of plans.filter((x) => x.pid !== null)) {
+    if (!groups.has(p.pid)) { groups.set(p.pid, { pid: p.pid, kinds: [] }); }
+    groups.get(p.pid).kinds.push(p.key.kind);
+  }
+  return [...groups.values()];
 }
 
 /** The `notice` field of an amicus_abort result: every sentence once, or nothing. */
@@ -70,9 +85,17 @@ async function stopAndNarrate({ project, taskId, meta, say }) {
   for (const n of notices) { process.stderr.write(`${n}\n`); }
   if (pids.length === 0) { return; }
   const graceSec = Math.ceil(require('./utils/abort-coordinator').abortGraceMs() / 1000);
-  const named = plans.filter((p) => p.pid !== null).map((p) => `${p.key.kind} ${p.pid}`).join(', ');
+  const groups = byPid(plans);
+  const named = groups.slice(0, MAX_LISTED).map((g) => `${g.kinds.join('/')} ${g.pid}`).join(', ')
+    + (groups.length > MAX_LISTED ? ` and ${groups.length - MAX_LISTED} more` : '');
   say(`Waiting up to ${graceSec}s for the processes amicus recorded (${named}) to exit gracefully...`);
-  const { killed, exited, ended, refused } = await sig.stopPlanned(plans);
+  const done = await sig.stopPlanned(plans);
+  const { killed, exited } = done;
+  // A record that could not be used was reported above; then a record that is missing at the signal is not
+  // said to have gone with its run (it may be that one), only that it did not match.
+  const anyRefused = plans.some((p) => p.state === 'refused');
+  const ended = anyRefused ? [] : done.ended;
+  const refused = anyRefused ? [...done.refused, ...done.ended] : done.refused;
   const stuck = pids.filter((p) => ![killed, exited, ended, refused].some((l) => l.includes(p)));
   if (killed.length > 0) { say(`Process ${killed.join(', ')} did not exit in time — sent SIGTERM (a hard kill on Windows).`); }
   else if (stuck.length === 0 && refused.length === 0 && ended.length === 0) { say('Process exited cleanly.'); }
@@ -82,4 +105,4 @@ async function stopAndNarrate({ project, taskId, meta, say }) {
   if (stuck.length > 0) { say(`Process ${stuck.join(', ')} is still running — could not signal it (insufficient permission). It may require manual termination.`); }
 }
 
-module.exports = { plansFor, processesField, noticeField, stopSentence, stopAndNarrate };
+module.exports = { MAX_LISTED, plansFor, processesField, noticeField, stopSentence, stopAndNarrate };

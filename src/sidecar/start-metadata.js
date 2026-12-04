@@ -52,7 +52,8 @@ function createSessionMetadata(taskId, project, options) {
 
   // This process records ITSELF in the user-level process record (utils/process-record.js) before the
   // metadata names a pid: an abort signals only a recorded process, and the record goes when this process exits.
-  require('../utils/process-record').recordOwn('session', taskId, project);
+  // (unless the caller records it itself once it holds the session lock: start.js, `record: false`).
+  if (options.record !== false) { require('../utils/process-record').recordOwn('session', taskId, project); }
   writeFileAtomic(metaPath, JSON.stringify(metadata, null, 2), { mode: 0o600 });
 
   return sessionDir;

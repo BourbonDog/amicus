@@ -92,11 +92,13 @@ function ensureFolder(s) {
 }
 
 /** Write a record object to `file`: an exclusive-create temp file, renamed into place. */
-function writeRecordFile(s, file, obj) {
+function writeRecordFile(s, file, obj, ifStill = null) {
   if (require('./test-write-guard').isTestWriteToRealUserFolder(file, s.guardDeps)) { throw new Error('test run: real record folder'); }
-  const tmp =path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
   try {
     s.fs.writeFileSync(tmp, JSON.stringify(obj), { flag: 'wx', mode: 0o600 });
+    // `ifStill`: replace only a record that is still the one read (re-read immediately before the rename).
+    if (ifStill && !ifStill(io.readRecordFile(file, s.ioDeps).record)) { s.fs.unlinkSync(tmp); return; }
     require('./atomic-write').renameRetrying(tmp, file);
   } catch (err) { try { s.fs.unlinkSync(tmp); } catch { /* gone */ } throw err; }
 }
@@ -139,7 +141,9 @@ function recordProcess({ kind, id, project, pid, removeAtExit = false }, deps) {
 /** Rewrite an existing own record with `seenAt` = now (process-record-own.js :: heartbeatOwnRecords). */
 function refreshRecord(file, record, deps) {
   const s = seams(deps);
-  try { writeRecordFile(s, file, { ...record, seenAt: new Date(s.now()).toISOString() }); } catch { /* next beat */ }
+  // Written to a new file and renamed over the record: the record is never absent and never has two names.
+  const same = (cur) => !!cur && cur.pid === record.pid && cur.recordedAt === record.recordedAt;
+  try { writeRecordFile(s, file, { ...record, seenAt: new Date(s.now()).toISOString() }, same); } catch { /* next beat */ }
 }
 
 /** Say once per process, on stderr, that a run's process could not be recorded (utils/abort-signal.js). */
@@ -159,7 +163,9 @@ function recordOwn(kind, id, project, deps) {
 
 /** Remove the launch record for (project, id, pid), if it still names that pid (the child exited, or recorded itself). */
 function removeLaunchRecord(id, project, pid) {
-  own.removeIfOurs(recordFilePath(project, 'launch', id, String(pid)), pid);
+  const file = recordFilePath(project, 'launch', id, String(pid));
+  own.removeIfOurs(file, pid);
+  own.forget(file); // the starter refreshes it no more
 }
 
 /**
@@ -237,15 +243,32 @@ function lookupAll({ project, id }, deps) {
   if (!folder.ok) { return [{ kind: null, slot: '', state: 'refused', reason: folder.reason }]; }
   const physical = physicalProject(project);
   const out = [];
+  // The kinds with one record per id have a name known in advance: each is looked up by it, so a record
+  // there that is unsafe or malformed is reported (refused), never passed over.
+  for (const kind of KINDS.filter((k) => !SLOTTED.has(k))) {
+    const found = lookupRecord({ project, kind, id }, deps);
+    if (found.state !== 'none') { out.push({ kind, slot: '', ...found }); }
+  }
+  // The kinds keyed by pid are found by listing: a file whose content names this project and id (read even
+  // when it is a hard link, to attribute it) is judged by lookupRecord, which reports it if it is unsafe or
+  // malformed. A file that cannot be read at all (a symbolic link, unparsable) cannot be attributed.
   for (const name of s.fs.readdirSync(dir).filter((n) => /^[0-9a-f]{40}\.json$/.test(n))) {
-    const r = io.readRecordFile(path.join(dir, name), s.ioDeps);
-    const x = r.record;
-    if (!x || x.project !== physical || x.id !== id || !KINDS.includes(x.kind) || typeof x.slot !== 'string') { continue; }
-    if (name !== fileName(physical, x.kind, id, x.slot) || !matches(x, physical, x.kind, id, x.slot)) { continue; }
+    const x = attributable(s, path.join(dir, name));
+    if (!x || x.project !== physical || x.id !== id || !SLOTTED.has(x.kind) || typeof x.slot !== 'string') { continue; }
+    if (name !== fileName(physical, x.kind, id, x.slot)) { continue; }
     const found = lookupRecord({ project, kind: x.kind, id, slot: x.slot }, deps);
-    out.push({ kind: x.kind, slot: x.slot, ...found });
+    if (found.state !== 'none') { out.push({ kind: x.kind, slot: x.slot, ...found }); }
   }
   return out.sort((a, b) => (a.kind === b.kind ? a.slot.localeCompare(b.slot) : a.kind.localeCompare(b.kind)));
+}
+
+/** The parsed content of a regular file in the record folder (not a symbolic link), or null; attribution only. */
+function attributable(s, file) {
+  try {
+    if (!s.fs.lstatSync(file).isFile()) { return null; }
+    const x = JSON.parse(s.fs.readFileSync(file, 'utf-8'));
+    return x && typeof x === 'object' ? x : null;
+  } catch { return null; }
 }
 
 module.exports = {
