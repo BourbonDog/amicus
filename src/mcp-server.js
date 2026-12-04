@@ -840,7 +840,8 @@ const handlers = {
 
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
-      const legs = (metadata.legs || []).map((legId) => {
+      const budget = require('./utils/leg-budget').legBudget(); // at most 256 leg ids from the record (utils/leg-budget.js)
+      const legs = budget.legs(metadata.legs).map((legId) => {
         let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
         const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...(agent ? lateErrorField(m) : {}) };
         try {
@@ -900,7 +901,7 @@ const handlers = {
       const ms = elapsedMs(metadata);
       const response = stampEnvelope('wave', {
         taskId: metadata.taskId, status: metadata.status,
-        legsComplete: done, legsTotal: legs.length, legs,
+        legsComplete: done, legsTotal: legs.length, legs, ...(budget.cut ? { legsCut: true } : {}),
         elapsed: `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`,
         version: RUNNING_VERSION,
       });
@@ -1034,7 +1035,9 @@ const handlers = {
         const { body } = sliceForRead(fs.readFileSync(wavePath, 'utf-8'), input);
         return textResult(fenceSidecarOutput(body));
       }
-      const legsTotal = (readMeta.legs || []).length;
+      const legCount = Array.isArray(readMeta.legs) ? readMeta.legs.length : 0;
+      const cap = require('./utils/leg-budget').legCap(); // a count only, but never the file's own number past the cap
+      const legsTotal = legCount > cap ? `more than ${cap}` : legCount;
       const stillRunning = !readMeta.status || readMeta.status === 'running';
       const msg = stillRunning
         ? `Wave ${input.taskId} is still running (${legsTotal} legs). Preferred: call amicus_wait ` +
@@ -1266,6 +1269,7 @@ const handlers = {
         }
         return textResult(JSON.stringify(forCaller({
           taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...refusedField(council.refusedIds),
+          ...(council.legsCut ? { legsCut: true } : {}), // utils/leg-budget.js: the record listed more than one call reads
           message: `Council run abort requested. ${council.cascaded} running leg(s) marked aborted; ` +
             'the engine process will finalize run.json as aborted shortly.',
         }, opts)));
@@ -1289,7 +1293,8 @@ const handlers = {
       // so a live orchestrator settles gracefully during the grace window.
       let legsAborted = 0;
       const refused = []; // a leg id the session door refuses: named and skipped, never written (the CLI's legDirOrSkip)
-      for (const legId of metadata.legs || []) {
+      const budget = require('./utils/leg-budget').legBudget(); // at most 256 leg ids from the record (utils/leg-budget.js)
+      for (const legId of budget.legs(metadata.legs)) {
         try { safeSessionDir(cwd, legId); } catch (err) { refused.push({ id: legId, why: err.message }); continue; }
         try {
           const legMeta = readMetadata(legId, cwd);
@@ -1306,6 +1311,7 @@ const handlers = {
       waitThenKill([metadata.pid, metadata.goPid]).catch(() => { /* best-effort */ });
       return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
         taskId: input.taskId, status: 'aborted', legsAborted, ...pidNotice(metadata.pid), ...refusedField(refused),
+        ...(budget.cut ? { legsCut: true } : {}),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
           'the fan-out process will terminate shortly.',
       }), opts)));

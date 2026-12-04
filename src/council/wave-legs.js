@@ -19,7 +19,7 @@ const { enrichLegUsage } = require('../observe/live-doc');
  * cannot be the cap itself: 256, or the fan-out cap when that is higher.
  * @returns {number}
  */
-function waveLegsCap() { return Math.max(256, require('../sidecar/fanout-validate').maxFanoutLegs()); }
+function waveLegsCap() { return require('../utils/leg-budget').legCap(); } // the one cap (utils/leg-budget.js)
 
 /** A wave record's leg ids, at most waveLegsCap() of them (`cut`: the record lists more); null when not on disk yet. */
 function recordedLegs(project, waveId) {
@@ -84,4 +84,14 @@ function legUsage(project, legId) {
   return enrichLegUsage({ model }, progressUsage);
 }
 
-module.exports = { countWaveLegs, waveLegIds, legUsage, waveLegsCap };
+/** How many of `ids` (leg ids of a wave below `project`) have a terminal status. */
+function countComplete(project, ids) {
+  const { getRunSessionDir } = require('../session-manager');
+  const { TERMINAL_STATUSES } = require('../utils/result-schema');
+  return ids.filter((id) => {
+    try { return TERMINAL_STATUSES.includes(JSON.parse(fs.readFileSync(path.join(getRunSessionDir(project, id), 'metadata.json'), 'utf-8')).status); }
+    catch { return false; }
+  }).length;
+}
+
+module.exports = { countWaveLegs, waveLegIds, waveLegs: recordedLegs, countComplete, legUsage, waveLegsCap };

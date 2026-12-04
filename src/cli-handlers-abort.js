@@ -109,24 +109,14 @@ async function handleAbortTaskJson(args, taskId) {
   const { markAborted } = require('./utils/session-abort');
 
   if (meta.type === 'wave') {
-    const { resolveExistingSessionDir } = require('./session-manager');
-    const aborted = [];
-    for (const legId of meta.legs || []) {
-      const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
-      if (!legDir) { continue; }
-      try {
-        const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
-        if (legMeta.status === 'running') {
-          if (markAborted(legDir, 'wave abort')) { aborted.push(legId); }
-        }
-      } catch { /* skip unreadable leg */ }
-    }
+    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // the call's leg budget
+    const aborted = w.aborted;
     // Only report the wave itself as aborted if its own markAborted write
     // succeeded — mirrors the leg gating above and the --all/single-session
     // gating (aborted[] must list ids ACTUALLY marked aborted per
     // buildAbortResult's doc-comment).
     if (markAborted(sessionDir, 'manual abort')) { aborted.unshift(taskId); }
-    console.log(JSON.stringify(buildAbortResult({ scope: 'wave', taskId, aborted }), null, 2));
+    console.log(JSON.stringify({ ...buildAbortResult({ scope: 'wave', taskId, aborted }), ...(w.cut ? { legsCut: true } : {}) }, null, 2));
     return 0;
   }
 
@@ -246,22 +236,10 @@ async function handleAbort(args) {
 
   // F4: aborting a wave aborts every still-running leg too.
   if (meta.type === 'wave') {
-    const { resolveExistingSessionDir } = require('./session-manager');
-    let aborted = 0;
-    for (const legId of meta.legs || []) {
-      const legDir = legDirOrSkip(resolveExistingSessionDir, project, legId);
-      if (!legDir) { continue; }
-      try {
-        const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
-        // TOCTOU: a leg may complete between this read and markAborted —
-        // best-effort, same contract as abort --all above.
-        if (legMeta.status === 'running') {
-          if (markAborted(legDir, 'wave abort')) { aborted++; }
-        }
-      } catch { /* skip unreadable leg */ }
-    }
+    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // the call's leg budget
     markAborted(sessionDir, 'manual abort');
-    console.log(`Wave ${taskId} marked as aborted (${aborted} running leg(s) aborted).`);
+    console.log(`Wave ${taskId} marked as aborted (${w.aborted.length} running leg(s) aborted).`);
+    if (w.cut) { console.error(require('./utils/leg-budget').cutSentence(w.cap)); }
     return 0;
   }
 

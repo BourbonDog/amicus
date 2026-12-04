@@ -55,7 +55,10 @@ function buildRetryPlan(origWaveId, project, { models } = {}) {
 
   const wanted = models && models.length ? new Set(models) : null;
   const eligible = [];
-  for (const legId of (waveMeta.legs || [])) {
+  const budget = require('../utils/leg-budget').legBudget(); // leg ids from a file: at most one call's budget
+  const legIds = budget.legs(waveMeta.legs);
+  if (budget.cut) { return { eligible: [], error: `wave ${origWaveId}: ${require('../utils/leg-budget').cutSentence(budget.cap)}` }; }
+  for (const legId of legIds) {
     let m;
     try { m = JSON.parse(fs.readFileSync(path.join(getSessionDir(project, legId), 'metadata.json'), 'utf-8')); }
     catch { continue; }

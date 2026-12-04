@@ -24,7 +24,7 @@ const { RUNNING_VERSION } = require('./utils/version-info');
 const { markLive, rollupWaveUsage } = require('./observe/live-doc');
 const { buildLegRows } = require('./observe/council-legs');
 const { sanitizeRunText } = require('./council/run-text');
-const { countWaveLegs, waveLegIds, legUsage } = require('./council/wave-legs');
+const { countWaveLegs, waveLegs, countComplete, legUsage } = require('./council/wave-legs');
 const { withFenceMemo } = require('./utils/fence-memo');
 
 /**
@@ -124,7 +124,8 @@ function statusPayload(project, taskId) {
     name: s.name, status: s.status, waveId: s.waveId || null,
   }));
   const active = (run.stages || []).find(s => s.status === 'running') || null;
-  let legsTotal = null; let legsComplete = null; let legsCut = false; // legsCut: a wave record listed more legs than wave-legs.js reads
+  let legsTotal = null; let legsComplete = null;
+  const budget = require('./utils/leg-budget').legBudget(); // at most 64 wave records and 256 leg ids per call (utils/leg-budget.js)
   // Sum across every sub-wave the active stage launched: a lens stage1 has no
   // seat wave at all, and a critic solo runs beside one. Stays null until at
   // least one sub-wave record exists on disk.
@@ -140,12 +141,14 @@ function statusPayload(project, taskId) {
   // roots the engine records for this fenced run dir, and then read at its PHYSICAL path (stageRoot above).
   const legRoot = active ? stageRoot(active.project, ptr) : null;
   for (const waveId of legRoot ? subWaveIds(active) : []) {
-    const c = countWaveLegs(legRoot, waveId);
-    if (!c) { continue; }
-    legsTotal = (legsTotal || 0) + c.total;
-    legsComplete = (legsComplete || 0) + c.complete;
-    if (c.cut) { legsCut = true; }
-    for (const legId of waveLegIds(legRoot, waveId)) {
+    if (!budget.wave()) { break; }
+    const rec = waveLegs(legRoot, waveId);
+    if (!rec) { continue; }
+    if (rec.cut) { budget.cut = true; } // the record itself listed more than one call reads
+    const legIds = budget.legs(rec.legs);
+    legsTotal = (legsTotal || 0) + legIds.length;
+    legsComplete = (legsComplete || 0) + countComplete(legRoot, legIds);
+    for (const legId of legIds) {
       allLegIds.push(legId);
       const enriched = legUsage(legRoot, legId);
       if (enriched.usage) { usageLegs.push(enriched); }
@@ -158,7 +161,7 @@ function statusPayload(project, taskId) {
     exitCode: run.exitCode !== undefined ? run.exitCode : null,
     version: RUNNING_VERSION,
     degrades: run.degrades || [],
-    ...(legsCut ? { legsCut: true } : {}),
+    ...(budget.cut ? { legsCut: true } : {}),
   };
   if (usageLegs.length) { payload.usage = rollupWaveUsage(usageLegs); }
   if (allLegIds.length) {
@@ -216,7 +219,7 @@ function listRuns(project, onEscaped) {
  * (and, when given, to `refusedIds` as `{ id, why }`, unformatted, for amicus_abort: mcp-agent-text.js :: refusedField).
  * @returns {number} legs newly marked
  */
-function cascadeWave(project, waveId, refused = [], refusedIds = null) {
+function cascadeWave(project, waveId, refused = [], refusedIds = null, budget = null) {
   const { markAborted } = require('./utils/session-abort');
   const { getRunSessionDir } = require('./session-manager');
   const { runText } = require('./council/run-text');
@@ -235,7 +238,7 @@ function cascadeWave(project, waveId, refused = [], refusedIds = null) {
   let n = 0;
   // Non-array `legs` (hand-edited or half-written) would throw out of the
   // for..of and lose the wave-level mark below.
-  for (const legId of Array.isArray(meta.legs) ? meta.legs : []) {
+  for (const legId of budget ? budget.legs(meta.legs) : (Array.isArray(meta.legs) ? meta.legs : [])) { // the call's leg budget (utils/leg-budget.js)
     const legDir = dirOf(legId);
     try { if (legDir && markAborted(legDir, 'council abort')) { n++; } }
     catch { /* skip leg */ }
@@ -261,12 +264,14 @@ function abortCouncilRun(project, taskId) {
   if (run.status !== 'running') { return { alreadyTerminal: true, status: run.status }; }
 
   let cascaded = 0; const refused = []; const refusedIds = [];
+  const budget = require('./utils/leg-budget').legBudget(); // at most 64 wave records and 256 leg ids per call
   for (const s of run.stages || []) {
     // A stage's `project` is followed only when it is this run dir's own root, at its physical path (stageRoot).
     const sRoot = s.status === 'running' ? stageRoot(s.project, ptr) : null;
     if (!sRoot) { continue; }
     for (const waveId of subWaveIds(s)) {
-      try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds); } catch { /* skip sub-wave */ }
+      if (!budget.wave()) { break; }
+      try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds, budget); } catch { /* skip sub-wave */ }
     }
   }
   runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });
@@ -276,7 +281,7 @@ function abortCouncilRun(project, taskId) {
     try { require('./utils/abort-coordinator').waitThenKill(pid).catch(() => {}); }
     catch { /* best-effort */ }
   }
-  return { aborted: true, cascaded, ...(pidRefused ? { pidRefused } : {}), ...(refused.length ? { refused, refusedIds } : {}) };
+  return { aborted: true, cascaded, ...(budget.cut ? { legsCut: true } : {}), ...(pidRefused ? { pidRefused } : {}), ...(refused.length ? { refused, refusedIds } : {}) };
 }
 
 module.exports = {
