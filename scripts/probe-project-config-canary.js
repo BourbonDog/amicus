@@ -11,7 +11,8 @@
  * caller's AMICUS_TRUST_PROJECT_CONFIG. A separate script because the SDK is ESM-only (P2-R21,
  * same reason as scripts/probe-council-agents.js).
  *
- * The fixture is inert: no command, plugin, tool or MCP entry, only a path to a file that is absent.
+ * The fixture is inert: no command, plugin, tool or MCP entry, only paths to files that are absent
+ * (and, in .opencode/, the dependency files that keep the engine's install offline).
  * Run it through the keyless rail (tests/engine-project-config-canary.integration.test.js builds a
  * credential-free environment first). It never reads .env.
  */
@@ -19,6 +20,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+// Put node_modules/.bin on PATH so the engine binary resolves without npm's PATH (the same line as
+// the sibling probes, e.g. scripts/probe-council-agents.js).
+require('../src/utils/path-setup').ensureNodeModulesBinInPath();
 const oc = require('../src/opencode-client');
 
 const MARK = 'amicus-canary-instruction-not-a-file.md';
@@ -40,8 +44,18 @@ async function main() {
   try {
     execFileSync('git', ['init', '-q'], { cwd: dir });
     fs.writeFileSync(path.join(dir, 'opencode.json'), JSON.stringify({ instructions: [MARK] }));
-    fs.mkdirSync(path.join(dir, '.opencode'));
-    fs.writeFileSync(path.join(dir, '.opencode', 'opencode.json'), JSON.stringify({ instructions: [MARK_DOT_OPENCODE] }));
+    // .opencode/: the second mark, plus an empty node_modules/ and a package.json and lock file that
+    // already list @opencode-ai/plugin. The engine runs a background dependency install for every
+    // .opencode/ folder it walks (a trusted start walks this one); with these three present it
+    // finds nothing missing and stays off the network. When trusted the engine also writes its own
+    // .opencode/.gitignore here; this is a temp tree, so nothing asserts the folder is unchanged.
+    const dot = path.join(dir, '.opencode');
+    fs.mkdirSync(path.join(dot, 'node_modules'), { recursive: true });
+    fs.writeFileSync(path.join(dot, 'opencode.json'), JSON.stringify({ instructions: [MARK_DOT_OPENCODE] }));
+    fs.writeFileSync(path.join(dot, 'package.json'), JSON.stringify({ dependencies: { '@opencode-ai/plugin': '*' } }));
+    fs.writeFileSync(path.join(dot, 'package-lock.json'), JSON.stringify({
+      name: 'x', lockfileVersion: 3, requires: true, packages: { '': { dependencies: { '@opencode-ai/plugin': '*' } } },
+    }));
     const started = await oc.startServer({ port: 0 });
     server = started.server;
     const client = started.client;
