@@ -414,6 +414,7 @@ src/
 ├── mcp-agent-doc.js
 ├── mcp-agent-text.js
 ├── mcp-child-argv.js
+├── mcp-client-root.js
 ├── mcp-council-auto-open.js
 ├── mcp-council-awareness.js
 ├── mcp-council-bench.js
@@ -592,6 +593,7 @@ evals/
 | `mcp-agent-doc.js` |  | `agentDoc()`, `agentLine()`, `shownStatus()`, `shownVocab()`, `forCaller()` |
 | `mcp-agent-text.js` |  | `agentText()`, `lateErrorField()`, `agentMetadataText()`, `councilStatusText()`, `readNotesBlock()` |
 | `mcp-child-argv.js` |  | `buildChildArgv()`, `judgeChildArgv()`, `ChildArgvRefused()`, `COMMANDS`, `TOOL_COMMANDS` |
+| `mcp-client-root.js` |  | `getClientRoot()`, `cachedClientRoot()`, `takeClientRootNotice()`, `withClientRootNotice()`, `clientRootsOf()` |
 | `mcp-council-auto-open.js` |  | `autoOpenWorkspace()` |
 | `mcp-council-awareness.js` |  | `subWaveIds()`, `countWaveLegs()`, `elapsedOf()`, `enginePid()`, `readFencedPointer()` |
 | `mcp-council-bench.js` |  | `resolveBenchInput()`, `auditBenchAliases()` |
@@ -938,7 +940,7 @@ evals/
 | `utils/session-index.js` | Global session index (issue #40). | `INDEX_FILENAME`, `recordSession()`, `lookupSessionProject()`, `readIndex()`, `isAbsoluteProjectPath()` |
 | `utils/session-lock.js` |  | `acquireLock()`, `releaseLock()`, `isLockStale()`, `isPidAlive()` |
 | `utils/session-metadata-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionMetadataTmpFiles()`, `unlinkSessionMetadataTmp()`, `evaluateSessionMetadataTmpSweep()` |
-| `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()`, `sessionOwnerProject()` |
+| `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()`, `sessionOwnerProject()`, `sessionOwnerAndDir()` |
 | `utils/session-status.js` | #202: render the engine's SESSION STATUS as a clause on a leg's death report. | `formatSessionStatusSuffix()`, `probeUnknown()`, `isProbeOutcome()`, `isRenderableStatus()`, `MAX_STATUS_MESSAGE_CHARS` |
 | `utils/shared-server.js` |  | `SharedServerManager()` |
 | `utils/spend-ledger.js` |  | `appendSpend()`, `readSpendRows()`, `SPEND_LEDGER_FILE`, `SPEND_LEDGER_SCHEMA_VERSION` |

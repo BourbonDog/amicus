@@ -16,7 +16,6 @@ const { durationBetween } = require('./utils/result-schema');
 const { canonicalProjectPath } = require('./utils/project-path');
 const { isPathInside, passesPathTextRule } = require('./project-root-allowlist');
 const { recordSession } = require('./utils/session-index');
-const { fileURLToPath } = require('url');
 const { RUNNING_VERSION, versionWarning } = require('./utils/version-info');
 const { runWait, registerInProcessRun, settleInProcessRun } = require('./mcp-wait');
 const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
@@ -100,76 +99,8 @@ function getProjectDir(explicitProject) {
   return canonicalProjectPath(os.homedir());
 }
 
-// Cache the client's roots/list result once per server so concurrent tool
-// calls don't each pay a round-trip. Keyed by the McpServer wrapper so distinct
-// servers (e.g. across tests) don't share state.
-const _rootsCache = new WeakMap();
-
-/**
- * Fetch the client's first file:// root via a roots/list round-trip, cached.
- * Returns a canonical path string, or null when roots are unavailable
- * (no client, no roots capability, empty list, non-file roots, or an error).
- * @param {object} mcpServer - the McpServer wrapper exposing `.server`.
- * @returns {Promise<string|null>}
- */
-async function getClientRoot(mcpServer) {
-  const core = mcpServer && mcpServer.server;
-  if (!core || typeof core.listRoots !== 'function') { return null; }
-  if (_rootsCache.has(mcpServer)) { return _rootsCache.get(mcpServer); }
-
-  let resolved = null;
-  try {
-    const caps = typeof core.getClientCapabilities === 'function'
-      ? core.getClientCapabilities() : undefined;
-    if (caps && caps.roots) {
-      const { roots } = await core.listRoots();
-      const fileRoot = Array.isArray(roots)
-        ? roots.find((r) => r && typeof r.uri === 'string' && r.uri.startsWith('file:'))
-        : null;
-      if (fileRoot) {
-        const p = fileURLToPath(fileRoot.uri);
-        // The resolver's walk is the first filesystem contact (a link followed only when its target passes the text
-        // gate, judged against the root's own share), never existsSync; the physical path is used.
-        const lw = require('./utils/fence-resolver');
-        // A folder on the way that cannot be listed is judged by lstat alone (the root is the host's choice).
-        const r = lw.resolvePhysical(path.parse(path.resolve(p)).root, p, { ...lw.resolverOptions(), gateDir: p, lstatWhenUnlistable: true });
-        if (r.ok && r.exists) { resolved = canonicalProjectPath(r.physical); }
-        else { clientRootRefused(mcpServer, p, r.ok ? 'ENOENT' : (r.code || r.reason)); } // said once, never silent
-      }
-    }
-  } catch (err) {
-    logger.warn('roots/list failed, falling back to cwd', { error: err.message });
-  }
-  _rootsCache.set(mcpServer, resolved);
-  return resolved;
-}
-
-// A client root that could not be used: logged once, and a notice on the next tool result (withClientRootNotice).
-const _rootNotices = new WeakMap();
-function clientRootRefused(mcpServer, p, why) {
-  const { runText } = require('./council/run-text');
-  const notice = `Notice: the root the MCP client declared (${runText(String(p))}) could not be checked (${runText(String(why))}), `
-    + "so amicus does not use it: files there are not read, and the project comes from AMICUS_PROJECT_DIR or the server's folder.";
-  logger.warn('MCP client root not used: it could not be checked', { root: String(p), why: String(why) });
-  _rootNotices.set(mcpServer, notice);
-}
-/** The pending client-root notice for `mcpServer`, once (then null). */
-function takeClientRootNotice(mcpServer) {
-  const n = _rootNotices.get(mcpServer) || null;
-  if (n) { _rootNotices.set(mcpServer, null); }
-  return n;
-}
-/** `result` with the pending client-root notice appended as one more text block (once). */
-function withClientRootNotice(result, mcpServer) {
-  const n = takeClientRootNotice(mcpServer);
-  return n && result && Array.isArray(result.content) ? { ...result, content: [...result.content, { type: 'text', text: n }] } : result;
-}
-
-/** The roots the MCP client declared, as a list (getClientRoot: its first file:// root), for mcp-path-door.js :: mcpReadRoots. */
-async function clientRootsOf(mcpServer) {
-  const r = mcpServer ? await getClientRoot(mcpServer) : null;
-  return r ? [r] : [];
-}
+// The client's declared root (roots/list), its cache, deadline and notice: mcp-client-root.js.
+const { getClientRoot, cachedClientRoot, takeClientRootNotice, withClientRootNotice, clientRootsOf } = require('./mcp-client-root');
 
 /**
  * Resolve the project directory, consulting the MCP client's roots when no
@@ -1701,7 +1632,7 @@ async function startMcpServer() {
   );
   // Every session-index lookup in this process goes through the project door (mcp-index-door.js), with the client's
   // root as cached by getClientRoot (fetched below before a call that names an id).
-  require('./mcp-index-door').installIndexDoor(() => (_rootsCache.has(server) ? _rootsCache.get(server) : null));
+  require('./mcp-index-door').installIndexDoor(() => cachedClientRoot(server));
 
   // MCP update notice (spec 2026-08-03): the MCP server replaces the CLI's
   // deliberately-skipped pre-command update check. Fire-and-forget — startup
