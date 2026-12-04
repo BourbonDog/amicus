@@ -39,6 +39,9 @@ function writeWaveMetadata(waveDir, patch) {
     delete safePatch.status;
   }
   const merged = { ...existing, ...safePatch };
+  // The wave's own process records ITSELF (utils/process-record.js) before the metadata names its pid; the
+  // ids come from this call's patch, never from the file read above.
+  if (patch.pid === process.pid && patch.taskId && patch.project) { require('../utils/process-record').recordOwn('wave', patch.taskId, patch.project); }
   writeFileAtomic(metaPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
   return merged;
 }
@@ -109,4 +112,14 @@ function stampLegAttribution(legs, options) {
   }
 }
 
-module.exports = { writeWaveMetadata, writeWaveDoc, finishWave, stampLegAttribution };
+/**
+ * Record the engine a wave started for itself (an OWNED server) in the user-level process record, by the pid
+ * its server handle reports, then name it in the wave's metadata (display and liveness only). The record is
+ * removed when this process exits, which reaps that engine.
+ */
+function recordWaveEngine(waveDir, { waveId, project, goPid }) {
+  require('../utils/process-record').recordProcess({ kind: 'wave-engine', id: waveId, project, pid: goPid, removeAtExit: true });
+  return writeWaveMetadata(waveDir, { goPid });
+}
+
+module.exports = { writeWaveMetadata, recordWaveEngine, writeWaveDoc, finishWave, stampLegAttribution };

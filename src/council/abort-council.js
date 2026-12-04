@@ -51,7 +51,8 @@ function readWave(waveDir) {
 /**
  * Abort a council run via its pointer: checkpoint run.json aborted (abort-wins)
  * and cascade to every in-flight sub-wave + its legs so they settle.
- * @returns {null|{alreadyTerminal: true, status}|{refusedTooMany: string}|{aborted: true, cascaded: number, refused?: string[], refusedIds?: object[], legsCut?: true, refusedCount?: number}}
+ * @returns {null|{alreadyTerminal: true, status}|{refusedTooMany: string}|{aborted: true, cascaded: number, notices?: string[], refused?: string[], refusedIds?: object[], legsCut?: true, refusedCount?: number}}
+ *   `notices`: what was not signalled and why, fixed sentences (utils/abort-signal.js);
  *   `refusedTooMany`: over a ceiling, nothing changed; `refused`: why each refused wave or leg id was skipped
  *   (cascadeWave), named through runText, at most legCap() of them; `refusedIds`: the same as `{ id, why }`.
  */
@@ -91,14 +92,16 @@ function abortCouncilRun(project, taskId) {
     try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds, counted); } catch { /* skip sub-wave */ }
   }
   runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });
-  const pid = aw.enginePid(run, ptr.physical);
-  const pidRefused = !pid && !!(run.pid || runState.readSpawnPid(ptr.physical)); // recorded but not signallable
-  if (pid) {
-    try { require('../utils/abort-coordinator').waitThenKill(pid).catch(() => {}); }
-    catch { /* best-effort */ }
+  // The run's process is the one amicus recorded for this run (utils/abort-signal.js); run.json's pid and
+  // spawn.pid are only compared with that record, never signalled.
+  const sig = require('../utils/abort-signal');
+  const filePid = run.pid !== undefined && run.pid !== null ? run.pid : runState.readSpawnPid(ptr.physical);
+  const plan = sig.planSignal({ project, kind: 'council', id: taskId, filePid });
+  if (plan.pid) {
+    try { sig.stopPlanned([plan]).catch(() => {}); } catch { /* best-effort */ }
   }
   const shown = lb.reportList(refused); const shownIds = lb.reportList(refusedIds).list;
-  return { aborted: true, cascaded, ...(pidRefused ? { pidRefused } : {}),
+  return { aborted: true, cascaded, ...(plan.notices.length ? { notices: plan.notices } : {}),
     ...(refused.length ? { refused: shown.list, refusedIds: shownIds } : {}),
     ...(shown.cut ? { legsCut: true, refusedCount: shown.count } : {}) };
 }

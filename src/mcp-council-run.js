@@ -230,6 +230,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   // read-merge-write has no lock (see run-state.writeSpawnPid).
   try { if (typeof child?.pid === 'number') { runState.writeSpawnPid(runDir, child.pid); } }
   catch { /* best-effort */ }
+  if (typeof child?.pid === 'number') { require('./utils/process-record').recordProcess({ kind: 'council', id: runId, project, pid: child.pid }); } // what an abort signals
   // PR #207 round 2 (A1) + round 5 (A1): the alias-shadow notice's MCP surface,
   // sited past every return that discards `notices` — rationale on its own def.
   auditBenchAliases(bench, chair, critic, notices);

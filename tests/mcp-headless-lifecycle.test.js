@@ -252,6 +252,7 @@ describe('MCP Headless Lifecycle Integration', () => {
       // its own process or parent (abort-coordinator.js :: isSignallablePid); the next test pins that.
       const PID = 424242;
       createSession(tmpDir, taskId, { status: 'running', pid: PID });
+      require('./helpers/process-record').plantRecord(tmpDir, 'session', taskId, PID); // abort signals only a recorded pid
 
       // Mock process.kill BEFORE aborting and keep the mock installed until
       // every grace-kill timer has been drained — a real SIGTERM here would
@@ -293,9 +294,9 @@ describe('MCP Headless Lifecycle Integration', () => {
     });
 
     // The session is still marked aborted (the marker comes first and a marker-honouring session stops
-    // itself); only the fallback signal is refused, and the result says so with the CLI's sentence.
+    // itself); a pid only in the file is never signalled, and the result says so with the CLI's sentence.
     test.each([['own', () => process.pid], ['parent', () => process.ppid]])(
-      'abort when the recorded pid is the %s process: marked aborted, fixed notice, no signal ever sent', async (_label, pidOf) => {
+      'abort when the file pid is the %s process and there is no record: marked aborted, fixed notice, no signal ever sent', async (_label, pidOf) => {
         const taskId = 'abort-self-001';
         createSession(tmpDir, taskId, { status: 'running', pid: pidOf() });
         const killSpy = jest.spyOn(process, 'kill').mockImplementation(() => {});
@@ -304,7 +305,7 @@ describe('MCP Headless Lifecycle Integration', () => {
         try {
           const data = parseResult(await handlers.amicus_abort({ taskId }, tmpDir));
           expect(data.status).toBe('aborted');
-          expect(data.notice).toBe(require('../src/utils/abort-coordinator').REFUSED_PID_MESSAGE.trim());
+          expect(data.notice).toBe(require('../src/utils/abort-signal').SENTENCES.legacy);
           await jest.advanceTimersByTimeAsync(1000);
           expect(killSpy.mock.calls.filter(([, sig]) => sig !== 0)).toEqual([]);
           expect(parseResult(await handlers.amicus_status({ taskId }, tmpDir)).status).toBe('aborted');

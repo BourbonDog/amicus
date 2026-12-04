@@ -42,19 +42,15 @@ function isProbeablePid(pid) {
 }
 
 /**
- * May this pid, read from a FILE (a run.json `pid`, spawn.pid, a session's metadata.json), be
- * signalled? Only a pid shape that is not this process and not its parent. This removes the -1, 0,
- * group, init, self and junk cases; it does NOT prove the pid belongs to the run (a planted
- * ordinary pid still passes: anchoring the pid outside the project is a separate change).
+ * May this pid be signalled? Only a pid shape that is not this process and not its parent. This removes
+ * the -1, 0, group, init, self and junk cases. An abort reaches the helpers below only with a pid from
+ * the user-level process record (utils/abort-signal.js), never with one read from a file in the project.
  * @param {unknown} pid
  * @returns {boolean}
  */
 function isSignallablePid(pid) {
   return isProbeablePid(pid) && pid !== process.pid && pid !== process.ppid;
 }
-
-/** Printed when a recorded pid is refused. Fixed text: it never repeats the recorded value. */
-const REFUSED_PID_MESSAGE = 'The run record names a process id that is not a valid target (a whole number above 1, not this process or its parent); no signal was sent.\n';
 
 /**
  * @returns {boolean} true when a process with this pid exists. EPERM means
@@ -168,5 +164,5 @@ function checkSessionLiveness(metadata) {
 
 module.exports = {
   abortGraceMs, isAlive, killPidBestEffort, killPidHard, waitThenKill, checkSessionLiveness,
-  isProbeablePid, isSignallablePid, REFUSED_PID_MESSAGE,
+  isProbeablePid, isSignallablePid,
 };

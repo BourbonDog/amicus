@@ -53,7 +53,7 @@ function tryCouncilAbort(project, taskId, useJson) {
   } else {
     console.log(`Council run ${taskId} marked as aborted (${res.cascaded} running leg(s) aborted).`);
   }
-  if (res.pidRefused) { process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE); }
+  for (const n of res.notices || []) { process.stderr.write(`${n}\n`); } // what was not signalled, and why (utils/abort-signal.js)
   if (res.refused) { process.stderr.write(`Skipped, not written: ${res.refused.join('; ')}\n`); }
   return 0;
 }
@@ -124,6 +124,7 @@ async function handleAbortTaskJson(args, taskId) {
     // gating (aborted[] must list ids ACTUALLY marked aborted per
     // buildAbortResult's doc-comment).
     if (markAborted(sessionDir, 'manual abort')) { aborted.unshift(taskId); }
+    await require('./abort-process').stopAndNarrate({ project, taskId, meta, say: (l) => process.stderr.write(`${l}\n`) });
     console.log(terminalJson({ ...buildAbortResult({ scope: 'wave', taskId, aborted }),
       ...(shown.cut ? { legsCut: true, legsAbortedCount: shown.count } : {}) }, 2));
     return 0;
@@ -131,26 +132,9 @@ async function handleAbortTaskJson(args, taskId) {
 
   const wasMarked = markAborted(sessionDir, 'manual abort');
 
-  // Same fallback direct-kill as human mode (see the comment on the
-  // equivalent block in handleAbort below) — json mode still needs the
-  // process actually signalled, it just can't narrate it on stdout (stdout
-  // must carry ONLY the doc). Route the same chatter to stderr instead.
-  // A pid read from metadata.json is signalled only when it is a valid target (abort-coordinator.js :: isSignallablePid).
-  if (meta.pid && !require('./utils/abort-coordinator').isSignallablePid(meta.pid)) {
-    process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE);
-  } else if (meta.pid) {
-    const { waitThenKill, abortGraceMs } = require('./utils/abort-coordinator');
-    const graceSec = Math.ceil(abortGraceMs() / 1000);
-    process.stderr.write(`Waiting up to ${graceSec}s for the session process (pid ${meta.pid}) to exit gracefully...\n`);
-    const { killed, exited } = await waitThenKill(meta.pid);
-    if (killed.length > 0) {
-      process.stderr.write(`Process ${meta.pid} did not exit in time — sent SIGTERM (a hard kill on Windows).\n`);
-    } else if (exited.length > 0) {
-      process.stderr.write('Process exited cleanly.\n');
-    } else {
-      process.stderr.write(`Process ${meta.pid} is still running — could not signal it (insufficient permission). It may require manual termination.\n`);
-    }
-  }
+  // Same fallback as human mode (see handleAbort below); stdout must carry ONLY the doc, so the
+  // narration goes to stderr. Only a process amicus recorded itself is signalled (abort-process.js).
+  await require('./abort-process').stopAndNarrate({ project, taskId, meta, say: (l) => process.stderr.write(`${l}\n`) });
 
   // aborted[] must list ids ACTUALLY marked aborted (buildAbortResult's doc
   // comment) — gate on markAborted's own return, matching --all/wave-leg gating.
@@ -249,6 +233,7 @@ async function handleAbort(args) {
     if (w.refused) { console.error(w.refused); return 1; }
     markAborted(sessionDir, 'manual abort');
     console.log(`Wave ${taskId} marked as aborted (${w.aborted.length} running leg(s) aborted).`);
+    await require('./abort-process').stopAndNarrate({ project, taskId, meta, say: (l) => console.log(l) });
     return 0;
   }
 
@@ -260,25 +245,8 @@ async function handleAbort(args) {
   // abort watch does too, so the normal outcome is a graceful exit during
   // the grace window; only a wedged/legacy process gets SIGTERM. The wait is
   // awaited on purpose — bin/amicus.js arms its force-exit watchdog only
-  // after this handler returns.
-  // A pid read from metadata.json is signalled only when it is a valid target (abort-coordinator.js :: isSignallablePid).
-  if (meta.pid && !require('./utils/abort-coordinator').isSignallablePid(meta.pid)) {
-    process.stderr.write(require('./utils/abort-coordinator').REFUSED_PID_MESSAGE);
-  } else if (meta.pid) {
-    const { waitThenKill, abortGraceMs } = require('./utils/abort-coordinator');
-    const graceSec = Math.ceil(abortGraceMs() / 1000);
-    console.log(`Waiting up to ${graceSec}s for the session process (pid ${meta.pid}) to exit gracefully...`);
-    const { killed, exited } = await waitThenKill(meta.pid);
-    if (killed.length > 0) {
-      console.log(`Process ${meta.pid} did not exit in time — sent SIGTERM (a hard kill on Windows).`);
-    } else if (exited.length > 0) {
-      console.log('Process exited cleanly.');
-    } else {
-      // 3.1 contract: an EPERM-unkillable pid lands in NEITHER array —
-      // it is still alive and we could not signal it. Say so honestly.
-      console.log(`Process ${meta.pid} is still running — could not signal it (insufficient permission). It may require manual termination.`);
-    }
-  }
+  // after this handler returns. Only a process amicus recorded itself is signalled (abort-process.js).
+  await require('./abort-process').stopAndNarrate({ project, taskId, meta, say: (l) => console.log(l) });
   return 0;
 }
 

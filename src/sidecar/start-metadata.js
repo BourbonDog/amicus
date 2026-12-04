@@ -50,6 +50,9 @@ function createSessionMetadata(taskId, project, options) {
     ...(tag ? { tag } : {}), // v4.7 F8 (D13): absent-not-null, same merge-preserve idiom as pack above.
   };
 
+  // This process records ITSELF in the user-level process record (utils/process-record.js) before the
+  // metadata names a pid: an abort signals only a recorded process, and the record goes when this process exits.
+  require('../utils/process-record').recordOwn('session', taskId, project);
   writeFileAtomic(metaPath, JSON.stringify(metadata, null, 2), { mode: 0o600 });
 
   return sessionDir;

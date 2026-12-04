@@ -1,0 +1,176 @@
+'use strict';
+/**
+ * Every abort path signals only a process amicus recorded itself, in the user-level record
+ * (src/utils/process-record.js), never a pid read from a file inside the project. Rows per path: CLI
+ * solo, CLI wave, CLI council, MCP solo, MCP wave, MCP council.
+ *
+ * process.kill is replaced by a recording mock for every test; every pid below is a fixture number and
+ * never reaches a real kill. The record folder lives under the hermetic user-level folder the test run
+ * pins (tests/setup/hermetic-config-dir.js).
+ */
+const fs = require('fs');
+const path = require('path');
+const { tempRoot } = require('./helpers/temp-root');
+
+jest.mock('../src/utils/logger', () => ({
+  logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
+}));
+
+const rec = require('../src/utils/process-record');
+const io = require('../src/utils/process-record-io');
+const { SENTENCES, refusedSentence } = require('../src/utils/abort-signal');
+const runState = require('../src/council/run-state');
+const { handleAbort } = require('../src/cli-handlers');
+const { handlers } = require('../src/mcp-server');
+
+const FILE_PID = 61001; const REC_PID = 62002; const FILE_GO = 61003; const REC_GO = 62004;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let project; let killSpy; let errSpy; let logSpy; let decoy; let deadPids;
+beforeEach(() => {
+  process.env.AMICUS_ABORT_GRACE_MS = '20';
+  deadPids = new Set();
+  killSpy = jest.spyOn(process, 'kill').mockImplementation((pid, s) => {
+    if (s === 0 && deadPids.has(pid)) { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; }
+    return true;
+  });
+  errSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+  project = tempRoot('apid-');
+  decoy = null;
+  fs.rmSync(rec.recordsDir(), { recursive: true, force: true });
+});
+afterEach(async () => {
+  await sleep(100); // let a fire-and-forget abort finish against the mock
+  killSpy.mockRestore(); errSpy.mockRestore(); logSpy.mockRestore();
+  jest.restoreAllMocks();
+  try { if (fs.lstatSync(rec.recordsDir()).isSymbolicLink()) { fs.unlinkSync(rec.recordsDir()); } } catch { /* absent */ }
+  if (decoy) { fs.rmSync(decoy, { recursive: true, force: true }); }
+  delete process.env.AMICUS_ABORT_GRACE_MS;
+  fs.rmSync(project, { recursive: true, force: true });
+});
+
+const sent = () => killSpy.mock.calls.filter((c) => c[1] !== 0).map((c) => c[0]);
+const said = () => [...errSpy.mock.calls.map((c) => String(c[0])), ...logSpy.mock.calls.map((c) => c.join(' '))].join('\n');
+const plant = (kind, id, pid, deps = {}) => rec.recordProcess({ kind, id, project, pid }, { readStart: () => null, ...deps });
+
+function seedSession(id, meta) {
+  const dir = path.join(project, '.claude', 'amicus_sessions', id);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId: id, status: 'running', createdAt: new Date().toISOString(), ...meta }));
+}
+function seedCouncil(id, pid) {
+  const runDir = path.join(project, `council-${id}`);
+  runState.initRun(runDir, { schemaVersion: 2, type: 'council-run', runId: id, status: 'running', stages: [], pid, createdAt: new Date().toISOString() });
+  runState.writePointer(project, id, runDir);
+}
+
+// One entry per abort path: how to seed a running run whose file names `filePid`, the record kind, and how to abort it.
+const PATHS = {
+  'CLI solo': { kind: 'session', id: 'beef1001', seed: (p) => seedSession('beef1001', { pid: p }),
+    abort: async () => { await handleAbort({ _: ['abort', 'beef1001'], cwd: project }); return said(); } },
+  'CLI solo --json': { kind: 'session', id: 'beef1002', seed: (p) => seedSession('beef1002', { pid: p }),
+    abort: async () => { await handleAbort({ _: ['abort', 'beef1002'], cwd: project, json: true }); return said(); } },
+  'CLI wave': { kind: 'wave', id: 'cafe1001', seed: (p) => seedSession('cafe1001', { type: 'wave', legs: [], pid: p }),
+    abort: async () => { await handleAbort({ _: ['abort', 'cafe1001'], cwd: project }); return said(); } },
+  'CLI council': { kind: 'council', id: 'c0ffee01', seed: (p) => seedCouncil('c0ffee01', p),
+    abort: async () => { await handleAbort({ _: ['abort', 'c0ffee01'], cwd: project }); await sleep(450); return said(); } },
+  'MCP solo': { kind: 'session', id: 'beef2001', seed: (p) => seedSession('beef2001', { pid: p }),
+    abort: async () => { const r = await handlers.amicus_abort({ taskId: 'beef2001' }, project); await sleep(450); return r.content.map((c) => c.text).join('\n'); } },
+  'MCP wave': { kind: 'wave', id: 'cafe2001', seed: (p) => seedSession('cafe2001', { type: 'wave', legs: [], pid: p }),
+    abort: async () => { const r = await handlers.amicus_abort({ taskId: 'cafe2001' }, project); await sleep(450); return r.content.map((c) => c.text).join('\n'); } },
+  'MCP council': { kind: 'council', id: 'c0ffee02', seed: (p) => seedCouncil('c0ffee02', p),
+    abort: async () => { const r = await handlers.amicus_abort({ taskId: 'c0ffee02' }, project); await sleep(450); return r.content.map((c) => c.text).join('\n'); } },
+};
+
+describe.each(Object.keys(PATHS))('%s', (name) => {
+  const P = PATHS[name];
+
+  test('a pid in the project file and no record: no signal, and the earlier-version sentence', async () => {
+    P.seed(FILE_PID);
+    const out = await P.abort();
+    expect(sent()).toEqual([]);
+    expect(out).toContain(SENTENCES.legacy);
+  });
+
+  test("a matching record: the recorded pid is signalled", async () => {
+    P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
+    const out = await P.abort();
+    expect(sent()).toEqual([REC_PID]);
+    expect(out).not.toContain(SENTENCES.legacy);
+  });
+
+  test("a record and a different file pid: the record's pid is signalled, the file's is ignored and said so", async () => {
+    P.seed(FILE_PID); plant(P.kind, P.id, REC_PID);
+    const out = await P.abort();
+    expect(sent()).toEqual([REC_PID]);
+    expect(out).toContain(SENTENCES.fileIgnored);
+  });
+
+  test('a record whose process is gone: no signal, the record is removed', async () => {
+    P.seed(REC_PID); plant(P.kind, P.id, REC_PID); deadPids.add(REC_PID);
+    const out = await P.abort();
+    expect(sent()).toEqual([]);
+    expect(out).toContain(SENTENCES.gone);
+    expect(fs.existsSync(rec.recordFilePath(project, P.kind, P.id))).toBe(false);
+  });
+
+  test('a record whose start identity no longer matches (pid reuse): no signal', async () => {
+    P.seed(REC_PID); plant(P.kind, P.id, REC_PID, { readStart: () => 'proc:1' });
+    jest.spyOn(io, 'readStartIdentity').mockReturnValue('proc:2');
+    const out = await P.abort();
+    expect(sent()).toEqual([]);
+    expect(out).toContain(SENTENCES.gone);
+  });
+
+  test('a record folder that is a link to a local decoy: no signal, one sentence', async () => {
+    P.seed(REC_PID); plant(P.kind, P.id, REC_PID);
+    decoy = tempRoot('apid-decoy-');
+    fs.cpSync(rec.recordsDir(), decoy, { recursive: true });
+    fs.rmSync(rec.recordsDir(), { recursive: true, force: true });
+    fs.symlinkSync(decoy, rec.recordsDir(), 'junction');
+    const out = await P.abort();
+    expect(sent()).toEqual([]);
+    expect(out).toContain(refusedSentence('link'));
+  });
+
+  test('a record folder that cannot be read as a folder: no signal, one sentence', async () => {
+    P.seed(REC_PID);
+    fs.mkdirSync(path.dirname(rec.recordsDir()), { recursive: true });
+    fs.writeFileSync(rec.recordsDir(), 'x');
+    try {
+      const out = await P.abort();
+      expect(sent()).toEqual([]);
+      expect(out).toContain(refusedSentence('notFolder'));
+    } finally { fs.rmSync(rec.recordsDir(), { force: true }); }
+  });
+});
+
+describe('the wave engine (goPid)', () => {
+  test.each(['CLI', 'MCP'])("%s: the engine is signalled from its own record, never from the wave file's goPid", async (via) => {
+    seedSession('cafe3001', { type: 'wave', legs: [], pid: REC_PID, goPid: FILE_GO });
+    plant('wave', 'cafe3001', REC_PID); plant('wave-engine', 'cafe3001', REC_GO);
+    if (via === 'CLI') { await handleAbort({ _: ['abort', 'cafe3001'], cwd: project }); }
+    else { await handlers.amicus_abort({ taskId: 'cafe3001' }, project); await sleep(450); }
+    expect(sent().sort()).toEqual([REC_PID, REC_GO].sort());
+  });
+
+  test('a goPid in the wave file and no engine record: the engine is not signalled', async () => {
+    seedSession('cafe3002', { type: 'wave', legs: [], pid: REC_PID, goPid: FILE_GO });
+    plant('wave', 'cafe3002', REC_PID);
+    const r = await handlers.amicus_abort({ taskId: 'cafe3002' }, project); await sleep(450);
+    expect(sent()).toEqual([REC_PID]);
+    expect(r.content[0].text).toContain(SENTENCES.legacy);
+  });
+});
+
+describe('results never echo a value from a project file', () => {
+  test('a planted pid with control characters never reaches the output', async () => {
+    seedSession('beef4001', { pid: '\u001b]0;x\u0007' });
+    await handleAbort({ _: ['abort', 'beef4001'], cwd: project });
+    expect(said()).not.toContain('\u001b');
+    const r = await handlers.amicus_abort({ taskId: 'beef4001' }, project);
+    expect(r.content.map((c) => c.text).join('')).not.toContain('\u001b');
+    expect(sent()).toEqual([]);
+  });
+});

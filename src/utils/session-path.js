@@ -67,4 +67,19 @@ function safeSessionDir(project, taskId) {
   return safeSessionDirUnder(project, SESSIONS_DIR, taskId);
 }
 
-module.exports = { safeSessionDir, safeSessionDirUnder };
+/**
+ * The project whose session directory safeSessionDir picks for taskId: the given project when the session
+ * is there, else the project the user-level index recorded it under (when it is there), else the given
+ * project. The process record of a session is keyed by this project (utils/process-record.js).
+ * @returns {string}
+ */
+function sessionOwnerProject(project, taskId) {
+  try { if (existingDirUnderProject(project, taskId)) { return project; } } catch { return project; }
+  const indexedProject = lookupSessionProject(taskId);
+  if (indexedProject && canonicalProjectPath(indexedProject) !== canonicalProjectPath(project)) {
+    try { if (existingDirUnderProject(indexedProject, taskId)) { return indexedProject; } } catch { /* the given project */ }
+  }
+  return project;
+}
+
+module.exports = { safeSessionDir, safeSessionDirUnder, sessionOwnerProject };

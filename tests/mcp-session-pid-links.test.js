@@ -1,9 +1,9 @@
 'use strict';
 /**
  * The MCP server's own session paths follow the lane's two rules:
- * - a pid read from a session's metadata.json is probed or signalled only when it is a valid target
- *   (utils/abort-coordinator.js :: isSignallablePid); amicus_abort says so with the CLI's fixed
- *   sentence (REFUSED_PID_MESSAGE), and amicus_status treats an unusable pid as no pid;
+ * - a pid read from a session's metadata.json is never signalled: amicus_abort signals only the pid in
+ *   the user-level process record (utils/abort-signal.js) and, with none, says so with the CLI's fixed
+ *   sentence (SENTENCES.legacy); amicus_status probes it only when it is a valid shape, else reads no pid;
  * - a `.claude` or sessions dir that is itself a link is never followed: getSessionDir and the
  *   session path resolver refuse it, and amicus_list does not list through it.
  * process.kill is a recording mock in every test; no real process is signalled.
@@ -18,7 +18,8 @@ jest.mock('../src/utils/logger', () => ({
 }));
 
 const { handlers } = require('../src/mcp-server');
-const { REFUSED_PID_MESSAGE } = require('../src/utils/abort-coordinator');
+const LEGACY = require('../src/utils/abort-signal').SENTENCES.legacy;
+const { plantRecord } = require('./helpers/process-record');
 const { getSessionDir } = require('../src/session-manager');
 const { safeSessionDir } = require('../src/utils/session-path');
 
@@ -44,12 +45,12 @@ function writeSession(taskId, meta) {
 }
 const parse = (res) => JSON.parse(res.content[0].text);
 
-describe('amicus_abort: a refused metadata.json pid is reported with the CLI sentence and never signalled', () => {
+describe('amicus_abort: a metadata.json pid with no record is reported with the CLI sentence and never signalled', () => {
   test.each([[-1], [1], [process.pid]])('single session, pid %p', async (pid) => {
     writeSession('beefb0b1', { status: 'running', pid });
     const body = parse(await handlers.amicus_abort({ taskId: 'beefb0b1' }, project));
     expect(body.status).toBe('aborted');
-    expect(body.notice).toBe(REFUSED_PID_MESSAGE.trim());
+    expect(body.notice).toBe(LEGACY);
     await new Promise((r) => setTimeout(r, 300));
     expect(killSpy).not.toHaveBeenCalled();
   });
@@ -57,13 +58,14 @@ describe('amicus_abort: a refused metadata.json pid is reported with the CLI sen
   test('wave, pid -1', async () => {
     writeSession('beefb0b2', { status: 'running', type: 'wave', legs: [], pid: -1 });
     const body = parse(await handlers.amicus_abort({ taskId: 'beefb0b2' }, project));
-    expect(body.notice).toBe(REFUSED_PID_MESSAGE.trim());
+    expect(body.notice).toBe(LEGACY);
     await new Promise((r) => setTimeout(r, 300));
     expect(killSpy.mock.calls.filter(([p]) => p === -1)).toEqual([]);
   });
 
-  test('an ordinary pid carries no notice (unchanged)', async () => {
+  test('a recorded pid carries no notice', async () => {
     writeSession('beefb0b3', { status: 'running', pid: 54321 });
+    plantRecord(project, 'session', 'beefb0b3', 54321);
     const body = parse(await handlers.amicus_abort({ taskId: 'beefb0b3' }, project));
     expect('notice' in body).toBe(false);
   });
