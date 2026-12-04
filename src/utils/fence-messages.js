@@ -111,4 +111,29 @@ function runDirUnreadableText(fence) {
   return `run dir unreadable (${fence.code})`;
 }
 
-module.exports = { refusalSentence, nameKind, runDirUnreadableText, outDirLinkSentence, hardLinkSentence };
+/**
+ * The refusal for a path an MCP tool argument names (mcp-path-door.js), naming the argument (a fixed key)
+ * and the refused entry (sanitized here), and saying what to do. The argument's value is never echoed raw.
+ * @param {{reason: string, code?: string, component?: string, platform?: string}} r the door's refusal
+ * @param {string} label the argument's name ('briefingFile', 'pack', 'project' ...)
+ * @param {string} named the refused entry, relative to the allowed root it lies in
+ * @returns {string}
+ */
+function agentPathSentence(r, label, named) {
+  if (r.reason === 'link') {
+    return `${label} goes through a link (${runText(String(named))}), which amicus does not follow for a path an agent passes. `
+      + 'Pass the real path instead.';
+  }
+  if (r.reason === 'name') {
+    return `${label} names an entry (${runText(String(named))}) that its folder does not list under that spelling (a short 8.3 `
+      + 'name, a stream or a reserved name). Pass the path exactly as the folder shows it.';
+  }
+  if (r.reason === 'not-file') { return `${label} is not a regular file.`; }
+  if (r.reason === 'missing') { return `${label} does not exist.`; }
+  if (r.reason === 'unreadable' && (r.code === 'EACCES' || r.code === 'EPERM')) {
+    return `${label} cannot be checked for links: a directory on the way cannot be listed (permission denied).`;
+  }
+  return `${label} cannot be read (${runText(String(r.code || 'unreadable'))}).`;
+}
+
+module.exports = { refusalSentence, nameKind, runDirUnreadableText, outDirLinkSentence, hardLinkSentence, agentPathSentence };

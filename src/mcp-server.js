@@ -322,11 +322,12 @@ const handlers = {
     // below; the in-process shared-server branch further down) — a pack must
     // not behave differently depending on which path fired.
     let packForward = {};
-    if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [project])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
+    const pk = require('./mcp-path-args').mcpPackRef(input.pack, project); // the text rule, then the door for a pack FILE
+    if (pk.error) { return textResult(pk.error, true); }
     if (input.pack !== undefined) {
       // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
       const pr = require('./mcp-pack-apply').applyPackForMcp({
-        toolName: 'amicus_start', packRef: input.pack, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
+        toolName: 'amicus_start', packRef: pk.ref, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
       });
       if (pr.error) {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -1339,11 +1340,12 @@ const handlers = {
     // instead of turning them into an ignore-notice; this handler forwards
     // them to the spawned CLI child's argv below.
     let packForward = {};
-    if (input.pack !== undefined && !passesPathTextRule(String(input.pack), [cwd])) { return textResult(`pack ${REMOTE_PATH_REFUSAL}`, true); }
+    const pk = require('./mcp-path-args').mcpPackRef(input.pack, cwd); // the text rule, then the door for a pack FILE
+    if (pk.error) { return textResult(pk.error, true); }
     if (input.pack !== undefined) {
       // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
       const pr = require('./mcp-pack-apply').applyPackForMcp({
-        toolName: 'amicus_fanout', packRef: input.pack, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
+        toolName: 'amicus_fanout', packRef: pk.ref, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
       });
       // v4.5 final-review T15-m1: amicus_start's own pack-error branch above
       // keeps code+hint via buildErrorDoc's JSON envelope; amicus_fanout's

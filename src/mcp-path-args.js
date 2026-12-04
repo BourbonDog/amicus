@@ -1,10 +1,14 @@
 /**
- * amicus_council_run's path arguments, judged by their text before any filesystem call.
- *
- * `briefingFile` is read in-process, `claudeReviewFile` is handed to the spawned engine, and `pack`
- * may name a pack file: each comes from an agent's tool call, which hostile repository content can
- * steer. project-root-allowlist.js :: passesPathTextRule refuses a network, device or macOS /net path
- * unless it lies under an allowed project root by text. A local path or a pack NAME passes unchanged.
+ * The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's
+ * `briefingFile` (read in-process) and `claudeReviewFile` (handed, as its physical path, to the spawned
+ * engine), and a path-form `pack` of amicus_start / amicus_fanout / amicus_council_run (read in-process).
+ * Each comes from an agent's tool call, which hostile repository content can steer.
+ * 1. mcpPathArgsError: the text rule, before any filesystem call (project-root-allowlist.js ::
+ *    passesPathTextRule refuses a network, device or macOS /net path unless it lies under an allowed project
+ *    root by text). A local path or a pack NAME passes unchanged.
+ * 2. mcpFileArgs / mcpPackRef: the door (mcp-path-door.js :: agentPath, kind 'file'): resolved component by
+ *    component from the allowed root that holds it, no link anywhere below that root, a regular file. The
+ *    caller operates on the physical paths returned, never on the text it was given.
  */
 'use strict';
 
@@ -28,4 +32,43 @@ function mcpPathArgsError(input, project) {
   return null;
 }
 
-module.exports = { mcpPathArgsError };
+/**
+ * A `pack` argument through the door when it names a FILE (pack/pack-store.js :: resolvePackRef's path form,
+ * resolved against the process cwd as readPack resolves it); a pack NAME is returned unchanged (it names a
+ * file in the user's own packs folder). The text rule comes first.
+ * @param {unknown} pack
+ * @param {string} [project]
+ * @returns {{ref: string|undefined} | {error: string}}
+ */
+function mcpPackRef(pack, project) {
+  if (pack === undefined) { return { ref: undefined }; }
+  if (!passesPathTextRule(String(pack), [project])) { return { error: `pack ${REMOTE_PATH_REFUSAL}` }; }
+  const r = require('./pack/pack-store').resolvePackRef(pack);
+  if (r.kind !== 'path') { return { ref: pack }; } // a name (or a malformed one, which readPack refuses)
+  const d = require('./mcp-path-door').agentPath(r.path, { label: 'pack', extraRoots: [project] });
+  return d.ok ? { ref: d.physical } : { error: d.message };
+}
+
+/**
+ * amicus_council_run's file arguments through the door, after mcpPathArgsError.
+ * @param {{briefingFile: string, claudeReviewFile?: unknown, pack?: unknown}} input
+ * @param {string} project
+ * @returns {{briefingFile: string, claudeReviewFile?: string, pack?: string} | {error: string}}
+ */
+function mcpFileArgs(input, project) {
+  const { agentPath } = require('./mcp-path-door');
+  const out = {};
+  const files = [['briefingFile', input.briefingFile, undefined], ['claudeReviewFile', input.claudeReviewFile, project]];
+  for (const [key, value, base] of files) {
+    if (value === undefined || value === null || value === '') { continue; }
+    const d = agentPath(String(value), { label: key, base, extraRoots: [project] });
+    if (!d.ok) { return { error: d.message }; }
+    out[key] = d.physical;
+  }
+  const pk = mcpPackRef(input.pack, project);
+  if (pk.error) { return { error: pk.error }; }
+  if (pk.ref !== undefined) { out.pack = pk.ref; }
+  return out;
+}
+
+module.exports = { mcpPathArgsError, mcpPackRef, mcpFileArgs };
