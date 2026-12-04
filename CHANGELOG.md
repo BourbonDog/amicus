@@ -85,6 +85,8 @@ All notable changes to Amicus are documented here. Format follows
   paths amicus prints (for example a `--json` document's `sessionDir`) are the link's target. The
   project directory itself may be reached through a link, and a project kept under OneDrive is not
   affected (cloud placeholders do not read as links; measured on Windows).
+- **Use a dedicated `--out-dir` (MCP: `outDir`).** An existing one, `.` included, is refused when it holds any
+  link, even an unrelated one such as a `node_modules` junction; choose an empty folder, or one only amicus writes to.
 - **A project opened through an 8.3 short spelling sees its own runs.** amicus places the project's
   real path with the system's own long spelling (`C:\Users\RUNNER~1\...` becomes the full folder name),
   so a run recorded with the long spelling is no longer refused as lying outside a project whose
