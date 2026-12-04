@@ -3,6 +3,19 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Changed
+
+- **Project-level engine configuration is no longer loaded unless trusted.** A project's own
+  `opencode.json`, `opencode.jsonc` and `.opencode/` directory are now ignored by every command
+  that starts the engine (`start`, `continue`, `resume`, `fanout`, `council run`, the MCP tools and
+  the GUI), and Amicus no longer copies MCP servers from a project's `opencode.json`, with or
+  without `--no-mcp`. Your global configuration (`~/.config/opencode/`) and a file you name with
+  `--mcp-config` are unaffected. To trust a project, set `AMICUS_TRUST_PROJECT_CONFIG=1` or
+  `"trustProjectConfig": true` in the amicus config; any other value leaves the project untrusted.
+  See [docs/configuration.md](docs/configuration.md#project-level-engine-configuration).
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

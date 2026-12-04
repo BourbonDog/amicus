@@ -1011,7 +1011,7 @@ describe('OpenCode Client Wrapper', () => {
       });
 
       const { loadMcpConfig } = require('../src/opencode-client');
-      const result = loadMcpConfig(undefined, projectDir);
+      const result = loadMcpConfig(undefined, projectDir, { trusted: true });
 
       expect(result).toEqual(mcpConfig);
       // Must have probed the project-dir path, and must NOT have found config via cwd.
@@ -1032,7 +1032,7 @@ describe('OpenCode Client Wrapper', () => {
       fs.readFileSync.mockReturnValue(JSON.stringify({ mcp: mcpConfig }));
 
       const { loadMcpConfig } = require('../src/opencode-client');
-      const result = loadMcpConfig();
+      const result = loadMcpConfig(undefined, undefined, { trusted: true });
 
       expect(result).toEqual(mcpConfig);
       expect(fs.existsSync).toHaveBeenCalledWith(cwdConfigPath);

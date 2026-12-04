@@ -421,7 +421,7 @@ P2-R38).
 rendered for `council-seat`/`council-support` — the run directory, its `_scratch` support-leg
 directory, and the project tree too when a local tool is opted in (ruling P2-R39) — and refuses
 before any launch if an `opencode.json` or `.opencode/agent` file the engine loads for that
-directory (the tree's, or your global config) altered them — naming that config as the cause
+directory (the tree's, when the project is trusted, or your global config) altered them — naming that config as the cause
 and `--agent` as the knowingly-unprotected alternative (ruling P2-R33). An `external_directory`
 allow after the wildcard deny is exempted only when it is the engine's own tool-output cache
 under its own XDG-first data directory (`$XDG_DATA_HOME/opencode` when set, else

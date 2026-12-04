@@ -762,8 +762,12 @@ OpenCode Agent Types:
   NOTE: --agent chat is interactive-only (incompatible with --no-ui).
   Headless mode defaults to build agent.
 
-Custom agents defined in ~/.config/opencode/agents/ or
-.opencode/agents/ are also supported.
+Custom agents defined in ~/.config/opencode/agents/ are also supported, and a
+project's own .opencode/agents/ when the project is trusted (see below).
+
+Project-level engine configuration (opencode.json, opencode.jsonc, .opencode/)
+is not loaded unless the project is trusted: set AMICUS_TRUST_PROJECT_CONFIG=1
+or "trustProjectConfig": true in the amicus config.
 
 Examples:
   amicus start --model google/gemini-2.5 --prompt "Debug auth issue"

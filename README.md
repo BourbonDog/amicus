@@ -547,6 +547,8 @@ Manual registration and per-tool detail are in **[docs/usage.md § MCP Server](.
 
 `amicus setup` is the recommended way to configure Amicus — it writes API keys to `~/.config/amicus/.env` (`0600`) and persists your default model and aliases. Every environment variable (API keys, behavior tuning, headless poller, GUI/debug, process lifecycle) is documented in **[docs/configuration.md](./docs/configuration.md)**. v2.0.0 removed the legacy `SIDECAR_*` → `AMICUS_*` env-var mapping entirely; see [docs/SHIMS.md](./docs/SHIMS.md) for the removal record and rename table.
 
+**Project-level engine configuration.** Project-level engine configuration is no longer loaded unless trusted: Amicus ignores a project's own `opencode.json`, `opencode.jsonc` and `.opencode/` unless you set `AMICUS_TRUST_PROJECT_CONFIG=1` or `"trustProjectConfig": true` in `config.json`. See **[docs/configuration.md § Project-level engine configuration](./docs/configuration.md#project-level-engine-configuration)**.
+
 **New to the disk footprint?** The config tree's file-by-file contents, session storage layout, where (and whether) logs are written, `config.json`'s exact shape, and full uninstall instructions all live in **[docs/configuration.md § Where things live](./docs/configuration.md#where-things-live)**.
 
 ---

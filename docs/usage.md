@@ -1029,7 +1029,7 @@ The `--agent` option controls which OpenCode agent drives the session:
 | **Build** | Full-access primary agent (headless default) | Read, write, bash, task |
 | **Plan** | Analysis without edits | Read, search, bash; no edits |
 
-`--agent Chat` is interactive-only and incompatible with `--no-ui`. Custom agents defined in `~/.config/opencode/agents/` or `.opencode/agents/` are also supported.
+`--agent Chat` is interactive-only and incompatible with `--no-ui`. Custom agents defined in `~/.config/opencode/agents/` are also supported, and a project's own `.opencode/agents/` when the project is trusted ([Project-level engine configuration](configuration.md#project-level-engine-configuration)).
 
 ---
 

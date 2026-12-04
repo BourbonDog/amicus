@@ -322,6 +322,23 @@ more.
 | `AMICUS_MAX_SESSIONS` | Maximum number of concurrent sessions the shared OpenCode server (`src/utils/shared-server.js`) will track before rejecting new ones. Renamed from `SIDECAR_MAX_SESSIONS` in v2.0.0. | `20` |
 | `AMICUS_BASE_URL_NORMALIZE` | Set `0` to stop amicus from carrying a host-form `ANTHROPIC_BASE_URL` into the engine as `<value>/v1`. Host-form is the Anthropic-SDK convention (the SDK appends `/v1`); OpenCode treats the value as a full prefix, so unnormalized host-form 404s every direct-Anthropic leg. | `1` |
 | `AMICUS_NO_NETWORK_PROBES` | Set `1` to turn off the live provider probes `amicus doctor` runs AND the weekly background catalog refresh + the once-a-day alias notice (#238 D5). Only the literal `1` counts. | *(unset)* |
+| `AMICUS_TRUST_PROJECT_CONFIG` | Trust project-level engine configuration (see below). `1` or `true` trusts; `0`, `false` or empty does not; any other value is treated as not trusted. | *(unset)* |
+
+### Project-level engine configuration
+
+Project-level engine configuration is no longer loaded unless trusted. "Project-level" means an
+`opencode.json`, `opencode.jsonc` or `.opencode/` directory in the project directory or in any
+parent up to the repository root. Your global configuration (`~/.config/opencode/`) still loads,
+and so does a file you name with `--mcp-config <path>`.
+
+- Untrusted (the default): Amicus starts the engine with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and
+  does not read MCP servers from the project's `opencode.json`.
+- To trust a project, use one of these (the first one that is set decides):
+  1. `AMICUS_TRUST_PROJECT_CONFIG`: `1` or `true` trusts; `0`, `false` or empty does not; any other
+     value is treated as not trusted;
+  2. `"trustProjectConfig": true` in `config.json`; `false` does not trust, and any non-boolean
+     value is treated as not trusted.
+- The MCP shared server reads the setting when it starts: restart the MCP server after changing it.
 
 ---
 
@@ -753,7 +770,11 @@ level includes everything above it.
   // the hard guards both take precedence over this key either way).
   "workspace": {
     "autoOpen": false
-  }
+  },
+
+  // Project-level engine configuration is not loaded unless trusted. `true` trusts every project
+  // (prefer AMICUS_TRUST_PROJECT_CONFIG=1 per run). See "Project-level engine configuration".
+  "trustProjectConfig": false
 }
 ```
 

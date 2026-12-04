@@ -17,6 +17,7 @@ if (out) {
     flag: flag === undefined ? null : flag,
     args: process.argv.slice(2),
     configContent: process.env.OPENCODE_CONFIG_CONTENT ? 'present' : 'absent',
+    disableProjectConfig: process.env.OPENCODE_DISABLE_PROJECT_CONFIG === undefined ? null : process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
     hasProviderKey: ['OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'DEEPSEEK_API_KEY'].some((k) => process.env[k] !== undefined),
   }));
 }

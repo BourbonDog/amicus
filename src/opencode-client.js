@@ -839,7 +839,15 @@ async function startServer(options = {}) {
   // reads; null whenever a budget is set (the wrapper overrides the flag then).
   const ambientOutputTokenFlag = outputBudget === null && typeof process.env[OUTPUT_TOKEN_FLAG] === 'string'
     ? process.env[OUTPUT_TOKEN_FLAG] : null;
-  const sdkServer = await withOutputTokenFlag(outputBudget, () => createOpencodeServer(serverOptions));
+  // Project-level engine configuration (the project's opencode.json, opencode.jsonc and .opencode/)
+  // is loaded only when trusted: untrusted, OPENCODE_DISABLE_PROJECT_CONFIG=1 rides THIS synchronous
+  // spawn only, the same set-around-the-call pattern as withOutputTokenFlag
+  // (utils/project-config-trust.js :: withProjectConfigFlag). This is the one createOpencodeServer
+  // call in src/, so every engine amicus starts goes through it.
+  const { resolveProjectConfigTrust, withProjectConfigFlag } = require('./utils/project-config-trust');
+  const projectTrust = resolveProjectConfigTrust();
+  const sdkServer = await withProjectConfigFlag(projectTrust.trusted,
+    () => withOutputTokenFlag(outputBudget, () => createOpencodeServer(serverOptions)));
   const { logger } = require('./utils/logger');
   logger.debug('OpenCode server started', {
     startMs: Date.now() - startedAt,
@@ -860,6 +868,8 @@ async function startServer(options = {}) {
   // Stamped beside the budget for the same reader (headless.js's death report).
   // Named mutant "AMBIENTNOTSTAMPED" (tests/opencode-client-output-flag.test.js).
   server.ambientOutputTokenFlag = ambientOutputTokenFlag;
+  // Whether this engine was spawned trusting project-level configuration.
+  server.projectConfigTrusted = projectTrust.trusted;
 
   return { client, server };
 }
@@ -872,9 +882,11 @@ async function startServer(options = {}) {
  *   `opencode.json` against. Falls back to `process.cwd()` only when omitted.
  *   Callers launched by Claude Code/MCP/Cowork must pass the --cwd target here,
  *   since the process cwd is NOT the project directory in those environments.
+ * @param {{trusted?: boolean}} [options] - `trusted` overrides
+ *   utils/project-config-trust.js :: resolveProjectConfigTrust (tests use it)
  * @returns {object|null} MCP configuration or null if not found
  */
-function loadMcpConfig(configPath, projectDir) {
+function loadMcpConfig(configPath, projectDir, options = {}) {
   const fs = require('fs');
   const path = require('path');
   const os = require('os');
@@ -889,9 +901,13 @@ function loadMcpConfig(configPath, projectDir) {
   // Global config location
   paths.push(path.join(os.homedir(), '.config', 'opencode', 'opencode.json'));
 
-  // Project-level config — resolved against the passed project dir when known,
-  // falling back to cwd only if no project dir was threaded through.
-  paths.push(path.join(projectDir || process.cwd(), 'opencode.json'));
+  // Project-level config — read only when the project is trusted
+  // (utils/project-config-trust.js :: resolveProjectConfigTrust), resolved against the passed
+  // project dir when known, falling back to cwd only if no project dir was threaded through.
+  const trusted = typeof options.trusted === 'boolean'
+    ? options.trusted
+    : require('./utils/project-config-trust').resolveProjectConfigTrust().trusted;
+  if (trusted) { paths.push(path.join(projectDir || process.cwd(), 'opencode.json')); }
 
   for (const configFile of paths) {
     try {
