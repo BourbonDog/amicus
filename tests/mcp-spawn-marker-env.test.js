@@ -6,8 +6,8 @@
  * has it (set by cli-handlers.js :: handleMcp), so a --trust-project-config that reached a child's
  * argv is not honoured (utils/project-config-trust.js :: resolveProjectConfigTrust). This drives
  * the real mcp-server.js :: spawnSidecarProcess through the tool handlers that spawn: continue,
- * resume, council run (its injected spawnFn) and setup. child_process is a recording spy that
- * starts nothing; every other child_process entry point refuses.
+ * resume, council run (its injected spawnFn), setup, start (its CLI-child path) and fanout.
+ * child_process is a recording spy that starts nothing; every other child_process entry point refuses.
  */
 const fs = require('fs');
 const os = require('os');
@@ -95,5 +95,21 @@ test('amicus_setup: the CLI child carries the MCP server marker', async () => {
   expect(res.isError).toBeFalsy();
   const s = lastSpawn();
   expect(s.argv.slice(1)).toEqual(['setup']);
+  expect(s.env[MARKER]).toBe('1');
+});
+
+test('amicus_start (the CLI-child path, not the shared engine): the child carries the MCP server marker', async () => {
+  const res = await handlers.amicus_start({ prompt: 'p', model: 'a/b', noUi: false }, tmp, null);
+  expect(res.isError).toBeFalsy();
+  const s = lastSpawn();
+  expect(s.argv).toContain('start');
+  expect(s.env[MARKER]).toBe('1');
+});
+
+test('amicus_fanout: the CLI child carries the MCP server marker', async () => {
+  const res = await handlers.amicus_fanout({ prompt: 'compare approaches', models: ['a/b', 'c/d'] }, tmp, null);
+  expect(res.isError).toBeFalsy();
+  const s = lastSpawn();
+  expect(s.argv).toContain('fanout');
   expect(s.env[MARKER]).toBe('1');
 });
