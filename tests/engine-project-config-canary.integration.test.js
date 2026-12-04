@@ -17,6 +17,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { buildKeylessEnv } = require('../scripts/run-integration-keyless');
+const { dropCredentialNames } = require('../scripts/canary-env');
 
 const PROBE = path.join(__dirname, '..', 'scripts', 'probe-project-config-canary.js');
 const TIMEOUT_MS = 120000;
@@ -42,7 +43,8 @@ function probeOnce(trustValue) {
 }
 
 function probe(trustValue) {
-  const env = buildKeylessEnv(process.env, sandboxHome);
+  // buildKeylessEnv strips provider keys; the canary also drops every credential-named variable.
+  const env = dropCredentialNames(buildKeylessEnv(process.env, sandboxHome));
   delete env.AMICUS_TRUST_PROJECT_CONFIG;
   delete env.AMICUS_UNDER_MCP_SERVER;
   delete env.OPENCODE_DISABLE_PROJECT_CONFIG;
