@@ -27,8 +27,14 @@ const NETWORK_LINK = 'is, or goes through a link to, a network or device locatio
   + 'pass a local path, or add its root to AMICUS_PROJECT_ROOTS.';
 
 /** The refusal for a file read over MCP that lies in none of mcpReadRoots. */
-const OUTSIDE_READ_ROOTS = 'is not inside a folder amicus reads over MCP (the project, a root the MCP client declared, a folder listed in '
-  + 'AMICUS_PROJECT_ROOTS, or the temp folder); move it there, or add its folder to AMICUS_PROJECT_ROOTS.';
+const OUTSIDE_READ_ROOTS = 'is not inside a folder amicus reads over MCP: it must be in a folder the MCP client opened, a folder listed in '
+  + "AMICUS_PROJECT_ROOTS, or the temp folder (the call's project counts when it lies in one of those, in AMICUS_PROJECT_DIR, or in "
+  + 'the folder the server was started in). Move it there, or add its folder to AMICUS_PROJECT_ROOTS.';
+
+/** The folder the MCP server process was started in (physical), captured once at start (mcp-server.js :: startMcpServer). */
+let serverStartDir = null;
+/** Capture (or, in tests, set or clear) the server's start folder. */
+function setServerStartDir(dir) { serverStartDir = dir ? String(dir) : null; }
 
 /**
  * THE root policy for files the MCP server reads on an agent's word (briefingFile, claudeReviewFile, a pack
@@ -45,9 +51,11 @@ const OUTSIDE_READ_ROOTS = 'is not inside a folder amicus reads over MCP (the pr
  */
 function mcpReadRoots({ project, clientRoots = [] } = {}) {
   const roots = []; const dropped = [];
-  if (project && !holdsHome(project)) { roots.push(project); }
   const listed = String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter).map((r) => r.trim()).filter(Boolean);
   for (const r of [...clientRoots.filter(Boolean), ...listed]) { (holdsHome(r) ? dropped : roots).push(r); }
+  // The agent picks `project`: it counts only at or below a source the agent cannot pick (none of them home).
+  const sources = [...roots, process.env.AMICUS_PROJECT_DIR, serverStartDir].filter((x) => x && !holdsHome(x));
+  if (project && !holdsHome(project) && sources.some((src) => below(project, src))) { roots.push(project); }
   roots.push(os.tmpdir());
   const out = [...new Set(roots)];
   Object.defineProperty(out, 'dropped', { value: dropped, enumerable: false });
@@ -56,6 +64,12 @@ function mcpReadRoots({ project, clientRoots = [] } = {}) {
 
 /** Appended to an outside-roots refusal when a declared or listed root was dropped for holding home. */
 const DROPPED_SENTENCE = ' A client root or AMICUS_PROJECT_ROOTS entry that is, or holds, the home folder does not count.';
+
+/** Is the physical `p` at or below `src` (by its spelling, or by `src`'s trusted real path)? */
+function below(p, src) {
+  if (allow.isPathInside(p, src)) { return true; }
+  try { return allow.isPathInside(p, require('./utils/trusted-real').trustedRealpath(src)); } catch { return false; }
+}
 
 /**
  * Is `dir` the home folder, or a folder that holds it (by spelling, or by the home folder's real path)?
@@ -110,4 +124,4 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   return { ok: true, physical: r.physical, exists: true };
 }
 
-module.exports = { agentPath, mcpReadRoots, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };
+module.exports = { agentPath, mcpReadRoots, setServerStartDir, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };

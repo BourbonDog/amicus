@@ -28,9 +28,11 @@ beforeEach(() => {
   for (const d of [project, tmp]) { fs.mkdirSync(d, { recursive: true }); }
   jest.spyOn(os, 'homedir').mockReturnValue(home);
   jest.spyOn(os, 'tmpdir').mockReturnValue(tmp);
+  process.env.AMICUS_PROJECT_DIR = project; // the host pins the project: it counts (the N1 rows below remove this)
 });
 afterEach(() => {
   jest.restoreAllMocks();
+  require('../src/mcp-path-door').setServerStartDir(null);
   while (links.length) { try { fs.unlinkSync(links.pop()); } catch { /* gone */ } }
   fs.rmSync(root, { recursive: true, force: true });
   for (const [k, v] of [['AMICUS_PROJECT_ROOTS', saved.roots], ['AMICUS_PROJECT_DIR', saved.dir]]) {
@@ -53,7 +55,7 @@ async function briefed(file, proj = project, clientRoots) {
   return got === text ? 'read' : `read other text: ${got}`;
 }
 const OUTSIDE_REFUSED = /^refused: briefingFile is not inside a folder amicus reads over MCP/;
-const OUTSIDE = /^briefingFile is not inside a folder amicus reads over MCP \(the project, a root the MCP client declared, a folder listed in AMICUS_PROJECT_ROOTS, or the temp folder\)/;
+const OUTSIDE = /^briefingFile is not inside a folder amicus reads over MCP: it must be in a folder the MCP client opened, a folder listed in AMICUS_PROJECT_ROOTS, or the temp folder/;
 
 describe('refused: the home folder is not a read root', () => {
   test('a file directly under home', async () => {
@@ -78,7 +80,7 @@ describe('refused: the home folder is not a read root', () => {
 });
 
 describe('allowed: project, client root, AMICUS_PROJECT_ROOTS, temp', () => {
-  test('the project', async () => { expect(await briefed(path.join(project, 'docs', 'b.md'))).toBe('read'); });
+  test('the project, when it lies in AMICUS_PROJECT_DIR', async () => { expect(await briefed(path.join(project, 'docs', 'b.md'))).toBe('read'); });
   test('a root the MCP client declared', async () => {
     const client = path.join(root, 'client');
     expect(await briefed(path.join(client, 'b.md'), project, [client])).toBe('read');
@@ -94,6 +96,47 @@ describe('allowed: project, client root, AMICUS_PROJECT_ROOTS, temp', () => {
     const server = { server: { getClientCapabilities: () => ({ roots: {} }), listRoots: async () => ({ roots: [{ uri: require('url').pathToFileURL(client).href }] }) } };
     const res = await require('../src/mcp-server').handlers.amicus_start({ pack: pk, prompt: 'x', model: 'vendorx/a' }, project, server);
     expect(res.content[0].text).toMatch(/not valid JSON/); // read: the client root counted
+  });
+});
+
+describe("N1: the call's project counts only at or below a source the agent cannot pick", () => {
+  const door = () => require('../src/mcp-path-door');
+  beforeEach(() => { delete process.env.AMICUS_PROJECT_DIR; });
+  test('a project under home that lies under no source: a file inside it is refused, and not touched', async () => {
+    const picked = path.join(home, '.decoy-aws');
+    const f = write(path.join(picked, 'credentials-decoy'), 'not a secret');
+    const spy = installDecoySpy([picked]);
+    let res;
+    try { res = await run({ briefingFile: f }, picked, []); } finally { spy.uninstall(); }
+    expect(res.content[0].text).toMatch(OUTSIDE);
+    expect(spy.touches).toEqual([]);
+  });
+  test('the client declares no roots and nothing else is set: the project does not count', async () => {
+    expect(await briefed(path.join(project, 'b.md'), project, [])).toMatch(OUTSIDE_REFUSED);
+  });
+  test('the project lies below a root the client declared', async () => {
+    expect(await briefed(path.join(project, 'b.md'), project, [home + path.sep + 'proj'])).toBe('read');
+  });
+  test('the project lies below AMICUS_PROJECT_DIR', async () => {
+    process.env.AMICUS_PROJECT_DIR = home + path.sep + 'proj';
+    expect(await briefed(path.join(project, 'sub', 'b.md'), project)).toBe('read');
+  });
+  test('the project lies below the folder the server was started in', async () => {
+    door().setServerStartDir(project);
+    expect(await briefed(path.join(project, 'b.md'), project)).toBe('read');
+  });
+  test('the project lies below an AMICUS_PROJECT_ROOTS entry', async () => {
+    process.env.AMICUS_PROJECT_ROOTS = project;
+    expect(await briefed(path.join(project, 'b.md'), project)).toBe('read');
+  });
+  test('temp still counts', async () => { expect(await briefed(path.join(tmp, 'b.md'), project)).toBe('read'); });
+  test('a server started in the home folder does not make a project under home count', async () => {
+    door().setServerStartDir(home);
+    expect(await briefed(path.join(project, 'b.md'), project)).toMatch(OUTSIDE_REFUSED);
+  });
+  test('AMICUS_PROJECT_DIR set to the home folder does not count either', async () => {
+    process.env.AMICUS_PROJECT_DIR = home;
+    expect(await briefed(path.join(project, 'b.md'), project)).toMatch(OUTSIDE_REFUSED);
   });
 });
 

@@ -1694,6 +1694,8 @@ for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (...a)
 
 /** Start the MCP server on stdio transport */
 async function startMcpServer() {
+  // The folder this process was started in, physical, captured once: a read root's anchor (mcp-path-door.js :: mcpReadRoots).
+  try { require('./mcp-path-door').setServerStartDir(require('./utils/trusted-real').trustedRealpath(process.cwd())); } catch { /* none: it does not count */ }
   const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
   const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
   const server = new McpServer(
