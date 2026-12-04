@@ -141,6 +141,15 @@ describe('a template path named inside a pack goes through the same door (I1)', 
     expect(res.content[0].text).toMatch(/briefing\.template goes through a link/);
     expect(spy.touches).toEqual([]);
   });
+  const foldsCase = process.platform === 'win32' || process.platform === 'darwin' ? test : test.skip;
+  foldsCase('the template is read only at the spelling the door returned (validation and rendering)', async () => {
+    write(path.join(project, 'tpl', 'review.md'), 'WRAPPED: {{prompt}}');
+    const reads = jest.spyOn(fs, 'readFileSync');
+    await require('../src/mcp-council-run').handleCouncilRunTool(
+      { briefingFile: write(path.join(project, 'b.md'), 'the ask'), pack: packFile(path.join(project, 'TPL', 'REVIEW.MD')) }, project, helpers());
+    const named = [...new Set(reads.mock.calls.map(([p]) => String(p)).filter((p) => /review\.md$/i.test(p)))];
+    expect(named).toEqual([path.join(project, 'tpl', 'review.md')]);
+  });
   test('control: a template inside the project is applied', async () => {
     const tpl = write(path.join(project, 'tpl', 'review.md'), 'WRAPPED: {{prompt}}');
     const calls = [];

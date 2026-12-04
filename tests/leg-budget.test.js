@@ -52,7 +52,7 @@ describe('status', () => {
     const { project } = councilWithWaves(100);
     const reads = jest.spyOn(fs, 'readFileSync');
     const p = require('../src/mcp-council-awareness').buildCouncilStatusPayload(project, 'r1');
-    expect(waveReads(reads)).toBeLessThanOrEqual(64 * 2); // each record read once for its ids (and once more at most)
+    expect(waveReads(reads)).toBeLessThanOrEqual(64); // each inspected record is read once for its ids
     expect(p.legs.length).toBeLessThanOrEqual(256);
     expect(p.legsTotal).toBeLessThanOrEqual(256);
     expect(p.legsCut).toBe(true);
@@ -100,6 +100,7 @@ describe('abort', () => {
     const reads = jest.spyOn(fs, 'readFileSync');
     const res = await require('../src/mcp-server').handlers.amicus_abort({ taskId: 'r1' }, project);
     expect(waveReads(reads)).toBeLessThanOrEqual(64 * 2); // each record read for its ids, then by its own abort mark
+    expect(reads.mock.calls.filter(([p]) => /[\\/]l\d{5}[\\/]/.test(String(p))).length).toBeLessThanOrEqual(256); // leg ids: one budget for the call
     const doc = JSON.parse(res.content[0].text);
     expect(doc.legsCut).toBe(true);
   });
