@@ -29,8 +29,9 @@ const SENTENCES = Object.freeze({
     + 'it stops at its next check of the abort mark.',
   fileIgnored: "The process id in this run's own files differs from amicus's record of the process it started; "
     + "amicus used its record and ignored the file's value.",
-  unrecorded: "amicus could not record this run's process, so `amicus abort` can mark this run aborted but "
-    + 'cannot stop its process.',
+  unrecorded: "amicus could not record this run's process (its machine token in amicus's local folder, or its "
+    + 'process-records folder, could not be used), so `amicus abort` can mark this run aborted but cannot stop '
+    + 'its process.',
 });
 
 /** @param {string} reason a process-record-io.js REASONS key */

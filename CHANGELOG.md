@@ -21,8 +21,13 @@ All notable changes to Amicus are documented here. Format follows
   by a random token amicus creates once per machine and user in a local folder that sync does not carry
   (copying or syncing that folder defeats the check; `AMICUS_MACHINE_TOKEN_DIR` moves it), and the start
   of the machine by the kernel's boot id on Linux and by the boot time elsewhere. The host name decides
-  nothing. A session resumed while its original process is still running is recorded beside it, and aborting the
-  session stops both. If amicus cannot write a record when a run starts, it says so then. **Upgrade note:** a run started by an earlier
+  nothing. A process the MCP server starts gets its own launch record, which never replaces another and
+  goes when that process exits or records itself (only once it owns the session or run; a resume or
+  continue, once it holds the session's lock). An abort stops every process amicus has confirmed for the
+  id and lists them, so aborting a session resumed while its original was still running stops both, or
+  the original alone when the resume could not take the lock. Continued sessions are recorded too. If
+  amicus cannot write a record when a run starts, it says so then, and names the folder kind it could
+  not use. **Upgrade note:** a run started by an earlier
   version has no record. Aborting it still marks it aborted, which a running session sees and stops on,
   but amicus sends no signal and says that it has no record of the run's process; if that process is
   still running, end it yourself (Task Manager on Windows, Activity Monitor or `kill` on macOS and Linux).

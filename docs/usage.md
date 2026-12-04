@@ -537,9 +537,17 @@ folder synced between machines) is kept until it is 24 hours old, and is never s
 setting the clock by more than a minute makes amicus unable to confirm a record made before the change;
 changing the host name has no effect. On Windows, turning the machine off with Fast Startup on resumes the
 same start of the machine, so a record left by a process that ended in that shutdown still counts as
-this start until it is checked or 24 hours old. When a session is resumed while its original process
-is still running, the resumed process is recorded beside the original, and aborting the session stops
-both.
+this start until it is checked or 24 hours old.
+
+When the MCP server starts an amicus process (`amicus_start`, `amicus_resume`, `amicus_continue`,
+`amicus_fanout`, `amicus_council_run`), it records that process in its own launch record, which never
+replaces another record. The server removes it when the process exits, and the process removes it once
+it has recorded itself, which it does only once it owns the session or run (a resumed or continued
+session: once it holds the session's lock). A launch record that neither removes is not used after ten
+minutes. An abort stops every process amicus has confirmed for the id, and lists them. So a resume of a
+session that is still running leaves the original's record alone: if the resumed process cannot take
+the lock it exits and its launch record goes, and an abort stops the original; if it can, both are
+recorded and an abort stops both. A continued session is recorded like a started one.
 
 If a process amicus did not stop is still running, end it yourself (Task Manager on Windows, Activity
 Monitor or `kill` on macOS and Linux). If amicus cannot write a record when a run starts, it says so then
@@ -1002,7 +1010,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 
 **`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text. Over MCP every string in the documents of `amicus_status`, `amicus_wait`, `amicus_list` and `amicus_abort` comes back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`, at most 800 characters), and a `status`, `mode` or `phase` outside its fixed list reads `(a status that cannot be shown)` (or `mode`, `phase`). `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
 
-**`amicus_abort`** — stop a running session. Takes `taskId`. It signals only a process amicus recorded itself when it started the run (see "How `amicus abort` stops a process" above); its `message` says a stop is planned only when one is, and a `notice` says when nothing was signalled and why. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
+**`amicus_abort`** — stop a running session. Takes `taskId`. It signals only a process amicus recorded itself when it started the run (see "How `amicus abort` stops a process" above); its `message` says a stop is planned only when one is, `processes` lists each recorded process a stop is planned for (`kind`, `pid`), and a `notice` says when nothing was signalled and why. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
 
 **`amicus_wait`** — block until a run reaches a terminal state, replacing a sleep+poll loop.
 
