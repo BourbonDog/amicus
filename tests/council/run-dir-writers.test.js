@@ -42,7 +42,7 @@ describe('initCouncilRun: a link below the run dir is refused before anything is
     try { require('../../src/council/run-state').initCouncilRun(seed()); } catch (e) { threw = e; } finally { spy.uninstall(); }
     expect(spy.touches).toEqual([]);
     expect(snapshot(decoy)).toEqual(before);
-    expect(threw && threw.message).toMatch(/link inside the run directory/);
+    expect(threw && threw.message).toMatch(/is a link inside a run directory/);
     expect(threw.message).toContain(rel.split(path.sep)[0]);
     expect(fs.existsSync(path.join(runDir, 'run.json'))).toBe(false);
   });
@@ -63,7 +63,7 @@ describe('launchWave: a stage root with a link below the run dir is refused, and
     try { await launchWave({ models: ['a'], prompt: 'p', project: stage, waveId: 'w1', role: 'seat' }); } catch (e) { threw = e; } finally { spy.uninstall(); }
     expect(spy.touches).toEqual([]);
     expect(fanoutFn).not.toHaveBeenCalled();
-    expect(threw && threw.message).toMatch(/link inside the run directory/);
+    expect(threw && threw.message).toMatch(/is a link inside a run directory/);
   });
 });
 

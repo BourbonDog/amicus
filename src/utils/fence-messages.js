@@ -1,0 +1,83 @@
+/**
+ * What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the
+ * sentences, one per refusal reason, each naming the entry through the one sanitizer
+ * (council/run-text.js :: runText) and saying what to do. `named` is the entry as the user's own project
+ * spells it; `component` is the refused component itself, judged only by its kind (never echoed raw).
+ * Leaf module: ./fence-names and ../council/run-text (itself a leaf over utils/text-sanitize.js) at load time.
+ */
+'use strict';
+
+const { refusedName } = require('./fence-names');
+const { runText } = require('../council/run-text');
+
+/** A Windows reserved device name (CON, NUL, COM1 ...), judged as fence-names.js judges it. */
+const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9]|conin\$|conout\$)$/i;
+
+/**
+ * Why a component the resolver refused by NAME is not used: 'reserved' (a name the platform keeps for a
+ * device), 'spelling' (a plain name its parent does not list under that spelling: a short 8.3 name or
+ * another spelling of the same entry) or 'not-plain' (a path, a stream, a trailing dot or space, a
+ * control character). Pure.
+ * @param {unknown} component
+ * @param {string} platform
+ * @returns {'reserved'|'spelling'|'not-plain'}
+ */
+function nameKind(component, platform) {
+  const c = String(component);
+  if (platform === 'win32' && DEVICE.test(c.split('.')[0].replace(/ +$/, ''))) { return 'reserved'; }
+  return refusedName(c, platform, false) || /[\\/]/.test(c) ? 'not-plain' : 'spelling';
+}
+
+/**
+ * The sentence for a refused entry.
+ * @param {{reason: string, code?: string, component?: string, platform?: string}} r the resolver's refusal
+ * @param {string} named the entry as the project spells it (sanitized here)
+ * @param {'sessions'|'run'} where amicus's sessions directory, or a run directory
+ * @returns {string}
+ */
+function refusalSentence(r, named, where) {
+  const owner = where === 'run' ? "The run directory's" : "The project's";
+  const inside = where === 'run' ? 'a run directory' : "amicus's sessions directory";
+  const entry = `${owner} ${runText(String(named))}`;
+  if (r.reason === 'link') {
+    return `${entry} is a link inside ${inside}, where amicus creates no links and follows none. `
+      + 'Replace it with the real file or directory.';
+  }
+  if (r.reason === 'name') {
+    const kind = nameKind(r.component, r.platform || process.platform);
+    if (kind === 'reserved') {
+      return `${entry} uses a name Windows reserves for a device (such as CON or NUL), so amicus does not use it. Rename it.`;
+    }
+    if (kind === 'spelling') {
+      return `${entry} is not spelled as the folder stores it (a short 8.3 name or another spelling of the same entry), `
+        + 'so amicus does not use it. Use the path exactly as the folder shows it.';
+    }
+    return `${entry} is not a plain name (a path, a stream, a trailing dot or space, or a control character), so amicus `
+      + 'does not use it. Use the session id exactly as `amicus list` shows it.';
+  }
+  if (r.reason === 'unreadable' && (r.code === 'EACCES' || r.code === 'EPERM')) {
+    return `A directory on the way to ${entry.charAt(0).toLowerCase()}${entry.slice(1)} cannot be listed (permission denied), so amicus `
+      + 'cannot check it for links and does not use it. Make that directory listable by your user.';
+  }
+  if (where === 'run') {
+    return `${entry} cannot be read (${runText(String(r.code || 'unreadable'))}), so amicus does not use it.`;
+  }
+  return `${entry} is a link to a network, device or unreadable location, which amicus `
+    + 'does not follow. Replace it with a real directory, or with a link to a local one.';
+}
+
+/**
+ * A Workspace row's text for a run dir the resolver refused by NAME (path-fence.js :: fenceRunDir's
+ * `spelling`): a recorded path whose spelling its folder does not list; otherwise the unreadable code.
+ * @param {{code?: string, spelling?: boolean}} fence fenceRunDir's refusal
+ * @returns {string}
+ */
+function runDirUnreadableText(fence) {
+  if (fence.spelling) {
+    return 'run dir is not spelled as its folder stores it (a short 8.3 name, another spelling or a reserved name), '
+      + 'so amicus does not open it: open the run with the path as the folder shows it';
+  }
+  return `run dir unreadable (${fence.code})`;
+}
+
+module.exports = { refusalSentence, nameKind, runDirUnreadableText };

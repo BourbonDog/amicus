@@ -205,7 +205,7 @@ function getRunDetail(project, runId) {
   // judged first, then both sides are resolved. No refusal carries the raw runDir or OS error text.
   const fence = fenceRunDir(project, runDir);
   if (fence.reason === 'dir-unreadable') { return { runId: ptr.runId, runDir: null, error: `project unreadable (${fence.code})` }; }
-  if (fence.reason === 'unreadable') { return { runId: ptr.runId, runDir: null, error: `run dir unreadable (${fence.code})` }; }
+  if (fence.reason === 'unreadable') { return { runId: ptr.runId, runDir: null, error: require('../utils/fence-messages').runDirUnreadableText(fence) }; }
   if (fence.link) { return { runId: ptr.runId, runDir: null, error: require('../utils/path-fence').runDirLinkText(fence.link) }; }
   if (!fence.ok) {
     // #281: an outside run's address (council/outside-run-hint.js :: outsideRunHintField), or no key.

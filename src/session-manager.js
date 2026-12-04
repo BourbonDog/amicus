@@ -6,6 +6,8 @@
  */
 
 const path = require('path');
+// The refusal sentences: a leaf (no require cycle), loaded with this module so a refusal never loads one.
+const { refusalSentence } = require('./utils/fence-messages');
 
 /** Canonical session dir name — new sessions are written here. */
 const SESSIONS_DIR = 'amicus_sessions';
@@ -77,7 +79,7 @@ function resolveSessionsPath(projectDir, rel = '', opts = {}) {
   const project = P.resolve(projectDir);
   const dir = P.resolve(P.join(projectDir, '.claude', SESSIONS_DIR));
   if (rel !== '' && require('./utils/fence-names').refusedRel(rel, o.platform)) {
-    return { ok: false, message: sessionsRefusalText(P, project, { reason: 'name', at: dir }) };
+    return { ok: false, message: sessionsRefusalText(P, project, { reason: 'name', at: dir, component: String(rel) }, o.platform) };
   }
   const asGiven = P.join(projectDir, '.claude', SESSIONS_DIR, ...(rel ? [rel] : []));
   const target = P.resolve(asGiven);
@@ -95,25 +97,16 @@ function resolveSessionsPath(projectDir, rel = '', opts = {}) {
     if (!l.ok) { r = { ok: false, reason: 'unreadable', code: l.code, at: target }; }
     else if (l.links.length) { r = { ok: false, reason: 'link', at: P.join(target, l.links[0]) }; }
   }
-  if (!r.ok) { return { ok: false, message: sessionsRefusalText(P, project, r) }; }
+  if (!r.ok) { return { ok: false, message: sessionsRefusalText(P, project, r, o.platform) }; }
   return { ok: true, physical: r.physical === target ? asGiven : r.physical, exists: r.exists };
 }
 
-/** The refusal, naming the entry inside the user's own project and saying what to do. */
-function sessionsRefusalText(P, project, r) {
-  const { runText } = require('./council/run-text');
+/** The refusal, naming the entry inside the user's own project and saying what to do (utils/fence-messages.js). */
+function sessionsRefusalText(P, project, r, platform) {
   const rel = P.relative(project, r.at);
   const named = rel && rel !== '..' && !rel.startsWith(`..${P.sep}`) && !P.isAbsolute(rel) ? rel : P.join('.claude', SESSIONS_DIR);
-  if (r.reason === 'link') {
-    return `The project's ${runText(named)} is a link inside amicus's sessions directory, where amicus creates `
-      + 'no links and follows none. Replace it with the real file or directory.';
-  }
-  if (r.reason === 'name') {
-    return `The project's ${runText(named)} is not a plain entry of amicus's sessions directory (a path, `
-      + 'another spelling or a reserved name), so amicus does not use it. Use the session id exactly as `amicus list` shows it.';
-  }
-  return `The project's ${runText(named)} is a link to a network, device or unreadable location, which amicus `
-    + 'does not follow. Replace it with a real directory, or with a link to a local one.';
+  const component = r.component !== undefined ? r.component : P.basename(r.at);
+  return refusalSentence({ ...r, component, platform }, named, 'sessions');
 }
 
 /**
@@ -168,13 +161,14 @@ function getRunSessionDir(root, taskId) {
   let r = lw.resolveBelow(root, rel);
   if (r.ok && r.exists) {
     const l = lw.linksIn(r.physical, o);
-    if (!l.ok || l.links.length) { r = { ok: false, reason: l.ok ? 'link' : 'unreadable' }; }
+    if (!l.ok || l.links.length) { r = { ok: false, reason: l.ok ? 'link' : 'unreadable', code: l.code }; }
   }
   if (!r.ok) {
     const { runText } = require('./council/run-text');
-    throw new Error(r.reason === 'name'
-      ? `The run directory's ${runText(rel)} is not a plain entry of its sessions directory, so amicus does not use it.`
-      : `The run directory's ${runText(rel)} holds a link, which amicus does not follow inside a run directory.`);
+    if (r.reason === 'link' || r.reason === 'escapes') {
+      throw new Error(`The run directory's ${runText(rel)} holds a link, which amicus does not follow inside a run directory.`);
+    }
+    throw new Error(refusalSentence({ ...r, component: path.basename(String(r.at || taskId)), platform: o.platform }, rel, 'run'));
   }
   return r.physical;
 }
@@ -195,9 +189,8 @@ function assertRunDirWritable(runDir) {
     const rel = path.join(...parts);
     const r = lw.resolveBelow(run, rel);
     if (!r.ok) {
-      const { runText } = require('./council/run-text');
-      throw new Error(`The run directory's ${runText(rel)} is a link inside the run directory, where amicus creates no links and `
-        + 'follows none. Choose an --out-dir that holds no links, or replace the link with a real directory.');
+      throw new Error(`${refusalSentence({ ...r, component: path.basename(rel) }, rel, 'run')} `
+        + 'Or choose an --out-dir that holds no links.');
     }
   }
 }

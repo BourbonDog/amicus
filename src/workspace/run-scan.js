@@ -109,7 +109,7 @@ function scanRuns(project) {
     const fence = fenceRunDir(project, ptr.runDir);
     if (!fence.ok && fence.reason !== 'escapes') {
       rows.push({
-        runId: m[1], runDir: null, error: `run dir unreadable (${fence.code})`,
+        runId: m[1], runDir: null, error: require('../utils/fence-messages').runDirUnreadableText(fence),
         pointerPath, startedAt: startedAtOf(null, pointerPath),
       });
       continue;

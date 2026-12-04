@@ -127,7 +127,7 @@ function fenceRunDir(dirPath, targetPath, deps = {}) {
   }
   const r = resolvePhysical(dirPath, targetPath, { ...o, realBase: realDir, spellReal: true });
   // A name its parent does not list (fence-resolver.js contract point 6) is, to the fence, not there.
-  if (r.reason === 'name') { return { ok: false, reason: 'unreadable', code: 'ENOENT' }; }
+  if (r.reason === 'name') { return { ok: false, reason: 'unreadable', code: 'ENOENT', spelling: true }; }
   if (!r.ok) { return r.reason === 'unreadable' ? { ok: false, reason: 'unreadable', code: r.code } : { ok: false, reason: 'escapes' }; }
   if (!r.exists) { return { ok: false, reason: 'unreadable', code: 'ENOENT' }; }
   const inside = (base) => {
