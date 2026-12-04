@@ -14,7 +14,7 @@ const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
 const { durationBetween } = require('./utils/result-schema');
 const { canonicalProjectPath } = require('./utils/project-path');
-const { isAllowedProjectRoot, isPathInside, resolvedPath, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
+const { isPathInside, resolvedPath, passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
 const { recordSession } = require('./utils/session-index');
 const { fileURLToPath } = require('url');
 const { RUNNING_VERSION, versionWarning } = require('./utils/version-info');
@@ -83,11 +83,12 @@ function getProjectDir(explicitProject) {
   // loudly instead.
   // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule).
   if (explicitProject && !passesPathTextRule(explicitProject)) { return getProjectDir(undefined); }
-  if (explicitProject && fs.existsSync(explicitProject) && isAllowedProjectRoot(explicitProject)) {
-    return resolvedPath(explicitProject);
-  }
-  if (explicitProject && fs.existsSync(explicitProject)) {
-    logger.warn('explicit project outside allowed roots, ignoring', { project: explicitProject });
+  if (explicitProject) {
+    // The door (mcp-path-door.js): the resolver's walk is the first filesystem contact (a link is followed
+    // only when its target passes the text gate), then the physical path must lie under an allowed root.
+    const d = require('./mcp-path-door').agentPath(explicitProject, { label: 'project', kind: 'dir' });
+    if (d.ok) { return resolvedPath(explicitProject); }
+    if (!d.missing) { logger.warn('explicit project refused, ignoring', { reason: d.message }); }
   }
   const envProject = process.env.AMICUS_PROJECT_DIR;
   if (envProject && fs.existsSync(envProject)) {
@@ -157,26 +158,33 @@ async function getClientRoot(mcpServer) {
 async function resolveProjectDir(explicitProject, mcpServer) {
   // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule):
   // a network or device project is accepted only under an allowed root, the client's included.
+  let extra = [];
   if (explicitProject && !passesPathTextRule(explicitProject)) {
     const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
     if (!clientRoot || !passesPathTextRule(explicitProject, [clientRoot])) { throw new Error(`project ${REMOTE_PATH_REFUSAL}`); }
+    extra = [clientRoot];
   }
-  if (explicitProject && fs.existsSync(explicitProject)) {
-    // Fast path: allowed by home/cwd/env — no roots round-trip needed.
-    // Slow path: consult the client's advertised root (a client legitimately
-    // reviewing its own workspace outside home) ONLY when the base check fails,
-    // then reject loudly if it's still out of bounds.
-    if (!isAllowedProjectRoot(explicitProject)) {
+  if (explicitProject) {
+    // The door (mcp-path-door.js): the resolver's walk is the first filesystem contact (a link is followed
+    // only when its target passes the text gate), then the PHYSICAL path must lie under an allowed root.
+    // Fast path: allowed by home/cwd/env — no roots round-trip needed. Slow path: consult the client's
+    // advertised root (a client legitimately reviewing its own workspace outside home) ONLY when the base
+    // check fails, then reject loudly if it's still out of bounds. A project that does not exist falls through.
+    const door = require('./mcp-path-door');
+    let d = door.agentPath(explicitProject, { label: 'project', kind: 'dir', extraRoots: extra });
+    if (d.outside && !extra.length) {
       const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
-      if (!clientRoot || !isAllowedProjectRoot(explicitProject, [clientRoot])) {
-        throw new Error(
-          `project "${explicitProject}" is outside the allowed project roots ` +
-          '(home, cwd, the client root, or AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS). ' +
-          'Point it at a directory under your home or workspace, or set AMICUS_PROJECT_ROOTS.'
-        );
-      }
+      if (clientRoot) { d = door.agentPath(explicitProject, { label: 'project', kind: 'dir', extraRoots: [clientRoot] }); }
     }
-    return resolvedPath(explicitProject);
+    if (d.outside) {
+      throw new Error(
+        `project "${explicitProject}" is outside the allowed project roots ` +
+        '(home, cwd, the client root, or AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS). ' +
+        'Point it at a directory under your home or workspace, or set AMICUS_PROJECT_ROOTS.'
+      );
+    }
+    if (d.ok) { return resolvedPath(explicitProject); }
+    if (!d.missing) { throw new Error(d.message); }
   }
   const envProject = process.env.AMICUS_PROJECT_DIR;
   if (envProject && fs.existsSync(envProject)) {
