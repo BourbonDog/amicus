@@ -173,6 +173,7 @@ describe('lookup', () => {
     const file = rec.recordFilePath(project, 'session', 's1');
     fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf-8')), token: null }), { mode: 0o600 });
     expect(look({})).toEqual({ state: 'unconfirmed' });
+    expect(look({ token: () => null })).toEqual({ state: 'unconfirmed' }); // no token on either side: still cannot confirm
     expect(exists()).toBe(true);
   });
 
