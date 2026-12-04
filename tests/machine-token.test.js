@@ -16,7 +16,8 @@ const { getConfigDir } = require('../src/utils/config');
 let root;
 beforeEach(() => { root = tempRoot('mtok-'); });
 afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
-const at = (dir) => ({ env: { AMICUS_MACHINE_TOKEN_DIR: dir } });
+// Every platform default also points into the temp root, so even code that ignored the override would write there, never the real folder.
+const at = (dir) => ({ env: { AMICUS_MACHINE_TOKEN_DIR: dir, LOCALAPPDATA: path.join(root, 'fallback'), XDG_STATE_HOME: path.join(root, 'fallback') }, homedir: () => path.join(root, 'fallback-home') });
 
 describe('where the token lives', () => {
   test('the unit suite pins it to a hermetic folder, not the config folder and not the real local folder', () => {
