@@ -61,7 +61,7 @@ function listPointers(project) {
   return require('../utils/fence-memo').withFenceMemo(() => {
     const root = sessionsRootIfSafe(project);
     let names = [];
-    try { names = root ? fs.readdirSync(root) : []; } catch { return []; }
+    try { names = root ? require('../utils/fence-resolver').listedNames(root) : []; } catch { return []; } // the resolver's listing
     const out = [];
     for (const n of names) {
       const m = /^council-([a-zA-Z0-9_-]{1,64})\.json$/.exec(n);

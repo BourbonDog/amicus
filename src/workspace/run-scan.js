@@ -86,7 +86,7 @@ function scanRuns(project) {
   // The sessions dir as the resolver reached it (utils/fence-resolver.js): every read below is spelled from it.
   const root = require('../session-manager').sessionsRootIfSafe(project);
   if (!root) { return []; }
-  try { names = fs.readdirSync(root); } catch { return []; }
+  try { names = require('../utils/fence-resolver').listedNames(root); } catch { return []; } // the resolver's own listing
   const rows = [];
   for (const name of names) {
     const m = POINTER_RE.exec(name);

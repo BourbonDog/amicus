@@ -278,6 +278,18 @@ function resolveBelow(root, rel, deps = {}, gateDir) {
   return !r.ok || below ? r : { ok: false, reason: 'escapes', at: P.resolve(root) }; // strictly below `root`, or refused
 }
 
+/**
+ * The names in `dir`, from the very listing the resolver judges it by (remembered for the reader call in
+ * progress, contract point 5): a reader that enumerates a directory the resolver also looks at lists it
+ * once. Throws as readdirSync does.
+ * @param {string} dir a physical path the resolver returned
+ * @returns {string[]}
+ */
+function listedNames(dir) {
+  const o = resolverOptions();
+  return listing(o.io, o.memo, dir).map((d) => d.name);
+}
+
 module.exports = {
-  resolvePhysical, resolveBelow, linksIn, resolverOptions, realOfTrusted, resolveFenceFs, FENCE_FS_KEYS, MAX_LINKS,
+  listedNames, resolvePhysical, resolveBelow, linksIn, resolverOptions, realOfTrusted, resolveFenceFs, FENCE_FS_KEYS, MAX_LINKS,
 };

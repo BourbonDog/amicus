@@ -49,7 +49,7 @@ function enumerateSessions(project, opts = {}) {
   const root = require('../session-manager').sessionsRootIfSafe(project);
   const byId = new Map();
   if (root && fs.existsSync(root)) {
-    for (const d of fs.readdirSync(root)) {
+    for (const d of require('../utils/fence-resolver').listedNames(root)) { // the resolver's own listing
       if (!TASK_ID_PATTERN.test(d)) { continue; }
       if (byId.has(d)) { continue; }
       const metaPath = path.join(root, d, 'metadata.json');
@@ -294,6 +294,6 @@ module.exports = {
   enumerateSessions,
   enumerateAllProjects,
   searchSessions,
-  listSidecars,
+  listSidecars: (options) => require('../utils/fence-memo').withFenceMemo(() => listSidecars(options)), // one memo per call
   readSidecar
 };
