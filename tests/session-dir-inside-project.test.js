@@ -97,6 +97,13 @@ describe('a link that leads the sessions folder outside the project is refused, 
   });
 });
 
+test("the door checks the resolver's answer too: a physical sessions folder outside the project is refused", () => {
+  const project = path.join(root, 'proj');
+  fs.mkdirSync(project);
+  jest.spyOn(require('../src/utils/fence-resolver'), 'resolvePhysical').mockReturnValue({ ok: true, physical: path.join(root, 'other'), exists: true });
+  expect(sm.sessionsPathRefusal(project)).toBe(OUTSIDE(path.join('.claude', 'amicus_sessions')));
+});
+
 describe('control: a link to a folder INSIDE the project keeps working', () => {
   test('.claude -> <project>/shared-claude: sessions are read and written at the physical path', async () => {
     const project = path.join(root, 'proj');
