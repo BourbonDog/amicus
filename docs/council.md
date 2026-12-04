@@ -207,10 +207,18 @@ Key semantics:
   only when its target passes the same check, so a `.claude` shared across worktrees keeps working;
   amicus then works on the directory it reached, never on the path spelled through the link (with a
   linked `.claude`, the session paths it prints are the link's target). Inside a run directory or
-  the sessions directory amicus creates no links, and it follows none there, wherever one points,
-  whether it reads or writes: a run directory that holds a link is refused (the Workspace names the
-  entry), and opening a session through one, or launching a run into one, stops with a message
-  naming it (replace it with the real file or directory). Ids and every path component are judged
+  the sessions directory amicus creates no links, and it follows none there, wherever one points:
+  a reader refuses a run directory that holds a link (the Workspace names the entry), and opening a
+  session through one stops with a message naming it (replace it with the real file or directory).
+  Before a council run (`council run`, MCP `amicus_council_run`) or MCP `amicus_verdict` with an
+  `outDir` creates or writes anything, it resolves its run directory the same way and refuses one
+  that holds a link in it, in its `_scratch`, or in the `.claude` and sessions directories below
+  them, naming the entry; a new run directory is created below the directory amicus reached, and an
+  `outDir` (or the `--out-dir` of a run without a local tool) that leads outside the project through
+  a link is refused. Each file the run then writes there is checked again as it is written and is
+  refused, not written through, when it has become a link (`run.json`, `tally.json` and
+  `verdict.json` are written by a rename, which replaces a link instead).
+  Ids and every path component are judged
   too: a session id must be a plain id, a name must be one its folder lists (another letter case
   takes the listed spelling; a short 8.3 name, a stream or a reserved device name is refused), and
   a directory on the way that cannot be listed is refused. A project under OneDrive is not
@@ -225,6 +233,14 @@ Key semantics:
   `status`, `list`, `watch` (including `--json` event lines) and the Workspace run list and fold
   print a run's own strings (its id, status, stage names, reason, tag, chair text) with control,
   bidi and invisible characters removed.
+  What these checks do not cover: they judge the folders as they are when amicus looks, so a process
+  that can write the project tree while a run is in progress can replace a checked directory with a
+  link after the check. A `.claude` directory that is itself a link to a local folder is followed,
+  for reads and writes. "Local" means not shaped like a network path by its text: a mount that is
+  network-backed but has a local-looking path, or a mapped drive letter, is treated as local. A
+  process id recorded in a run's files is signalled on abort once its shape passes a check; nothing
+  else confirms that the process belongs to the run. Following a link to its target needs permission
+  to list each folder on the way; a folder that cannot be listed is refused.
 
 **Exit codes and degradation:**
 
