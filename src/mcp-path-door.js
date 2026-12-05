@@ -128,10 +128,9 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   let abs;
   try { abs = path.resolve(base || process.cwd(), value); } catch { return { ok: false, message: `${label} cannot be read (ENOENT).` }; }
   // The value as the agent wrote it, and as resolved: on POSIX `\\host\share` resolves to a local name below the base,
-  // so the text rule judges the written value too, as on Windows.
-  if (!allow.passesPathTextRule(value, extraRoots) || !allow.passesPathTextRule(abs, extraRoots)) {
-    return { ok: false, message: `${label} ${allow.REMOTE_PATH_REFUSAL}` };
-  }
+  // so the text rule judges the written value too, as on Windows. A path too long to open is refused here too.
+  const textError = allow.pathTextError(label, value, extraRoots) || allow.pathTextError(label, abs, extraRoots);
+  if (textError) { return { ok: false, message: textError }; }
   const projectRoots = kind === 'dir' ? mcpProjectRoots({ clientRoots: extraRoots }) : null;
   // `deps` (tests only) reaches the root choice too: an injected filesystem answers the roots' realpath and the darwin
   // case probe, so a test that injects one sees no real call. Production injects nothing: the probe stats a trusted root.
@@ -177,8 +176,9 @@ function judgeMcpProject(value, clientRoot = () => null) {
   const root = () => { try { return clientRoot() || null; } catch { return null; } };
   let extra = [];
   if (!allow.passesPathTextRule(value)) {
-    const r = root();
-    if (!r || !allow.passesPathTextRule(value, [r])) { return { ok: false, message: `project ${allow.REMOTE_PATH_REFUSAL}` }; }
+    const tooLong = require('./utils/path-length').pathTextTooLong(value); // no root makes it openable: refused at once
+    const r = tooLong ? null : root();
+    if (!r || !allow.passesPathTextRule(value, [r])) { return { ok: false, message: allow.pathTextError('project', value, r ? [r] : []) }; }
     extra = [r];
   }
   let d = agentPath(value, { label: 'project', kind: 'dir', extraRoots: extra });

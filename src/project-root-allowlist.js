@@ -31,6 +31,7 @@ const os = require('os');
 const path = require('path');
 const { canonicalProjectPath } = require('./utils/project-path');
 const { isRemoteRootText } = require('./utils/path-fence');
+const { pathTextTooLong, limitsFor } = require('./utils/path-length');
 
 /** Absolute, `..`-free form of `p` (lexical; no filesystem access). */
 function resolvedPath(p) {
@@ -190,13 +191,34 @@ const REMOTE_PATH_REFUSAL = 'names a network or device path outside the allowed 
  */
 function passesPathTextRule(candidate, extraRoots = [], platform = process.platform) {
   if (typeof candidate !== 'string' || !candidate) { return false; }
+  if (pathTextTooLong(candidate, platform)) { return false; } // longer than the platform opens: pathTextError says so
   try {
     if (!isRemoteRootText(candidate, platform)) { return true; }
     return allowedRoots(extraRoots).some((root) => isPathInside(candidate, root, { fold: platform === 'win32' }));
   } catch { return false; }
 }
 
+/**
+ * The refusal for an MCP path argument that fails passesPathTextRule, naming the argument and never its value:
+ * the length sentence for a path longer than the platform opens (utils/path-length.js), else REMOTE_PATH_REFUSAL.
+ * Null when it passes. Pure.
+ * @param {string} label the argument's name
+ * @param {unknown} candidate
+ * @param {string[]} [extraRoots]
+ * @param {string} [platform]
+ * @returns {string|null}
+ */
+function pathTextError(label, candidate, extraRoots = [], platform = process.platform) {
+  if (passesPathTextRule(candidate, extraRoots, platform)) { return null; }
+  if (pathTextTooLong(candidate, platform)) {
+    const lim = limitsFor(platform);
+    return `${label} is longer than any path this system can open (at most ${lim.path} ${lim.unit === 'bytes' ? 'bytes' : 'characters'} in all and ${lim.name} in one name), `
+      + 'so amicus does not look it up. Pass a shorter path.';
+  }
+  return `${label} ${REMOTE_PATH_REFUSAL}`;
+}
+
 module.exports = {
   isAllowedProjectRoot, isPathInside, allowedRoots, resolvedPath, passesPathTextRule, containingRoot, physicalCandidate, insideAllowedRoot,
-  REMOTE_PATH_REFUSAL,
+  REMOTE_PATH_REFUSAL, pathTextError,
 };

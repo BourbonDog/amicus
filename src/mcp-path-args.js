@@ -5,7 +5,8 @@
  * Each comes from an agent's tool call, which hostile repository content can steer.
  * 1. mcpPathArgsError: the text rule, before any filesystem call (project-root-allowlist.js ::
  *    passesPathTextRule refuses a network, device or macOS /net path unless it lies under an allowed project
- *    root by text). A local path or a pack NAME passes unchanged.
+ *    root by text, and a path longer than the platform can open: utils/path-length.js). A local path or a pack
+ *    NAME passes unchanged.
  * 2. mcpFileArgs / mcpPackRef: the door (mcp-path-door.js :: agentPath, kind 'file'): resolved component by
  *    component from the allowed root that holds it, no link anywhere below that root, a regular file. The
  *    caller operates on the physical paths returned, never on the text it was given.
@@ -13,7 +14,7 @@
 'use strict';
 
 const path = require('path');
-const { passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allowlist');
+const { pathTextError } = require('./project-root-allowlist');
 
 /**
  * @param {{briefingFile?: unknown, claudeReviewFile?: unknown, pack?: unknown}} input the tool input
@@ -30,7 +31,10 @@ function mcpPathArgsError(input, project) {
     ['pack', input.pack],
   ];
   for (const [key, value] of checks) {
-    if (value !== undefined && value !== null && !passesPathTextRule(String(value), [project])) { return `${key} ${REMOTE_PATH_REFUSAL}`; }
+    if (value !== undefined && value !== null) {
+      const error = pathTextError(key, String(value), [project]);
+      if (error) { return error; }
+    }
   }
   return null;
 }
@@ -45,7 +49,8 @@ function mcpPathArgsError(input, project) {
  */
 function mcpPackRef(pack, project, clientRoots = []) {
   if (pack === undefined) { return { ref: undefined }; }
-  if (!passesPathTextRule(String(pack), [project])) { return { error: `pack ${REMOTE_PATH_REFUSAL}` }; }
+  const textError = pathTextError('pack', String(pack), [project]);
+  if (textError) { return { error: textError }; }
   const r = require('./pack/pack-store').resolvePackRef(pack);
   if (r.kind !== 'path') { return { ref: pack }; } // a name (or a malformed one, which readPack refuses)
   const door = require('./mcp-path-door');

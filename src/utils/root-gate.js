@@ -3,11 +3,12 @@
  *
  * Extracted from utils/path-fence.js (fix round 2) so the fence (path-fence.js) and the link walk
  * (fence-resolver.js) can both use them without a require cycle. path-fence.js re-exports every name, so
- * callers keep requiring it. Leaf module: `path` only.
+ * callers keep requiring it. Leaf module: `path` and ./path-length (itself a leaf) only.
  */
 'use strict';
 
 const path = require('path');
+const { pathTextTooLong } = require('./path-length');
 
 // ---------------------------------------------------------------------------------------------
 // THE ROOT GATE. A run-dir string read from a FILE (a council pointer `council-<id>.json`, a
@@ -65,7 +66,7 @@ function netHostKey(p) {
  * a non-string or empty target; for a target whose Windows root is a network or device root other
  * than `dirPath`'s own (a project that itself lives on `\\server\share` keeps its runs, which share
  * that root; a project opened as `Z:\proj` does not see runs recorded as `\\server\share\proj\…`);
- * and, on darwin only, for a target under `/net` when `dirPath` is not. Linux gets the Windows-root
+ * for a target longer than the platform can open (utils/path-length.js); and, on darwin only, for a target under `/net` when `dirPath` is not. Linux gets the Windows-root
  * rule and nothing else. Everything that passes still goes through the realpath containment check.
  * @param {string} dirPath
  * @param {unknown} targetPath
@@ -74,6 +75,7 @@ function netHostKey(p) {
  */
 function passesRootGate(dirPath, targetPath, platform = process.platform) {
   if (typeof targetPath !== 'string' || !targetPath) { return false; }
+  if (pathTextTooLong(targetPath, platform)) { return false; } // longer than the platform opens (utils/path-length.js)
   try {
     const key = windowsRootKey(targetPath);
     if (NETWORK_OR_DEVICE_ROOT.test(key) && key !== windowsRootKey(String(dirPath))) { return false; }

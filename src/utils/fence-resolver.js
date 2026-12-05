@@ -164,11 +164,9 @@ function resolvePhysical(trusted, target, o) {
     if (!gate(abs)) { return refuse('escapes', abs); }
     const depth = o.linkDepth === undefined ? Infinity : o.linkDepth;
     const s0 = start(abs);
-    let text = s0.under ? base : s0.cur; // `at` is named as the caller spelled it
-    let items = s0.rest.map((c, i) => {
-      text = P.join(text, c);
-      return { c, may: s0.under ? i < depth : depth === Infinity, t: text };
-    });
+    const text = s0.under ? base : s0.cur; // `at` is named as the caller spelled it
+    // Spelled only when a refusal names it: one join per refusal, never one per component (linear text work).
+    let items = s0.rest.map((c, i) => ({ c, may: s0.under ? i < depth : depth === Infinity, get t() { return P.join(text, ...s0.rest.slice(0, i + 1)); } }));
     let cur = s0.cur;
     let links = 0;
     let firstLink = null; // the first link met on the way: the entry a refusal names

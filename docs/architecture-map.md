@@ -318,6 +318,7 @@ src/
 │   ├── openrouter-credit.js  # The OpenRouter credit/limit probe, split out of api-key-validation.js to keep
 │   ├── output-length.js  # #218 PR 3: name the "Mode 2" death.
 │   ├── path-fence.js  # Shared realpath-containment fence.
+│   ├── path-length.js  # The LENGTH rule of the text gate: a path longer than the platform can open is refused by its text, before
 │   ├── path-setup.js
 │   ├── port-pid.js  # Cross-platform listener-PID lookup.
 │   ├── pricing.js
@@ -901,6 +902,7 @@ evals/
 | `utils/openrouter-credit.js` | The OpenRouter credit/limit probe, split out of api-key-validation.js to keep | `checkOpenRouterCredit()`, `checkOpenRouterBalance()`, `OPENROUTER_NO_CREDIT_WARNING`, `OPENROUTER_FREE_TIER_WARNING` |
 | `utils/output-length.js` | #218 PR 3: name the "Mode 2" death. | `OUTPUT_LENGTH_PREFIX`, `isOutputLengthDeath()`, `formatOutputLengthReason()` |
 | `utils/path-fence.js` | Shared realpath-containment fence. | `runDirLinkText()`, `resolveInProject()`, `fencedRunDir()`, `isRealpathContained()`, `containsOnDisk()` |
+| `utils/path-length.js` | The LENGTH rule of the text gate: a path longer than the platform can open is refused by its text, before | `limitsFor()`, `pathTextTooLong()`, `NAME_MAX` |
 | `utils/path-setup.js` |  | `ensureNodeModulesBinInPath()`, `hasOpencodeBinary()`, `opencodeRoots()` |
 | `utils/port-pid.js` | Cross-platform listener-PID lookup. | `findListenerPid()` |
 | `utils/pricing.js` |  | `emptyUsageTotals()`, `sumPerMessageUsage()`, `hasPositiveSummedCount()`, `isCount()`, `lookupPricing()` |
