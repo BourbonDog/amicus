@@ -262,7 +262,7 @@ const READERS = [
     read: () => require('../src/workspace/run-detail').getRunDetail(tree.project, 'r1') },
   { label: 'amicus watch: the events stream (events.jsonl)', file: () => path.join(tree.runDir, 'events.jsonl'), missing: /^\[\]$/, present: /"event":"stage-start"/,
     seed: () => fs.writeFileSync(path.join(tree.runDir, 'events.jsonl'), `${JSON.stringify({ event: 'stage-start', ts: '2026-12-03T00:00:00.000Z' })}\n`),
-    read: () => require('../src/observe/events').createEventTail(path.join(tree.runDir, 'events.jsonl')).poll() },
+    read: () => require('../src/observe/events').createEventTail(path.join(tree.runDir, 'events.jsonl'), 'run').poll(), kind: 'council run' },
 ];
 const ROWS = READERS.map((r) => [r.label, r]);
 
@@ -293,6 +293,7 @@ describe('the readers, on a real tree', () => {
         } else { // the read helper: reads as missing, and one notice says why
           expect(got).toMatch(row.missing);
           expect(noticesSaid()).toHaveLength(1);
+          expect(noticesSaid()[0]).toMatch(new RegExp(`^Notice: a file in a ${row.kind || '(session|council run)'} folder`));
         }
         expect(touches).toEqual([]); // the file was never opened or read
         expect(fs.readFileSync(decoy, 'utf8')).toContain(SECRET); // the decoy is left as it was

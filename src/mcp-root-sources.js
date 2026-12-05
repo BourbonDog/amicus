@@ -27,7 +27,10 @@ const noted = new Set();
  */
 function isFilesystemRoot(p, deps = {}) {
   const P = (deps.platform || process.platform) === 'win32' ? path.win32 : path.posix;
-  const isRoot = (x) => { const r = P.resolve(String(x)); return P.parse(r).root === r; };
+  // Windows device-namespace spellings are judged as what they name: `\\?\UNC\host\share\` as `\\host\share\`,
+  // `\\?\C:\` as `C:\` (path.win32.parse stops a `\\?\UNC\` path at `\\?\UNC\`).
+  const plain = (r) => (P === path.win32 ? r.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\([A-Za-z]:\\)/, '$1') : r);
+  const isRoot = (x) => { const r = plain(P.resolve(String(x))); return P.parse(r).root === r; };
   let real = null;
   try { real = (deps.realpath || require('./utils/trusted-real').trustedRealpath)(String(p)); } catch { real = null; }
   try { return isRoot(real || p); } catch { return false; }

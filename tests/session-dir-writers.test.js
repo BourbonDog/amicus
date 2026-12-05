@@ -160,6 +160,26 @@ describe('MCP amicus_resume into an existing session: debug.log', () => {
     expect(lines[0]).toMatch(/started without a log file/);
     expect(lines[0].includes('\n')).toBe(false);
   });
+  test('a launch that cannot start (no default project folder: every source a filesystem root) leaves no log descriptor open', async () => {
+    const os = require('os');
+    const volume = path.parse(root).root;
+    const saved = { dir: process.env.AMICUS_PROJECT_DIR, cwd: process.cwd };
+    delete process.env.AMICUS_PROJECT_DIR;
+    jest.spyOn(os, 'homedir').mockReturnValue(volume);
+    const opened = []; const closed = [];
+    const realOpen = fs.openSync; const realClose = fs.closeSync;
+    jest.spyOn(fs, 'openSync').mockImplementation((p, ...r) => { const fd = realOpen.call(fs, p, ...r); if (String(p).endsWith('debug.log')) { opened.push(fd); } return fd; });
+    jest.spyOn(fs, 'closeSync').mockImplementation((fd) => { closed.push(fd); return realClose.call(fs, fd); });
+    process.cwd = () => volume;
+    let res;
+    try { res = await require('../src/mcp-server').handlers.amicus_resume({ taskId: 's1' }, project(), null); } catch (e) { res = { thrown: e.message }; } finally {
+      process.cwd = saved.cwd;
+      if (saved.dir !== undefined) { process.env.AMICUS_PROJECT_DIR = saved.dir; }
+    }
+    expect(JSON.stringify(res)).toMatch(/no project folder to use/);
+    expect(mockSpawns).toEqual([]);
+    expect(opened.filter((fd) => !closed.includes(fd))).toEqual([]);
+  });
   test('control: a plain session dir gives the child a log descriptor, and the result names no log', async () => {
     const res = await require('../src/mcp-server').handlers.amicus_resume({ taskId: 's1' }, project(), null);
     expect(res.isError).toBeFalsy();

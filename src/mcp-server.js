@@ -214,11 +214,12 @@ function spawnSidecarProcess(args, sessionDir, where = 'sessions') {
   // token, or the whole command line is refused (thrown) before debug.log is opened or anything spawns.
   const childArgs = buildChildArgv(args);
   const sidecarBin = path.join(__dirname, '..', 'bin', 'amicus.js');
+  const cwd = getProjectDir(); // may refuse (no default project folder): before debug.log is opened, so nothing leaks
   let stderrFd = 'ignore';
   let logNotice = null; // mcp-debug-log.js: a log not opened (a link refused) leaves the child without one, said once in the result
   if (sessionDir) { ({ fd: stderrFd, notice: logNotice } = openDebugLog(sessionDir, where)); }
   const child = spawn(process.execPath, [sidecarBin, ...childArgs], {
-    cwd: getProjectDir(),
+    cwd,
     stdio: ['ignore', 'ignore', stderrFd],
     env: { ...process.env, LOG_LEVEL: process.env.LOG_LEVEL || 'info' },
   });

@@ -48,11 +48,9 @@ describe('pathTextTooLong: the platform limits, by text', () => {
 
   test.each(['linux', 'darwin', 'win32'])('%s: a name is counted in UTF-16 units (HFS+, NTFS and ntfs3 allow 255 of them), so 255 accented letters pass', (platform) => {
     const { pathTextTooLong } = lengthMod();
-    const sep = platform === 'win32' ? BS : '/';
     const head = platform === 'win32' ? `C:${BS}x${BS}` : '/x/';
     expect(pathTextTooLong(`${head}${String.fromCharCode(0xe9).repeat(255)}`, platform)).toBe(false); // 510 bytes
     expect(pathTextTooLong(`${head}${String.fromCharCode(0xe9).repeat(256)}`, platform)).toBe(true);
-    expect(sep).toBeTruthy();
   });
 
   test('POSIX counts bytes for the whole path too: 3,000 units of two-byte letters are over 4096 bytes', () => {

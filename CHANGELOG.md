@@ -370,8 +370,13 @@ All notable changes to Amicus are documented here. Format follows
   terminal, in a `--json` document's `notices`, on the MCP tool result, and as the error of a
   Workspace panel). Where the system supports it the file is opened without following a link and
   without waiting on a FIFO, and the opened file must be the one that was checked; a file that amicus
-  itself replaced in that moment is checked again, and one that keeps changing is reported as such,
-  never as missing. A record amicus is about to update (`run.json`, a session's or wave's
+  itself replaced in that moment is checked again, and one that keeps changing is not read: a reader
+  that reports errors reports it as one, and a reader that treats an unreadable file as absent (a
+  status poll, the leg list of `fanout --retry-failed`, the abort of a wave's legs) skips it that
+  time. The session lock and the files amicus writes in place there (the conversation, context and
+  summary files, `debug.log`) get the same check before they are opened: a FIFO, a socket, a device or
+  a directory at the name is refused with a sentence naming it, and on Linux and macOS they are opened
+  without waiting on a FIFO. A record amicus is about to update (`run.json`, a session's or wave's
   `metadata.json`, `progress.json`) that is refused or keeps changing is not updated: the write fails
   with an error instead of starting an empty record. **Upgrade note:** a session or run folder copied so
   that its files share their contents with the original (made with `cp -al` or `rsync --link-dest`)
@@ -384,8 +389,9 @@ All notable changes to Amicus are documented here. Format follows
   sentence that names the argument and not its value. Checking a path that passes no longer does work
   that grows with the square of its length for the parts that do not exist; each folder that does exist
   is still checked with the whole path up to it, so a very deep existing tree costs time that grows with
-  its depth times its length (about 0.15 s for 2,000 nested folders and 9 s for 16,000, measured on
-  Windows).
+  its depth times its length (amicus's own string work alone, measured on Windows with a model
+  filesystem: about 0.15 s for 2,000 nested folders and 9 s for 16,000; the file system's own lookups
+  come on top).
 - **The start notice for a council run folder outside the project prints a command only when it can
   show the folder and id safely.** Otherwise it prints no command and says to address the run with the
   `--out-dir` it was launched with, as the other notices for such a run already did.
