@@ -90,8 +90,10 @@ All notable changes to Amicus are documented here. Format follows
   tally, the debate and chair files, `report.html` and `events.jsonl` are refused, not written through,
   when one has become a link; `run.json`, `tally-input.json`, `tally.json` and `verdict.json` are
   written by a rename, which replaces a link instead of following it. The same check applies to every
-  file amicus writes into an existing session, wave or leg directory: the conversation, context and
-  summary files, the session lock and, for the MCP tools, the child's `debug.log` and briefing files.
+  file amicus writes in place into an existing session, wave or leg directory: the conversation, context
+  and summary files, the session lock and, for the MCP tools, the child's `debug.log` and briefing files;
+  `metadata.json`, `progress.json` and `wave.json` there are written by a rename, which replaces a link
+  name and never writes through it.
   A `debug.log` that is refused leaves that child without a log file, and the tool result says so in
   one line. This covers a run's `run.json`,
   `events.jsonl`, briefing, tally and verdict files,
@@ -337,6 +339,39 @@ All notable changes to Amicus are documented here. Format follows
   any indexed session is still reached by id. **Upgrade note:** to reach a session in another project
   over MCP, pass that project as `project`, or add its folder (or a folder above it) to
   `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
+- **Over MCP, a filesystem root is not a folder that allows projects or file reads.** The folder the
+  MCP server was started in, `AMICUS_PROJECT_DIR`, an `AMICUS_PROJECT_ROOTS` entry and a root the MCP
+  client declared count as such a folder only when they are not a filesystem root (`/`, a drive root
+  such as `C:\`, or a network share root), judged by their real location. A source left out is named
+  once in the server's log and in the next tool result. With no `project` argument, a server started
+  in a filesystem root uses the home folder as its project, as it already did for `/`. **Upgrade
+  note:** a host that starts the MCP server in a filesystem root and declares no folder now refuses a
+  `project` outside the temp folder; declare the project folder as a client root, or add its folder to
+  `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
+- **A file inside a session, wave or council run folder is read only when it is the plain file amicus
+  wrote.** Every reader of these files (amicus_read and the other MCP tools, `amicus read`, `list
+  --search`, `resume`, `continue`, `status`, `abort`, `fanout --retry-failed`, the council run state and the
+  Council Workspace) reads `summary.md`, `metadata.json`, `conversation.jsonl`, `wave.json`,
+  `initial_context.md`, `briefing.md`, `progress.json`, `run.json`, a council pointer and a run's own
+  files through one helper: a file that is a link, or that shares its contents with another name on
+  disk (a hard link), is not read and counts as missing, and one sentence says so once (on the
+  terminal, in a `--json` document's `notices`, and in the next MCP tool result). Where the system
+  supports it the file is opened without following a link, and the opened file must be the one that
+  was checked. **Upgrade note:** a session or run folder whose files were replaced by links (for
+  example to share them between checkouts) now reads as if those files were missing; copy the files
+  in instead.
+- **A path longer than the system can open is refused by its text.** Before any lookup, a path
+  longer than the platform's own limit (32,767 characters on Windows, 4096 bytes on Linux, 1024 bytes
+  on macOS and other systems, 255 in one name) is refused; an MCP path argument gets a sentence that
+  names the argument and not its value. The lookup of a long path that passes now takes time in
+  proportion to its length.
+- **The start notice for a council run folder outside the project prints a command only when it can
+  show the folder and id safely.** Otherwise it prints no command and says to address the run with the
+  `--out-dir` it was launched with, as the other notices for such a run already did.
+- **The summary printed by `start`, `continue` and `resume`, and the report printed by `fanout`, are
+  cleaned for the terminal.** Without `--json`, control, escape and bidi characters are removed from
+  that text before it is printed, as `amicus read` already did; line breaks and ordinary text are
+  unchanged.
 
 ### Added
 
