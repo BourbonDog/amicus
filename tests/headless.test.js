@@ -18,6 +18,7 @@ jest.mock('fs', () => require('./helpers/fs-mock-complete').completeFsMock({
   renameSync: jest.fn(),
   rmSync: jest.fn()
 }));
+jest.mock('../src/utils/run-file-read', () => require('./helpers/fs-mock-complete').readHelperThroughFs()); // reads served by the fs model above (helpers/fs-mock-complete.js)
 
 // Mock the opencode-client module
 const mockCreateSession = jest.fn();

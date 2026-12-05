@@ -51,7 +51,7 @@ function readPointer(project, runId) {
   const r = name ? resolveSessionsPath(project, name) : { ok: false };
   if (!r.ok || !r.exists) { return null; }
   try {
-    const ptr = JSON.parse(fs.readFileSync(r.physical, 'utf-8'));
+    const ptr = JSON.parse(require('../utils/run-file-read').readSessionFile(r.physical));
     return (ptr && ptr.runId && ptr.runDir) ? ptr : null;
   } catch { return null; }
 }
@@ -67,7 +67,7 @@ function listPointers(project) {
       const m = /^council-([a-zA-Z0-9_-]{1,64})\.json$/.exec(n);
       if (!m || !isSafeSessionsEntry(root, n)) { continue; }
       try {
-        const ptr = JSON.parse(fs.readFileSync(path.join(root, n), 'utf-8'));
+        const ptr = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(root, n)));
         // #281 (review C1): `pointerId` is the FILENAME's id, the one a caller may print; `runId` is file content.
         if (ptr && ptr.runId && ptr.runDir) { out.push({ ...ptr, pointerId: m[1] }); }
       } catch { /* skip corrupt pointer */ }

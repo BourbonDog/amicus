@@ -56,9 +56,10 @@ const STAGE_LABELS = {
 /** `name` read below `runDir` (the physical run dir); `shownDir` is the run dir as the pointer recorded it. */
 function readDoc(runDir, name, shownDir = runDir) {
   const file = path.join(runDir, name);
-  if (!fs.existsSync(file)) { return null; }
-  try { return JSON.parse(fs.readFileSync(file, 'utf-8')); }
-  catch (err) { return { parseError: runText(err.message), rawPath: path.join(shownDir, name) }; }
+  try {
+    const text = require('../utils/run-file-read').readSessionFileIfPresent(file, 'utf-8', { where: 'run' }); // a link reads as missing
+    return text === null ? null : JSON.parse(text);
+  } catch (err) { return { parseError: runText(err.message), rawPath: path.join(shownDir, name) }; }
 }
 
 function stageRail(run) {

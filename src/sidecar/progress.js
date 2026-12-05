@@ -151,7 +151,7 @@ function writeTerminalProgressSafe(sessionDir, errorMessage) {
   try {
     let priorUsage = null;
     try {
-      const prior = JSON.parse(fs.readFileSync(path.join(sessionDir, 'progress.json'), 'utf-8'));
+      const prior = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(sessionDir, 'progress.json')));
       if (prior && prior.usage) { priorUsage = prior.usage; }
     } catch { /* no readable prior record: write the terminal stage without usage */ }
     const { resolveTerminalState } = require('./session-finalize');
@@ -179,9 +179,9 @@ function readProgress(sessionDir) {
   const entries = [];
 
   // Read conversation.jsonl if it exists
-  if (fs.existsSync(convPath)) {
-    convStat = fs.statSync(convPath);
-    const content = fs.readFileSync(convPath, 'utf-8');
+  const content = require('../utils/run-file-read').readSessionFileIfPresent(convPath); // null: missing, or a link
+  if (content !== null) {
+    convStat = fs.lstatSync(convPath); // the file just read, never a link's target
 
     for (const line of content.split('\n')) {
       if (!line.trim()) {
@@ -211,7 +211,7 @@ function readProgress(sessionDir) {
   let progress = null;
   if (fs.existsSync(progressPath)) {
     try {
-      progress = JSON.parse(fs.readFileSync(progressPath, 'utf-8'));
+      progress = JSON.parse(require('../utils/run-file-read').readSessionFile(progressPath));
     } catch {
       // Ignore malformed progress file
     }

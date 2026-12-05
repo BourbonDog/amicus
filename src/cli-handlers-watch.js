@@ -56,7 +56,7 @@ function resolveWatchTarget(id, project) {
     const { getSessionDir } = require('./session-manager');
     const metaPath = path.join(getSessionDir(project, clean), 'metadata.json');
     if (fs.existsSync(metaPath)) {
-      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      const meta = JSON.parse(require('./utils/run-file-read').readSessionFile(metaPath));
       return { kind: meta.type === 'wave' ? 'wave' : 'solo', id: clean };
     }
   } catch { /* fall through to unknown */ }

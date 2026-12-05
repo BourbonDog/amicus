@@ -8,7 +8,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const { enrichLegUsage } = require('../observe/live-doc');
 
@@ -26,8 +25,8 @@ function recordedLegs(project, waveId) {
   const { getRunSessionDir } = require('../session-manager');
   let legs;
   try {
-    legs = JSON.parse(fs.readFileSync(
-      path.join(getRunSessionDir(project, waveId), 'metadata.json'), 'utf-8')).legs;
+    legs = JSON.parse(require('../utils/run-file-read').readSessionFile(
+      path.join(getRunSessionDir(project, waveId), 'metadata.json'))).legs;
   } catch { return null; }
   // A hand-edited or half-written metadata.json can carry a non-array `legs`;
   // treat anything that is not an array as no legs rather than throwing out of
@@ -45,8 +44,8 @@ function countWaveLegs(project, waveId) {
   if (!r) { return null; }
   const complete = r.legs.filter((id) => {
     try {
-      const m = JSON.parse(fs.readFileSync(
-        path.join(getRunSessionDir(project, id), 'metadata.json'), 'utf-8'));
+      const m = JSON.parse(require('../utils/run-file-read').readSessionFile(
+        path.join(getRunSessionDir(project, id), 'metadata.json')));
       return TERMINAL_STATUSES.includes(m.status);
     } catch { return false; }
   }).length;
@@ -75,8 +74,8 @@ function legUsage(project, legId) {
   const { readProgress } = require('../sidecar/progress');
   let model = null;
   try {
-    model = JSON.parse(fs.readFileSync(
-      path.join(getRunSessionDir(project, legId), 'metadata.json'), 'utf-8')).model || null;
+    model = JSON.parse(require('../utils/run-file-read').readSessionFile(
+      path.join(getRunSessionDir(project, legId), 'metadata.json'))).model || null;
   } catch { /* leg metadata not written yet */ }
   let progressUsage;
   try { progressUsage = readProgress(getRunSessionDir(project, legId)).usage; }
@@ -89,7 +88,7 @@ function countComplete(project, ids) {
   const { getRunSessionDir } = require('../session-manager');
   const { TERMINAL_STATUSES } = require('../utils/result-schema');
   return ids.filter((id) => {
-    try { return TERMINAL_STATUSES.includes(JSON.parse(fs.readFileSync(path.join(getRunSessionDir(project, id), 'metadata.json'), 'utf-8')).status); }
+    try { return TERMINAL_STATUSES.includes(JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(getRunSessionDir(project, id), 'metadata.json'))).status); }
     catch { return false; }
   }).length;
 }

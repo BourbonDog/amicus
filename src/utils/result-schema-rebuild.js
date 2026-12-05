@@ -25,23 +25,23 @@
  * @throws {Error} if the session does not exist or metadata.json is missing/corrupt
  */
 function buildRunResultFromSession(project, taskId) {
-  const fs = require('fs');
   const path = require('path');
   const { resolveExistingSessionDir } = require('../session-manager');
   const { buildRunResult } = require('./result-schema');
   const sessionDir = resolveExistingSessionDir(project, taskId);
   const metaPath = path.join(sessionDir, 'metadata.json');
-  if (!fs.existsSync(metaPath)) {
+  const metaText = require('./run-file-read').readSessionFileIfPresent(metaPath); // null: missing, or a link
+  if (metaText === null) {
     throw new Error(`Session ${taskId} not found`);
   }
   let metadata;
   try {
-    metadata = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    metadata = JSON.parse(metaText);
   } catch (err) {
     throw new Error(`Session ${taskId}: metadata is corrupt (${err.message})`);
   }
   const summaryPath = path.join(sessionDir, 'summary.md');
-  const summary = fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf-8') : null;
+  const summary = require('./run-file-read').readSessionFileIfPresent(summaryPath); // null: missing, or a link
   return buildRunResult({ taskId, metadata, summary, sessionDir });
 }
 
@@ -63,18 +63,19 @@ function buildWaveResultFromSession(project, waveId) {
   const wavePath = path.join(waveDir, 'wave.json');
   if (fs.existsSync(wavePath)) {
     try {
-      return JSON.parse(fs.readFileSync(wavePath, 'utf-8'));
+      return JSON.parse(require('./run-file-read').readSessionFile(wavePath));
     } catch {
       // Corrupt wave.json (e.g. hard-kill mid-write) — fall through to live rebuild
     }
   }
   const metaPath = path.join(waveDir, 'metadata.json');
-  if (!fs.existsSync(metaPath)) {
+  const metaText = require('./run-file-read').readSessionFileIfPresent(metaPath); // null: missing, or a link
+  if (metaText === null) {
     throw new Error(`Wave ${waveId} not found`);
   }
   let meta;
   try {
-    meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    meta = JSON.parse(metaText);
   } catch (err) {
     throw new Error(`Wave ${waveId}: metadata is corrupt (${err.message})`);
   }

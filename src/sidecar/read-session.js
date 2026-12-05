@@ -11,6 +11,7 @@ const path = require('path');
 const { safeSessionDir } = require('../utils/validators');
 const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 const { runTextBlock, terminalJson } = require('../council/run-text');
+const { readSessionFileIfPresent } = require('../utils/run-file-read'); // a link or hard link at a file reads as missing
 
 /**
  * Read sidecar session data
@@ -33,7 +34,7 @@ async function readSidecar(options) {
 
   const metaPath = path.join(sessionDir, 'metadata.json');
   let meta = {};
-  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch { /* legacy/partial */ }
+  try { meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath)); } catch { /* legacy/partial */ }
 
   if (json) {
     const { buildRunResultFromSession, buildWaveResultFromSession } = require('../utils/result-schema');
@@ -55,8 +56,9 @@ async function readSidecar(options) {
 
   if (conversation) {
     const convPath = path.join(sessionDir, 'conversation.jsonl');
-    if (fs.existsSync(convPath)) {
-      const lines = fs.readFileSync(convPath, 'utf-8').split('\n').filter(Boolean);
+    const convText = readSessionFileIfPresent(convPath); // null: missing, or a link (utils/run-file-read.js)
+    if (convText !== null) {
+      const lines = convText.split('\n').filter(Boolean);
       const formatted = lines.map(line => {
         try {
           const msg = JSON.parse(line);
@@ -75,13 +77,14 @@ async function readSidecar(options) {
     }
   } else if (metadata) {
     const metaPath = path.join(sessionDir, 'metadata.json');
-    console.log(runTextBlock(fs.readFileSync(metaPath, 'utf-8')));
+    console.log(runTextBlock(require('../utils/run-file-read').readSessionFile(metaPath)));
   } else {
     // Default: show summary
     const summaryPath = path.join(sessionDir, 'summary.md');
-    if (fs.existsSync(summaryPath)) {
+    const summaryText = readSessionFileIfPresent(summaryPath); // null: missing, or a link
+    if (summaryText !== null) {
       // Fence the folded-back summary: untrusted model prose (B03).
-      console.log(fenceSidecarOutput(runTextBlock(fs.readFileSync(summaryPath, 'utf-8'))));
+      console.log(fenceSidecarOutput(runTextBlock(summaryText)));
     } else {
       console.log('No summary available (session may not have been folded).');
     }

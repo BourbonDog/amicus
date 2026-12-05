@@ -760,7 +760,7 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
       if (server && server.goPid) {
         try {
           const metaPath = path.join(sessionDir, 'metadata.json');
-          const m = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+          const m = JSON.parse(require('./utils/run-file-read').readSessionFile(metaPath));
           m.goPid = server.goPid;
           writeFileAtomic(metaPath, JSON.stringify(m, null, 2), { mode: 0o600 });
         } catch { /* metadata optional */ }
@@ -1167,7 +1167,7 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
       try {
         const metaCheck = path.join(sessionDir, 'metadata.json');
         if (fs.existsSync(metaCheck)) {
-          const metaContent = fs.readFileSync(metaCheck, 'utf-8');
+          const metaContent = require('./utils/run-file-read').readSessionFile(metaCheck);
           const meta = JSON.parse(metaContent);
           if (meta.status === 'aborted') {
             logger.info('External abort signal received', { taskId });

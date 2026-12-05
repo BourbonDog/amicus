@@ -6,7 +6,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 
 /**
@@ -45,7 +44,7 @@ function cascadeWave(project, waveId, refused = [], refusedIds = null, counted =
 
 /** A wave dir's metadata.json, or {} when it is not there yet or unreadable. */
 function readWave(waveDir) {
-  try { return JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8')) || {}; } catch { return {}; }
+  try { return JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(waveDir, 'metadata.json'))) || {}; } catch { return {}; }
 }
 
 /**

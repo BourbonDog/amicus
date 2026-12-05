@@ -42,14 +42,14 @@ function writeSpawnPid(runDir, pid) {
 /** @returns {number|null} the recorded spawn pid, or null when absent/corrupt */
 function readSpawnPid(runDir) {
   try {
-    const pid = Number.parseInt(fs.readFileSync(spawnPidPath(runDir), 'utf-8').trim(), 10);
+    const pid = Number.parseInt(require('../utils/run-file-read').readRunFile(spawnPidPath(runDir)).trim(), 10);
     return Number.isInteger(pid) && pid > 0 ? pid : null;
   } catch { return null; }
 }
 
 /** @returns {object|null} parsed run.json, or null when missing/corrupt */
 function readRun(runDir) {
-  try { return JSON.parse(fs.readFileSync(runPath(runDir), 'utf-8')); }
+  try { return JSON.parse(require('../utils/run-file-read').readRunFile(runPath(runDir))); }
   catch { return null; }
 }
 
@@ -65,7 +65,7 @@ function readRunForWrite(runDir) {
   const p = runPath(runDir);
   for (let i = 0; ; i++) {
     let text;
-    try { text = fs.readFileSync(p, 'utf-8'); } catch (err) {
+    try { text = require('../utils/run-file-read').readRunFile(p); } catch (err) {
       if (err.code === 'ENOENT') { return {}; }
       if (!LOCK_CODES.has(err.code) || i >= 4) { throw err; }
       sleepSync(25 * (i + 1));

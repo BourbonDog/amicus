@@ -263,6 +263,25 @@ test.each(WRITERS)('%s writes files only through the run-file helper', (file) =>
   expect(text.match(/(\bfs|require\(['"]fs['"]\))\.(writeFileSync|appendFileSync|createWriteStream|copyFileSync)\(/g)).toBeNull();
   expect(text.match(/(\bfs|require\(['"]fs['"]\))\.openSync\([^)]*,\s*['"`]?[wa]/g)).toBeNull(); // an open for writing or appending
 });
+/**
+ * Every reader of a file inside a session, wave or council run folder (summary.md, metadata.json,
+ * conversation.jsonl, wave.json, initial_context.md, briefing.md, progress.json, run.json, a pointer, a run's
+ * own files) reads through utils/run-file-read.js (a link or hard link at the file is not read), never a bare
+ * fs read. tests/session-file-readers.test.js observes the readers; this list pins that no bare read comes back.
+ */
+const READERS = ['src/mcp-server.js', 'src/sidecar/read-session.js', 'src/sidecar/read.js', 'src/sidecar/list-search.js',
+  'src/sidecar/resume.js', 'src/sidecar/continue.js', 'src/sidecar/start.js', 'src/sidecar/start-metadata.js',
+  'src/sidecar/progress.js', 'src/sidecar/context-builder.js', 'src/sidecar/crash-handler.js', 'src/sidecar/interactive-abort.js',
+  'src/sidecar/fanout-leg.js', 'src/sidecar/fanout-leg-meta.js', 'src/sidecar/fanout-retry.js', 'src/sidecar/fanout-wave-io.js',
+  'src/utils/result-schema-rebuild.js', 'src/utils/session-abort.js', 'src/headless.js', 'src/cli-abort-wave.js',
+  'src/cli-handlers-abort.js', 'src/cli-handlers-watch.js', 'src/mcp-council-awareness.js', 'src/observe/council-legs.js',
+  'src/council/abort-council.js', 'src/council/run-state.js', 'src/council/run-pointer.js', 'src/council/verdict.js',
+  'src/council/wave-legs.js', 'src/workspace/artifact-guard.js', 'src/workspace/run-detail.js', 'src/workspace/run-scan.js'];
+test.each(READERS)('%s reads session and run files only through the run-file read helper', (file) => {
+  const text = fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
+  expect(text.match(/(\bfs\w*|require\(['"]fs['"]\)|promises)\.(readFileSync|readFile|createReadStream)\(/g)).toBeNull();
+  expect(text.match(/(\bfs\w*|require\(['"]fs['"]\))\.openSync\([^)]*,\s*['"`]?r/g)).toBeNull(); // an open for reading
+});
 test('the session lock creates its file only exclusively (a link already there is refused before it is read)', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'utils', 'session-lock.js'), 'utf8');
   const writes = text.match(/\bfs\.writeFileSync\([^\n]*/g);

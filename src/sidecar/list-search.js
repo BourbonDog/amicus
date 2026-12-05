@@ -7,7 +7,6 @@
  * require — nothing outside read.js needs to know this file exists.
  */
 
-const fs = require('fs');
 const path = require('path');
 const { safeSessionDir } = require('../utils/validators');
 
@@ -26,9 +25,9 @@ function councilSearchMaterial(project, runId) {
   const ptr = readPointer(project, runId);
   const runDir = ptr && fencedRunDir(project, ptr.runDir); // the physical run dir, or null (refused)
   if (!runDir) { return null; }
-  try { return fs.readFileSync(path.join(runDir, 'briefing.md'), 'utf-8'); } catch { /* try stage1 */ }
+  try { return require('../utils/run-file-read').readRunFile(path.join(runDir, 'briefing.md')); } catch { /* try stage1 */ }
   try {
-    const s1 = fs.readFileSync(path.join(runDir, 'briefing-stage1.md'), 'utf-8');
+    const s1 = require('../utils/run-file-read').readRunFile(path.join(runDir, 'briefing-stage1.md'));
     const idx = s1.indexOf(COUNCIL_MATERIAL_SEPARATOR);
     return idx === -1 ? null : s1.slice(idx + COUNCIL_MATERIAL_SEPARATOR.length);
   } catch { return null; }
@@ -39,7 +38,7 @@ function councilSearchMaterial(project, runId) {
 // bare path.join) so this gets the same traversal guard every other session
 // path read in the codebase gets.
 function waveSearchMaterial(project, waveId, excerpt) {
-  try { return fs.readFileSync(path.join(safeSessionDir(project, waveId), 'briefing.md'), 'utf-8'); }
+  try { return require('../utils/run-file-read').readRunFile(path.join(safeSessionDir(project, waveId), 'briefing.md')); }
   catch { return String(excerpt || ''); }
 }
 

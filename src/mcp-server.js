@@ -28,6 +28,7 @@ const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, sh
 const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
 const { notFoundResult } = require('./mcp-not-found');
 const { writeSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
+const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
 
 /**
@@ -150,8 +151,8 @@ async function resolveProjectDir(explicitProject, mcpServer) {
 function readMetadata(taskId, project) {
   const sessionDir = safeSessionDir(project, taskId);
   const metaPath = path.join(sessionDir, 'metadata.json');
-  if (!fs.existsSync(metaPath)) { return null; }
-  return JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  const text = readSessionFileIfPresent(metaPath); // a link at the file reads as missing (utils/run-file-read.js)
+  return text === null ? null : JSON.parse(text);
 }
 
 /** Build an MCP text response */
@@ -576,7 +577,7 @@ const handlers = {
         // Register session with idle eviction
         sharedServer.addSession(sessionId, (_evictedId) => {
           try {
-            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+            const meta = JSON.parse(readSessionFile(metaPath));
             meta.status = 'idle-timeout';
             meta.completedAt = new Date().toISOString();
             writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
@@ -615,7 +616,7 @@ const handlers = {
           // of truth as the CLI start.js path) so an errored/timed-out/aborted run
           // can never silently default to 'complete' with a 0-byte summary (#36).
           try {
-            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+            const meta = JSON.parse(readSessionFile(metaPath));
             finalizeHeadlessResult(sessionDir, result, cwd, meta);
           } catch (finErr) {
             logger.warn('Failed to finalize session', { error: finErr.message });
@@ -637,7 +638,7 @@ const handlers = {
             logger.warn('Failed to remove session from shared server', { taskId, error: removeErr.message });
           }
           try {
-            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+            const meta = JSON.parse(readSessionFile(metaPath));
             // A run that already committed a terminal status (complete/aborted/
             // timed-out) must never be clobbered by a LATER in-chain throw (e.g.
             // a bug after finalizeHeadlessResult) — only a genuine pre-terminal
@@ -976,18 +977,19 @@ const handlers = {
     }
 
     const readMeta = (() => {
-      try { const m = JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); return m && typeof m === 'object' ? m : {}; }
+      try { const m = JSON.parse(readSessionFile(path.join(sessionDir, 'metadata.json'))); return m && typeof m === 'object' ? m : {}; }
       catch { return {}; }
     })();
     if (readMeta.type === 'wave' && (input.mode || 'summary') === 'summary') {
       const wavePath = path.join(sessionDir, 'wave.json');
-      if (fs.existsSync(wavePath)) {
+      const waveText = readSessionFileIfPresent(wavePath); // null: missing, or a link (utils/run-file-read.js)
+      if (waveText !== null) {
         // Fence the whole wave.json text: it embeds each leg's folded-back
         // summary/error, which is untrusted model prose entering the parent
         // context (same blunt whole-text treatment as the single-session fence).
         // Sliced BEFORE fencing (15a.3/B17) so the fence markup itself is
         // never truncated.
-        const { body } = sliceForRead(fs.readFileSync(wavePath, 'utf-8'), input);
+        const { body } = sliceForRead(waveText, input);
         return textResult(fenceSidecarOutput(body));
       }
       const legCount = Array.isArray(readMeta.legs) ? readMeta.legs.length : 0;
@@ -1009,28 +1011,27 @@ const handlers = {
       // defensively — apply the SAME notice convention. It is file text, so it
       // goes inside the untrusted-output fence like the summary (the caller
       // parses the JSON between the fence's notice and its closing tag).
-      const metaText = fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8');
+      const metaText = readSessionFile(path.join(sessionDir, 'metadata.json'));
       const { body } = sliceForRead(agentMetadataText(metaText), {});
       return textResult(fenceSidecarOutput(body));
     }
     if (mode === 'conversation') {
       const convPath = path.join(sessionDir, 'conversation.jsonl');
-      if (!fs.existsSync(convPath)) { return textResult('No conversation recorded.'); }
+      const convText = readSessionFileIfPresent(convPath);
+      if (convText === null) { return textResult('No conversation recorded.'); }
       // Fence the whole conversation dump in ONE fence (not per-line): it is
       // untrusted model prose entering the parent context. Sliced BEFORE
       // fencing (15a.3/B17) so the fence markup itself is never truncated.
-      const { body } = sliceForRead(fs.readFileSync(convPath, 'utf-8'), input);
+      const { body } = sliceForRead(convText, input);
       return textResult(fenceSidecarOutput(body));
     }
     // Default: summary
     const summaryPath = path.join(sessionDir, 'summary.md');
     const metaForRead = (() => {
-      try { const m = JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); return m && typeof m === 'object' ? m : {}; }
+      try { const m = JSON.parse(readSessionFile(path.join(sessionDir, 'metadata.json'))); return m && typeof m === 'object' ? m : {}; }
       catch { return {}; }
     })();
-    const summaryText = fs.existsSync(summaryPath)
-      ? fs.readFileSync(summaryPath, 'utf-8')
-      : '';
+    const summaryText = readSessionFileIfPresent(summaryPath) || '';
     // The header and the notes are built from sanitized values (a planted model forges no line) and come
     // first on the first page only; offset/limit/tail page the summary text itself (docs/usage.md).
     const header = metaForRead.model ? `${agentLine('**Model:**', metaForRead.model)}\n\n` : '';
@@ -1477,7 +1478,7 @@ const handlers = {
       // Best-effort: never leave a pid-less wave record claiming 'running'
       // forever (crash detection only probes records WITH a pid).
       try {
-        const m = JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8'));
+        const m = JSON.parse(readSessionFile(path.join(waveDir, 'metadata.json')));
         Object.assign(m, { status: 'error', reason: err.message, completedAt: new Date().toISOString() });
         writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify(m, null, 2), { mode: 0o600 });
       } catch { /* best-effort */ }
@@ -1489,7 +1490,7 @@ const handlers = {
     if (child && child.pid) {
       recordChild(waveId, cwd, child); // the user-level process record, before metadata names the pid
       try {
-        const m = JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8'));
+        const m = JSON.parse(readSessionFile(path.join(waveDir, 'metadata.json')));
         Object.assign(m, { pid: child.pid });
         writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify(m, null, 2), { mode: 0o600 });
       } catch { /* best-effort: metadata already has no pid */ }

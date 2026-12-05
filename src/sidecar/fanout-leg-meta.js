@@ -4,7 +4,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const { writeFileAtomic } = require('../utils/atomic-write');
 
@@ -12,7 +11,7 @@ const { writeFileAtomic } = require('../utils/atomic-write');
 function writeLegPatch(legDir, patch) {
   const metaPath = path.join(legDir, 'metadata.json');
   let meta = {};
-  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch { /* fresh */ }
+  try { meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath)); } catch { /* fresh */ }
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   // A signal/abort marker is authoritative: never demote 'aborted' back to a
   // softer terminal status (a leg finishing concurrently with Ctrl-C must not
@@ -37,7 +36,7 @@ function writeLegPatch(legDir, patch) {
  */
 function clearAttemptFields(legDir) {
   const metaPath = path.join(legDir, 'metadata.json'); let meta;
-  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch { return; }
+  try { meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath)); } catch { return; }
   for (const k of ['backstop', 'finish', 'ttftMs', 'variant', 'variantUnverified', 'promoted', 'lateError']) { delete meta[k]; }
   try { writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 }); } catch { /* best-effort: the attempt's own patch follows */ }
 }

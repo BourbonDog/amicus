@@ -25,7 +25,7 @@ function markTerminal(sessionDir, status, reason) {
   try {
     const metaPath = path.join(sessionDir, 'metadata.json');
     if (!fs.existsSync(metaPath)) { return false; }
-    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const meta = JSON.parse(require('./run-file-read').readSessionFile(metaPath));
     meta.status = status;
     meta.reason = reason;
     meta[status === 'aborted' ? 'abortedAt' : 'completedAt'] = new Date().toISOString();

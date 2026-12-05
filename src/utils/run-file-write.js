@@ -1,7 +1,10 @@
 /**
  * The one write call of the council run-dir writers (and of the events stream, which also lives in a run
- * dir or a session dir below one), and of every writer into a session directory (a solo session, a wave,
- * a leg; the session forms below, whose refusal names the sessions directory). Amicus creates no link
+ * dir or a session dir below one), and of every writer that writes IN PLACE into a session directory (a solo
+ * session, a wave, a leg; the session forms below, whose refusal names the sessions directory). The files
+ * written by temp file and rename (utils/atomic-write.js: metadata.json, progress.json, wave.json, run.json,
+ * tally.json, verdict.json) do not come here: a rename replaces a link NAME at the target and never writes
+ * through it. Reads have their twin in utils/run-file-read.js. Amicus creates no link
  * inside a run dir or a session dir (utils/fence-resolver.js, contract point 4), so a link found at the
  * very file a writer is about to write is refused, naming the file, instead of being written through. The folder itself was checked once, before the run's first
  * write (council/run-dir-guard.js); this check is the last one, at the file, for a link that appeared
@@ -22,15 +25,16 @@ const { refusalSentence, hardLinkSentence } = require('./fence-messages');
 function platformConstants() { return require('fs/promises').constants; }
 
 /**
- * The open flags for a write (`'w'`) or an append (`'a'`): O_NOFOLLOW added where the platform has it,
- * fs's own string flag where it has not (Windows, or a table without the flag).
- * @param {'w'|'a'} kind
+ * The open flags for a write (`'w'`), an append (`'a'`) or a read (`'r'`, utils/run-file-read.js): O_NOFOLLOW
+ * added where the platform has it, fs's own string flag where it has not (Windows, or a table without the flag).
+ * @param {'w'|'a'|'r'} kind
  * @param {string} [platform] process.platform unless a test injects one
  * @param {object} [c] the flag table: Node's own unless a test injects one
  * @returns {number|string}
  */
 function openFlags(kind, platform = process.platform, c = platformConstants()) {
   if (platform === 'win32' || !c || typeof c.O_NOFOLLOW !== 'number') { return kind; }
+  if (kind === 'r') { return c.O_RDONLY | c.O_NOFOLLOW; }
   return c.O_WRONLY | c.O_CREAT | c.O_NOFOLLOW | (kind === 'a' ? c.O_APPEND : c.O_TRUNC);
 }
 

@@ -4,7 +4,6 @@
  */
 
 const crypto = require('crypto');
-const fs = require('fs');
 
 const { writeFileAtomic } = require('../utils/atomic-write');
 const { buildContext } = require('./context-builder');
@@ -187,7 +186,7 @@ async function startSidecar(options) {
 
   if (!json) { outputSummary(summary, result); }
   const metaPath = SessionPaths.metadataFile(sessDir);
-  const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
 
   // Persist OpenCode session ID for resume capability
   if (result && result.opencodeSessionId) {
@@ -216,7 +215,7 @@ async function startSidecar(options) {
   const { resolveUsage } = require('../utils/pricing');
   const runUsage = result && result.usage ? resolveUsage({ model, usageTotals: result.usage }) : null;
   if (runUsage) {
-    const m = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const m = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     m.usage = runUsage;
     writeFileAtomic(metaPath, JSON.stringify(m, null, 2), { mode: 0o600 });
     // B24: cross-run spend ledger. Best-effort — appendSpend never throws, but
@@ -249,7 +248,7 @@ async function startSidecar(options) {
 
   if (json) {
     const { buildRunResult } = require('../utils/result-schema');
-    const finalMeta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const finalMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     const doc = buildRunResult({
       taskId, metadata: finalMeta, result, summary,
       modelInput, sessionDir: sessDir, usage: runUsage,

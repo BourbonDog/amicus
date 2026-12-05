@@ -322,8 +322,8 @@ describe('read-merge-write never overwrites a run.json it could not read', () =>
   test('a locked run.json (EBUSY) makes checkpoint throw and leaves the file intact', () => {
     rs.initRun(runDirOf(), { runId: 'abc123', status: 'aborted', bench: ['a'] });
     const before = fs.readFileSync(path.join(runDirOf(), 'run.json'), 'utf-8');
-    const real = fs.readFileSync;
-    const spy = jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+    const real = fs.openSync; // run.json is read through utils/run-file-read.js, which opens it by its path
+    const spy = jest.spyOn(fs, 'openSync').mockImplementation((p, ...rest) => {
       if (String(p).endsWith('run.json')) { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); }
       return real.call(fs, p, ...rest);
     });
@@ -351,9 +351,9 @@ describe('a durably unparseable run.json does not fail every later write', () =>
 
   test('a non-lock read error is thrown at once, not retried', () => {
     rs.initRun(runDirOf(), { runId: 'abc123' });
-    const real = fs.readFileSync;
+    const real = fs.openSync; // opened by its path (utils/run-file-read.js)
     let calls = 0;
-    const spy = jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+    const spy = jest.spyOn(fs, 'openSync').mockImplementation((p, ...rest) => {
       if (String(p).endsWith('run.json')) { calls++; throw Object.assign(new Error('io'), { code: 'EIO' }); }
       return real.call(fs, p, ...rest);
     });

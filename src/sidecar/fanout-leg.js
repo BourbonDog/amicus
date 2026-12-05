@@ -10,7 +10,6 @@
  * THIS file under the size gate; see that module for the substitution loop).
  */
 
-const fs = require('fs');
 const path = require('path');
 const { logger } = require('../utils/logger');
 // v4.9 W13 Task A (PR #207 round 3, B3): the shared ttftMs honesty predicate.
@@ -99,7 +98,7 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
       timeout: timeoutMs + 60000,
       onTimeout: () => {
         let current = {};
-        try { current = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8')); } catch { /* unreadable */ }
+        try { current = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(legDir, 'metadata.json'))); } catch { /* unreadable */ }
         if (current.status === 'running') {
           logger.warn('Leg watchdog backstop fired — aborting leg', { legId });
           markAborted(legDir, 'leg watchdog backstop');

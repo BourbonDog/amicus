@@ -8,7 +8,6 @@
 
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const { validateTaskId, safeSessionDir } = require('./utils/validators');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
@@ -88,7 +87,8 @@ async function handleAbortTaskJson(args, taskId) {
   const sessionDir = safeSessionDir(project, taskId);
   const metaPath = path.join(sessionDir, 'metadata.json');
 
-  if (!fs.existsSync(metaPath)) {
+  const metaText = require('./utils/run-file-read').readSessionFileIfPresent(metaPath); // null: missing, or a link
+  if (metaText === null) {
     const council = tryCouncilAbort(project, taskId, true);
     if (council !== null) { return council; }
     // #281: name an outside run's directory (council/outside-run-hint.js) instead of a bare not-found.
@@ -98,7 +98,7 @@ async function handleAbortTaskJson(args, taskId) {
 
   let meta;
   try {
-    meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    meta = JSON.parse(metaText);
   } catch (_err) {
     process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: `Session ${taskId} has malformed metadata` }));
   }
@@ -199,7 +199,8 @@ async function handleAbort(args) {
   const sessionDir = safeSessionDir(project, taskId);
   const metaPath = path.join(sessionDir, 'metadata.json');
 
-  if (!fs.existsSync(metaPath)) {
+  const metaText = require('./utils/run-file-read').readSessionFileIfPresent(metaPath); // null: missing, or a link
+  if (metaText === null) {
     const council = tryCouncilAbort(project, taskId, false);
     if (council !== null) { return council; }
     console.error(`Session ${taskId} not found`);
@@ -210,7 +211,7 @@ async function handleAbort(args) {
 
   let meta;
   try {
-    meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    meta = JSON.parse(metaText);
   } catch (_err) {
     console.error(`Session ${taskId} has malformed metadata`);
     process.exit(1);

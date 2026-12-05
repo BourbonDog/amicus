@@ -268,7 +268,8 @@ describe('outsideRunHintForId reads the launch pointer and nothing under the out
     const { value, calls } = recordFs(() => outsideRunHintForId(project, 'spy281'));
     expect(value).toBe(outsideRunHint(project, 'spy281', { runDir: out }));
     expect(calls.filter(([, p]) => p.startsWith(out))).toEqual([]);
-    expect(calls).toContainEqual(['readFileSync', runState.pointerPath(project, 'spy281')]);
+    // Read through utils/run-file-read.js: opened by its path, then read from the descriptor.
+    expect(calls).toContainEqual(['openSync', runState.pointerPath(project, 'spy281')]);
     expect(fs.existsSync(out)).toBe(false);
   });
 

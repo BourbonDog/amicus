@@ -23,19 +23,17 @@ const { logger } = require('../utils/logger');
 /** Load session metadata from session directory */
 function loadSessionMetadata(sessionDir) {
   const metaPath = SessionPaths.metadataFile(sessionDir);
-  if (!fs.existsSync(metaPath)) {
+  const text = require('../utils/run-file-read').readSessionFileIfPresent(metaPath); // null: missing, or a link
+  if (text === null) {
     throw new Error(`Session metadata not found: ${metaPath}`);
   }
-  return JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  return JSON.parse(text);
 }
 
 /** Load initial context (system prompt) from session */
 function loadInitialContext(sessionDir) {
   const contextPath = SessionPaths.contextFile(sessionDir);
-  if (fs.existsSync(contextPath)) {
-    return fs.readFileSync(contextPath, 'utf-8');
-  }
-  return '';
+  return require('../utils/run-file-read').readSessionFileIfPresent(contextPath) || ''; // a link reads as missing
 }
 
 /** Check for file drift - files that were read may have changed */
@@ -94,7 +92,7 @@ function buildResumeUserMessage(briefing, conversation) {
 /** Update session metadata status */
 function updateSessionStatus(sessionDir, status) {
   const metaPath = SessionPaths.metadataFile(sessionDir);
-  const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
   meta.status = status;
   if (status === 'running') {
     meta.resumedAt = new Date().toISOString();
@@ -188,9 +186,7 @@ async function resumeSidecar(options) {
 
     // Load conversation for both paths (interactive already did this, headless didn't)
     const conversationPath = SessionPaths.conversationFile(sessionDir);
-    const existingConversation = fs.existsSync(conversationPath)
-      ? fs.readFileSync(conversationPath, 'utf-8')
-      : '';
+    const existingConversation = require('../utils/run-file-read').readSessionFileIfPresent(conversationPath) || ''; // a link reads as missing
 
     if (headless) {
       const userMessage = buildResumeUserMessage(metadata.briefing || '', existingConversation);
@@ -255,7 +251,7 @@ async function resumeSidecar(options) {
     {
       const { finalizeSpendForReopen } = require('./reopen-spend');
       const { statusFromResult } = require('../utils/result-schema');
-      const reloaded = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      const reloaded = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
       const { usage } = finalizeSpendForReopen({
         taskId, model: metadata.model, mode: headless ? 'headless' : 'interactive',
         op: 'resume', result, status: statusFromResult(result), project, metadata: reloaded,
@@ -265,7 +261,7 @@ async function resumeSidecar(options) {
 
     if (json) {
       const { buildRunResult } = require('../utils/result-schema');
-      const finalMeta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      const finalMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
       const doc = buildRunResult({ taskId, metadata: finalMeta, result, summary, sessionDir });
       console.log(JSON.stringify(require('../utils/process-notices').withProcessNotices(doc), null, 2));
     }

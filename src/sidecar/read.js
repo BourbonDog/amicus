@@ -54,7 +54,7 @@ function enumerateSessions(project, opts = {}) {
       const metaPath = path.join(root, d, 'metadata.json');
       if (!require('../session-manager').isSafeSessionsEntry(root, path.join(d, 'metadata.json')) || !fs.existsSync(metaPath)) { continue; }
       try {
-        const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+        const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
         byId.set(d, {
           id: d, model: meta.model, status: meta.status, agent: meta.agent,
           briefing: meta.briefing, createdAt: meta.createdAt,

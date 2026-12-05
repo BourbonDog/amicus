@@ -28,7 +28,7 @@ function createSessionMetadata(taskId, project, options) {
   let existing = {};
   if (fs.existsSync(metaPath)) {
     try {
-      existing = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      existing = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     } catch {
       // ignore corrupt metadata
     }

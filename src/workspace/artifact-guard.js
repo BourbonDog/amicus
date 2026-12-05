@@ -12,7 +12,7 @@
  */
 'use strict';
 
-const fsReal = require('fs');
+const { readRunFile } = require('../utils/run-file-read'); // the run folder's reads (utils/run-file-read.js)
 const path = require('path');
 const { readPointer } = require('./run-scan');
 const { isRealpathContained, fenceRunDir } = require('../utils/path-fence');
@@ -93,7 +93,7 @@ function readRunArtifact(project, runId, name, deps = {}) {
   const realDir = fence.realTarget;
 
   let run;
-  try { run = JSON.parse(fsReal.readFileSync(path.join(realDir, 'run.json'), 'utf-8')); }
+  try { run = JSON.parse(readRunFile(path.join(realDir, 'run.json'))); } // a link or hard link at the file is not read
   // Generic message (round 4): a readFileSync failure's err.message embeds the full
   // resolved path it tried to open — interpolating it here would hand the renderer an
   // internal filesystem path (in the pre-fence-ordering bug, potentially one entirely
@@ -115,7 +115,7 @@ function readRunArtifact(project, runId, name, deps = {}) {
   const realTarget = g.physical;
 
   let buf;
-  try { buf = fsReal.readFileSync(realTarget); }
+  try { buf = readRunFile(realTarget, null); }
   catch { return { error: 'artifact unreadable' }; }
   if (buf.length > MAX_ARTIFACT_BYTES) {
     return { text: truncateUtf8(buf, MAX_ARTIFACT_BYTES).toString('utf-8'), truncated: true };

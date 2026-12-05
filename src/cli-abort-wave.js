@@ -5,7 +5,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 
 /**
@@ -27,7 +26,7 @@ function abortWaveLegs(project, legs, legDirOrSkip) {
     const legDir = (skipped < cap ? legDirOrSkip : quiet)(resolveExistingSessionDir, project, legId);
     if (!legDir) { skipped += 1; continue; }
     try {
-      const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
+      const legMeta = JSON.parse(require('./utils/run-file-read').readSessionFile(path.join(legDir, 'metadata.json')));
       // TOCTOU: a leg may complete between this read and markAborted — best-effort, same contract as abort --all.
       if (legMeta.status === 'running' && markAborted(legDir, 'wave abort')) { aborted.push(legId); }
     } catch { /* skip unreadable leg */ }

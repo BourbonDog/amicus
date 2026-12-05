@@ -37,7 +37,7 @@ const POINTER_RE = /^council-([a-zA-Z0-9_][a-zA-Z0-9_-]{0,63})\.json$/; // TASK_
 const RUN_ID_RE = require('../utils/validators').TASK_ID_PATTERN; // the id every other layer accepts (no leading dash)
 
 function readJson(file) {
-  try { return { doc: JSON.parse(fs.readFileSync(file, 'utf-8')) }; }
+  try { return { doc: JSON.parse(require('../utils/run-file-read').readRunFile(file)) }; }
   catch (err) { return { error: err.message }; }
 }
 

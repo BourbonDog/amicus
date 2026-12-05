@@ -6,6 +6,11 @@
  * the original file intact rather than a truncated/corrupt one. This is the
  * pattern already used by council/verdict.js, session-index.js, and
  * model-catalog.js; this module shares it for metadata writes.
+ *
+ * Links: the temp file is created in the target's folder, and the rename replaces whatever NAME is at the
+ * target (POSIX rename(2) does not follow a symbolic link there; Windows replaces the reparse point; a rename
+ * onto a directory link fails). So a link at the target is replaced, never written through; this writer does
+ * not go through utils/run-file-write.js, whose refusal is for the writers that write in place.
  */
 
 const fs = require('fs');

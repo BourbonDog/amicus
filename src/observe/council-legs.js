@@ -29,7 +29,6 @@
  * needed for the alias itself.
  */
 
-const fs = require('fs');
 const path = require('path');
 const { readProgress, isStalled } = require('../sidecar/progress');
 const { enrichLegUsage, TERMINAL } = require('./live-doc');
@@ -117,7 +116,7 @@ function buildLegRow(project, legId, runCtx) {
   // just-started leg forever. `code` is what separates them — ENOENT is the
   // ordinary just-started case, anything else is a real fault. Logging only; the
   // branching is untouched.
-  try { meta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8')); }
+  try { meta = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(legDir, 'metadata.json'))); }
   catch (metaErr) {
     logger.debug('leg metadata.json unreadable — rendering the leg with base fields only', {
       legId, code: metaErr.code || null, error: metaErr.message,

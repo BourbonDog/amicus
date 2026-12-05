@@ -14,7 +14,6 @@
  * metadata.json (mutable via writeWaveMetadata) and the in-memory wave doc.
  */
 
-const fs = require('fs');
 const path = require('path');
 
 /** Terminal, non-complete leg statuses eligible for --retry-failed. */
@@ -48,7 +47,7 @@ function buildRetryPlan(origWaveId, project, { models } = {}) {
   const { SessionPaths } = require('./session-utils');
   const waveDir = getSessionDir(project, origWaveId);
   let waveMeta;
-  try { waveMeta = JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8')); }
+  try { waveMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(waveDir, 'metadata.json'))); }
   catch { return { eligible: [], error: `wave ${origWaveId} not found` }; }
   if (waveMeta.type !== 'wave') { return { eligible: [], error: `${origWaveId} is not a fan-out wave` }; }
   if (waveMeta.status === 'running') { return { eligible: [], error: `wave ${origWaveId} is still running — wait for it to finish before retrying` }; }
@@ -60,7 +59,7 @@ function buildRetryPlan(origWaveId, project, { models } = {}) {
   if (!legIds) { return { eligible: [], error: `wave ${origWaveId}: ${lb.ceilingSentence()}` }; }
   for (const legId of legIds) {
     let m;
-    try { m = JSON.parse(fs.readFileSync(path.join(getSessionDir(project, legId), 'metadata.json'), 'utf-8')); }
+    try { m = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(getSessionDir(project, legId), 'metadata.json'))); }
     catch { continue; }
     if (!ELIGIBLE_RETRY.has(m.status)) { continue; }
     const model = m.modelInput || m.model;
@@ -71,7 +70,7 @@ function buildRetryPlan(origWaveId, project, { models } = {}) {
     let userMessage = null;
     let hadSavedContext = false;
     try {
-      const parsed = parseInitialContext(fs.readFileSync(SessionPaths.contextFile(legDir), 'utf-8'));
+      const parsed = parseInitialContext(require('../utils/run-file-read').readSessionFile(SessionPaths.contextFile(legDir)));
       if (parsed) { ({ systemPrompt, userMessage } = parsed); hadSavedContext = true; }
     } catch { /* legacy leg — fall back to briefing.md at launch time */ }
     eligible.push({ legId, model, systemPrompt, userMessage, hadSavedContext });
@@ -143,7 +142,7 @@ async function retryFailedWave(origWaveId, project, opts = {}) {
   // template, so fanoutOpts below carries no promptMeta, where a template-launched
   // fanout wave records that provenance (as promptMeta.template).
   let briefing = '';
-  try { briefing = fs.readFileSync(path.join(origWaveDir, 'briefing.md'), 'utf-8'); } catch { /* legacy — empty */ }
+  try { briefing = require('../utils/run-file-read').readSessionFile(path.join(origWaveDir, 'briefing.md')); } catch { /* legacy — empty */ }
 
   const newWaveId = generateTaskId();
   const models = plan.eligible.map(e => e.model);
@@ -184,7 +183,7 @@ async function retryFailedWave(origWaveId, project, opts = {}) {
   newLegIds.forEach((newLegId, i) => {
     const mp = path.join(getSessionDir(project, newLegId), 'metadata.json');
     try {
-      const m = JSON.parse(fs.readFileSync(mp, 'utf-8'));
+      const m = JSON.parse(require('../utils/run-file-read').readSessionFile(mp));
       m.retryOf = retryContexts[i].origLegId;
       writeFileAtomic(mp, JSON.stringify(m, null, 2), { mode: 0o600 });
     } catch { /* leg dir absent (short-circuited wave) — best-effort */ }
@@ -192,7 +191,7 @@ async function retryFailedWave(origWaveId, project, opts = {}) {
 
   // original wave gains retriedBy:[...] (dedup; abort-wins merge)
   let origMeta = {};
-  try { origMeta = JSON.parse(fs.readFileSync(path.join(origWaveDir, 'metadata.json'), 'utf-8')); } catch { /* corrupt */ }
+  try { origMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(origWaveDir, 'metadata.json'))); } catch { /* corrupt */ }
   const retriedBy = Array.isArray(origMeta.retriedBy) ? origMeta.retriedBy.slice() : [];
   if (!retriedBy.includes(newWaveId)) { retriedBy.push(newWaveId); }
   writeWaveMetadata(origWaveDir, { retriedBy });

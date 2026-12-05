@@ -12,7 +12,6 @@
  * that file re-exports these so existing require paths keep working.
  */
 
-const fs = require('fs');
 const path = require('path');
 const runState = require('./council/run-state');
 // The pointer-containment fence. Lives in a dependency-free leaf module
@@ -199,7 +198,7 @@ function listRuns(project, onEscaped) {
     const run = runState.readRun(runDir);
     if (!run) { continue; }
     let briefing = '';
-    try { briefing = fs.readFileSync(path.join(runDir, 'briefing.md'), 'utf-8'); }
+    try { briefing = require('./utils/run-file-read').readRunFile(path.join(runDir, 'briefing.md')); }
     catch { /* optional */ }
     const active = (run.stages || []).find(s => s.status === 'running');
     out.push(sanitizeRunText({
