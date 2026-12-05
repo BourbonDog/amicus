@@ -9,9 +9,11 @@
  * 2. The text gate (root-gate.js :: passesRootGate) judges every path before it is looked at. The path
  *    is resolved PHYSICALLY here, component by component with lstat and readlink: a link's target is
  *    gated by its text before it is stepped through, and `..` pops the physical path reached so far.
- * 3. Node's fs.realpathSync (JS or native) is never called on file-derived input. Only the TRUSTED root
- *    (the user's own cwd, --cwd or --project, or an MCP argument that has passed the text gate and the
- *    allowlist) may go through realpath (utils/trusted-real.js), only to place a path outside its text.
+ * 3. Node's fs.realpathSync (JS or native) is never called on file-derived input. Only a TRUSTED folder
+ *    may go through realpath (utils/trusted-real.js): the trusted root (the user's own cwd, --cwd or --project,
+ *    or an MCP argument that has passed the text gate and the allowlist), a trusted folder of
+ *    utils/trusted-roots.js that leads a path by its text, and the part of a host-declared root up to a
+ *    component spelled otherwise (mcp-client-root.js); only to place a path outside its text.
  * 4. Links. On the way FROM the trusted root TO the sessions dir or a run dir (`.claude` included) a
  *    link is followed when its target passes the text gate. BELOW a run dir or the sessions dir amicus
  *    owns every entry and never creates a link: any link found there is refused (reason 'link').

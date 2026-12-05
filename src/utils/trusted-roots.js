@@ -12,6 +12,8 @@
  * path's leading components ARE one of these folders, as text, the resolver therefore starts its walk from
  * that folder's real path (utils/trusted-real.js, the trusted-root realpath) and judges only the
  * components below it: a short name or another spelling BELOW the folder is still refused.
+ * A walk with a link limit, or with the `inside` rule (the run dir must lie in the project), takes no such
+ * start: there every link on the way, a trusted folder's own included, is judged by the text gate as before.
  *
  * "Is a trusted folder", decided by text only: `path.relative(<folder resolved>, <path>)` names no `..`
  * and is not absolute, i.e. the path's leading components equal the folder's components (letter case

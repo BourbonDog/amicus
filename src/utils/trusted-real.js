@@ -1,7 +1,8 @@
 /**
- * The TRUSTED project root's real path (utils/fence-resolver.js contract point 3: the user's own cwd,
- * --cwd or --project, or an MCP argument that passed the text gate and the allowlist; never a path that
- * comes from a file). fs.realpathSync.native, because Node's JS fs.realpathSync keeps an 8.3 short name
+ * A TRUSTED folder's real path (utils/fence-resolver.js contract point 3: the project root, which is the user's
+ * own cwd, --cwd or --project, or an MCP argument that passed the text gate and the allowlist; a trusted folder
+ * of utils/trusted-roots.js (TEMP, home, the process folder, the AMICUS_* folders); the part of a host-declared
+ * root up to a component spelled otherwise (mcp-client-root.js). Never a path that comes from a file). fs.realpathSync.native, because Node's JS fs.realpathSync keeps an 8.3 short name
  * (`C:\PROGRA~1` stays so) while every directory listing spells the long one: a project opened through a
  * short spelling (a cwd or TEMP spelled `C:\Users\RUNNER~1\...`) would otherwise see its own runs, recorded
  * with the long spelling, as lying outside it. One exception: a root that was not opened as a network share

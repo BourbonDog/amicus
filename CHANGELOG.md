@@ -520,15 +520,16 @@ All notable changes to Amicus are documented here. Format follows
   folder stores it". A short or other spelling of a folder below it is still refused. The root an MCP
   client declares is used at its stored spelling too, and a path that lies in the project only by the
   project's stored spelling is answered in that spelling, not re-spelled with the project's short form.
-- **The npm and claude lookups skip a PATH entry inside the working folder also when the entry
-  spells the temp, home or working folder otherwise** (through the macOS `/var` link, or under an
-  8.3 short TEMP).
+- **The npm and claude lookups skip a PATH entry inside the working folder also when the entry is
+  spelled otherwise** (through the macOS `/var` link, or with an 8.3 short name): such an entry is
+  compared by the spelling the disk stores.
 - **On macOS and Linux, a path an MCP tool argument names is judged as written as well as resolved.**
   A value written as a Windows share path (`\\host\share\...`) is refused by its text, as on Windows,
   before any file is looked at; before, it was read as a local file name below the project. A file path
-  recorded in a session that climbs out with `..\` is not looked at on any platform. On macOS, the check
-  of whether a folder ignores letter case reads only a folder amicus trusts (the home folder or an
-  allowed root), never the path the argument names.
+  recorded in a session that climbs out with `..\` is not looked at on any platform. On macOS, the text
+  rule for a network path makes no file call (it compares with the allowed roots exactly), and the check
+  of whether the call's project holds the home folder reads a folder spelled from the home folder, not
+  the project.
 - **The Council Review workflow reviews a pull request of more than 300 files.** It builds the diff
   with git (the base branch and the pull request's head fetched into a bare repository, with no
   checkout) instead of the pull-request diff API, which refuses such a pull request. When the diff it
