@@ -5,6 +5,16 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.17.0] - 2026-12-05
+
+A hardening release for paths, project configuration, MCP calls and the processes amicus starts:
+amicus now checks a path it takes from a project tree, an MCP call or its own records before using
+it, loads a project's own engine configuration only when the project is trusted, keeps MCP calls
+inside the folders they may use, and signals on abort only a process it recorded starting. Several
+of these change behaviour you can meet; each such entry carries an **Upgrade note**. The council
+and session-index lanes add the `lateError` rider, the reasoning-only notes and `doctor` warning,
+gateway-aware seating, and an absolute project path in the session index.
+
 ### Security
 
 - **`amicus abort` and `amicus_abort` signal only a process amicus recorded itself.** When amicus
@@ -157,7 +167,7 @@ All notable changes to Amicus are documented here. Format follows
   only when it lies, by text, under an allowed root (home, cwd, temp, `AMICUS_PROJECT_DIR` or
   `AMICUS_PROJECT_ROOTS`, the client's root); a local path is unaffected. A root listed as a mapped
   drive does not admit the same share spelled as `\\server\share\…`: list that spelling too. Paths you
-  type on the command line (`--cwd`, `--project`, `--out-dir`) are not restricted.
+  type on the command line (`--cwd`, `--project`, `--out-dir`) are not subject to this allowlist.
 - **Abort signals a recorded process id only when it is a valid target.** A council run's
   `run.json` `pid`, its `spawn.pid`, and a session's `metadata.json` `pid` are files in the project
   tree. A value that is not a whole number above 1, or that names amicus's own process or its
@@ -181,10 +191,10 @@ All notable changes to Amicus are documented here. Format follows
   characters, lose them. An ordinary string is unchanged byte for byte, and words are never
   rewritten. A `runDir` holding such a character is reported as `null`. Errors and
   warnings from `pack save --from-run` that quote a run's values are cleaned the same way.
-- **Not covered by the pointer, path and council-text entries above.** An abort you run still signals a planted ORDINARY process id.
-  Plain (non-council) session rows in `amicus list`, and `amicus read`, `amicus status` and
-  `amicus watch` of a plain session, still print a session's own `metadata.json` strings as
-  written. The Workspace's detail panels show `run.json`, tally and verdict prose without removing
+- **Not covered by the pointer, path and council-text entries above.** `amicus status` and
+  `amicus watch` of a plain (non-council) session still print a session's own `metadata.json`
+  strings as written (`amicus list` and `amicus read` now clean them: see the entry on `amicus
+  list`, `amicus read` and `amicus abort` below). The Workspace's detail panels show `run.json`, tally and verdict prose without removing
   bidi controls (as text, never as markup). Every macOS rule above comes from reading and was not
   measured on a Mac. WebDAV forms (`\\host@SSL\…`) are refused by their text, but behaviour with the
   Windows WebClient service running was not measured.
@@ -429,8 +439,8 @@ All notable changes to Amicus are documented here. Format follows
   `seat-promotion` row ("Reasoning-only seats") warns when an alias — with the model it
   resolved to — had a seat lost that way in 2 of its last 3 council runs, names it with the count, and
   says to re-seat it. It only warns: `doctor`'s exit code does not move. It reads the ledger's
-  `promoted` field, so it cannot fire until two council runs have been recorded by a release
-  after 4.16.2, nor where the config directory starts empty on every run, as in amicus's own
+  `promoted` field, so it cannot fire until two council runs have been recorded by 4.17.0 or
+  later, nor where the config directory starts empty on every run, as in amicus's own
   council-review workflow; a CI job that keeps its config directory between runs can fire it. A
   check inside `council run` itself is not part of this. (#257)
 
@@ -466,6 +476,14 @@ All notable changes to Amicus are documented here. Format follows
 - **The engine is started with the folder that holds it first on PATH.** Amicus finds the engine on
   PATH only and puts its folder first for the engine's start; the programs the engine runs inherit
   that PATH.
+- **No empty PATH entry when PATH starts empty or unset.** The PATH amicus gives the engine and the
+  GUI no longer gains an empty entry, which macOS and Linux read as the current folder; and the
+  folder above amicus's own package is searched for the engine only when it is a `node_modules`
+  folder.
+- **Over MCP, amicus waits at most 5 s for the folders the client declares.** One request is made
+  per server and shared by the calls that arrive while it is open. A client that does not answer in
+  time, or whose request fails, counts as having declared no folder for the rest of the server's
+  life, and amicus logs that once. Before, a call could wait up to 60 s.
 - **`amicus update` says when npm cannot be found on PATH:** it reports that npm could not be
   started from its installed location and asks you to run `npm install -g amicus@latest` yourself.
 - **Project-level engine configuration is no longer loaded unless trusted.** A project's own
@@ -602,6 +620,11 @@ All notable changes to Amicus are documented here. Format follows
   with git (the base branch and the pull request's head fetched into a bare repository, with no
   checkout) instead of the pull-request diff API, which refuses such a pull request. When the diff it
   shows the council is cut, the briefing first says how many bytes and files are shown of the totals.
+- **Over MCP, a refused `amicus_start` or `amicus_continue` no longer uses up the one-time routing
+  notice.** The notice is recorded as shown only after the call has been accepted.
+- **A council run whose `events.jsonl` cannot be written says so.** The first failed write in a run
+  directory is logged at warn level (later ones stay at debug level), since without that file
+  `amicus watch` shows no progress.
 - **MCP `amicus_status` shows `lateError`, and the MCP readers return file-derived text as one
   sanitized line.** `amicus_status` now shows N-01's `lateError` on a session and on each wave
   leg. For a call made over MCP, every string in the documents of `amicus_status`, `amicus_wait`,
