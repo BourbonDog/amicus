@@ -17,6 +17,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
+// Links first: a junction to an unreachable target defeats a plain recursive remove (Node 22 on Windows).
+const { removeTree } = require('./helpers/fs-decoy-spy');
 const { installFsTouchSpy, wrapEveryFsFunction } = require('./helpers/fs-touch-spy');
 const { fenceRunDir } = require('../src/utils/path-fence');
 const runState = require('../src/council/run-state');
@@ -32,7 +34,7 @@ const darwinOnly = process.platform === 'darwin' ? test : test.skip;
 
 let root;
 beforeEach(() => { root = tempRoot('link-gate-'); });
-afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { jest.restoreAllMocks(); removeTree(root); });
 
 /** A directory link `link` -> `target`, or null when this machine refuses to create one. */
 function linkDir(target, link) {

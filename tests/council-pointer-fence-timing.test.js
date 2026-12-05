@@ -15,6 +15,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
+// Links first: a junction to an unreachable target defeats a plain recursive remove (Node 22 on Windows).
+const { removeTree } = require('./helpers/fs-decoy-spy');
 
 const winOnly = process.platform === 'win32' ? test : test.skip;
 const BOUND_MS = 2000;
@@ -46,7 +48,7 @@ beforeAll(async () => {
 }, TIMEOUT_MS);
 afterEach(() => {
   jest.restoreAllMocks();
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 function plantPointer(runDir) {

@@ -18,6 +18,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
+// Links first: a junction to an unreachable target defeats a plain recursive remove (Node 22 on Windows).
+const { removeTree } = require('./helpers/fs-decoy-spy');
 const { installFsTouchSpy } = require('./helpers/fs-touch-spy');
 const { fenceRunDir } = require('../src/utils/path-fence');
 const { buildCouncilStatusPayload } = require('../src/mcp-council-awareness');
@@ -29,7 +31,7 @@ const winOnly = process.platform === 'win32' ? test : test.skip;
 
 let root;
 beforeEach(() => { root = tempRoot('links-below-'); });
-afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { jest.restoreAllMocks(); removeTree(root); });
 
 /** A project with a running council run whose one stage records `stageProject` (default: the run dir). */
 function seedRun(stageProject) {

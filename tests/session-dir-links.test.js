@@ -20,6 +20,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { tempRoot } = require('./helpers/temp-root'); // canonical temp roots (8.3 names expanded)
+// Links first: a junction to an unreachable target defeats a plain recursive remove (Node 22 on Windows).
+const { removeTree } = require('./helpers/fs-decoy-spy');
 const { installFsTouchSpy } = require('./helpers/fs-touch-spy');
 const { getSessionDir, sessionsPathRefusal } = require('../src/session-manager');
 const { safeSessionDir } = require('../src/utils/session-path');
@@ -34,7 +36,7 @@ const BELOW = (rel) => `The project's ${rel} is a link inside amicus's sessions 
 
 let root;
 beforeEach(() => { root = tempRoot('sessdir-links-'); });
-afterEach(() => { jest.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { jest.restoreAllMocks(); removeTree(root); });
 
 /** A project whose session store holds one council run and one ordinary session. */
 function populate(project) {

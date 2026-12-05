@@ -129,9 +129,11 @@ function removeTree(root) {
     try { list = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of list) {
       const p = path.join(d, e.name);
-      let st;
-      try { st = fs.lstatSync(p); } catch { continue; }
-      if (st.isSymbolicLink()) { try { fs.unlinkSync(p); } catch { try { fs.rmdirSync(p); } catch { /* left */ } } } else if (st.isDirectory()) { unlinkLinks(p); }
+      let st = null;
+      // Windows answers ENOENT from lstat for a junction whose target cannot be reached; its listing still says link.
+      try { st = fs.lstatSync(p); } catch { /* judged by the listing */ }
+      const link = (st !== null && st.isSymbolicLink()) || (typeof e.isSymbolicLink === 'function' && e.isSymbolicLink());
+      if (link) { try { fs.unlinkSync(p); } catch { try { fs.rmdirSync(p); } catch { /* left */ } } } else if (st && st.isDirectory()) { unlinkLinks(p); }
     }
   };
   unlinkLinks(root);
