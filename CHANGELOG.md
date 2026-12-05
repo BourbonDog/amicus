@@ -357,26 +357,27 @@ All notable changes to Amicus are documented here. Format follows
   a client root, or list the project folder (or a folder above it, below the root) in
   `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
 - **A file inside a session, wave or council run folder is read only when it is the plain file amicus
-  wrote.** Every reader of these files (amicus_read and the other MCP tools, `amicus read`, `list
-  --search`, `resume`, `continue`, `status`, `abort`, `watch`, `fanout --retry-failed`, `pack
-  --from-run`, the council run state and the Council Workspace) reads `summary.md`, `metadata.json`,
-  `conversation.jsonl`, `wave.json`, `initial_context.md`, `briefing.md`, `progress.json`,
-  `events.jsonl`, `run.json`, a council pointer and a run's own files through one helper. A file
-  that is a link, that shares its contents with another name on disk (a hard link), or that is not a
-  regular file (a FIFO, a socket, a directory) is not read and counts as missing; one sentence says so
-  for each file and reason (on the terminal, in a `--json` document's `notices`, on the MCP tool
-  result, and as the error of a Workspace panel). Where the system supports it the file is opened
-  without following a link and without waiting on a FIFO, and the opened file must be the one that was
-  checked; a file that amicus itself replaced in that moment is checked again, and one that keeps
-  changing is reported as such, never as missing. A record amicus is about to update (`run.json`, a
-  session's or wave's `metadata.json`, `progress.json`) that is refused or keeps changing is not
-  updated: the write fails with an error instead of starting an empty record. **Upgrade note:** a
-  session or run folder whose files were replaced by links (for example to share them between
-  checkouts) now reads as if those files were missing, and so does a copy whose files share their
-  contents with the original (made with `cp -al` or `rsync --link-dest`): `amicus read` then says
-  `No summary available` and prints one notice per file naming it; a run or session update there
-  fails with the same reason. Copy the files in as plain files instead (`cp -a`, or `rsync` without
-  `--link-dest`).
+  wrote.** A link in those folders was already refused before this release: every reader reaches its
+  folder through the session or run folder checks, which refuse a folder holding a link and say so in
+  one sentence (for example `The project's .claude/amicus_sessions/<id>/summary.md is a link inside
+  amicus's sessions directory, where amicus creates no links and follows none.`); that is unchanged.
+  Each read now also checks the file itself, through one helper used by every reader of these files
+  (amicus_read and the other MCP tools, `amicus read`, `list --search`, `resume`, `continue`,
+  `status`, `abort`, `watch`, `fanout --retry-failed`, `pack --from-run`, the council run state
+  and the Council Workspace): a file that shares its contents with another name on disk (a hard link),
+  that is not a regular file (a FIFO, a socket, a directory), or that became a link after the folder was
+  checked, is not read and counts as missing, and one sentence says so for each file and reason (on the
+  terminal, in a `--json` document's `notices`, on the MCP tool result, and as the error of a
+  Workspace panel). Where the system supports it the file is opened without following a link and
+  without waiting on a FIFO, and the opened file must be the one that was checked; a file that amicus
+  itself replaced in that moment is checked again, and one that keeps changing is reported as such,
+  never as missing. A record amicus is about to update (`run.json`, a session's or wave's
+  `metadata.json`, `progress.json`) that is refused or keeps changing is not updated: the write fails
+  with an error instead of starting an empty record. **Upgrade note:** a session or run folder copied so
+  that its files share their contents with the original (made with `cp -al` or `rsync --link-dest`)
+  now reads as if those files were missing: `amicus read` then says `No summary available` and prints
+  one notice per file naming it, and a run or session update there fails with the same reason. Copy the
+  files in as plain files instead (`cp -a`, or `rsync` without `--link-dest`).
 - **A path longer than the system can open is refused by its text.** Before any lookup, a path
   longer than the platform's own limit (32,767 characters on Windows, 4096 bytes on Linux, 1024 bytes
   on macOS and other systems, 255 characters in one name) is refused; an MCP path argument gets a

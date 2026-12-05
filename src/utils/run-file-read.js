@@ -2,7 +2,11 @@
  * THE read of a file inside a session, wave or run folder (summary.md, metadata.json, conversation.jsonl, wave.json,
  * initial_context.md, briefing.md, progress.json, events.jsonl, run.json, a council run's own files), the reading twin
  * of utils/run-file-write.js. Amicus creates no link inside those folders (utils/fence-resolver.js, contract point 4),
- * never gives one of its files a second name, and writes only regular files there. One ATTEMPT:
+ * never gives one of its files a second name, and writes only regular files there. It is the SECOND layer: every
+ * reader reaches its folder through a door that already refuses a folder holding a link, with its own sentence
+ * (session-manager.js :: resolveSessionsPath's link sweep, path-fence.js :: fenceRunDir, resolveBelow). This helper
+ * judges the file itself as it is read: a hard link and a non-regular file (which no door sweeps for), a link that
+ * appeared after the door looked, and a reader handed a folder path directly. One ATTEMPT:
  * 1. lstat the name: a link, a regular file with another name on disk (a hard link), or anything that is not a regular
  *    file (a FIFO, a socket, a device, a directory) is REFUSED, without opening it;
  * 2. open it with O_NOFOLLOW and O_NONBLOCK where the platform has them (the write helper's flag table, openFlags('r')):

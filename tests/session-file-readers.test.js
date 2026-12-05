@@ -15,6 +15,7 @@ const path = require('path');
 const { tempRoot } = require('./helpers/temp-root');
 const { removeTree } = require('./helpers/fs-decoy-spy');
 const { seedProject, fileLinks } = require('./helpers/hostile-tree');
+const { simulateFileLink, watchReads } = require('./helpers/simulated-link');
 
 jest.mock('child_process', () => {
   const refuse = (name) => () => { throw new Error(`REFUSED child_process.${name}`); };
@@ -174,11 +175,17 @@ describe('the read helper on a model io (every platform)', () => {
   });
 });
 
-/** Real-tree rows: how a decoy is put in place of `file`. */
-const KINDS = [['hard link', hardLinks], ['file link', fileLinks]];
+/**
+ * Real-tree rows: how a decoy is put in place of `file`. A real FILE link needs the symlink privilege on Windows;
+ * the simulated one (tests/helpers/simulated-link.js) answers lstat, the parent's listing and readlink as a link
+ * does, on every machine, so the link rows run here too. Each returns the recorder of opens and reads of `file`.
+ */
+const KINDS = [['hard link', hardLinks], ['file link', fileLinks], ['file link (simulated)', true]];
 const plantWith = (kind) => (file, decoy) => {
+  if (kind === 'file link (simulated)') { return simulateFileLink(file, decoy); }
   fs.rmSync(file, { force: true });
   if (kind === 'hard link') { fs.linkSync(decoy, file); } else { fs.symlinkSync(decoy, file, 'file'); }
+  return watchReads(file);
 };
 
 let root; let tree; let decoy;
@@ -194,10 +201,20 @@ const teardown = () => removeTree(root);
 const s1 = (n) => path.join(tree.sessions, 's1', n);
 const asText = (v) => JSON.stringify(v === undefined ? null : v);
 const settle = async (fn) => { try { return await fn(); } catch (e) { return { thrown: e.message, code: e.code }; } };
+/** What a CLI reader prints, and what it throws (the CLI prints that as its error): both are what the user sees. */
 const logged = async (fn) => {
   const log = jest.spyOn(console, 'log').mockImplementation(() => {});
-  try { await settle(fn); return log.mock.calls.map((c) => c.join(' ')).join('\n'); } finally { log.mockRestore(); }
+  try {
+    const r = await settle(fn);
+    const printed = log.mock.calls.map((c) => c.join(' ')).join('\n');
+    return r && r.thrown !== undefined ? { printed, thrown: r.thrown } : printed;
+  } finally { log.mockRestore(); }
 };
+
+/** The sessions door's own refusal of a link in a session folder (session-manager.js :: resolveSessionsPath). */
+const SESSION_DOOR = /"thrown":"The project's \.claude[\\/]+amicus_sessions[\\/]+\w+[\\/]+[\w.]+ is a link inside amicus's sessions directory, where amicus creates no links and follows none\. Replace it with the real file or directory\."/;
+/** The run-dir fence's own refusal of a link in a run folder (utils/path-fence.js :: fenceRunDir). */
+const RUN_DOOR = /run directory holds a link \([\w.-]+\), which amicus does not follow inside a run directory: replace it with the real file or directory/;
 
 const CONV_LINE = `${JSON.stringify({ role: 'assistant', content: 'hello conversation' })}\n`;
 const seedConv = () => fs.writeFileSync(s1('conversation.jsonl'), CONV_LINE);
@@ -205,38 +222,42 @@ const seedConv = () => fs.writeFileSync(s1('conversation.jsonl'), CONV_LINE);
 /**
  * Each reader: the file it reads, the reader, what it gives back when the file is missing (`missing`), what it gives
  * back for the ordinary file (`present`: the positive control asserts it), and an optional seed of the ordinary file.
+ * `door`: the reader reaches its folder through a door that sweeps the folder for links (the sessions door, the run-dir
+ * fence), so a LINK there is refused by that door, loudly, with its own sentence, before any read; a hard link is not a
+ * link to that sweep and reaches the read helper (reads as missing, one notice). A reader with no `door` is handed
+ * its folder; the read helper answers both (reads as missing, one notice).
  */
 const READERS = [
-  { label: 'MCP amicus_read summary', file: () => s1('summary.md'), missing: /No summary available/, present: /the summary/,
+  { label: 'MCP amicus_read summary', door: SESSION_DOOR, file: () => s1('summary.md'), missing: /No summary available/, present: /the summary/,
     read: () => require('../src/mcp-server').handlers.amicus_read({ taskId: 's1' }, tree.project) },
-  { label: 'MCP amicus_read conversation', file: () => s1('conversation.jsonl'), missing: /No conversation recorded/, present: /hello conversation/,
+  { label: 'MCP amicus_read conversation', door: SESSION_DOOR, file: () => s1('conversation.jsonl'), missing: /No conversation recorded/, present: /hello conversation/,
     seed: seedConv, read: () => require('../src/mcp-server').handlers.amicus_read({ taskId: 's1', mode: 'conversation' }, tree.project) },
-  { label: 'MCP amicus_read metadata', file: () => s1('metadata.json'), missing: /ENOENT/, present: /Plan/,
+  { label: 'MCP amicus_read metadata', door: SESSION_DOOR, file: () => s1('metadata.json'), missing: /ENOENT/, present: /Plan/,
     read: () => require('../src/mcp-server').handlers.amicus_read({ taskId: 's1', mode: 'metadata' }, tree.project) },
-  { label: 'MCP amicus_read a wave (wave.json)', file: () => path.join(tree.sessions, 'w2', 'wave.json'), missing: /still running/, present: /waveId/,
+  { label: 'MCP amicus_read a wave (wave.json)', door: SESSION_DOOR, file: () => path.join(tree.sessions, 'w2', 'wave.json'), missing: /still running/, present: /waveId/,
     seed: () => fs.writeFileSync(path.join(tree.sessions, 'w2', 'wave.json'), '{"waveId":"w2"}'),
     read: () => require('../src/mcp-server').handlers.amicus_read({ taskId: 'w2' }, tree.project) },
-  { label: 'CLI amicus read (summary)', file: () => s1('summary.md'), missing: /No summary available/, present: /the summary/,
+  { label: 'CLI amicus read (summary)', door: SESSION_DOOR, file: () => s1('summary.md'), missing: /No summary available/, present: /the summary/,
     read: () => logged(() => require('../src/sidecar/read-session').readSidecar({ taskId: 's1', project: tree.project })) },
-  { label: 'CLI amicus read --conversation', file: () => s1('conversation.jsonl'), missing: /No conversation recorded/, present: /hello conversation/,
+  { label: 'CLI amicus read --conversation', door: SESSION_DOOR, file: () => s1('conversation.jsonl'), missing: /No conversation recorded/, present: /hello conversation/,
     seed: seedConv, read: () => logged(() => require('../src/sidecar/read-session').readSidecar({ taskId: 's1', conversation: true, project: tree.project })) },
   { label: 'resume: the initial context', file: () => s1('initial_context.md'), missing: /^""$/, present: /the context/,
     read: () => require('../src/sidecar/resume').loadInitialContext(path.join(tree.sessions, 's1')) },
   { label: 'resume: the metadata', file: () => s1('metadata.json'), missing: /Session metadata not found/, present: /"agent":"Plan"/,
     read: () => require('../src/sidecar/resume').loadSessionMetadata(path.join(tree.sessions, 's1')) },
-  { label: 'continue: the summary', file: () => s1('summary.md'), missing: /^""$/, present: /^"the summary"$/,
+  { label: 'continue: the summary', door: SESSION_DOOR, file: () => s1('summary.md'), missing: /^""$/, present: /^"the summary"$/,
     read: () => require('../src/sidecar/continue').loadPreviousSession('s1', tree.project).summary },
-  { label: 'the run result (amicus status/wait --json)', file: () => s1('summary.md'), missing: /^null$/, present: /^"the summary"$/,
+  { label: 'the run result (amicus status/wait --json)', door: SESSION_DOOR, file: () => s1('summary.md'), missing: /^null$/, present: /^"the summary"$/,
     read: () => require('../src/utils/result-schema-rebuild').buildRunResultFromSession(tree.project, 's1').summary },
   { label: 'progress (amicus_status preview)', file: () => s1('conversation.jsonl'), missing: /^0$/, present: /^1$/,
     seed: seedConv, read: () => require('../src/sidecar/progress').readProgress(path.join(tree.sessions, 's1')).messages },
-  { label: 'Workspace: run.json', file: () => path.join(tree.runDir, 'run.json'), missing: /run\.json unreadable/, present: /the chair/,
+  { label: 'Workspace: run.json', door: RUN_DOOR, file: () => path.join(tree.runDir, 'run.json'), missing: /run\.json unreadable/, present: /the chair/,
     read: () => require('../src/workspace/artifact-guard').readRunArtifact(tree.project, 'r1', 'chair-output.md') },
-  { label: 'Workspace: an artifact', file: () => path.join(tree.runDir, 'chair-output.md'), missing: /not read: it is a link, a hard link or not a regular file/, present: /the chair/,
+  { label: 'Workspace: an artifact', door: RUN_DOOR, file: () => path.join(tree.runDir, 'chair-output.md'), missing: /not read: it is a link, a hard link or not a regular file/, present: /the chair/,
     read: () => require('../src/workspace/artifact-guard').readRunArtifact(tree.project, 'r1', 'chair-output.md') },
   { label: 'council run state (run.json)', file: () => path.join(tree.runDir, 'run.json'), missing: /^null$/, present: /"runId":"r1"/,
     read: () => require('../src/council/run-state').readRun(tree.runDir) },
-  { label: 'Workspace: the run detail (verdict.json)', file: () => path.join(tree.runDir, 'verdict.json'),
+  { label: 'Workspace: the run detail (verdict.json)', door: RUN_DOOR, file: () => path.join(tree.runDir, 'verdict.json'),
     missing: /not read: it is a link, a hard link or not a regular file/, present: /"overallVerdict":"pass"/,
     read: () => require('../src/workspace/run-detail').getRunDetail(tree.project, 'r1') },
   { label: 'amicus watch: the events stream (events.jsonl)', file: () => path.join(tree.runDir, 'events.jsonl'), missing: /^\[\]$/, present: /"event":"stage-start"/,
@@ -246,7 +267,7 @@ const READERS = [
 const ROWS = READERS.map((r) => [r.label, r]);
 
 // A file link can be made on every Linux and macOS runner; only Windows without the symlink privilege may skip those rows.
-const runs = (kind) => (kind === 'hard link' ? hardLinks : fileLinks) || process.platform !== 'win32';
+const runs = (kind) => kind === 'file link (simulated)' || (kind === 'hard link' ? hardLinks : fileLinks) || process.platform !== 'win32';
 if (process.platform !== 'win32') {
   test('this runner can make file links and hard links (so no row below is skipped here)', () => {
     expect(fileLinks).toBe(true);
@@ -259,14 +280,21 @@ describe('the readers, on a real tree', () => {
   afterEach(teardown);
   for (const [kind] of KINDS) {
     const t = runs(kind) ? test : test.skip;
+    const isLink = kind !== 'hard link';
     describe(kind, () => {
-      t.each(ROWS)('%s: reads as missing, never the decoy, and says so once', async (_label, row) => {
+      t.each(ROWS)('%s: refused, told once, never read', async (_label, row) => {
         if (row.seed) { row.seed(); }
-        plantWith(kind)(row.file(), decoy);
+        const { touches } = plantWith(kind)(row.file(), decoy);
         const got = asText(await settle(row.read));
         expect(got).not.toContain(SECRET);
-        expect(got).toMatch(row.missing);
-        expect(noticesSaid()).toHaveLength(1);
+        if (isLink && row.door) { // the folder's door refuses the link with its own sentence; no read-helper notice
+          expect(got).toMatch(row.door);
+          expect(noticesSaid()).toEqual([]);
+        } else { // the read helper: reads as missing, and one notice says why
+          expect(got).toMatch(row.missing);
+          expect(noticesSaid()).toHaveLength(1);
+        }
+        expect(touches).toEqual([]); // the file was never opened or read
         expect(fs.readFileSync(decoy, 'utf8')).toContain(SECRET); // the decoy is left as it was
       });
     });
