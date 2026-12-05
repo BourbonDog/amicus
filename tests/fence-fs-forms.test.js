@@ -23,6 +23,9 @@ const FS_MODULE = String.raw`['"](?:node:)?(?:fs|fs\/promises|graceful-fs)['"]`;
 const ALLOWED = {
   // Looked up inside the function, at call time (after any spy installs): observable.
   'src/utils/session-index-prune.js': ['const statSync = deps.statSync || fs.statSync;'],
+  // Node's table of open flags (a plain object of numbers), read for its values: no filesystem call is made through it.
+  'src/utils/process-record-io.js': ["const constants = deps.constants || require('fs/promises').constants;"],
+  'src/utils/run-file-write.js': ["function platformConstants() { return require('fs/promises').constants; }"],
 };
 
 function jsFiles(dir) {

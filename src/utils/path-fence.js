@@ -64,7 +64,7 @@ function assertResolvedArgs(dir, target) {
       }
       // Through the resolver, never Node's realpath (the target may come from a file: fence-resolver.js,
       // contract point 3); a path it refuses or cannot find is not this diagnostic's business.
-      const r = resolvePhysical(path.parse(p).root, p, resolverOptions());
+      const r = resolvePhysical(path.parse(p).root, p, { ...resolverOptions(), trustedRoots: false }); // the spelling as given
       if (r.ok && r.exists && r.physical !== p) {
         logger.warn('path-fence: argument is not realpath-resolved', { arg: name, value: p });
       }
