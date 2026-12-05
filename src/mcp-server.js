@@ -94,8 +94,9 @@ function getProjectDir(explicitProject) {
     return canonicalProjectPath(envProject);
   }
   const cwd = process.cwd();
-  if (cwd !== '/' && fs.existsSync(cwd)) { return canonicalProjectPath(cwd); }
-  if (cwd === '/') { logger.warn('cwd is root (/), falling back to $HOME'); }
+  const cwdIsRoot = cwd === '/' || require('./mcp-root-sources').isFilesystemRoot(cwd); // `/`, a drive or share root
+  if (!cwdIsRoot && fs.existsSync(cwd)) { return canonicalProjectPath(cwd); }
+  if (cwdIsRoot) { logger.warn('cwd is a filesystem root, falling back to $HOME'); }
   return canonicalProjectPath(os.homedir());
 }
 
@@ -1656,7 +1657,8 @@ async function startMcpServer() {
         try {
           const project = await resolveProjectDir(input.project, server);
           if (input && (input.taskId || input.waveId)) { await getClientRoot(server); } // cached for the index door (mcp-index-door.js)
-          return maybeAppendUpdateNotice(withClientRootNotice(await handlers[tool.name](input, project, server, AGENT_FACING), server)); // agent-facing (mcp-agent-doc.js)
+          const { withMcpNotices } = require('./mcp-pending-notices'); // one-shot notices (a filesystem-root source, a linked session file)
+          return maybeAppendUpdateNotice(withMcpNotices(withClientRootNotice(await handlers[tool.name](input, project, server, AGENT_FACING), server))); // agent-facing (mcp-agent-doc.js)
         }
         catch (err) {
           logger.error(`MCP tool error: ${name}`, { error: err.message });

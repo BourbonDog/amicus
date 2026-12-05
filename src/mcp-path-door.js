@@ -40,14 +40,29 @@ const OUTSIDE_PROJECT_ROOTS = 'is not inside a folder amicus accepts as a projec
  * THE project policy over MCP: an agent-supplied `project` is accepted only at or below a root the client
  * declared, AMICUS_PROJECT_DIR, the folder the server was started in (even when that is the home folder or
  * holds it), an AMICUS_PROJECT_ROOTS entry, or the temp folder. The home folder as such and the server's
- * call-time cwd are not in it. The read doors keep mcpReadRoots; the command line keeps
+ * call-time cwd are not in it, and no source that is a filesystem root counts (mcp-root-sources.js; nor for
+ * mcpReadRoots). The read doors keep mcpReadRoots; the command line keeps
  * project-root-allowlist.js :: allowedRoots.
  * @param {{clientRoots?: string[]}} call
  * @returns {string[]}
  */
 function mcpProjectRoots({ clientRoots = [] } = {}) {
+  return [...new Set([...rootSources(clientRoots), os.tmpdir()].filter(Boolean))];
+}
+
+/**
+ * The sources of both rules, each one that is a filesystem root left out (and said once: mcp-root-sources.js).
+ * @param {string[]} clientRoots
+ * @param {{start?: boolean}} [o] `start: false` leaves out AMICUS_PROJECT_DIR and the start folder (the read rule's roots)
+ * @returns {string[]}
+ */
+function rootSources(clientRoots, { start = true } = {}) {
   const listed = String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter).map((r) => r.trim()).filter(Boolean);
-  return [...new Set([...clientRoots, process.env.AMICUS_PROJECT_DIR, serverStartDir, ...listed, os.tmpdir()].filter(Boolean))];
+  return require('./mcp-root-sources').usableSources([
+    ...clientRoots.map((r) => ['the root the MCP client declared', r]),
+    ...(start ? [['AMICUS_PROJECT_DIR', process.env.AMICUS_PROJECT_DIR], ['the folder the MCP server was started in', serverStartDir]] : []),
+    ...listed.map((r) => ['an AMICUS_PROJECT_ROOTS entry', r]),
+  ]);
 }
 
 /** The folder the MCP server process was started in (physical), captured once at start (mcp-server.js :: startMcpServer). */
@@ -70,10 +85,12 @@ function setServerStartDir(dir) { serverStartDir = dir ? String(dir) : null; }
  */
 function mcpReadRoots({ project, clientRoots = [] } = {}) {
   const roots = []; const dropped = [];
-  const listed = String(process.env.AMICUS_PROJECT_ROOTS || '').split(path.delimiter).map((r) => r.trim()).filter(Boolean);
-  for (const r of [...clientRoots.filter(Boolean), ...listed]) { (holdsHome(r) ? dropped : roots).push(r); }
+  // A filesystem root is no source at all (mcp-root-sources.js); one that is or holds home is dropped and said in the refusal.
+  for (const r of rootSources(clientRoots.filter(Boolean), { start: false })) { (holdsHome(r) ? dropped : roots).push(r); }
   // The agent picks `project`: it counts only at or below a source the agent cannot pick (none of them home).
-  const sources = [...roots, process.env.AMICUS_PROJECT_DIR, serverStartDir].filter((x) => x && !holdsHome(x));
+  const starts = require('./mcp-root-sources').usableSources([['AMICUS_PROJECT_DIR', process.env.AMICUS_PROJECT_DIR],
+    ['the folder the MCP server was started in', serverStartDir]]);
+  const sources = [...roots, ...starts].filter((x) => x && !holdsHome(x));
   if (project && !holdsHome(project) && sources.some((src) => below(project, src))) { roots.push(project); }
   roots.push(os.tmpdir());
   const out = [...new Set(roots)];

@@ -433,6 +433,8 @@ src/
 ├── mcp-pack-check.js
 ├── mcp-path-args.js  # The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's
 ├── mcp-path-door.js  # The door from a path an MCP tool argument names (an agent's word, which hostile repository content can
+├── mcp-pending-notices.js  # One-shot notices the MCP server raises outside a tool's own result (a source left out for being a filesystem root:
+├── mcp-root-sources.js  # A filesystem root never counts as a SOURCE for the MCP project rule or read rule (mcp-path-door.js ::
 ├── mcp-server.js  # @module mcp-server — Amicus MCP Server (stdio transport)
 ├── mcp-spend.js
 ├── mcp-tools.js  # MCP Tool Definitions for Amicus
@@ -612,6 +614,8 @@ evals/
 | `mcp-pack-check.js` |  | `packInputError()`, `packListError()` |
 | `mcp-path-args.js` | The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's | `mcpPathArgsError()`, `mcpPackRef()`, `mcpFileArgs()` |
 | `mcp-path-door.js` | The door from a path an MCP tool argument names (an agent's word, which hostile repository content can | `agentPath()`, `judgeMcpProject()`, `mcpReadRoots()`, `mcpProjectRoots()`, `OUTSIDE_PROJECT_ROOTS` |
+| `mcp-pending-notices.js` | One-shot notices the MCP server raises outside a tool's own result (a source left out for being a filesystem root: | `queueMcpNotice()`, `takeMcpNotices()`, `withMcpNotices()` |
+| `mcp-root-sources.js` | A filesystem root never counts as a SOURCE for the MCP project rule or read rule (mcp-path-door.js :: | `isFilesystemRoot()`, `usableSources()`, `resetRootSourceNotes()` |
 | `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `getClientRoot()` |
 | `mcp-spend.js` |  | `amicus_spend()`, `buildSpendResult()` |
 | `mcp-tools.js` | MCP Tool Definitions for Amicus | `getTools()`, `getGuideText()`, `safeTaskId()`, `safeModel()` |
