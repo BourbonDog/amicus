@@ -18,12 +18,14 @@ module.exports = {
     '/node_modules/',
     '\\.integration\\.test\\.js$',
     'worktrees',
-    // Local agent scratch (git-ignored per machine) can hold whole copies of the tree.
+    // Local agent scratch (git-ignored, see .gitignore) can hold whole copies of the tree.
     '/\\.superpowers/'
   ],
-  // ...and keep those copies out of the module map too, so the rails that replace
-  // testPathIgnorePatterns on the command line do not collect them either.
-  modulePathIgnorePatterns: ['<rootDir>/\\.superpowers/'],
+  // ...and keep those copies out of the module map too (same pattern, any depth). Measured
+  // on jest 29.7.0: this alone also keeps them out of test collection, which covers the
+  // rails that replace testPathIgnorePatterns on the command line. Jest documents this
+  // option for module resolution only, so re-measure that on a jest upgrade.
+  modulePathIgnorePatterns: ['/\\.superpowers/'],
   collectCoverageFrom: [
     'src/**/*.js',
     'bin/**/*.js',

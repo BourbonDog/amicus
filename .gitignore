@@ -90,3 +90,7 @@ graphify-out/
 # from ever landing here.
 /docs/probes/**/*.json
 !/docs/probes/**/*-digest.json
+
+# Local agent scratch (plans in progress, evidence, review packages). It can hold
+# whole copies of the tree; jest.config.js keeps it out of the suite for the same reason.
+.superpowers/

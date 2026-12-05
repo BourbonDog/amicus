@@ -435,7 +435,7 @@ module.exports = {
     'worktrees',
     '/\\.superpowers/'              // local agent scratch, never part of the suite
   ],
-  modulePathIgnorePatterns: ['<rootDir>/\\.superpowers/'],
+  modulePathIgnorePatterns: ['/\\.superpowers/'],
   collectCoverageFrom: ['src/**/*.js', 'bin/**/*.js', 'electron/**/*.js'],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov'],
