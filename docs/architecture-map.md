@@ -743,7 +743,7 @@ evals/
 | `sidecar/fanout-leg-fallback.js` |  | `runLegWithFallback()`, `recordAttemptSpend()`, `sumAttemptUsage()` |
 | `sidecar/fanout-leg-meta.js` | A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate; | `writeLegPatch()`, `clearAttemptFields()` |
 | `sidecar/fanout-leg.js` |  | `legStatusFromResult()`, `writeLegPatch()`, `clearAttemptFields()`, `runLeg()`, `buildRoutingFailureLeg()` |
-| `sidecar/fanout-output.js` |  | `formatWaveHuman()`, `fmtDuration()` |
+| `sidecar/fanout-output.js` |  | `formatWaveHuman()`, `formatWaveTerminal()`, `fmtDuration()` |
 | `sidecar/fanout-retry.js` |  | `ELIGIBLE_RETRY`, `parseInitialContext()`, `buildRetryPlan()`, `retryFailedWave()` |
 | `sidecar/fanout-signals.js` |  | `installWaveAbort()`, `WAVE_FORCE_EXIT_MS` |
 | `sidecar/fanout-validate.js` |  | `parseModelsList()`, `DEFAULT_MAX_LEGS`, `maxFanoutLegs()`, `validateFanoutModels()` |

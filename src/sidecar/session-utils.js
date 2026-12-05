@@ -149,9 +149,10 @@ function soloNotes(result) {
  * model's text. Shared seam for start.js/continue.js/resume.js's non-JSON
  * foreground path — fencing and notes here cover all three callers at once.
  * A `--json` run never calls this: its document carries `promoted: true` and `lateError` as data.
+ * The text goes through the terminal pass `amicus read` uses (council/run-text.js :: runTextBlock).
  */
 function outputSummary(summary, result) {
-  console.log(fenceSidecarOutput(summary));
+  console.log(fenceSidecarOutput(require('../council/run-text').runTextBlock(summary)));
   for (const note of soloNotes(result)) { process.stderr.write(`${note}\n`); }
 }
 

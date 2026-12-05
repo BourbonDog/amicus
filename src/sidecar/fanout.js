@@ -71,8 +71,8 @@ async function runFanout(options) {
     if (options.json) {
       console.log(JSON.stringify(doc, null, 2));
     } else {
-      const { formatWaveHuman } = require('./fanout-output');
-      console.log(formatWaveHuman(doc));
+      const { formatWaveTerminal } = require('./fanout-output');
+      console.log(formatWaveTerminal(doc));
     }
   };
   // v4.4.1 Task 0.5: a wave that dies BEFORE its legs still owes the run a

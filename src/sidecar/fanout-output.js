@@ -56,4 +56,14 @@ function formatWaveHuman(wave) {
   return lines.join('\n');
 }
 
-module.exports = { formatWaveHuman, fmtDuration };
+/**
+ * formatWaveHuman for a terminal (`amicus fanout` and its retry without --json): the leg summaries are model
+ * text, so the report goes through the terminal pass `amicus read` uses (council/run-text.js :: runTextBlock).
+ * @param {object} wave
+ * @returns {string}
+ */
+function formatWaveTerminal(wave) {
+  return require('../council/run-text').runTextBlock(formatWaveHuman(wave));
+}
+
+module.exports = { formatWaveHuman, formatWaveTerminal, fmtDuration };

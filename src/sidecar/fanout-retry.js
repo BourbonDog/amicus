@@ -216,8 +216,8 @@ async function retryFailedWave(origWaveId, project, opts = {}) {
     if (opts.json) {
       process.stdout.write(JSON.stringify(wave, null, 2) + '\n');
     } else {
-      const { formatWaveHuman } = require('./fanout-output');
-      process.stdout.write(formatWaveHuman(wave) + '\n');
+      const { formatWaveTerminal } = require('./fanout-output');
+      process.stdout.write(formatWaveTerminal(wave) + '\n');
     }
   }
 
