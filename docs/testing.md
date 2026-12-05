@@ -432,8 +432,10 @@ module.exports = {
   testPathIgnorePatterns: [
     '/node_modules/',
     '\\.integration\\.test\\.js$',  // E2E/integration tests excluded from default gate
-    '\\.worktrees/'
+    'worktrees',
+    '/\\.superpowers/'              // local agent scratch, never part of the suite
   ],
+  modulePathIgnorePatterns: ['/\\.superpowers/'],
   collectCoverageFrom: ['src/**/*.js', 'bin/**/*.js', 'electron/**/*.js'],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov'],
