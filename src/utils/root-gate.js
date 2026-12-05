@@ -98,7 +98,8 @@ function isRemoteRootText(p, platform = process.platform) {
 /**
  * True when `rel`, a path recorded in a file (a session's `filesRead` entry), is a RELATIVE path whose
  * text stays inside `dir`: not absolute in either the POSIX or the Windows sense, not a network,
- * device or /net path, and not climbing out with `..`. Pure string work, judged before any fs call.
+ * device or /net path, and not climbing out with `..` in either sense (a `..\` climb is refused on POSIX
+ * too, where it would only name a local file). Pure string work, judged before any fs call.
  * @param {string} dir
  * @param {unknown} rel
  * @returns {boolean}
@@ -108,7 +109,8 @@ function isInsideByText(dir, rel) {
   try {
     const base = path.resolve(dir);
     const r = path.relative(base, path.resolve(base, rel));
-    return !isRemoteRootText(rel) && (r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r)));
+    const climbs = [path.posix, path.win32].some((P) => { const n = P.normalize(rel); return n === '..' || n.startsWith(`..${P.sep}`); });
+    return !isRemoteRootText(rel) && !climbs && (r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r)));
   } catch { return false; }
 }
 
