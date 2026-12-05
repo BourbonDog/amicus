@@ -91,6 +91,14 @@ describe('a volume that does not ignore case: /Users/ann/Proj and /users/ann/pro
     expect(r.message).not.toMatch(/link/);
   });
 
+  test('darwin, case-sensitive, the swapped spelling a different folder: refused (not the same entry)', () => {
+    const swapped = { '/uSERS': 'dir', '/uSERS/ANN': 'dir', '/uSERS/ANN/pROJ': 'dir' };
+    const m = volume(X, { ...TREE, ...swapped, '/users': 'dir', '/users/ann': 'dir', '/users/ann/proj': 'dir' }, false);
+    const r = guard('darwin', m, '/users/ann/proj/out');
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(NOT_INSIDE);
+  });
+
   test('linux: refused as not inside the project, without asking the volume anything', () => {
     const m = volume(X, TREE, false);
     const r = guard('linux', m, '/users/ann/proj/out');
