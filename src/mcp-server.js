@@ -4,7 +4,6 @@ const path = require('path');
 const { writeFileAtomic } = require('./utils/atomic-write');
 const { spawn } = require('child_process');
 const { getTools, getGuideText } = require('./mcp-tools');
-const os = require('os');
 const { logger } = require('./utils/logger');
 const { safeSessionDir } = require('./utils/validators');
 const { getSessionDir, sessionsRootIfSafe } = require('./session-manager');
@@ -90,15 +89,8 @@ function getProjectDir(explicitProject) {
     if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
     if (!d.missing) { logger.warn('explicit project refused, ignoring', { reason: d.message }); }
   }
-  const envProject = process.env.AMICUS_PROJECT_DIR;
-  if (envProject && fs.existsSync(envProject)) {
-    return canonicalProjectPath(envProject);
-  }
-  const cwd = process.cwd();
-  const cwdIsRoot = cwd === '/' || require('./mcp-root-sources').isFilesystemRoot(cwd); // `/`, a drive or share root
-  if (!cwdIsRoot && fs.existsSync(cwd)) { return canonicalProjectPath(cwd); }
-  if (cwdIsRoot) { logger.warn('cwd is a filesystem root, falling back to $HOME'); }
-  return canonicalProjectPath(os.homedir());
+  // AMICUS_PROJECT_DIR, the server's cwd, the home folder: the first that exists and is not a filesystem root.
+  return require('./mcp-default-project').defaultProjectDir();
 }
 
 // The client's declared root (roots/list), its cache, deadline and notice: mcp-client-root.js.
@@ -136,15 +128,11 @@ async function resolveProjectDir(explicitProject, mcpServer) {
     if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
     if (!d.missing) { throw new Error(d.message); }
   }
-  const envProject = process.env.AMICUS_PROJECT_DIR;
-  if (envProject && fs.existsSync(envProject)) {
-    return canonicalProjectPath(envProject);
-  }
-  if (mcpServer) {
-    const root = await getClientRoot(mcpServer);
-    if (root) { return root; }
-  }
-  return getProjectDir(undefined);
+  // The default (mcp-default-project.js): AMICUS_PROJECT_DIR, the client's root (asked only when that is not used),
+  // the server's cwd, the home folder; none of them when it is a filesystem root.
+  const dp = require('./mcp-default-project');
+  if (dp.envProject()) { return dp.defaultProjectDir(); }
+  return dp.defaultProjectDir({ clientRoot: mcpServer ? await getClientRoot(mcpServer) : null });
 }
 
 /** Read session metadata from disk, or null if not found */
@@ -1619,6 +1607,26 @@ const handlers = {
 // One resolver memo per status poll and per list (utils/fence-memo.js): each directory is listed once, not once per leg or session.
 for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (...a) => require('./utils/fence-memo').withFenceMemo(() => f.apply(handlers, a)))(handlers[k]); }
 
+/**
+ * One tool call as the server runs it: the project door, then the handler. Every result, a refusal included, carries
+ * the one-shot notices raised while it was made (mcp-pending-notices.js: a filesystem-root source, a session file
+ * that was not read), so the notice that explains a refusal is on that refusal.
+ * @param {string} name @param {object} input @param {object|null} server
+ * @returns {Promise<object>}
+ */
+async function callTool(name, input, server) {
+  const { withMcpNotices } = require('./mcp-pending-notices');
+  const { maybeAppendUpdateNotice } = require('./utils/update-notice');
+  try {
+    const project = await resolveProjectDir(input.project, server);
+    if (input && (input.taskId || input.waveId)) { await getClientRoot(server); } // cached for the index door (mcp-index-door.js)
+    return maybeAppendUpdateNotice(withMcpNotices(withClientRootNotice(await handlers[name](input, project, server, AGENT_FACING), server))); // agent-facing (mcp-agent-doc.js)
+  } catch (err) {
+    logger.error(`MCP tool error: ${name}`, { error: err.message });
+    return maybeAppendUpdateNotice(withMcpNotices(textResult(agentLine('Error:', err.message), true)));
+  }
+}
+
 /** Start the MCP server on stdio transport */
 async function startMcpServer() {
   // The folder this process was started in, physical, captured once: a read root's anchor (mcp-path-door.js :: mcpReadRoots).
@@ -1639,9 +1647,8 @@ async function startMcpServer() {
   // deliberately-skipped pre-command update check. Fire-and-forget — startup
   // is never delayed; when the async init resolves with an update known, one
   // stderr line lands in the client's MCP log. The per-result notice itself
-  // is appended by maybeAppendUpdateNotice in the registration wrapper below.
+  // is appended by maybeAppendUpdateNotice in callTool (above).
   const { initUpdateCheck, getUpdateInfo } = require('./utils/updater');
-  const { maybeAppendUpdateNotice } = require('./utils/update-notice');
   initUpdateCheck().then(() => {
     const updateInfo = getUpdateInfo();
     if (updateInfo && updateInfo.hasUpdate) {
@@ -1654,18 +1661,7 @@ async function startMcpServer() {
     const register = (name) => server.registerTool(
       name,
       { description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations },
-      async (input) => {
-        try {
-          const project = await resolveProjectDir(input.project, server);
-          if (input && (input.taskId || input.waveId)) { await getClientRoot(server); } // cached for the index door (mcp-index-door.js)
-          const { withMcpNotices } = require('./mcp-pending-notices'); // one-shot notices (a filesystem-root source, a linked session file)
-          return maybeAppendUpdateNotice(withMcpNotices(withClientRootNotice(await handlers[tool.name](input, project, server, AGENT_FACING), server))); // agent-facing (mcp-agent-doc.js)
-        }
-        catch (err) {
-          logger.error(`MCP tool error: ${name}`, { error: err.message });
-          return maybeAppendUpdateNotice(textResult(agentLine('Error:', err.message), true));
-        }
-      }
+      (input) => callTool(tool.name, input, server)
     );
     register(tool.name);
   }
@@ -1683,6 +1679,6 @@ async function startMcpServer() {
 }
 
 module.exports = {
-  handlers, startMcpServer, getProjectDir, resolveProjectDir, getClientRoot, takeClientRootNotice, withClientRootNotice,
+  handlers, startMcpServer, getProjectDir, resolveProjectDir, callTool, getClientRoot, takeClientRootNotice, withClientRootNotice,
   FANOUT_PACK_PARAM_MAP, SOLO_PACK_PARAM_MAP,
 };

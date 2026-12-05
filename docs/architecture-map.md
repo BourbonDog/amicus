@@ -425,6 +425,7 @@ src/
 ├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
 ├── mcp-debug-log.js  # The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to
+├── mcp-default-project.js  # The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir,
 ├── mcp-index-door.js
 ├── mcp-launch-record.js  # The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue,
 ├── mcp-not-found.js
@@ -606,6 +607,7 @@ evals/
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
 | `mcp-debug-log.js` | The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to | `openDebugLog()`, `logNoticeBlocks()` |
+| `mcp-default-project.js` | The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir, | `defaultProjectDir()`, `envProject()`, `NO_PROJECT` |
 | `mcp-index-door.js` |  | `installIndexDoor()`, `clearIndexDoor()`, `admitIndexedProject()`, `MCP_MARKER` |
 | `mcp-launch-record.js` | The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue, | `recordLaunch()` |
 | `mcp-not-found.js` |  | `notFoundResult()` |
@@ -616,8 +618,8 @@ evals/
 | `mcp-path-args.js` | The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's | `mcpPathArgsError()`, `mcpPackRef()`, `mcpFileArgs()` |
 | `mcp-path-door.js` | The door from a path an MCP tool argument names (an agent's word, which hostile repository content can | `agentPath()`, `judgeMcpProject()`, `mcpReadRoots()`, `mcpProjectRoots()`, `OUTSIDE_PROJECT_ROOTS` |
 | `mcp-pending-notices.js` | One-shot notices the MCP server raises outside a tool's own result (a source left out for being a filesystem root: | `queueMcpNotice()`, `takeMcpNotices()`, `withMcpNotices()` |
-| `mcp-root-sources.js` | A filesystem root never counts as a SOURCE for the MCP project rule or read rule (mcp-path-door.js :: | `isFilesystemRoot()`, `usableSources()`, `resetRootSourceNotes()` |
-| `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `getClientRoot()` |
+| `mcp-root-sources.js` | A filesystem root never counts as a SOURCE for the MCP project rule or read rule (mcp-path-door.js :: | `isFilesystemRoot()`, `usableSources()`, `noteRootSource()`, `resetRootSourceNotes()` |
+| `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `callTool()` |
 | `mcp-spend.js` |  | `amicus_spend()`, `buildSpendResult()` |
 | `mcp-tools.js` | MCP Tool Definitions for Amicus | `getTools()`, `getGuideText()`, `safeTaskId()`, `safeModel()` |
 | `mcp-wait.js` | Engine for the amicus_wait MCP tool: blocks inside one tool call until a session/wave reaches a terminal state or the wait window closes. | `runWait()`, `registerInProcessRun()`, `settleInProcessRun()`, `hasInProcessRun()`, `clampTimeout()` |

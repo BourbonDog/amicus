@@ -3,10 +3,15 @@
  * A filesystem root never counts as a SOURCE for the MCP project rule or read rule (mcp-path-door.js ::
  * mcpProjectRoots, mcpReadRoots): "at or below `/`" (or `C:\`, or a share root `\\host\share\`) is every folder on
  * that volume. That holds for the folder the server was started in, AMICUS_PROJECT_DIR, an AMICUS_PROJECT_ROOTS
- * entry and a root the MCP client declared. "Is a root" is judged on the PHYSICAL path: the text first, then the
- * source's real path (a trusted folder: utils/trusted-real.js), so a link to a root is a root. A source left out
- * is said once per process: one log line, and one notice on the next tool result (mcp-pending-notices.js).
- * The temp folder is not judged here: it is never a filesystem root.
+ * entry and a root the MCP client declared; none of them is the default project either (mcp-default-project.js).
+ * "Is a root" is judged on the PHYSICAL path: the source's real path through the trusted realpath
+ * (utils/trusted-real.js, Node's native realpath), so a link to a root is a root, and a drive whose real path is a
+ * folder (a subst drive, when the native realpath answers with the folder it stands for) is not. Only a source whose
+ * real path cannot be read is judged by its text (such a source cannot be used by the doors anyway). A volume mounted
+ * on a folder (/Volumes/USB, a Linux mount point, an NTFS mounted folder) is NOT a root here: amicus judges paths,
+ * not volumes, so such a folder counts like any other folder; list a folder inside it instead.
+ * A source left out is said once per process and source: one log line, and one notice on the next tool result, or
+ * on the refusal it explains (mcp-pending-notices.js). The temp folder is not judged here.
  */
 'use strict';
 
@@ -15,8 +20,7 @@ const path = require('path');
 const noted = new Set();
 
 /**
- * Is `p` a filesystem root, by its text or by its real path? False when its real path cannot be read (it then
- * counts as before: the doors judge it by their own rules).
+ * Is `p` a filesystem root, judged on its real path (by its text only when the real path cannot be read)?
  * @param {string} p
  * @param {{platform?: string, realpath?: (p: string) => string}} [deps] tests only
  * @returns {boolean}
@@ -24,10 +28,9 @@ const noted = new Set();
 function isFilesystemRoot(p, deps = {}) {
   const P = (deps.platform || process.platform) === 'win32' ? path.win32 : path.posix;
   const isRoot = (x) => { const r = P.resolve(String(x)); return P.parse(r).root === r; };
-  try { if (isRoot(p)) { return true; } } catch { return false; }
-  let real;
-  try { real = (deps.realpath || require('./utils/trusted-real').trustedRealpath)(String(p)); } catch { return false; }
-  try { return !!real && isRoot(real); } catch { return false; }
+  let real = null;
+  try { real = (deps.realpath || require('./utils/trusted-real').trustedRealpath)(String(p)); } catch { real = null; }
+  try { return isRoot(real || p); } catch { return false; }
 }
 
 /**
@@ -52,7 +55,7 @@ function noteRootSource(label, value) {
   noted.add(key);
   const { runText } = require('./council/run-text');
   const line = `Notice: ${label} (${runText(value)}) is a filesystem root, so amicus does not count it as a folder that allows `
-    + 'projects or file reads over MCP: it would allow every folder on that volume. Name a project inside a folder the MCP '
+    + 'projects or file reads over MCP, nor use it as the default project: it would allow every folder on that volume. Name a project inside a folder the MCP '
     + 'client opened or one listed in AMICUS_PROJECT_ROOTS.';
   require('./utils/logger').logger.warn('MCP source not used: it is a filesystem root', { source: label, path: value });
   require('./mcp-pending-notices').queueMcpNotice(line);
@@ -61,4 +64,4 @@ function noteRootSource(label, value) {
 /** Forget which sources were said (a test seam). */
 function resetRootSourceNotes() { noted.clear(); }
 
-module.exports = { isFilesystemRoot, usableSources, resetRootSourceNotes };
+module.exports = { isFilesystemRoot, usableSources, noteRootSource, resetRootSourceNotes };

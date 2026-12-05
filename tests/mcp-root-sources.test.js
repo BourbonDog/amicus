@@ -51,12 +51,20 @@ const REFUSED = /^refused: project is not inside a folder amicus accepts as a pr
 const ROOT_NOTICE = /is a filesystem root, so amicus does not count it as a folder that allows projects or file reads over MCP/;
 
 describe('isFilesystemRoot, on the physical path', () => {
-  const never = () => { throw new Error('realpath must not be asked'); };
+  const same = (p) => p;
   test.each([
     ['win32', `C:${BS}`], ['win32', 'C:/'], ['win32', `${BS}${BS}192.0.2.7${BS}share`], ['win32', `${BS}${BS}192.0.2.7${BS}share${BS}`],
     ['linux', '/'], ['darwin', '/'],
-  ])('%s: %s is a root by its text (no realpath asked)', (platform, p) => {
-    expect(sources().isFilesystemRoot(p, { platform, realpath: never })).toBe(true);
+  ])('%s: %s, whose real path is itself, is a root', (platform, p) => {
+    expect(sources().isFilesystemRoot(p, { platform, realpath: same })).toBe(true);
+  });
+  test.each([
+    ['win32', `S:${BS}`, `C:${BS}code${BS}proj`],
+  ])('%s: %s whose real path is %s (a subst drive) is NOT a root: judged on the physical path', (platform, p, real) => {
+    expect(sources().isFilesystemRoot(p, { platform, realpath: () => real })).toBe(false);
+  });
+  test('a mount point below a root (/Volumes/USB) is not a root: amicus judges the path, not the volume', () => {
+    expect(sources().isFilesystemRoot('/Volumes/USB', { platform: 'darwin', realpath: same })).toBe(false);
   });
   test.each([
     ['linux', '/srv/link', '/'], ['darwin', '/Users/me/link', '/'], ['win32', `D:${BS}link`, `D:${BS}`],
@@ -68,8 +76,10 @@ describe('isFilesystemRoot, on the physical path', () => {
   ])('positive control, %s: %s is not a root', (platform, p, real) => {
     expect(sources().isFilesystemRoot(p, { platform, realpath: () => real })).toBe(false);
   });
-  test('a path whose real path cannot be read is not called a root', () => {
-    expect(sources().isFilesystemRoot('/srv/x', { platform: 'linux', realpath: () => { throw new Error('ENOENT'); } })).toBe(false);
+  test('a path whose real path cannot be read is judged by its text', () => {
+    const gone = () => { throw new Error('ENOENT'); };
+    expect(sources().isFilesystemRoot('/srv/x', { platform: 'linux', realpath: gone })).toBe(false);
+    expect(sources().isFilesystemRoot('/', { platform: 'linux', realpath: gone })).toBe(true);
   });
 });
 
@@ -145,19 +155,58 @@ describe('said once: in the log and on the next tool result', () => {
     expect(r.content.map((c) => c.text)).toEqual(['a', 'Notice: x']);
     expect(notices().withMcpNotices({ content: [] }).content).toEqual([]);
   });
-  test('the tool registration appends the queued notices to every result', () => {
-    const text = fs.readFileSync(path.join(__dirname, '..', 'src', 'mcp-server.js'), 'utf8');
-    expect(text).toMatch(/withMcpNotices\(withClientRootNotice\(await handlers\[tool\.name\]/);
+  test('a refused project carries the notice that explains it, on the refusal itself', async () => {
+    door().setServerStartDir(volume);
+    const r = await require('../src/mcp-server').callTool('amicus_status', { taskId: 'abc123', project: mk(root, 'elsewhere') }, null);
+    const text = r.content.map((c) => c.text).join('\n');
+    expect(r.isError).toBe(true);
+    expect(text).toMatch(/is not inside a folder amicus accepts as a project over MCP/);
+    expect(text).toMatch(ROOT_NOTICE);
+    expect(notices().takeMcpNotices()).toEqual([]); // not left for a later, unrelated result
+  });
+  test('positive control: a result with nothing queued carries no notice', async () => {
+    const r = await require('../src/mcp-server').callTool('amicus_status', { taskId: 'abc123', project: mk(root, 'start', 'p') }, null);
+    expect(r.content.map((c) => c.text).join('\n')).not.toMatch(ROOT_NOTICE);
   });
 });
 
-describe('no project argument: a server started in a filesystem root falls back to the home folder', () => {
-  test.each([['the volume root of the temp folder', () => volume]])('%s', (_label, cwdOf) => {
+describe('no project argument: the default project is never a filesystem root', () => {
+  const withCwd = async (cwd, fn) => {
     const originalCwd = process.cwd;
-    const cwd = cwdOf();
     process.cwd = () => cwd;
-    try {
+    try { return await fn(); } finally { process.cwd = originalCwd; }
+  };
+  test('a server started in the volume root uses the home folder, and says so once (log and notice)', async () => {
+    const warn = jest.spyOn(require('../src/utils/logger').logger, 'warn').mockImplementation(() => {});
+    await withCwd(volume, () => {
       expect(require('../src/mcp-server').getProjectDir()).toBe(canonicalProjectPath(home));
-    } finally { process.cwd = originalCwd; }
+      expect(require('../src/mcp-server').getProjectDir()).toBe(canonicalProjectPath(home));
+    });
+    expect(warn.mock.calls.filter((c) => /filesystem root/.test(c[0]))).toHaveLength(1);
+    expect(notices().takeMcpNotices()).toHaveLength(1);
+  });
+  test('AMICUS_PROJECT_DIR at the volume root is not the default project', async () => {
+    process.env.AMICUS_PROJECT_DIR = volume;
+    const start = mk(root, 'start');
+    const got = await withCwd(start, () => resolve(undefined));
+    expect(got).toBe(canonicalProjectPath(start));
+    expect(notices().takeMcpNotices().join('\n')).toMatch(/^Notice: AMICUS_PROJECT_DIR \(/);
+  });
+  test('a client root at the volume root is not the default project', async () => {
+    const start = mk(root, 'start');
+    const got = await withCwd(start, () => resolve(undefined, serverWith(volume)));
+    expect(got).toBe(canonicalProjectPath(start));
+    expect(notices().takeMcpNotices().join('\n')).toMatch(/^Notice: the root the MCP client declared \(/);
+  });
+  test('when every source is a filesystem root (a home folder at the root too), the call is refused with what to do', async () => {
+    os.homedir.mockReturnValue(volume);
+    process.env.AMICUS_PROJECT_DIR = volume;
+    const got = await withCwd(volume, () => resolve(undefined, serverWith(volume)));
+    expect(got).toMatch(/^refused: amicus has no project folder to use/);
+    expect(got).toMatch(/AMICUS_PROJECT_DIR/);
+  });
+  test('positive control: an ordinary start folder is the default project', async () => {
+    const start = mk(root, 'start');
+    expect(await withCwd(start, () => resolve(undefined))).toBe(canonicalProjectPath(start));
   });
 });
