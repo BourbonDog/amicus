@@ -224,6 +224,27 @@ describe('outsideRunNotice', () => {
       "Notice: this run's directory is outside the project, so the launch directory cannot find it; "
       + `address it from there: amicus status r281 --cwd "${out}" ${TAIL}`);
   });
+
+  const NO_COMMAND = "Notice: this run's directory is outside the project, so the launch directory cannot find it, and its "
+    + 'folder cannot be shown safely; address it with the --out-dir you launched it with: --cwd <your --out-dir> '
+    + '(the same --cwd works for status, abort, list and watch; over MCP pass it as "project")';
+
+  test.each([
+    ['a command substitution', (o) => `${o}/$(touch PWNED7)`],
+    ['a double quote', (o) => `${o}/a"PWNED7`],
+    ['a backtick', (o) => `${o}/\`PWNED7\``],
+    ['a network root', () => '//192.0.2.7/share/PWNED7'],
+  ])('prints no command for a folder with %s, and echoes none of it', (_label, dirOf) => {
+    const notice = outsideRunNotice('r281', dirOf(out));
+    expect(notice).toBe(NO_COMMAND);
+    expect(notice).not.toContain('PWNED7');
+  });
+
+  test('prints no command for a run id outside the task-id grammar', () => {
+    const notice = outsideRunNotice('r281; touch PWNED8', out);
+    expect(notice).toBe(NO_COMMAND);
+    expect(notice).not.toContain('PWNED8');
+  });
 });
 
 describe('outsideRunHintField', () => {

@@ -28,13 +28,14 @@
  * to learn whether its volume folds case, never the run dir). outsideRunHintForId also reads the
  * launch project's own pointer file, and nothing else.
  *
- * The start Notice (outsideRunNotice) quotes the --out-dir the USER passed on their own command
- * line (cli-handlers-council-run.js resolves it from args['out-dir']); it never comes from a
- * pointer, so it keeps the plain sanitizer.
+ * The start Notice (outsideRunNotice) prints the run folder's PHYSICAL path, which a link in the
+ * project can make any text, so it follows the same rule: the command is printed only when
+ * isSafeDisplayDir accepts the folder and the id matches the task-id grammar; otherwise the Notice
+ * prints no command at all. workspaceWatchCommand does the same with a placeholder.
  */
 
 const { isPathInside } = require('../project-root-allowlist');
-const { collapseExcerpt, safeFragment } = require('../utils/text-sanitize');
+const { safeFragment } = require('../utils/text-sanitize');
 const { validateTaskId } = require('../utils/validators');
 
 /** The longest directory that is ever printed (and the Notice's quoting cap). */
@@ -95,10 +96,14 @@ function trustedRunId(runId) {
  * @returns {string}
  */
 function outsideRunNotice(runId, runDir) {
-  const id = safeFragment(String(runId).replace(/^council-/, ''));
-  const dir = collapseExcerpt(runDir, MAX_DIR_CHARS);
+  const id = trustedRunId(runId);
+  if (!id || !isSafeDisplayDir(runDir)) { // no command at all: nothing in it could be vouched for
+    return "Notice: this run's directory is outside the project, so the launch directory cannot find it, and its folder "
+      + 'cannot be shown safely; address it with the --out-dir you launched it with: --cwd <your --out-dir> '
+      + '(the same --cwd works for status, abort, list and watch; over MCP pass it as "project")';
+  }
   return "Notice: this run's directory is outside the project, so the launch directory cannot find it; "
-    + `address it from there: amicus status ${id} --cwd "${dir}" ${ALSO}`;
+    + `address it from there: amicus status ${id} --cwd "${runDir}" ${ALSO}`;
 }
 
 /**
