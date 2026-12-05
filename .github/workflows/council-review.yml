@@ -768,9 +768,21 @@ jobs:
           # A fork can name its branch release/* too; only this repo's own heads are cuts.
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          gh pr diff "$PR_NUMBER" --repo "$GH_REPO" > full.diff
+          # The diff is built with git, not the pull-request diff API, which refuses a PR of more than
+          # 300 files (HTTP 406). Still NO CHECKOUT: a bare repository in a fresh folder holds git
+          # objects only. It fetches the base branch and the PR head with full history (so their merge
+          # base is present), and `base...head` is what the PR changes, as the API diff is. No PR file
+          # is written to the runner as a file, and nothing from the PR runs. The token goes in through
+          # git's environment config, never on a command line.
+          DIFF_GIT="$RUNNER_TEMP/council-diff.git"
+          git init --quiet --bare "$DIFF_GIT"
+          GIT_AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${GIT_AUTH}" \
+            git -C "$DIFF_GIT" fetch --quiet --no-tags "https://github.com/${GH_REPO}.git" \
+            "+refs/heads/${BASE_REF}:refs/council/base" "+refs/pull/${PR_NUMBER}/head:refs/council/head"
+          git -C "$DIFF_GIT" diff --no-color --no-ext-diff --no-textconv refs/council/base...refs/council/head > full.diff
           # Feed the council the CODE, not the paperwork. A raw byte prefix of
-          # `gh pr diff` lets whatever sorts first eat the whole budget — on #143
+          # the whole diff lets whatever sorts first eat the whole budget — on #143
           # that was 8 markdown files, and ZERO bytes of src/ reached the bench
           # (its own finding C1 called that a blocker). Spec §9 P0 / ruling R12:
           # exclude non-reviewable paths, order src/ first, pack WHOLE files.
@@ -825,6 +837,12 @@ jobs:
 
           process.stdout.write(out);
           const notes = [];
+          // How much was cut, first and in plain numbers (whole file sections; a truncated one counts as shown).
+          const shownFiles = kept.length - elided.length;
+          if (dropped.length || elided.length || headTruncated || unparseable) {
+            notes.push('cut to fit: ' + Buffer.byteLength(out) + ' of ' + Buffer.byteLength(raw) + ' bytes shown, '
+              + shownFiles + ' of ' + parts.length + ' files shown' + (headTruncated ? ' (one of them truncated)' : ''));
+          }
           if (dropped.length) { notes.push('excluded as non-reviewable: ' + dropped.join(', ')); }
           if (elided.length) { notes.push('elided to fit the byte budget: ' + elided.join(', ')); }
           if (headTruncated) { notes.push('truncated mid-file (larger than the whole budget): ' + headTruncated); }
