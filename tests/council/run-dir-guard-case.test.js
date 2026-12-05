@@ -114,6 +114,68 @@ describe('a volume that does not ignore case: /Users/ann/Proj and /users/ann/pro
   });
 });
 
+/**
+ * A layout where only some directories' lookups ignore case (`ci`: the directories whose children are found in any
+ * ASCII or Unicode case), as a case-insensitive root volume with a case-sensitive volume mounted in it.
+ */
+function mixedVolume(nodes, ci) {
+  const calls = [];
+  const fail = (code, p) => Object.assign(new Error(`${code} ${p}`), { code });
+  const ino = new Map(nodes.map((n, i) => [n, i + 1]));
+  const canon = (p) => {
+    const out = [];
+    for (const part of X.resolve(p).split('/').filter(Boolean)) {
+      const parent = `/${out.join('/')}`;
+      const kids = nodes.filter((n) => n !== '/' && X.dirname(n) === parent);
+      const hit = kids.find((n) => (ci.includes(parent) ? X.basename(n).toLowerCase() === part.toLowerCase() : X.basename(n) === part));
+      if (!hit) { throw fail('ENOENT', p); }
+      out.push(X.basename(hit));
+    }
+    return `/${out.join('/')}`;
+  };
+  return { calls, fs: {
+    realpathSync: (p) => { calls.push(['realpath', p]); return canon(p); },
+    lstatSync: (p) => { calls.push(['lstat', p]); return { isSymbolicLink: () => false, isFile: () => false, isDirectory: () => true, ino: ino.get(canon(p)), dev: 1 }; },
+    readlinkSync: (p) => { throw fail('EINVAL', p); },
+    readdirSync: (p) => { calls.push(['readdir', p]); const c = canon(p); return nodes.filter((n) => n !== '/' && X.dirname(n) === c).map((n) => ({ name: X.basename(n), isSymbolicLink: () => false })); },
+  } };
+}
+
+describe('only the case the probe proved is folded', () => {
+  const PROEKT = 'Проект'; // Cyrillic, capital first letter
+  const proekt = 'проект'; // the same word, all lower case
+  const gd = (project, runDir, m) => guardRunDir(project, runDir, { inside: true, deps: { fs: m.fs, platform: 'darwin', memo: null } });
+
+  test('a component with no ASCII letter on a case-sensitive volume: another case of it is another folder, refused', () => {
+    // '/' and '/Volumes' ignore case; '/Volumes/CS' is case-sensitive and holds the project and a sibling.
+    const m = mixedVolume(['/', '/Volumes', '/Volumes/CS', `/Volumes/CS/${PROEKT}`, `/Volumes/CS/${proekt}`], ['/', '/Volumes']);
+    const r = gd(`/Volumes/CS/${PROEKT}`, `/volumes/cs/${proekt}/out`, m);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(NOT_INSIDE);
+  });
+
+  test('control: the same layout, the non-ASCII component spelled exactly: the proved ASCII case is folded, inside', () => {
+    const m = mixedVolume(['/', '/Volumes', '/Volumes/CS', `/Volumes/CS/${PROEKT}`, `/Volumes/CS/${proekt}`], ['/', '/Volumes']);
+    expect(gd(`/Volumes/CS/${PROEKT}`, `/volumes/cs/${PROEKT}/out`, m)).toEqual({ ok: true, physical: `/Volumes/CS/${PROEKT}/out`, exists: false });
+  });
+
+  test('a mixed component: its ASCII letters may differ in case, its other letters must match exactly', () => {
+    const m = volume(X, { ...TREE, '/Users/ann/Projé': 'dir' }, true);
+    const bad = gd('/Users/ann/Projé', '/users/ann/PROJÉ/out', m);
+    expect(bad.ok).toBe(false);
+    expect(bad.message).toMatch(NOT_INSIDE);
+    expect(gd('/Users/ann/Projé', '/users/ann/PROJé/out', m)).toEqual({ ok: true, physical: '/Users/ann/Projé/out', exists: false });
+  });
+
+  test('a trusted path with no ASCII letter is never folded, and the volume is not asked', () => {
+    const m = volume(X, { '/': 'dir', [`/${PROEKT}`]: 'dir' }, true);
+    const r = gd(`/${PROEKT}`, `/${proekt}/out`, m);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(NOT_INSIDE);
+    expect(m.calls.filter(([k, p]) => k === 'lstat' && p === `/${PROEKT}`)).toEqual([]);
+  });
+});
+
 describe('the link wording is kept for a link', () => {
   test.each(['darwin', 'linux'])('%s: an out-dir that leaves the project through a link is refused naming the link', (platform) => {
     const m = volume(X, { ...TREE, '/Users/ann/Proj/jump': { link: '/elsewhere' } }, platform === 'darwin');
