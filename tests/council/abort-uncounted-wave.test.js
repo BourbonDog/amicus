@@ -62,8 +62,8 @@ describe('a wave that could not be counted is not acted on', () => {
     expect(asked.filter((id) => id === 'wa')).toHaveLength(1); // the counting lookup only
     expect(statusOf(path.join(s.runSessions, 'la'))).toBe('running');
     expect(statusOf(path.join(s.runSessions, 'wa'))).toBe('running');
-    expect(res.refused).toEqual([expect.stringMatching(/^wa: the wave's record could not be read, so the wave and its legs were not aborted/)]);
-    expect(res.refusedIds).toEqual([{ id: 'wa', why: expect.stringMatching(/^the wave's record could not be read/) }]);
+    expect(res.refused).toEqual(['wa: the session door refused it (the record could not be looked up just now), so the wave and its legs were not aborted.']);
+    expect(res.refusedIds).toEqual([{ id: 'wa', why: 'the session door refused it (the record could not be looked up just now), so the wave and its legs were not aborted.' }]);
   });
 
   test('the run is still marked aborted and every other wave is cascaded', () => {
@@ -90,7 +90,7 @@ describe('a wave that could not be counted is not acted on', () => {
     const r = await capture(() => require('../../src/cli-handlers-abort').handleAbort({ _: ['abort', 'r1'], cwd: s.project }));
     expect(r.ret).toBe(0);
     expect(r.out).toContain('Council run r1 marked as aborted (2 running leg(s) aborted).');
-    expect(r.err).toMatch(/^Skipped, not written: wa: the wave's record could not be read, so the wave and its legs were not aborted/m);
+    expect(r.err.split('\n')).toContain('Skipped, not written: wa: the session door refused it (the record could not be looked up just now), so the wave and its legs were not aborted.');
   });
 
   test('MCP amicus_abort: the wave is a `refused` line; an id that fails the task-id pattern is the placeholder', async () => {
@@ -98,17 +98,65 @@ describe('a wave that could not be counted is not acted on', () => {
     failFirstLookupOf('wa');
     const doc = JSON.parse((await require('../../src/mcp-server').handlers.amicus_abort({ taskId: 'r1' }, s.project)).content[0].text);
     expect(doc).toMatchObject({ status: 'aborted', legsAborted: 2 });
-    expect(doc.refused).toEqual([expect.stringMatching(/^wa: the wave's record could not be read/)]);
+    expect(doc.refused).toEqual([expect.stringMatching(/^wa: the session door refused it /)]);
   });
 
-  test('the placeholder: a wave id the task-id pattern refuses is never shown, and nothing below it is looked up', () => {
+  test.each([
+    ['not valid JSON', (f) => fs.writeFileSync(f, '{"legs": ["la"'), 'its record (metadata.json) is not valid JSON'],
+    ['not a JSON object', (f) => fs.writeFileSync(f, '["la"]'), 'its record (metadata.json) is not a JSON object'],
+    ['null', (f) => fs.writeFileSync(f, 'null'), 'its record (metadata.json) is not a JSON object'],
+    ['no list of legs', (f) => fs.writeFileSync(f, JSON.stringify({ taskId: 'wa', type: 'wave', status: 'running', legs: 'la' })), 'its record (metadata.json) has no list of legs'],
+    ['a hard link', (f) => { const other = path.join(root, 'other.json'); fs.renameSync(f, other); fs.linkSync(other, f); },
+      'its record (metadata.json) was not read because it shares its contents with another name on disk (a hard link)'],
+  ])('a wave record that is %s: the wave and its legs are not marked, and it is named', (_l, spoil, problem) => {
+    const s = seed();
+    spoil(path.join(s.runSessions, 'wa', 'metadata.json'));
+    const res = abort(s.project);
+    expect(res).toMatchObject({ aborted: true, cascaded: 2 });
+    expect(res.refused).toEqual([`wa: ${problem}, so the wave and its legs were not aborted.`]);
+    expect(statusOf(path.join(s.runSessions, 'la'))).toBe('running');
+    expect(fs.readFileSync(path.join(s.runSessions, 'wa', 'metadata.json'), 'utf-8')).not.toMatch(/aborted/);
+    expect(JSON.parse(fs.readFileSync(path.join(s.runDir, 'run.json'), 'utf-8')).status).toBe('aborted');
+  });
+
+  test('a wave record that could not be read for another reason names the error code only', () => {
+    const s = seed();
+    const rf = require('../../src/utils/run-file-read');
+    const real = rf.readSessionFile;
+    const rec = path.join(s.runSessions, 'wa', 'metadata.json');
+    jest.spyOn(rf, 'readSessionFile').mockImplementation((f, ...a) => {
+      if (path.resolve(String(f)) === path.resolve(rec)) { throw Object.assign(new Error('EIO MARK-NOT-PRINTED'), { code: 'EIO' }); }
+      return real.call(rf, f, ...a);
+    });
+    const res = abort(s.project);
+    expect(res.refused).toEqual(['wa: its record (metadata.json) could not be read (EIO), so the wave and its legs were not aborted.']);
+    expect(statusOf(path.join(s.runSessions, 'la'))).toBe('running');
+  });
+
+  test('control: a wave that lists no legs (an empty list) is marked aborted and not named', () => {
+    const s = seed();
+    fs.writeFileSync(path.join(s.runSessions, 'wa', 'metadata.json'), JSON.stringify({ taskId: 'wa', type: 'wave', status: 'running', legs: [] }));
+    const res = abort(s.project);
+    expect(res).toEqual({ aborted: true, cascaded: 2 });
+    expect(statusOf(path.join(s.runSessions, 'wa'))).toBe('aborted');
+    expect(statusOf(path.join(s.runSessions, 'la'))).toBe('running'); // no longer listed by its wave
+  });
+
+  test('control: a wave with no record yet is not named, as before', () => {
+    const s = seed();
+    fs.rmSync(path.join(s.runSessions, 'wa', 'metadata.json'));
+    const res = abort(s.project);
+    expect(res).toEqual({ aborted: true, cascaded: 2 });
+  });
+
+  test('the placeholder:a wave id the task-id pattern refuses is never shown, and nothing below it is looked up', () => {
     const s = seed();
     const runFile = path.join(s.runDir, 'run.json');
     const run = JSON.parse(fs.readFileSync(runFile, 'utf-8'));
     run.stages[0].waveIds = ['wa', 'no such/id'];
     fs.writeFileSync(runFile, JSON.stringify(run));
     const res = abort(s.project);
-    expect(res.refused).toEqual([expect.stringMatching(new RegExp(`^${ID_NOT_SHOWN.replace(/[()]/g, '\\$&')}: the wave's record could not be read`))]);
+    expect(res.refused).toEqual([expect.stringMatching(new RegExp(`^${ID_NOT_SHOWN.replace(/[()]/g, '\\$&')}: the session door refused it `))]);
     expect(res.refusedIds).toEqual([{ id: 'no such/id', why: expect.any(String) }]);
     expect(statusOf(path.join(s.runSessions, 'la'))).toBe('aborted');
   });

@@ -41,11 +41,11 @@ const NOTED_MAX = 256;
 
 const noted = new Map();
 
-const WHY = {
+const WHY = Object.freeze({
   link: 'it is a link',
   'hard-link': 'it shares its contents with another name on disk (a hard link)',
   'not-file': 'it is not a regular file',
-};
+}); // also the reason phrases of utils/leg-record.js
 
 /** Say a refusal of `file` for `reason`, unless it was already said for that path and reason. */
 function noteRefusedRead(file, reason, where) {
@@ -160,6 +160,6 @@ function readRunFile(file, encoding = 'utf-8', o = {}) { return readSessionFile(
 function resetReadNotices() { noted.clear(); }
 
 module.exports = {
-  readSessionFile, readSessionFileIfPresent, readRecordForWrite, readRunFile, openSessionFile, resetReadNotices,
+  readSessionFile, readSessionFileIfPresent, readRecordForWrite, readRunFile, openSessionFile, resetReadNotices, WHY,
   READ_ATTEMPTS, NOTED_MAX,
 };

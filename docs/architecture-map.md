@@ -290,7 +290,7 @@ src/
 │   ├── known-flags.js
 │   ├── late-error.js  # N-01 (owner decision 2026-12-03): an error the engine reported AFTER a leg had produced usable
 │   ├── leg-budget.js  # One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word):
-│   ├── leg-record.js  # A wave leg's own record (metadata.json), read for an abort that acts on the leg: `amicus abort <wave>`
+│   ├── leg-record.js  # A session's own record (metadata.json) for an abort that acts on it: a wave leg in `amicus abort <wave>`
 │   ├── leg-riders.js  # The emit-when-set rider block every leg run document carries.
 │   ├── legacy-mcp-migration.js
 │   ├── lifecycle.js
@@ -883,7 +883,7 @@ evals/
 | `utils/known-flags.js` |  | `getKnownFlags()`, `unknownFlags()`, `INTERNAL_FLAGS` |
 | `utils/late-error.js` | N-01 (owner decision 2026-12-03): an error the engine reported AFTER a leg had produced usable | `LATE_ERROR_MAX_CHARS`, `lateErrorText()`, `lateErrorRider()`, `isLateError()`, `lateErrorNote()` |
 | `utils/leg-budget.js` | One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word): | `legBudget()`, `legCap()`, `MAX_WAVES`, `ACTION_CEILING`, `actionLegs()` |
-| `utils/leg-record.js` | A wave leg's own record (metadata.json), read for an abort that acts on the leg: `amicus abort <wave>` | `readLegRecord()` |
+| `utils/leg-record.js` | A session's own record (metadata.json) for an abort that acts on it: a wave leg in `amicus abort <wave>` | `readRecord()`, `readLegRecord()`, `readWaveLegs()` |
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
