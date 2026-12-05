@@ -510,6 +510,29 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Fixed
 
+- **A temp, home or project folder spelled otherwise than the disk stores it is used at its stored
+  spelling.** Examples: a Windows TEMP in its 8.3 short form (`C:\Users\RUNNER~1\AppData\Local\Temp`),
+  or a macOS temp folder reached through `/var`, which the disk stores under `/private/var`. When a path
+  begins with a folder amicus takes from the system or from your own settings (the temp folder, the home
+  folder, the current folder, `AMICUS_PROJECT_DIR`, `AMICUS_PROJECT_ROOTS`, `AMICUS_CONFIG_DIR`),
+  amicus now reads below it from the spelling the disk stores. So an `--out-dir` or a run directory under
+  such a TEMP is accepted and used at that spelling instead of being refused as "not spelled as the
+  folder stores it". A short or other spelling of a folder below it is still refused. The root an MCP
+  client declares is used at its stored spelling too, and a path that lies in the project only by the
+  project's stored spelling is answered in that spelling, not re-spelled with the project's short form.
+- **The npm and claude lookups skip a PATH entry inside the working folder also when the entry
+  spells the temp, home or working folder otherwise** (through the macOS `/var` link, or under an
+  8.3 short TEMP).
+- **On macOS and Linux, a path an MCP tool argument names is judged as written as well as resolved.**
+  A value written as a Windows share path (`\\host\share\...`) is refused by its text, as on Windows,
+  before any file is looked at; before, it was read as a local file name below the project. A file path
+  recorded in a session that climbs out with `..\` is not looked at on any platform. On macOS, the check
+  of whether a folder ignores letter case reads only a folder amicus trusts (the home folder or an
+  allowed root), never the path the argument names.
+- **The Council Review workflow reviews a pull request of more than 300 files.** It builds the diff
+  with git (the base branch and the pull request's head fetched into a bare repository, with no
+  checkout) instead of the pull-request diff API, which refuses such a pull request. When the diff it
+  shows the council is cut, the briefing first says how many bytes and files are shown of the totals.
 - **MCP `amicus_status` shows `lateError`, and the MCP readers return file-derived text as one
   sanitized line.** `amicus_status` now shows N-01's `lateError` on a session and on each wave
   leg. For a call made over MCP, every string in the documents of `amicus_status`, `amicus_wait`,
