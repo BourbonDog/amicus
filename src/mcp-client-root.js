@@ -67,8 +67,8 @@ async function fetchClientRoot(mcpServer, core) {
     const r = lw.resolvePhysical(path.parse(path.resolve(p)).root, p, { ...lw.resolverOptions(), gateDir: p, lstatWhenUnlistable: true });
     if (r.ok && r.exists) { return canonicalProjectPath(r.physical); }
     // The host's root is a TRUSTED folder: one spelled otherwise than its folder stores it (an 8.3 short name)
-    // is used at its real path (utils/trusted-real.js), unless that is a network or device location.
-    const real = !r.ok && r.reason === 'name' ? trustedRootReal(p) : null;
+    // is used at its stored spelling (respelledClientRoot).
+    const real = respelledClientRoot(p, r, lw);
     if (real) { return canonicalProjectPath(real); }
     clientRootRefused(mcpServer, p, r.ok ? 'ENOENT' : (r.code || r.reason)); // said once, never silent
     return null;
@@ -78,14 +78,33 @@ async function fetchClientRoot(mcpServer, core) {
   }
 }
 
-/** `p`'s real path through the trusted-root realpath, or null when it fails or names a network or device root. */
-function trustedRootReal(p) {
+/**
+ * A host root the walk refused for the SPELLING of one component (an 8.3 short name; not a stream or a reserved
+ * name), or null. The walk met no link before that component (else `r.at` names the link, refused here), and the
+ * component is not a link itself: the path up to it is spelled by the trusted-root realpath (utils/trusted-real.js),
+ * which therefore follows no link, and the REST is walked by the resolver from there, so a link after it is followed
+ * only when its target passes the text gate; a further component spelled otherwise is respelled the same way, one
+ * at a time. A network or device result is refused.
+ */
+function respelledClientRoot(p, r, lw) {
   const { isRemoteRootText } = require('./utils/root-gate');
-  if (isRemoteRootText(String(p))) { return null; }
-  try {
-    const real = require('./utils/trusted-real').trustedRealpath(p);
-    return isRemoteRootText(String(real)) ? null : real;
-  } catch { return null; }
+  let target = p; let w = r;
+  for (let i = 0; i < 64; i++) { // one round per component spelled otherwise; a path has far fewer
+    if (!w || w.ok || w.reason !== 'name' || typeof w.at !== 'string') { return null; }
+    if (require('./utils/fence-messages').nameKind(path.basename(w.at), process.platform) !== 'spelling') { return null; }
+    const rest = path.relative(w.at, target);
+    if (rest === '..' || rest.startsWith(`..${path.sep}`) || path.isAbsolute(rest)) { return null; }
+    let real;
+    try {
+      if (require('fs').lstatSync(w.at).isSymbolicLink()) { return null; } // the first link the walk met
+      real = require('./utils/trusted-real').trustedRealpath(w.at);
+    } catch { return null; }
+    if (isRemoteRootText(String(real))) { return null; }
+    target = path.join(real, rest);
+    w = lw.resolvePhysical(real, target, { ...lw.resolverOptions(), gateDir: p, lstatWhenUnlistable: true });
+    if (w.ok) { return w.exists ? w.physical : null; }
+  }
+  return null;
 }
 
 /** The client root already in the cache, or null (not fetched yet, none, or failed). Synchronous. */

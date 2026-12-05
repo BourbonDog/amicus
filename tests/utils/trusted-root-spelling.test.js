@@ -196,4 +196,36 @@ describe('real file system: the root an MCP client declares, spelled with 8.3 sh
     const { getClientRoot } = require('../../src/mcp-client-root');
     expect(await getClientRoot(fakeServer(path.join(shortTmp, 'NOSUCH~1')))).toBeNull();
   });
+
+  // Only the prefix up to the respelled component goes through realpath: a link AFTER it is walked by the resolver,
+  // so a link whose target the text gate refuses (a decoy marked as a network location) is never followed.
+  realShort('a link after the respelled component is judged by the text gate before it is followed', async () => {
+    const { markRemote } = require('../helpers/hostile-tree'); // before the tmpdir spy: it probes the temp folder on load
+    const { installDecoySpy } = require('../helpers/fs-decoy-spy');
+    jest.spyOn(os, 'tmpdir').mockReturnValue(path.resolve('/amicus-no-such-temp'));
+    const host = path.join(longTmp, 'Client Root Long');
+    const decoy = path.join(root, 'decoy-client-root');
+    fs.mkdirSync(host, { recursive: true });
+    fs.mkdirSync(decoy, { recursive: true });
+    fs.symlinkSync(decoy, path.join(host, 'lnk'), 'junction');
+    try {
+      markRemote([decoy]);
+      const spy = installDecoySpy([decoy]);
+      let got;
+      try { got = await require('../../src/mcp-client-root').getClientRoot(fakeServer(path.join(shortPath(host), 'lnk'))); } finally { spy.uninstall(); }
+      expect({ got, touches: spy.touches }).toEqual({ got: null, touches: [] });
+    } finally { fs.unlinkSync(path.join(host, 'lnk')); }
+  });
+
+  realShort('a link AT the refused component is not respelled', async () => {
+    jest.spyOn(os, 'tmpdir').mockReturnValue(path.resolve('/amicus-no-such-temp'));
+    const target = path.join(longTmp, 'Link Target Long');
+    const link = path.join(longTmp, 'Junction Folder Long');
+    fs.mkdirSync(target, { recursive: true });
+    fs.symlinkSync(target, link, 'junction');
+    try {
+      const short = shortPath(link);
+      expect(await require('../../src/mcp-client-root').getClientRoot(fakeServer(short))).toBeNull();
+    } finally { fs.unlinkSync(link); }
+  });
 });
