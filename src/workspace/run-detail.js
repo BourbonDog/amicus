@@ -57,9 +57,13 @@ const STAGE_LABELS = {
 function readDoc(runDir, name, shownDir = runDir) {
   const file = path.join(runDir, name);
   try {
-    const text = require('../utils/run-file-read').readSessionFileIfPresent(file, 'utf-8', { where: 'run' }); // a link reads as missing
-    return text === null ? null : JSON.parse(text);
-  } catch (err) { return { parseError: runText(err.message), rawPath: path.join(shownDir, name) }; }
+    return JSON.parse(require('../utils/run-file-read').readRunFile(file));
+  } catch (err) {
+    if (err && err.code === 'ENOENT' && !err.linkRefused) { return null; } // missing
+    // A refused file (a link, a hard link, not a regular file) is shown as such in the Workspace, not as a silent gap.
+    const why = err && err.linkRefused ? 'not read: it is a link, a hard link or not a regular file' : runText(err.message);
+    return { parseError: why, rawPath: path.join(shownDir, name) };
+  }
 }
 
 function stageRail(run) {

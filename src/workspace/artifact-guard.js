@@ -116,7 +116,7 @@ function readRunArtifact(project, runId, name, deps = {}) {
 
   let buf;
   try { buf = readRunFile(realTarget, null); }
-  catch { return { error: 'artifact unreadable' }; }
+  catch (e) { return { error: e && e.linkRefused ? `artifact not read: it is a link, a hard link or not a regular file: ${name}` : 'artifact unreadable' }; }
   if (buf.length > MAX_ARTIFACT_BYTES) {
     return { text: truncateUtf8(buf, MAX_ARTIFACT_BYTES).toString('utf-8'), truncated: true };
   }

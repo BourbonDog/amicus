@@ -150,10 +150,12 @@ function writeProgress(sessionDir, stage, extra = {}) {
 function writeTerminalProgressSafe(sessionDir, errorMessage) {
   try {
     let priorUsage = null;
+    // A refused or changing progress.json throws here (utils/run-file-read.js :: readRecordForWrite): nothing is written.
+    const priorText = require('../utils/run-file-read').readRecordForWrite(path.join(sessionDir, 'progress.json'));
     try {
-      const prior = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(sessionDir, 'progress.json')));
+      const prior = priorText === null ? null : JSON.parse(priorText);
       if (prior && prior.usage) { priorUsage = prior.usage; }
-    } catch { /* no readable prior record: write the terminal stage without usage */ }
+    } catch { /* no parseable prior record: write the terminal stage without usage */ }
     const { resolveTerminalState } = require('./session-finalize');
     const stage = resolveTerminalState({ error: errorMessage }).status;
     writeProgress(sessionDir, stage, priorUsage ? { usage: priorUsage } : {});
@@ -179,7 +181,8 @@ function readProgress(sessionDir) {
   const entries = [];
 
   // Read conversation.jsonl if it exists
-  const content = require('../utils/run-file-read').readSessionFileIfPresent(convPath); // null: missing, or a link
+  let content = null; // null: missing, refused, or changing this tick (a poll: the next one reads it)
+  try { content = require('../utils/run-file-read').readSessionFileIfPresent(convPath); } catch (err) { if (!err || !err.inconsistent) { throw err; } }
   if (content !== null) {
     convStat = fs.lstatSync(convPath); // the file just read, never a link's target
 

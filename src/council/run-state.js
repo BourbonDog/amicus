@@ -65,8 +65,9 @@ function readRunForWrite(runDir) {
   const p = runPath(runDir);
   for (let i = 0; ; i++) {
     let text;
-    try { text = require('../utils/run-file-read').readRunFile(p); } catch (err) {
-      if (err.code === 'ENOENT') { return {}; }
+    // A missing run.json is an empty record; a refused one (a link, a hard link, not a regular file) or one that kept
+    // changing is an error (utils/run-file-read.js :: readRecordForWrite), never merged into {}.
+    try { text = require('../utils/run-file-read').readRecordForWrite(p, { where: 'run' }); if (text === null) { return {}; } } catch (err) {
       if (!LOCK_CODES.has(err.code) || i >= 4) { throw err; }
       sleepSync(25 * (i + 1));
       continue;

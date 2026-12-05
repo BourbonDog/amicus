@@ -191,7 +191,8 @@ async function retryFailedWave(origWaveId, project, opts = {}) {
 
   // original wave gains retriedBy:[...] (dedup; abort-wins merge)
   let origMeta = {};
-  try { origMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(origWaveDir, 'metadata.json'))); } catch { /* corrupt */ }
+  const origText = require('../utils/run-file-read').readRecordForWrite(path.join(origWaveDir, 'metadata.json')); // a refused file throws
+  try { origMeta = origText === null ? {} : JSON.parse(origText); } catch { /* corrupt */ }
   const retriedBy = Array.isArray(origMeta.retriedBy) ? origMeta.retriedBy.slice() : [];
   if (!retriedBy.includes(newWaveId)) { retriedBy.push(newWaveId); }
   writeWaveMetadata(origWaveDir, { retriedBy });

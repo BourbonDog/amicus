@@ -127,7 +127,7 @@ async function runWatchLoop(target, args, project, deps = {}) {
   const eventsFile = target.kind === 'council'
     ? path.join(runDir, EVENTS_FILE) // the physical run dir the fence returned, never the text handed in
     : path.join(getSessionDir(project, target.id), EVENTS_FILE);
-  const tail = createEventTail(eventsFile);
+  const tail = createEventTail(eventsFile, target.kind === 'council' ? 'run' : 'sessions'); // read through utils/run-file-read.js
   let prevJson = null;
   let prevRollup = null;
   let lastLineCount = 0;

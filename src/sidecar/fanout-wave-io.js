@@ -18,7 +18,6 @@
  * so a future change to the terminal contract cannot land on only one of them.
  */
 
-const fs = require('fs');
 const path = require('path');
 const { writeFileAtomic } = require('../utils/atomic-write');
 
@@ -31,8 +30,9 @@ const { writeFileAtomic } = require('../utils/atomic-write');
 function writeWaveMetadata(waveDir, patch) {
   const metaPath = path.join(waveDir, 'metadata.json');
   let existing = {};
-  if (fs.existsSync(metaPath)) {
-    try { existing = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath)); } catch { /* corrupt → rewrite */ }
+  const text = require('../utils/run-file-read').readRecordForWrite(metaPath); // null: missing; a refused file throws
+  if (text !== null) {
+    try { existing = JSON.parse(text); } catch { /* corrupt → rewrite */ }
   }
   const safePatch = { ...patch };
   if (existing.status === 'aborted' && safePatch.status && safePatch.status !== 'aborted') {

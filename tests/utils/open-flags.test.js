@@ -16,7 +16,7 @@ jest.mock('fs', () => {
 });
 
 /** Linux x86-64's numbers (asm-generic/fcntl.h): what a POSIX host would hand the writer. */
-const LINUX = { O_RDONLY: 0, O_WRONLY: 1, O_CREAT: 0o100, O_TRUNC: 0o1000, O_APPEND: 0o2000, O_NOFOLLOW: 0o400000 };
+const LINUX = { O_RDONLY: 0, O_WRONLY: 1, O_CREAT: 0o100, O_TRUNC: 0o1000, O_APPEND: 0o2000, O_NONBLOCK: 0o4000, O_NOFOLLOW: 0o400000 };
 const enoent = () => { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; };
 
 const rfw = () => require('../../src/utils/run-file-write');
@@ -45,9 +45,9 @@ test('POSIX: a descriptor open carries the same flags', () => {
   expect(openSync).toHaveBeenCalledWith('/r/debug.log', LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_APPEND);
 });
 
-test('POSIX: a read (utils/run-file-read.js) opens read-only with O_NOFOLLOW; Windows keeps the string flag', () => {
-  expect(rfw().openFlags('r', 'linux', LINUX)).toBe(LINUX.O_RDONLY | LINUX.O_NOFOLLOW);
-  expect(rfw().openFlags('r', 'darwin', LINUX)).toBe(LINUX.O_RDONLY | LINUX.O_NOFOLLOW);
+test('POSIX: a read (utils/run-file-read.js) opens read-only with O_NOFOLLOW and O_NONBLOCK; Windows keeps the string flag', () => {
+  expect(rfw().openFlags('r', 'linux', LINUX)).toBe(LINUX.O_RDONLY | LINUX.O_NOFOLLOW | LINUX.O_NONBLOCK);
+  expect(rfw().openFlags('r', 'darwin', LINUX)).toBe(LINUX.O_RDONLY | LINUX.O_NOFOLLOW | LINUX.O_NONBLOCK);
   expect(rfw().openFlags('r', 'win32', LINUX)).toBe('r');
 });
 

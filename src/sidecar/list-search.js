@@ -38,7 +38,7 @@ function councilSearchMaterial(project, runId) {
 // bare path.join) so this gets the same traversal guard every other session
 // path read in the codebase gets.
 function waveSearchMaterial(project, waveId, excerpt) {
-  try { return require('../utils/run-file-read').readRunFile(path.join(safeSessionDir(project, waveId), 'briefing.md')); }
+  try { return require('../utils/run-file-read').readSessionFile(path.join(safeSessionDir(project, waveId), 'briefing.md')); }
   catch { return String(excerpt || ''); }
 }
 

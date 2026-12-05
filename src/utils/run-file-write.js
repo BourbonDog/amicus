@@ -34,7 +34,7 @@ function platformConstants() { return require('fs/promises').constants; }
  */
 function openFlags(kind, platform = process.platform, c = platformConstants()) {
   if (platform === 'win32' || !c || typeof c.O_NOFOLLOW !== 'number') { return kind; }
-  if (kind === 'r') { return c.O_RDONLY | c.O_NOFOLLOW; }
+  if (kind === 'r') { return c.O_RDONLY | c.O_NOFOLLOW | (typeof c.O_NONBLOCK === 'number' ? c.O_NONBLOCK : 0); } // a FIFO cannot block a read
   return c.O_WRONLY | c.O_CREAT | c.O_NOFOLLOW | (kind === 'a' ? c.O_APPEND : c.O_TRUNC);
 }
 

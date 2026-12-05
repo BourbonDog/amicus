@@ -12,7 +12,6 @@
  * (Windows reference platform, spec 3.1).
  */
 
-const fs = require('fs');
 const path = require('path');
 const { logger } = require('../utils/logger');
 
@@ -53,27 +52,29 @@ function appendEvent(dir, payload) {
  * Create a poll-stat tail over an events file. Returns { poll() } — each call
  * yields the events appended since the previous call (empty on no growth,
  * missing file, or a transient open error). Holds an unterminated tail.
+ * Each poll opens the file through utils/run-file-read.js :: openSessionFile, so a link, a hard link or anything
+ * that is not a regular file at the name is judged (and refused) every time it is opened; the size comes from the
+ * descriptor that was judged. A refusal or a file that kept changing is a missed tick.
  * @param {string} file absolute path to events.jsonl
+ * @param {'sessions'|'run'} [where] the folder kind a refusal names
  */
-function createEventTail(file) {
+function createEventTail(file, where = 'sessions') {
   let offset = 0;
   let carry = '';
   return {
     poll() {
-      let stat;
-      try { stat = fs.statSync(file); }
-      catch { return []; } // not-yet-exists / transient -> missed tick
-      if (stat.size <= offset) { return []; }
-      let chunk;
+      let chunk; let size;
       try {
-        const fd = fs.openSync(file, 'r');
+        const { fd, stat, io } = require('../utils/run-file-read').openSessionFile(file, { where });
         try {
-          const buf = Buffer.alloc(stat.size - offset);
-          fs.readSync(fd, buf, 0, buf.length, offset);
+          size = stat.size;
+          if (size <= offset) { return []; }
+          const buf = Buffer.alloc(size - offset);
+          io.readSync(fd, buf, 0, buf.length, offset);
           chunk = buf.toString('utf-8');
-        } finally { fs.closeSync(fd); }
-      } catch { return []; } // EBUSY/EPERM -> missed tick, retry next poll
-      offset = stat.size;
+        } finally { io.closeSync(fd); }
+      } catch { return []; } // missing, refused, changing, EBUSY/EPERM -> missed tick, retry next poll
+      offset = size;
       const text = carry + chunk;
       const nl = text.lastIndexOf('\n');
       if (nl === -1) { carry = text; return []; }

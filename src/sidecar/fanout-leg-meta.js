@@ -11,7 +11,8 @@ const { writeFileAtomic } = require('../utils/atomic-write');
 function writeLegPatch(legDir, patch) {
   const metaPath = path.join(legDir, 'metadata.json');
   let meta = {};
-  try { meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath)); } catch { /* fresh */ }
+  const text = require('../utils/run-file-read').readRecordForWrite(metaPath); // null: missing; a refused file throws
+  try { meta = text === null ? {} : JSON.parse(text); } catch { /* corrupt: fresh */ }
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
   // A signal/abort marker is authoritative: never demote 'aborted' back to a
   // softer terminal status (a leg finishing concurrently with Ctrl-C must not

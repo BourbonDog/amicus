@@ -26,9 +26,10 @@ function createSessionMetadata(taskId, project, options) {
   // Preserve fields from existing metadata (e.g., pid written by MCP handler)
   const metaPath = SessionPaths.metadataFile(sessionDir);
   let existing = {};
-  if (fs.existsSync(metaPath)) {
+  const text = require('../utils/run-file-read').readRecordForWrite(metaPath); // null: missing; a refused file throws
+  if (text !== null) {
     try {
-      existing = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
+      existing = JSON.parse(text);
     } catch {
       // ignore corrupt metadata
     }

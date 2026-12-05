@@ -277,7 +277,7 @@ const READERS = ['src/mcp-server.js', 'src/sidecar/read-session.js', 'src/sideca
   'src/cli-handlers-abort.js', 'src/cli-handlers-watch.js', 'src/mcp-council-awareness.js', 'src/observe/council-legs.js',
   'src/council/abort-council.js', 'src/council/run-state.js', 'src/council/run-pointer.js', 'src/council/verdict.js',
   'src/council/wave-legs.js', 'src/workspace/artifact-guard.js', 'src/workspace/run-detail.js', 'src/workspace/run-scan.js',
-  'src/cli-handlers-pack.js'];
+  'src/cli-handlers-pack.js', 'src/observe/events.js'];
 test.each(READERS)('%s reads session and run files only through the run-file read helper', (file) => {
   const text = fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
   expect(text.match(/(\bfs\w*|require\(['"]fs['"]\)|promises)\.(readFileSync|readFile|createReadStream)\(/g)).toBeNull();
