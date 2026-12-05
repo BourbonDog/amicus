@@ -40,6 +40,18 @@ function isLockStale(lockData) {
   return false;
 }
 
+/** The refusal for an existing lock that was not read (fence-messages.js sentences; a changing lock has its own). */
+function lockUnreadSentence(err) {
+  const m = require('./fence-messages');
+  if (err.inconsistent) {
+    return `The session's ${LOCK_FILENAME} kept changing while amicus read it, so amicus does not replace it: another process `
+      + 'may be taking the session. Try again.';
+  }
+  if (err.reason === 'hard-link') { return m.hardLinkSentence(LOCK_FILENAME, 'sessions'); }
+  if (err.reason === 'not-file') { return m.notRegularSentence(LOCK_FILENAME, 'sessions'); }
+  return m.refusalSentence({ reason: 'link', component: LOCK_FILENAME }, LOCK_FILENAME, 'sessions');
+}
+
 function acquireLock(sessionDir, mode) {
   const lockPath = path.join(sessionDir, LOCK_FILENAME);
   const lockData = {
@@ -66,7 +78,12 @@ function acquireLock(sessionDir, mode) {
   let existingLock;
   try {
     existingLock = JSON.parse(require('./run-file-read').readSessionFile(lockPath)); // no link, no FIFO, the file judged
-  } catch {
+  } catch (err) {
+    // A lock the read helper refused (a link, a hard link or not a regular file that appeared after the checks) or
+    // could not read consistently (it kept changing: another acquirer at work) may be live: never replaced, the caller
+    // is told. Every other failure (content that does not parse, an empty file, a lock gone since the check, another
+    // read error) means a stale or unreadable lock, which is replaced, as it always was.
+    if (err && (err.linkRefused || err.inconsistent)) { throw new Error(lockUnreadSentence(err)); }
     try { fs.unlinkSync(lockPath); } catch { /* already gone */ }
     fs.writeFileSync(lockPath, JSON.stringify(lockData, null, 2), { flag: 'wx', mode: 0o600 });
     return;

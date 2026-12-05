@@ -37,7 +37,7 @@ function modelFs(platform, nodes, aliases = {}) {
         calls.push(['lstat', p]);
         const n = node(p);
         if (n && n.enoent) { throw fail('ENOENT', p); } // as Windows answers for a junction to an unreachable target
-        return { isSymbolicLink: () => isLink(n) };
+        return { isSymbolicLink: () => isLink(n), isFile: () => n === 'file' }; // a regular-file answer for the write helper
       },
       readlinkSync: (p) => { calls.push(['readlink', p]); const n = node(p); if (!isLink(n)) { throw fail('EINVAL', p); } return n.link; },
       readdirSync: (p, o) => {

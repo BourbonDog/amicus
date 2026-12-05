@@ -136,12 +136,12 @@ describe('writeRunFile / appendRunFile: a link at the file itself is refused, an
   const appendRunFile = (...a) => require('../../src/utils/run-file-write').appendRunFile(...a);
   const io = (st) => ({ lstatSync: jest.fn(() => { if (st instanceof Error) { throw st; } return st; }), writeFileSync: jest.fn(), appendFileSync: jest.fn() });
   test.each([['writeRunFile', 'writeFileSync'], ['appendRunFile', 'appendFileSync']])('%s: a model lstat that says link', (fn, call) => {
-    const i = io({ isSymbolicLink: () => true });
+    const i = io({ isSymbolicLink: () => true, isFile: () => false });
     const f = fn === 'writeRunFile' ? writeRunFile : appendRunFile;
     expect(() => f(path.join('x', 'report.html'), 'd', {}, i)).toThrow(/report\.html is a link inside a run directory/);
     expect(i[call]).not.toHaveBeenCalled();
   });
-  test.each([['missing', Object.assign(new Error('ENOENT'), { code: 'ENOENT' })], ['plain', { isSymbolicLink: () => false }]])('control: a %s file is written', (_k, st) => {
+  test.each([['missing', Object.assign(new Error('ENOENT'), { code: 'ENOENT' })], ['plain', { isSymbolicLink: () => false, isFile: () => true }]])('control: a %s file is written', (_k, st) => {
     const i = io(st);
     writeRunFile(path.join('x', 'report.html'), 'd', { mode: 0o600 }, i);
     expect(i.writeFileSync).toHaveBeenCalledTimes(1);

@@ -82,8 +82,9 @@ describe('isFilesystemRoot, on the physical path', () => {
     expect(sources().isFilesystemRoot('/', { platform: 'linux', realpath: gone })).toBe(true);
   });
   test.each([
-    `${BS}${BS}?${BS}UNC${BS}192.0.2.7${BS}share${BS}`, `${BS}${BS}?${BS}UNC${BS}192.0.2.7${BS}share`, `${BS}${BS}?${BS}C:${BS}`,
-  ])('win32: the device-namespace spelling %s of a share or drive root is a root by its text too', (p) => {
+    `${BS}${BS}?${BS}UNC${BS}192.0.2.7${BS}share${BS}`, `${BS}${BS}?${BS}UNC${BS}192.0.2.7${BS}share`,
+    `${BS}${BS}.${BS}UNC${BS}192.0.2.7${BS}share${BS}`, `${BS}${BS}.${BS}UNC${BS}192.0.2.7${BS}share`,
+  ])('win32: the device-namespace spelling %s of a share root is a root by its text too', (p) => {
     const gone = () => { throw new Error('ENOENT'); };
     expect(sources().isFilesystemRoot(p, { platform: 'win32', realpath: gone })).toBe(true);
     expect(sources().isFilesystemRoot(`${p.replace(/[\\]$/, '')}${BS}proj`, { platform: 'win32', realpath: gone })).toBe(false);

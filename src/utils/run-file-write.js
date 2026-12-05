@@ -77,11 +77,11 @@ function refuseLinkAt(file, io, where = 'run') {
     throw err;
   }
   const name = path.basename(file);
-  if (!st || typeof st.isSymbolicLink !== 'function') {
+  if (!st || typeof st.isSymbolicLink !== 'function' || typeof st.isFile !== 'function') { // fail closed on a stat of no known shape
     throw new Error(refusalSentence({ reason: 'unreadable', code: 'EINVAL' }, name, where));
   }
   if (st.isSymbolicLink()) { throw new Error(refusalSentence({ reason: 'link', component: name }, name, where)); }
-  if (typeof st.isFile === 'function' && !st.isFile()) { throw new Error(notRegularSentence(name, where)); } // never opened
+  if (!st.isFile()) { throw new Error(notRegularSentence(name, where)); } // never opened
   // A regular file with another name on disk (a hard link): writing it would change that name's contents too.
   if (typeof st.isFile === 'function' && st.isFile() && st.nlink > 1) { throw new Error(hardLinkSentence(name, where)); }
 }
