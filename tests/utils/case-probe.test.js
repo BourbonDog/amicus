@@ -49,3 +49,34 @@ test('darwin: an injected filesystem without statSync takes the default volume\'
   expect(allow().isPathInside(path.resolve('/amicus-model-probe/A/b'), path.resolve('/amicus-model-probe/a'), { fs: {}, platform: 'darwin' })).toBe(true);
   expect(allow().isPathInside(path.resolve('/amicus-model-probe/A/b'), path.resolve('/amicus-model-probe/a'), { fs: {}, platform: 'linux' })).toBe(false);
 });
+
+/** Run `fn` with process.platform answering 'darwin' (foldsCase reads it at call time); restored after. */
+function asDarwin(fn) {
+  const desc = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { ...desc, value: 'darwin' });
+  try { return fn(); } finally { Object.defineProperty(process, 'platform', desc); }
+}
+
+test('darwin: the read roots for an agent\'s project stat home and the sources, never the project', () => {
+  const root = tempRoot('case-probe-roots-');
+  const agentDir = path.join(root, 'agent-picked-project');
+  const { mcpReadRoots } = require('../../src/mcp-path-door');
+  const spy = installFsTouchSpy(['agent-picked-project']);
+  try { asDarwin(() => mcpReadRoots({ project: agentDir })); } finally { spy.uninstall(); }
+  expect(spy.touches).toEqual([]);
+});
+
+test('darwin: containingRoot and insideAllowedRoot probe the injected filesystem, never the real one', () => {
+  const model = { realpathSync: (p) => p }; // no statSync: the default volume's rule
+  const spy = installFsTouchSpy(['amicus-model-roots']);
+  let r; let inside;
+  try {
+    asDarwin(() => {
+      r = allow().containingRoot(path.resolve('/amicus-model-roots/p/x'), [], [path.resolve('/amicus-model-roots/p')], { fs: model });
+      inside = allow().insideAllowedRoot(path.resolve('/amicus-model-roots/p/x'), [], { fs: model }, [path.resolve('/amicus-model-roots/p')]);
+    });
+  } finally { spy.uninstall(); }
+  expect(spy.touches).toEqual([]);
+  expect(r).toBe(require('../../src/utils/project-path').canonicalProjectPath(path.resolve('/amicus-model-roots/p')));
+  expect(inside).toBe(true);
+});
