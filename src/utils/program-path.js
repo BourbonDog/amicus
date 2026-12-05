@@ -45,10 +45,21 @@ function setEnvPath(env, value, platform = process.platform) {
   return out;
 }
 
-/** True when `folder` is `dir` or inside it. */
+/** True when `folder` is `dir` or inside it, by text. */
 function isInside(folder, dir, p) {
   const r = p.relative(dir, folder);
   return r === '' || (r !== '..' && !r.startsWith(`..${p.sep}`) && !p.isAbsolute(r));
+}
+
+/**
+ * isInside, or inside once each side's trusted-folder prefix (TEMP, home, the working folder ...) is spelled as
+ * the file system stores it (utils/trusted-roots.js): a PATH entry spelled through the macOS /var link or a
+ * Windows 8.3 short TEMP lies inside a working folder that process.cwd() spells canonically.
+ */
+function isInsideAsStored(folder, dir, p, platform) {
+  if (isInside(folder, dir, p)) { return true; }
+  const { withTrustedPrefixReal } = require('./trusted-roots');
+  return isInside(withTrustedPrefixReal(folder, platform), withTrustedPrefixReal(dir, platform), p);
 }
 
 /** The working folder whose PATH entries are skipped, or null (a root, the home folder or above it). */
@@ -79,7 +90,7 @@ function pathEntriesInside(env, deps = {}) {
   const dir = skippedFolder(deps, platform);
   if (!dir) { return []; }
   const p = platform === 'win32' ? path.win32 : path.posix;
-  return pathFolders(envValue(env, 'PATH', platform), platform).filter((f) => isInside(f, dir, p));
+  return pathFolders(envValue(env, 'PATH', platform), platform).filter((f) => isInsideAsStored(f, dir, p, platform));
 }
 
 /** The absolute folders of a PATH value; empty, `.` and relative entries are dropped. */
@@ -125,7 +136,7 @@ function resolveOnPath(name, deps = {}) {
   // skipInside: false keeps entries inside the working folder (the engine lookup: engine-path-first.js).
   const skip = deps.skipInside === false ? null : skippedFolder(deps, platform);
   for (const folder of pathFolders(envValue(env, 'PATH', platform), platform)) {
-    if (skip && isInside(folder, skip, p)) { continue; }
+    if (skip && isInsideAsStored(folder, skip, p, platform)) { continue; }
     for (const n of names) {
       const file = p.join(folder, n);
       if (isRunnable(fsx, file, platform)) { return file; }

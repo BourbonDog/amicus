@@ -17,7 +17,7 @@
  * and is not absolute, i.e. the path's leading components equal the folder's components (letter case
  * ignored on Windows, as path.win32.relative does; exact elsewhere). A folder whose text names a network
  * or device root is left out (its real path would contact that machine); the walk keeps it as before.
- * Leaf module: `path`, `os`, ./root-gate.
+ * Leaf module: `path`, `os`, ./root-gate; ./trusted-real lazily (withTrustedPrefixReal).
  */
 'use strict';
 
@@ -61,4 +61,20 @@ function trustedPrefix(P, abs, platform, roots = trustedRootTexts()) {
   return best && { root: best.root, rel: best.rel };
 }
 
-module.exports = { trustedRootTexts, trustedPrefix };
+/**
+ * `p` with its trusted-folder prefix (trustedPrefix) spelled from that folder's real path (utils/trusted-real.js),
+ * the rest unchanged and never looked at; `p` itself when no trusted folder leads it, when its real path cannot
+ * be read, or when `platform` is not this host's (a real path is this host's answer).
+ * @param {string} p an absolute path
+ * @param {string} [platform]
+ * @returns {string}
+ */
+function withTrustedPrefixReal(p, platform = process.platform) {
+  if (platform !== process.platform) { return p; }
+  const P = platform === 'win32' ? path.win32 : path.posix;
+  const t = trustedPrefix(P, p, platform);
+  if (!t) { return p; }
+  try { return P.join(require('./trusted-real').trustedRealpath(t.root), t.rel); } catch { return p; }
+}
+
+module.exports = { trustedRootTexts, trustedPrefix, withTrustedPrefixReal };
