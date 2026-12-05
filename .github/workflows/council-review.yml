@@ -777,10 +777,12 @@ jobs:
           DIFF_GIT="$RUNNER_TEMP/council-diff.git"
           git init --quiet --bare "$DIFF_GIT"
           GIT_AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::${GIT_AUTH}" # the encoded token is masked too, before anything could print it
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${GIT_AUTH}" \
             git -C "$DIFF_GIT" fetch --quiet --no-tags "https://github.com/${GH_REPO}.git" \
             "+refs/heads/${BASE_REF}:refs/council/base" "+refs/pull/${PR_NUMBER}/head:refs/council/head"
-          git -C "$DIFF_GIT" diff --no-color --no-ext-diff --no-textconv refs/council/base...refs/council/head > full.diff
+          # core.quotepath=false: a non-ASCII path is written as itself, so the filter below can read its file header.
+          git -C "$DIFF_GIT" -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv refs/council/base...refs/council/head > full.diff
           # Feed the council the CODE, not the paperwork. A raw byte prefix of
           # the whole diff lets whatever sorts first eat the whole budget — on #143
           # that was 8 markdown files, and ZERO bytes of src/ reached the bench

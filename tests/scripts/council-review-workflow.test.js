@@ -615,6 +615,55 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
       expect(step).not.toMatch(/git[^\n]*\b(checkout|worktree|switch|restore)\b/);
       expect(step).not.toMatch(/http\.extraheader=AUTHORIZATION/); // the token is never on a command line
       expect(y).not.toContain('actions/checkout');
+      // The base64 form of the token is masked right after it is computed, before the fetch.
+      const auth = step.indexOf('GIT_AUTH="$(');
+      expect(auth).toBeGreaterThan(-1);
+      expect(step.indexOf('echo "::add-mask::${GIT_AUTH}"')).toBeGreaterThan(auth);
+      expect(step.indexOf('echo "::add-mask::${GIT_AUTH}"')).toBeLessThan(step.indexOf('fetch --quiet'));
+    });
+
+    // The diff line itself, run by bash against a local bare repository built here (no network), and its output fed
+    // to the harvested filter: a non-ASCII path keeps its file section (core.quotepath=false), and base...head
+    // shows the PR's change only, not a later commit on the base branch.
+    const hasGit = (() => { try { return require('child_process').spawnSync('git', ['--version']).status === 0; } catch { return false; } })();
+    (hasGit ? test : test.skip)('the git diff line keeps a non-ASCII path readable by the filter, and shows only the PR side', () => {
+      const { spawnSync } = require('child_process');
+      const y = yml();
+      const step = y.slice(y.indexOf('Build council briefing from the PR diff'), y.indexOf('Run the adjudicated council'));
+      const line = step.split('\n').find((l) => /git -C "\$DIFF_GIT" .*diff --no-color/.test(l)).trim();
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-diff-line-'));
+      const git = (cwd, ...a) => {
+        const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' });
+        if (r.status !== 0) { throw new Error(`git ${a.join(' ')}: ${r.stderr}`); }
+        return r.stdout;
+      };
+      try {
+        const work = path.join(dir, 'work');
+        fs.mkdirSync(work);
+        git(work, 'init', '-q');
+        fs.writeFileSync(path.join(work, 'a.txt'), 'a\n');
+        git(work, 'add', 'a.txt'); git(work, 'commit', '-q', '-m', 'base');
+        git(work, 'branch', '-M', 'main');
+        git(work, 'checkout', '-q', '-b', 'pr');
+        const name = 'café-ü.js';
+        fs.mkdirSync(path.join(work, 'src'));
+        fs.writeFileSync(path.join(work, 'src', name), 'x\n');
+        git(work, 'add', '-A'); git(work, 'commit', '-q', '-m', 'pr');
+        git(work, 'checkout', '-q', 'main');
+        fs.writeFileSync(path.join(work, 'later.txt'), 'l\n');
+        git(work, 'add', 'later.txt'); git(work, 'commit', '-q', '-m', 'later on base');
+        const bare = path.join(dir, 'council-diff.git');
+        git(dir, 'init', '-q', '--bare', bare);
+        git(bare, 'fetch', '-q', '--no-tags', work, '+refs/heads/main:refs/council/base', '+refs/heads/pr:refs/council/head');
+        const r = spawnSync('bash', ['-c', line], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIFF_GIT: bare } });
+        expect(r.status).toBe(0);
+        const diff = fs.readFileSync(path.join(dir, 'full.diff'), 'utf8');
+        expect(diff).toContain(`diff --git a/src/${name} b/src/${name}`);
+        expect(diff).not.toContain('later.txt');
+        const { notes, out } = filterNotes(diff, 100000);
+        expect(notes).toEqual([]); // nothing unparsed, nothing cut
+        expect(out).toContain(`+++ b/src/${name}`);
+      } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     });
   });
 
