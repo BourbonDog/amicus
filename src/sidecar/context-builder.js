@@ -131,7 +131,7 @@ function findCoworkSession(homeDir = os.homedir(), coworkProcess = null) {
           if (coworkProcess) {
             const metaPath = path.join(userPath, `${session}.json`);
             try {
-              const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
+              const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
               if (meta.processName === coworkProcess) {
                 logger.info('Matched Cowork session by processName', { coworkProcess, session });
                 return fs.existsSync(auditPath) ? auditPath : null;

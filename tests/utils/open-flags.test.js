@@ -45,6 +45,12 @@ test('POSIX: a descriptor open carries the same flags', () => {
   expect(openSync).toHaveBeenCalledWith('/r/debug.log', LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_APPEND);
 });
 
+test('POSIX: a read (utils/run-file-read.js) opens read-only with O_NOFOLLOW; Windows keeps the string flag', () => {
+  expect(rfw().openFlags('r', 'linux', LINUX)).toBe(LINUX.O_RDONLY | LINUX.O_NOFOLLOW);
+  expect(rfw().openFlags('r', 'darwin', LINUX)).toBe(LINUX.O_RDONLY | LINUX.O_NOFOLLOW);
+  expect(rfw().openFlags('r', 'win32', LINUX)).toBe('r');
+});
+
 test('POSIX with no table injected: the platform table is read, never the replaced fs (no throw)', () => {
   const appendFileSync = jest.fn();
   expect(() => rfw().appendSessionFile('/s/log.jsonl', 'x', {}, { lstatSync: enoent, appendFileSync, platform: 'linux' })).not.toThrow();

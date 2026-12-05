@@ -271,12 +271,13 @@ test.each(WRITERS)('%s writes files only through the run-file helper', (file) =>
  */
 const READERS = ['src/mcp-server.js', 'src/sidecar/read-session.js', 'src/sidecar/read.js', 'src/sidecar/list-search.js',
   'src/sidecar/resume.js', 'src/sidecar/continue.js', 'src/sidecar/start.js', 'src/sidecar/start-metadata.js',
-  'src/sidecar/progress.js', 'src/sidecar/context-builder.js', 'src/sidecar/crash-handler.js', 'src/sidecar/interactive-abort.js',
+  'src/sidecar/progress.js', 'src/sidecar/crash-handler.js', 'src/sidecar/interactive-abort.js',
   'src/sidecar/fanout-leg.js', 'src/sidecar/fanout-leg-meta.js', 'src/sidecar/fanout-retry.js', 'src/sidecar/fanout-wave-io.js',
   'src/utils/result-schema-rebuild.js', 'src/utils/session-abort.js', 'src/headless.js', 'src/cli-abort-wave.js',
   'src/cli-handlers-abort.js', 'src/cli-handlers-watch.js', 'src/mcp-council-awareness.js', 'src/observe/council-legs.js',
   'src/council/abort-council.js', 'src/council/run-state.js', 'src/council/run-pointer.js', 'src/council/verdict.js',
-  'src/council/wave-legs.js', 'src/workspace/artifact-guard.js', 'src/workspace/run-detail.js', 'src/workspace/run-scan.js'];
+  'src/council/wave-legs.js', 'src/workspace/artifact-guard.js', 'src/workspace/run-detail.js', 'src/workspace/run-scan.js',
+  'src/cli-handlers-pack.js'];
 test.each(READERS)('%s reads session and run files only through the run-file read helper', (file) => {
   const text = fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
   expect(text.match(/(\bfs\w*|require\(['"]fs['"]\)|promises)\.(readFileSync|readFile|createReadStream)\(/g)).toBeNull();

@@ -76,7 +76,7 @@ function packFromCouncilRun(name, version, run) {
 
 /**
  * wave branch: a fanout wave's metadata.json (type:'wave'), plus its first leg.
- * `{fs, path, getSessionDir}` is threaded in from buildPackFromRun's own lazy
+ * `{path, getSessionDir}` is threaded in from buildPackFromRun's own lazy
  * require (below) rather than required again here — T14-m7: this file's other
  * lazy requires (session-manager per cli-handlers-abort.js/cli-handlers-watch.js/
  * mcp-council-awareness.js; pack-store/pack-validate in handlePack below) are
@@ -85,12 +85,12 @@ function packFromCouncilRun(name, version, run) {
  * duplication without buying back any additional laziness — buildPackFromRun
  * already pays that cost once, on the only branch that reaches this function.
  */
-function packFromWave(name, version, project, meta, { fs, path, getSessionDir }) {
+function packFromWave(name, version, project, meta, { path, getSessionDir }) {
   const opts = {};
   const firstLeg = Array.isArray(meta.legs) ? meta.legs[0] : null;
   if (firstLeg) {
     try {
-      const legMeta = JSON.parse(fs.readFileSync(path.join(getSessionDir(project, firstLeg), 'metadata.json'), 'utf-8'));
+      const legMeta = JSON.parse(require('./utils/run-file-read').readSessionFile(path.join(getSessionDir(project, firstLeg), 'metadata.json')));
       if (legMeta.agent) { opts.agent = legMeta.agent; }
       if (legMeta.thinking) { opts.thinking = legMeta.thinking; }
     } catch { /* leg metadata unreadable/absent — omit, never null-stuff */ }
@@ -135,15 +135,14 @@ function buildPackFromRun(name, id, project, args) {
   if (run && run.type === 'council-run') {
     pack = packFromCouncilRun(name, version, run);
   } else {
-    const fs = require('fs');
     const path = require('path');
     const { getSessionDir } = require('./session-manager');
     let meta = null;
-    try { meta = JSON.parse(fs.readFileSync(path.join(getSessionDir(project, id), 'metadata.json'), 'utf-8')); }
+    try { meta = JSON.parse(require('./utils/run-file-read').readSessionFile(path.join(getSessionDir(project, id), 'metadata.json'))); }
     // A refused pointer ends here too; name an outside run's address (council/outside-run-hint.js).
     catch { return { error: `Session ${id} not found`, hint: require('./council/outside-run-hint').outsideRunHintForId(project, id) }; }
     pack = meta.type === 'wave'
-      ? packFromWave(name, version, project, meta, { fs, path, getSessionDir })
+      ? packFromWave(name, version, project, meta, { path, getSessionDir })
       : packFromSolo(name, version, meta);
   }
   // The run's documents are files in the tree: keep a template only when it is a plain name, and

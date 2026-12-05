@@ -44,7 +44,7 @@ afterEach(() => { jest.restoreAllMocks(); });
 const noticesSaid = () => err.mock.calls.map((c) => String(c[0])).filter((l) => NOTICE.test(l));
 
 describe('the read helper on a model io (every platform)', () => {
-  const C = { O_RDONLY: 0, O_NOFOLLOW: 0x20000 };
+  const C = { O_RDONLY: 0, O_WRONLY: 1, O_CREAT: 0x40, O_TRUNC: 0x200, O_APPEND: 0x400, O_NOFOLLOW: 0x20000 }; // Linux numbers
   const PLAT = { linux: '/p/s1/summary.md', darwin: '/p/s1/summary.md', win32: 'C:\\p\\s1\\summary.md' };
   /** A model io: `lst` and `fst` are the answers of lstat and fstat; every call is recorded. */
   const model = (platform, { lst, fst = lst, openError = null }) => {
