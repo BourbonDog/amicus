@@ -93,7 +93,7 @@ All notable changes to Amicus are documented here. Format follows
   file amicus writes in place into an existing session, wave or leg directory: the conversation, context
   and summary files, the session lock and, for the MCP tools, the child's `debug.log` and briefing files;
   `metadata.json`, `progress.json` and `wave.json` there are written by a rename, which replaces a link
-  name and never writes through it.
+  name (on Windows a rename onto a directory link fails instead) and never writes through it.
   A `debug.log` that is refused leaves that child without a log file, and the tool result says so in
   one line. This covers a run's `run.json`,
   `events.jsonl`, briefing, tally and verdict files,
@@ -342,36 +342,59 @@ All notable changes to Amicus are documented here. Format follows
 - **Over MCP, a filesystem root is not a folder that allows projects or file reads.** The folder the
   MCP server was started in, `AMICUS_PROJECT_DIR`, an `AMICUS_PROJECT_ROOTS` entry and a root the MCP
   client declared count as such a folder only when they are not a filesystem root (`/`, a drive root
-  such as `C:\`, or a network share root), judged by their real location. A source left out is named
-  once in the server's log and in the next tool result. With no `project` argument, a server started
-  in a filesystem root uses the home folder as its project, as it already did for `/`. **Upgrade
-  note:** a host that starts the MCP server in a filesystem root and declares no folder now refuses a
-  `project` outside the temp folder; declare the project folder as a client root, or add its folder to
+  such as `C:\`, or a network share root), judged by their real location as Node's native realpath
+  reports it: a link to a root is a root, and a drive that stands for a folder (a `subst` drive, when
+  realpath reports that folder) is that folder. A volume mounted on a folder (`/Volumes/USB`, a Linux
+  mount point, an NTFS mounted folder) is not a filesystem root to amicus and counts like any folder. A
+  source left out is named once in the server's log and on the tool result, the refusal it explains
+  included. With no `project` argument the default project is the first of `AMICUS_PROJECT_DIR`, the
+  client's root, the server's folder and the home folder that is not a filesystem root (a server
+  started in `/` already used the home folder); when all of them are roots, the call is refused and
+  says to set `AMICUS_PROJECT_DIR`. **Upgrade note:** a host that starts the MCP server in a filesystem
+  root and declares no folder now refuses a `project` outside the temp folder; an
+  `AMICUS_PROJECT_ROOTS` entry or `AMICUS_PROJECT_DIR` that is itself a filesystem root (for example
+  `D:\`) no longer allows projects or file reads anywhere on that volume. Declare the project folder as
+  a client root, or list the project folder (or a folder above it, below the root) in
   `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
 - **A file inside a session, wave or council run folder is read only when it is the plain file amicus
   wrote.** Every reader of these files (amicus_read and the other MCP tools, `amicus read`, `list
-  --search`, `resume`, `continue`, `status`, `abort`, `fanout --retry-failed`, the council run state and the
-  Council Workspace) reads `summary.md`, `metadata.json`, `conversation.jsonl`, `wave.json`,
-  `initial_context.md`, `briefing.md`, `progress.json`, `run.json`, a council pointer and a run's own
-  files through one helper: a file that is a link, or that shares its contents with another name on
-  disk (a hard link), is not read and counts as missing, and one sentence says so once (on the
-  terminal, in a `--json` document's `notices`, and in the next MCP tool result). Where the system
-  supports it the file is opened without following a link, and the opened file must be the one that
-  was checked. **Upgrade note:** a session or run folder whose files were replaced by links (for
-  example to share them between checkouts) now reads as if those files were missing; copy the files
-  in instead.
+  --search`, `resume`, `continue`, `status`, `abort`, `watch`, `fanout --retry-failed`, `pack
+  --from-run`, the council run state and the Council Workspace) reads `summary.md`, `metadata.json`,
+  `conversation.jsonl`, `wave.json`, `initial_context.md`, `briefing.md`, `progress.json`,
+  `events.jsonl`, `run.json`, a council pointer and a run's own files through one helper. A file
+  that is a link, that shares its contents with another name on disk (a hard link), or that is not a
+  regular file (a FIFO, a socket, a directory) is not read and counts as missing; one sentence says so
+  for each file and reason (on the terminal, in a `--json` document's `notices`, on the MCP tool
+  result, and as the error of a Workspace panel). Where the system supports it the file is opened
+  without following a link and without waiting on a FIFO, and the opened file must be the one that was
+  checked; a file that amicus itself replaced in that moment is checked again, and one that keeps
+  changing is reported as such, never as missing. A record amicus is about to update (`run.json`, a
+  session's or wave's `metadata.json`, `progress.json`) that is refused or keeps changing is not
+  updated: the write fails with an error instead of starting an empty record. **Upgrade note:** a
+  session or run folder whose files were replaced by links (for example to share them between
+  checkouts) now reads as if those files were missing, and so does a copy whose files share their
+  contents with the original (made with `cp -al` or `rsync --link-dest`): `amicus read` then says
+  `No summary available` and prints one notice per file naming it; a run or session update there
+  fails with the same reason. Copy the files in as plain files instead (`cp -a`, or `rsync` without
+  `--link-dest`).
 - **A path longer than the system can open is refused by its text.** Before any lookup, a path
   longer than the platform's own limit (32,767 characters on Windows, 4096 bytes on Linux, 1024 bytes
-  on macOS and other systems, 255 in one name) is refused; an MCP path argument gets a sentence that
-  names the argument and not its value. The lookup of a long path that passes now takes time in
-  proportion to its length.
+  on macOS and other systems, 255 characters in one name) is refused; an MCP path argument gets a
+  sentence that names the argument and not its value. Checking a path that passes no longer does work
+  that grows with the square of its length for the parts that do not exist; each folder that does exist
+  is still checked with the whole path up to it, so a very deep existing tree costs time that grows with
+  its depth times its length (about 0.15 s for 2,000 nested folders and 9 s for 16,000, measured on
+  Windows).
 - **The start notice for a council run folder outside the project prints a command only when it can
   show the folder and id safely.** Otherwise it prints no command and says to address the run with the
   `--out-dir` it was launched with, as the other notices for such a run already did.
-- **The summary printed by `start`, `continue` and `resume`, and the report printed by `fanout`, are
-  cleaned for the terminal.** Without `--json`, control, escape and bidi characters are removed from
-  that text before it is printed, as `amicus read` already did; line breaks and ordinary text are
-  unchanged.
+- **The summary printed by `start`, `continue` and `resume`, the report printed by `fanout`, and
+  the folder `council run` prints are cleaned for the terminal.** Without `--json`, control, escape
+  and bidi characters are removed from that text before it is printed, as `amicus read` already did.
+  A line with none of them is printed as it was; Windows line ends (CRLF) become plain line ends; and a
+  line that holds one of them, or an invisible character such as a soft hyphen or a zero-width space,
+  is printed as one line with its runs of spaces and tabs collapsed to single spaces, so indentation on
+  that line is lost.
 
 ### Added
 

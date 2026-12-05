@@ -230,20 +230,20 @@ describe('outsideRunNotice', () => {
     + '(the same --cwd works for status, abort, list and watch; over MCP pass it as "project")';
 
   test.each([
-    ['a command substitution', (o) => `${o}/$(touch PWNED7)`],
-    ['a double quote', (o) => `${o}/a"PWNED7`],
-    ['a backtick', (o) => `${o}/\`PWNED7\``],
-    ['a network root', () => '//192.0.2.7/share/PWNED7'],
+    ['a command substitution', (o) => `${o}/$(MARKER7)`],
+    ['a double quote', (o) => `${o}/a"MARKER7`],
+    ['a backtick', (o) => `${o}/\`MARKER7\``],
+    ['a network root', () => '//192.0.2.7/share/MARKER7'],
   ])('prints no command for a folder with %s, and echoes none of it', (_label, dirOf) => {
     const notice = outsideRunNotice('r281', dirOf(out));
     expect(notice).toBe(NO_COMMAND);
-    expect(notice).not.toContain('PWNED7');
+    expect(notice).not.toContain('MARKER7');
   });
 
   test('prints no command for a run id outside the task-id grammar', () => {
-    const notice = outsideRunNotice('r281; touch PWNED8', out);
+    const notice = outsideRunNotice('r281; MARKER8', out);
     expect(notice).toBe(NO_COMMAND);
-    expect(notice).not.toContain('PWNED8');
+    expect(notice).not.toContain('MARKER8');
   });
 });
 

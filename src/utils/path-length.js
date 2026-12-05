@@ -3,10 +3,12 @@
  * any walk or filesystem call (root-gate.js :: passesRootGate, project-root-allowlist.js :: passesPathTextRule).
  * The bounds are the platforms' own:
  * - Windows: 32,767 UTF-16 units for a whole path (the extended-length limit Node's fs uses), 255 per name (NTFS).
- * - Linux: PATH_MAX 4096 bytes, NAME_MAX 255 bytes.
- * - macOS and the other POSIX systems: PATH_MAX 1024 bytes, 255 per name.
- * A path at a bound passes; one unit over it is refused. POSIX counts UTF-8 bytes, Windows UTF-16 units (a JS
- * string's length). Nothing legitimate is refused: the operating system would refuse such a path itself.
+ * - Linux: PATH_MAX 4096 bytes; 255 per name.
+ * - macOS and the other POSIX systems: PATH_MAX 1024 bytes; 255 per name.
+ * A path at a bound passes; one unit over it is refused. A whole path is counted in UTF-8 bytes on POSIX (the
+ * kernel's PATH_MAX) and in UTF-16 units on Windows (a JS string's length); a name is counted in UTF-16 units on
+ * every platform (the most any file system allows: HFS+, NTFS, ntfs3). Nothing usable is refused: the operating
+ * system would refuse such a path itself.
  * Leaf module: no require.
  */
 'use strict';
@@ -38,7 +40,9 @@ function pathTextTooLong(p, platform = process.platform) {
   if (p.length > lim.path) { return true; }
   const size = lim.unit === 'utf16' ? (s) => s.length : (s) => Buffer.byteLength(s, 'utf8');
   if (size(p) > lim.path) { return true; }
-  return p.split(platform === 'win32' ? /[\\/]/ : /\//).some((name) => size(name) > lim.name);
+  // A NAME is counted in UTF-16 units everywhere: HFS+, NTFS and Linux's ntfs3 allow 255 of them, which can be more than
+  // 255 UTF-8 bytes; a file system with a byte limit refuses a longer name itself, so nothing usable is refused here.
+  return p.split(platform === 'win32' ? /[\\/]/ : /\//).some((name) => name.length > lim.name);
 }
 
 module.exports = { limitsFor, pathTextTooLong, NAME_MAX };

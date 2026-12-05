@@ -46,11 +46,13 @@ describe('pathTextTooLong: the platform limits, by text', () => {
     expect(pathTextTooLong(`${root}x${sep}${'n'.repeat(256)}`, platform)).toBe(true);
   });
 
-  test('POSIX counts bytes: a name of 128 two-byte letters is over 255 bytes; Windows counts UTF-16 units', () => {
+  test.each(['linux', 'darwin', 'win32'])('%s: a name is counted in UTF-16 units (HFS+, NTFS and ntfs3 allow 255 of them), so 255 accented letters pass', (platform) => {
     const { pathTextTooLong } = lengthMod();
-    const name = String.fromCharCode(0xe9).repeat(128); // 256 bytes in UTF-8, 128 UTF-16 units
-    expect(pathTextTooLong(`/x/${name}`, 'linux')).toBe(true);
-    expect(pathTextTooLong(`C:${BS}x${BS}${name}`, 'win32')).toBe(false);
+    const sep = platform === 'win32' ? BS : '/';
+    const head = platform === 'win32' ? `C:${BS}x${BS}` : '/x/';
+    expect(pathTextTooLong(`${head}${String.fromCharCode(0xe9).repeat(255)}`, platform)).toBe(false); // 510 bytes
+    expect(pathTextTooLong(`${head}${String.fromCharCode(0xe9).repeat(256)}`, platform)).toBe(true);
+    expect(sep).toBeTruthy();
   });
 
   test('POSIX counts bytes for the whole path too: 3,000 units of two-byte letters are over 4096 bytes', () => {
@@ -139,7 +141,7 @@ describe('an MCP path argument that is too long', () => {
   });
 });
 
-describe('the walk does linear text work', () => {
+describe('the walk does linear text work per refusal; existing components cost one step each', () => {
   test('a Windows path at the limit with sixteen thousand names is judged quickly', () => {
     const R = require('../src/utils/fence-resolver');
     const enoent = () => { const e = new Error('x'); e.code = 'ENOENT'; throw e; };
@@ -150,5 +152,23 @@ describe('the walk does linear text work', () => {
     const r = R.resolvePhysical(`C:${BS}proj`, target, { ...o, trustedRoots: false });
     expect(Date.now() - t0).toBeLessThan(1500);
     expect(r).toMatchObject({ ok: true, exists: false });
+  });
+  test('a Windows path of 2,000 EXISTING folders is walked within a bound (each step works on the path so far)', () => {
+    // Measured on the development machine (model fs, string work only): 2,000 folders 148 ms, 4,000 536 ms,
+    // 8,000 2.1 s, 16,000 8.8 s: quadratic in the depth of a tree that really exists, as each lstat is of the
+    // whole path so far. The bound here is set so a regression to a higher order of growth shows.
+    const R = require('../src/utils/fence-resolver');
+    const fs = {
+      realpathSync: (p) => p,
+      lstatSync: () => ({ isSymbolicLink: () => false }),
+      readlinkSync: () => { throw Object.assign(new Error('x'), { code: 'EINVAL' }); },
+      readdirSync: () => [{ name: 'a', isSymbolicLink: () => false }],
+    };
+    const target = `C:${BS}${Array(2000).fill('a').join(BS)}`;
+    const o = R.resolverOptions({ fs, platform: 'win32', memo: null });
+    const t0 = Date.now();
+    const r = R.resolvePhysical(`C:${BS}`, target, { ...o, trustedRoots: false });
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(r).toMatchObject({ ok: true, exists: true });
   });
 });

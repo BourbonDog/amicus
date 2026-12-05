@@ -60,3 +60,17 @@ describe('the fan-out human report goes through the same pass', () => {
     expect(text).not.toMatch(/formatWaveHuman\(/);
   });
 });
+
+describe('the council run human output prints its folder through the same pass', () => {
+  const render = (outDir) => require('../src/cli-council-run-render').renderRunHuman({
+    runId: 'r1', status: 'complete', exitCode: 0, bench: ['a'], chair: 'c', options: { outDir },
+  });
+  test('control, escape, C1 and bidi characters in the folder are removed', () => {
+    const text = render(`/tmp/run${ESC}]0;title${BEL}${C1_CSI}${RLO}x`);
+    for (const ch of [ESC, BEL, RLO, C1_CSI]) { expect(text).not.toContain(ch); }
+    expect(text).toMatch(/ {2}dir: {3}\/tmp\/run/);
+  });
+  test('positive control: an ordinary folder prints as it is', () => {
+    expect(render('/tmp/council-r1')).toContain('  dir:   /tmp/council-r1\n');
+  });
+});

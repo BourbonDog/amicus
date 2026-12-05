@@ -8,8 +8,10 @@
  * model-catalog.js; this module shares it for metadata writes.
  *
  * Links: the temp file is created in the target's folder, and the rename replaces whatever NAME is at the
- * target (POSIX rename(2) does not follow a symbolic link there; Windows replaces the reparse point; a rename
- * onto a directory link fails). So a link at the target is replaced, never written through; this writer does
+ * target: POSIX rename(2) replaces a symbolic link there (one to a directory too) without following it; on Windows a
+ * file link is replaced, and a rename onto a directory link (a junction or directory symlink) fails, since Windows
+ * treats that link as a directory. So a link at the target is replaced or the write fails; it is never written
+ * through. This writer does
  * not go through utils/run-file-write.js, whose refusal is for the writers that write in place.
  */
 
