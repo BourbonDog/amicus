@@ -5,9 +5,9 @@
  */
 'use strict';
 
-const path = require('path');
-
 /**
+ * A leg the session door refuses, or whose own record could not be read (utils/leg-record.js), is skipped:
+ * counted, and named on stderr while fewer than legCap() have been named.
  * @param {string} project
  * @param {unknown} legs the wave record's `legs`
  * @param {(resolveDir: Function, project: string, legId: string) => (string|null)} legDirOrSkip names a refused leg on stderr
@@ -23,15 +23,19 @@ function abortWaveLegs(project, legs, legDirOrSkip) {
   const cap = lb.legCap(); let skipped = 0; // at most `cap` skipped legs are named on stderr, the rest counted
   const quiet = (resolveDir, p, id) => { try { return resolveDir(p, id); } catch { return null; } };
   for (const legId of all) {
-    const legDir = (skipped < cap ? legDirOrSkip : quiet)(resolveExistingSessionDir, project, legId);
+    const named = skipped < cap;
+    const legDir = (named ? legDirOrSkip : quiet)(resolveExistingSessionDir, project, legId);
     if (!legDir) { skipped += 1; continue; }
-    try {
-      const legMeta = JSON.parse(require('./utils/run-file-read').readSessionFile(path.join(legDir, 'metadata.json')));
-      // TOCTOU: a leg may complete between this read and markAborted — best-effort, same contract as abort --all.
-      if (legMeta.status === 'running' && markAborted(legDir, 'wave abort')) { aborted.push(legId); }
-    } catch { /* skip unreadable leg */ }
+    // A record that could not be read is skipped like a door refusal: counted, and named (the reason class only).
+    const rec = require('./utils/leg-record').readLegRecord(legDir);
+    if (rec.why) {
+      if (named) { process.stderr.write(`Skipped leg ${require('./council/run-text').runText(String(legId))}: ${rec.why}\n`); }
+      skipped += 1; continue;
+    }
+    // TOCTOU: a leg may complete between this read and markAborted — best-effort, same contract as abort --all.
+    if (rec.meta && rec.meta.status === 'running' && markAborted(legDir, 'wave abort')) { aborted.push(legId); }
   }
-  if (skipped > cap) { process.stderr.write(`... and ${skipped - cap} more legs skipped (refused by the session door).\n`); }
+  if (skipped > cap) { process.stderr.write(`... and ${skipped - cap} more legs skipped.\n`); }
   return { aborted };
 }
 

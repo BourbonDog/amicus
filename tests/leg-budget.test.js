@@ -200,6 +200,6 @@ describe('fix round 3', () => {
     const r = await capture(() => require('../src/cli-handlers-abort').handleAbort({ _: ['abort', 'wbad'], cwd: project }));
     const lines = r.err.split('\n').filter(Boolean);
     expect(lines.filter((l) => l.startsWith('Skipped leg '))).toHaveLength(256);
-    expect(lines).toContain('... and 44 more legs skipped (refused by the session door).');
+    expect(lines).toContain('... and 44 more legs skipped.');
   });
 });

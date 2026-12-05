@@ -1249,14 +1249,11 @@ const handlers = {
       const allLegs = lb.actionLegs(metadata.legs); // every leg, up to the ceiling; above it nothing is changed
       if (!allLegs) { return textResult(lb.ceilingSentence(), true); }
       for (const legId of allLegs) {
-        try { safeSessionDir(cwd, legId); } catch (err) { refused.push({ id: legId, why: err.message }); continue; }
-        try {
-          const legMeta = readMetadata(legId, cwd);
-          if (legMeta && legMeta.status === 'running' &&
-              markAborted(safeSessionDir(cwd, legId), 'wave abort (MCP)')) {
-            legsAborted++;
-          }
-        } catch { /* skip unreadable leg */ }
+        let legDir;
+        try { legDir = safeSessionDir(cwd, legId); } catch (err) { refused.push({ id: legId, why: err.message }); continue; }
+        const rec = require('./utils/leg-record').readLegRecord(legDir); // a record that could not be read: named, as a door refusal is
+        if (rec.why) { refused.push({ id: legId, why: rec.why }); continue; }
+        if (rec.meta && rec.meta.status === 'running' && markAborted(legDir, 'wave abort (MCP)')) { legsAborted++; }
       }
       markAborted(sessionDir, 'manual abort (MCP)');
       // Fallback only: SIGTERM the orchestrator + its OWNED OpenCode server
