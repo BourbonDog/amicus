@@ -395,7 +395,7 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
           COST_LINE: 'run cost: unknown', MODELS: models, SEATS_LINE: 'seats reviewed: 2 of 4 · ',
           CHAIR: chair, FAIL_ON: 'rethink', RUN_URL: 'https://example.invalid/run/1', ...extraEnv },
       });
-      if (r.status !== 0) { throw new Error(`body block failed: ${r.stderr}`); }
+      if (r.status !== 0) { throw new Error(`body block failed: ${r.error ? r.error.code : `exit ${r.status}`}: ${r.stderr}`); }
       return fs.readFileSync(path.join(dir, 'comment.md'), 'utf8');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
@@ -483,7 +483,9 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
       FAIL_ON: 'rethink',
       RUN_URL: `https://github.com/${'o'.repeat(39)}/${'r'.repeat(100)}/actions/runs/99999999999`,
     };
-    const body = render([dl('glm', 'x')], { tierBytes: 9000000, models: astral.repeat(50000), chair: astral.repeat(50000), env });
+    // 30,000 astral code points = 120,000 UTF-8 bytes: far past the 200-code-point cap, and under Linux's 128 KiB limit on
+    // one environment string (MAX_ARG_STRLEN), past which the spawn itself fails with E2BIG.
+    const body = render([dl('glm', 'x')], { tierBytes: 9000000, models: astral.repeat(30000), chair: astral.repeat(30000), env });
     expect(Buffer.byteLength(body)).toBe(2894);
     expect(body.startsWith('<!-- council-review-sticky -->\n')).toBe(true);
     expect(body.split('<!-- council-review-sticky -->').length - 1).toBe(1);
