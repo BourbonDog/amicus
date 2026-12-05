@@ -20,6 +20,14 @@ jest.mock('child_process', () => ({
   execFileSync: jest.fn(),
 }));
 const { execFileSync } = require('child_process');
+// The claude CLI the PATH lookup "finds": a path that is never run (child_process is mocked above).
+const mockClaudeBin = require('path').join(require('os').tmpdir(), 'claude-cli-not-run', process.platform === 'win32' ? 'claude.exe' : 'claude');
+jest.mock('../src/utils/program-path', () => ({
+  ...jest.requireActual('../src/utils/program-path'),
+  findProgram: jest.fn(() => mockClaudeBin),
+}));
+const { findProgram } = require('../src/utils/program-path');
+const { neutralCwd } = require('../src/utils/neutral-cwd');
 
 const reg = require('../src/utils/claude-register');
 
@@ -28,7 +36,7 @@ describe('claude-register module surface', () => {
     for (const fn of ['installSkill', 'installCouncilSkill', 'registerClaudeCode', 'registerClaudeDesktop', 'migrateLegacyMcp', 'addMcpToConfigFile']) {
       expect(typeof reg[fn]).toBe('function');
     }
-    expect(reg.MCP_CONFIG).toEqual({ command: 'npx', args: ['-y', 'amicus@latest', 'mcp'] });
+    expect(reg.MCP_CONFIG).toEqual({ command: 'npx', args: ['-y', 'amicus@latest', 'mcp'], env: { NoDefaultCurrentDirectoryInExePath: '1' } });
   });
 
   // M9: the brief's original body here was a second vacuous typeof check
@@ -43,7 +51,7 @@ describe('claude-register module surface', () => {
     }, null, 2));
     reg.addMcpToConfigFile(file, 'amicus', reg.MCP_CONFIG);
     const after = JSON.parse(fs.readFileSync(file, 'utf-8'));
-    expect(after.mcpServers.amicus.env).toEqual({ AMICUS_LOG_LEVEL: 'debug' });   // user env survives
+    expect(after.mcpServers.amicus.env).toEqual({ AMICUS_LOG_LEVEL: 'debug', NoDefaultCurrentDirectoryInExePath: '1' }); // user env survives
     expect(after.mcpServers.amicus.args).toEqual(['-y', 'amicus@latest', 'mcp']); // config refreshed
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -129,7 +137,23 @@ describe('registration core — isolated from real Claude config', () => {
     execFileSync.mockImplementation(() => Buffer.from('')); // CLI "succeeds"
     const status = reg.registerClaudeCode();
     expect(status).toBe('added');
-    expect(execFileSync).toHaveBeenCalledWith('claude', expect.arrayContaining(['add-json']), expect.anything());
+    expect(execFileSync).toHaveBeenCalledWith(mockClaudeBin, expect.arrayContaining(['add-json']), expect.objectContaining({ cwd: neutralCwd('claude') }));
+  });
+
+  test('no claude CLI on PATH: nothing is started; the file edit registers', () => {
+    findProgram.mockReturnValueOnce(null);
+    execFileSync.mockImplementation(() => Buffer.from(''));
+    expect(reg.registerClaudeCode()).toBe('added');
+    expect(execFileSync).not.toHaveBeenCalled();
+    const config = JSON.parse(fs.readFileSync(path.join(tmpHome, '.claude.json'), 'utf-8'));
+    expect(config.mcpServers.amicus).toEqual(reg.MCP_CONFIG);
+  });
+
+  (process.platform === 'win32' ? test : test.skip)('Windows only: a claude CLI found as a .cmd is not started; the file edit registers', () => {
+    findProgram.mockReturnValueOnce('C:\\tools\\claude.cmd');
+    execFileSync.mockImplementation(() => Buffer.from(''));
+    expect(reg.registerClaudeCode()).toBe('added');
+    expect(execFileSync).not.toHaveBeenCalled();
   });
 
   test('registerClaudeCode (CLI succeeds) returns "unchanged" when the prior entry is identical', () => {

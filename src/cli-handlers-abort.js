@@ -8,11 +8,22 @@
 
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const { validateTaskId, safeSessionDir } = require('./utils/validators');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
 const { buildAbortResult } = require('./utils/result-schema');
+const { terminalJson } = require('./council/run-text'); // the one --json serializer (bidi as escapes)
+
+/**
+ * A wave's leg dir, or null after naming the leg on stderr when the session door refuses its id (a leg
+ * id comes from the wave's metadata.json): one refused leg is skipped, never written, never a crash.
+ */
+function legDirOrSkip(resolveDir, project, legId) {
+  try { return resolveDir(project, legId); } catch (err) {
+    process.stderr.write(`Skipped leg ${require('./council/run-text').runText(String(legId))}: ${err.message}\n`);
+    return null;
+  }
+}
 
 /**
  * Council-run abort via the sessions-dir pointer (v4.0 §8). Returns the exit
@@ -23,19 +34,26 @@ function tryCouncilAbort(project, taskId, useJson) {
   const { abortCouncilRun } = require('./mcp-council-run');
   const res = abortCouncilRun(project, taskId);
   if (!res) { return null; }
+  if (res.refusedTooMany) { // over a ceiling (utils/leg-budget.js): nothing was changed
+    if (useJson) { process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: res.refusedTooMany })); }
+    console.error(res.refusedTooMany);
+    return 1;
+  }
   if (res.alreadyTerminal) {
     if (useJson) {
-      console.log(JSON.stringify(buildAbortResult({ scope: 'council-run', taskId, aborted: [] }), null, 2));
+      console.log(terminalJson(buildAbortResult({ scope: 'council-run', taskId, aborted: [] }), 2));
     } else {
-      console.log(`Council run ${taskId} is not running (status: ${res.status}).`);
+      console.log(`Council run ${taskId} is not running (status: ${require('./council/run-text').runText(res.status)}).`); // run.json's, for the terminal
     }
     return 0;
   }
   if (useJson) {
-    console.log(JSON.stringify(buildAbortResult({ scope: 'council-run', taskId, aborted: [taskId] }), null, 2));
+    console.log(terminalJson(buildAbortResult({ scope: 'council-run', taskId, aborted: [taskId] }), 2));
   } else {
     console.log(`Council run ${taskId} marked as aborted (${res.cascaded} running leg(s) aborted).`);
   }
+  for (const n of res.notices || []) { process.stderr.write(`${n}\n`); } // what was not signalled, and why (utils/abort-signal.js)
+  if (res.refused) { process.stderr.write(`Skipped, not written: ${res.refused.join('; ')}\n`); }
   return 0;
 }
 
@@ -52,7 +70,7 @@ function handleAbortAllJson(project) {
   for (const s of running) {
     if (markAborted(resolveExistingSessionDir(project, s.id), 'abort --all')) { aborted.push(s.id); }
   }
-  console.log(JSON.stringify(buildAbortResult({ scope: 'all', taskId: null, aborted }), null, 2));
+  console.log(terminalJson(buildAbortResult({ scope: 'all', taskId: null, aborted }), 2));
   return 0;
 }
 
@@ -69,15 +87,18 @@ async function handleAbortTaskJson(args, taskId) {
   const sessionDir = safeSessionDir(project, taskId);
   const metaPath = path.join(sessionDir, 'metadata.json');
 
-  if (!fs.existsSync(metaPath)) {
+  const metaText = require('./utils/run-file-read').readSessionFileIfPresent(metaPath); // null: missing, or a link
+  if (metaText === null) {
     const council = tryCouncilAbort(project, taskId, true);
     if (council !== null) { return council; }
-    process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: `Session ${taskId} not found` }));
+    // #281: name an outside run's directory (council/outside-run-hint.js) instead of a bare not-found.
+    const hint = require('./council/outside-run-hint').outsideRunHintForId(project, taskId);
+    process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: `Session ${taskId} not found`, hint }));
   }
 
   let meta;
   try {
-    meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    meta = JSON.parse(metaText);
   } catch (_err) {
     process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: `Session ${taskId} has malformed metadata` }));
   }
@@ -87,56 +108,37 @@ async function handleAbortTaskJson(args, taskId) {
     // Scope must reflect the task's own type (wave vs session), not assume
     // 'session' — a terminal wave still has meta.type === 'wave'.
     const scope = meta.type === 'wave' ? 'wave' : 'session';
-    console.log(JSON.stringify(buildAbortResult({ scope, taskId, aborted: [] }), null, 2));
+    console.log(terminalJson(buildAbortResult({ scope, taskId, aborted: [] }), 2));
     return 0;
   }
 
   const { markAborted } = require('./utils/session-abort');
 
   if (meta.type === 'wave') {
-    const { resolveExistingSessionDir } = require('./session-manager');
-    const aborted = [];
-    for (const legId of meta.legs || []) {
-      const legDir = resolveExistingSessionDir(project, legId);
-      try {
-        const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
-        if (legMeta.status === 'running') {
-          if (markAborted(legDir, 'wave abort')) { aborted.push(legId); }
-        }
-      } catch { /* skip unreadable leg */ }
-    }
+    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // every leg, up to the ceiling
+    if (w.refused) { process.exit(failJson(true, { code: ERROR_CODES.BAD_SESSION, message: w.refused })); }
+    const shown = require('./utils/leg-budget').reportList(w.aborted); // at most 256 ids listed, the true count given
+    const aborted = shown.list;
     // Only report the wave itself as aborted if its own markAborted write
     // succeeded — mirrors the leg gating above and the --all/single-session
     // gating (aborted[] must list ids ACTUALLY marked aborted per
     // buildAbortResult's doc-comment).
     if (markAborted(sessionDir, 'manual abort')) { aborted.unshift(taskId); }
-    console.log(JSON.stringify(buildAbortResult({ scope: 'wave', taskId, aborted }), null, 2));
+    await require('./abort-process').stopAndNarrate({ project, taskId, meta, say: (l) => process.stderr.write(`${l}\n`) });
+    console.log(terminalJson({ ...buildAbortResult({ scope: 'wave', taskId, aborted }),
+      ...(shown.cut ? { legsCut: true, legsAbortedCount: shown.count } : {}) }, 2));
     return 0;
   }
 
   const wasMarked = markAborted(sessionDir, 'manual abort');
 
-  // Same fallback direct-kill as human mode (see the comment on the
-  // equivalent block in handleAbort below) — json mode still needs the
-  // process actually signalled, it just can't narrate it on stdout (stdout
-  // must carry ONLY the doc). Route the same chatter to stderr instead.
-  if (meta.pid) {
-    const { waitThenKill, abortGraceMs } = require('./utils/abort-coordinator');
-    const graceSec = Math.ceil(abortGraceMs() / 1000);
-    process.stderr.write(`Waiting up to ${graceSec}s for the session process (pid ${meta.pid}) to exit gracefully...\n`);
-    const { killed, exited } = await waitThenKill(meta.pid);
-    if (killed.length > 0) {
-      process.stderr.write(`Process ${meta.pid} did not exit in time — sent SIGTERM (a hard kill on Windows).\n`);
-    } else if (exited.length > 0) {
-      process.stderr.write('Process exited cleanly.\n');
-    } else {
-      process.stderr.write(`Process ${meta.pid} is still running — could not signal it (insufficient permission). It may require manual termination.\n`);
-    }
-  }
+  // Same fallback as human mode (see handleAbort below); stdout must carry ONLY the doc, so the
+  // narration goes to stderr. Only a process amicus recorded itself is signalled (abort-process.js).
+  await require('./abort-process').stopAndNarrate({ project, taskId, meta, say: (l) => process.stderr.write(`${l}\n`) });
 
   // aborted[] must list ids ACTUALLY marked aborted (buildAbortResult's doc
   // comment) — gate on markAborted's own return, matching --all/wave-leg gating.
-  console.log(JSON.stringify(buildAbortResult({ scope: 'session', taskId, aborted: wasMarked ? [taskId] : [] }), null, 2));
+  console.log(terminalJson(buildAbortResult({ scope: 'session', taskId, aborted: wasMarked ? [taskId] : [] }), 2));
   return 0;
 }
 
@@ -149,7 +151,7 @@ async function handleAbortTaskJson(args, taskId) {
 async function handleAbort(args) {
   const useJson = !!args.json;
 
-  if (args.all) {
+  if (args.all) { return require('./utils/fence-memo').withFenceMemo(() => { // one resolver memo: the sessions dir is listed once, not once per session
     const project = args.cwd || process.cwd();
     if (useJson) { return handleAbortAllJson(project); }
 
@@ -168,12 +170,12 @@ async function handleAbort(args) {
     for (const s of running) {
       if (markAborted(resolveExistingSessionDir(project, s.id), 'abort --all')) {
         aborted++;
-        console.log(`Aborted ${s.id}`);
+        console.log(`Aborted ${require('./council/run-text').runText(s.id)}`);
       }
     }
     console.log(`Aborted ${aborted} running session(s).`);
     return 0;
-  }
+  }); }
 
   const taskId = args._[1];
 
@@ -197,16 +199,19 @@ async function handleAbort(args) {
   const sessionDir = safeSessionDir(project, taskId);
   const metaPath = path.join(sessionDir, 'metadata.json');
 
-  if (!fs.existsSync(metaPath)) {
+  const metaText = require('./utils/run-file-read').readSessionFileIfPresent(metaPath); // null: missing, or a link
+  if (metaText === null) {
     const council = tryCouncilAbort(project, taskId, false);
     if (council !== null) { return council; }
     console.error(`Session ${taskId} not found`);
+    const hint = require('./council/outside-run-hint').outsideRunHintForId(project, taskId);
+    if (hint) { console.error(`  → ${hint}`); }
     process.exit(1);
   }
 
   let meta;
   try {
-    meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    meta = JSON.parse(metaText);
   } catch (_err) {
     console.error(`Session ${taskId} has malformed metadata`);
     process.exit(1);
@@ -217,7 +222,7 @@ async function handleAbort(args) {
   // now owns that (possibly recycled) pid. Mirrors MCP's amicus_abort guard
   // (src/mcp-server.js) — same wording, no re-mark, no kill.
   if (meta.status !== 'running') {
-    console.log(`Session ${taskId} is not running (status: ${meta.status}).`);
+    console.log(`Session ${taskId} is not running (status: ${require('./council/run-text').runText(meta.status)}).`); // metadata.json's, for the terminal
     return 0;
   }
 
@@ -225,21 +230,11 @@ async function handleAbort(args) {
 
   // F4: aborting a wave aborts every still-running leg too.
   if (meta.type === 'wave') {
-    const { resolveExistingSessionDir } = require('./session-manager');
-    let aborted = 0;
-    for (const legId of meta.legs || []) {
-      const legDir = resolveExistingSessionDir(project, legId);
-      try {
-        const legMeta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8'));
-        // TOCTOU: a leg may complete between this read and markAborted —
-        // best-effort, same contract as abort --all above.
-        if (legMeta.status === 'running') {
-          if (markAborted(legDir, 'wave abort')) { aborted++; }
-        }
-      } catch { /* skip unreadable leg */ }
-    }
+    const w = require('./cli-abort-wave').abortWaveLegs(project, meta.legs, legDirOrSkip); // every leg, up to the ceiling
+    if (w.refused) { console.error(w.refused); return 1; }
     markAborted(sessionDir, 'manual abort');
-    console.log(`Wave ${taskId} marked as aborted (${aborted} running leg(s) aborted).`);
+    console.log(`Wave ${taskId} marked as aborted (${w.aborted.length} running leg(s) aborted).`);
+    await require('./abort-process').stopAndNarrate({ project, taskId, meta, say: (l) => console.log(l) });
     return 0;
   }
 
@@ -251,22 +246,8 @@ async function handleAbort(args) {
   // abort watch does too, so the normal outcome is a graceful exit during
   // the grace window; only a wedged/legacy process gets SIGTERM. The wait is
   // awaited on purpose — bin/amicus.js arms its force-exit watchdog only
-  // after this handler returns.
-  if (meta.pid) {
-    const { waitThenKill, abortGraceMs } = require('./utils/abort-coordinator');
-    const graceSec = Math.ceil(abortGraceMs() / 1000);
-    console.log(`Waiting up to ${graceSec}s for the session process (pid ${meta.pid}) to exit gracefully...`);
-    const { killed, exited } = await waitThenKill(meta.pid);
-    if (killed.length > 0) {
-      console.log(`Process ${meta.pid} did not exit in time — sent SIGTERM (a hard kill on Windows).`);
-    } else if (exited.length > 0) {
-      console.log('Process exited cleanly.');
-    } else {
-      // 3.1 contract: an EPERM-unkillable pid lands in NEITHER array —
-      // it is still alive and we could not signal it. Say so honestly.
-      console.log(`Process ${meta.pid} is still running — could not signal it (insufficient permission). It may require manual termination.`);
-    }
-  }
+  // after this handler returns. Only a process amicus recorded itself is signalled (abort-process.js).
+  await require('./abort-process').stopAndNarrate({ project, taskId, meta, say: (l) => console.log(l) });
   return 0;
 }
 

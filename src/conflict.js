@@ -6,7 +6,6 @@
  */
 
 const fs = require('fs');
-const path = require('path');
 
 /**
  * Format a relative time string (e.g., "5 min ago")
@@ -70,17 +69,18 @@ function detectConflicts(sidecarFiles, projectDir, sessionStartTime) {
     ? sessionStartTime
     : new Date(sessionStartTime);
 
+  const { resolveInProject } = require('./utils/path-fence');
   for (const file of writtenFiles) {
-    const filePath = path.join(projectDir, file);
-
-    // Check if file exists
-    if (!fs.existsSync(filePath)) {
-      // File doesn't exist - no conflict (sidecar created it or it was deleted)
+    // A file-recorded path (metadata.filesWritten): through the resolver, and only inside the project
+    // (utils/path-fence.js :: resolveInProject). A refused entry is skipped, never looked at.
+    const r = resolveInProject(projectDir, file);
+    if (!r.ok || !r.exists) {
+      // Refused, or the file doesn't exist - no conflict (sidecar created it or it was deleted)
       continue;
     }
 
     try {
-      const stat = fs.statSync(filePath);
+      const stat = fs.statSync(r.physical);
 
       // Check if file was modified after session started
       if (stat.mtime > startTime) {

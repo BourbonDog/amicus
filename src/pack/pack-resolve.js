@@ -291,7 +291,7 @@ function applyPackToMcpInput({ packRef, expectedKind, input, paramMap }) {
     const argKey = typeof entry === 'string' ? entry : entry.argKey;
     if (explicit.has(argKey) || !(argKey in args)) { continue; }
     const invert = typeof entry === 'object' && !!entry.invert;
-    input[mcpKey] = invert ? !args[argKey] : fromArgValue(argKey, args[argKey]);
+    input[mcpKey] = invert ? (typeof args[argKey] === 'boolean' ? !args[argKey] : args[argKey]) : fromArgValue(argKey, args[argKey]);
   }
 
   return { packRecord: pr.packRecord, notices, forward };

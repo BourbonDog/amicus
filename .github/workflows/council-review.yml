@@ -17,7 +17,7 @@ on:
   workflow_call:
     inputs:
       models:
-        description: Comma-separated amicus model aliases. Resolved from .github/amicus-ci-aliases.json on the base ref when present, else from the table amicus ships in src/utils/curated-models.js. The pre-flight step fails the run before any spend if a name resolves through neither.
+        description: Comma-separated amicus model aliases (or full model ids). Every alias must be bound in .github/amicus-ci-aliases.json on the base ref; the pre-flight step fails the run before any spend if one is not. With no map at all it also fails, unless allow_shipped_aliases is true, which accepts the table the installed amicus ships (src/utils/curated-models.js).
         type: string
         default: 'glm,qwen,gpt,deepseek'
       chair:
@@ -55,6 +55,10 @@ on:
         description: Require the council-review label on the PR
         type: boolean
         default: true
+      allow_shipped_aliases:
+        description: With no .github/amicus-ci-aliases.json on the base ref, accept the alias pins the installed amicus ships. Default false — the pre-flight then fails before any spend, because each alias seat would otherwise review as whatever model the released amicus happens to pin.
+        type: boolean
+        default: false
     secrets:
       OPENROUTER_API_KEY:
         required: true
@@ -350,6 +354,10 @@ jobs:
 
       - name: Pre-flight the bench (prints every binding; fails before any spend)
         if: steps.gate.outputs.available == 'true'
+        env:
+          # B-CI-10: '' on pull_request events (inputs are empty there), 'true'/'false' from a
+          # workflow_call caller. Only the literal 'true' opts in, so every other value fails closed.
+          ALLOW_SHIPPED_ALIASES: ${{ inputs.allow_shipped_aliases }}
         run: |
           # Runs BEFORE the paid step on purpose. A seat that is not a known alias
           # here is dropped by config.js :: classifyCouncilMembers with only a
@@ -390,7 +398,19 @@ jobs:
             .map((s) => s.trim())
             .filter(Boolean);
           const aliases = cfg.getEffectiveAliases();
+          // B-CI-10 (owner decision 2026-12-03). getEffectiveAliases() merges the installed
+          // amicus's SHIPPED pins back in, so a seat the map does not bind still "resolves" — to
+          // whatever the released package pins, not to what the bench intends. The map is the
+          // intent: with a map, every alias seat must be one of its OWN keys (a partial map is an
+          // error naming the missing seats); with no map at all (the tolerated 404 above), the
+          // shipped pins are used only when the caller sets allow_shipped_aliases: true.
+          const mapAliases = (cfg.loadConfig() || {}).aliases;
+          const hasMap = !!mapAliases && typeof mapAliases === 'object' && !Array.isArray(mapAliases);
+          const optIn = String(process.env.ALLOW_SHIPPED_ALIASES || '') === 'true';
+          let version = 'unknown';
+          try { version = String(require(path.join(root, 'amicus', 'package.json')).version); } catch (e) { /* label only */ }
           let problems = 0;
+          const shipped = [];
           for (const seat of Array.from(new Set(seats))) {
             if (seat.indexOf('/') !== -1) {
               console.log(seat + ' -> (full id, no alias lookup)');
@@ -400,9 +420,24 @@ jobs:
             if (resolved === undefined) {
               console.error("::error::seat '" + seat + "' is not a known alias here — it would be dropped from the bench");
               problems++;
-            } else {
+            } else if (hasMap && Object.prototype.hasOwnProperty.call(mapAliases, seat)) {
               console.log(seat + ' -> ' + resolved);
+            } else {
+              console.log(seat + ' -> ' + resolved + ' (shipped pin of amicus ' + version + ', not the alias map)');
+              shipped.push(seat + ' -> ' + resolved);
             }
+          }
+          if (shipped.length && hasMap) {
+            console.error('::error::the alias map .github/amicus-ci-aliases.json binds no model for ' + shipped.join(', ')
+              + ' — these seats would review as amicus ' + version + "'s shipped pins; add them to the map on the base branch, or pass full model ids");
+            problems++;
+          } else if (shipped.length && !optIn) {
+            console.error('::error::no .github/amicus-ci-aliases.json on the base ref, so ' + shipped.join(', ')
+              + ' would review as amicus ' + version + "'s shipped pins; add the map, pass full model ids, or set allow_shipped_aliases: true to accept the shipped pins");
+            problems++;
+          } else if (shipped.length) {
+            console.error('::warning::allow_shipped_aliases is true: ' + shipped.join(', ')
+              + ' review as amicus ' + version + "'s shipped pins, not an alias map");
           }
           const declared = (cfg.loadConfig() || {}).outputBudget;
           const budget = cfg.getOutputBudget();
@@ -733,9 +768,23 @@ jobs:
           # A fork can name its branch release/* too; only this repo's own heads are cuts.
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          gh pr diff "$PR_NUMBER" --repo "$GH_REPO" > full.diff
+          # The diff is built with git, not the pull-request diff API, which refuses a PR of more than
+          # 300 files (HTTP 406). Still NO CHECKOUT: a bare repository in a fresh folder holds git
+          # objects only. It fetches the base branch and the PR head with full history (so their merge
+          # base is present), and `base...head` is what the PR changes, as the API diff is. No PR file
+          # is written to the runner as a file, and nothing from the PR runs. The token goes in through
+          # git's environment config, never on a command line.
+          DIFF_GIT="$RUNNER_TEMP/council-diff.git"
+          git init --quiet --bare "$DIFF_GIT"
+          GIT_AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::${GIT_AUTH}" # the encoded token is masked too, before anything could print it
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${GIT_AUTH}" \
+            git -C "$DIFF_GIT" fetch --quiet --no-tags "https://github.com/${GH_REPO}.git" \
+            "+refs/heads/${BASE_REF}:refs/council/base" "+refs/pull/${PR_NUMBER}/head:refs/council/head"
+          # core.quotepath=false: a non-ASCII path is written as itself, so the filter below can read its file header.
+          git -C "$DIFF_GIT" -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv refs/council/base...refs/council/head > full.diff
           # Feed the council the CODE, not the paperwork. A raw byte prefix of
-          # `gh pr diff` lets whatever sorts first eat the whole budget — on #143
+          # the whole diff lets whatever sorts first eat the whole budget — on #143
           # that was 8 markdown files, and ZERO bytes of src/ reached the bench
           # (its own finding C1 called that a blocker). Spec §9 P0 / ruling R12:
           # exclude non-reviewable paths, order src/ first, pack WHOLE files.
@@ -790,6 +839,12 @@ jobs:
 
           process.stdout.write(out);
           const notes = [];
+          // How much was cut, first and in plain numbers (whole file sections; a truncated one counts as shown).
+          const shownFiles = kept.length - elided.length;
+          if (dropped.length || elided.length || headTruncated || unparseable) {
+            notes.push('cut to fit: ' + Buffer.byteLength(out) + ' of ' + Buffer.byteLength(raw) + ' bytes shown, '
+              + shownFiles + ' of ' + parts.length + ' files shown' + (headTruncated ? ' (one of them truncated)' : ''));
+          }
           if (dropped.length) { notes.push('excluded as non-reviewable: ' + dropped.join(', ')); }
           if (elided.length) { notes.push('elided to fit the byte budget: ' + elided.join(', ')); }
           if (headTruncated) { notes.push('truncated mid-file (larger than the whole budget): ' + headTruncated); }
@@ -1468,6 +1523,12 @@ jobs:
                 --json --max-cost "$CEILING" --timeout 16)
           if [ -n "$CRITIC" ]; then ARGS+=(--critic "$CRITIC"); fi
           if [ "$DEBATE" = "true" ]; then ARGS+=(--debate); fi
+          # Project-level engine configuration is loaded only when trusted. When the routing
+          # experiment's document was written, trust is turned on for this whole council run
+          # process: every directory its engine serves (the run folder, the workspace and their
+          # parents), not only the run folder. That is acceptable here only because this job checks
+          # out no pull-request code, so those directories hold only what the steps above wrote.
+          if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi
           set +e
           amicus council run "${ARGS[@]}" > council-cli.json
           EC=$?
@@ -1884,6 +1945,117 @@ jobs:
             | if length == 0 then "_none_" else join("\n") end
           ' "$RUN_DIR/verdict.json" > tier-Withdrawn.md
           neutralize < tier-Withdrawn.md > tier-Withdrawn-safe.md
+          # B-CI-11 (owner decision 2026-12-03): one line per LOST seat with its cause, read
+          # from run.json :: degrades[] — the record the RELEASED amicus writes (this job runs
+          # the npm package, never PR code). A provider's error text is untrusted AND may carry
+          # key material, so every cause is redacted HERE (the release's own redaction gaps stay
+          # live in CI until the next release), then collapsed to one line, its backticks
+          # replaced, capped, and wrapped in a code span (Markdown, HTML, @mentions and #refs
+          # are inert inside one), and finally passed through neutralize() like all model text.
+          # Out of the workspace and .cjs for the reason the routing-health step gives.
+          CT=$(mktemp -d)
+          cat > "$CT/seat-causes.cjs" <<'CAUSES'
+          const fs = require('fs');
+          const path = require('path');
+          // Key material, redacted BEFORE anything is cut (a cut first can leave a matchable key
+          // in two halves, one of which survives). A COPY by necessity — the runner has only the
+          // released package and cannot require src/ — of the redactor in src/utils/secret-patterns.js
+          // (the key shapes, `kind: 'key'`) and src/utils/redact-provider-error.js (KEY_PATH_ID,
+          // KEY_QUERY_ID, LOOSE_PREFIXES, looksLikeKeyMaterial). Owner decision 2026-12-03: the four
+          // newest shapes (sk-svcacct-, sk-admin-, xai-, gsk_) have a 40-character tail floor that is an
+          // ASSUMPTION, not a vendor-verified format. NO left edge on a key: one was tried upstream and
+          // leaked 36 of 52 realistic carriers (key%3D<key>). The private-key block rule is this
+          // workflow's own addition. tests/scripts/council-review-lost-seats.test.js pins this region
+          // as a literal and, once the repo's own redactor carries these shapes, runs both over one corpus.
+          // BEGIN REDACTION
+          const PEM = /-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g;
+          const KEY_IDS = [
+            [/(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
+            [/([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
+          ];
+          const BARE_KEYS = [
+            ['sk-or-', /sk-or-[\w-]{3,}/g],
+            ['sk-ant-', /sk-ant-[\w-]{3,}/g],
+            ['AKIA', /AKIA[0-9A-Z]{16}/g],
+            ['ghp_', /ghp_[A-Za-z0-9_]{10,}/g],
+            ['AIza', /AIza[0-9A-Za-z\-_]{35}/g],
+            ['sk-proj-', /sk-proj-[A-Za-z0-9_-]{20,}/g],
+            ['sk-', /sk-[A-Za-z0-9]{32,}/g],
+            ['sk-svcacct-', /sk-svcacct-[A-Za-z0-9_-]{40,}/g],
+            ['sk-admin-', /sk-admin-[A-Za-z0-9_-]{40,}/g],
+            ['xai-', /xai-[A-Za-z0-9_-]{40,}/g],
+            ['gsk_', /gsk_[A-Za-z0-9_-]{40,}/g],
+          ];
+          // The LOOSE prefixes are redacted only when the text after the prefix looks like key
+          // material, so a hyphenated word that merely contains one ("de" + "sk-or-" + "chair") stays a word.
+          const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
+          const looksLikeKeyMaterial = (tail) => (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))
+            || (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));
+          const redactKeys = (text) => {
+            let t = text.replace(PEM, '<redacted>');
+            for (const [re, to] of KEY_IDS) { t = t.replace(re, to); }
+            for (const [name, re] of BARE_KEYS) {
+              t = t.replace(re, (m) => (!LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m));
+            }
+            return t;
+          };
+          // END REDACTION
+          // 300 code points: the longest provider reason measured in local run.json files was 222
+          // characters, and amicus's own prose bound is 800 (run-retry-notes.js :: MAX_LEG_ERROR_CHARS);
+          // 300 keeps a real reason whole while bounding the section (see MAX_LINES).
+          const CAUSE_MAX = 300;
+          const LABEL_MAX = 64;
+          const MAX_LINES = 12;
+          // Invisible FORMAT characters, stripped BEFORE redaction so a key interrupted by one is
+          // whole again when the redactor sees it: the whole Unicode Cf category (zero-width space,
+          // joiners, LRM/RLM, bidi controls, word joiner, BOM, soft hyphen, U+180E, U+061C, the tag
+          // block U+E0001..U+E007F, ...) plus U+034F (combining grapheme joiner, an invisible Mn).
+          // The step runs Node 22, which supports property escapes. A line BREAK is deliberately not
+          // here: the collapse below turns it into a space, so the halves are never rejoined (the
+          // surviving tail is a fragment, not a key).
+          const ZERO_WIDTH = /[\p{Cf}\u034F]/gu;
+          const inert = (value, max) => {
+            let t = redactKeys(String(value).replace(ZERO_WIDTH, ''));
+            t = t.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+              .replace(/\s+/g, ' ').trim().replace(/`/g, "'");
+            const cps = Array.from(t);
+            if (cps.length > max) { t = cps.slice(0, max - 1).join('') + '…'; }
+            return '`' + (t || '?') + '`';
+          };
+          let run = null;
+          try { run = JSON.parse(fs.readFileSync(path.join(process.env.RUN_DIR || '', 'run.json'), 'utf8')); } catch (e) { /* no record, no section */ }
+          const degrades = run && Array.isArray(run.degrades) ? run.degrades : [];
+          // verdict-seat-loss.js :: deriveSeatLoss's admission rule, spelled again (the runner
+          // cannot require src/); the workflow test pins the two to the same answers.
+          const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+          const gatedUnbound = (d) => d.channel === 'seat-unbound'
+            && (d.data.retryWaveId || d.data.firstFailure) && (d.data.seatId || d.data.seat);
+          const lost = degrades.filter((d) => plain(d) && (d.kind === undefined || d.kind === 'degrade') && plain(d.data)
+            && (d.channel === 'dead-leg' || d.channel === 'dead-wave' || gatedUnbound(d)));
+          // `data.promoted` (the facts object run-stages.js / run-retry-notes.js stamp on a leg that
+          // answered only in its reasoning channel) is the datum that names a promotion loss; its
+          // `data.reason` is null. Any OTHER null reason has no cause on record and says so.
+          const causeOf = (d) => {
+            if (d.data.promoted === true || plain(d.data.promoted)) { return 'answered with reasoning only'; }
+            if (typeof d.data.reason === 'string' && d.data.reason.trim()) { return inert(d.data.reason, CAUSE_MAX); }
+            return 'no cause recorded';
+          };
+          const labelOf = (d) => (d.channel === 'dead-wave'
+            ? (Array.isArray(d.data.models) ? d.data.models.join(', ') : '') : (d.data.seatId || d.data.seat || ''));
+          if (lost.length) {
+            console.log('### Lost seats (cause as recorded)');
+            console.log('');
+            for (const d of lost.slice(0, MAX_LINES)) {
+              console.log('- ' + (d.channel === 'dead-wave' ? 'wave ' : 'seat ') + inert(labelOf(d), LABEL_MAX) + ': ' + causeOf(d));
+            }
+            if (lost.length > MAX_LINES) {
+              console.log('- …and ' + (lost.length - MAX_LINES) + ' more lost-seat records: see the evidence artifact');
+            }
+          }
+          CAUSES
+          # Never sinks the comment: a failure is announced and the section is simply absent.
+          node "$CT/seat-causes.cjs" > seat-causes.md || { echo "::warning::lost-seat causes could not be listed: node exited $? (see the log above)"; : > seat-causes.md; }
+          neutralize < seat-causes.md > seat-causes-safe.md
           STREET=$(jq -r '
             def r2: if . == null then "n/a" else ((. * 100 | round) / 100 | tostring) end;
             ["| Model | peers-only | with-self |", "|---|---|---|"]
@@ -1908,6 +2080,14 @@ jobs:
           # byte-identical rather than stranding a " · ".
           # #242 (v4.9.8): the unverified count, only when non-zero (see the TITLE note).
           SEATS_LINE=$(jq -r 'if .seatsReviewed then "seats reviewed: \(.seatsReviewed.reviewed) of \(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) + " · " else "" end' "$RUN_DIR/verdict.json")
+          # One footer for both bodies below (the full one and the over-budget one).
+          # MODELS and CHAIR are the CALLER's own inputs and otherwise unbounded, so the footer
+          # shows at most 200 code points of each (an ellipsis marks a cut): that bounds the
+          # over-budget body, whatever the caller passed. FAIL_ON is validated to none|fix|rethink.
+          cap_cp() { printf '%s' "$1" | node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",(d)=>{s+=d;}).on("end",()=>{const c=Array.from(s);process.stdout.write(c.length>200?c.slice(0,199).join("")+"…":s);});'; }
+          MODELS_SHOWN=$(cap_cp "$MODELS")
+          CHAIR_SHOWN=$(cap_cp "$CHAIR")
+          FOOTER="_${STATUS} · ${COST_LINE} · models: ${MODELS_SHOWN} · ${SEATS_LINE}chair: ${CHAIR_SHOWN} · fail_on: ${FAIL_ON} · [evidence artifact](${RUN_URL}) · adjudicated council verdict_"
           {
             echo "$MARKER"
             echo "## Council Review (adjudicated — engine v2)"
@@ -1948,9 +2128,37 @@ jobs:
             echo "### Street-cred (peers-only rank; lower = better)"
             echo "$STREET"
             echo
+            if [ -s seat-causes-safe.md ]; then
+              cat seat-causes-safe.md
+              echo
+            fi
             echo "---"
-            echo "_${STATUS} · ${COST_LINE} · models: ${MODELS} · ${SEATS_LINE}chair: ${CHAIR} · fail_on: ${FAIL_ON} · [evidence artifact](${RUN_URL}) · adjudicated council verdict_"
+            echo "$FOOTER"
           } > comment.md
+          # B-CI-11: GitHub refuses a comment body over 65,536 characters. A UTF-8 byte count is
+          # never smaller than a character count, so a body under 58,000 BYTES is under both
+          # limits with headroom. The lost-seat section is bounded (12 lines, capped causes — the
+          # workflow test pins its worst case), but the finding lists above are model text with
+          # no cap, so the body can still overflow. When it would, post a short body instead:
+          # marker, verdict, tier counts and footer, pointing at the artifact and the check run.
+          COMMENT_BYTES=$(wc -c < comment.md)
+          if [ "$COMMENT_BYTES" -gt 58000 ]; then
+            {
+              echo "$MARKER"
+              echo "## Council Review (adjudicated — engine v2)"
+              echo
+              echo "$VERDICT_LINE"
+              echo
+              echo "| Confirmed | Contested | Disputed | Singleton |"
+              echo "|---|---|---|---|"
+              echo "$TIERS_ROW"
+              echo
+              echo "The full comment came to ${COMMENT_BYTES} bytes, over the 58,000-byte budget this workflow keeps under GitHub's comment limit, so its finding lists, lost-seat causes and street-cred are not repeated here: read them in the Council Review check run and the [evidence artifact](${RUN_URL})."
+              echo
+              echo "---"
+              echo "$FOOTER"
+            } > comment.md
+          fi
           EXISTING=$(gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
             --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -1)
           if [ -n "$EXISTING" ]; then

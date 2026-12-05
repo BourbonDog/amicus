@@ -25,7 +25,7 @@ function markTerminal(sessionDir, status, reason) {
   try {
     const metaPath = path.join(sessionDir, 'metadata.json');
     if (!fs.existsSync(metaPath)) { return false; }
-    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const meta = JSON.parse(require('./run-file-read').readSessionFile(metaPath));
     meta.status = status;
     meta.reason = reason;
     meta[status === 'aborted' ? 'abortedAt' : 'completedAt'] = new Date().toISOString();
@@ -72,7 +72,7 @@ function installSignalAbort({ onAbort, signals = ['SIGINT', 'SIGTERM', 'SIGBREAK
 function idleBackstopTeardown(sessionDir, server, externalServer) {
   try {
     markTerminal(sessionDir, 'timed-out', 'Idle backstop timeout');
-    fs.writeFileSync(path.join(sessionDir, 'summary.md'),
+    require('./run-file-write').writeSessionFile(path.join(sessionDir, 'summary.md'),
       'Session timed out — idle backstop fired before completion.\n', { mode: 0o600 });
   } catch { /* best-effort */ }
   if (!externalServer && server) { try { server.close().catch(() => {}); } catch { /* best-effort */ } }

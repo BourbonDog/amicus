@@ -18,6 +18,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { splitChildArgv } = require('./helpers/child-argv'); // a child's values arrive as --flag=value (src/mcp-child-argv.js)
 const os = require('os');
 
 describe('MCP eager model validation', () => {
@@ -126,7 +127,7 @@ describe('MCP eager model validation', () => {
         jest.doMock('child_process', () => ({
           spawn: jest.fn((cmd, args) => {
             spawnCalled = true;
-            capturedArgs = args;
+            capturedArgs = splitChildArgv(args);
             return { pid: 99999, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
           }),
         }));
@@ -159,7 +160,7 @@ describe('MCP eager model validation', () => {
       await jest.isolateModulesAsync(async () => {
         jest.doMock('child_process', () => ({
           spawn: jest.fn((cmd, args) => {
-            capturedArgs = args;
+            capturedArgs = splitChildArgv(args);
             return { pid: 99999, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
           }),
         }));
@@ -326,7 +327,7 @@ describe('MCP eager model validation', () => {
         jest.doMock('child_process', () => ({
           spawn: jest.fn((cmd, args) => {
             spawnCalled = true;
-            capturedArgs = args;
+            capturedArgs = splitChildArgv(args);
             return { pid: 99999, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
           }),
         }));

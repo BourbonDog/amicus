@@ -12,12 +12,13 @@
  * (Windows reference platform, spec 3.1).
  */
 
-const fs = require('fs');
 const path = require('path');
 const { logger } = require('../utils/logger');
 
 const EVENTS_FILE = 'events.jsonl';
 const EVENTS_SCHEMA_VERSION = 1;
+/** The dirs whose events.jsonl failure has been said at warn level in this process (once per run dir). */
+const warnedDirs = new Set();
 
 /**
  * Append one enveloped event line. Best-effort; swallows all failure.
@@ -33,9 +34,17 @@ function appendEvent(dir, payload) {
       schemaVersion: EVENTS_SCHEMA_VERSION, type: 'event',
       event, ts: new Date().toISOString(), id, ...rest,
     }) + '\n';
-    fs.appendFileSync(path.join(dir, EVENTS_FILE), line);
+    require('../utils/run-file-write').appendRunFile(path.join(dir, EVENTS_FILE), line); // refused when events.jsonl is a link
   } catch (e) {
-    logger.debug('events append failed (best-effort, run unaffected)', { error: e.message });
+    // Said once per dir at warn level: without events.jsonl a `watch` of this run shows no progress, so a
+    // refused or failed append (a link at the file, say) must not look like a stalled run. The run continues.
+    if (!warnedDirs.has(dir)) {
+      warnedDirs.add(dir);
+      logger.warn('events.jsonl could not be written, so `amicus watch` will not show this run\'s progress (the run continues)',
+        { dir, error: e.message });
+    } else {
+      logger.debug('events append failed (best-effort, run unaffected)', { error: e.message });
+    }
   }
 }
 
@@ -43,27 +52,29 @@ function appendEvent(dir, payload) {
  * Create a poll-stat tail over an events file. Returns { poll() } — each call
  * yields the events appended since the previous call (empty on no growth,
  * missing file, or a transient open error). Holds an unterminated tail.
+ * Each poll opens the file through utils/run-file-read.js :: openSessionFile, so a link, a hard link or anything
+ * that is not a regular file at the name is judged (and refused) every time it is opened; the size comes from the
+ * descriptor that was judged. A refusal or a file that kept changing is a missed tick.
  * @param {string} file absolute path to events.jsonl
+ * @param {'sessions'|'run'} [where] the folder kind a refusal names
  */
-function createEventTail(file) {
+function createEventTail(file, where = 'sessions') {
   let offset = 0;
   let carry = '';
   return {
     poll() {
-      let stat;
-      try { stat = fs.statSync(file); }
-      catch { return []; } // not-yet-exists / transient -> missed tick
-      if (stat.size <= offset) { return []; }
-      let chunk;
+      let chunk; let size;
       try {
-        const fd = fs.openSync(file, 'r');
+        const { fd, stat, io } = require('../utils/run-file-read').openSessionFile(file, { where });
         try {
-          const buf = Buffer.alloc(stat.size - offset);
-          fs.readSync(fd, buf, 0, buf.length, offset);
+          size = stat.size;
+          if (size <= offset) { return []; }
+          const buf = Buffer.alloc(size - offset);
+          io.readSync(fd, buf, 0, buf.length, offset);
           chunk = buf.toString('utf-8');
-        } finally { fs.closeSync(fd); }
-      } catch { return []; } // EBUSY/EPERM -> missed tick, retry next poll
-      offset = stat.size;
+        } finally { io.closeSync(fd); }
+      } catch { return []; } // missing, refused, changing, EBUSY/EPERM -> missed tick, retry next poll
+      offset = size;
       const text = carry + chunk;
       const nl = text.lastIndexOf('\n');
       if (nl === -1) { carry = text; return []; }

@@ -17,6 +17,8 @@
 
 const ei = require('../src/sidecar/electron-install');
 const ee = require('../src/sidecar/electron-ensure');
+const HINTS = require('../src/utils/remediation-hints');
+const { refuseUnlistedArtifact } = require('../src/sidecar/electron-refuse');
 
 beforeEach(() => {
   // ensureElectron memoizes across launches via a once-guard; reset between
@@ -99,6 +101,41 @@ describe('ensureElectron — provisioning when not usable (#55)', () => {
     expect(result.ok).toBe(false);
     expect(typeof result.reason).toBe('string');
     expect(result.reason.length).toBeGreaterThan(0);
+  });
+});
+
+describe('ensureElectron — an `unlisted` refusal is not sent back to doctor --fix (#282 A3, ensure half)', () => {
+  // The refusal's own words end "...the table is damaged or incomplete: reinstall amicus." Appending
+  // HINTS.doctorFix ("self-heal ... no reinstall") told the user to reinstall AND to run a command
+  // that would refuse the same artifact again (repairElectron's pre-check runs first).
+  //
+  // NAMED MUTANT
+  //   UNLISTEDAPPENDED electron-ensure.js :: ensureElectron -- drop the
+  //     `result.integrity === 'unlisted'` clause. RED: the first test below.
+  const run = (res) => ee.ensureElectron({
+    deps: {
+      isElectronUsable: () => false,
+      resolveElectronBinary: () => '/fake/dist/electron.exe',
+      repairElectron: jest.fn(async () => res),
+      logProgress: () => {},
+    },
+  });
+
+  test('the covered-branch reason reaches the caller verbatim, with no doctor --fix pointer (UNLISTEDAPPENDED)', async () => {
+    const refused = refuseUnlistedArtifact({
+      anchor: { table: { 'electron-v43.1.1-darwin-arm64.zip': 'a'.repeat(64) }, source: '<test>' },
+      fileName: 'electron-v43.1.1-win32-x64.zip', version: 'v43.1.1', platform: 'win32', arch: 'x64',
+    });
+    const result = await run(refused);
+    expect(result).toEqual({ ok: false, reason: refused.reason });
+    expect(result.reason).toContain('reinstall amicus');
+    expect(result.reason).not.toMatch(/doctor --fix/);
+  });
+
+  test('control: any other failure still gets the doctor --fix pointer appended', async () => {
+    const result = await run({ deferred: true, reason: 'no cache and offline' });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe(`no cache and offline ${HINTS.doctorFix} (or use --no-ui).`);
   });
 });
 

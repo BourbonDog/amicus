@@ -10,8 +10,9 @@
  *   - General: Full-access agent for research
  *   - Explore: Read-only agent for codebase exploration
  *
- * Custom agents defined in ~/.config/opencode/agents/ or .opencode/agents/
- * are passed through directly to OpenCode.
+ * Custom agents defined in ~/.config/opencode/agents/ are passed through directly to OpenCode,
+ * and a project's own .opencode/agents/ when the project is trusted
+ * (utils/project-config-trust.js :: resolveProjectConfigTrust).
  */
 
 /**

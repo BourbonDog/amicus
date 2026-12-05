@@ -12,9 +12,15 @@ jest.mock('child_process', () => ({
   execFileSync: jest.fn(),
 }));
 const { execFileSync } = require('child_process');
+// The claude CLI the PATH lookup "finds": a path that is never run (child_process is mocked above).
+const mockClaudeBin = require('path').join(require('os').tmpdir(), 'claude-cli-not-run', process.platform === 'win32' ? 'claude.exe' : 'claude');
+jest.mock('../src/utils/program-path', () => ({
+  ...jest.requireActual('../src/utils/program-path'),
+  findProgram: jest.fn(() => mockClaudeBin),
+}));
 
 const { registerClaudeCode, registerClaudeDesktop, addMcpToConfigFile } = require('../scripts/postinstall');
-const MCP_CONFIG = { command: 'npx', args: ['-y', 'amicus@latest', 'mcp'] }; // scripts/postinstall.js:40
+const MCP_CONFIG = { command: 'npx', args: ['-y', 'amicus@latest', 'mcp'], env: { NoDefaultCurrentDirectoryInExePath: '1' } }; // src/utils/claude-register.js :: MCP_CONFIG
 
 describe('postinstall no longer registers a legacy sidecar MCP server', () => {
   let tmpHome; let homedirSpy; let savedAppData;
@@ -47,7 +53,7 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
     execFileSync.mockImplementation(() => Buffer.from('')); // CLI "succeeds"
     registerClaudeCode();
     const registeredNames = execFileSync.mock.calls
-      .filter(([cmd, args]) => cmd === 'claude' && args[1] === 'add-json')
+      .filter(([cmd, args]) => cmd === mockClaudeBin && args[1] === 'add-json')
       .map(([, args]) => args[2]);
     expect(registeredNames).toEqual(['amicus']); // exactly one registration, no shim
   });
@@ -69,9 +75,9 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
 
       registerClaudeCode();
 
-      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === 'claude' && args[1] === 'add-json');
+      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === mockClaudeBin && args[1] === 'add-json');
       const payload = JSON.parse(call[1][3]);
-      expect(payload.env).toEqual({ AMICUS_LEGACY_ALIASES: '1' });
+      expect(payload.env).toEqual({ AMICUS_LEGACY_ALIASES: '1', NoDefaultCurrentDirectoryInExePath: '1' });
       expect(payload.command).toBe(MCP_CONFIG.command);
       expect(payload.args).toEqual(MCP_CONFIG.args);
     });
@@ -85,10 +91,10 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
 
       registerClaudeCode();
 
-      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === 'claude' && args[1] === 'add-json');
+      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === mockClaudeBin && args[1] === 'add-json');
       const payload = JSON.parse(call[1][3]);
       expect(payload.args).toEqual(MCP_CONFIG.args); // canonical args win, not the stale ones
-      expect(payload.env).toEqual({ FOO: 'bar' });    // prev env still carried forward
+      expect(payload.env).toEqual({ FOO: 'bar', NoDefaultCurrentDirectoryInExePath: '1' }); // prev env still carried forward
     });
 
     test('no previous entry → add-json payload is identical to today (unchanged)', () => {
@@ -96,7 +102,7 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
 
       registerClaudeCode();
 
-      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === 'claude' && args[1] === 'add-json');
+      const call = execFileSync.mock.calls.find(([cmd, args]) => cmd === mockClaudeBin && args[1] === 'add-json');
       const payload = JSON.parse(call[1][3]);
       expect(payload).toEqual(MCP_CONFIG);
     });
@@ -105,7 +111,7 @@ describe('postinstall no longer registers a legacy sidecar MCP server', () => {
   test('file-fallback path: ~/.claude.json gains amicus and NO sidecar entry', () => {
     registerClaudeCode(); // execFileSync throws → file fallback
     const config = JSON.parse(fs.readFileSync(path.join(tmpHome, '.claude.json'), 'utf-8'));
-    expect(config.mcpServers.amicus).toEqual({ command: 'npx', args: ['-y', 'amicus@latest', 'mcp'] });
+    expect(config.mcpServers.amicus).toEqual({ command: 'npx', args: ['-y', 'amicus@latest', 'mcp'], env: { NoDefaultCurrentDirectoryInExePath: '1' } });
     expect(config.mcpServers.sidecar).toBeUndefined();
   });
 
@@ -159,10 +165,10 @@ describe('addMcpToConfigFile preserves user env on re-registration (upgrade)', (
     const status = addMcpToConfigFile(configPath, 'amicus', MCP_CONFIG);
 
     const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-    expect(config.mcpServers.amicus.env).toEqual({ AMICUS_LEGACY_ALIASES: '1' });
+    expect(config.mcpServers.amicus.env).toEqual({ AMICUS_LEGACY_ALIASES: '1', NoDefaultCurrentDirectoryInExePath: '1' });
     expect(config.mcpServers.amicus.command).toBe(MCP_CONFIG.command);
     expect(config.mcpServers.amicus.args).toEqual(MCP_CONFIG.args);
-    expect(status).toBe('unchanged'); // command/args identical, only env carried forward — no-op write
+    expect(status).toBe('updated'); // command/args identical; the env gains MCP_CONFIG's variable
   });
 
   test('entry absent → written as before (no regression)', () => {
@@ -192,6 +198,6 @@ describe('addMcpToConfigFile preserves user env on re-registration (upgrade)', (
     const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
     expect(status).toBe('updated');
     expect(config.mcpServers.amicus.args).toEqual(MCP_CONFIG.args); // refreshed
-    expect(config.mcpServers.amicus.env).toEqual({ FOO: 'bar' });   // preserved
+    expect(config.mcpServers.amicus.env).toEqual({ FOO: 'bar', NoDefaultCurrentDirectoryInExePath: '1' }); // preserved, plus MCP_CONFIG's variable
   });
 });

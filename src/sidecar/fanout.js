@@ -19,7 +19,7 @@ const { ERROR_CODES } = require('../utils/error-doc');
 // Wave-document persistence lives in ./fanout-wave-io (size-gate split, v4.4.1
 // Task 0.5). writeWaveMetadata is re-exported below — fanout-retry.js and the
 // fanout tests import it from here.
-const { writeWaveMetadata, writeWaveDoc, finishWave, stampLegAttribution } = require('./fanout-wave-io');
+const { writeWaveMetadata, recordWaveEngine, writeWaveDoc, finishWave, stampLegAttribution } = require('./fanout-wave-io');
 // Leg-id derivation lives in ./leg-ids (v4.8 PR0 size-gate split).
 // deriveLegIds is re-exported below — mcp-server.js, fanout-retry.js and
 // the fanout tests import it from here.
@@ -31,7 +31,7 @@ const { deriveLegIds } = require('./leg-ids');
  *   thinking?, timeout? (minutes), summaryLength?, includeContext?, sessionId?,
  *   coworkProcess? (#10: Cowork parent-session pin, forwarded to buildContext),
  *   contextTurns?, contextSince?, contextMaxTokens?, mcp?, mcpConfig?, noMcp?,
- *   excludeMcp?, noValidateModel?, gatewayMode? (#61 Task 7.3: --gateway merged
+ *   excludeMcp?, noValidateModel?, councilNotices? (strings: dropped council preset members, surfaced on wave.notices), gatewayMode? (#61 Task 7.3: --gateway merged
  *   with routing.prefer, applied per leg), json?, client?, quiet? (suppress
  *   stdout — tests), councilRunId? / councilName? (v4.3 §7.2: stamped onto legs),
  *   fallback? / catalog? (v4.3 Task 18 §6.2: opt-in substitution; off/absent unchanged),
@@ -71,8 +71,8 @@ async function runFanout(options) {
     if (options.json) {
       console.log(JSON.stringify(doc, null, 2));
     } else {
-      const { formatWaveHuman } = require('./fanout-output');
-      console.log(formatWaveHuman(doc));
+      const { formatWaveTerminal } = require('./fanout-output');
+      console.log(formatWaveTerminal(doc));
     }
   };
   // v4.4.1 Task 0.5: a wave that dies BEFORE its legs still owes the run a
@@ -85,7 +85,7 @@ async function runFanout(options) {
     // v4.7 PR3 rider: pack got the same `|| metaPack` inherit the other two
     // buildWaveResult sites have — it was the lone holdout, so an MCP-spawned
     // wave whose server died dropped its pre-seeded pack while keeping its tag.
-    const doc = buildWaveResult({ waveId: waveId || null, legs: [], promptMeta: options.promptMeta || null, pack: options.pack || metaPack, tag: options.tag || metaTag, createdAt, completedAt: new Date().toISOString(), status: 'error' });
+    const doc = buildWaveResult({ waveId: waveId || null, legs: [], promptMeta: options.promptMeta || null, pack: options.pack || metaPack, tag: options.tag || metaTag, createdAt, completedAt: new Date().toISOString(), status: 'error', notices });
     doc.error = message;
     doc.reason = message; // classifier alias, same as fanout-leg.js's run docs
     // best-effort: an unwritable wave dir must not mask the real error
@@ -98,7 +98,7 @@ async function runFanout(options) {
     if (!options.quiet) {
       if (options.json) {
         const { buildErrorDoc } = require('../utils/error-doc');
-        console.log(JSON.stringify(buildErrorDoc({ code, message, hint }), null, 2));
+        console.log(JSON.stringify(buildErrorDoc({ code, message, hint, notices: options.councilNotices }), null, 2));
       } else {
         console.error(hint ? `${message}\n${hint}` : message);
       }
@@ -122,8 +122,8 @@ async function runFanout(options) {
   const okLegs = legs.filter(l => l.ok);
   // FIX 2 (#61 whole-branch review): a leg's migration notice has no CLI
   // stderr to land on — surface it on the wave doc instead, deduped in case
-  // two legs for the same vendor happen to both migrate.
-  const notices = [...new Set(legs.map(l => l.notice).filter(Boolean))];
+  // two legs for the same vendor happen to both migrate. `options.councilNotices` (a dropped council preset member, from handleFanout) rides the same field.
+  const notices = [...new Set([...(options.councilNotices || []), ...legs.map(l => l.notice)].filter(Boolean))];
 
   // 1b. Budget gate (pre-creation; refuse before spending). Only legs that
   // will actually run cost anything — a leg that never routed never spends.
@@ -137,7 +137,7 @@ async function runFanout(options) {
   const legIds = deriveLegIds(waveId, legs.length);
   const waveDir = getSessionDir(project, waveId);
   fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(path.join(waveDir, 'briefing.md'), options.prompt, { mode: 0o600 });
+  require('../utils/run-file-write').writeSessionFile(path.join(waveDir, 'briefing.md'), options.prompt, { mode: 0o600 });
   const waveMeta = writeWaveMetadata(waveDir, {
     taskId: waveId, type: 'wave', status: 'running', mode: 'headless',
     models: legs.map(l => (l.ok ? l.model : l.modelInput)), legs: legIds,
@@ -230,10 +230,10 @@ async function runFanout(options) {
       return errorWave(waveId, `Failed to start server: ${err.message}`, waveDir);
     }
   }
-  // Only an OWNED server's pid belongs in this wave's metadata: mcp-server.js's
-  // wave abort SIGTERMs `metadata.goPid` as "the orchestrator + its OWNED
-  // OpenCode server", which on an injected server would kill every sibling wave.
-  if (!externalServer && server.goPid) { writeWaveMetadata(waveDir, { goPid: server.goPid }); }
+  // Only an OWNED server is recorded (and named in this wave's metadata): a wave
+  // abort SIGTERMs the recorded engine (utils/process-record.js) as "the orchestrator
+  // + its OWNED OpenCode server", which on an injected server would kill every sibling wave.
+  if (!externalServer && server.goPid) { recordWaveEngine(waveDir, { waveId, project, goPid: server.goPid }); }
 
   // 5. Signal abort (./fanout-signals owns the handler — size gate): mark wave +
   // all legs aborted, close an OWNED server, then let NORMAL control flow

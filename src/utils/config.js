@@ -266,7 +266,7 @@ function getEffectiveAliases() {
   // `classifyCouncilMembers` (accepted→dropped, end to end) ·
   // `council/presets-cli.js:41` (`amicus council save`: unresolved false→true) ·
   // `pack/pack-validate.js:71` (`seatOk` true→false) ·
-  // `utils/route-launch.js:205` (`isAlias` true→false).
+  // `utils/route-launch.js :: describeForRoute` (`isAlias` true→false).
   // No consumer breaks: every reference either indexes (`aliases[key]`) or
   // iterates own-enumerable keys (`Object.entries`/`Object.keys` —
   // `buildProviderModels`, `formatAliasNames`, `mcp-tools.js :: getGuideText`,
@@ -593,10 +593,13 @@ function classifyCouncilMembers(members, catalog = []) {
     }
     const vendor = typeof id === 'string' ? id.split('/')[0] : '';
     if (isLocalProvider(vendor)) { models.push(member); continue; }
-    if (known.size > 0 && !known.has(id)) { // delisted model
-      dropped.push(raw);
-      droppedMembers.push({ member: raw, reason: 'resolved id is not present in the cached model catalog' });
-      continue;
+    if (known.size > 0 && !known.has(id)) { // delisted model — unless the router launches it through a gateway whose row IS listed
+      const via = require('./council-seat-route').routedSeatId(member, catalog);
+      if (!(via && known.has(via))) {
+        dropped.push(raw);
+        droppedMembers.push({ member: raw, reason: 'resolved id is not present in the cached model catalog' });
+        continue;
+      }
     }
     models.push(member);
   }

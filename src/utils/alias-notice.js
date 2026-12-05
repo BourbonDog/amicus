@@ -67,6 +67,7 @@
 const fs = require('fs');
 const path = require('path');
 const { exitHookAllowed, refreshState, catalogInfoFromCache, REFRESH_MAX_AGE_MS } = require('./alias-refresh-state');
+const { neutralCwd } = require('./neutral-cwd');
 
 const NOTICE_INTERVAL_MS = 24 * 60 * 60 * 1000;   // Q5: at most once a day
 const ATTEMPT_BACKOFF_MS = 24 * 60 * 60 * 1000;   // a failed refresh is retried daily, never per command
@@ -160,7 +161,7 @@ function spawnDetachedRefresh(d) {
     try { fd = d.openRefreshLog(d.refreshLogPath()); } catch { fd = null; }
     const stdio = fd === null ? 'ignore' : ['ignore', fd, fd];
     const child = d.spawn(d.execPath, [d.binPath, 'models', '--refresh'],
-      { detached: true, stdio, windowsHide: true, env: d.env });
+      { detached: true, stdio, windowsHide: true, env: d.env, cwd: neutralCwd('amicus', { consequence: 'So the model catalog is not refreshed in the background.' }) });
     // An unlistened ChildProcess 'error' is an uncaught exception (workspace-window.js's note).
     if (child && typeof child.on === 'function') { child.on('error', () => {}); }
     if (child && typeof child.unref === 'function') { child.unref(); }

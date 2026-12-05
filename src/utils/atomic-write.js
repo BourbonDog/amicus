@@ -6,6 +6,13 @@
  * the original file intact rather than a truncated/corrupt one. This is the
  * pattern already used by council/verdict.js, session-index.js, and
  * model-catalog.js; this module shares it for metadata writes.
+ *
+ * Links: the temp file is created in the target's folder, and the rename replaces whatever NAME is at the
+ * target: POSIX rename(2) replaces a symbolic link there (one to a directory too) without following it; on Windows a
+ * file link is replaced, and a rename onto a directory link (a junction or directory symlink) fails, since Windows
+ * treats that link as a directory. So a link at the target is replaced or the write fails; it is never written
+ * through. This writer does
+ * not go through utils/run-file-write.js, whose refusal is for the writers that write in place.
  */
 
 const fs = require('fs');
@@ -52,4 +59,4 @@ function writeFileAtomic(filePath, data, opts = {}) {
   }
 }
 
-module.exports = { writeFileAtomic, sleepSync, LOCK_CODES };
+module.exports = { writeFileAtomic, renameRetrying, sleepSync, LOCK_CODES };

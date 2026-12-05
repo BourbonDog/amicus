@@ -28,7 +28,7 @@
  */
 'use strict';
 
-const fs = require('fs');
+const { writeRunFile } = require('../utils/run-file-write'); // refuses a link at the file (council/run-dir-guard.js checked the dir)
 const path = require('path');
 const stage2 = require('./briefings-stage2');
 const { parseJudgeOutput } = require('./parse-stage2');
@@ -71,7 +71,7 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
   // seat filename when bound, alias filename (today's behaviour) otherwise.
   const name = seat ? artifactName(seat, 'judge') : `judge-${sanitizeName(judge)}.md`;
   // #257 R-X32: a promoted leg's deliberation is not an artifact — its relaunch's real text is (below; named mutants "JUDGEARTIFACTPROMOTED", "RELAUNCHARTIFACTDROPPED").
-  if (leg.status === 'complete' && leg.summary && !isPromotedLeg(leg)) { fs.writeFileSync(path.join(o.runDir, name), leg.summary, { mode: 0o600 }); }
+  if (leg.status === 'complete' && leg.summary && !isPromotedLeg(leg)) { writeRunFile(path.join(o.runDir, name), leg.summary, { mode: 0o600 }); }
   let conformance = 'clean';
   // #202: ONE predicate for "this judge never answered at all", shared by the
   // DEAD_LEG classification below and by the degrade it now raises. Spelling it
@@ -155,7 +155,7 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
     if (out.trim()) { judging = out; usedWaveId = waveId; } // #257 R-X45: the wave whose text is adjudicated below (named mutant "USEDWAVEIDDROPPED")
     if (isPromotedLeg(leg) && attempts === 1) { // #257 R-X32: the relaunch's outcome IS the stand-down cause when it produced nothing real; its real text becomes the judge artifact
       relaunchWaveId = waveId; // #257 R-X45: THIS ask is the relaunch — the heal note names it (named mutant "RELAUNCHWAVEIDDROPPED")
-      if (out.trim()) { fs.writeFileSync(path.join(o.runDir, name), out, { mode: 0o600 }); }
+      if (out.trim()) { writeRunFile(path.join(o.runDir, name), out, { mode: 0o600 }); }
       else { standDown = isPromotedLeg(solo.leg) ? 'relaunch-promoted' : 'relaunch-died'; }
     }
     // #257 R-X36: an ORDINARY repair — of a judge whose own answer was real —

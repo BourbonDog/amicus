@@ -22,6 +22,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
+const { findProgram, needsShell } = require('./program-path');
+const { neutralCwd } = require('./neutral-cwd');
 
 // B13: sibling of this file under src/utils/ — was '../src/utils/mcp-self-identity'
 // when this code lived in scripts/postinstall.js.
@@ -49,7 +51,17 @@ function skillsRoot() {
   return path.join(os.homedir(), '.claude', 'skills');
 }
 
-const MCP_CONFIG = { command: 'npx', args: ['-y', 'amicus@latest', 'mcp'] };
+// env: NoDefaultCurrentDirectoryInExePath=1 asks Windows to look programs up on PATH only from the
+// host's start of the launch command on (exe-search-guard.js sets the same once amicus runs).
+const MCP_CONFIG = { command: 'npx', args: ['-y', 'amicus@latest', 'mcp'], env: { NoDefaultCurrentDirectoryInExePath: '1' } };
+
+/** An amicus-shaped previous entry merged with `config`: extra keys and every env key survive; config wins on a clash. */
+function mergeAmicusEntry(prev, config) {
+  if (!prev || !isAmicusMcpConfig(prev)) { return config; }
+  const merged = { ...prev, ...config };
+  if (prev.env || config.env) { merged.env = { ...(prev.env || {}), ...(config.env || {}) }; }
+  return merged;
+}
 
 /**
  * Add or update an MCP server in a JSON config file.
@@ -87,7 +99,7 @@ function addMcpToConfigFile(configPath, name, config) {
   if (!existing.mcpServers) { existing.mcpServers = {}; }
 
   const prev = existing.mcpServers[name];
-  const nextConfig = (prev && isAmicusMcpConfig(prev)) ? { ...prev, ...config } : config;
+  const nextConfig = mergeAmicusEntry(prev, config);
   const status = !prev ? 'added' : JSON.stringify(prev) !== JSON.stringify(nextConfig) ? 'updated' : 'unchanged';
 
   existing.mcpServers[name] = nextConfig;
@@ -175,7 +187,7 @@ function registerClaudeCode() {
     // from the bare MCP_CONFIG and delegated overwrite semantics to the
     // claude binary — which has no idea about the user's previous entry.
     const prev = readPrevClaudeCodeAmicusEntry();
-    const nextConfig = (prev && isAmicusMcpConfig(prev)) ? { ...prev, ...MCP_CONFIG } : MCP_CONFIG;
+    const nextConfig = mergeAmicusEntry(prev, MCP_CONFIG);
     // M18: the same status formula addMcpToConfigFile uses, computed from
     // data already in hand. The `claude` CLI itself reports no status, but we
     // know exactly what it is about to write (nextConfig) vs what was there
@@ -183,9 +195,14 @@ function registerClaudeCode() {
     // below would, so this is the truth, not a guess.
     const status = !prev ? 'added' : JSON.stringify(prev) !== JSON.stringify(nextConfig) ? 'updated' : 'unchanged';
     const mcpJson = JSON.stringify(nextConfig);
-    execFileSync('claude', ['mcp', 'add-json', 'amicus', mcpJson, '--scope', 'user'], {
+    // The claude CLI from its installed location only, and never a .cmd/.bat (that would need a shell
+    // for the JSON argument): one not on PATH, or one that needs a shell, takes the file edit below.
+    const claudeBin = findProgram('claude');
+    if (!claudeBin || needsShell(claudeBin)) { throw new Error('claude CLI not startable without a shell'); }
+    execFileSync(claudeBin, ['mcp', 'add-json', 'amicus', mcpJson, '--scope', 'user'], {
       stdio: 'pipe',
       timeout: 10000,
+      cwd: neutralCwd('claude', { consequence: 'So amicus registers itself by editing the Claude Code configuration file instead.' }),
     });
     console.log('[amicus] MCP registered in Claude Code (via CLI).');
 

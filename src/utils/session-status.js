@@ -58,12 +58,18 @@
  * lands in run.json, and on CI is rendered into a sticky PR comment. It goes
  * through the house sanitizer (`text-sanitize.js :: collapseExcerpt`) at a short
  * cap rather than being trusted to the workflow's downstream sed rules — one
- * sanitizer, one dialect, per that module's own ruling.
+ * sanitizer, one dialect, per that module's own ruling. #263-B1: before that, it
+ * and a probe `detail` pass through `redact-provider-error.js :: redactProviderError`
+ * (redact first, truncate second), because every death reason that carries this
+ * clause (both no-output backstop sites, RETRY_BEYOND_DEADLINE) is built here.
  */
 
 'use strict';
 
 const { collapseExcerpt } = require('./text-sanitize');
+// #263-B1: a retry `message` and a probe `detail` can carry a provider's error text,
+// key-management URLs included, and both land in a leg's death reason.
+const { redactProviderError } = require('./redact-provider-error');
 
 /** Short cap: this is a clause on a one-line death report, not a log dump. */
 const MAX_STATUS_MESSAGE_CHARS = 200;
@@ -84,7 +90,7 @@ const PROBE_OUTCOME = Symbol('amicus.probeOutcome');
  * marked as amicus's own by `PROBE_OUTCOME`, so it can never be confused with
  * "the engine said X".
  * @param {'skipped'|'failed'|'no-status'} probe - which of the three happened
- * @param {*} detail - why, verbatim; sanitized at RENDER time, never here
+ * @param {*} detail - why, verbatim; redacted and sanitized at RENDER time, never here
  * @returns {{type: 'unknown', probe: string, detail: *}}
  */
 function probeUnknown(probe, detail) {
@@ -155,7 +161,9 @@ function formatSessionStatusSuffix(status) {
       // Same untrusted-text treatment as `message`: a probe detail can be a
       // provider/engine error string, and it lands in run.json and the sticky PR
       // comment by the same road.
-      const detail = collapseExcerpt(status.detail, MAX_STATUS_MESSAGE_CHARS);
+      // #263-B1: redact BEFORE truncating. A cut that lands inside a key id leaves a
+      // fragment shorter than the redactor's 32-character floor, and it escapes.
+      const detail = collapseExcerpt(redactProviderError(status.detail), MAX_STATUS_MESSAGE_CHARS);
       return ` (session: unknown — probe ${probe}${detail ? `: ${detail}` : ''})`;
     }
   }
@@ -163,7 +171,8 @@ function formatSessionStatusSuffix(status) {
   // "no status was observed" — that silence is what this clause removes.
   if (status.type !== 'retry') { return ` (session: ${type})`; }
   const attempt = Number.isFinite(status.attempt) ? ` attempt ${status.attempt}` : '';
-  const raw = collapseExcerpt(status.message, MAX_STATUS_MESSAGE_CHARS);
+  // #263-B1: redact first, then truncate, for the reason given at `detail` above.
+  const raw = collapseExcerpt(redactProviderError(status.message), MAX_STATUS_MESSAGE_CHARS);
   return ` (session: retry${attempt}${raw ? ` — ${raw}` : ''})`;
 }
 

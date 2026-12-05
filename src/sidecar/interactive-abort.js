@@ -39,7 +39,7 @@ function startAbortWatch({ sessionDir, abortOpenCodeSession, killElectron, inter
     if (stopped) { return; }
     try {
       if (fs.existsSync(metaPath)) {
-        const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+        const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
         if (meta.status === 'aborted') {
           aborted = true;
           stopped = true;
@@ -101,7 +101,7 @@ function readAbortedMarker(sessionDir) {
   try {
     const metaPath = path.join(sessionDir, 'metadata.json');
     if (!fs.existsSync(metaPath)) { return false; }
-    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     return meta.status === 'aborted';
   } catch (err) {
     logger.debug('readAbortedMarker: metadata read failed (best-effort)', { error: err.message });

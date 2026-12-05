@@ -83,6 +83,7 @@ amicus start --model deepseek --prompt "Generate tests" --no-ui --timeout 30
 | `--mcp <spec>` | Add an MCP server (`name=url` or `name=command`). | |
 | `--mcp-config <path>` | Path to an `opencode.json` with MCP config. | |
 | `--no-mcp` | Don't inherit MCP servers from the parent. | off |
+| `--trust-project-config` | Load the project's own engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode/`), which is otherwise not loaded. CLI only; `=false`, `=0` or `--no-trust-project-config` is an explicit no that overrides the environment and the config. Accepted by `start`, `continue`, `resume`, `fanout`, `council run` and `models --check --live`. See [Configuration](configuration.md#project-level-engine-configuration). | off |
 | `--exclude-mcp <name>` | Exclude a specific inherited MCP server (repeatable). | |
 | `--session-id <id\|current>` | Session to pull context from. | `current` |
 | `--cwd <path>` | Project directory. | cwd |
@@ -192,7 +193,7 @@ amicus council run --prompt-file briefing.md --models gemini,glm --chair deepsee
 | `--chair <model>` | Verdict synthesizer. Default `deepseek`; must **not** be a bench seat (pre-flight error). |
 | `--critic <model>` | Optional adversarial seat; must **be** a bench seat. Mutually exclusive with `--lenses`. |
 | `--lenses <s1,s2,...>` | Expert lenses, one per seat (count must equal seat count); forces `--no-ledger` semantics. |
-| `--out-dir <dir>` | Run directory. Default `./council-<runId>/`. Must resolve inside the project directory — a path that escapes it is rejected with `BAD_ARGS`. A directory that already holds another run's `run.json`, or a finished record under the same run id, is refused with `BAD_ARGS` too, naming that run; a folder holding other files but no `run.json` (a briefing, say) is fine. Pick a fresh folder, or move the old run's folder aside; for a reused `--run-id`, pass a fresh one, or none. |
+| `--out-dir <dir>` | Run directory. Default `./council-<runId>/`. Must resolve inside the project directory — a path that escapes it is rejected with `BAD_ARGS` — except for a run whose seats carry a local tool (`--tools`), which must put it outside the project. An out-of-project `--out-dir` typed in a short (8.3) spelling is refused: type the folder's full name. A directory that already holds another run's `run.json`, or a finished record under the same run id, is refused with `BAD_ARGS` too, naming that run; a folder holding other files but no `run.json` (a briefing, say) is fine. Pick a fresh folder, or move the old run's folder aside; for a reused `--run-id`, pass a fresh one, or none. Make it a dedicated folder (an empty one, or one only amicus writes to): an existing folder that holds any link, even an unrelated one such as a `node_modules` junction when the out-dir is `.`, is refused, and so is a run file that has a second name on disk (a hard link). |
 | `--json` | Emit the council-run document on stdout (error envelope + documented exit codes on failure). |
 | `--max-cost <$>` | **Whole-run** ceiling on **known** spend, checked before each paid stage launch. A leg whose cost cannot be determined does not count against it and never halts the run; when the total is inexact and a ceiling is set, the run exits `2`. |
 | `--timeout <min>` | **Per-leg** timeout (fanout semantics); bound the aggregate with your CI job timeout. |
@@ -206,14 +207,15 @@ amicus council run --prompt-file briefing.md --models gemini,glm --chair deepsee
 | `--var <k=v>` | Set `{{var.<key>}}`; repeatable. Requires `--template`. |
 | `--tag <t>` | Label this run for `list`/`--search`/`spend --group-by tag` (1-64 chars, `[A-Za-z0-9_-]`; rejected, not cleaned). Every stage's sub-waves (Stage-1, critic/lens solos, Stage-2, chair, debate) carry the same tag on their wave metadata. |
 | `--intent <review\|task>` | The run's intent (v4.9). `review` — the default — is never stored; `task` marks a task-mode run, recorded as `intent: "task"` on `run.json`/`verdict.json` and kept out of the reliability ledger. Over MCP: the `intent` param on `amicus_council_run`, and a hand-assembled `amicus_council_tally` input may carry `meta.intent` the same emit-when-`task` way. What forks stage by stage — and what stays byte-identical — is in [docs/council.md § Task mode](./council.md#task-mode---intent-task). |
-| `--tools <a,b,c>` | Tool ids stage-1 seats may use, by the engine's own ids (v4.9.8). Task mode defaults to `webfetch`, review to none; `task`/`skill`/`edit`/`write`/`apply_patch`/`question`/`invalid` are refused; anything else is validated against the engine before launch. A local tool (anything that is not `webfetch`/`websearch`/`todowrite` — `read`, `grep`, `glob`, `bash`, …) needs `--out-dir` outside the project tree. With `read` opted in, `.env`, `.env.*` and `.envrc` files are denied at the engine (case-sensitive on Linux; no other spelling is fenced), and the CLI prints a Notice for `read` too, naming those three fenced names and asking you to keep other secrets out; `grep`, `glob` and `bash` have no such per-file fence (grep returns `.env` contents, glob lists `.env` names) and the CLI prints a Notice when you opt any of them in. `bash` is outside every fence (run directory, home, network — including this run's own records: the label map and every review already on disk, so bench anonymity and independence do not hold under bash). Cannot be combined with `--agent`. Over MCP: the `tools` param (tools that never touch the tree — `webfetch`, `websearch`, `todowrite` — only). See [docs/council.md § Tool access](./council.md#tool-access-per-usage---tools). |
+| `--tools <a,b,c>` | Tool ids stage-1 seats may use, by the engine's own ids (v4.9.8). Task mode defaults to `webfetch`, review to none; `task`/`skill`/`edit`/`write`/`apply_patch`/`question`/`invalid` are refused; anything else is validated against the engine before launch. A local tool (anything that is not `webfetch`/`websearch`/`todowrite` — `read`, `grep`, `glob`, `bash`, …) needs `--out-dir` outside the project tree; `status`, `abort`, `list` and `watch` then find the run with `--cwd <out-dir>`. With `read` opted in, `.env`, `.env.*` and `.envrc` files are denied at the engine (case-sensitive on Linux; no other spelling is fenced), and the CLI prints a Notice for `read` too, naming those three fenced names and asking you to keep other secrets out; `grep`, `glob` and `bash` have no such per-file fence (grep returns `.env` contents, glob lists `.env` names) and the CLI prints a Notice when you opt any of them in. `bash` is outside every fence (run directory, home, network — including this run's own records: the label map and every review already on disk, so bench anonymity and independence do not hold under bash). Cannot be combined with `--agent`. Over MCP: the `tools` param (tools that never touch the tree — `webfetch`, `websearch`, `todowrite` — only). See [docs/council.md § Tool access](./council.md#tool-access-per-usage---tools). |
 | `--agent <Plan\|Build>` | Escape hatch: run every leg on the engine's own agent instead of the council agents (no allowlist). Its legs run with the run directory (inside the project) as their working directory, so a seat can read the run's own records, the label map included — use it only where that is acceptable. `Build` is edit-capable — it can edit files and run commands there, and the CLI prints a Notice when you opt into it; `Plan` denies edits but allows reads, searches and the shell — the pre-4.9.8 default, so it restores v4.9.7's behaviour, and the CLI prints a Notice for it too (every leg, judges and the chair included, can run commands). Cannot be combined with `--tools`. Over MCP: the `agent` param. |
 
 **Exit codes:** `0` full run · `2` degraded but reportable (fewer than 2 judges, chair failure —
 `overallVerdict: null` — a cost ceiling hit after the tally, or a `--max-cost` ceiling set over a
 total the run knows is only a floor) · `1` quorum/pre-tally failure
 (error doc) · `130`/`143` signals. `amicus status|abort <councilRunId>` work on council runs
-via the sessions-dir pointer file. There is no CLI `wait` — to block until a council run
+via the sessions-dir pointer file (for a run whose `--out-dir` is outside the project, pass
+`--cwd <out-dir>`). There is no CLI `wait` — to block until a council run
 finishes, use the MCP `amicus_wait` tool instead.
 
 Field-by-field run-directory contents, the degradation table, and `verdict.json`'s
@@ -249,6 +251,8 @@ amicus council show budget [--json]                         # Works on built-ins
 | `budget` | 3 cheap workhorse aliases across 3 distinct vendor families | Static — fixed aliases from the default alias table |
 | `frontier` | 3 premium flagship aliases across 3 distinct vendor families | Static — fixed aliases from the default alias table |
 
+**Which members seat.** A member is seated when its own resolved id is in the cached catalog, or when the router (the same alias and key decision a launch makes, under your default gateway mode, `routing.prefer`) would launch it through a gateway whose row IS listed: with an OpenRouter key `gemini-pro` and `deepseek` seat through `openrouter/…` even though your catalog lists no direct `google/…` or `deepseek/…` row. A member listed in neither form is dropped with its reason ("resolved id is not present in the cached model catalog"), and an alias that no longer maps to a model is dropped with "alias no longer resolves to a known model". A local-provider member whose alias resolves is always seated, and an empty catalog never causes the catalog drop (an alias that no longer resolves is still dropped). A member whose own id is listed is seated without a key check, so it can still fail at launch. The check cannot see a per-run `--gateway`: with `--gateway direct`, a member seated through OpenRouter fails at launch with the router's own error (`no_direct_key` when you hold no key for that vendor's direct API), reported as a lost seat. With `--no-validate-model`, a user alias seated through catalog pairing (an Anthropic id whose OpenRouter row uses a different spelling) launches under its unpaired `openrouter/…` spelling, with the "Model availability not validated" notice. `amicus council show` and `council run` apply the same check.
+
 **Precedence: user config always shadows a built-in of the same name.** If you `amicus setup` the wizard's free-OpenRouter-council flow, it seeds `councils.free` in your config — that saved list then wins over the built-in `free` bench (this is the pre-existing behavior, unchanged). The same shadowing applies if you `amicus council save budget --models ...`. `amicus council list` marks a built-in `shadowed: true` when a saved council of the same name exists.
 
 ---
@@ -262,6 +266,8 @@ amicus template list [--json]              # Built-ins marked [built-in]; a same
 amicus template show review                # Print a template's raw text
 amicus start --model gemini --template review --artifact plan.md --var focus=performance --no-ui --json
 ```
+
+A template is a built-in name, a name in your template store, or a local file path (relative or absolute). A path that names a network share or device location (`\\server\share\…`, `//server/share/…`, `\\?\…`, `\\.\…`, or `/net/…` on macOS) is refused before anything is read, whether it came from `--template`, a pack file or a run: a template value can arrive from files you did not write, and no template is worth contacting another machine for. Copy such a template to a local file instead.
 
 **Known variables** (`src/template/render.js`): `{{prompt}}`, `{{artifact}}`, `{{artifact_path}}`, `{{date}}` (`YYYY-MM-DD`), `{{project}}`, `{{var.<key>}}` (from repeatable `--var key=value`). There is no `{{input}}` in v4.5 — that chaining variable, and the `critique`/`refine` built-ins that need it, arrive with composable waves (`--input-from`) in a future release.
 
@@ -315,7 +321,7 @@ The `version` field is set with **`--pack-version <semver>`**, not `--version` �
 
 **Precedence: flag > pack > config default > built-in default.** A pack only fills in values you didn't type explicitly on the command line — anything you do pass always wins, and the pack is recorded on the run either way (see below), so a hand-tuned invocation of a saved pack is never ambiguous about what actually ran.
 
-**`--from-run <id>`** builds a pack from an existing council run, fanout wave, or solo session instead of flags — resolution order is council pointer → wave `metadata.json` → solo `metadata.json`. It captures the bench/model, chair/critic/lenses, and the run options that were actually used; **briefing text is never captured**, only a template *reference* when the source run recorded one.
+**`--from-run <id>`** builds a pack from an existing council run, fanout wave, or solo session instead of flags — resolution order is council pointer → wave `metadata.json` → solo `metadata.json`; the council pointer goes through the same fence as `status` and `list`, so one naming a directory outside the project (or a network path) is reported as not found. The run's own files are not trusted for paths: a recorded template is kept only when it is a plain template name. It captures the bench/model, chair/critic/lenses, and the run options that were actually used; **briefing text is never captured**, only a template *reference* when the source run recorded one.
 
 **Where packs live.** One JSON file per pack, `~/.config/amicus/packs/<name>.json`. Re-saving an unchanged pack is a no-op; saving a changed pack under an unchanged version string auto-bumps its patch version instead of silently overwriting history. Every pack also carries a content hash (sha256 of its canonical, sorted-key JSON form, first 12 hex chars) computed fresh on every read — a hand-edited pack whose `version` field you forgot to bump still gets a distinct hash on any run that used it.
 
@@ -397,7 +403,7 @@ amicus models --check --live   # + probe every stored alias with a real leg (spe
 authored) is not reported STALE when that direct form is missing from the vendor's
 direct namespace while the OpenRouter route still serves — a gateway-only route with
 no direct sibling is a routing choice, not staleness. Deliberately gateway-only
-entries (e.g. `gpt-pro`) are annotated as such and are never offered a retarget.
+entries (e.g. `gpt-pro`) are annotated as such (`gatewayOnly`) and have no direct form at all, authored or derived: the default alias is the pin's own `openrouter/...` id, so a launch goes through OpenRouter, `--gateway direct` on it stops with `gateway_conflict`, and no missing direct form is ever reported STALE or offered a retarget. If that OpenRouter route itself is delisted, `models --check` reports it STALE like any other alias, with a `fix: amicus setup --add-alias ...` line when the catalog has a same-vendor candidate.
 
 ### Aliases: following vs pinned
 
@@ -490,7 +496,70 @@ amicus abort <id>                    # Stop one running session
 amicus abort <id> --json             # Machine-readable abort result
 amicus abort --all                   # Stop all running sessions in this project
 amicus abort --all --json            # Machine-readable abort result (scope: "all")
+```
 
+**How `amicus abort` stops a process.** It marks the run aborted first; a running session, wave or
+council run sees the mark within a few seconds and stops itself. Only if the process is still running
+after the grace window (5 s, `AMICUS_ABORT_GRACE_MS`) does amicus send it a stop signal, and only to a
+process amicus recorded itself when it started that run. `amicus abort <waveId>` now also waits out
+that grace window and then stops the wave's recorded process and the engine the wave started, as
+`amicus_abort` already did. The record lives in the user-level amicus folder (`process-records`, next to
+the session index; `AMICUS_CONFIG_DIR` moves both), one small file per process, holding the process id,
+this machine's token, the identity of this start of the machine, and on Linux the process's start time.
+The machine token is a random id amicus creates once per machine and user, in a local folder that file
+sync and roaming do not normally carry (`%LOCALAPPDATA%\amicus\` on Windows,
+`~/Library/Application Support/amicus/` on macOS, `$XDG_STATE_HOME/amicus/` or `~/.local/state/amicus/`
+elsewhere; `AMICUS_MACHINE_TOKEN_DIR` moves it, `AMICUS_CONFIG_DIR` does not). Copying or syncing that
+folder between machines defeats the check. If no token can be created, runs start with a warning that
+`abort` cannot stop their process. The start of the machine is identified on Linux by the kernel's boot
+id, and elsewhere by the boot time amicus derives from the clock and the system uptime. The host name is
+recorded for diagnostics only. The process that owns a record refreshes it every few minutes while it
+runs. A process id written in a run's own files is never signalled.
+Immediately before each signal amicus reads the record again. No signal is sent, and the result says
+why in one sentence, when:
+
+- there is no record of the run's process on this machine (for example, the run was started by an
+  earlier version, on another machine, or with another `AMICUS_CONFIG_DIR`);
+- the recorded process has exited;
+- a process with the recorded id is running, but amicus cannot confirm it is the one it started,
+  because the record was made during an earlier start of this machine or on another machine (another
+  machine token, or no token);
+- the record was made during an earlier start of this machine or on another machine, and no process
+  with that id is running here;
+- on Linux, the recorded process id now belongs to a different process;
+- the record has not been refreshed for more than 24 hours (the run is still marked aborted and stops
+  itself at its next check);
+- the record names the process running the abort;
+- the record folder or file cannot be read safely.
+
+A record from an earlier start of this machine or from another machine (for example, a configuration
+folder synced between machines) is kept until it is 24 hours old, and is never signalled. Outside Linux,
+setting the clock by more than a minute makes amicus unable to confirm a record made before the change;
+changing the host name has no effect. On Windows, turning the machine off with Fast Startup on resumes the
+same start of the machine, so a record left by a process that ended in that shutdown still counts as
+this start until it is checked or 24 hours old.
+
+When the MCP server starts an amicus process (`amicus_start`, `amicus_resume`, `amicus_continue`,
+`amicus_fanout`, `amicus_council_run`), it records that process in its own launch record, which never
+replaces another record. The server removes it when the process exits, and the process removes it once
+it has recorded itself, which it does only once it owns the session or run (a started, resumed or
+continued session: once it holds the session's lock). While the process runs, the server refreshes its
+launch record; a launch record that is not refreshed is not used after ten minutes, and the server's own
+exit removes the ones it still holds. An abort stops every process amicus has confirmed for the id, and
+lists each one once (at most 16 in a result). A record for the id that cannot be used safely is reported,
+not passed over. So a resume of a
+session that is still running leaves the original's record alone: if the resumed process cannot take
+the lock it exits and its launch record goes, and an abort stops the original; if it can, both are
+recorded and an abort stops both. A continued session is recorded like a started one.
+
+If a process amicus did not stop is still running, end it yourself (Task Manager on Windows, Activity
+Monitor or `kill` on macOS and Linux). If amicus cannot write a record when a run starts, it says so then
+(a warning line on stderr, or a notice on the MCP result): `abort` can mark that run but not stop its
+process. On macOS and Linux amicus checks that the record folder is a real folder owned by you and closed
+to other users; it does not check the folders above it (`~/.config/amicus`, `~/.config`), so keep those
+writable only by you.
+
+```bash
 amicus setup --api-keys              # Open just the API-key window
 amicus setup --add-alias fast=google/gemini-2.5-flash   # Add/override one alias (bare canonical)
 ```
@@ -636,6 +705,7 @@ Runs every check below, in order, and prints a ✓/⚠/✗ line for each plus a 
 | `aliases` | Your configured aliases still resolve against the catalog | warn |
 | `output-budget` **(#218)** | `outputBudget` is a positive integer and says which alias routes have a known catalog ceiling; whether an ambient `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` is honoured or overridden; flags a malformed `outputBudget`, and a malformed ambient flag whenever it would govern — beside a valid budget the ambient value is only reported as overridden (only a plain positive integer is measured to be honoured; `64000abc` and `0` fell back to 32,000 without a word) — and a budget that takes at least half of a route's context window; lists `openai/` alias routes apart (no output reservation on a leg that resolves direct, and which gateway a leg takes is a launch-time decision the row cannot read) | warn |
 | `curated-pins` **(#238)** | The pins the package ships — count, newest `verifiedOn`, how many sit behind the catalog cache (the same drift/newer-sibling lines `models --check` prints). In the amicus source checkout the row carries the reset command, `node bin/amicus.js aliases --review --owner`; an installed copy gets the facts only | warn (checkout only) |
+| `seat-promotion` **(#257)** | No alias (with the model it resolved to) had a council seat lost in 2 of its last 3 council runs because it answered only in its reasoning channel. Reads `council-ledger.jsonl`; cannot fire until two council runs are recorded by a release after 4.16.2, nor where the config directory starts empty on every run (amicus's council-review workflow) | warn — never error |
 | `anthropic-base-url` | `ANTHROPIC_BASE_URL` isn't host-form (host-form 404s every direct-Anthropic leg unless normalized) | warn |
 | `opencode-bin` | The OpenCode engine binary is on `PATH` | error |
 | `engine-mcp` | The engine copy `npx -y amicus@latest mcp` would actually launch (catches a broken npx-cache copy a healthy local install would hide, and a version-skewed one — present but the wrong opencode-ai release vs. the global install, #133) | warn (error only if there's exactly one npx-cache copy and it's broken; also warns, never errors, on engine version skew between the npx copies and the global install) |
@@ -655,6 +725,8 @@ Runs every check below, in order, and prints a ✓/⚠/✗ line for each plus a 
 
 **`output-budget`** reads the stored `outputBudget` and the `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` this process sees, and reports what the value reaches (see [Output budget](configuration.md#output-budget-outputbudget)): how many alias routes have a known catalog ceiling and which do not (the engine clamps those its own catalog knows; a model neither knows receives the budget as-is and may be refused by a provider that enforces its ceiling — a warning, with the remedy of lowering the budget, only when the budget is above the engine's 32,000 default, since below it the flag never raises what goes out; the same rule decides whether a missing catalog cache is a warning), and whether a budget takes at least half of a route's context window. An `openai/` alias route is listed apart from both counts: on a leg that resolves **direct** to that provider the engine drives it through the Responses API, whose request carries no output-limit field at all (probe M5/M13/M22), so neither the stored budget nor the ambient flag reaches it. Which gateway a leg takes is a launch-time decision this row cannot read (`--gateway`, `routing.prefer`, key presence), and the `openrouter/openai/…` form of the same model does carry the reservation (M1/M9). The malformed cases are the ones worth the row: only a plain decimal integer is measured to be honoured — `64000abc` and `0` were ignored *silently* and sent 32,000 (probe rows D1/D2) — so any other form is reported as unmeasured rather than healthy, and `doctor` is where that surfaces — including a malformed `outputBudget` sitting next to an ambient flag, where the row says which value actually governs and — if the ambient value is valid — gives it the same route analysis a budget gets.
 
+**`seat-promotion`** reads the council ledger (`council-ledger.jsonl` in the config directory) and warns when an alias — with the model it resolved to — had a seat lost in 2 of its last 3 council runs because it answered only in its reasoning channel, so the council did not count it as a review; it names the alias and the count and says to re-seat it. "Its last 3 runs" are the runs that recorded a ledger row for that seat, newest by append order. It only warns, so the exit code never moves. On a bench that repeats an alias (`--models gpt,gpt`) those seats share one ledger row, which is marked when any of them was lost. It reads a `promoted` field that ledger rows carry only from the first release after 4.16.2, so it **cannot fire until two council runs have been recorded by such a release**. It also **cannot fire where the config directory starts empty on every run**, as in amicus's own council-review workflow; a CI job that keeps its config directory between runs has ledger history and can fire it.
+
 `--fix` self-heals five of the checks above in place: reprovisions Electron, copies the OpenCode engine into a broken npx-cache install, removes a duplicate legacy MCP entry, sweeps orphaned session-index tmp files, and sweeps orphaned per-session metadata tmp files (both tmp sweeps only ones older than 60s). It does **not** start a local server for you — `local-providers` stays a warning until you start the server yourself.
 
 Exit code is `1` if anything is `error`, else `0` (same rule drives `--json`'s `ok` field).
@@ -669,11 +741,11 @@ amicus spend --json          # Machine-readable (versioned doc)
 
 Reads `~/.config/amicus/spend-ledger.jsonl` (one row per completed run/leg) and prints a most-expensive-model-first table: runs, input/output tokens, cost, and a **source mix** `r<N>/e<N>/u<N>` — how many of that model's runs were `reported` (billed cost from the provider), `estimated` (tokens × cached catalog pricing), or `unknown` (neither available). A trailing total line sums everything, plus your remaining OpenRouter credit when a key is configured.
 
-**Cost markers** — the shared convention behind every dollar figure Amicus prints, not just `spend`'s table: a bare `$1.23` (no `~`) is a provider-reported cost; `~$1.23` is estimated from tokens × cached pricing; `?`/`—` mark a cost Amicus has no data for at all. A model whose rows are *all* unpriced shows `?` in the cost column rather than a measured-looking `$0.0000`, and whenever any row is unpriced the table adds an explicit `N unpriced row(s) — cost unknown and NOT in the total; real spend is at least this much.` line under the total. Unknown is never silently folded into the number: `amicus spend --json` carries `unpricedRows` on `total`, each `byModel` entry, each `group`, and `wasted`.
+**Cost markers** — the shared convention behind every dollar figure Amicus prints, not just `spend`'s table: a bare `$1.23` (no `~`) is a provider-reported cost; `~$1.23` is estimated from tokens × cached pricing; `?`/`—` mark a cost Amicus has no data for at all. A model whose rows are *all* unpriced shows `?` in the cost column rather than a measured-looking `$0.0000`, and whenever any row is unpriced the table adds an explicit `N unpriced row(s) — cost unknown and NOT in the total; real spend is at least this much.` line under the total. Unknown is never silently folded into the number: `amicus spend --json` carries `unpricedRows` on `total`, each `byModel` entry, each `group`, and `wasted`. The token column follows the same rule: a bucket in which no row reported a token count prints `—` instead of `0/0`, and its `tokens` is `null` in `--json` and in `amicus_spend` (on `total`, each `byModel` entry, each `group` and `wasted`); a bucket sums the rows that reported. Ledger rows written before this change that hold all-zero tokens are treated as not reported, since a completed call cannot have used zero tokens; no ledger column or schema version changed.
 
 **A priced row can still understate.** A leg whose own cost resolved perfectly but which spawned a subagent whose child-session spend could not be determined writes a **priced** row — it lands in the `r` bucket and contributes to the total, so `unpricedRows` cannot see it. Those rows carry `subtreeUnknown: true` in the ledger and are counted as `unattributedSubtreeRows` everywhere `unpricedRows` lives, and the table adds a second, differently-worded line: `N row(s) spawned a subagent whose CHILD session spend could NOT be determined — real spend is HIGHER than this total.` The distinction matters — "we could not see this leg at all" and "we saw this leg but not what it spawned" are different facts, and a row can be counted in both. This is the same money `council run` reports as `costExact: false` / `subtreeUnknownLegs`; before v4.4.1 the two surfaces disagreed about it.
 
-**`unknown` means "we observed nothing we can price", not "it was free".** A run whose captured **input/output** token totals are both zero resolves to `{amount: null, source: 'unknown'}` — never to `$0` — because pricing a zero-token total as `0 × catalog` would assert a bill we cannot support and would silently under-count the `--max-cost` ceiling. That holds even when the run *did* report cache or reasoning tokens: the estimate prices input and output and nothing else, so a leg observed only in those currencies is genuinely unpriceable, and calling it $0 would be the same fabrication one corner over. (Pricing them properly needs catalog fields that may not exist; when they do, the predicate and the estimate widen together.) Councils surface the same distinction: `run.json`'s `usage` block carries `unknownLegs` and `costExact`, the human summary appends `+ N leg(s) unknown — real spend is at least this much`, and the workspace's budget gauge switches to an indeterminate (hatched) band with a `≥` readout instead of claiming a percentage it cannot know.
+**`unknown` means "we observed nothing we can price", not "it was free".** A run whose captured **input/output** token totals are both zero resolves to `{amount: null, source: 'unknown'}` — never to `$0` — because pricing a zero-token total as `0 × catalog` would assert a bill we cannot support and would silently under-count the `--max-cost` ceiling. That holds even when the run *did* report cache or reasoning tokens: the estimate prices input and output and nothing else, so a leg observed only in those currencies is genuinely unpriceable, and calling it $0 would be the same fabrication one corner over. (Pricing them properly needs catalog fields that may not exist; when they do, the predicate and the estimate widen together.) Councils surface the same distinction: `run.json`'s `usage` block carries `unknownLegs` and `costExact`, the human summary appends `+ N leg(s) unknown — real spend is at least this much`, and the workspace's budget gauge switches to an indeterminate (hatched) band with a `≥` readout instead of claiming a percentage it cannot know. A leg on which no message showed a single positive token count (the provider reported nothing, or the engine left its all-zero placeholder; a completed call cannot have used zero input and zero output) records `usage.tokens: null` rather than zeros: in its `metadata.json`, the `--json` documents, a council's `runStats`, and its spend-ledger row. Any positive count, cache-only included, keeps the summed numbers. Its cost resolves to `unknown` exactly as above.
 
 **Subagent (child-session) spend is attributed to the leg that spawned it.** A leg that calls the `task` tool spawns a *child* OpenCode session that OpenCode bills separately and does **not** roll into the parent session's cost. Amicus walks those sessions when the leg finishes and adds their measured spend to the run total, reporting how much came from them as `cost.subtreeCost` / `cost.subtreeSessions`. The child's price comes from OpenCode's own billing, never from a catalog estimate — the SDK's session record carries no model id, so an estimate would be a guess. Where a subtree cannot be fully accounted for (the walk failed, a bound was hit, or a child reported work with no cost), the run carries `subtreeUnknownLegs` and `costExact: false` instead of a number: `costExact: true` means "this is the whole bill", not merely "every leg reported tokens".
 
@@ -907,6 +979,8 @@ flags for MCP-only hosts.
 claude mcp add-json amicus '{"command":"npx","args":["-y","amicus@latest","mcp"]}' --scope user
 ```
 
+The MCP registrations amicus manages (Claude Code, Claude Desktop) are updated the next time registration runs: an install, an upgrade or `amicus init`. When the `claude` launcher found on PATH is a script (such as `claude.cmd`), amicus registers through the Claude Code configuration file instead of running it.
+
 MCP tools: `amicus_start`, `amicus_status`, `amicus_wait`, `amicus_read`, `amicus_list`, `amicus_resume`, `amicus_continue`, `amicus_abort`, `amicus_setup`, `amicus_guide`, `amicus_fanout`, `amicus_council_tally`, `amicus_council_stats`, `amicus_verdict`, `amicus_council_run`, `amicus_spend`
 
 The async pattern is **start → status → read**: `amicus_start` (or `amicus_fanout`) returns immediately, you poll `amicus_status`, then call `amicus_read` once the status is terminal.
@@ -917,7 +991,7 @@ Session statuses: `running`, `complete`, `aborted`, `crashed`, `error`, `timed-o
 
 ### MCP tool parameters
 
-Every tool below also takes an optional `project` — an absolute path naming the working directory the call resolves against, auto-detected from the caller's cwd when omitted. `amicus_setup` and `amicus_guide` take no parameters at all; `amicus_council_stats` takes only `project`; and `amicus_spend`'s nine filters are described in the paragraph above. A handful of parameters not listed here are filled in by the calling agent from facts only it can see (the Cowork VM process name, the parent session UUID) rather than chosen by you — they are documented in the tool schema the agent reads, and pinned as such in `tests/mcp-tool-params-docs.test.js`.
+Every tool below also takes an optional `project` — an absolute path naming the working directory the call resolves against, auto-detected from the caller's cwd when omitted. A `project` you pass must lie, by its real location, in a folder the MCP client opened, the folder the MCP server was started in, a folder listed in `AMICUS_PROJECT_ROOTS` (or `AMICUS_PROJECT_DIR`), or the temp folder; the home folder as such does not count. To use another folder, add it to `AMICUS_PROJECT_ROOTS` in the MCP server's environment. None of these sources counts when it is a filesystem root (`/`, a drive root such as `C:\`, a network share root), judged by its real location as Node's native realpath reports it: a link to a root is a root, and a drive whose real location is a folder (a `subst` drive, when realpath reports the folder it stands for) is that folder. A volume mounted on a folder (`/Volumes/USB`, a Linux mount point, an NTFS mounted folder) is not a filesystem root to amicus: it counts like any other folder, so list a folder inside it rather than the mount point. A source left out is named once in the server's log and on the tool result. With no `project`, the default is the first of `AMICUS_PROJECT_DIR`, the client's folder, the server's folder and the home folder that is not a filesystem root; when all of them are roots the call is refused and says to set `AMICUS_PROJECT_DIR`. The same rule applies to a session, wave or leg that is not in the call's project and is found by id through the session index (`sessions-index.json`): over MCP it is used only when the project the index names lies in one of those folders, and otherwise the tool answers as for an id that does not exist. Everything the MCP server starts inherits its marker (`AMICUS_UNDER_MCP_SERVER=1`): the amicus processes it launches, the Workspace window it opens, the engine those processes start, and any shell or `amicus` command a model runs there; none of them uses the index. In your own terminal the command line still reaches any indexed session by id. `amicus_setup` and `amicus_guide` take no parameters at all; `amicus_council_stats` takes only `project`; and `amicus_spend`'s nine filters are described in the paragraph above. A handful of parameters not listed here are filled in by the calling agent from facts only it can see (the Cowork VM process name, the parent session UUID) rather than chosen by you — they are documented in the tool schema the agent reads, and pinned as such in `tests/mcp-tool-params-docs.test.js`. Every value a tool passes on to the amicus process it starts travels as one `--flag=value` argument and must match that parameter's format; a value that does not (a `tag`, `taskId` or session id that starts with `-`, for example) is refused and nothing is launched. Values a `pack` supplies meet the same rules as values you pass directly: a pack value of the wrong type (a string where a boolean or a number belongs) is refused, naming the argument.
 
 **`amicus_start`** — spawn a session with another model.
 
@@ -935,11 +1009,11 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `summaryLength` — fold-summary verbosity: `brief`, `normal` (default), or `verbose`.
 - `windowPosition` — where the interactive window lands: `right` (default), `left`, or `center`.
 - `pack` — [policy pack](#policy-packs) name or path supplying defaults; explicit params still win.
-- `tag` — a 1-64 character label (letters, digits, `_`, `-`) for `list`/`search`/`spend` grouping.
+- `tag` — a 1-64 character label (letters, digits, `_`, `-`; not starting with `-`) for `list`/`search`/`spend` grouping.
 
-**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id).
+**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text. Over MCP every string in the documents of `amicus_status`, `amicus_wait`, `amicus_list` and `amicus_abort` comes back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`, at most 800 characters), and a `status`, `mode` or `phase` outside its fixed list reads `(a status that cannot be shown)` (or `mode`, `phase`). `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
 
-**`amicus_abort`** — stop a running session. Takes `taskId`.
+**`amicus_abort`** — stop a running session. Takes `taskId`. It signals only a process amicus recorded itself when it started the run (see "How `amicus abort` stops a process" above); its `message` says a stop is planned only when one is, `processes` lists each recorded process a stop is planned for (`kind`, `pid`), and a `notice` says when nothing was signalled and why. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
 
 **`amicus_wait`** — block until a run reaches a terminal state, replacing a sleep+poll loop.
 
@@ -950,7 +1024,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 **`amicus_read`** — read a finished session. Every mode is capped at ~50KB.
 
 - `taskId` — the task to read.
-- `mode` — `summary` (default), `conversation`, or `metadata`. Paging is ignored in `metadata`.
+- `mode` — `summary` (default), `conversation`, or `metadata`. Paging is ignored in `metadata`. In `summary` mode a run that answered only in its reasoning channel, or that got an engine error after its text, carries the same `Note:` line a solo run prints on stderr, after the model header. The header and the notes are one sanitized line each and come first on a read without `offset` (or with `offset` 0, `tail` included); `offset`/`limit`/`tail` page the summary text itself, so a later page omits them. In `metadata` mode every key and string of the record is sanitized the same way (a record that needs no change comes back as it is on disk) and the record is returned inside the untrusted-output fence, like the summary (parse the text between the notice and the closing tag); a file that is not a JSON object is answered with one fixed sentence, fenced too.
 - `offset` — byte offset to start from (0-based). Suppresses the cap and the truncation notice, and takes precedence over `tail`.
 - `limit` — max bytes to return (1-51200). Defaults to the cap.
 - `tail` — return the LAST `limit` bytes instead of the first. Ignored when `offset` is given; it is also the implicit behaviour when content exceeds the cap and neither is set.
@@ -995,12 +1069,12 @@ Every tool below also takes an optional `project` — an absolute path naming th
 
 **`amicus_council_run`** — the full headless council engine, no orchestrating agent required.
 
-- `briefingFile` — path to the briefing (self-contained material + criteria). Councils always brief via file; the file is copied into the run dir.
+- `briefingFile` — path to the briefing (self-contained material + criteria). Councils always brief via file; the file is copied into the run dir. Over MCP it must lie, by its real location, inside a root the MCP client declared, a folder listed in `AMICUS_PROJECT_ROOTS`, or the temp folder; the call's project counts too when it lies in one of those, in `AMICUS_PROJECT_DIR`, or in the folder the MCP server was started in (none of these counts when it is the home folder or holds it). A host that declares no folders and starts the server outside the project needs these files in the temp folder or a listed folder, and so does a host that starts the server in the home folder (a source that is the home folder, or holds it, does not count for these files). The folder the server was started in is a trust source: when it is a folder under home, such as Documents, every project below it counts. The file must be a regular file with one name on disk, reached with no link or junction on the way below that folder (the file itself included): pass the real path of a file kept behind a link. The same applies to `claudeReviewFile`, to a `pack` given as a path, and to a template path named inside that pack. The command line is unchanged.
 - `models` — 2-10 bench seats, or `council` to name a saved council or a built-in bench instead.
 - `chair` — the synthesizing model (default `deepseek`). Must NOT be a bench seat.
 - `critic` — swap one bench seat to an adversarial brief. Must BE a bench seat; mutually exclusive with `lenses`.
 - `lenses` — one expert lens per seat (count must equal seat count). Forces no-ledger; mutually exclusive with `critic`.
-- `outDir` — the run directory. Default `<project>/council-<runId>/`. Refused, before anything is written, when it already holds another run's `run.json`; the error names that run.
+- `outDir` — the run directory. Default `<project>/council-<runId>/`. Refused, before anything is written, when it already holds another run's `run.json` (the error names that run), when a folder the run writes in (the run directory, its `_scratch`, or the `.claude` and sessions folders below them) holds a link, or when it leads outside the project through one.
 - `maxCost` — whole-run USD ceiling, checked before each paid stage launch.
 - `noCostGate` — disable the per-leg price gate for the WHOLE run, repairs and chair included. Independent of `maxCost`, which still caps the total. See [Cost gate](configuration.md#cost-gate).
 - `timeoutMinutes` — per-leg timeout in minutes (fanout semantics). Default 15.
@@ -1029,7 +1103,7 @@ The `--agent` option controls which OpenCode agent drives the session:
 | **Build** | Full-access primary agent (headless default) | Read, write, bash, task |
 | **Plan** | Analysis without edits | Read, search, bash; no edits |
 
-`--agent Chat` is interactive-only and incompatible with `--no-ui`. Custom agents defined in `~/.config/opencode/agents/` or `.opencode/agents/` are also supported.
+`--agent Chat` is interactive-only and incompatible with `--no-ui`. Custom agents defined in `~/.config/opencode/agents/` are also supported, and a project's own `.opencode/agents/` when the project is trusted ([Project-level engine configuration](configuration.md#project-level-engine-configuration)).
 
 ---
 

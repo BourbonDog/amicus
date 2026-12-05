@@ -256,3 +256,37 @@ describe('#263 r1 B3/D1 — the probe marker is private, not a wire field', () =
     expect(formatSessionStatusSuffix(round)).toBe(' (session: unknown)');
   });
 });
+
+describe('#263-B1: engine text is redacted BEFORE it is truncated', () => {
+  // Obviously fake: 'FAKE' plus 60 zeros, in the two shapes the redactor knows
+  // (redact-provider-error.js: a `/keys/<id>` path segment, a key-ish query parameter).
+  const FAKE_ID = `FAKE${'0'.repeat(60)}`;
+  const KEY_URL = `https://openrouter.ai/workspaces/default/keys/${FAKE_ID}`;
+
+  test('R1 a retry message carrying a key-management URL renders with the id redacted', () => {
+    expect(formatSessionStatusSuffix({ type: 'retry', attempt: 2,
+      message: `402 credit refused, see ${KEY_URL} for limits` }))
+      .toBe(' (session: retry attempt 2 — 402 credit refused, see '
+        + 'https://openrouter.ai/workspaces/default/keys/<redacted> for limits)');
+  });
+
+  test('R2 a failed probe detail carrying a key id in a query parameter renders redacted', () => {
+    expect(formatSessionStatusSuffix(probeUnknown('failed', `GET /x?api_key=${FAKE_ID} failed`)))
+      .toBe(' (session: unknown — probe failed: GET /x?api_key=<redacted> failed)');
+  });
+
+  test('R3 an id that straddles the 200-character cap leaves no fragment behind', () => {
+    const out = formatSessionStatusSuffix({ type: 'retry', attempt: 1, message: `${'z'.repeat(140)} ${KEY_URL}` });
+    expect(out).toContain('/keys/<redacted>');
+    expect(out).not.toMatch(/keys\/FAKE/);
+  });
+});
+
+describe('owner amendment 2026-12-03: a bare key is redacted BEFORE truncation too', () => {
+  test('R4 a legacy sk- key straddling the 200-character cap leaves no fragment behind', () => {
+    const key = ['sk', `FAKE${'0'.repeat(44)}`].join('-');
+    const out = formatSessionStatusSuffix({ type: 'retry', attempt: 1, message: `${'z'.repeat(170)} ${key}` });
+    expect(out).toContain(' <redacted>');
+    expect(out).not.toMatch(/sk-FAKE/);
+  });
+});

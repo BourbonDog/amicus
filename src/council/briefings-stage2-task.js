@@ -160,7 +160,7 @@ const BRIEFING_FENCE_PREAMBLE = [
  * neither is byte-identical.
  * ⚠️ THE BOUNDARY IS SOFT: an entity escape is a convention about how a reading
  * model interprets bytes, not a parser guarantee — some models decode
- * `&lt;/…&gt;` back while reading. It is defense in depth on top of the
+ * `&lt;/…>` back while reading. It is defense in depth on top of the
  * PREAMBLE above, which is the load-bearing protection, not a replacement for
  * it. Stated at length in src/utils/untrusted-fence.js ::
  * defangOutboundFenceTags.

@@ -316,12 +316,71 @@ more.
 |----------|---------|---------|
 | `LOG_LEVEL` | Log verbosity: `error` \| `warn` \| `info` \| `debug`. Keep `error` (the default) for clean LLM consumption; use `debug` to diagnose poll issues. | `error` |
 | `AMICUS_CONFIG_DIR` | Override the entire config directory — keys, model catalog, session index. Useful for isolated test environments. | `~/.config/amicus` |
+| `AMICUS_MACHINE_TOKEN_DIR` | Where amicus keeps this machine's token, which tells its own process records from another machine's. A local folder on purpose: `AMICUS_CONFIG_DIR` does not move it, and copying or syncing it between machines defeats the check. | `%LOCALAPPDATA%\amicus` (Windows), `~/Library/Application Support/amicus` (macOS), `$XDG_STATE_HOME/amicus` or `~/.local/state/amicus` |
 | `AMICUS_ENV_DIR` | Override just the `.env` file directory (keys only). The legacy `SIDECAR_ENV_DIR` name was removed in v2.0.0 — only `AMICUS_ENV_DIR` is read now. | `~/.config/amicus` (the config dir) |
 | `AMICUS_FANOUT_MAX_LEGS` | Cap the number of concurrent legs in a single fanout wave. Protects against accidental runaway costs when `--models` is a long list. Non-positive or non-integer values fall back to the default. | `10` |
 | `AMICUS_MCP_CLIENT` | Force the MCP server's `--client` value (`code-local`, `code-web`, or `cowork`) instead of auto-detecting it from the caller's MCP `initialize` handshake (`clientInfo.name`). Invalid values are ignored (with a warning) and detection proceeds normally. Note: `code-web` requires an explicit `--session-dir` and is not usable for MCP-spawned sessions. | auto-detected |
 | `AMICUS_MAX_SESSIONS` | Maximum number of concurrent sessions the shared OpenCode server (`src/utils/shared-server.js`) will track before rejecting new ones. Renamed from `SIDECAR_MAX_SESSIONS` in v2.0.0. | `20` |
 | `AMICUS_BASE_URL_NORMALIZE` | Set `0` to stop amicus from carrying a host-form `ANTHROPIC_BASE_URL` into the engine as `<value>/v1`. Host-form is the Anthropic-SDK convention (the SDK appends `/v1`); OpenCode treats the value as a full prefix, so unnormalized host-form 404s every direct-Anthropic leg. | `1` |
 | `AMICUS_NO_NETWORK_PROBES` | Set `1` to turn off the live provider probes `amicus doctor` runs AND the weekly background catalog refresh + the once-a-day alias notice (#238 D5). Only the literal `1` counts. | *(unset)* |
+| `AMICUS_TRUST_PROJECT_CONFIG` | Trust project-level engine configuration (see below). `1` or `true` trusts; `0`, `false` or empty does not; any other value is treated as not trusted. | *(unset)* |
+
+### Project-level engine configuration
+
+Project-level engine configuration is no longer loaded unless trusted. "Project-level" means an
+`opencode.json`, `opencode.jsonc` or `.opencode/` directory in the project directory or in any
+parent up to the repository root. Your global configuration (`~/.config/opencode/`) still loads,
+and so does a file you name with `--mcp-config <path>`.
+
+- Untrusted (the default): Amicus starts the engine with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and
+  does not read MCP servers from the project's `opencode.json`.
+- Project instruction files: when a project is not trusted, its instruction files (`AGENTS.md`,
+  `CLAUDE.md`, `CONTEXT.md`) at the project root and in its parents are not loaded by the engine
+  either (the engine's behaviour, read in its source; Amicus does not verify it), and Amicus prints
+  no notice for these files. Instruction files in subdirectories are different: the
+  engine still attaches a subdirectory's `AGENTS.md` when a file in that directory is read, trusted
+  or not, so that text from the project still reaches the model.
+  Measured: with project configuration not loaded, a relative `instructions` entry in your global
+  engine configuration no longer resolves against the project directory; use an absolute path
+  (or trust the project) if you relied on that.
+- To trust a project, use one of these (the first one that is set decides):
+  1. `--trust-project-config` on the command line (CLI only). The bare flag, `=true` and `=1`
+     trust. `=false`, `=0` and `--no-trust-project-config` are an explicit no: an explicit false
+     on the command line overrides the environment and the config. Any other value is a usage
+     error, and so is giving the flag twice with one trust and one no (whatever the order). The
+     flag is accepted only by the commands that start the engine (`start`, `continue`, `resume`,
+     `fanout`, `council run`, `models --check --live`); on any other command it is a usage error;
+  2. `AMICUS_TRUST_PROJECT_CONFIG`: `1` or `true` trusts; `0`, `false` or empty does not; any other
+     value is treated as not trusted;
+  3. `"trustProjectConfig": true` in `config.json`; `false` does not trust, and any non-boolean
+     value is treated as not trusted.
+
+  The environment variable and the config key trust every project, including any directory an MCP
+  tool call names as its project.
+- The MCP server honours only the environment variable (in the server's own environment) and the
+  config key; a flag on a command an MCP tool starts is not honoured.
+- If your own environment already sets `OPENCODE_DISABLE_PROJECT_CONFIG` (to `1` or `true`), that
+  setting is respected: project-level configuration stays ignored even when you trust the project,
+  and the notice says so.
+- When project-level configuration was present and ignored, a one-line `Notice:` on stderr names
+  what was ignored (file kinds only) and how to trust the project. When a trust setting was present
+  but could not be applied, the notice says why, even when there was nothing to ignore. Nothing is
+  printed when there was nothing to ignore and no trust setting failed to apply.
+- Under `--json`, the same sentence (without its `Notice: ` prefix) is also an entry of the
+  top-level `notices` array of the document on stdout: the run, wave or council-run document, or
+  the error envelope when the command is refused.
+- Under the MCP server the notice says that project-level configuration was not loaded and that
+  the person running Amicus can choose to trust the project (pointing here); it names no flag,
+  variable or key. The result of `amicus_start` (on the shared engine or a CLI child),
+  `amicus_resume`, `amicus_continue`, `amicus_fanout` and `amicus_council_run` carries it once: as
+  the one entry of a `notices` array in the tool's JSON and as one text line. A tool that runs a
+  CLI child also writes it to that run's `debug.log`, and on the shared engine a trust setting that
+  could not be applied is also written once per distinct reason to the MCP server's own stderr,
+  which your MCP client keeps in its server log.
+- The MCP shared server reads the setting when it starts: restart the MCP server after changing it.
+  Until then, an `amicus_start` result served by that engine describes what the engine does (for
+  example that project-level configuration is loaded for the call) and says that restarting the MCP
+  server applies the current setting.
 
 ---
 
@@ -596,8 +655,8 @@ Everything lives under `~/.config/amicus/` (`getConfigDir()` in `src/utils/confi
 | `.env` | `amicus setup` / `amicus key` | API keys (`OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`). `0600` permissions. |
 | `model-catalog.json` | `refreshCatalog()` (`src/utils/model-catalog.js`) | The cached provider model list, schema-versioned, with a **24-hour TTL**. Also carries refresh-outcome fields — `lastRefreshAttempt` and `lastRefreshError` — stamped on a *failed* refresh without touching the last-good `models`/`fetchedAt` (a bad fetch never clobbers a good cache). Human-readable JSON; safe to delete, it rebuilds on next use. |
 | `alias-notice-state/` | the exit hook (`src/utils/alias-notice.js`, via `alias-notice-state.js`) | one file per stamp — `last-notified.json`, `last-refresh-spawned.json` (each `{ "at": <epoch ms> }`, written atomically) — and `last-refresh.log`, the last background refresh's own output. Never touches `config.json`. Safe to delete — the notice may fire once more and a refresh may start once more. |
-| `sessions-index.json` | `session-index.js` (`recordSession`, written at session start) | A **global** map of `taskId → project path`, consulted only when a per-project session lookup misses (e.g. an MCP server whose cwd differs from where the session was created). Navigation aid only, never authoritative — a corrupt index degrades to "no entry," never a crash. |
-| `council-ledger.jsonl` | `src/council/ledger.js` (`appendRun`), on every `council tally` | One row per distinct (council model, resolved executable) pair per run — findings raised, severity breakdown, street-cred, conformance. On an ordinary bench that is one row per council model; where **one alias** was served by one executable across more than one seat (a repeated alias, or a chair that is also a bench seat *when its chair and seat legs resolved to the same executable*) those seats collapse into a single row (v4.8), and an alias whose seats resolved differently gets one row per executable. Two *distinct* aliases sharing one resolution still write **two** rows — one per alias — which `amicus council stats` then aggregates into a single executable-keyed group. `runs` in `amicus council stats` counts distinct `meta.runId` values, not rows. At `LEDGER_SCHEMA_VERSION` **2** (v4.7 GOA-7), rows may also carry `resolvedModel` (the executable id that served); legacy-read, no migration — a row without one (all pre-v2 history, plus leg-less rows) aggregates under its alias, and a group is marked `legacy` only when every row in it lacks `resolvedModel`. Read back by `amicus council stats`. |
+| `sessions-index.json` | `session-index.js` (`recordSession`, written at session start) | A **global** map of `taskId → project path`, consulted only when a per-project session lookup misses (e.g. an MCP server whose cwd differs from where the session was created). Over MCP a row is used only when the project it names passes the same project rule as a `project` argument (a folder the client opened, `AMICUS_PROJECT_DIR`, the folder the server was started in, `AMICUS_PROJECT_ROOTS`, or the temp folder; `src/mcp-index-door.js`), and nothing the MCP server starts (it inherits `AMICUS_UNDER_MCP_SERVER=1`: amicus processes, the Workspace window, the engine, a shell a model runs) consults the index; the command line in your own terminal uses every row. Navigation aid only, never authoritative — a corrupt index degrades to "no entry," never a crash. A project is stored as an absolute path (a relative one is resolved against the cwd when the session starts); a relative row written by an older version is left alone by `doctor --fix`, never pruned. |
+| `council-ledger.jsonl` | `src/council/ledger.js` (`appendRun`), on every `council tally` | One row per distinct (council model, resolved executable) pair per run — findings raised, severity breakdown, street-cred, conformance, and `promoted: true` for a seat lost because it answered only in its reasoning channel (#257). On an ordinary bench that is one row per council model; where **one alias** was served by one executable across more than one seat (a repeated alias, or a chair that is also a bench seat *when its chair and seat legs resolved to the same executable*) those seats collapse into a single row (v4.8), and an alias whose seats resolved differently gets one row per executable. Two *distinct* aliases sharing one resolution still write **two** rows — one per alias — which `amicus council stats` then aggregates into a single executable-keyed group. `runs` in `amicus council stats` counts distinct `meta.runId` values, not rows. At `LEDGER_SCHEMA_VERSION` **2** (v4.7 GOA-7), rows may also carry `resolvedModel` (the executable id that served); legacy-read, no migration — a row without one (all pre-v2 history, plus leg-less rows) aggregates under its alias, and a group is marked `legacy` only when every row in it lacks `resolvedModel`. Read back by `amicus council stats`. |
 | `spend-ledger.jsonl` | `src/utils/spend-ledger.js` (`appendSpend`), new in Phase 16 | One row per completed run/leg — tokens + resolved cost. Read back by `amicus spend` for the cross-run rollup. Append is best-effort and can never fail the run it's recording; safe to delete (starts fresh, loses history only). |
 | `packs/<name>.json` (v4.5) | `amicus pack save` (`src/pack/pack-store.js`) | One JSON file per saved policy pack — bench/model, chair/critic/lenses, options, and a briefing-template *reference*. Peer directory of `templates/` below. Safe to inspect, hand-edit, or delete individually; see [Policy packs](./usage.md#policy-packs). |
 | `templates/<name>.md` (v4.5) | You, by hand (your editor is the manager) | User-authored briefing templates; a file here shadows a built-in of the same name. Amicus itself never writes into this directory — there is no `template save`/`rm`. See [Briefing templates](./usage.md#briefing-templates). |
@@ -753,7 +812,11 @@ level includes everything above it.
   // the hard guards both take precedence over this key either way).
   "workspace": {
     "autoOpen": false
-  }
+  },
+
+  // Project-level engine configuration is not loaded unless trusted. `true` trusts every project
+  // (prefer AMICUS_TRUST_PROJECT_CONFIG=1 per run). See "Project-level engine configuration".
+  "trustProjectConfig": false
 }
 ```
 

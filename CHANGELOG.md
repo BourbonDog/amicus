@@ -3,6 +3,707 @@
 All notable changes to Amicus are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semver.
 
+## [Unreleased]
+
+### Security
+
+- **`amicus abort` and `amicus_abort` signal only a process amicus recorded itself.** When amicus
+  starts a session, a fan-out wave, a wave's own engine or a council run, it records that process in
+  the user-level amicus folder (`process-records`, beside the session index; `AMICUS_CONFIG_DIR` moves
+  it). An abort that has to stop a process signals the recorded one, never a process id written in the
+  run's own files; when the two differ, the result says the file's value was ignored. The record is read
+  again immediately before each signal. Nothing is signalled, and one sentence says why, when the
+  recorded process has exited; when a process with the recorded id is running but the record was made
+  during an earlier start of the machine or on another machine, so amicus cannot confirm it is the one it
+  started; when the process id now belongs to another process (Linux); or when the record has not been
+  refreshed by its process for more than 24 hours. A record made during an earlier start of the machine
+  or on another machine is kept until it is 24 hours old and never signalled. The machine is identified
+  by a random token amicus creates once per machine and user in a local folder that sync does not carry
+  (copying or syncing that folder defeats the check; `AMICUS_MACHINE_TOKEN_DIR` moves it), and the start
+  of the machine by the kernel's boot id on Linux and by the boot time elsewhere. The host name decides
+  nothing. A process the MCP server starts gets its own launch record, which never replaces another and
+  goes when that process exits or records itself (only once it owns the session or run; a start, resume
+  or continue, once it holds the session's lock); the server refreshes it while the process runs. An abort
+  stops every process amicus has confirmed for the id and lists each once; a record for the id that cannot
+  be used safely is reported, so aborting a session resumed while its original was still running stops both, or
+  the original alone when the resume could not take the lock. Continued sessions are recorded too. If
+  amicus cannot write a record when a run starts, it says so then, and names the folder kind it could
+  not use. **Upgrade note:** a run started by an earlier
+  version has no record. Aborting it still marks it aborted, which a running session sees and stops on,
+  but amicus sends no signal and says that it has no record of the run's process; if that process is
+  still running, end it yourself (Task Manager on Windows, Activity Monitor or `kill` on macOS and Linux).
+- **`amicus abort <waveId>` now waits out the grace period and then stops the wave's process.** Like
+  `amicus_abort`, a command-line abort of a fan-out wave marks the wave and its legs aborted, waits up to
+  the grace period (5 s, `AMICUS_ABORT_GRACE_MS`), then stops the wave's recorded process and the engine
+  the wave started, if they are still running. Before, it marked the wave and returned at once.
+- **MCP tool arguments are passed to amicus as values and can no longer be read as options.** Each
+  value reaches the amicus process an MCP tool starts as one `--name=value` argument, or the call is
+  refused before anything starts.
+- **Over MCP, pack values are checked against the same rules as direct arguments** (the Changed entry
+  "Over MCP, a pack whose values are not of the documented type" says what is refused).
+- **Amicus starts the programs it depends on from their installed locations.** On Windows every
+  amicus process looks programs up on PATH only, and the processes it starts inherit that rule; the
+  MCP server starts each amicus process with the Node binary that runs the server itself. On
+  Windows, amicus does not start the engine when the folder it is run from (the process's own working
+  folder, not `--cwd` or an MCP `project`; under the MCP server, the server's own folder or
+  `AMICUS_PROJECT_DIR`) holds a file named like the engine program (`opencode`, or `opencode`
+  followed by a dot and anything, such as `opencode.cmd`), and says why; the configuration files
+  `opencode.json` and `opencode.jsonc` do not stop it. When a folder holds a file named like another program amicus uses, amicus says so on
+  stderr, once for that folder. These protections apply once amicus itself is running; how another
+  application starts amicus is outside them. The MCP registrations amicus manages are updated the
+  next time registration runs (an install, an upgrade or `amicus init`), and a `claude` launcher
+  that is a script is registered through the Claude Code configuration file.
+- **A council pointer that names a network or device path is refused before any filesystem
+  call.** `status`, `abort`, `watch`, `list`, `pack save --from-run`, the MCP status, wait, abort and
+  list tools and the Council Workspace now judge the run directory a pointer file records by its text
+  first, so a pointer naming an address that does not answer no longer makes these readers wait. A run directory on a network
+  share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`, `\\.\…`) is now refused
+  with no filesystem call unless the project itself lives on that same share, whose runs keep
+  working. A project opened as a mapped drive (`Z:\proj`) in one session and by its share name
+  (`\\server\share\proj`) in another does not see the runs recorded under the other spelling. A drive
+  letter passes the text check even when it is a mapped network drive (your own mapping), so a
+  disconnected one can still stall a reader. On macOS a run directory under `/net` (an automount map)
+  is refused unless the project is under the same `/net/<host>`; that rule comes from reading the
+  macOS defaults and was not measured on a Mac. On Linux only the Windows-path rule applies.
+- **Links are looked at before they are followed, and amicus works only on the path it checked.**
+  A path amicus takes from a file in the project tree (a council pointer's run directory, a stage's
+  directory in `run.json`, a session, wave or leg id, a resumed session's `filesRead` entry) is
+  resolved by amicus itself, one directory at a time, each link looked at before it is stepped
+  through; amicus then reads, writes and deletes only at the path it reached, and no longer hands the
+  recorded text to the system's own path resolution, which could reach a different directory than
+  the one checked. On the way to the sessions directory or a run directory (the project's `.claude`,
+  its sessions directory, the run directory itself) a link is followed only when its target is local
+  by the same text check (and, for the sessions directory, only when the folder it leads to is inside
+  the project: see the entry on the sessions folder below); a link to another machine (or into macOS
+  `/net`) is refused without being followed, and a directory on the way that cannot be listed is
+  refused too. Below a run directory or the sessions
+  directory amicus creates no links, and it follows none there, wherever one points. A reader refuses
+  a run directory that holds a link (the Council Workspace names the entry), and a command that opens
+  a session through one stops with a message naming it (replace it with the real file or directory).
+  A council run (`council run`, MCP `amicus_council_run`) and MCP `amicus_verdict` with an
+  `outDir` resolve their run directory the same way before they create or write anything, and
+  refuse one that holds a link in it, in its `_scratch`, or in the `.claude` and sessions
+  directories below them, naming the entry. A run directory that does not exist yet is created below
+  the directory amicus reached, and an `outDir` (or an `--out-dir` of a run without a local tool)
+  that reaches a folder outside the project through a link is refused. Each file a run then writes
+  into its run directory is checked again as it is written: the briefing, the reviews, the provisional
+  tally, the debate and chair files, `report.html` and `events.jsonl` are refused, not written through,
+  when one has become a link; `run.json`, `tally-input.json`, `tally.json` and `verdict.json` are
+  written by a rename, which replaces a link instead of following it. The same check applies to every
+  file amicus writes in place into an existing session, wave or leg directory: the conversation, context
+  and summary files, the session lock and, for the MCP tools, the child's `debug.log` and briefing files;
+  `metadata.json`, `progress.json` and `wave.json` there are written by a rename, which replaces a link
+  name (on Windows a rename onto a directory link fails instead) and never writes through it.
+  A `debug.log` that is refused leaves that child without a log file, and the tool result says so in
+  one line. This covers a run's `run.json`,
+  `events.jsonl`, briefing, tally and verdict files,
+  `report.html`, its artifacts, a session's directory and the files read from it, `amicus doctor`'s
+  orphaned-tmp check and the files its `--fix` deletes, and `amicus resume`'s check for changed
+  files. A session, wave or leg id read from a file is used only when it is a plain session id, and
+  every name on the way must be one its directory lists under that exact name (another letter case
+  takes the listed spelling; a short name, a stream or a reserved device name is refused). A refused
+  leg is one row of `amicus status` that says so, and `amicus abort` skips and names it without
+  writing. Each refusal now says why: a spelling the folder does not store, a name Windows reserves,
+  a directory that cannot be listed. When `.claude` or the sessions directory is a link, the session
+  paths amicus prints (for example a `--json` document's `sessionDir`) are the link's target. The
+  project directory itself may be reached through a link, and a project kept under OneDrive is not
+  affected (cloud placeholders do not read as links; measured on Windows).
+- **Use a dedicated `--out-dir` (MCP: `outDir`).** An existing one, `.` included, is refused when it holds any
+  link, even an unrelated one such as a `node_modules` junction; choose an empty folder, or one only amicus writes to.
+- **A run or session file that has a second name on disk (a hard link) is refused,** naming it, and
+  is not written; delete it (or choose a dedicated `--out-dir`).
+- **An `--out-dir` outside the project typed in a short (8.3) spelling is refused** with the spelling
+  message (for example `%TEMP%` on Windows when your user name is longer than 8 characters or holds
+  a space). Type the folder's full name.
+- **A project reached through a link to a network share has its runs refused.** Open the project by
+  its local path, or by the share's own path.
+- **A project opened through an 8.3 short spelling sees its own runs.** amicus places the project's
+  real path with the system's own long spelling (`C:\Users\RUNNER~1\...` becomes the full folder name),
+  so a run recorded with the long spelling is no longer refused as lying outside a project whose
+  working directory, or TEMP, is spelled short. A project on a mapped drive keeps its drive letter. A
+  run recorded through a short spelling and read through the long one is still refused (the walk
+  accepts only names a folder lists); open a project the same way each time.
+- **Correction to the 4.4.0 pointer-fence entry.** It said these readers "resolve and check
+  containment before touching the filesystem at all". For a network path the resolve was itself the
+  touch: it reached the network before containment was decided. The text check above now runs
+  before any filesystem call.
+- **The Council Workspace no longer shows a raw run directory or an OS error message for a run it
+  cannot open.** Its run list, run detail, artifact reads and "Open report" go through the same
+  fence. A run whose directory cannot be read shows `run dir unreadable (<code>)` (for example
+  `ENOENT`) without the directory. A recorded value that is not text no longer breaks the run list.
+- **`amicus pack save --from-run` goes through the pointer fence and keeps only a plain template
+  name.** A pointer the other readers refuse is now refused here as `Session <id> not found`, with the outside-run hint when the
+  pointer names a directory outside the project, and no pack is written. The briefing template a run
+  or fanout wave records is copied into the pack only when it is a plain template name; anything
+  else (a path) is dropped with a fixed warning. The 4.4.0 pointer-fence entry did not cover this
+  command.
+- **A template path that names a network or device location is refused.** A briefing template can
+  come from `--template`, a pack file or a run; a value naming `\\server\share\…`, `//server/share/…`,
+  `\\?\…`, `\\.\…` (or `/net/…` on macOS) is refused before anything is read, whoever supplied it.
+  Built-in names, names in your template store and local paths work as before. A template you kept
+  on a network share is refused too: copy it to a local path (or into your template store). When a
+  pack's template does not resolve, validation now says so without repeating the value.
+- **A council run's `run.json` can no longer point `status` or `abort` at another directory.**
+  Status (the CLI, the MCP status and wait tools, the Workspace's live view) reads a running
+  stage's wave and leg records from the directory that stage records, and abort (the CLI, the MCP
+  tool, the Workspace's Abort button) marks them. Only the run directory itself and its `_scratch`
+  directory (where judge, debate and re-vote legs run) are followed now; any other value is ignored.
+  This also corrects the 4.4.0 entry's "nothing is read or written from the escaping directory",
+  which did not hold for this field.
+- **A path an MCP tool call supplies is judged by its text before any filesystem call.** The
+  `project` argument of every tool, and `amicus_council_run`'s `briefingFile` and
+  `claudeReviewFile` and the `pack` argument, were handed to the filesystem (or to the engine)
+  before the project-root allowlist decided. A network, device or macOS `/net` path is now accepted
+  only when it lies, by text, under an allowed root (home, cwd, temp, `AMICUS_PROJECT_DIR` or
+  `AMICUS_PROJECT_ROOTS`, the client's root); a local path is unaffected. A root listed as a mapped
+  drive does not admit the same share spelled as `\\server\share\…`: list that spelling too. Paths you
+  type on the command line (`--cwd`, `--project`, `--out-dir`) are not restricted.
+- **Abort signals a recorded process id only when it is a valid target.** A council run's
+  `run.json` `pid`, its `spawn.pid`, and a session's `metadata.json` `pid` are files in the project
+  tree. A value that is not a whole number above 1, or that names amicus's own process or its
+  parent, is no longer signalled; `amicus abort` and `amicus_abort` say so in a fixed message, and
+  status treats such a record as one with no pid. A liveness check (which sends no signal) needs only
+  a whole number above 1, so amicus's own process may still be checked; lock files are checked the
+  same way.
+- **`amicus resume` looks only at files inside the project when it checks for changes.** A
+  session's recorded `filesRead` entries that are absolute or climb out of the project are ignored.
+- **Control, bidi and invisible characters in a run's own files no longer reach the council
+  surfaces.** `amicus status`, `amicus list` (council rows), `amicus watch` (the table, the plain
+  milestone lines and `--json` event lines), `amicus_status`, `amicus_list` (council rows), the
+  Workspace run list and the Workspace fold printed strings from `run.json`, `briefing.md`,
+  `events.jsonl` and the chair's output as written. A string holding a
+  control character (newline, tab and escape included), a bidi control, a line or paragraph
+  separator, an invisible format character or a Unicode tag character now goes through the house
+  sanitizer, as one line: on the CLI and in the Workspace with no length cap, and over MCP, as the
+  Fixed entry on the MCP readers says, at most 800 characters with every `<` written as `&lt;` (the fold's chair text keeps its line breaks, and fold
+  markers are removed after cleaning, so a hidden one cannot reappear); zero-width joiners stay, so
+  names and most emoji are unchanged, but the England, Scotland and Wales flags, built from tag
+  characters, lose them. An ordinary string is unchanged byte for byte, and words are never
+  rewritten. A `runDir` holding such a character is reported as `null`. Errors and
+  warnings from `pack save --from-run` that quote a run's values are cleaned the same way.
+- **Not covered by the pointer, path and council-text entries above.** An abort you run still signals a planted ORDINARY process id.
+  Plain (non-council) session rows in `amicus list`, and `amicus read`, `amicus status` and
+  `amicus watch` of a plain session, still print a session's own `metadata.json` strings as
+  written. The Workspace's detail panels show `run.json`, tally and verdict prose without removing
+  bidi controls (as text, never as markup). Every macOS rule above comes from reading and was not
+  measured on a Mac. WebDAV forms (`\\host@SSL\…`) are refused by their text, but behaviour with the
+  Windows WebClient service running was not measured.
+- **The outbound fences neutralize every spelling of their own tags.** In text embedded in a
+  `<council_briefing>` or `<previous_conversation>` fence, the `<` that opens a tag of either name
+  now reads `&lt;`, whatever follows it: attributes (including ones holding `<` or `>`), a trailing
+  slash, a nested tag, any case, or no closing `>` at all. A reading model may read through
+  characters an HTML parser would not, so the tag is recognised the way a normalizing reader
+  would see it: any run of Unicode control, format, nonspacing or enclosing mark, separator,
+  unassigned or private-use characters (zero-width characters, bidi marks, soft hyphens, C1
+  controls, all whitespace, the default-ignorable Hangul fillers and the braille blank) may sit
+  around the `/` and between the name's letters, and full-width or other compatibility forms of
+  `<`, `/` and the letters count (NFKC). A character that renders as a visible glyph (a letter of
+  any script, a spacing mark, a digit, punctuation, a symbol) between them means a reader sees no
+  tag, and is left alone. Accepted residual: a name spelled with look-alike letters of another
+  script (a Cyrillic or Greek letter for its Latin twin) is not recognised and stays unescaped.
+  Nothing else is rewritten, and markup outside the house vocabulary
+  (`a </b> c`) or a longer name (`</council_briefingx>`) is left alone. Pinned by property tests
+  over a generated hostile corpus (nesting to depth 4, every such character at every position of
+  a tag), judged by the module's grammar and by an independent strict reader that keeps only `<`,
+  `/` and the name's characters, with a per-category sweep and a named table of the
+  visible-glyph exemptions, and by
+  idempotence tests. Still a soft boundary: it removes the literal tag, and the fence's preamble
+  remains the protection. (#206 round 4, C1)
+- **The inbound `<untrusted_sidecar_output>` fence escapes its own tag inside the body.** The `<` that opens any tag of that name now reads `&lt;` before fencing, by the same
+  rule as the outbound fences, on every channel that fences (`amicus read`, the foreground summary
+  echo, and the MCP read and council tools); the fenced output holds only the fence's own two tags.
+  Other text is emitted byte for byte, no `>` is rewritten, and fenced council JSON still parses:
+  only a value holding such a tag differs. Same soft-boundary disclosure as the outbound fences.
+  (B-SEC-4)
+- **A death reason's session clause no longer carries a provider key id.** A `retry` status
+  message and a failed status probe's detail now pass through
+  `redact-provider-error.js :: redactProviderError` before they are truncated, on both no-output
+  backstop sites and on `RETRY_BEYOND_DEADLINE`, so the run document, `metadata.json` and the
+  error log line carry `<redacted>` for a `/keys/<id>` or key-query id. 4.12.0's "redacted from
+  death reasons" held only for the assistant message's error and the engine-log excerpt.
+  (#263 B1)
+- **The poll-failure death reason is redacted too.** `Polling failed N consecutive times: …`
+  carries the SDK's own error text, which now passes through the same redactor. (#263 B1)
+- **The engine-log excerpt in a death reason is redacted before it is cut to 200 characters.** It
+  was cut first, so a key id that the cut landed inside kept a fragment shorter than the
+  redactor's 32-character floor, and that fragment survived into the reason.
+- **A fanout leg that fails routing redacts its error message** with the same redactor, so no
+  field of a routing result can carry a key id into the leg's run document. The text is
+  amicus-authored today; this keeps that true if it changes. (B-SEC-5)
+- **Bare vendor keys are redacted from provider error text.** The key shapes the repo's own
+  secret scanner refuses (`sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more
+  alphanumerics, `AKIA`, `ghp_`, `AIza`) are replaced by `<redacted>` wherever amicus redacts a
+  provider error, before any truncation, whatever text precedes the key (a URL-encoded `=`,
+  `Bearer`, an ANSI colour code, a timestamp). For the three prefix shapes whose scanner pattern
+  is short or hyphen-friendly (`sk-or-`, `sk-ant-`, `sk-proj-`), a match is redacted only when the
+  text after the prefix looks like key material: a run of 12 or more letters and digits holding a
+  digit, or 20 or more characters mixing a digit, an uppercase and a lowercase letter. Nothing
+  looser: measured refusal texts, request ids, git shas, base64 blobs, ordinary hyphenated words
+  that merely contain a key prefix, and a bare mention of a prefix such as `sk-or-v1` pass byte
+  for byte. Measured residual: a short (48-character) `sk-proj-` tail fails the key-material test
+  about 3 times in 10,000. The shapes now live in one module, `utils/secret-patterns.js`, which
+  `scripts/check-secrets.js` also reads. (owner decision, 2026-12-03)
+- **The secret scanner and the redactor know four more key shapes.** OpenAI service-account
+  (`sk-svcacct-`) and admin (`sk-admin-`) keys, xAI (`xai-`) keys and Groq (`gsk_`) keys: the
+  prefix followed by 40 or more of `[A-Za-z0-9_-]`. That length is a conservative assumption, not
+  a vendor-published format. The commit-time scanner refuses them, and the redactor masks them
+  under the same key-material test as `sk-or-`, so a long hyphenated identifier after one of these
+  prefixes is left alone. Because those formats are assumptions, not vendor-verified, a key of
+  one of them with fewer than 40 characters after its prefix is NOT matched, by either the scanner
+  or the redactor. Also still NOT matched: GitHub tokens other than `ghp_`, other vendors'
+  formats, a `/keys/<id>` that is JSON-escaped or percent-encoded, and ids of 31 characters or
+  fewer. (owner decision, 2026-12-03)
+- **Two engine error-body log lines are redacted.** The `promptAsync returned error` and
+  `getMessages: SDK response had no data array` log lines carry the engine's error body, and now
+  pass the final string they log through the same redactor (a non-string message is serialized
+  first, then redacted, and a body that cannot be serialized logs `[unserializable error]`
+  instead of throwing; an empty body is logged as it was); an MCP-spawned run persists both in
+  its session `debug.log`.
+  (lane sec review M3)
+- **Over MCP, amicus reads a named file only from a folder the client opened, a listed folder or the
+  temp folder, and not through a link.** amicus_council_run's `briefingFile` and `claudeReviewFile`,
+  a `pack` given as a path to amicus_start, amicus_fanout or amicus_council_run, and a template path
+  named inside such a pack (`briefing.template`) must lie, by their real location, inside a root the
+  MCP client declared, a folder listed in `AMICUS_PROJECT_ROOTS`, or the operating system's temp
+  folder. The call's project counts too when it lies in one of those, in `AMICUS_PROJECT_DIR`, or in
+  the folder the MCP server was started in. None of these counts when it is the home folder or holds
+  it (the refusal says so when such a root was set). The file is resolved one directory at a time from
+  that folder: no directory on the way below it, and not the file itself, may be a link or junction;
+  it must be a regular file with a single name on disk; and amicus reads it (or hands the engine) at
+  the path it reached. Anything else is refused with a sentence that names the allowed places and how
+  to add one, without repeating the value. **Upgrade note:** a host that declares no folders and starts
+  the MCP server outside the project now needs these files in the temp folder or in a folder listed in
+  `AMICUS_PROJECT_ROOTS`, and so does a host that starts the server in the home folder (there the
+  project is accepted, but a source that is or holds home does not count for these files); a file
+  kept behind a link must be named by its real path; a missing `claudeReviewFile` is refused before
+  the run starts. The command line (`--prompt-file`, `--claude-review`, `--pack`, `--template`) is
+  unchanged.
+- **amicus's sessions folder stays inside the project.** A project's `.claude` or
+  `.claude/amicus_sessions` may still be a link to another folder of the same project, but one that
+  leads outside the project is refused, for every command and MCP tool that reads or writes sessions
+  or council pointers, before anything in the target is looked at; the message names the entry and
+  says the sessions folder must be inside the project. The user's home folder (the store the MCP
+  server falls back to without a project) keeps a `~/.claude` linked elsewhere, as before.
+  **Upgrade note:** a project whose `.claude` links to a folder outside the project (for example one
+  `.claude` shared by several clones) now has no usable sessions folder; replace the link with a real
+  directory, or point it at a folder inside the project.
+- **An MCP `project`, and the root an MCP client declares, are not looked at before their path is
+  checked.** The MCP server no longer asks the system whether either exists or where it really lies
+  before amicus has walked it one directory at a time, following a link only when its target is local
+  by its text; for a `project` the allowed-roots check then judges the folder reached. A `project`
+  that cannot be resolved (a folder on the way that cannot be read) is refused instead of being judged
+  by its spelling; one that does not exist falls through to the next source, as before
+  (`AMICUS_PROJECT_DIR`, the client's root, the server's folder). The project is then used at the
+  folder the walk reached: for a project reached through a link to a local, allowed folder, sessions,
+  pointers and the spawned process's folder are recorded under the link's target, and `amicus list
+  --all` shows such a project once. A folder on the way to the client's root that cannot be listed is
+  judged without its listing; a client root that cannot be checked at all is not used, and amicus says
+  so once, in its log and as a notice on the next tool result. A plain local project and a project on
+  a share listed in `AMICUS_PROJECT_ROOTS` work as before.
+- **`amicus list`, `amicus read` and `amicus abort` print values from session and run files without
+  control or bidi characters**, as `status` and `watch` already did. Every `--json` output that can
+  carry such text (`list`, `read`, `status`, `abort`, and the `watch` and `--follow` event lines) writes
+  bidi and invisible characters as JSON escapes, so the output stays valid JSON and parses back to the
+  same values. Over MCP, amicus_read puts the metadata it shows (mode `metadata`, and the model and
+  reason given for a failed session with no summary) inside the untrusted-output fence, like the
+  summary, and a briefing that cannot be read is reported by its error code only. **Upgrade note:** a
+  caller that parses amicus_read `metadata` output as JSON now takes the text between the fence's
+  notice and its closing tag.
+- **Wave records: status and read report a bounded list; abort and retry act on every leg up to a
+  ceiling.** amicus_status and amicus_read inspect at most 64 wave records and list at most 256 legs
+  in one call (more when `AMICUS_FANOUT_MAX_LEGS` sets the fan-out cap higher), and say when they cut
+  (`legsCut: true`). `amicus abort`, amicus_abort and `--retry-failed` act on every leg a wave lists,
+  up to 4096 legs (and 64 sub-waves for a council run); a record over that is refused before anything
+  is changed. The list an abort returns holds at most 256 ids, with the cut and the true count given.
+- **Over MCP, a `project` must lie in a folder the client opened, `AMICUS_PROJECT_DIR`, the folder the
+  server was started in, a listed folder or the temp folder.** An agent-supplied `project` (or cwd) is accepted only when its
+  real location is in, or below, a root the MCP client declared, `AMICUS_PROJECT_DIR`, the folder the
+  MCP server was started in (even when that is the home folder), a folder listed in
+  `AMICUS_PROJECT_ROOTS`, or the temp folder; anything else is refused with a sentence that names those
+  places. The home folder as such no longer counts. With no `project` argument the default (the
+  client's root, `AMICUS_PROJECT_DIR`, the server's folder, the home folder) is unchanged, and so is
+  the command line. **Upgrade note:** to pass a project elsewhere, add its folder (or a folder above
+  it) to `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
+- **Over MCP, a session in another project is reached by id only when that project is in an accepted
+  folder.** When a session, wave or fan-out leg is not in the call's project, amicus looks its id up in
+  the user-level session index (`sessions-index.json`). Over MCP, the project the index names is now
+  judged exactly like a `project` argument (its real location must be in, or below, a root the client
+  declared, `AMICUS_PROJECT_DIR`, the folder the server was started in, a folder listed in
+  `AMICUS_PROJECT_ROOTS`, or the temp folder); otherwise amicus_read, amicus_status, amicus_wait,
+  amicus_abort and amicus_resume answer as they do for an id that does not exist, and the legs of a wave
+  are read and aborted the same way. amicus_resume starts its child in the project it judged. Everything
+  the MCP server starts inherits its marker (`AMICUS_UNDER_MCP_SERVER=1`): the amicus processes it
+  launches, the Workspace window it opens, the engine those processes start, and any shell or `amicus`
+  command a model runs there; none of them uses the index, so `amicus status`, `read` or `abort` run
+  there reach only sessions in their own project. In your own terminal the command line is unchanged:
+  any indexed session is still reached by id. **Upgrade note:** to reach a session in another project
+  over MCP, pass that project as `project`, or add its folder (or a folder above it) to
+  `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
+- **Over MCP, a filesystem root is not a folder that allows projects or file reads.** The folder the
+  MCP server was started in, `AMICUS_PROJECT_DIR`, an `AMICUS_PROJECT_ROOTS` entry and a root the MCP
+  client declared count as such a folder only when they are not a filesystem root (`/`, a drive root
+  such as `C:\`, or a network share root), judged by their real location as Node's native realpath
+  reports it: a link to a root is a root, and a drive that stands for a folder (a `subst` drive, when
+  realpath reports that folder) is that folder. A volume mounted on a folder (`/Volumes/USB`, a Linux
+  mount point, an NTFS mounted folder) is not a filesystem root to amicus and counts like any folder. A
+  source left out is named once in the server's log and on the tool result, the refusal it explains
+  included. With no `project` argument the default project is the first of `AMICUS_PROJECT_DIR`, the
+  client's root, the server's folder and the home folder that is not a filesystem root (a server
+  started in `/` already used the home folder); when all of them are roots, the call is refused and
+  says to set `AMICUS_PROJECT_DIR`. **Upgrade note:** a host that starts the MCP server in a filesystem
+  root and declares no folder now refuses a `project` outside the temp folder; an
+  `AMICUS_PROJECT_ROOTS` entry or `AMICUS_PROJECT_DIR` that is itself a filesystem root (for example
+  `D:\`) no longer allows projects or file reads anywhere on that volume. Declare the project folder as
+  a client root, or list the project folder (or a folder above it, below the root) in
+  `AMICUS_PROJECT_ROOTS` in the MCP server's environment.
+- **A file inside a session, wave or council run folder is read only when it is the plain file amicus
+  wrote.** A link in those folders was already refused before this release: every reader reaches its
+  folder through the session or run folder checks, which refuse a folder holding a link and say so in
+  one sentence (for example `The project's .claude/amicus_sessions/<id>/summary.md is a link inside
+  amicus's sessions directory, where amicus creates no links and follows none.`); that is unchanged.
+  Each read now also checks the file itself, through one helper used by every reader of these files
+  (amicus_read and the other MCP tools, `amicus read`, `list --search`, `resume`, `continue`,
+  `status`, `abort`, `watch`, `fanout --retry-failed`, `pack --from-run`, the council run state
+  and the Council Workspace): a file that shares its contents with another name on disk (a hard link),
+  that is not a regular file (a FIFO, a socket, a directory), or that became a link after the folder was
+  checked, is not read and counts as missing, and one sentence says so for each file and reason (on the
+  terminal, in a `--json` document's `notices`, on the MCP tool result, and as the error of a
+  Workspace panel). Where the system supports it the file is opened without following a link and
+  without waiting on a FIFO, and the opened file must be the one that was checked; a file that amicus
+  itself replaced in that moment is checked again, and one that keeps changing is not read: a reader
+  that reports errors reports it as one, and a reader that treats an unreadable file as absent (a
+  status poll, the leg list of `fanout --retry-failed`, the abort of a wave's legs) skips it that
+  time. The session lock and the files amicus writes in place there (the conversation, context and
+  summary files, `debug.log`) get the same check before they are opened: a FIFO, a socket, a device or
+  a directory at the name is refused with a sentence naming it, and on Linux and macOS they are opened
+  without waiting on a FIFO. A record amicus is about to update (`run.json`, a session's or wave's
+  `metadata.json`, `progress.json`) that is refused or keeps changing is not updated: the write fails
+  with an error instead of starting an empty record. **Upgrade note:** a session or run folder copied so
+  that its files share their contents with the original (made with `cp -al` or `rsync --link-dest`)
+  now reads as if those files were missing: `amicus read` then says `No summary available` and prints
+  one notice per file naming it, and a run or session update there fails with the same reason. Copy the
+  files in as plain files instead (`cp -a`, or `rsync` without `--link-dest`).
+- **A path longer than the system can open is refused by its text.** Before any lookup, a path
+  longer than the platform's own limit (32,767 characters on Windows, 4096 bytes on Linux, 1024 bytes
+  on macOS and other systems, 255 characters in one name) is refused; an MCP path argument gets a
+  sentence that names the argument and not its value. Checking a path that passes no longer does work
+  that grows with the square of its length for the parts that do not exist; each folder that does exist
+  is still checked with the whole path up to it, so a very deep existing tree costs time that grows with
+  its depth times its length (amicus's own string work alone, measured on Windows with a model
+  filesystem: about 0.15 s for 2,000 nested folders and 9 s for 16,000; the file system's own lookups
+  come on top).
+- **The start notice for a council run folder outside the project prints a command only when it can
+  show the folder and id safely.** Otherwise it prints no command and says to address the run with the
+  `--out-dir` it was launched with, as the other notices for such a run already did.
+- **The summary printed by `start`, `continue` and `resume`, the report printed by `fanout`, and
+  the folder `council run` prints are cleaned for the terminal.** Without `--json`, control, escape
+  and bidi characters are removed from that text before it is printed, as `amicus read` already did.
+  A line with none of them is printed as it was; Windows line ends (CRLF) become plain line ends; and a
+  line that holds one of them, or an invisible character such as a soft hyphen or a zero-width space,
+  is printed as one line with its runs of spaces and tabs collapsed to single spaces, so indentation on
+  that line is lost.
+- **A council abort acts only on the legs it counted.** A sub-wave whose legs could not be counted (the session door refused it, or its `metadata.json` was refused by the session reader, could not be read, is not a JSON object, or has no list of legs) is not marked aborted, nor are its legs; it is named with the reason in the abort's skipped list (`Skipped, not written: …` on the CLI's stderr, `refused` from `amicus_abort`, the id shown only when it is a valid task id), and the run itself is still marked aborted. A sub-wave with no record yet, or with an empty list of legs, is handled as before.
+- **`amicus abort <wave>` and `amicus_abort` on a wave name every leg they could not abort because its record could not be read.** A leg whose `metadata.json` is refused by the session reader, cannot be read, or is not a JSON object is counted with the skipped legs and named with the reason (`Skipped leg <id>: …` on stderr, with or without `--json`; a `refused` line from `amicus_abort`), never with the file's contents, within the same listing cap.
+- **A council run's `--out-dir` (or `outDir`) outside the project is refused with a sentence that says so.** The refusal names a link only when the path left the project through one; otherwise it says the folder does not lie inside the project. On macOS, an absolute path that spells the project folder with its ASCII letters in another case (this out-dir, and any other path amicus places inside a trusted folder) is treated as inside it when amicus has confirmed, on the project folder itself, that those letters' case is ignored there; any other character, a non-ASCII letter included, must match exactly. Otherwise, and always on Linux, such a path is still refused.
+
+### Added
+
+- **`--json` documents carry the project-configuration and council-member notices.** The run
+  document of `start`, `continue` and `resume`, the `council run` document and the error envelope
+  of any `--json` refusal (validation, the budget gate) gain a top-level `notices` array when there
+  is something to say, and have no such key otherwise; a `fanout` wave document's `notices` array
+  (always present) carries the same. Today that is the project-level engine configuration notice,
+  which still goes to stderr as well, and `fanout`'s council-member notices, which under `--json`
+  are now carried in the wave document or the error envelope instead of stderr. With `--quiet`, a
+  `fanout --json` refused before any document is written prints no envelope, so those notices are
+  not shown. Other notices (a local-tool council run's start notice, the notices about the programs
+  amicus starts) stay on stderr only. The schemas declare the field.
+- **Council ledger rows record a seat lost to its reasoning channel.** A row of
+  `council-ledger.jsonl` carries `promoted: true` when that model (alias and resolved model)
+  ended the run with a bench seat that answered only in its reasoning channel and so was not
+  counted as a review. A seat its once-only retry rescued is not marked; on a bench that repeats
+  an alias, the shared row is marked when any of its seats was lost. The key is absent on every
+  other row, so existing rows and readers are unchanged. (#257)
+
+- **`amicus doctor` warns about a seat that keeps answering only in its reasoning channel.** A
+  `seat-promotion` row ("Reasoning-only seats") warns when an alias — with the model it
+  resolved to — had a seat lost that way in 2 of its last 3 council runs, names it with the count, and
+  says to re-seat it. It only warns: `doctor`'s exit code does not move. It reads the ledger's
+  `promoted` field, so it cannot fire until two council runs have been recorded by a release
+  after 4.16.2, nor where the config directory starts empty on every run, as in amicus's own
+  council-review workflow; a CI job that keeps its config directory between runs can fire it. A
+  check inside `council run` itself is not part of this. (#257)
+
+### Changed
+
+- **Values that begin with a dash are no longer accepted for MCP tool arguments such as tags, ids
+  and names.** The tool schemas refuse them, and `--tag` on the command line follows the same pattern.
+- **A task id that begins with a dash is refused on the command line too,** as it already was over
+  MCP (`status`, `abort`, `read`, `resume`, `continue` and the other commands that take an id). The
+  Council Workspace no longer lists or opens a council run whose id begins with a dash.
+- **Numeric MCP tool arguments are checked against the values the command accepts.** `timeout`,
+  `timeoutMinutes`, `contextTurns` and `contextMaxTokens` must be whole positive numbers (the two
+  counts at most 999999999) and `maxCost` a positive number; a fraction, zero or a negative value is
+  refused by the tool's schema.
+- **Over MCP, a project whose path holds a character Amicus will not pass to a child process** (a
+  control character, or a Unicode line or paragraph separator) is still refused by the tools that
+  start a run; the message now says to move or rename the folder.
+- **Over MCP, a pack whose values are not of the documented type is now refused.** A number or
+  `true`/`false` written in quotes (`"timeout": "30"`, `"noUi": "true"`), or a list entry that is not
+  text or holds a comma, is refused with a message naming the pack and the field; write the value
+  unquoted. The command line still accepts such a pack, so the stricter check applies to MCP calls only.
+- **Helper programs start in a dedicated empty folder.** Amicus starts the programs it runs that do
+  not need the project (npm, `claude`, `netstat`, `lsof`, the background catalog refresh) in
+  `empty-workdir` inside the amicus config folder, created empty on first use. When that folder
+  holds anything, or is not a plain folder, amicus does not start the program there, never empties
+  the folder, and says once on stderr what it does instead: `amicus update` does not run, the
+  catalog is not refreshed in the background, the engine checks skip the global npm folder, amicus
+  registers itself by editing the Claude Code configuration file, and an engine is stopped only
+  through the SDK's own stop. `amicus doctor` has a row for the folder.
+- **A PATH entry inside the folder amicus is run from is not used to find helper programs,** unless
+  that folder is a filesystem root, your home folder or a folder above it. On Windows amicus says so
+  on stderr, once for that folder.
+- **The engine is started with the folder that holds it first on PATH.** Amicus finds the engine on
+  PATH only and puts its folder first for the engine's start; the programs the engine runs inherit
+  that PATH.
+- **`amicus update` says when npm cannot be found on PATH:** it reports that npm could not be
+  started from its installed location and asks you to run `npm install -g amicus@latest` yourself.
+- **Project-level engine configuration is no longer loaded unless trusted.** A project's own
+  `opencode.json`, `opencode.jsonc` and `.opencode/` directory are now ignored by every command
+  that starts the engine (`start`, `continue`, `resume`, `fanout`, `council run`,
+  `models --check --live`, the MCP tools and the GUI), and Amicus no longer copies MCP servers from
+  a project's `opencode.json`, with or without `--no-mcp`. Your global configuration
+  (`~/.config/opencode/`) and a file you name with `--mcp-config` are unaffected. To trust a
+  project, pass `--trust-project-config`, set `AMICUS_TRUST_PROJECT_CONFIG=1`, or set
+  `"trustProjectConfig": true` in the amicus config; any other value leaves the project untrusted.
+  The environment variable and the config key trust every project, including any directory an MCP
+  tool call names as its project.
+  An explicit false on the command line (`--trust-project-config=false`, `=0` or
+  `--no-trust-project-config`) overrides the environment and the config. The flag is accepted only
+  by the commands that start the engine; elsewhere, with any other value, or given twice with one
+  trust and one no, it is a usage error. The MCP tools honour only the environment variable and the
+  config key. An `OPENCODE_DISABLE_PROJECT_CONFIG` your own environment sets is respected. When
+  project-level configuration was present and ignored, a one-line notice on stderr names what was
+  ignored and how to trust the project; a trust setting that could not be applied is always named.
+  Under `--json` the same sentence is also an entry of the stdout document's `notices` array.
+  Under the MCP server the notice names no opt-in route; the results of `amicus_start`,
+  `amicus_resume`, `amicus_continue`, `amicus_fanout` and `amicus_council_run` carry it once (a
+  `notices` entry and a text line), a tool that runs a CLI child also writes it to the run's
+  `debug.log`, and a setting that could not be applied on the shared engine also goes to the MCP
+  server's own stderr. The MCP shared engine keeps the setting it started with: when the setting has
+  changed since, an `amicus_start` result on that engine describes what the engine does and says that
+  restarting the MCP server applies the current setting. When a project is not trusted, its
+  root-level instruction files (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, at the project root and in
+  its parents) are not loaded by the engine either (the engine's behaviour, read in its source and not
+  verified by amicus), and amicus prints no notice for those files. Instruction files in
+  subdirectories are still attached by the engine when a file there is read. A relative `instructions` entry in your global engine configuration no longer resolves
+  against the project directory.
+  See [docs/configuration.md](docs/configuration.md#project-level-engine-configuration).
+
+- **The Council Review workflow's pre-flight now stops a seat that would review as a model the
+  alias map did not choose.** A seat missing from `.github/amicus-ci-aliases.json` used to resolve
+  silently to the pin the installed amicus ships; now a partial map fails the run before any
+  spend with one line naming each missing seat and the pin it would have used. **Upgrade note
+  for reusable-workflow callers:** a caller with NO alias map on its base branch now fails the
+  pre-flight too, unless it sets the new `allow_shipped_aliases: true` input (default `false`),
+  which accepts the shipped pins and says so in a warning. Add a map (or pass full model ids) to
+  keep reviewing with models you chose. This repository's own PRs are unaffected: its map binds
+  every seat its bench uses.
+- **The Council Review sticky comment names why each lost seat was lost.** A "Lost seats"
+  section lists each seat that did not review with the cause the run recorded, or "answered with
+  reasoning only" for a seat that answered only in its reasoning channel. Each cause is redacted
+  inside the workflow (provider key shapes and key ids, so a gap in the installed release's own
+  redaction cannot reach the PR), collapsed to one line, capped at 300 characters, rendered as
+  inert code and passed through the comment's existing neutralizer. The section is bounded
+  (12 seats). When the whole comment would exceed 58,000 bytes, which keeps it under GitHub's
+  comment limit, the workflow now posts a short comment that points at the check run and the
+  evidence artifact instead.
+- **The sticky comment's key redaction matches the main redactor's shapes.** The Council Review
+  workflow redacts, inside its own step, a bare key of these formats wherever it sits in a lost
+  seat's cause: `sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` (32 or more letters and digits), `AKIA`,
+  `ghp_`, `AIza`, and (new) OpenAI service-account `sk-svcacct-` and admin `sk-admin-` keys, xAI
+  `xai-` and Groq `gsk_` keys, plus `/keys/<id>` URLs, key query parameters and private-key blocks.
+  A loose prefix is redacted only when the text after it looks like key material, so a hyphenated
+  word that contains one stays a word. The four new formats are ASSUMPTIONS, not vendor-verified: a
+  key must have at least 40 letters, digits, `_` or `-` after its prefix, and a shorter key of those
+  formats is not matched. Not matched: GitHub tokens other than `ghp_` (`github_pat_`, `gho_`), other
+  vendors' formats, and a `/keys/<id>` that is JSON-escaped or percent-encoded. Invisible
+  format characters (the whole Unicode Cf category plus U+034F) are removed before redaction, so a
+  key split by one is redacted whole; a key split by a line break, or written with escaped or
+  encoded hyphens, is still not matched.
+
+- **A solo answer that is only the model's reasoning now says so.** When the engine's last
+  message carried reasoning and no text, the reasoning is printed as the answer (unchanged since
+  4.14.0) and nothing said what it was. `amicus start`, `amicus continue` and `amicus resume` now
+  follow it with one line on stderr — `Note: the text shown is the model's reasoning — it
+  answered only in its reasoning channel (40332 reasoning / 1 output tokens, finish 'stop').`,
+  with `token usage not reported` in place of the counts when the provider reported none. stdout
+  stays the model's text; a `--json` run prints no note and its document carries the fact as
+  data (`promoted: true`, unchanged). The MCP `amicus_read` result (`summary` mode) carries the
+  same line inside its fenced text, after the model header. (#257)
+
+- **`amicus fanout` marks that leg too.** A fanout leg whose answer is only the model's reasoning
+  now has the same `Note:` line printed right after its text, inside its own section, in
+  `amicus fanout`, `amicus fanout --retry-failed` and `amicus read <waveId>`. A wave's `--json`
+  is unchanged (`promoted: true` on the leg). (#257)
+
+- **A leg that showed no positive token count now records `usage.tokens: null`, not a row of
+  zeros.** `pricing.js :: sumPerMessageUsage` started from zeros and added whatever each message
+  reported, so "nothing was reported", the engine's all-zero placeholder block and a genuine
+  report wrote the same `{ input: 0, output: 0, … }` into `progress.json`, the leg's
+  `metadata.json`, the `--json` run and wave documents, a council's `runStats` rows and the
+  spend ledger. It now returns `tokens: null` unless some message shows a positive count in
+  some token field (a completed model call cannot have used zero input and zero output); any
+  positive count, cache-only included, keeps the summed numbers. This supersedes the 4.14.0 note
+  that the leg document and the spend ledger still carried the summed zeros. A wave total over
+  legs that showed none is `null` too, and so is a subagent subtree whose billed child sessions
+  showed none. Cost is unchanged: such a leg already resolved to `unknown` (`?`), never `$0`.
+  `amicus watch` and the Workspace seat table show `—` for such a leg, and council notes say
+  `token usage not reported`, as they already did. A leg that ends in an exception before any
+  usage settles (for example a refused `--thinking` level) reads `tokens: null` as well.
+- **`amicus spend` prints `—`, and `--json` / `amicus_spend` carry `tokens: null`, for a bucket in
+  which no row reported a token count** (the `total`, each `byModel` entry, each `group`, and
+  `wasted`), instead of a `0/0` beside a `?` cost; a bucket sums the rows that did report. The
+  spend ledger keeps its schema version. Ledger rows written before this change that hold
+  all-zero tokens are treated as not reported, because a completed call cannot have used zero
+  tokens.
+
+- **An error leg whose engine error message was blank now records the error's name as its death
+  reason.** Where the engine's error carried a blank (whitespace-only) message, the leg's `reason`
+  in `metadata.json` and its run document was that blank; it is now the error's name (for example
+  `APIError`), or `Unknown model error` when the error has no name, so dead-leg notices print that
+  name instead of an empty clause or `no reason recorded`. (N-01)
+
+- **A council preset member is now seated when the router would launch it through a gateway whose catalog row is listed, not only when its own id is listed.** `council show`, `council run`, `fanout --council` and MCP all ask the same check, and it used to require the alias's own resolved id (for `gemini-pro`: `google/…`) in the cached catalog, so a user holding only an OpenRouter key lost every member whose direct row their catalog lacks, on every built-in preset. The check now also asks the router (`route-launch.js :: resolveRouteSync`, the synchronous core a launch uses: same alias, gateway-pairing, keys and default gateway mode) and seats the member when the executable id it returns is itself a catalog row. Per key set, with the frozen pins and synthetic catalogs the tests use (`tests/council-seat-route-matrix.test.js`): with an OpenRouter key, alone or with an OpenAI key, a Google key or every key, `frontier` seats `gpt-pro`, `opus` and `gemini-pro` (an OpenRouter-only or OpenRouter-plus-OpenAI user used to lose `gemini-pro`) and `budget` seats `minimax`, `qwen-coder` and `deepseek` (any such user without a DeepSeek key used to lose `deepseek`); a user alias pinned to a direct id whose OpenRouter twin is listed (for example a hand-pinned `openai/…-sol-pro`) is seated too; `free` is unchanged. With no OpenRouter key (no keys at all, or a direct key such as OpenAI only) nothing changes: `gemini-pro` and `deepseek` stay dropped, with the same reason, because the router cannot launch them. An id listed in neither form is still dropped, a local-provider member is unaffected, and an empty catalog still never causes the catalog drop (an alias that no longer resolves is still dropped, as before). A member whose own id is listed is still seated without a key check, so with no OpenRouter key `gpt-pro` (whose OpenRouter id is listed) stays seated and fails at launch with the router's own error; that is unchanged and left to the owner. The check uses the default gateway mode (`routing.prefer`) and cannot see a per-run `--gateway`: a member that used to be dropped up front and is now seated through OpenRouter fails at launch under `--gateway direct`, with the router's own error (`no_direct_key` when you hold no key for that vendor's direct API), reported as a lost seat. The seats launch through OpenRouter under their `openrouter/…` executable ids, which is what the leg record, the price lookup and cost gate, the spend ledger and the council ledger already key on; no routing notice is printed for an OpenRouter launch.
+
+### Fixed
+
+- **A temp, home or project folder spelled otherwise than the disk stores it is used at its stored
+  spelling.** Examples: a Windows TEMP in its 8.3 short form (`C:\Users\RUNNER~1\AppData\Local\Temp`),
+  or a macOS temp folder reached through `/var`, which the disk stores under `/private/var`. When a path
+  begins with a folder amicus takes from the system or from your own settings (the temp folder, the home
+  folder, the current folder, `AMICUS_PROJECT_DIR`, `AMICUS_PROJECT_ROOTS`, `AMICUS_CONFIG_DIR`),
+  amicus now reads below it from the spelling the disk stores. So an `--out-dir` or a run directory under
+  such a TEMP is accepted and used at that spelling instead of being refused as "not spelled as the
+  folder stores it". A short or other spelling of a folder below it is still refused. The root an MCP
+  client declares is used at its stored spelling too, and a path that lies in the project only by the
+  project's stored spelling is answered in that spelling, not re-spelled with the project's short form.
+- **The npm and claude lookups skip a PATH entry inside the working folder also when the entry is
+  spelled otherwise** (through the macOS `/var` link, or with an 8.3 short name): such an entry is
+  compared by the spelling the disk stores.
+- **On macOS and Linux, a path an MCP tool argument names is judged as written as well as resolved.**
+  A value written as a Windows share path (`\\host\share\...`) is refused by its text, as on Windows,
+  before any file is looked at; before, it was read as a local file name below the project. A file path
+  recorded in a session that climbs out with `..\` is not looked at on any platform. On macOS, the text
+  rule for a network path makes no file call (it compares with the allowed roots exactly), and the check
+  of whether the call's project holds the home folder reads a folder spelled from the home folder, not
+  the project.
+- **The Council Review workflow reviews a pull request of more than 300 files.** It builds the diff
+  with git (the base branch and the pull request's head fetched into a bare repository, with no
+  checkout) instead of the pull-request diff API, which refuses such a pull request. When the diff it
+  shows the council is cut, the briefing first says how many bytes and files are shown of the totals.
+- **MCP `amicus_status` shows `lateError`, and the MCP readers return file-derived text as one
+  sanitized line.** `amicus_status` now shows N-01's `lateError` on a session and on each wave
+  leg. For a call made over MCP, every string in the documents of `amicus_status`, `amicus_wait`,
+  `amicus_list` and `amicus_abort`, and in `amicus_read` in `metadata` mode, is redacted, collapsed
+  to one line of at most 800 characters with no escape, bidi or control characters, and has every
+  `<` written as `&lt;`; a `status`, `mode` or `phase` outside its fixed list is shown as a
+  placeholder. The text lines of these results that quote a model, a reason, a status or an error
+  message are built from the same values. A `metadata` record that needs no change is returned
+  byte for byte, and a metadata file that is not a JSON object is answered with one fixed sentence.
+  `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged.
+- **The MCP readers name an outside council run's address, and MCP `amicus_abort` lists the ids
+  it skipped.** For an id whose launch pointer names a council run directory outside the project,
+  the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` now ends with the same
+  hint the CLI prints (`amicus status` still prints it once). `amicus_abort` returns `refused`
+  (each `id: reason`, one sanitized line) for a wave leg or council sub-wave id the session store
+  refuses, where the CLI prints `Skipped, not written: …`. An id read from a run's files is shown
+  there, and in `amicus_status`'s leg rows, only when it is a valid task id; otherwise it reads
+  `(an id that cannot be shown)`.
+- **The CLI's Workspace notice names the `--cwd` an outside run needs.** For a `council run` whose
+  directory is outside the project (a local-tool run), the notice now offers
+  `amicus watch <runId> --ui --cwd "<out-dir>"` (or `--cwd <your --out-dir>` when the directory
+  cannot be shown safely), since the launch directory cannot find such a run.
+- **The Council Workspace names where an outside run can be opened.** Its run-list row and its
+  "Run unreadable" banner for a run whose directory is outside the project now show the same
+  sentence the CLI prints, instead of the bare directory. (#281)
+- **`status`, `abort`, `watch` and `list` say how to reach an outside run instead of a bare "not
+  found".** Asked from the launch directory, the CLI still refuses a run whose directory is outside
+  the project, but now adds where to address it. The directory is named, with an `amicus status <id> --cwd
+  "<dir>"` command, only when the recorded path is a plain absolute local path (ASCII letters,
+  digits and `_ - . / \`, no spaces, at most 400 characters); otherwise the message names no
+  directory and asks for the `--out-dir` you launched the run with. The run id in it is the one you
+  typed or the pointer's file name, never the file's contents, and the directory is never opened.
+  (#281)
+- **A local-tool council run says where to address it when it starts.** The CLI prints a Notice on
+  stderr, in human and `--json` mode alike, naming the run directory and the
+  `amicus status <runId> --cwd "<out-dir>"` command; the same `--cwd` works for `abort`, `list` and
+  `watch`. (#281)
+- **A council run whose directory is outside the project can be watched, listed and aborted
+  again.** A run whose seats carry a local tool (`--tools read`, `grep`, `glob`, `bash`) must put
+  `--out-dir` outside the project, and every reader of the launch directory's pointer refuses a
+  run directory outside the project. So `status`, `abort`, `list`, `watch`, the MCP tools and the
+  Council Workspace could not see such a run, and `abort` left it `running`. The run now also
+  writes its pointer into its own directory, so `--cwd <out-dir>` (MCP: `project`) reaches it
+  through the same fence, which is unchanged. This corrects the 4.4.0 pointer-fence entry's
+  "Nothing legitimate is refused: a real `runDir` is always nested inside the project, enforced at
+  creation time", which has been false since 4.9.8 added local tools. (#281)
+
+- **An error that arrives after a leg's text is no longer dropped (N-01).** When the engine
+  reported a provider error after a leg had already produced usable text (measured twice: an
+  OpenRouter `Key limit exceeded (monthly limit)` on a CI council seat, and a local plan leg that
+  had streamed 62 KB), the leg ended `complete` and the error reached no document. The leg keeps
+  its status and its text, and the error now rides its record as `lateError`, in `metadata.json`
+  and the `--json` run document, redacted first and then collapsed to one line of at most 800
+  characters. `amicus start`, `amicus continue` and `amicus resume` print one line on stderr after
+  the answer, `Note: the engine reported an error after this leg's text was produced: <the error>`,
+  after the reasoning-only note when both apply; stdout is unchanged and a `--json` run carries it
+  only as data. The spend ledger gains no column. The field is set only when no text or reasoning
+  followed the error: the error is on the leg's last message with text or reasoning, or on a later
+  one (reasoning counts as text here). A leg that produced more text or reasoning after an error,
+  or that was refused at the client boundary and then streamed text, records no `lateError`; that
+  error is then only in amicus's log line `Session error detected in assistant message`. An engine
+  error whose message is blank is kept as the error's name (for example `APIError`; no status code
+  is added), or as `Unknown model error` when it has no name; a message that is left empty once
+  control characters are removed is kept as `(no message)`. Over MCP, `amicus_status` shows the
+  field and `amicus_read` carries the note in `summary` mode. Not covered yet: human `amicus read <taskId>` and `amicus status` do not print the note,
+  an interactive (GUI) session never detects the case, and the CI sticky comment does not list
+  it. The run document gains one optional field, so the release that ships this is a minor
+  version.
+
+- **`amicus fanout` keeps it too.** A fanout leg's `metadata.json`, its run document and its entry in
+  `wave.json` carry `lateError`, and the human output of `amicus fanout`, `amicus fanout
+  --retry-failed` and `amicus read <waveId>` prints the same `Note:` line right after that leg's
+  text, inside its own section. The wave document gains the same optional field (N-01).
+
+- **A council keeps it on the leg's `runStats` row.** The row in `tally-input.json`, `tally.json`
+  and `verdict.json` carries `lateError` for every leg that has one: a seat, judge or chair leg,
+  their repair and relaunch legs, and a debate's rebuttal, re-vote, superseded and repair legs. It is emitted by the one row builder in the slot after `rescued`
+  and before `usage`, so the tally-input row and the verdict row stay the same shape. The seat
+  still counts as reviewed (`seatsReviewed` is unchanged) and the council ledger gains no column.
+  `council-tally.schema.json` declares the field (N-01).
+
+- **A council announces it.** Each leg whose `runStats` row carries `lateError` gets one `Notice:`
+  line on stderr at the end of the run, naming the leg, quoting the error and saying what happened
+  to its text (kept as it arrived; for a superseded or chair-attempt leg, or a judge, repair,
+  relaunch or re-vote leg none of whose asks parsed, the run did not use it), and a `late-error`
+  row under **What was lost** in `report.html` and `amicus council report`; a judge, chair or
+  debate leg is named by its role (`the revote leg for gpt …`). These rows are
+  render-only, like `unverified-repair` and `repair-refused`: the exit code, `degraded` and
+  `seatsReviewed` never move, and an older `verdict.json` without the field renders nothing new. The
+  Workspace cost panel marks that leg's status `· engine error after output`, with the error as the
+  cell's tooltip except in blind mode, where a provider's text could name the model (N-01).
+
+- **A council preset member that does not resolve is now announced with its reason on every fan-out surface.** `amicus fanout --council <name>` printed only `Notice: dropped unavailable council member(s): deepseek` (no reason) on stderr, and nothing at all under `--json`; the MCP `amicus_fanout` tool with `council` returned nothing about it. Now `fanout --council` prints `Notice: seat deepseek was not seated — resolved id is not present in the cached model catalog` (the same sentence `council run` announces); under `--json` that sentence is an entry of the wave document's `notices` array instead of a stderr line (also on the error wave when the server never starts; when the run is refused before any wave, by validation or the budget gate, the sentence is an entry of the stdout error envelope's `notices` array); and the `amicus_fanout` MCP acknowledgement carries `droppedMembers: [{member, reason}]` (the shape `amicus_council_run` returns) plus the same notice as an extra text block.
+
+- **The built-in `frontier` council bench now seats `gpt-pro`.** A curated pin marked `gatewayOnly` (today only `gpt-pro`, whose direct OpenAI namespace serves no `-sol-pro` row) was still given a *derived* direct form, `openai/gpt-6.1-sol-pro`, an id that is in no catalog. So `amicus council show frontier` dropped the seat ("resolved id is not present in the cached model catalog") for every key set, and launching `gpt-pro` with an OpenAI key failed with `model_not_found`. The default alias table, the per-gateway route table and the audit provenance now agree that a `gatewayOnly` pin has no direct form: `gpt-pro` is `openrouter/openai/gpt-6.1-sol-pro`. Launching `gpt-pro` now behaves like this, by key set: an OpenRouter key (with or without an OpenAI key) resolves through OpenRouter (an OpenRouter-plus-OpenAI user used to get `model_not_found`); an OpenAI key alone stops with `no_openrouter_key` ("No OpenRouter API key is configured.") instead of `model_not_found`; `--gateway direct` stops with `gateway_conflict` ("This model must go through OpenRouter, but --gateway direct was forced.") instead of `model_not_found` or `no_direct_key`. A shipped pin whose OpenRouter route is delisted is still reported stale by `amicus models --check`. An OpenRouter-only user's `gemini-pro` seat is covered by the Changed entry above.
+
+- **The Electron "no valid entry" refusal no longer claims Electron publishes no build for your platform.** When the `checksums.json` amicus trusts listed rows for the requested Electron version but none for your platform, the refusal said Electron "publishes no build for this platform" and the GUI was unavailable. That was a guess: the same table shape is produced by a corrupted row for your platform, and by a table holding only a prerelease key. It now says what the code knows: the table has no valid `<platform>-<arch>` entry for that version, the build could not be verified, and if your platform is supported the table is damaged or incomplete, so reinstall amicus. Nothing about the refuse-or-allow decision changed.
+- **A GUI launch refused as `unlisted` no longer adds a `doctor --fix` pointer.** A GUI launch (`amicus start`, `amicus continue` or `amicus resume` without `--no-ui`, `amicus watch --ui`, and the `amicus setup` and `amicus aliases --ui` windows) appended "amicus doctor --fix (self-heal ... no reinstall ...)" after the refusal's own "reinstall amicus", which contradicts it, and `doctor --fix` would refuse the same artifact again. The refusal's own advice now stands alone, as it already does in `amicus doctor`'s interactive Electron row.
+- **`amicus doctor --fix` no longer offers one command for several refused npx-cache copies.** When two or more different npx-cache copies of amicus were refused as `unlisted`, the hint named `npx -y amicus@latest doctor --fix`, which repairs only the `@latest` copy. The hint is now that command (and says it repairs the `@latest` copy only) when every refused copy shares one Electron directory, and otherwise reads "repair each copy with its own amicus" and lists the refused directories (sanitized, the first three, then "+N more"). Which npx copy the running MCP server actually resolved is still not measured, and the messages do not claim it.
+
+- **`amicus doctor --fix` no longer deletes a live session-index row whose project was recorded as a relative path.** Starting the MCP server with a relative `AMICUS_PROJECT_DIR` (for example `./proj`) stored that relative spelling in `sessions-index.json`; the doctor then checked it against its own working directory, found nothing, and pruned the row, so `amicus read <id>` from another project lost the session. A relative project is now stored as an absolute path, and the stale-row prune treats any non-absolute row as unconfirmable, so a row already on disk is left alone: it is never pruned and never rewritten (it still resolves only from the directory it was written in).
+
 ## [4.16.2] - 2026-11-19
 
 ### Changed

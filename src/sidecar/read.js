@@ -7,9 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { safeSessionDir, TASK_ID_PATTERN } = require('../utils/validators');
-const { SESSIONS_DIR } = require('../session-manager');
-const { fenceSidecarOutput } = require('../utils/untrusted-fence');
+const { TASK_ID_PATTERN } = require('../utils/validators');
 // F8 D15 (errata E-PR3-5) search core — split out (T6 review) to keep this
 // file under its line budget; both list surfaces still reach it through
 // this module's own searchSessions re-export below.
@@ -46,17 +44,17 @@ function formatAge(dateStr) {
  * @returns {Array<{id, model, status, agent, briefing, createdAt}>}
  */
 function enumerateSessions(project, opts = {}) {
-  const root = path.join(project, '.claude', SESSIONS_DIR);
-
+  // The sessions dir as the resolver reached it (utils/fence-resolver.js): every read below is spelled from it.
+  const root = require('../session-manager').sessionsRootIfSafe(project);
   const byId = new Map();
-  if (fs.existsSync(root)) {
-    for (const d of fs.readdirSync(root)) {
+  if (root && fs.existsSync(root)) {
+    for (const d of require('../utils/fence-resolver').listedNames(root)) { // the resolver's own listing
       if (!TASK_ID_PATTERN.test(d)) { continue; }
       if (byId.has(d)) { continue; }
       const metaPath = path.join(root, d, 'metadata.json');
-      if (!fs.existsSync(metaPath)) { continue; }
+      if (!require('../session-manager').isSafeSessionsEntry(root, path.join(d, 'metadata.json')) || !fs.existsSync(metaPath)) { continue; }
       try {
-        const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+        const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
         byId.set(d, {
           id: d, model: meta.model, status: meta.status, agent: meta.agent,
           briefing: meta.briefing, createdAt: meta.createdAt,
@@ -105,7 +103,9 @@ function enumerateAllProjects(opts = {}) {
   const byCanonical = new Map();
   for (const p of [project, ...Object.values(index)]) {
     if (!p || typeof p !== 'string') { continue; }
-    const key = canonicalProjectPath(p);
+    // One project, one key, however the index spells it (a link spelling from the CLI, the physical folder from MCP):
+    // the index is the user's own file, so its entries are trusted roots and may go through realpath (utils/trusted-real.js).
+    let key; try { key = canonicalProjectPath(require('../utils/trusted-real').trustedRealpath(p)); } catch { key = canonicalProjectPath(p); }
     if (!byCanonical.has(key)) { byCanonical.set(key, p); }
   }
 
@@ -173,7 +173,7 @@ async function listSidecars(options) {
   if (truncated) { sessions = sessions.slice(0, cap); }
 
   if (json) {
-    console.log(JSON.stringify(sessions, null, 2));
+    console.log(require('../council/run-text').terminalJson(sessions, 2)); // bidi/invisible as escapes
     // No silent caps or failures — both on stderr, so stdout stays one parseable document.
     if (truncated) { console.error(truncationNotice(cap, total)); }
     if (unavailable) { console.error(unavailable); } // D-08: after the cap, the human branch's order
@@ -184,7 +184,7 @@ async function listSidecars(options) {
       (all ? '  PROJECT' : '')
     );
     console.log('─'.repeat(all ? 100 : 80));
-    sessions.forEach(s => {
+    sessions.forEach((row) => { const s = require('../council/run-text').sanitizeRunText(row); // file-derived fields, for the terminal
       const age = formatAge(s.createdAt);
       const briefingShort = (s.briefing || '').slice(0, 30) +
         ((s.briefing?.length > 30) ? '...' : '');
@@ -214,87 +214,11 @@ async function listSidecars(options) {
   }
 }
 
-/**
- * Read sidecar session data
- * Spec Reference: §4.5
- *
- * @param {object} options
- * @param {string} options.taskId - Task ID to read
- * @param {boolean} [options.conversation] - Read conversation
- * @param {boolean} [options.metadata] - Read metadata
- * @param {string} [options.project] - Project directory
- */
-async function readSidecar(options) {
-  const { taskId, conversation, metadata, json, project = process.cwd() } = options;
-
-  const sessionDir = safeSessionDir(project, taskId);
-
-  if (!fs.existsSync(sessionDir)) {
-    throw new Error(`Session ${taskId} not found`);
-  }
-
-  const metaPath = path.join(sessionDir, 'metadata.json');
-  let meta = {};
-  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch { /* legacy/partial */ }
-
-  if (json) {
-    const { buildRunResultFromSession, buildWaveResultFromSession } = require('../utils/result-schema');
-    const doc = meta.type === 'wave'
-      ? buildWaveResultFromSession(project, taskId)
-      : buildRunResultFromSession(project, taskId);
-    console.log(JSON.stringify(doc, null, 2));
-    return;
-  }
-
-  if (meta.type === 'wave' && !conversation && !metadata) {
-    const { buildWaveResultFromSession } = require('../utils/result-schema');
-    const { formatWaveHuman } = require('./fanout-output');
-    // Fence the whole human-readable wave report: it embeds each leg's
-    // folded-back summary/error, which is untrusted model prose (B03).
-    console.log(fenceSidecarOutput(formatWaveHuman(buildWaveResultFromSession(project, taskId))));
-    return;
-  }
-
-  if (conversation) {
-    const convPath = path.join(sessionDir, 'conversation.jsonl');
-    if (fs.existsSync(convPath)) {
-      const lines = fs.readFileSync(convPath, 'utf-8').split('\n').filter(Boolean);
-      const formatted = lines.map(line => {
-        try {
-          const msg = JSON.parse(line);
-          const time = new Date(msg.timestamp).toLocaleTimeString();
-          return `[${msg.role} @ ${time}] ${msg.content}\n`;
-        } catch {
-          // Skip malformed lines
-          return null;
-        }
-      }).filter(Boolean).join('\n');
-      // Fence the WHOLE conversation dump in ONE fence, not per-line: it is
-      // untrusted model prose entering an agent's context (B03).
-      console.log(fenceSidecarOutput(formatted));
-    } else {
-      console.log('No conversation recorded.');
-    }
-  } else if (metadata) {
-    const metaPath = path.join(sessionDir, 'metadata.json');
-    console.log(fs.readFileSync(metaPath, 'utf-8'));
-  } else {
-    // Default: show summary
-    const summaryPath = path.join(sessionDir, 'summary.md');
-    if (fs.existsSync(summaryPath)) {
-      // Fence the folded-back summary: untrusted model prose (B03).
-      console.log(fenceSidecarOutput(fs.readFileSync(summaryPath, 'utf-8')));
-    } else {
-      console.log('No summary available (session may not have been folded).');
-    }
-  }
-}
-
 module.exports = {
   formatAge,
   enumerateSessions,
   enumerateAllProjects,
   searchSessions,
-  listSidecars,
-  readSidecar
+  listSidecars: (options) => require('../utils/fence-memo').withFenceMemo(() => listSidecars(options)), // one memo per call
+  readSidecar: (options) => require('./read-session').readSidecar(options), // split out for the size gate
 };

@@ -23,7 +23,7 @@
  * which exercises exactly this path through runCouncil and continues to pass
  * unedited.
  */
-const fs = require('fs');
+const { writeRunFile } = require('../utils/run-file-write'); // refuses a link at the file (council/run-dir-guard.js checked the dir)
 const path = require('path');
 const runState = require('./run-state');
 const runDebateMod = require('./run-debate');
@@ -101,7 +101,7 @@ async function runDebateStage(ctx, { provisional, provisionalInput, overBudget }
   if (o.debate) {
     // spec §5.1: the provisional tally is ALSO an audit artifact, not just a stage
     // checkpoint — no ledger append, written before any debate leg launches.
-    fs.writeFileSync(path.join(o.runDir, 'tally-provisional.json'), JSON.stringify(provisional, null, 2), { mode: 0o600 });
+    writeRunFile(path.join(o.runDir, 'tally-provisional.json'), JSON.stringify(provisional, null, 2), { mode: 0o600 });
     runState.updateStage(o.runDir, 'tally-provisional', { status: 'complete', startedAt: now(), completedAt: now() });
     emitStageStarted(o.runDir, o.runId, 'tally-provisional', null, o.follow);
     emitStageTerminal(o.runDir, o.runId, 'tally-provisional', 'complete', null, o.follow);

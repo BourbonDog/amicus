@@ -83,14 +83,18 @@ const FINISH_LONE_UNDERSCORE = /(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
  * each reader (repo rule #219, and the house rule that one value has one
  * sanitizer).
  *
- * NOT the sticky PR comment, which council r1 and r2 both named and r3
+ * NOT the sticky PR comment's prose, which council r1 and r2 both named and r3
  * measured: .github/workflows/council-review.yml composes that comment from the
  * verdict line, the tier table, the four tier sections and the
  * withdrawn-in-debate list (each one run through the workflow's own
- * byte-identical `neutralize()` sed filter), the street-cred table, and a
- * status/cost footer carrying the seat census.
- * `seatLoss` and `degrades` are interpolated NOWHERE in that step, which is
- * what makes the guarantee STRUCTURAL rather than a matter of configuration:
+ * byte-identical `neutralize()` sed filter), the street-cred table, a lost-seat
+ * list and a status/cost footer carrying the seat census. The lost-seat list
+ * (B-CI-11, 2026-12-03) reads MACHINE fields of `degrades[]` only — the channel and kind
+ * that select a lost seat, its seat/wave identifiers, `data.reason` (redacted, capped and
+ * code-spanned by the workflow itself) and whether `data.promoted` is `true` or a plain
+ * object (printed as fixed words) — never the prose this module builds, and
+ * `seatLoss` is read NOWHERE in that step. That keeps the guarantee
+ * STRUCTURAL rather than a matter of configuration:
  * the default PR path asks for no `--critic`, but the `critic`
  * `workflow_call` input can ask for one (the workflow has no `workflow_dispatch`
  * trigger at all) and this prose still would not reach the comment.
@@ -141,11 +145,11 @@ const FINISH_LONE_UNDERSCORE = /(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g;
  * stop hit the reservation, and a promoted leg produced the reasoning it promoted. So had usage
  * actually been reported, at least one of the five counts would be positive. An all-zero record
  * is therefore the absence of an observation, exactly as `utils/pricing.js :: resolveLegCost`
- * already rules for cost (v4.4 B2) — and it is what the product really hands us:
- * `pricing.js :: sumPerMessageUsage` starts from `emptyUsageTotals()` and accumulates with
- * `|| 0`, so a leg whose engine reported nothing arrives as `{ input: 0, output: 0, … }`,
- * indistinguishable from reported zeros. Without this clause R-X44's not-reported arm was
- * unreachable from the product (council #270 r4 review of G2, I1).
+ * already rules for cost (v4.4 B2) — and an engine can hand us exactly that: counts that are
+ * all zero. (A leg with no positive count in any message arrives with `tokens: null` —
+ * `pricing.js :: sumPerMessageUsage`, B-SP-5 — which the `!tokens` test below also reads as
+ * unreported; an all-zero record from an older document is read the same way.) Without this clause R-X44's not-reported arm was unreachable from the product
+ * (council #270 r4 review of G2, I1).
  *
  * NOT `pricing.js :: hasObservedTokens`, which was read and rejected: it tests input/output
  * ONLY (v4.4.1 CA-7, deliberately — reasoning and cache tokens are real observations that its
@@ -200,8 +204,14 @@ function tokenSplit(facts) {
   return `${counts}${finish}`;
 }
 
+/**
+ * The phrase itself, spelled ONCE: the cause below, the solo/fanout note further down and
+ * chair-fallback.js's chair reason all compose it from here (#257 R1, owner decision 2026-12-03).
+ */
+const REASONING_ONLY_PHRASE = 'answered only in its reasoning channel';
+
 /** The sentence both arms of the clause share, so the two cannot drift apart. */
-const REASONING_ONLY_CAUSE = ' — it answered only in its reasoning channel';
+const REASONING_ONLY_CAUSE = ` — it ${REASONING_ONLY_PHRASE}`;
 
 /**
  * The one clause the retry heal note, the still-dead notes and the skipped-leg
@@ -230,4 +240,23 @@ function reasoningOnlyClause(facts) {
   return `${REASONING_ONLY_CAUSE} (${tokenSplit(facts)}), which is not a review`;
 }
 
-module.exports = { isPromotedLeg, promotedFacts, tokenSplit, reasoningOnlyClause, reportedTokens };
+/**
+ * #257 R1 — the ONE note a solo or fanout surface prints beside a promoted leg's text (owner
+ * decision 2026-12-03). `amicus start`, `continue` and `resume` write it on stderr
+ * (sidecar/session-utils.js, beside outputSummary); `amicus fanout`, its retry and `amicus read <waveId>`
+ * print it inside the leg's own section (sidecar/fanout-output.js :: formatWaveHuman).
+ * Composed from REASONING_ONLY_CAUSE and `tokenSplit`, never re-spelled, and it never calls the
+ * text a review: nobody asked a solo or fanout leg for one. Counts the provider did not report
+ * read `token usage not reported` (tokenSplit's R-X44 arm), so the note stays true when a
+ * leg's usage is absent, all-zero or null. The EMPTY STRING for anything that is not a facts
+ * object, so `reasoningOnlyAnswerNote(promotedFacts(leg))` is '' for a leg that is not promoted.
+ */
+function reasoningOnlyAnswerNote(facts) {
+  if (!facts || typeof facts !== 'object' || Array.isArray(facts)) { return ''; }
+  return `Note: the text shown is the model's reasoning${REASONING_ONLY_CAUSE} (${tokenSplit(facts)}).`;
+}
+
+module.exports = {
+  isPromotedLeg, promotedFacts, tokenSplit, reasoningOnlyClause, reportedTokens,
+  REASONING_ONLY_PHRASE, reasoningOnlyAnswerNote,
+};

@@ -10,10 +10,8 @@
  * THIS file under the size gate; see that module for the substitution loop).
  */
 
-const fs = require('fs');
 const path = require('path');
 const { logger } = require('../utils/logger');
-const { writeFileAtomic } = require('../utils/atomic-write');
 // v4.9 W13 Task A (PR #207 round 3, B3): the shared ttftMs honesty predicate.
 const { isMeasuredTtft } = require('../utils/ttft');
 const { isBackstopRecord } = require('../utils/no-output-backstop'); // #251 item 1
@@ -24,39 +22,8 @@ function legStatusFromResult(result) {
   return statusFromResult(result);
 }
 
-/** Read-merge-write a leg's metadata.json. Returns the merged object. */
-function writeLegPatch(legDir, patch) {
-  const metaPath = path.join(legDir, 'metadata.json');
-  let meta = {};
-  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch { /* fresh */ }
-  const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
-  // A signal/abort marker is authoritative: never demote 'aborted' back to a
-  // softer terminal status (a leg finishing concurrently with Ctrl-C must not
-  // win the write race and report 'complete').
-  if (meta.status === 'aborted' && defined.status && defined.status !== 'aborted') {
-    delete defined.status;
-  }
-  const merged = { ...meta, ...defined };
-  writeFileAtomic(metaPath, JSON.stringify(merged, null, 2), { mode: 0o600 });
-  return merged;
-}
-
-/**
- * #251 item 1 (whole-branch review F3): before a SUBSTITUTED attempt re-runs in this leg dir, drop the dead
- * attempt's per-attempt fields, so a substitute that COMPLETES is not credited with the primary's `backstop`
- * record (a "saved leg" it was not), nor with its `finish`/`ttftMs`/`variant`/`variantUnverified`/`promoted` (#257). Mirrors
- * `src/sidecar/resume.js :: updateSessionStatus`'s reopen deletes; writeLegPatch above drops only `undefined`
- * keys, so nothing else clears them here. Best-effort at BOTH ends (council #269 r1, D3): a missing,
- * unreadable OR unwritable metadata.json is left alone — this runs to tidy the NEXT attempt's document,
- * and a hygiene write that throws must not sink the substitution that is about to run.
- * @param {string} legDir
- */
-function clearAttemptFields(legDir) {
-  const metaPath = path.join(legDir, 'metadata.json'); let meta;
-  try { meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8')); } catch { return; }
-  for (const k of ['backstop', 'finish', 'ttftMs', 'variant', 'variantUnverified', 'promoted']) { delete meta[k]; }
-  try { writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 }); } catch { /* best-effort: the attempt's own patch follows */ }
-}
+// writeLegPatch and clearAttemptFields live in ./fanout-leg-meta (size gate); re-exported below.
+const { writeLegPatch, clearAttemptFields } = require('./fanout-leg-meta');
 
 /**
  * Synthesize an error run document for a leg whose MODEL never routed (#61
@@ -73,7 +40,8 @@ function clearAttemptFields(legDir) {
 function buildRoutingFailureLeg({ leg, legId, waveId, quiet }) {
   const { toCliMessage } = require('../utils/route-error');
   const { buildRunResult } = require('../utils/result-schema');
-  const message = toCliMessage(leg.routeResult);
+  const { redactProviderError } = require('../utils/redact-provider-error');
+  const message = redactProviderError(toCliMessage(leg.routeResult)); // B-SEC-5: the headless.js redactor
   if (!quiet) {
     process.stderr.write(`[fanout] leg ${legId} (${leg.modelInput}): error (routing)\n`);
   }
@@ -130,7 +98,7 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
       timeout: timeoutMs + 60000,
       onTimeout: () => {
         let current = {};
-        try { current = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8')); } catch { /* unreadable */ }
+        try { current = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(legDir, 'metadata.json'))); } catch { /* unreadable */ }
         if (current.status === 'running') {
           logger.warn('Leg watchdog backstop fired — aborting leg', { legId });
           markAborted(legDir, 'leg watchdog backstop');
@@ -241,6 +209,7 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
     // #257: the engine answered only in its reasoning channel and the mirror promoted it — emit-when-true,
     // like variantUnverified below. Named mutant "LEGPROMOTEDDROPPED" (tests/sidecar/fanout.test.js).
     promoted: (result && result.promoted === true) ? true : undefined,
+    lateError: (result && typeof result.lateError === 'string' && result.lateError.trim()) ? result.lateError : undefined, // N-01; named mutant "LEGLATEDROPPED" (tests/late-error-e2e.test.js)
     // #251 item 1: the backstop's decision record (extended / at-cap / …), emit-when-valid. Named mutant "LEGBACKSTOPDROPPED" (tests/sidecar/fanout.test.js).
     backstop: (result && isBackstopRecord(result.backstop)) ? result.backstop : undefined,
     // #218 PR 4: the effort level SENT (emit-when-sent) and whether the engine's
@@ -251,8 +220,9 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
   };
   let finalMeta = legPatch;
   if (legDir) {
-    if (summary) { fs.writeFileSync(SessionPaths.summaryFile(legDir), summary, { mode: 0o600 }); }
+    if (summary) { require('../utils/run-file-write').writeSessionFile(SessionPaths.summaryFile(legDir), summary, { mode: 0o600 }); }
     finalMeta = writeLegPatch(legDir, legPatch);
+    require('../utils/process-record').removeOwnRecord('session', legId, project); // the leg has ended: its record goes now
   }
   if (waveDir) {
     try {

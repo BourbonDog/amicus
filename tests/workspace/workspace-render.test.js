@@ -191,6 +191,34 @@ describe('workspace-render.js (headless painter proof — the 3 gaps the plan-ma
     });
   });
 
+  // N-01: a leg whose runStats row carries `lateError` is marked in its status cell, the quoted error
+  // in the cell's title. Named mutant "CELLMARKDROPPED": restore `el('td', {}, [r.status || '—']),`.
+  describe('renderCost marks a leg whose row carries lateError (N-01)', () => {
+    test('the status cell says so and carries the error as its title; a row without it is unchanged', () => {
+      const container = document.createElement('div');
+      AmicusRender.renderCost(container, { rows: [
+        { model: 'gpt', role: 'seat', status: 'complete', durationMs: 1000, costDisplay: '$0.01', lateError: 'Key limit exceeded (monthly limit).' },
+        { model: 'qwen', role: 'seat', status: 'complete', durationMs: 1000, costDisplay: '$0.01' },
+      ], totalDisplay: '$0.02' }, false, () => null);
+      const tbody = container.children[0].children[1];
+      expect(tbody.children[0].children[2].textContent).toBe('complete · engine error after output');
+      expect(tbody.children[0].children[2].attributes.title).toBe('engine error after output: Key limit exceeded (monthly limit).');
+      expect(tbody.children[1].children[2].textContent).toBe('complete');
+      expect('title' in tbody.children[1].children[2].attributes).toBe(false);
+    });
+    // fix round 1 (review M8): blind mode masks the seat, and provider text can name a model, so the quote
+    // stays out of the title there; the marker stays. Named mutant "BLINDTITLELEAK": drop `!blindOn &&`.
+    test('blind mode keeps the marker and leaves the quoted error out of the title', () => {
+      const container = document.createElement('div');
+      AmicusRender.renderCost(container, { rows: [
+        { model: 'gpt', role: 'seat', status: 'complete', durationMs: 1000, costDisplay: '$0.01', lateError: 'No endpoints found for openai/gpt-x.' },
+      ], totalDisplay: '$0.01' }, true, () => 'Review A');
+      const cell = container.children[0].children[1].children[0].children[2];
+      expect(cell.textContent).toBe('complete · engine error after output');
+      expect('title' in cell.attributes).toBe(false);
+    });
+  });
+
   // ⚠️ R4 COUNCIL REVIEW (fourth live paid council, major, unanimous): renderHeaderChips and
   // renderRunList interpolated raw model ids directly, bypassing display(pair, blind) — every
   // OTHER identity surface (seat rows, cost rows, revote titles) masks correctly through it.
@@ -539,6 +567,55 @@ describe('workspace-render.js (headless painter proof — the 3 gaps the plan-ma
       AmicusRender.renderSeats(tbody, [{ ...seatA, stalled: true }], false, () => null);
       expect(tbody.children[0].children[5].className).toBe('num');
       expect(tbody.children[0].children[8].className).toBe('stalled-flag');
+    });
+  });
+
+  // #281: an error row for a run whose directory is outside the project carries `hint`; the sub
+  // line shows it (the address), and a row without one still shows its runDir.
+  describe('renderRunList error rows (#281 hint)', () => {
+    test('an error row with a hint shows the hint in its sub line', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside1', runDir: '/elsewhere/run', error: 'run directory escapes project',
+        hint: 'council run outside1 was launched here, but its directory is outside this project; HINT-TAIL',
+      }], null, () => {}, false, () => null);
+      expect(container.children[0].children[1].textContent).toContain('HINT-TAIL');
+    });
+
+    // Review M5: a hint is text, never markup (el() appends a text node).
+    test('markup in a hint stays text in the sub line', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside3', runDir: null, error: 'run directory escapes project',
+        hint: 'x <img src=x onerror=alert(1)> y',
+      }], null, () => {}, false, () => null);
+      const sub = container.children[0].children[1];
+      expect(sub.textContent).toBe('x <img src=x onerror=alert(1)> y');
+      expect(sub.querySelector('img')).toBeNull();
+    });
+
+    test('an error row without a hint still shows its runDir (unchanged)', () => {
+      const container = document.createElement('ul');
+      AmicusRender.renderRunList(container, [{
+        runId: 'outside2', runDir: '/elsewhere/run', error: 'run directory escapes project',
+      }], null, () => {}, false, () => null);
+      expect(container.children[0].children[1].textContent).toBe('/elsewhere/run');
+    });
+  });
+
+  // A planted file can hold a number where a string is expected (a pointer's runDir): el() turns any
+  // non-object child into a text node, so the real DOM's appendChild never receives a non-Node.
+  describe('el() with a non-string child', () => {
+    test.each([[12345], [true]])('%p lands as one text node holding its String() form', (value) => {
+      const node = AmicusRender.el('div', {}, [value]);
+      expect(node.childNodes).toEqual([{ data: String(value) }]);
+      expect(node.textContent).toBe(String(value));
+    });
+
+    test('an element child is still appended as the element itself', () => {
+      const child = AmicusRender.el('span', {}, ['x']);
+      const node = AmicusRender.el('div', {}, [child]);
+      expect(node.childNodes[0]).toBe(child);
     });
   });
 

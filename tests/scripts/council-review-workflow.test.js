@@ -574,6 +574,97 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
       expect(step).toContain('Not shown');
       expect(step).toContain('|| [ -n "$line" ]');
     });
+
+    /** The filter's notes (its stderr, which becomes the briefing's "Not shown" list). */
+    function filterNotes(diffText, cap) {
+      const { file, dir } = harvestFilter();
+      const input = path.join(dir, 'full.diff');
+      fs.writeFileSync(input, diffText, 'utf-8');
+      const r = require('child_process').spawnSync(process.execPath, [file, input, String(cap)], { encoding: 'utf-8' });
+      return { out: r.stdout, notes: r.stderr.split('\n').filter(Boolean) };
+    }
+
+    test('a cut diff states first how much was cut: bytes shown of bytes total, files shown of files total', () => {
+      const small = block('src/cli.js', 'SRCTEXT');
+      const big = block('docs/other/big.md', 'X'.repeat(500));
+      const lock = block('package-lock.json', 'LOCK');
+      const diff = small + big + lock;
+      const { out, notes } = filterNotes(diff, small.length + 50);
+      expect(notes[0]).toBe(`cut to fit: ${Buffer.byteLength(out)} of ${Buffer.byteLength(diff)} bytes shown, 1 of 3 files shown`);
+      expect(notes.slice(1)).toEqual(['excluded as non-reviewable: package-lock.json', 'elided to fit the byte budget: docs/other/big.md']);
+    });
+
+    test('a file truncated to the budget is counted as shown and said to be truncated', () => {
+      const diff = block('src/huge.js', 'Y'.repeat(5000)) + block('src/b.js', 'B'.repeat(5000));
+      const { notes } = filterNotes(diff, 400);
+      expect(notes[0]).toBe(`cut to fit: 400 of ${Buffer.byteLength(diff)} bytes shown, 1 of 2 files shown (one of them truncated)`);
+    });
+
+    test('a diff that fits whole carries no cut line', () => {
+      expect(filterNotes(block('src/cli.js', 'SRCTEXT'), 100000).notes).toEqual([]);
+    });
+
+    test('the diff comes from git objects fetched into a bare repository, not from the PR diff API, and nothing is checked out', () => {
+      const y = yml();
+      const step = y.slice(y.indexOf('Build council briefing from the PR diff'), y.indexOf('Run the adjudicated council'));
+      expect(step).not.toContain('gh pr diff');
+      expect(step).toContain('git init --quiet --bare "$DIFF_GIT"');
+      expect(step).toContain('"+refs/heads/${BASE_REF}:refs/council/base" "+refs/pull/${PR_NUMBER}/head:refs/council/head"');
+      expect(step).toContain('diff --no-color --no-ext-diff --no-textconv refs/council/base...refs/council/head > full.diff');
+      expect(step).not.toMatch(/--depth|--shallow/); // full history: the merge base of base...head is present
+      expect(step).not.toMatch(/git[^\n]*\b(checkout|worktree|switch|restore)\b/);
+      expect(step).not.toMatch(/http\.extraheader=AUTHORIZATION/); // the token is never on a command line
+      expect(y).not.toContain('actions/checkout');
+      // The base64 form of the token is masked right after it is computed, before the fetch.
+      const auth = step.indexOf('GIT_AUTH="$(');
+      expect(auth).toBeGreaterThan(-1);
+      expect(step.indexOf('echo "::add-mask::${GIT_AUTH}"')).toBeGreaterThan(auth);
+      expect(step.indexOf('echo "::add-mask::${GIT_AUTH}"')).toBeLessThan(step.indexOf('fetch --quiet'));
+    });
+
+    // The diff line itself, run by bash against a local bare repository built here (no network), and its output fed
+    // to the harvested filter: a non-ASCII path keeps its file section (core.quotepath=false), and base...head
+    // shows the PR's change only, not a later commit on the base branch.
+    const hasGit = (() => { try { return require('child_process').spawnSync('git', ['--version']).status === 0; } catch { return false; } })();
+    (hasGit ? test : test.skip)('the git diff line keeps a non-ASCII path readable by the filter, and shows only the PR side', () => {
+      const { spawnSync } = require('child_process');
+      const y = yml();
+      const step = y.slice(y.indexOf('Build council briefing from the PR diff'), y.indexOf('Run the adjudicated council'));
+      const line = step.split('\n').find((l) => /git -C "\$DIFF_GIT" .*diff --no-color/.test(l)).trim();
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-diff-line-'));
+      const git = (cwd, ...a) => {
+        const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' });
+        if (r.status !== 0) { throw new Error(`git ${a.join(' ')}: ${r.stderr}`); }
+        return r.stdout;
+      };
+      try {
+        const work = path.join(dir, 'work');
+        fs.mkdirSync(work);
+        git(work, 'init', '-q');
+        fs.writeFileSync(path.join(work, 'a.txt'), 'a\n');
+        git(work, 'add', 'a.txt'); git(work, 'commit', '-q', '-m', 'base');
+        git(work, 'branch', '-M', 'main');
+        git(work, 'checkout', '-q', '-b', 'pr');
+        const name = 'café-ü.js';
+        fs.mkdirSync(path.join(work, 'src'));
+        fs.writeFileSync(path.join(work, 'src', name), 'x\n');
+        git(work, 'add', '-A'); git(work, 'commit', '-q', '-m', 'pr');
+        git(work, 'checkout', '-q', 'main');
+        fs.writeFileSync(path.join(work, 'later.txt'), 'l\n');
+        git(work, 'add', 'later.txt'); git(work, 'commit', '-q', '-m', 'later on base');
+        const bare = path.join(dir, 'council-diff.git');
+        git(dir, 'init', '-q', '--bare', bare);
+        git(bare, 'fetch', '-q', '--no-tags', work, '+refs/heads/main:refs/council/base', '+refs/heads/pr:refs/council/head');
+        const r = spawnSync('bash', ['-c', line], { cwd: dir, encoding: 'utf8', env: { ...process.env, DIFF_GIT: bare } });
+        expect(r.status).toBe(0);
+        const diff = fs.readFileSync(path.join(dir, 'full.diff'), 'utf8');
+        expect(diff).toContain(`diff --git a/src/${name} b/src/${name}`);
+        expect(diff).not.toContain('later.txt');
+        const { notes, out } = filterNotes(diff, 100000);
+        expect(notes).toEqual([]); // nothing unparsed, nothing cut
+        expect(out).toContain(`+++ b/src/${name}`);
+      } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    });
   });
 
   // The bug this suite's `no local-only aliases` test could only work AROUND:
@@ -2817,5 +2908,25 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
         expect(everything).not.toContain('sk-never-printed');
       });
     });
+  });
+});
+
+describe('project-level engine configuration: trusted only for the routing experiment', () => {
+  const read = () => fs.readFileSync(WF, 'utf-8');
+  const paidCommands = () => {
+    const y = read();
+    return y.slice(y.indexOf('Run the adjudicated council'), y.indexOf('Collect the spend receipt'))
+      .split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  };
+
+  test('the paid step trusts project configuration only when the routing document was written', () => {
+    const s = paidCommands();
+    expect(s).toContain('if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi');
+    expect(s.indexOf('export AMICUS_TRUST_PROJECT_CONFIG=1'))
+      .toBeLessThan(s.indexOf('amicus council run "${ARGS[@]}"'));
+  });
+
+  test('nothing else in the workflow sets the trust variable', () => {
+    expect((read().match(/AMICUS_TRUST_PROJECT_CONFIG/g) || []).length).toBe(1);
   });
 });

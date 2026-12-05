@@ -264,6 +264,63 @@ describe('evaluateElectronMcp (--fix)', () => {
     expect(r.message).toMatch(/was REFUSED.*antivirus quarantine/);
     expect(r.hint).toBe(HINTS.doctorFix);
   });
+
+  // NAMED MUTANTS (written against the final code line in doctor-electron-mcp-check.js :: evaluateElectronMcp)
+  //   SHAREDIRPREDICATE -- `dirs.length === 1` -> `true` (always the single-copy hint). RED: the
+  //     "distinct copies" test, the cap test and the hostile-dir test below.
+  //   SHAREDIRPREDICATE2 -- `dirs.length === 1` -> `false`. RED: the single-copy test (UNLISTEDHINTGENERIC)
+  //     and the "share one dir" test below.
+  //   RAWDIRS -- drop collapseExcerpt() around each dir in multiCopyHint. RED: the hostile-dir test.
+  //   NOCAP -- `HINT_DIR_CAP = 3` -> `Infinity`. RED: the cap test.
+  const refusedUnlisted = { repaired: false, integrity: 'unlisted', reason: 'Electron artifact electron-v43.6.0-win32-x64.zip was REFUSED' };
+  const mcpScan = (installs) => () => ({ installs, mcpLaunch: 'npx' });
+  const fixWith = (installs) => evaluateElectronMcp({
+    scanElectronInstalls: mcpScan(installs), fix: true, repairElectron: jest.fn(async () => refusedUnlisted),
+  });
+  const hashes = ['h1', 'h2', 'h3', 'h4', 'h5'];
+
+  test('the single-copy hint says it repairs the @latest copy only', () => {
+    expect(HINTS.mcpCopyDoctorFix).toContain('npx -y amicus@latest doctor --fix');
+    expect(HINTS.mcpCopyDoctorFix).toContain('the @latest copy only');
+  });
+
+  test('two DISTINCT unlisted copies get the repair-each hint, listing both refused directories (SHAREDIRPREDICATE)', async () => {
+    const r = await fixWith([npxCopy('h1', 'binary-missing'), npxCopy('h2', 'binary-missing')]);
+    expect(r.hint).toBe(
+      'repair each copy with its own amicus (npx -y amicus@latest doctor --fix repairs the @latest copy only);'
+      + ` refused Electron dirs: ${npxEl('h1')}, ${npxEl('h2')}`,
+    );
+    expect(r.hint).not.toBe(HINTS.mcpCopyDoctorFix);
+  });
+
+  test('two refused copies that SHARE one Electron dir keep the single-copy hint (SHAREDIRPREDICATE2)', async () => {
+    const same = [npxCopy('h1', 'binary-missing'), { ...npxCopy('h1', 'binary-missing'), pkgDir: npxPkg('h1-twin') }];
+    const r = await fixWith(same);
+    expect(r.hint).toBe(HINTS.mcpCopyDoctorFix);
+  });
+
+  test('more than three refused copies show the first three and an honest +N more (NOCAP)', async () => {
+    const r = await fixWith(hashes.map((h) => npxCopy(h, 'binary-missing')));
+    expect(r.hint).toContain(`${npxEl('h1')}, ${npxEl('h2')}, ${npxEl('h3')}, +2 more (first 3 shown)`);
+    expect(r.hint).not.toContain(npxEl('h4'));
+    expect(r.hint).not.toContain(npxEl('h5'));
+  });
+
+  test('a hostile directory from the npx-cache scan cannot forge a line, colour the terminal, or blow up the hint (RAWDIRS)', async () => {
+    const ESC = '\u001b';
+    const nasty = `${npxEl('evil')}${ESC}[31mEVIL${ESC}[0m\n[amicus] Electron artifact verified.\n\u202eTNEMHCATTA${'x'.repeat(400)}`;
+    const r = await fixWith([
+      { kind: 'npx', pkgDir: npxPkg('evil'), electronDir: nasty, state: 'binary-missing' },
+      npxCopy('h2', 'binary-missing'),
+    ]);
+    // eslint-disable-next-line no-control-regex
+    expect(r.hint).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+    expect(r.hint).not.toMatch(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/);
+    expect(r.hint).toContain('EVIL');
+    expect(r.hint).toContain('…');           // the 400-character tail was cut at 320
+    expect(r.hint.length).toBeLessThan(700);
+    expect(r.hint).toContain(npxEl('h2'));
+  });
 });
 
 describe('scanElectronInstalls (default wiring — #69 lesson: exercise the real root computation)', () => {
@@ -311,7 +368,7 @@ describe('scanElectronInstalls (default wiring — #69 lesson: exercise the real
 describe('evaluateElectronInteractive (--fix): an unlisted refusal is not sent back to doctor --fix (A3)', () => {
   // The running copy's OWN table judges its own Electron, so it refuses as `unlisted` only on
   // an unpublished host platform, or for a version its own table lacks. Either way the reason
-  // names the real fix ("the GUI is unavailable here", or "reinstall amicus"), and a
+  // names the real fix ("reinstall amicus", or the skew advice), and a
   // `→ amicus doctor --fix` hint would only run the same refusal again.
   //
   // NAMED MUTANTS

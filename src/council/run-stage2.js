@@ -121,7 +121,7 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   // dispatchers compose from — so the text is never re-read off disk.
   const bundle = stage2.judgeBundleFor(o.intent,
     { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing });
-  fs.writeFileSync(path.join(o.runDir, 'bundle-stage2.md'), bundle, { mode: 0o600 });
+  require('../utils/run-file-write').writeRunFile(path.join(o.runDir, 'bundle-stage2.md'), bundle, { mode: 0o600 });
 
   // ROSTER, not bundle: derived ONLY from legs that actually ran, so a file-sourced
   // review is judged but never judges (v4.1 §4.4). Do not widen with extraLabeled.

@@ -59,6 +59,10 @@
  * installs, exported archives) and never fails the install.
  */
 
+// Programs are looked up on PATH, never in the current folder: the rule of
+// src/utils/exe-search-guard.js, inline because this file stays self-contained (its tests copy it
+// alone). postinstall, which runs it, has already applied it.
+if (process.platform === 'win32') { process.env.NoDefaultCurrentDirectoryInExePath = '1'; }
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 

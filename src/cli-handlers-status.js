@@ -87,16 +87,18 @@ async function handleStatus(args) {
   const result = await handlers.amicus_status({ taskId: String(taskId) }, project);
   const text = result.content[0].text;
   if (result.isError) {
-    if (useJson) { return failJson(true, { code: ERROR_CODES.BAD_SESSION, message: text }); }
-    process.stderr.write(`${text}\n`);
-    return 1;
+    // #281: an outside run is fenced out of amicus_status; when the launch directory's pointer names one,
+    // say where to ask (council/outside-run-hint.js). failJson prints `message\n` alone when hint is null.
+    const hint = require('./council/outside-run-hint').outsideRunHintForId(project, String(taskId));
+    const message = hint && text.endsWith(`\n${hint}`) ? text.slice(0, -(hint.length + 1)) : text; // amicus_status carries it too (mcp-not-found.js)
+    return failJson(useJson, { code: ERROR_CODES.BAD_SESSION, message, hint });
   }
 
   let data;
   try { data = JSON.parse(text); } catch { process.stdout.write(`${text}\n`); return 0; }
   delete data.next_poll; // MCP-agent polling guidance, not CLI output
 
-  if (args.json) { process.stdout.write(`${JSON.stringify(data, null, 2)}\n`); return 0; }
+  if (args.json) { process.stdout.write(`${require('./council/run-text').terminalJson(data, 2)}\n`); return 0; } // bidi as escapes
   const rendered = data.type === 'wave' ? formatWaveHumanStatus(data)
     : data.type === 'council-run' ? formatCouncilHuman(data)
     : formatRunHuman(data);

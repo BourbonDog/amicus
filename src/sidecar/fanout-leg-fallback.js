@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const { logger } = require('../utils/logger');
+const { isCount } = require('../utils/pricing');
 const { classifyLegError, isRetryable } = require('../utils/error-classify');
 const { deriveChain } = require('./fallback-chains');
 const { gatewayOf } = require('../utils/gateway-router');
@@ -54,13 +55,30 @@ function recordAttemptSpend({ doc, leg, currentModel, legId, waveId, project, at
   } catch { /* best-effort */ }
 }
 
-/** Add up a list of token blocks, key by key. */
+/**
+ * Add up a list of token blocks, key by key. Only NUMERIC counts are added: a nested object
+ * (an engine message block's `cache: { read, write }`) or any other non-number is skipped, never
+ * concatenated into a string. The blocks are summed (flat) blocks, which no summed site reads a
+ * nested `cache` from (pricing.js :: hasPositiveSummedCount), so ignoring it is consistent.
+ */
 function foldTokens(blocks) {
   const tokens = {};
   for (const t of blocks) {
-    for (const [k, v] of Object.entries(t || {})) { tokens[k] = (tokens[k] || 0) + (v || 0); }
+    for (const [k, v] of Object.entries(t || {})) {
+      if (typeof v === 'number' && Number.isFinite(v)) { tokens[k] = (tokens[k] || 0) + v; }
+    }
   }
   return tokens;
+}
+
+/**
+ * foldTokens over the blocks that were OBSERVED: a positive count (pricing.js :: isCount) in
+ * one of the keys foldTokens sums, which is every own key of the block. `null` when not one was: a sum of no token reports is not a report of
+ * zero tokens (pricing.js :: sumPerMessageUsage).
+ */
+function foldObservedTokens(blocks) {
+  const seen = blocks.filter((t) => t && typeof t === 'object' && Object.values(t).some(isCount));
+  return seen.length > 0 ? foldTokens(seen) : null;
 }
 
 /**
@@ -114,18 +132,20 @@ function foldCosts(costs, none) {
  *  - anything else — last attempt wins, which is what the merge already does.
  */
 function sumAttemptUsage(attempts) {
-  const withUsage = (attempts || []).filter(a => a.usage && a.usage.tokens);
+  // Every attempt that carries a usage BLOCK counts, including one whose `tokens` is null
+  // (no token report): its cost, subtree and subtreeUnknown are still measurements.
+  const withUsage = (attempts || []).filter(a => a.usage && typeof a.usage === 'object');
   if (withUsage.length === 0) { return null; }
   if (withUsage.length === 1) { return withUsage[0].usage; }
   const usages = withUsage.map(a => a.usage);
   const out = Object.assign({}, ...usages);
-  out.tokens = foldTokens(usages.map(u => u.tokens));
+  out.tokens = foldObservedTokens(usages.map(u => u.tokens));
   out.cost = foldCosts(usages.map(u => u.cost), null);
   const subtrees = usages.map(u => u.subtree).filter(Boolean);
   if (subtrees.length > 0) {
     out.subtree = {
       sessions: subtrees.reduce((n, s) => n + (s.sessions || 0), 0),
-      tokens: foldTokens(subtrees.map(s => s.tokens)),
+      tokens: foldObservedTokens(subtrees.map(s => s.tokens)),
       cost: foldCosts(subtrees.map(s => s.cost), { amount: null, currency: 'USD', source: 'unknown' }),
     };
   }
@@ -183,7 +203,7 @@ async function runLegWithFallback(args, deps = {}) {
   for (;;) {
     const startedAt = new Date().toISOString();
     // #251 item 1 (final review F3): a substitute must not inherit the dead attempt's
-    // per-attempt fields — see `src/sidecar/fanout-leg.js :: clearAttemptFields`. Taken
+    // per-attempt fields — see `src/sidecar/fanout-leg-meta.js :: clearAttemptFields`. Taken
     // through the SAME lazy require as runSingleAttempt (a module-scope one would close
     // the cycle fanout-leg.js already opens on this module). Named mutant
     // "STALEATTEMPTFIELDS" (tests/sidecar/runleg-fallback.test.js): drop this call.

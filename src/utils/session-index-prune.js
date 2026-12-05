@@ -15,10 +15,11 @@
  * a check line. Structurally mirrors utils/session-index-tmp-sweep.js (R16-1:
  * reuse that whole warn/fix/hint shape rather than inventing a new one).
  *
- * R16-2 (liveness, NEVER age): an entry is stale IFF its project path no
- * longer resolves to a directory on disk. No TTL, no mtime sort — a
- * five-year-old entry for a project that still exists is still a valid
- * lookup target; a one-day-old entry for a deleted project is not. Unlike its
+ * R16-2 (liveness, NEVER age): an entry is stale IFF its project is an absolute
+ * path that no longer resolves to a directory on disk, OR the row has no usable
+ * project string (a relative row cannot be judged from doctor's cwd: never stale).
+ * No TTL, no mtime sort — a five-year-old entry for a project that still exists
+ * is still a valid lookup target; a one-day-old entry for a deleted project is not. Unlike its
  * tmp-file sibling (which age-gates in `evaluate` so a live writer's ms-lived
  * tmp is never swept), there is no such grace window here by design.
  *
@@ -108,7 +109,8 @@ function listStaleSessionIndexEntries(deps = {}) {
     const projects = new Set();
     for (const taskId of taskIds) {
       const project = index[taskId];
-      if (typeof project === 'string' && project) { projects.add(project); }
+      // A relative row is never judged (R16-2) and so never counted as checked.
+      if (typeof project === 'string' && project && require('./session-index').isAbsoluteProjectPath(project)) { projects.add(project); }
     }
 
     const deadProjects = new Set();

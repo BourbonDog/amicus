@@ -98,6 +98,7 @@ function createLaunchers(deps = {}) {
    * @returns {Promise<{wave: object|null, exitCode: number}>}
    */
   async function launchWave(opts) {
+    require('../session-manager').assertRunDirWritable(opts.project); // writers follow no link below a run dir
     fs.mkdirSync(opts.project, { recursive: true });
     // v4.4: arm fanout's SOFT total-$ ceiling with the council's remaining
     // allowance. Previously omitted, so fanout fell back to `cfg.maxCost` (a key
@@ -252,7 +253,7 @@ function materializeReviews(runDir, legs, seatOf) {
     const seat = (seatOf && seatOf.get(leg)) || null;
     const name = seat ? artifactName(seat, 'review') : `review-${sanitizeName(modelInput)}.md`;
     const file = path.join(runDir, name);
-    fs.writeFileSync(file, text, { mode: 0o600 });
+    require('../utils/run-file-write').writeRunFile(file, text, { mode: 0o600 });
     out.push({ model: leg.model, modelInput, file, text, leg, seat });
   }
   return out;
@@ -287,7 +288,7 @@ function materializeDebate(runDir, legs, prefix) {
     if (isPromotedLeg(leg)) { continue; }
     const name = leg.seat ? artifactName(leg.seat, prefix) : `${prefix}-${sanitizeName(leg.model)}.md`;
     const file = path.join(runDir, name);
-    fs.writeFileSync(file, leg.summary, { mode: 0o600 });
+    require('../utils/run-file-write').writeRunFile(file, leg.summary, { mode: 0o600 });
     out.push({ model: leg.model, file });
   }
   return out;

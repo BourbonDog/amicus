@@ -176,10 +176,12 @@ function vendorOf(orRoute) {
 /**
  * @param {string} vendorPath
  * @param {Object<string,string>} obj a family.fallback or cardless.routes map
+ * @param {true} [gatewayOnly] the pin's owner ruling: when true there is NO direct form
  * @returns {string|undefined} the direct-API executable id, or undefined
  * when no direct form is available for this alias.
  */
-function directFormFor(vendorPath, obj) {
+function directFormFor(vendorPath, obj, gatewayOnly) {
+  if (gatewayOnly === true) { return undefined; } // owner-ruled gateway-only pin: no direct form, authored or derived
   if (obj[vendorPath]) { return obj[vendorPath]; } // explicit, authored, current direct id
   if (DIVERGENT_VENDORS.has(vendorPath)) { return undefined; } // no explicit form + divergent → omit
   const bare = stripGatewayPrefix(obj.openrouter); // safe only when ids are identical across gateways
@@ -189,11 +191,12 @@ function directFormFor(vendorPath, obj) {
 /**
  * @param {string} vendorPath
  * @param {Object<string,string>} obj a family.fallback or cardless.routes map
+ * @param {true} [gatewayOnly] the pin's owner ruling (see directFormFor)
  * @returns {{direct?: string, openrouter: string}}
  */
-function gatewayRoutesFor(vendorPath, obj) {
+function gatewayRoutesFor(vendorPath, obj, gatewayOnly) {
   const routes = { openrouter: obj.openrouter };
-  const direct = directFormFor(vendorPath, obj);
+  const direct = directFormFor(vendorPath, obj, gatewayOnly);
   if (direct) { routes.direct = direct; }
   return routes;
 }
@@ -204,16 +207,16 @@ function gatewayRoutesFor(vendorPath, obj) {
  * form absent from its namespace is stale; a DERIVED one is a computed
  * convenience whose absence is a routing fact, not staleness, while the
  * authoring openrouter route is live. `gatewayOnly` mirrors a pin's
- * explicit routing-choice annotation (owner-ruled, in curated-pins.json):
- * suppress derived-form findings unconditionally and never suggest a direct
- * pairing.
+ * explicit routing-choice annotation (owner-ruled, in curated-pins.json): such
+ * a pin has NO direct form since 2026-12-03 (directFormFor), so its directForm
+ * is always 'none'; the auditors never suggest a direct pairing for it.
  * @returns {Object<string, {directForm: 'authored'|'derived'|'none', gatewayOnly: boolean}>}
  */
 function directFormProvenance() {
   const { pins } = loadCuratedPins();
   const out = {};
   const entryProv = (vendorPath, obj, gatewayOnly) => {
-    const direct = directFormFor(vendorPath, obj);
+    const direct = directFormFor(vendorPath, obj, gatewayOnly);
     const directForm = !direct ? 'none' : (obj[vendorPath] ? 'authored' : 'derived');
     return { directForm, gatewayOnly: gatewayOnly === true };
   };
@@ -239,8 +242,8 @@ function toGatewayRoutes() {
   // tests/council/preset-trim-mutants.js :: BUILDERPROTO (the named mutant).
   const { pins } = loadCuratedPins();
   const out = { __proto__: null };
-  for (const f of FAMILIES) { out[f.alias] = gatewayRoutesFor(f.vendorPath, pinFor(f.alias, pins).routes); }
-  for (const e of cardlessEntries(pins)) { out[e.alias] = gatewayRoutesFor(vendorOf(e.routes.openrouter), e.routes); }
+  for (const f of FAMILIES) { out[f.alias] = gatewayRoutesFor(f.vendorPath, pinFor(f.alias, pins).routes, pinFor(f.alias, pins).gatewayOnly); }
+  for (const e of cardlessEntries(pins)) { out[e.alias] = gatewayRoutesFor(vendorOf(e.routes.openrouter), e.routes, e.gatewayOnly); }
   return out;
 }
 

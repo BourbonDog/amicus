@@ -11,6 +11,7 @@ const { computeStreetCred } = require('./street-cred');
 // v4.9.1 utils/ttft.js's docblock enumerated only the four PRODUCER gates and
 // stopped one short of this one; it now names all five.
 const { isMeasuredTtft } = require('../utils/ttft');
+const { isLateError } = require('../utils/late-error'); // N-01
 
 /**
  * Peers-only tier cascade. a/d are agree/dispute counts among PEER judges
@@ -204,6 +205,9 @@ function tally(input) {
       // re-projection (the G7b invariant, pinned for this row by G7f).
       // Named mutant "RESCUEDNOTPROJECTED".
       ...(r.rescued === true ? { rescued: true } : {}),
+      // N-01: buildRunStatsEntry's own slot (after `rescued`, before `usage`), so G7b holds.
+      // Named mutant "LATENOTPROJECTED" (tests/council/late-error-council.test.js, G7g).
+      ...(isLateError(r.lateError) ? { lateError: r.lateError } : {}),
       usage: r.usage || null,
     })),
     tierCounts: countTiers(outFindings),

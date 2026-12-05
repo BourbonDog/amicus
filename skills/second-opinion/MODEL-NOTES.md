@@ -123,7 +123,7 @@ peer-consensus≠evidence rule upstreamed)._
 - **A seat that answers only in its reasoning channel has delivered nothing — since 4.14.0 the
   council treats it that way (#257).** When the engine's last message carries reasoning and no
   text, the mirror promotes the reasoning to `output` and the leg document says `promoted: true`;
-  a solo `amicus start` still prints it as the answer. A council never adjudicates it: a promoted
+  a solo `amicus start` still prints it as the answer, followed by a stderr `Note:` that says it is the model's reasoning. A council never adjudicates it: a promoted
   Stage-1 review fires the once-only retry, and a seat whose retry repeats it is lost (a `Notice:`
   names the cause; exit 2); a promoted judge, defence or re-vote is relaunched once with its
   original briefing, never repaired against its deliberation; a promoted chair is handled as a

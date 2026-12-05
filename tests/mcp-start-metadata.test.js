@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { splitChildArgv } = require('./helpers/child-argv'); // a child's values arrive as --flag=value (src/mcp-child-argv.js)
 
 // amicus_start routes the model through resolveRouteForLaunch (#61 Task 6.2).
 // The synthetic 'google/gemini-test' model below exists to exercise metadata
@@ -280,7 +281,7 @@ describe('amicus_start spawn-fallback: a pack-rendered briefing (W1-M4)', () => 
     try {
       await jest.isolateModulesAsync(async () => {
         jest.doMock('child_process', () => ({
-          spawn: jest.fn((_cmd, cmdArgs) => { argv = cmdArgs; return { pid: 4242, unref: jest.fn() }; }),
+          spawn: jest.fn((_cmd, cmdArgs) => { argv = splitChildArgv(cmdArgs); return { pid: 4242, unref: jest.fn() }; }),
         }));
         const { handlers: h } = require('../src/mcp-server');
         result = await h.amicus_start(input, project);

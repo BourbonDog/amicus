@@ -213,8 +213,9 @@ describe('setup-ui-aliases', () => {
       expect(html).toContain('class="alias-model"');
       expect(html).toContain('google/gemini-3.8-flash');
       expect(html).toContain('openai/gpt-6.1-terra');
-      // gpt-pro pin, retargeted to the 5.6 premium tier (owner ruling 2026-08-04)
-      expect(html).toContain('openai/gpt-6.1-sol-pro');
+      // gpt-pro pin, retargeted to the 5.6 premium tier (owner ruling 2026-08-04);
+      // gatewayOnly, so its default is the openrouter id itself (2026-12-03)
+      expect(html).toContain('openrouter/openai/gpt-6.1-sol-pro');
     });
 
     it('should contain arrow separators', () => {

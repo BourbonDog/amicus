@@ -24,6 +24,7 @@ const os = require('os');
 const path = require('path');
 
 const { refuseUnlistedArtifact } = require('../src/sidecar/electron-refuse');
+const { resolveAnchor } = require('../src/sidecar/electron-trust');
 
 const fs = require('fs');
 
@@ -118,18 +119,74 @@ describe('D-02: the unlisted refusal names the version, the table and the fix', 
     expect(lines[lines.length - 1]).toBe('[amicus] Headless runs and the council work without the GUI.');
   });
 
-  test('a table that lists the version but not this platform says so, with no skew advice', () => {
-    const { out, lines } = refuse({
-      table: { 'electron-v43.1.1-darwin-arm64.zip': HEX },
-      fileName: 'electron-v43.1.1-freebsd-x64.zip',
-      version: 'v43.1.1',
-      platform: 'freebsd',
-    });
-    expect(out.reason).toMatch(/lists Electron v43\.1\.1 but no freebsd-x64 build, so nothing was downloaded or extracted\./);
-    expect(out.reason).toMatch(/Electron publishes no build for this platform in that table/);
+  // Every table SHAPE that reaches the `covered` branch must get the same, true words
+  // (the prefix test in refuseUnlistedArtifact cannot tell them apart; B-SEC-10 is a
+  // separate row and is NOT fixed here, so the sentence must not depend on the shape).
+  const COVERED_WHAT = 'the checksums.json amicus trusts has no valid win32-x64 entry for Electron v43.1.1';
+  const COVERED_FIX = 'That build could not be verified. If this platform is supported, the table is damaged or incomplete: reinstall amicus.';
+  test.each([
+    ['another platform listed, this one absent or dropped as malformed', { 'electron-v43.1.1-darwin-arm64.zip': HEX }],
+    ['only a prerelease key satisfies the prefix test (B-SEC-10)', { 'electron-v43.1.1-beta.1-win32-x64.zip': HEX }],
+    ['a sibling asset for this platform, the main row absent', { 'electron-v43.1.1-win32-x64-symbols.zip': HEX }],
+  ])('a table that covers the version but has no valid entry says only that: %s', (_label, table) => {
+    const { out, lines } = refuse({ table, fileName: 'electron-v43.1.1-win32-x64.zip', version: 'v43.1.1' });
+    expect(out).toMatchObject({ repaired: false, integrity: 'unlisted' });
+    expect(out.reason).toBe(
+      'Electron artifact electron-v43.1.1-win32-x64.zip was REFUSED: ' + COVERED_WHAT
+      + ', so nothing was downloaded or extracted. ' + COVERED_FIX,
+    );
+    expect(out.reason).not.toMatch(/publishes no build|lists Electron/);
+    expect(lines).toContain(`[amicus]   ${COVERED_WHAT}.`);
+    expect(lines).toContain(`[amicus] ${COVERED_FIX}`);
     const text = lines.join('\n');
     expect(text).not.toMatch(/doctor --fix/);
     expect(text).not.toMatch(/AMICUS_ALLOW_UNVERIFIED_ELECTRON/);
+  });
+
+  test('an unpublished host platform gets the same words, naming its own platform-arch', () => {
+    const { out } = refuse({
+      table: { 'electron-v43.1.1-darwin-arm64.zip': HEX },
+      fileName: 'electron-v43.1.1-freebsd-x64.zip', version: 'v43.1.1', platform: 'freebsd',
+    });
+    expect(out.reason).toMatch(/has no valid freebsd-x64 entry for Electron v43\.1\.1, so nothing was downloaded or extracted\./);
+    expect(out.reason).toContain(COVERED_FIX);
+  });
+
+  test('a row with a malformed digest is dropped by the REAL table reader, and the refusal says the same words (READERKEEPSMALFORMED)', () => {
+    const HEXFILE = {
+      'electron-v43.1.1-darwin-arm64.zip': HEX,
+      'electron-v43.1.1-win32-x64.zip': 'NOTHEX',
+    };
+    const fakeFs = { readFileSync: () => JSON.stringify(HEXFILE) };
+    const anchor = resolveAnchor({ selfElectronDir: '/self/electron', electronDir: null, fs: fakeFs });
+    expect(anchor).not.toBeNull();
+    expect(anchor.table['electron-v43.1.1-win32-x64.zip']).toBeUndefined(); // dropped by readChecksumTable
+    const lines = [];
+    const out = refuseUnlistedArtifact({
+      anchor, fileName: 'electron-v43.1.1-win32-x64.zip', version: 'v43.1.1', platform: 'win32', arch: 'x64', log: (l) => lines.push(l),
+    });
+    expect(out.reason).toBe(
+      'Electron artifact electron-v43.1.1-win32-x64.zip was REFUSED: ' + COVERED_WHAT
+      + ', so nothing was downloaded or extracted. ' + COVERED_FIX,
+    );
+  });
+
+  test('the covered branch cannot forge a line either: a hostile version is sanitized in the new sentence (RAWCOVEREDWHAT)', () => {
+    const version = `v${NASTY}`;
+    const { out, lines } = refuse({
+      table: { [`electron-${version}-darwin-arm64.zip`]: HEX },
+      fileName: `electron-${version}-win32-x64.zip`, version,
+    });
+    expect(out.reason).toMatch(/has no valid win32-x64 entry for Electron/); // the covered branch WAS reached
+    const physical = lines.join('\n').split('\n');
+    for (const l of physical) {
+      expect(l).not.toMatch(CONTROL_CHARS);
+      expect(l).not.toMatch(BIDI_CONTROLS);
+    }
+    expect(physical.some((l) => l.startsWith(FORGED_LINE))).toBe(false);
+    expect(out.reason).not.toMatch(CONTROL_CHARS);
+    expect(out.reason).not.toMatch(BIDI_CONTROLS);
+    expect(out.reason).toContain('EVIL');
   });
 
   test('the table path cannot forge an [amicus] line, colour the terminal, or reverse the sentence (RAWTABLEPATH)', () => {

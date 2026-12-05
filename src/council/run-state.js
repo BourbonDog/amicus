@@ -18,7 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { writeFileAtomic, sleepSync, LOCK_CODES } = require('../utils/atomic-write');
-const { SESSIONS_DIR } = require('../session-manager');
+const { containsOnDisk } = require('../utils/path-fence');
 
 const RUN_FILE = 'run.json';
 const SPAWN_PID_FILE = 'spawn.pid';
@@ -42,14 +42,14 @@ function writeSpawnPid(runDir, pid) {
 /** @returns {number|null} the recorded spawn pid, or null when absent/corrupt */
 function readSpawnPid(runDir) {
   try {
-    const pid = Number.parseInt(fs.readFileSync(spawnPidPath(runDir), 'utf-8').trim(), 10);
+    const pid = Number.parseInt(require('../utils/run-file-read').readRunFile(spawnPidPath(runDir)).trim(), 10);
     return Number.isInteger(pid) && pid > 0 ? pid : null;
   } catch { return null; }
 }
 
 /** @returns {object|null} parsed run.json, or null when missing/corrupt */
 function readRun(runDir) {
-  try { return JSON.parse(fs.readFileSync(runPath(runDir), 'utf-8')); }
+  try { return JSON.parse(require('../utils/run-file-read').readRunFile(runPath(runDir))); }
   catch { return null; }
 }
 
@@ -65,8 +65,9 @@ function readRunForWrite(runDir) {
   const p = runPath(runDir);
   for (let i = 0; ; i++) {
     let text;
-    try { text = fs.readFileSync(p, 'utf-8'); } catch (err) {
-      if (err.code === 'ENOENT') { return {}; }
+    // A missing run.json is an empty record; a refused one (a link, a hard link, not a regular file) or one that kept
+    // changing is an error (utils/run-file-read.js :: readRecordForWrite), never merged into {}.
+    try { text = require('../utils/run-file-read').readRecordForWrite(p, { where: 'run' }); if (text === null) { return {}; } } catch (err) {
       if (!LOCK_CODES.has(err.code) || i >= 4) { throw err; }
       sleepSync(25 * (i + 1));
       continue;
@@ -126,6 +127,8 @@ function initRun(runDir, seed) {
  * @param {object} o the council run's resolved options
  */
 function initCouncilRun(o) {
+  require('./run-dir-guard').assertRunDirGuarded(o.project, o.runDir); // resolved physically, no link in it, before the first write
+  const pr = require('../utils/process-record'); pr.recordOwn('council', o.runId, o.project); // this process, before run.json names its pid
   initRun(o.runDir, {
     schemaVersion: 2, type: 'council-run', runId: o.runId, status: 'running', stages: [],
     bench: o.models.slice(), chair: o.chair, critic: o.critic, lenses: o.lenses,
@@ -163,6 +166,16 @@ function initCouncilRun(o) {
     usage: null, pid: process.pid, createdAt: new Date().toISOString(),
   });
   writePointer(o.project, o.runId, o.runDir);
+  // #281: a run dir outside the project (where a local-tool run must sit) is fenced out of every
+  // reader of the launch pointer above; a second pointer inside the run dir lets `--cwd <runDir>` reach it.
+  // A twin that cannot be written must not kill a run whose record already exists (review M3): say so and go on.
+  if (!containsOnDisk(o.project, o.runDir)) {
+    pr.recordOwn('council', o.runId, o.runDir); // the twin pointer's project is the run dir
+    try { writePointer(o.runDir, o.runId, o.runDir); } catch (err) {
+      process.stderr.write(`Warning: could not write council run ${o.runId}'s pointer into its run directory `
+        + `(${(err && err.code) || 'error'}); the run continues, but --cwd <out-dir> will not find it.\n`);
+    }
+  }
 }
 
 /** Read-merge-write checkpoint (atomic; abort-wins on status). */
@@ -196,43 +209,8 @@ function appendStageWave(runDir, name, waveId) {
   return updateStage(runDir, name, { waveIds: [...waveIds, waveId] });
 }
 
-function stripPrefix(runId) { return String(runId).replace(/^council-/, ''); }
-
-/** `<project>/.claude/amicus_sessions/council-<runId>.json` */
-function pointerPath(project, runId) {
-  return path.join(project, '.claude', SESSIONS_DIR, `council-${stripPrefix(runId)}.json`);
-}
-
-function writePointer(project, runId, runDir) {
-  const p = pointerPath(project, runId);
-  fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 });
-  writeFileAtomic(p, JSON.stringify({ runId: stripPrefix(runId), runDir }, null, 2), { mode: 0o600 });
-  return p;
-}
-
-/** @returns {{runId: string, runDir: string}|null} */
-function readPointer(project, runId) {
-  try {
-    const ptr = JSON.parse(fs.readFileSync(pointerPath(project, runId), 'utf-8'));
-    return (ptr && ptr.runId && ptr.runDir) ? ptr : null;
-  } catch { return null; }
-}
-
-/** All council pointers in the project sessions dir. */
-function listPointers(project) {
-  const root = path.join(project, '.claude', SESSIONS_DIR);
-  let names = [];
-  try { names = fs.readdirSync(root); } catch { return []; }
-  const out = [];
-  for (const n of names) {
-    if (!/^council-[a-zA-Z0-9_-]{1,64}\.json$/.test(n)) { continue; }
-    try {
-      const ptr = JSON.parse(fs.readFileSync(path.join(root, n), 'utf-8'));
-      if (ptr && ptr.runId && ptr.runDir) { out.push(ptr); }
-    } catch { /* skip corrupt pointer */ }
-  }
-  return out;
-}
+// The sessions-dir pointer (`council-<runId>.json`): council/run-pointer.js, through the sessions dir's door.
+const { pointerPath, writePointer, readPointer, listPointers } = require('./run-pointer');
 
 /**
  * D-04 (SL-4): the record already in `runDir`'s run.json, when it is not this run's own.

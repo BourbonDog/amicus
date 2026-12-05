@@ -4,7 +4,6 @@
  */
 
 const fs = require('fs');
-const path = require('path');
 
 const { writeFileAtomic } = require('../utils/atomic-write');
 const { runInteractive, buildMcpConfig } = require('./start');
@@ -24,19 +23,17 @@ const { logger } = require('../utils/logger');
 /** Load session metadata from session directory */
 function loadSessionMetadata(sessionDir) {
   const metaPath = SessionPaths.metadataFile(sessionDir);
-  if (!fs.existsSync(metaPath)) {
+  const text = require('../utils/run-file-read').readSessionFileIfPresent(metaPath); // null: missing, or a link
+  if (text === null) {
     throw new Error(`Session metadata not found: ${metaPath}`);
   }
-  return JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  return JSON.parse(text);
 }
 
 /** Load initial context (system prompt) from session */
 function loadInitialContext(sessionDir) {
   const contextPath = SessionPaths.contextFile(sessionDir);
-  if (fs.existsSync(contextPath)) {
-    return fs.readFileSync(contextPath, 'utf-8');
-  }
-  return '';
+  return require('../utils/run-file-read').readSessionFileIfPresent(contextPath) || ''; // a link reads as missing
 }
 
 /** Check for file drift - files that were read may have changed */
@@ -48,9 +45,10 @@ function checkFileDrift(metadata, project) {
   const changedFiles = [];
 
   for (const file of filesRead) {
-    const filePath = path.join(project, file);
-    if (fs.existsSync(filePath)) {
-      const stat = fs.statSync(filePath);
+    // A recorded entry: looked at only where the resolver reaches it inside the project (path-fence.js :: resolveInProject).
+    const r = require('../utils/path-fence').resolveInProject(project, file);
+    if (r.ok && r.exists) {
+      const stat = fs.statSync(r.physical);
       if (stat.mtimeMs > lastActivityTime) {
         changedFiles.push(file);
       }
@@ -60,24 +58,8 @@ function checkFileDrift(metadata, project) {
   return { hasChanges: changedFiles.length > 0, changedFiles, lastActivityTime };
 }
 
-/** Build drift warning message */
-function buildDriftWarning(changedFiles, lastActivityTime) {
-  const timeSince = Date.now() - lastActivityTime;
-  const hours = Math.floor(timeSince / 3600000);
-
-  return `
-## ⚠️ RESUME NOTICE
-
-This session is being resumed after a pause. **The file system has changed since your last message.**
-
-**Time since last activity:** ${hours > 0 ? hours + ' hours' : 'Less than an hour'}
-
-**Changed files:**
-${changedFiles.map(f => `- ${f}`).join('\n')}
-
-Please verify your previous findings against the current state of these files before continuing.
-`;
-}
+// buildDriftWarning lives in ./resume-drift (size gate); re-exported below.
+const { buildDriftWarning } = require('./resume-drift');
 
 /** Build user message for headless resume, including conversation history */
 function buildResumeUserMessage(briefing, conversation) {
@@ -110,16 +92,17 @@ function buildResumeUserMessage(briefing, conversation) {
 /** Update session metadata status */
 function updateSessionStatus(sessionDir, status) {
   const metaPath = SessionPaths.metadataFile(sessionDir);
-  const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
   meta.status = status;
   if (status === 'running') {
     meta.resumedAt = new Date().toISOString();
+    meta.pid = process.pid; // this process is the session's now (it records itself: utils/process-record.js)
     // #218 PR 4 whole-branch review (REC-3): the per-attempt fields are this attempt's to stamp
     // — an abort or crash of the resumed run must not ship the previous attempt's as its own
     // (the terminal writers preserve every key they do not set). Named mutant
     // "RESUMESTALEVARIANT" (tests/sidecar/resume.test.js): drop the first three of the FIVE deletes below; "RESUMESTALEBACKSTOP" (#251 item 1, same file): drop the fourth; "RESUMESTALEPROMOTED" (#257, same file): drop the fifth.
     // council #235 r5 (J2/A4): `reason` and the terminal timestamps are stamped ONLY by a terminal writer, so an attempt that never reaches one must not inherit the previous attempt's — a resume that crashes mid-attempt used to leave `status: 'running'` beside the last failure's reason and completion time, and both are read (src/utils/result-schema.js reports `metadata.reason` for every non-complete status and `completedAt || abortedAt` as the end; the MCP server prints the reason and adds `crashedAt` to that chain). ALL THREE timestamps go (wave 6 repair): `abortedAt` is the one an `amicus abort` writes and `completedAt` is never written on that path, so clearing only `completedAt` left the defect live on the commonest precursor to a resume — and, for an attempt that stamped both, made the reported end fall through to the OLDER one. Named mutants "RESUMESTALEREASON" (drop `reason`/`completedAt`) and "RESUMESTALEABORTEDAT" (drop `abortedAt`/`crashedAt`).
-    delete meta.finish; delete meta.variant; delete meta.variantUnverified; delete meta.backstop; delete meta.promoted;
+    delete meta.finish; delete meta.variant; delete meta.variantUnverified; delete meta.backstop; delete meta.promoted; delete meta.lateError;
     delete meta.reason; delete meta.completedAt; delete meta.abortedAt; delete meta.crashedAt;
   }
   writeFileAtomic(metaPath, JSON.stringify(meta, null, 2));
@@ -190,6 +173,9 @@ async function resumeSidecar(options) {
 
     // Update metadata (get updated metadata with resumedAt)
     const updatedMetadata = updateSessionStatus(sessionDir, 'running');
+    // This process is the session's now: it records itself (utils/process-record.js; as `resume` while the original is still alive), so
+    // an abort signals it, never the pid an earlier attempt left in metadata.json.
+    require('../utils/process-record').recordResume(taskId, require('../utils/session-path').sessionOwnerProject(project, taskId));
 
     // Start heartbeat
     heartbeat = createHeartbeat();
@@ -200,9 +186,7 @@ async function resumeSidecar(options) {
 
     // Load conversation for both paths (interactive already did this, headless didn't)
     const conversationPath = SessionPaths.conversationFile(sessionDir);
-    const existingConversation = fs.existsSync(conversationPath)
-      ? fs.readFileSync(conversationPath, 'utf-8')
-      : '';
+    const existingConversation = require('../utils/run-file-read').readSessionFileIfPresent(conversationPath) || ''; // a link reads as missing
 
     if (headless) {
       const userMessage = buildResumeUserMessage(metadata.briefing || '', existingConversation);
@@ -241,7 +225,7 @@ async function resumeSidecar(options) {
     }
 
     // Output summary (human mode only — json mode keeps stdout to the doc below)
-    if (!json) { outputSummary(summary); }
+    if (!json) { outputSummary(summary, result); }
 
     // Map the run result to the canonical terminal status + exit code —
     // mirrors start.js. Explicit status preserves the interactive
@@ -260,14 +244,14 @@ async function resumeSidecar(options) {
       writeFileAtomic(metaPath, JSON.stringify(updatedMetadata, null, 2), { mode: 0o600 });
       logger.error('Resume completed with error', { taskId, error: updatedMetadata.reason });
     } else {
-      finalizeSession(sessionDir, summary, project, updatedMetadata, { quietStdout: json, status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted }); // named mutants "RESUMEVARIANTDROPPED" (tests/continue-resume-spend.test.js) and "RESUMEPROMOTEDDROPPED" (#257, same file)
+      finalizeSession(sessionDir, summary, project, updatedMetadata, { quietStdout: json, status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted, lateError: result && result.lateError }); // named mutants "RESUMEVARIANTDROPPED" (tests/continue-resume-spend.test.js) and "RESUMEPROMOTEDDROPPED" (#257, same file)
     }
     // v4.3: attribute resume spend (C9/E4). Reload metadata, write usage + append
     // a ledger row (status: statusFromResult, matching start.js — not terminal.status).
     {
       const { finalizeSpendForReopen } = require('./reopen-spend');
       const { statusFromResult } = require('../utils/result-schema');
-      const reloaded = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      const reloaded = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
       const { usage } = finalizeSpendForReopen({
         taskId, model: metadata.model, mode: headless ? 'headless' : 'interactive',
         op: 'resume', result, status: statusFromResult(result), project, metadata: reloaded,
@@ -277,9 +261,9 @@ async function resumeSidecar(options) {
 
     if (json) {
       const { buildRunResult } = require('../utils/result-schema');
-      const finalMeta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      const finalMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
       const doc = buildRunResult({ taskId, metadata: finalMeta, result, summary, sessionDir });
-      console.log(JSON.stringify(doc, null, 2));
+      console.log(JSON.stringify(require('../utils/process-notices').withProcessNotices(doc), null, 2));
     }
 
     return terminal.exitCode; // finally below still releases the lock first

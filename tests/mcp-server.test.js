@@ -17,6 +17,7 @@ const os = require('os');
 // piled up by 2026-08-07, +25 per run of this file alone) and into the global
 // sessions-index, which is what made `amicus list --all` a 21k-row, 8-second
 // dump. Use a per-run sandbox instead. Pinned by tests/hermetic-tmp-guard.test.js.
+const { splitChildArgv } = require('./helpers/child-argv'); // a child's values arrive as --flag=value (src/mcp-child-argv.js)
 const PROJECT = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-mcp-'));
 afterAll(() => { fs.rmSync(PROJECT, { recursive: true, force: true }); });
 
@@ -58,7 +59,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -76,7 +77,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -94,7 +95,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -111,7 +112,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -150,7 +151,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -172,7 +173,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -189,7 +190,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -223,7 +224,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -246,7 +247,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -265,7 +266,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -280,7 +281,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -298,7 +299,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -315,7 +316,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -333,7 +334,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -350,7 +351,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -368,7 +369,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -388,7 +389,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -407,7 +408,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -425,7 +426,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -444,7 +445,7 @@ describe('MCP spawn arg building', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: jest.fn((cmd, args) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }),
       }));
@@ -479,7 +480,7 @@ describe('BL-1: prompt goes via --prompt-file, never inline (Windows ~32KB cap)'
       await jest.isolateModulesAsync(async () => {
         jest.doMock('child_process', () => ({
           spawn: jest.fn((cmd, args) => {
-            capturedArgs = args;
+            capturedArgs = splitChildArgv(args);
             return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
           }),
         }));
@@ -523,7 +524,7 @@ describe('BL-1: prompt goes via --prompt-file, never inline (Windows ~32KB cap)'
       await jest.isolateModulesAsync(async () => {
         jest.doMock('child_process', () => ({
           spawn: jest.fn((cmd, args) => {
-            capturedArgs = args;
+            capturedArgs = splitChildArgv(args);
             return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
           }),
         }));
@@ -581,7 +582,7 @@ describe('amicus_setup Electron pre-flight', () => {
     await jest.isolateModulesAsync(async () => {
       let capturedArgs;
       const spawnSpy = jest.fn((cmd, args) => {
-        capturedArgs = args;
+        capturedArgs = splitChildArgv(args);
         return { pid: 12345, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
       });
       jest.doMock('child_process', () => ({ spawn: spawnSpy }));
@@ -1675,7 +1676,7 @@ describe('MCP Server Handlers', () => {
 
       try {
         const result = await handlers.amicus_read({ taskId: 'meta1', mode: 'metadata' }, tmpDir);
-        const parsed = JSON.parse(result.content[0].text);
+        const parsed = JSON.parse(require('./helpers/unfence').fencedBody(result.content[0].text)); // file text: fenced
         expect(parsed.taskId).toBe('meta1');
         expect(parsed.status).toBe('complete');
       } finally {
@@ -1845,7 +1846,7 @@ describe('MCP Server Handlers', () => {
   });
 
   describe('amicus_abort PID killing', () => {
-    test('sends SIGTERM to process when PID is stored in metadata (marker-first: kill only after the grace window)', async () => {
+    test('sends SIGTERM to the recorded process (marker-first: kill only after the grace window)', async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-abort-pid-'));
       const sessDir = path.join(tmpDir, '.claude', 'amicus_sessions', 'killme1');
       fs.mkdirSync(sessDir, { recursive: true });
@@ -1854,6 +1855,7 @@ describe('MCP Server Handlers', () => {
         pid: 99999,
         createdAt: new Date().toISOString(),
       }));
+      require('./helpers/process-record').plantRecord(tmpDir, 'session', 'killme1', 99999); // the user-level record amicus writes at start
 
       // Marker-first ordering (Phase 3): the SIGTERM is a fallback that only
       // fires after the grace window. Fake timers + a short grace let us
@@ -1978,7 +1980,7 @@ describe('amicus_start context and summary args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));
@@ -2006,7 +2008,7 @@ describe('amicus_start context and summary args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));
@@ -2034,7 +2036,7 @@ describe('amicus_start context and summary args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));
@@ -2062,7 +2064,7 @@ describe('amicus_start context and summary args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));
@@ -2090,7 +2092,7 @@ describe('amicus_start context and summary args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));
@@ -2117,7 +2119,7 @@ describe('amicus_start context and summary args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));
@@ -2144,7 +2146,7 @@ describe('amicus_start context and summary args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));
@@ -2173,7 +2175,7 @@ describe('amicus_continue context args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));
@@ -2201,7 +2203,7 @@ describe('amicus_continue context args', () => {
     await jest.isolateModulesAsync(async () => {
       jest.doMock('child_process', () => ({
         spawn: (_cmd, args, _opts) => {
-          capturedArgs = args;
+          capturedArgs = splitChildArgv(args);
           return { pid: 1234, unref: jest.fn(), stdout: { on: jest.fn() }, stderr: { on: jest.fn() } };
         }
       }));

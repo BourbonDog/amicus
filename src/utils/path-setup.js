@@ -24,10 +24,12 @@ function opencodeRoots(deps = {}) {
     return [deps.nodeModulesRoot];
   }
   const pkgDir = deps.pkgDir || path.join(__dirname, '..', '..');
-  return [
-    path.join(pkgDir, 'node_modules'), // nested  — npm i -g
-    path.dirname(pkgDir), // hoisted — npx/pnpm: the node_modules holding amicus
-  ];
+  const roots = [path.join(pkgDir, 'node_modules')]; // nested  — npm i -g
+  // hoisted — npx/pnpm: the node_modules holding amicus. Only a parent folder actually named
+  // node_modules is one; a source checkout's parent is an ordinary folder and is never searched.
+  const parent = path.dirname(pkgDir);
+  if (path.basename(parent).toLowerCase() === 'node_modules') { roots.push(parent); }
+  return roots;
 }
 
 /**
@@ -75,9 +77,11 @@ function ensureNodeModulesBinInPath(deps = {}) {
   }
 
   // Prepend the not-yet-present dirs as one group, preserving the order above.
-  const missing = dirs.filter((dir) => !process.env.PATH.includes(dir));
+  const current = process.env.PATH || '';
+  const missing = dirs.filter((dir) => !current.includes(dir));
   if (missing.length > 0) {
-    process.env.PATH = `${missing.join(path.delimiter)}${path.delimiter}${process.env.PATH}`;
+    // Never an empty element: on POSIX an empty PATH entry means the current folder.
+    process.env.PATH = current ? `${missing.join(path.delimiter)}${path.delimiter}${current}` : missing.join(path.delimiter);
   }
 }
 

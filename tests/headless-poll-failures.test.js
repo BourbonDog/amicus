@@ -20,7 +20,7 @@ jest.mock('../src/opencode-client', () => ({
   getSessionStatus: mockGetSessionStatus,
 }));
 
-jest.mock('fs', () => ({
+jest.mock('fs', () => require('./helpers/fs-mock-complete').completeFsMock({
   existsSync: jest.fn(() => true),
   mkdirSync: jest.fn(),
   appendFileSync: jest.fn(),
@@ -117,5 +117,18 @@ describe('consecutive poll-failure fast-exit (F4)', () => {
     );
     expect(result.completed).toBe(true);
     expect(result.error).toBeUndefined();
+  });
+
+  it('#263-B1: the SDK error text in the reason is redacted, so a key id never rides it out', async () => {
+    // Obviously fake: 'FAKE' plus 60 zeros, in the redactor's `/keys/<id>` shape.
+    const FAKE_ID = `FAKE${'0'.repeat(60)}`;
+    mockGetMessages.mockRejectedValue(new Error(`402 refused, see https://openrouter.ai/keys/${FAKE_ID}`));
+    const result = await runHeadless(
+      'openrouter/a/b', 'sys', 'user', 'task1234', '/proj',
+      60000, 'build',
+      { pollIntervalMs: 5, maxConsecutivePollFailures: 3 }
+    );
+    expect(result.error).toBe('Polling failed 3 consecutive times: 402 refused, see https://openrouter.ai/keys/<redacted>');
+    expect(result.error).not.toContain(FAKE_ID);
   });
 });

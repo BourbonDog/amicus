@@ -84,7 +84,9 @@ function auditGatewayRoutes(catalogInfo) {
       // routing fact — not staleness — while the authoring openrouter route
       // is live, or when the entry declares gatewayOnly (an owner-ruled
       // routing choice). An AUTHORED direct form absent from its namespace
-      // reports exactly as before.
+      // reports exactly as before. Since 2026-12-03 a gatewayOnly pin has no
+      // direct form (curated-models.js :: directFormFor), so that disjunct is
+      // a defensive guard only.
       if (gateway === 'direct' && prov.directForm === 'derived' &&
           (prov.gatewayOnly ||
            classifyModel(forms.openrouter, 'openrouter', catalogInfo) === 'valid')) {

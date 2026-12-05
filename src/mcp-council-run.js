@@ -16,6 +16,7 @@ const path = require('path');
 const runState = require('./council/run-state');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
+const { agentLine } = require('./mcp-agent-doc'); // error lines that quote a message (mcp-agent-doc.js)
 // v4.6 Plan 4 Task 4b: resolveBenchInput moved to its own leaf (size gate) —
 // see mcp-council-bench.js's module docblock for why.
 const { resolveBenchInput, auditBenchAliases } = require('./mcp-council-bench');
@@ -38,7 +39,8 @@ const { COUNCIL_PACK_PARAM_MAP } = require('./mcp-council-pack-map');
  * @param {object} input tool input
  * @param {string} project resolved project dir
  * @param {{spawnFn: Function, clientName: string, autoOpen?: {decide: Function, launch: Function}}} helpers
- *   injected by mcp-server; `autoOpen` is a v4.5 test seam (real modules used when absent)
+ *   injected by mcp-server (`spawnFn` avoids a require cycle; a call without one is refused before any
+ *   write); `autoOpen` is a v4.5 test seam (real modules used when absent). The argv rule is not injected.
  */
 async function handleCouncilRunTool(input, project, helpers) {
   // Task 15 (spec §5.3): validate onComplete FIRST, before any run dir is
@@ -51,11 +53,14 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (typeof input.briefingFile !== 'string' || !input.briefingFile.trim()) {
     return textResult("amicus_council_run requires 'briefingFile' (a path to the briefing).", true);
   }
+  { const pathErr = require('./mcp-path-args').mcpPathArgsError(input, project); if (pathErr) { return textResult(pathErr, true); } } // text rule before any fs call on these
+  const files = require('./mcp-path-args').mcpFileArgs(input, project, helpers.clientRoots); // then the door (mcp-path-door.js)
+  if (files.error) { return textResult(files.error, true); }
   let briefing;
-  try { briefing = fs.readFileSync(input.briefingFile, 'utf-8'); }
-  catch (e) { return textResult(`Cannot read briefingFile ${input.briefingFile}: ${e.message}`, true); }
+  try { briefing = fs.readFileSync(files.briefingFile, 'utf-8'); } // the physical path the door returned
+  catch (e) { return textResult(`Cannot read briefingFile (${require('./council/run-text').runText(String(e.code || 'unreadable'))}).`, true); } // never the path
   if (briefing.charCodeAt(0) === 0xFEFF) { briefing = briefing.slice(1); }
-  if (!briefing.trim()) { return textResult(`briefingFile ${input.briefingFile} is empty.`, true); }
+  if (!briefing.trim()) { return textResult('briefingFile is empty.', true); } // never the agent's value
 
   // v4.5 Task 15 (B7/F5): resolve `pack` IN-PROCESS, before bench/chair/etc
   // resolution, so a pack-filled input.models/council/chair/critic/lenses/
@@ -65,9 +70,9 @@ async function handleCouncilRunTool(input, project, helpers) {
   let packRecord = null;
   const notices = [];
   if (input.pack !== undefined) {
-    const { applyPackToMcpInput } = require('./pack/pack-resolve');
-    const pr = applyPackToMcpInput({
-      packRef: input.pack, expectedKind: 'council', input, paramMap: COUNCIL_PACK_PARAM_MAP,
+    // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
+    const pr = require('./mcp-pack-apply').applyPackForMcp({
+      toolName: 'amicus_council_run', packRef: files.pack, expectedKind: 'council', input, paramMap: COUNCIL_PACK_PARAM_MAP, readRoots: files.roots,
     });
     // v4.5 final-review T15-m1: amicus_start's own pack-error branch
     // (mcp-server.js) keeps code+hint via buildErrorDoc's JSON envelope; this
@@ -101,11 +106,11 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (bench.length < 2) { return textResult('A council needs at least 2 seats.', true); }
   const chair = (typeof input.chair === 'string' && input.chair.trim()) ? input.chair.trim() : CHAIR_DEFAULT;
   if (bench.includes(chair)) {
-    return textResult(`Chair '${chair}' is a bench seat — pick a chair outside the bench (default: ${CHAIR_DEFAULT}).`, true);
+    return textResult(`The chair is a bench seat — pick a chair outside the bench (default: ${CHAIR_DEFAULT}).`, true); // never the value
   }
   const critic = (typeof input.critic === 'string' && input.critic.trim()) ? input.critic.trim() : null;
   if (critic && !bench.includes(critic)) {
-    return textResult(`Critic '${critic}' must be one of the bench seats (${bench.join(', ')}).`, true);
+    return textResult('The critic must be one of the bench seats.', true); // never the value
   }
   const lenses = Array.isArray(input.lenses) && input.lenses.length ? input.lenses : null;
   if (critic && lenses) { return textResult('critic and lenses are mutually exclusive in v4.0.', true); }
@@ -137,37 +142,6 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (rd.error) { return textResult(rd.error, true); }
   const runDir = rd.runDir;
   const briefingPath = path.join(runDir, 'briefing.md');
-  try {
-    fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(briefingPath, briefing, { mode: 0o600 });
-    runState.initRun(runDir, {
-      schemaVersion: 2, type: 'council-run', runId, status: 'running', stages: [],
-      bench, chair, critic, lenses, labelMap: null,
-      options: {
-        timeout: input.timeoutMinutes || null,
-        maxCost: (typeof input.maxCost === 'number') ? input.maxCost : null,
-        gateway: input.gateway || 'auto', outDir: runDir,
-      },
-      // v4.5 Task 15: additive-only — absent (not null) without a pack. The
-      // spawned child's own seed omits `pack` (never passed --pack); initRun's
-      // plain shallow merge (run-state.js) preserves this pre-seeded value —
-      // pinned behavior, Task 12.
-      ...(packRecord ? { pack: packRecord } : {}),
-      // v4.5 Wave 2: additive, same preserved-across-the-child's-own-initRun
-      // precedent as `pack` above — absent (never []) when nothing dropped.
-      ...(droppedMembers.length ? { droppedMembers } : {}),
-      // T15-m2 (v4.7): additive-only — absent (not null) without a pack-forwarded
-      // template. Same preserved-across-the-child's-own-initRun precedent as
-      // `pack`/`droppedMembers` above (run-state.js:104-110).
-      ...(templateMeta ? { template: templateMeta } : {}),
-      // Never add `pid` or `completedAt` here, nor a status other than 'running': `council/run-state.js :: otherRunInDir` exempts only this live same-id pre-seed, and a refused child is silent (its stdout is discarded).
-      usage: null, createdAt: new Date().toISOString(),
-    });
-    runState.writePointer(project, runId, runDir);
-  } catch (err) {
-    return textResult(`Failed to prepare council run: ${err.message}`, true);
-  }
-
   const args = [
     'council', 'run', '--prompt-file', briefingPath, '--run-id', runId,
     '--out-dir', runDir, '--json', '--cwd', project,
@@ -196,7 +170,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   // is the run dir. Validation of the file itself stays in the spawned engine's
   // pre-flight (run-assemble.preflightClaudeReview), so every entry point shares it.
   if (input.debate) { args.push('--debate'); }
-  if (input.claudeReviewFile) { args.push('--claude-review', path.resolve(project, String(input.claudeReviewFile))); }
+  if (files.claudeReviewFile) { args.push('--claude-review', files.claudeReviewFile); } // the door's physical path
   if (input.noCostGate) { args.push('--no-cost-gate'); }
   // v4.7 F8 (D13): the spawned CLI child's own cli-handlers-council-run.js
   // stores the tag on the run.json seed (Task 3) — this handler only forwards.
@@ -208,14 +182,50 @@ async function handleCouncilRunTool(input, project, helpers) {
   // Named mutant TOOLSEMITALWAYS: `mt.ids` (an array) is always truthy even when empty — swapping `.length` for a bare `mt.ids` check pushes `--tools ''` on every run; reddens 'absent tools/agent leave the argv byte-identical' in tests/mcp-council-run.test.js.
   if (mt.ids.length) { args.push('--tools', mt.ids.join(',')); }
   if (input.agent) { args.push('--agent', input.agent); }
+  // Fail closed, before the first write: the rule is required here, never injected, and the starter must be present.
+  if (typeof helpers.spawnFn !== 'function') { return textResult('Failed to start council run: no child process starter was supplied.', true); }
+  try { require('./mcp-child-argv').judgeChildArgv(args, { models: bench, lenses, tools: mt.ids }); } catch (err) { return textResult(`Failed to start council run: ${err.message}`, true); }
+  try {
+    fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
+    require('./utils/run-file-write').writeRunFile(briefingPath, briefing, { mode: 0o600 }); // refused when briefing.md is a link
+    runState.initRun(runDir, {
+      schemaVersion: 2, type: 'council-run', runId, status: 'running', stages: [],
+      bench, chair, critic, lenses, labelMap: null,
+      options: {
+        timeout: input.timeoutMinutes || null,
+        maxCost: (typeof input.maxCost === 'number') ? input.maxCost : null,
+        gateway: input.gateway || 'auto', outDir: runDir,
+      },
+      // v4.5 Task 15: additive-only — absent (not null) without a pack. The
+      // spawned child's own seed omits `pack` (never passed --pack); initRun's
+      // plain shallow merge (run-state.js) preserves this pre-seeded value —
+      // pinned behavior, Task 12.
+      ...(packRecord ? { pack: packRecord } : {}),
+      // v4.5 Wave 2: additive, same preserved-across-the-child's-own-initRun
+      // precedent as `pack` above — absent (never []) when nothing dropped.
+      ...(droppedMembers.length ? { droppedMembers } : {}),
+      // T15-m2 (v4.7): additive-only — absent (not null) without a pack-forwarded
+      // template. Same preserved-across-the-child's-own-initRun precedent as
+      // `pack`/`droppedMembers` above (run-state.js:104-110).
+      ...(templateMeta ? { template: templateMeta } : {}),
+      // Never add `pid` or `completedAt` here, nor a status other than 'running': `council/run-state.js :: otherRunInDir` exempts only this live same-id pre-seed, and a refused child is silent (its stdout is discarded).
+      usage: null, createdAt: new Date().toISOString(),
+    });
+    runState.writePointer(project, runId, runDir);
+  } catch (err) {
+    return textResult(agentLine('Failed to prepare council run:', err.message), true);
+  }
 
   let child;
   try { child = helpers.spawnFn(args, runDir); } catch (err) {
     try {
       runState.checkpoint(runDir, { status: 'error', error: { code: 'INTERNAL', message: err.message }, completedAt: new Date().toISOString() });
     } catch { /* best-effort */ }
-    return textResult(`Failed to start council run: ${err.message}`, true);
+    return textResult(agentLine('Failed to start council run:', err.message), true);
   }
+  // The user-level process record first (what an abort signals), before any project file names the pid;
+  // a record that cannot be written is said on this result through the child's notice (below).
+  require('./mcp-launch-record').recordLaunch(runId, project, child); // its own launch record (never another's)
   // Record the child's pid NOW: the engine writes its own pid at startup, but a
   // child that dies before that leaves a pid-less status:'running' run.json that
   // crash detection skips and abort cannot signal. Written to its own file, not
@@ -226,46 +236,16 @@ async function handleCouncilRunTool(input, project, helpers) {
   // PR #207 round 2 (A1) + round 5 (A1): the alias-shadow notice's MCP surface,
   // sited past every return that discards `notices` — rationale on its own def.
   auditBenchAliases(bench, chair, critic, notices);
+  if (child && typeof child.logNotice === 'string') { notices.push(child.logNotice); } // mcp-debug-log.js: the child started without its log
   // Task 15 (spec §5.3): the run is now known-launched under runId — mark it
   // for a best-effort terminal notify. runWait's poll loop (mcp-wait.js) is
   // the only code that later sees this council run reach terminal state.
   if (oc.mode === 'mcp-notify') { requestMcpNotify(runId); }
 
-  // ★ v4.5 auto-open (spec §6): decide via the pure helper, launch detached,
-  // never await, never fail the run. helpers.autoOpen is a test seam.
-  const ao = helpers.autoOpen || {
-    decide: (ctx) => require('./sidecar/workspace-auto-open').shouldAutoOpenWorkspace(ctx),
-    launch: (opts) => require('./sidecar/workspace-window').launchWorkspaceWindowDetached(opts),
-  };
-  let workspaceOpened = false;
-  let workspaceOpenReason = null;
-  try {
-    const { probeElectronState } = require('./sidecar/electron-state');
-    const { getWorkspaceAutoOpen } = require('./utils/config');
-    const es = probeElectronState(); // 3-state (#76): splits absent vs broken
-    const decision = ao.decide({
-      client: helpers.clientName,
-      electronState: es.state,
-      electronDir: es.electronDir,
-      platform: process.platform,
-      env: process.env,
-      autoOpenConfig: getWorkspaceAutoOpen(),
-      uiParam: input.ui,
-    });
-    if (decision.open) {
-      const r = ao.launch({ project, runId });
-      if (r && r.launched === false) {
-        workspaceOpenReason = r.reason;
-      } else {
-        workspaceOpened = true;
-      }
-    } else {
-      workspaceOpenReason = decision.reason;
-    }
-  } catch (err) {
-    workspaceOpenReason = `auto-open-failed: ${err.message}`;
-  }
+  // ★ v4.5 auto-open (spec §6): mcp-council-auto-open.js :: autoOpenWorkspace (moved there for the size gate).
+  const { workspaceOpened, workspaceOpenReason } = require('./mcp-council-auto-open').autoOpenWorkspace(input, project, runId, helpers);
 
+  const pcn = require('./mcp-notices').projectConfigNotice(project); // once per result (mcp-notices.js)
   const body = JSON.stringify({
     schemaVersion: 2, type: 'council-run', runId, runDir, status: 'running',
     message: 'Council run started. Preferred: call amicus_wait with the runId — one blocking ' +
@@ -275,9 +255,10 @@ async function handleCouncilRunTool(input, project, helpers) {
     ...(workspaceOpenReason ? { workspaceOpenReason } : {}),
     // v4.5 Wave 2: otherwise invisible here short of separately reading run.json.
     ...(droppedMembers.length ? { droppedMembers } : {}),
+    ...pcn.fields,
   });
   // Born-fenced (spec §8): council MCP tool text is wrapped like amicus_read.
-  const content = [{ type: 'text', text: fenceSidecarOutput(body) }];
+  const content = [{ type: 'text', text: fenceSidecarOutput(body) }, ...pcn.blocks];
   // v4.5 Task 15: pack/template notices (e.g. a bench-override) are non-fatal —
   // surfaced as extra unfenced content blocks, same precedent as
   // mcp-server.js's routeResult.notice (amicus_start). PR #207 round 2 (A1)

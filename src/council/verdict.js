@@ -1,6 +1,5 @@
 // src/council/verdict.js
 'use strict';
-const fs = require('fs');
 const path = require('path');
 const { parseChairTerminal, CHAIR_VERDICTS, CHAIR_ANSWERS } = require('./parse-stage2');
 // v4.9 PR #200 fix round 3: the seat-loss pair lives in its own leaf module (the
@@ -215,14 +214,14 @@ function buildVerdict(record, decisions = [], opts = {}) {
 function readOverallVerdict(runDir, runId, intent) {
   const scale = intent === 'task' ? CHAIR_ANSWERS : CHAIR_VERDICTS;
   try {
-    const prior = JSON.parse(fs.readFileSync(path.join(runDir, 'verdict.json'), 'utf-8'));
+    const prior = JSON.parse(require('../utils/run-file-read').readRunFile(path.join(runDir, 'verdict.json')));
     if (scale.includes(prior.overallVerdict)
       && (!runId || prior.runId === runId)) {
       return prior.overallVerdict;
     }
   } catch { /* no prior verdict.json, or unreadable — try the chair prose */ }
   try {
-    const text = fs.readFileSync(path.join(runDir, 'chair-output.md'), 'utf-8');
+    const text = require('../utils/run-file-read').readRunFile(path.join(runDir, 'chair-output.md'));
     return parseChairTerminal(text, intent);
   } catch { /* no chair-output.md — the chair genuinely produced nothing */ }
   return null;
@@ -240,7 +239,7 @@ function readOverallVerdict(runDir, runId, intent) {
  */
 function readPriorVerdictSurfaces(runDir, runId) {
   try {
-    const prior = JSON.parse(fs.readFileSync(path.join(runDir, 'verdict.json'), 'utf-8'));
+    const prior = JSON.parse(require('../utils/run-file-read').readRunFile(path.join(runDir, 'verdict.json')));
     if (!runId || prior.runId === runId) {
       return {
         seatLoss: (prior.seatLoss && typeof prior.seatLoss === 'object') ? prior.seatLoss : null,
@@ -274,7 +273,7 @@ function readPriorVerdictSurfaces(runDir, runId) {
  */
 function readPriorVerdictIntent(runDir, runId) {
   try {
-    const prior = JSON.parse(fs.readFileSync(path.join(runDir, 'verdict.json'), 'utf-8'));
+    const prior = JSON.parse(require('../utils/run-file-read').readRunFile(path.join(runDir, 'verdict.json')));
     if ((!runId || prior.runId === runId) && prior.intent === 'task') { return 'task'; }
   } catch { /* no prior verdict.json, or unreadable — no vote */ }
   return null;

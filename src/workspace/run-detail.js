@@ -10,11 +10,13 @@
 const fs = require('fs');
 const path = require('path');
 const { formatCost } = require('../utils/pricing');
+const { isLateError, lateErrorText } = require('../utils/late-error'); // N-01
 const { readPointer } = require('./run-scan');
 const { buildNamePairs } = require('./blind-mode');
 const { buildMatrixModel } = require('./matrix-model');
 const { artifactAllowlist, isSeatTable } = require('./artifact-guard');
-const { isRealpathContained } = require('../utils/path-fence');
+const { fenceRunDir } = require('../utils/path-fence');
+const { runText } = require('../council/run-text');
 
 /**
  * Shared terminal-status list (also mirrored renderer-side in live-model.js).
@@ -51,11 +53,17 @@ const STAGE_LABELS = {
   verdict: 'Verdict',
 };
 
-function readDoc(runDir, name) {
-  const rawPath = path.join(runDir, name);
-  if (!fs.existsSync(rawPath)) { return null; }
-  try { return JSON.parse(fs.readFileSync(rawPath, 'utf-8')); }
-  catch (err) { return { parseError: err.message, rawPath }; }
+/** `name` read below `runDir` (the physical run dir); `shownDir` is the run dir as the pointer recorded it. */
+function readDoc(runDir, name, shownDir = runDir) {
+  const file = path.join(runDir, name);
+  try {
+    return JSON.parse(require('../utils/run-file-read').readRunFile(file));
+  } catch (err) {
+    if (err && err.code === 'ENOENT' && !err.linkRefused) { return null; } // missing
+    // A refused file (a link, a hard link, not a regular file) is shown as such in the Workspace, not as a silent gap.
+    const why = err && err.linkRefused ? 'not read: it is a link, a hard link or not a regular file' : runText(err.message);
+    return { parseError: why, rawPath: path.join(shownDir, name) };
+  }
 }
 
 function stageRail(run) {
@@ -84,6 +92,7 @@ function costPanel(run, tally) {
     status: r.status || 'unknown',
     durationMs: r.durationMs === undefined ? null : r.durationMs,
     costDisplay: formatCost(r.usage && r.usage.cost),
+    ...(isLateError(r.lateError) ? { lateError: lateErrorText(r.lateError) } : {}), // N-01: emit-when-set
   }));
   const cost = run.usage && run.usage.cost ? run.usage.cost : null;
   // v4.4 §8: the run total must not read as exact when any seat is unpriced.
@@ -189,7 +198,7 @@ function getRunDetail(project, runId) {
   const runDir = ptr.runDir;
 
   // Outer containment fence (third council-review pass): readPointer's shipped
-  // implementation (src/council/run-state.js:133-139) validates the pointer file's
+  // implementation (src/council/run-state.js :: readPointer) validates the pointer file's
   // {runId, runDir} JSON only for truthiness, so a tampered or stale pointer can point
   // runDir anywhere on disk. Mirrors src/workspace/artifact-guard.js's readRunArtifact
   // outer fence and electron/ipc-workspace.js's workspace:open-report fence — same
@@ -199,19 +208,21 @@ function getRunDetail(project, runId) {
   // not collide with this one. Checked BEFORE any read reaches the filesystem, unlike
   // readRunArtifact (which reads run.json first) — getRunDetail has no allowlist-shaped
   // reason to read anything from an escaping runDir at all.
-  let realProject, realRunDir;
-  try { realProject = fs.realpathSync(project); }
-  catch (err) { return { runId: ptr.runId, runDir, error: `project unreadable: ${err.message}` }; }
-  try { realRunDir = fs.realpathSync(runDir); }
-  catch (err) { return { runId: ptr.runId, runDir, error: `run dir unreadable: ${err.message}` }; }
-  if (!isRealpathContained(realProject, realRunDir)) {
-    return { runId: ptr.runId, runDir, error: 'run directory escapes project' };
+  // One door from the pointer's runDir to the filesystem (path-fence.js :: fenceRunDir): its TEXT is
+  // judged first, then both sides are resolved. No refusal carries the raw runDir or OS error text.
+  const fence = fenceRunDir(project, runDir);
+  if (fence.reason === 'dir-unreadable') { return { runId: ptr.runId, runDir: null, error: `project unreadable (${fence.code})` }; }
+  if (fence.reason === 'unreadable') { return { runId: ptr.runId, runDir: null, error: require('../utils/fence-messages').runDirUnreadableText(fence) }; }
+  if (fence.link) { return { runId: ptr.runId, runDir: null, error: require('../utils/path-fence').runDirLinkText(fence.link) }; }
+  if (!fence.ok) {
+    // #281: an outside run's address (council/outside-run-hint.js :: outsideRunHintField), or no key.
+    return { runId: ptr.runId, runDir: null, error: 'run directory escapes project', ...require('../council/outside-run-hint').outsideRunHintField(project, ptr.runId, ptr) };
   }
-
-  const run = readDoc(runDir, 'run.json');
+  const physical = fence.realTarget; // every read below is spelled from the physical run dir (utils/fence-resolver.js)
+  const run = readDoc(physical, 'run.json', runDir);
   if (!run) { return { runId: ptr.runId, runDir, error: 'run.json missing' }; }
-  const tally = readDoc(runDir, 'tally.json');
-  const verdict = readDoc(runDir, 'verdict.json');
+  const tally = readDoc(physical, 'tally.json', runDir);
+  const verdict = readDoc(physical, 'verdict.json', runDir);
 
   let derived = null;
   // Computed once, outside the `!run.parseError` guard's block so both the derived model
@@ -274,7 +285,8 @@ function getRunDetail(project, runId) {
   const names = artifactNames;
   for (const name of [...names, 'report.html', 'run.json', 'tally.json', 'verdict.json']) {
     try {
-      const st = fs.statSync(path.join(runDir, name));
+      // The fence refused any run dir holding a link, so a name here is a plain entry of the physical run dir.
+      const st = fs.statSync(path.join(physical, name));
       artifacts[name] = { present: true, bytes: st.size };
     } catch {
       artifacts[name] = { present: false, bytes: 0 };

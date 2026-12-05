@@ -503,3 +503,66 @@ describe('continue/resume inherit the parent tag (v4.7.1 Task 7)', () => {
     expect(readSpendRows(ledgerDir).at(-1).tag).toBe('demo');
   });
 });
+
+// #257 R1 (owner decision 2026-12-03): continue and resume follow a promoted answer with the
+// same ONE stderr note as start; a --json run prints none and carries the fact as data.
+// Named mutants: CONTINUENOTEDROPPED / RESUMENOTEDROPPED — `outputSummary(summary, result)` ->
+// `outputSummary(summary)` in continue.js / resume.js; JSONNOTE — in continue.js replace
+// `if (!json) { outputSummary(summary, result); }` with
+// `if (!json) { outputSummary(summary, result); } else { require('./session-utils').soloNotes(result).forEach(n => process.stderr.write(n + '\n')); }`.
+describe('#257 R1 — continue/resume print the reasoning-only note on stderr', () => {
+  let projectDir; let prevConfigDir; let logSpy; let errSpy; let err;
+  const usage = { tokens: { input: 10, output: 1, reasoning: 4000, cacheRead: 0, cacheWrite: 0 }, costReported: 0 };
+  const NOTE = "Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'stop').\n";
+  const promotedResult = (taskId) => ({ summary: 'Let me think...', completed: true, timedOut: false, aborted: false, taskId, usage, promoted: true, finish: 'stop' });
+  const notes = () => err.filter(s => s.includes('reasoning channel'));
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-r1note-'));
+    prevConfigDir = process.env.AMICUS_CONFIG_DIR;
+    process.env.AMICUS_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-r1note-cfg-'));
+    logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    err = [];
+    errSpy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { err.push(String(s)); return true; });
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+    fs.rmSync(projectDir, { recursive: true, force: true });
+    if (prevConfigDir === undefined) { delete process.env.AMICUS_CONFIG_DIR; }
+    else { process.env.AMICUS_CONFIG_DIR = prevConfigDir; }
+  });
+
+  it('continueSidecar (human mode): the answer on stdout, one note on stderr', async () => {
+    seedSession(projectDir, 'oldr1n01');
+    runHeadless.mockResolvedValue(promotedResult('newr1n01'));
+    await continueSidecar({
+      taskId: 'oldr1n01', newTaskId: 'newr1n01', briefing: 'follow-up',
+      model: 'google/gemini-2.5-flash', project: projectDir, headless: true, timeout: 5,
+    });
+    expect(logSpy.mock.calls.some(c => String(c[0]).includes('Let me think...'))).toBe(true);
+    expect(notes()).toEqual([NOTE]);
+  });
+
+  it('resumeSidecar (human mode): one note on stderr', async () => {
+    seedSession(projectDir, 'resr1n01');
+    runHeadless.mockResolvedValue(promotedResult('resr1n01'));
+    await resumeSidecar({ taskId: 'resr1n01', project: projectDir, headless: true, timeout: 5 });
+    expect(notes()).toEqual([NOTE]);
+  });
+
+  // GREEN at base (preservation pin), proved by mutant JSONNOTE.
+  it('--json: no note on stderr; the document carries promoted: true as data', async () => {
+    seedSession(projectDir, 'oldr1n02');
+    runHeadless.mockResolvedValue(promotedResult('newr1n02'));
+    await continueSidecar({
+      taskId: 'oldr1n02', newTaskId: 'newr1n02', briefing: 'follow-up',
+      model: 'google/gemini-2.5-flash', project: projectDir, headless: true, timeout: 5, json: true,
+    });
+    const doc = JSON.parse(logSpy.mock.calls[0][0]);
+    expect(doc.promoted).toBe(true);
+    expect(notes()).toEqual([]);
+  });
+});

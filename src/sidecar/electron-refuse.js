@@ -253,8 +253,9 @@ function refuseUnreadableArtifact({ fileName, zip, why, detail = '', log = () =>
  * download can add the missing row, so `repairElectron` refuses BEFORE the lock, the cache
  * and the network, and a retry is free. The table itself tells the two causes apart: no row
  * for this VERSION is a copy installed with a different Electron (or a planted version), and
- * the fix is to repair that copy with its own amicus; rows for the version but not this
- * platform-arch mean Electron publishes no such build. F5: `anchor.source` (a path,
+ * the fix is to repair that copy with its own amicus; rows for the version but no valid
+ * entry for this platform-arch say only that (the row is absent or was dropped as malformed,
+ * and the table cannot say which). F5: `anchor.source` (a path,
  * attacker-influenced on rung 2), `fileName` and `version` are all sanitized, so even a
  * caller that skips `isSafeArtifactName` cannot forge a line; listed versions are digits and dots.
  * @returns {{repaired:false, integrity:'unlisted', reason:string}}
@@ -264,10 +265,10 @@ function refuseUnlistedArtifact({ anchor, fileName, version, platform, arch, log
   const covered = keys.some((k) => k.startsWith(`electron-${version}-`));
   const listed = [...new Set(keys.map((k) => (/^electron-(v\d+\.\d+\.\d+)-/.exec(k) || [])[1]).filter(Boolean))];
   const what = covered
-    ? `the checksums.json amicus trusts lists Electron ${collapseExcerpt(version)} but no ${platform}-${arch} build`
+    ? `the checksums.json amicus trusts has no valid ${platform}-${arch} entry for Electron ${collapseExcerpt(version)}`
     : `the checksums.json amicus trusts covers Electron ${listed.slice(0, 3).join(', ') || '(none)'}, not ${collapseExcerpt(version)}`;
   const fix = covered
-    ? 'Electron publishes no build for this platform in that table, so the GUI is unavailable here.'
+    ? 'That build could not be verified. If this platform is supported, the table is damaged or incomplete: reinstall amicus.'
     : 'Repair that copy with its own amicus (for the copy the MCP launches: npx -y amicus@latest doctor --fix);'
       + " if it is this amicus's own Electron, reinstall amicus.";
   log(`[amicus] Electron artifact REFUSED (no published sha256): ${collapseExcerpt(fileName)}`);

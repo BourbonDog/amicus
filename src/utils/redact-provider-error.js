@@ -19,10 +19,27 @@
  * Deliberately narrow. This runs on every provider error that reaches a death
  * reason, and an over-eager rule would eat the figures a reader needs ("can only
  * afford 56097") or the doc links that make an error actionable. It replaces the
- * id in a `/keys/<id>` path segment or a key-ish query parameter, and nothing else.
+ * id in a `/keys/<id>` path segment or a key-ish query parameter, and, since the
+ * owner's amendment of 2026-12-03, a bare vendor KEY in one of the shapes the
+ * repo's own secret scanner refuses (`utils/secret-patterns.js`, `kind: 'key'`):
+ * `sk-or-`, `sk-ant-`, `sk-proj-`, legacy `sk-` with 32 or more alphanumerics,
+ * `AKIA`, `ghp_`, `AIza`, and (owner decision, 2026-12-03) OpenAI service-account
+ * `sk-svcacct-` and admin `sk-admin-` keys, xAI `xai-` and Groq `gsk_` keys, wherever
+ * it sits in the text. The LOOSE prefixes (`sk-or-`, `sk-ant-`, `sk-proj-` and the four
+ * added ones) are redacted only when the text after the prefix is key material
+ * (`looksLikeKeyMaterial`), so a hyphenated word that merely contains a prefix stays a
+ * word. Nothing looser: those are the shapes the commit gate already treats as
+ * secrets, so ordinary error text is not mangled. The four added formats are
+ * assumptions, not vendor-verified: a key of one of them with fewer than 40 characters
+ * after its prefix is NOT matched, here or by the scanner. Also NOT matched: GitHub tokens other
+ * than `ghp_` (`github_pat_`, `gho_`), other vendors' formats, a `/keys/<id>` that is
+ * JSON-escaped or percent-encoded, and ids of 31 characters or fewer. The reason for
+ * the narrowness stands for everything else: no bare hex, no generic token rule.
  */
 
 'use strict';
+
+const { SECRET_PATTERNS } = require('./secret-patterns');
 
 /**
  * A `/keys/` path segment followed by an identifier: at least 32 characters of
@@ -65,7 +82,50 @@ const KEY_PATH_ID = /(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-
 const KEY_QUERY_ID = /([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi;
 
 /**
- * Redact key-management identifiers from provider error text.
+ * Bare vendor keys (the owner's amendment of 2026-12-03). ONE home for the shapes,
+ * `utils/secret-patterns.js`, which `scripts/check-secrets.js` reads too, so the
+ * redactor and the commit gate cannot drift apart. `kind: 'key'` entries only: the
+ * private-key entry matches a `-----BEGIN … PRIVATE KEY-----` HEADER line, and
+ * masking a header while the key material after it stays would protect nothing.
+ * Own RegExp instances, built once, because the shared entries are `g`-flagged
+ * objects another module also holds. Each accepted match is replaced whole by
+ * `<redacted>`, whatever precedes it (`Bearer<key>`, `%3D<key>`, an ANSI colour
+ * code, a timestamp: lane sec fix round 2, re-review R1-I1).
+ */
+const BARE_KEYS = SECRET_PATTERNS.filter((p) => p.kind === 'key')
+  .map((p) => ({ name: p.name, re: new RegExp(p.regex.source, 'g') }));
+
+/**
+ * The LOOSE prefix shapes: the scanner's `sk-or-` and `sk-ant-` need only 3 tail
+ * characters and `sk-proj-` 20 of a hyphen-friendly alphabet, so their raw matches
+ * include ordinary hyphenated words (`de` + `sk-or-` + `chair`). For these alone a match
+ * is redacted only when its tail (the text after the prefix) is key material, by
+ * `looksLikeKeyMaterial`. The four shapes added on 2026-12-03 (`sk-svcacct-`,
+ * `sk-admin-`, `xai-`, `gsk_`) are LOOSE too: their 40-character tail of `[A-Za-z0-9_-]`
+ * also fits a long kebab-case identifier (probe: 253 such identifiers matched raw, 0
+ * after the key-material test). Every other shape is TIGHT (a fixed or long tail of a key
+ * alphabet that words do not reach) and is redacted exactly as the scanner matches.
+ */
+const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
+
+/**
+ * Key material (re-review R1-I1, rule (c), the reviewer's predicate verbatim): an
+ * unbroken run of 12 or more ASCII letters or digits that holds a digit, OR a tail of
+ * 20 or more characters that mixes a digit, an uppercase and a lowercase letter.
+ * Measured on the reviewer's corpora: 52 of 52 key carriers redacted, 0 of 41 corpus
+ * non-keys and 0 of 6 stress words altered. Residual, measured on random tails: a
+ * 48-character `sk-proj-` tail fails both clauses about 3 times in 10,000 (all real
+ * `sk-or-`, `sk-ant-` and 156-character `sk-proj-` tails pass).
+ * @param {string} tail
+ * @returns {boolean}
+ */
+function looksLikeKeyMaterial(tail) {
+  return (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))
+    || (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));
+}
+
+/**
+ * Redact key-management identifiers and bare vendor keys from provider error text.
  *
  * Non-strings (null, undefined, an Error object, a number) pass straight
  * through: the one call site guards on truthiness and hands this whatever the
@@ -73,11 +133,38 @@ const KEY_QUERY_ID = /([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za
  * or throw.
  *
  * @param {*} text the provider's error text
- * @returns {*} the same value, with any `/keys/<id>` id replaced by `<redacted>`
+ * @returns {*} the same value, with any `/keys/<id>` or key-query id, and any bare
+ *   vendor key, replaced by `<redacted>`
  */
 function redactProviderError(text) {
   if (typeof text !== 'string' || text.length === 0) { return text; }
-  return text.replace(KEY_PATH_ID, '$1<redacted>').replace(KEY_QUERY_ID, '$1<redacted>');
+  const ids = text.replace(KEY_PATH_ID, '$1<redacted>').replace(KEY_QUERY_ID, '$1<redacted>');
+  return BARE_KEYS.reduce((acc, { name, re }) => acc.replace(re, (m) => (
+    !LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m)), ids);
 }
 
-module.exports = { redactProviderError };
+/**
+ * An engine/SDK error body as ONE redacted string, for a log line (lane sec rounds 2 and
+ * final): the message when it is a non-empty string, otherwise the whole error serialized,
+ * and that final string redacted. Total: a body that cannot be serialized (a circular
+ * object, a getter that throws) yields a fixed placeholder, never a throw, because the
+ * callers (`opencode-client.js :: sendPrompt`, `getMessages`) sit on the launch path.
+ * @param {*} error the SDK's `result.error`
+ * @returns {string}
+ */
+function redactErrorBody(error) {
+  // An empty body (undefined, null, '') comes back as it is, and one that serializes to
+  // nothing stays undefined: exactly what the sinks logged before this lane, never the
+  // text "undefined". `redactProviderError` passes non-strings through.
+  if (!error) { return error; }
+  let text;
+  try {
+    const { message } = error;
+    text = typeof message === 'string' && message ? message : JSON.stringify(error);
+  } catch (_e) {
+    text = '[unserializable error]';
+  }
+  return redactProviderError(text);
+}
+
+module.exports = { redactProviderError, redactErrorBody };

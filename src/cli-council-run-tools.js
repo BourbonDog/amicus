@@ -36,7 +36,8 @@ const { parseToolsFlag, isLocal, agentToolsConflict } = require('./council/seat-
 /**
  * @param {{args: object, explicitKeys: Set<string>, runDir: string, project: string, runId: string}} ctx
  * @returns {{error: ({code: string, message: string, hint?: string}|null),
- *   toolIds?: string[], agentOverride?: ('Plan'|'Build'), notices?: string[]}}
+ *   toolIds?: string[], agentOverride?: ('Plan'|'Build'), notices?: string[], runDir?: string}}
+ *   `runDir`: the PHYSICAL run dir (council/run-dir-guard.js), the only one the run may write.
  */
 function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
   // Spec 2026-09-11 §4: shape only (refusals + the engine check live in
@@ -115,6 +116,11 @@ function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
       },
     };
   }
+  // The write door (council/run-dir-guard.js): the run dir resolved physically (inside the project unless a
+  // local tool puts it outside), no link in it; every later step uses the physical path it returns.
+  const g = require('./council/run-dir-guard').guardRunDir(project, runDir, { inside: !wantsLocalTool, flag: 'an --out-dir' });
+  if (!g.ok) { return { error: { code: ERROR_CODES.BAD_ARGS, message: `Error: ${g.message}` } }; }
+  runDir = g.physical; // from here on: the physical run dir, also handed back to the caller
 
   // D-04 (SL-4): a run dir already holding ANOTHER run's run.json, or an earlier
   // or dead record under this run's own id, is refused before anything is
@@ -144,6 +150,14 @@ function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
   }
 
   const notices = [];
+  // #281: a local-tool run's directory is outside the project, where the launch directory's pointer
+  // cannot reach it; say before the run starts where it is addressed (council/outside-run-hint.js).
+  // Not for an --out-dir (or a fresh folder under one) that links back INTO the project (review M2): it is
+  // refused at placement by this same predicate (run-seat-tools-verify.js :: isPhysicallyInside).
+  if (wantsLocalTool && !isPathInside(runDir, project)
+    && !require('./council/run-seat-tools-verify').isPhysicallyInside(runDir, project)) {
+    notices.push(require('./council/outside-run-hint').outsideRunNotice(runId, runDir));
+  }
   // council #247 round 6 (P2-R55, C2): `read` denies only .env/.env.*/.envrc
   // at the engine — every OTHER file in the tree, including other secrets
   // (.npmrc, key files, credentials), is readable. The CLI names the exact
@@ -192,7 +206,7 @@ function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
       'directory (inside the project) as its working directory.');
   }
 
-  return { error: null, toolIds, agentOverride, ...(notices.length ? { notices } : {}) };
+  return { error: null, toolIds, agentOverride, runDir, ...(notices.length ? { notices } : {}) };
 }
 
 module.exports = { checkCouncilRunTools };

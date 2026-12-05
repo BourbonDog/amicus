@@ -45,7 +45,9 @@ describe('curated-models v2 (families)', () => {
     expect(defaults.gpt).toBe('openai/gpt-6.1-terra');
     // Owner ruling 2026-08-04: gpt-pro tracks the premium (sol) tier's pro
     // sibling — retargeted off gpt-5.5-pro ahead of the 5.5 line's sunset.
-    expect(defaults['gpt-pro']).toBe('openai/gpt-6.1-sol-pro');
+    // gatewayOnly (owner ruling 2026-08-05): the default is the authored
+    // openrouter id, never a derived direct form (fixed 2026-12-03).
+    expect(defaults['gpt-pro']).toBe('openrouter/openai/gpt-6.1-sol-pro');
     expect(defaults.codex).toBe('openai/gpt-5.3-codex');
     expect(defaults.gemini).toBe('google/gemini-3.8-flash');
     expect(defaults['gemini-pro']).toBe('google/gemini-3.1-pro-preview');
@@ -153,8 +155,21 @@ describe('directFormProvenance (v4.6.3 PR1 — provenance for the auditors)', ()
     expect(prov.codex).toEqual({ directForm: 'derived', gatewayOnly: false });
   });
 
-  test('gpt-pro is derived AND gatewayOnly — the 2026-08-05 owner ruling in data', () => {
-    expect(prov['gpt-pro']).toEqual({ directForm: 'derived', gatewayOnly: true });
+  test('gpt-pro is gatewayOnly and so has NO direct form, authored or derived — the 2026-08-05 owner ruling in data', () => {
+    expect(prov['gpt-pro']).toEqual({ directForm: 'none', gatewayOnly: true });
+  });
+
+  test('INVARIANT (the one test that reads the live pins file): every gatewayOnly pin has no direct route and its default alias is its authored gateway id', () => {
+    const { loadCuratedPins } = require('../src/utils/curated-pins');
+    const gatewayOnly = Object.entries(loadCuratedPins().pins).filter(([, pin]) => pin.gatewayOnly === true);
+    expect(gatewayOnly.length).toBeGreaterThan(0);
+    const routes = toGatewayRoutes();
+    const defaults = toDefaultAliases();
+    for (const [alias, pin] of gatewayOnly) {
+      expect([alias, routes[alias]]).toEqual([alias, { openrouter: pin.routes.openrouter }]);
+      expect([alias, defaults[alias]]).toEqual([alias, pin.routes.openrouter]);
+      expect([alias, prov[alias]]).toEqual([alias, { directForm: 'none', gatewayOnly: true }]);
+    }
   });
 
   test('none: gateway-only vendors derive nothing', () => {

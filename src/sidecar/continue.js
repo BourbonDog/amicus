@@ -32,18 +32,19 @@ function loadPreviousSession(taskId, project) {
 
   // Load metadata
   const metaPath = SessionPaths.metadataFile(sessionDir);
-  const metadata = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  const metadata = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
 
   // Load summary if available
   const summaryPath = SessionPaths.summaryFile(sessionDir);
-  const summary = fs.existsSync(summaryPath) ? fs.readFileSync(summaryPath, 'utf-8') : '';
+  const summary = require('../utils/run-file-read').readSessionFileIfPresent(summaryPath) || ''; // a link reads as missing
 
   // Load and format conversation if available
   const convPath = SessionPaths.conversationFile(sessionDir);
   let conversation = '';
 
-  if (fs.existsSync(convPath)) {
-    const lines = fs.readFileSync(convPath, 'utf-8').split('\n').filter(Boolean);
+  const convText = require('../utils/run-file-read').readSessionFileIfPresent(convPath); // null: missing, or a link
+  if (convText !== null) {
+    const lines = convText.split('\n').filter(Boolean);
     const messages = lines.map(line => {
       try { return JSON.parse(line); } catch { return null; }
     }).filter(Boolean);
@@ -188,6 +189,7 @@ async function continueSidecar(options) {
   // Lock the NEW continuation session dir too — not just the previous one — so a
   // concurrent operation on the new session is blocked for its whole lifetime.
   acquireLock(sessionDir, headless ? 'headless' : 'interactive');
+  require('../utils/process-record').recordOwn('session', newTaskId, project); // its own process record, once it holds the lock
 
   saveInitialContext(sessionDir, systemPrompt, userMessage);
 
@@ -231,11 +233,11 @@ async function continueSidecar(options) {
   }
 
   // Output summary (human mode only — json mode keeps stdout to the doc below)
-  if (!json) { outputSummary(summary); }
+  if (!json) { outputSummary(summary, result); }
 
   // Load current metadata for finalization
   const metaPath = SessionPaths.metadataFile(sessionDir);
-  const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
 
   // Map the run result to the canonical terminal status + exit code — mirrors
   // start.js; resolveTerminalState is the single source of truth. Passing the
@@ -255,14 +257,14 @@ async function continueSidecar(options) {
     writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
     logger.error('Continuation completed with error', { taskId: newTaskId, error: meta.reason });
   } else {
-    finalizeSession(sessionDir, summary, project, meta, { quietStdout: json, status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted }); // named mutants "CONTINUEVARIANTDROPPED" (tests/continue-resume-spend.test.js): drop the variant args; "CONTINUEPROMOTEDDROPPED" (#257, same file): drop the promoted arg
+    finalizeSession(sessionDir, summary, project, meta, { quietStdout: json, status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted, lateError: result && result.lateError }); // named mutants "CONTINUEVARIANTDROPPED" (tests/continue-resume-spend.test.js): drop the variant args; "CONTINUEPROMOTEDDROPPED" (#257, same file): drop the promoted arg
   }
   // v4.3: attribute continue spend (C9/E4). Reload meta, write usage + append a
   // ledger row (status: statusFromResult, matching start.js — not terminal.status).
   {
     const { statusFromResult } = require('../utils/result-schema');
     const { finalizeSpendForReopen } = require('./reopen-spend');
-    const reloaded = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const reloaded = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     const { usage } = finalizeSpendForReopen({
       taskId: newTaskId, model, mode: headless ? 'headless' : 'interactive',
       op: 'continue', result, status: statusFromResult(result), project, metadata: reloaded,
@@ -272,9 +274,9 @@ async function continueSidecar(options) {
 
   if (json) {
     const { buildRunResult } = require('../utils/result-schema');
-    const finalMeta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const finalMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     const doc = buildRunResult({ taskId: newTaskId, metadata: finalMeta, result, summary, sessionDir });
-    console.log(JSON.stringify(doc, null, 2));
+    console.log(JSON.stringify(require('../utils/process-notices').withProcessNotices(doc), null, 2));
   }
 
   return terminal.exitCode;

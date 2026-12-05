@@ -25,6 +25,10 @@
 const {
   isErrorLine, extractMessage, collapseExcerpt, lineIsAboutSession,
 } = require('./engine-log-parse');
+// Redact BEFORE the excerpt's 200-character cut (lane sec, 2026-12-03): a cut that lands
+// inside a key id leaves a fragment under the redactor's 32-character floor, and the
+// redaction at headless.js :: engineErrorExcerptSafe, which runs after the cut, misses it.
+const { redactProviderError } = require('./redact-provider-error');
 
 /** Read at most the last 256 KiB of any candidate. The legacy single file is
  *  2.4 MB on the reference machine, and this runs on a leg's death path (often
@@ -102,7 +106,7 @@ function newestExcerptInFile(file, needle, fsImpl, budget, tails) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (!isErrorLine(line) || !lineIsAboutSession(line, needle)) { continue; }
-    const excerpt = collapseExcerpt(extractMessage(line));
+    const excerpt = collapseExcerpt(redactProviderError(extractMessage(line)));
     if (excerpt) { return { excerpt, bytes: read.bytes }; }
   }
   return { excerpt: null, bytes: read.bytes };

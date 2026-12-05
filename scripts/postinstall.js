@@ -14,12 +14,15 @@
  * provisioning, and the top-level never-fail wrapper below).
  */
 
+// Programs are looked up on PATH, never in the current folder (src/utils/exe-search-guard.js).
+require('../src/utils/exe-search-guard').applyExeSearchGuard();
 const path = require('path');
 const { execFileSync } = require('child_process');
 
 const { repairElectron } = require('../src/sidecar/electron-install');
 const HINTS = require('../src/utils/remediation-hints');
 const reg = require('../src/utils/claude-register');
+const { neutralCwd } = require('../src/utils/neutral-cwd');
 const {
   installSkill, installCouncilSkill, registerClaudeCode, registerClaudeDesktop,
   migrateLegacyMcp, addMcpToConfigFile, COUNCIL_FILES,
@@ -150,7 +153,8 @@ async function provisionElectron(deps = {}) {
  */
 function setupHooks(deps = {}) {
   try {
-    execFileSync('node', [SETUP_HOOKS_SCRIPT], {
+    execFileSync(process.execPath, [SETUP_HOOKS_SCRIPT], {
+      cwd: neutralCwd('node', { consequence: 'So the git hooks of this amicus checkout were not configured.' }),
       stdio: 'inherit',
       env: deps.env || process.env,
     });

@@ -111,8 +111,9 @@ function validatePack(pack, { mode } = { mode: 'run' }) {
     const { resolveTemplate } = require('../template/store');
     const t = resolveTemplate(tplRef);
     if (t.error) {
-      if (mode === 'save') { warnings.push(`briefing.template '${tplRef}' does not resolve on this machine (packs travel; it may exist where the pack is used)`); }
-      else { errors.push(`briefing.template '${tplRef}' does not resolve`); }
+      // Fixed text: a pack file's template value can be a path or carry terminal escapes; never repeat it.
+      if (mode === 'save') { warnings.push('briefing.template does not resolve on this machine (packs travel; it may exist where the pack is used)'); }
+      else { errors.push('briefing.template does not resolve'); }
     }
   }
 

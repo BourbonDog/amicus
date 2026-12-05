@@ -26,7 +26,7 @@
  * run-retry → run-retry-notes → briefings and re-open that cycle class. Every require below is a leaf, `./promoted` (#257 R-X23) included.
  */
 
-const fs = require('fs');
+const { writeRunFile } = require('../utils/run-file-write'); // refuses a link at the file (council/run-dir-guard.js checked the dir)
 const path = require('path');
 const dbrief = require('./briefings-debate');
 const { parseRevote } = require('./parse-stage2');
@@ -204,7 +204,7 @@ async function runRevoteWave(ctx, judgeKeys, bundleFindings, judgeSeats, aliasOf
   // spec §5.1 names `revote-bundle.md` a run-dir artifact: the shared re-vote prompt goes to
   // disk exactly like Stage 2's bundle-stage2.md, so the round's model-facing input is
   // auditable alongside briefing-stage1.md and chair-packet.md.
-  fs.writeFileSync(path.join(ctx.o.runDir, 'revote-bundle.md'), bundle, { mode: 0o600 });
+  writeRunFile(path.join(ctx.o.runDir, 'revote-bundle.md'), bundle, { mode: 0o600 });
   const waveId = `${ctx.o.runId}-rv`;
   const expectedIds = bundleFindings.map(f => f.id);
   // run-debate — not run.js — owns this stage's `running` checkpoint AND its abort-cascade
@@ -292,7 +292,7 @@ async function runRevoteWave(ctx, judgeKeys, bundleFindings, judgeSeats, aliasOf
     }
     legs.push({ model: judge, status: outLeg.status, durationMs: outLeg.durationMs, usage: outLeg.usage,
       conformance, summary: outLeg.summary || '', waveId: outLeg.waveId, seat,
-      ...(outLeg.model ? { resolvedModel: outLeg.model } : {}), ...(outLeg.promoted === true ? { promoted: true } : {}) }); // #257 R-X26 (named mutant "REVOTELITERALPROMOTEDDROPPED")
+      ...(outLeg.model ? { resolvedModel: outLeg.model } : {}), ...(outLeg.promoted === true ? { promoted: true } : {}), ...(typeof outLeg.lateError === 'string' && outLeg.lateError.trim() ? { lateError: outLeg.lateError } : {}) }); // #257 R-X26 (named mutant "REVOTELITERALPROMOTEDDROPPED"); N-01: lateError beside it ("REVOTELATEDROPPED")
   }
   return { byJudge, legs, supersededLegs, repairLegs, promotedRetries };
 }

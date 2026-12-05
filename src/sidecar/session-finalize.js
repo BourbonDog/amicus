@@ -54,7 +54,6 @@ function stampBackstop(meta, result) {
 function finalizeHeadlessResult(sessionDir, result, project, metadata) {
   // Lazy require to avoid a circular dependency (session-utils requires nothing
   // here, but keep symmetry with start.js which also lazy-requires).
-  const fs = require('fs');
   const path = require('path');
   const { finalizeSession, SessionPaths } = require('./session-utils');
   const { writeFileAtomic } = require('../utils/atomic-write');
@@ -63,13 +62,14 @@ function finalizeHeadlessResult(sessionDir, result, project, metadata) {
   if (terminal.status === 'error') {
     // Write an existing (0-byte) summary so amicus_read hits the file-exists
     // branch and surfaces metadata.reason rather than "No summary available".
-    fs.writeFileSync(SessionPaths.summaryFile(sessionDir), result && result.summary ? result.summary : '', { mode: 0o600 });
+    require('../utils/run-file-write').writeSessionFile(SessionPaths.summaryFile(sessionDir), result && result.summary ? result.summary : '', { mode: 0o600 });
     metadata.status = 'error';
     metadata.reason = (result && result.error) ? String(result.error) : 'Incomplete';
     if (result && typeof result.finish === 'string') { metadata.finish = result.finish; } else { delete metadata.finish; } // #218 PR 3: emit-when-set; a stale one is removed (council #232 r1 B1)
     if (result && typeof result.variant === 'string') { metadata.variant = result.variant; } else { delete metadata.variant; } // #218 PR 4: same rule as finish (named mutant "SHAREDNOVARIANT", tests/shared-server-finalize.test.js)
     if (result && result.variantUnverified === true) { metadata.variantUnverified = true; } else { delete metadata.variantUnverified; }
     stampBackstop(metadata, result); // #251 item 1: same rule again (named mutant "SHAREDNOBACKSTOP", tests/shared-server-finalize.test.js)
+    delete metadata.lateError; // N-01: never on an error leg; a stale one from an earlier completed turn is removed (named mutant "SHAREDSTALELATE", tests/late-error-solo.test.js)
     delete metadata.promoted; // #257 (spec R12): never stamped on an error leg — even a hand-assembled result carrying promoted: true — and a stale one from an earlier completed turn is removed, the delete half of the rule the four lines above apply (named mutant "SHAREDSTALEPROMOTED", tests/shared-server-finalize.test.js)
     metadata.completedAt = new Date().toISOString();
     writeFileAtomic(
@@ -81,7 +81,7 @@ function finalizeHeadlessResult(sessionDir, result, project, metadata) {
   }
   // complete / timed-out / aborted: persist the (possibly partial) summary with
   // the resolved status. Explicit status means the #36 guard won't re-classify.
-  finalizeSession(sessionDir, (result && result.summary) || '', project, metadata, { status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted }); // named mutant "SHAREDPROMOTEDDROPPED" (#257, tests/shared-server-finalize.test.js): drop the promoted arg
+  finalizeSession(sessionDir, (result && result.summary) || '', project, metadata, { status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted, lateError: result && result.lateError }); // named mutant "SHAREDPROMOTEDDROPPED" (#257, tests/shared-server-finalize.test.js): drop the promoted arg
 }
 
 module.exports = { resolveTerminalState, finalizeHeadlessResult, stampBackstop };

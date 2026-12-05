@@ -266,7 +266,9 @@ amicus start \
   - `Build` **(headless default)**: Full tool access - all operations auto-approved
 
   **Custom Agents:**
-  Custom agents defined in `~/.config/opencode/agents/` or `.opencode/agents/` are passed through directly.
+  Custom agents defined in `~/.config/opencode/agents/` are passed through directly, and a project's own `.opencode/agents/` when the project is trusted (see the configuration docs).
+
+**Project configuration:** a project's own engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode/`) is not loaded unless the person running Amicus trusts the project; that is their decision, so do not add trust settings yourself. See "Project-level engine configuration" in docs/configuration.md.
 
 ### Input Validation
 
@@ -342,6 +344,11 @@ direct-first, `openrouter/provider/model` forces OpenRouter; duplicates are allo
 (distinct legs). `--wave-id <id>` pins leg IDs to `<id>-1..N`. Shared per-leg knobs: `--agent`,
 `--thinking`, `--timeout`, `--summary-length`, `--no-context`, `--context-*`, `--mcp*`,
 `--no-validate-model`, `--gateway`, `--cwd`.
+
+A leg with `promoted: true` answered only in its reasoning channel: its `summary` is the model's
+reasoning, not an answer, so treat it as no answer from that model. A leg with `lateError`
+completed, but the engine reported an error after its text (often a key or credit limit); its
+`summary` is whatever arrived before it.
 
 ### Inspect the Model Catalog
 

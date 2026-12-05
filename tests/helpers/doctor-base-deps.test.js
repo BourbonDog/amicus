@@ -9,8 +9,9 @@ describe('helpers/doctor-base-deps: makeBaseDeps() contract', () => {
   // #218 PR 2: +1 key (readOutputBudgetRaw) — the output-budget row's read of the stored value.
   // #238 Phase 2 follow-up: +3 keys (loadCuratedPins, buildFallbackDriftReport,
   // isSourceCheckout) — the curated-pins row's facts + owner-checkout hint.
-  test('a bare call has exactly 34 keys', () => {
-    expect(Object.keys(makeBaseDeps())).toHaveLength(34);
+  // #257 r3 C2: +1 key (readLedgerRows) — the seat-promotion row's ledger seam.
+  test('a bare call has exactly 36 keys', () => {
+    expect(Object.keys(makeBaseDeps())).toHaveLength(36); // 36th: fs, the empty-workdir row's model folder
   });
 
   test('omit produces true key ABSENCE, not key: undefined', () => {

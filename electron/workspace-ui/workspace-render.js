@@ -27,7 +27,7 @@
     }
     (children || []).forEach(function (c) {
       if (c === null || c === undefined) { return; }
-      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+      node.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
     });
     return node;
   }
@@ -83,7 +83,7 @@
             el('span', { className: 'mono' }, [row.runId]),
             el('span', {}, ['unreadable']),
           ]),
-          el('div', { className: 'run-row-sub' }, [row.runDir || row.error]),
+          el('div', { className: 'run-row-sub' }, [row.hint || row.runDir || row.error]),
         ]));
         return;
       }
@@ -253,7 +253,7 @@
       return el('tr', {}, [
         el('td', {}, [name]),
         el('td', {}, [r.role || '—']),
-        el('td', {}, [r.status || '—']),
+        el('td', r.lateError && !blindOn ? { title: 'engine error after output: ' + r.lateError } : {}, [r.lateError ? (r.status || '—') + ' · engine error after output' : (r.status || '—')]), // N-01; blind mode keeps the quote (which can name a model) out of the title
         el('td', { className: 'num' }, [dur]),
         el('td', { className: 'num' }, [r.costDisplay || '—']),
       ]);

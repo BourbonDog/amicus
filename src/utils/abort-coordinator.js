@@ -29,12 +29,36 @@ function abortGraceMs() {
 }
 
 /**
+ * May this pid, read from a FILE, be PROBED (signal 0, which delivers nothing)? Only a safe integer
+ * above 1: 0 and negatives address a process GROUP (on POSIX, -1 is every process the user owns), 1
+ * is init, and a non-integer is no pid at all. This process and its parent may be probed: a probe of
+ * them is harmless and always answers "alive". Every liveness check of a recorded pid uses this;
+ * every real signal uses isSignallablePid below. Two rules, two names, so no site picks the wrong one.
+ * @param {unknown} pid
+ * @returns {boolean}
+ */
+function isProbeablePid(pid) {
+  return Number.isSafeInteger(pid) && pid > 1;
+}
+
+/**
+ * May this pid be signalled? Only a pid shape that is not this process and not its parent. This removes
+ * the -1, 0, group, init, self and junk cases. An abort reaches the helpers below only with a pid from
+ * the user-level process record (utils/abort-signal.js), never with one read from a file in the project.
+ * @param {unknown} pid
+ * @returns {boolean}
+ */
+function isSignallablePid(pid) {
+  return isProbeablePid(pid) && pid !== process.pid && pid !== process.ppid;
+}
+
+/**
  * @returns {boolean} true when a process with this pid exists. EPERM means
  * the pid exists but the caller lacks permission to signal it — that's
  * ALIVE, not dead; only ESRCH (and other non-EPERM errors) mean dead.
  */
 function isAlive(pid, kill = process.kill.bind(process)) {
-  if (!pid) { return false; }
+  if (!isProbeablePid(pid)) { return false; }
   try {
     kill(pid, 0);
     return true;
@@ -45,7 +69,7 @@ function isAlive(pid, kill = process.kill.bind(process)) {
 
 /** SIGTERM a pid, swallowing ESRCH. @returns {boolean} signal was sent */
 function killPidBestEffort(pid, kill = process.kill.bind(process)) {
-  if (!pid) { return false; }
+  if (!isSignallablePid(pid)) { return false; }
   try { kill(pid, 'SIGTERM'); return true; } catch (err) {
     if (err.code !== 'ESRCH') {
       logger.warn('Failed to kill process', { pid, error: err.message });
@@ -56,7 +80,7 @@ function killPidBestEffort(pid, kill = process.kill.bind(process)) {
 
 /** SIGKILL a pid, swallowing ESRCH. @returns {boolean} signal was sent */
 function killPidHard(pid, kill = process.kill.bind(process)) {
-  if (!pid) { return false; }
+  if (!isSignallablePid(pid)) { return false; }
   try { kill(pid, 'SIGKILL'); return true; } catch (err) {
     if (err.code !== 'ESRCH') {
       logger.warn('Failed to force-kill process', { pid, error: err.message });
@@ -82,8 +106,12 @@ function killPidHard(pid, kill = process.kill.bind(process)) {
  * (MCP handler) fire-and-forget the returned promise instead.
  *
  * @param {number|null|Array<number|null>} pids
- * @param {{graceMs?:number, pollMs?:number, escalate?:{killGraceMs?:number}, deps?:{kill?:Function, sleep?:Function}}} [opts]
- * @returns {Promise<{killed:number[], exited:number[], escalated:number[]}>}
+ * `verify` (abort-signal.js :: stopPlanned): called with each pid immediately before its SIGTERM and its
+ * SIGKILL; a pid it does not confirm is not signalled and is listed in `refused`.
+ *
+ * @param {number|null|Array<number|null>} pids
+ * @param {{graceMs?:number, pollMs?:number, escalate?:{killGraceMs?:number}, verify?:(pid:number)=>boolean, deps?:{kill?:Function, sleep?:Function}}} [opts]
+ * @returns {Promise<{killed:number[], exited:number[], escalated?:number[], refused?:number[]}>}
  */
 async function waitThenKill(pids, opts = {}) {
   const graceMs = opts.graceMs !== undefined ? opts.graceMs : abortGraceMs();
@@ -92,14 +120,16 @@ async function waitThenKill(pids, opts = {}) {
   const kill = deps.kill || process.kill.bind(process);
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
 
-  const targets = [...new Set((Array.isArray(pids) ? pids : [pids]).filter(Boolean))];
+  const targets = [...new Set((Array.isArray(pids) ? pids : [pids]).filter(isSignallablePid))];
   const deadline = Date.now() + graceMs;
   let remaining = targets.filter((pid) => isAlive(pid, kill));
   while (remaining.length > 0 && Date.now() < deadline) {
     await sleep(pollMs);
     remaining = remaining.filter((pid) => isAlive(pid, kill));
   }
-  const killed = remaining.filter((pid) => killPidBestEffort(pid, kill));
+  const verify = opts.verify || (() => true); const refused = [];
+  const confirmed = (pid) => { if (verify(pid)) { return true; } refused.push(pid); return false; };
+  const killed = remaining.filter((pid) => confirmed(pid) && killPidBestEffort(pid, kill));
   const exited = targets.filter((pid) => !remaining.includes(pid));
 
   let escalated = [];
@@ -113,11 +143,11 @@ async function waitThenKill(pids, opts = {}) {
     }
     // Anyone SIGTERM'd that isn't in the final stillAlive set exited on its
     // own during the kill-grace window; anyone left gets SIGKILL'd here.
-    escalated = stillAlive.filter((pid) => killPidHard(pid, kill));
+    escalated = stillAlive.filter((pid) => confirmed(pid) && killPidHard(pid, kill));
     for (const pid of killed) { exited.push(pid); }
   }
 
-  return opts.escalate ? { killed, exited, escalated } : { killed, exited };
+  return { killed, exited, ...(opts.escalate ? { escalated } : {}), ...(opts.verify ? { refused } : {}) };
 }
 
 /**
@@ -138,4 +168,7 @@ function checkSessionLiveness(metadata) {
   return 'dead';
 }
 
-module.exports = { abortGraceMs, isAlive, killPidBestEffort, killPidHard, waitThenKill, checkSessionLiveness };
+module.exports = {
+  abortGraceMs, isAlive, killPidBestEffort, killPidHard, waitThenKill, checkSessionLiveness,
+  isProbeablePid, isSignallablePid,
+};

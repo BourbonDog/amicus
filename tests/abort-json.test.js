@@ -53,16 +53,19 @@ describe('abort --json (B21-rest)', () => {
   it('a running session with a pid-less-honoring process still runs the kill fallback, ' +
     'narration on stderr only — stdout stays exactly one doc', async () => {
     process.env.AMICUS_ABORT_GRACE_MS = '20';
+    let probes = 0;
     const killSpy = jest.spyOn(process, 'kill').mockImplementation((pid, sig) => {
-      if (sig === 0) { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; } // already exited
+      if (sig === 0 && ++probes > 1) { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; } // alive at the record lookup, then exited
     });
     try {
       writeSession('json0pid1', { status: 'running', pid: 54399 });
+      require('./helpers/process-record').plantRecord(project, 'session', 'json0pid1', 54399); // what amicus records at start
       const errChunks = [];
       const spyErr = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { errChunks.push(s); return true; });
       const spyLog = jest.spyOn(console, 'log').mockImplementation(() => {});
       const out = [];
       spyLog.mockImplementation((s) => { out.push(s + '\n'); });
+      probes = 0; // count from the abort (planting the record may prune, which probes too)
       await handleAbort({ _: ['abort', 'json0pid1'], cwd: project, json: true });
       spyErr.mockRestore(); spyLog.mockRestore();
 

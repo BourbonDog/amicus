@@ -201,3 +201,19 @@ describe('readPointer', () => {
     }
   });
 });
+
+// Integration review M5: the Workspace accepts the same run ids every other layer does (utils/validators.js ::
+// TASK_ID_PATTERN): an id that begins with a dash is neither listed nor read.
+describe('a run id that begins with a dash', () => {
+  test('is not listed, and readPointer refuses it', () => {
+    const project = seedProject({ '-x': path.join(FX, 'run-v2-simple') });
+    expect(scanCouncilRuns(project).map((r) => r.runId)).not.toContain('-x');
+    expect(readPointer(project, '-x')).toEqual({ runId: '-x', error: 'invalid runId' });
+    expect(readPointer(project, 'council--x')).toEqual({ runId: '-x', error: 'invalid runId' });
+  });
+  test('control: an id that only contains a dash is listed and read as before', () => {
+    const project = seedProject({ 'a-x': path.join(FX, 'run-v2-simple') });
+    expect(scanCouncilRuns(project).map((r) => r.runId)).toContain('a-x');
+    expect(readPointer(project, 'a-x')).toMatchObject({ runId: 'a-x' });
+  });
+});

@@ -282,7 +282,7 @@ function buildChairPacketFile({ runDir, reviews, claudeReview, tallyInput, recor
     // input, and every pre-W7 caller) composes the review packet.
     ...(record.meta && record.meta.intent === 'task' ? { intent: 'task' } : {}),
   }) + (debateOutcomes ? '\n\n' + buildDebateAddendum({ outcomes: debateOutcomes }) : '');
-  fs.writeFileSync(path.join(runDir, 'chair-packet.md'), packet, { mode: 0o600 });
+  require('../utils/run-file-write').writeRunFile(path.join(runDir, 'chair-packet.md'), packet, { mode: 0o600 });
   return packet;
 }
 

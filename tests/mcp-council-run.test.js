@@ -17,7 +17,7 @@ afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
 const helpers = (spawnCalls = []) => ({
   spawnFn: (args, dir) => { spawnCalls.push({ args, dir }); },
-  clientName: 'claude-code',
+  clientName: 'cowork',
 });
 const input = (extra = {}) => ({ briefingFile, models: ['gemini', 'gpt', 'qwen'], ...extra });
 const parseFenced = (res) => {
@@ -106,7 +106,8 @@ describe('amicus_council_run handler', () => {
 
   test.each([
     ['missing briefingFile', { briefingFile: undefined }, /briefingFile/],
-    ['unreadable briefingFile', { briefingFile: '/nope/missing.md' }, /cannot read/i],
+    ['missing briefingFile on disk', { briefingFile: path.join(os.tmpdir(), 'amicus-nope-9c1', 'missing.md') }, /^briefingFile does not exist.$/],
+    ['briefingFile outside the folders amicus reads over MCP', { briefingFile: path.join(path.parse(os.tmpdir()).root, 'amicus-nope-9c1', 'missing.md') }, /^briefingFile is not inside a folder amicus reads over MCP/],
     ['models + council', { council: 'budget' }, /exactly one/],
     ['<2 seats', { models: ['gemini'] }, /at least 2/],
     ['chair in bench', { chair: 'gpt' }, /bench seat/],
@@ -126,7 +127,7 @@ describe('amicus_council_run handler', () => {
 
   test('spawn failure marks run.json error (no orphan running record)', async () => {
     const res = await handleCouncilRunTool(input(), tmp, {
-      spawnFn: () => { throw new Error('spawn boom'); }, clientName: 'claude-code',
+      spawnFn: () => { throw new Error('spawn boom'); }, clientName: 'cowork',
     });
     expect(res.isError).toBe(true);
     const dirs = fs.readdirSync(tmp).filter(d => d.startsWith('council-'));
@@ -136,7 +137,7 @@ describe('amicus_council_run handler', () => {
 
   test('records the spawned child pid beside run.json, not inside it', async () => {
     const res = await handleCouncilRunTool(input(), tmp, {
-      spawnFn: () => ({ pid: 4242 }), clientName: 'claude-code',
+      spawnFn: () => ({ pid: 4242 }), clientName: 'cowork',
     });
     const body = parseFenced(res);
     // Deliberately its own file: the child owns run.json, and a cross-process
@@ -152,7 +153,7 @@ describe('amicus_council_run handler', () => {
     // 999999999 is guaranteed dead — stands in for a child that died in the
     // window between spawn and its own runState.initRun({pid}) checkpoint.
     const res = await handleCouncilRunTool(input(), tmp, {
-      spawnFn: () => ({ pid: 999999999 }), clientName: 'claude-code',
+      spawnFn: () => ({ pid: 999999999 }), clientName: 'cowork',
     });
     const body = parseFenced(res);
     const payload = buildCouncilStatusPayload(tmp, body.runId);
@@ -162,7 +163,7 @@ describe('amicus_council_run handler', () => {
 
   test("run.json's own pid wins once the child checkpoints it", async () => {
     const res = await handleCouncilRunTool(input(), tmp, {
-      spawnFn: () => ({ pid: 999999999 }), clientName: 'claude-code',
+      spawnFn: () => ({ pid: 999999999 }), clientName: 'cowork',
     });
     const body = parseFenced(res);
     // The live pid the child recorded must take precedence over the spawn

@@ -29,7 +29,7 @@ function installCrashHandler(taskId, project) {
         return;
       }
 
-      const metadata = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+      const metadata = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
 
       if (metadata.status !== 'running') {
         return;

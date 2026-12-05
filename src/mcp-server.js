@@ -4,24 +4,31 @@ const path = require('path');
 const { writeFileAtomic } = require('./utils/atomic-write');
 const { spawn } = require('child_process');
 const { getTools, getGuideText } = require('./mcp-tools');
-const os = require('os');
 const { logger } = require('./utils/logger');
 const { safeSessionDir } = require('./utils/validators');
-const { getSessionDir, SESSIONS_DIR } = require('./session-manager');
+const { getSessionDir, sessionsRootIfSafe } = require('./session-manager');
+const { isProbeablePid } = require('./utils/abort-coordinator');
 const { readProgress, isStalled } = require('./sidecar/progress');
 const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
 const { durationBetween } = require('./utils/result-schema');
 const { canonicalProjectPath } = require('./utils/project-path');
-const { isAllowedProjectRoot, isPathInside, resolvedPath } = require('./project-root-allowlist');
+const { isPathInside, passesPathTextRule } = require('./project-root-allowlist');
 const { recordSession } = require('./utils/session-index');
-const { fileURLToPath } = require('url');
 const { RUNNING_VERSION, versionWarning } = require('./utils/version-info');
 const { runWait, registerInProcessRun, settleInProcessRun } = require('./mcp-wait');
 const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
 const { detectClient } = require('./utils/client-detect');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
 const { sliceForRead } = require('./utils/read-slice');
+const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
+const { projectConfigNotice } = require('./mcp-notices');
+const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
+const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
+const { notFoundResult } = require('./mcp-not-found');
+const { writeSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
+const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
+const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -73,59 +80,21 @@ function getProjectDir(explicitProject) {
   // env/cwd/home chain rather than throwing — this sync helper's callers rely on
   // its string contract. resolveProjectDir() (the MCP dispatch path) rejects
   // loudly instead.
-  if (explicitProject && fs.existsSync(explicitProject) && isAllowedProjectRoot(explicitProject)) {
-    return resolvedPath(explicitProject);
+  // Text rule first, before any filesystem call (project-root-allowlist.js :: passesPathTextRule).
+  if (explicitProject && !passesPathTextRule(explicitProject)) { return getProjectDir(undefined); }
+  if (explicitProject) {
+    // The door (mcp-path-door.js): the resolver's walk is the first filesystem contact (a link is followed
+    // only when its target passes the text gate), then the physical path must lie under an allowed root.
+    const d = require('./mcp-path-door').agentPath(explicitProject, { label: 'project', kind: 'dir' });
+    if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
+    if (!d.missing) { logger.warn('explicit project refused, ignoring', { reason: d.message }); }
   }
-  if (explicitProject && fs.existsSync(explicitProject)) {
-    logger.warn('explicit project outside allowed roots, ignoring', { project: explicitProject });
-  }
-  const envProject = process.env.AMICUS_PROJECT_DIR;
-  if (envProject && fs.existsSync(envProject)) {
-    return canonicalProjectPath(envProject);
-  }
-  const cwd = process.cwd();
-  if (cwd !== '/' && fs.existsSync(cwd)) { return canonicalProjectPath(cwd); }
-  if (cwd === '/') { logger.warn('cwd is root (/), falling back to $HOME'); }
-  return canonicalProjectPath(os.homedir());
+  // AMICUS_PROJECT_DIR, the server's cwd, the home folder: the first that exists and is not a filesystem root.
+  return require('./mcp-default-project').defaultProjectDir();
 }
 
-// Cache the client's roots/list result once per server so concurrent tool
-// calls don't each pay a round-trip. Keyed by the McpServer wrapper so distinct
-// servers (e.g. across tests) don't share state.
-const _rootsCache = new WeakMap();
-
-/**
- * Fetch the client's first file:// root via a roots/list round-trip, cached.
- * Returns a canonical path string, or null when roots are unavailable
- * (no client, no roots capability, empty list, non-file roots, or an error).
- * @param {object} mcpServer - the McpServer wrapper exposing `.server`.
- * @returns {Promise<string|null>}
- */
-async function getClientRoot(mcpServer) {
-  const core = mcpServer && mcpServer.server;
-  if (!core || typeof core.listRoots !== 'function') { return null; }
-  if (_rootsCache.has(mcpServer)) { return _rootsCache.get(mcpServer); }
-
-  let resolved = null;
-  try {
-    const caps = typeof core.getClientCapabilities === 'function'
-      ? core.getClientCapabilities() : undefined;
-    if (caps && caps.roots) {
-      const { roots } = await core.listRoots();
-      const fileRoot = Array.isArray(roots)
-        ? roots.find((r) => r && typeof r.uri === 'string' && r.uri.startsWith('file:'))
-        : null;
-      if (fileRoot) {
-        const p = fileURLToPath(fileRoot.uri);
-        if (fs.existsSync(p)) { resolved = canonicalProjectPath(p); }
-      }
-    }
-  } catch (err) {
-    logger.warn('roots/list failed, falling back to cwd', { error: err.message });
-  }
-  _rootsCache.set(mcpServer, resolved);
-  return resolved;
-}
+// The client's declared root (roots/list), its cache, deadline and notice: mcp-client-root.js.
+const { getClientRoot, cachedClientRoot, takeClientRootNotice, withClientRootNotice, clientRootsOf } = require('./mcp-client-root');
 
 /**
  * Resolve the project directory, consulting the MCP client's roots when no
@@ -135,50 +104,43 @@ async function getClientRoot(mcpServer) {
  * root → process.cwd() → $HOME. All branches are canonicalized.
  *
  * Containment: an explicit project supplied over MCP is untrusted (it becomes the
- * session-store parent and the sidecar --cwd). It must resolve under an allowed
- * root — home, cwd, AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS, or the client's
- * advertised root — or we reject it loudly instead of writing under, say,
- * C:/Windows or /etc. The env/cwd/home fallbacks are trusted-origin and skip the
+ * session-store parent and the sidecar --cwd). Its physical path must lie at or
+ * below a root the client declared, AMICUS_PROJECT_DIR, the folder the server was
+ * started in, an AMICUS_PROJECT_ROOTS entry or the temp folder (mcp-path-door.js ::
+ * mcpProjectRoots; the home folder as such is not one), or we reject it loudly. The env/cwd/home fallbacks are trusted-origin and skip the
  * check.
  * @param {string|undefined} explicitProject
  * @param {object} [mcpServer] - the McpServer wrapper (for the roots round-trip).
  * @returns {Promise<string>}
  */
 async function resolveProjectDir(explicitProject, mcpServer) {
-  if (explicitProject && fs.existsSync(explicitProject)) {
-    // Fast path: allowed by home/cwd/env — no roots round-trip needed.
-    // Slow path: consult the client's advertised root (a client legitimately
-    // reviewing its own workspace outside home) ONLY when the base check fails,
-    // then reject loudly if it's still out of bounds.
-    if (!isAllowedProjectRoot(explicitProject)) {
-      const clientRoot = mcpServer ? await getClientRoot(mcpServer) : null;
-      if (!clientRoot || !isAllowedProjectRoot(explicitProject, [clientRoot])) {
-        throw new Error(
-          `project "${explicitProject}" is outside the allowed project roots ` +
-          '(home, cwd, the client root, or AMICUS_PROJECT_DIR/AMICUS_PROJECT_ROOTS). ' +
-          'Point it at a directory under your home or workspace, or set AMICUS_PROJECT_ROOTS.'
-        );
-      }
-    }
-    return resolvedPath(explicitProject);
+  if (explicitProject) {
+    // The door (mcp-path-door.js :: judgeMcpProject, shared with the session index's door, mcp-index-door.js): the text
+    // rule first, then the resolver's walk is the first filesystem contact (a link is followed only when its target
+    // passes the text gate), then the PHYSICAL path must lie under an allowed root. Fast path: judged without the
+    // client root — no roots round-trip needed. Slow path: the client's advertised root is fetched ONLY when the
+    // first pass asked for it, then the project is judged again with it. A project that does not exist falls through.
+    const door = require('./mcp-path-door');
+    let asked = false;
+    let d = door.judgeMcpProject(explicitProject, () => { asked = true; return null; });
+    const clientRoot = asked && mcpServer ? await getClientRoot(mcpServer) : null;
+    if (clientRoot) { d = door.judgeMcpProject(explicitProject, () => clientRoot); }
+    if (d.ok) { return canonicalProjectPath(d.physical); } // the PHYSICAL path the walk reached: every later call uses it
+    if (!d.missing) { throw new Error(d.message); }
   }
-  const envProject = process.env.AMICUS_PROJECT_DIR;
-  if (envProject && fs.existsSync(envProject)) {
-    return canonicalProjectPath(envProject);
-  }
-  if (mcpServer) {
-    const root = await getClientRoot(mcpServer);
-    if (root) { return root; }
-  }
-  return getProjectDir(undefined);
+  // The default (mcp-default-project.js): AMICUS_PROJECT_DIR, the client's root (asked only when that is not used),
+  // the server's cwd, the home folder; none of them when it is a filesystem root.
+  const dp = require('./mcp-default-project');
+  if (dp.envProject()) { return dp.defaultProjectDir(); }
+  return dp.defaultProjectDir({ clientRoot: mcpServer ? await getClientRoot(mcpServer) : null });
 }
 
 /** Read session metadata from disk, or null if not found */
 function readMetadata(taskId, project) {
   const sessionDir = safeSessionDir(project, taskId);
   const metaPath = path.join(sessionDir, 'metadata.json');
-  if (!fs.existsSync(metaPath)) { return null; }
-  return JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  const text = readSessionFileIfPresent(metaPath); // a link at the file reads as missing (utils/run-file-read.js)
+  return text === null ? null : JSON.parse(text);
 }
 
 /** Build an MCP text response */
@@ -247,17 +209,17 @@ const SOLO_PACK_PARAM_MAP = {
 };
 
 /** Spawn an Amicus CLI process (fire-and-forget) */
-function spawnSidecarProcess(args, sessionDir) {
+function spawnSidecarProcess(args, sessionDir, where = 'sessions') {
+  // The one argv rule (mcp-child-argv.js :: buildChildArgv): every value leaves as one --flag=value
+  // token, or the whole command line is refused (thrown) before debug.log is opened or anything spawns.
+  const childArgs = buildChildArgv(args);
   const sidecarBin = path.join(__dirname, '..', 'bin', 'amicus.js');
+  const cwd = getProjectDir(); // may refuse (no default project folder): before debug.log is opened, so nothing leaks
   let stderrFd = 'ignore';
-  if (sessionDir) {
-    try {
-      fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-      stderrFd = fs.openSync(path.join(sessionDir, 'debug.log'), 'w');
-    } catch { /* fall back to ignore */ }
-  }
-  const child = spawn('node', [sidecarBin, ...args], {
-    cwd: getProjectDir(),
+  let logNotice = null; // mcp-debug-log.js: a log not opened (a link refused) leaves the child without one, said once in the result
+  if (sessionDir) { ({ fd: stderrFd, notice: logNotice } = openDebugLog(sessionDir, where)); }
+  const child = spawn(process.execPath, [sidecarBin, ...childArgs], {
+    cwd,
     stdio: ['ignore', 'ignore', stderrFd],
     env: { ...process.env, LOG_LEVEL: process.env.LOG_LEVEL || 'info' },
   });
@@ -268,6 +230,7 @@ function spawnSidecarProcess(args, sessionDir) {
     try { fs.closeSync(stderrFd); } catch { /* best-effort */ }
   }
   child.unref();
+  if (logNotice) { child.logNotice = logNotice; }
   return child;
 }
 
@@ -279,9 +242,18 @@ function checkPackForward(packForward, packRecord, prompt, project) {
   if (packForward.maxCost === undefined && packForward.template === undefined) {
     return { notices: [] };
   }
-  return require('./pack/pack-forward').prepareForward({
+  const r = require('./pack/pack-forward').prepareForward({
     forward: packForward, packRef: packRecord.name, prompt, project,
   });
+  return r.error ? { ...r, error: require('./mcp-pack-apply').mcpPackError(r.error, { packName: packRecord.name }) } : r; // value-free over MCP
+}
+
+/** Record an amicus CLI child this server started, by the pid spawn returned, as a launch record (mcp-launch-record.js). */
+function recordChild(id, project, child) { require('./mcp-launch-record').recordLaunch(id, project, child); }
+
+/** An abort's `notice` field from a list of fixed sentences (utils/abort-signal.js), or nothing. */
+function noticesField(notices) {
+  return notices && notices.length ? { notice: notices.join(' ') } : {};
 }
 
 /** Tool handler implementations */
@@ -300,10 +272,14 @@ const handlers = {
     // below; the in-process shared-server branch further down) — a pack must
     // not behave differently depending on which path fired.
     let packForward = {};
+    const clientRoots = input.pack !== undefined ? await clientRootsOf(mcpServer) : []; // mcp-path-door.js :: mcpReadRoots
+    const pk = require('./mcp-path-args').mcpPackRef(input.pack, project, clientRoots); // the text rule, then the door for a pack FILE
+    if (pk.error) { return textResult(pk.error, true); }
     if (input.pack !== undefined) {
-      const { applyPackToMcpInput } = require('./pack/pack-resolve');
-      const pr = applyPackToMcpInput({
-        packRef: input.pack, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
+      // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
+      const pr = require('./mcp-pack-apply').applyPackForMcp({
+        toolName: 'amicus_start', packRef: pk.ref, expectedKind: 'solo', input, paramMap: SOLO_PACK_PARAM_MAP,
+        readRoots: require('./mcp-path-door').mcpReadRoots({ project, clientRoots }),
       });
       if (pr.error) {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -371,6 +347,7 @@ const handlers = {
       source: 'mcp',
       allowSelection: false,
       validateModel: true,
+      deferMigrationPersist: true, // the one-time notice is persisted only once the call goes ahead (below)
     });
     if (routeResult.kind !== 'resolved') {
       const { buildErrorDoc } = require('./utils/error-doc');
@@ -468,6 +445,10 @@ const handlers = {
     // that branch stamps input.tag directly into its own metadata write instead.
     if (input.tag) { args.push('--tag', input.tag); }
     args.push('--cwd', cwd);
+    // The same argv rule judges every value here, before EITHER path below runs, so the in-process
+    // shared-engine branch refuses exactly what the CLI child would (mcp-child-argv.js).
+    try { buildChildArgv(args); } catch (err) { return textResult(`Failed to start Amicus: ${err.message}`, true); }
+    if (routeResult.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routeResult); } // after the rule accepted the call
 
     if (sharedServer.enabled && input.noUi) {
       // Shared server path: headless only, delegates to runHeadless()
@@ -585,7 +566,7 @@ const handlers = {
         // Register session with idle eviction
         sharedServer.addSession(sessionId, (_evictedId) => {
           try {
-            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+            const meta = JSON.parse(readSessionFile(metaPath));
             meta.status = 'idle-timeout';
             meta.completedAt = new Date().toISOString();
             writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
@@ -624,7 +605,7 @@ const handlers = {
           // of truth as the CLI start.js path) so an errored/timed-out/aborted run
           // can never silently default to 'complete' with a 0-byte summary (#36).
           try {
-            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+            const meta = JSON.parse(readSessionFile(metaPath));
             finalizeHeadlessResult(sessionDir, result, cwd, meta);
           } catch (finErr) {
             logger.warn('Failed to finalize session', { error: finErr.message });
@@ -646,7 +627,7 @@ const handlers = {
             logger.warn('Failed to remove session from shared server', { taskId, error: removeErr.message });
           }
           try {
-            const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+            const meta = JSON.parse(readSessionFile(metaPath));
             // A run that already committed a terminal status (complete/aborted/
             // timed-out) must never be clobbered by a LATER in-chain throw (e.g.
             // a bug after finalizeHeadlessResult) — only a genuine pre-terminal
@@ -674,8 +655,9 @@ const handlers = {
         });
 
         // Return immediately
+        const pcn = projectConfigNotice(cwd, { engineTrusted: server.projectConfigTrusted }); // the shared engine's own trust (mcp-notices.js)
         const body = JSON.stringify(stampEnvelope('run', {
-          taskId, status: 'running', mode: 'headless',
+          taskId, status: 'running', mode: 'headless', ...pcn.fields,
           message: 'Amicus started in headless mode. Use amicus_status to check progress.',
         }));
         // FIX 2 (#61 whole-branch review): surface the router's one-shot
@@ -683,7 +665,7 @@ const handlers = {
         // the migration_notified flag for this vendor when it built
         // routeResult above, so this is the only chance to show it on the
         // shared-server path (no CLI stderr exists for an MCP caller).
-        const sharedServerContent = [{ type: 'text', text: body }];
+        const sharedServerContent = [{ type: 'text', text: body }, ...pcn.blocks];
         if (routeResult.notice) { sharedServerContent.push({ type: 'text', text: routeResult.notice }); }
         // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
         // surfaced as extra content blocks, same precedent as routeResult.notice above.
@@ -715,16 +697,17 @@ const handlers = {
     let child;
     try {
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(briefingPath, renderedPrompt, { mode: 0o600 });
+      writeSessionFile(briefingPath, renderedPrompt, { mode: 0o600 });
       if (childPromptPath !== briefingPath) {
-        fs.writeFileSync(childPromptPath, input.prompt, { mode: 0o600 });
+        writeSessionFile(childPromptPath, input.prompt, { mode: 0o600 });
       }
       child = spawnSidecarProcess(args, sessionDir);
     } catch (err) {
-      return textResult(`Failed to start Amicus: ${err.message}`, true);
+      return textResult(agentLine('Failed to start Amicus:', err.message), true);
     }
 
     if (child && child.pid) {
+      recordChild(taskId, cwd, child); // the user-level process record, before metadata names the pid
       recordSession(taskId, cwd); // #40: global index for cross-project lookup
       const metaPath = path.join(sessionDir, 'metadata.json');
       if (!fs.existsSync(metaPath)) {
@@ -752,11 +735,12 @@ const handlers = {
         "Tell the user: 'Let me know when you're done with the session and have clicked Fold.' " +
         'Then wait for the user to tell you. Use amicus_read to get results once they confirm.';
 
-    const body = JSON.stringify(stampEnvelope('run', { taskId, status: 'running', mode, message }));
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const body = JSON.stringify(stampEnvelope('run', { taskId, status: 'running', mode, ...pcn.fields, message }));
     // FIX 2 (#61 whole-branch review): the spawn path never touches stderr of
     // the CLI child that will do the routing print — this handler already
     // resolved the route in-process above, so surface its notice here.
-    const spawnContent = [{ type: 'text', text: body }];
+    const spawnContent = [{ type: 'text', text: body }, ...pcn.blocks, ...logNoticeBlocks(child)];
     if (routeResult.notice) { spawnContent.push({ type: 'text', text: routeResult.notice }); }
     // W1-M6/M7: NOT dead code. This is the same idiom applyPackToMcpInput's
     // orphan-knob notices always use — amicus_fanout genuinely reaches it today
@@ -779,31 +763,32 @@ const handlers = {
     return { content: spawnContent };
   },
 
-  async amicus_status(input, project) {
+  async amicus_status(input, project, mcpServer, opts) {
+    const agent = !!(opts && opts.agentFacing === true); // the MCP dispatch: one pass at the boundary (mcp-agent-doc.js)
     const cwd = project || getProjectDir(input.project);
     const sessionDir = safeSessionDir(cwd, input.taskId);
     const metadata = readMetadata(input.taskId, cwd);
     if (!metadata) {
       // Council runs live behind sessions-dir pointer files, not session dirs
       // (v4.0 spec §8). Resolve them before failing.
-      const council = require('./mcp-council-run').buildCouncilStatusPayload(cwd, input.taskId);
+      const council = councilStatusText(require('./mcp-council-run').buildCouncilStatusPayload(cwd, input.taskId));
       if (council) {
-        const content = [{ type: 'text', text: JSON.stringify(council) }];
+        const content = [{ type: 'text', text: JSON.stringify(forCaller(council, opts)) }];
         appendVersionWarning(content);
         if (council.status === 'running') {
           content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
         }
         return { content };
       }
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd, opts); // #281: names an outside council run's address (mcp-not-found.js)
     }
 
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
-      const legs = (metadata.legs || []).map((legId) => {
-        const m = readMetadata(legId, cwd);
-        const leg = { taskId: legId, model: (m && m.model) || null, status: (m && m.status) || 'unknown' };
+      const budget = require('./utils/leg-budget').legBudget(); // at most 256 leg ids from the record (utils/leg-budget.js)
+      const legs = budget.legs(metadata.legs).map((legId) => {
+        let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
+        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...(agent ? lateErrorField(m) : {}) };
         try {
           const p = readProgress(getSessionDir(cwd, legId));
           leg.messages = p.messages;
@@ -826,7 +811,7 @@ const handlers = {
 
       // Crash-detection for hard-killed fanout processes: the wave branch
       // returns early, so the single-session pid probe below never runs here.
-      if (metadata.status === 'running' && metadata.pid) {
+      if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
         try { process.kill(metadata.pid, 0); } catch (err) {
           // EPERM means the pid exists but we lack permission to signal it —
           // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
@@ -861,7 +846,7 @@ const handlers = {
       const ms = elapsedMs(metadata);
       const response = stampEnvelope('wave', {
         taskId: metadata.taskId, status: metadata.status,
-        legsComplete: done, legsTotal: legs.length, legs,
+        legsComplete: done, legsTotal: legs.length, legs, ...(budget.cut ? { legsCut: true } : {}),
         elapsed: `${Math.floor(ms / 60000)}m ${Math.floor((ms % 60000) / 1000)}s`,
         version: RUNNING_VERSION,
       });
@@ -873,7 +858,7 @@ const handlers = {
       // progress.json only, never a ledger) — safe even when no leg priced.
       response.usage = rollupWaveUsage(legs);
       markLive(response);
-      const content = [{ type: 'text', text: JSON.stringify(response) }];
+      const content = [{ type: 'text', text: JSON.stringify(forCaller(response, opts)) }];
       appendVersionWarning(content);
       if (metadata.status === 'running') {
         content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
@@ -881,7 +866,7 @@ const handlers = {
       return { content };
     }
 
-    if (metadata.status === 'running' && metadata.pid) {
+    if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
         // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
@@ -946,8 +931,9 @@ const handlers = {
     if (metadata.status === 'crashed' || metadata.status === 'error') {
       response.reason = metadata.reason || 'Unknown error';
     }
+    if (agent) { Object.assign(response, lateErrorField(metadata)); } // N-01's rider, for an agent (mcp-agent-text.js)
     require('./observe/live-doc').markLive(response);
-    const content = [{ type: 'text', text: JSON.stringify(response) }];
+    const content = [{ type: 'text', text: JSON.stringify(forCaller(response, opts)) }];
     appendVersionWarning(content);
     if (metadata.status === 'running' && metadata.headless) {
       content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
@@ -955,11 +941,11 @@ const handlers = {
     return { content };
   },
 
-  async amicus_wait(input, project, mcpServer) {
+  async amicus_wait(input, project, mcpServer, opts) {
     // statusFn injection avoids a circular require and inherits amicus_status's
     // crash detection + wave leg rollup on every poll tick.
     return runWait(input, project, {
-      statusFn: (i, p) => handlers.amicus_status(i, p),
+      statusFn: (i, p) => handlers.amicus_status(i, p, mcpServer, opts),
       // Task 15 (spec §5.3): best-effort mcp-notify delivery. mcpServer here
       // is the McpServer instance the dispatch loop passes as the 3rd arg
       // (server.js:register); mcpServer.server is the underlying low-level
@@ -976,31 +962,33 @@ const handlers = {
     const cwd = project || getProjectDir(input.project);
     const sessionDir = safeSessionDir(cwd, input.taskId);
     if (!fs.existsSync(sessionDir)) {
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd, AGENT_FACING); // #281: names an outside council run's address (mcp-not-found.js)
     }
 
     const readMeta = (() => {
-      try { return JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); }
+      try { const m = JSON.parse(readSessionFile(path.join(sessionDir, 'metadata.json'))); return m && typeof m === 'object' ? m : {}; }
       catch { return {}; }
     })();
     if (readMeta.type === 'wave' && (input.mode || 'summary') === 'summary') {
       const wavePath = path.join(sessionDir, 'wave.json');
-      if (fs.existsSync(wavePath)) {
+      const waveText = readSessionFileIfPresent(wavePath); // null: missing, or a link (utils/run-file-read.js)
+      if (waveText !== null) {
         // Fence the whole wave.json text: it embeds each leg's folded-back
         // summary/error, which is untrusted model prose entering the parent
         // context (same blunt whole-text treatment as the single-session fence).
         // Sliced BEFORE fencing (15a.3/B17) so the fence markup itself is
         // never truncated.
-        const { body } = sliceForRead(fs.readFileSync(wavePath, 'utf-8'), input);
+        const { body } = sliceForRead(waveText, input);
         return textResult(fenceSidecarOutput(body));
       }
-      const legsTotal = (readMeta.legs || []).length;
+      const legCount = Array.isArray(readMeta.legs) ? readMeta.legs.length : 0;
+      const cap = require('./utils/leg-budget').legCap(); // a count only, but never the file's own number past the cap
+      const legsTotal = legCount > cap ? `more than ${cap}` : legCount;
       const stillRunning = !readMeta.status || readMeta.status === 'running';
       const msg = stillRunning
         ? `Wave ${input.taskId} is still running (${legsTotal} legs). Preferred: call amicus_wait ` +
           'with this waveId — one blocking call replaces polling. Fallback: poll amicus_status.'
-        : `Wave ${input.taskId} ended with status '${readMeta.status}' before writing wave.json ` +
+        : `Wave ${input.taskId} ended with status '${shownStatus(readMeta.status)}' before writing wave.json ` +
           '(fan-out may have been killed). Read individual legs by taskId, or use mode \'metadata\'.';
       return textResult(msg);
     }
@@ -1009,39 +997,42 @@ const handlers = {
     if (mode === 'metadata') {
       // metadata is small structured JSON: exempt from offset/limit/tail (a
       // caller slicing JSON would just break parsing), but still cap-defended
-      // defensively — apply the SAME notice convention, left unfenced to
-      // match its unfenced (structured-data) status.
-      const metaText = fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8');
-      const { body } = sliceForRead(metaText, {});
-      return textResult(body);
+      // defensively — apply the SAME notice convention. It is file text, so it
+      // goes inside the untrusted-output fence like the summary (the caller
+      // parses the JSON between the fence's notice and its closing tag).
+      const metaText = readSessionFile(path.join(sessionDir, 'metadata.json'));
+      const { body } = sliceForRead(agentMetadataText(metaText), {});
+      return textResult(fenceSidecarOutput(body));
     }
     if (mode === 'conversation') {
       const convPath = path.join(sessionDir, 'conversation.jsonl');
-      if (!fs.existsSync(convPath)) { return textResult('No conversation recorded.'); }
+      const convText = readSessionFileIfPresent(convPath);
+      if (convText === null) { return textResult('No conversation recorded.'); }
       // Fence the whole conversation dump in ONE fence (not per-line): it is
       // untrusted model prose entering the parent context. Sliced BEFORE
       // fencing (15a.3/B17) so the fence markup itself is never truncated.
-      const { body } = sliceForRead(fs.readFileSync(convPath, 'utf-8'), input);
+      const { body } = sliceForRead(convText, input);
       return textResult(fenceSidecarOutput(body));
     }
     // Default: summary
     const summaryPath = path.join(sessionDir, 'summary.md');
     const metaForRead = (() => {
-      try { return JSON.parse(fs.readFileSync(path.join(sessionDir, 'metadata.json'), 'utf-8')); }
+      try { const m = JSON.parse(readSessionFile(path.join(sessionDir, 'metadata.json'))); return m && typeof m === 'object' ? m : {}; }
       catch { return {}; }
     })();
-    const summaryText = fs.existsSync(summaryPath)
-      ? fs.readFileSync(summaryPath, 'utf-8')
-      : '';
-    const header = metaForRead.model ? `**Model:** ${metaForRead.model}\n\n` : '';
+    const summaryText = readSessionFileIfPresent(summaryPath) || '';
+    // The header and the notes are built from sanitized values (a planted model forges no line) and come
+    // first on the first page only; offset/limit/tail page the summary text itself (docs/usage.md).
+    const header = metaForRead.model ? `${agentLine('**Model:**', metaForRead.model)}\n\n` : '';
     // A run that ended in a failed terminal status may have no usable summary:
     // a crashed/timed-out run never writes summary.md, and a fast-failed
     // shared-server run writes an EXISTING 0-byte summary.md. In both cases
     // surface metadata.reason instead of a bare "No summary available" or an
     // empty body (#36). Complete/partial-summary runs are unaffected.
     if (FAILED_TERMINAL_STATUSES.includes(metaForRead.status) && !summaryText.trim()) {
-      const reason = metaForRead.reason || 'Unknown error';
-      return textResult(`${header}**Status:** ${metaForRead.status}\n**Reason:** ${reason}\n\n(No summary — the session ended in status '${metaForRead.status}'.)`);
+      const status = shownStatus(metaForRead.status);
+      const fenced = fenceSidecarOutput(`${header}${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}`); // file text: inside the fence
+      return textResult(`**Status:** ${status}\n\n${fenced}\n\n(No summary — the session ended in status '${status}'.)`);
     }
     if (!summaryText.trim()) {
       return textResult('No summary available (session may still be running or was not folded).');
@@ -1053,14 +1044,15 @@ const handlers = {
     // Sliced BEFORE fencing (15a.3/B17). The model header is prepended before
     // slicing, so it counts against offset/limit/the cap like the rest of the
     // body — an explicit offset can page past it, same as any other prose.
-    const { body: slicedSummary } = sliceForRead(header + summaryText, input);
-    return textResult(fenceSidecarOutput(slicedSummary));
+    const { body: slicedSummary } = sliceForRead(summaryText, input);
+    const firstPage = !(typeof input.offset === 'number' && input.offset > 0);
+    return textResult(fenceSidecarOutput((firstPage ? header + readNotesBlock(metaForRead) : '') + slicedSummary));
   },
 
-  async amicus_list(input, project) {
+  async amicus_list(input, project, mcpServer, opts) {
     const cwd = project || getProjectDir(input.project);
-    const root = path.join(cwd, '.claude', SESSIONS_DIR);
-    if (!fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
+    const root = sessionsRootIfSafe(cwd); // the resolver's path (src/utils/fence-resolver.js), or null
+    if (!root || !fs.existsSync(root)) { return textResult('No amicus sessions found.'); }
 
     // v4.7 F8 (D14): one enumeration behind both the CLI and MCP list surfaces
     // — enumerateSessions is the shared core (src/sidecar/read.js).
@@ -1105,22 +1097,29 @@ const handlers = {
       }
     }
 
-    return textResult(JSON.stringify(sessions, null, 2));
+    return textResult(JSON.stringify(forCaller(sessions, opts), null, 2));
   },
 
   async amicus_resume(input, project, mcpServer) {
     const cwd = project || getProjectDir(input.project);
-    const sessionDir = safeSessionDir(cwd, input.taskId);
-    const args = ['resume', input.taskId, '--client', detectClient(mcpServer), '--cwd', cwd];
+    // The project is judged ONCE (utils/session-path.js :: sessionOwnerAndDir; an index row only through the project door,
+    // mcp-index-door.js): the debug-log folder, the child's --cwd and the launch record all use that one result.
+    const { owner, dir: sessionDir } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId);
+    const args = ['resume', input.taskId, '--client', detectClient(mcpServer), '--cwd', owner];
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
-    try { spawnSidecarProcess(args, sessionDir); } catch (err) {
-      return textResult(`Failed to resume: ${err.message}`, true);
+    let child;
+    try { child = spawnSidecarProcess(args, sessionDir); } catch (err) {
+      return textResult(agentLine('Failed to resume:', err.message), true);
     }
-    return textResult(JSON.stringify(stampEnvelope('run', {
-      taskId: input.taskId, status: 'running',
+    recordChild(input.taskId, owner, child);
+    const pcn = projectConfigNotice(owner); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const res = textResult(JSON.stringify(stampEnvelope('run', {
+      taskId: input.taskId, status: 'running', ...pcn.fields,
       message: 'Session resumed. Use amicus_status to check progress.',
     })));
+    res.content.push(...pcn.blocks, ...logNoticeBlocks(child));
+    return res;
   },
 
   async amicus_continue(input, project, mcpServer) {
@@ -1134,6 +1133,7 @@ const handlers = {
     // The no-`--model` inherit-prior-session-model path is UNCHANGED: nothing
     // below runs, and handleContinue reuses the prior concrete model verbatim.
     let resolvedModel;
+    let routedForNotice = null;
     if (input.model) {
       const { resolveGatewayMode } = require('./utils/config');
       const { resolveRouteForLaunch } = require('./utils/route-launch');
@@ -1147,6 +1147,7 @@ const handlers = {
         source: 'mcp',
         allowSelection: false,
         validateModel: true,
+        deferMigrationPersist: true, // persisted only once the call goes ahead (below)
       });
       if (routeResult.kind !== 'resolved') {
         const { buildErrorDoc } = require('./utils/error-doc');
@@ -1156,6 +1157,7 @@ const handlers = {
         };
       }
       resolvedModel = routeResult.executableId;
+      routedForNotice = routeResult;
     }
 
     const cwd = project || getProjectDir(input.project);
@@ -1183,21 +1185,28 @@ const handlers = {
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
     if (input.contextTurns)     { args.push('--context-turns', String(input.contextTurns)); }
     if (input.contextMaxTokens) { args.push('--context-max-tokens', String(input.contextMaxTokens)); }
+    try { buildChildArgv(args); } catch (err) { return textResult(`Failed to continue: ${err.message}`, true); } // D3: judged before the session dir is written
+    if (routedForNotice && routedForNotice.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routedForNotice); }
+    let child;
     try {
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(briefingPath, input.prompt, { mode: 0o600 });
-      spawnSidecarProcess(args, sessionDir);
+      writeSessionFile(briefingPath, input.prompt, { mode: 0o600 });
+      child = spawnSidecarProcess(args, sessionDir);
     } catch (err) {
-      return textResult(`Failed to continue: ${err.message}`, true);
+      return textResult(agentLine('Failed to continue:', err.message), true);
     }
+    recordChild(newTaskId, cwd, child);
     recordSession(newTaskId, cwd); // #40: global index for cross-project lookup
-    return textResult(JSON.stringify(stampEnvelope('run', {
-      taskId: newTaskId, status: 'running',
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
+    const res = textResult(JSON.stringify(stampEnvelope('run', {
+      taskId: newTaskId, status: 'running', ...pcn.fields,
       message: 'Continuation started. Use amicus_status to check progress.',
     })));
+    res.content.push(...pcn.blocks, ...logNoticeBlocks(child));
+    return res;
   },
 
-  async amicus_abort(input, project) {
+  async amicus_abort(input, project, mcpServer, opts) {
     const cwd = project || getProjectDir(input.project);
     const metadata = readMetadata(input.taskId, cwd);
     if (!metadata) {
@@ -1205,25 +1214,27 @@ const handlers = {
       // mark run.json aborted + cascade to the active wave/leg records.
       const council = require('./mcp-council-run').abortCouncilRun(cwd, input.taskId);
       if (council) {
+        if (council.refusedTooMany) { return textResult(council.refusedTooMany, true); } // over a ceiling: nothing changed
         if (council.alreadyTerminal) {
-          return textResult(`Council run ${input.taskId} is not running (status: ${council.status}).`);
+          return textResult(`Council run ${input.taskId} is not running (status: ${shownStatus(council.status)}).`);
         }
-        return textResult(JSON.stringify({
-          taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded,
+        return textResult(JSON.stringify(forCaller({
+          taskId: input.taskId, status: 'aborted', legsAborted: council.cascaded, ...(council.processes ? { processes: council.processes } : {}), ...noticesField(council.notices), ...refusedField(council.refusedIds),
+          ...(council.legsCut ? { legsCut: true, refusedCount: council.refusedCount } : {}), // the refused list, cut (utils/leg-budget.js)
           message: `Council run abort requested. ${council.cascaded} running leg(s) marked aborted; ` +
-            'the engine process will finalize run.json as aborted shortly.',
-        }));
+            require('./abort-process').stopSentence('council run', !!council.signalPlanned),
+        }, opts)));
       }
-      return textResult(`Session ${input.taskId} not found in project ${cwd}. ` +
-        'If you ran it in a different project, pass the original "project".', true);
+      return notFoundResult(input.taskId, cwd, opts); // #281: names an outside council run's address (mcp-not-found.js)
     }
     if (metadata.status !== 'running') {
-      return textResult(`Session ${input.taskId} is not running (status: ${metadata.status}).`);
+      return textResult(`Session ${input.taskId} is not running (status: ${shownStatus(metadata.status)}).`);
     }
 
     const sessionDir = safeSessionDir(cwd, input.taskId);
     const { markAborted } = require('./utils/session-abort');
-    const { waitThenKill } = require('./utils/abort-coordinator');
+    // Only a process amicus recorded itself is signalled; the file's pid and goPid are compared, never signalled (abort-process.js).
+    const ap = require('./abort-process'); const plans = ap.plansFor({ project: cwd, taskId: input.taskId, meta: metadata });
 
     if (metadata.type === 'wave') {
       // Order is load-bearing: mark every running leg aborted BEFORE any kill
@@ -1233,40 +1244,43 @@ const handlers = {
       // to strand legs 'running' forever. Legs poll their own marker (~2s),
       // so a live orchestrator settles gracefully during the grace window.
       let legsAborted = 0;
-      for (const legId of metadata.legs || []) {
-        try {
-          const legMeta = readMetadata(legId, cwd);
-          if (legMeta && legMeta.status === 'running' &&
-              markAborted(safeSessionDir(cwd, legId), 'wave abort (MCP)')) {
-            legsAborted++;
-          }
-        } catch { /* skip unreadable leg */ }
+      const refused = []; // a leg id the session door refuses: named and skipped, never written (the CLI's legDirOrSkip)
+      const lb = require('./utils/leg-budget');
+      const allLegs = lb.actionLegs(metadata.legs); // every leg, up to the ceiling; above it nothing is changed
+      if (!allLegs) { return textResult(lb.ceilingSentence(), true); }
+      for (const legId of allLegs) {
+        let legDir;
+        try { legDir = safeSessionDir(cwd, legId); } catch (err) { refused.push({ id: legId, why: err.message }); continue; }
+        const rec = require('./utils/leg-record').readLegRecord(legDir); // a record that could not be read: named, as a door refusal is
+        if (rec.why) { refused.push({ id: legId, why: rec.why }); continue; }
+        if (rec.meta && rec.meta.status === 'running' && markAborted(legDir, 'wave abort (MCP)')) { legsAborted++; }
       }
       markAborted(sessionDir, 'manual abort (MCP)');
       // Fallback only: SIGTERM the orchestrator + its OWNED OpenCode server
       // if they outlive the grace window. Fire-and-forget — the tool result
       // must not block on the grace period.
-      waitThenKill([metadata.pid, metadata.goPid]).catch(() => { /* best-effort */ });
-      return textResult(JSON.stringify(stampEnvelope('abort', {
-        taskId: input.taskId, status: 'aborted', legsAborted,
+      require('./utils/abort-signal').stopPlanned(plans).catch(() => { /* best-effort */ });
+      return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
+        taskId: input.taskId, status: 'aborted', legsAborted, ...ap.processesField(plans), ...ap.noticeField(plans), ...refusedField(lb.reportList(refused).list),
+        ...(lb.reportList(refused).cut ? { legsCut: true, refusedCount: refused.length } : {}),
         message: `Wave abort requested. ${legsAborted} running leg(s) marked aborted; ` +
-          'the fan-out process will terminate shortly.',
-      })));
+          ap.stopSentence('fan-out', require('./utils/abort-signal').mergePlans(plans).pids.length > 0),
+      }), opts)));
     }
 
     // Single session: marker FIRST — the headless loop and the interactive
     // abort watch honor it within ~2s and tear down gracefully (mirror flush,
     // usage persist, server-side abortSession). SIGTERM only a process that
-    // outlives the grace window. NEVER touch goPid here: on the shared-server
-    // path it is the server every session shares (pid is null there, so that
-    // path is marker-only by construction).
+    // outlives the grace window. A session's goPid is never signalled (abort-process.js :: plansFor):
+    // on the shared-server path it is the server every session shares (pid is null there and nothing is
+    // recorded, so that path is marker-only by construction).
     markAborted(sessionDir, 'manual abort (MCP)');
-    waitThenKill(metadata.pid).catch(() => { /* best-effort */ });
+    require('./utils/abort-signal').stopPlanned(plans).catch(() => { /* best-effort */ });
 
-    return textResult(JSON.stringify(stampEnvelope('abort', {
-      taskId: input.taskId, status: 'aborted',
-      message: 'Session abort requested. The Amicus process will terminate shortly.',
-    })));
+    return textResult(JSON.stringify(forCaller(stampEnvelope('abort', {
+      taskId: input.taskId, status: 'aborted', ...ap.processesField(plans), ...ap.noticeField(plans),
+      message: `Session abort requested. The session is marked aborted; ${ap.stopSentence('session', require('./utils/abort-signal').mergePlans(plans).pids.length > 0)}`,
+    }), opts)));
   },
 
   async amicus_fanout(input, project, mcpServer) {
@@ -1292,10 +1306,14 @@ const handlers = {
     // instead of turning them into an ignore-notice; this handler forwards
     // them to the spawned CLI child's argv below.
     let packForward = {};
+    const clientRoots = input.pack !== undefined ? await clientRootsOf(mcpServer) : []; // mcp-path-door.js :: mcpReadRoots
+    const pk = require('./mcp-path-args').mcpPackRef(input.pack, cwd, clientRoots); // the text rule, then the door for a pack FILE
+    if (pk.error) { return textResult(pk.error, true); }
     if (input.pack !== undefined) {
-      const { applyPackToMcpInput } = require('./pack/pack-resolve');
-      const pr = applyPackToMcpInput({
-        packRef: input.pack, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
+      // mcp-pack-apply.js: list items, the shared merge, then every merged value against this tool's schema; value-free refusals.
+      const pr = require('./mcp-pack-apply').applyPackForMcp({
+        toolName: 'amicus_fanout', packRef: pk.ref, expectedKind: 'fanout', input, paramMap: FANOUT_PACK_PARAM_MAP,
+        readRoots: require('./mcp-path-door').mcpReadRoots({ project: cwd, clientRoots }),
       });
       // v4.5 final-review T15-m1: amicus_start's own pack-error branch above
       // keeps code+hint via buildErrorDoc's JSON envelope; amicus_fanout's
@@ -1342,6 +1360,7 @@ const handlers = {
       return textResult("Pass exactly one of 'models' / 'council', not both.", true);
     }
     let effectiveModels;
+    let droppedMembers = [];
     if (hasCouncil) {
       const { resolveCouncilMembers } = require('./utils/config');
       const { readCache } = require('./utils/model-catalog');
@@ -1349,6 +1368,7 @@ const handlers = {
       const expanded = resolveCouncilMembers(input.council.trim(), catalog);
       if (expanded.error) { return textResult(expanded.error, true); }
       effectiveModels = expanded.models;
+      droppedMembers = expanded.droppedMembers || [];
     } else if (hasModels) {
       effectiveModels = inputModels;
     } else {
@@ -1364,47 +1384,12 @@ const handlers = {
     const legIds = deriveLegIds(waveId, effectiveModels.length);
     const waveDir = getSessionDir(cwd, waveId);
 
-    let briefingPath;
-    let childPromptPath;
-    try {
-      fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
-      briefingPath = path.join(waveDir, 'briefing.md');
-      // ⚠️ W1-M4 (v4.7 PR7): this default is LOAD-BEARING. Omit it and every non-template wave
-      // spawns with `--prompt-file undefined`.
-      childPromptPath = briefingPath;
-      // The prompt goes via file: the spawned command line must NOT carry it,
-      // or it re-hits the ~32KB Windows argument cap (F4 spec §4.2).
-      // ⚠️ W1-M4: briefing.md is the SEARCH CORPUS — src/sidecar/list-search.js reads it verbatim
-      // — and a child that aborts before fanout.js:145 never re-renders it, leaving the wave
-      // permanently unfindable by the text the user actually sees. Write the RENDERED text here
-      // (parity with src/mcp-server.js :: amicus_start, whose own `renderedPrompt` was hoisted
-      // above both of its branches in v4.9 W12 — see its W1-M4 block) and hand the child the raw input in a
-      // sibling file, so its own later re-render still produces byte-identical output and
-      // promptMeta.template provenance survives.
-      const briefingText = fwd.renderedPrompt !== undefined ? fwd.renderedPrompt : input.prompt;
-      fs.writeFileSync(briefingPath, briefingText, { mode: 0o600 });
-      if (fwd.renderedPrompt !== undefined) {
-        childPromptPath = path.join(waveDir, 'briefing-input.md');
-        fs.writeFileSync(childPromptPath, input.prompt, { mode: 0o600 });
-      }
-      // ⚠️ W1-M4 rider (owner-approved fold): the `briefing` key below must stay — without it the
-      // `list` BRIEFING column renders EMPTY for an aborted MCP wave, since only fanout.js:147
-      // ever wrote a briefing key and an aborted child never reaches it.
-      writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify({
-        taskId: waveId, type: 'wave', status: 'running', legs: legIds,
-        models: effectiveModels, headless: true, createdAt: new Date().toISOString(),
-        briefing: briefingText.slice(0, 200),
-        // v4.5 Task 15: additive-only — absent (not null) without a pack.
-        ...(packRecord ? { pack: packRecord } : {}),
-      }, null, 2), { mode: 0o600 });
-      // #40: index the wave AND each leg so status/read of any leg resolves the
-      // project even when the default later defaults to a different one.
-      recordSession(waveId, cwd);
-      for (const legId of legIds) { recordSession(legId, cwd); }
-    } catch (err) {
-      return textResult(`Failed to prepare fan-out wave: ${err.message}`, true);
-    }
-
+    // ⚠️ W1-M4 (v4.7 PR7): childPromptPath is LOAD-BEARING: briefing.md, or briefing-input.md when a pack
+    // template rendered (the child must never get `--prompt-file undefined`). Both paths are known before
+    // anything is written, so the child's complete command line is built and judged HERE (lane
+    // mcp-followups D3, mcp-child-argv.js): a refused value writes nothing.
+    const briefingPath = path.join(waveDir, 'briefing.md');
+    const childPromptPath = fwd.renderedPrompt !== undefined ? path.join(waveDir, 'briefing-input.md') : briefingPath;
     const args = [
       'fanout', '--models', effectiveModels.join(','),
       '--prompt-file', childPromptPath, '--wave-id', waveId,
@@ -1438,24 +1423,60 @@ const handlers = {
     // metadata itself (Task 3), so fanout.js's metaTag inherit arm has no MCP
     // producer and is defense-in-depth only.
     if (input.tag) { args.push('--tag', input.tag); }
+    try { judgeChildArgv(args, { models: effectiveModels }); } catch (err) { return textResult(`Failed to start fan-out: ${err.message}`, true); } // list items judged before the join
+
+    try {
+      fs.mkdirSync(waveDir, { recursive: true, mode: 0o700 });
+      // The prompt goes via file: the spawned command line must NOT carry it,
+      // or it re-hits the ~32KB Windows argument cap (F4 spec §4.2).
+      // ⚠️ W1-M4: briefing.md is the SEARCH CORPUS — src/sidecar/list-search.js reads it verbatim
+      // — and a child that aborts before fanout.js:145 never re-renders it, leaving the wave
+      // permanently unfindable by the text the user actually sees. Write the RENDERED text here
+      // (parity with src/mcp-server.js :: amicus_start, whose own `renderedPrompt` was hoisted
+      // above both of its branches in v4.9 W12 — see its W1-M4 block) and hand the child the raw input in a
+      // sibling file, so its own later re-render still produces byte-identical output and
+      // promptMeta.template provenance survives.
+      const briefingText = fwd.renderedPrompt !== undefined ? fwd.renderedPrompt : input.prompt;
+      writeSessionFile(briefingPath, briefingText, { mode: 0o600 });
+      if (fwd.renderedPrompt !== undefined) {
+        writeSessionFile(childPromptPath, input.prompt, { mode: 0o600 });
+      }
+      // ⚠️ W1-M4 rider (owner-approved fold): the `briefing` key below must stay — without it the
+      // `list` BRIEFING column renders EMPTY for an aborted MCP wave, since only fanout.js:147
+      // ever wrote a briefing key and an aborted child never reaches it.
+      writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify({
+        taskId: waveId, type: 'wave', status: 'running', legs: legIds,
+        models: effectiveModels, headless: true, createdAt: new Date().toISOString(),
+        briefing: briefingText.slice(0, 200),
+        // v4.5 Task 15: additive-only — absent (not null) without a pack.
+        ...(packRecord ? { pack: packRecord } : {}),
+      }, null, 2), { mode: 0o600 });
+      // #40: index the wave AND each leg so status/read of any leg resolves the
+      // project even when the default later defaults to a different one.
+      recordSession(waveId, cwd);
+      for (const legId of legIds) { recordSession(legId, cwd); }
+    } catch (err) {
+      return textResult(agentLine('Failed to prepare fan-out wave:', err.message), true);
+    }
 
     let child;
     try { child = spawnSidecarProcess(args, waveDir); } catch (err) {
       // Best-effort: never leave a pid-less wave record claiming 'running'
       // forever (crash detection only probes records WITH a pid).
       try {
-        const m = JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8'));
+        const m = JSON.parse(readSessionFile(path.join(waveDir, 'metadata.json')));
         Object.assign(m, { status: 'error', reason: err.message, completedAt: new Date().toISOString() });
         writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify(m, null, 2), { mode: 0o600 });
       } catch { /* best-effort */ }
-      return textResult(`Failed to start fan-out: ${err.message}`, true);
+      return textResult(agentLine('Failed to start fan-out:', err.message), true);
     }
 
     // v4.5 Wave-1 fix (I4): merge the child pid into the pre-seeded wave metadata
     // so crash detection can probe pid-bearing records (absent pid = unreapable phantom).
     if (child && child.pid) {
+      recordChild(waveId, cwd, child); // the user-level process record, before metadata names the pid
       try {
-        const m = JSON.parse(fs.readFileSync(path.join(waveDir, 'metadata.json'), 'utf-8'));
+        const m = JSON.parse(readSessionFile(path.join(waveDir, 'metadata.json')));
         Object.assign(m, { pid: child.pid });
         writeFileAtomic(path.join(waveDir, 'metadata.json'), JSON.stringify(m, null, 2), { mode: 0o600 });
       } catch { /* best-effort: metadata already has no pid */ }
@@ -1465,17 +1486,22 @@ const handlers = {
     // is the only code that later sees this wave reach terminal state.
     if (oc.mode === 'mcp-notify') { requestMcpNotify(waveId); }
 
+    const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const body = JSON.stringify(stampEnvelope('wave', {
-      waveId, taskIds: legIds, status: 'running', mode: 'headless',
+      waveId, taskIds: legIds, status: 'running', mode: 'headless', ...pcn.fields,
+      // A council seat that did not resolve: same {member, reason} shape amicus_council_run returns.
+      ...(droppedMembers.length ? { droppedMembers } : {}),
       message: 'Fan-out started. Preferred: call amicus_wait with the waveId — one blocking call ' +
         'replaces polling; re-call it while it returns timedOut: true. Fallback: poll amicus_status ' +
         'with the waveId. Either way, amicus_read the waveId when complete.',
     }));
-    const waveContent = [{ type: 'text', text: body }];
+    const waveContent = [{ type: 'text', text: body }, ...pcn.blocks, ...logNoticeBlocks(child)];
     // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
     // surfaced as extra content blocks, same precedent as amicus_start's
     // routeResult.notice handling above.
     for (const n of packNotices) { waveContent.push({ type: 'text', text: n }); }
+    const { droppedMemberLine } = require('./utils/dropped-members');
+    for (const dm of droppedMembers) { waveContent.push({ type: 'text', text: `Notice: ${droppedMemberLine(dm)}` }); }
     waveContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
     return { content: waveContent };
   },
@@ -1495,14 +1521,14 @@ const handlers = {
       // model prose entering the orchestrating agent's context. JSON intact
       // inside the fence; CLI --json stays unfenced (the programmatic channel).
       return textResult(fenceSidecarOutput(JSON.stringify(record)));
-    } catch (err) { return textResult(`council tally failed: ${err.message}`, true); }
+    } catch (err) { return textResult(agentLine('council tally failed:', err.message), true); }
   },
 
   async amicus_council_stats() {
     try {
       const { deriveReliability, buildStatsDoc } = require('./council/ledger');
       return textResult(fenceSidecarOutput(JSON.stringify(buildStatsDoc(deriveReliability()))));
-    } catch (err) { return textResult(`council stats failed: ${err.message}`, true); }
+    } catch (err) { return textResult(agentLine('council stats failed:', err.message), true); }
   },
 
   async amicus_verdict(input, project) {
@@ -1534,17 +1560,21 @@ const handlers = {
         if (!isPathInside(outDir, cwd)) {
           return textResult(`outDir must resolve to a path inside the project directory (${cwd}).`, true);
         }
-        fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
-        fs.writeFileSync(path.join(outDir, 'report.html'), buildReport({ verdict }, { format: 'html' }), { mode: 0o600 });
+        // The write door (council/run-dir-guard.js): resolved physically and inside the project, no link in it.
+        const g = require('./council/run-dir-guard').guardRunDir(cwd, outDir, { inside: true, flag: 'an outDir' });
+        if (!g.ok) { return textResult(g.message, true); }
+        fs.mkdirSync(g.physical, { recursive: true, mode: 0o700 });
+        require('./utils/run-file-write').writeRunFile(path.join(g.physical, 'report.html'), buildReport({ verdict }, { format: 'html' }), { mode: 0o600 });
       }
       return textResult(fenceSidecarOutput(md));
-    } catch (err) { return textResult(`verdict build failed: ${err.message}`, true); }
+    } catch (err) { return textResult(agentLine('verdict build failed:', err.message), true); }
   },
 
   async amicus_council_run(input, project, mcpServer) {
     const cwd = project || getProjectDir(input.project);
     return require('./mcp-council-run').handleCouncilRunTool(input, cwd, {
-      spawnFn: spawnSidecarProcess, clientName: detectClient(mcpServer),
+      spawnFn: (a, d) => spawnSidecarProcess(a, d, 'run'), clientName: detectClient(mcpServer),
+      clientRoots: await clientRootsOf(mcpServer), // mcp-path-door.js :: mcpReadRoots
     });
   },
 
@@ -1559,7 +1589,7 @@ const handlers = {
       );
     }
     try { spawnSidecarProcess(['setup']); } catch (err) {
-      return textResult(`Failed to launch setup: ${err.message}`, true);
+      return textResult(agentLine('Failed to launch setup:', err.message), true);
     }
     return textResult('Setup wizard launched. The Electron window should appear on your desktop.');
   },
@@ -1572,9 +1602,33 @@ const handlers = {
   // `project` itself.
   amicus_spend: (input, project) => require('./mcp-spend').amicus_spend(input, project),
 };
+// One resolver memo per status poll and per list (utils/fence-memo.js): each directory is listed once, not once per leg or session.
+for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (...a) => require('./utils/fence-memo').withFenceMemo(() => f.apply(handlers, a)))(handlers[k]); }
+
+/**
+ * One tool call as the server runs it: the project door, then the handler. Every result, a refusal included, carries
+ * the one-shot notices raised while it was made (mcp-pending-notices.js: a filesystem-root source, a session file
+ * that was not read), so the notice that explains a refusal is on that refusal.
+ * @param {string} name @param {object} input @param {object|null} server
+ * @returns {Promise<object>}
+ */
+async function callTool(name, input, server) {
+  const { withMcpNotices } = require('./mcp-pending-notices');
+  const { maybeAppendUpdateNotice } = require('./utils/update-notice');
+  try {
+    const project = await resolveProjectDir(input.project, server);
+    if (input && (input.taskId || input.waveId)) { await getClientRoot(server); } // cached for the index door (mcp-index-door.js)
+    return maybeAppendUpdateNotice(withMcpNotices(withClientRootNotice(await handlers[name](input, project, server, AGENT_FACING), server))); // agent-facing (mcp-agent-doc.js)
+  } catch (err) {
+    logger.error(`MCP tool error: ${name}`, { error: err.message });
+    return maybeAppendUpdateNotice(withMcpNotices(textResult(agentLine('Error:', err.message), true)));
+  }
+}
 
 /** Start the MCP server on stdio transport */
 async function startMcpServer() {
+  // The folder this process was started in, physical, captured once: a read root's anchor (mcp-path-door.js :: mcpReadRoots).
+  try { require('./mcp-path-door').setServerStartDir(require('./utils/trusted-real').trustedRealpath(process.cwd())); } catch { /* none: it does not count */ }
   const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
   const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
   const server = new McpServer(
@@ -1583,14 +1637,16 @@ async function startMcpServer() {
     // can request them (roots/list) when no explicit project is supplied.
     { capabilities: { roots: {} } }
   );
+  // Every session-index lookup in this process goes through the project door (mcp-index-door.js), with the client's
+  // root as cached by getClientRoot (fetched below before a call that names an id).
+  require('./mcp-index-door').installIndexDoor(() => cachedClientRoot(server));
 
   // MCP update notice (spec 2026-08-03): the MCP server replaces the CLI's
   // deliberately-skipped pre-command update check. Fire-and-forget — startup
   // is never delayed; when the async init resolves with an update known, one
   // stderr line lands in the client's MCP log. The per-result notice itself
-  // is appended by maybeAppendUpdateNotice in the registration wrapper below.
+  // is appended by maybeAppendUpdateNotice in callTool (above).
   const { initUpdateCheck, getUpdateInfo } = require('./utils/updater');
-  const { maybeAppendUpdateNotice } = require('./utils/update-notice');
   initUpdateCheck().then(() => {
     const updateInfo = getUpdateInfo();
     if (updateInfo && updateInfo.hasUpdate) {
@@ -1603,16 +1659,7 @@ async function startMcpServer() {
     const register = (name) => server.registerTool(
       name,
       { description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations },
-      async (input) => {
-        try {
-          const project = await resolveProjectDir(input.project, server);
-          return maybeAppendUpdateNotice(await handlers[tool.name](input, project, server));
-        }
-        catch (err) {
-          logger.error(`MCP tool error: ${name}`, { error: err.message });
-          return maybeAppendUpdateNotice(textResult(`Error: ${err.message}`, true));
-        }
-      }
+      (input) => callTool(tool.name, input, server)
     );
     register(tool.name);
   }
@@ -1630,6 +1677,6 @@ async function startMcpServer() {
 }
 
 module.exports = {
-  handlers, startMcpServer, getProjectDir, resolveProjectDir, getClientRoot,
+  handlers, startMcpServer, getProjectDir, resolveProjectDir, callTool, getClientRoot, takeClientRootNotice, withClientRootNotice,
   FANOUT_PACK_PARAM_MAP, SOLO_PACK_PARAM_MAP,
 };

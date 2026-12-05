@@ -142,10 +142,10 @@ function mirrorMessages(messages, state, opts = {}) {
       currentAssistantMsgId = msg.info.id;
       captureMsgUsage(msg, state);
       // Check for errors — capture for result propagation
-      if (msg.info.error) {
-        sessionError = (msg.info.error.data && msg.info.error.data.message)
-          || msg.info.error.name || 'Unknown model error';
-      }
+      if (msg.info.error) { // N-01: `state.errorAfterText` — this error is at or after the snapshot's last text/reasoning (headless.js gates the lateError rider on it)
+        sessionError = (msg.info.error.data && !(typeof msg.info.error.data.message === 'string' && !msg.info.error.data.message.trim()) && msg.info.error.data.message) || msg.info.error.name || 'Unknown model error'; // a blank message yields to the name (N-01 polish, MIRRORBLANKMESSAGE)
+        state.errorAfterText = true;
+      } else if ((msg.parts || []).some((p) => (p.type === 'text' || p.type === 'reasoning') && typeof p.text === 'string' && p.text.trim())) { state.errorAfterText = false; }
     }
 
     // Only process parts from assistant messages (skip user messages)
@@ -280,16 +280,15 @@ function mirrorMessages(messages, state, opts = {}) {
   return { appendLines, progressUpdates, state, currentAssistantMsgId, assistantFinished, sessionError, messageCount };
 }
 
-const fs = require('fs');
-
 /**
  * Append one JSONL record to conversation.jsonl (0o600). Relocated here from
  * headless.js so BOTH the headless loop and the interactive mirror import it from
  * one place (no cross-module coupling to headless's 750-line surface).
+ * Through utils/run-file-write.js :: appendSessionFile: a link at the file is refused, never appended through.
  * @param {string} conversationPath @param {object} message
  */
 function logMessage(conversationPath, message) {
-  fs.appendFileSync(conversationPath, JSON.stringify(message) + '\n', { mode: 0o600 });
+  require('../utils/run-file-write').appendSessionFile(conversationPath, JSON.stringify(message) + '\n', { mode: 0o600 });
 }
 
 module.exports = { createMirrorState, mirrorMessages, logMessage,

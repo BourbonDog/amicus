@@ -29,7 +29,6 @@
  * needed for the alias itself.
  */
 
-const fs = require('fs');
 const path = require('path');
 const { readProgress, isStalled } = require('../sidecar/progress');
 const { enrichLegUsage, TERMINAL } = require('./live-doc');
@@ -100,8 +99,14 @@ function legRole({ bench, critic, lenses, stageName, modelInput }) {
  * @returns {{row: object, stalledMs: number|null}}
  */
 function buildLegRow(project, legId, runCtx) {
-  const { getSessionDir } = require('../session-manager');
-  const legDir = getSessionDir(project, legId);
+  const { getRunSessionDir } = require('../session-manager'); // below a run dir: no link followed
+  let legDir;
+  // A leg id comes from a wave's metadata.json: one the door refuses is one row saying so, never a crash.
+  try { legDir = getRunSessionDir(project, legId); } catch (err) {
+    const { runText } = require('../council/run-text');
+    return { row: { taskId: runText(String(legId)), model: null, status: 'refused', modelInput: null, role: null, seat: null,
+      reason: runText(err.message) }, stalledMs: null };
+  }
   let meta = {};
   // ⚠️ v4.4.1 LC-9: the catch stays ALL-OR-NOTHING on purpose (Appendix A-9) —
   // it mirrors the wave branch, and a half-parsed metadata object is worse than
@@ -111,7 +116,7 @@ function buildLegRow(project, legId, runCtx) {
   // just-started leg forever. `code` is what separates them — ENOENT is the
   // ordinary just-started case, anything else is a real fault. Logging only; the
   // branching is untouched.
-  try { meta = JSON.parse(fs.readFileSync(path.join(legDir, 'metadata.json'), 'utf-8')); }
+  try { meta = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(legDir, 'metadata.json'))); }
   catch (metaErr) {
     logger.debug('leg metadata.json unreadable — rendering the leg with base fields only', {
       legId, code: metaErr.code || null, error: metaErr.message,

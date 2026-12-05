@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 
 const {
   artifactAllowlist, readRunArtifact, isRealpathContained,
@@ -15,7 +16,7 @@ const FX = path.join(__dirname, '..', 'fixtures');
 // litter from this file doesn't accumulate across runs.
 const SCRATCH_DIRS = [];
 function mkScratchDir(prefix) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const dir = tempRoot(prefix);
   SCRATCH_DIRS.push(dir);
   return dir;
 }
@@ -421,13 +422,25 @@ describe('readRunArtifact', () => {
   // logged this very string — so the operator's one diagnostic said "not written yet" about a
   // file sitting right there. ⚠️ The sanitization stays: round 4 deliberately stopped
   // interpolating err.message, whose text embeds the full resolved path.
+  /**
+   * ONE injected fence filesystem (src/utils/fence-resolver.js :: resolveFenceFs): a test realpath (used on
+   * the project only) and a test lstat, which is what now looks at an artifact (no realpath touches it).
+   * Listings are the real ones of the seeded temp tree, less any entry the test lstat calls missing (the
+   * resolver steps only through a listed name).
+   */
+  const fenceFs = (realpathSync, lstatSync = () => ({ isSymbolicLink: () => false })) => ({ realpathSync, lstatSync,
+    readlinkSync: () => { throw Object.assign(new Error('not a link'), { code: 'EINVAL' }); },
+    readdirSync: (p, o) => fs.readdirSync(p, o).filter((d) => {
+      try { lstatSync(path.join(p, d.name || d)); return true; } catch (e) { return e.code !== 'ENOENT'; }
+    }) });
+
   describe('RN-10: a realpath failure that is NOT ENOENT is reported as its own thing', () => {
     const errWithCode = (code) => { const e = new Error(`${code}: permission denied, lstat 'C:\\Users\\someone\\.claude\\x'`); e.code = code; return e; };
 
     test.each(['EACCES', 'EPERM', 'EIO', 'ELOOP'])('%s is not reported as "not written yet"', (code) => {
       const { project } = seedFromFixture('council-run-complete');
       const res = readRunArtifact(project, 'aaaa1111', 'chair-output.md', {
-        realpathSync: (p) => { if (p.endsWith('chair-output.md')) { throw errWithCode(code); } return p; },
+        fs: fenceFs((p) => p, (p) => { if (p.endsWith('chair-output.md')) { throw errWithCode(code); } return { isSymbolicLink: () => false }; }),
       });
       expect(res.text).toBeUndefined();
       expect(res.error).not.toMatch(/not written yet/);
@@ -440,7 +453,7 @@ describe('readRunArtifact', () => {
     test('a genuinely absent artifact (ENOENT) still says "not written yet"', () => {
       const { project } = seedFromFixture('council-run-complete');
       const res = readRunArtifact(project, 'aaaa1111', 'bundle-stage2.md', {
-        realpathSync: (p) => { if (p.endsWith('bundle-stage2.md')) { throw errWithCode('ENOENT'); } return p; },
+        fs: fenceFs((p) => p, (p) => { if (p.endsWith('bundle-stage2.md')) { throw errWithCode('ENOENT'); } return { isSymbolicLink: () => false }; }),
       });
       expect(res.error).toMatch(/not written yet: bundle-stage2\.md/);
     });
@@ -448,7 +461,7 @@ describe('readRunArtifact', () => {
     test('an error with no usable code degrades to "unknown" rather than leaking anything', () => {
       const { project } = seedFromFixture('council-run-complete');
       const res = readRunArtifact(project, 'aaaa1111', 'chair-output.md', {
-        realpathSync: (p) => { if (p.endsWith('chair-output.md')) { throw new Error('C:\\secret\\path exploded'); } return p; },
+        fs: fenceFs((p) => p, (p) => { if (p.endsWith('chair-output.md')) { throw new Error('C:\\secret\\path exploded'); } return { isSymbolicLink: () => false }; }),
       });
       expect(res.error).toBe('artifact unreadable (unknown): chair-output.md');
     });
@@ -458,7 +471,7 @@ describe('readRunArtifact', () => {
       const e = new Error('nope');
       e.code = 'EACCES at C:\\Users\\someone\\.ssh\\id_rsa';   // not an errno
       const res = readRunArtifact(project, 'aaaa1111', 'chair-output.md', {
-        realpathSync: (p) => { if (p.endsWith('chair-output.md')) { throw e; } return p; },
+        fs: fenceFs((p) => p, (p) => { if (p.endsWith('chair-output.md')) { throw e; } return { isSymbolicLink: () => false }; }),
       });
       expect(res.error).toBe('artifact unreadable (unknown): chair-output.md');
       expect(res.error).not.toMatch(/id_rsa/);
@@ -487,7 +500,7 @@ describe('readRunArtifact', () => {
     fs.writeFileSync(outside, 'LEAKED CONTENT');
     try {
       const res = readRunArtifact(project, 'aaaa1111', 'chair-output.md', {
-        realpathSync: (p) => (p.endsWith('chair-output.md') ? outside : p),
+        fs: fenceFs((p) => p, (p) => ({ isSymbolicLink: () => p.endsWith('chair-output.md') })), // a symlinked artifact
       });
       expect(res.error).toMatch(/escapes run directory/);
       expect(res.text).toBeUndefined();

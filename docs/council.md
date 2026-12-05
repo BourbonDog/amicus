@@ -193,7 +193,56 @@ Key semantics:
   `amicus abort <councilRunId>` (and the MCP tools via the sessions-dir pointer file
   `council-<runId>.json`) work on council runs; `status`/`list` resolve them the same way.
   There is no CLI `wait` — the MCP `amicus_wait` tool is the blocking primitive and resolves
-  council runs the same way.
+  council runs the same way. A run whose directory is outside the project (a local-tool run's
+  `--out-dir`) keeps a second pointer in that directory: address it with `--cwd <out-dir>` (MCP:
+  `project`). Asked from the launch directory instead, the CLI's `status`, `abort`, `list` and
+  `watch` name that directory and the flag when its recorded path is a plain absolute local path
+  (ASCII letters, digits and `_ - . / \`; a path with a space does not qualify); otherwise they
+  name no directory and ask for your own: `--cwd <your --out-dir>`.
+  Every reader judges a pointer's recorded directory by its text before touching the disk: a
+  network share or device path (`\\server\share\…`, `//server/share/…`, `\\?\…`) is refused unless
+  the project itself lives on that same share, and on macOS so is a path under `/net` unless the
+  project is under the same `/net/<host>`. A symlink or junction on the way to a run directory, or
+  as the project's `.claude` directory or its sessions directory, is looked at first and followed
+  only when its target passes the same check (the sessions directory must still lie inside the project:
+  a `.claude` that leads outside it is refused, naming the entry; the home folder's own `~/.claude` is
+  exempt);
+  amicus then works on the directory it reached, never on the path spelled through the link (with a
+  linked `.claude`, the session paths it prints are the link's target). Inside a run directory or
+  the sessions directory amicus creates no links, and it follows none there, wherever one points:
+  a reader refuses a run directory that holds a link (the Workspace names the entry), and opening a
+  session through one stops with a message naming it (replace it with the real file or directory).
+  Before a council run (`council run`, MCP `amicus_council_run`) or MCP `amicus_verdict` with an
+  `outDir` creates or writes anything, it resolves its run directory the same way and refuses one
+  that holds a link in it, in its `_scratch`, or in the `.claude` and sessions directories below
+  them, naming the entry; a new run directory is created below the directory amicus reached, and an
+  `outDir` (or the `--out-dir` of a run without a local tool) that leads outside the project through
+  a link is refused. Each file the run then writes there is checked again as it is written and is
+  refused, not written through, when it has become a link (`run.json`, `tally.json` and
+  `verdict.json` are written by a rename, which replaces a link instead).
+  Ids and every path component are judged
+  too: a session id must be a plain id, a name must be one its folder lists (another letter case
+  takes the listed spelling; a short 8.3 name, a stream or a reserved device name is refused), and
+  a directory on the way that cannot be listed is refused. A project under OneDrive is not
+  affected. Open a project the same way each
+  time: one opened as a mapped drive (`Z:\proj`) does not see runs recorded under its share name
+  (`\\server\share\proj`), or the reverse. A run directory on a drive letter passes the text check
+  even when the letter is a mapped network drive (it is your own mapping, not a name a file chose),
+  so a disconnected mapped drive can still make a reader wait while Windows tries to reach it.
+  The same spelling rule applies to an MCP tool's `project` or file path on a share: it is accepted
+  only when its text lies under an allowed root, so a root listed as a mapped drive (`Z:\`) does not
+  admit the same share spelled `\\server\share\…`; list that spelling in `AMICUS_PROJECT_ROOTS` too.
+  `status`, `list`, `watch` (including `--json` event lines) and the Workspace run list and fold
+  print a run's own strings (its id, status, stage names, reason, tag, chair text) with control,
+  bidi and invisible characters removed.
+  What these checks do not cover: they judge the folders as they are when amicus looks, so a process
+  that can write the project tree while a run is in progress can replace a checked directory with a
+  link after the check. A `.claude` directory that is itself a link to a local folder inside the
+  project is followed, for reads and writes. "Local" means not shaped like a network path by its text: a mount that is
+  network-backed but has a local-looking path, or a mapped drive letter, is treated as local. A
+  process id recorded in a run's files is signalled on abort once its shape passes a check; nothing
+  else confirms that the process belongs to the run. Following a link to its target needs permission
+  to list each folder on the way; a folder that cannot be listed is refused.
 
 **Exit codes and degradation:**
 
@@ -253,8 +302,10 @@ CLI, both written by the MCP handler before it spawns the engine:
 ```
 
 `spawn.pid` exists so a child that dies *before* the engine checkpoints its own pid into
-`run.json` is still detectable: `amicus status` crash detection and `amicus abort`'s process
-fallback both read `run.json`'s pid first and fall back to this file. It is deliberately a
+`run.json` is still detectable: `amicus status` crash detection reads `run.json`'s pid first and
+falls back to this file. `amicus abort` never signals either value: it signals only the process
+amicus recorded for the run in the user-level process record (see docs/usage.md, "How `amicus
+abort` stops a process"), and uses these two only to say when they disagree with that record. It is deliberately a
 separate single-write file rather than a field patched into `run.json` — the spawning process and
 the engine child both write `run.json`, and its checkpoint is a read-merge-write with no
 cross-process lock.
@@ -421,7 +472,7 @@ P2-R38).
 rendered for `council-seat`/`council-support` — the run directory, its `_scratch` support-leg
 directory, and the project tree too when a local tool is opted in (ruling P2-R39) — and refuses
 before any launch if an `opencode.json` or `.opencode/agent` file the engine loads for that
-directory (the tree's, or your global config) altered them — naming that config as the cause
+directory (the tree's, when the project is trusted, or your global config) altered them — naming that config as the cause
 and `--agent` as the knowingly-unprotected alternative (ruling P2-R33). An `external_directory`
 allow after the wildcard deny is exempted only when it is the engine's own tool-output cache
 under its own XDG-first data directory (`$XDG_DATA_HOME/opencode` when set, else
@@ -441,7 +492,10 @@ P2-R43). `--agent Plan` restores v4.9.7's per-wave behaviour exactly.
 not be able to read this run's sibling sessions, so with any local tool opted in the run dir
 must sit **outside** the project tree (`--out-dir`), under your home, tmp or
 `AMICUS_PROJECT_ROOTS`; the seats are then scoped to the project tree (`external_directory:
-deny`) while their metadata stays in the run dir. Over MCP the run dir stays inside the
+deny`) while their metadata stays in the run dir. The launch directory's pointer cannot reach a run
+dir outside the project, so the run also writes its pointer into the run dir itself: `status`,
+`abort`, `list` and `watch` find the run with `--cwd <out-dir>` (MCP: `project`); the CLI prints a
+Notice with that command when the run starts, and its Workspace notice adds the same `--cwd` to `amicus watch <runId> --ui`. Over MCP the run dir stays inside the
 project, so local tools are refused there with the CLI named; tools that never touch the tree
 (`webfetch`, `websearch`, `todowrite`) over MCP are fine.
 
@@ -538,7 +592,10 @@ launch:
 
 - **Run list** (bare `--ui`, no id) — every council run in the current project, newest first,
   discovered from the sessions-dir pointer files (`council-<runId>.json`); each row shows status,
-  the chair's `overallVerdict` chip once one exists, and cost.
+  the chair's `overallVerdict` chip once one exists, and cost. A run whose directory is outside the
+  project shows as unreadable, with the same sentence: the `--cwd <out-dir>` address that opens it
+  when the recorded path is a plain local path, otherwise a request for your own `--out-dir`. A run
+  whose directory cannot be read shows `run dir unreadable (<code>)`, without the directory.
 - **Run detail** (`--ui <runId>`) — header + status/verdict chips, a stage rail, a live **Seats**
   table (model, role, status, stage, messages, tokens, cost, last activity, and a trailing flag
   cell — `⏳ stalled` while live, or on a finished run `↻ retried once` marking a reviewing seat
@@ -782,7 +839,7 @@ under "Stage-2 → tally assembly recipe"). It needs **all five top-level keys**
 | `findings[]` | array | One entry per finding across all reviews: `{id, raiser, severity}` (`claim` may ride along but isn't required by the tally engine). `id` is the run-global label (e.g. `A1`, `B2`) assigned during Stage-2 assembly, not the reviewer's local integer id. `raiserSeat?` (**v4.8**) — the raising **seat's** id (`deepseek#1`), emit-only-when-it-differs-from-the-alias, so a bench with no repeated alias never carries it. `raiser` stays the alias in every case. |
 | `adjudications[]` | array | One entry per (judge × finding): `{findingId, judge, verdict}`, `verdict ∈ {agree, dispute, neutral}`. `seat?` (**v4.8**) — the judging **seat's** id, on the same emit-when-different terms as `findings[].raiserSeat`; `judge` stays the alias. Include every judge's verdict on every finding, **including the raiser's own adjudication of its own finding** — the engine excludes it automatically when scoring (don't pre-filter it). ⚠️ **v4.8: that exclusion is seat-conditional.** When a vote *and* its finding both carry a seat id, the engine compares **seats** (`v.seat !== f.raiserSeat`), so on a bench that repeats an alias a twin's genuine vote on its twin's finding is now counted instead of discarded. When either side carries no seat id — a legacy document, a hand-assembled one, or a real run whose leg failed to bind to its seat — it falls back to comparing **aliases**, which is the pre-v4.8 behaviour and still drops that twin's vote. Never fill in a seat id you did not observe just to unlock the seat compare. ⚠️ **`""` is not a model id.** The schema accepts an empty string for `raiser` and for `judge`, but the engine cannot identify a vote it has no name for: when a finding's `raiser` is empty or missing, every vote whose `judge` is also empty or missing is excluded from `basis` and counted in `findings[].unattributedPeerDrops`. A **seat id on both sides overrides this** — it is a stronger identity than either name, so a seated vote is scored (or excluded as the raiser's own) regardless of what `raiser` and `judge` say. Send the real alias, or expect the vote not to be scored. |
 | `rankings[]` | array | One entry per judge: `{judge, order}`. `order` is that judge's `FINAL RANKING:` block translated to model ids, e.g. `["gpt", "deepseek"]` (ties may use a nested array, e.g. `[["gpt","deepseek"], "mistral"]`). `seat?` (**v4.8**) — the judge's own seat id, on the same emit-when-different terms as `adjudications[].seat`; `judge` stays the alias. `orderSeats?` (**v4.8**) — the seat-valued parallel of `order`, slot for slot (a tied slot is a nested array there too): each slot is a seat id where the ranked model's seat is known, `null` where it is not, and the whole key is emitted only when at least one slot is non-null. **Two consumers read it.** Street cred keys on `orderSeats` when present and falls back to the alias otherwise — the mechanism that lets a twin bench's two street-cred rows diverge instead of collapsing into one. **v4.8** — the **chair packet** is the second: its peer-rankings block zips `orderSeats` onto `order` slot for slot, so the chair reads seat ids where the run knows them and the ranked alias where it does not. A tied slot is zipped element by element, and a `null` slot renders the alias rather than the word `null`. |
-| `runStats[]` | array | One row per paid launch (v4.7 spec §5 D1/D2 — no longer capped at one row per model; see the role roster below): `{model, role, wasChair, conformance, status, durationMs, usage, waveId?, resolvedModel?, seat?}` — plus `findingsUnverified?: true` / `repairRefused?: {code, detail}` (the two halves of the repair contract's outcome, see the repair paragraph under `amicus council validate`) and `ttftMs?` (v4.9 W13), `promoted?: true` (**#257** — this row's leg answered only in its reasoning channel; emit-when-true) and `rescued?: true` (**#257 R-X45** — JUDGE rows only, and only beside `promoted?`: the judge's own leg answered only in its reasoning channel and its `relaunch` row rescued the seat, so the row's `promoted: true` is not a failure to review). Both are emitted by the one row builder, `rescued` in the slot immediately after `promoted` and immediately before `usage` — the same slot `tally.js`'s re-projection uses, so the tally-input row and the `tally.json`/`verdict.json` row are the same shape by construction; `ttftMs`, `promoted` and `rescued` are the three fields `schemas/council-tally.schema.json` declares on a runStats row. `seat?` (**v4.8**) is the row's seat **id**, emit-only-when-it-differs-from-that-seat's-own-alias — so only a bench that repeats an alias carries it. Only the two producers that *have* a seat pass one: the primary reviewing-seat rows and the dead-seat rows. A `judge`, `chair-attempt`, `repair`, `relaunch` or `superseded` row never carries it (all five are excluded from the ledger join, so a seat stamp there could never win it), and neither do the off-bench chair rows or the synthetic `claude` row, which have no seat at all. Two seats of one alias that **both** died usually get **two** rows: each carries its own `seat` id where the run bound that seat's leg, and **no** `seat` where it could not — an unidentified dead seat is counted but never named. They still collapse into a **single** row in two cases, both of them seats the run genuinely cannot tell apart: both legs missing a task id, and a run with no seat table behind it — the deliberate floor, since inventing an identity there would be a guess. A retry wave that came back with **fewer legs than it launched** was a third such case and is **no longer**: v4.8 T-A4 made the retry reconcile count a key's SLOTS rather than test its presence, so both twins get a row (measured end to end through `runStage1`: 1 primary dead-seat row before, 2 after, with the superseded rows unchanged at 2 — one of the two rows carries `usage: null`, and **which one is arbitrary**: neither row names a seat, so the alias's billed total is split across its anonymous rows by row ORDER, never by identity). ⚠️ **Corrected in v4.8** — this cell previously claimed the two *always* collapse into one row carrying no `seat`. That was already wrong for **bound** twins the day it was written (the two-row behaviour landed 2026-08-13, this sentence 2026-08-14), and v4.8 closed the unbound half for every retry outcome, the partial return included (that last one in T-A4). May be `[]`. Any leg with no run document gets `durationMs: null, usage: null` — never invent a value. `waveId` is emit-only-when-set. `resolvedModel?` (v4.7) — the executable id that actually served the row's leg, emit-only-when-set; leg-less rows (the give-up chair row, dead seats with no leg, the claude row) never carry it. `model` stays the council alias. ⚠️ **One row shape carries `usage` with NO `waveId`, `resolvedModel` or `durationMs` (v4.8)**: an unidentified dead seat on an alias the bench repeats, where the run holds a billed retry leg it cannot attribute to either twin. The cost is real and is counted in the run total, but every per-seat execution fact is withheld rather than guessed — so do **not** assume `usage` implies `waveId`, and do not treat a null `durationMs` as "this seat cost nothing". |
+| `runStats[]` | array | One row per paid launch (v4.7 spec §5 D1/D2 — no longer capped at one row per model; see the role roster below): `{model, role, wasChair, conformance, status, durationMs, usage, waveId?, resolvedModel?, seat?}` — plus `findingsUnverified?: true` / `repairRefused?: {code, detail}` (the two halves of the repair contract's outcome, see the repair paragraph under `amicus council validate`) and `ttftMs?` (v4.9 W13), `promoted?: true` (**#257** — this row's leg answered only in its reasoning channel; emit-when-true) and `rescued?: true` (**#257 R-X45** — JUDGE rows only, and only beside `promoted?`: the judge's own leg answered only in its reasoning channel and its `relaunch` row rescued the seat, so the row's `promoted: true` is not a failure to review). Both are emitted by the one row builder, `rescued` in the slot immediately after `promoted` and immediately before `usage` — the same slot `tally.js`'s re-projection uses, so the tally-input row and the `tally.json`/`verdict.json` row are the same shape by construction; `lateError?` (**N-01** — an error the engine reported after this row's leg had produced its text, redacted and capped at 800 characters; emit-when-set) comes from the same builder, in the slot after `rescued` and before `usage`, on every row whose leg had one (a debate's rebuttal, re-vote, superseded and repair rows included). `ttftMs`, `promoted`, `rescued` and `lateError` are the four fields `schemas/council-tally.schema.json` declares on a runStats row. `seat?` (**v4.8**) is the row's seat **id**, emit-only-when-it-differs-from-that-seat's-own-alias — so only a bench that repeats an alias carries it. Only the two producers that *have* a seat pass one: the primary reviewing-seat rows and the dead-seat rows. A `judge`, `chair-attempt`, `repair`, `relaunch` or `superseded` row never carries it (all five are excluded from the ledger join, so a seat stamp there could never win it), and neither do the off-bench chair rows or the synthetic `claude` row, which have no seat at all. Two seats of one alias that **both** died usually get **two** rows: each carries its own `seat` id where the run bound that seat's leg, and **no** `seat` where it could not — an unidentified dead seat is counted but never named. They still collapse into a **single** row in two cases, both of them seats the run genuinely cannot tell apart: both legs missing a task id, and a run with no seat table behind it — the deliberate floor, since inventing an identity there would be a guess. A retry wave that came back with **fewer legs than it launched** was a third such case and is **no longer**: v4.8 T-A4 made the retry reconcile count a key's SLOTS rather than test its presence, so both twins get a row (measured end to end through `runStage1`: 1 primary dead-seat row before, 2 after, with the superseded rows unchanged at 2 — one of the two rows carries `usage: null`, and **which one is arbitrary**: neither row names a seat, so the alias's billed total is split across its anonymous rows by row ORDER, never by identity). ⚠️ **Corrected in v4.8** — this cell previously claimed the two *always* collapse into one row carrying no `seat`. That was already wrong for **bound** twins the day it was written (the two-row behaviour landed 2026-08-13, this sentence 2026-08-14), and v4.8 closed the unbound half for every retry outcome, the partial return included (that last one in T-A4). May be `[]`. Any leg with no run document gets `durationMs: null, usage: null` — never invent a value. `waveId` is emit-only-when-set. `resolvedModel?` (v4.7) — the executable id that actually served the row's leg, emit-only-when-set; leg-less rows (the give-up chair row, dead seats with no leg, the claude row) never carry it. `model` stays the council alias. ⚠️ **One row shape carries `usage` with NO `waveId`, `resolvedModel` or `durationMs` (v4.8)**: an unidentified dead seat on an alias the bench repeats, where the run holds a billed retry leg it cannot attribute to either twin. The cost is real and is counted in the run total, but every per-seat execution fact is withheld rather than guessed — so do **not** assume `usage` implies `waveId`, and do not treat a null `durationMs` as "this seat cost nothing". |
 
 **`runStats[].role` roster (v4.7 row-per-launch).** Every leg the run budget counts gets exactly
 one row, so a seat that needed a repair or lost a leg to a retry can now show up more than once.
@@ -916,7 +973,7 @@ Two standing uses from the skill's
 optional elements (v2.2.0): **debate mode** tallies provisionally with `--no-ledger` after Stage 2
 and records only the final post-rebuttal tally, and **expert-lens runs** always pass `--no-ledger`
 (lens reviews aren't comparable to standard reviews, so they must not feed `stats`). This is
-best-effort: a ledger write failure prints a notice to stderr but does not fail the tally.
+best-effort: a ledger write failure prints a notice to stderr but does not fail the tally. **Rows written by releases after 4.16.2** (#257) also carry `promoted: true` when that (`model`, `resolvedModel`) ended the run with a bench seat lost because it answered only in its reasoning channel — the seat `seatsReviewed` does not count; a seat its retry rescued is not marked, and judge, chair, repair and superseded rows never mark a row. On a bench that repeats an alias (`--models gpt,gpt`) those seats share one row, which is marked when any of them was lost this way. The key is absent otherwise, and absent on every row written by 4.16.2 or earlier.
 
 ---
 
@@ -1028,7 +1085,10 @@ one-line concurrence qualifier (*tiers report peer concurrence, never verificati
 **What was lost** section
 when the run degraded — and, since v4.9.8 (#242), one row per seat whose findings came from a
 repair of a response with no findings block (channel `unverified-repair`) and one per refused
-repair (channel `repair-refused`, naming the code), derived from `runStats[]` when the report is
+repair (channel `repair-refused`, naming the code) — and, since N-01, one per leg (any role, a debate's
+rebuttal and re-vote legs included) whose `runStats` row carries `lateError` (channel `late-error`, quoting the error and saying whether the run used the leg's text; the run also prints it as one `Notice:`
+line on stderr at the end, the seat still counts as reviewed and the exit code does not move) —
+derived from `runStats[]` when the report is
 built, so re-rendering an older `verdict.json` shows them too — plus a **Notes** list for
 informational records (e.g. a task run's ledger-skipped announcement), the **adjudication
 matrix** (finding × judge, `✓`/`✗`/`–`, `?` for a verdict outside those three and blank for no
@@ -1185,6 +1245,15 @@ A named preset is just a saved `--models`-style list that `--council <name>` (on
   fallback) and reports the raw members plus a `resolved`/`dropped` split — diagnostic-only, so it
   still reports even for a council currently below the 2-member usable minimum (unlike an actual
   run, which refuses below 2).
+  A member counts as resolved when its own id is in the cached catalog, or when the router
+  (`route-launch.js :: resolveRouteSync`, with the keys you hold and your default gateway
+  mode) would launch it through a gateway whose row is listed. A member is dropped, with its
+  reason, in two cases: an alias that no longer maps to a model ("alias no longer resolves to
+  a known model"), or an id the catalog lists in neither way above ("resolved id is not
+  present in the cached model catalog"); the second covers a member whose OpenRouter row is
+  listed when you hold no OpenRouter key. A member whose own id is listed is seated without a
+  key check, so it can still fail at launch. A local-provider member whose alias resolves is
+  always seated, and an empty catalog never causes the second kind of drop.
 
 **Built-in benches** (work with zero setup): `free` (zero-cost `:free`-suffixed OpenRouter models,
 resolved dynamically from the live catalog), `budget` (cheap workhorses, one per vendor family),
@@ -1557,7 +1626,7 @@ does, and the reasoning stays in the leg's session `summary.md` and in `wave.jso
 fallback-substitution chain is unchanged: a reasoning-only answer is not a capacity signal, so it
 earns no substitute — the council rejects the leg one layer up.
 
-A solo `amicus start` is unchanged — it still prints the promoted reasoning as the answer. See
+A solo `amicus start`, `continue` or `resume` still prints the promoted reasoning as the answer, and follows it with one `Note:` line on stderr that says it is the model's reasoning. See
 [Troubleshooting § A Seat Answered Only in Its Reasoning Channel](./troubleshooting.md#a-seat-answered-only-in-its-reasoning-channel).
 
 ---

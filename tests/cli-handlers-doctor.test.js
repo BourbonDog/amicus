@@ -14,7 +14,7 @@ const byId = (checks) => Object.fromEntries(checks.map(c => [c.id, c]));
 describe('runDoctorChecks', () => {
   test('all healthy → every check ok', async () => {
     const checks = await runDoctorChecks(allGood);
-    for (const c of checks) { expect(c.status).toBe('ok'); }
+    for (const c of checks) { expect({ id: c.id, status: c.status, message: c.status === 'ok' ? '' : c.message }).toEqual({ id: c.id, status: 'ok', message: '' }); } // names the row
     expect(byId(checks).keys.status).toBe('ok');
   });
 

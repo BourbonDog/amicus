@@ -672,7 +672,7 @@ describe('runFanout orchestrator', () => {
 
   it('#257: clearAttemptFields drops promoted before a substitute attempt', () => {
     // Named mutant "SCRUBKEEPSPROMOTED": remove `'promoted'` from the scrub list in
-    // fanout-leg.js :: clearAttemptFields — a substitute that answers NORMALLY would then be
+    // fanout-leg-meta.js :: clearAttemptFields — a substitute that answers NORMALLY would then be
     // credited with the dead attempt's promoted reasoning answer, the #251 item 1 carry again.
     const { clearAttemptFields } = require('../../src/sidecar/fanout-leg');
     const legDir = fsReal.mkdtempSync(pathReal.join(os.tmpdir(), 'amicus-scrub-'));
@@ -736,6 +736,20 @@ describe('runFanout orchestrator', () => {
     const meta = JSON.parse(fsReal.readFileSync(
       pathReal.join(project, '.claude', 'amicus_sessions', 'cafe3333', 'metadata.json'), 'utf-8'));
     expect(meta.status).toBe('error');
+  });
+
+  it('options.councilNotices ride wave.notices (dropped council preset members), in wave.json too', async () => {
+    const routingFailure = async () => ({
+      kind: 'error', type: 'model_route_error', field: 'model', requested: 'x',
+      reason: 'no_key_for_vendor', preferredGateway: 'direct', suggestions: [],
+    });
+    mockResolveRouteForLaunch.mockImplementationOnce(routingFailure).mockImplementationOnce(routingFailure);
+    const note = 'seat deepseek was not seated — resolved id is not present in the cached model catalog';
+    const { wave } = await runFanout({ ...baseOpts(), waveId: 'cafe4444', councilNotices: [note] });
+    expect(wave.notices).toEqual([note]);
+    const stored = JSON.parse(fsReal.readFileSync(
+      pathReal.join(project, '.claude', 'amicus_sessions', 'cafe4444', 'wave.json'), 'utf-8'));
+    expect(stored.notices).toEqual([note]);
   });
 
   it('a leg whose MODEL never routes fails ONLY that leg — sibling still runs (#61 Task 7.3)', async () => {

@@ -13,6 +13,7 @@
       "type": "object",
       "properties": {
         "amount": { "type": "number" },
+        "tokens": { "$ref": "#/$defs/tokens" },
         "runs": { "type": "number" },
         "unpricedRows": { "$ref": "#/$defs/unpricedRows" },
         "unattributedSubtreeRows": { "$ref": "#/$defs/unattributedSubtreeRows" }
@@ -25,6 +26,7 @@
         "properties": {
           "model": { "type": "string" },
           "amount": { "type": "number" },
+          "tokens": { "$ref": "#/$defs/tokens" },
           "runs": { "type": "number" },
           "unpricedRows": { "$ref": "#/$defs/unpricedRows" },
           "unattributedSubtreeRows": { "$ref": "#/$defs/unattributedSubtreeRows" }
@@ -42,6 +44,7 @@
         "properties": {
           "key": { "type": "string" },
           "amount": { "type": "number" },
+          "tokens": { "$ref": "#/$defs/tokens" },
           "runs": { "type": "number" },
           "unpricedRows": { "$ref": "#/$defs/unpricedRows" },
           "unattributedSubtreeRows": { "$ref": "#/$defs/unattributedSubtreeRows" }
@@ -53,6 +56,7 @@
       "required": ["amount", "runs", "byStatus"],
       "properties": {
         "amount": { "type": "number" },
+        "tokens": { "$ref": "#/$defs/tokens" },
         "runs": { "type": "number" },
         "unpricedRows": { "$ref": "#/$defs/unpricedRows" },
         "unattributedSubtreeRows": { "$ref": "#/$defs/unattributedSubtreeRows" },
@@ -75,6 +79,10 @@
     "rowsTruncated": { "type": "boolean" }
   },
   "$defs": {
+    "tokens": {
+      "type": ["object", "null"],
+      "description": "Token counts summed over the bucket's rows that REPORTED a count (a positive number in some token field). `null` when no row in the bucket did: such a bucket is \"not reported\", never a measured zero. Rows written before this change that stored the engine's all-zero placeholder count as not reported."
+    },
     "unpricedRows": {
       "type": "integer",
       "minimum": 0,

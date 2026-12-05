@@ -21,6 +21,7 @@ const path = require('path');
 const { z } = require('zod');
 const { handleCouncilRunTool } = require('../../src/mcp-council-run');
 const { getTools } = require('../../src/mcp-tools');
+const { splitChildArgv } = require('../helpers/child-argv'); // a child's values arrive as --flag=value (src/mcp-child-argv.js)
 const { readRun } = require('../../src/council/run-state');
 const { applyPackToMcpInput } = require('../../src/pack/pack-resolve');
 const { ERROR_CODES } = require('../../src/utils/error-doc');
@@ -43,7 +44,7 @@ afterEach(() => {
 // spawnFn is injected by mcp-server; capture the argv instead of spawning.
 const helpers = (spawnCalls) => ({
   spawnFn: (args, dir) => { spawnCalls.push({ args, dir }); return { pid: 4242 }; },
-  clientName: 'claude-code',
+  clientName: 'cowork',
 });
 
 // ---- fixtures (slash-ful model ids so seatOk() passes with no alias config) ----
@@ -251,7 +252,10 @@ describe('amicus_fanout / amicus_start pack wiring (source-text assertions, test
   });
 
   test('the MCP bridge is imported from pack/pack-resolve, never re-deriving the knob tables', () => {
-    expect(src).toContain("require('./pack/pack-resolve')");
+    // Since the lane mcp-followups fix wave the handlers reach it through mcp-pack-apply.js (the one MCP pack door).
+    expect(src).toContain("require('./mcp-pack-apply')");
+    const door = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'src', 'mcp-pack-apply.js'), 'utf-8');
+    expect(door).toContain("require('./pack/pack-resolve').applyPackToMcpInput(");
   });
 
   // ---- v4.5 HOLD-gate decision 1: pack-forwarded maxCost/template (source-text) ----
@@ -787,7 +791,7 @@ describe('amicus_fanout: renders briefing.md at the pre-seed so an aborted wave 
   async function callFanoutCapturingArgv(input, project) {
     let result; let spawnMock; let argv;
     await jest.isolateModulesAsync(async () => {
-      spawnMock = jest.fn((cmd, cmdArgs) => { argv = cmdArgs; return { pid: 4242, unref: jest.fn() }; });
+      spawnMock = jest.fn((cmd, cmdArgs) => { argv = splitChildArgv(cmdArgs); return { pid: 4242, unref: jest.fn() }; });
       jest.doMock('child_process', () => ({ spawn: spawnMock }));
       const { handlers: h } = require('../../src/mcp-server');
       result = await h.amicus_fanout(input, project);

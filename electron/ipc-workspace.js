@@ -13,11 +13,12 @@
  */
 'use strict';
 
-const path = require('path');
 const { pathToFileURL } = require('url');
 const { logger } = require('../src/utils/logger');
 const { isPrivilegedSender } = require('./ipc-guard');
-const { isRealpathContained } = require('../src/workspace/artifact-guard');
+const { fenceRunDir, runDirLinkText } = require('../src/utils/path-fence');
+// The renderer's run id, checked at the door before any handler sees it (the session doors judge it again).
+const isRunId = (runId) => typeof runId === 'string' && require('../src/utils/validators').TASK_ID_PATTERN.test(runId);
 
 function defaultDeps() {
   return {
@@ -37,7 +38,8 @@ function defaultDeps() {
     }),
     openExternal: (url) => require('electron').shell.openExternal(url),
     existsSync: (p) => require('fs').existsSync(p),
-    realpathSync: (p) => require('fs').realpathSync(p),
+    // The fence's whole filesystem (src/utils/fence-resolver.js :: resolveFenceFs); null = the real one.
+    fs: null,
   };
 }
 
@@ -121,6 +123,7 @@ function createFoldGate() {
 function registerWorkspaceHandlers(getWindow, ctx) {
   const { project, nonce } = ctx;
   const deps = { ...defaultDeps(), ...(ctx.deps || {}) };
+  if (deps.realpathSync) { throw new TypeError('workspace: inject the fence filesystem as deps.fs (realpathSync, lstatSync, readlinkSync, readdirSync)'); }
   const ipc = ctx.ipc || require('electron').ipcMain;
   const gate = ctx.gate || createFoldGate();
   const fromWorkspace = (event) => isPrivilegedSender(event, getWindow);
@@ -150,6 +153,7 @@ function registerWorkspaceHandlers(getWindow, ctx) {
 
   ipc.handle('workspace:get-live', async (event, runId) => {
     if (!fromWorkspace(event)) { return { ok: false, error: 'unauthorized' }; }
+    if (!isRunId(runId)) { return { ok: false, error: 'invalid runId' }; }
     try {
       const result = await deps.handlers().amicus_status({ taskId: String(runId) }, project);
       const text = result && result.content && result.content[0] ? result.content[0].text : '';
@@ -170,6 +174,7 @@ function registerWorkspaceHandlers(getWindow, ctx) {
 
   ipc.handle('workspace:abort-run', async (event, runId) => {
     if (!fromWorkspace(event)) { return { ok: false, error: 'unauthorized' }; }
+    if (!isRunId(runId)) { return { ok: false, error: 'invalid runId' }; }
     try {
       const result = await deps.handlers().amicus_abort({ taskId: String(runId) }, project);
       const text = result && result.content && result.content[0] ? result.content[0].text : '';
@@ -239,38 +244,21 @@ function registerWorkspaceHandlers(getWindow, ctx) {
       // — the same "resolve+fence before touching the filesystem at all" invariant
       // every other channel in this file now honours. Resolve+fence runDir first;
       // only then probe/read anything derived from it.
-      let realProject, realRunDir;
-      try {
-        realProject = deps.realpathSync(project);
-        realRunDir = deps.realpathSync(ptr.runDir);
-      } catch {
-        return { ok: false, error: 'run directory unreadable' };
-      }
-      if (!isRealpathContained(realProject, realRunDir)) {
-        return { ok: false, error: 'run directory escapes project' };
-      }
+      // One door from the pointer's runDir to the filesystem (src/utils/path-fence.js :: fenceRunDir):
+      // its TEXT is judged first, then both sides are resolved (deps.fs when a test injects one).
+      const fence = fenceRunDir(project, ptr.runDir, deps.fs ? { fs: deps.fs } : {});
+      if (!fence.ok && fence.reason !== 'escapes') { return { ok: false, error: 'run directory unreadable' }; }
+      if (!fence.ok) { return { ok: false, error: fence.link ? runDirLinkText(fence.link) : 'run directory escapes project' }; }
 
-      const report = path.join(ptr.runDir, 'report.html');
-      if (!deps.existsSync(report)) { return { ok: false, error: 'report.html not written' }; }
-
-      // Inner fence (independent of the one above): report.html must resolve inside
-      // runDir too — a symlinked report.html can't escape the run dir either. Fail
-      // closed on any realpath error (permission, dangling symlink) rather than let
-      // it fall through to openExternal. Generic message (round 4): a readFileSync/
-      // realpathSync failure's err.message embeds the full resolved path it tried to
-      // open — interpolating it here would hand the renderer an internal filesystem
-      // path via the IPC response.
-      let realReport;
-      try {
-        realReport = deps.realpathSync(report);
-      } catch {
-        return { ok: false, error: 'report path unreadable' };
-      }
-      if (!isRealpathContained(realRunDir, realReport)) {
-        return { ok: false, error: 'report escapes run directory' };
-      }
-
-      deps.openExternal(pathToFileURL(realReport).href);
+      // report.html below the PHYSICAL run dir, through the resolver (src/utils/fence-resolver.js ::
+      // resolveBelow): a link there is never followed, and Node's realpath never touches a run's own
+      // files. Fail closed on anything it cannot read rather than let it fall through to openExternal.
+      // Generic messages (round 4): no err.message, which embeds the path, goes back over IPC.
+      const r = require('../src/utils/fence-resolver').resolveBelow(fence.realTarget, 'report.html', deps.fs ? { fs: deps.fs } : {}, project);
+      if (!r.ok && r.reason !== 'unreadable') { return { ok: false, error: 'report escapes run directory' }; }
+      if (!r.ok) { return { ok: false, error: 'report path unreadable' }; }
+      if (!r.exists || !deps.existsSync(r.physical)) { return { ok: false, error: 'report.html not written' }; }
+      deps.openExternal(pathToFileURL(r.physical).href);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };

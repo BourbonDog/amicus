@@ -9,7 +9,7 @@
  * reassembly in ./debate.js. Launchers are injected via ctx (repo DI pattern).
  */
 
-const fs = require('fs');
+const { writeRunFile } = require('../utils/run-file-write'); // refuses a link at the file (council/run-dir-guard.js checked the dir)
 const path = require('path');
 const dbrief = require('./briefings-debate');
 const { parseDebateDefense } = require('./parse-stage2');
@@ -99,8 +99,8 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf) {
     leg: leg ? { model: raiserAlias, status: leg.status, durationMs: leg.durationMs, usage: leg.usage,
       conformance, summary: leg.summary, waveId: leg.waveId,
       // #257 R-X26: the CAUSE rides the kept leg onto its `rebuttal` row (emit-when-true;
-      // debate.js :: mk forwards it — it is the one leg-sourced field that does).
-      ...(leg.promoted === true ? { promoted: true } : {}),
+      // debate.js :: mk forwards it — with N-01's lateError, the two leg-sourced fields that do).
+      ...(leg.promoted === true ? { promoted: true } : {}), ...(typeof leg.lateError === 'string' && leg.lateError.trim() ? { lateError: leg.lateError } : {}), // N-01: and lateError (named mutant "DEFENCELATEDROPPED", tests/council/late-error-debate.test.js)
       ...(leg.model ? { resolvedModel: leg.model } : {}) } : stub,
     supersededLeg, repairLeg, promotedRetry };
 }
@@ -258,7 +258,7 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
         id, verdict: rv.verdict, reason: rv.reason || null, applied: true });
     }
   }
-  fs.writeFileSync(path.join(ctx.o.runDir, 'debate.json'),
+  writeRunFile(path.join(ctx.o.runDir, 'debate.json'),
     JSON.stringify({ findings: debateFindings, revotes: revotesJson }, null, 2), { mode: 0o600 });
 
   const counts = { defended: 0, amended: 0, withdrawn: 0, noResponse: 0 };

@@ -17,7 +17,8 @@ function renderRunHuman(run) {
   const lines = [
     `Council run ${run.runId}: ${run.status} (exit ${run.exitCode})`,
     `  bench: ${(run.bench || []).join(', ')}  chair: ${run.chair}`,
-    `  dir:   ${run.options && run.options.outDir}`,
+    // The run folder's physical path, which a link can make any text: through the terminal pass (council/run-text.js).
+    `  dir:   ${require('./council/run-text').runText(run.options && run.options.outDir)}`,
   ];
   // v4.4: a cost line that omits unpriced legs reads as the whole bill. The
   // diagnosis measured council-wsgate02 printing $0.3720 for a run that really

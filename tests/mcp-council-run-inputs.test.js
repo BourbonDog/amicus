@@ -30,7 +30,7 @@ afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 // spawnFn is injected by mcp-server; capture the argv instead of spawning.
 const helpers = (spawnCalls) => ({
   spawnFn: (args, dir) => { spawnCalls.push({ args, dir }); return { pid: 4242 }; },
-  clientName: 'claude-code',
+  clientName: 'cowork',
 });
 // `models` is an ARRAY on this tool (resolveBenchInput ignores a comma string).
 const input = (extra = {}) => ({ briefingFile, models: ['gemini', 'gpt', 'qwen'], ...extra });
@@ -49,6 +49,8 @@ test('debate/claudeReviewFile/noCostGate reach the spawned council run argv', as
 
 test('a relative claudeReviewFile is resolved against the project dir', async () => {
   const calls = [];
+  fs.mkdirSync(path.join(tmp, 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'sub', 'review.md'), 'a review'); // the door requires an existing regular file (mcp-path-door.js)
   await handleCouncilRunTool(
     input({ claudeReviewFile: 'sub/review.md' }), tmp, helpers(calls));
   const args = calls[0].args;

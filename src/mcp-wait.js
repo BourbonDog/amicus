@@ -143,7 +143,7 @@ async function runWait(input, project, deps) {
       snapshot = parseStatusPayload(statusResult);
       if (!snapshot) { lastFailure = `amicus_wait: unparseable status for ${taskId}.`; }
     } catch (err) {
-      lastFailure = `amicus_wait: statusFn threw for ${taskId}: ${err.message}`;
+      lastFailure = require('./mcp-agent-doc').agentLine(`amicus_wait: statusFn threw for ${taskId}:`, err.message); // a file's parse error can quote it
     }
 
     if (snapshot) {

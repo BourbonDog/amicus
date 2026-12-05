@@ -33,8 +33,37 @@ describe('progress schema validates real writeProgress output', () => {
   });
 });
 
+describe('progress schema accepts tokens: null (lane sp5)', () => {
+  // The shared `ajv` already holds progress.schema.json's $id (describe above); no file precedent
+  // for re-use, so a fresh instance built exactly like the shared one (same class, same options).
+  const validate = new Ajv({ allErrors: true, strict: false }).compile(load('progress.schema.json'));
+  test('a terminal progress doc whose usage and subtree observed no tokens validates', () => {
+    const { writeProgress } = require('../src/sidecar/progress');
+    const dir = tmp();
+    writeProgress(dir, 'complete', { usage: { tokens: null, costReported: 0, subtree: { sessions: 1, tokens: null, costReported: 0.04 } } });
+    const doc = JSON.parse(fs.readFileSync(path.join(dir, 'progress.json'), 'utf-8'));
+    expect(validate(doc)).toBe(true);
+  });
+});
+
 describe('spend schema still validates the enriched spend doc', () => {
   const validate = ajv.compile(load('spend.schema.json'));
+  // Fix round 1: a bucket none of whose rows reported tokens carries `tokens: null`.
+  test('buckets accept tokens: null or an object, and nothing else', () => {
+    const { buildSpendDoc, groupRows, computeWasted, aggregateSpend } = require('../src/cli-handlers-spend');
+    const rows = [{ model: 'm/b', tokens: null, cost: { amount: null, source: 'unknown' }, status: 'error' }];
+    const { total, byModel } = aggregateSpend(rows);
+    const doc = buildSpendDoc({ total, byModel, windowDays: null, credit: null,
+      groupBy: 'model', groups: groupRows(rows, 'model'), wasted: computeWasted(rows) });
+    expect(doc.total.tokens).toBeNull();
+    expect(validate(doc)).toBe(true);
+    for (const bad of [5, 'x', [1]]) {
+      expect(validate({ ...doc, total: { ...doc.total, tokens: bad } })).toBe(false);
+      expect(validate({ ...doc, byModel: [{ ...doc.byModel[0], tokens: bad }] })).toBe(false);
+      expect(validate({ ...doc, groups: [{ ...doc.groups[0], tokens: bad }] })).toBe(false);
+      expect(validate({ ...doc, wasted: { ...doc.wasted, tokens: bad } })).toBe(false);
+    }
+  });
   test('a doc with groups/wasted/filters validates', () => {
     const { buildSpendDoc, groupRows, computeWasted, aggregateSpend } = require('../src/cli-handlers-spend');
     const rows = [];

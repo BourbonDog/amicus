@@ -288,7 +288,7 @@ describe('Sidecar Config Module', () => {
       // v4.8 SI-22.4 fix round 2 (council B1). Five gates read this table with
       // bare indexing — resolveModel `:111`/`:142`, classifyCouncilMembers,
       // council/presets-cli.js:41, pack/pack-validate.js:71 and
-      // utils/route-launch.js:205 — so on a normal object a member named
+      // utils/route-launch.js :: describeForRoute — so on a normal object a member named
       // 'toString' resolved to a truthy Function and was accepted everywhere.
       // Pinned HERE, at the producer, because one line closes all five.
       // Named mutant: tests/council/preset-trim-mutants.js :: PROTOALIASES.

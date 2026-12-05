@@ -5,7 +5,7 @@
 // A3 outer catch does. Mock idiom copied from premature-completion.test.js.
 const fs = require('fs');
 
-jest.mock('fs', () => ({
+jest.mock('fs', () => require('../helpers/fs-mock-complete').completeFsMock({
   existsSync: jest.fn(() => true),
   mkdirSync: jest.fn(),
   appendFileSync: jest.fn(),
@@ -15,6 +15,7 @@ jest.mock('fs', () => ({
   rmSync: jest.fn(),
   readFileSync: jest.fn(() => JSON.stringify({ status: 'running' })),
 }));
+jest.mock('../../src/utils/run-file-read', () => require('../helpers/fs-mock-complete').readHelperThroughFs()); // reads served by the fs model above (helpers/fs-mock-complete.js)
 
 const mockCreateSession = jest.fn();
 const mockSendPromptAsync = jest.fn();

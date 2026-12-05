@@ -70,9 +70,11 @@ const REMEDIATION_HINTS = Object.freeze({
    * checksums.json this amicus trusts has no sha256 for that copy's Electron). `doctorFix`
    * would re-run the command that just refused; the copy the MCP launches, run by its own
    * amicus, checks itself against the table it shipped with. The same command
-   * `electron-refuse.js :: refuseUnlistedArtifact` names in its reason.
+   * `electron-refuse.js :: refuseUnlistedArtifact` names in its skew reason. It repairs the `@latest` copy only,
+   * so `doctor-electron-mcp-check.js :: evaluateElectronMcp` uses it only when every refused copy shares one
+   * Electron dir, and lists the dirs instead when they differ.
    */
-  mcpCopyDoctorFix: 'npx -y amicus@latest doctor --fix  (repairs the copy the MCP launches with its own amicus, against the checksums.json it shipped with)',
+  mcpCopyDoctorFix: 'npx -y amicus@latest doctor --fix  (repairs the copy the MCP launches with its own amicus, against the checksums.json it shipped with; the @latest copy only)',
 
   /**
    * Duplicate legacy 'sidecar' MCP registration (Phase 4 de-bloat): pre-1.8

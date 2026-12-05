@@ -70,6 +70,15 @@ function makeBaseDeps({ omit = [], ...overrides } = {}) {
     getCwd: () => 'C:\\Users\\me\\code\\amicus',
     readProjectMarkers: () => ({ hasGit: true, hasPackageJson: true, hasClaude: false }),
     getConfigDir: () => '/cfg',
+    // The empty-workdir row (utils/neutral-cwd.js) judges <config folder>/empty-workdir through this fs: a
+    // plain, empty folder. Without it the row creates a real `/cfg/empty-workdir` (C:\cfg on Windows; on
+    // POSIX the root refuses it and the row warns).
+    fs: {
+      lstatSync: () => ({ isSymbolicLink: () => false, isDirectory: () => true }),
+      readdirSync: () => [],
+      mkdirSync: () => { throw new Error('the model folder exists'); },
+      chmodSync: () => { throw new Error('the model folder exists'); },
+    },
     resolveModel: () => 'openrouter/google/gemini-3.5-flash',
     readCache: () => ({ fetchedAt: Date.now(), models: [{ id: 'openrouter/google/gemini-3.5-flash' }] }),
     collectAliasSources: () => [{ alias: 'gemini', model: 'openrouter/google/gemini-3.5-flash', source: 'defaults' }],
@@ -85,6 +94,10 @@ function makeBaseDeps({ omit = [], ...overrides } = {}) {
     loadCuratedPins: () => ({ version: 1, pins: { gemini: { routes: { openrouter: 'openrouter/google/gemini-3.5-flash' }, verifiedOn: '2026-08-04' } }, retired: {}, notable: [] }),
     buildFallbackDriftReport: () => [],
     isSourceCheckout: () => false,
+    // #257 r3 C2: the seat-promotion row reads the council ledger through this seam
+    // (council/doctor-seat-promotion.js falls back to the real getConfigDir() ledger when it
+    // is absent). Pinned empty so a "pure doctor suite" never reads the host's ledger.
+    readLedgerRows: () => [],
     // B3 (council review of PR 198): deterministic no-repair fixture — the
     // 'defaults'-sourced row above would fall through to [] via the real
     // alias-audit module anyway (not 'user-config'), but pinning it explicitly

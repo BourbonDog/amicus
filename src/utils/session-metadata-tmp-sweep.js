@@ -24,11 +24,13 @@
  * operation. Walking the cwd-scoped tree directly can only ever find/remove
  * files under the project doctor is already running against.
  *
- * Symlink safety (Task 3 review carry, v4.6.3 PR3): every stat in this walk
- * is lstatSync, never statSync — this module never follows symlinks. A
- * symlinked taskId or subagents directory could otherwise be traversed and
- * have files unlinked through the link, effectively outside the sessions
- * root; lstat closes that off at zero cost.
+ * Link safety (fix round 3 of the pointer fence): the sessions dir is the one
+ * the resolver returns (session-manager.js :: sessionsRootIfSafe: a linked
+ * `.claude` or sessions dir is followed only to a local target), and below it
+ * nothing that is a link is listed, walked or unlinked: task and subagent
+ * directories come from typed listings (a link is not a directory there), the
+ * `subagents` dir and every file unlinked are resolved by
+ * utils/fence-resolver.js :: resolveBelow, which refuses a link at any depth.
  *
  * Consequence of the SR-3 isFile() gate (listTmpIn, below): a SYMLINK whose
  * basename matches the tmp pattern is now excluded from the list entirely —
@@ -48,16 +50,20 @@ const HINTS = require('./remediation-hints');
 const AGE_THRESHOLD_MS = 60 * 1000;
 
 /**
- * The cwd-scoped sessions root: <cwd>/.claude/amicus_sessions.
- * Reads process.cwd() directly, NOT doctor's injected getCwd
- * (cli-handlers-doctor.js's realDeps().getCwd) — the
+ * The cwd-scoped sessions root <cwd>/.claude/amicus_sessions, as the resolver reached it, or null when
+ * it is refused (session-manager.js :: sessionsRootIfSafe). Reads process.cwd() directly, NOT doctor's
+ * injected getCwd (cli-handlers-doctor.js's realDeps().getCwd) — the
  * listSessionMetadataTmpFiles/unlinkSessionMetadataTmp deps are wired
  * argument-free in that same realDeps(), so that seam does not reach here.
  * Thread cwd through those deps if a `doctor --cwd <dir>` mode ever lands.
  */
 function sessionsRoot() {
-  const { SESSIONS_DIR } = require('../session-manager');
-  return path.join(process.cwd(), '.claude', SESSIONS_DIR);
+  return require('../session-manager').sessionsRootIfSafe(process.cwd());
+}
+
+/** The real directories directly inside `dir`, from one typed listing (a link is not a directory there). */
+function dirsIn(dir) {
+  try { return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { return []; }
 }
 
 /** True when `basename` is an orphaned metadata tmp file (not e.g. progress.json.*.tmp). */
@@ -87,26 +93,13 @@ function listTmpIn(dir, root) {
 function listSessionMetadataTmpFiles() {
   const { SUBAGENTS_DIR } = require('../session-manager');
   const root = sessionsRoot();
-  let taskIds;
-  try { taskIds = fs.readdirSync(root); } catch { return []; }
+  if (!root) { return []; }
   const found = [];
-  for (const taskId of taskIds) {
-    const taskDir = path.join(root, taskId);
-    let stat;
-    try { stat = fs.lstatSync(taskDir); } catch { continue; }
-    if (!stat.isDirectory()) { continue; }
-    found.push(...listTmpIn(taskDir, root));
-
-    const subagentsDir = path.join(taskDir, SUBAGENTS_DIR);
-    let subIds;
-    try { subIds = fs.readdirSync(subagentsDir); } catch { continue; }
-    for (const subId of subIds) {
-      const subDir = path.join(subagentsDir, subId);
-      let subStat;
-      try { subStat = fs.lstatSync(subDir); } catch { continue; }
-      if (!subStat.isDirectory()) { continue; }
-      found.push(...listTmpIn(subDir, root));
-    }
+  for (const taskId of dirsIn(root)) {
+    found.push(...listTmpIn(path.join(root, taskId), root));
+    const sub = require('./fence-resolver').resolveBelow(root, path.join(taskId, SUBAGENTS_DIR)); // no link below
+    if (!sub.ok || !sub.exists) { continue; }
+    for (const subId of dirsIn(sub.physical)) { found.push(...listTmpIn(path.join(sub.physical, subId), root)); }
   }
   return found;
 }
@@ -114,7 +107,10 @@ function listSessionMetadataTmpFiles() {
 /** Delete one orphaned tmp file by name (relative to the sessions root; never an absolute/caller path). */
 function unlinkSessionMetadataTmp(name) {
   const root = sessionsRoot();
-  fs.unlinkSync(path.join(root, name));
+  // Deleted only at the physical path the resolver reached, with no link anywhere below the sessions dir.
+  const r = root ? require('./fence-resolver').resolveBelow(root, name) : null;
+  if (!r || !r.ok || !r.exists) { throw new Error('not a plain file below the sessions directory'); }
+  fs.unlinkSync(r.physical);
 }
 
 /**

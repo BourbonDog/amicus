@@ -4,7 +4,6 @@
  */
 
 const crypto = require('crypto');
-const fs = require('fs');
 
 const { writeFileAtomic } = require('../utils/atomic-write');
 const { buildContext } = require('./context-builder');
@@ -45,7 +44,7 @@ function generateTaskId() {
  * @param {boolean} [options.noMcp] - Skip MCP inheritance from parent
  * @param {string[]} [options.excludeMcp] - Server names to exclude
  * @param {string} [options.projectDir] - Target project directory used to resolve
- *   a project-scoped opencode.json (NOT process.cwd() under Claude Code/MCP/Cowork)
+ *   a project-scoped opencode.json, read only when trusted (NOT process.cwd() under Claude Code/MCP/Cowork)
  * @returns {object|null} MCP server configs or null
  */
 function buildMcpConfig(options) {
@@ -143,10 +142,11 @@ async function startSidecar(options) {
   );
 
   const sessDir = createSessionMetadata(taskId, effectiveProject, {
-    model, prompt: effectivePrompt, noUi: effectiveHeadless, agent, thinking, pack, tag
+    model, prompt: effectivePrompt, noUi: effectiveHeadless, agent, thinking, pack, tag, record: false, // recorded below, once it holds the lock
   });
   saveInitialContext(sessDir, systemPrompt, userMessage);
   acquireLock(sessDir, effectiveHeadless ? 'headless' : 'interactive');
+  require('../utils/process-record').recordOwn('session', taskId, effectiveProject); // its own process record, once it owns the session
 
   const heartbeat = createHeartbeat(HEARTBEAT_INTERVAL, sessDir);
   let summary;
@@ -184,9 +184,9 @@ async function startSidecar(options) {
     releaseLock(sessDir);
   }
 
-  if (!json) { outputSummary(summary); }
+  if (!json) { outputSummary(summary, result); }
   const metaPath = SessionPaths.metadataFile(sessDir);
-  const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  const meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
 
   // Persist OpenCode session ID for resume capability
   if (result && result.opencodeSessionId) {
@@ -209,13 +209,13 @@ async function startSidecar(options) {
     logger.error('Session completed with error', { taskId, error: meta.reason });
   } else {
     // complete / timed-out / aborted: persist the (possibly partial) summary with the correct status.
-    finalizeSession(sessDir, summary, effectiveProject, meta, { quietStdout: json, status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted }); // named mutant "STARTPROMOTEDDROPPED" (#257, tests/start-terminal-status.test.js): drop the promoted arg
+    finalizeSession(sessDir, summary, effectiveProject, meta, { quietStdout: json, status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted, lateError: result && result.lateError }); // named mutant "STARTPROMOTEDDROPPED" (#257, tests/start-terminal-status.test.js): drop the promoted arg
   }
 
   const { resolveUsage } = require('../utils/pricing');
   const runUsage = result && result.usage ? resolveUsage({ model, usageTotals: result.usage }) : null;
   if (runUsage) {
-    const m = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const m = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     m.usage = runUsage;
     writeFileAtomic(metaPath, JSON.stringify(m, null, 2), { mode: 0o600 });
     // B24: cross-run spend ledger. Best-effort — appendSpend never throws, but
@@ -248,12 +248,12 @@ async function startSidecar(options) {
 
   if (json) {
     const { buildRunResult } = require('../utils/result-schema');
-    const finalMeta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const finalMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     const doc = buildRunResult({
       taskId, metadata: finalMeta, result, summary,
       modelInput, sessionDir: sessDir, usage: runUsage,
     });
-    console.log(JSON.stringify(doc, null, 2));
+    console.log(JSON.stringify(require('../utils/process-notices').withProcessNotices(doc), null, 2));
   }
 
   return terminal.exitCode;

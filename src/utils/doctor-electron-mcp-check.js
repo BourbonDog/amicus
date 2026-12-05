@@ -17,8 +17,26 @@
 'use strict';
 
 const HINTS = require('./remediation-hints');
+const { collapseExcerpt } = require('./text-sanitize');
+const { PATH_EXCERPT_CHARS } = require('../sidecar/electron-refuse');
 
 const plural = (n, one, many) => (n === 1 ? one : many);
+
+/** Refused Electron dirs the multi-copy hint names; the rest are counted ("+N more"). */
+const HINT_DIR_CAP = 3;
+
+/**
+ * The hint for SEVERAL distinct refused npx-cache copies: one command cannot repair them all, so
+ * name the dirs (from a cache scan, so sanitized and capped like the refusal's own path line).
+ * @param {string[]} dirs distinct electron dirs
+ * @returns {string}
+ */
+function multiCopyHint(dirs) {
+  const shown = dirs.slice(0, HINT_DIR_CAP).map((d) => collapseExcerpt(d, PATH_EXCERPT_CHARS)).join(', ');
+  const more = dirs.length > HINT_DIR_CAP ? `, +${dirs.length - HINT_DIR_CAP} more (first ${HINT_DIR_CAP} shown)` : '';
+  return 'repair each copy with its own amicus (npx -y amicus@latest doctor --fix repairs the @latest copy only);'
+    + ` refused Electron dirs: ${shown}${more}`;
+}
 
 /** Why a self-heal is UNVERIFIED, in the one set of words both Electron checks print. */
 const UNVERIFIED_WHY = '(no published sha256 covered the artifact, or its sha256 contradicted'
@@ -158,9 +176,12 @@ async function evaluateElectronMcp(d) {
   const failed = failures.map((r) => `${r.electronDir}${r.reason ? ` — ${r.reason}` : ''}`).join('; ');
   // D-02 (I2): when EVERY failed repair was refused as `unlisted`, each reason already names
   // its fix, and HINTS.doctorFix would point back at the command that just refused. Mixed
-  // failures keep the generic hint and let each reason speak for its own copy.
-  const hint = failures.length > 0 && failures.every((r) => r.integrity === 'unlisted')
-    ? HINTS.mcpCopyDoctorFix : after.hint;
+  // failures keep the generic hint and let each reason speak for its own copy. #282 B1: the
+  // `@latest` command repairs ONE copy, so it is the hint only when the refused copies share one
+  // Electron dir; distinct dirs get a repair-each hint that lists them.
+  const allUnlisted = failures.length > 0 && failures.every((r) => r.integrity === 'unlisted');
+  const dirs = [...new Set(failures.map((r) => r.electronDir))];
+  const hint = allUnlisted ? (dirs.length === 1 ? HINTS.mcpCopyDoctorFix : multiCopyHint(dirs)) : after.hint;
   // Partial credit: some copies healed even though the check overall is still
   // not 'ok' — flag it ONLY when >=1 repair actually succeeded (#84-style rule).
   const healed = results.filter((r) => r.repaired).length;
@@ -217,8 +238,8 @@ async function evaluateElectronInteractive(d, { fixTimeoutMs }) {
         : res.contended
           ? `repair already in progress${why}`
           : `not provisioned${why}`;
-    // A3 (D-02): an `unlisted` refusal already names its fix (no build for this platform, or
-    // reinstall amicus), and doctor --fix would only refuse again, so it gets no hint.
+    // A3 (D-02): an `unlisted` refusal already names its fix (reinstall amicus, or the skew
+    // advice), and doctor --fix would only refuse again, so it gets no hint.
     const hint = res.integrity === 'unlisted' ? null : HINTS.doctorFix;
     return { id: 'electron', name: 'Electron (interactive GUI)', status: 'warn', message: `${detail} — headless still works`, hint };
   }

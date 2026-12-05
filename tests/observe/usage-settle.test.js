@@ -26,7 +26,7 @@
 
 const fs = require('fs');
 
-jest.mock('fs', () => ({
+jest.mock('fs', () => require('../helpers/fs-mock-complete').completeFsMock({
   existsSync: jest.fn(),
   mkdirSync: jest.fn(),
   appendFileSync: jest.fn(),
@@ -36,6 +36,7 @@ jest.mock('fs', () => ({
   rmSync: jest.fn(),
   readFileSync: jest.fn(() => '{}'),
 }));
+jest.mock('../../src/utils/run-file-read', () => require('../helpers/fs-mock-complete').readHelperThroughFs()); // reads served by the fs model above (helpers/fs-mock-complete.js)
 
 const mockCreateSession = jest.fn();
 const mockSendPromptAsync = jest.fn();
@@ -155,7 +156,7 @@ describe('B1: the fold-marker fast path loses usage without a post-loop re-poll'
 
     expect(mockGetMessages).toHaveBeenCalledTimes(4); // 1 loop + 3 bounded settle polls
     // B2 composes here: no observation → unknown, never a fabricated $0.
-    expect(result.usage.tokens.input).toBe(0);
+    expect(result.usage.tokens).toBeNull(); // lane sp5: no token report is null, never zeros
     expect(result.completed).toBe(true);
   }, 20000);
 

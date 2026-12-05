@@ -251,7 +251,7 @@ describe('C2 — the cached zip is hashed BEFORE it is extracted', () => {
     expect(cachedZip).not.toHaveBeenCalled();
     expect(extract).not.toHaveBeenCalled();
     expect(res).toMatchObject({ repaired: false, integrity: 'unlisted' });
-    expect(res.reason).toMatch(/lists Electron v43\.1\.1 but no win32-x64 build/);
+    expect(res.reason).toMatch(/has no valid win32-x64 entry for Electron v43\.1\.1/);
     expect(stderr.join('')).toMatch(/Electron artifact REFUSED \(no published sha256\): electron-v43\.1\.1-win32-x64\.zip/);
   });
 

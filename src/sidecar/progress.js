@@ -150,10 +150,16 @@ function writeProgress(sessionDir, stage, extra = {}) {
 function writeTerminalProgressSafe(sessionDir, errorMessage) {
   try {
     let priorUsage = null;
+    // A refused or changing progress.json fails the write (utils/run-file-read.js :: readRecordForWrite); any other
+    // read error writes the terminal stage without usage, as before.
+    let priorText = null;
+    try { priorText = require('../utils/run-file-read').readRecordForWrite(path.join(sessionDir, 'progress.json')); } catch (err) {
+      if (err && (err.code === 'EREFUSED' || err.inconsistent)) { return false; }
+    }
     try {
-      const prior = JSON.parse(fs.readFileSync(path.join(sessionDir, 'progress.json'), 'utf-8'));
+      const prior = priorText === null ? null : JSON.parse(priorText);
       if (prior && prior.usage) { priorUsage = prior.usage; }
-    } catch { /* no readable prior record: write the terminal stage without usage */ }
+    } catch { /* no parseable prior record: write the terminal stage without usage */ }
     const { resolveTerminalState } = require('./session-finalize');
     const stage = resolveTerminalState({ error: errorMessage }).status;
     writeProgress(sessionDir, stage, priorUsage ? { usage: priorUsage } : {});
@@ -179,9 +185,10 @@ function readProgress(sessionDir) {
   const entries = [];
 
   // Read conversation.jsonl if it exists
-  if (fs.existsSync(convPath)) {
-    convStat = fs.statSync(convPath);
-    const content = fs.readFileSync(convPath, 'utf-8');
+  let content = null; // null: missing, refused, or changing this tick (a poll: the next one reads it)
+  try { content = require('../utils/run-file-read').readSessionFileIfPresent(convPath); } catch (err) { if (!err || !err.inconsistent) { throw err; } }
+  if (content !== null) {
+    convStat = fs.lstatSync(convPath); // the file just read, never a link's target
 
     for (const line of content.split('\n')) {
       if (!line.trim()) {
@@ -211,7 +218,7 @@ function readProgress(sessionDir) {
   let progress = null;
   if (fs.existsSync(progressPath)) {
     try {
-      progress = JSON.parse(fs.readFileSync(progressPath, 'utf-8'));
+      progress = JSON.parse(require('../utils/run-file-read').readSessionFile(progressPath));
     } catch {
       // Ignore malformed progress file
     }
