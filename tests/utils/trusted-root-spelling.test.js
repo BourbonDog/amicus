@@ -95,6 +95,46 @@ describe('Windows model: TEMP spelled with an 8.3 short name (the GitHub runner)
     const r = lw().resolvePhysical(W.join(SHORT_TMP, 'proj'), W.join(LONG_TMP, 'proj', 'run'), opts(m, { trustedRoots: false }));
     expect(r).toEqual({ ok: true, physical: W.join(LONG_TMP, 'proj', 'run'), exists: true });
   });
+
+  test('a trailing-dot or trailing-space sibling of the trusted folder is not the trusted folder', () => {
+    const m = runnerModel();
+    for (const sib of [`${SHORT_TMP}.`, `${SHORT_TMP} `]) {
+      expect(lw().resolvePhysical('D:\\a\\proj', `${sib}\\outside-run`, opts(m))).toMatchObject({ ok: false });
+    }
+  });
+
+  test('a walk from a filesystem root takes a trusted folder BELOW it; a walk from a project does not jump to one', () => {
+    const m = runnerModel({ 'C:\\Users\\runneradmin\\proj': 'dir' });
+    const fromRoot = lw().resolvePhysical('C:\\', W.join(SHORT_TMP, 'outside-run'), opts(m));
+    expect(fromRoot).toMatchObject({ ok: true, physical: W.join(LONG_TMP, 'outside-run') });
+    // From the project C:\Users\runneradmin (which holds TEMP): the walk steps down from the project, as before.
+    m.calls.length = 0;
+    const fromProject = lw().resolvePhysical('C:\\Users\\runneradmin', W.join(LONG_TMP, 'outside-run'), opts(m, { trustedRoots: [LONG_TMP] }));
+    expect(fromProject).toMatchObject({ ok: true, physical: W.join(LONG_TMP, 'outside-run') });
+    expect(m.calls.filter(([k, p]) => k === 'realpath' && p === LONG_TMP)).toEqual([]);
+  });
+});
+
+describe('a trusted folder whose own spelling goes through a link (Windows model)', () => {
+  // AMICUS_PROJECT_DIR = C:\u\link, a junction to C:\u\proj\sub; the project is C:\u\proj.
+  const model = () => {
+    const m = modelFs('win32', { 'C:\\': 'dir', 'C:\\u': 'dir', 'C:\\u\\proj': 'dir', 'C:\\u\\proj\\sub': 'dir',
+      'C:\\u\\proj\\sub\\run': 'dir', 'C:\\u\\link': { link: 'C:\\u\\proj\\sub' } });
+    m.fs.realpathSync = (p) => { m.calls.push(['realpath', p]); return W.resolve(String(p)).replace(/^C:\\u\\link/i, 'C:\\u\\proj\\sub'); };
+    return m;
+  };
+  const o = (m, extra) => ({ io: m.fs, platform: 'win32', memo: null, trustedRoots: ['C:\\u\\link'], ...extra });
+
+  test('without an `inside` rule the path is used at the trusted folder\'s real path', () => {
+    expect(lw().resolvePhysical('C:\\u\\proj', 'C:\\u\\link\\run', o(model())))
+      .toEqual({ ok: true, physical: 'C:\\u\\proj\\sub\\run', exists: true });
+  });
+
+  test('with the `inside` rule every link on the way is judged as before: the link is refused before it is stepped through', () => {
+    const m = model();
+    expect(lw().resolvePhysical('C:\\u\\proj', 'C:\\u\\link\\run', o(m, { inside: true }))).toMatchObject({ ok: false, reason: 'outside' });
+    expect(m.calls.filter(([k]) => k === 'realpath').map(([, p]) => p)).not.toContain('C:\\u\\link');
+  });
 });
 
 describe('macOS model: the temp folder under the /var link', () => {

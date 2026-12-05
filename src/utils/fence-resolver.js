@@ -124,12 +124,13 @@ function resolvePhysical(trusted, target, o) {
      * Where to walk an absolute path from: `base` when it lies inside `trusted` by its text (spelled from the real
      * path when it lies there only by the real spelling); else the REAL path of a trusted folder its leading
      * components are, by text (utils/trusted-roots.js: a short or linked spelling of TEMP or home), also when that
-     * folder lies below `trusted` when `trusted` is a filesystem root; else its own root. Only a walk with every link allowed takes a trusted folder.
+     * folder lies below `trusted` when `trusted` is a filesystem root; else its own root. Only a walk with every
+     * link allowed and no `inside` rule takes a trusted folder (with `inside`, every link on the way is judged).
      */
     const start = (abs) => {
       let r = within(P, base, abs); let byReal = false;
       if (r === null && realOfBase()) { r = within(P, realOfBase(), abs); byReal = r !== null; }
-      const t = o.linkDepth === undefined && o.trustedRoots !== false ? trustedPrefix(P, abs, platform, o.trustedRoots || undefined) : null;
+      const t = o.linkDepth === undefined && !o.inside && o.trustedRoots !== false ? trustedPrefix(P, abs, platform, o.trustedRoots || undefined) : null;
       const deeper = !!t && P.parse(base).root === base && !!within(P, base, P.resolve(t.root)); // below a walk from a filesystem root only
       const fromBase = () => ({ cur: (byReal || o.spellReal) && realOfBase() ? realOfBase() : base, rest: parts(r), under: true });
       if (r !== null && !deeper) { return fromBase(); }
