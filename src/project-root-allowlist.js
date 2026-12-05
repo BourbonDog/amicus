@@ -47,30 +47,36 @@ function realPath(p) {
  * Whether the volume holding `dir` ignores case. win32: yes. darwin: APFS can be
  * formatted case-sensitive, so probe — the case-swapped path must be the same inode.
  * A `dir` that does not exist keeps darwin's default (fold); nothing beneath it exists.
+ * `o.fs`: the filesystem to probe with (null: none, darwin's default); `o.platform`: the platform's rule.
  */
-function foldsCase(dir) {
-  if (process.platform === 'win32') { return true; }
-  if (process.platform !== 'darwin') { return false; }
+function foldsCase(dir, o = {}) {
+  const platform = o.platform || process.platform;
+  if (platform === 'win32') { return true; }
+  if (platform !== 'darwin') { return false; }
+  const fsx = o.fs === undefined ? fs : o.fs;
+  if (!fsx || typeof fsx.statSync !== 'function') { return true; } // no probe: darwin's default volume folds case
   const swapped = dir.replace(/[a-z]/gi, (ch) => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase()));
   let a;
-  try { a = fs.statSync(dir); } catch { return true; }
+  try { a = fsx.statSync(dir); } catch { return true; }
   if (swapped === dir) { return true; }
-  try { const b = fs.statSync(swapped); return a.ino === b.ino && a.dev === b.dev; } catch { return false; }
+  try { const b = fsx.statSync(swapped); return a.ino === b.ino && a.dev === b.dev; } catch { return false; }
 }
 
 /**
  * True when `child` is `parent` or lives beneath it. Both are resolved and
  * canonicalized first so `..`, slash/case/trailing-slash differences can't
  * cause false answers.
- * Case-insensitive on win32, and on darwin when the parent's volume is
- * (foldsCase); elsewhere a case-variant sibling like /tmp/FOO is a different dir.
+ * Case-insensitive on win32, and on darwin when the probed volume is (foldsCase); elsewhere a
+ * case-variant sibling like /tmp/FOO is a different dir. The volume probed is `parent`'s unless the
+ * caller names a TRUSTED one (`o.probe`): a path an agent picked is never stat'ed here.
  * @param {string} child
  * @param {string} parent
+ * @param {{probe?: string, fs?: object|null, platform?: string}} [o] foldsCase's filesystem and platform
  * @returns {boolean}
  */
-function isPathInside(child, parent) {
+function isPathInside(child, parent, o = {}) {
   if (!child || !parent) { return false; }
-  const fold = foldsCase(resolvedPath(parent)) ? (s) => s.toLowerCase() : (s) => s;
+  const fold = foldsCase(resolvedPath(o.probe || parent), o) ? (s) => s.toLowerCase() : (s) => s;
   const c = fold(resolvedPath(child));
   const p = fold(resolvedPath(parent));
   if (c === p) { return true; }
@@ -111,7 +117,13 @@ function containingRoot(abs, extraRoots = [], roots = null, deps = {}) {
   const deepest = (holds) => (roots || allowedRoots(extraRoots)).map(canonicalProjectPath).filter(holds)
     .reduce((best, root) => (best === null || path.resolve(root).length > path.resolve(best).length ? root : best), null);
   const real = (root) => { try { return canonicalProjectPath(rootRealpath(root, deps)); } catch { return null; } };
-  return deepest((root) => isPathInside(abs, root)) || deepest((root) => { const r = real(root); return r !== null && isPathInside(abs, r); });
+  const o = probeOpts(deps);
+  return deepest((root) => isPathInside(abs, root, o)) || deepest((root) => { const r = real(root); return r !== null && isPathInside(abs, r, o); });
+}
+
+/** isPathInside's case probe for a caller's `deps`: an injected `deps.fs` (tests) is the one probed, never the real fs. */
+function probeOpts(deps = {}) {
+  return deps.fs ? { fs: deps.fs, platform: deps.platform } : (deps.platform ? { platform: deps.platform } : {});
 }
 
 /**
@@ -140,7 +152,8 @@ function rootRealpath(root, deps = {}) {
 function insideAllowedRoot(p, extraRoots = [], deps = {}, onlyRoots = null) {
   const roots = onlyRoots ? onlyRoots.map(canonicalProjectPath) : allowedRoots(extraRoots); // `onlyRoots`: a caller's own root list (mcp-path-door.js)
   const real = (root) => { if (!deps.fs) { return realPath(root); } try { return canonicalProjectPath(rootRealpath(root, deps)); } catch { return resolvedPath(root); } };
-  return roots.some((root) => isPathInside(p, root)) || roots.some((root) => isPathInside(p, real(root)));
+  const o = probeOpts(deps);
+  return roots.some((root) => isPathInside(p, root, o)) || roots.some((root) => isPathInside(p, real(root), o));
 }
 
 /**
@@ -166,8 +179,8 @@ const REMOTE_PATH_REFUSAL = 'names a network or device path outside the allowed 
  * when it lies, by text, under one of allowedRoots(extraRoots). Those roots come from the
  * environment, the user's own home/cwd/tmp and the client, so a project on a share the user listed
  * in AMICUS_PROJECT_ROOTS keeps working. A local path passes untouched (isAllowedProjectRoot still
- * decides it). Never throws; touches no file on win32 or linux (on darwin, isPathInside's case probe
- * stats the ROOT only).
+ * decides it). Never throws; touches no file on any platform: a remote candidate is compared with the
+ * roots by the platform's own case rule (darwin: its default volume's, which folds case), never probed.
  * @param {unknown} candidate
  * @param {string[]} [extraRoots]
  * @param {string} [platform]
@@ -177,7 +190,7 @@ function passesPathTextRule(candidate, extraRoots = [], platform = process.platf
   if (typeof candidate !== 'string' || !candidate) { return false; }
   try {
     if (!isRemoteRootText(candidate, platform)) { return true; }
-    return allowedRoots(extraRoots).some((root) => isPathInside(candidate, root));
+    return allowedRoots(extraRoots).some((root) => isPathInside(candidate, root, { fs: null, platform }));
   } catch { return false; }
 }
 

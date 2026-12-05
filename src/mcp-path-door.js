@@ -96,8 +96,11 @@ function below(p, src) {
  */
 function holdsHome(dir) {
   const home = os.homedir();
-  if (allow.isPathInside(home, dir)) { return true; }
-  try { return allow.isPathInside(require('./utils/trusted-real').trustedRealpath(home), dir); } catch { return true; }
+  if (allow.isPathInside(home, dir, { probe: home })) { return true; } // the case probe stats home, never `dir`
+  try {
+    const realHome = require('./utils/trusted-real').trustedRealpath(home);
+    return allow.isPathInside(realHome, dir, { probe: realHome });
+  } catch { return true; }
 }
 
 /**
@@ -114,7 +117,11 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   if (typeof value !== 'string' || !value) { return { ok: false, message: `${label} must be a path.` }; }
   let abs;
   try { abs = path.resolve(base || process.cwd(), value); } catch { return { ok: false, message: `${label} cannot be read (ENOENT).` }; }
-  if (!allow.passesPathTextRule(abs, extraRoots)) { return { ok: false, message: `${label} ${allow.REMOTE_PATH_REFUSAL}` }; }
+  // The value as the agent wrote it, and as resolved: on POSIX `\\host\share` resolves to a local name below the base,
+  // so the text rule judges the written value too, as on Windows.
+  if (!allow.passesPathTextRule(value, extraRoots) || !allow.passesPathTextRule(abs, extraRoots)) {
+    return { ok: false, message: `${label} ${allow.REMOTE_PATH_REFUSAL}` };
+  }
   const projectRoots = kind === 'dir' ? mcpProjectRoots({ clientRoots: extraRoots }) : null;
   const root = kind === 'file' ? allow.containingRoot(abs, [], roots || mcpReadRoots({})) : allow.containingRoot(abs, [], projectRoots);
   if (root === null && kind === 'file') {

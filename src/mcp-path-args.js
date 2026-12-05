@@ -21,8 +21,11 @@ const { passesPathTextRule, REMOTE_PATH_REFUSAL } = require('./project-root-allo
  * @returns {string|null} a fixed refusal naming the argument (never its value), or null
  */
 function mcpPathArgsError(input, project) {
+  // claudeReviewFile is judged as written and as resolved against the project (on POSIX a written
+  // `\\host\share` resolves to a local name below the project).
   const checks = [
     ['briefingFile', input.briefingFile],
+    ['claudeReviewFile', input.claudeReviewFile],
     ['claudeReviewFile', input.claudeReviewFile ? path.resolve(project, String(input.claudeReviewFile)) : undefined],
     ['pack', input.pack],
   ];
