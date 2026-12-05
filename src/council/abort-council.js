@@ -48,6 +48,18 @@ function readWave(waveDir) {
 }
 
 /**
+ * Name a sub-wave whose record could not be looked up while the legs were counted: it is not acted on (neither
+ * the wave nor any leg is marked), and it is said in the abort's refusals. The id is shown only when it meets the
+ * task-id pattern (mcp-agent-text.js :: shownId); the lookup's own message goes through runText.
+ */
+function uncounted(waveId, err, refused, refusedIds) {
+  const why = 'the wave\'s record could not be read, so the wave and its legs were not aborted '
+    + `(${require('./run-text').runText(String(err && err.message))})`;
+  refused.push(`${require('../mcp-agent-text').shownId(waveId)}: ${why}`);
+  refusedIds.push({ id: waveId, why });
+}
+
+/**
  * Abort a council run via its pointer: checkpoint run.json aborted (abort-wins)
  * and cascade to every in-flight sub-wave + its legs so they settle.
  * @returns {null|{alreadyTerminal: true, status}|{refusedTooMany: string}|{aborted: true, cascaded: number, signalPlanned?: true, notices?: string[], refused?: string[], refusedIds?: object[], legsCut?: true, refusedCount?: number}}
@@ -80,7 +92,8 @@ function abortCouncilRun(project, taskId) {
   let legs = 0;
   for (const w of waves) {
     let dir = null;
-    try { dir = require('../session-manager').getRunSessionDir(w[0], w[1]); } catch { continue; } // refused later, by cascadeWave
+    // A wave not looked up now is never acted on (null: uncounted), so nothing beyond the count is touched.
+    try { dir = require('../session-manager').getRunSessionDir(w[0], w[1]); } catch (err) { w.push(null, err); continue; }
     const l = readWave(dir).legs;
     w.push(Array.isArray(l) ? l : []); // what was counted is what is acted on
     legs += w[2].length;
@@ -88,7 +101,8 @@ function abortCouncilRun(project, taskId) {
   }
 
   let cascaded = 0; const refused = []; const refusedIds = [];
-  for (const [sRoot, waveId, counted] of waves) {
+  for (const [sRoot, waveId, counted, err] of waves) {
+    if (counted === null) { uncounted(waveId, err, refused, refusedIds); continue; }
     try { cascaded += cascadeWave(sRoot, waveId, refused, refusedIds, counted); } catch { /* skip sub-wave */ }
   }
   runState.checkpoint(ptr.physical, { status: 'aborted', completedAt: new Date().toISOString() });

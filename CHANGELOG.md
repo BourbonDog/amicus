@@ -402,6 +402,7 @@ All notable changes to Amicus are documented here. Format follows
   line that holds one of them, or an invisible character such as a soft hyphen or a zero-width space,
   is printed as one line with its runs of spaces and tabs collapsed to single spaces, so indentation on
   that line is lost.
+- **A council abort acts only on the legs it counted.** A sub-wave whose record could not be read while the legs were counted is not aborted, nor are its legs; it is named in the abort's skipped list (`Skipped, not written: …` on the CLI, `refused` from `amicus_abort`, the id shown only when it is a valid task id), and the run itself is still marked aborted.
 
 ### Added
 
