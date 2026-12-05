@@ -70,6 +70,15 @@ function makeBaseDeps({ omit = [], ...overrides } = {}) {
     getCwd: () => 'C:\\Users\\me\\code\\amicus',
     readProjectMarkers: () => ({ hasGit: true, hasPackageJson: true, hasClaude: false }),
     getConfigDir: () => '/cfg',
+    // The empty-workdir row (utils/neutral-cwd.js) judges <config folder>/empty-workdir through this fs: a
+    // plain, empty folder. Without it the row creates a real `/cfg/empty-workdir` (C:\cfg on Windows; on
+    // POSIX the root refuses it and the row warns).
+    fs: {
+      lstatSync: () => ({ isSymbolicLink: () => false, isDirectory: () => true }),
+      readdirSync: () => [],
+      mkdirSync: () => { throw new Error('the model folder exists'); },
+      chmodSync: () => { throw new Error('the model folder exists'); },
+    },
     resolveModel: () => 'openrouter/google/gemini-3.5-flash',
     readCache: () => ({ fetchedAt: Date.now(), models: [{ id: 'openrouter/google/gemini-3.5-flash' }] }),
     collectAliasSources: () => [{ alias: 'gemini', model: 'openrouter/google/gemini-3.5-flash', source: 'defaults' }],
