@@ -28,7 +28,8 @@ const path = require('path');
 // right, the fixture was wrong. See the `path.win32`/`path.posix` pin further below,
 // which proves this exact construction holds under BOTH separator conventions, not just
 // whichever one this OS happens to use.
-const PROJECT = path.join('C:', 'proj');
+// Absolute on every platform (on POSIX `path.join('C:', 'proj')` is a RELATIVE path): a model project no real call reaches.
+const PROJECT = path.resolve(path.parse(process.cwd()).root, 'amicus-model-proj');
 const RUN_DIR = path.join(PROJECT, 'council-aaaa1111');
 const ESCAPE_DIR = path.join(path.dirname(PROJECT), 'totally-unrelated', 'external-dir');
 

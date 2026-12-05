@@ -8,7 +8,6 @@
  * Only TEST-NET-1 (192.0.2.0/24, RFC 5737) addresses and placeholder names are used.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { tempRoot } = require('../helpers/temp-root'); // canonical temp roots (8.3 names expanded)
 const { installFsTouchSpy } = require('../helpers/fs-touch-spy');
@@ -117,8 +116,10 @@ describe('the macOS /net rule (platform injected)', () => {
 });
 
 describe('fenceRunDir: legitimate places keep working (injected realpath, no real share)', () => {
-  const REAL_P = path.join(os.tmpdir(), 'fence-fake', 'proj');
-  const REAL_R = path.join(REAL_P, 'council-a1');
+  // Windows paths, judged as Windows judges them on every host (`platform: 'win32'`): on POSIX a share or
+  // drive spelling is only a relative file name.
+  const REAL_P = path.win32.join('C:\\', 'amicus-fence-fake', 'proj');
+  const REAL_R = path.win32.join(REAL_P, 'council-a1');
   /**
    * A whole injected filesystem (fence-resolver.js :: resolveFenceFs): no component is a link; a `proj`
    * directory lists its run dir (the resolver steps only through a component its parent lists).
@@ -133,13 +134,13 @@ describe('fenceRunDir: legitimate places keep working (injected realpath, no rea
 
   test('a project on a UNC share keeps its runs, which share its root', () => {
     const realpathSync = fakeRealpath({ '\\\\nas\\team\\proj': REAL_P, '\\\\nas\\team\\proj\\council-a1': REAL_R });
-    expect(pure(() => fenceRunDir('\\\\nas\\team\\proj', '\\\\nas\\team\\proj\\council-a1', { fs: fakeFs(realpathSync) })))
+    expect(pure(() => fenceRunDir('\\\\nas\\team\\proj', '\\\\nas\\team\\proj\\council-a1', { fs: fakeFs(realpathSync), platform: 'win32' })))
       .toEqual({ value: { ok: true, realDir: REAL_P, realTarget: REAL_R }, touches: [] });
   });
 
   test('a project on a mapped drive keeps its runs', () => {
     const realpathSync = fakeRealpath({ 'Z:\\proj': REAL_P, 'Z:\\proj\\council-a1': REAL_R });
-    expect(pure(() => fenceRunDir('Z:\\proj', 'Z:\\proj\\council-a1', { fs: fakeFs(realpathSync) }))).toMatchObject({ value: { ok: true }, touches: [] });
+    expect(pure(() => fenceRunDir('Z:\\proj', 'Z:\\proj\\council-a1', { fs: fakeFs(realpathSync), platform: 'win32' }))).toMatchObject({ value: { ok: true }, touches: [] });
   });
 
   // The accepted cost (owner decision 2026-12-03): one project opened under two spellings.
