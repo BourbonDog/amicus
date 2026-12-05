@@ -137,12 +137,14 @@ describe('the same-name notice mentions a skipped PATH entry once', () => {
     expect(lines).toEqual([`${PATHLINE}\n`]);
   });
 
-  // The default own folders are this checkout's real location: a Windows path only on Windows (the notice is Windows-only).
-  (process.platform === 'win32' ? test : test.skip)('win32: by default, run from this source checkout, its own node_modules entries bring no line', () => {
+  // The default own folders are this checkout's real location: a Windows path only on Windows. The notice is
+  // Windows-only, so on POSIX the same calls (with this host's platform) bring no line at all.
+  test('by default, run from this source checkout, its own node_modules entries bring no line (win32); POSIX brings none', () => {
     const root = path.join(__dirname, '..', '..');
-    const deps = { platform: 'win32', home: 'Z:\\nohome', fs: { readdirSync: () => [] }, stderr: { write: () => {} } };
+    const win = process.platform === 'win32';
+    const deps = { platform: process.platform, home: win ? 'Z:\\nohome' : '/amicus-no-home', fs: { readdirSync: () => [] }, stderr: { write: () => {} } };
     expect(sn.noticeSameNamePrograms(root, { ...deps, env: { PATH: path.join(root, 'node_modules', '.bin') } })).toBeNull();
-    expect(sn.noticeSameNamePrograms(path.join(root, 'tests'), { ...deps, env: { PATH: path.join(root, 'tests', 'bin') } })).toBe(PATHLINE);
+    expect(sn.noticeSameNamePrograms(path.join(root, 'tests'), { ...deps, env: { PATH: path.join(root, 'tests', 'bin') } })).toBe(win ? PATHLINE : null);
   });
 
   test('win32: with a same-named file too, both lines', () => {

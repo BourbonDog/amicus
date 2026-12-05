@@ -33,8 +33,10 @@ const {
 
 const { detectConflicts } = require('../../src/conflict');
 // A session file is written with O_NOFOLLOW where the platform has it (utils/run-file-write.js), fs's own flag elsewhere.
-const { openFlags } = require('../../src/utils/run-file-write');
-const writeOpts = (opts) => (typeof openFlags('w') === 'number' ? { ...opts, flag: openFlags('w') } : opts);
+// The expected flags are built here from the platform's own numbers, not from the module under test.
+const FC = fs.constants;
+const writeOpts = (opts) => (process.platform !== 'win32' && typeof FC.O_NOFOLLOW === 'number'
+  ? { ...opts, flag: FC.O_WRONLY | FC.O_CREAT | FC.O_NOFOLLOW | FC.O_TRUNC } : opts); // eslint-disable-line no-bitwise
 
 describe('Session Utils', () => {
   describe('HEARTBEAT_INTERVAL', () => {
