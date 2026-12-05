@@ -272,6 +272,7 @@ src/
 │   ├── error-classify.js
 │   ├── error-doc.js
 │   ├── exe-search-guard.js  # Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH.
+│   ├── fence-case.js  # The darwin letter-case rule for where the resolver starts a walk (utils/fence-resolver.js :: resolvePhysical,
 │   ├── fence-io.js  # The resolver's filesystem and memo plumbing (utils/fence-resolver.js: read its contract). Split out of
 │   ├── fence-memo.js  # The resolver's per-call memo (utils/fence-resolver.js, contract point 5).
 │   ├── fence-messages.js  # What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the
@@ -864,6 +865,7 @@ evals/
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
 | `utils/exe-search-guard.js` | Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH. | `applyExeSearchGuard()`, `EXE_SEARCH_VAR` |
+| `utils/fence-case.js` | The darwin letter-case rule for where the resolver starts a walk (utils/fence-resolver.js :: resolvePhysical, | `foldedWithin()` |
 | `utils/fence-io.js` | The resolver's filesystem and memo plumbing (utils/fence-resolver.js: read its contract). Split out of | `resolveFenceFs()`, `FENCE_FS_KEYS`, `remembered()`, `listing()` |
 | `utils/fence-memo.js` | The resolver's per-call memo (utils/fence-resolver.js, contract point 5). | `withFenceMemo()`, `currentFenceMemo()`, `createFenceMemo()` |
 | `utils/fence-messages.js` | What amicus says when the resolver (utils/fence-resolver.js) refuses an entry: ONE home for the | `refusalSentence()`, `nameKind()`, `runDirUnreadableText()`, `outDirLinkSentence()`, `hardLinkSentence()` |

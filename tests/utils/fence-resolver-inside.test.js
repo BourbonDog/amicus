@@ -24,12 +24,12 @@ const TREE = { '/': 'dir', '/h': 'dir', '/h/p': 'dir', '/h/p/in': 'dir', '/h/oth
 
 test('a link whose target is a filesystem root, at the last component, is refused', () => {
   const { r } = walk('linux', { ...TREE, '/h/p/.claude': { link: '/' } }, '/h/p', '/h/p/.claude', { inside: true });
-  expect(r).toEqual({ ok: false, reason: 'outside', at: '/h/p/.claude' });
+  expect(r).toEqual({ ok: false, reason: 'outside', at: '/h/p/.claude', viaLink: true });
 });
 
 test('a relative link that climbs out is refused before the folder it names is looked at', () => {
   const { r, calls } = walk('linux', { ...TREE, '/h/p/.claude': { link: '../other' }, '/h/other/x': 'dir' }, '/h/p', '/h/p/.claude/x', { inside: true });
-  expect(r).toEqual({ ok: false, reason: 'outside', at: '/h/p/.claude' });
+  expect(r).toEqual({ ok: false, reason: 'outside', at: '/h/p/.claude', viaLink: true });
   expect(calls.filter(([, p]) => p.startsWith('/h/other'))).toEqual([]);
 });
 
@@ -37,7 +37,7 @@ test('darwin: a component whose LISTED spelling lies outside is refused before t
   // `..` climbs to `/h`, and `p` is listed there as `P`: by its listed spelling the walk would step outside `/h/p`.
   const nodes = { '/': 'dir', '/h': 'dir', '/h/P': 'dir', '/h/P/.claude': { link: '../p' } };
   const { r, calls } = walk('darwin', nodes, '/h/p', '/h/p/.claude', { inside: true, realBase: null });
-  expect(r).toEqual({ ok: false, reason: 'outside', at: '/h/p/.claude' });
+  expect(r).toEqual({ ok: false, reason: 'outside', at: '/h/p/.claude', viaLink: true });
   expect(calls.filter(([op, p]) => op === 'lstat' && p === '/h/P')).toEqual([]);
 });
 

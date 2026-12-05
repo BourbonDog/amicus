@@ -83,10 +83,12 @@ function guardRunDir(project, runDir, opts = {}) {
   const P = pathFor(o.platform);
   const flag = opts.flag || 'an --out-dir';
   const r = resolvePhysical(project, String(runDir), { ...o, ...(opts.inside ? { inside: true } : {}) }); // a link out is refused before it is stepped through
-  const outside = () => ({ ok: false, message: `The run directory ${runText(String(runDir))} leads, through a link, to a folder outside the project `
-    + `(${runText(String(project))}); ${flag.replace(/^an? /, '')} must resolve to a path inside the project directory.` });
+  // A link met on the way (the resolver's `viaLink`) is named; otherwise the run dir's own path lies outside.
+  const outside = (viaLink) => ({ ok: false, message: `The run directory ${runText(String(runDir))} `
+    + (viaLink ? 'leads, through a link, to a folder outside the project' : 'does not lie inside the project')
+    + ` (${runText(String(project))}); ${flag.replace(/^an? /, '')} must resolve to a path inside the project directory.` });
   if (!r.ok) {
-    if (r.reason === 'outside') { return outside(); }
+    if (r.reason === 'outside') { return outside(r.viaLink === true); }
     if (r.reason === 'escapes') {
       return { ok: false, message: `The run directory ${runText(String(runDir))} is, or is reached through a link to, a network or `
         + `device location, which amicus does not write to. Choose ${flag} on a local disk.` };

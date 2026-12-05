@@ -404,6 +404,7 @@ All notable changes to Amicus are documented here. Format follows
   that line is lost.
 - **A council abort acts only on the legs it counted.** A sub-wave whose record could not be read while the legs were counted is not aborted, nor are its legs; it is named in the abort's skipped list (`Skipped, not written: …` on the CLI, `refused` from `amicus_abort`, the id shown only when it is a valid task id), and the run itself is still marked aborted.
 - **`amicus abort <wave>` and `amicus_abort` on a wave name every leg they could not abort because its record could not be read.** A leg whose `metadata.json` is refused by the session reader, cannot be read, or is not a JSON object is counted with the skipped legs and named with the reason (`Skipped leg <id>: …` on stderr, with or without `--json`; a `refused` line from `amicus_abort`), never with the file's contents, within the same listing cap.
+- **A council run's `--out-dir` (or `outDir`) outside the project is refused with a sentence that says so.** The refusal names a link only when the path left the project through one; otherwise it says the folder does not lie inside the project. On macOS, an absolute out-dir that spells the project folder in another letter case is accepted as inside the project when the project's volume ignores case (amicus asks this of the project folder only); on a case-sensitive volume, and on Linux, it is still refused.
 
 ### Added
 

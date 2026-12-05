@@ -24,7 +24,7 @@
  *    names ignore case; a short name or a stream is refused, reason 'name'); one that does not exist yet
  *    must be a plain name (utils/fence-names.js :: refusedName). resolveBelow takes one plain relative path
  *    and returns only a path strictly below its root.
- * Leaf module: `path`, ./root-gate, ./fence-names, ./fence-memo, ./fence-io and ./trusted-roots at load time; the real `fs`
+ * Leaf module: `path`, ./root-gate, ./fence-names, ./fence-memo, ./fence-io, ./fence-case and ./trusted-roots at load time; the real `fs`
  * only lazily.
  * path-fence.js :: fenceRunDir is the run dir's door onto it; session-manager.js :: resolveSessionsPath
  * the sessions dir's.
@@ -36,6 +36,7 @@ const rootGate = require('./root-gate');
 const { currentFenceMemo } = require('./fence-memo');
 const names = require('./fence-names');
 const { trustedPrefix } = require('./trusted-roots');
+const { foldedWithin } = require('./fence-case');
 // The filesystem injection, the memo and the listing (split out for the size gate; re-exported below).
 const { resolveFenceFs, FENCE_FS_KEYS, remembered, listing } = require('./fence-io');
 
@@ -103,7 +104,7 @@ function resolverOptions(deps = {}) {
  *   gives (a case variant or 8.3 name is not detected there). For a host-declared root only (mcp-server.js).
  *   `trustedRoots`: tests only, the trusted folders (utils/trusted-roots.js), or false for none.
  * @returns {{ok: true, physical: string, exists: boolean}
- *   | {ok: false, reason: 'escapes'|'link'|'name'|'unreadable'|'outside', code?: string, at: string}}
+ *   | {ok: false, reason: 'escapes'|'link'|'name'|'unreadable'|'outside', code?: string, at: string, viaLink?: true}}
  *   `exists: false`: a component is missing; `physical` then joins the rest below the last component
  *   that exists. `at`: the refused entry spelled as the caller spelled `target`.
  */
@@ -123,7 +124,8 @@ function resolvePhysical(trusted, target, o) {
       return realBase;
     };
     /**
-     * Where to walk an absolute path from: `base` when it lies inside `trusted` by its text (spelled from the real
+     * Where to walk an absolute path from: `base` when it lies inside `trusted` by its text (or, on darwin, by another
+     * letter case of it on a volume that ignores case: utils/fence-case.js), spelled from the real
      * path when it lies there only by the real spelling); else the REAL path of a trusted folder its leading
      * components are, by text (utils/trusted-roots.js: a short or linked spelling of TEMP or home), also when that
      * folder lies below `trusted` when `trusted` is a filesystem root; else its own root. Only a walk with every
@@ -132,6 +134,7 @@ function resolvePhysical(trusted, target, o) {
     const start = (abs) => {
       let r = within(P, base, abs); let byReal = false;
       if (r === null && realOfBase()) { r = within(P, realOfBase(), abs); byReal = r !== null; }
+      if (r === null) { r = foldedWithin(platform, base, abs, (p) => remembered(memo, 'lstat', p, () => io.lstatSync(p))); }
       const t = o.linkDepth === undefined && !o.inside && o.trustedRoots !== false ? trustedPrefix(P, abs, platform, o.trustedRoots || undefined) : null;
       const deeper = !!t && P.parse(base).root === base && !!within(P, base, P.resolve(t.root)); // below a walk from a filesystem root only
       const fromBase = () => ({ cur: (byReal || o.spellReal) && realOfBase() ? realOfBase() : base, rest: parts(r), under: true });
@@ -170,13 +173,14 @@ function resolvePhysical(trusted, target, o) {
     let cur = s0.cur;
     let links = 0;
     let firstLink = null; // the first link met on the way: the entry a refusal names
+    const outside = (at) => (firstLink ? { ...refuse('outside', firstLink), viaLink: true } : refuse('outside', at)); // `viaLink`: left through one
     while (items.length) {
       const it = items.shift();
       if (it.c === '..') { cur = P.dirname(cur); continue; }
       if (names.refusedName(it.c, platform, false)) { return refuse('name', firstLink || it.t); } // fence-names.js
       const spelled = P.join(cur, it.c);
       if (!gate(spelled)) { return refuse('escapes', firstLink || it.t); } // judged before it is looked at
-      if (out(spelled)) { return refuse('outside', firstLink || it.t); } // so is the `inside` rule
+      if (out(spelled)) { return outside(it.t); } // so is the `inside` rule
       let st; let lerr = null;
       try { st = remembered(memo, 'lstat', spelled, () => io.lstatSync(spelled)); } catch (err) { lerr = err; }
       let entry; // the parent lists every component the walk steps through, under the name it is spelled by
@@ -186,7 +190,7 @@ function resolvePhysical(trusted, target, o) {
         // Judge the LISTED entry, never the caller's spelling: the volume's case table and JS lowercasing can
         // disagree, so the caller's text may open another entry than the one the walk steps through.
         if (!gate(next)) { return refuse('escapes', firstLink || it.t); }
-        if (out(next)) { return refuse('outside', firstLink || it.t); }
+        if (out(next)) { return outside(it.t); }
         st = undefined; lerr = null;
         try { st = remembered(memo, 'lstat', next, () => io.lstatSync(next)); } catch (err) { lerr = err; }
       }
@@ -230,7 +234,7 @@ function resolvePhysical(trusted, target, o) {
       cur = s.cur;
       items = spliced(s.rest).concat(items);
     }
-    if (out(cur)) { return refuse('outside', firstLink || String(target)); } // a link whose target is itself outside
+    if (out(cur)) { return outside(String(target)); } // a link whose target is itself outside
     return { ok: true, physical: cur, exists: true };
   } catch (err) { return refuse('unreadable', String(target), rootGate.errorCode(err)); }
 }
