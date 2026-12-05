@@ -93,14 +93,24 @@ function below(p, src) {
 /**
  * Is `dir` the home folder, or a folder that holds it (by spelling, or by the home folder's real path)?
  * Fails closed: when the home folder's real path cannot be read, every `dir` counts as holding it.
+ * The darwin case probe stats the folder of HOME's own path at `dir`'s depth (homeProbe): the very folder `dir`
+ * names when `dir` holds home, spelled from home's text, never from `dir`'s.
  */
 function holdsHome(dir) {
   const home = os.homedir();
-  if (allow.isPathInside(home, dir, { probe: home })) { return true; } // the case probe stats home, never `dir`
+  if (allow.isPathInside(home, dir, { probe: homeProbe(home, dir) })) { return true; }
   try {
     const realHome = require('./utils/trusted-real').trustedRealpath(home);
-    return allow.isPathInside(realHome, dir, { probe: realHome });
+    return allow.isPathInside(realHome, dir, { probe: homeProbe(realHome, dir) });
   } catch { return true; }
+}
+
+/** `h` cut to as many components as `dir` has (`h` itself when it has no more). Pure. */
+function homeProbe(h, dir) {
+  const H = path.resolve(h); const D = path.resolve(dir);
+  const parts = (p) => p.slice(path.parse(p).root.length).split(path.sep).filter(Boolean);
+  const n = parts(D).length; const hp = parts(H);
+  return hp.length <= n ? H : path.join(path.parse(H).root, ...hp.slice(0, n));
 }
 
 /**

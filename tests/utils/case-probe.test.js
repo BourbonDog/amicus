@@ -123,3 +123,20 @@ describe('darwin through the MCP file door (agentPath)', () => {
     expect(stats.every((s) => [t, swapped(t)].includes(s))).toBe(true); // only the trusted root (and its case twin)
   });
 });
+
+test('darwin: home\'s check probes home\'s own folder at the project\'s depth, spelled from home, not from the project', () => {
+  const os = require('os');
+  const fs = require('fs');
+  const root = tempRoot('case-probe-home-');
+  const home = path.join(root, 'users', 'me');
+  fs.mkdirSync(home, { recursive: true });
+  jest.spyOn(os, 'homedir').mockReturnValue(home);
+  const project = path.join(root, 'USERS'); // the folder that holds home, in another letter case
+  const stats = [];
+  const real = fs.statSync;
+  jest.spyOn(fs, 'statSync').mockImplementation((p, ...a) => { stats.push(String(p)); return real(p, ...a); });
+  try { asDarwin(() => require('../../src/mcp-path-door').mcpReadRoots({ project })); } finally { jest.restoreAllMocks(); }
+  const spelledFromHome = allow().resolvedPath(path.join(root, 'users'));
+  expect(stats).toContain(spelledFromHome);
+  expect(stats).not.toContain(allow().resolvedPath(project)); // never the project's own spelling
+});
