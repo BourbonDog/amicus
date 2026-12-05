@@ -54,12 +54,16 @@ function isInside(folder, dir, p) {
 /**
  * isInside, or inside once each side's trusted-folder prefix (TEMP, home, the working folder ...) is spelled as
  * the file system stores it (utils/trusted-roots.js): a PATH entry spelled through the macOS /var link or a
- * Windows 8.3 short TEMP lies inside a working folder that process.cwd() spells canonically.
+ * Windows 8.3 short TEMP lies inside a working folder that process.cwd() spells canonically. Failing that, the
+ * entry's and the folder's own real paths are compared (a local entry only: the lookup stats it anyway), so an
+ * entry spelled otherwise BELOW a trusted folder is skipped too: the skip errs towards skipping.
  */
 function isInsideAsStored(folder, dir, p, platform) {
   if (isInside(folder, dir, p)) { return true; }
   const { withTrustedPrefixReal } = require('./trusted-roots');
-  return isInside(withTrustedPrefixReal(folder, platform), withTrustedPrefixReal(dir, platform), p);
+  if (isInside(withTrustedPrefixReal(folder, platform), withTrustedPrefixReal(dir, platform), p)) { return true; }
+  if (platform !== process.platform || require('./root-gate').isRemoteRootText(folder, platform)) { return false; }
+  try { return isInside(fs.realpathSync.native(folder), fs.realpathSync.native(dir), p); } catch { return false; }
 }
 
 /** The working folder whose PATH entries are skipped, or null (a root, the home folder or above it). */

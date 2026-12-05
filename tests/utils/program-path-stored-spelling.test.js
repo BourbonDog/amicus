@@ -37,12 +37,15 @@ realShort('an entry inside the working folder, spelled under the short TEMP, is 
   expect(pp.pathEntriesInside(env, { cwd: proj, home: 'Z:\\nohome' })).toEqual([inside]);
 });
 
-realShort('a short name below the trusted folder is not treated as inside (only the trusted prefix is respelled)', () => {
+// The skip errs towards skipping: an entry spelled otherwise BELOW the trusted folder is compared by its real path.
+realShort('an existing entry with a short name below the trusted folder is skipped too (compared by its real path)', () => {
   jest.spyOn(os, 'tmpdir').mockReturnValue(shortTmp);
   const proj = path.join(longTmp, 'Project Folder Long');
-  fs.mkdirSync(proj, { recursive: true });
+  fs.mkdirSync(path.join(proj, 'bin'), { recursive: true });
   const shortProjName = path.basename(shortPath(proj));
   const pp = require('../../src/utils/program-path');
   const entry = path.join(shortTmp, shortProjName, 'bin');
-  expect(pp.pathEntriesInside({ PATH: entry }, { cwd: proj, home: 'Z:\\nohome' })).toEqual([]);
+  expect(pp.pathEntriesInside({ PATH: entry }, { cwd: proj, home: 'Z:\\nohome' })).toEqual([entry]);
+  // An entry outside the working folder stays a lookup folder.
+  expect(pp.pathEntriesInside({ PATH: path.join(base, 'global') }, { cwd: proj, home: 'Z:\\nohome' })).toEqual([]);
 });
