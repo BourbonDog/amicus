@@ -150,8 +150,12 @@ function writeProgress(sessionDir, stage, extra = {}) {
 function writeTerminalProgressSafe(sessionDir, errorMessage) {
   try {
     let priorUsage = null;
-    // A refused or changing progress.json throws here (utils/run-file-read.js :: readRecordForWrite): nothing is written.
-    const priorText = require('../utils/run-file-read').readRecordForWrite(path.join(sessionDir, 'progress.json'));
+    // A refused or changing progress.json fails the write (utils/run-file-read.js :: readRecordForWrite); any other
+    // read error writes the terminal stage without usage, as before.
+    let priorText = null;
+    try { priorText = require('../utils/run-file-read').readRecordForWrite(path.join(sessionDir, 'progress.json')); } catch (err) {
+      if (err && (err.code === 'EREFUSED' || err.inconsistent)) { return false; }
+    }
     try {
       const prior = priorText === null ? null : JSON.parse(priorText);
       if (prior && prior.usage) { priorUsage = prior.usage; }

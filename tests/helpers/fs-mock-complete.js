@@ -37,7 +37,8 @@ function readHelperThroughFs() {
     if (!fs.existsSync(f)) { return null; }
     try { return read(f, enc); } catch (err) { if (err && err.code === 'ENOENT') { return null; } throw err; }
   };
-  return { readSessionFile: read, readRunFile: read, readSessionFileIfPresent: ifPresent, resetReadNotices: () => {} };
+  // readRecordForWrite: as the readers asked before (existsSync, then a read); the helper's refusal is not modelled here.
+  return { readSessionFile: read, readRunFile: read, readSessionFileIfPresent: ifPresent, readRecordForWrite: (f) => ifPresent(f), resetReadNotices: () => {} };
 }
 
 module.exports = { completeFsMock, readHelperThroughFs };
