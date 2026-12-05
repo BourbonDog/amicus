@@ -53,6 +53,15 @@ describe('pathTextTooLong: the platform limits, by text', () => {
     expect(pathTextTooLong(`C:${BS}x${BS}${name}`, 'win32')).toBe(false);
   });
 
+  test('POSIX counts bytes for the whole path too: 3,000 units of two-byte letters are over 4096 bytes', () => {
+    const { pathTextTooLong } = lengthMod();
+    const name = String.fromCharCode(0xe9).repeat(100); // 200 bytes
+    const p = `/${Array(30).fill(name).join('/')}`; // 3,030 units, 6,030 bytes
+    expect(p.length).toBeLessThan(4096);
+    expect(pathTextTooLong(p, 'linux')).toBe(true);
+    expect(pathTextTooLong(p.slice(0, 1500), 'linux')).toBe(false);
+  });
+
   test('Windows judges a name split by either separator', () => {
     const { pathTextTooLong } = lengthMod();
     expect(pathTextTooLong(`C:${BS}x/${'n'.repeat(256)}`, 'win32')).toBe(true);
