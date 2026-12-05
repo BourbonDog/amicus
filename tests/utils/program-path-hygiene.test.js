@@ -55,12 +55,18 @@ describe('a plain-object env holding both Path and PATH', () => {
     expect(pp.setEnvPath({ Path: 'x', A: '1' }, '/n', 'linux')).toEqual({ Path: 'x', PATH: '/n', A: '1' });
   });
 
-  test('buildElectronEnv over an env holding both keys gives the child one PATH key', () => {
+  // Windows reads one variable whatever its letter case; POSIX keeps Path and PATH apart (setEnvPath above).
+  test('buildElectronEnv over an env holding both keys: one PATH key on Windows; on POSIX PATH is set and Path kept', () => {
     jest.replaceProperty(process, 'env', { Path: 'C:\\old', PATH: 'C:\\a', HOME: 'h' });
     try {
       const env = buildElectronEnv('t1', 'm', path.sep, 'C:\\nm\\.bin', 'C:\\a', {});
-      expect(pathKeys(env)).toHaveLength(1);
-      expect(env[pathKeys(env)[0]]).toBe(`C:\\nm\\.bin${path.delimiter}C:\\a`);
+      if (process.platform === 'win32') {
+        expect(pathKeys(env)).toHaveLength(1);
+        expect(env[pathKeys(env)[0]]).toBe(`C:\\nm\\.bin${path.delimiter}C:\\a`);
+      } else {
+        expect(env.PATH).toBe(`C:\\nm\\.bin${path.delimiter}C:\\a`);
+        expect(env.Path).toBe('C:\\old');
+      }
     } finally {
       jest.restoreAllMocks();
     }
@@ -131,7 +137,8 @@ describe('the same-name notice mentions a skipped PATH entry once', () => {
     expect(lines).toEqual([`${PATHLINE}\n`]);
   });
 
-  test('win32: by default, run from this source checkout, its own node_modules entries bring no line', () => {
+  // The default own folders are this checkout's real location: a Windows path only on Windows (the notice is Windows-only).
+  (process.platform === 'win32' ? test : test.skip)('win32: by default, run from this source checkout, its own node_modules entries bring no line', () => {
     const root = path.join(__dirname, '..', '..');
     const deps = { platform: 'win32', home: 'Z:\\nohome', fs: { readdirSync: () => [] }, stderr: { write: () => {} } };
     expect(sn.noticeSameNamePrograms(root, { ...deps, env: { PATH: path.join(root, 'node_modules', '.bin') } })).toBeNull();
