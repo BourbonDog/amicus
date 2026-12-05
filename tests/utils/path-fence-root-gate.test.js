@@ -75,10 +75,14 @@ describe('passesRootGate: the text is judged before any filesystem call', () => 
     expect(pure(() => passesRootGate(project, runDir))).toEqual({ value: true, touches: [] });
   });
 
-  test('a 40,000-character drive path is judged quickly and passes', () => {
-    const long = `C:\\${'a\\'.repeat(20000)}x`;
+  test('a path at the platform length limit is judged quickly and passes; one character more is refused (utils/path-length.js)', () => {
+    const limit = require('../../src/utils/path-length').limitsFor(process.platform).path;
+    const [head, sep] = process.platform === 'win32' ? ['C:\\', '\\'] : ['/', '/'];
+    const long = `${head}${`a${sep}`.repeat(limit)}`.slice(0, limit - 1) + 'x';
+    expect(long.length).toBe(limit);
     const t0 = Date.now();
     expect(passesRootGate(PROJECT, long)).toBe(true);
+    expect(passesRootGate(PROJECT, `${long}x`)).toBe(false);
     expect(Date.now() - t0).toBeLessThan(500);
   });
 
