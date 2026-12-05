@@ -29,20 +29,20 @@ test('POSIX: a write opens with O_NOFOLLOW, from the injected table, though fs h
   const writeFileSync = jest.fn();
   rfw().writeRunFile('/r/run.json', 'x', { mode: 0o600 }, { lstatSync: enoent, writeFileSync, platform: 'linux', constants: LINUX });
   expect(writeFileSync).toHaveBeenCalledWith('/r/run.json', 'x',
-    { mode: 0o600, flag: LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_TRUNC });
+    { mode: 0o600, flag: LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_NONBLOCK | LINUX.O_TRUNC });
 });
 
 test('POSIX: an append opens with O_NOFOLLOW and O_APPEND', () => {
   const appendFileSync = jest.fn();
   rfw().appendSessionFile('/s/log.jsonl', 'x', {}, { lstatSync: enoent, appendFileSync, platform: 'linux', constants: LINUX });
   expect(appendFileSync).toHaveBeenCalledWith('/s/log.jsonl', 'x',
-    { flag: LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_APPEND });
+    { flag: LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_NONBLOCK | LINUX.O_APPEND });
 });
 
 test('POSIX: a descriptor open carries the same flags', () => {
   const openSync = jest.fn(() => 7);
   expect(rfw().openRunFileForWrite('/r/debug.log', 'a', 'run', { lstatSync: enoent, openSync, platform: 'darwin', constants: LINUX })).toBe(7);
-  expect(openSync).toHaveBeenCalledWith('/r/debug.log', LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_APPEND);
+  expect(openSync).toHaveBeenCalledWith('/r/debug.log', LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_NONBLOCK | LINUX.O_APPEND);
 });
 
 test('POSIX: a read (utils/run-file-read.js) opens read-only with O_NOFOLLOW and O_NONBLOCK; Windows keeps the string flag', () => {
@@ -72,7 +72,7 @@ test('Windows: fs\'s own string flag, whatever the table holds', () => {
 test('openFlags: a table without O_NOFOLLOW gives the string flag; a missing table does not throw', () => {
   const { openFlags } = rfw();
   expect(openFlags('w', 'linux', { O_WRONLY: 1 })).toBe('w');
-  expect(openFlags('a', 'linux', LINUX)).toBe(LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_APPEND);
+  expect(openFlags('a', 'linux', LINUX)).toBe(LINUX.O_WRONLY | LINUX.O_CREAT | LINUX.O_NOFOLLOW | LINUX.O_NONBLOCK | LINUX.O_APPEND);
   expect(() => openFlags('w', 'linux')).not.toThrow();
 });
 

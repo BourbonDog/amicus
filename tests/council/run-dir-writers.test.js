@@ -283,13 +283,15 @@ test.each(READERS)('%s reads session and run files only through the run-file rea
   expect(text.match(/(\bfs\w*|require\(['"]fs['"]\)|promises)\.(readFileSync|readFile|createReadStream)\(/g)).toBeNull();
   expect(text.match(/(\bfs\w*|require\(['"]fs['"]\))\.openSync\([^)]*,\s*['"`]?r/g)).toBeNull(); // an open for reading
 });
-test('the session lock creates its file only exclusively (a link already there is refused before it is read)', () => {
+test('the session lock creates its file only exclusively (a link or a non-regular file already there is refused before it is read)', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'utils', 'session-lock.js'), 'utf8');
   const writes = text.match(/\bfs\.writeFileSync\([^\n]*/g);
   expect(writes.length).toBeGreaterThan(0);
   for (const w of writes) { expect(w).toContain("flag: 'wx'"); }
   expect(text.indexOf('refuseLinkAt(lockPath')).toBeGreaterThan(-1);
-  expect(text.indexOf('refuseLinkAt(lockPath')).toBeLessThan(text.indexOf('fs.readFileSync(lockPath'));
+  // the existing lock is read through the read helper (no link, no FIFO, the file judged), after the check
+  expect(text.indexOf('refuseLinkAt(lockPath')).toBeLessThan(text.indexOf('readSessionFile(lockPath)'));
+  expect(text.match(/fs\.readFileSync\(lockPath/g)).toBeNull();
 });
 
 describe('the doors hand on the PHYSICAL run dir: a new run dir reached through an in-project link is created at its target', () => {

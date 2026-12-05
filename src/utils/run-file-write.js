@@ -19,10 +19,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const { refusalSentence, hardLinkSentence } = require('./fence-messages');
+const { refusalSentence, hardLinkSentence, notRegularSentence } = require('./fence-messages');
 
 /** Node's own table of this platform's open flags (the same object as the real fs.constants). */
 function platformConstants() { return require('fs/promises').constants; }
+
+/** O_NONBLOCK from the table, or 0 where it has none. */
+function nonBlock(c) { return typeof c.O_NONBLOCK === 'number' ? c.O_NONBLOCK : 0; }
 
 /**
  * The open flags for a write (`'w'`), an append (`'a'`) or a read (`'r'`, utils/run-file-read.js): O_NOFOLLOW
@@ -34,8 +37,9 @@ function platformConstants() { return require('fs/promises').constants; }
  */
 function openFlags(kind, platform = process.platform, c = platformConstants()) {
   if (platform === 'win32' || !c || typeof c.O_NOFOLLOW !== 'number') { return kind; }
-  if (kind === 'r') { return c.O_RDONLY | c.O_NOFOLLOW | (typeof c.O_NONBLOCK === 'number' ? c.O_NONBLOCK : 0); } // a FIFO cannot block a read
-  return c.O_WRONLY | c.O_CREAT | c.O_NOFOLLOW | (kind === 'a' ? c.O_APPEND : c.O_TRUNC);
+  if (kind === 'r') { return c.O_RDONLY | c.O_NOFOLLOW | nonBlock(c); } // a FIFO cannot block a read
+  // O_NONBLOCK: a FIFO put at the name after refuseLinkAt looked cannot block the open (a regular file ignores it).
+  return c.O_WRONLY | c.O_CREAT | c.O_NOFOLLOW | nonBlock(c) | (kind === 'a' ? c.O_APPEND : c.O_TRUNC);
 }
 
 /** openFlags for a writer's `io`: a test's io may carry `platform` and `constants`; the real fs carries neither. */
@@ -57,9 +61,11 @@ function noFollow(opts, kind, io = fs) {
 }
 
 /**
- * Throws, naming the file, unless `file` is missing, or is neither a link nor a regular file with another
- * name on disk (a hard link). Fails closed: an lstat that fails
- * other than ENOENT is thrown, never read as "not a link".
+ * Throws, naming the file, unless `file` is missing or is a plain regular file: a link, anything that is not a regular
+ * file (a FIFO, a socket, a device, a directory: opening a FIFO waits for its other end) and a regular file with
+ * another name on disk (a hard link) are refused before any open. Every in-place writer of a run or session folder
+ * and the session lock (utils/session-lock.js) call it. Fails closed: an lstat that fails other than ENOENT is
+ * thrown, never read as "not a link".
  * @param {string} file
  * @param {{lstatSync: Function}} io
  * @param {'run'|'sessions'} [where] which directory the refusal names (fence-messages.js)
@@ -75,6 +81,7 @@ function refuseLinkAt(file, io, where = 'run') {
     throw new Error(refusalSentence({ reason: 'unreadable', code: 'EINVAL' }, name, where));
   }
   if (st.isSymbolicLink()) { throw new Error(refusalSentence({ reason: 'link', component: name }, name, where)); }
+  if (typeof st.isFile === 'function' && !st.isFile()) { throw new Error(notRegularSentence(name, where)); } // never opened
   // A regular file with another name on disk (a hard link): writing it would change that name's contents too.
   if (typeof st.isFile === 'function' && st.isFile() && st.nlink > 1) { throw new Error(hardLinkSentence(name, where)); }
 }

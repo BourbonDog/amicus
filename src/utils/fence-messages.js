@@ -98,6 +98,20 @@ function hardLinkSentence(named, where = 'run') {
 }
 
 /**
+ * The refusal for a run or session file name that is taken by something other than a regular file (a FIFO, a
+ * socket, a device, a directory: utils/run-file-write.js). Opening a FIFO waits for its other end, so it is not opened.
+ * @param {string} named the file (sanitized here)
+ * @param {'run'|'sessions'} [where]
+ * @returns {string}
+ */
+function notRegularSentence(named, where = 'run') {
+  const owner = where === 'sessions' ? "The session's" : "The run directory's";
+  const remedy = where === 'sessions' ? 'Delete it.' : 'Delete it, or choose a dedicated out-dir (an empty folder).';
+  return `${owner} ${runText(String(named))} is not a regular file (a FIFO, a socket, a device or a directory), so amicus `
+    + `does not open it. ${remedy}`;
+}
+
+/**
  * A Workspace row's text for a run dir the resolver refused by NAME (path-fence.js :: fenceRunDir's
  * `spelling`): a recorded path whose spelling its folder does not list; otherwise the unreadable code.
  * @param {{code?: string, spelling?: boolean}} fence fenceRunDir's refusal
@@ -140,4 +154,4 @@ function agentPathSentence(r, label, named) {
   return `${label} cannot be read (${runText(String(r.code || 'unreadable'))}).`;
 }
 
-module.exports = { refusalSentence, nameKind, runDirUnreadableText, outDirLinkSentence, hardLinkSentence, agentPathSentence };
+module.exports = { refusalSentence, nameKind, runDirUnreadableText, outDirLinkSentence, hardLinkSentence, notRegularSentence, agentPathSentence };
