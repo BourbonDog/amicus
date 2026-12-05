@@ -71,12 +71,14 @@ function foldsCase(dir, o = {}) {
  * caller names a TRUSTED one (`o.probe`): a path an agent picked is never stat'ed here.
  * @param {string} child
  * @param {string} parent
- * @param {{probe?: string, fs?: object|null, platform?: string}} [o] foldsCase's filesystem and platform
+ * @param {{probe?: string, fs?: object|null, platform?: string, fold?: boolean}} [o] foldsCase's filesystem and
+ *   platform; `fold`: the case rule decided by the caller, with no probe
  * @returns {boolean}
  */
 function isPathInside(child, parent, o = {}) {
   if (!child || !parent) { return false; }
-  const fold = foldsCase(resolvedPath(o.probe || parent), o) ? (s) => s.toLowerCase() : (s) => s;
+  const folds = typeof o.fold === 'boolean' ? o.fold : foldsCase(resolvedPath(o.probe || parent), o);
+  const fold = folds ? (s) => s.toLowerCase() : (s) => s;
   const c = fold(resolvedPath(child));
   const p = fold(resolvedPath(parent));
   if (c === p) { return true; }
@@ -180,7 +182,7 @@ const REMOTE_PATH_REFUSAL = 'names a network or device path outside the allowed 
  * environment, the user's own home/cwd/tmp and the client, so a project on a share the user listed
  * in AMICUS_PROJECT_ROOTS keeps working. A local path passes untouched (isAllowedProjectRoot still
  * decides it). Never throws; touches no file on any platform: a remote candidate is compared with the
- * roots by the platform's own case rule (darwin: its default volume's, which folds case), never probed.
+ * roots without a probe: ignoring letter case on Windows (as Windows compares a share), exactly elsewhere.
  * @param {unknown} candidate
  * @param {string[]} [extraRoots]
  * @param {string} [platform]
@@ -190,7 +192,7 @@ function passesPathTextRule(candidate, extraRoots = [], platform = process.platf
   if (typeof candidate !== 'string' || !candidate) { return false; }
   try {
     if (!isRemoteRootText(candidate, platform)) { return true; }
-    return allowedRoots(extraRoots).some((root) => isPathInside(candidate, root, { fs: null, platform }));
+    return allowedRoots(extraRoots).some((root) => isPathInside(candidate, root, { fold: platform === 'win32' }));
   } catch { return false; }
 }
 

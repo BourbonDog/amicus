@@ -140,3 +140,14 @@ test('darwin: home\'s check probes home\'s own folder at the project\'s depth, s
   expect(stats).toContain(spelledFromHome);
   expect(stats).not.toContain(allow().resolvedPath(project)); // never the project's own spelling
 });
+
+test('the text rule compares a network candidate exactly off Windows and ignoring case on Windows, with no probe', () => {
+  const spy = installFsTouchSpy(['']);
+  let r;
+  try {
+    r = [allow().passesPathTextRule('/net/nas/team/x', ['/net/nas/Team'], 'darwin'),
+      allow().passesPathTextRule('/net/nas/Team/x', ['/net/nas/Team'], 'darwin'),
+      allow().passesPathTextRule('\\\\192.0.2.7\\SHARE\\x', ['\\\\192.0.2.7\\share'], 'win32')];
+  } finally { spy.uninstall(); }
+  expect({ r, touches: spy.touches }).toEqual({ r: [false, true, true], touches: [] });
+});
