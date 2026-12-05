@@ -227,7 +227,8 @@ function defineFenceObservation(prefix, entryPoints) {
       // The entry point got as far as the planted entry (it looked at it, listed its parent, or named it) ...
       expect({ where, reached: o.reached }).toEqual({ where, reached: true });
       // ... and ended as this entry point is expected to: a refusal that says why, or a completed call.
-      expect({ where, outcome: outcome(o), threw: o.threw }).toMatchObject({ where, outcome: expected });
+      // `said` is not compared: it is in the received object so that a failing row shows what the entry point said.
+      expect({ where, outcome: outcome(o), threw: o.threw, said: String(o.said).slice(0, 400) }).toMatchObject({ where, outcome: expected });
     });
   });
   describe('control: without the link, the entry point does read there', () => {

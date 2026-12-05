@@ -25,9 +25,12 @@ const COUNCIL = ['run dir', '.claude', 'sessions dir', 'run .claude', 'run sessi
  * concern in the fix-wave B report). The pointer sits in the sessions dir: a refused sessions dir is a
  * thrown refusal; a refused run dir or entry below it is reported in the result.
  */
-const STATUS = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported', 'run leg l1': 'reported' };
+// run.json as a file link (rows that run only where file links can be made: POSIX, and Windows with the privilege)
+// is a link in the run dir's own listing: the run dir is refused and that is reported, as for 'run dir'.
+const STATUS = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported', 'run leg l1': 'reported',
+  'run.json': 'reported' };
 const ABORT = { '.claude': 'refused', 'sessions dir': 'refused', 'run dir': 'reported', 'run .claude': 'reported',
-  'run sessions dir': 'reported', 'run wave w1': 'reported', 'run leg l1': 'reported' };
+  'run sessions dir': 'reported', 'run wave w1': 'reported', 'run leg l1': 'reported', 'run.json': 'reported' };
 // MCP amicus_abort names a refused sub-wave or leg in `refused` as the CLI's abort does (mcp-agent-text.js :: refusedField).
 const MCP_ABORT = ABORT;
 

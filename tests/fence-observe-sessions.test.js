@@ -42,7 +42,8 @@ defineFenceObservation('observe-sessions-', [
   ['CLI list --search', ['run dir', 'wave w2'], (p) => src('sidecar/read').listSidecars({ project: p, search: 'briefing' })],
   ['CLI read <session>', SESSION, (p) => src('sidecar/read').readSidecar({ taskId: 's1', project: p }), REFUSED],
   ['CLI pack save --from-run <council>', ['run dir', 'run.json'],
-    (p) => src('cli-handlers-pack').handlePack({ _: ['pack', 'save', 'observe-pack'], 'from-run': 'r1', cwd: p, json: true }), { 'run dir': 'reported' }],
+    (p) => src('cli-handlers-pack').handlePack({ _: ['pack', 'save', 'observe-pack'], 'from-run': 'r1', cwd: p, json: true }),
+    { 'run dir': 'reported', 'run.json': 'reported' }], // run.json as a file link: the run dir's listing holds a link
   ['MCP amicus_status <session>', SESSION, (p) => mcp().amicus_status({ taskId: 's1' }, p), REFUSED],
   ['MCP amicus_status <wave>', WAVE, (p) => mcp().amicus_status({ taskId: 'w2' }, p), WAVE_REFUSED],
   ['MCP amicus_read <session>', SESSION, (p) => mcp().amicus_read({ taskId: 's1' }, p), REFUSED],
