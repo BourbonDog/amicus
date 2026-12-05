@@ -167,6 +167,15 @@ describe('only the case the probe proved is folded', () => {
     expect(gd('/Users/ann/Projé', '/users/ann/PROJé/out', m)).toEqual({ ok: true, physical: '/Users/ann/Projé/out', exists: false });
   });
 
+  test('a volume that answers inode 0 confirms nothing: not folded', () => {
+    const m = volume(X, TREE, true);
+    const lstat = m.fs.lstatSync;
+    m.fs.lstatSync = (p) => ({ ...lstat(p), ino: 0 });
+    const r = gd(PROJECT, '/users/ann/proj/out', m);
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(NOT_INSIDE);
+  });
+
   test('a trusted path with no ASCII letter is never folded, and the volume is not asked', () => {
     const m = volume(X, { '/': 'dir', [`/${PROEKT}`]: 'dir' }, true);
     const r = gd(`/${PROEKT}`, `/${proekt}/out`, m);
