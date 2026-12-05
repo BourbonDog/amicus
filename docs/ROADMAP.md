@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.16.2** (2026-11-19). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.17.0** (2026-12-05). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1 and v4.16.2) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window) it did so to
@@ -25,9 +25,12 @@ what a council accepts as a review (an answer given only in the reasoning channe
 and v4.15.0 removed a provider request no reader could see (an unnamed engine session made the
 engine mint its own title, carrying the leg's full prompt at the leg's own output reservation,
 and reporting no usage at all), and v4.16.0 changed what a failed read may do (it may no
-longer overwrite the file it failed to read), so each gets a section. See `CHANGELOG.md` for what each one contained.
+longer overwrite the file it failed to read), and v4.17.0 changed what amicus accepts from a
+project tree, an MCP call and its own records (a path is checked before it is used, a project's
+engine configuration loads only when trusted, an abort signals only a process amicus recorded),
+so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.16.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
+**Status:** v4.0 through **v4.17.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -647,7 +650,7 @@ judges' bundle.
 > healed, and a repair pass turned the deliberation into three findings. From this release a
 > council marks that leg `promoted: true`, loses the seat and exits 2. The flip side is by design:
 > a seat that answers only in its reasoning channel on every call loses every council it sits on.
-> Re-seat it. From the first release after 4.16.2, `amicus doctor`'s `seat-promotion` row warns about such a seat before the next council (2 losses in its last 3 runs; it needs two runs recorded by such a release, and has no history where the config directory starts empty on every run, as in amicus's council-review workflow).
+> Re-seat it. From 4.17.0, `amicus doctor`'s `seat-promotion` row warns about such a seat before the next council (2 losses in its last 3 runs; it needs two runs recorded by 4.17.0 or later, and has no history where the config directory starts empty on every run, as in amicus's council-review workflow).
 
 ## v4.15 — "Every request a leg pays for is on the ledger" *(the engine’s hidden title generation — #267)* — ✅ SHIPPED v4.15.0, 2026-11-10
 **Benefit:** a council leg no longer pays for a second provider request nobody could see. An
@@ -714,6 +717,55 @@ DevTools port off.
 > Why here: these are the failures a user meets once and never forgives: a config file they
 > did not know amicus touched comes back empty. None needed new scope, so they waited for an
 > audit to find them together; the release ships them before any new feature does.
+
+## v4.17 — "Amicus acts only on what it checked" *(paths, project configuration, MCP arguments and the processes amicus starts; with the council and session-index lanes)* — ✅ SHIPPED v4.17.0, 2026-12-05
+**Benefit:** a file in the project tree, a value in an MCP call or a record amicus wrote earlier
+can no longer steer amicus somewhere it did not check. A path is judged by its text and walked one
+directory at a time before anything is opened; a project's own engine configuration loads only
+when you trust the project; an MCP call reaches only folders the client opened or you listed; and
+an abort signals only a process amicus recorded starting. Each refusal says why in one sentence,
+and the behaviour changes a user can meet carry upgrade notes in the CHANGELOG.
+
+- **★ A path is checked before it is used** — council pointers, run directories, session, wave
+  and leg ids and recorded file paths are resolved by amicus itself, each link looked at before it
+  is followed, and amicus then reads and writes only at the path it reached. Network and device
+  paths are refused by their text before any filesystem call; a run or session file with a second
+  name on disk, or one that is not a plain file, is not read; the sessions folder must lie inside
+  the project; text from a run's own files is cleaned of control and bidi characters before the
+  terminal, the Workspace or an MCP result shows it. *(L)*
+- **★ A project's engine configuration loads only when trusted** — `opencode.json`,
+  `opencode.jsonc` and `.opencode/` in the project are ignored by every command that starts the
+  engine unless `--trust-project-config`, `AMICUS_TRUST_PROJECT_CONFIG=1` or the config key says
+  otherwise, and a one-line notice names what was ignored. *(M)*
+- **★ An MCP call stays inside the folders it may use** — a `project`, a named briefing, review or
+  pack file, and a session found through the session index must lie in a folder the client
+  declared, `AMICUS_PROJECT_DIR`, the server's own folder, an `AMICUS_PROJECT_ROOTS` entry or the
+  temp folder; a filesystem root never counts; tool values reach the amicus child as values, never
+  as options, and pack values are checked against the tool's own schema. *(M)*
+- **★ Abort signals only a process amicus recorded** — sessions, fan-out waves, their engines and
+  council runs are recorded in the user-level amicus folder, and an abort signals the recorded
+  process, never a process id read from the run's own files, and says in one sentence why when it
+  signals nothing. *(M)*
+- **Programs start from their installed locations** — on Windows every amicus process looks
+  programs up on PATH only and starts no engine from a folder holding a file named like the engine;
+  helper programs that do not need the project start in an empty amicus folder. *(S)*
+- **A late error or a reasoning-only answer is said, not dropped** — a provider error that arrives
+  after a leg's text rides the leg as `lateError` on every surface that records legs; a solo or
+  fanout answer that is only the model's reasoning is followed by a note; `amicus doctor` warns
+  about a seat lost that way in 2 of its last 3 council runs; a leg that reported no token count
+  records `tokens: null` instead of zeros. (N-01, #257) *(M)*
+- **Council seats and the CI comment say what happened** — a preset member is seated when the
+  router would launch it through a gateway whose catalog row is listed, so `frontier` seats
+  `gpt-pro`; a dropped member is named with its reason on every fan-out surface; the Council Review
+  sticky comment lists each lost seat's cause, and its pre-flight stops a seat the alias map did
+  not bind. *(S)*
+- **Smaller fixes** — redaction of bare vendor keys and four more key shapes, fence tags
+  recognised the way a normalizing reader sees them, a relative session-index project recorded as
+  an absolute path, and Electron refusal and repair hints that say only what the code knows. *(S)*
+> Why here: the 4.16 audit closed two ways out of the project root; this window followed the same
+> question through every place amicus takes a path, a value or a process id from something it does
+> not control, and closed them together so the upgrade notes arrive in one release instead of
+> several. The council and session-index lanes rode along because each was ready and small.
 
 ## Backlog (tracked, not scheduled)
 

@@ -973,7 +973,7 @@ Two standing uses from the skill's
 optional elements (v2.2.0): **debate mode** tallies provisionally with `--no-ledger` after Stage 2
 and records only the final post-rebuttal tally, and **expert-lens runs** always pass `--no-ledger`
 (lens reviews aren't comparable to standard reviews, so they must not feed `stats`). This is
-best-effort: a ledger write failure prints a notice to stderr but does not fail the tally. **Rows written by releases after 4.16.2** (#257) also carry `promoted: true` when that (`model`, `resolvedModel`) ended the run with a bench seat lost because it answered only in its reasoning channel — the seat `seatsReviewed` does not count; a seat its retry rescued is not marked, and judge, chair, repair and superseded rows never mark a row. On a bench that repeats an alias (`--models gpt,gpt`) those seats share one row, which is marked when any of them was lost this way. The key is absent otherwise, and absent on every row written by 4.16.2 or earlier.
+best-effort: a ledger write failure prints a notice to stderr but does not fail the tally. **Rows written by 4.17.0 or later** (#257) also carry `promoted: true` when that (`model`, `resolvedModel`) ended the run with a bench seat lost because it answered only in its reasoning channel — the seat `seatsReviewed` does not count; a seat its retry rescued is not marked, and judge, chair, repair and superseded rows never mark a row. On a bench that repeats an alias (`--models gpt,gpt`) those seats share one row, which is marked when any of them was lost this way. The key is absent otherwise, and absent on every row written by 4.16.2 or earlier.
 
 ---
 
