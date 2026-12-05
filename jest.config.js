@@ -17,8 +17,13 @@ module.exports = {
   testPathIgnorePatterns: [
     '/node_modules/',
     '\\.integration\\.test\\.js$',
-    'worktrees'
+    'worktrees',
+    // Local agent scratch (git-ignored per machine) can hold whole copies of the tree.
+    '/\\.superpowers/'
   ],
+  // ...and keep those copies out of the module map too, so the rails that replace
+  // testPathIgnorePatterns on the command line do not collect them either.
+  modulePathIgnorePatterns: ['<rootDir>/\\.superpowers/'],
   collectCoverageFrom: [
     'src/**/*.js',
     'bin/**/*.js',

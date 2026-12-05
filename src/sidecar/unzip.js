@@ -24,7 +24,7 @@
  * (the self-heal extracts through `zip-from-buffer.js`'s in-memory path
  * instead), so it — and the one dependency only it required — were dead
  * weight carrying amicus's one production dependency with an unfixable
- * advisory. See CHANGELOG.md [Unreleased].
+ * advisory. See CHANGELOG.md [4.14.2].
  */
 
 'use strict';
