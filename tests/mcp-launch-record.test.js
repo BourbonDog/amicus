@@ -26,6 +26,13 @@ jest.mock('child_process', () => {
     execFile: refuse('execFile'), execFileSync: refuse('execFileSync'), fork: refuse('fork'),
   };
 });
+// The machine's own OpenCode auth.json (os.homedir()) must not decide a route here: a CI runner has none.
+jest.mock('../src/utils/auth-json', () => ({ ...jest.requireActual('../src/utils/auth-json'), readAuthJsonKeys: () => ({}) }));
+// amicus_start routes its model in-process before the spawn: a resolving route, so no key on this machine decides it.
+jest.mock('../src/utils/route-launch', () => ({
+  ...jest.requireActual('../src/utils/route-launch'),
+  resolveRouteForLaunch: jest.fn(async ({ model }) => ({ kind: 'resolved', gateway: 'direct', executableId: model, provenance: {} })),
+}));
 jest.mock('../src/utils/logger', () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
 }));
@@ -86,6 +93,7 @@ test('amicus_start: the launch record goes when the child exits; it never touche
   const before = rec.recordProcess({ kind: 'session', id: 'unrelated', project, pid: ORIGINAL }, { readStart: () => null });
   expect(before).toBe(true);
   const res = await handlers.amicus_start({ prompt: 'hello', model: 'gemini', noUi: true }, project);
+  expect({ isError: !!res.isError, text: res.isError ? res.content[0].text : '' }).toEqual({ isError: false, text: '' }); // the refusal, if any, is shown
   const id = JSON.parse(res.content[0].text).taskId;
   const child = children[0];
   alive.add(child.pid);

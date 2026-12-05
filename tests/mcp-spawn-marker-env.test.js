@@ -29,6 +29,13 @@ jest.mock('child_process', () => {
     fork: refuse('fork'),
   };
 });
+// The machine's own OpenCode auth.json (os.homedir()) must not decide a route here: a CI runner has none.
+jest.mock('../src/utils/auth-json', () => ({ ...jest.requireActual('../src/utils/auth-json'), readAuthJsonKeys: () => ({}) }));
+// amicus_start routes its model in-process before the spawn: a resolving route, so no key on this machine decides it.
+jest.mock('../src/utils/route-launch', () => ({
+  ...jest.requireActual('../src/utils/route-launch'),
+  resolveRouteForLaunch: jest.fn(async ({ model }) => ({ kind: 'resolved', gateway: 'direct', executableId: model, provenance: {} })),
+}));
 jest.mock('../src/sidecar/interactive-process', () => ({
   ...jest.requireActual('../src/sidecar/interactive-process'),
   checkElectronAvailable: () => true,
@@ -100,7 +107,7 @@ test('amicus_setup: the CLI child carries the MCP server marker', async () => {
 
 test('amicus_start (the CLI-child path, not the shared engine): the child carries the MCP server marker', async () => {
   const res = await handlers.amicus_start({ prompt: 'p', model: 'a/b', noUi: false }, tmp, null);
-  expect(res.isError).toBeFalsy();
+  expect({ isError: !!res.isError, text: res.isError ? res.content[0].text : '' }).toEqual({ isError: false, text: '' }); // the refusal, if any, is shown
   const s = lastSpawn();
   expect(s.argv).toContain('start');
   expect(s.env[MARKER]).toBe('1');
