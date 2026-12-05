@@ -6,8 +6,8 @@
  * launches.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root');
 
 jest.mock('../src/council/run', () => ({ runCouncil: jest.fn() }));
 const { runCouncil } = require('../src/council/run');
@@ -16,8 +16,8 @@ const { outsideRunNotice } = require('../src/council/outside-run-hint');
 
 let tmp; let outside; let out; let err; let briefingFile;
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-notice-'));
-  outside = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-notice-out-'));
+  tmp = tempRoot('outside-notice-');
+  outside = tempRoot('outside-notice-out-');
   briefingFile = path.join(tmp, 'briefing.md');
   fs.writeFileSync(briefingFile, 'Review this.');
   out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -74,7 +74,7 @@ test('an ordinary outside run prints exactly the same Notice as before', async (
 const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir';
 let canSymlink = true;
 {
-  const probeParent = fs.mkdtempSync(path.join(os.tmpdir(), 'notice-symlink-probe-'));
+  const probeParent = tempRoot('notice-symlink-probe-');
   const probeTarget = path.join(probeParent, 'target');
   fs.mkdirSync(probeTarget);
   try { fs.symlinkSync(probeTarget, path.join(probeParent, 'link'), LINK_TYPE); } catch { canSymlink = false; }

@@ -1,8 +1,8 @@
 'use strict';
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root');
 
 // v4.4.1 DOC-3: the `--ui` branch spawns Electron. Stub the launcher so the
 // ordering guardrail can assert on what it was (or was not) called with,
@@ -11,7 +11,7 @@ jest.mock('../src/sidecar/workspace-window', () => ({ launchWorkspaceWindow: jes
 const { launchWorkspaceWindow } = require('../src/sidecar/workspace-window');
 const { resolveWatchTarget, handleWatch } = require('../src/cli-handlers-watch');
 
-function project() { return fs.mkdtempSync(path.join(os.tmpdir(), 'watch-')); }
+function project() { return tempRoot('watch-'); }
 function sess(proj, id, meta) {
   const dir = path.join(proj, '.claude', 'amicus_sessions', id);
   fs.mkdirSync(dir, { recursive: true });
@@ -90,7 +90,7 @@ function capture(fn) {
 // 'NOT_FOUND', so that would be the wrong contract to ship.
 describe('handleWatch (command entry)', () => {
   let tmpDir;
-  beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-watch-')); });
+  beforeEach(() => { tmpDir = tempRoot('cli-watch-'); });
   afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
 
   test('missing id returns 1 (not throw) and prints usage to stderr', async () => {

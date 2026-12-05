@@ -11,8 +11,8 @@
  * Anything else gets the fallback sentence, which echoes nothing from the pointer.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root');
 const runState = require('../../src/council/run-state');
 const {
   outsideRunNotice, outsideRunHint, outsideRunHintForId, outsideRunHintField, isSafeDisplayDir, MAX_DIR_CHARS,
@@ -20,7 +20,7 @@ const {
 
 let root; let project; let out;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-run-hint-'));
+  root = tempRoot('outside-run-hint-');
   project = path.join(root, 'proj');
   fs.mkdirSync(project);
   out = path.join(root, 'out'); // never created: nothing here may need it to exist

@@ -7,8 +7,8 @@
  */
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root');
 
 jest.mock('../src/council/run', () => ({ runCouncil: jest.fn() }));
 const { runCouncil } = require('../src/council/run');
@@ -17,7 +17,7 @@ const { handleCouncilRun } = require('../src/cli-handlers-council-run');
 
 let tmp; let out; let err; let briefingFile; let reviewFile;
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-council-flags-'));
+  tmp = tempRoot('cli-council-flags-');
   briefingFile = path.join(tmp, 'briefing.md');
   fs.writeFileSync(briefingFile, 'Review this.');
   reviewFile = path.join(tmp, 'review-claude.md');
@@ -208,7 +208,7 @@ describe('council run threads droppedMembers into runCouncil options (Wave 2 chi
   let cfgDir; let prevConfigDir;
   beforeEach(() => {
     prevConfigDir = process.env.AMICUS_CONFIG_DIR;
-    cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'council-drop-cfg-'));
+    cfgDir = tempRoot('council-drop-cfg-');
     process.env.AMICUS_CONFIG_DIR = cfgDir;
     const { saveConfig } = require('../src/utils/config');
     // Two raw provider/model ids (need no alias) + one alias whose resolved id
@@ -613,7 +613,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
     expect('agent' in opts).toBe(false);
   });
   test('a local tool lets --out-dir sit outside the project (runCouncil applies the placement rule); a remote tool keeps the v4.7 fence', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'council-out-'));
+    const outside = tempRoot('council-out-');
     let code = await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': outside }));
     expect(code).toBe(0);
     expect(runCouncil.mock.calls[0][0].runDir).toBe(outside);
@@ -634,7 +634,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // `expect(code).toBe(1)` (received 0).
   // ⚠️ RE-RUN, NEVER RENUMBER (house rule, tests/council/chair-packet-seat-mutants.js).
   test('a local tool relaxes the placement fence, not D-04: an outside --out-dir holding another run\'s run.json is refused', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'council-out-inuse-'));
+    const outside = tempRoot('council-out-inuse-');
     try {
       fs.writeFileSync(path.join(outside, 'run.json'), JSON.stringify({ runId: 'oldrun01', pid: 4242 }));
       const code = await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': outside }));
@@ -653,7 +653,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // read, and the engine's `external_directory` default (`ask`) is a prompt
   // a headless leg can never answer.
   test('--agent build with an out-of-project --out-dir and no --tools is still fenced (D4)', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'council-agent-fence-out-'));
+    const outside = tempRoot('council-agent-fence-out-');
     const code = await handleCouncilRun(argsBase({ agent: 'build', 'out-dir': outside }));
     expect(code).toBe(1);
     expect(runCouncil).not.toHaveBeenCalled();
@@ -666,7 +666,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // allowlist), so a computed tools-based agent never exists to relax the
   // fence for in the first place.
   test('--agent combined with --tools is refused: they cannot be combined (A3)', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'council-agent-out-'));
+    const outside = tempRoot('council-agent-out-');
     const code = await handleCouncilRun(argsBase({ agent: 'build', tools: 'read', 'out-dir': outside }));
     expect(code).toBe(1);
     expect(runCouncil).not.toHaveBeenCalled();
@@ -678,7 +678,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // it does NOT relax the out-dir fence; a --tools todowrite run keeps the
   // ordinary v4.7 in-project rule.
   test('--tools todowrite does not relax the out-dir fence (B2/D6: it is not local)', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'council-todowrite-out-'));
+    const outside = tempRoot('council-todowrite-out-');
     const code = await handleCouncilRun(argsBase({ tools: 'todowrite', 'out-dir': outside }));
     expect(code).toBe(1);
     expect(runCouncil).not.toHaveBeenCalled();
@@ -711,7 +711,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // fence, and a reminder that every OTHER secret is still readable) —
   // never bash's, and vice versa.
   test('A1/D2/C2: --tools bash prints its own Notice; --tools read prints its own, not bash\'s', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'council-bash-out-'));
+    const outside = tempRoot('council-bash-out-');
     let code = await handleCouncilRun(argsBase({ tools: 'bash', 'out-dir': outside }));
     expect(code).toBe(0);
     expect(err.mock.calls.some((c) => c[0].includes('Notice: --tools bash'))).toBe(true);
@@ -736,7 +736,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // naming .npmrc as an example; a remote tool like webfetch gets no read
   // Notice at all.
   test('P2-R55 C2: --tools read prints a Notice naming .npmrc; --tools webfetch prints none', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'council-read-notice-out-'));
+    const outside = tempRoot('council-read-notice-out-');
     let code = await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': outside }));
     expect(code).toBe(0);
     const notice = err.mock.calls.map((c) => c[0]).find((line) => line.includes('--tools read opens'));
@@ -768,7 +768,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // were opted in (both together as `grep/glob`); a remote id like webfetch
   // gets neither.
   test('P2-R50: --tools grep/glob print a Notice naming the id(s) and .env; webfetch does not', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'council-grepglob-out-'));
+    const outside = tempRoot('council-grepglob-out-');
     let code = await handleCouncilRun(argsBase({ tools: 'grep', 'out-dir': outside }));
     expect(code).toBe(0);
     let notice = err.mock.calls.map((c) => c[0]).find((line) => line.includes('--tools grep search'));

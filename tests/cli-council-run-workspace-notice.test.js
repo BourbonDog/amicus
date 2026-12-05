@@ -8,8 +8,8 @@
  * launches.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempRoot } = require('./helpers/temp-root');
 
 jest.mock('../src/council/run', () => ({ runCouncil: jest.fn() }));
 const { runCouncil } = require('../src/council/run');
@@ -18,8 +18,8 @@ const { isSafeDisplayDir } = require('../src/council/outside-run-hint');
 
 let tmp; let outside; let out; let err; let briefingFile;
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-notice-'));
-  outside = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-notice-out-'));
+  tmp = tempRoot('ws-notice-');
+  outside = tempRoot('ws-notice-out-');
   briefingFile = path.join(tmp, 'briefing.md');
   fs.writeFileSync(briefingFile, 'Review this.');
   out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);

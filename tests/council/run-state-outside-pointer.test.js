@@ -7,13 +7,13 @@
  * which stays untouched. Seeds use the real writer; nothing launches a model.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempRoot } = require('../helpers/temp-root');
 const runState = require('../../src/council/run-state');
 
 let root; let project; let outside;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-ptr-'));
+  root = tempRoot('outside-ptr-');
   project = path.join(root, 'tree');
   fs.mkdirSync(project);
   outside = path.join(root, 'run-outside');

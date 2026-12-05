@@ -32,15 +32,15 @@
 
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
+const { tempRoot } = require('./helpers/temp-root');
 const runState = require('../src/council/run-state');
 
 let project; let outside; let handlers;
 
 beforeEach(() => {
   jest.resetModules();
-  project = fs.mkdtempSync(path.join(os.tmpdir(), 'ptr-fence-proj-'));
-  outside = fs.mkdtempSync(path.join(os.tmpdir(), 'ptr-fence-out-'));
+  project = tempRoot('ptr-fence-proj-');
+  outside = tempRoot('ptr-fence-out-');
   handlers = require('../src/mcp-server').handlers;
 });
 afterEach(() => {
