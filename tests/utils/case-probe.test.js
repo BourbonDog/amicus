@@ -80,3 +80,46 @@ test('darwin: containingRoot and insideAllowedRoot probe the injected filesystem
   expect(r).toBe(require('../../src/utils/project-path').canonicalProjectPath(path.resolve('/amicus-model-roots/p')));
   expect(inside).toBe(true);
 });
+
+describe('darwin through the MCP file door (agentPath)', () => {
+  const os = require('os');
+  const fs = require('fs');
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  // As tests/mcp-cfix-minors.test.js runs on a Mac: the process is darwin, the injected model is this host's shape.
+  test('with an injected filesystem the door makes no real call: the read root\'s case probe asks the injected one', () => {
+    const root = tempRoot('case-probe-door-');
+    const tmp = path.join(root, 'tmp');
+    jest.spyOn(os, 'tmpdir').mockReturnValue(tmp);
+    const { modelFs } = require('../helpers/model-fs');
+    const P = path;
+    const platform = process.platform === 'win32' ? 'win32' : 'linux';
+    const m = modelFs(platform, { [P.parse(tmp).root]: 'dir', [tmp]: 'dir', [P.join(tmp, 'brief.md')]: { link: P.join(tmp, 'x.md') } });
+    for (const d of P.relative(P.parse(tmp).root, tmp).split(P.sep).reduce((acc, c) => [...acc, P.join(acc.length ? acc[acc.length - 1] : P.parse(tmp).root, c)], [])) { m.set(d, 'dir'); }
+    const spy = installFsTouchSpy(['case-probe-door-']);
+    let r;
+    try { r = asDarwin(() => require('../../src/mcp-path-door').agentPath(P.join(tmp, 'brief.md'), { label: 'briefingFile', deps: { fs: m.fs, platform, memo: null } })); } finally { spy.uninstall(); }
+    expect(spy.touches).toEqual([]);
+    expect(r.message).toMatch(/^briefingFile goes through a link \(brief\.md\)/);
+  });
+
+  // Production (no injection) on a Mac: the case rule's stat is intended, of the trusted read root only. Runs on darwin.
+  (process.platform === 'darwin' ? test : test.skip)('on the real filesystem the only stat for the case rule is of the trusted read root, never of the agent\'s path', () => {
+    const root = tempRoot('case-probe-real-');
+    const tmp = path.join(root, 'trusted-tmp');
+    fs.mkdirSync(tmp);
+    fs.writeFileSync(path.join(tmp, 'agent-brief.md'), 'x');
+    jest.spyOn(os, 'tmpdir').mockReturnValue(tmp);
+    const stats = [];
+    const real = fs.statSync;
+    jest.spyOn(fs, 'statSync').mockImplementation((p, ...a) => { stats.push(String(p)); return real(p, ...a); });
+    let r;
+    try { r = require('../../src/mcp-path-door').agentPath(path.join(tmp, 'agent-brief.md'), { label: 'briefingFile' }); } finally { jest.restoreAllMocks(); }
+    expect(r.ok).toBe(true);
+    const swapped = (s) => s.replace(/[a-z]/gi, (ch) => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase()));
+    const { canonicalProjectPath } = require('../../src/utils/project-path');
+    const t = path.resolve(canonicalProjectPath(tmp));
+    expect(stats.filter((s) => /agent-brief/i.test(s))).toEqual([]); // never the agent's path
+    expect(stats.every((s) => [t, swapped(t)].includes(s))).toBe(true); // only the trusted root (and its case twin)
+  });
+});

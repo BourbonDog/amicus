@@ -123,7 +123,9 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
     return { ok: false, message: `${label} ${allow.REMOTE_PATH_REFUSAL}` };
   }
   const projectRoots = kind === 'dir' ? mcpProjectRoots({ clientRoots: extraRoots }) : null;
-  const root = kind === 'file' ? allow.containingRoot(abs, [], roots || mcpReadRoots({})) : allow.containingRoot(abs, [], projectRoots);
+  // `deps` (tests only) reaches the root choice too: an injected filesystem answers the roots' realpath and the darwin
+  // case probe, so a test that injects one sees no real call. Production injects nothing: the probe stats a trusted root.
+  const root = allow.containingRoot(abs, [], kind === 'file' ? roots || mcpReadRoots({}) : projectRoots, deps);
   if (root === null && kind === 'file') {
     const dropped = roots && roots.dropped && roots.dropped.length ? DROPPED_SENTENCE : '';
     return { ok: false, outside: true, message: `${label} ${OUTSIDE_READ_ROOTS}${dropped}` };
@@ -141,7 +143,7 @@ function agentPath(value, { label, base, extraRoots = [], kind = 'file', roots =
   if (!r.exists) { return refused({ reason: 'missing' }, { missing: true }); }
   if (kind === 'dir') {
     const { canonicalProjectPath } = require('./utils/project-path');
-    if (!allow.insideAllowedRoot(canonicalProjectPath(r.physical), [], {}, projectRoots)) { return { ok: false, outside: true, message: `${label} ${OUTSIDE_PROJECT_ROOTS}` }; }
+    if (!allow.insideAllowedRoot(canonicalProjectPath(r.physical), [], deps, projectRoots)) { return { ok: false, outside: true, message: `${label} ${OUTSIDE_PROJECT_ROOTS}` }; }
     return { ok: true, physical: r.physical, exists: true };
   }
   let st;
