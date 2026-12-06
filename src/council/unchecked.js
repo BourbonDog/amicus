@@ -13,7 +13,7 @@
  * here, once. Also the one home for the wording a seat and a judge are shown.
  */
 
-const { ANSI_SEQUENCE } = require('../utils/text-sanitize');
+const { ANSI_SEQUENCE, BIDI_CONTROL } = require('../utils/text-sanitize');
 
 /** The tier name. Not "Unverified": that word already names seat-level facts (seatsReviewed.unverified). */
 const UNCHECKED_TIER = 'Unchecked';
@@ -26,19 +26,25 @@ const MAX_UNCHECKED_CHARS = 300;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g;
 
+// Zero-width characters (space, non-joiner, joiner, word joiner, byte-order mark): invisible, so a
+// payload can hide in them. text-sanitize.js :: BIDI_CONTROL does not cover them, so they sit here.
+const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/g;
+
 /**
  * A seat's `unchecked` value as a bounded one-line sentence, or null.
- * Whole ANSI escape sequences are removed first (text-sanitize.js :: ANSI_SEQUENCE,
- * so `ESC[31m` leaves no `[31m` behind), then the remaining control characters
- * (C0, DEL, C1) except the whitespace ones; every whitespace run collapses to one space, the result is
- * trimmed and cut to the cap.
+ * First text-sanitize.js :: ANSI_SEQUENCE is removed (CSI, OSC and bare two-character
+ * escapes, so `ESC[31m` leaves no `[31m` behind; an escape the pattern does not match
+ * loses its ESC byte below and the rest stays as text), then the Unicode bidirectional
+ * controls (text-sanitize.js :: BIDI_CONTROL) and the zero-width characters, then the
+ * remaining control characters (C0, DEL, C1) except the whitespace ones; every
+ * whitespace run collapses to one space, the result is trimmed and cut to the cap.
  * Non-strings, and strings empty after that, are null.
  * @param {*} value
  * @returns {string|null}
  */
 function normalizeUnchecked(value) {
   if (typeof value !== 'string') { return null; }
-  const text = value.replace(ANSI_SEQUENCE, '').replace(CONTROL_CHARS, '').replace(/\s+/g, ' ').trim().slice(0, MAX_UNCHECKED_CHARS).trim();
+  const text = value.replace(ANSI_SEQUENCE, '').replace(BIDI_CONTROL, '').replace(ZERO_WIDTH, '').replace(CONTROL_CHARS, '').replace(/\s+/g, ' ').trim().slice(0, MAX_UNCHECKED_CHARS).trim();
   return text === '' ? null : text;
 }
 
@@ -57,7 +63,9 @@ const JUDGE_UNVERIFIABLE_RULE = '  unverifiable = this is a claim of fact and yo
  */
 function uncheckedIndexSuffix(f) {
   // Named mutant "SUFFIXALWAYS": drop the typeof guard; reddens tests/council/unchecked-briefings.test.js "an unmarked finding's index line is byte-identical to before".
-  return f && typeof f.unchecked === 'string' && f.unchecked !== '' ? ` (raiser could not check: ${f.unchecked})` : '';
+  // Normalized here too (idempotent), so no caller can print raw text: one line, whatever it is handed.
+  const text = normalizeUnchecked(f && f.unchecked);
+  return text === null ? '' : ` (raiser could not check: ${text})`;
 }
 
 /**
