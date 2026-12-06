@@ -5,7 +5,52 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A judge can vote `unverifiable`, a seat can mark a finding `unchecked`, and a finding can land
+  in a fifth tier, `Unchecked` (#307).** `unverifiable` means the finding is a claim of fact and
+  the judge cannot tell from what it can see whether it is true; it counts as neither agree nor
+  dispute and is recorded as `basis.u`, present only when at least one judge voted it. A seat's
+  finding may carry an optional `unchecked` string: one sentence naming what the claim depends on
+  that the seat was not shown. The tier rule is applied in this order: Disputed first, exactly as
+  before (`d >= 2` and `d > a`); otherwise a finding is Unchecked when its raiser marked it, or
+  when it drew at least one `unverifiable` vote and at least as many of them as agrees; otherwise
+  the earlier rules apply. No judge has read access today, so a raiser's mark always holds unless
+  the finding is Disputed. Unchecked findings get their own section in the reports and the PR
+  comment, with the raiser's note; they get no inline PR annotation, which stays Confirmed-only;
+  debate does not reopen them; the chair may name one as "check before merge" but may not rest
+  "Fix these first" or "Fundamental rethink" on Unchecked findings alone; and in the reliability
+  ledger they count like a Singleton, in the denominator of both rates and in neither numerator.
+  `tierCounts.Unchecked` appears only when at least one finding is in the tier. The `second-opinion`
+  skill, `docs/council.md` and the README list the new vote and tier.
+- **A run records what the council was shown (#307).** Every new run writes a `coverage` record to
+  `run.json` and `verdict.json`: `access` (`briefing-only`, or `tree` when the run granted seats
+  local tools or used `--agent`), the `tools` granted to seats and to judges, and `parts` with the
+  briefing's size in bytes and, when you declare them, the bytes and files shown of the total.
+  Declare the totals with `--coverage <file.json>` (four non-negative whole numbers, `bytesShown`,
+  `bytesTotal`, `filesShown`, `filesTotal`, each shown no larger than its total) or with the
+  `coverage` object on the MCP tool `amicus_council_run`; a bad file is refused before any model
+  is launched. amicus records the numbers and does not measure them. The reports and the Workspace
+  print one `Coverage: ...` line, and a rebuild with `council verdict` or `amicus_verdict` keeps
+  the run folder's record. Documents from older runs carry none and print no such line.
+- **The council-review CI workflow shows both when a run has them (#307).** The PR comment gains
+  an Unchecked row and section, and the workflow passes `--coverage` and prints the coverage line
+  in the comment footer when the installed amicus supports the flag and the run produced a
+  record. With a verdict that has none of the new keys, or an older amicus, the comment is what it
+  was.
+
 ### Changed
+
+- **Briefing-only runs will show fewer Confirmed findings than before (#307).** Judges are now told
+  to vote `unverifiable` rather than `agree` when a claim of fact cannot be checked from what they
+  can see, and a review seat sees only the briefing unless the run grants it tools (`--tools`, or
+  `--agent`). A finding the judges used to agree on without being able to check it now draws
+  `unverifiable` votes instead, and lands in Unchecked when those votes are at least as many as
+  the agrees. Runs already on disk read the same: a run with no
+  `unchecked` mark and no `unverifiable` vote produces the same tiers and the same documents as
+  before. The `second-opinion` skill no longer says seats can read files the briefing names: the
+  material has to be inline, and a claim that rests on something not shown should be marked
+  `unchecked`.
 
 - **A council seat that runs out of output room is relaunched once at double the budget.** A Stage-1
   seat (bench, critic or lens) that ends `error` with an `OUTPUT_LENGTH:` reason used to be a lost
