@@ -16,9 +16,8 @@ All notable changes to Amicus are documented here. Format follows
   is lost as before, with no third attempt. The retry runs on one engine of its own, started at the
   larger budget and verified exactly as the run's own engine is before any seat is launched on it.
   The retry does not run, and the seat's notice says why, when the budget the seat ran at is not
-  known, when that budget is already the model's known output ceiling, when the model's known output
-  ceiling is less than double that budget (so the retry could only be clamped to nearly the same
-  budget), when `--max-cost` has no room
+  known, when the model's known output ceiling is less than double that budget (so doubling could only be
+  clamped to nearly the same budget), when `--max-cost` has no room
   left, when the retry's engine did not start, or when it could not be verified (a separate notice
   then quotes the engine's error). A retry is never made at the same budget. With
   `outputBudget` set, the retry doubles it, and OpenRouter checks that reservation against your
