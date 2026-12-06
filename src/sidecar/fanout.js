@@ -221,9 +221,9 @@ async function runFanout(options) {
     try {
       ({ client, server } = await startOpenCodeServer(mcpServers, {
         models: validated.serverModels || okLegs.map(l => l.model),
-        // Spec 2026-09-11 §4: a wave that starts its own server still needs the
-        // council agents registered on it. Spread-guarded: byte-identical otherwise.
+        // Spec 2026-09-11 §4: an owned server needs the council agents registered. Spread-guarded.
         ...(options.serverAgents ? { agents: options.serverAgents } : {}),
+        ...(options.outputBudget ? { outputBudget: options.outputBudget } : {}), // #309 OWNEDBUDGETDROPPED
       }));
     } catch (err) {
       writeWaveMetadata(waveDir, { status: 'error', reason: err.message, completedAt: new Date().toISOString() });

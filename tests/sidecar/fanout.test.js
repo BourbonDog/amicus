@@ -340,6 +340,27 @@ describe('runFanout orchestrator', () => {
     expect(serverOpts).toMatchObject({ models: ['openrouter/a/b', 'openrouter/c/d'] });
   });
 
+  // #309 Task 2. RED-at-HEAD. Named mutant "OWNEDBUDGETDROPPED": delete the
+  // `...(options.outputBudget ...)` spread in fanout.js's startOpenCodeServer call.
+  it('an owned engine is started with options.outputBudget', async () => {
+    await runFanout({ ...baseOpts(), outputBudget: 64000 });
+    expect(mockStartOpenCodeServer).toHaveBeenCalledTimes(1);
+    expect(mockStartOpenCodeServer.mock.calls[0][1]).toMatchObject({ outputBudget: 64000 });
+  });
+
+  it('an owned engine started without outputBudget carries no outputBudget key', async () => {
+    await runFanout(baseOpts());
+    expect(mockStartOpenCodeServer.mock.calls[0][1]).not.toHaveProperty('outputBudget');
+  });
+
+  // GREEN-at-HEAD preservation: an injected engine is the caller's, its budget is fixed.
+  it('an injected server ignores options.outputBudget', async () => {
+    const injected = { url: 'http://127.0.0.1:2', close: jest.fn(), goPid: 7 };
+    await runFanout({ ...baseOpts(), outputBudget: 64000, serverClient: { tag: 'ext' }, server: injected });
+    expect(mockStartOpenCodeServer).not.toHaveBeenCalled();
+    expect(injected.close).not.toHaveBeenCalled();
+  });
+
   // Whole-branch review FIX 1 (spec §6 judge isolation): a caller-supplied
   // `directory` must reach every leg's runHeadless call so its tool-exec cwd
   // is scoped, not just its session-metadata `project`. A caller that omits

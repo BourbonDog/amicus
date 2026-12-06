@@ -112,7 +112,7 @@ function createLaunchers(deps = {}) {
     // NOT `client` — that key is fanout's client TYPE string; the SDK client is
     // `serverClient` (see the seam comment in fanout.js). Absent → the wave
     // starts and closes its own server, exactly as before.
-    const shared = sharedServer ? sharedServer() : null;
+    const shared = (sharedServer && !opts.outputBudget) ? sharedServer() : null; // #309 SHAREDWITHBUDGET: a budgeted launch owns its engine
     const agents = councilAgents();
     // Spec 2026-09-11 §4: stage-1 seats and their retries run as council-seat,
     // every other role as council-support; an explicit agent (the --agent
@@ -133,6 +133,7 @@ function createLaunchers(deps = {}) {
       // Spread-guarded so a normal launch's transport call stays byte-identical.
       ...(opts.retryOfWaveId ? { retryOfWaveId: opts.retryOfWaveId } : {}),
       ...(agents ? { serverAgents: agents } : {}),
+      ...(opts.outputBudget ? { outputBudget: opts.outputBudget } : {}), // BUDGETKEYALWAYS
       models: opts.models.join(','),
       prompt: opts.prompt,
       promptMeta: { source: 'council-engine', file: null, chars: opts.prompt.length },

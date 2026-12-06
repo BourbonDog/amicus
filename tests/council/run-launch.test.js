@@ -139,6 +139,45 @@ describe('launchWave (DI over runFanout)', () => {
     expect(seen[0].serverAgents).toBe(agents);
   });
 
+  // #309 Task 2. RED-at-HEAD. Named mutant "SHAREDWITHBUDGET": keep the shared
+  // spread when a budget is set (drop `&& !opts.outputBudget` at the `shared` read).
+  test('outputBudget launches on an owned engine: no shared server is passed and the budget is', async () => {
+    const seen = [];
+    const fanoutFn = async (opts) => { seen.push(opts); return { wave: { waveId: opts.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+    const sharedServer = () => ({ serverClient: { tag: 'c' }, server: { tag: 's' } });
+    const { launchWave } = createLaunchers({ fanoutFn, sharedServer });
+    await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, waveId: 'r-s1', outputBudget: 64000 });
+    expect(seen[0].outputBudget).toBe(64000);
+    expect(seen[0]).not.toHaveProperty('serverClient');
+    expect(seen[0]).not.toHaveProperty('server');
+  });
+
+  // GREEN-at-HEAD preservation. Named mutant "BUDGETKEYALWAYS": send
+  // `outputBudget: opts.outputBudget` unconditionally (drop the spread guard).
+  test('without outputBudget the shared server still rides and no outputBudget key is sent', async () => {
+    const seen = [];
+    const fanoutFn = async (opts) => { seen.push(opts); return { wave: { waveId: opts.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+    const shared = { serverClient: { tag: 'c' }, server: { tag: 's' } };
+    const { launchWave } = createLaunchers({ fanoutFn, sharedServer: () => shared });
+    await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, waveId: 'r-s1' });
+    expect(seen[0].serverClient).toBe(shared.serverClient);
+    expect(seen[0].server).toBe(shared.server);
+    expect(seen[0]).not.toHaveProperty('outputBudget');
+  });
+
+  // RED-at-HEAD (no outputBudget handling at all, so serverAgents is the only key it
+  // would already carry; the assertion pairs it with the budget).
+  test('the council agents still reach an owned engine', async () => {
+    const seen = [];
+    const fanoutFn = async (opts) => { seen.push(opts); return { wave: { waveId: opts.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+    const agents = { 'council-seat': { mode: 'primary', tools: { '*': false } } };
+    const { launchWave } = createLaunchers({ fanoutFn, councilAgents: () => agents, sharedServer: () => ({ serverClient: {}, server: {} }) });
+    await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, waveId: 'r-s1', role: 'seat', outputBudget: 64000 });
+    expect(seen[0].serverAgents).toBe(agents);
+    expect(seen[0].outputBudget).toBe(64000);
+    expect(seen[0]).not.toHaveProperty('server');
+  });
+
   test('directory can differ from project: a local-tools seat is scoped to the project tree while its metadata stays in the run dir', async () => {
     const seen = [];
     const fanoutFn = async (opts) => { seen.push(opts); return { wave: { waveId: opts.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
