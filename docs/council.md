@@ -405,7 +405,7 @@ raise outputBudget…`. The chair packet marks that review too — its header re
 <seat> — CUT at its output reservation (…) ---` — so the chair weighs it as partial. A length stop
 with **no** answer text is a dead leg whose reason starts `OUTPUT_LENGTH:`, and it is the one death
 class the once-only Stage-1 retry treats differently: the seat is relaunched once, on one verified engine of its
-own, at double the output budget it ran at, never at the same budget (#309). If that retry cannot run, the
+own, at double the output budget it ran at, never requested at the same budget, though the engine's own per-model ceiling can still clamp the doubled request (#309). If that retry cannot run, the
 `Notice:` says why, and the quoted reason names the `outputBudget` in force — see
 [When a seat runs out of room](./configuration.md#when-a-seat-runs-out-of-room) and
 [Troubleshooting](./troubleshooting.md#headless-leg-fails-with-output_length).

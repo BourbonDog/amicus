@@ -182,7 +182,8 @@ P1, PR 2, PR 3 and PR 4).
   or, when the provider streamed the reasoning, with its *thinking* promoted to the review (L2/L4).
   A council gives such a Stage-1 seat one retry at double the budget (see
   [When a seat runs out of room](#when-a-seat-runs-out-of-room) below); a retry at the same budget
-  is never made. This key is the lever for a seat the retry cannot help.
+  is never requested, though the engine's own ceiling can still clamp the doubled one (same
+  section). This key is the lever for a seat the retry cannot help.
   A message with reasoning, no text and a finish other than `'length'` (typically `'stop'`, sometimes
   absent) is a different shape — it completes with its reasoning promoted to output, and since
   4.14.0 a council treats that leg as no deliverable (#257): the once-only retry
@@ -242,10 +243,16 @@ own once-only relaunch, at the same budget).
   failing that, an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you exported yourself, if it is a plain
   whole number; failing that, the engine's 32,000. So 32,000 becomes 64,000. Where Amicus's model
   catalog knows the model's output ceiling, the retry runs only if that ceiling is at least double
-  the budget in force, so a doubled request is never clamped to a near-same-budget retry. Where the
-  catalog does not know it, Amicus sends the doubled figure as it is, and any lower limit is the
-  engine's or the provider's own. Either way, the budget the seat's note names is the one Amicus
-  requested.
+  the budget in force. That rule reads Amicus's catalog. The engine applies its own ceiling for the
+  model as well, taken from its own copy of the models.dev catalog, which can differ from Amicus's
+  and can change once the engine's live fetch of it lands (measured: probes K10 and L5 in
+  `scripts/probe-max-tokens.js`, and the cold and warm engine ceilings recorded in the `$comment` of
+  `.github/amicus-ci-aliases.json`). So a retry the rule lets through can still be reserved below the
+  doubled figure, down to near the original budget, and die again. Where the ceiling is unknown
+  (no catalog entry for the model, or a CI runner, which has no catalog at all), Amicus requests the
+  doubled figure as it is: that retry can be clamped the same way, so it can be wasted, and it is
+  billed either way. In every case the seat's note, its `data.outputBudget` and its spend-ledger row
+  name the budget Amicus requested, not the one the engine reserved.
 - **The retry runs on one engine of its own**, started with the doubled budget for the whole retry
   (every seat it retries shares it) and closed afterwards. Before any seat is launched on it, that
   engine is verified exactly as the run's own engine is: the council agents must be rendered as

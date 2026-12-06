@@ -240,7 +240,7 @@ function retryLegStillDeadNote(seat, ff, retryLeg, unit, counts, lengthRetry = n
   // R-X14: `data.status`/`data.reason` describe the RETRY leg, so `data.promoted` does too —
   // the first leg's facts are already on `data.firstFailure.promoted`. One read, both uses.
   const retryPf = promotedFacts(retryLeg);
-  // #309: the reservation a LENGTH retry ran at, named whatever the retry died of. Named mutant
+  // #309: the reservation a LENGTH retry REQUESTED (the engine may clamp it), named whatever the retry died of. Named mutant
   // "STILLDEADBUDGETDROPPED" (tests/council/run-retry-notes.test.js): `const at = ''`.
   const at = budgetAt(lengthRetry);
   const why = ff && ff.class === 'wave'

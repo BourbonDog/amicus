@@ -30,7 +30,12 @@
  * #309: a relaunch at the SAME budget stays forbidden; a relaunch at DOUBLE the budget, on an engine
  * started at that budget, is the rule. `run-retry-length.js` owns it.
  * #309 owner ruling 2026-12-05: a KNOWN output ceiling must be at least double the budget in force,
- * so a clamped, near-same-budget retry never launches; an unknown ceiling stays eligible.
+ * so a retry Amicus's OWN catalog says would be clamped never launches; an unknown ceiling stays
+ * eligible. Not a guarantee against clamping (#309 round 2, D1): the engine also clamps to its own
+ * per-model ceiling, from its own models.dev copy (probes K10/L5, `scripts/probe-max-tokens.js`; the
+ * cold/warm ceilings in `.github/amicus-ci-aliases.json`'s `$comment`), which can sit below
+ * Amicus's, so a retry this rule passes can still be reserved below double. The notes and the
+ * ledger name the budget REQUESTED. The real fix (read the retry engine's own limits) is BACKLOG.
  * #309 owner ruling 2026-12-05: the retry's engine is verified like the run's own (ONE engine per
  * length pass, `run-retry-length-engine.js`); an engine that fails the check, or does not start,
  * launches nothing, and its held legs carry the `engine-unverified` / `engine-failed` clause.
@@ -99,7 +104,7 @@ function outputLengthSkipClause(leg, held = new Map()) {
 }
 
 /**
- * The note a retried seat's outcome carries: the budget its retry ran at, or '' when it had none.
+ * The note a retried seat's outcome carries: the budget its retry REQUESTED (the engine may clamp it: see the ruling above), or '' when it had none.
  * @param {?{lengthRetry: ?{budget: number}}} o a retry outcome
  * @returns {string}
  */

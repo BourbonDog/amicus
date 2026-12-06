@@ -76,7 +76,7 @@
           "outputBudget": {
             "type": "integer",
             "minimum": 1,
-            "description": "#309. The output budget (max output tokens) the leg's engine handle states it was spawned with — the budget the leg ran at, e.g. the doubled budget of an output-length retry. Present only on fanout leg rows whose engine stated one; OMITTED otherwise (never null), so an older row and a row from an engine with no stated budget stay valid."
+            "description": "#309. The output budget (max output tokens) the leg's engine handle states it was spawned with — the budget REQUESTED, e.g. the doubled budget of an output-length retry; the engine or the provider may clamp the reservation below it (the engine to its own per-model ceiling). Present only on fanout leg rows whose engine stated one; OMITTED otherwise (never null), so an older row and a row from an engine with no stated budget stay valid."
           }
         }
       }
