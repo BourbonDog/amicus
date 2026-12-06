@@ -141,7 +141,7 @@ describe('start.js terminal state classification', () => {
     const { code, metadata } = await runWith({
       completed: false, timedOut: false, aborted: false, summary: '', taskId: 'test05',
       finish: 'length',
-      error: "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — 32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — raise outputBudget in config.json (docs/configuration.md, Output budget)",
+      error: "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — 32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)",
     });
     expect(code).toBe(1);
     expect(metadata.status).toBe('error');
@@ -189,7 +189,7 @@ describe('start.js terminal state classification', () => {
     const { code, metadata } = await runWith({
       completed: false, timedOut: false, aborted: false, summary: '', taskId: 'test07',
       finish: 'length', variant: 'high', variantUnverified: true,
-      error: "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — 32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — raise outputBudget in config.json (docs/configuration.md, Output budget)",
+      error: "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — 32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)",
     });
     expect(code).toBe(1);
     expect(metadata.status).toBe('error');

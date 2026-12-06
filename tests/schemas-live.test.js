@@ -102,6 +102,29 @@ describe('spend schema still validates the enriched spend doc', () => {
     expect(validate(doc)).toBe(true);
   });
 
+  // #309 (B-CL-19): `outputBudget` is an additive, optional row field. A --rows doc echoing a row
+  // with it and an older row without it validates, and every reader's totals are unmoved by it.
+  test('rows with and without outputBudget both validate, and the totals ignore the field', () => {
+    const { appendSpend, readSpendRows } = require('../src/utils/spend-ledger');
+    const { buildSpendDoc, groupRows, computeWasted, aggregateSpend } = require('../src/cli-handlers-spend');
+    const dir = tmp();
+    const usage = { tokens: { input: 10, output: 5 }, cost: { amount: 0.1, currency: 'USD', source: 'reported' } };
+    appendSpend({ taskId: 'ob-a', waveId: 'r1-s1', model: 'gpt', mode: 'leg', usage, op: 'leg', status: 'error' }, { dir });
+    appendSpend({ taskId: 'ob-b', waveId: 'r1-s1o1', model: 'gpt', mode: 'leg', usage, op: 'leg', status: 'complete', outputBudget: 64000 }, { dir });
+    const rows = readSpendRows(dir);
+    expect(rows.map((r) => r.outputBudget)).toEqual([undefined, 64000]);
+    const build = (rs) => {
+      const { total, byModel } = aggregateSpend(rs);
+      return buildSpendDoc({ total, byModel, windowDays: null, credit: null, filters: {}, groupBy: 'wave',
+        groups: groupRows(rs, 'wave'), wasted: computeWasted(rs), rows: rs, rowsTruncated: false });
+    };
+    const doc = build(rows);
+    expect(validate(doc)).toBe(true);
+    const stripped = build(rows.map(({ outputBudget: _ob, ...r }) => r));
+    expect({ ...doc, rows: null }).toEqual({ ...stripped, rows: null });
+    expect(validate({ ...doc, rows: [{ ...rows[1], outputBudget: null }] })).toBe(false);
+  });
+
   // D16 (v4.7 F8) NEW PIN: spend.schema.json's groupBy enum is a HAND-COPY
   // that nothing else pins — this locks it to spend-query.js's GROUP_DIMS
   // (the single source of truth cli-handlers-spend.js/mcp-tools.js already

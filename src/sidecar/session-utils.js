@@ -197,6 +197,9 @@ async function startOpenCodeServer(mcpConfig, options = {}) {
   if (options.agentName) { serverOptions.agentName = options.agentName; }
   // Spec 2026-09-11 §4: the council's two agents ride into buildServerOptions.
   if (options.agents) { serverOptions.agents = options.agents; }
+  // #309: the length retry starts its engine at a larger explicit output budget.
+  // Named mutant "BUDGETALWAYS": drop the undefined guard - the key is then always present (tests/sidecar/session-utils.test.js).
+  if (options.outputBudget !== undefined) { serverOptions.outputBudget = options.outputBudget; }
   // Explicit per-call override only. Unset is the normal case and is correct:
   // buildServerOptions resolves AMICUS_SERVER_START_TIMEOUT_MS / the platform
   // default downstream, so forwarding `undefined` here would change nothing.

@@ -1503,6 +1503,38 @@ describe('D-06: an OUTPUT_LENGTH death is held out of the once-only retry', () =
     expect(groupStage1Losses(OL, [], [lensLeg])).toEqual([{ ...HELD_EMPTY, srcLegs: [lensLeg] }]);
   });
 
+  // #309: on the length pass's derived context (`o.lengthRetry`, set only by
+  // run-retry-length.js :: retryStage1WithLength) the same leg is an ORDINARY loss, on an `o1` wave.
+  // Named mutant "LENGTHSUFFIXR1" (keep `r1` under `o.lengthRetry`): each waveId below reds.
+  test('with o.lengthRetry an OUTPUT_LENGTH bench leg is an ordinary bench loss on wave -s1o1', () => {
+    const held = { modelInput: 'a', status: 'error', error: MINTED };
+    const units = groupStage1Losses({ ...O, lengthRetry: { budget: 64000 } }, [], [held]);
+    expect(units.map(u => u.unit)).toEqual(['bench']);
+    expect(units[0].waveId).toBe('r1-s1o1');
+    expect(units[0].retryOfWaveId).toBe('r1-s1');
+    expect(units[0]).toMatchObject({ models: ['a'], srcLegs: [held] });
+  });
+
+  test('with o.lengthRetry an OUTPUT_LENGTH critic leg is an ordinary critic loss on wave -c1o1', () => {
+    const crit = { modelInput: 'crit', status: 'error', error: MINTED };
+    const units = groupStage1Losses({ ...O, lengthRetry: { budget: 64000 } }, [], [crit]);
+    expect(units.map(u => u.unit)).toEqual(['critic']);
+    expect(units[0].waveId).toBe('r1-c1o1');
+    expect(units[0].retryOfWaveId).toBe('r1-c1');
+    expect(units[0]).toMatchObject({ models: ['crit'], srcLegs: [crit] });
+  });
+
+  test('with o.lengthRetry an OUTPUT_LENGTH lens leg is an ordinary lens loss on wave -l1o1', () => {
+    const OL = { runId: 'r1', models: ['m1', 'm2'], critic: null, lenses: ['security', 'perf'],
+      lengthRetry: { budget: 64000 } };
+    const lensLeg = { modelInput: 'm1', status: 'error', error: MINTED };
+    const units = groupStage1Losses(OL, [], [lensLeg]);
+    expect(units.map(u => u.unit)).toEqual(['lens']);
+    expect(units[0].waveId).toBe('r1-l1o1');
+    expect(units[0].retryOfWaveId).toBe('r1-l1');
+    expect(units[0]).toMatchObject({ lensIndex: 1, models: ['m1'], srcLegs: [lensLeg] });
+  });
+
   test('groupStage1Losses: no OUTPUT_LENGTH loss, no held unit — every other grouping is unchanged', () => {
     const units = groupStage1Losses(O, [], [{ modelInput: 'a', status: 'error', error: 'boom' }]);
     expect(units.map(u => u.unit)).toEqual(['bench']);

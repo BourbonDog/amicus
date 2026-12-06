@@ -17,7 +17,7 @@
 const { materializeReviews, isAbortExit } = require('./run-launch');
 const runState = require('./run-state');
 const { resolveNoOutputBackstopMs } = require('../utils/no-output-backstop');
-const { retryBackstopMs } = require('./run-retry-window');
+const { retryBackstopMs } = require('./run-retry-window'); const { lengthRetryClause, lengthRetryRefused } = require('./run-retry-gate'); // #309: the heal names the length pass's budget; a refused length unit is skipped
 const { waveStillDeadNote, srcLegStillDeadNote, retryLegStillDeadNote, missingLegStillDeadNote,
   reasoningOnlyClause, boundReason } = require('./run-retry-notes'); // #257: the clause + R-X42's prose cap
 // briefingFor + bindRetryWave live in ./run-retry-launch (v4.8 T-A2 split); the pad/bind core it wraps is stage1-bind.js :: bindPaddedWave (SI-27).
@@ -26,7 +26,7 @@ const { briefingFor, bindRetryWave } = require('./run-retry-launch');
 // groupStage1Losses is re-exported below — run-retry.test.js imports it
 // from here.
 const { groupStage1Losses, planStillDeadSources, seatKey, twinAliases, legLossKey,
-  srcLegClaimer } = require('./run-retry-group');
+  srcLegClaimer, skipUnit } = require('./run-retry-group');
 
 /**
  * The retry pass. Serial by design (spec D-order: bench, critic, lenses) —
@@ -75,13 +75,11 @@ async function retryStage1Losses(ctx, { deadWaves = [], deadLegs = [],
     const lensOutOfRange = unit.unit === 'lens' && unit.lensIndex !== null
       && (unit.lensIndex < 1 || unit.lensIndex > (o.lenses || []).length);
     if (unit.lensIndex === null || lensOutOfRange || unit.models.length === 0) {
-      out.skippedDeadWaves.push(...unit.srcWaves);
-      out.skippedDeadLegs.push(...unit.srcLegs);
+      skipUnit(out, unit);
       continue;
     }
     if (ctx.overBudget()) { // D7: skip silently — the loss is already announced by the caller
-      out.skippedDeadWaves.push(...unit.srcWaves);
-      out.skippedDeadLegs.push(...unit.srcLegs);
+      skipUnit(out, unit);
       continue;
     }
     runState.appendStageWave(o.runDir, 'stage1', unit.waveId); // BEFORE launch: abort cascade
@@ -105,6 +103,8 @@ async function retryStage1Losses(ctx, { deadWaves = [], deadLegs = [],
       : await launchers.launchSolo({ ...common, model: unit.models[0] });
     ctx.addWave(res.wave); // reservation released + measured legs counted (run-budget)
     if (isAbortExit(res.exitCode)) { out.aborted = res.exitCode; return out; }
+    // #309: a LENGTH unit the --max-cost reserve gate refused never ran — skipped like D7 (run-retry-gate.js :: lengthRetryRefused).
+    if (lengthRetryRefused(o, res)) { skipUnit(out, unit); continue; } // named mutant "REFUSEDASRAN": delete this line
 
     const legs = (res.wave && Array.isArray(res.wave.legs)) ? res.wave.legs : [];
     const { retrySeatOf, orphanLegs } = bindRetryWave(unit, legs);
@@ -178,7 +178,7 @@ async function retryStage1Losses(ctx, { deadWaves = [], deadLegs = [],
       }
       for (const k of plan.attempted) { out.attemptedSeats.add(k); }
       for (const { leg, seatId } of plan.legs) {
-        out.stillDeadNotes.push(srcLegStillDeadNote(leg, unit, counts, seatId));
+        out.stillDeadNotes.push(srcLegStillDeadNote(leg, unit, counts, seatId, o.lengthRetry)); // #309: the length retry's reservation
         out.stillDeadLegs.push(leg);
       }
       continue;
@@ -223,11 +223,11 @@ async function retryStage1Losses(ctx, { deadWaves = [], deadLegs = [],
             ? `its first wave ${ff.waveId} produced no legs (${boundReason(ff.reason)}) and was relaunched once`
             : ff.class === 'missing'
               ? `${boundReason(ff.reason)} in wave ${ff.waveId}, and it was relaunched once`
-              : `its first leg ended '${ff ? ff.status : 'unknown'}' with no usable output${reasoningOnlyClause(ff && ff.promoted)} and was relaunched once`,
+              : `its first leg ended '${ff ? ff.status : 'unknown'}' with no usable output${reasoningOnlyClause(ff && ff.promoted)} and was relaunched once${lengthRetryClause(o)}`,
           effect: 'The seat is in this council; nothing was lost',
-          data: { seat, retryWaveId: unit.waveId, retryOfWaveId: unit.retryOfWaveId, firstFailure: ff } });
+          data: { seat, retryWaveId: unit.waveId, retryOfWaveId: unit.retryOfWaveId, firstFailure: ff, ...(o.lengthRetry ? { outputBudget: o.lengthRetry.budget } : {}) } }); // #309; named mutants "HEALBUDGETDROPPED" (drop the spread), "CLAUSEDROPPEDHEAL" (drop `${lengthRetryClause(o)}` above)
       } else {
-        out.stillDeadNotes.push(retryLegStillDeadNote(seat, ff, leg, unit, counts));
+        out.stillDeadNotes.push(retryLegStillDeadNote(seat, ff, leg, unit, counts, o.lengthRetry)); // #309: names the reservation
         out.attemptedSeats.add(key);
         out.stillDeadRetryLegs.push(leg);
         // Both WAVE-origin classes route here: a 'missing' loss carries a
@@ -265,7 +265,7 @@ async function retryStage1Losses(ctx, { deadWaves = [], deadLegs = [],
       // identified slot keys by its own seat id), so every slot of such a key has seat null.
       for (let i = seenSeats.get(key) || 0; i < Math.max(rec.slots, 1); i++) {
         const ff = rec.ffs[i] || null;
-        out.stillDeadNotes.push(missingLegStillDeadNote(rec.alias, ff, unit, counts));
+        out.stillDeadNotes.push(missingLegStillDeadNote(rec.alias, ff, unit, counts, o.lengthRetry));
         out.attemptedSeats.add(key);
         if (ff && ff.class !== 'leg') {   // wave-origin, incl. a 'missing' seat
           if (!lostWaveSeats.has(ff.waveId)) { lostWaveSeats.set(ff.waveId, []); }

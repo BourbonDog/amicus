@@ -20,9 +20,21 @@
  * quotes a PROVIDER-controlled error into prose that reaches stderr, run.json, and the `amicus council report` Markdown,
  * so each is bounded to one sanitized line as `run-stage2-notes.js :: judgeDeadNote` already
  * bounds its own (#219). The `data` fields keep RAW bytes — machine surface, not a sentence.
+ *
+ * #309 follow-up (owner ruling 2026-12-05): a seat the LENGTH retry lost names the reservation it
+ * was retried at, whatever killed the retry (a credit refusal at the larger reservation names no
+ * budget of its own). The three leg builders take the length pass's `o.lengthRetry` as a last,
+ * optional argument: the prose gains `run-retry-gate.js :: lengthRetryClause` (the heal's own
+ * wording) and `data` gains `outputBudget`; without it every note is byte-identical. The third
+ * require, `./run-retry-gate`, requires src/utils only, so no cycle forms.
+ * (`truncatedReviewNote`, not a retry note, now lives in `./output-truncated-note`.)
  */
-const { promotedFacts, reasoningOnlyClause, reportedTokens } = require('./promoted');
+const { promotedFacts, reasoningOnlyClause } = require('./promoted');
 const { collapseExcerpt } = require('../utils/text-sanitize');
+const { lengthRetryClause } = require('./run-retry-gate');
+/** The length retry's prose clause and `data` key, or '' and {} for an ordinary retry (#309). */
+const budgetAt = (lengthRetry) => lengthRetryClause({ lengthRetry });
+const budgetData = (lengthRetry) => (lengthRetry ? { outputBudget: lengthRetry.budget } : {});
 
 /**
  * #257 R-X38 fix round 1 — the cap on a leg error QUOTED INTO PROSE.
@@ -177,16 +189,16 @@ function skippedWaveNote(d) {
  * non-promoted record is byte-identical. Named mutant "DATAPROMOTEDDROPPED"
  * (tests/council/run-retry-notes.test.js).
  */
-function srcLegStillDeadNote(leg, unit, counts, seatId = null) {
+function srcLegStillDeadNote(leg, unit, counts, seatId = null, lengthRetry = null) {
   const seat = leg.modelInput || leg.model;
   const pf = promotedFacts(leg); // named in the `why` AND carried in `data` — one read
   return { channel: 'dead-leg', what: `seat ${seat} did not review`,
     // #257 R-X38: the prose is bounded, `data.reason` below is not. Named mutant "RETRYPROSERAW".
     why: `the leg ended '${leg.status}'${leg.error ? `: ${boundReason(leg.error)}` : ''} with no usable output${reasoningOnlyClause(pf)}; `
-      + 'its once-only retry wave produced no legs',
+      + `its once-only retry wave${budgetAt(lengthRetry)} produced no legs`,
     effect: legEffect(counts),
     data: { seat, seatId: seatId || null, status: leg.status, reason: leg.error || null,
-      retryWaveId: unit.waveId, ...(pf ? { promoted: pf } : {}) } };
+      retryWaveId: unit.waveId, ...(pf ? { promoted: pf } : {}), ...budgetData(lengthRetry) } };
 }
 
 /**
@@ -196,7 +208,7 @@ function srcLegStillDeadNote(leg, unit, counts, seatId = null) {
  * the leg arm would report that its first leg "ended 'undefined'" for a seat
  * that never had a first leg at all.
  */
-function retryLegStillDeadNote(seat, ff, retryLeg, unit, counts) {
+function retryLegStillDeadNote(seat, ff, retryLeg, unit, counts, lengthRetry = null) {
   const missing = !!(ff && ff.class === 'missing');
   // #256: the RETRY's own cause, when it is not the first failure's. MEASURED
   // (run 35143585179, 2026-09-16): glm and qwen died NO_OUTPUT_BACKSTOP at 480 s
@@ -228,20 +240,24 @@ function retryLegStillDeadNote(seat, ff, retryLeg, unit, counts) {
   // R-X14: `data.status`/`data.reason` describe the RETRY leg, so `data.promoted` does too —
   // the first leg's facts are already on `data.firstFailure.promoted`. One read, both uses.
   const retryPf = promotedFacts(retryLeg);
+  // #309: the reservation a LENGTH retry REQUESTED (the engine may clamp it), named whatever the retry died of. Named mutant
+  // "STILLDEADBUDGETDROPPED" (tests/council/run-retry-notes.test.js): `const at = ''`.
+  const at = budgetAt(lengthRetry);
   const why = ff && ff.class === 'wave'
     ? `its first wave ${ff.waveId} produced no legs (${boundReason(ff.reason)}); `
-      + `its once-only retry leg ended '${retryLeg.status}'${retryCause} with no usable output${reasoningOnlyClause(retryPf)}`
+      + `its once-only retry leg${at} ended '${retryLeg.status}'${retryCause} with no usable output${reasoningOnlyClause(retryPf)}`
     : missing
-      ? `${boundReason(ff.reason)} in wave ${ff.waveId}; its once-only retry leg ended `
+      ? `${boundReason(ff.reason)} in wave ${ff.waveId}; its once-only retry leg${at} ended `
         + `'${retryLeg.status}'${retryCause} with no usable output${reasoningOnlyClause(retryPf)}`
       // #257 R-X38: `ff.reason` on the LEG arm is minted from the first leg's own `leg.error`
       // (`run-retry-group.js :: recordFailure`), so it is provider text too and is bounded here.
       : `the leg ended '${ff ? ff.status : 'unknown'}'${ff && ff.reason ? `: ${boundReason(ff.reason)}` : ''} `
-        + `with no usable output${reasoningOnlyClause(ff && ff.promoted)}; its once-only retry also ended '${retryLeg.status}'${retryCause}${reasoningOnlyClause(retryPf)}`;
+        + `with no usable output${reasoningOnlyClause(ff && ff.promoted)}; its once-only retry${at} also ended '${retryLeg.status}'${retryCause}${reasoningOnlyClause(retryPf)}`;
   return { channel: missing ? 'seat-unbound' : 'dead-leg', what: `seat ${seat} did not review`, why,
     effect: legEffect(counts),
+    // Named mutant "STILLDEADDATABUDGETDROPPED": drop the `budgetData` spread.
     data: { seat, status: retryLeg.status, reason: retryLeg.error || null,
-      firstFailure: ff, retryWaveId: unit.waveId, ...(retryPf ? { promoted: retryPf } : {}) } };
+      firstFailure: ff, retryWaveId: unit.waveId, ...(retryPf ? { promoted: retryPf } : {}), ...budgetData(lengthRetry) } };
 }
 
 /**
@@ -253,7 +269,7 @@ function retryLegStillDeadNote(seat, ff, retryLeg, unit, counts) {
  * only the ORIGINAL first-failure fact plus the fact that nothing came back
  * this time.
  */
-function missingLegStillDeadNote(seat, ff, unit, counts) {
+function missingLegStillDeadNote(seat, ff, unit, counts, lengthRetry = null) {
   const missing = !!(ff && ff.class === 'missing');
   const fact = ff && ff.class === 'wave'
     ? `its first wave ${ff.waveId} produced no legs (${boundReason(ff.reason)})`
@@ -262,38 +278,16 @@ function missingLegStillDeadNote(seat, ff, unit, counts) {
       // #257 R-X38: same bound, same reason — `ff.reason` here is the first leg's `leg.error`.
       : `the leg ended '${ff ? ff.status : 'unknown'}'${ff && ff.reason ? `: ${boundReason(ff.reason)}` : ''} with no usable output${reasoningOnlyClause(ff && ff.promoted)}`;
   return { channel: missing ? 'seat-unbound' : 'dead-leg', what: `seat ${seat} did not review`,
-    why: `${fact}; its once-only retry produced no leg for this seat`,
+    why: `${fact}; its once-only retry${budgetAt(lengthRetry)} produced no leg for this seat`,
     effect: legEffect(counts),
     // #257 R-X14: there IS no retry leg here, so `data.promoted` restates the FIRST failure's
     // facts — the same ones `data.status`/`data.reason` describe (both null on this arm).
     data: { seat, status: null, reason: null, firstFailure: ff, retryWaveId: unit.waveId,
-      ...(ff && ff.promoted ? { promoted: ff.promoted } : {}) } };
-}
-
-/**
- * #218 PR 3: a review that reached the packet but was cut at the reservation.
- * `kind: 'info'` -- announced, never a loss (utils/degrade.js on the channel). Both token guards
- * below are promoted.js's: `token usage not reported` when a count is not a non-negative integer
- * (#257 R-X44(b)), or when NO count in the record is positive (R-X44(c) — a length stop spent
- * tokens, so an all-zero record is an absence of observation, not a measurement).
- * @param {string} seat the alias every note renders — `materializeReviews` has
- *   already resolved it (`leg.modelInput || leg.model`), so the caller passes
- *   `m.modelInput` as-is
- * @param {object} leg the leg run document (finish === 'length')
- */
-function truncatedReviewNote(seat, leg) {
-  const t = (leg.usage && leg.usage.tokens) || {}; const reported = reportedTokens(t);
-  const n = (v) => (reported && Number.isInteger(v) && v >= 0 ? v : null); const r = n(t.reasoning), o = n(t.output);
-  return { kind: 'info', channel: 'output-truncated',
-    what: `seat ${seat}'s review was cut at its output reservation`,
-    why: `the provider stopped for length (finish 'length')${r === null || o === null ? ' — token usage not reported' : ` after ${r} reasoning / ${o} output tokens`}; the review ends where the reservation ended`,
-    effect: 'The review is in the packet as far as it got, and its header in the chair packet says it was cut; nothing else changes',
-    remedy: 'raise outputBudget in config.json (docs/configuration.md, Output budget)',
-    data: { seat, finish: 'length', reasoningTokens: r, outputTokens: o } };
+      ...(ff && ff.promoted ? { promoted: ff.promoted } : {}), ...budgetData(lengthRetry) } };
 }
 
 module.exports = { waveStillDeadNote, skippedWaveNote, srcLegStillDeadNote,
-  retryLegStillDeadNote, missingLegStillDeadNote, truncatedReviewNote,
+  retryLegStillDeadNote, missingLegStillDeadNote,
   // #257 (+ R-X38 fix 1 for the cap): re-exported so the two files that already destructure
   // this module — run-retry.js (the heal note) and run-stages.js (the skipped-leg note) —
   // take the clause and the prose cap from ONE place rather than each keeping a copy.

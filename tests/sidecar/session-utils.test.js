@@ -644,6 +644,18 @@ describe('startOpenCodeServer client passthrough', () => {
     );
   });
 
+  // #309 Task 1: the whitelist must carry an explicit output budget through.
+  it('startOpenCodeServer forwards outputBudget to startServer', async () => {
+    await startOpenCodeServer(null, { outputBudget: 64000 });
+    expect(mockStartServer.mock.calls[0][0].outputBudget).toBe(64000);
+  });
+
+  it('startOpenCodeServer adds no outputBudget key when none was passed', async () => {
+    // Named mutant "BUDGETALWAYS": make the guard `if (true)` - the key appears with value undefined.
+    await startOpenCodeServer(null);
+    expect(Object.prototype.hasOwnProperty.call(mockStartServer.mock.calls[0][0], 'outputBudget')).toBe(false);
+  });
+
   it('leaves timeout unset when not provided, so the default resolves downstream', async () => {
     await startOpenCodeServer(null);
     expect(mockStartServer.mock.calls[0][0].timeout).toBeUndefined();

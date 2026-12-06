@@ -17,8 +17,9 @@
  * were deleted, stringified, zeroed or raised past the engine's ceiling.
  *
  * WHAT THE NUMBER IS. Without the key the engine's own 32000 default governs every
- * leg of a run (one shared engine serves Stage 1, its retry, Stage 2 and the chair
- * alike), and 4 of the 6 seats lost across the FIVE paid v4.9.6 council runs died
+ * leg of a run (one shared engine serves Stage 1, its ordinary retry, Stage 2 and the
+ * chair alike; since #309 a Stage-1 seat that dies OUTPUT_LENGTH is relaunched once on
+ * an engine of its own that asks for DOUBLE the number), and 4 of the 6 seats lost across the FIVE paid v4.9.6 council runs died
  * against it with `finish: 'length'` and 0–651 usable output tokens.
  *
  * ⚠️ THE BOUND IS NOT "THE CHAIR'S ROW". 65536 is the lowest COLD engine ceiling on

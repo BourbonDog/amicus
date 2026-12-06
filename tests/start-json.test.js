@@ -206,7 +206,7 @@ describe('spend ledger append on start finalize (B24)', () => {
     mockRunHeadless.mockResolvedValue({
       summary: '', completed: false, timedOut: false, aborted: false, taskId: 'x', toolCalls: [],
       finish: 'length', variant: 'high',
-      error: "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — 32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — raise outputBudget in config.json (docs/configuration.md, Output budget)",
+      error: "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — 32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)",
       usage: { tokens: { input: 5, output: 0, reasoning: 32000, cacheRead: 0, cacheWrite: 0 }, costReported: 0.63 },
     });
     const { readSpendRows } = require('../src/utils/spend-ledger');

@@ -340,6 +340,27 @@ describe('runFanout orchestrator', () => {
     expect(serverOpts).toMatchObject({ models: ['openrouter/a/b', 'openrouter/c/d'] });
   });
 
+  // #309 Task 2. RED-at-HEAD. Named mutant "OWNEDBUDGETDROPPED": delete the
+  // `...(options.outputBudget ...)` spread in fanout.js's startOpenCodeServer call.
+  it('an owned engine is started with options.outputBudget', async () => {
+    await runFanout({ ...baseOpts(), outputBudget: 64000 });
+    expect(mockStartOpenCodeServer).toHaveBeenCalledTimes(1);
+    expect(mockStartOpenCodeServer.mock.calls[0][1]).toMatchObject({ outputBudget: 64000 });
+  });
+
+  it('an owned engine started without outputBudget carries no outputBudget key', async () => {
+    await runFanout(baseOpts());
+    expect(mockStartOpenCodeServer.mock.calls[0][1]).not.toHaveProperty('outputBudget');
+  });
+
+  // GREEN-at-HEAD preservation: an injected engine is the caller's, its budget is fixed.
+  it('an injected server ignores options.outputBudget', async () => {
+    const injected = { url: 'http://127.0.0.1:2', close: jest.fn(), goPid: 7 };
+    await runFanout({ ...baseOpts(), outputBudget: 64000, serverClient: { tag: 'ext' }, server: injected });
+    expect(mockStartOpenCodeServer).not.toHaveBeenCalled();
+    expect(injected.close).not.toHaveBeenCalled();
+  });
+
   // Whole-branch review FIX 1 (spec §6 judge isolation): a caller-supplied
   // `directory` must reach every leg's runHeadless call so its tool-exec cwd
   // is scoped, not just its session-metadata `project`. A caller that omits
@@ -1173,6 +1194,37 @@ describe('runFanout orchestrator', () => {
       const row2 = rows.find((r) => r.taskId === 'ledgerwave4-2');
       expect(row1.variant).toBe('low');
       expect('variant' in row2).toBe(false);
+    });
+
+    // #309 (BACKLOG B-CL-19): a leg's row records the output budget its ENGINE HANDLE states
+    // (opencode-client.js :: startServer stamps `server.outputBudget`), read off the handle alone.
+    it("a leg's row carries the budget its engine handle states, and omits the key when the handle states none (#309)", async () => {
+      // Named mutant "LEGROWNOBUDGET": drop `outputBudget` from fanout-leg-fallback.js's row.
+      const { readSpendRows } = require('../../src/utils/spend-ledger');
+      const has = (r) => Object.prototype.hasOwnProperty.call(r, 'outputBudget');
+      // An injected (shared) engine started with a configured budget, and the length retry's own.
+      const injected = { url: 'http://127.0.0.1:2', close: jest.fn(), goPid: 7, outputBudget: 64000 };
+      await runFanout({ ...baseOpts(), waveId: 'budgetwave1', serverClient: { tag: 'ext' }, server: injected });
+      // An owned engine whose handle states a budget.
+      mockStartOpenCodeServer.mockResolvedValueOnce({ client: { tag: 'client' },
+        server: { url: 'http://127.0.0.1:1', close: mockServerClose, goPid: 4242, outputBudget: 64000 } });
+      await runFanout({ ...baseOpts(), waveId: 'budgetwave2', outputBudget: 64000 });
+      // A handle without the property (the default mock), then malformed values: no key.
+      await runFanout({ ...baseOpts(), waveId: 'budgetwave3' });
+      for (const [i, bad] of [0, '64000', null].entries()) {
+        const srv = { url: 'http://127.0.0.1:3', close: jest.fn(), goPid: 8, outputBudget: bad };
+        await runFanout({ ...baseOpts(), waveId: `budgetbad${i}`, serverClient: { tag: 'ext' }, server: srv });
+      }
+      const rows = readSpendRows(ledgerDir);
+      const of = (w) => rows.filter((r) => r.waveId === w);
+      for (const w of ['budgetwave1', 'budgetwave2']) {
+        expect(of(w).length).toBeGreaterThan(0);
+        for (const r of of(w)) { expect(r.outputBudget).toBe(64000); }
+      }
+      for (const w of ['budgetwave3', 'budgetbad0', 'budgetbad1', 'budgetbad2']) {
+        expect(of(w).length).toBeGreaterThan(0);
+        for (const r of of(w)) { expect(has(r)).toBe(false); }
+      }
     });
 
     it('a leg with no usage (errored before pricing) does not append a row', async () => {

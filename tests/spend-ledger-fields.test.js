@@ -93,6 +93,22 @@ describe('appendSpend additive attribution fields (spec 7.1)', () => {
     expect('variant' in rowBogus).toBe(false);
   });
 
+  test('writes `outputBudget` only when it is a positive integer (#309, B-CL-19)', () => {
+    const has = (r) => Object.prototype.hasOwnProperty.call(r, 'outputBudget');
+    const dir = tmp();
+    appendSpend({ taskId: 't9', model: 'kimi', mode: 'leg', usage, op: 'leg', outputBudget: 64000 }, { dir });
+    expect(readSpendRows(dir)[0].outputBudget).toBe(64000);
+    const dirNone = tmp();
+    appendSpend({ taskId: 't10', model: 'kimi', mode: 'leg', usage, op: 'leg' }, { dir: dirNone });
+    expect(has(readSpendRows(dirNone)[0])).toBe(false);
+    // Named mutant "LEDGERBUDGETUNGUARDED" (`if (outputBudget !== undefined)`): null and '64000' reach the row.
+    for (const bad of [0, '64000', null, -1, 1.5]) {
+      const d = tmp();
+      appendSpend({ taskId: 't11', model: 'kimi', mode: 'leg', usage, op: 'leg', outputBudget: bad }, { dir: d });
+      expect(has(readSpendRows(d)[0])).toBe(false);
+    }
+  });
+
   test('a null usage still no-ops (unchanged guarantee)', () => {
     const dir = tmp();
     appendSpend({ taskId: 't4', model: 'gpt', mode: 'headless', usage: null, op: 'start' }, { dir });

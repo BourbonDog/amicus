@@ -180,9 +180,10 @@ P1, PR 2, PR 3 and PR 4).
   for the leg and the budget in force (or the ambient `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` the
   engine was started with, when no budget is set); it used to end `complete` with an empty summary
   or, when the provider streamed the reasoning, with its *thinking* promoted to the review (L2/L4).
-  A council does not give such a seat its once-only Stage-1 retry (since 4.14.2):
-  a relaunch reserves the same budget, so the seat is announced as a dead leg without a
-  relaunch — this key is the lever.
+  A council gives such a Stage-1 seat one retry at double the budget (see
+  [When a seat runs out of room](#when-a-seat-runs-out-of-room) below); a retry at the same budget
+  is never requested, though the engine's own ceiling can still clamp the doubled one (same
+  section). This key is the lever for a seat the retry cannot help.
   A message with reasoning, no text and a finish other than `'length'` (typically `'stop'`, sometimes
   absent) is a different shape — it completes with its reasoning promoted to output, and since
   4.14.0 a council treats that leg as no deliverable (#257): the once-only retry
@@ -230,6 +231,70 @@ Lowering the budget makes such a leg fail faster and cheaper; raising it gives t
 room; neither makes it produce output — but since #218 PR 3 the failure is at least *named*: the leg
 ends `error` with an `OUTPUT_LENGTH:` reason instead of `complete` with nothing, or with its thinking
 as the review (see [Troubleshooting](./troubleshooting.md#headless-leg-fails-with-output_length)).
+
+### When a seat runs out of room
+
+A council seat that dies `OUTPUT_LENGTH` (it spent its whole output reservation and returned no
+answer) is relaunched once, at **double** the budget it ran at. This covers a Stage-1 bench seat, the
+critic and a lens. Judges and the chair get no larger-budget retry (a promoted judge still gets its
+own once-only relaunch, at the same budget).
+
+- **The budget it doubles** is the one the seat's engine was started with: your `outputBudget`;
+  failing that, an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you exported yourself, if it is a plain
+  whole number; failing that, the engine's 32,000. So 32,000 becomes 64,000. Where Amicus's model
+  catalog knows the model's output ceiling, the retry runs only if that ceiling is at least double
+  the budget in force. That rule reads Amicus's catalog. The engine applies its own ceiling for the
+  model as well, taken from its own copy of the models.dev catalog, which can differ from Amicus's
+  and can change once the engine's live fetch of it lands (measured: probes K10 and L5 in
+  `scripts/probe-max-tokens.js`, and the cold and warm engine ceilings recorded in the `$comment` of
+  `.github/amicus-ci-aliases.json`). So a retry the rule lets through can still be reserved below the
+  doubled figure, down to near the original budget, and die again. Where the ceiling is unknown
+  (no catalog entry for the model, or a CI runner, which has no catalog at all), Amicus requests the
+  doubled figure as it is: that retry can be clamped the same way, so it can be wasted, and it is
+  billed either way. In every case the seat's note, its `data.outputBudget` and its spend-ledger row
+  name the budget Amicus requested, not the one the engine reserved.
+- **The retry runs on one engine of its own**, started with the doubled budget for the whole retry
+  (every seat it retries shares it) and closed afterwards. Before any seat is launched on it, that
+  engine is verified exactly as the run's own engine is: the council agents must be rendered as
+  registered, and the seat tools are checked against the tools it declares. The run's other legs keep their
+  reservation. It runs after the ordinary retries, with the seat's own briefing. Its wave id ends
+  `-s1o1` (bench), `-c1o1` (critic) or `-l<i>o1` (lens).
+- **It does not run**, and the seat's note says which of these applies, when the budget the seat ran
+  at is not known (the run's shared engine never started); when that budget is at or above the model's
+  known output ceiling, so doubling cannot help; when the model's known output ceiling is above that
+  budget but less than double it (the note ends `this model's output ceiling is less than double the
+  budget in force`); when `--max-cost` has no room left for it; when the
+  retry's engine did not start; or when the retry's engine could not be verified. In the last two
+  cases nothing is launched on it, and one more `Notice:` gives the engine's own error. The
+  `--max-cost` case covers both a run already at its ceiling and a retry the pre-launch estimate
+  refuses, which is the usual way it shows up because that estimate is taken at the doubled budget:
+  either way the seat's note ends `its retry at a larger output budget was skipped: --max-cost has
+  no room left for it`, nothing was launched or billed for it, and a refused launch also prints the
+  run's ordinary budget-refusal notice.
+- **If it works**, the seat is healed like any other retried seat and the `Recovered:` line says
+  how: `... and was relaunched once at 64000 output tokens`. The run exits 0, unless the healed
+  review has no valid findings block and its findings repairs fail too. Those repairs run on the
+  run's own engine at the original budget, so a review that was cut again at the doubled budget can
+  lose its findings this way. Then a later `Notice: seat <seat>'s findings did not reach the tally — …`
+  corrects the `Recovered:` line, naming both budgets (`its review was retried with 64000 output
+  tokens requested and its repair ran on the run's own engine, started at 32000`, or `ran at the
+  run's own budget` when that is not known; both are budgets requested, which the engine may clamp), and the run exits 2. See
+  [A Seat's Findings Did Not Reach the Tally](./troubleshooting.md#a-seats-findings-did-not-reach-the-tally).
+- **If it dies too**, the seat is lost like any other dead seat. There is no third attempt. The
+  first attempt keeps its `superseded` row in the run's records. Whatever the retry died of, the
+  seat's note names the reservation it was retried at (`its once-only retry at 64000 output tokens
+  also ended ...`) and its `data.outputBudget` carries the number.
+
+If you have already set `outputBudget`, the retry doubles that number: with 64,000 set, the retry
+asks for 128,000. OpenRouter checks the reservation against your remaining credit before it serves,
+so a retry can be refused for credit even where the first attempt was not. A refused retry is a lost
+seat, with the provider's refusal as its reason and the reservation it asked for named beside it.
+The first attempt is paid for either way. A council or fanout leg's row in the spend ledger
+(`amicus spend --rows`) records the budget its engine was started with as `outputBudget`, so the
+retry's `-s1o1` row shows the doubled figure. The field is absent when the engine stated no budget
+(no `outputBudget` configured, so the engine's 32,000 default or an exported
+`OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` governed), on rows written before this change, and on
+`start`, `continue` and `resume` rows.
 
 ---
 

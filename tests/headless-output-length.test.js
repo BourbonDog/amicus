@@ -109,7 +109,7 @@ describe('#218 PR 3 — a leg whose provider stopped for length', () => {
     expect(r.summary).toBe('');
     expect(r.error).toBe("OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — "
       + "32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — "
-      + 'raise outputBudget in config.json (docs/configuration.md, Output budget)');
+      + 'raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)');
   });
 
   it('visible reasoning promoted to output (L2/L4): still the death, and it says only reasoning was streamed', async () => {

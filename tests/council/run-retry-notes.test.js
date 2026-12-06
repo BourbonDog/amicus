@@ -675,7 +675,7 @@ describe('#257 R-X38 the cap never truncates a reason amicus itself minted', () 
   });
 
   test('the REMEDY — the sentence the ruling exists for — survives the cap in the prose', () => {
-    const REMEDY = 'raise outputBudget in config.json (docs/configuration.md, Output budget)';
+    const REMEDY = 'raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)';
     const reason = formatOutputLengthReason({ tokens: TOKENS, budget: null,
       reasoningOnly: true, ambientFlag: '64000abc' });
     expect(reason).toContain(REMEDY);                        // the formatter really ends in it
@@ -702,5 +702,53 @@ describe('#257 R-X38 the cap never truncates a reason amicus itself minted', () 
       .toContain(reason);
     expect(missingLegStillDeadNote('glm', { class: 'leg', status: 'error', reason }, UNIT, COUNTS).why)
       .toContain(reason);
+  });
+});
+
+// #309 follow-up (owner ruling 2026-12-05): a seat the LENGTH retry lost names the reservation it was
+// retried at, whatever killed the retry. A credit refusal at the larger reservation names no budget of
+// its own, so without the clause nothing in the note says the retry asked for 64000 output tokens.
+// The first failure is an OUTPUT_LENGTH death minted by the real formatter, never pasted.
+describe('#309 a lost length-retry seat names the reservation it was retried at', () => {
+  const { formatOutputLengthReason } = require('../../src/utils/output-length');
+  const FIRST = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
+    budget: null, reasoningOnly: true, ambientFlag: null });
+  const LENGTH = { budget: 64000 };
+  const LUNIT = { waveId: 'r1-s1o1' };
+  const ff = { class: 'leg', status: 'error', reason: FIRST };
+
+  test('retryLegStillDeadNote: a credit refusal at the larger reservation names it in prose and data', () => {
+    // Named mutants "STILLDEADBUDGETDROPPED" (`const at = ''`) and "STILLDEADDATABUDGETDROPPED"
+    // (drop the `budgetData` spread) in run-retry-notes.js :: retryLegStillDeadNote: each reds a line here.
+    const n = retryLegStillDeadNote('glm', ff, { status: 'error', error: REFUSAL }, LUNIT, COUNTS, LENGTH);
+    expect(n.why).toContain('at 64000 output tokens');
+    expect(n.why).toBe(`the leg ended 'error': ${FIRST} with no usable output; `
+      + `its once-only retry at 64000 output tokens also ended 'error': ${REFUSAL}`);
+    expect(n.data.outputBudget).toBe(64000);
+    expect(n.data.reason).toBe(REFUSAL);
+  });
+
+  test('GREEN-at-HEAD: an ordinary retry\'s note has neither the clause nor the key', () => {
+    const n = retryLegStillDeadNote('glm', ff, { status: 'error', error: REFUSAL }, UNIT, COUNTS);
+    expect(n.why).not.toContain('retry at ');
+    expect(n.why).toBe(`the leg ended 'error': ${FIRST} with no usable output; `
+      + `its once-only retry also ended 'error': ${REFUSAL}`);
+    expect(Object.prototype.hasOwnProperty.call(n.data, 'outputBudget')).toBe(false);
+  });
+
+  test('the wave-died and no-leg builders name it too; without it they are unchanged', () => {
+    const first = { modelInput: 'glm', status: 'error', error: FIRST };
+    const src = srcLegStillDeadNote(first, LUNIT, COUNTS, null, LENGTH);
+    expect(src.why.endsWith('its once-only retry wave at 64000 output tokens produced no legs')).toBe(true);
+    expect(src.data.outputBudget).toBe(64000);
+    const miss = missingLegStillDeadNote('glm', ff, LUNIT, COUNTS, LENGTH);
+    expect(miss.why.endsWith('its once-only retry at 64000 output tokens produced no leg for this seat')).toBe(true);
+    expect(miss.data.outputBudget).toBe(64000);
+    const srcPlain = srcLegStillDeadNote(first, UNIT, COUNTS);
+    expect(srcPlain.why.endsWith('its once-only retry wave produced no legs')).toBe(true);
+    expect('outputBudget' in srcPlain.data).toBe(false);
+    const missPlain = missingLegStillDeadNote('glm', ff, UNIT, COUNTS);
+    expect(missPlain.why.endsWith('its once-only retry produced no leg for this seat')).toBe(true);
+    expect('outputBudget' in missPlain.data).toBe(false);
   });
 });

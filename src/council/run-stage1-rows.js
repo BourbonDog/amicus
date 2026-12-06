@@ -136,7 +136,9 @@ function pushDeadSeatRows({ o, retry, deadLegs0, stillDeadLegs, stillDeadWaves, 
 
   // `exact` says the key names ONE seat; `join` is what the lookups below ask with.
   // D-06: a HELD leg (skipped, and of the class `run-retry-gate.js :: isOutputLengthLoss` names) was
-  // never relaunched, so its OWN first leg is its row. It is keyed by the leg itself, never by
+  // never relaunched, so its OWN first leg is its row. Since #309 the length pass relaunches eligible
+  // class legs, and "skipped" must mean skipped by BOTH passes: that invariant, and why it holds, is
+  // stated once in the `run-retry-gate.js` module docblock ("THE INVARIANT SINCE #309"). It is keyed by the leg itself, never by
   // `rowKeyOf`, so no twin's entry can share its key; and the never-retried fallback below skips
   // held legs, so no twin's row can borrow one either (council round 2). Scope, disclosed: two
   // NON-held taskId-less twins can still collapse onto one row, R2's floor, identical on main.

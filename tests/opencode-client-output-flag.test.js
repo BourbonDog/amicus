@@ -140,4 +140,32 @@ describe('startServer sets the engine output flag around the synchronous spawn',
     // No ambient flag in this env either (beforeEach deletes it), so nothing to name.
     expect(server.ambientOutputTokenFlag).toBeNull();
   });
+
+  // #309 Task 1: a caller can start an engine at an explicit budget (the length retry).
+  it('an explicit outputBudget wins over config for the flag, the descriptor and the handle', async () => {
+    const spy = jest.spyOn(config, 'buildProviderModels');
+    config.getOutputBudget.mockReturnValue(null);
+    const { server } = await startServer({ ...OK, outputBudget: 64000 });
+    expect(seen[0].atCall).toBe('64000');
+    expect(spy).toHaveBeenCalledWith(expect.any(Array), 64000);
+    expect(server.outputBudget).toBe(64000);
+    expect(server.ambientOutputTokenFlag).toBeNull();
+    spy.mockRestore();
+  });
+
+  it('with no explicit outputBudget the config value still governs', async () => {
+    config.getOutputBudget.mockReturnValue(48000);
+    const { server } = await startServer(OK);
+    // Named mutant "EXPLICITALWAYS": read `options.outputBudget` without the `undefined` check
+    // (outputBudget becomes undefined here, so the handle no longer carries the config value).
+    expect(server.outputBudget).toBe(48000);
+  });
+
+  it('a malformed explicit outputBudget is refused, not floored to the default', async () => {
+    // Named mutant "NOVALIDATE": drop the normalizeOutputBudget check on the explicit value -
+    // 0 and '64000' would be spawned with (or silently ignored) instead of rejecting.
+    await expect(startServer({ ...OK, outputBudget: 0 })).rejects.toThrow(/outputBudget/);
+    await expect(startServer({ ...OK, outputBudget: '64000' })).rejects.toThrow(/outputBudget/);
+    expect(mockCreateOpencodeServer).not.toHaveBeenCalled();
+  });
 });

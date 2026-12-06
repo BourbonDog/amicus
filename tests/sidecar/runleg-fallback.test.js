@@ -157,6 +157,31 @@ describe('runLegWithFallback (spec 6.2)', () => {
     expect(rows[0].finish).toBe('length');
   });
 
+  // #309 (B-CL-19): on the fallback path too, every attempt's row records the budget the leg's
+  // engine handle states. Named mutant "FALLBACKNOBUDGET" (fanout-leg-fallback.js ::
+  // runLegWithFallback: drop `server: args.server` from the recordAttemptSpend call): both rows lose it.
+  test('every attempt row carries the budget its engine handle states, substitute included (#309)', async () => {
+    const project = tmp();
+    const fakeRunOnce = async ({ model }) => (model === 'anthropic/claude-opus-5'
+      ? { legId: 'w1-1', status: 'error', model, reason: 'HTTP 429 Too Many Requests',
+        usage: { tokens: { input: 50, output: 0 }, cost: { amount: 0.01, source: 'reported' } } }
+      : { legId: 'w1-1', status: 'complete', model,
+        usage: { tokens: { input: 100, output: 60 }, cost: { amount: 0.03, source: 'reported' } } });
+    await runLegWithFallback({
+      leg: { model: 'anthropic/claude-opus-5', modelInput: 'opus' }, legId: 'w1-1', waveId: 'w1', project,
+      server: { url: 'http://127.0.0.1:9', outputBudget: 64000 },
+      fallback: { enabled: true, maxSubstitutions: 2, chains: {} },
+      catalog: [{ id: 'anthropic/claude-opus-5' }, { id: 'anthropic/claude-sonnet-5' }],
+    }, {
+      runOnce: fakeRunOnce,
+      resolveRoute: async ({ model }) => ({ kind: 'resolved', executableId: model, gateway: 'direct' }),
+      spendDir: project,
+    });
+    const rows = readSpendRows(project);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) { expect(row.outputBudget).toBe(64000); }
+  });
+
   test('an attempt doc without finish carries no finish key on its spend row (#218 PR 3)', async () => {
     const project = tmp();
     const fakeRunOnce = async ({ model }) => ({ legId: 'w1-1', status: 'complete', model,

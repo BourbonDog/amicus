@@ -14,20 +14,20 @@
  * Headless adaptation (vs SKILL.md): a review still malformed after 2 repair
  * re-prompts is KEPT with conformance 'unstructured' and zero findings entries
  * (the skill's Claude hand-parse fallback has no headless equivalent; the
- * review still gets ranked in Stage 2).
+ * review still gets ranked in Stage 2; #309 r2: ./findings-lost-note.js announces it, exit 2).
  */
 
 const { validateFindings, countAttemptedFindings } = require('./findings');
 const briefings = require('./briefings');
 const { materializeReviews, isAbortExit } = require('./run-launch');
-const { retryStage1Losses } = require('./run-retry');
+const { retryStage1WithLength } = require('./run-retry-length'); // #309: the once-only retry, then ONE length pass
 const runState = require('./run-state');
 const { runStage2 } = require('./run-stage2');
 const { launchStage1 } = require('./run-stage1-launch');
 const { buildRunStatsEntry } = require('./run-assemble');
 const { pushDeadSeatRows } = require('./run-stage1-rows');
 const { bindStage1Waves, orphanLegNote, missingSeatDeadWave } = require('./stage1-bind');
-const { skippedWaveNote, truncatedReviewNote, reasoningOnlyClause, promotedFacts, MAX_LEG_ERROR_CHARS } = require('./run-retry-notes'); // #257 R-X38 fix 1: ONE cap, defined there
+const { skippedWaveNote, reasoningOnlyClause, promotedFacts, MAX_LEG_ERROR_CHARS } = require('./run-retry-notes'); // #257 R-X38 fix 1: ONE cap, defined there
 const { isPromotedLeg } = require('./promoted'); // direct from the leaf: run-retry-notes re-exports only the two clause builders above.
 const { collapseExcerpt } = require('../utils/text-sanitize'); // #257 R-X38: the house sanitizer `run-stage2-notes.js :: judgeDeadNote` already binds ITS leg error with.
 const { outputLengthSkipClause } = require('./run-retry-gate'); // D-06: a held OUTPUT_LENGTH leg says why no retry ran; '' for every other skipped leg
@@ -56,7 +56,7 @@ function roleFor(o, alias) {
  *   PRIMARY error row per seat with no surviving review at all.
  *   `degraded` covers BOTH ways a seat can go missing: a leg that ran and died
  *   (deadLegs) and a whole sub-wave that
- *   died before its legs existed (deadWaves). A pushed review carries
+ *   died before its legs existed (deadWaves); a findings-lost seat (#309) degrades the run via the sink, not this flag. A pushed review carries
  *   `findingsUnverified: true` (LC-11) when its findings came from a repair whose
  *   contract could not be checked — the original block was absent or unparseable,
  *   so there was no finding count to compare against — and `repairRefused:
@@ -87,7 +87,7 @@ async function runStage1(ctx) {
   // un-flips, so a degrade for a seat the retry saves must never fire at all.
   // `total` counts SEATS: legs.length alone renders "1 of 1 seats reviewed"
   // beside a degrade when a seat's leg never returned.
-  const retry = await retryStage1Losses(ctx, { deadWaves: allDeadWaves, deadLegs: deadLegs0, seatOf,
+  const retry = await retryStage1WithLength(ctx, { deadWaves: allDeadWaves, deadLegs: deadLegs0, seatOf,
     counts: { reviewed: firstPass.length, total: legs.length + missingSeats.length } });
   if (retry.aborted) {
     // Final whole-branch review: same bug class as the post-retry-repair
@@ -115,6 +115,7 @@ async function runStage1(ctx) {
   // Same shape as `stillDeadNotes` below: the builder lives in run-retry-notes.js (v4.9 W9
   // fix round), beside `waveStillDeadNote` whose partial arm it mirrors; this file EMITS.
   for (const d of retry.skippedDeadWaves) { ctx.degrade.note(skippedWaveNote(d)); }
+  if (retry.lengthEngineNote) { ctx.degrade.note(retry.lengthEngineNote); } // #309: a refused length-retry engine's detail, built by run-retry-length.js :: refusedPass; named mutant "DETAILDROPPED"
   for (const leg of retry.skippedDeadLegs) {
     const pf = promotedFacts(leg); // named in the `why` AND carried in `data` — one read (#257 C7)
     ctx.degrade.note({
@@ -125,7 +126,7 @@ async function runStage1(ctx) {
       // judgeDeadNote`, #219). `data.reason` stays VERBATIM: machine surface, not a sentence.
       // The cap bounds provider NOISE, never an amicus-minted reason — the ruling and the
       // measurements are at `run-retry-notes.js :: MAX_LEG_ERROR_CHARS`. Mutant "DEADLEGPROSERAW".
-      why: `the leg ended '${leg.status}'${leg.error ? `: ${collapseExcerpt(leg.error, MAX_LEG_ERROR_CHARS)}` : ''} with no usable output${reasoningOnlyClause(pf)}${outputLengthSkipClause(leg)}`,
+      why: `the leg ended '${leg.status}'${leg.error ? `: ${collapseExcerpt(leg.error, MAX_LEG_ERROR_CHARS)}` : ''} with no usable output${reasoningOnlyClause(pf)}${outputLengthSkipClause(leg, retry.lengthHeld)}`,
       effect: `${firstPass.length} of ${legs.length + missingSeats.length} seats reviewed; `
         + 'the run continues with the bench that did and will exit degraded (2)',
       data: { seat: leg.modelInput || leg.model, status: leg.status, reason: leg.error || null, ...(pf ? { promoted: pf } : {}) }, // #257 R-X14: the machine surface, emit-when-promoted
@@ -153,7 +154,7 @@ async function runStage1(ctx) {
   // leg with no answer text is a dead leg and never reaches this list); named
   // mutants "DEADNOTED" (iterate `legs` instead) and "NONOTE" (drop the loop).
   for (const m of materialized) {
-    if (m.leg && m.leg.finish === 'length') { ctx.degrade.note(truncatedReviewNote(m.modelInput, m.leg)); }
+    if (m.leg && m.leg.finish === 'length') { ctx.degrade.note(require('./output-truncated-note').truncatedReviewNote(m.modelInput, m.leg)); }
   }
   const stillDeadLegs = [...retry.skippedDeadLegs, ...retry.stillDeadLegs];
   const stillDeadWaves = [...retry.skippedDeadWaves, ...retry.stillDeadWaves];
@@ -167,7 +168,7 @@ async function runStage1(ctx) {
   for (const m of materialized) {
     let conformance = 'clean';
     let res = validateFindings(m.text);
-    let attempts = 0;
+    let attempts = 0; const tried = []; // #309 r2: every -p<N> launch's {waveId, leg}, read by findings-lost-note.js below
     // ⚠️ LC-6: the text the repair prompt must carry. A repair solo is a FRESH
     // session — it has no memory of the review turn — so shipping only
     // res.errors asked the model to correct something it had never seen. Two
@@ -208,7 +209,7 @@ async function runStage1(ctx) {
         tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
         fallback: o.fallback, catalog: o.catalog,
       });
-      ctx.addWave(solo.wave);
+      ctx.addWave(solo.wave); tried.push({ waveId, leg: solo.leg }); // named mutant "TRIEDNOTPUSHED" (tests/council/findings-lost.test.js)
       if (isAbortExit(solo.exitCode)) {
         // SL-2 fix-wave: this used to read the pre-retry `deadWaves` binding —
         // run.js persists this return into stage-1 state before the abort
@@ -229,7 +230,7 @@ async function runStage1(ctx) {
         wasChair: false, conformance: res.ok ? 'clean' : 'unstructured' }));
       if (res.ok) { conformance = 'repaired'; }
     }
-    if (!res.ok) { conformance = 'unstructured'; }
+    if (!res.ok) { conformance = 'unstructured'; require('./findings-lost-note').noteFindingsLost(ctx, { m, tried, retry }); } // #309 r2 (owner ruling 2026-12-05): every repair failed or was skipped for --max-cost — announced, exit 2; named mutant "HOOKDROPPED"
     // ⚠️ LC-11. `text` below is ALWAYS the seat's own prose — never the repair's
     // output, which is a bare JSON block by design (briefings.js:19-26
     // deliberately omits the two-part prose framing from repair prompts).

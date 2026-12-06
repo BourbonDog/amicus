@@ -5,6 +5,58 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A council seat that runs out of output room is relaunched once at double the budget.** A Stage-1
+  seat (bench, critic or lens) that ends `error` with an `OUTPUT_LENGTH:` reason used to be a lost
+  seat with no retry. It is now relaunched once at twice the output budget its
+  first attempt ran at: your `outputBudget`, else an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you
+  exported, else the engine's 32,000. If the retry delivers, the `Recovered:` line names the budget
+  (`... and was relaunched once at 64000 output tokens`) and the run exits 0, unless the healed
+  review has no valid findings block and its findings repairs, which still run on the run's own
+  engine at the original budget, fail too: then the seat's findings never reach the tally, a
+  `findings-lost` notice corrects the `Recovered:` line and names both budgets (`its review was
+  retried with 64000 output tokens requested and its repair ran on the run's own engine, started at
+  32000`), and the
+  run exits 2 (see Fixed below; running that repair at the doubled budget is BACKLOG B-CL-22); if it dies too, the seat
+  is lost as before, with no third attempt, and its notice names the reservation it was retried at
+  (`its once-only retry at 64000 output tokens also ended ...`), whatever killed it — a credit
+  refusal included. The retry runs on one engine of its own, started at the
+  larger budget and verified exactly as the run's own engine is before any seat is launched on it.
+  The retry does not run, and the seat's notice says why, when the budget the seat ran at is not
+  known, when the model's output ceiling in Amicus's catalog is less than double that budget (so doubling could only be
+  clamped to nearly the same budget), when `--max-cost` has no room
+  left (including a launch the pre-launch estimate, taken at the doubled budget, refuses), when the
+  retry's engine did not start, or when it could not be verified (a separate notice
+  then quotes the engine's error). A retry is never requested at the same budget, but the engine
+  applies its own per-model output ceiling too (its own models.dev copy, which can differ from
+  Amicus's catalog), so a retry that passes the check can still be reserved below the doubled
+  figure, and one whose ceiling is unknown (no catalog entry, or a CI runner, which has no catalog)
+  is requested as it is and can be wasted and billed; the notes and the ledger name the budget
+  requested. With
+  `outputBudget` set, the retry doubles it, and OpenRouter checks that reservation against your
+  remaining credit before serving. A fanout leg's spend-ledger row now records the output budget
+  its engine was started with as an optional `outputBudget` field (`amicus spend --rows`), so the retry's row
+  shows the doubled figure; older rows, and rows from an engine with no stated budget, carry no such
+  field. The `OUTPUT_LENGTH` reason and the cut-review note now say
+  `raise outputBudget in config.json or lower the reasoning effort`. A run in which no seat dies this
+  way is unchanged. See "When a seat runs out of room" in `docs/configuration.md`. (#309)
+
+### Fixed
+
+- **A council seat whose findings never reached the tally is announced, and the run exits 2.** When a
+  Stage-1 seat's review (bench, critic or lens; first attempt or retried) had no valid findings block
+  and both findings repairs failed, or were skipped because `--max-cost` had no room, the seat's prose
+  still reached the judges and the chair but it contributed no findings, and nothing said so: no
+  notice, no "What was lost" row, exit 0. Now one `Notice: seat <seat>'s findings did not reach the
+  tally — …` per such seat names each repair's outcome (or `skipped: --max-cost had no room`), is
+  recorded in `run.json` and `verdict.json` `degrades[]` on the new `findings-lost` channel, is listed
+  under "What was lost" in the report and on the end-of-run notice line (`N of M seats' findings did not
+  reach the tally (<seats>)`), and makes the run exit degraded (2). The seat still counts as reviewed
+  in `seatsReviewed`, and it is not a lost seat (`seatLoss` and the CI's lost-seat list do not count it).
+  A repair that succeeded or was refused, a seat with a valid block, and a dead seat are reported as
+  before; a run in which no repair fails is unchanged. (#309)
+
 ## [4.17.0] - 2026-12-05
 
 A hardening release for paths, project configuration, MCP calls and the processes amicus starts:
