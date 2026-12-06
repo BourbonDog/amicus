@@ -17,7 +17,7 @@
 const { materializeReviews, isAbortExit } = require('./run-launch');
 const runState = require('./run-state');
 const { resolveNoOutputBackstopMs } = require('../utils/no-output-backstop');
-const { retryBackstopMs } = require('./run-retry-window');
+const { retryBackstopMs } = require('./run-retry-window'); const { lengthRetryClause } = require('./run-retry-gate'); // #309: the heal names the length pass's budget
 const { waveStillDeadNote, srcLegStillDeadNote, retryLegStillDeadNote, missingLegStillDeadNote,
   reasoningOnlyClause, boundReason } = require('./run-retry-notes'); // #257: the clause + R-X42's prose cap
 // briefingFor + bindRetryWave live in ./run-retry-launch (v4.8 T-A2 split); the pad/bind core it wraps is stage1-bind.js :: bindPaddedWave (SI-27).
@@ -223,9 +223,9 @@ async function retryStage1Losses(ctx, { deadWaves = [], deadLegs = [],
             ? `its first wave ${ff.waveId} produced no legs (${boundReason(ff.reason)}) and was relaunched once`
             : ff.class === 'missing'
               ? `${boundReason(ff.reason)} in wave ${ff.waveId}, and it was relaunched once`
-              : `its first leg ended '${ff ? ff.status : 'unknown'}' with no usable output${reasoningOnlyClause(ff && ff.promoted)} and was relaunched once`,
+              : `its first leg ended '${ff ? ff.status : 'unknown'}' with no usable output${reasoningOnlyClause(ff && ff.promoted)} and was relaunched once${lengthRetryClause(o)}`,
           effect: 'The seat is in this council; nothing was lost',
-          data: { seat, retryWaveId: unit.waveId, retryOfWaveId: unit.retryOfWaveId, firstFailure: ff } });
+          data: { seat, retryWaveId: unit.waveId, retryOfWaveId: unit.retryOfWaveId, firstFailure: ff, ...(o.lengthRetry ? { outputBudget: o.lengthRetry.budget } : {}) } }); // #309; named mutants "HEALBUDGETDROPPED" (drop the spread), "CLAUSEDROPPEDHEAL" (drop `${lengthRetryClause(o)}` above)
       } else {
         out.stillDeadNotes.push(retryLegStillDeadNote(seat, ff, leg, unit, counts));
         out.attemptedSeats.add(key);

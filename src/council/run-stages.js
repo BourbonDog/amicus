@@ -20,7 +20,7 @@
 const { validateFindings, countAttemptedFindings } = require('./findings');
 const briefings = require('./briefings');
 const { materializeReviews, isAbortExit } = require('./run-launch');
-const { retryStage1Losses } = require('./run-retry');
+const { retryStage1WithLength } = require('./run-retry-length'); // #309: the once-only retry, then ONE length pass
 const runState = require('./run-state');
 const { runStage2 } = require('./run-stage2');
 const { launchStage1 } = require('./run-stage1-launch');
@@ -87,7 +87,7 @@ async function runStage1(ctx) {
   // un-flips, so a degrade for a seat the retry saves must never fire at all.
   // `total` counts SEATS: legs.length alone renders "1 of 1 seats reviewed"
   // beside a degrade when a seat's leg never returned.
-  const retry = await retryStage1Losses(ctx, { deadWaves: allDeadWaves, deadLegs: deadLegs0, seatOf,
+  const retry = await retryStage1WithLength(ctx, { deadWaves: allDeadWaves, deadLegs: deadLegs0, seatOf,
     counts: { reviewed: firstPass.length, total: legs.length + missingSeats.length } });
   if (retry.aborted) {
     // Final whole-branch review: same bug class as the post-retry-repair
@@ -125,7 +125,7 @@ async function runStage1(ctx) {
       // judgeDeadNote`, #219). `data.reason` stays VERBATIM: machine surface, not a sentence.
       // The cap bounds provider NOISE, never an amicus-minted reason — the ruling and the
       // measurements are at `run-retry-notes.js :: MAX_LEG_ERROR_CHARS`. Mutant "DEADLEGPROSERAW".
-      why: `the leg ended '${leg.status}'${leg.error ? `: ${collapseExcerpt(leg.error, MAX_LEG_ERROR_CHARS)}` : ''} with no usable output${reasoningOnlyClause(pf)}${outputLengthSkipClause(leg)}`,
+      why: `the leg ended '${leg.status}'${leg.error ? `: ${collapseExcerpt(leg.error, MAX_LEG_ERROR_CHARS)}` : ''} with no usable output${reasoningOnlyClause(pf)}${outputLengthSkipClause(leg, retry.lengthHeld)}`,
       effect: `${firstPass.length} of ${legs.length + missingSeats.length} seats reviewed; `
         + 'the run continues with the bench that did and will exit degraded (2)',
       data: { seat: leg.modelInput || leg.model, status: leg.status, reason: leg.error || null, ...(pf ? { promoted: pf } : {}) }, // #257 R-X14: the machine surface, emit-when-promoted

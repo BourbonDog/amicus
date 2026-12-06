@@ -844,6 +844,8 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
   // amicus-minted reason still rides the note whole (#257 R-X38's ruling: the prose cap bounds
   // PROVIDER noise, never a reason amicus minted), and the note now says why no retry ran.
   // The second mock is a retry that WOULD heal the seat: the gate must not ask.
+  // #309: this ctx has no `engineServer`, so the budget in force is unknown and the length retry
+  // is skipped as budget-unknown; the healing arm is pinned by the two runStage1 tests below.
   test('an OUTPUT_LENGTH death is a dead leg announced without a relaunch (D-06): its note carries the amicus-minted reason verbatim and says why, and gets NO truncation note', async () => {
     const { formatOutputLengthReason } = require('../../src/utils/output-length');
     const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
@@ -864,7 +866,7 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
     const n = ctx._notes.find((x) => x.channel === 'dead-leg');
     expect(MINTED.length).toBeGreaterThan(200);          // it was truncated under the old cap
     expect(n.why).toBe(`the leg ended 'error': ${MINTED} with no usable output; `
-      + 'its once-only retry was skipped: a relaunch reserves the same output budget');
+      + 'its retry at a larger output budget was skipped: the budget its first attempt ran at is not known');
     // The clause the #257 ruling exists for, named so a future cap change reds HERE and not only
     // in tests/council/run-retry-notes.test.js's minted-reason corpus.
     expect(n.why).toContain('raise outputBudget in config.json (docs/configuration.md, Output budget)');
@@ -897,7 +899,7 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
     const n = ctx._notes.find((x) => x.channel === 'dead-leg');
     expect(n.what).toBe('seat crit did not review');
     expect(n.why).toBe(`the leg ended 'error': ${MINTED} with no usable output; `
-      + 'its once-only retry was skipped: a relaunch reserves the same output budget');
+      + 'its retry at a larger output budget was skipped: the budget its first attempt ran at is not known');
     expect(r.degraded).toBe(true);
   });
 
@@ -906,6 +908,9 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
   // guard skips the `held` unit before its D7 cost arm is ever consulted, so the cost arm never sees
   // an OUTPUT_LENGTH leg (the spy counts ONE consultation, the bench unit's), and a leg the cost arm
   // skipped carries no clause. (Before the gate existed, at Task 2, the cost arm did skip this leg.)
+  // #309: with an engine handle the held leg is ELIGIBLE for the length pass, and THAT pass's cost
+  // arm skips it: two consultations (the first pass's bench unit, then the length unit), and the
+  // clause is the over-budget one.
   test('D-06: over max-cost the OUTPUT_LENGTH leg is still skipped by the hold and says why; a leg the cost arm skipped gets no clause', async () => {
     const { formatOutputLengthReason } = require('../../src/utils/output-length');
     const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
@@ -913,16 +918,17 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
     const dead = { ...deadLeg('b', 'error', MINTED, 'abc123-s1', 2), finish: 'length' };
     const overBudget = jest.fn(() => true);
     const ctx = makeCtx({ models: ['a', 'b', 'c'], overBudget });
+    ctx.engineServer = () => ({ outputBudget: 64000, ambientOutputTokenFlag: null });
     ctx.launchers.launchWave.mockResolvedValueOnce({ wave: { waveId: 'abc123-s1',
       legs: [usableLeg('a', 'abc123-s1', 1), dead, deadLeg('c', 'error', 'boom', 'abc123-s1', 3)] }, exitCode: 0 });
     const r = await runStage1(ctx);
     expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(1); // no retry launch
-    expect(overBudget).toHaveBeenCalledTimes(1);               // the bench unit's D7 check, never the held unit's
+    expect(overBudget).toHaveBeenCalledTimes(2);               // the bench unit's D7 check, then the length unit's
     const n = ctx._notes.find((x) => x.channel === 'dead-leg' && x.data.seat === 'b');
     // Named mutant "CLAUSEDROPPED" (run-stages.js stops appending
     // run-retry-gate.js :: outputLengthSkipClause): the note loses its clause, and this line reds.
     expect(n.why).toBe(`the leg ended 'error': ${MINTED} with no usable output; `
-      + 'its once-only retry was skipped: a relaunch reserves the same output budget');
+      + 'its retry at a larger output budget was skipped: --max-cost has no room left for it');
     expect(n.why).toContain('outputBudget is 64000'); // the budget in force, named by the minted reason
     // No retryWaveId: nothing was relaunched (live-dead-seats.js :: deadSeats reads it alone).
     expect(n.data).toEqual({ seat: 'b', status: 'error', reason: MINTED });
@@ -966,7 +972,7 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
     expect(ctx._notes.map((n) => n.channel)).toEqual(['stage1-retry', 'dead-leg']);
     expect(ctx._notes[0].data.firstFailure.seatId).toBe('deepseek#1');
     expect(ctx._notes[1].why).toBe(`the leg ended 'error': ${MINTED} with no usable output; `
-      + 'its once-only retry was skipped: a relaunch reserves the same output budget');
+      + 'its retry at a larger output budget was skipped: the budget its first attempt ran at is not known');
     expect(ctx._notes[1].data).toEqual({ seat: 'deepseek', status: 'error', reason: MINTED });
     // #1's retry leg is its review, bound to #1 (run-assemble.js :: buildTallyInput builds its row
     // from `reviews`, so extraRows below holds only #1's superseded half).
@@ -980,6 +986,56 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
       row('superseded', { usage: cost(0.02) }),
       row('seat', { seat: 'deepseek#2', usage: cost(0.03) }),
     ]);
+    expect(r.degraded).toBe(true);
+  });
+
+  // #309: with the run's engine handle on the ctx (run.js's `ctx.engineServer`), a held seat is
+  // relaunched ONCE at double the budget in force (engine default 32000 -> 64000), on its own
+  // `-s1o1` wave. The hermetic catalog is empty, so no ceiling stops it.
+  const DEFAULT_ENGINE = () => ({ outputBudget: null, ambientOutputTokenFlag: null });
+  test('runStage1: a seat healed by the length retry is a review, its first leg a superseded row, and the run is not degraded', async () => {
+    const { formatOutputLengthReason } = require('../../src/utils/output-length');
+    const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
+      budget: null, reasoningOnly: true, ambientFlag: null });
+    const dead = { ...deadLeg('b', 'error', MINTED, 'abc123-s1', 2), finish: 'length' };
+    const ctx = makeCtx({ models: ['a', 'b'] });
+    ctx.engineServer = DEFAULT_ENGINE;
+    ctx.launchers.launchWave
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1', legs: [usableLeg('a', 'abc123-s1', 1), dead] }, exitCode: 0 })
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1o1', legs: [usableLeg('b', 'abc123-s1o1', 1)] }, exitCode: 0 });
+    const r = await runStage1(ctx);
+    expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(2);
+    expect(ctx.launchers.launchWave.mock.calls[1][0]).toMatchObject({ waveId: 'abc123-s1o1',
+      retryOfWaveId: 'abc123-s1', models: ['b'], outputBudget: 64000 });
+    expect(r.reviews.map((x) => [x.modelInput, x.leg.waveId])).toEqual([['a', 'abc123-s1'], ['b', 'abc123-s1o1']]);
+    expect(ctx._notes.map((n) => n.channel)).toEqual(['stage1-retry']);
+    expect(ctx._notes[0].why.endsWith('and was relaunched once at 64000 output tokens')).toBe(true);
+    expect(r.extraRows.filter((x) => x.model === 'b').map((x) => [x.role, x.status, x.waveId]))
+      .toEqual([['superseded', 'error', 'abc123-s1']]);
+    expect(r.degraded).toBe(false);
+  });
+
+  test('runStage1: a seat still lost after the length retry has one dead-seat row and the run is degraded', async () => {
+    const { formatOutputLengthReason } = require('../../src/utils/output-length');
+    const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
+      budget: null, reasoningOnly: true, ambientFlag: null });
+    const AGAIN = formatOutputLengthReason({ tokens: { reasoning: 64000, output: 0 },
+      budget: 64000, reasoningOnly: true, ambientFlag: null });
+    const dead = { ...deadLeg('b', 'error', MINTED, 'abc123-s1', 2), finish: 'length' };
+    const deadAgain = { ...deadLeg('b', 'error', AGAIN, 'abc123-s1o1', 1), finish: 'length' };
+    const ctx = makeCtx({ models: ['a', 'b'] });
+    ctx.engineServer = DEFAULT_ENGINE;
+    ctx.launchers.launchWave
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1', legs: [usableLeg('a', 'abc123-s1', 1), dead] }, exitCode: 0 })
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1o1', legs: [deadAgain] }, exitCode: 0 });
+    const r = await runStage1(ctx);
+    expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(2); // Stage 1 and ONE length retry
+    expect(r.reviews.map((x) => x.modelInput)).toEqual(['a']);
+    expect(ctx._notes.filter((n) => n.channel === 'stage1-retry')).toHaveLength(0);
+    const rowsB = r.extraRows.filter((x) => x.model === 'b');
+    expect(rowsB.filter((x) => x.role === 'seat')).toHaveLength(1); // one dead-seat row
+    expect(rowsB.map((x) => [x.role, x.status, x.waveId]))
+      .toEqual([['superseded', 'error', 'abc123-s1'], ['seat', 'error', 'abc123-s1o1']]);
     expect(r.degraded).toBe(true);
   });
 
@@ -2192,7 +2248,8 @@ describe('v4.8 T-A5: a SKIPPED first leg is refused a superseded row', () => {
   // taskId-less twins collapsing onto one row: that is R2's pre-existing floor, identical on main.
   const { formatOutputLengthReason } = require('../../src/utils/output-length');
   const cost = (amount) => ({ cost: { amount, source: 'reported' } });
-  const CLAUSE = '; its once-only retry was skipped: a relaunch reserves the same output budget';
+  // #309: makeCtx carries no `engineServer`, so the length pass knows no budget and holds the leg.
+  const CLAUSE = '; its retry at a larger output budget was skipped: the budget its first attempt ran at is not known';
   const heldTwinRun = async (firstLegs, retryLegs, overBudget) => {
     const { createDegradeSink } = require('../../src/council/run-degrade');
     const ctx = makeCtx({ models: ['deepseek', 'deepseek'], ...(overBudget ? { overBudget } : {}) });

@@ -182,7 +182,9 @@ function groupStage1Losses(o, deadWaves = [], deadLegs = [], seatOf = new Map(),
   twins = twinAliases(o.seats)) {
   const isCriticWave = (w) =>
     w.waveId === `${o.runId}-c1` || (!!o.critic && (w.models || []).includes(o.critic));
-  const bench = { unit: 'bench', waveId: `${o.runId}-s1r1`, retryOfWaveId: `${o.runId}-s1`,
+  // #309: the length pass (`o.lengthRetry`, run-retry-length.js) launches on `o1` waves, never `r1`.
+  const sfx = o.lengthRetry ? 'o1' : 'r1'; // Named mutant "LENGTHSUFFIXR1": `'r1'` on both arms
+  const bench = { unit: 'bench', waveId: `${o.runId}-s1${sfx}`, retryOfWaveId: `${o.runId}-s1`,
     models: [], seats: [], firstFailures: [], srcWaves: [], srcLegs: [] };
   const held = { unit: 'held', heldFor: 'OUTPUT_LENGTH', waveId: null, retryOfWaveId: null,
     models: [], seats: [], firstFailures: [], srcWaves: [], srcLegs: [] };
@@ -192,7 +194,7 @@ function groupStage1Losses(o, deadWaves = [], deadLegs = [], seatOf = new Map(),
   // (a caller with no o.seats): `[null]` says "unidentified", `[]` would say
   // "no slot at all" and shift the retry roster.
   const criticSeatObj = (o.seats || []).find(s => s.alias === o.critic) || null;
-  const criticUnit = { unit: 'critic', waveId: `${o.runId}-c1r1`, retryOfWaveId: `${o.runId}-c1`,
+  const criticUnit = { unit: 'critic', waveId: `${o.runId}-c1${sfx}`, retryOfWaveId: `${o.runId}-c1`,
     models: o.critic ? [o.critic] : [], seats: o.critic ? [criticSeatObj] : [],
     firstFailures: [], srcWaves: [], srcLegs: [] };
 
@@ -207,7 +209,7 @@ function groupStage1Losses(o, deadWaves = [], deadLegs = [], seatOf = new Map(),
       lensUnits.set(i, i === null
         ? { unit: 'lens', lensIndex: null, waveId: null, retryOfWaveId: null,
           models: [], seats: [], firstFailures: [], srcWaves: [], srcLegs: [] }
-        : { unit: 'lens', lensIndex: i, waveId: `${o.runId}-l${i}r1`,
+        : { unit: 'lens', lensIndex: i, waveId: `${o.runId}-l${i}${sfx}`,
           retryOfWaveId: `${o.runId}-l${i}`, models: [], seats: [],
           firstFailures: [], srcWaves: [], srcLegs: [] });
     }
@@ -243,7 +245,9 @@ function groupStage1Losses(o, deadWaves = [], deadLegs = [], seatOf = new Map(),
     }
   }
   for (const leg of deadLegs) {
-    if (isOutputLengthLoss(leg)) { held.srcLegs.push(leg); continue; } // D-06; named mutant "LENGTHRETRIED": delete this line
+    // D-06; named mutant "LENGTHRETRIED": delete this line. #309: on the length pass the leg is an
+    // ordinary loss; named mutant "HELDONLENGTHPASS": drop the `!o.lengthRetry &&` gate.
+    if (!o.lengthRetry && isOutputLengthLoss(leg)) { held.srcLegs.push(leg); continue; }
     const seat = leg.modelInput || leg.model;
     const pf = promotedFacts(leg);
     const ff = { seat, class: 'leg', status: leg.status, reason: leg.error || null,

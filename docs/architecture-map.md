@@ -674,7 +674,7 @@ evals/
 | `council/run-retry-group.js` |  | `lensIndexOf()`, `recordFailure()`, `groupStage1Losses()`, `planStillDeadSources()`, `seatKey()` |
 | `council/run-retry-keys.js` |  | `seatKey()`, `twinAliases()`, `legLossKey()`, `srcLegClaimer()` |
 | `council/run-retry-launch.js` |  | `briefingFor()`, `bindRetryWave()` |
-| `council/run-retry-length.js` | #309: which held OUTPUT_LENGTH seats can retry once at DOUBLE the output budget their first | `budgetInForce()`, `planLengthRetry()`, `ceilingLookup()` |
+| `council/run-retry-length.js` | #309: which held OUTPUT_LENGTH seats can retry once at DOUBLE the output budget their first | `budgetInForce()`, `planLengthRetry()`, `ceilingLookup()`, `retryStage1WithLength()` |
 | `council/run-retry-notes.js` |  | `waveStillDeadNote()`, `skippedWaveNote()`, `srcLegStillDeadNote()`, `retryLegStillDeadNote()`, `missingLegStillDeadNote()` |
 | `council/run-retry-window.js` | The Stage-1 retry's no-output window: how long a RELAUNCHED leg may stay | `retryBackstopMs()` |
 | `council/run-retry.js` |  | `groupStage1Losses()`, `retryStage1Losses()` |
