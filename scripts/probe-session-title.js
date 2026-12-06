@@ -27,14 +27,18 @@
  * start, then SESSION_SETTLE_MS more, which is what catches a second request. The
  * whole run (engine start included) has RUN_DEADLINE_MS from this process's start;
  * every wait is capped by the time left in it. A missing leg or the run deadline is
- * TIMEOUT (worded apart), and so is an engine start that timed out; an engine that
- * exited or could not start is FAIL ("the engine did not start: ..."). In every one
- * of those the probe stops and writes its digest and verdict. They are NOT written
- * when the process is killed (runOuter's INNER_KILL_MS, or any other signal), on a
- * usage error or sandbox refusal (exit 1 before any engine), when the capture
- * server cannot listen, or when the caller removed the --out directory. Measured: ~0.3 s per prompt locally (~37 s whole run, most of it
- * the phase settle), 15–23 s per prompt on the CI runner image 20261129.15.1
- * (125–175 s whole run), cause unknown (BACKLOG B-CL-32).
+ * TIMEOUT (worded apart), and so is a session whose settle the run deadline cut
+ * (never PASS: it was not fully observed) and an engine start that timed out; an
+ * engine that exited or could not start is FAIL ("the engine did not start: ...").
+ * In every one of those the probe stops and writes its digest and verdict. A SIGTERM
+ * (runOuterBounded's at INNER_KILL_MS, or any other) writes a partial digest, verdict
+ * KILLED, unjudged, and exits 143. Nothing is written on a SIGKILL or a Windows kill
+ * (TerminateProcess), a usage error or sandbox refusal (exit 1 before any engine), a
+ * capture server that cannot listen, or a removed --out directory. Measured: ~0.3 s
+ * per prompt locally (~37 s whole run, most of it the phase settle); 125–175 s whole
+ * run on the CI runner image 20261129.15.1, and in the one run logged per request
+ * (PR #314, 148 s) that time was one session's 105.7 s stall before its leg, the
+ * other five under 4 s; cause unknown (BACKLOG B-CL-32).
  *
  * Every output line carries the elapsed seconds; each request is printed as it
  * arrives with its model and owner, and on Linux a resource line is printed every
@@ -66,10 +70,13 @@ const SESSION_DEADLINE_MS = 120000; // per session, from its start
 // engine start S + 15 (phase settle) + 6 x (L + 3) <= 300: legs up to L = 34 s with the worst
 // engine start the harness allows (60 s, startEngine's timeout), 43 s with a 5 s start. Any
 // slower run ends as TIMEOUT at 300 s; wrap-up (engine close, capture close capped at
-// CLOSE_CAP_MS, digest write) takes under 5 s. The chain above it: runOuter kills this process
-// at INNER_KILL_MS (330 s), the canary's spawn timeout is 360 s and its jest timeout 420 s.
+// CLOSE_CAP_MS, digest write) takes under 5 s. The chain above it: runOuterBounded SIGTERMs
+// this process at INNER_KILL_MS (330 s; it writes a partial KILLED digest, waiting at most
+// 5 s for a pending engine start), SIGKILLs it KILL_GRACE_MS later (340 s); the canary's
+// spawn timeout is 360 s and its jest timeout 420 s.
 const RUN_DEADLINE_MS = 300000;
 const INNER_KILL_MS = RUN_DEADLINE_MS + 30000;
+const KILL_GRACE_MS = 10000;
 const CLOSE_CAP_MS = 3000;
 const RESOURCE_EVERY_MS = 10000;
 const REPO = path.join(__dirname, '..');
@@ -99,6 +106,7 @@ async function runSession(ctx, key, create, directory) {
   const end = Math.min(meta.startAt + SESSION_DEADLINE_MS, ctx.runEnd);
   const deadline = end === ctx.runEnd && ctx.runEnd < meta.startAt + SESSION_DEADLINE_MS ? 'run' : 'session';
   ctx.current = key;
+  ctx.running = meta;
   log(`session ${key}: start`);
   try {
     const sessionId = await within(create(), end - Date.now());
@@ -108,7 +116,9 @@ async function runSession(ctx, key, create, directory) {
     }), end - Date.now());
     for (let legAt = null; ;) {
       if (legAt === null) { const leg = ctx.seen.find((r) => J.isLegOf(r, key, ctx.keys)); if (leg) { legAt = leg.at; } }
-      if (legAt !== null && (Date.now() - legAt >= SESSION_SETTLE_MS || Date.now() >= ctx.runEnd)) { break; }
+      if (legAt !== null && Date.now() - legAt >= SESSION_SETTLE_MS) { break; }
+      // the run deadline cut the settle: the session was never fully observed, so it can never PASS
+      if (legAt !== null && Date.now() >= ctx.runEnd) { Object.assign(meta, { timedOut: true, deadline: 'run', settleCut: true }); break; }
       if (legAt === null && Date.now() >= end) { Object.assign(meta, { timedOut: true, deadline }); break; }
       await sb.sleep(150);
     }
@@ -117,7 +127,8 @@ async function runSession(ctx, key, create, directory) {
   }
   meta.endAt = Date.now();
   ctx.current = null;
-  const why = deadline === 'run' ? `the run deadline (${ctx.runMs / 1000} s) was reached` : `no leg request within ${SESSION_DEADLINE_MS / 1000} s`;
+  ctx.running = null;
+  const why = meta.settleCut ? 'the run deadline cut its settle' : deadline === 'run' ? `the run deadline (${ctx.runMs / 1000} s) was reached` : `no leg request within ${SESSION_DEADLINE_MS / 1000} s`;
   log(`session ${key}: end${meta.timedOut ? ` — TIMED OUT, ${why}` : ''}${meta.threw ? ` — THREW ${meta.threw}` : ''}`);
   return meta;
 }
@@ -153,7 +164,7 @@ async function main() {
     }, dir],
   ];
   const metas = arms.flatMap(([arm]) => Array.from({ length: n }, (_, i) => ({ key: `${arm}-${i}` })));
-  const ctx = { seen: [], current: null, client: null, keys: new Set(metas.map((m) => m.key)), runEnd: t0 + runMs, runMs };
+  const ctx = { seen: [], current: null, running: null, client: null, keys: new Set(metas.map((m) => m.key)), runEnd: t0 + runMs, runMs };
   let delayed = false;
   const cap = await sb.startCapture(({ res, body, sse }) => {
     const record = () => {
@@ -181,6 +192,38 @@ async function main() {
     options: { baseURL: `${cap.origin}/api/v1`, apiKey: 'probe-key' }, models: { [MODEL]: {} } } } }, undefined);
   // an engine that comes up after the run deadline gave up on it is closed, never left running
   const late = pending.then((e) => { if (abandoned) { try { e.server.close(); } catch { /* gone */ } log('engine: started late; closed'); } }, () => {});
+  const toDigest = (s) => ({ ...s, startAt: s.startAt && secs(s.startAt), endAt: s.endAt && secs(s.endAt),
+    requests: s.requests.map((q) => ({ ...q, at: secs(q.at) })) });
+  /** Synchronous; only when the --out dir (created by the outer) still exists. @returns {void} */
+  const writeDigest = ({ sessions, phaseA, ...rest }) => {
+    if (!outPath) { return; }
+    if (!fs.existsSync(path.dirname(outPath))) { log(`digest: NOT written, ${path.dirname(outPath)} no longer exists`); return; }
+    fs.writeFileSync(outPath, JSON.stringify({
+      engine, model: MODEL,
+      settle: { sessionMs: SESSION_SETTLE_MS, phaseMs: PHASE_SETTLE_MS, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs },
+      attribution: 'a request belongs to the session whose marker (probe-267-<arm>-<i>) its user messages carry; '
+        + 'one with no known marker falls back to the session whose window it arrived in (by: "window"), else owner null',
+      engineStart, delayLeg: delay, elapsedS: secs(Date.now()), ...rest,
+      phaseA: phaseA.map((q) => ({ ...q, at: secs(q.at) })), sessions: sessions.map(toDigest),
+    }, null, 2) + '\n');
+    log(`digest: ${outPath}`);
+  };
+  // runOuterBounded SIGTERMs this process at INNER_KILL_MS (Linux/macOS; Windows kills outright):
+  // write what was captured so far, unjudged (KILLED), close the engine, exit 143. Never throws.
+  process.once('SIGTERM', () => {
+    try {
+      const where = ctx.running ? ` during session ${ctx.running.key}` : (server ? '' : ' before the engine started');
+      log(`SIGTERM: writing a partial digest${where}, closing the engine`);
+      abandoned = true;
+      const all = metas.map((m) => done.get(m.key)
+        || (ctx.running && ctx.running.key === m.key ? { ...ctx.running, inProgress: true } : { ...m, skipped: true }));
+      writeDigest({ ...J.assemble(ctx.seen, all, phaseBStart), killed: 'SIGTERM', verdict: 'KILLED',
+        why: `killed by SIGTERM at ${secs(Date.now())} s${where}; not judged` });
+    } catch { /* a signal handler must not throw */ }
+    try { if (server) { server.close(); } } catch { /* engine gone */ }
+    if (server || !engineStart.ok) { process.exit(143); }
+    within(late, 5000).catch(() => {}).finally(() => process.exit(143)); // a pending start: close it if it comes up
+  });
   try {
     try {
       ({ server, client: ctx.client } = await within(pending, ctx.runEnd - Date.now()));
@@ -190,8 +233,6 @@ async function main() {
       log(`engine: did not start after ${engineStart.ms} ms — ${engineStart.error.split('\n')[0]}`);
     }
     engineStart.ms = engineStart.ms ?? Date.now() - startAt;
-    // runOuter's INNER_KILL_MS timeout SIGTERMs this process (Linux/macOS): close the engine first
-    process.once('SIGTERM', () => { log('SIGTERM: closing the engine'); try { server.close(); } catch { /* gone */ } process.exit(143); });
     if (engineStart.ok) { log('engine: started'); }
     outer: for (const [arm, create, directory] of engineStart.ok ? arms : []) {
       if (arm === 'untitled') {
@@ -212,37 +253,23 @@ async function main() {
   }
   const all = metas.map((m) => done.get(m.key) || { ...m, skipped: true });
   const { sessions, phaseA } = J.assemble(ctx.seen, all, phaseBStart);
-  const toDigest = (s) => ({ ...s, startAt: s.startAt && secs(s.startAt), endAt: s.endAt && secs(s.endAt),
-    requests: s.requests.map((q) => ({ ...q, at: secs(q.at) })) });
   const byArm = {};
   for (const s of sessions) { (byArm[J.armOf(s.key)] = byArm[J.armOf(s.key)] || []).push(s); }
   for (const s of sessions) {
     const models = s.requests.map((q) => `${q.model}${q.late ? ' (late)' : ''}${q.by === 'window' ? ' (by window)' : ''}`).join(' > ');
-    log(`${s.key.padEnd(18)} ${models || '(no requests)'}${s.timedOut ? ` — TIMED OUT (${s.deadline} deadline)` : ''}${s.skipped ? ' — not run' : ''}${s.threw ? ` — THREW ${s.threw}` : ''}`);
+    log(`${s.key.padEnd(18)} ${models || '(no requests)'}${s.timedOut ? ` — TIMED OUT (${s.settleCut ? 'run deadline in its settle' : `${s.deadline} deadline`})` : ''}${s.skipped ? ' — not run' : ''}${s.threw ? ` — THREW ${s.threw}` : ''}`);
   }
   const amicus = [...(byArm.amicus || []), ...(byArm['amicus-unscoped'] || [])];
   const { verdict, why } = J.judge({ amicus, untitled: byArm.untitled || [], phaseA, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs, engineStart });
   log(`verdict: ${verdict} — ${why}`);
-  if (outPath && fs.existsSync(path.dirname(outPath))) { // the outer created it; gone means the caller gave up
-    fs.writeFileSync(outPath, JSON.stringify({
-      engine, model: MODEL,
-      settle: { sessionMs: SESSION_SETTLE_MS, phaseMs: PHASE_SETTLE_MS, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs },
-      attribution: 'a request belongs to the session whose marker (probe-267-<arm>-<i>) its user messages carry; '
-        + 'one with no known marker falls back to the session whose window it arrived in (by: "window"), else owner null',
-      engineStart, delayLeg: delay, elapsedS: secs(Date.now()), verdict, why,
-      phaseA: phaseA.map((q) => ({ ...q, at: secs(q.at) })), sessions: sessions.map(toDigest),
-    }, null, 2) + '\n');
-    log(`digest: ${outPath}`);
-  } else if (outPath) {
-    log(`digest: NOT written, ${path.dirname(outPath)} no longer exists`);
-  }
+  writeDigest({ sessions, phaseA, verdict, why });
   // only after an abandoned start (a run deadline shorter than the SDK's 60 s start timeout):
   // wait for that start to settle so a late engine is closed before this process exits
   if (abandoned) { await within(late, 65000).catch(() => log('engine: late start did not settle in 65 s')); }
   process.exit(J.exitCode(verdict));
 }
 
-module.exports = { judge: J.judge, exitCode: J.exitCode, MODEL, SESSION_DEADLINE_MS, RUN_DEADLINE_MS, INNER_KILL_MS };
+module.exports = { judge: J.judge, exitCode: J.exitCode, MODEL, SESSION_DEADLINE_MS, RUN_DEADLINE_MS, INNER_KILL_MS, KILL_GRACE_MS };
 
 if (require.main === module) {
   if (process.argv.slice(2).includes(sb.INNER)) {
@@ -252,6 +279,7 @@ if (require.main === module) {
     const i = argv.indexOf('--out');
     const out = i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : DEFAULT_OUT;
     try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch { /* the inner reports a missing dir */ }
-    process.exit(sb.runOuter(__filename, argv, DEFAULT_OUT, { innerTimeoutMs: INNER_KILL_MS }));
+    sb.runOuterBounded(__filename, argv, DEFAULT_OUT, { innerTimeoutMs: INNER_KILL_MS, graceMs: KILL_GRACE_MS })
+      .then((code) => process.exit(code));
   }
 }

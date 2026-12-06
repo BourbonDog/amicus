@@ -27,7 +27,11 @@
  *           even when a session timed out;
  *   - TIMEOUT a session sent no leg request within its own deadline, or the run
  *           deadline passed during it (`deadline: 'session'|'run'`, worded
- *           apart); the probe stops there and the later sessions are skipped;
+ *           apart), or the run deadline cut a session's settle after its leg came
+ *           (`settleCut`: never fully observed, so never PASS); the probe stops
+ *           there and the later sessions are skipped;
+ *   - KILLED is never returned here: a SIGTERMed probe writes it to a partial
+ *           digest without consulting the judge (exit 143);
  *   - FAIL  an amicus session that threw or did not send exactly one request, or
  *           a phase-A count that differs from the number of amicus sessions;
  *   - BLIND an untitled session showed no side request or no leg request: the
@@ -156,12 +160,14 @@ function judge({ amicus, untitled, phaseA, deadlineMs, runDeadlineMs, engineStar
   if (slow.length > 0) {
     const skipped = all.filter((s) => s.skipped).length;
     const s = (ms, fallback) => (ms ? `${Math.round(ms / 1000)} s` : fallback);
-    const late = slow.filter((x) => legs(x).length > 0).map((x) => x.key).filter(Boolean);
-    const run = slow.filter((x) => x.deadline === 'run');
+    const late = slow.filter((x) => !x.settleCut && legs(x).length > 0).map((x) => x.key).filter(Boolean);
+    const cut = slow.filter((x) => x.settleCut);
+    const run = slow.filter((x) => x.deadline === 'run' && !x.settleCut);
     const own = slow.filter((x) => x.deadline !== 'run');
     const parts = [
       ...(own.length ? [`session ${own.map(name).join(', ')} sent no request to the leg's model within ${s(deadlineMs, 'its deadline')}`] : []),
       ...(run.length ? [`run deadline of ${s(runDeadlineMs, 'the run')} reached during session ${run.map(name).join(', ')}`] : []),
+      ...(cut.length ? [`run deadline of ${s(runDeadlineMs, 'the run')} reached during session ${cut.map((x, i) => `${name(x, i)}'s`).join(', ')} settle`] : []),
     ];
     return { verdict: 'TIMEOUT', why: parts.join('; ')
       + (late.length ? ` (${late.join(', ')}: arrived after the deadline)` : '')
@@ -203,7 +209,7 @@ function engineVerdict(engineStart, skipped) {
 
 /** @returns {number} the process exit code for a verdict; anything unknown fails */
 function exitCode(verdict) {
-  return { PASS: 0, FAIL: 1, BLIND: 2, TIMEOUT: 3 }[verdict] ?? 1;
+  return { PASS: 0, FAIL: 1, BLIND: 2, TIMEOUT: 3, KILLED: 143 }[verdict] ?? 1;
 }
 
 module.exports = { MODEL, MARKER_PREFIX, promptFor, describeRequest, findMarker, armOf, ownerOf, isLegOf, assemble,

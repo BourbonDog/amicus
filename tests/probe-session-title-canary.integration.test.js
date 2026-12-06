@@ -15,16 +15,20 @@
  * tests/probe-session-title-judge.test.js. Zero spend.
  *
  * Timing, measured: about 40 s on a healthy engine (~0.3 s per prompt); 125–175 s
- * on the CI runner image 20261129.15.1, where each prompt took 15–23 s to reach the
- * provider, cause unknown (BACKLOG B-CL-32). The probe bounds itself: a 120 s
+ * on the CI runner image 20261129.15.1; in the one run logged per request (PR #314,
+ * 148 s) one session stalled 105.7 s before its leg and the other five took under
+ * 4 s, cause unknown (BACKLOG B-CL-32). The probe bounds itself: a 120 s
  * per-session deadline and a 300 s whole-run deadline (RUN_DEADLINE_MS, engine start
- * included), after which it stops, writes its digest and verdict (TIMEOUT) in under
- * 5 s; an engine that did not start is reported the same way (TIMEOUT or FAIL, "the
- * engine did not start ..."). No digest means the probe was killed or failed before
- * its engine (usage, sandbox refusal, capture server): the log above says which. A uniformly slow runner passes with legs up to ~34 s (60 s engine start) to
- * ~43 s (5 s start). Behind that: runOuter kills the inner probe at 330 s
- * (INNER_KILL_MS) and removes its sandbox; this spawn times out at 360 s and jest at
- * 420 s, so neither outer limit should ever fire before the probe's own verdict.
+ * included), after which it stops and writes its digest and verdict (TIMEOUT) in
+ * under 5 s; an engine that did not start is reported the same way (TIMEOUT or FAIL,
+ * "the engine did not start ..."). A uniformly slow runner passes with legs up to
+ * ~34 s (60 s engine start) to ~43 s (5 s start). Behind that, the probe's outer
+ * wrapper SIGTERMs the inner at 330 s (INNER_KILL_MS; on Linux/macOS it writes a
+ * partial digest, verdict KILLED, unjudged), SIGKILLs it 10 s later (KILL_GRACE_MS)
+ * and removes its sandbox; this spawn times out at 360 s and jest at 420 s, so
+ * neither should fire before the probe's own verdict. No digest means a SIGKILL or a
+ * Windows kill, or a failure before the engine (usage, sandbox refusal, capture
+ * server): the log above says which.
  *
  * The probe's output is INHERITED, not captured, so every line (elapsed seconds,
  * each request as it arrives, each session start/end) reaches the job log as it is
@@ -36,9 +40,9 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const PROBE = path.join(__dirname, '..', 'scripts', 'probe-session-title.js');
-const { INNER_KILL_MS } = require('../scripts/probe-session-title');
+const { INNER_KILL_MS, KILL_GRACE_MS } = require('../scripts/probe-session-title');
 
-const SPAWN_TIMEOUT_MS = INNER_KILL_MS + 30000; // 360 s
+const SPAWN_TIMEOUT_MS = INNER_KILL_MS + KILL_GRACE_MS + 20000; // 330 + 10 + 20 = 360 s
 const JEST_TIMEOUT_MS = SPAWN_TIMEOUT_MS + 60000; // 420 s
 
 test('the pinned engine sends no title request for a session amicus names (#267)', () => {

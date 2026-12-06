@@ -267,11 +267,13 @@ jobs:
     # tests/probe-session-title-canary.integration.test.js — one more engine start,
     # six sessions, which pins that the engine still sends no hidden title request
     # for a session amicus names (#267); ~40 s on a healthy engine, but 125–175 s
-    # was observed on runner image 20261129.15.1 (each prompt 15–23 s to reach the
-    # provider, cause unknown, BACKLOG B-CL-32); it bounds itself at 120 s per
+    # was observed on runner image 20261129.15.1 (in the one run logged per
+    # request, one session stalled 105.7 s and five took under 4 s; cause
+    # unknown, BACKLOG B-CL-32); it bounds itself at 120 s per
     # session and 300 s per run, writing its verdict on a timeout or a failed
-    # engine start too, unless it is killed (inner kill 330 s, spawn 360 s,
-    # jest 420 s), and prints every line live).
+    # engine start too; its wrapper SIGTERMs it at 330 s (partial digest, verdict
+    # KILLED) and SIGKILLs it at 340 s; spawn 360 s, jest 420 s; it prints every
+    # line live).
     # tests/engine-project-config-canary.integration.test.js — two more engine starts, no session, no prompt: the engine honours OPENCODE_DISABLE_PROJECT_CONFIG.
     #
     # DO NOT ADD SECRETS TO THIS JOB. Paid suites belong on the human-initiated

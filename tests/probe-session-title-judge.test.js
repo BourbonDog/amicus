@@ -256,3 +256,37 @@ describe('probe-session-title engine start', () => {
     expect(judge({ amicus: [...arm('amicus'), ...arm('amicus-unscoped')], untitled: arm('untitled'), phaseA, engineStart: { ok: true, ms: 1500 } }).verdict).toBe('PASS');
   });
 });
+
+// ---- council round on PR #314: a settle cut short by the run deadline is never a PASS ----
+
+describe('probe-session-title settle cut by the run deadline', () => {
+  const judgeWith = (seen, metas) => {
+    const { sessions, phaseA } = assemble(seen, metas, PHASE_B);
+    const arm = (a) => sessions.filter((s) => J.armOf(s.key) === a);
+    return judge({ amicus: [...arm('amicus'), ...arm('amicus-unscoped')], untitled: arm('untitled'), phaseA,
+      deadlineMs: 120000, runDeadlineMs: 300000 });
+  };
+  const cut = (key) => META.map((m) => (m.key === key ? { ...m, timedOut: true, deadline: 'run', settleCut: true } : m));
+
+  it('is TIMEOUT, not PASS, when the final untitled session\'s settle was cut (the full observation window never ran)', () => {
+    const r = judgeWith(healthy(), cut('untitled-1'));
+    expect(r.verdict).toBe('TIMEOUT');
+    expect(r.why).toBe("run deadline of 300 s reached during session untitled-1's settle");
+  });
+
+  it('is TIMEOUT when an amicus session\'s settle was cut, naming later sessions as not run', () => {
+    const seen = healthy().filter((q) => ['amicus-0', 'amicus-1'].includes(q.marker));
+    const metas = cut('amicus-1').map((m) => (META.findIndex((x) => x.key === m.key) > 1 ? { key: m.key, skipped: true } : m));
+    const r = judgeWith(seen, metas);
+    expect(r.verdict).toBe('TIMEOUT');
+    expect(r.why).toBe("run deadline of 300 s reached during session amicus-1's settle; 4 later sessions were not run");
+  });
+
+  it('still FAILs leak evidence already seen in a session whose settle was cut', () => {
+    expect(judgeWith([...healthy(), titleOf('amicus-1', 11.5)], cut('untitled-1')).verdict).toBe('FAIL');
+  });
+
+  it('maps a killed run to a failing exit code', () => {
+    expect(exitCode('KILLED')).toBe(143);
+  });
+});
