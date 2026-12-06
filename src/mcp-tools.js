@@ -404,7 +404,7 @@ function getTools() {
     description:
       'Deterministic council tally over an ASSEMBLED, de-anonymized input ' +
       '(meta + findings + adjudications + rankings). Peers-only tier cascade ' +
-      '(Confirmed/Contested/Disputed/Singleton) + street-cred. Pure + synchronous: ' +
+      '(Confirmed/Contested/Disputed/Unchecked/Singleton) + street-cred. Pure + synchronous: ' +
       'returns the tally record immediately. No subprocess, no polling. Claude ' +
       'assembles the input and may override margin tiers afterward.',
     inputSchema: {

@@ -3004,7 +3004,6 @@ describe('#307 B5 — the --coverage flag is appended only when the installed am
     const end = y.indexOf('esac', at) + 'esac'.length;
     return dedentRun(y.slice(start, end));
   }
-  /** Run it under `bash -e` with a stub `amicus` on PATH; returns the ARGS the step would pass. */
   /** The first bash on the PATH this process runs under, as spawnSync('bash') would find it. */
   const BASH = (() => {
     for (const d of (process.env.PATH || '').split(path.delimiter)) {
@@ -3012,6 +3011,7 @@ describe('#307 B5 — the --coverage flag is appended only when the installed am
     }
     return 'bash';
   })();
+  /** Run it under `bash -e` with a stub `amicus` on PATH; returns the ARGS the step would pass. */
   function argsFor({ stub, withFile }) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-cov-flag-'));
     try {
@@ -3153,7 +3153,21 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
   // New-behaviour tests need jq, GNU sed and bash only; the byte-identity group inside also reads the frozen
   // fixture, which is always present. jq is not installed on this project's Windows development machines:
   // these skip with a named reason there and RUN on the Linux CI runners, where jq is preinstalled.
-  const maybe = jqAvailable && gnuSed ? describe : describe.skip;
+  // The text-comparing group also needs a non-Windows platform: a native jq.exe writes CRLF, so TITLE=$(jq ...)
+  // ends in a CR, so the exact-text and byte-identity assertions fail. The workflow itself only runs on ubuntu.
+  const shouldRunJqText = ({ platform, jq, gnuSed: sed }) => platform !== 'win32' && !!jq && !!sed;
+  const jqTextRuns = shouldRunJqText({ platform: process.platform, jq: jqAvailable, gnuSed });
+  const maybe = jqTextRuns ? describe : describe.skip;
+  const jqTextSkipReason = process.platform === 'win32'
+    ? 'skipped: win32, jq.exe writes CRLF and the workflow only runs on ubuntu'
+    : (jqTextRuns ? '' : 'skipped: jq and GNU sed are both required');
+
+  test('the jq text-test gate: runs on a non-Windows platform with jq and GNU sed, skips otherwise', () => {
+    expect(shouldRunJqText({ platform: 'linux', jq: true, gnuSed: true })).toBe(true);
+    expect(shouldRunJqText({ platform: 'win32', jq: true, gnuSed: true })).toBe(false);
+    expect(shouldRunJqText({ platform: 'darwin', jq: true, gnuSed: false })).toBe(false);
+    expect(shouldRunJqText({ platform: 'linux', jq: false, gnuSed: true })).toBe(false);
+  });
 
   // Never skipped. On a Linux CI leg a missing jq or GNU sed must FAIL, not skip: ubuntu-latest ships both,
   // and a silent skip there is how the first version of these tests ran nowhere. Elsewhere the skip below
@@ -3174,7 +3188,7 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
     expect(checkScript(baselineYml)).toContain('TITLE=$(jq');
   });
 
-  maybe(`executed (jq: ${jqAvailable}, GNU sed: ${gnuSed})`, () => {
+  maybe(`executed (jq: ${jqAvailable}, GNU sed: ${gnuSed}${jqTextSkipReason ? `, ${jqTextSkipReason}` : ''})`, () => {
     const NOTE = 'the caller in @someone <b>x.js</b> | y `tick` was not shown';
     const finding = (id, tier, extra = {}) => ({ id, severity: 'major', raiser: 'glm', basis: { a: 2, d: 0, n: 0 }, confidence: 'high', tier, claim: `claim ${id}`, ...extra });
     const currentVerdict = (extra = {}) => ({
