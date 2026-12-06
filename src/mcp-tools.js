@@ -566,6 +566,11 @@ function getTools() {
         'The engine-written <runDir>/verdict.json degrades[] (v4.6 Plan 2 — what was lost). ' +
         'Additive passthrough — preserved onto the rebuilt verdict; omitted → absent, never ' +
         'fabricated (#87).'),
+      coverage: z.record(z.any()).nullable().optional().describe(
+        'The engine-written <runDir>/verdict.json coverage block (#307 — what the council was shown). ' +
+        'Additive passthrough — preserved onto the rebuilt verdict; an invalid value is dropped, never ' +
+        'fabricated. When given, it wins over the coverage read from the prior verdict.json in outDir; ' +
+        'omit both and the rebuilt verdict carries none.'),
       render: z.boolean().optional().describe('Also return the markdown rendering of the decided verdict (and refresh report.html when outDir is given).'),
       outDir: z.string().optional().describe('Dir to write report.html into when render:true — resolved against the project dir and rejected if it escapes it. Omit to write nothing.'),
       project: z.string().optional().describe('Optional project directory path.'),

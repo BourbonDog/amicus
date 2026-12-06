@@ -58,6 +58,21 @@ const {
 const FORBIDDEN = ['"seat":', '"raiserSeat":', '"seats":', '"sameModelCorroboration":',
   '"orderSeats":', '__unbound-'];
 
+/**
+ * #307 B4: every engine run writes a top-level `coverage` record, and `coverage.tools.seats` lists TOOL NAMES
+ * (council/coverage.js :: buildCoverage), the one place the key `"seats":` legitimately appears. Only that one
+ * array is removed from the scanned copy; every other key under `coverage` is still searched, so a seat key or
+ * an `__unbound-` id nested anywhere else in the block still trips the guard.
+ */
+function scannedText(text) {
+  const d = JSON.parse(text);
+  if (d.coverage && d.coverage.tools) {
+    // Named mutant "WHOLECOVERAGEEXEMPT": delete d.coverage here instead; reddens the "coverage.parts[0].seat" test below.
+    delete d.coverage.tools.seats;
+  }
+  return JSON.stringify(d, null, 2);
+}
+
 /** The union of every row's key set, sorted — one row shape or a real skew. */
 function keyUnion(rows) {
   const keys = new Set();
@@ -87,15 +102,31 @@ describe('unique-alias bench: on-disk artifact parity (plan §3.5)', () => {
 
   test('all five documents exist and none contains a seat key or a placeholder id', () => {
     const hits = [];
-    // #307 B4: every engine run now writes a top-level `coverage` record whose `tools.seats` lists TOOL NAMES
-    // (council/coverage.js :: buildCoverage), not seat keys, so that one block is set aside before the scan; the
-    // rest of each document is searched exactly as before.
-    const withoutCoverage = (text) => { const d = JSON.parse(text); delete d.coverage; return JSON.stringify(d, null, 2); };
     for (const [name, rawText] of Object.entries(raw)) {
-      const text = withoutCoverage(rawText);
-      for (const needle of FORBIDDEN) { if (text.includes(needle)) { hits.push(`${name} contains ${needle}`); } }
+      const text = scannedText(rawText);
+      for (const needle of FORBIDDEN) { if (text.includes(needle)) { hits.push(name + ' contains ' + needle); } }
     }
     expect(hits).toEqual([]);
+  });
+
+  test('coverage.tools.seats is an array of tool-name strings in every document that has a coverage block', () => {
+    const withCoverage = Object.entries(docs).filter(([, d]) => d.coverage);
+    expect(withCoverage.length).toBeGreaterThan(0);
+    for (const [, d] of withCoverage) {
+      expect(Array.isArray(d.coverage.tools.seats)).toBe(true);
+      expect(d.coverage.tools.seats.every((t) => typeof t === 'string')).toBe(true);
+    }
+  });
+
+  test('the narrowed exclusion still trips on a seat key or placeholder anywhere else in coverage', () => {
+    const base = JSON.parse(raw['verdict.json']);
+    expect(base.coverage).toBeDefined();
+    const mutate = (f) => { const d = JSON.parse(raw['verdict.json']); f(d); return scannedText(JSON.stringify(d)); };
+    expect(mutate((d) => { d.coverage.parts[0].seat = 'x'; })).toContain('"seat":');
+    expect(mutate((d) => { d.coverage.tools.judges = ['__unbound-1']; })).toContain('__unbound-');
+    expect(mutate((d) => { d.coverage.tools.orderSeats = []; })).toContain('"orderSeats":');
+    expect(mutate((d) => { d.coverage.seats = ['a']; })).toContain('"seats":');
+    expect(mutate(() => {})).not.toContain('"seats":');
   });
 
   test('tally-input.json: adjudications and findings carry the pre-PR3 key sets exactly', () => {

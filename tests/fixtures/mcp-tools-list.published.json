@@ -1047,6 +1047,20 @@
               }
             ]
           },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "render": {
             "type": "boolean"
           },

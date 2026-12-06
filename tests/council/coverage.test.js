@@ -113,9 +113,12 @@ describe('coverageLine', () => {
     expect(coverageLine(buildCoverage(ag, GOOD))).toBe(
       'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: agent:Plan');
   });
-  test('briefing-only with a remote tool names it', () => {
-    expect(coverageLine(buildCoverage({ ...brief, seatTools: ['webfetch'] }, null))).toBe(
-      'Coverage: not declared; the council saw the briefing only (58,637 bytes); seats: webfetch; judges: no tools');
+  test('briefing-only with a remote tool names it and says the web tools reached beyond the briefing (m7)', () => {
+    const web = { ...brief, seatTools: ['webfetch'] };
+    expect(coverageLine(buildCoverage(web, null))).toBe(
+      'Coverage: not declared; the council saw the briefing and what its web tools fetched (58,637 bytes of briefing); seats: webfetch; judges: no tools');
+    expect(coverageLine(buildCoverage(web, GOOD))).toBe(
+      'Coverage: briefing plus web tools, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: webfetch; judges: no tools');
   });
   test('grouping does not depend on the machine locale', () => {
     const spy = jest.spyOn(Number.prototype, 'toLocaleString').mockReturnValue('1.234');
@@ -149,6 +152,9 @@ describe('sanitizeCoverage and readPriorVerdictCoverage', () => {
     ['an unknown access', { ...cov, access: 'everything' }],
     ['tools.seats not an array', { ...cov, tools: { seats: 'read', judges: [] } }],
     ['a tool name that is not short', { ...cov, tools: { seats: ['x'.repeat(65)], judges: [] } }],
+    ['a tool name carrying markdown', { ...cov, tools: { seats: ['read', '[x](http://e)'], judges: [] } }],
+    ['a tool name carrying html', { ...cov, tools: { seats: [], judges: ['<b>x</b>'] } }],
+    ['an empty tool name', { ...cov, tools: { seats: [''], judges: [] } }],
     ['a tool name that is not a string', { ...cov, tools: { seats: [5], judges: [] } }],
     ['empty parts', { ...cov, parts: [] }],
     ['parts not an array', { ...cov, parts: { briefingBytes: 3 } }],
@@ -158,6 +164,15 @@ describe('sanitizeCoverage and readPriorVerdictCoverage', () => {
   ])('%s is no coverage', (_n, bad) => {
     expect(sanitizeCoverage(bad)).toBeNull();
     expect(readPriorVerdictCoverage(priorDir({ runId: 'r1', coverage: bad }), 'r1')).toBeNull();
+  });
+});
+
+describe('real tool names pass the sanitizer (m8)', () => {
+  test('every shipped tool and agent name is kept', () => {
+    const names = ['read', 'glob', 'grep', 'webfetch', 'websearch', 'todowrite', 'agent:Plan', 'agent:Build'];
+    const c = buildCoverage({ briefing: 'abc' }, null);
+    c.tools = { seats: names, judges: names };
+    expect(sanitizeCoverage(c).tools).toEqual({ seats: names, judges: names });
   });
 });
 
@@ -196,12 +211,15 @@ describe('reports and the fold print the line only when the verdict has coverage
     expect(md[at + 1]).toBe('');
     expect(md[at + 2]).toBe(line);
   });
-  test('html: the line sits right after the meta paragraph, escaped', () => {
-    const hostile = { ...cov, tools: { seats: ['<img src=x onerror=alert(1)>'], judges: [] } };
-    const html = buildReport({ verdict: buildVerdict(record, [], { coverage: hostile }) }, { format: 'html' });
+  test('html: the line sits right after the meta paragraph', () => {
+    const html = buildReport({ verdict: buildVerdict(record, [], { coverage: cov }) }, { format: 'html' });
     expect(html).toMatch(/<p class="meta">[^\n]*<\/p>\n<p class="meta">Coverage: [^\n]*<\/p>\n<h2>/);
+  });
+  test('html: a record with a markup tool name is refused whole (m8), so nothing of it reaches the page', () => {
+    const hostile = { ...cov, tools: { seats: ['<img src=x onerror=alert(1)>'], judges: [] } };
+    const html = buildReport({ verdict: { ...buildVerdict(record, []), coverage: hostile } }, { format: 'html' });
     expect(html).not.toContain('<img src=x');
-    expect(html).toContain('&lt;img');
+    expect(html).not.toMatch(/Coverage:/);
   });
   test('neither renderer prints a Coverage line when the verdict has none', () => {
     // Named mutant "COVERAGEALWAYS": print the line with no record behind it (a fallback string in report-md.js and report-html.js); reddens this test and the pinned report snapshots.

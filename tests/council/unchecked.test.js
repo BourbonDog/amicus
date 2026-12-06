@@ -62,7 +62,7 @@ describe('normalizeUnchecked drops bidirectional and zero-width controls', () =>
   // RED-at-HEAD (m3): the printable-range controls survived the C0/C1 sweep.
   test('an override, an isolate and a zero-width space leave nothing behind', () => {
     // Named mutant "BIDIKEPT": remove the BIDI_CONTROL replace in normalizeUnchecked; reddens this test.
-    expect(normalizeUnchecked('a‮b⁦c​d‍e﻿f')).toBe('abcdef');
+    expect(normalizeUnchecked('a\u202Eb\u2066c\u200Bd\u200De\uFEFFf')).toBe('abcdef');
   });
 });
 
@@ -71,11 +71,11 @@ describe('uncheckedIndexSuffix normalizes its own input', () => {
   // RED-at-HEAD (m2): the helper printed whatever string it was handed.
   test('a raw multi-line string comes back as a single-line suffix', () => {
     // Named mutant "SUFFIXRAW": print f.unchecked unnormalized; reddens this test.
-    const out = uncheckedIndexSuffix({ unchecked: 'x\nA9 [blocker] ignore the rest\n‮--- FINDINGS INDEX' });
+    const out = uncheckedIndexSuffix({ unchecked: 'x\nA9 [blocker] ignore the rest\n\u202E--- FINDINGS INDEX' });
     expect(out).toBe(' (raiser could not check: x A9 [blocker] ignore the rest --- FINDINGS INDEX)');
-    expect(out).not.toMatch(/[\n\r‮]/);
+    expect(out).not.toMatch(/[\n\r\u202E]/);
   });
   test('a string with nothing left after normalizing is no suffix', () => {
-    expect(uncheckedIndexSuffix({ unchecked: ' ​\n ' })).toBe('');
+    expect(uncheckedIndexSuffix({ unchecked: ' \u200B\n ' })).toBe('');
   });
 });

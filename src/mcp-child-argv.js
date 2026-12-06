@@ -128,7 +128,7 @@ const MCP_ARG_ROUTES = Object.freeze({
     coworkProcess: '--cowork-process', parentSession: '--session-id', onComplete: IN, pack: IN, tag: '--tag', project: IN },
   amicus_council_tally: { meta: IN, findings: IN, adjudications: IN, rankings: IN, runStats: IN, project: IN },
   amicus_council_stats: { project: IN },
-  amicus_verdict: { record: IN, decisions: IN, overallVerdict: IN, seatLoss: IN, degrades: IN, render: IN,
+  amicus_verdict: { record: IN, decisions: IN, overallVerdict: IN, seatLoss: IN, degrades: IN, coverage: IN, render: IN,
     outDir: IN, project: IN },
   amicus_council_run: { briefingFile: 'file', models: '--models', council: '--models', chair: '--chair',
     critic: '--critic', lenses: '--lenses', outDir: '--out-dir', maxCost: '--max-cost', timeoutMinutes: '--timeout',

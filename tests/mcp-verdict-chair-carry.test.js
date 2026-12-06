@@ -177,3 +177,46 @@ describe('amicus_verdict carries coverage from the prior verdict.json in outDir'
     expect('coverage' in verdictOf(await handlers.amicus_verdict({ record: record(), decisions: [] }, project({ runId: 'r', coverage: cov })))).toBe(false);
   });
 });
+
+// #307 B4 fix round: a caller with no outDir (the Cowork path) passes the record in as `coverage`,
+// the way seatLoss and degrades pass through. The value goes through the sanitizer; an explicit
+// argument wins over the prior verdict.json in outDir.
+describe('amicus_verdict takes a coverage argument', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { buildCoverage } = require('../src/council/coverage');
+  const GOOD = { bytesShown: 1, bytesTotal: 2, filesShown: 1, filesTotal: 1 };
+  const arg = buildCoverage({ briefing: 'argument' }, GOOD);
+  const prior = buildCoverage({ briefing: 'prior file, longer' }, GOOD);
+  const call = (extra, dir = process.cwd()) => handlers.amicus_verdict({ record: record(), decisions: [], ...extra }, dir);
+
+  test('a valid coverage argument appears on the verdict', async () => {
+    // Named mutant "COVERAGEARGIGNORED": drop `input.coverage` from the handler's choice in mcp-server.js :: amicus_verdict; reddens this test and the precedence test.
+    expect(verdictOf(await call({ coverage: arg })).coverage).toEqual(arg);
+  });
+  test('an invalid or null coverage argument is dropped, never thrown', async () => {
+    for (const bad of [{ access: 'tree' }, { ...arg, tools: { seats: ['<b>x</b>'], judges: [] } }, null, {}]) {
+      const res = await call({ coverage: bad });
+      expect(res.isError).toBeFalsy();
+      expect('coverage' in verdictOf(res)).toBe(false);
+    }
+  });
+  test('the schema accepts a coverage object and an explicit null', () => {
+    const tool = getTools().find(t => t.name === 'amicus_verdict');
+    for (const c of [arg, null]) { expect(z.object(tool.inputSchema).safeParse({ record: record(), coverage: c }).success).toBe(true); }
+    expect(tool.inputSchema.coverage.description).toMatch(/wins over/);
+  });
+  test('the argument wins over the prior verdict.json in outDir; the prior file still serves when there is none', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-verdict-covarg-'));
+    fs.mkdirSync(path.join(dir, 'run'));
+    fs.writeFileSync(path.join(dir, 'run', 'verdict.json'), JSON.stringify({ runId: 'r', coverage: prior }));
+    expect(verdictOf(await call({ coverage: arg, outDir: 'run' }, dir)).coverage).toEqual(arg);
+    expect(verdictOf(await call({ outDir: 'run' }, dir)).coverage).toEqual(prior);
+    // an invalid argument falls back to the prior file rather than blanking it
+    expect(verdictOf(await call({ coverage: { access: 'tree' }, outDir: 'run' }, dir)).coverage).toEqual(prior);
+  });
+  test('neither argument nor outDir: no coverage', async () => {
+    expect('coverage' in verdictOf(await call({}))).toBe(false);
+  });
+});

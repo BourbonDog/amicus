@@ -1065,6 +1065,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `decisions` — per-finding Stage-4 decisions; defaults to `[]`.
 - `overallVerdict` — the chair's terminal line, carried through from the engine-written `verdict.json`. It is the only copy; omit it when the chair was skipped, and never author one yourself.
 - `seatLoss` / `degrades` — the engine-written critic-seating block and the "what was lost" list, carried through the same way. Omitted means absent, never fabricated.
+- `coverage` — the engine-written coverage block (what the council was shown), carried through the same way. An invalid value is dropped. It wins over the coverage read from the prior `verdict.json` in `outDir`; with neither, the rebuilt verdict carries none.
 - `render` — also return the markdown rendering of the decided verdict.
 - `outDir` — where to refresh `report.html` when `render` is true; rejected if it escapes the project dir. Omit to write nothing.
 

@@ -96,7 +96,9 @@ function prepareCoverage(o) {
   return { coverage, error: null };
 }
 
-const shortStrings = (a) => Array.isArray(a) && a.length <= 16 && a.every((s) => typeof s === 'string' && s.length <= 64);
+// A tool name is a plain token (read, webfetch, agent:Plan); a hand-edited file cannot smuggle markup into a report through one.
+const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,64}$/;
+const toolNames = (a) => Array.isArray(a) && a.length <= 16 && a.every((s) => typeof s === 'string' && TOOL_NAME.test(s));
 const countPair = (p) => p === undefined || (!!p && typeof p === 'object' && isCount(p.bytes) && isCount(p.files));
 const copyPair = (p) => (p ? { bytes: p.bytes, files: p.files } : undefined);
 
@@ -109,7 +111,7 @@ const copyPair = (p) => (p ? { bytes: p.bytes, files: p.files } : undefined);
  */
 function sanitizeCoverage(c) {
   if (!c || typeof c !== 'object' || !ACCESS.includes(c.access)) { return null; }
-  if (!c.tools || !shortStrings(c.tools.seats) || !shortStrings(c.tools.judges)) { return null; }
+  if (!c.tools || !toolNames(c.tools.seats) || !toolNames(c.tools.judges)) { return null; }
   if (!Array.isArray(c.parts) || c.parts.length === 0 || c.parts.length > 16) { return null; }
   const ok = c.parts.every((p) => !!p && typeof p === 'object' && isCount(p.briefingBytes) && countPair(p.shown) && countPair(p.total));
   if (!ok) { return null; }
@@ -157,9 +159,10 @@ function coverageLine(c) {
     return `Coverage: seats could read the project folder (${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}); briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;
   }
   const seats = `seats: ${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}`;
+  const web = k.tools.seats.length > 0;   // a web tool reaches past the briefing, so "briefing only" would overstate
   return declared
-    ? `Coverage: briefing only, ${bytes} bytes; ${shown}; ${seats}; ${judges}`
-    : `Coverage: not declared; the council saw the briefing only (${bytes} bytes); ${seats}; ${judges}`;
+    ? `Coverage: ${web ? 'briefing plus web tools' : 'briefing only'}, ${bytes} bytes; ${shown}; ${seats}; ${judges}`
+    : `Coverage: not declared; the council saw ${web ? 'the briefing and what its web tools fetched' : 'the briefing only'} (${bytes} bytes${web ? ' of briefing' : ''}); ${seats}; ${judges}`;
 }
 
 /** The report model's header field: {coverage: <line>} for a verdict carrying a record, else {} (so a header without one is unchanged). */

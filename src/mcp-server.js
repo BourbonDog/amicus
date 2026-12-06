@@ -1541,14 +1541,15 @@ const handlers = {
       // explicit input; omitted → null, never fabricated.
       // #87: seatLoss/degrades get the same additive-passthrough treatment —
       // present only when the caller supplies them, never fabricated here.
-      // #307: coverage is the one loss surface with no input of its own: when an outDir names the run
-      // folder, its prior verdict.json (the same file this rebuild replaces) is where the record is
-      // carried from, under the same runId guard; no outDir, or one outside the project, carries none.
+      // #307: coverage passes through like seatLoss, as the optional `coverage` argument (sanitized, never
+      // thrown on: council/coverage.js :: sanitizeCoverage), and it wins. Without a usable one, when an outDir
+      // names the run folder, its prior verdict.json (the same file this rebuild replaces) is where the record
+      // is carried from, under the same runId guard; no outDir, or one outside the project, carries none.
       // The folder passes the same write door the render below uses BEFORE anything is read through it
       // (council/run-dir-guard.js :: guardRunDir: tests/mcp-project-arg-door.test.js pins that a network or
       // link path is never touched); a refusal here only means no prior coverage, the render still answers it.
-      let priorCoverage = null;
-      if (input.outDir) {
+      let priorCoverage = require('./council/coverage').sanitizeCoverage(input.coverage);
+      if (!priorCoverage && input.outDir) {
         const priorCwd = project || getProjectDir(input.project);
         const priorDir = path.resolve(priorCwd, String(input.outDir));
         const pg = isPathInside(priorDir, priorCwd)
