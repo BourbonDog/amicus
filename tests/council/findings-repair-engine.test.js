@@ -19,6 +19,8 @@
  *   REPAIRBEFOREBUDGET run-stages.js: `rep.optsFor(...)` called for every seat ahead of its repair loop
  *                     (so before the loop's overBudget check).
  *   FALLBACKUNBOUNDED findings-lost-note.js :: healOf: the refusal detail interpolated raw.
+ *   REPAIRPURPOSEDROPPED findings-repair-engine.js :: acquire: `{ purpose: 'repair' }` not passed (the
+ *                     factory's log lines would claim a retry was skipped).
  */
 
 const fs = require('fs');
@@ -102,7 +104,8 @@ describe('B-CL-22: a length-healed seat\'s repairs run at the doubled budget on 
     const { fn, passRelease, repairRelease } = engines('grant');
     const ctx = makeCtx({ waves: healedB(), solos: failSolos(2, 'b'), lengthEngine: fn });
     await runStage1(ctx);
-    expect(fn.mock.calls).toEqual([[64000], [64000]]); // one for the length pass, ONE for the repair loop
+    // One for the length pass, ONE for the repair loop, which names its purpose (REPAIRPURPOSEDROPPED).
+    expect(fn.mock.calls).toEqual([[64000], [64000, { purpose: 'repair' }]]);
     expect(ctx._solos.map((s) => [s.waveId, s.outputBudget, s.engine])) // REPAIRNOBUDGET
       .toEqual([['abc123-p1', 64000, REPAIR], ['abc123-p2', 64000, REPAIR]]);
     expect(passRelease).toHaveBeenCalledTimes(1);

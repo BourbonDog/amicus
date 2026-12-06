@@ -49,6 +49,10 @@ const COST_SKIP = 'skipped: --max-cost had no room';
 const COST_REFUSED = 'was refused before launch: --max-cost had no room for its estimate';
 const refusedOf = (t) => !t.leg && t.code === 'BUDGET_EXCEEDED';
 // B-CL-22: why a length-healed seat's repairs fell back to the run's own engine.
+// The two-attempt header, by how many of the two actually launched (the other was refused before
+// launch). Named mutant "MIXEDREADSFAILED": map 1 to the 2 header.
+const TWO_HEADER = { 0: 'neither findings repair ran', 1: 'one findings repair failed and the other was refused before launch',
+  2: 'both findings repairs failed' };
 const FALLBACK_WHY = { 'engine-failed': 'did not start', 'engine-unverified': 'could not be verified' };
 
 /** The distinct validation codes of a text's findings block, in order. */
@@ -148,7 +152,7 @@ function findingsLostNote(ctx, { m, tried, retry, place = null }) {
   const repairs = attempts.length === 0 ? `its findings repair was ${COST_SKIP}`
     : attempts.length === 1
       ? `its findings repair ${attempts[0].prose}${short ? `, and the second was ${COST_SKIP}` : ''}`
-      : `${ran === 0 ? 'neither findings repair ran' : 'both findings repairs failed'}: ${attempts.map((a) => a.prose).join('; ')}`;
+      : `${TWO_HEADER[ran]}: ${attempts.map((a) => a.prose).join('; ')}`;
   const heal = healOf(ctx, m, retry, ran, place);
   // Named mutant "LEVERDROPPED": drop the BUDGET_LEVER entry (a repair that died OUTPUT_LENGTH names no lever).
   const levers = [...(tried.some((t) => diedOfLength(t.leg)) ? [BUDGET_LEVER] : []), ...(skipped ? [COST_LEVER] : [])];

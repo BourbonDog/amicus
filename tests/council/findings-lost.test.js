@@ -22,6 +22,8 @@
  *   REFUSEDNOLEVER  findings-lost-note.js: `refusedAny` dropped from the COST_LEVER / skipped test (B-CL-29).
  *   CODENOTCARRIED  run-stages.js: `code` dropped from the `tried.push(...)` entry (B-CL-29).
  *   NOREPAIRRAN     findings-lost-note.js :: healOf: the `ran === 0` arm deleted (B-CL-30).
+ *   MIXEDREADSFAILED findings-lost-note.js :: findingsLostNote: the `ran === 1` arm of the two-attempt
+ *                   header deleted (one ran, one was refused, and it reads "both findings repairs failed").
  */
 
 const fs = require('fs');
@@ -236,10 +238,30 @@ describe('runStage1: a seat whose findings repairs fail is announced and degrade
     });
     await runStage1(ctx);
     const [n] = lostOf(ctx);
-    expect(n.why).toContain("both findings repairs failed: abc123-p1 ended 'complete' but its findings block did not validate (NO_FENCED_BLOCK); "
-      + 'abc123-p2 was refused before launch: --max-cost had no room for its estimate');
+    expect(n.why).toContain("one findings repair failed and the other was refused before launch: abc123-p1 ended 'complete' but its findings block did not validate (NO_FENCED_BLOCK); "
+      + 'abc123-p2 was refused before launch: --max-cost had no room for its estimate'); // MIXEDREADSFAILED
+    expect(n.why).not.toContain('both findings repairs failed');
     expect(n.remedy).toBe('raise --max-cost');
     expect(n.data.skipped).toBe('max-cost');
+  });
+
+  test.each([
+    ['ran', 'ran', 'both findings repairs failed: '],
+    ['ran', 'refused', 'one findings repair failed and the other was refused before launch: '],
+    ['refused', 'ran', 'one findings repair failed and the other was refused before launch: '],
+    ['refused', 'refused', 'neither findings repair ran: '],
+  ])('two attempts, %s then %s: the header is true', async (first, second, header) => {
+    const out = (kind, id) => (kind === 'ran' ? () => wave(id, [leg('b', 'nope', id, 1)])
+      : () => ({ wave: null, exitCode: 1, errorDoc: { code: 'BUDGET_EXCEEDED', message: 'm' } }));
+    const ctx = makeCtx({
+      waves: { 'abc123-s1': () => wave('abc123-s1', [leg('a', review('a'), 'abc123-s1', 1), leg('b', prose('b'), 'abc123-s1', 2)]) },
+      solos: { 'abc123-p1': out(first, 'abc123-p1'), 'abc123-p2': out(second, 'abc123-p2') },
+    });
+    await runStage1(ctx);
+    const [n] = lostOf(ctx);
+    const prose1 = (kind, id) => (kind === 'ran' ? `${id} ended 'complete' but its findings block did not validate (NO_FENCED_BLOCK)`
+      : `${id} was refused before launch: --max-cost had no room for its estimate`);
+    expect(n.why).toContain(header + prose1(first, 'abc123-p1') + '; ' + prose1(second, 'abc123-p2')); // MIXEDREADSFAILED
   });
 
   test('a repair that returned no leg for another reason still reads "returned no leg", with no cost lever', async () => {

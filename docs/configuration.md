@@ -275,12 +275,19 @@ own once-only relaunch, at the same budget).
   how: `... and was relaunched once at 64000 output tokens`. The run exits 0, unless the healed
   review has no valid findings block and its findings repairs fail too. Those repairs (`-p<N>`) run
   at the same doubled budget, on one more engine of their own, started at that budget and verified
-  exactly as the retry's was. It is started only when such a seat actually launches a repair, is
+  exactly as the retry's was. It is started only when such a seat is about to launch a repair, is
   shared by every such seat in the run, and is closed after the last repair; the pre-launch cost
-  estimate and each repair's spend-ledger row use the doubled budget too. If that engine does not
-  start or cannot be verified, the repairs run on the run's own engine at its budget instead, as
-  before (the run's log carries a warning with the engine's error). Repairs of every other seat are
-  unchanged. Then a later `Notice: seat <seat>'s findings did not reach the tally — …` corrects the
+  estimate and each repair's spend-ledger row use the doubled budget too. The engine is started
+  before that estimate is taken, so when the estimate is refused it is closed again with nothing
+  launched on it and nothing billed. There is no fallback to the original budget for cost: a
+  repair whose doubled estimate `--max-cost` cannot fit is refused before launch and announced
+  (`<run>-p<N> was refused before launch: --max-cost had no room for its estimate`, with the
+  `raise --max-cost` remedy), so under a tight `--max-cost` a repair that would have run at the
+  original budget before this change may now be refused. If that engine does not start or cannot
+  be verified, the repairs run on the run's own engine at its budget instead, as before, and the
+  run's log carries a warning with the engine's error (`Findings-repair engine did not start — the
+  repairs run on the run's own engine`, or `Findings-repair engine failed verification — closed, the
+  repairs run on the run's own engine`). Repairs of every other seat are unchanged. Then a later `Notice: seat <seat>'s findings did not reach the tally — …` corrects the
   `Recovered:` line and says where the repairs ran: `its review was retried and its repairs ran with
   64000 output tokens requested, on an engine started at that budget`; or, after a refused repair
   engine, `its review was retried with 64000 output tokens requested and its repairs ran on the

@@ -16,8 +16,15 @@
  * `outputBudget` the spend-ledger row records, `fanout-leg-fallback.js`).
  *
  * The rulings:
- * - LAZY: acquired only when a length-healed seat actually launches a repair, which the loop does
- *   only past its `ctx.overBudget()` check; a run whose healed reviews validate starts nothing.
+ * - LAZY: acquired only when a length-healed seat is about to launch a repair, which the loop does
+ *   only past its `ctx.overBudget()` check; a run whose healed reviews validate starts nothing. It
+ *   is acquired BEFORE that launch's own pre-launch cost estimate, so when the estimate is refused
+ *   the engine was started (and is closed by the caller's `finally`) with nothing launched on it
+ *   and nothing billed.
+ * - NO BUDGET FALLBACK: the estimate and reservation use the doubled budget, and a repair that
+ *   `--max-cost` refuses at it is not retried at the original budget: it is announced as refused
+ *   before launch, with the `raise --max-cost` remedy (`findings-lost-note.js`, B-CL-29). Under a
+ *   tight `--max-cost` such a repair may be refused where the original-budget repair would have run.
  * - ONE per run's repair loop: the first acquisition is remembered, granted or refused, and every
  *   later length-healed seat reuses it (a refusal is not asked again: it would refuse again and
  *   log again). The length pass's own engine is already released by then (its `finally`), so this
@@ -44,7 +51,8 @@ function repairEngineFor(ctx, retry) {
   async function acquire() {
     if (got || fallback) { return; } // named mutants "REPAIRENGINEPERSEAT" / "REPAIRREFUSALRETRIED"
     if (typeof ctx.lengthEngine !== 'function') { fallback = { refused: 'no-engine', detail: null }; return; }
-    const r = await ctx.lengthEngine(lr.budget);
+    // Named mutant "REPAIRPURPOSEDROPPED": drop the purpose (the factory's log would claim a retry was skipped).
+    const r = await ctx.lengthEngine(lr.budget, { purpose: 'repair' });
     if (r && r.engine && !r.refused) { got = r; return; }
     fallback = { refused: (r && r.refused) || 'engine-failed', detail: (r && r.detail) || null };
   }
