@@ -812,7 +812,19 @@ async function startServer(options = {}) {
   // (tests/opencode-client-output-flag.test.js: buildProviderModels must
   // receive the value startServer read).
   const { getOutputBudget } = require('./utils/config');
-  const outputBudget = getOutputBudget();
+  // #309: an explicit `options.outputBudget` (the length retry's larger budget) takes the place of
+  // the config read; `undefined` means "read the config", exactly as before. A malformed explicit
+  // value is refused, never floored to the default. Named mutants: "EXPLICITALWAYS" (read
+  // options.outputBudget without the undefined check), "NOVALIDATE" (skip normalizeOutputBudget).
+  let outputBudget;
+  if (options.outputBudget !== undefined) {
+    outputBudget = require('./utils/model-output-limit').normalizeOutputBudget(options.outputBudget);
+    if (outputBudget === null) {
+      throw new Error(`startServer: outputBudget must be a positive integer, got ${JSON.stringify(options.outputBudget)}`);
+    }
+  } else {
+    outputBudget = getOutputBudget();
+  }
   const serverOptions = buildServerOptions({ ...options, outputBudget });
 
   // #218 PR 2: the engine reads OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX from the
