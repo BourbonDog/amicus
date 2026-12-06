@@ -26,6 +26,9 @@
  * skipped-leg clause, `run-stage1-superseded.js :: supersededRows` and
  * `run-stage1-rows.js :: pushDeadSeatRows`. That is exact while `groupStage1Losses` holds every leg
  * this names, which run-retry.test.js's D-06 describe pins, so a routing change there reds first.
+ *
+ * #309: a relaunch at the SAME budget stays forbidden; a relaunch at DOUBLE the budget, on its own
+ * engine, is the rule. `run-retry-length.js` owns it.
  */
 'use strict';
 
@@ -41,19 +44,35 @@ function isOutputLengthLoss(leg) {
   return !!leg && typeof leg.error === 'string' && leg.error.startsWith(OUTPUT_LENGTH_PREFIX);
 }
 
-/** The words a held leg's skipped-leg note ends with. */
-const OUTPUT_LENGTH_SKIP_CLAUSE = '; its once-only retry was skipped: a relaunch reserves the same output budget';
+/** The words a held leg's skipped-leg note ends with, by why it was not retried at a larger budget. */
+const LENGTH_RETRY_SKIP = {
+  'budget-unknown': '; its retry at a larger output budget was skipped: the budget its first attempt ran at is not known',
+  'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already this model\'s output ceiling',
+  'over-budget': '; its retry at a larger output budget was skipped: --max-cost has no room left for it',
+};
 
 /**
  * The closing clause for run-stages.js's skipped-leg `why`: the clause for a held OUTPUT_LENGTH
  * leg, and the EMPTY string for every other leg, so every other note stays byte-identical (the
- * `promoted.js :: reasoningOnlyClause` idiom). Named mutants "CLAUSEEVERYLEG" (return the clause
- * unconditionally) and "CLAUSEDROPPED" (run-stages.js stops appending it).
+ * `promoted.js :: reasoningOnlyClause` idiom). A leg `held` does not name was held by the cost
+ * gate. Named mutants "CLAUSEEVERYLEG" (return a clause unconditionally), "HELDIGNORED" (always
+ * the over-budget clause) and "HELDREQUIRED" (no default for a missing `held`).
  * @param {?object} leg a Stage-1 leg document on the skipped path
+ * @param {Map<object, string>} [held] leg -> reason key from run-retry-length.js :: planLengthRetry
  * @returns {string}
  */
-function outputLengthSkipClause(leg) {
-  return isOutputLengthLoss(leg) ? OUTPUT_LENGTH_SKIP_CLAUSE : '';
+function outputLengthSkipClause(leg, held = new Map()) {
+  if (!isOutputLengthLoss(leg)) { return ''; }
+  return LENGTH_RETRY_SKIP[held.get(leg)] || LENGTH_RETRY_SKIP['over-budget'];
 }
 
-module.exports = { isOutputLengthLoss, outputLengthSkipClause, OUTPUT_LENGTH_SKIP_CLAUSE };
+/**
+ * The note a retried seat's outcome carries: the budget its retry ran at, or '' when it had none.
+ * @param {?{lengthRetry: ?{budget: number}}} o a retry outcome
+ * @returns {string}
+ */
+function lengthRetryClause(o) {
+  return o && o.lengthRetry ? ` at ${o.lengthRetry.budget} output tokens` : '';
+}
+
+module.exports = { isOutputLengthLoss, outputLengthSkipClause, lengthRetryClause, LENGTH_RETRY_SKIP };

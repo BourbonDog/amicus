@@ -8,7 +8,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { isOutputLengthLoss, outputLengthSkipClause, OUTPUT_LENGTH_SKIP_CLAUSE }
+const { isOutputLengthLoss, outputLengthSkipClause, lengthRetryClause, LENGTH_RETRY_SKIP }
   = require('../../src/council/run-retry-gate');
 const { formatOutputLengthReason } = require('../../src/utils/output-length');
 const { formatNoOutputBackstopReason } = require('../../src/headless');
@@ -53,17 +53,49 @@ describe('D-06: run-retry-gate :: isOutputLengthLoss', () => {
   });
 });
 
-describe('D-06: run-retry-gate :: outputLengthSkipClause', () => {
-  test('the clause is the exact announced sentence tail', () => {
-    expect(OUTPUT_LENGTH_SKIP_CLAUSE).toBe('; its once-only retry was skipped: a relaunch reserves the same output budget');
-    expect(outputLengthSkipClause({ status: 'error', error: MINTED[0] })).toBe(OUTPUT_LENGTH_SKIP_CLAUSE);
+describe('#309: run-retry-gate :: LENGTH_RETRY_SKIP', () => {
+  test('the three clauses are the exact announced sentence tails', () => {
+    expect(LENGTH_RETRY_SKIP).toEqual({
+      'budget-unknown': '; its retry at a larger output budget was skipped: the budget its first attempt ran at is not known',
+      'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already this model\'s output ceiling',
+      'over-budget': '; its retry at a larger output budget was skipped: --max-cost has no room left for it',
+    });
   });
+});
+
+describe('#309: run-retry-gate :: outputLengthSkipClause', () => {
+  const lost = { status: 'error', error: MINTED[0] };
 
   test('is the EMPTY string for every other leg, so their notes stay byte-identical', () => {
-    // Named mutant "CLAUSEEVERYLEG": return the clause unconditionally.
+    // Named mutant "CLAUSEEVERYLEG": return a clause unconditionally.
     for (const leg of [null, {}, { status: 'error', error: 'boom' }, { status: 'complete', error: null }]) {
-      expect(outputLengthSkipClause(leg)).toBe('');
+      expect(outputLengthSkipClause(leg, new Map([[leg, 'at-ceiling']]))).toBe('');
     }
+  });
+
+  test('a held OUTPUT_LENGTH leg gets the clause for its reason key', () => {
+    // Named mutant "HELDIGNORED": always return the over-budget clause.
+    expect(outputLengthSkipClause(lost, new Map([[lost, 'at-ceiling']]))).toBe(LENGTH_RETRY_SKIP['at-ceiling']);
+    expect(outputLengthSkipClause(lost, new Map([[lost, 'budget-unknown']]))).toBe(LENGTH_RETRY_SKIP['budget-unknown']);
+  });
+
+  test('a leg absent from held is the over-budget clause', () => {
+    expect(outputLengthSkipClause(lost, new Map())).toBe(LENGTH_RETRY_SKIP['over-budget']);
+  });
+
+  test('a one-argument call (no held) does not throw and is the over-budget clause', () => {
+    // Named mutant "HELDREQUIRED": drop the missing-held default, so `held.get` throws.
+    expect(outputLengthSkipClause(lost)).toBe(LENGTH_RETRY_SKIP['over-budget']);
+  });
+});
+
+describe('#309: run-retry-gate :: lengthRetryClause', () => {
+  test('names the budget when the outcome retried at one', () => {
+    expect(lengthRetryClause({ lengthRetry: { budget: 64000 } })).toBe(' at 64000 output tokens');
+  });
+
+  test('is empty otherwise', () => {
+    for (const o of [{}, { lengthRetry: null }, null]) { expect(lengthRetryClause(o)).toBe(''); }
   });
 });
 
