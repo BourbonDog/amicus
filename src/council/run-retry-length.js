@@ -31,8 +31,13 @@ function budgetInForce(server) {
 }
 
 /**
- * Split the held legs into those a larger budget can help and those it cannot.
- * Named mutant "CEILINGGTE": `>=` in place of `>` (a leg AT its ceiling is not helped).
+ * Split the held legs into those a doubled budget can help and those it cannot. #309 owner ruling
+ * 2026-12-05: a KNOWN ceiling must be at least double the budget in force (else the engine would
+ * clamp the doubled request to a near-same-budget retry); an UNKNOWN ceiling stays eligible. Held
+ * reasons: 'budget-unknown', 'at-ceiling' (ceiling <= inForce), 'no-headroom' (inForce < ceiling < 2x).
+ * Named mutant "CEILINGGTE": `<` in place of `<=` at the reason test (a leg AT its ceiling is
+ * reported 'no-headroom'). Named mutant "HEADROOMGT": `>` in place of `>=` at the double test (a
+ * ceiling of exactly 2x is held).
  * @param {{heldLegs: object[], inForce: ?number, ceilingOf: function(object): ?number}} p
  * @returns {{budget: ?number, eligible: object[], held: Map<object, string>}}
  */
@@ -42,7 +47,9 @@ function planLengthRetry({ heldLegs, inForce, ceilingOf }) {
   for (const leg of heldLegs) {
     if (inForce === null) { held.set(leg, 'budget-unknown'); continue; }
     const ceiling = ceilingOf(leg);
-    if (ceiling === null || ceiling > inForce) { eligible.push(leg); } else { held.set(leg, 'at-ceiling'); }
+    // Named mutant "HEADROOMGT" guards the `>=` below; "CEILINGGTE" guards the `<=` on the next line.
+    if (ceiling === null || ceiling >= 2 * inForce) { eligible.push(leg); }
+    else { held.set(leg, ceiling <= inForce ? 'at-ceiling' : 'no-headroom'); }
   }
   return { budget: inForce === null ? null : 2 * inForce, eligible, held };
 }

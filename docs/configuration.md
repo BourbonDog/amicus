@@ -240,11 +240,12 @@ own once-only relaunch, at the same budget).
 
 - **The budget it doubles** is the one the seat's engine was started with: your `outputBudget`;
   failing that, an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you exported yourself, if it is a plain
-  whole number; failing that, the engine's 32,000. So 32,000 becomes 64,000. The reservation is held
-  to the model's output ceiling only where Amicus's model catalog knows both the model's context
-  length and its output ceiling; otherwise Amicus sends the doubled figure as it is, and any lower
-  limit is the engine's or the provider's own. Either way, the budget the seat's note names is the
-  one Amicus requested.
+  whole number; failing that, the engine's 32,000. So 32,000 becomes 64,000. Where Amicus's model
+  catalog knows the model's output ceiling, the retry runs only if that ceiling is at least double
+  the budget in force, so a doubled request is never clamped to a near-same-budget retry. Where the
+  catalog does not know it, Amicus sends the doubled figure as it is, and any lower limit is the
+  engine's or the provider's own. Either way, the budget the seat's note names is the one Amicus
+  requested.
 - **The retry runs on one engine of its own**, started with the doubled budget for the whole retry
   (every seat it retries shares it) and closed afterwards. Before any seat is launched on it, that
   engine is verified exactly as the run's own engine is: the council agents must be rendered as
@@ -253,7 +254,9 @@ own once-only relaunch, at the same budget).
   `-s1o1` (bench), `-c1o1` (critic) or `-l<i>o1` (lens).
 - **It does not run**, and the seat's note says which of these applies, when the budget the seat ran
   at is not known (the run's shared engine never started); when that budget is already the model's
-  known output ceiling, so doubling cannot help; when `--max-cost` has no room left for it; when the
+  known output ceiling, so doubling cannot help; when the model's known output ceiling is above that
+  budget but less than double it (the note ends `this model's output ceiling is less than double the
+  budget in force`); when `--max-cost` has no room left for it; when the
   retry's engine did not start; or when the retry's engine could not be verified. In the last two
   cases nothing is launched on it, and one more `Notice:` gives the engine's own error.
 - **If it works**, the seat is healed like any other retried seat and the `Recovered:` line says

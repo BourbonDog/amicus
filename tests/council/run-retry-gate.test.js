@@ -54,11 +54,12 @@ describe('D-06: run-retry-gate :: isOutputLengthLoss', () => {
 });
 
 describe('#309: run-retry-gate :: LENGTH_RETRY_SKIP', () => {
-  test('the five clauses are the exact announced sentence tails', () => {
+  test('the six clauses are the exact announced sentence tails', () => {
     // #309 owner ruling 2026-12-05: the two engine keys are run-retry-length-engine.js's refusals.
     expect(LENGTH_RETRY_SKIP).toEqual({
       'budget-unknown': '; its retry at a larger output budget was skipped: the budget its first attempt ran at is not known',
       'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already this model\'s output ceiling',
+      'no-headroom': '; its retry at a larger output budget was skipped: this model\'s output ceiling is less than double the budget in force',
       'over-budget': '; its retry at a larger output budget was skipped: --max-cost has no room left for it',
       'engine-failed': '; its retry at a larger output budget was skipped: the retry\'s engine did not start',
       'engine-unverified': '; its retry at a larger output budget was skipped: the retry\'s engine could not be verified',
@@ -79,6 +80,7 @@ describe('#309: run-retry-gate :: outputLengthSkipClause', () => {
   test('a held OUTPUT_LENGTH leg gets the clause for its reason key', () => {
     // Named mutant "HELDIGNORED": always return the over-budget clause.
     expect(outputLengthSkipClause(lost, new Map([[lost, 'at-ceiling']]))).toBe(LENGTH_RETRY_SKIP['at-ceiling']);
+    expect(outputLengthSkipClause(lost, new Map([[lost, 'no-headroom']]))).toBe(LENGTH_RETRY_SKIP['no-headroom']);
     expect(outputLengthSkipClause(lost, new Map([[lost, 'budget-unknown']]))).toBe(LENGTH_RETRY_SKIP['budget-unknown']);
     expect(outputLengthSkipClause(lost, new Map([[lost, 'engine-failed']]))).toBe(LENGTH_RETRY_SKIP['engine-failed']);
     expect(outputLengthSkipClause(lost, new Map([[lost, 'engine-unverified']]))).toBe(LENGTH_RETRY_SKIP['engine-unverified']);

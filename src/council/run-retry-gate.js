@@ -29,6 +29,8 @@
  *
  * #309: a relaunch at the SAME budget stays forbidden; a relaunch at DOUBLE the budget, on an engine
  * started at that budget, is the rule. `run-retry-length.js` owns it.
+ * #309 owner ruling 2026-12-05: a KNOWN output ceiling must be at least double the budget in force,
+ * so a clamped, near-same-budget retry never launches; an unknown ceiling stays eligible.
  * #309 owner ruling 2026-12-05: the retry's engine is verified like the run's own (ONE engine per
  * length pass, `run-retry-length-engine.js`); an engine that fails the check, or does not start,
  * launches nothing, and its held legs carry the `engine-unverified` / `engine-failed` clause.
@@ -70,6 +72,7 @@ function isOutputLengthLoss(leg) {
 const LENGTH_RETRY_SKIP = {
   'budget-unknown': '; its retry at a larger output budget was skipped: the budget its first attempt ran at is not known',
   'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already this model\'s output ceiling',
+  'no-headroom': '; its retry at a larger output budget was skipped: this model\'s output ceiling is less than double the budget in force',
   'over-budget': '; its retry at a larger output budget was skipped: --max-cost has no room left for it',
   'engine-failed': '; its retry at a larger output budget was skipped: the retry\'s engine did not start',
   'engine-unverified': '; its retry at a larger output budget was skipped: the retry\'s engine could not be verified',

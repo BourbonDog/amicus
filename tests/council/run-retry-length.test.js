@@ -44,18 +44,22 @@ describe('#309: budgetInForce', () => {
 });
 
 describe('#309: planLengthRetry', () => {
-  const ceilings = { none: null, eq: 32000, over: 32001, low: 16000 };
+  const ceilings = { none: null, dbl: 64000, short: 63999, over: 32001, eq: 32000, low: 16000 };
   const ceilingOf = (l) => ceilings[l.model];
 
-  test('doubles the budget in force and splits eligible from held', () => {
-    // Named mutant "CEILINGGTE": `>=` in place of `>` in the eligibility test.
-    const legs = ['none', 'eq', 'over', 'low'].map(leg);
+  test('doubles the budget in force and splits eligible from held by headroom', () => {
+    const legs = ['none', 'dbl', 'short', 'over', 'eq', 'low'].map(leg);
     const plan = planLengthRetry({ heldLegs: legs, inForce: 32000, ceilingOf });
     expect(plan.budget).toBe(64000);
-    expect(plan.eligible.map((l) => l.model)).toEqual(['none', 'over']);
-    expect(plan.held.get(legs[1])).toBe('at-ceiling');
-    expect(plan.held.get(legs[3])).toBe('at-ceiling');
-    expect(plan.held.size).toBe(2);
+    // Named mutant "HEADROOMGT": `>` in place of `>=` (a ceiling of exactly double is held): 'dbl' drops out.
+    expect(plan.eligible.map((l) => l.model)).toEqual(['none', 'dbl']);
+    // Owner ruling 2026-12-05: a known ceiling under double the budget is held, never launched clamped.
+    expect(plan.held.get(legs[2])).toBe('no-headroom');
+    expect(plan.held.get(legs[3])).toBe('no-headroom');
+    // Named mutant "CEILINGGTE": `<` in place of `<=` (a ceiling equal to the budget reads 'no-headroom').
+    expect(plan.held.get(legs[4])).toBe('at-ceiling');
+    expect(plan.held.get(legs[5])).toBe('at-ceiling');
+    expect(plan.held.size).toBe(4);
   });
 
   test('an unknown budget holds every leg as budget-unknown', () => {
@@ -188,6 +192,23 @@ describe('#309: retryStage1WithLength', () => {
       expect(out.skippedDeadLegs).toEqual([held]);
       expect(out.lengthHeld.get(held)).toBe('at-ceiling');
       expect(outputLengthSkipClause(held, out.lengthHeld)).toBe(LENGTH_RETRY_SKIP['at-ceiling']);
+    } finally {
+      fs.rmSync(catalog, { force: true });
+    }
+  });
+
+  test('a seat whose ceiling is inForce + 1 is not launched, stays skipped, and carries the no-headroom clause', async () => {
+    const catalog = path.join(process.env.AMICUS_CONFIG_DIR, 'model-catalog.json');
+    fs.writeFileSync(catalog, JSON.stringify({ fetchedAt: Date.now(),
+      models: [{ id: 'test/a', contextLength: 200000, maxOutputTokens: 32001 }] }));
+    try {
+      const held = firstLeg('a', 1, FIRST);
+      const ctx = ctxOf({ reply: (opts) => [okLeg('a', opts.waveId, 1)] });
+      const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [held], counts: COUNTS });
+      expect(ctx.launchers.launchWave).not.toHaveBeenCalled();
+      expect(out.skippedDeadLegs).toEqual([held]);
+      expect(out.lengthHeld.get(held)).toBe('no-headroom');
+      expect(outputLengthSkipClause(held, out.lengthHeld)).toBe(LENGTH_RETRY_SKIP['no-headroom']);
     } finally {
       fs.rmSync(catalog, { force: true });
     }
