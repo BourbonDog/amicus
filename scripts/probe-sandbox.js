@@ -30,46 +30,87 @@ const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const INNER = '--inner';
 const SANDBOX_PREFIX = 'amicus-probe-home-';
 const FLAG = 'OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** The sandbox + env + argv both outer halves share. @returns {{sandboxHome: string, env: object, projectDir: string, innerArgs: string[]}} */
+function prepareOuter(args, defaultOut) {
+  const { buildKeylessEnv } = require('./run-integration-keyless');
+  const sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
+  const env = buildKeylessEnv(process.env, sandboxHome);
+  const projectDir = path.join(sandboxHome, 'project');
+  for (const d of [sandboxHome, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.APPDATA, projectDir]) {
+    try { fs.mkdirSync(d, { recursive: true }); } catch { /* best effort */ }
+  }
+  delete env[FLAG]; // the inner half sets it per engine, never ambiently
+  env.OPENCODE_DISABLE_AUTOUPDATE = '1';
+  const innerArgs = [...args];
+  const outIdx = innerArgs.indexOf('--out');
+  if (outIdx >= 0 && innerArgs[outIdx + 1]) { innerArgs[outIdx + 1] = path.resolve(innerArgs[outIdx + 1]); }
+  else { innerArgs.push('--out', path.resolve(defaultOut)); }
+  return { sandboxHome, env, projectDir, innerArgs };
+}
+
+const removeSandbox = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ } };
+const launchFailed = (err) => { process.stderr.write(`probe: inner run failed to launch: ${err.message}\n`); return 1; };
+
 /**
  * OUTER half: re-exec `file` with `--inner` under a credential-free env rooted
- * at a throwaway home. Never starts an engine itself.
+ * at a throwaway home. Never starts an engine itself. Synchronous, no timeout:
+ * every probe but probe-session-title.js (which uses runOuterBounded).
  * @param {string} file the probe's __filename
  * @param {string[]} args the original argv tail (forwarded verbatim)
  * @param {string} defaultOut the --out path used when the caller passed none
  * @returns {number} the inner run's exit code
  */
 function runOuter(file, args, defaultOut) {
-  const { buildKeylessEnv } = require('./run-integration-keyless');
-  const sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
+  const { sandboxHome, env, projectDir, innerArgs } = prepareOuter(args, defaultOut);
   try {
-    const env = buildKeylessEnv(process.env, sandboxHome);
-    const projectDir = path.join(sandboxHome, 'project');
-    for (const d of [sandboxHome, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.APPDATA, projectDir]) {
-      try { fs.mkdirSync(d, { recursive: true }); } catch { /* best effort */ }
-    }
-    delete env[FLAG]; // the inner half sets it per engine, never ambiently
-    env.OPENCODE_DISABLE_AUTOUPDATE = '1';
-    const innerArgs = [...args];
-    const outIdx = innerArgs.indexOf('--out');
-    if (outIdx >= 0 && innerArgs[outIdx + 1]) { innerArgs[outIdx + 1] = path.resolve(innerArgs[outIdx + 1]); }
-    else { innerArgs.push('--out', path.resolve(defaultOut)); }
-    const result = spawnSync(process.execPath, [file, INNER, ...innerArgs],
-      { env, stdio: 'inherit', cwd: projectDir });
-    if (result.error) {
-      process.stderr.write(`probe: inner run failed to launch: ${result.error.message}\n`);
-      return 1;
-    }
+    const result = spawnSync(process.execPath, [file, INNER, ...innerArgs], { env, stdio: 'inherit', cwd: projectDir });
+    if (result.error) { return launchFailed(result.error); }
     return result.status === null ? 1 : result.status;
   } finally {
-    try { fs.rmSync(sandboxHome, { recursive: true, force: true }); } catch { /* temp dir */ }
+    removeSandbox(sandboxHome);
   }
+}
+
+/**
+ * runOuter with a bound, asynchronously (B-CL-32): SIGTERM the inner at
+ * `innerTimeoutMs` so it can write a partial digest, SIGKILL it `graceMs` later if
+ * it is still alive (it ignored SIGTERM, or its event loop is blocked), then remove
+ * the sandbox. A SIGTERM sent to this wrapper is forwarded to the inner. On Windows
+ * every kill is TerminateProcess, so the inner gets no chance to write.
+ * @param {{innerTimeoutMs: number, graceMs: number}} opts
+ * @returns {Promise<number>} the inner run's exit code; 1 when it was stopped or failed to launch
+ */
+function runOuterBounded(file, args, defaultOut, { innerTimeoutMs, graceMs }) {
+  const { sandboxHome, env, projectDir, innerArgs } = prepareOuter(args, defaultOut);
+  return new Promise((resolve) => {
+    let stopped = null;
+    let settled = false;
+    const child = spawn(process.execPath, [file, INNER, ...innerArgs], { env, stdio: 'inherit', cwd: projectDir });
+    const kill = (sig) => { try { child.kill(sig); } catch { /* already gone */ } };
+    const term = setTimeout(() => { stopped = 'SIGTERM'; kill('SIGTERM'); }, innerTimeoutMs);
+    const hard = setTimeout(() => { stopped = `SIGKILL after a ${graceMs} ms grace`; kill('SIGKILL'); }, innerTimeoutMs + graceMs);
+    const forward = () => kill('SIGTERM');
+    process.on('SIGTERM', forward);
+    const finish = (code, err) => {
+      if (settled) { return; }
+      settled = true;
+      clearTimeout(term); clearTimeout(hard);
+      process.removeListener('SIGTERM', forward);
+      removeSandbox(sandboxHome);
+      if (err) { resolve(launchFailed(err)); return; }
+      if (stopped) { process.stderr.write(`probe: inner run stopped after ${innerTimeoutMs} ms (${stopped})\n`); resolve(1); return; }
+      resolve(code === null ? 1 : code);
+    };
+    child.once('error', (err) => finish(null, err)); // spawn failures arrive here, not as a throw
+    child.once('exit', (code) => finish(code));
+  });
 }
 
 /** @returns {boolean} true only when every credential name is gone and HOME is the sandbox. */
@@ -213,8 +254,44 @@ function engineHeader() {
   };
 }
 
+/**
+ * Linux only: the RSS of every process descended from `rootPid` (the engine the
+ * SDK spawned has no pid of its own on its handle, so the tree is the measure) and
+ * the host's MemAvailable. A diagnostic: null on any other platform or any error.
+ * @param {number} [rootPid] defaults to this process
+ * @returns {string|null}
+ */
+function resourceLine(rootPid = process.pid) {
+  if (process.platform !== 'linux') { return null; }
+  try {
+    const children = new Map();
+    for (const d of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(d)) { continue; }
+      try {
+        const stat = fs.readFileSync(`/proc/${d}/stat`, 'utf8');
+        const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+        if (!children.has(ppid)) { children.set(ppid, []); }
+        children.get(ppid).push(Number(d));
+      } catch { /* the process exited mid-scan */ }
+    }
+    const tree = [];
+    for (const queue = [...(children.get(rootPid) || [])]; queue.length > 0;) {
+      const pid = queue.shift();
+      tree.push(pid);
+      queue.push(...(children.get(pid) || []));
+    }
+    const kb = (text, field) => Number((new RegExp(`^${field}:\\s+(\\d+)`, 'm').exec(text) || [])[1] || 0);
+    let rss = 0;
+    for (const pid of tree) {
+      try { rss += kb(fs.readFileSync(`/proc/${pid}/status`, 'utf8'), 'VmRSS'); } catch { /* exited */ }
+    }
+    const avail = kb(fs.readFileSync('/proc/meminfo', 'utf8'), 'MemAvailable');
+    return `resources: child-process tree rss ${Math.round(rss / 1024)} MB (${tree.length} procs), MemAvailable ${Math.round(avail / 1024)} MB`;
+  } catch { return null; }
+}
+
 module.exports = {
   INNER, FLAG, SANDBOX_PREFIX, DEFAULT_USAGE,
-  sleep, runOuter, assertSandboxed, startCapture, sse, startEngine,
-  resolveEngineBinary, pkgVersion, engineHeader,
+  sleep, runOuter, runOuterBounded, assertSandboxed, startCapture, sse, startEngine,
+  resolveEngineBinary, pkgVersion, engineHeader, resourceLine,
 };

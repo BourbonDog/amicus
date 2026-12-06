@@ -3,217 +3,420 @@
     "binary": "node_modules/opencode-windows-x64/bin/opencode.exe",
     "packageVersion": "1.18.15",
     "sdkVersion": "1.18.15",
-    "amicus": "4.14.3",
+    "amicus": "4.17.0",
     "declared": "1.18.15",
     "platform": "win32"
   },
   "model": "qwen/qwen3.8-27b",
   "settle": {
     "sessionMs": 3000,
-    "phaseMs": 15000
+    "phaseMs": 15000,
+    "deadlineMs": 120000,
+    "runDeadlineMs": 300000
   },
+  "attribution": "a request belongs to the session whose marker (probe-267-<arm>-<i>) its user messages carry; one with no known marker falls back to the session whose window it arrived in (by: \"window\"), else owner null",
+  "delayLeg": null,
+  "elapsedS": 55.2,
   "verdict": "PASS",
   "why": "4 of 4 untitled sessions sent a request to another model; 8 amicus sessions sent 8 requests, all to the leg's model",
   "phaseA": [
     {
+      "at": 2.4,
+      "window": "amicus-0",
       "model": "qwen/qwen3.8-27b",
       "maxTokens": 32000,
-      "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-      "titlePrompt": false
+      "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+      "titlePrompt": false,
+      "marker": "amicus-0",
+      "markerOutsideUser": null,
+      "owner": "amicus-0",
+      "by": "marker",
+      "late": false
     },
     {
+      "at": 5.5,
+      "window": "amicus-1",
       "model": "qwen/qwen3.8-27b",
       "maxTokens": 32000,
-      "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-      "titlePrompt": false
+      "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+      "titlePrompt": false,
+      "marker": "amicus-1",
+      "markerOutsideUser": null,
+      "owner": "amicus-1",
+      "by": "marker",
+      "late": false
     },
     {
+      "at": 8.6,
+      "window": "amicus-2",
       "model": "qwen/qwen3.8-27b",
       "maxTokens": 32000,
-      "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-      "titlePrompt": false
+      "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+      "titlePrompt": false,
+      "marker": "amicus-2",
+      "markerOutsideUser": null,
+      "owner": "amicus-2",
+      "by": "marker",
+      "late": false
     },
     {
+      "at": 11.7,
+      "window": "amicus-3",
       "model": "qwen/qwen3.8-27b",
       "maxTokens": 32000,
-      "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-      "titlePrompt": false
+      "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+      "titlePrompt": false,
+      "marker": "amicus-3",
+      "markerOutsideUser": null,
+      "owner": "amicus-3",
+      "by": "marker",
+      "late": false
     },
     {
+      "at": 14.9,
+      "window": "amicus-unscoped-0",
       "model": "qwen/qwen3.8-27b",
       "maxTokens": 32000,
-      "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-      "titlePrompt": false
+      "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+      "titlePrompt": false,
+      "marker": "amicus-unscoped-0",
+      "markerOutsideUser": null,
+      "owner": "amicus-unscoped-0",
+      "by": "marker",
+      "late": false
     },
     {
+      "at": 18,
+      "window": "amicus-unscoped-1",
       "model": "qwen/qwen3.8-27b",
       "maxTokens": 32000,
-      "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-      "titlePrompt": false
+      "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+      "titlePrompt": false,
+      "marker": "amicus-unscoped-1",
+      "markerOutsideUser": null,
+      "owner": "amicus-unscoped-1",
+      "by": "marker",
+      "late": false
     },
     {
+      "at": 21.2,
+      "window": "amicus-unscoped-2",
       "model": "qwen/qwen3.8-27b",
       "maxTokens": 32000,
-      "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-      "titlePrompt": false
+      "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+      "titlePrompt": false,
+      "marker": "amicus-unscoped-2",
+      "markerOutsideUser": null,
+      "owner": "amicus-unscoped-2",
+      "by": "marker",
+      "late": false
     },
     {
+      "at": 24.3,
+      "window": "amicus-unscoped-3",
       "model": "qwen/qwen3.8-27b",
       "maxTokens": 32000,
-      "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-      "titlePrompt": false
+      "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+      "titlePrompt": false,
+      "marker": "amicus-unscoped-3",
+      "markerOutsideUser": null,
+      "owner": "amicus-unscoped-3",
+      "by": "marker",
+      "late": false
     }
   ],
-  "sessions": {
-    "amicus": [
-      {
-        "requests": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      }
-    ],
-    "amicus-unscoped": [
-      {
-        "requests": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      }
-    ],
-    "untitled": [
-      {
-        "requests": [
-          {
-            "model": "google/gemini-3.6-flash",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are a title generator. You outpu",
-            "titlePrompt": true
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "google/gemini-3.6-flash",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are a title generator. You outpu",
-            "titlePrompt": true
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "google/gemini-3.6-flash",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are a title generator. You outpu",
-            "titlePrompt": true
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      },
-      {
-        "requests": [
-          {
-            "model": "google/gemini-3.6-flash",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are a title generator. You outpu",
-            "titlePrompt": true
-          },
-          {
-            "model": "qwen/qwen3.8-27b",
-            "maxTokens": 32000,
-            "systemHead": "[{\"type\":\"text\",\"text\":\"You are opencode, an interactive CLI",
-            "titlePrompt": false
-          }
-        ]
-      }
-    ]
-  }
+  "sessions": [
+    {
+      "key": "amicus-0",
+      "startAt": 1.6,
+      "endAt": 5.4,
+      "requests": [
+        {
+          "at": 2.4,
+          "window": "amicus-0",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "amicus-0",
+          "markerOutsideUser": null,
+          "owner": "amicus-0",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "amicus-1",
+      "startAt": 5.4,
+      "endAt": 8.5,
+      "requests": [
+        {
+          "at": 5.5,
+          "window": "amicus-1",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "amicus-1",
+          "markerOutsideUser": null,
+          "owner": "amicus-1",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "amicus-2",
+      "startAt": 8.5,
+      "endAt": 11.7,
+      "requests": [
+        {
+          "at": 8.6,
+          "window": "amicus-2",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "amicus-2",
+          "markerOutsideUser": null,
+          "owner": "amicus-2",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "amicus-3",
+      "startAt": 11.7,
+      "endAt": 14.8,
+      "requests": [
+        {
+          "at": 11.7,
+          "window": "amicus-3",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "amicus-3",
+          "markerOutsideUser": null,
+          "owner": "amicus-3",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "amicus-unscoped-0",
+      "startAt": 14.8,
+      "endAt": 18,
+      "requests": [
+        {
+          "at": 14.9,
+          "window": "amicus-unscoped-0",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "amicus-unscoped-0",
+          "markerOutsideUser": null,
+          "owner": "amicus-unscoped-0",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "amicus-unscoped-1",
+      "startAt": 18,
+      "endAt": 21.1,
+      "requests": [
+        {
+          "at": 18,
+          "window": "amicus-unscoped-1",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "amicus-unscoped-1",
+          "markerOutsideUser": null,
+          "owner": "amicus-unscoped-1",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "amicus-unscoped-2",
+      "startAt": 21.1,
+      "endAt": 24.3,
+      "requests": [
+        {
+          "at": 21.2,
+          "window": "amicus-unscoped-2",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "amicus-unscoped-2",
+          "markerOutsideUser": null,
+          "owner": "amicus-unscoped-2",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "amicus-unscoped-3",
+      "startAt": 24.3,
+      "endAt": 27.4,
+      "requests": [
+        {
+          "at": 24.3,
+          "window": "amicus-unscoped-3",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "amicus-unscoped-3",
+          "markerOutsideUser": null,
+          "owner": "amicus-unscoped-3",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "untitled-0",
+      "startAt": 42.4,
+      "endAt": 45.5,
+      "requests": [
+        {
+          "at": 42.4,
+          "window": "untitled-0",
+          "model": "google/gemini-3.6-flash",
+          "maxTokens": 32000,
+          "systemHead": "You are a title generator. You output ONLY a thread title. N",
+          "titlePrompt": true,
+          "marker": "untitled-0",
+          "markerOutsideUser": null,
+          "owner": "untitled-0",
+          "by": "marker",
+          "late": false
+        },
+        {
+          "at": 42.5,
+          "window": "untitled-0",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "untitled-0",
+          "markerOutsideUser": null,
+          "owner": "untitled-0",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "untitled-1",
+      "startAt": 45.5,
+      "endAt": 48.7,
+      "requests": [
+        {
+          "at": 45.6,
+          "window": "untitled-1",
+          "model": "google/gemini-3.6-flash",
+          "maxTokens": 32000,
+          "systemHead": "You are a title generator. You output ONLY a thread title. N",
+          "titlePrompt": true,
+          "marker": "untitled-1",
+          "markerOutsideUser": null,
+          "owner": "untitled-1",
+          "by": "marker",
+          "late": false
+        },
+        {
+          "at": 45.6,
+          "window": "untitled-1",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "untitled-1",
+          "markerOutsideUser": null,
+          "owner": "untitled-1",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "untitled-2",
+      "startAt": 48.7,
+      "endAt": 51.8,
+      "requests": [
+        {
+          "at": 48.7,
+          "window": "untitled-2",
+          "model": "google/gemini-3.6-flash",
+          "maxTokens": 32000,
+          "systemHead": "You are a title generator. You output ONLY a thread title. N",
+          "titlePrompt": true,
+          "marker": "untitled-2",
+          "markerOutsideUser": null,
+          "owner": "untitled-2",
+          "by": "marker",
+          "late": false
+        },
+        {
+          "at": 48.7,
+          "window": "untitled-2",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "untitled-2",
+          "markerOutsideUser": null,
+          "owner": "untitled-2",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    },
+    {
+      "key": "untitled-3",
+      "startAt": 51.8,
+      "endAt": 54.9,
+      "requests": [
+        {
+          "at": 51.9,
+          "window": "untitled-3",
+          "model": "google/gemini-3.6-flash",
+          "maxTokens": 32000,
+          "systemHead": "You are a title generator. You output ONLY a thread title. N",
+          "titlePrompt": true,
+          "marker": "untitled-3",
+          "markerOutsideUser": null,
+          "owner": "untitled-3",
+          "by": "marker",
+          "late": false
+        },
+        {
+          "at": 51.9,
+          "window": "untitled-3",
+          "model": "qwen/qwen3.8-27b",
+          "maxTokens": 32000,
+          "systemHead": "You are opencode, an interactive CLI tool that helps users w",
+          "titlePrompt": false,
+          "marker": "untitled-3",
+          "markerOutsideUser": null,
+          "owner": "untitled-3",
+          "by": "marker",
+          "late": false
+        }
+      ]
+    }
+  ]
 }

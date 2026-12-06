@@ -138,7 +138,7 @@ async function retryStage1WithLength(ctx, args = {}) {
     twins: first.twins,
     lengthHeld: plan.held,
     lengthEngineNote: null,
-    // #309 r2: which recovered legs THIS pass healed, and at what budget — read by findings-lost-note.js,
+    // #309 r2: which recovered legs THIS pass healed, and at what budget — read by findings-lost-note.js and (B-CL-22) findings-repair-engine.js,
     // whose correction of a heal line names it. Absent on every other return (nothing healed at length).
     lengthRecovered: { budget: plan.budget, legs: second.recoveredLegs },
   };

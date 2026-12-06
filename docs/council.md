@@ -774,11 +774,21 @@ judges and the chair, but none of its findings reach the tally. One `Notice:` pe
 validate (NO_FENCED_BLOCK) and both findings repairs failed: <run>-p1 ended 'complete' but its
 findings block did not validate (NO_FENCED_BLOCK); <run>-p2 ended 'error': <reason>. its review was
 read by the judges and the chair, but none of its findings were tallied: …`. A repair the cost
-ceiling stopped reads `its findings repair was skipped: --max-cost had no room`. When the seat had
+ceiling stopped reads `its findings repair was skipped: --max-cost had no room`, and so does one the
+pre-launch estimate refused (`<run>-p1 was refused before launch: --max-cost had no room for its
+estimate`, with `raise --max-cost` as the remedy). When the seat had
 been healed by a retry earlier in the run, the note adds that the earlier `Recovered:` line no
-longer holds, and for a seat healed at a doubled output budget it names both budgets (`its review
-was retried with 64000 output tokens requested and its repair ran on the run's own engine, started
-at 32000`, or `ran at the run's own budget` when that is not known; both are budgets requested). The record is in `run.json` and `verdict.json`
+longer holds. A seat healed at a doubled output budget has its repairs run at that budget too, on
+one verified engine of their own (one per run, started only when needed), and the note says so (`its
+review was retried and its repairs ran with 64000 output tokens requested, on an engine started at
+that budget`); if that engine was refused, the repairs ran on the run's own engine and the note
+names its budget and why (`… and its repairs ran on the run's own engine, started at 32000, because
+the repair engine at 64000 did not start: …`, or `ran at the run's own budget` when that is not
+known); if no repair ran, it says `and no findings repair ran`. A repair whose estimate at the
+doubled budget `--max-cost` could not fit is launched once more at the run's own budget (a
+`Note:` on the `budget-refusal` channel, kind `info`, says so), and the note names which
+attempts ran where (`… ran on the run's own engine, started at 32000, because --max-cost had no
+room for its estimate at 64000`). All are budgets requested. The record is in `run.json` and `verdict.json`
 `degrades[]` (`data`: the seat, the repair wave ids, each repair's status and raw reason), the
 report's **What was lost** lists it, the end-of-run stderr line adds `N of M seats' findings did not
 reach the tally (<seats>)`, and the run exits degraded (2). It is not a lost seat — its review was

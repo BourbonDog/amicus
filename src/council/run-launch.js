@@ -73,7 +73,7 @@ function createLaunchers(deps = {}) {
    * @param {{models: string[], prompt: string, project: string, waveId: string,
    *   timeout?: number, gateway?: string, noValidateModel?: boolean, agent?: string,
    *   councilRunId?: string, councilName?: string, tag?: string, seats?: Array<object>,
-   *   fallback?: object, catalog?: Array, noOutputBackstopMs?: number, role?: 'seat', directory?: string, outputBudget?: number, engine?: {serverClient: object, server: object}}} opts (#309: `engine` is the length pass's verified engine, injected in place of the shared one)
+   *   fallback?: object, catalog?: Array, noOutputBackstopMs?: number, role?: 'seat', directory?: string, outputBudget?: number, engine?: {serverClient: object, server: object}, onBudgetRefusal?: Function}} opts (#309: `engine` is the length pass's verified engine, injected in place of the shared one; B-CL-22: `onBudgetRefusal` replaces the run's for this launch)
    *   councilRunId/councilName (v4.3 Task 3, spec §7.2) are additive attribution
    *   ids forwarded verbatim into the runFanout call so it can stamp them onto
    *   every leg. tag (v4.7 F8 D16) rides the same forward — every call site
@@ -200,8 +200,8 @@ function createLaunchers(deps = {}) {
     // addWave() treats as a no-op — so before v4.4 the seats simply vanished
     // from the bench with nothing on stdout, stderr or run.json to say so. A
     // partial bench is an acceptable outcome; an UNANNOUNCED one is not.
-    if (onBudgetRefusal && errorDoc && errorDoc.code === 'BUDGET_EXCEEDED') {
-      onBudgetRefusal({ waveId: opts.waveId, models: opts.models.slice(), message: errorDoc.message });
+    const announce = opts.onBudgetRefusal || onBudgetRefusal; if (announce && errorDoc && errorDoc.code === 'BUDGET_EXCEEDED') { // B-CL-22: a caller that falls back on a refusal announces it itself (findings-repair-engine.js)
+      announce({ waveId: opts.waveId, models: opts.models.slice(), message: errorDoc.message });
     }
     return { wave, exitCode, errorDoc: errorDoc || null };
   }

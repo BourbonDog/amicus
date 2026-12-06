@@ -103,6 +103,35 @@ describe('#309: makeLengthEngine', () => {
     expect(process.listeners('exit')).toHaveLength(before);
   });
 
+  // Its log lines are true for both callers: the length pass (default purpose 'retry', which is
+  // skipped on a refusal) and the findings-repair loop ('repair', which falls back to the run's
+  // engine). Named mutant "PURPOSEBLIND": ignore `purpose` (every line worded for the retry).
+  describe('log wording per purpose', () => {
+    const { logger } = require('../../src/utils/logger');
+    let warn; let info;
+    beforeEach(() => {
+      warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      info = jest.spyOn(logger, 'info').mockImplementation(() => {});
+    });
+    afterEach(() => { warn.mockRestore(); info.mockRestore(); });
+
+    test.each([
+      ['retry (default)', undefined, 'Output-length retry engine did not start — the retry is skipped',
+        'Output-length retry engine failed verification — closed, the retry is skipped', 'Output-length retry running on its own verified engine'],
+      ['repair', { purpose: 'repair' }, "Findings-repair engine did not start — the repairs run on the run's own engine",
+        "Findings-repair engine failed verification — closed, the repairs run on the run's own engine", 'Findings repairs running on their own verified engine'],
+    ])('%s', async (_label, opts, startLine, verifyLine, okLine) => {
+      const call = (s) => makeLengthEngine(s.o, s.deps)(64000, ...(opts ? [opts] : []));
+      await call(setup({ start: async () => { throw new Error('boom'); } }));
+      expect(warn.mock.calls[0][0]).toBe(startLine);
+      await call(setup({ agents: async () => null }));
+      expect(warn.mock.calls[1][0]).toBe(verifyLine);
+      const got = await call(setup());
+      expect(info.mock.calls.map((c) => c[0])).toContain(okLine);
+      await got.release();
+    });
+  });
+
   test('the engine handed to the verifier is the NEW one, not the run\'s', async () => {
     // Named mutant "VERIFIEDSHARED": verify `o`'s/the run's engine instead of the one just started.
     const { o, deps, engine } = setup();

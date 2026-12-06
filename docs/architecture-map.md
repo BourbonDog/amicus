@@ -32,6 +32,7 @@ src/
 │   ├── debate.js
 │   ├── doctor-seat-promotion.js
 │   ├── findings-lost-note.js
+│   ├── findings-repair-engine.js
 │   ├── findings.js
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
@@ -543,6 +544,7 @@ scripts/
 ├── probe-provider-routing.js  # Wire probe for issue #202 Lever 2: does an OpenRouter PROVIDER-ROUTING
 ├── probe-sandbox.js  # Wave 3.0 Read D — the credential-scrubbed sandbox + capture server, factored
 ├── probe-session-obs.js  # Wave 3.0 Read D — the observation half of the two Read D probes: what the
+├── probe-session-title-judge.js  # #267 — the session-title probe's pure half: request attribution and the verdict.
 ├── probe-session-title.js  # #267 — does a titled session stop the engine's hidden title-generation request?
 ├── probe-shared-server.js  # Wave 3.0 Read D — D1 (Read A's Test R1) and D3 (one observable for Read C).
 ├── probe-wire-64k.js  # Wave 3.0 Read D / D2 — Read B's wire table re-captured at CI's REAL output
@@ -648,6 +650,7 @@ evals/
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
 | `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
 | `council/findings-lost-note.js` |  | `findingsLostNote()`, `noteFindingsLost()` |
+| `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |

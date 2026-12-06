@@ -15,8 +15,23 @@
  * writes run.json: `sharedServer`/`sharedServerUnavailable` are the RUN's engine's mutually exclusive
  * records. A refusal is reported to the caller, which builds the user-facing note
  * (`run-retry-length.js`) and leaves the emitting to run-stages.js.
+ *
+ * BACKLOG B-CL-22: the same factory serves the findings repairs of a length-healed seat
+ * (`findings-repair-engine.js`), which passes `{ purpose: 'repair' }`. Only the log lines differ: a
+ * refused retry engine skips the retry, a refused repair engine sends the repairs to the run's own
+ * engine, and each line says which (named mutant "PURPOSEBLIND": word every line for the retry).
  */
 'use strict';
+
+/** The log lines, per caller: each says what happens next, which differs by caller. */
+const LOG_LINES = {
+  retry: { failed: 'Output-length retry engine did not start — the retry is skipped',
+    unverified: 'Output-length retry engine failed verification — closed, the retry is skipped',
+    ok: 'Output-length retry running on its own verified engine' },
+  repair: { failed: "Findings-repair engine did not start — the repairs run on the run's own engine",
+    unverified: "Findings-repair engine failed verification — closed, the repairs run on the run's own engine",
+    ok: 'Findings repairs running on their own verified engine' },
+};
 
 const { resolveRunServerModels } = require('./run-server');
 const { validateSeatToolsAgainstEngine } = require('./run-seat-tools');
@@ -58,13 +73,14 @@ async function closeEngine(engine, hook) {
  * @param {object} [deps] run.js's deps: `startOpenCodeServerFn`, `resolveRouteFn`, `statsFn`, and the
  *   verifier's seams (`listEngineToolIdsFn`, `listEngineAgentsFn`), exactly as `acquireRunServer` and
  *   `validateSeatToolsAgainstEngine` read them; `killFn` (test seam for the exit hook)
- * @returns {function(number): Promise<{engine: {serverClient: object, server: object},
+ * @returns {function(number, {purpose?: ('retry'|'repair')}=): Promise<{engine: {serverClient: object, server: object},
  *   release: function(): Promise<void>}|{refused: ('engine-failed'|'engine-unverified'), detail: string}>}
  *   never rejects
  */
 function makeLengthEngine(o, deps = {}) {
-  return async function lengthEngine(budget) {
+  return async function lengthEngine(budget, { purpose = 'retry' } = {}) {
     const { logger } = require('../utils/logger');
+    const lines = LOG_LINES[purpose] || LOG_LINES.retry;
     let engine;
     try {
       const startFn = deps.startOpenCodeServerFn || require('../sidecar/session-utils').startOpenCodeServer;
@@ -75,7 +91,7 @@ function makeLengthEngine(o, deps = {}) {
       });
       engine = { serverClient: client, server };
     } catch (err) {
-      logger.warn('Output-length retry engine did not start — the retry is skipped',
+      logger.warn(lines.failed,
         { runId: o.runId, outputBudget: budget, error: err.message });
       return { refused: 'engine-failed', detail: err.message };
     }
@@ -90,11 +106,11 @@ function makeLengthEngine(o, deps = {}) {
     if (verdict.error) {
       // Named mutant "UNVERIFIEDLEFTOPEN": drop this close (a refused engine outlives the pass).
       await closeEngine(engine, hook);
-      logger.warn('Output-length retry engine failed verification — closed, the retry is skipped',
+      logger.warn(lines.unverified,
         { runId: o.runId, outputBudget: budget, error: verdict.error.message });
       return { refused: 'engine-unverified', detail: verdict.error.message };
     }
-    logger.info('Output-length retry running on its own verified engine',
+    logger.info(lines.ok,
       { runId: o.runId, outputBudget: budget, goPid: (engine.server && engine.server.goPid) || null });
     let released = false;
     return {

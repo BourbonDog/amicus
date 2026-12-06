@@ -273,12 +273,34 @@ own once-only relaunch, at the same budget).
   run's ordinary budget-refusal notice.
 - **If it works**, the seat is healed like any other retried seat and the `Recovered:` line says
   how: `... and was relaunched once at 64000 output tokens`. The run exits 0, unless the healed
-  review has no valid findings block and its findings repairs fail too. Those repairs run on the
-  run's own engine at the original budget, so a review that was cut again at the doubled budget can
-  lose its findings this way. Then a later `Notice: seat <seat>'s findings did not reach the tally — …`
-  corrects the `Recovered:` line, naming both budgets (`its review was retried with 64000 output
-  tokens requested and its repair ran on the run's own engine, started at 32000`, or `ran at the
-  run's own budget` when that is not known; both are budgets requested, which the engine may clamp), and the run exits 2. See
+  review has no valid findings block and its findings repairs fail too. Those repairs (`-p<N>`) run
+  at the same doubled budget, on one more engine of their own, started at that budget and verified
+  exactly as the retry's was. It is started only when such a seat is about to launch a repair, is
+  shared by every such seat in the run, and is closed after the last repair; the pre-launch cost
+  estimate and each repair's spend-ledger row use the doubled budget too. The engine is started
+  before that estimate is taken, so it can be started with nothing launched on it and nothing
+  billed. When `--max-cost` has no room for a repair's estimate at the doubled budget, that repair
+  is not lost: nothing was launched or billed at the doubled budget, and the same repair (same wave
+  id) is launched once more on the run's own engine at its budget, exactly as any other seat's
+  repair is. A `Note:` says so (`seat <seat>'s findings repair <run>-p<N> ran at the run's own
+  budget, not at 64000 output tokens — --max-cost had no room for its estimate at 64000 output
+  tokens …`); it does not change the exit code. The seat's later repair goes straight to the run's
+  budget, since the doubled estimate would only be refused again. Only if `--max-cost` has no room
+  at the run's budget either is the repair refused before launch, as any repair can be, with the
+  `raise --max-cost` remedy. The attempt refused at both budgets reads `<run>-p<N> was refused
+  before launch: --max-cost had no room for its estimate, at 64000 output tokens or at the run's
+  own budget`; a later attempt that went straight to the run's budget and was refused there reads
+  the plain `<run>-p<N> was refused before launch: --max-cost had no room for its estimate`. If that engine does not start or cannot
+  be verified, the repairs run on the run's own engine at its budget instead, as before, and the
+  run's log carries a warning with the engine's error (`Findings-repair engine did not start — the
+  repairs run on the run's own engine`, or `Findings-repair engine failed verification — closed, the
+  repairs run on the run's own engine`). Repairs of every other seat are unchanged. Then a later `Notice: seat <seat>'s findings did not reach the tally — …` corrects the
+  `Recovered:` line and says where the repairs ran: `its review was retried and its repairs ran with
+  64000 output tokens requested, on an engine started at that budget`; or, after a refused repair
+  engine, `its review was retried with 64000 output tokens requested and its repairs ran on the
+  run's own engine, started at 32000, because the repair engine at 64000 did not start: …` (`ran at
+  the run's own budget` when that is not known); or `… and no findings repair ran` when `--max-cost`
+  left room for none. All are budgets requested, which the engine may clamp. The run exits 2. See
   [A Seat's Findings Did Not Reach the Tally](./troubleshooting.md#a-seats-findings-did-not-reach-the-tally).
 - **If it dies too**, the seat is lost like any other dead seat. There is no third attempt. The
   first attempt keeps its `superseded` row in the run's records. Whatever the retry died of, the

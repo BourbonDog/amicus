@@ -163,120 +163,121 @@ async function runStage1(ctx) {
   // v4.7 D2/E4: every repair launch is a billed leg of its own, distinct from
   // the seat's own review leg (m.leg) it is trying to fix — it gets its own
   // row so its cost is never folded into, or lost from, the review's row.
-  const extraRows = [];
-  let repairSeq = 0;
-  for (const m of materialized) {
-    let conformance = 'clean';
-    let res = validateFindings(m.text);
-    let attempts = 0; const tried = []; // #309 r2: every -p<N> launch's {waveId, leg}, read by findings-lost-note.js below
-    // ⚠️ LC-6: the text the repair prompt must carry. A repair solo is a FRESH
-    // session — it has no memory of the review turn — so shipping only
-    // res.errors asked the model to correct something it had never seen. Two
-    // paid models refused ("I don't have a previous review to correct") and one
-    // fabricated a finding, which reached tally.json and the chair's verdict.
-    // Tracked rather than pinned to m.text so `repairing` and `res.errors`
-    // always describe the SAME artifact: on attempt 2 the errors came from
-    // validating attempt 1's output, so attempt 1's output is what is being
-    // repaired. An empty/dead repair leg leaves it on the last real text
-    // (there is no newer artifact to name).
-    let repairing = m.text;
-    // ⚠️ LC-11: the count the repair is contractually forbidden from changing.
-    // Captured from the ORIGINAL block, because that is the generation m.text's
-    // prose actually narrates. null = absent/unparseable, so unverifiable — see
-    // the push below.
-    const attemptedCount = countAttemptedFindings(m.text);
-    // ⚠️ Review F2 (RESOLVED — deleted v4.5, owner-ruled 2026-07-27): a
-    // repairCanHonorContract predicate used to sit here so a review declaring
-    // ZERO findings never paid for a repair while EMPTY_FINDINGS rejected empty
-    // sets — every outcome of that wave was predetermined. LC-10 (v4.4.1) made a
-    // well-formed empty set VALID, which flipped the predicate constant-true by
-    // its own design, so it was removed rather than left as a dead guard someone
-    // deletes silently later. ⚠️ If you ever make validateFindings reject empty
-    // sets again, you are re-arming the F2 deadlock: restore a repairability
-    // check here first. tests/council/run-stages.test.js "never pays for a
-    // repair" pins the observable behavior.
-    while (!res.ok && attempts < 2 && !ctx.overBudget()) {
-      attempts += 1;
-      repairSeq += 1;
-      const waveId = `${o.runId}-p${repairSeq}`;
-      runState.appendStageWave(o.runDir, 'stage1', waveId);
-      const solo = await ctx.launchers.launchSolo({
-        model: m.modelInput,
-        prompt: briefings.stage1RepairPrompt(o.intent, { errors: res.errors, review: repairing }),
-        project: o.runDir, waveId, timeout: o.timeout,
-        gateway: o.gateway, noValidateModel: o.noValidateModel, noCostGate: o.noCostGate,
-        councilRunId: o.runId, councilName: o.councilName,
-        tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
-        fallback: o.fallback, catalog: o.catalog,
+  const extraRows = []; let repairSeq = 0; const rep = require('./findings-repair-engine').repairEngineFor(ctx, retry); // B-CL-22: where a length-healed seat's repairs run
+  try { // B-CL-22: the repair engine, if one was acquired, is released on every exit (the loop's end, the abort return, a throw); named mutant "REPAIRNORELEASE"
+    for (const m of materialized) {
+      let conformance = 'clean';
+      let res = validateFindings(m.text);
+      let attempts = 0; const tried = []; // #309 r2: every -p<N> launch's {waveId, leg, code}, read by findings-lost-note.js below
+      // ⚠️ LC-6: the text the repair prompt must carry. A repair solo is a FRESH
+      // session — it has no memory of the review turn — so shipping only
+      // res.errors asked the model to correct something it had never seen. Two
+      // paid models refused ("I don't have a previous review to correct") and one
+      // fabricated a finding, which reached tally.json and the chair's verdict.
+      // Tracked rather than pinned to m.text so `repairing` and `res.errors`
+      // always describe the SAME artifact: on attempt 2 the errors came from
+      // validating attempt 1's output, so attempt 1's output is what is being
+      // repaired. An empty/dead repair leg leaves it on the last real text
+      // (there is no newer artifact to name).
+      let repairing = m.text;
+      // ⚠️ LC-11: the count the repair is contractually forbidden from changing.
+      // Captured from the ORIGINAL block, because that is the generation m.text's
+      // prose actually narrates. null = absent/unparseable, so unverifiable — see
+      // the push below.
+      const attemptedCount = countAttemptedFindings(m.text);
+      // ⚠️ Review F2 (RESOLVED — deleted v4.5, owner-ruled 2026-07-27): a
+      // repairCanHonorContract predicate used to sit here so a review declaring
+      // ZERO findings never paid for a repair while EMPTY_FINDINGS rejected empty
+      // sets — every outcome of that wave was predetermined. LC-10 (v4.4.1) made a
+      // well-formed empty set VALID, which flipped the predicate constant-true by
+      // its own design, so it was removed rather than left as a dead guard someone
+      // deletes silently later. ⚠️ If you ever make validateFindings reject empty
+      // sets again, you are re-arming the F2 deadlock: restore a repairability
+      // check here first. tests/council/run-stages.test.js "never pays for a
+      // repair" pins the observable behavior.
+      while (!res.ok && attempts < 2 && !ctx.overBudget()) {
+        attempts += 1;
+        repairSeq += 1;
+        const waveId = `${o.runId}-p${repairSeq}`;
+        runState.appendStageWave(o.runDir, 'stage1', waveId);
+        const solo = await rep.launchSolo(m, { // B-CL-22: a length-healed seat's repair at its doubled budget, falling back once on a cost refusal (findings-repair-engine.js)
+          model: m.modelInput,
+          prompt: briefings.stage1RepairPrompt(o.intent, { errors: res.errors, review: repairing }),
+          project: o.runDir, waveId, timeout: o.timeout,
+          gateway: o.gateway, noValidateModel: o.noValidateModel, noCostGate: o.noCostGate,
+          councilRunId: o.runId, councilName: o.councilName,
+          tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
+          fallback: o.fallback, catalog: o.catalog, // every other seat's repair: these options, byte for byte
+        });
+        ctx.addWave(solo.wave); tried.push({ waveId, leg: solo.leg, code: (solo.errorDoc && solo.errorDoc.code) || null }); // named mutants "TRIEDNOTPUSHED", "CODENOTCARRIED" (B-CL-29) (tests/council/findings-lost.test.js)
+        if (isAbortExit(solo.exitCode)) {
+          // SL-2 fix-wave: this used to read the pre-retry `deadWaves` binding —
+          // run.js persists this return into stage-1 state before the abort
+          // short-circuit, so a heal-then-abort run was recording seats as dead
+          // that had actually reviewed on retry. Must be the post-retry set,
+          // same as the normal-completion return below.
+          // Abort paths add no rows (aborted runs never reach tally) — extraRows
+          // is returned only for shape consistency, never read past this point.
+          return { aborted: solo.exitCode, reviews, deadLegs: stillDeadLegs, deadWaves: stillDeadWaves,
+            degraded: false, extraRows };
+        }
+        const repaired = (solo.leg && !isPromotedLeg(solo.leg) && solo.leg.summary) || ''; // #257 R-X21: a promoted repair is a failed attempt — its reasoning is not findings (named mutant "REPAIRPROMOTEDUSED", tests/council/run-stages.test.js)
+        if (repaired.trim()) { repairing = repaired; }
+        res = validateFindings(repaired);
+        // Every -p<N> launch gets a row — INCLUDING a failed repair (null/'error' leg ⇒ never-invent
+        // defaults); pushed AFTER re-validation to stamp the repair LEG's own measured outcome (PR 199 D1, v4.9 V18 refined).
+        extraRows.push(buildRunStatsEntry({ leg: solo.leg, model: m.modelInput, role: 'repair',
+          wasChair: false, conformance: res.ok ? 'clean' : 'unstructured' }));
+        if (res.ok) { conformance = 'repaired'; }
+      }
+      if (!res.ok) { conformance = 'unstructured'; require('./findings-lost-note').noteFindingsLost(ctx, { m, tried, retry, place: rep.placeOf(m) }); } // #309 r2 (owner ruling 2026-12-05): every repair failed or was skipped for --max-cost — announced, exit 2; named mutant "HOOKDROPPED"
+      // ⚠️ LC-11. `text` below is ALWAYS the seat's own prose — never the repair's
+      // output, which is a bare JSON block by design (briefings.js:19-26
+      // deliberately omits the two-part prose framing from repair prompts).
+      // Substituting it would hand the judges a narrative-free review and render a
+      // JSON dump into bundle-stage2.md as "what the judges saw".
+      //
+      // Instead the repair's CONTRACT is enforced: "the same findings, fixed — do
+      // not add or remove findings". A repair that changed the count produced a
+      // findings set this prose does not narrate, so it is refused rather than
+      // adjudicated.
+      //
+      // ⚠️ Review F4 — what this check is and is NOT. It does NOT catch costgate01:
+      // that leg emitted no fenced block at all, so attemptedCount is null, the
+      // repair is ACCEPTED and merely marked findingsUnverified. LC-12 (handing the
+      // repair prompt the artifact) is what addresses that incident. And the check
+      // deliberately over-refuses one honest case: a repair that legitimately merges
+      // a DUPLICATE_ID pair changes the count too, and is refused with it.
+      //
+      // ⚠️ Review F1: the refusal RIDES the review (repairRefused) and the runStats
+      // row, because 'unstructured' alone is indistinguishable from a seat that never
+      // emitted JSON at all — the weaker, unverifiable case would then be the only
+      // one on the record.
+      let unverified = false;
+      let repairRefused = null;
+      if (conformance === 'repaired') {
+        if (attemptedCount === null) {
+          unverified = true;               // nothing to compare; say so, don't imply a check
+        } else if (res.findings.length !== attemptedCount) {
+          conformance = 'unstructured';
+          repairRefused = { code: 'REPAIR_CHANGED_FINDING_COUNT',
+            detail: `repair returned ${res.findings.length} findings, original attempted ${attemptedCount}` };
+          res = { ok: false, findings: [], errors: [repairRefused] };
+        }
+      }
+      reviews.push({
+        model: m.modelInput, modelInput: m.modelInput, seat: m.seat || null,
+        // Seat-space role (spec §4.5), read off the SEAT — NOT roleAt(o.seats):
+        // run-stage1-launch.js re-derives the table when o.seats is absent, so
+        // m.seat is truthy while o.seats is not, and roleAt's unknown-id 'seat'
+        // collapses every critic/lens role. Unbound legs keep the roleFor shim.
+        role: m.seat ? m.seat.role : roleFor(o, m.modelInput),
+        text: m.text, findings: res.ok ? res.findings : [], conformance, leg: m.leg,
+        ...(unverified ? { findingsUnverified: true } : {}),
+        ...(repairRefused ? { repairRefused } : {}),
       });
-      ctx.addWave(solo.wave); tried.push({ waveId, leg: solo.leg }); // named mutant "TRIEDNOTPUSHED" (tests/council/findings-lost.test.js)
-      if (isAbortExit(solo.exitCode)) {
-        // SL-2 fix-wave: this used to read the pre-retry `deadWaves` binding —
-        // run.js persists this return into stage-1 state before the abort
-        // short-circuit, so a heal-then-abort run was recording seats as dead
-        // that had actually reviewed on retry. Must be the post-retry set,
-        // same as the normal-completion return below.
-        // Abort paths add no rows (aborted runs never reach tally) — extraRows
-        // is returned only for shape consistency, never read past this point.
-        return { aborted: solo.exitCode, reviews, deadLegs: stillDeadLegs, deadWaves: stillDeadWaves,
-          degraded: false, extraRows };
-      }
-      const repaired = (solo.leg && !isPromotedLeg(solo.leg) && solo.leg.summary) || ''; // #257 R-X21: a promoted repair is a failed attempt — its reasoning is not findings (named mutant "REPAIRPROMOTEDUSED", tests/council/run-stages.test.js)
-      if (repaired.trim()) { repairing = repaired; }
-      res = validateFindings(repaired);
-      // Every -p<N> launch gets a row — INCLUDING a failed repair (null/'error' leg ⇒ never-invent
-      // defaults); pushed AFTER re-validation to stamp the repair LEG's own measured outcome (PR 199 D1, v4.9 V18 refined).
-      extraRows.push(buildRunStatsEntry({ leg: solo.leg, model: m.modelInput, role: 'repair',
-        wasChair: false, conformance: res.ok ? 'clean' : 'unstructured' }));
-      if (res.ok) { conformance = 'repaired'; }
     }
-    if (!res.ok) { conformance = 'unstructured'; require('./findings-lost-note').noteFindingsLost(ctx, { m, tried, retry }); } // #309 r2 (owner ruling 2026-12-05): every repair failed or was skipped for --max-cost — announced, exit 2; named mutant "HOOKDROPPED"
-    // ⚠️ LC-11. `text` below is ALWAYS the seat's own prose — never the repair's
-    // output, which is a bare JSON block by design (briefings.js:19-26
-    // deliberately omits the two-part prose framing from repair prompts).
-    // Substituting it would hand the judges a narrative-free review and render a
-    // JSON dump into bundle-stage2.md as "what the judges saw".
-    //
-    // Instead the repair's CONTRACT is enforced: "the same findings, fixed — do
-    // not add or remove findings". A repair that changed the count produced a
-    // findings set this prose does not narrate, so it is refused rather than
-    // adjudicated.
-    //
-    // ⚠️ Review F4 — what this check is and is NOT. It does NOT catch costgate01:
-    // that leg emitted no fenced block at all, so attemptedCount is null, the
-    // repair is ACCEPTED and merely marked findingsUnverified. LC-12 (handing the
-    // repair prompt the artifact) is what addresses that incident. And the check
-    // deliberately over-refuses one honest case: a repair that legitimately merges
-    // a DUPLICATE_ID pair changes the count too, and is refused with it.
-    //
-    // ⚠️ Review F1: the refusal RIDES the review (repairRefused) and the runStats
-    // row, because 'unstructured' alone is indistinguishable from a seat that never
-    // emitted JSON at all — the weaker, unverifiable case would then be the only
-    // one on the record.
-    let unverified = false;
-    let repairRefused = null;
-    if (conformance === 'repaired') {
-      if (attemptedCount === null) {
-        unverified = true;               // nothing to compare; say so, don't imply a check
-      } else if (res.findings.length !== attemptedCount) {
-        conformance = 'unstructured';
-        repairRefused = { code: 'REPAIR_CHANGED_FINDING_COUNT',
-          detail: `repair returned ${res.findings.length} findings, original attempted ${attemptedCount}` };
-        res = { ok: false, findings: [], errors: [repairRefused] };
-      }
-    }
-    reviews.push({
-      model: m.modelInput, modelInput: m.modelInput, seat: m.seat || null,
-      // Seat-space role (spec §4.5), read off the SEAT — NOT roleAt(o.seats):
-      // run-stage1-launch.js re-derives the table when o.seats is absent, so
-      // m.seat is truthy while o.seats is not, and roleAt's unknown-id 'seat'
-      // collapses every critic/lens role. Unbound legs keep the roleFor shim.
-      role: m.seat ? m.seat.role : roleFor(o, m.modelInput),
-      text: m.text, findings: res.ok ? res.findings : [], conformance, leg: m.leg,
-      ...(unverified ? { findingsUnverified: true } : {}),
-      ...(repairRefused ? { repairRefused } : {}),
-    });
-  }
+  } finally { await rep.release(); }
 
   // Superseded + dead-seat rows live in ./run-stage1-rows (v4.8 PR0 size-gate split).
   // ⚠️ allSeatOf, never the Stage-1 `seatOf`: retry.recoveredLegs and

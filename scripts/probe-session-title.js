@@ -10,113 +10,133 @@
  *   A. `amicus` and `amicus-unscoped` — src/opencode-client.js :: createSession,
  *      the call every amicus leg makes, with and without a directory (headless
  *      without --directory and interactive without --cwd use the second shape).
- *      Then it waits PHASE_SETTLE_MS, so a late request still lands in phase A.
+ *      Then it waits PHASE_SETTLE_MS, so a late unattributed request still lands
+ *      in phase A.
  *   B. `untitled` — `client.session.create({query:{directory}})`, the pre-#267
  *      shape: the control.
  *
- * The verdict is judged by the MODEL each chat request goes to, never by the title
- * prompt's wording (#294 council round 2, A1/C1/D1/B2/D5):
- *   - FAIL if any phase-A request goes to a model other than the leg's, or any
- *     amicus session did not send exactly one request: evidence of a leak, so it
- *     holds even when the control is blind;
- *   - BLIND if any untitled session sent no request to another model: the probe
- *     can no longer see the request it exists to count;
- *   - PASS otherwise.
- * Timing: in every capture so far the title request went out BEFORE the leg's own,
- * so SESSION_SETTLE_MS only has to cover ordering jitter. PHASE_SETTLE_MS bounds
- * how late a phase-A leak may arrive and still be caught; a leak later than that
- * would be counted in the control phase. Only POSTs to /chat/completions count.
+ * Each session's prompt carries its own marker (`ping probe-267-<arm>-<i>`) and a
+ * request is attributed to the session whose marker its user messages carry, so a
+ * slow leg counts as its own session's late request, never as a second request of
+ * the next one (B-CL-32). Attribution and the verdict live in
+ * scripts/probe-session-title-judge.js, pinned engine-free by
+ * tests/probe-session-title-judge.test.js; the verdict is judged by the MODEL each
+ * request goes to, never by the title prompt's wording (#294 council round 2).
  *
- * Each request's model, `max_tokens`, system-prompt head and whether that head
- * reads as the title generator go in the digest. It records no request bodies, so
- * its one output is a digest (committed, per .gitignore); the verdict is a pure
- * function, `judge`, pinned by tests/probe-session-title-judge.test.js, and
- * tests/probe-session-title-canary.integration.test.js runs the probe in CI's
- * keyless job.
+ * Timing. A session waits for its own leg request up to SESSION_DEADLINE_MS from its
+ * start, then SESSION_SETTLE_MS more, which is what catches a second request. The
+ * whole run (engine start included) has RUN_DEADLINE_MS from this process's start;
+ * every wait is capped by the time left in it. A missing leg or the run deadline is
+ * TIMEOUT (worded apart), and so is a session whose settle the run deadline cut
+ * (never PASS: it was not fully observed) and an engine start that timed out; an
+ * engine that exited or could not start is FAIL ("the engine did not start: ...").
+ * In every one of those the probe stops and writes its digest and verdict. A SIGTERM
+ * (runOuterBounded's at INNER_KILL_MS, or any other) writes a partial digest, verdict
+ * KILLED, unjudged, and exits 143. Nothing is written on a SIGKILL or a Windows kill
+ * (TerminateProcess), a usage error or sandbox refusal (exit 1 before any engine), a
+ * capture server that cannot listen, or a removed --out directory. Measured: ~0.3 s
+ * per prompt locally (~37 s whole run, most of it the phase settle); 125–175 s whole
+ * run on the CI runner image 20261129.15.1, and in the one run logged per request
+ * (PR #314, 148 s) that time was one session's 105.7 s stall before its leg, the
+ * other five under 4 s; cause unknown (BACKLOG B-CL-32).
+ *
+ * Every output line carries the elapsed seconds; each request is printed as it
+ * arrives with its model and owner, and on Linux a resource line is printed every
+ * RESOURCE_EVERY_MS from before engine start. The digest records no request bodies
+ * (committed, per .gitignore); docs/probes/267/session-title-digest.json is the
+ * n=4 record. tests/probe-session-title-canary.integration.test.js runs the probe in
+ * CI's keyless job and reads its verdict from the digest.
  *
  * Zero spend, no keys: sandbox, capture server and engine start all come from
  * scripts/probe-sandbox.js (the #218 harness). The provider is local.
  *
  * Usage: node scripts/probe-session-title.js [--out docs/probes/267/session-title-digest.json] [--n 4]
- * Exit: 0 PASS, 1 FAIL (an amicus session sent a hidden request), 2 BLIND.
+ *          [--delay-leg <arm>-<i>:<ms>]   hold that session's leg request back <ms> (a slow leg)
+ *          [--run-deadline-ms <ms>]       SHORTEN the run deadline (local experiments; never longer)
+ * Exit: 0 PASS, 1 FAIL (an amicus session sent a hidden request; also a usage error), 2 BLIND, 3 TIMEOUT.
  */
 
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const sb = require('./probe-sandbox');
+const J = require('./probe-session-title-judge');
 
-const MODEL = 'qwen/qwen3.8-27b'; // a real CI bench id (.github/amicus-ci-aliases.json)
+const { MODEL } = J;
 const SESSION_SETTLE_MS = 3000;
 const PHASE_SETTLE_MS = 15000;
+// Per session, from its start. 180 s, chosen from two CI observations (PR #314): one stall per
+// run, 105.7 s and 116.5 s, in a different session and arm each time; 120 s sat 3.5 s above the
+// second. Capped, like every wait, by the time left in the run.
+const SESSION_DEADLINE_MS = 180000;
+// The whole run, from this (inner) process's start (S = engine start, at most 60 s, startEngine's
+// timeout). One stall up to the session deadline still fits: S + (180 + 3) + 5 normal sessions
+// x ~7 s + 15 (phase settle) = S + 233 <= 300 for any S up to 67 s. Two ~110 s stalls fit only
+// with S up to ~30 s (S + 2 x 113 + 4 x 7 + 15); anything longer reaches the run deadline and is
+// TIMEOUT, never a count mismatch. A uniformly slow runner passes while S + 15 + 6 x (L + 3)
+// <= 300: legs up to L = 34 s with S = 60 s, 43 s with S = 5 s. Any slower run ends as
+// TIMEOUT at 300 s; wrap-up (engine close, capture close capped at
+// CLOSE_CAP_MS, digest write) takes under 5 s. The chain above it: runOuterBounded SIGTERMs
+// this process at INNER_KILL_MS (330 s; it writes a partial KILLED digest, waiting at most
+// 5 s for a pending engine start), SIGKILLs it KILL_GRACE_MS later (340 s); the canary's
+// spawn timeout is 360 s and its jest timeout 420 s.
+const RUN_DEADLINE_MS = 300000;
+const INNER_KILL_MS = RUN_DEADLINE_MS + 30000;
+const KILL_GRACE_MS = 10000;
+const CLOSE_CAP_MS = 3000;
+const RESOURCE_EVERY_MS = 10000;
 const REPO = path.join(__dirname, '..');
-const CHAT = /\/chat\/completions(\?.*)?$/;
-const isChat = (x) => x.method === 'POST' && CHAT.test(x.url);
+const DEFAULT_OUT = path.resolve('docs', 'probes', '267', 'session-title-digest.json');
+const USAGE = 'usage: probe-session-title.js [--out <path>] [--n <count>] [--delay-leg <arm>-<i>:<ms>] [--run-deadline-ms <ms>]';
+const t0 = Date.now();
+const secs = (at) => Number(((at - t0) / 1000).toFixed(1));
+const log = (line) => process.stdout.write(`[${secs(Date.now()).toFixed(1).padStart(6)}s] ${line}\n`);
 
-/** @returns {string} every system message of a chat-completions body, joined */
-function systemText(body) {
-  return ((body && body.messages) || []).filter((m) => m && m.role === 'system')
-    .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
+/** @returns {{key: string, ms: number}|null|undefined} the --delay-leg value; undefined when malformed */
+function parseDelay(v) {
+  if (v === null) { return null; }
+  const m = /^([a-z-]+-\d+):(\d+)$/.exec(v || '');
+  return m ? { key: m[1], ms: Number(m[2]) } : undefined;
 }
 
-/** @returns {{model: string|null, maxTokens: number|null, systemHead: string, titlePrompt: boolean}} */
-function describeRequest(capture) {
-  const body = capture.body && typeof capture.body === 'object' ? capture.body : {};
-  return {
-    model: body.model || null,
-    maxTokens: body.max_tokens ?? body.max_completion_tokens ?? null,
-    systemHead: systemText(body).slice(0, 60),
-    titlePrompt: /You are a title generator/.test(systemText(body)), // recorded, never judged
-  };
+/** @returns {Promise<*>} `p`, or a rejection once `ms` pass (a hung engine call cannot outlive the run) */
+function within(p, ms) {
+  let timer;
+  const cap = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('run deadline reached')), Math.max(0, ms)); });
+  return Promise.race([p, cap]).finally(() => clearTimeout(timer));
 }
 
-/**
- * The verdict, from what the capture server saw. A "side" request is any request
- * to a model other than the leg's.
- * @param {{amicus: {requests: object[], threw?: string}[], untitled: {requests: object[], threw?: string}[], phaseA: object[]}} r
- * @returns {{verdict: 'PASS'|'FAIL'|'BLIND', why: string}}
- */
-function judge({ amicus, untitled, phaseA }) {
-  const isSide = (q) => q.model !== MODEL;
-  const bad = amicus.filter((s) => s.threw || s.requests.length !== 1 || isSide(s.requests[0]));
-  const stray = phaseA.filter(isSide);
-  if (bad.length > 0 || stray.length > 0 || phaseA.length !== amicus.length) {
-    return { verdict: 'FAIL', why: `${bad.length} of ${amicus.length} amicus sessions did not send exactly one request to the leg's model; `
-      + `phase A saw ${phaseA.length} requests, ${stray.length} to another model` };
-  }
-  const blind = untitled.filter((s) => s.threw || !s.requests.some(isSide) || !s.requests.some((q) => !isSide(q)));
-  if (untitled.length === 0 || blind.length > 0) {
-    return { verdict: 'BLIND', why: `${blind.length} of ${untitled.length} untitled sessions sent no request to another model — the probe cannot see what it counts` };
-  }
-  return { verdict: 'PASS', why: `${untitled.length} of ${untitled.length} untitled sessions sent a request to another model; `
-    + `${amicus.length} amicus sessions sent ${phaseA.length} requests, all to the leg's model` };
-}
-
-/** @returns {number} the process exit code for a verdict; anything unknown fails */
-function exitCode(verdict) {
-  return { PASS: 0, FAIL: 1, BLIND: 2 }[verdict] ?? 1;
-}
-
-/** @returns {Promise<{requests: object[], threw?: string}>} every chat request in one session's window */
-async function runSession(client, cap, create, directory) {
-  const start = cap.captures.length;
-  const mine = () => cap.captures.slice(start).filter(isChat);
+/** @returns {Promise<object>} one session's meta: key, start/end, threw?, timedOut?, deadline? */
+async function runSession(ctx, key, create, directory) {
+  const meta = { key, startAt: Date.now() };
+  const end = Math.min(meta.startAt + SESSION_DEADLINE_MS, ctx.runEnd);
+  const deadline = end === ctx.runEnd && ctx.runEnd < meta.startAt + SESSION_DEADLINE_MS ? 'run' : 'session';
+  ctx.current = key;
+  ctx.running = meta;
+  log(`session ${key}: start`);
   try {
-    const sessionId = await create();
-    await client.session.promptAsync({
+    const sessionId = await within(create(), end - Date.now());
+    await within(ctx.client.session.promptAsync({
       path: { id: sessionId }, ...(directory === undefined ? {} : { query: { directory } }),
-      body: { model: { providerID: 'openrouter', modelID: MODEL }, parts: [{ type: 'text', text: 'ping' }] },
-    });
-    let legAt = null;
-    for (const end = Date.now() + 30000; Date.now() < end;) {
-      if (legAt === null && mine().some((x) => x.body && x.body.model === MODEL)) { legAt = Date.now(); }
+      body: { model: { providerID: 'openrouter', modelID: MODEL }, parts: [{ type: 'text', text: J.promptFor(key) }] },
+    }), end - Date.now());
+    for (let legAt = null; ;) {
+      if (legAt === null) { const leg = ctx.seen.find((r) => J.isLegOf(r, key, ctx.keys)); if (leg) { legAt = leg.at; } }
       if (legAt !== null && Date.now() - legAt >= SESSION_SETTLE_MS) { break; }
+      // the run deadline cut the settle: the session was never fully observed, so it can never PASS
+      if (legAt !== null && Date.now() >= ctx.runEnd) { Object.assign(meta, { timedOut: true, deadline: 'run', settleCut: true }); break; }
+      if (legAt === null && Date.now() >= end) { Object.assign(meta, { timedOut: true, deadline }); break; }
       await sb.sleep(150);
     }
-    return { requests: mine().map(describeRequest) };
   } catch (err) {
-    return { requests: mine().map(describeRequest), threw: err.message };
+    if (Date.now() >= end) { Object.assign(meta, { timedOut: true, deadline }); } else { meta.threw = err.message; }
   }
+  meta.endAt = Date.now();
+  ctx.current = null;
+  ctx.running = null;
+  const why = meta.settleCut ? 'the run deadline cut its settle' : deadline === 'run' ? `the run deadline (${ctx.runMs / 1000} s) was reached` : `no leg request within ${SESSION_DEADLINE_MS / 1000} s`;
+  log(`session ${key}: end${meta.timedOut ? ` — TIMED OUT, ${why}` : ''}${meta.threw ? ` — THREW ${meta.threw}` : ''}`);
+  return meta;
 }
 
 async function main() {
@@ -125,6 +145,12 @@ async function main() {
   const val = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
   const outPath = val('--out');
   const n = Number(val('--n') || 4);
+  const delay = parseDelay(val('--delay-leg'));
+  const runMs = val('--run-deadline-ms') === null ? RUN_DEADLINE_MS : Number(val('--run-deadline-ms'));
+  if (delay === undefined || !(n >= 1) || !(runMs > 0 && runMs <= RUN_DEADLINE_MS)) {
+    log(`${USAGE}\n  (--run-deadline-ms may only shorten the ${RUN_DEADLINE_MS} ms default)`);
+    process.exit(1);
+  }
   if (!sb.assertSandboxed()) { process.exit(1); }
   const sdk = await import('@opencode-ai/sdk');
   const { createSession } = require('../src/opencode-client');
@@ -133,60 +159,133 @@ async function main() {
     ...header, binary: path.relative(REPO, header.binary).split(path.sep).join('/'),
     declared: require('../package.json').dependencies['opencode-ai'], platform: process.platform,
   };
-  process.stdout.write(`engine: opencode-ai ${engine.packageVersion} (declared ${engine.declared}, sdk ${engine.sdkVersion}), amicus ${engine.amicus}, ${engine.platform}\n\n`);
-  const cap = await sb.startCapture(({ res, body, sse }) => { sse(res, body && body.model, { finish: 'stop' }); });
-  const config = { provider: { openrouter: { options: { baseURL: `${cap.origin}/api/v1`, apiKey: 'probe-key' }, models: { [MODEL]: {} } } } };
-  const { server, client } = await sb.startEngine(sdk, config, undefined);
+  log(`engine: opencode-ai ${engine.packageVersion} (declared ${engine.declared}, sdk ${engine.sdkVersion}), amicus ${engine.amicus}, ${engine.platform}`);
   const dir = process.cwd();
   const arms = [
-    ['amicus', (i) => createSession(client, dir, `probe-267-${i}`), dir],
-    ['amicus-unscoped', (i) => createSession(client, undefined, `probe-267-u${i}`), undefined],
+    ['amicus', (i) => createSession(ctx.client, dir, `probe-267-${i}`), dir],
+    ['amicus-unscoped', (i) => createSession(ctx.client, undefined, `probe-267-u${i}`), undefined],
     ['untitled', async () => {
-      const r = await client.session.create({ query: { directory: dir } });
+      const r = await ctx.client.session.create({ query: { directory: dir } });
       return r.data && (r.data.id || (r.data.session && r.data.session.id));
     }, dir],
   ];
-  const sessions = {};
-  let phaseA = [];
-  const phaseAStart = cap.captures.length;
+  const metas = arms.flatMap(([arm]) => Array.from({ length: n }, (_, i) => ({ key: `${arm}-${i}` })));
+  const ctx = { seen: [], current: null, running: null, client: null, keys: new Set(metas.map((m) => m.key)), runEnd: t0 + runMs, runMs };
+  let delayed = false;
+  const cap = await sb.startCapture(({ res, body, sse }) => {
+    const record = () => {
+      const r = { at: Date.now(), window: ctx.current, ...J.describeRequest(body, ctx.keys) };
+      ctx.seen.push(r);
+      const { owner, by } = J.ownerOf(r, ctx.keys);
+      log(`request: ${r.model} -> ${owner ? `${owner}${by === 'window' ? ' (by window)' : ''}` : 'unattributed'}`
+        + `${r.titlePrompt ? ' [title prompt]' : ''}${r.markerOutsideUser ? ` [marker ${r.markerOutsideUser} outside user messages]` : ''}`);
+      sse(res, body && body.model, { finish: 'stop' });
+    };
+    const hold = delay && !delayed && body && body.model === MODEL && J.findMarker(JSON.stringify(body), new Set([delay.key]));
+    if (hold) { delayed = true; log(`delay-leg: holding ${delay.key}'s leg request for ${delay.ms} ms`); setTimeout(record, delay.ms); return; }
+    record();
+  });
+  const res = () => { const line = sb.resourceLine(); if (line) { log(line); } };
+  res();
+  const ticker = setInterval(res, RESOURCE_EVERY_MS);
+  let server = null;
+  let phaseBStart = null;
+  const done = new Map();
+  const startAt = Date.now();
+  let engineStart = { ok: true };
+  let abandoned = false;
+  const pending = sb.startEngine(sdk, { provider: { openrouter: {
+    options: { baseURL: `${cap.origin}/api/v1`, apiKey: 'probe-key' }, models: { [MODEL]: {} } } } }, undefined);
+  // an engine that comes up after the run deadline gave up on it is closed, never left running
+  const late = pending.then((e) => { if (abandoned) { try { e.server.close(); } catch { /* gone */ } log('engine: started late; closed'); } }, () => {});
+  const toDigest = (s) => ({ ...s, startAt: s.startAt && secs(s.startAt), endAt: s.endAt && secs(s.endAt),
+    requests: s.requests.map((q) => ({ ...q, at: secs(q.at) })) });
+  /** Synchronous; only when the --out dir (created by the outer) still exists. @returns {void} */
+  const writeDigest = ({ sessions, phaseA, ...rest }) => {
+    if (!outPath) { return; }
+    if (!fs.existsSync(path.dirname(outPath))) { log(`digest: NOT written, ${path.dirname(outPath)} no longer exists`); return; }
+    fs.writeFileSync(outPath, JSON.stringify({
+      engine, model: MODEL,
+      settle: { sessionMs: SESSION_SETTLE_MS, phaseMs: PHASE_SETTLE_MS, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs },
+      attribution: 'a request belongs to the session whose marker (probe-267-<arm>-<i>) its user messages carry; '
+        + 'one with no known marker falls back to the session whose window it arrived in (by: "window"), else owner null',
+      engineStart, delayLeg: delay, elapsedS: secs(Date.now()), ...rest,
+      phaseA: phaseA.map((q) => ({ ...q, at: secs(q.at) })), sessions: sessions.map(toDigest),
+    }, null, 2) + '\n');
+    log(`digest: ${outPath}`);
+  };
+  // runOuterBounded SIGTERMs this process at INNER_KILL_MS (Linux/macOS; Windows kills outright):
+  // write what was captured so far, unjudged (KILLED), close the engine, exit 143. Never throws.
+  process.once('SIGTERM', () => {
+    try {
+      const where = ctx.running ? ` during session ${ctx.running.key}` : (server ? '' : ' before the engine started');
+      log(`SIGTERM: writing a partial digest${where}, closing the engine`);
+      abandoned = true;
+      const all = metas.map((m) => done.get(m.key)
+        || (ctx.running && ctx.running.key === m.key ? { ...ctx.running, inProgress: true } : { ...m, skipped: true }));
+      writeDigest({ ...J.assemble(ctx.seen, all, phaseBStart), killed: 'SIGTERM', verdict: 'KILLED',
+        why: `killed by SIGTERM at ${secs(Date.now())} s${where}; not judged` });
+    } catch { /* a signal handler must not throw */ }
+    try { if (server) { server.close(); } } catch { /* engine gone */ }
+    if (server || !engineStart.ok) { process.exit(143); }
+    within(late, 5000).catch(() => {}).finally(() => process.exit(143)); // a pending start: close it if it comes up
+  });
   try {
-    for (const [arm, create, directory] of arms) {
+    try {
+      ({ server, client: ctx.client } = await within(pending, ctx.runEnd - Date.now()));
+    } catch (err) {
+      abandoned = true;
+      engineStart = { ok: false, ms: Date.now() - startAt, error: String(err.message || err).slice(0, 2000) };
+      log(`engine: did not start after ${engineStart.ms} ms — ${engineStart.error.split('\n')[0]}`);
+    }
+    engineStart.ms = engineStart.ms ?? Date.now() - startAt;
+    if (engineStart.ok) { log('engine: started'); }
+    outer: for (const [arm, create, directory] of engineStart.ok ? arms : []) {
       if (arm === 'untitled') {
-        await sb.sleep(PHASE_SETTLE_MS);
-        phaseA = cap.captures.slice(phaseAStart).filter(isChat).map(describeRequest);
+        log(`phase A settle: ${PHASE_SETTLE_MS / 1000} s`);
+        await sb.sleep(Math.max(0, Math.min(PHASE_SETTLE_MS, ctx.runEnd - Date.now())));
+        phaseBStart = Date.now();
       }
-      sessions[arm] = [];
       for (let i = 0; i < n; i++) {
-        const r = await runSession(client, cap, () => create(i), directory);
-        sessions[arm].push(r);
-        const models = r.requests.map((q) => q.model).join(' > ') || '(no requests)';
-        process.stdout.write(`${arm.padEnd(15)} #${i + 1}: ${models}${r.threw ? ` — THREW ${r.threw}` : ''}\n`);
+        const meta = await runSession(ctx, `${arm}-${i}`, () => create(i), directory);
+        done.set(meta.key, meta);
+        if (meta.timedOut) { break outer; }
       }
     }
   } finally {
-    try { server.close(); } catch { /* engine gone */ }
-    await cap.close();
+    clearInterval(ticker);
+    try { if (server) { server.close(); } } catch { /* engine gone */ }
+    await within(cap.close(), CLOSE_CAP_MS).catch(() => log('capture server: close capped'));
   }
-  const amicus = [...sessions.amicus, ...sessions['amicus-unscoped']];
-  const { verdict, why } = judge({ amicus, untitled: sessions.untitled, phaseA });
-  process.stdout.write(`\nverdict: ${verdict} — ${why}\n`);
-  if (outPath) {
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    fs.writeFileSync(outPath, JSON.stringify({
-      engine, model: MODEL, settle: { sessionMs: SESSION_SETTLE_MS, phaseMs: PHASE_SETTLE_MS },
-      verdict, why, phaseA, sessions,
-    }, null, 2) + '\n');
-    process.stdout.write(`digest: ${outPath}\n`);
+  const all = metas.map((m) => done.get(m.key) || { ...m, skipped: true });
+  const { sessions, phaseA } = J.assemble(ctx.seen, all, phaseBStart);
+  const byArm = {};
+  for (const s of sessions) { (byArm[J.armOf(s.key)] = byArm[J.armOf(s.key)] || []).push(s); }
+  for (const s of sessions) {
+    const models = s.requests.map((q) => `${q.model}${q.late ? ' (late)' : ''}${q.by === 'window' ? ' (by window)' : ''}`).join(' > ');
+    log(`${s.key.padEnd(18)} ${models || '(no requests)'}${s.timedOut ? ` — TIMED OUT (${s.settleCut ? 'run deadline in its settle' : `${s.deadline} deadline`})` : ''}${s.skipped ? ' — not run' : ''}${s.threw ? ` — THREW ${s.threw}` : ''}`);
   }
-  process.exit(exitCode(verdict));
+  const amicus = [...(byArm.amicus || []), ...(byArm['amicus-unscoped'] || [])];
+  const { verdict, why } = J.judge({ amicus, untitled: byArm.untitled || [], phaseA, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs, engineStart });
+  log(`verdict: ${verdict} — ${why}`);
+  writeDigest({ sessions, phaseA, verdict, why });
+  // only after an abandoned start (a run deadline shorter than the SDK's 60 s start timeout):
+  // wait for that start to settle so a late engine is closed before this process exits
+  if (abandoned) { await within(late, 65000).catch(() => log('engine: late start did not settle in 65 s')); }
+  process.exit(J.exitCode(verdict));
 }
 
-module.exports = { judge, exitCode, MODEL };
+module.exports = { judge: J.judge, exitCode: J.exitCode, MODEL, SESSION_DEADLINE_MS, RUN_DEADLINE_MS, INNER_KILL_MS, KILL_GRACE_MS };
 
 if (require.main === module) {
   if (process.argv.slice(2).includes(sb.INNER)) {
-    main().catch((err) => { process.stderr.write(`probe failed: ${err.stack || err.message}\n`); process.exit(1); });
+    main().catch((err) => { log(`probe failed: ${err.stack || err.message}`); process.exit(1); });
   } else {
-    process.exit(sb.runOuter(__filename, process.argv.slice(2), path.resolve('docs', 'probes', '267', 'session-title-digest.json')));
+    const argv = process.argv.slice(2);
+    const i = argv.indexOf('--out');
+    const out = i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : DEFAULT_OUT;
+    try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch { /* the inner reports a missing dir */ }
+    sb.runOuterBounded(__filename, argv, DEFAULT_OUT, { innerTimeoutMs: INNER_KILL_MS, graceMs: KILL_GRACE_MS })
+      .then((code) => process.exit(code));
   }
 }
