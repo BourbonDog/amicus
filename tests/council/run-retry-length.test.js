@@ -228,8 +228,11 @@ describe('#309: retryStage1WithLength', () => {
     const forA = ctx.launchers.launchWave.mock.calls.filter((c) => c[0].models.includes('a'));
     expect(forA.map((c) => c[0].waveId)).toEqual(['r1-s1', 'r1-s1o1']);
     expect(out.stillDeadNotes).toHaveLength(1);
+    // The NOTE names the retry's own death, at the budget it ran at (run-retry-notes.js ::
+    // retryLegStillDeadNote's `retryCause`): prose and machine surface both.
+    expect(out.stillDeadNotes[0].why).toContain('outputBudget is 64000');
+    expect(out.stillDeadNotes[0].data.reason).toBe(AGAIN);
     expect(out.stillDeadRetryLegs).toHaveLength(1);
-    expect(out.stillDeadRetryLegs[0].error).toContain('outputBudget is 64000');
     expect(out.stillDeadLegs).toEqual([held]);
     expect(out.recoveredLegs).toEqual([]);
     expect(out.skippedDeadLegs).toEqual([]);
