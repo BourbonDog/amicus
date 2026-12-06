@@ -314,6 +314,9 @@
                 },
                 "location": {
                   "type": "string"
+                },
+                "unchecked": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -339,7 +342,8 @@
                   "enum": [
                     "agree",
                     "dispute",
-                    "neutral"
+                    "neutral",
+                    "unverifiable"
                   ]
                 },
                 "seat": {

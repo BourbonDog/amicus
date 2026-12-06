@@ -205,7 +205,7 @@ const REVIEW_REVOTE_FRAME =
 const TASK_REVOTE_FRAME =
   'You previously adjudicated claims from this bench\'s answers and disputed at ' +
   'least one of those below. The raiser has now responded. Re-vote each claim: ' +
-  'agree / dispute / neutral. Changing your verdict ' +
+  'agree / dispute / neutral / unverifiable. Changing your verdict ' +
   'when the defense is convincing is good judging, not weakness; so is holding ' +
   'your dispute when it isn\'t.';
 

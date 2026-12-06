@@ -13,6 +13,7 @@
 // Every chair name is re-exported below — run-chair.js, run-assemble.js,
 // briefings-debate.js and the briefings tests import them from here.
 const chair = require('./briefings-chair');
+const { JUDGE_UNVERIFIABLE_RULE, uncheckedIndexSuffix } = require('./unchecked');
 const { dateLine } = chair;
 
 const JUDGE_NO_TOOLS_PREAMBLE =
@@ -70,7 +71,8 @@ function judgeOutputContractWith(rankingBullet) {
     rankingBullet,
     '  Ties: use a nested array for tied labels, e.g. [["Review A", "Review B"], "Review C"].',
     '- "adjudications": one entry per listed finding id; "verdict" is one of:',
-    '  agree | dispute | neutral. An "I missed this — it\'s valid" counts as agree.',
+    '  agree | dispute | neutral | unverifiable. An "I missed this — it\'s valid" counts as agree.',
+    JUDGE_UNVERIFIABLE_RULE,
     '- If the FINDINGS INDEX below is empty, "adjudications" must be exactly `[]` — do',
     '  not invent a finding id merely to have something to adjudicate.',
   ].join('\n');
@@ -81,8 +83,8 @@ const JUDGE_OUTPUT_CONTRACT = judgeOutputContractWith(REVIEW_RANKING_BULLET);
 
 /** Task B when there is something to adjudicate (the ordinary case). */
 const JUDGE_TASK_B =
-  'Task B — Adjudicate: for EVERY finding id listed below, state agree, dispute, or ' +
-  'neutral with your reasoning in prose.';
+  'Task B — Adjudicate: for EVERY finding id listed below, state agree, dispute, ' +
+  'neutral, or unverifiable with your reasoning in prose.';
 
 /**
  * Task B when the whole bench came back clean (LC-10).
@@ -125,7 +127,7 @@ const FINDINGS_INDEX_HEADER = '--- FINDINGS INDEX (run-global ids) ---';
 function buildJudgeBundle({ reviews, findings, date }) {
   const raised = Array.isArray(findings) ? findings : [];
   const findingLines = raised.length
-    ? raised.map(f => `${f.id} [${f.severity}] ${f.claim}`).join('\n')
+    ? raised.map(f => `${f.id} [${f.severity}] ${f.claim}${uncheckedIndexSuffix(f)}`).join('\n')
     : NO_FINDINGS_INDEX;
   const reviewBlocks = reviews
     .map(r => `--- ${r.label} ---\n${r.text}`)

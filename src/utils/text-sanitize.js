@@ -102,6 +102,7 @@ function safeFragment(value) {
 
 module.exports = {
   collapseExcerpt,
+  ANSI_SEQUENCE,
   MAX_EXCERPT_CHARS,
   safeFragment,
   MAX_FRAGMENT_CHARS,

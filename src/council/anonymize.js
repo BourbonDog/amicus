@@ -9,6 +9,8 @@
  * orchestrator memory and run.json — never in any judge-visible file.
  */
 
+const { normalizeUnchecked } = require('./unchecked');
+
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 /**
@@ -97,6 +99,8 @@ function toGlobalFindings(letter, raiser, findings, raiserSeat) {
   return findings.map(f => ({
     id: toGlobalId(letter, f.id), raiser, severity: f.severity, claim: f.claim,
     location: f.location,
+    // Named mutant "UNCHECKEDRAW": emit `f.unchecked` raw, no normalizeUnchecked; reddens tests/council/unchecked-briefings.test.js "the text is normalized, not copied raw".
+    ...(normalizeUnchecked(f.unchecked) ? { unchecked: normalizeUnchecked(f.unchecked) } : {}),
     ...(raiserSeat && raiserSeat !== raiser ? { raiserSeat } : {}),
   }));
 }

@@ -19,6 +19,7 @@
  */
 
 const { composeWith } = require('./briefings');
+const { SEAT_UNCHECKED_RULE } = require('./unchecked');
 
 /** Task twin of ANTI_SYCOPHANCY_CLAUSE — confidence honesty over finding honesty. */
 const TASK_ANTI_SYCOPHANCY_CLAUSE =
@@ -69,6 +70,7 @@ const TASK_FINDINGS_JSON_SHAPE = [
   '  claim is wrong; major = materially weakens it; minor = adjusts a detail; nit = cosmetic.',
   '- "claim", "location", "rationale" — non-empty strings. "location" names what the claim',
   '  rests on: a source, a computation, or the literal word "assumption".',
+  SEAT_UNCHECKED_RULE,
   'Emit the JSON verbatim after the deliverable, without preamble, so it parses cleanly.',
 ].join('\n');
 

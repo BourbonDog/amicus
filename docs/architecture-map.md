@@ -708,7 +708,7 @@ evals/
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
-| `council/unchecked.js` |  | `UNCHECKED_TIER`, `UNVERIFIABLE`, `MAX_UNCHECKED_CHARS`, `normalizeUnchecked()` |
+| `council/unchecked.js` |  | `UNCHECKED_TIER`, `UNVERIFIABLE`, `MAX_UNCHECKED_CHARS`, `normalizeUnchecked()`, `SEAT_UNCHECKED_RULE` |
 | `council/verdict-seat-loss.js` |  | `summarizeSeatLoss()`, `deriveSeatLoss()` |
 | `council/verdict-seats-reviewed.js` | #202: the bench-seat census for verdict.json, as a spreadable fragment. | `seatsReviewedOf()`, `isBenchRole()`, `isUnverifiedSeat()`, `isRefusedSeat()`, `seatLabel()` |
 | `council/verdict.js` |  | `buildVerdict()`, `summarizeSeatLoss()`, `deriveSeatLoss()`, `readOverallVerdict()`, `readPriorVerdictSurfaces()` |
@@ -974,7 +974,7 @@ evals/
 | `utils/spend-ledger.js` |  | `appendSpend()`, `readSpendRows()`, `SPEND_LEDGER_FILE`, `SPEND_LEDGER_SCHEMA_VERSION` |
 | `utils/start-helpers.js` | Start Command Helpers | `resolveLaunchModel()`, `deriveAlias()`, `maybeOfferProviderDefaults()` |
 | `utils/test-write-guard.js` | Inside a test run, refuse a write into the REAL user's amicus folders that the process record | `realDefaultFolders()`, `isTestWriteToRealUserFolder()` |
-| `utils/text-sanitize.js` | One third-party string, safe to render: no escapes, no bidi, one short line. | `collapseExcerpt()`, `MAX_EXCERPT_CHARS`, `safeFragment()`, `MAX_FRAGMENT_CHARS` |
+| `utils/text-sanitize.js` | One third-party string, safe to render: no escapes, no bidi, one short line. | `collapseExcerpt()`, `ANSI_SEQUENCE`, `MAX_EXCERPT_CHARS`, `safeFragment()`, `MAX_FRAGMENT_CHARS` |
 | `utils/thinking-validators.js` | Thinking Level Validators | `VARIANT_LEVELS`, `validateThinkingLevel()` |
 | `utils/trusted-real.js` | A TRUSTED folder's real path (utils/fence-resolver.js contract point 3: the project root, which is the user's | `trustedRealpath()` |
 | `utils/trusted-roots.js` | The folders amicus takes from a TRUSTED source, never from a file or an agent's word: the operating | `trustedRootTexts()`, `trustedPrefix()`, `withTrustedPrefixReal()` |

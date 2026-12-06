@@ -985,7 +985,7 @@ describe('tally() — the unverifiable vote and the raiser mark (#307)', () => {
 
   test('an input finding unchecked text is normalized, emitted after claim, and makes the tier Unchecked', () => {
     const f = run({ claim: 'c', unchecked: '  the callee in x.js \u001b[31m ' }, [['B', 'agree'], ['C', 'agree']]).findings[0];
-    expect(f.unchecked).toBe('the callee in x.js [31m');
+    expect(f.unchecked).toBe('the callee in x.js');
     expect(f.tier).toBe('Unchecked');
     const keys = Object.keys(f);
     expect(keys.indexOf('unchecked')).toBe(keys.indexOf('claim') + 1);

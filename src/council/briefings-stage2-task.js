@@ -51,6 +51,7 @@ const {
   judgeOutputContractWith, judgeRepairPromptWith,
 } = require('./briefings-stage2');
 const { defangOutboundFenceTags } = require('../utils/untrusted-fence');
+const { uncheckedIndexSuffix } = require('./unchecked');
 
 /** Task twin of the review frame — and the only pointer to the tail below. */
 const TASK_JUDGE_FRAME =
@@ -83,7 +84,7 @@ const TASK_JUDGE_OUTPUT_CONTRACT = judgeOutputContractWith(TASK_RANKING_BULLET);
 /** Task B when the bench declared claims to adjudicate (the ordinary case). */
 const TASK_JUDGE_B =
   'Task B — Adjudicate: for EVERY claim id in the index, judge whether the claim ' +
-  'holds: agree / dispute / neutral, with your reasoning in prose.';
+  'holds: agree / dispute / neutral / unverifiable, with your reasoning in prose.';
 
 /**
  * Task B when no response declared a load-bearing claim — the LC-10 twin.
@@ -195,7 +196,7 @@ const NO_BRIEFING_TAIL =
 function buildTaskJudgeBundle({ reviews, findings, date, briefing }) {
   const raised = Array.isArray(findings) ? findings : [];
   const claimLines = raised.length
-    ? raised.map(f => `${f.id} [${f.severity}] ${f.claim}`).join('\n')
+    ? raised.map(f => `${f.id} [${f.severity}] ${f.claim}${uncheckedIndexSuffix(f)}`).join('\n')
     : NO_CLAIMS_INDEX;
   const reviewBlocks = reviews
     .map(r => `--- ${r.label} ---\n${r.text}`)

@@ -17,7 +17,7 @@ describe('normalizeUnchecked', () => {
     expect(normalizeUnchecked('the callee in x.js was not in the excerpt')).toBe('the callee in x.js was not in the excerpt');
   });
   test('control characters are stripped (ESC included) and whitespace is collapsed and trimmed', () => {
-    expect(normalizeUnchecked('  the callee in x.js \u001b[31m ')).toBe('the callee in x.js [31m');
+    expect(normalizeUnchecked('  the callee in x.js \u001b[31m ')).toBe('the callee in x.js');
     expect(normalizeUnchecked('a\u0000b\u007fc\u009fd')).toBe('abcd');
     expect(normalizeUnchecked('one\n\ntwo\t\tthree\r\nfour')).toBe('one two three four');
   });

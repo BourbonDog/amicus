@@ -485,9 +485,10 @@ function getTools() {
         // pre-R10); SI-23 fix round 1 (PR #183 council, A1/B1) closed that
         // gap in the same map, same convention.
         location: z.string().optional(),
+        unchecked: z.string().optional(),
       })).describe('Run-global findings (ids already A1/B2/C3-prefixed by Claude).'),
       adjudications: z.array(z.object({
-        judge: z.string(), findingId: z.string(), verdict: z.enum(['agree', 'dispute', 'neutral']),
+        judge: z.string(), findingId: z.string(), verdict: z.enum(['agree', 'dispute', 'neutral', 'unverifiable']),
         seat: z.string().nullable().optional(),
       })).describe('One row per (judge × finding).'),
       // v4.8 T3.2: `seat` added here to match `adjudications.seat` immediately
