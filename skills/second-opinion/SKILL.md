@@ -25,7 +25,7 @@ Four principles govern this skill:
 1. **Secondary tool.** By the time this skill runs, Claude has already given its opinion in the main conversation. The skill exists to bring in *independent outside* views — it does not replace or re-run Claude's upstream analysis.
 2. **The council is the non-Claude bench by default.** Council members are models from families other than the orchestrator (Gemini, DeepSeek, GPT, etc.). Claude is not a first-opinion council member unless the optional "Claude in the council" toggle is on — and even then it is judged but does not vote or chair.
 3. **Claude orchestrates; Claude does not synthesize the verdict.** Claude preps material, recommends the council, drives the run, presents accept/deny decisions, and applies them. A designated non-Claude chair model synthesizes the final verdict. Claude's role ends at presenting it.
-4. **The subject of cross-review is the other reviews, not the artifact again.** In the peer cross-review stage, models critique and rank *each other's reviews* — not re-review the original artifact (in task mode: each other's *responses*; the subject is never the briefing again). This is the mechanism that surfaces reviewer blind spots and inflated confidence.
+4. **The subject of cross-review is the other reviews, not the artifact again.** In the peer cross-review stage, models critique and rank *each other's reviews* — not re-review the original artifact (the judges are shown the material so they can check a finding against it, but they do not review it afresh; in task mode: each other's *responses*; the subject is never the briefing again). This is the mechanism that surfaces reviewer blind spots and inflated confidence.
 
 **Two intents, one machine (v4.9).** The council runs in one of two intents, and choosing between
 them is a Stage-0 decision, not a wording preference:
@@ -325,11 +325,11 @@ cascade): **Disputed** (strong peer pushback — `d ≥ 2` and `d > a`), **Confi
 agreements, agrees dominate — or a lone corroborating peer with zero disputes), **Contested** (at
 least one live dispute), **Singleton** (no peer engagement at all — zero agreements, zero
 disputes). A fifth tier, **Unchecked**, holds findings no judge could check: the raiser marked the
-finding `unchecked` (one sentence naming what the claim depends on that it was not shown), or at
+finding `unchecked` (one sentence naming the thing it was not shown that would make the claim false if it turned out differently), or at
 least one judge voted `unverifiable` and unverifiable votes are at least as many as agrees.
 Disputed is decided first, so a marked finding that two peers dispute is still Disputed.
-Judges are told to vote `unverifiable` rather than `agree` when they cannot check a claim of fact, so
-a run whose seats saw only the briefing shows fewer Confirmed findings than before. The run's
+Review judges are shown the material the seats reviewed (fenced, at the end of the bundle) and are told to check each finding against it; they vote `unverifiable` only when a claim depends on something they were not shown. A run whose seats saw only the
+briefing may show fewer Confirmed findings than before, for claims that rest on code outside it. The run's
 `coverage` record (access, tools, bytes shown) says what the council was shown; `--coverage <file>`
 declares the size of the whole material.
 `confidence: thin` cells `(0,0)/(1,0)/(0,1)` are override-eligible —

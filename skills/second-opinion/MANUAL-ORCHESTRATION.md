@@ -63,7 +63,7 @@ Council JSON returned by the MCP tools (`amicus_council_tally`, `amicus_council_
    - `id` — sequential integer within this review (`1..n`); at Stage-2 assembly Claude rewrites each into a **run-global label id** (`A1`, `B1`, …) by prefixing the review's anonymized label.
    - `severity ∈ {blocker, major, minor, nit}`
    - `claim`, `location`, `rationale` — non-empty strings.
-   - `unchecked` — optional. One sentence naming what the claim depends on that the reviewer was not shown (a file, a function, a config value). Leave it out when the reviewer checked the claim against what it could see.
+   - `unchecked` — optional. Use it only when the claim would be false if something you were not shown turned out differently, and name that thing in one sentence (a file, a function, a config value). Do not use it for assumptions about how an attack would be carried out, for details that do not change whether the claim is true, or for a claim you checked against what you can see.
 
 Instruct models to emit the structured JSON verbatim after the prose, without preamble, so it parses cleanly.
 
@@ -133,7 +133,7 @@ FINAL RANKING:
 3. Review B
 ```
 
-**Task B — Adjudicate findings.** For every finding in the bundle, state: `agree | dispute | neutral | unverifiable` plus one-line reason. `unverifiable` means the finding is a claim of fact and the judge cannot tell from what it can see whether it is true; use it instead of `agree` when you cannot check. Reference each finding as **review-label + finding-id** — for example, `A2` means Review A's 2nd finding, `B1` means Review B's 1st finding. An "I missed this — it's valid" counts as `agree`.
+**Task B — Adjudicate findings.** For every finding in the bundle, state: `agree | dispute | neutral | unverifiable` plus one-line reason. `unverifiable` means the claim depends on something you have not been shown, so you cannot tell whether it is true; when what you were given lets you check the claim, check it and vote `agree` or `dispute`. Reference each finding as **review-label + finding-id** — for example, `A2` means Review A's 2nd finding, `B1` means Review B's 1st finding. An "I missed this — it's valid" counts as `agree`.
 
 **When critic seat or expert lenses are ON:** the bundle and judging instructions must not mention seats, lenses, or briefs — judges rank and adjudicate on accuracy and insight only. The element briefs are Stage-1 information; leaking them into Stage 2 tells every judge which review is which.
 

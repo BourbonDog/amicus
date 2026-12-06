@@ -8,11 +8,14 @@ All notable changes to Amicus are documented here. Format follows
 ### Added
 
 - **A judge can vote `unverifiable`, a seat can mark a finding `unchecked`, and a finding can land
-  in a fifth tier, `Unchecked` (#307).** `unverifiable` means the finding is a claim of fact and
-  the judge cannot tell from what it can see whether it is true; it counts as neither agree nor
+  in a fifth tier, `Unchecked` (#307).** `unverifiable` means the claim depends on something
+  the judge has not been shown, so it cannot tell whether it is true (a judge who can check the
+  claim from what it was given is told to check it and vote agree or dispute); it counts as neither agree nor
   dispute and is recorded as `basis.u`, present only when at least one peer judge voted it. A seat's
-  finding may carry an optional `unchecked` string: one sentence naming what the claim depends on
-  that the seat was not shown. The tier rule is applied in this order: Disputed first, exactly as
+  finding may carry an optional `unchecked` string: one sentence naming the thing the seat was not
+  shown that would make the claim false if it turned out differently. Seats are told not to use it for
+  assumptions about how an attack would be carried out, for details that do not change whether the claim
+  is true, or for a claim they checked against what they could see. The tier rule is applied in this order: Disputed first, exactly as
   before (`d >= 2` and `d > a`); otherwise a finding is Unchecked when its raiser marked it, or
   when it drew at least one `unverifiable` vote and at least as many of them as agrees; otherwise
   the earlier rules apply. By default judges have no tools, and a raiser's mark is not lifted by a
@@ -46,20 +49,29 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
-- **Briefing-only runs will show fewer Confirmed findings than before (#307).** Judges are now told
-  to vote `unverifiable` rather than `agree` when a claim of fact cannot be checked from what they
-  can see, and a review seat sees only the briefing unless the run grants it tools (`--tools`, or
-  `--agent`). A finding the judges used to agree on without being able to check it now draws
-  `unverifiable` votes instead, and lands in Unchecked when those votes are at least as many as
-  the agrees. Runs already on disk read the same: a run with no `unchecked` mark and no
+- **Review judges are now shown the material the seats reviewed (#307).** The review judge bundle
+  used to hold the findings index and the anonymized reviews and nothing else, so a judge could not
+  check a finding against the code or text it was about. It now ends with the run's briefing, in the
+  same outbound fence the task bundle uses (the text is marked as reference material, not
+  instructions, and a fence tag inside it is neutralized), and Task B says to check each finding
+  against it before voting. A run whose briefing is empty gets the bundle it got before. Judge legs now carry the briefing, so
+  their input tokens grow by about the size of the briefing, on top of the reviews; the `--max-cost`
+  estimate reads the size of the prompt it is launching, so it counts that. The judge repair prompt and the
+  debate defense and re-vote prompts are unchanged and do not carry the material.
+- **Briefing-only runs may show fewer Confirmed findings than before (#307).** Judges are now told
+  to vote `unverifiable` rather than `agree` when a claim depends on something they have not been
+  shown, and a review seat sees only the briefing unless the run grants it tools (`--tools`, or
+  `--agent`). A finding whose claim rests on code or facts outside the briefing may now draw
+  `unverifiable` votes instead of agrees, and lands in Unchecked when those votes are at least as many as
+  the agrees. A claim that the briefing lets a judge check is not affected by this. Runs already on disk read the same: a run with no `unchecked` mark and no
   `unverifiable` vote produces the same tiers, the same JSON documents and the same `report.md` as
   before; `report.html` differs by two inlined CSS token lines. The `second-opinion` skill no longer
-  says seats can read files the briefing names: the material has to be inline, and a claim that rests
-  on something not shown should be marked `unchecked`.
-- **What this does to a CI gate (#307).** Review judges are not shown the briefing's material (they
-  get the anonymized reviews and the findings index, and no tools by default), so on a
-  briefing-only run many code findings will move from Confirmed to Unchecked. The council-review
-  workflow's inline PR annotations are Confirmed-only, so there will be fewer of them. The chair is
+  says seats can read files the briefing names: the material has to be inline, and a claim that
+  would be false if something not shown turned out differently should be marked `unchecked`.
+- **What this does to a CI gate (#307).** Review judges are shown the briefing's material, so a
+  claim the briefing lets them check is voted on as before. A claim that rests on code outside the
+  briefing may still move from Confirmed to Unchecked on a briefing-only run, and the council-review
+  workflow's inline PR annotations are Confirmed-only, so there may be fewer of them. The chair is
   told not to rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone, so a
   workflow whose `fail_on` input is `fix` (fail unless the chair says "Ship it") or `rethink`
   (fail only on "Fundamental rethink") may pass more often than before. `fail_on: none` is
