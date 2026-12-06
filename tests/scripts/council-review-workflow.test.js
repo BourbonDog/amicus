@@ -524,7 +524,7 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
       const { file, dir } = harvestFilter();
       const input = path.join(dir, 'full.diff');
       fs.writeFileSync(input, diffText, 'utf-8');
-      const stdout = execFileSync(process.execPath, [file, input, String(cap)], { encoding: 'utf-8' });
+      const stdout = execFileSync(process.execPath, [file, input, String(cap)], { encoding: 'utf-8', cwd: dir }); // cwd: the filter writes coverage.json there, as in the workflow
       return stdout;
     }
 
@@ -580,7 +580,7 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
       const { file, dir } = harvestFilter();
       const input = path.join(dir, 'full.diff');
       fs.writeFileSync(input, diffText, 'utf-8');
-      const r = require('child_process').spawnSync(process.execPath, [file, input, String(cap)], { encoding: 'utf-8' });
+      const r = require('child_process').spawnSync(process.execPath, [file, input, String(cap)], { encoding: 'utf-8', cwd: dir });
       return { out: r.stdout, notes: r.stderr.split('\n').filter(Boolean) };
     }
 
@@ -602,6 +602,50 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
 
     test('a diff that fits whole carries no cut line', () => {
       expect(filterNotes(block('src/cli.js', 'SRCTEXT'), 100000).notes).toEqual([]);
+    });
+
+    // #307 (B5): the filter also writes coverage.json, the same four quantities its note prints, always.
+    // RED-at-HEAD: no coverage.json existed. The note and stdout tests above are GREEN-at-HEAD and unedited.
+    /** Run the harvested filter and read back the coverage.json it wrote beside its input. */
+    function filterCoverage(diffText, cap) {
+      const { file, dir } = harvestFilter();
+      const input = path.join(dir, 'full.diff');
+      fs.writeFileSync(input, diffText, 'utf-8');
+      const r = require('child_process').spawnSync(process.execPath, [file, input, String(cap)], { encoding: 'utf-8', cwd: dir });
+      const raw = fs.readFileSync(path.join(dir, 'coverage.json'), 'utf-8');
+      return { raw, doc: JSON.parse(raw), out: r.stdout, notes: r.stderr.split('\n').filter(Boolean) };
+    }
+
+    test('coverage.json for a cut diff: exactly the four integers the note prints', () => {
+      const small = block('src/cli.js', 'SRCTEXT');
+      const big = block('docs/other/big.md', 'X'.repeat(500));
+      const lock = block('package-lock.json', 'LOCK');
+      const diff = small + big + lock;
+      const { raw, doc, out, notes } = filterCoverage(diff, small.length + 50);
+      expect(doc).toEqual({ bytesShown: Buffer.byteLength(out), bytesTotal: Buffer.byteLength(diff), filesShown: 1, filesTotal: 3 });
+      expect(Object.keys(doc)).toEqual(['bytesShown', 'bytesTotal', 'filesShown', 'filesTotal']);
+      expect(Object.values(doc).every(Number.isInteger)).toBe(true);
+      expect(raw).toBe(JSON.stringify(doc)); // one line, no extra keys
+      expect(notes[0]).toBe(`cut to fit: ${doc.bytesShown} of ${doc.bytesTotal} bytes shown, ${doc.filesShown} of ${doc.filesTotal} files shown`);
+    });
+
+    test('coverage.json for an uncut diff: shown equals total, and no note is printed', () => {
+      const diff = block('src/cli.js', 'SRCTEXT') + block('tests/a.test.js', 'T');
+      const { doc, out, notes } = filterCoverage(diff, 100000);
+      expect(notes).toEqual([]);
+      expect(doc).toEqual({ bytesShown: Buffer.byteLength(diff), bytesTotal: Buffer.byteLength(diff), filesShown: 2, filesTotal: 2 });
+      expect(out).toBe(diff);
+    });
+
+    test('coverage.json counts a truncated file as shown, the way the note does', () => {
+      const diff = block('src/huge.js', 'Y'.repeat(5000)) + block('src/b.js', 'B'.repeat(5000));
+      const { doc, notes } = filterCoverage(diff, 400);
+      expect(notes[0]).toBe(`cut to fit: 400 of ${Buffer.byteLength(diff)} bytes shown, 1 of 2 files shown (one of them truncated)`);
+      expect(doc).toEqual({ bytesShown: 400, bytesTotal: Buffer.byteLength(diff), filesShown: 1, filesTotal: 2 });
+    });
+
+    test('coverage.json is written for an empty diff too (nothing to review is still a statement)', () => {
+      expect(filterCoverage('', 1000).doc).toEqual({ bytesShown: 0, bytesTotal: 0, filesShown: 0, filesTotal: 0 });
     });
 
     test('the diff comes from git objects fetched into a bare repository, not from the PR diff API, and nothing is checked out', () => {
@@ -2928,5 +2972,303 @@ describe('project-level engine configuration: trusted only for the routing exper
 
   test('nothing else in the workflow sets the trust variable', () => {
     expect((read().match(/AMICUS_TRUST_PROJECT_CONFIG/g) || []).length).toBe(1);
+  });
+});
+
+// #307 (B5): the CI workflow shows Unchecked findings and the coverage record, and declares the diff's
+// coverage to an amicus that knows the flag. The workflow installs the RELEASED amicus, so every piece
+// must also hold for a verdict.json with none of the new keys and an amicus with no --coverage flag.
+describe('#307 B5 — the --coverage flag is appended only when the installed amicus lists it', () => {
+  const dedentRun = (s) => s.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+  /** The harvested predicate: from the COUNCIL_HELP line to its `esac`, exactly as the run step has it. */
+  function predicate() {
+    const y = fs.readFileSync(WF, 'utf-8');
+    const at = y.indexOf('COUNCIL_HELP=$(amicus council run --help');
+    if (at < 0) { throw new Error('the --coverage predicate is not in council-review.yml'); }
+    const start = y.lastIndexOf('\n', at) + 1;
+    const end = y.indexOf('esac', at) + 'esac'.length;
+    return dedentRun(y.slice(start, end));
+  }
+  /** Run it under `bash -e` with a stub `amicus` on PATH; returns the ARGS the step would pass. */
+  function argsFor({ stub, withFile }) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-cov-flag-'));
+    try {
+      const bin = path.join(dir, 'bin');
+      fs.mkdirSync(bin);
+      if (stub !== null) { fs.writeFileSync(path.join(bin, 'amicus'), `#!/usr/bin/env bash\n${stub}\n`, { mode: 0o755 }); }
+      if (withFile) { fs.writeFileSync(path.join(dir, 'coverage.json'), '{}'); }
+      const script = `ARGS=(--models a,b --chair c)\n${predicate()}\nprintf '%s\\n' "\${ARGS[@]}"\n`;
+      const r = spawnSync('bash', ['-e', '-c', script], {
+        cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+      });
+      return { status: r.status, args: r.stdout.split('\n').filter(Boolean), stderr: r.stderr };
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  const HELP_OLD = 'echo "council run <briefing.md> (--models a,b,c)  [--critic <m>] [--debate]"';
+  const HELP_NEW = 'echo "council run <briefing.md> [--agent Plan|Build] [--coverage <file.json>]"';
+
+  test('the released amicus (help does not list the flag): ARGS are exactly what they were', () => {
+    const r = argsFor({ stub: HELP_OLD, withFile: true });
+    expect(r.status).toBe(0);
+    expect(r.args).toEqual(['--models', 'a,b', '--chair', 'c']);
+  });
+
+  test('an amicus whose help lists the flag, with coverage.json written: the flag and the file are appended', () => {
+    const r = argsFor({ stub: HELP_NEW, withFile: true });
+    expect(r.status).toBe(0);
+    expect(r.args).toEqual(['--models', 'a,b', '--chair', 'c', '--coverage', 'coverage.json']);
+  });
+
+  test('the flag is listed but no coverage.json exists: nothing is appended', () => {
+    const r = argsFor({ stub: HELP_NEW, withFile: false });
+    expect(r.status).toBe(0);
+    expect(r.args).toEqual(['--models', 'a,b', '--chair', 'c']);
+  });
+
+  test('help that prints to stderr and exits non-zero cannot fail the step, and is still read', () => {
+    const r = argsFor({ stub: `${HELP_NEW} >&2\nexit 3`, withFile: true });
+    expect(r.status).toBe(0);
+    expect(r.args.slice(-2)).toEqual(['--coverage', 'coverage.json']);
+  });
+
+  test('no amicus on PATH at all: the step is not failed and the flag is not appended', () => {
+    const r = argsFor({ stub: null, withFile: true });
+    expect(r.status).toBe(0);
+    expect(r.args).toEqual(['--models', 'a,b', '--chair', 'c']);
+  });
+
+  test('the real CLI lists the flag in the help it prints for `council run --help`', () => {
+    const r = spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'bin', 'amicus.js'), 'council', 'run', '--help'], { encoding: 'utf8' });
+    expect(`${r.stdout}${r.stderr}`).toContain('--coverage');
+  });
+
+  test('the flag is added before the run, and ARGS are not rebuilt after the predicate', () => {
+    const y = fs.readFileSync(WF, 'utf-8');
+    expect(y.indexOf('COUNCIL_HELP=$(amicus council run --help')).toBeLessThan(y.indexOf('amicus council run "${ARGS[@]}"'));
+    expect(y).not.toMatch(/--coverage "\$PWD/); // the filter wrote it in the step's own directory, as briefing.md is
+  });
+});
+
+describe('#307 B5 — the comment and the check run (the real steps, with the fixtures run folders)', () => {
+  const dedentRun = (s) => s.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+  const between = (y, a, b, from) => { const i = y.indexOf(a, from); if (i < 0) { throw new Error(`${a.trim()} not found`); } return y.slice(i, y.indexOf(b, i)); };
+  const REPO_ROOT = path.join(__dirname, '..', '..');
+  // The commit before B5: the workflow as the released-amicus runs had it. A verdict from the released
+  // amicus must come out of the new workflow byte-for-byte as it came out of this one.
+  const BASELINE = 'fd5b405b';
+  const baselineYml = (() => {
+    try {
+      const r = spawnSync('git', ['show', `${BASELINE}:.github/workflows/council-review.yml`], { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+      return r.status === 0 && r.stdout.includes('Post sticky PR comment') ? r.stdout : null;
+    } catch { return null; }
+  })();
+  const stickyAt = (y) => y.indexOf('- name: Post sticky PR comment');
+  const checkAt = (y) => y.indexOf('- name: Publish the Council Review check run');
+  const stickyScript = (y) => dedentRun(between(y, '          MARKER="<!-- council-review-sticky -->"', '\n          EXISTING=$(gh api', stickyAt(y)));
+  const checkScript = (y) => `${dedentRun(between(y, '          # Model review text is UNTRUSTED', '          jq -n --arg sha', checkAt(y)))}\nprintf '%s' "$TITLE" > title.txt\n`;
+
+  // Runs everywhere: the harvest itself is what rots first.
+  describe('harvest and structure (no jq needed)', () => {
+    const y = fs.readFileSync(WF, 'utf-8');
+    test('the two scripts are found, and the sticky script ends before any posting', () => {
+      expect(stickyScript(y)).toContain('for TIER in Confirmed Contested Disputed Singleton Unchecked; do');
+      expect(stickyScript(y)).not.toContain('gh api');
+      expect(checkScript(y)).toContain('TITLE=$(jq');
+      expect(checkScript(y)).not.toContain('gh api');
+    });
+    test('the Unchecked section sits after Contested and before Disputed, in a <details>', () => {
+      const s = stickyScript(y);
+      const contested = s.indexOf('<details><summary>Contested findings</summary>');
+      const unchecked = s.indexOf('<details><summary>Unchecked findings</summary>');
+      const disputed = s.indexOf('<details><summary>Disputed findings</summary>');
+      expect(contested).toBeGreaterThan(-1);
+      expect(unchecked).toBeGreaterThan(contested);
+      expect(disputed).toBeGreaterThan(unchecked);
+      expect(s).toContain('if [ -s tier-Unchecked-safe.md ]; then');
+    });
+    test('annotations stay Confirmed-only', () => {
+      const s = checkScript(y);
+      expect(s).toContain('select(.tier == "Confirmed")');
+      expect(s).not.toMatch(/select\(\.tier == "Unchecked"\)/);
+      expect(s.match(/select\(\.tier == "/g)).toHaveLength(1);
+    });
+    test('the untrusted note is cleaned in jq and printed inside a code span, then neutralized like a claim', () => {
+      const s = stickyScript(y);
+      expect(s).toContain('could not check: `');
+      expect(s).toContain('.[0:300]');
+      expect(s).toContain('gsub("`"; "\\u0027")');
+      expect(s.indexOf('neutralize < "tier-${TIER}.md" > "tier-${TIER}-safe.md"')).toBeGreaterThan(s.indexOf('could not check'));
+    });
+    test('no new sed rule: the ten-rule, five-distinct invariant holds', () => {
+      const rules = (y.match(/-e\s+'s[/|][^']+'/g) || []);
+      expect(rules).toHaveLength(10);
+      expect(new Set(rules).size).toBe(5);
+    });
+  });
+
+  const jqAvailable = (() => { try { return spawnSync('jq', ['--version'], { encoding: 'utf8' }).status === 0; } catch { return false; } })();
+  const gnuSed = (() => { try { const r = spawnSync('bash', ['-c', 'sed --version'], { encoding: 'utf8' }); return r.status === 0 && /GNU sed/.test(r.stdout); } catch { return false; } })();
+  // jq is not installed on this project's Windows development machines: these skip with a named reason
+  // there and RUN on the Linux CI runners, where jq is preinstalled (the A4 suite's rule).
+  const maybe = jqAvailable && gnuSed && baselineYml !== null ? describe : describe.skip;
+
+  maybe(`executed (jq: ${jqAvailable}, GNU sed: ${gnuSed}, baseline ${BASELINE} readable: ${baselineYml !== null})`, () => {
+    const NOTE = 'the caller in @someone <b>x.js</b> | y `tick` was not shown';
+    const finding = (id, tier, extra = {}) => ({ id, severity: 'major', raiser: 'glm', basis: { a: 2, d: 0, n: 0 }, confidence: 'high', tier, claim: `claim ${id}`, ...extra });
+    const currentVerdict = (extra = {}) => ({
+      overallVerdict: 'Ship it',
+      tierCounts: { Confirmed: 1, Contested: 1, Disputed: 0, Singleton: 1 },
+      findings: [finding('F1', 'Confirmed'), finding('F2', 'Contested'), finding('F3', 'Singleton')],
+      streetCred: [{ model: 'glm', peersOnly: 0.5, withSelf: 0.6 }],
+      seatsReviewed: { of: 4, reviewed: 3, unverified: 1, refused: 0 },
+      ...extra,
+    });
+    const COVERAGE = { access: 'briefing-only', tools: { seats: [], judges: [] },
+      parts: [{ briefingBytes: 5000, shown: { bytes: 239995, files: 60 }, total: { bytes: 2853750, files: 521 } }] };
+    const uncheckedVerdict = (extra = {}) => currentVerdict({
+      tierCounts: { Confirmed: 1, Contested: 1, Disputed: 0, Singleton: 1, Unchecked: 1 },
+      findings: [finding('F1', 'Confirmed'), finding('F2', 'Contested'), finding('F3', 'Singleton'),
+        finding('U1', 'Unchecked', { severity: 'minor', raiser: 'gemini', basis: { a: 1, d: 0, n: 1, u: 1 }, unchecked: NOTE })],
+      coverage: COVERAGE,
+      ...extra,
+    });
+
+    /** Runs a step script in a fresh run folder; returns the files it wrote. */
+    function runStep(script, verdict, { tallyInput } = {}) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-b5-'));
+      try {
+        const runDir = path.join(dir, 'run');
+        fs.mkdirSync(runDir);
+        fs.writeFileSync(path.join(runDir, 'verdict.json'), JSON.stringify(verdict));
+        fs.writeFileSync(path.join(runDir, 'tally-input.json'), JSON.stringify(tallyInput || { findings: verdict.findings.map((f) => ({ id: f.id, claim: f.claim, location: 'none' })) }));
+        fs.writeFileSync(path.join(runDir, 'run.json'), JSON.stringify({ status: 'complete', stages: [{ name: 'stage1', status: 'complete' }], usage: { cost: { amount: 0.1234, source: 'openrouter' } }, degrades: [] }));
+        const r = spawnSync('bash', ['-e', '-c', script], {
+          cwd: dir, encoding: 'utf8',
+          env: { ...process.env, RUN_DIR: runDir, MODELS: 'glm,qwen', CHAIR: 'gemini', FAIL_ON: 'rethink', RUN_URL: 'https://example.invalid/run/1', GH_REPO: 'o/r', PR_NUMBER: '1', HEAD_SHA: 'abc' },
+        });
+        if (r.status !== 0) { throw new Error(`step failed (exit ${r.status}): ${r.stderr}`); }
+        const read = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8') : null);
+        return { comment: read('comment.md'), summary: read('check-summary.md'), title: read('title.txt') };
+      } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    }
+    const now = fs.readFileSync(WF, 'utf-8');
+    const sticky = (v, o) => runStep(stickyScript(now), v, o).comment;
+    const check = (v, o) => runStep(checkScript(now), v, o);
+
+    describe('a verdict from the released amicus (none of the new keys): byte-identical to the baseline', () => {
+      const variants = {
+        'a plain verdict': currentVerdict(),
+        'no seat census': (() => { const v = currentVerdict(); delete v.seatsReviewed; return v; })(),
+        'a withdrawn finding and a null verdict': currentVerdict({ overallVerdict: null, findings: [finding('F1', 'Confirmed'), finding('F2', 'Contested', { debate: { action: 'withdrawn', previousTier: 'Contested' } })] }),
+        'a tierCounts of Unchecked: 0 (not a real count)': currentVerdict({ tierCounts: { Confirmed: 1, Contested: 1, Disputed: 0, Singleton: 1, Unchecked: 0 } }),
+      };
+      for (const [name, v] of Object.entries(variants)) {
+        test(`${name}: the comment body is the baseline's`, () => {
+          const before = runStep(stickyScript(baselineYml), v).comment;
+          expect(before).toContain('| Confirmed | Contested | Disputed | Singleton |\n|---|---|---|---|\n');
+          expect(sticky(v)).toBe(before);
+          expect(sticky(v)).not.toMatch(/Unchecked|coverage:|could not check/);
+        });
+        test(`${name}: the check-run title and summary are the baseline's`, () => {
+          const before = runStep(checkScript(baselineYml), v);
+          const after = check(v);
+          expect(after.title).toBe(before.title);
+          expect(after.summary).toBe(before.summary);
+        });
+      }
+      test('the over-budget short body is the baseline\'s too', () => {
+        const v = currentVerdict({ findings: [finding('F1', 'Confirmed', { claim: 'Z'.repeat(70000) })] });
+        const before = runStep(stickyScript(baselineYml), v).comment;
+        expect(before).toContain('The full comment came to');
+        expect(sticky(v)).toBe(before);
+      });
+    });
+
+    describe('a verdict with an Unchecked finding, basis.u, tierCounts.Unchecked and a coverage block', () => {
+      const body = () => sticky(uncheckedVerdict());
+      test('the Unchecked section is a <details> between Contested and Disputed, with the note and /u', () => {
+        const b = body();
+        const section = b.slice(b.indexOf('<details><summary>Unchecked findings</summary>'), b.indexOf('<details><summary>Disputed findings</summary>'));
+        expect(b.indexOf('<details><summary>Contested findings</summary>')).toBeLessThan(b.indexOf('<details><summary>Unchecked findings</summary>'));
+        expect(section).toContain('- **U1** [minor] claim U1 _(raiser: gemini · a1/d0/n1/u1 · high · could not check: `');
+        expect(section.trimEnd().endsWith('</details>')).toBe(true);
+      });
+      test('the note is one line inside a code span; @someone, <b> and the pipe cannot act', () => {
+        const line = body().split('\n').find((l) => l.startsWith('- **U1**'));
+        const span = /could not check: `([^`]*)`\)_$/.exec(line);
+        expect(span).not.toBeNull();
+        expect(span[1]).toBe("the caller in @someone <b>x.js</b> | y 'tick' was not shown");
+      });
+      test('hostile note text: newlines, controls, a forged marker and a 5,000-character note stay on one line, bounded', () => {
+        const hostile = 'ok\n## Forged\r\n<!-- council-review-sticky --> \u001b[31mred\u0007 ' + 'A'.repeat(5000);
+        const v = uncheckedVerdict();
+        v.findings.find((f) => f.id === 'U1').unchecked = hostile;
+        const b = sticky(v);
+        const lines = b.split('\n').filter((l) => l.startsWith('- **U1**'));
+        expect(lines).toHaveLength(1);
+        expect(b).not.toContain('\n## Forged');
+        expect(b.split('<!-- council-review-sticky -->').length - 1).toBe(1);
+        expect(lines[0]).not.toMatch(/[\u0000-\u0008\u000b-\u001f]/);
+        expect(lines[0].length).toBeLessThan(700);
+      });
+      test('the note is read from tally-input when verdict.json does not carry it; an empty or non-string note prints nothing', () => {
+        const v = uncheckedVerdict();
+        delete v.findings.find((f) => f.id === 'U1').unchecked;
+        const ti = { findings: v.findings.map((f) => ({ id: f.id, claim: f.claim, ...(f.id === 'U1' ? { unchecked: 'from the input' } : {}) })) };
+        expect(sticky(v, { tallyInput: ti })).toContain("could not check: `from the input`)_");
+        const bad = uncheckedVerdict();
+        bad.findings.find((f) => f.id === 'U1').unchecked = { not: 'a string' };
+        expect(sticky(bad)).not.toContain('could not check');
+      });
+      test('the table, the title and the check-run summary gain the Unchecked cell', () => {
+        const b = body();
+        expect(b).toContain('| Confirmed | Contested | Disputed | Singleton | Unchecked |\n|---|---|---|---|---|\n| 1 | 1 | 0 | 1 | 1 |\n');
+        const c = check(uncheckedVerdict());
+        expect(c.title).toBe('VERDICT: Ship it — Confirmed 1 · Contested 1 · Disputed 0 · Singleton 1 · Unchecked 1 · seats 3/4 (1 unverified)');
+        expect(c.summary).toContain('| Confirmed | Contested | Disputed | Singleton | Unchecked |\n|---|---|---|---|---|\n| 1 | 1 | 0 | 1 | 1 |\n');
+      });
+      test('the over-budget short body carries the five-column table too', () => {
+        const v = uncheckedVerdict();
+        v.findings[0].claim = 'Z'.repeat(70000);
+        const b = sticky(v);
+        expect(b).toContain('The full comment came to');
+        expect(b).toContain('| Confirmed | Contested | Disputed | Singleton | Unchecked |\n|---|---|---|---|---|\n| 1 | 1 | 0 | 1 | 1 |\n');
+      });
+      test('the footer carries the coverage segment before the chair, in the SEATS_LINE pattern', () => {
+        expect(body().trimEnd().split('\n').pop()).toContain('seats reviewed: 3 of 4 (1 unverified) · coverage: 239995 of 2853750 bytes, 60 of 521 files · chair: gemini · ');
+      });
+      test('annotations stay Confirmed-only: the Unchecked finding is not annotated', () => {
+        const c = check(uncheckedVerdict());
+        expect(c.summary).not.toContain('U1');
+      });
+    });
+
+    describe('coverage without totals, and an Unchecked finding without a count', () => {
+      test('a coverage record with no shown/total: "briefing only, totals not declared"', () => {
+        const v = currentVerdict({ coverage: { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 5000 }] } });
+        expect(sticky(v).trimEnd().split('\n').pop()).toContain('seats reviewed: 3 of 4 (1 unverified) · coverage: briefing only, totals not declared · chair: gemini · ');
+      });
+      test('a malformed coverage block does not end the step', () => {
+        for (const coverage of [{ parts: 'x' }, { parts: [{ shown: 'many', total: { bytes: 1, files: 1 } }] }, { parts: [] }]) {
+          expect(sticky(currentVerdict({ coverage })).trimEnd().split('\n').pop()).toContain('coverage: briefing only, totals not declared · chair: gemini');
+        }
+      });
+      test('no coverage key: no coverage segment at all', () => {
+        expect(sticky(currentVerdict()).trimEnd().split('\n').pop()).not.toContain('coverage');
+      });
+      test('an Unchecked finding but no tierCounts.Unchecked: the section lists it, the table keeps four columns', () => {
+        const v = uncheckedVerdict();
+        delete v.tierCounts.Unchecked;
+        const b = sticky(v);
+        expect(b).toContain('<details><summary>Unchecked findings</summary>');
+        expect(b).toContain('| Confirmed | Contested | Disputed | Singleton |\n|---|---|---|---|\n| 1 | 1 | 0 | 1 |\n');
+        expect(check(v).title).toBe('VERDICT: Ship it — Confirmed 1 · Contested 1 · Disputed 0 · Singleton 1 · seats 3/4 (1 unverified)');
+      });
+      test('basis.u on a finding of another tier prints /u there too', () => {
+        const v = currentVerdict();
+        v.findings[0].basis = { a: 1, d: 0, n: 0, u: 1 };
+        expect(sticky(v)).toContain('a1/d0/n0/u1 · high');
+      });
+    });
   });
 });
