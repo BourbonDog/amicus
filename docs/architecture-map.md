@@ -89,6 +89,7 @@ src/
 │   ├── stage1-bind.js
 │   ├── street-cred.js
 │   ├── tally.js
+│   ├── unchecked.js
 │   ├── verdict-seat-loss.js
 │   ├── verdict-seats-reviewed.js  # #202: the bench-seat census for verdict.json, as a spreadable fragment.
 │   ├── verdict.js
@@ -706,7 +707,8 @@ evals/
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
-| `council/tally.js` |  | `assignTier()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
+| `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
+| `council/unchecked.js` |  | `UNCHECKED_TIER`, `UNVERIFIABLE`, `MAX_UNCHECKED_CHARS`, `normalizeUnchecked()` |
 | `council/verdict-seat-loss.js` |  | `summarizeSeatLoss()`, `deriveSeatLoss()` |
 | `council/verdict-seats-reviewed.js` | #202: the bench-seat census for verdict.json, as a spreadable fragment. | `seatsReviewedOf()`, `isBenchRole()`, `isUnverifiedSeat()`, `isRefusedSeat()`, `seatLabel()` |
 | `council/verdict.js` |  | `buildVerdict()`, `summarizeSeatLoss()`, `deriveSeatLoss()`, `readOverallVerdict()`, `readPriorVerdictSurfaces()` |

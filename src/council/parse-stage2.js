@@ -15,7 +15,8 @@
 
 const { lastJsonBlock } = require('./findings');
 
-const JUDGE_VERDICTS = ['agree', 'dispute', 'neutral'];
+// #307: `unverifiable` is the fourth vote, tallied as basis.u (see tally.js :: assignTier).
+const JUDGE_VERDICTS = ['agree', 'dispute', 'neutral', 'unverifiable'];
 const CHAIR_VERDICTS = ['Ship it', 'Fix these first', 'Fundamental rethink'];
 /**
  * The TASK chair's scale (v4.9 W7, #146). Independently spelled from
@@ -158,7 +159,7 @@ function parseChairTerminal(text, intent) {
 }
 
 const DEBATE_ACTIONS = ['defend', 'amend', 'withdraw'];
-const REVOTE_VERDICTS = ['agree', 'dispute', 'neutral'];
+const REVOTE_VERDICTS = JUDGE_VERDICTS; // one list, so the two scales cannot drift (#307)
 
 /**
  * Parse a debate defense solo (spec §5.4). Every expected id ends up in byId:

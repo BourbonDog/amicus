@@ -58,11 +58,16 @@
           "id": { "type": "string" },
           "raiser": { "type": ["string", "null"] },
           "severity": { "type": ["string", "null"] },
-          "tier": { "enum": ["Confirmed", "Contested", "Singleton", "Disputed"] },
+          "tier": { "enum": ["Confirmed", "Contested", "Singleton", "Disputed", "Unchecked"] },
           "basis": {
             "type": "object",
             "required": ["a", "d", "n"],
-            "properties": { "a": { "type": "number" }, "d": { "type": "number" }, "n": { "type": "number" } }
+            "properties": {
+              "a": { "type": "number" },
+              "d": { "type": "number" },
+              "n": { "type": "number" },
+              "u": { "type": "number", "description": "#307, optional, EMITTED ONLY WHEN >= 1. Peer judges who voted `unverifiable`: they could not check the claim against the code they were given. Never emitted as 0, so a run with no such vote has basis keys a, d, n exactly as before." }
+            }
           },
           "confidence": { "enum": ["thin", "solid"] },
           "tierOverride": { "type": ["object", "null"] },
@@ -78,6 +83,10 @@
           "claim": {
             "type": "string",
             "description": "v4.8, optional (SI-23 fix round 1, PR #183 council A1/B1). Echoed verbatim from the input finding when present, the same emit-when-present rule as `location` immediately above; absent when the input finding carried none. `claim` was already declared on the amicus_council_tally input schema before SI-23 R10 — R10 fixed `location`'s identical drop in this same outFindings map and left this sibling gap for a later round, closed here."
+          },
+          "unchecked": {
+            "type": "string",
+            "description": "#307, optional, emitted only when the input finding carried a non-empty sentence. The raising seat's own statement of what it could not check, control characters stripped and cut to 300 characters (unchecked.js :: normalizeUnchecked). Its presence puts the finding in the Unchecked tier unless two peers dispute it."
           },
           "sameModelCorroboration": {
             "const": true,
@@ -136,7 +145,8 @@
         "Confirmed": { "type": "number" },
         "Contested": { "type": "number" },
         "Singleton": { "type": "number" },
-        "Disputed": { "type": "number" }
+        "Disputed": { "type": "number" },
+        "Unchecked": { "type": "number", "description": "#307, optional, emitted only when at least one finding is Unchecked, so a run without one keeps the four keys above." }
       }
     }
   }

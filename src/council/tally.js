@@ -12,6 +12,7 @@ const { computeStreetCred } = require('./street-cred');
 // stopped one short of this one; it now names all five.
 const { isMeasuredTtft } = require('../utils/ttft');
 const { isLateError } = require('../utils/late-error'); // N-01
+const { UNCHECKED_TIER, normalizeUnchecked } = require('./unchecked'); // #307
 
 /**
  * Peers-only tier cascade. a/d are agree/dispute counts among PEER judges
@@ -24,13 +25,23 @@ const { isLateError } = require('../utils/late-error'); // N-01
  * `confidence` flag ('thin' when a+d<=1) is what separates single-peer
  * corroboration from a multi-peer majority. Singleton is now reserved for the
  * no-signal case (a=0,d=0).
+ * #307: the cascade has one rule between Disputed and the rest. A finding whose
+ * raiser marked it unchecked, or whose peers voted `unverifiable` at least as
+ * often as they agreed, is Unchecked: nobody with read access saw the claim,
+ * so Confirmed would overstate it. Two disputes still win over both (the
+ * Disputed rule is first). With u = 0 and marked = false this is the cascade
+ * above, unchanged.
  * @param {number} a - peer agree count
  * @param {number} d - peer dispute count
+ * @param {number} [u] - peer unverifiable count
+ * @param {boolean} [marked] - the raiser marked the finding unchecked
  * @returns {{tier:string, confidence:'thin'|'solid'}}
  */
-function assignTier(a, d) {
+function assignTier(a, d, u = 0, marked = false) {
   let tier;
+  // Named mutant "UNCHECKEDBEFOREDISPUTED": rule 2 tested ahead of this one; reddens tests/council/tally.test.js "two disputing peers beat the raiser own mark: Disputed wins".
   if (d >= 2 && d > a) { tier = 'Disputed'; }
+  else if (marked || (u >= 1 && u >= a)) { tier = UNCHECKED_TIER; }
   else if ((a >= 2 && a > d) || (a === 1 && d === 0)) { tier = 'Confirmed'; }
   else if (d >= 1) { tier = 'Contested'; }
   else { tier = 'Singleton'; }
@@ -40,11 +51,14 @@ function assignTier(a, d) {
 
 // v4.0 §7: council family v2 — every council doc carries {schemaVersion, type}.
 const COUNCIL_SCHEMA_VERSION = 2;
-const VERDICTS = { __proto__: null, agree: 'a', dispute: 'd', neutral: 'n' };
+const VERDICTS = { __proto__: null, agree: 'a', dispute: 'd', neutral: 'n', unverifiable: 'u' };
 
 function countTiers(findings) {
   const counts = { Confirmed: 0, Contested: 0, Singleton: 0, Disputed: 0 };
-  for (const f of findings) { counts[f.tier] += 1; }
+  // #307: the four known tiers are always present; any other tier (Unchecked, or one
+  // a newer or hand-assembled document carries) is counted under its own name
+  // only when met, so a run without one keeps four keys and no count is NaN.
+  for (const f of findings) { counts[f.tier] = (Object.prototype.hasOwnProperty.call(counts, f.tier) ? counts[f.tier] : 0) + 1; }
   return counts;
 }
 
@@ -79,7 +93,9 @@ function tally(input) {
     // the raiser's own inflating its own basis rather than a twin's signal
     // going uncounted (council C1 — see peer-split.js :: peersOf).
     const drops = unattributedPeerDrops(f, votes);
+    // Named mutant "UALWAYS": `u: 0` seeded here; reddens tests/council/tally.test.js "P1: __proto__ as a verdict string leaves basis at exactly a/d/n, all zero".
     const basis = { a: 0, d: 0, n: 0 };
+    const unchecked = normalizeUnchecked(f.unchecked); // #307: the raiser's own mark, bounded where it enters
     // Skip unknown verdict strings so a stray value can't corrupt the basis via
     // basis[undefined] = NaN (L9). Guaranteed by VERDICTS's `__proto__: null`,
     // not `!== undefined` alone — measured, all four Object.prototype keys
@@ -88,9 +104,10 @@ function tally(input) {
     // outside this file.
     for (const v of peers) {
       const key = VERDICTS[v.verdict];
-      if (key !== undefined) { basis[key] += 1; }
+      if (key !== undefined) { basis[key] = (basis[key] || 0) + 1; } // `u` is absent until counted (#307)
     }
-    const { tier, confidence } = assignTier(basis.a, basis.d);
+    // Named mutant "MARKIGNORED": the last argument is `false`; reddens tests/council/tally.test.js "an input finding unchecked text is normalized, emitted after claim, and makes the tier Unchecked".
+    const { tier, confidence } = assignTier(basis.a, basis.d, basis.u || 0, unchecked !== null);
     // v4.8 PR4c §3.3 (R8): `peers` has already excluded the raiser BY SEAT, so a
     // surviving peer whose ALIAS equals the raiser's is a different seat of the
     // same model — corroboration that is not independent. Emitted only when TRUE
@@ -139,6 +156,7 @@ function tally(input) {
              tierOverride: null, adjudications: votes, ...(f.raiserSeat ? { raiserSeat: f.raiserSeat } : {}),
              ...(f.location ? { location: f.location } : {}),
              ...(f.claim ? { claim: f.claim } : {}),
+             ...(unchecked !== null ? { unchecked } : {}),
              ...(f.raiser
                && peers.some(v => v.seat && f.raiserSeat && VERDICTS[v.verdict] === 'a' && v.judge === f.raiser)
                ? { sameModelCorroboration: true } : {}),
@@ -214,4 +232,4 @@ function tally(input) {
   };
 }
 
-module.exports = { assignTier, computeStreetCred, tally, COUNCIL_SCHEMA_VERSION };
+module.exports = { assignTier, countTiers, computeStreetCred, tally, COUNCIL_SCHEMA_VERSION };

@@ -109,7 +109,8 @@
               "Confirmed",
               "Contested",
               "Singleton",
-              "Disputed"
+              "Disputed",
+              "Unchecked"
             ]
           },
           "basis": {
@@ -142,6 +143,10 @@
               "null"
             ],
             "description": "v4.8, optional. The raising SEAT's id (e.g. 'deepseek#1'), carried through from the tally record. Emitted only when it differs from the raiser's alias, so a bench with no repeated alias never carries it; `raiser` stays the alias in every case. Resolve it against the top-level `seats` table. Before v4.8 the verdict named seats it could not resolve — a reader holding only the verdict could not tell which of two same-alias seats raised a finding."
+          },
+          "unchecked": {
+            "type": "string",
+            "description": "#307, optional, emitted only when the finding carries one. The raising seat's own statement of what it could not check (bounded to 300 characters, control characters stripped). Carried from the tally record."
           },
           "sameModelCorroboration": {
             "const": true,

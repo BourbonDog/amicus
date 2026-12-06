@@ -377,6 +377,29 @@ describe('published council-family schemas validate real builder output (v4.0 §
     expectValid(validate, record); // …and a run with no rescued judge is untouched
   });
 
+  // #307: an Unchecked finding (an unverifiable vote and/or a seat's mark) validates in both documents.
+  test('council-tally and council-verdict schemas accept an Unchecked finding, its basis.u, tierCounts.Unchecked and unchecked text', () => {
+    const doc = tally({
+      meta: avInput.meta,
+      findings: [{ id: 'U1', raiser: 'A', severity: 'major', unchecked: 'the callee in x.js was not shown' }],
+      rankings: [],
+      adjudications: [{ findingId: 'U1', judge: 'B', verdict: 'unverifiable' }],
+    });
+    expect(doc.findings[0]).toMatchObject({ tier: 'Unchecked', basis: { a: 0, d: 0, n: 0, u: 1 } });
+    expect(doc.tierCounts.Unchecked).toBe(1);
+    expectValid(compile('council-tally'), doc);
+    const verdict = buildVerdict(doc, []);
+    expect(verdict.findings[0].tier).toBe('Unchecked');
+    expectValid(compile('council-verdict'), verdict);
+    // The optional string is typed, not merely tolerated.
+    const bad = JSON.parse(JSON.stringify(doc));
+    bad.findings[0].unchecked = 5;
+    expect(compile('council-tally')(bad)).toBe(false);
+    const badVerdict = JSON.parse(JSON.stringify(verdict));
+    badVerdict.findings[0].unchecked = 5;
+    expect(compile('council-verdict')(badVerdict)).toBe(false);
+  });
+
   test('council-verdict.schema.json accepts buildVerdict output (null and set overallVerdict)', () => {
     expectValid(compile('council-verdict'), buildVerdict(record, []));
     expectValid(compile('council-verdict'), buildVerdict(record, [], { overallVerdict: 'Ship it' }));

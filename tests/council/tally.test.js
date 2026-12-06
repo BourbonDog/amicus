@@ -1,6 +1,6 @@
 // tests/council/tally.test.js
 'use strict';
-const { assignTier } = require('../../src/council/tally');
+const { assignTier, countTiers } = require('../../src/council/tally');
 const { computeStreetCred } = require('../../src/council/tally');
 const { tally } = require('../../src/council/tally');
 const avInput = require('./fixtures/av-receiver-input');
@@ -931,5 +931,95 @@ describe('tally() — rescued rides the allowlist beside promoted (#257 R-X45)',
     expect(verdict.runStats[0]).toMatchObject({ role: 'judge', promoted: true, rescued: true });
     // VERBATIM, not merely "carries the key": the whole array is the same bytes.
     expect(JSON.stringify(verdict.runStats)).toBe(JSON.stringify(record.runStats));
+  });
+});
+
+// #307: the fourth judge vote, the vote count and the Unchecked tier.
+describe('assignTier — the unverifiable vote and the raiser mark (#307)', () => {
+  test.each([
+    // a, d, u, marked, tier
+    [1, 0, 1, false, 'Unchecked'], [2, 0, 1, false, 'Confirmed'], [2, 0, 2, false, 'Unchecked'],
+    [0, 0, 1, false, 'Unchecked'], [0, 1, 1, false, 'Unchecked'], [0, 2, 3, false, 'Disputed'],
+    [2, 0, 0, true, 'Unchecked'], [0, 2, 0, true, 'Disputed'], [1, 2, 5, true, 'Disputed'],
+  ])('assignTier(%i,%i,%i,%s) is %s', (a, d, u, marked, tier) => {
+    expect(assignTier(a, d, u, marked).tier).toBe(tier);
+  });
+
+  test('with no unverifiable vote and no mark, every (a,d) gives the tier it gives today', () => {
+    for (let a = 0; a <= 4; a++) {
+      for (let d = 0; d <= 4; d++) {
+        expect(assignTier(a, d, 0, false)).toEqual(assignTier(a, d));
+      }
+    }
+  });
+});
+
+describe('tally() — the unverifiable vote and the raiser mark (#307)', () => {
+  const meta = { runId: 'u1', runType: 'review', date: '2026-12-06', chair: 'c', models: ['A', 'B', 'C'] };
+  const run = (finding, votes) => tally({
+    meta,
+    findings: [{ id: 'F1', raiser: 'A', severity: 'major', ...finding }],
+    rankings: [],
+    adjudications: votes.map(([judge, verdict]) => ({ findingId: 'F1', judge, verdict })),
+  });
+
+  test('one peer unverifiable vote gives basis {a:0,d:0,n:0,u:1} and the Unchecked tier', () => {
+    const f = run({}, [['B', 'unverifiable']]).findings[0];
+    expect(f.basis).toEqual({ a: 0, d: 0, n: 0, u: 1 });
+    expect(Object.keys(f.basis)).toEqual(['a', 'd', 'n', 'u']);
+    expect(f.tier).toBe('Unchecked');
+  });
+
+  test('the raiser own unverifiable vote is not a peer vote', () => {
+    const f = run({}, [['A', 'unverifiable']]).findings[0];
+    expect(f.basis).toEqual({ a: 0, d: 0, n: 0 });
+    expect(f.tier).toBe('Singleton');
+  });
+
+  test('a finding with no unverifiable vote keeps basis keys a, d, n only', () => {
+    const f = run({}, [['B', 'agree'], ['C', 'neutral']]).findings[0];
+    expect(Object.keys(f.basis)).toEqual(['a', 'd', 'n']);
+    expect(f.tier).toBe('Confirmed');
+    expect('unchecked' in f).toBe(false);
+  });
+
+  test('an input finding unchecked text is normalized, emitted after claim, and makes the tier Unchecked', () => {
+    const f = run({ claim: 'c', unchecked: '  the callee in x.js \u001b[31m ' }, [['B', 'agree'], ['C', 'agree']]).findings[0];
+    expect(f.unchecked).toBe('the callee in x.js [31m');
+    expect(f.tier).toBe('Unchecked');
+    const keys = Object.keys(f);
+    expect(keys.indexOf('unchecked')).toBe(keys.indexOf('claim') + 1);
+  });
+
+  test.each([[true], [''], [5], [{}], ['   ']])('a non-sentence mark (%p) is dropped and the tier is unchanged', (mark) => {
+    const f = run({ unchecked: mark }, [['B', 'agree'], ['C', 'agree']]).findings[0];
+    expect('unchecked' in f).toBe(false);
+    expect(f.tier).toBe('Confirmed');
+  });
+
+  test('two disputing peers beat the raiser own mark: Disputed wins', () => {
+    const f = run({ unchecked: 'not checked' }, [['B', 'dispute'], ['C', 'dispute']]).findings[0];
+    expect(f.tier).toBe('Disputed');
+    expect(f.unchecked).toBe('not checked');
+  });
+
+  test('tierCounts has no Unchecked key when no finding is Unchecked, and counts it when one is', () => {
+    const none = run({}, [['B', 'agree']]);
+    expect(Object.keys(none.tierCounts)).toEqual(['Confirmed', 'Contested', 'Singleton', 'Disputed']);
+    const some = run({}, [['B', 'unverifiable']]);
+    expect(Object.keys(some.tierCounts)).toEqual(['Confirmed', 'Contested', 'Singleton', 'Disputed', 'Unchecked']);
+    expect(some.tierCounts.Unchecked).toBe(1);
+  });
+});
+
+describe('countTiers — a tier it does not know (#307)', () => {
+  test('is counted under its own name, never NaN, and leaves the four known tiers alone', () => {
+    const counts = countTiers([{ tier: 'Nonsense' }, { tier: 'Nonsense' }, { tier: 'Confirmed' }]);
+    expect(counts).toEqual({ Confirmed: 1, Contested: 0, Singleton: 0, Disputed: 0, Nonsense: 2 });
+    for (const v of Object.values(counts)) { expect(Number.isNaN(v)).toBe(false); }
+  });
+  test('Unchecked is counted only when met', () => {
+    expect(countTiers([{ tier: 'Confirmed' }])).toEqual({ Confirmed: 1, Contested: 0, Singleton: 0, Disputed: 0 });
+    expect(countTiers([{ tier: 'Unchecked' }]).Unchecked).toBe(1);
   });
 });
