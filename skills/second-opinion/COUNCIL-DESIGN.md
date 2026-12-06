@@ -90,7 +90,8 @@ Run as ordered phases; track as todos. **Three sequential waves of model calls**
 
 ### Stage 2 — Cross-review (the headline)
 - Claude builds **one shared anonymized bundle**: all Stage 1 reviews relabeled **Review A/B/C…**,
-  with a private label↔model map Claude keeps (§5.1).
+  with a private label↔model map Claude keeps (§5.1). In a review run the bundle ends with the material
+  the seats reviewed, fenced as reference text (see MANUAL-ORCHESTRATION.md, Stage 2).
 - The **same bundle** goes to **every** council model — exactly fanout's shared-prompt model: one
   wave call distributes it, and each judge is asked to do two things on the bundle:
   1. **Rank** the reviews by accuracy + insight, ending with a parseable block:

@@ -529,6 +529,8 @@ memory and `run.json`, never in any judge-visible file. The judge legs run in a 
 subdirectory of the run folder precisely so a wandering judge cannot read the de-anonymized
 `review-<model>.md` files sitting next to it.
 
+In a review run the bundle also ends with the material the seats reviewed (the run's briefing), fenced as reference text and appended in full with no cap.
+
 The **identical** bundle goes to every judge. Because no judge can tell which review is its own, each model unknowingly ranks and adjudicates its own review — this is the anti-favoritism mechanism, not a bug. Self-bias washes out symmetrically across judges rather than systematically inflating any one model.
 
 De-anonymization happens only when scoring and when rendering `report.html` / `report.md`. The map is never forwarded to any council model.

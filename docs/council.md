@@ -1004,7 +1004,7 @@ shown the material the seats reviewed (the run's briefing, fenced as reference t
 bundle) and are told to check each finding against it before voting; they vote `unverifiable` only
 when a claim depends on something outside what they were shown. A run whose seats saw only the
 briefing may still show fewer Confirmed findings than before, for claims that rest on code outside
-the briefing. The judge legs carry the briefing, so their input grows by about its size.
+the briefing. The material is appended in full with no cap, so a large briefing enlarges every judge prompt by its size; the `--max-cost` estimate is computed from the length of the prompt being launched, so it counts that.
 
 A lone corroborating peer (`a=1, d=0`) ranks as **Confirmed (thin)** — it must not rank weaker than
 a lone disputing peer (`a=0, d=1`, which is **Contested (thin)**). A 2-vs-2 split is **Contested**

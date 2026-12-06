@@ -56,7 +56,7 @@ All notable changes to Amicus are documented here. Format follows
   instructions, and a fence tag inside it is neutralized), and Task B says to check each finding
   against it before voting. A run whose briefing is empty gets the bundle it got before. Judge legs now carry the briefing, so
   their input tokens grow by about the size of the briefing, on top of the reviews; the `--max-cost`
-  estimate reads the size of the prompt it is launching, so it counts that. The judge repair prompt and the
+  estimate reads the size of the prompt it is launching, so it counts that. The material is appended in full with no cap, so a large briefing enlarges every judge prompt by its size. The judge repair prompt and the
   debate defense and re-vote prompts are unchanged and do not carry the material.
 - **Briefing-only runs may show fewer Confirmed findings than before (#307).** Judges are now told
   to vote `unverifiable` rather than `agree` when a claim depends on something they have not been
