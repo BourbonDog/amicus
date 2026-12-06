@@ -1512,7 +1512,7 @@ absence of observation, not two reported zeros, since a promoted leg produced th
 promoted. The chair's `chairAttempts[].reason` reads that one parenthetical
 (`promoted.js :: tokenSplit`) and follows it; the `OUTPUT_LENGTH` reason
 (`utils/output-length.js`) and the `output-truncated` note
-(`run-retry-notes.js :: truncatedReviewNote`) spell the same rule and the same literal
+(`output-truncated-note.js :: truncatedReviewNote`) spell the same rule and the same literal
 themselves — `— token usage not reported` in place of ` after <r> reasoning / <o> output tokens`
 — and are pinned equal to it. All three homes also test each COUNT the same way (**#257 R-X50**):
 one predicate, `Number.isInteger(v) && v >= 0` — a fractional or negative count is not a report

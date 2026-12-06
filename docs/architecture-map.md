@@ -35,6 +35,7 @@ src/
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
 │   ├── ledger.js
+│   ├── output-truncated-note.js
 │   ├── outside-run-hint.js
 │   ├── parse-stage2.js
 │   ├── peer-split.js
@@ -649,6 +650,7 @@ evals/
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |
+| `council/output-truncated-note.js` |  | `truncatedReviewNote()` |
 | `council/outside-run-hint.js` |  | `outsideRunNotice()`, `outsideRunHint()`, `outsideRunHintField()`, `outsideRunHintForId()`, `isSafeDisplayDir()` |
 | `council/parse-stage2.js` |  | `parseJudgeOutput()`, `parseChairVerdict()`, `CHAIR_VERDICTS`, `JUDGE_VERDICTS`, `parseChairAnswer()` |
 | `council/peer-split.js` |  | `peersOf()`, `unattributedPeerDrops()` |
@@ -671,7 +673,7 @@ evals/
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
 | `council/run-pointer.js` |  | `pointerPath()`, `writePointer()`, `readPointer()`, `listPointers()`, `stripPrefix()` |
-| `council/run-retry-gate.js` | The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309). | `isOutputLengthLoss()`, `outputLengthSkipClause()`, `lengthRetryClause()`, `LENGTH_RETRY_SKIP` |
+| `council/run-retry-gate.js` | The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309). | `isOutputLengthLoss()`, `outputLengthSkipClause()`, `lengthRetryClause()`, `lengthRetryRefused()`, `LENGTH_RETRY_SKIP` |
 | `council/run-retry-group.js` |  | `lensIndexOf()`, `recordFailure()`, `groupStage1Losses()`, `planStillDeadSources()`, `seatKey()` |
 | `council/run-retry-keys.js` |  | `seatKey()`, `twinAliases()`, `legLossKey()`, `srcLegClaimer()` |
 | `council/run-retry-launch.js` |  | `briefingFor()`, `bindRetryWave()` |

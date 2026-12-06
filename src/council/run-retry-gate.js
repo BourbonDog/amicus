@@ -34,11 +34,14 @@
  * #309 owner ruling 2026-12-05: the retry's engine is verified like the run's own (ONE engine per
  * length pass, `run-retry-length-engine.js`); an engine that fails the check, or does not start,
  * launches nothing, and its held legs carry the `engine-unverified` / `engine-failed` clause.
+ * #309 owner ruling 2026-12-05: on CI the retry is accepted as-is. Runners have no model catalog, so
+ * every ceiling is unknown there and the headroom rule cannot apply; a seat whose provider clamps
+ * the doubled request close to the budget in force may get one wasted, billed retry.
  *
  * THE INVARIANT SINCE #309 (the one statement of it; the two row modules point here). The length
  * pass relaunches the eligible held legs, so the grouper no longer holds every leg of this class
  * and "held" no longer means "never relaunched" by routing alone. The row logic is still exact,
- * for three reasons, each read off the code (#309 final review, BACKLOG B-CL-17):
+ * for four reasons, each read off the code (#309 final review, BACKLOG B-CL-17; (d) since the #309 follow-up):
  *  (a) both row modules test `isHeld` as "in `retry.skippedDeadLegs` AND of this class", never the
  *      class alone, so a relaunched leg is held only if it is still in that list;
  *  (b) `run-retry-length.js :: retryStage1WithLength`'s merge drops every relaunched leg from the
@@ -50,8 +53,10 @@
  *      first-match on the alias), so the unmappable and out-of-range skips repeat, and the cost
  *      skip repeats because `run-budget.js :: overBudget` is monotonic within a run (known spend
  *      only grows: `addWave` only appends legs, and the ceiling is fixed).
+ *  (d) a length unit the reserve gate refused (`lengthRetryRefused`) launched nothing and is
+ *      routed to `skippedDeadLegs` like the D7 arm, so (b)'s "no retry replaced it" still holds.
  * The 22,083-cell matrix probe that measured the D-06 exemption predates the length pass and was
- * not re-run; (a)-(c) are a reading of the code, not a measurement.
+ * not re-run; (a)-(d) are a reading of the code, not a measurement.
  */
 'use strict';
 
@@ -102,4 +107,22 @@ function lengthRetryClause(o) {
   return o && o.lengthRetry ? ` at ${o.lengthRetry.budget} output tokens` : '';
 }
 
-module.exports = { isOutputLengthLoss, outputLengthSkipClause, lengthRetryClause, LENGTH_RETRY_SKIP };
+/**
+ * #309 follow-up (owner ruling 2026-12-05): did the pre-launch reserve gate refuse a LENGTH-retry
+ * launch? The launcher's own return says so: `run-launch.js :: createLaunchers` hands back the
+ * transport's `errorDoc`, whose `BUDGET_EXCEEDED` code `sidecar/fanout.js` mints only from
+ * `sidecar/fanout-budget.js :: preflightBudget` (the code `run-stage1-launch.js` already tests).
+ * `o.lengthRetry` is set on the length pass's derived ctx alone, so an ordinary (`r1`) refusal is
+ * untouched. `run-retry.js :: retryStage1Losses` skips such a unit like its D7 cost arm: it was
+ * never relaunched, so its seat ends `LENGTH_RETRY_SKIP['over-budget']` and the invariant above
+ * holds (a skipped leg of this class was never relaunched). Named mutant "REFUSALEVERYPASS": drop
+ * the `o.lengthRetry` test (an ordinary refusal is skipped too).
+ * @param {object} o the pass's options
+ * @param {?{errorDoc: ?{code: string}}} res the launcher's return
+ * @returns {boolean}
+ */
+function lengthRetryRefused(o, res) {
+  return !!(o && o.lengthRetry) && !!(res && res.errorDoc) && res.errorDoc.code === 'BUDGET_EXCEEDED';
+}
+
+module.exports = { isOutputLengthLoss, outputLengthSkipClause, lengthRetryClause, lengthRetryRefused, LENGTH_RETRY_SKIP };

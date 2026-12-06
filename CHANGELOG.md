@@ -13,15 +13,21 @@ All notable changes to Amicus are documented here. Format follows
   first attempt ran at: your `outputBudget`, else an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you
   exported, else the engine's 32,000. If the retry delivers, the `Recovered:` line names the budget
   (`... and was relaunched once at 64000 output tokens`) and the run exits 0; if it dies too, the seat
-  is lost as before, with no third attempt. The retry runs on one engine of its own, started at the
+  is lost as before, with no third attempt, and its notice names the reservation it was retried at
+  (`its once-only retry at 64000 output tokens also ended ...`), whatever killed it — a credit
+  refusal included. The retry runs on one engine of its own, started at the
   larger budget and verified exactly as the run's own engine is before any seat is launched on it.
   The retry does not run, and the seat's notice says why, when the budget the seat ran at is not
   known, when the model's known output ceiling is less than double that budget (so doubling could only be
   clamped to nearly the same budget), when `--max-cost` has no room
-  left, when the retry's engine did not start, or when it could not be verified (a separate notice
+  left (including a launch the pre-launch estimate, taken at the doubled budget, refuses), when the
+  retry's engine did not start, or when it could not be verified (a separate notice
   then quotes the engine's error). A retry is never made at the same budget. With
   `outputBudget` set, the retry doubles it, and OpenRouter checks that reservation against your
-  remaining credit before serving. The `OUTPUT_LENGTH` reason and the cut-review note now say
+  remaining credit before serving. A fanout leg's spend-ledger row now records the output budget
+  its engine ran at as an optional `outputBudget` field (`amicus spend --rows`), so the retry's row
+  shows the doubled figure; older rows, and rows from an engine with no stated budget, carry no such
+  field. The `OUTPUT_LENGTH` reason and the cut-review note now say
   `raise outputBudget in config.json or lower the reasoning effort`. A run in which no seat dies this
   way is unchanged. See "When a seat runs out of room" in `docs/configuration.md`. (#309)
 

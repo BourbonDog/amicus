@@ -258,16 +258,26 @@ own once-only relaunch, at the same budget).
   budget but less than double it (the note ends `this model's output ceiling is less than double the
   budget in force`); when `--max-cost` has no room left for it; when the
   retry's engine did not start; or when the retry's engine could not be verified. In the last two
-  cases nothing is launched on it, and one more `Notice:` gives the engine's own error.
+  cases nothing is launched on it, and one more `Notice:` gives the engine's own error. The
+  `--max-cost` case covers both a run already at its ceiling and a retry the pre-launch estimate
+  refuses, which is the usual way it shows up because that estimate is taken at the doubled budget:
+  either way the seat's note ends `its retry at a larger output budget was skipped: --max-cost has
+  no room left for it`, nothing was launched or billed for it, and a refused launch also prints the
+  run's ordinary budget-refusal notice.
 - **If it works**, the seat is healed like any other retried seat and the `Recovered:` line says
   how: `... and was relaunched once at 64000 output tokens`. The run exits 0.
 - **If it dies too**, the seat is lost like any other dead seat. There is no third attempt. The
-  first attempt keeps its `superseded` row in the run's records.
+  first attempt keeps its `superseded` row in the run's records. Whatever the retry died of, the
+  seat's note names the reservation it was retried at (`its once-only retry at 64000 output tokens
+  also ended ...`) and its `data.outputBudget` carries the number.
 
 If you have already set `outputBudget`, the retry doubles that number: with 64,000 set, the retry
 asks for 128,000. OpenRouter checks the reservation against your remaining credit before it serves,
 so a retry can be refused for credit even where the first attempt was not. A refused retry is a lost
-seat, with the provider's refusal as its reason. The first attempt is paid for either way.
+seat, with the provider's refusal as its reason and the reservation it asked for named beside it.
+The first attempt is paid for either way. Each leg's row in the spend ledger (`amicus spend --rows`)
+records the budget its engine ran at as `outputBudget`, so the retry's `-s1o1` row shows the
+doubled figure.
 
 ---
 

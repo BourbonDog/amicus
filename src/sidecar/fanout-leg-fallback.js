@@ -31,7 +31,7 @@ const { gatewayOf } = require('../utils/gateway-router');
  * Best-effort — never throws, never affects the leg. `deps.spendDir` (tests)
  * routes the write to a scratch dir; production leaves it undefined.
  */
-function recordAttemptSpend({ doc, leg, currentModel, legId, waveId, project, attempt, originalModel, routeGateway }, deps = {}) {
+function recordAttemptSpend({ doc, leg, currentModel, legId, waveId, project, attempt, originalModel, routeGateway, server }, deps = {}) {
   const usage = doc && doc.usage;
   if (!usage) { return; }
   try {
@@ -49,6 +49,9 @@ function recordAttemptSpend({ doc, leg, currentModel, legId, waveId, project, at
       retryOfWaveId: leg && leg.retryOfWaveId,
       tag: (leg && leg.tag) || null,
       finish: doc.finish, variant: doc.variant, // #218 PR 3 / PR 4: appendSpend keeps each only when it is a string (named mutant "LEGROWNOVARIANT", tests/sidecar/fanout.test.js)
+      // #309 (B-CL-19): the budget the leg's engine handle states, read off the handle alone (never
+      // config); appendSpend keeps it only when a positive integer. Named mutant "LEGROWNOBUDGET": drop it.
+      outputBudget: server ? server.outputBudget : undefined,
     };
     if (attempt > 0) { row.attempt = attempt; row.substitutedFor = originalModel; }
     appendSpend(row, deps.spendDir ? { dir: deps.spendDir } : undefined);
@@ -218,7 +221,7 @@ async function runLegWithFallback(args, deps = {}) {
 
     // record this attempt's spend (one row per attempt — spec 6.2)
     recordAttemptSpend({ doc: last, leg, currentModel, legId, waveId, project, attempt,
-      originalModel: leg.model, routeGateway: currentGateway }, deps);
+      originalModel: leg.model, routeGateway: currentGateway, server: args.server }, deps);
 
     if (last.status === 'complete') { break; }
     // runSingleAttempt exposes the failure text on both `.reason` (its own

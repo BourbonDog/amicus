@@ -257,7 +257,7 @@ async function runLeg(args) {
   const { runLegWithFallback, recordAttemptSpend } = require('./fanout-leg-fallback');
   if (fallback && fallback.enabled) { return runLegWithFallback(args); }
   const doc = await runSingleAttempt(args);
-  recordAttemptSpend({ doc, leg, currentModel: leg.model, legId, waveId, project, attempt: 0, originalModel: leg.model }, {});
+  recordAttemptSpend({ doc, leg, currentModel: leg.model, legId, waveId, project, attempt: 0, originalModel: leg.model, server: args.server }, {});
   return doc;
 }
 

@@ -1196,6 +1196,37 @@ describe('runFanout orchestrator', () => {
       expect('variant' in row2).toBe(false);
     });
 
+    // #309 (BACKLOG B-CL-19): a leg's row records the output budget its ENGINE HANDLE states
+    // (opencode-client.js :: startServer stamps `server.outputBudget`), read off the handle alone.
+    it("a leg's row carries the budget its engine handle states, and omits the key when the handle states none (#309)", async () => {
+      // Named mutant "LEGROWNOBUDGET": drop `outputBudget` from fanout-leg-fallback.js's row.
+      const { readSpendRows } = require('../../src/utils/spend-ledger');
+      const has = (r) => Object.prototype.hasOwnProperty.call(r, 'outputBudget');
+      // An injected (shared) engine started with a configured budget, and the length retry's own.
+      const injected = { url: 'http://127.0.0.1:2', close: jest.fn(), goPid: 7, outputBudget: 64000 };
+      await runFanout({ ...baseOpts(), waveId: 'budgetwave1', serverClient: { tag: 'ext' }, server: injected });
+      // An owned engine whose handle states a budget.
+      mockStartOpenCodeServer.mockResolvedValueOnce({ client: { tag: 'client' },
+        server: { url: 'http://127.0.0.1:1', close: mockServerClose, goPid: 4242, outputBudget: 64000 } });
+      await runFanout({ ...baseOpts(), waveId: 'budgetwave2', outputBudget: 64000 });
+      // A handle without the property (the default mock), then malformed values: no key.
+      await runFanout({ ...baseOpts(), waveId: 'budgetwave3' });
+      for (const [i, bad] of [0, '64000', null].entries()) {
+        const srv = { url: 'http://127.0.0.1:3', close: jest.fn(), goPid: 8, outputBudget: bad };
+        await runFanout({ ...baseOpts(), waveId: `budgetbad${i}`, serverClient: { tag: 'ext' }, server: srv });
+      }
+      const rows = readSpendRows(ledgerDir);
+      const of = (w) => rows.filter((r) => r.waveId === w);
+      for (const w of ['budgetwave1', 'budgetwave2']) {
+        expect(of(w).length).toBeGreaterThan(0);
+        for (const r of of(w)) { expect(r.outputBudget).toBe(64000); }
+      }
+      for (const w of ['budgetwave3', 'budgetbad0', 'budgetbad1', 'budgetbad2']) {
+        expect(of(w).length).toBeGreaterThan(0);
+        for (const r of of(w)) { expect(has(r)).toBe(false); }
+      }
+    });
+
     it('a leg with no usage (errored before pricing) does not append a row', async () => {
       const { readSpendRows } = require('../../src/utils/spend-ledger');
       mockRunHeadless

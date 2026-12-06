@@ -283,5 +283,17 @@ function groupStage1Losses(o, deadWaves = [], deadLegs = [], seatOf = new Map(),
   return out;
 }
 
+/**
+ * Route a unit the retry pass does NOT relaunch to the ordinary skipped-loss path:
+ * `run-retry.js :: retryStage1Losses`'s unmappable/zero-model arm, its D7 cost arm, and (#309
+ * follow-up) a length unit the reserve gate refused. Its sources are announced by the caller.
+ * @param {{skippedDeadWaves: object[], skippedDeadLegs: object[]}} out the pass's result
+ * @param {{srcWaves: object[], srcLegs: object[]}} unit
+ */
+function skipUnit(out, unit) {
+  out.skippedDeadWaves.push(...unit.srcWaves);
+  out.skippedDeadLegs.push(...unit.srcLegs);
+}
+
 module.exports = { lensIndexOf, recordFailure, groupStage1Losses, planStillDeadSources, seatKey,
-  twinAliases, legLossKey, srcLegClaimer };
+  twinAliases, legLossKey, srcLegClaimer, skipUnit };

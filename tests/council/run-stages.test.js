@@ -1105,6 +1105,38 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
     expect(r.degraded).toBe(true);
   });
 
+  // #309 follow-up (owner ruling 2026-12-05): the reserve gate refuses the -s1o1 launch (fanout's
+  // failPre shape). The seat is reported exactly like the over-budget skip: its note ends with the
+  // over-budget clause, one dead-seat row (its own first leg), no superseded row, never "retried".
+  test('runStage1: a length retry refused by the cost gate is the over-budget skip — one dead-seat row, no superseded row, run degraded', async () => {
+    const { formatOutputLengthReason } = require('../../src/utils/output-length');
+    const { LENGTH_RETRY_SKIP } = require('../../src/council/run-retry-gate');
+    const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
+      budget: null, reasoningOnly: true, ambientFlag: null });
+    const dead = { ...deadLeg('b', 'error', MINTED, 'abc123-s1', 2), finish: 'length' };
+    const ctx = makeCtx({ models: ['a', 'b'] });
+    ctx.engineServer = DEFAULT_ENGINE;
+    ctx.launchers.launchWave
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1', legs: [usableLeg('a', 'abc123-s1', 1), dead] }, exitCode: 0 })
+      .mockResolvedValueOnce({ wave: null, exitCode: 1,
+        errorDoc: { code: 'BUDGET_EXCEEDED', message: 'Error: budget gate refused the wave' } });
+    const r = await runStage1(ctx);
+    expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(2);
+    expect(ctx.launchers.launchWave.mock.calls[1][0]).toMatchObject({ waveId: 'abc123-s1o1', outputBudget: 64000 });
+    expect(r.reviews.map((x) => x.modelInput)).toEqual(['a']);
+    // Named mutant "REFUSEDASRAN" (run-retry.js): the note says the retry wave "produced no legs"
+    // and carries a retryWaveId, and the row assertions below red too.
+    const deadB = ctx._notes.filter((n) => n.data && n.data.seat === 'b');
+    expect(deadB).toHaveLength(1);
+    expect(deadB[0].channel).toBe('dead-leg');
+    expect(deadB[0].why).toBe(`the leg ended 'error': ${MINTED} with no usable output${LENGTH_RETRY_SKIP['over-budget']}`);
+    expect(deadB[0].data).toEqual({ seat: 'b', status: 'error', reason: MINTED });
+    expect(ctx._notes.filter((n) => n.channel === 'stage1-retry')).toEqual([]);
+    const rowsB = r.extraRows.filter((x) => x.model === 'b');
+    expect(rowsB.map((x) => [x.role, x.status, x.waveId])).toEqual([['seat', 'error', 'abc123-s1']]);
+    expect(r.degraded).toBe(true);
+  });
+
   test('legs with no finish produce no output-truncated note', async () => {
     const ctx = makeCtx({ models: ['a', 'b'],
       onWave: (opts) => okWave(opts.models.map((m, i) => mkLeg(m, review(m), 'complete', opts.waveId, i + 1))),

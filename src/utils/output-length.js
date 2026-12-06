@@ -84,7 +84,7 @@ function isOutputLengthDeath({ finish, hasText }) {
  * this is the arm the product actually reaches). A REPORTED zero, beside a
  * positive count, stays a zero. #257 R-X50: the per-count test is
  * `Number.isInteger(v) && v >= 0`, the SAME spelling `promoted.js` and
- * `run-retry-notes.js :: truncatedReviewNote` use — one rule, three renderers, one
+ * `output-truncated-note.js :: truncatedReviewNote` use — one rule, three renderers, one
  * per-count predicate, pinned equal across all three in tests/council/degrade-contract.test.js.
  * The budget clause is what
  * the engine serving the leg was spawned with: the budget (`null` = unset,
@@ -108,7 +108,7 @@ function formatOutputLengthReason({ tokens, budget, reasoningOnly, ambientFlag }
   // engine never made, in the clause whose whole job is to report what the engine recorded.
   // A REPORTED zero stays a zero. Named mutant "OUTPUTLENGTHZEROS".
   // #257 R-X50: the per-count test is `Number.isInteger(v) && v >= 0`, the same spelling
-  // `promoted.js :: promotedFacts` and `run-retry-notes.js :: truncatedReviewNote` use.
+  // `promoted.js :: promotedFacts` and `output-truncated-note.js :: truncatedReviewNote` use.
   // Named mutant "PREDICATEDIVERGED": restore `Number.isFinite` for either count.
   const counts = (reportedTokens(t)
     && Number.isInteger(t.reasoning) && t.reasoning >= 0

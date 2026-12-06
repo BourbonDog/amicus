@@ -146,7 +146,7 @@ describe("kind 'info' + channel 'ledger-skipped' (v4.9 task mode, W5.1)", () => 
 });
 
 describe("kind 'info' + channel 'output-truncated' (#218 PR 3)", () => {
-  const { truncatedReviewNote } = require('../../src/council/run-retry-notes');
+  const { truncatedReviewNote } = require('../../src/council/output-truncated-note');
   test('DEGRADE_CHANNELS has output-truncated', () => {
     expect(DEGRADE_CHANNELS.has('output-truncated')).toBe(true);
   });
@@ -204,7 +204,7 @@ describe("kind 'info' + channel 'output-truncated' (#218 PR 3)", () => {
    * on the same surfaces — stderr, run.json, the `amicus council report` Markdown — so a second
    * wording of "we do not know the counts" is a second vocabulary for one fact:
    *   - `council/promoted.js :: tokenSplit` — every promoted-leg announcement (fix G1);
-   *   - `council/run-retry-notes.js :: truncatedReviewNote` — the cut-review note (this file);
+   *   - `council/output-truncated-note.js :: truncatedReviewNote` — the cut-review note (this file);
    *   - `utils/output-length.js :: formatOutputLengthReason` — the OUTPUT_LENGTH death.
    * They live in three modules with no shared constant between them ON PURPOSE (`promoted.js`
    * is a LEAF that requires nothing, spec R12's require-free pin), so the literal is held equal

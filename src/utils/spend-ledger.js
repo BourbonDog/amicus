@@ -64,11 +64,14 @@ const SPEND_LEDGER_FILE = 'spend-ledger.jsonl';
  * @param {string} [opts.retryOfWaveId] wave id being retried (omitted if absent)
  * @param {string} [opts.finish] the leg's finish reason (omitted if absent) — #218 PR 3: 'length' on a row is the Mode 2 receipt
  * @param {string} [opts.variant] the effort level sent (omitted if absent) — #218 PR 4
+ * @param {number} [opts.outputBudget] the output budget the leg's ENGINE HANDLE states it was spawned
+ *   with (`server.outputBudget`, the value `headless.js :: readOutputBudgetSafe` reads first) — #309,
+ *   BACKLOG B-CL-19. Written only when a positive integer; omitted otherwise, never null
  * @param {{dir?:string}} [ctx] test seam — dir overrides getConfigDir()
  */
 function appendSpend({ taskId, waveId, model, mode, usage,
   op, status, councilRunId, councilName, project, gateway, tag,
-  attempt, substitutedFor, retryOfWaveId, finish, variant }, ctx = {}) {
+  attempt, substitutedFor, retryOfWaveId, finish, variant, outputBudget }, ctx = {}) {
   if (!usage) { return; }
   try {
     const dir = ctx.dir || getConfigDir();
@@ -100,6 +103,10 @@ function appendSpend({ taskId, waveId, model, mode, usage,
     if (retryOfWaveId !== undefined) { row.retryOfWaveId = retryOfWaveId; }
     if (typeof finish === 'string') { row.finish = finish; }
     if (typeof variant === 'string') { row.variant = variant; } // #218 PR 4: emit-when-sent (named mutant "VARIANTNULLED")
+    // #309 (B-CL-19): additive like `variant`, so no schema-version bump; a handle that states no
+    // budget (null = unset, absent, or malformed) writes no key. Named mutant "LEDGERBUDGETUNGUARDED":
+    // `if (outputBudget !== undefined)` (a null or a string reaches the row).
+    if (Number.isInteger(outputBudget) && outputBudget > 0) { row.outputBudget = outputBudget; }
     // v4.4.1 CA-2: a leg whose OWN cost is known but which spawned a child
     // session the walk could not price writes a PRICED row — so `unpricedRows`
     // never catches it and `amicus spend` reads as a complete measurement while

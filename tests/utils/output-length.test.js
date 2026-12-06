@@ -92,7 +92,7 @@ describe('formatOutputLengthReason (#218 PR 3)', () => {
     expect(formatOutputLengthReason({ tokens, budget: null }).startsWith(OUTPUT_LENGTH_PREFIX + ' ')).toBe(true);
   });
   // #257 R-X50: the per-count test is `Number.isInteger(v) && v >= 0`, the SAME predicate
-  // `council/promoted.js :: promotedFacts` and `council/run-retry-notes.js :: truncatedReviewNote`
+  // `council/promoted.js :: promotedFacts` and `council/output-truncated-note.js :: truncatedReviewNote`
   // use — not `Number.isFinite`, which let a fractional or negative count render as a number
   // here while the other two homes called it unreported. Named mutant "PREDICATEDIVERGED":
   // restore `Number.isFinite` for either count — this reds.

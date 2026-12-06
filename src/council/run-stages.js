@@ -27,7 +27,7 @@ const { launchStage1 } = require('./run-stage1-launch');
 const { buildRunStatsEntry } = require('./run-assemble');
 const { pushDeadSeatRows } = require('./run-stage1-rows');
 const { bindStage1Waves, orphanLegNote, missingSeatDeadWave } = require('./stage1-bind');
-const { skippedWaveNote, truncatedReviewNote, reasoningOnlyClause, promotedFacts, MAX_LEG_ERROR_CHARS } = require('./run-retry-notes'); // #257 R-X38 fix 1: ONE cap, defined there
+const { skippedWaveNote, reasoningOnlyClause, promotedFacts, MAX_LEG_ERROR_CHARS } = require('./run-retry-notes'); // #257 R-X38 fix 1: ONE cap, defined there
 const { isPromotedLeg } = require('./promoted'); // direct from the leaf: run-retry-notes re-exports only the two clause builders above.
 const { collapseExcerpt } = require('../utils/text-sanitize'); // #257 R-X38: the house sanitizer `run-stage2-notes.js :: judgeDeadNote` already binds ITS leg error with.
 const { outputLengthSkipClause } = require('./run-retry-gate'); // D-06: a held OUTPUT_LENGTH leg says why no retry ran; '' for every other skipped leg
@@ -154,7 +154,7 @@ async function runStage1(ctx) {
   // leg with no answer text is a dead leg and never reaches this list); named
   // mutants "DEADNOTED" (iterate `legs` instead) and "NONOTE" (drop the loop).
   for (const m of materialized) {
-    if (m.leg && m.leg.finish === 'length') { ctx.degrade.note(truncatedReviewNote(m.modelInput, m.leg)); }
+    if (m.leg && m.leg.finish === 'length') { ctx.degrade.note(require('./output-truncated-note').truncatedReviewNote(m.modelInput, m.leg)); }
   }
   const stillDeadLegs = [...retry.skippedDeadLegs, ...retry.stillDeadLegs];
   const stillDeadWaves = [...retry.skippedDeadWaves, ...retry.stillDeadWaves];

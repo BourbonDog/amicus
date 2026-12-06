@@ -308,6 +308,51 @@ describe('#309: retryStage1WithLength', () => {
     expect(outputLengthSkipClause(held, out.lengthHeld)).toBe(LENGTH_RETRY_SKIP['over-budget']);
   });
 
+  // #309 follow-up (owner ruling 2026-12-05): the reserve gate is consulted INSIDE the launch
+  // (sidecar/fanout-budget.js :: preflightBudget, estimating at the doubled budget), so "--max-cost
+  // has no room" usually shows up as a refused launch, not as ctx.overBudget(). The launcher's
+  // return is fanout's failPre shape: no wave, exit 1, a BUDGET_EXCEEDED errorDoc.
+  const REFUSED = { wave: null, exitCode: 1,
+    errorDoc: { code: 'BUDGET_EXCEEDED', message: 'Error: budget gate refused the wave' } };
+
+  test('a length unit refused by the cost gate is skipped like over-budget: no retry leg, never "ran"', async () => {
+    // Named mutant "REFUSEDASRAN" (run-retry.js: delete the lengthRetryRefused line): the seat is
+    // reported as a retry whose wave produced no legs, attempted, still dead — every line below reds.
+    const held = firstLeg('a', 1, FIRST);
+    const ctx = ctxOf();
+    ctx.launchers.launchWave.mockImplementation(async () => REFUSED);
+    const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [held], counts: COUNTS });
+    expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(1);
+    expect(ctx.launchers.launchWave.mock.calls[0][0]).toMatchObject({ waveId: 'r1-s1o1', outputBudget: 64000 });
+    expect(out.skippedDeadLegs).toEqual([held]);
+    expect(out.stillDeadLegs).toEqual([]);
+    expect(out.stillDeadNotes).toEqual([]);
+    expect(out.stillDeadRetryLegs).toEqual([]);
+    expect(out.recoveredLegs).toEqual([]);
+    expect(out.attemptedSeats.size).toBe(0);
+    expect(out.lengthHeld.has(held)).toBe(false);
+    expect(outputLengthSkipClause(held, out.lengthHeld)).toBe(LENGTH_RETRY_SKIP['over-budget']);
+    expect(heals(ctx)).toEqual([]);
+  });
+
+  test('GREEN-at-HEAD: an ordinary r1 unit refused the same way is reported exactly as today', async () => {
+    // Named mutant "REFUSALEVERYPASS" (run-retry-gate.js :: lengthRetryRefused without its
+    // `o.lengthRetry` test): the ordinary refusal is skipped too, and this test reds.
+    const boom = firstLeg('b', 2, 'boom');
+    const ctx = ctxOf();
+    ctx.launchers.launchWave.mockImplementation(async () => REFUSED);
+    const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [boom], counts: COUNTS });
+    expect(ctx.launchers.launchWave.mock.calls.map((c) => c[0].waveId)).toEqual(['r1-s1r1']);
+    expect(out.skippedDeadLegs).toEqual([]);
+    expect(out.stillDeadLegs).toEqual([boom]);
+    expect(out.attemptedSeats.has('b')).toBe(true);
+    expect(out.stillDeadNotes).toHaveLength(1);
+    expect(out.stillDeadNotes[0].why).toBe("the leg ended 'error': boom with no usable output; "
+      + 'its once-only retry wave produced no legs');
+    expect(out.stillDeadNotes[0].data).toEqual({ seat: 'b', seatId: null, status: 'error', reason: 'boom',
+      retryWaveId: 'r1-s1r1' });
+  });
+
   test('no held legs: the first pass is returned and no second pass runs', async () => {
     // Named mutant "ALWAYSSECOND" (delete the no-held early return): the engine handle is read.
     const spy = jest.spyOn(runRetry, 'retryStage1Losses');
