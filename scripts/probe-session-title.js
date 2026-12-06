@@ -27,8 +27,12 @@
  * start, then SESSION_SETTLE_MS more, which is what catches a second request. The
  * whole run (engine start included) has RUN_DEADLINE_MS from this process's start;
  * every wait is capped by the time left in it. A missing leg or the run deadline is
- * TIMEOUT (worded apart), the probe stops there, and the digest and verdict are
- * always written. Measured: ~0.3 s per prompt locally (~37 s whole run, most of it
+ * TIMEOUT (worded apart), and so is an engine start that timed out; an engine that
+ * exited or could not start is FAIL ("the engine did not start: ..."). In every one
+ * of those the probe stops and writes its digest and verdict. They are NOT written
+ * when the process is killed (runOuter's INNER_KILL_MS, or any other signal), on a
+ * usage error or sandbox refusal (exit 1 before any engine), when the capture
+ * server cannot listen, or when the caller removed the --out directory. Measured: ~0.3 s per prompt locally (~37 s whole run, most of it
  * the phase settle), 15–23 s per prompt on the CI runner image 20261129.15.1
  * (125–175 s whole run), cause unknown (BACKLOG B-CL-32).
  *
@@ -170,13 +174,26 @@ async function main() {
   let server = null;
   let phaseBStart = null;
   const done = new Map();
+  const startAt = Date.now();
+  let engineStart = { ok: true };
+  let abandoned = false;
+  const pending = sb.startEngine(sdk, { provider: { openrouter: {
+    options: { baseURL: `${cap.origin}/api/v1`, apiKey: 'probe-key' }, models: { [MODEL]: {} } } } }, undefined);
+  // an engine that comes up after the run deadline gave up on it is closed, never left running
+  const late = pending.then((e) => { if (abandoned) { try { e.server.close(); } catch { /* gone */ } log('engine: started late; closed'); } }, () => {});
   try {
-    ({ server, client: ctx.client } = await within(sb.startEngine(sdk, { provider: { openrouter: {
-      options: { baseURL: `${cap.origin}/api/v1`, apiKey: 'probe-key' }, models: { [MODEL]: {} } } } }, undefined), ctx.runEnd - Date.now()));
+    try {
+      ({ server, client: ctx.client } = await within(pending, ctx.runEnd - Date.now()));
+    } catch (err) {
+      abandoned = true;
+      engineStart = { ok: false, ms: Date.now() - startAt, error: String(err.message || err).slice(0, 2000) };
+      log(`engine: did not start after ${engineStart.ms} ms — ${engineStart.error.split('\n')[0]}`);
+    }
+    engineStart.ms = engineStart.ms ?? Date.now() - startAt;
     // runOuter's INNER_KILL_MS timeout SIGTERMs this process (Linux/macOS): close the engine first
     process.once('SIGTERM', () => { log('SIGTERM: closing the engine'); try { server.close(); } catch { /* gone */ } process.exit(143); });
-    log('engine: started');
-    outer: for (const [arm, create, directory] of arms) {
+    if (engineStart.ok) { log('engine: started'); }
+    outer: for (const [arm, create, directory] of engineStart.ok ? arms : []) {
       if (arm === 'untitled') {
         log(`phase A settle: ${PHASE_SETTLE_MS / 1000} s`);
         await sb.sleep(Math.max(0, Math.min(PHASE_SETTLE_MS, ctx.runEnd - Date.now())));
@@ -204,7 +221,7 @@ async function main() {
     log(`${s.key.padEnd(18)} ${models || '(no requests)'}${s.timedOut ? ` — TIMED OUT (${s.deadline} deadline)` : ''}${s.skipped ? ' — not run' : ''}${s.threw ? ` — THREW ${s.threw}` : ''}`);
   }
   const amicus = [...(byArm.amicus || []), ...(byArm['amicus-unscoped'] || [])];
-  const { verdict, why } = J.judge({ amicus, untitled: byArm.untitled || [], phaseA, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs });
+  const { verdict, why } = J.judge({ amicus, untitled: byArm.untitled || [], phaseA, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs, engineStart });
   log(`verdict: ${verdict} — ${why}`);
   if (outPath && fs.existsSync(path.dirname(outPath))) { // the outer created it; gone means the caller gave up
     fs.writeFileSync(outPath, JSON.stringify({
@@ -212,13 +229,16 @@ async function main() {
       settle: { sessionMs: SESSION_SETTLE_MS, phaseMs: PHASE_SETTLE_MS, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs },
       attribution: 'a request belongs to the session whose marker (probe-267-<arm>-<i>) its user messages carry; '
         + 'one with no known marker falls back to the session whose window it arrived in (by: "window"), else owner null',
-      delayLeg: delay, elapsedS: secs(Date.now()), verdict, why,
+      engineStart, delayLeg: delay, elapsedS: secs(Date.now()), verdict, why,
       phaseA: phaseA.map((q) => ({ ...q, at: secs(q.at) })), sessions: sessions.map(toDigest),
     }, null, 2) + '\n');
     log(`digest: ${outPath}`);
   } else if (outPath) {
     log(`digest: NOT written, ${path.dirname(outPath)} no longer exists`);
   }
+  // only after an abandoned start (a run deadline shorter than the SDK's 60 s start timeout):
+  // wait for that start to settle so a late engine is closed before this process exits
+  if (abandoned) { await within(late, 65000).catch(() => log('engine: late start did not settle in 65 s')); }
   process.exit(J.exitCode(verdict));
 }
 

@@ -19,7 +19,9 @@
  * provider, cause unknown (BACKLOG B-CL-32). The probe bounds itself: a 120 s
  * per-session deadline and a 300 s whole-run deadline (RUN_DEADLINE_MS, engine start
  * included), after which it stops, writes its digest and verdict (TIMEOUT) in under
- * 5 s. A uniformly slow runner passes with legs up to ~34 s (60 s engine start) to
+ * 5 s; an engine that did not start is reported the same way (TIMEOUT or FAIL, "the
+ * engine did not start ..."). No digest means the probe was killed or failed before
+ * its engine (usage, sandbox refusal, capture server): the log above says which. A uniformly slow runner passes with legs up to ~34 s (60 s engine start) to
  * ~43 s (5 s start). Behind that: runOuter kills the inner probe at 330 s
  * (INNER_KILL_MS) and removes its sandbox; this spawn times out at 360 s and jest at
  * 420 s, so neither outer limit should ever fire before the probe's own verdict.

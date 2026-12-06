@@ -16,6 +16,11 @@
  * session's window as a second one, a false FAIL (seen on CI, 2026-12-06).
  *
  * VERDICT, in order (a "side" request goes to a model other than the leg's):
+ *   - the engine never started (`engineStart.ok === false`; every session skipped):
+ *           TIMEOUT when the start timed out (the SDK's start timeout or the run
+ *           deadline, engineStartTimedOut), FAIL for anything else (the engine
+ *           exited, its URL did not parse, the spawn failed) — worded as an engine
+ *           failure, never as a count mismatch or a leak;
  *   - FAIL  any side request in phase A, any phase-A request with no owner, or an
  *           amicus session with a side request or more than one leg request:
  *           evidence of a leak, so it holds even when the control is blind and
@@ -127,11 +132,15 @@ function assemble(seen, metas, phaseBStart) {
 
 /**
  * The verdict, from the assembled sessions.
- * @param {{amicus: object[], untitled: object[], phaseA: object[], deadlineMs?: number, runDeadlineMs?: number}} r
+ * @param {{amicus: object[], untitled: object[], phaseA: object[], deadlineMs?: number, runDeadlineMs?: number,
+ *   engineStart?: {ok: boolean, ms?: number, error?: string}}} r
  *   sessions are `{key?, requests, threw?, timedOut?, deadline?: 'session'|'run', skipped?}`
  * @returns {{verdict: 'PASS'|'FAIL'|'BLIND'|'TIMEOUT', why: string}}
  */
-function judge({ amicus, untitled, phaseA, deadlineMs, runDeadlineMs }) {
+function judge({ amicus, untitled, phaseA, deadlineMs, runDeadlineMs, engineStart }) {
+  if (engineStart && engineStart.ok === false) {
+    return engineVerdict(engineStart, [...amicus, ...untitled].filter((s) => s.skipped).length);
+  }
   const isSide = (q) => q.model !== MODEL;
   const legs = (s) => s.requests.filter((q) => !isSide(q));
   const name = (s, i) => s.key || `#${i + 1}`;
@@ -175,9 +184,27 @@ function judge({ amicus, untitled, phaseA, deadlineMs, runDeadlineMs }) {
     + (byWindow || late ? ` (${byWindow} attributed by time window, ${late} after their session returned)` : '') };
 }
 
+/** @returns {boolean} true when an engine-start error is a timeout (the SDK's own, or the probe's run deadline) */
+function engineStartTimedOut(error) {
+  return /Timeout waiting for server to start|run deadline reached/.test(String(error || ''));
+}
+
+/** @returns {{verdict: 'TIMEOUT'|'FAIL', why: string}} the verdict for an engine that never started */
+function engineVerdict(engineStart, skipped) {
+  const text = String(engineStart.error || 'unknown error').replace(/\s+/g, ' ').trim();
+  const reason = text.length > 160 ? `${text.slice(0, 160)}…` : text;
+  const tail = `; ${skipped} sessions were not run`;
+  if (engineStartTimedOut(engineStart.error)) {
+    const secs = Math.round((engineStart.ms || 0) / 100) / 10;
+    return { verdict: 'TIMEOUT', why: `the engine did not start within ${secs} s: ${reason}${tail}` };
+  }
+  return { verdict: 'FAIL', why: `the engine did not start: ${reason}${tail}` };
+}
+
 /** @returns {number} the process exit code for a verdict; anything unknown fails */
 function exitCode(verdict) {
   return { PASS: 0, FAIL: 1, BLIND: 2, TIMEOUT: 3 }[verdict] ?? 1;
 }
 
-module.exports = { MODEL, MARKER_PREFIX, promptFor, describeRequest, findMarker, armOf, ownerOf, isLegOf, assemble, judge, exitCode };
+module.exports = { MODEL, MARKER_PREFIX, promptFor, describeRequest, findMarker, armOf, ownerOf, isLegOf, assemble,
+  engineStartTimedOut, judge, exitCode };

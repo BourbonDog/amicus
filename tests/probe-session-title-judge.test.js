@@ -216,3 +216,43 @@ describe('probe-session-title run deadline and leak precedence', () => {
     expect(r.why).toMatch(/1 unattributed/);
   });
 });
+
+// ---- re-review on 1ba3b855: an engine that never started is its own verdict ----
+
+describe('probe-session-title engine start', () => {
+  const skippedAll = () => {
+    const { sessions, phaseA } = assemble([], META.map((m) => ({ key: m.key, skipped: true })), null);
+    const arm = (a) => sessions.filter((s) => J.armOf(s.key) === a);
+    return { amicus: [...arm('amicus'), ...arm('amicus-unscoped')], untitled: arm('untitled'), phaseA };
+  };
+
+  it('is TIMEOUT when the engine start timed out (the SDK start timeout or the run deadline)', () => {
+    const sdk = judge({ ...skippedAll(), engineStart: { ok: false, ms: 60012, error: 'Timeout waiting for server to start after 60000ms' } });
+    expect(sdk).toEqual({ verdict: 'TIMEOUT', why: 'the engine did not start within 60 s: Timeout waiting for server to start after 60000ms; 6 sessions were not run' });
+    const run = judge({ ...skippedAll(), engineStart: { ok: false, ms: 500, error: 'run deadline reached' } });
+    expect(run.verdict).toBe('TIMEOUT');
+    expect(run.why).toMatch(/^the engine did not start within 0\.5 s: run deadline reached/);
+  });
+
+  it('is FAIL, not a count mismatch or a leak, when the engine exited or could not start, with a bounded one-line reason', () => {
+    const long = `Server exited with code 1\nServer output: ${'x'.repeat(500)}`;
+    const r = judge({ ...skippedAll(), engineStart: { ok: false, ms: 900, error: long } });
+    expect(r.verdict).toBe('FAIL');
+    expect(r.why).toMatch(/^the engine did not start: Server exited with code 1 Server output: x+…; 6 sessions were not run$/);
+    expect(r.why.length).toBeLessThan(260);
+    expect(exitCode(r.verdict)).toBe(1);
+  });
+
+  it('classifies start errors with one shared rule', () => {
+    expect(J.engineStartTimedOut('Timeout waiting for server to start after 60000ms')).toBe(true);
+    expect(J.engineStartTimedOut('run deadline reached')).toBe(true);
+    expect(J.engineStartTimedOut('Server exited with code 1')).toBe(false);
+  });
+
+  it('judges normally when the engine started', () => {
+    expect(verdictOf(healthy()).verdict).toBe('PASS');
+    const { sessions, phaseA } = assemble(healthy(), META, PHASE_B);
+    const arm = (a) => sessions.filter((s) => J.armOf(s.key) === a);
+    expect(judge({ amicus: [...arm('amicus'), ...arm('amicus-unscoped')], untitled: arm('untitled'), phaseA, engineStart: { ok: true, ms: 1500 } }).verdict).toBe('PASS');
+  });
+});
