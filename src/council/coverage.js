@@ -138,6 +138,19 @@ function readPriorVerdictCoverage(runDir, runId) {
   return null;
 }
 
+/**
+ * The `coverage` option for a Stage-5 rebuild (CLI `council verdict`, MCP `amicus_verdict`): the
+ * caller's own argument when it is a usable record, else the run folder's prior verdict.json (under
+ * readPriorVerdictCoverage's runId guard), else nothing. An invalid argument is dropped, never thrown on.
+ * `runDir` is the folder the caller already vetted; omit it to read none.
+ * @param {{argument?: *, runDir?: ?string, runId?: string}} args
+ * @returns {{coverage: object}|{}} spread into buildVerdict's options
+ */
+function verdictCoverageOpts({ argument, runDir, runId } = {}) {
+  const c = sanitizeCoverage(argument) || (runDir ? readPriorVerdictCoverage(runDir, runId) : null);
+  return c ? { coverage: c } : {};
+}
+
 /** Group thousands with a comma, whatever the machine's locale. */
 const num = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
@@ -171,5 +184,5 @@ function headerField(c) {
   return line === null ? {} : { coverage: line };
 }
 
-module.exports = { headerField, readCoverageFile, checkDeclared, buildCoverage, prepareCoverage, sanitizeCoverage,
+module.exports = { verdictCoverageOpts, headerField, readCoverageFile, checkDeclared, buildCoverage, prepareCoverage, sanitizeCoverage,
   readPriorVerdictCoverage, coverageLine, INVALID };

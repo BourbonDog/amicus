@@ -856,7 +856,7 @@ jobs:
           // Best effort: a failed write must not fail the diff filter (the capped diff and notes are already out).
           try {
             fs.writeFileSync('coverage.json', JSON.stringify({
-              bytesShown: Buffer.byteLength(out), bytesTotal: Buffer.byteLength(raw), filesShown: shownFiles, filesTotal: parts.length,
+              bytesShown: Math.min(Buffer.byteLength(out), Buffer.byteLength(raw)), bytesTotal: Buffer.byteLength(raw), filesShown: shownFiles, filesTotal: parts.length,
             }));
           } catch (e) { /* no coverage.json: the run step then passes no --coverage */ }
           FILTER_EOF

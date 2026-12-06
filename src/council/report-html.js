@@ -77,7 +77,6 @@ function renderHtml(m) {
   // toModel` splits them). A <ul>, not a second table: the debate lists below use
   // exactly this idiom, and a note carries no channel column's worth of weight.
   const noteItems = (m.notes || []).map(d => `<li>${esc(formatDegrade(d).trimEnd())}</li>`).join('');
-  const css = tokenCss();
   const meta = [h.date, h.chair ? `chair: ${h.chair}` : null, `council: ${h.council.join(', ')}`,
     h.claudeInCouncil ? 'Claude in council' : null].filter(Boolean).map(esc).join(' · ');
 
@@ -139,7 +138,7 @@ function renderHtml(m) {
 <html lang="en"><head><meta charset="utf-8">
 <title>Council Report — ${esc(h.runId)}</title>
 <style>
-${css}
+${tokenCss()}
 :root {
   /* Council tiers — light-ground palette + ink. Intentionally re-declared
      here with the SAME values tokenCss() emits (self-documenting + robust to

@@ -644,6 +644,19 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
       expect(doc).toEqual({ bytesShown: 400, bytesTotal: Buffer.byteLength(diff), filesShown: 1, filesTotal: 2 });
     });
 
+    // Group B (M1), RED-at-HEAD: the cut lands inside a 2-byte character, which decodes to a 3-byte U+FFFD;
+    // bytesShown must never exceed bytesTotal, or the engine's readCoverageFile refuses the file.
+    test('coverage.json never says more bytes were shown than there are, when the cap splits a multi-byte character', () => {
+      const cap = 100;
+      const head = 'diff --git a/src/x.js b/src/x.js' + String.fromCharCode(10) + '+';
+      const diff = head + 'a'.repeat(cap - 1 - Buffer.byteLength(head)) + 'é'; // cap + 1 bytes; the 2-byte e-acute straddles the cap
+      expect(Buffer.byteLength(diff)).toBe(cap + 1);
+      const { doc, out } = filterCoverage(diff, cap);
+      expect(Buffer.byteLength(out)).toBeGreaterThan(Buffer.byteLength(diff)); // the replacement character is why
+      expect(doc.bytesTotal).toBe(cap + 1);
+      expect(doc.bytesShown).toBeLessThanOrEqual(doc.bytesTotal);
+    });
+
     test('coverage.json is written for an empty diff too (nothing to review is still a statement)', () => {
       expect(filterCoverage('', 1000).doc).toEqual({ bytesShown: 0, bytesTotal: 0, filesShown: 0, filesTotal: 0 });
     });

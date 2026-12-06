@@ -327,3 +327,30 @@ describe('a rebuild keeps coverage, and invents none (council verdict)', () => {
     expect('coverage' in (await rebuild({ coverage: { access: 'tree' } }))).toBe(false);
   });
 });
+
+// Group B (M6): the one place the two rebuild doors (CLI council verdict, MCP amicus_verdict) decide
+// which coverage a rebuilt verdict carries. RED-at-HEAD: the helper did not exist.
+describe('verdictCoverageOpts', () => {
+  const { verdictCoverageOpts } = require('../../src/council/coverage');
+  const argCov = buildCoverage({ briefing: 'abc', seatTools: [], seatToolsLocal: false }, GOOD);
+  const priorCov = buildCoverage({ briefing: 'abcdef', seatTools: ['read'], seatToolsLocal: true }, GOOD);
+  const priorDir = (doc) => { const d = tmpDir('cov-opts-'); write(d, 'verdict.json', doc); return d; };
+  test('a usable argument wins over the run folder, as a clean copy', () => {
+    const d = priorDir({ runId: 'r1', coverage: priorCov });
+    expect(verdictCoverageOpts({ argument: { ...argCov, extra: 1 }, runDir: d, runId: 'r1' })).toEqual({ coverage: argCov });
+  });
+  test('an invalid argument is dropped and the run folder record is used', () => {
+    const d = priorDir({ runId: 'r1', coverage: priorCov });
+    for (const bad of [{ access: 'tree' }, 'x', 5, [], null, undefined]) {
+      expect(verdictCoverageOpts({ argument: bad, runDir: d, runId: 'r1' })).toEqual({ coverage: priorCov });
+    }
+  });
+  test('no usable source yields no key at all, never coverage: null', () => {
+    expect(verdictCoverageOpts({ argument: 'x' })).toEqual({});
+    expect(verdictCoverageOpts({ runDir: priorDir({ runId: 'other', coverage: priorCov }), runId: 'r1' })).toEqual({});
+    expect(verdictCoverageOpts()).toEqual({});
+  });
+  test('the CLI shape: run folder only, runId guarded', () => {
+    expect(verdictCoverageOpts({ runDir: priorDir({ runId: 'r1', coverage: priorCov }), runId: 'r1' })).toEqual({ coverage: priorCov });
+  });
+});

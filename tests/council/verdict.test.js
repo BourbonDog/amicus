@@ -515,3 +515,17 @@ describe('#307: findings[] carry the raiser\'s unchecked mark', () => {
     expect(v.tierCounts.Unchecked).toBe(2);
   });
 });
+
+// Group B (M2), RED-at-HEAD: a hand-supplied record (MCP amicus_verdict, an edited tally.json) can carry
+// any value in `unchecked`; verdict.json must hold a normalized string or no key.
+describe('buildVerdict normalizes the raiser mark it carries', () => {
+  const withMark = (unchecked) => ({ ...record, findings: record.findings.map((f, i) => (i === 0 ? { ...f, unchecked } : f)) });
+  test('a non-string mark yields no key', () => {
+    for (const bad of [{ a: 1 }, 5, true, ['x'], '', '   ']) {
+      expect(Object.keys(buildVerdict(withMark(bad), []).findings[0])).not.toContain('unchecked');
+    }
+  });
+  test('a string mark is collapsed to one trimmed line', () => {
+    expect(buildVerdict(withMark(' x\ny '), []).findings[0].unchecked).toBe('x y');
+  });
+});

@@ -16,6 +16,7 @@ const VERDICT_SCHEMA_VERSION = 2;
 // #202: the bench-seat census leaf (the 300-line gate — same reason
 // verdict-seat-loss.js is its own module).
 const { seatsReviewedOf } = require('./verdict-seats-reviewed');
+const { uncheckedField } = require('./unchecked');
 
 /**
  * Merge a tally record with Claude's Stage-4 decisions into the verdict record.
@@ -88,7 +89,7 @@ function buildVerdict(record, decisions = [], opts = {}) {
         // both producers (tally.js) and keeps a non-twin verdict byte-identical.
         ...(f.raiserSeat ? { raiserSeat: f.raiserSeat } : {}),
         ...(f.sameModelCorroboration ? { sameModelCorroboration: true } : {}),
-        ...(f.unchecked ? { unchecked: f.unchecked } : {}), // #307: the raiser's own mark, normalized at the tally
+        ...uncheckedField(f), // #307: the raiser's own mark, normalized here too (a hand-supplied record can carry anything)
       };
       if (f.debate) { out.debate = f.debate; }   // v4.1: additive debate decoration carry-through (spec §5.6)
       return out;

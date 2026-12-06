@@ -29,6 +29,7 @@ const { notFoundResult } = require('./mcp-not-found');
 const { writeSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
+const { verdictCoverageOpts, sanitizeCoverage } = require('./council/coverage');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -1548,16 +1549,17 @@ const handlers = {
       // The folder passes the same write door the render below uses BEFORE anything is read through it
       // (council/run-dir-guard.js :: guardRunDir: tests/mcp-project-arg-door.test.js pins that a network or
       // link path is never touched); a refusal here only means no prior coverage, the render still answers it.
-      let priorCoverage = require('./council/coverage').sanitizeCoverage(input.coverage);
-      if (!priorCoverage && input.outDir) {
+      let priorRunDir = null;
+      if (!sanitizeCoverage(input.coverage) && input.outDir) {
         const priorCwd = project || getProjectDir(input.project);
         const priorDir = path.resolve(priorCwd, String(input.outDir));
         const pg = isPathInside(priorDir, priorCwd)
           ? require('./council/run-dir-guard').guardRunDir(priorCwd, priorDir, { inside: true, flag: 'an outDir' }) : { ok: false };
-        if (pg.ok) { priorCoverage = require('./council/coverage').readPriorVerdictCoverage(pg.physical, input.record && input.record.meta && input.record.meta.runId); }
+        if (pg.ok) { priorRunDir = pg.physical; }
       }
+      const coverageOpts = verdictCoverageOpts({ argument: input.coverage, runDir: priorRunDir, runId: input.record && input.record.meta && input.record.meta.runId });
       const verdict = buildVerdict(input.record, input.decisions || [],
-        { overallVerdict: input.overallVerdict, coverage: priorCoverage,
+        { overallVerdict: input.overallVerdict, ...coverageOpts,
           ...(input.seatLoss ? { seatLoss: input.seatLoss } : {}),
           ...(Array.isArray(input.degrades) && input.degrades.length ? { degrades: input.degrades } : {}) });
       if (!input.render) {

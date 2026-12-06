@@ -11,6 +11,7 @@ const { validateFindings, buildValidateDoc } = require('./council/findings');
 const { buildVerdict, readOverallVerdict, readPriorVerdictSurfaces, readPriorVerdictIntent,
   writeVerdictAtomic } = require('./council/verdict');
 const { readRun } = require('./council/run-state');
+const { verdictCoverageOpts } = require('./council/coverage');
 const {
   runSave: runCouncilSave,
   runList: runCouncilList,
@@ -247,7 +248,7 @@ function runVerdict(args, useJson) {
     const prior = readPriorVerdictSurfaces(runDir, record.meta.runId);
     verdict = buildVerdict(record, decisions, { overallVerdict, intent,
       ...(prior.seatLoss ? { seatLoss: prior.seatLoss } : {}),
-      ...(prior.degrades ? { degrades: prior.degrades } : {}), coverage: require('./council/coverage').readPriorVerdictCoverage(runDir, record.meta.runId) });
+      ...(prior.degrades ? { degrades: prior.degrades } : {}), ...verdictCoverageOpts({ runDir, runId: record.meta.runId }) });
   }
   catch (e) {
     return failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: `cannot build verdict: ${e.message}`,
