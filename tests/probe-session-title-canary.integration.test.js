@@ -16,11 +16,13 @@
  *
  * Timing, measured: about 40 s on a healthy engine (~0.3 s per prompt); 125–175 s
  * on the CI runner image 20261129.15.1, where each prompt took 15–23 s to reach the
- * provider, cause unknown (BACKLOG B-CL-32). The limits below hold both: a uniformly
- * slow runner at 25 s per leg finishes in about 213 s, and the worst TIMEOUT path
- * (five slow sessions, then a sixth that hangs for the probe's 120 s per-session
- * deadline; the probe stops at the first timeout) in about 310 s, so the probe
- * reports its own verdict before the 360 s spawn timeout and the 420 s jest timeout.
+ * provider, cause unknown (BACKLOG B-CL-32). The probe bounds itself: a 120 s
+ * per-session deadline and a 300 s whole-run deadline (RUN_DEADLINE_MS, engine start
+ * included), after which it stops, writes its digest and verdict (TIMEOUT) in under
+ * 5 s. A uniformly slow runner passes with legs up to ~34 s (60 s engine start) to
+ * ~43 s (5 s start). Behind that: runOuter kills the inner probe at 330 s
+ * (INNER_KILL_MS) and removes its sandbox; this spawn times out at 360 s and jest at
+ * 420 s, so neither outer limit should ever fire before the probe's own verdict.
  *
  * The probe's output is INHERITED, not captured, so every line (elapsed seconds,
  * each request as it arrives, each session start/end) reaches the job log as it is
@@ -32,8 +34,10 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const PROBE = path.join(__dirname, '..', 'scripts', 'probe-session-title.js');
-const SPAWN_TIMEOUT_MS = 360000;
-const JEST_TIMEOUT_MS = 420000;
+const { INNER_KILL_MS } = require('../scripts/probe-session-title');
+
+const SPAWN_TIMEOUT_MS = INNER_KILL_MS + 30000; // 360 s
+const JEST_TIMEOUT_MS = SPAWN_TIMEOUT_MS + 60000; // 420 s
 
 test('the pinned engine sends no title request for a session amicus names (#267)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-267-'));

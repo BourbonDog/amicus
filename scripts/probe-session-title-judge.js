@@ -16,11 +16,13 @@
  * session's window as a second one, a false FAIL (seen on CI, 2026-12-06).
  *
  * VERDICT, in order (a "side" request goes to a model other than the leg's):
- *   - FAIL  any side request in phase A, or an amicus session with a side request
- *           or more than one leg request: evidence of a leak, so it holds even when
- *           the control is blind and even when a session timed out;
- *   - TIMEOUT a session sent no leg request within its deadline (it and every
- *           session after it are reported; the probe stops at the first one);
+ *   - FAIL  any side request in phase A, any phase-A request with no owner, or an
+ *           amicus session with a side request or more than one leg request:
+ *           evidence of a leak, so it holds even when the control is blind and
+ *           even when a session timed out;
+ *   - TIMEOUT a session sent no leg request within its own deadline, or the run
+ *           deadline passed during it (`deadline: 'session'|'run'`, worded
+ *           apart); the probe stops there and the later sessions are skipped;
  *   - FAIL  an amicus session that threw or did not send exactly one request, or
  *           a phase-A count that differs from the number of amicus sessions;
  *   - BLIND an untitled session showed no side request or no leg request: the
@@ -84,6 +86,22 @@ function armOf(key) {
 }
 
 /**
+ * THE one ownership rule: the runner's wait condition (isLegOf) and assemble both use it.
+ * @param {{marker: string|null, window: string|null}} r a recorded request
+ * @param {Set<string>} keys every planned session key
+ * @returns {{owner: string|null, by: 'marker'|'window'|null}}
+ */
+function ownerOf(r, keys) {
+  if (r.marker && keys.has(r.marker)) { return { owner: r.marker, by: 'marker' }; }
+  return r.window ? { owner: r.window, by: 'window' } : { owner: null, by: null };
+}
+
+/** @returns {boolean} true when `r` is session `key`'s own leg request */
+function isLegOf(r, key, keys) {
+  return r.model === MODEL && ownerOf(r, keys).owner === key;
+}
+
+/**
  * Give every captured request an owner and build each session's request list.
  * @param {{at: number, window: string|null, marker: string|null}[]} seen requests in arrival order;
  *   `window` is the session current when it arrived
@@ -93,11 +111,11 @@ function armOf(key) {
  */
 function assemble(seen, metas, phaseBStart) {
   const byKey = new Map(metas.map((m) => [m.key, { ...m, requests: [] }]));
+  const keys = new Set(byKey.keys());
   const requests = seen.map((r) => {
-    const byMarker = r.marker && byKey.has(r.marker);
-    const owner = byMarker ? r.marker : (r.window || null);
+    const { owner, by } = ownerOf(r, keys);
     const s = owner ? byKey.get(owner) : null;
-    const rec = { ...r, owner, by: byMarker ? 'marker' : (owner ? 'window' : null),
+    const rec = { ...r, owner, by,
       late: Boolean(s && s.endAt !== undefined && s.endAt !== null && r.at > s.endAt) };
     if (s) { s.requests.push(rec); }
     return rec;
@@ -109,27 +127,34 @@ function assemble(seen, metas, phaseBStart) {
 
 /**
  * The verdict, from the assembled sessions.
- * @param {{amicus: object[], untitled: object[], phaseA: object[], deadlineMs?: number}} r
- *   sessions are `{key?, requests, threw?, timedOut?, skipped?}`
+ * @param {{amicus: object[], untitled: object[], phaseA: object[], deadlineMs?: number, runDeadlineMs?: number}} r
+ *   sessions are `{key?, requests, threw?, timedOut?, deadline?: 'session'|'run', skipped?}`
  * @returns {{verdict: 'PASS'|'FAIL'|'BLIND'|'TIMEOUT', why: string}}
  */
-function judge({ amicus, untitled, phaseA, deadlineMs }) {
+function judge({ amicus, untitled, phaseA, deadlineMs, runDeadlineMs }) {
   const isSide = (q) => q.model !== MODEL;
   const legs = (s) => s.requests.filter((q) => !isSide(q));
   const name = (s, i) => s.key || `#${i + 1}`;
   const stray = phaseA.filter(isSide);
   const leaky = amicus.filter((s) => s.requests.some(isSide) || legs(s).length > 1);
-  if (stray.length > 0 || leaky.length > 0) {
+  const orphan = phaseA.filter((q) => q.owner === null);
+  if (stray.length > 0 || leaky.length > 0 || orphan.length > 0) {
     return { verdict: 'FAIL', why: `${leaky.length} of ${amicus.length} amicus sessions sent a request besides their one leg; `
-      + `phase A saw ${phaseA.length} requests, ${stray.length} to another model` };
+      + `phase A saw ${phaseA.length} requests, ${stray.length} to another model, ${orphan.length} unattributed` };
   }
   const all = [...amicus, ...untitled];
   const slow = all.filter((s) => s.timedOut);
   if (slow.length > 0) {
     const skipped = all.filter((s) => s.skipped).length;
-    const secs = deadlineMs ? `${Math.round(deadlineMs / 1000)} s` : 'its deadline';
-    const late = slow.filter((s) => legs(s).length > 0).map((s) => s.key).filter(Boolean);
-    return { verdict: 'TIMEOUT', why: `session ${slow.map(name).join(', ')} sent no request to the leg's model within ${secs}`
+    const s = (ms, fallback) => (ms ? `${Math.round(ms / 1000)} s` : fallback);
+    const late = slow.filter((x) => legs(x).length > 0).map((x) => x.key).filter(Boolean);
+    const run = slow.filter((x) => x.deadline === 'run');
+    const own = slow.filter((x) => x.deadline !== 'run');
+    const parts = [
+      ...(own.length ? [`session ${own.map(name).join(', ')} sent no request to the leg's model within ${s(deadlineMs, 'its deadline')}`] : []),
+      ...(run.length ? [`run deadline of ${s(runDeadlineMs, 'the run')} reached during session ${run.map(name).join(', ')}`] : []),
+    ];
+    return { verdict: 'TIMEOUT', why: parts.join('; ')
       + (late.length ? ` (${late.join(', ')}: arrived after the deadline)` : '')
       + (skipped ? `; ${skipped} later sessions were not run` : '') };
   }
@@ -155,4 +180,4 @@ function exitCode(verdict) {
   return { PASS: 0, FAIL: 1, BLIND: 2, TIMEOUT: 3 }[verdict] ?? 1;
 }
 
-module.exports = { MODEL, MARKER_PREFIX, promptFor, describeRequest, findMarker, armOf, assemble, judge, exitCode };
+module.exports = { MODEL, MARKER_PREFIX, promptFor, describeRequest, findMarker, armOf, ownerOf, isLegOf, assemble, judge, exitCode };

@@ -268,8 +268,9 @@ jobs:
     # six sessions, which pins that the engine still sends no hidden title request
     # for a session amicus names (#267); ~40 s on a healthy engine, but 125–175 s
     # was observed on runner image 20261129.15.1 (each prompt 15–23 s to reach the
-    # provider, cause unknown, BACKLOG B-CL-32); its own limits are 120 s per
-    # session, 360 s spawn, 420 s jest, and it prints every line live).
+    # provider, cause unknown, BACKLOG B-CL-32); it bounds itself at 120 s per
+    # session and 300 s per run, writing its verdict either way (inner kill
+    # 330 s, spawn 360 s, jest 420 s), and prints every line live).
     # tests/engine-project-config-canary.integration.test.js — two more engine starts, no session, no prompt: the engine honours OPENCODE_DISABLE_PROJECT_CONFIG.
     #
     # DO NOT ADD SECRETS TO THIS JOB. Paid suites belong on the human-initiated
@@ -283,8 +284,11 @@ jobs:
     runs-on: ubuntu-latest
     # Process-spawn-heavy and runs on every push; without this, a hung spawn
     # inherits GitHub's 6-hour default and burns a runner for six hours.
-    # Measured wall clock is ~10s plus ~15 s (up to a minute on a slow runner) for
-    # the engine-flag canary, so 15 minutes is generous headroom, not a tight bound.
+    # Wall clock is dominated by the engine canaries: the engine-flag canary ~25 s
+    # (up to a minute on a slow runner), the session-title canary ~40 s on a healthy
+    # engine but 125–175 s on runner image 20261129.15.1.
+    # The canaries bound themselves (the session-title one at 300 s per run), so
+    # 15 minutes is headroom, not a tight bound.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6

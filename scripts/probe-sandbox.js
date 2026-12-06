@@ -43,9 +43,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @param {string} file the probe's __filename
  * @param {string[]} args the original argv tail (forwarded verbatim)
  * @param {string} defaultOut the --out path used when the caller passed none
+ * @param {{innerTimeoutMs?: number}} [opts] OPT-IN: kill the inner run (SIGTERM) after this
+ *   many ms, so a hung inner dies by its direct parent, which then removes the sandbox. Omitted
+ *   (every probe but probe-session-title.js) ⇒ no timeout, exactly as before.
  * @returns {number} the inner run's exit code
  */
-function runOuter(file, args, defaultOut) {
+function runOuter(file, args, defaultOut, opts = {}) {
   const { buildKeylessEnv } = require('./run-integration-keyless');
   const sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
   try {
@@ -61,7 +64,11 @@ function runOuter(file, args, defaultOut) {
     if (outIdx >= 0 && innerArgs[outIdx + 1]) { innerArgs[outIdx + 1] = path.resolve(innerArgs[outIdx + 1]); }
     else { innerArgs.push('--out', path.resolve(defaultOut)); }
     const result = spawnSync(process.execPath, [file, INNER, ...innerArgs],
-      { env, stdio: 'inherit', cwd: projectDir });
+      { env, stdio: 'inherit', cwd: projectDir, ...(opts.innerTimeoutMs ? { timeout: opts.innerTimeoutMs } : {}) });
+    if (result.error && result.error.code === 'ETIMEDOUT') {
+      process.stderr.write(`probe: inner run killed after ${opts.innerTimeoutMs} ms (it did not finish its own run deadline)\n`);
+      return 1;
+    }
     if (result.error) {
       process.stderr.write(`probe: inner run failed to launch: ${result.error.message}\n`);
       return 1;

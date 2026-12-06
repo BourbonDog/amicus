@@ -172,3 +172,47 @@ describe('probe-session-title attribution (B-CL-32)', () => {
     expect(r.phaseA).toHaveLength(4);
   });
 });
+
+// ---- review wave on 1a4b8d2a: one owner rule, run deadline, unattributed leak precedence ----
+
+describe('probe-session-title ownerOf: the one rule the runner waits on and the judge counts by', () => {
+  const keys = new Set(KEYS);
+  it('prefers a known marker over the window, falls back to the window, else no owner', () => {
+    expect(J.ownerOf({ marker: 'amicus-0', window: 'amicus-1' }, keys)).toEqual({ owner: 'amicus-0', by: 'marker' });
+    expect(J.ownerOf({ marker: null, window: 'amicus-1' }, keys)).toEqual({ owner: 'amicus-1', by: 'window' });
+    expect(J.ownerOf({ marker: 'amicus-9', window: 'amicus-1' }, keys)).toEqual({ owner: 'amicus-1', by: 'window' });
+    expect(J.ownerOf({ marker: null, window: null }, keys)).toEqual({ owner: null, by: null });
+  });
+
+  it('isLegOf is true only for a leg-model request owned by that session', () => {
+    expect(J.isLegOf(legOf('amicus-0', 12, 'amicus-1'), 'amicus-0', keys)).toBe(true);
+    expect(J.isLegOf(legOf('amicus-0', 12, 'amicus-1'), 'amicus-1', keys)).toBe(false);
+    expect(J.isLegOf(titleOf('amicus-0', 1), 'amicus-0', keys)).toBe(false);
+  });
+});
+
+describe('probe-session-title run deadline and leak precedence', () => {
+  const runTimedOut = () => META.map((m) => (m.key === 'amicus-unscoped-0' ? { ...m, timedOut: true, deadline: 'run' }
+    : (['amicus-unscoped-1', 'untitled-0', 'untitled-1'].includes(m.key) ? { key: m.key, skipped: true } : m)));
+
+  it('reports the run deadline distinctly from a session deadline', () => {
+    const seen = healthy().filter((q) => ['amicus-0', 'amicus-1'].includes(q.marker));
+    const { sessions, phaseA } = assemble(seen, runTimedOut(), null);
+    const arm = (a) => sessions.filter((s) => J.armOf(s.key) === a);
+    const r = judge({ amicus: [...arm('amicus'), ...arm('amicus-unscoped')], untitled: arm('untitled'), phaseA,
+      deadlineMs: 120000, runDeadlineMs: 300000 });
+    expect(r.verdict).toBe('TIMEOUT');
+    expect(r.why).toBe('run deadline of 300 s reached during session amicus-unscoped-0; 3 later sessions were not run');
+  });
+
+  it('FAILs an unattributed phase-A request even when a session also timed out (leak beats TIMEOUT)', () => {
+    const seen = [...healthy().filter((q) => ['amicus-0', 'amicus-1'].includes(q.marker)), legOf('amicus-1', 19.5, null)];
+    // an unmarked leg-model request between windows: no owner, so it is extra, not amicus-1's
+    seen[seen.length - 1] = { ...seen[seen.length - 1], marker: null };
+    const { sessions, phaseA } = assemble(seen, runTimedOut(), null);
+    const arm = (a) => sessions.filter((s) => J.armOf(s.key) === a);
+    const r = judge({ amicus: [...arm('amicus'), ...arm('amicus-unscoped')], untitled: arm('untitled'), phaseA, deadlineMs: 120000 });
+    expect(r.verdict).toBe('FAIL');
+    expect(r.why).toMatch(/1 unattributed/);
+  });
+});

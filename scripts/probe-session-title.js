@@ -23,25 +23,29 @@
  * tests/probe-session-title-judge.test.js; the verdict is judged by the MODEL each
  * request goes to, never by the title prompt's wording (#294 council round 2).
  *
- * Timing. A session waits for its own leg request (any wait, up to
- * SESSION_DEADLINE_MS from its start), then SESSION_SETTLE_MS more, which is what
- * catches a second request. A session whose leg never arrives is TIMEOUT and the
- * probe stops there. Measured: ~0.3 s per prompt locally (~40 s whole run, most of
- * it the phase settle and engine start), 15–23 s per prompt on the CI runner image
- * 20261129.15.1 (125–175 s whole run), cause unknown (BACKLOG B-CL-32).
+ * Timing. A session waits for its own leg request up to SESSION_DEADLINE_MS from its
+ * start, then SESSION_SETTLE_MS more, which is what catches a second request. The
+ * whole run (engine start included) has RUN_DEADLINE_MS from this process's start;
+ * every wait is capped by the time left in it. A missing leg or the run deadline is
+ * TIMEOUT (worded apart), the probe stops there, and the digest and verdict are
+ * always written. Measured: ~0.3 s per prompt locally (~37 s whole run, most of it
+ * the phase settle), 15–23 s per prompt on the CI runner image 20261129.15.1
+ * (125–175 s whole run), cause unknown (BACKLOG B-CL-32).
  *
  * Every output line carries the elapsed seconds; each request is printed as it
  * arrives with its model and owner, and on Linux a resource line is printed every
- * RESOURCE_EVERY_MS. The digest records no request bodies (committed, per
- * .gitignore); tests/probe-session-title-canary.integration.test.js runs the probe
- * in CI's keyless job and reads its verdict from the digest.
+ * RESOURCE_EVERY_MS from before engine start. The digest records no request bodies
+ * (committed, per .gitignore); docs/probes/267/session-title-digest.json is the
+ * n=4 record. tests/probe-session-title-canary.integration.test.js runs the probe in
+ * CI's keyless job and reads its verdict from the digest.
  *
  * Zero spend, no keys: sandbox, capture server and engine start all come from
  * scripts/probe-sandbox.js (the #218 harness). The provider is local.
  *
  * Usage: node scripts/probe-session-title.js [--out docs/probes/267/session-title-digest.json] [--n 4]
- *          [--delay-leg <arm>-<i>:<ms>]   (holds that session's leg request back <ms>, simulating a slow leg)
- * Exit: 0 PASS, 1 FAIL (an amicus session sent a hidden request), 2 BLIND, 3 TIMEOUT.
+ *          [--delay-leg <arm>-<i>:<ms>]   hold that session's leg request back <ms> (a slow leg)
+ *          [--run-deadline-ms <ms>]       SHORTEN the run deadline (local experiments; never longer)
+ * Exit: 0 PASS, 1 FAIL (an amicus session sent a hidden request; also a usage error), 2 BLIND, 3 TIMEOUT.
  */
 
 'use strict';
@@ -53,48 +57,64 @@ const J = require('./probe-session-title-judge');
 const { MODEL } = J;
 const SESSION_SETTLE_MS = 3000;
 const PHASE_SETTLE_MS = 15000;
-// Per session, from its start. Budget (tests/probe-session-title-canary.integration.test.js
-// holds the outer limits): a uniformly slow runner at 25 s per leg takes about
-// 30 (sandbox + engine start) + 15 (phase settle) + 6 x (25 + 3) = 213 s and passes; the worst
-// TIMEOUT path, five slow sessions then a hung sixth, takes 30 + 15 + 5 x 28 + 120 + 5 = 310 s,
-// and the probe stops at the first timeout, so it reports before the test's 360 s spawn timeout.
-const SESSION_DEADLINE_MS = 120000;
+const SESSION_DEADLINE_MS = 120000; // per session, from its start
+// The whole run, from this (inner) process's start. A uniformly slow runner passes while
+// engine start S + 15 (phase settle) + 6 x (L + 3) <= 300: legs up to L = 34 s with the worst
+// engine start the harness allows (60 s, startEngine's timeout), 43 s with a 5 s start. Any
+// slower run ends as TIMEOUT at 300 s; wrap-up (engine close, capture close capped at
+// CLOSE_CAP_MS, digest write) takes under 5 s. The chain above it: runOuter kills this process
+// at INNER_KILL_MS (330 s), the canary's spawn timeout is 360 s and its jest timeout 420 s.
+const RUN_DEADLINE_MS = 300000;
+const INNER_KILL_MS = RUN_DEADLINE_MS + 30000;
+const CLOSE_CAP_MS = 3000;
 const RESOURCE_EVERY_MS = 10000;
 const REPO = path.join(__dirname, '..');
+const DEFAULT_OUT = path.resolve('docs', 'probes', '267', 'session-title-digest.json');
+const USAGE = 'usage: probe-session-title.js [--out <path>] [--n <count>] [--delay-leg <arm>-<i>:<ms>] [--run-deadline-ms <ms>]';
 const t0 = Date.now();
 const secs = (at) => Number(((at - t0) / 1000).toFixed(1));
 const log = (line) => process.stdout.write(`[${secs(Date.now()).toFixed(1).padStart(6)}s] ${line}\n`);
 
-/** @returns {{key: string, ms: number}|null} the parsed --delay-leg value */
+/** @returns {{key: string, ms: number}|null|undefined} the --delay-leg value; undefined when malformed */
 function parseDelay(v) {
+  if (v === null) { return null; }
   const m = /^([a-z-]+-\d+):(\d+)$/.exec(v || '');
-  return m ? { key: m[1], ms: Number(m[2]) } : null;
+  return m ? { key: m[1], ms: Number(m[2]) } : undefined;
 }
 
-/** @returns {Promise<object>} one session's meta: key, start/end, threw?, timedOut? */
+/** @returns {Promise<*>} `p`, or a rejection once `ms` pass (a hung engine call cannot outlive the run) */
+function within(p, ms) {
+  let timer;
+  const cap = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('run deadline reached')), Math.max(0, ms)); });
+  return Promise.race([p, cap]).finally(() => clearTimeout(timer));
+}
+
+/** @returns {Promise<object>} one session's meta: key, start/end, threw?, timedOut?, deadline? */
 async function runSession(ctx, key, create, directory) {
   const meta = { key, startAt: Date.now() };
+  const end = Math.min(meta.startAt + SESSION_DEADLINE_MS, ctx.runEnd);
+  const deadline = end === ctx.runEnd && ctx.runEnd < meta.startAt + SESSION_DEADLINE_MS ? 'run' : 'session';
   ctx.current = key;
   log(`session ${key}: start`);
-  const own = (r) => r.model === MODEL && (r.marker === key || (!r.marker && r.window === key));
   try {
-    const sessionId = await create();
-    await ctx.client.session.promptAsync({
+    const sessionId = await within(create(), end - Date.now());
+    await within(ctx.client.session.promptAsync({
       path: { id: sessionId }, ...(directory === undefined ? {} : { query: { directory } }),
       body: { model: { providerID: 'openrouter', modelID: MODEL }, parts: [{ type: 'text', text: J.promptFor(key) }] },
-    });
+    }), end - Date.now());
     for (let legAt = null; ;) {
-      if (legAt === null) { const leg = ctx.seen.find(own); if (leg) { legAt = leg.at; } }
-      if (legAt !== null && Date.now() - legAt >= SESSION_SETTLE_MS) { break; }
-      if (legAt === null && Date.now() - meta.startAt >= SESSION_DEADLINE_MS) { meta.timedOut = true; break; }
+      if (legAt === null) { const leg = ctx.seen.find((r) => J.isLegOf(r, key, ctx.keys)); if (leg) { legAt = leg.at; } }
+      if (legAt !== null && (Date.now() - legAt >= SESSION_SETTLE_MS || Date.now() >= ctx.runEnd)) { break; }
+      if (legAt === null && Date.now() >= end) { Object.assign(meta, { timedOut: true, deadline }); break; }
       await sb.sleep(150);
     }
   } catch (err) {
-    meta.threw = err.message;
+    if (Date.now() >= end) { Object.assign(meta, { timedOut: true, deadline }); } else { meta.threw = err.message; }
   }
   meta.endAt = Date.now();
   ctx.current = null;
-  log(`session ${key}: end${meta.timedOut ? ` — TIMED OUT, no leg request within ${SESSION_DEADLINE_MS / 1000} s` : ''}${meta.threw ? ` — THREW ${meta.threw}` : ''}`);
+  const why = deadline === 'run' ? `the run deadline (${ctx.runMs / 1000} s) was reached` : `no leg request within ${SESSION_DEADLINE_MS / 1000} s`;
+  log(`session ${key}: end${meta.timedOut ? ` — TIMED OUT, ${why}` : ''}${meta.threw ? ` — THREW ${meta.threw}` : ''}`);
   return meta;
 }
 
@@ -105,6 +125,11 @@ async function main() {
   const outPath = val('--out');
   const n = Number(val('--n') || 4);
   const delay = parseDelay(val('--delay-leg'));
+  const runMs = val('--run-deadline-ms') === null ? RUN_DEADLINE_MS : Number(val('--run-deadline-ms'));
+  if (delay === undefined || !(n >= 1) || !(runMs > 0 && runMs <= RUN_DEADLINE_MS)) {
+    log(`${USAGE}\n  (--run-deadline-ms may only shorten the ${RUN_DEADLINE_MS} ms default)`);
+    process.exit(1);
+  }
   if (!sb.assertSandboxed()) { process.exit(1); }
   const sdk = await import('@opencode-ai/sdk');
   const { createSession } = require('../src/opencode-client');
@@ -116,43 +141,45 @@ async function main() {
   log(`engine: opencode-ai ${engine.packageVersion} (declared ${engine.declared}, sdk ${engine.sdkVersion}), amicus ${engine.amicus}, ${engine.platform}`);
   const dir = process.cwd();
   const arms = [
-    ['amicus', (i) => createSession(client, dir, `probe-267-${i}`), dir],
-    ['amicus-unscoped', (i) => createSession(client, undefined, `probe-267-u${i}`), undefined],
+    ['amicus', (i) => createSession(ctx.client, dir, `probe-267-${i}`), dir],
+    ['amicus-unscoped', (i) => createSession(ctx.client, undefined, `probe-267-u${i}`), undefined],
     ['untitled', async () => {
-      const r = await client.session.create({ query: { directory: dir } });
+      const r = await ctx.client.session.create({ query: { directory: dir } });
       return r.data && (r.data.id || (r.data.session && r.data.session.id));
     }, dir],
   ];
   const metas = arms.flatMap(([arm]) => Array.from({ length: n }, (_, i) => ({ key: `${arm}-${i}` })));
-  const keys = new Set(metas.map((m) => m.key));
-  const ctx = { seen: [], current: null, client: null };
+  const ctx = { seen: [], current: null, client: null, keys: new Set(metas.map((m) => m.key)), runEnd: t0 + runMs, runMs };
   let delayed = false;
   const cap = await sb.startCapture(({ res, body, sse }) => {
     const record = () => {
-      const r = { at: Date.now(), window: ctx.current, ...J.describeRequest(body, keys) };
+      const r = { at: Date.now(), window: ctx.current, ...J.describeRequest(body, ctx.keys) };
       ctx.seen.push(r);
-      const owner = r.marker || (r.window ? `${r.window} (by window)` : 'unattributed');
-      log(`request: ${r.model} -> ${owner}${r.titlePrompt ? ' [title prompt]' : ''}${r.markerOutsideUser ? ` [marker ${r.markerOutsideUser} outside user messages]` : ''}`);
+      const { owner, by } = J.ownerOf(r, ctx.keys);
+      log(`request: ${r.model} -> ${owner ? `${owner}${by === 'window' ? ' (by window)' : ''}` : 'unattributed'}`
+        + `${r.titlePrompt ? ' [title prompt]' : ''}${r.markerOutsideUser ? ` [marker ${r.markerOutsideUser} outside user messages]` : ''}`);
       sse(res, body && body.model, { finish: 'stop' });
     };
     const hold = delay && !delayed && body && body.model === MODEL && J.findMarker(JSON.stringify(body), new Set([delay.key]));
     if (hold) { delayed = true; log(`delay-leg: holding ${delay.key}'s leg request for ${delay.ms} ms`); setTimeout(record, delay.ms); return; }
     record();
   });
-  const config = { provider: { openrouter: { options: { baseURL: `${cap.origin}/api/v1`, apiKey: 'probe-key' }, models: { [MODEL]: {} } } } };
-  const { server, client } = await sb.startEngine(sdk, config, undefined);
-  ctx.client = client;
-  log('engine: started');
   const res = () => { const line = sb.resourceLine(); if (line) { log(line); } };
   res();
   const ticker = setInterval(res, RESOURCE_EVERY_MS);
+  let server = null;
   let phaseBStart = null;
   const done = new Map();
   try {
+    ({ server, client: ctx.client } = await within(sb.startEngine(sdk, { provider: { openrouter: {
+      options: { baseURL: `${cap.origin}/api/v1`, apiKey: 'probe-key' }, models: { [MODEL]: {} } } } }, undefined), ctx.runEnd - Date.now()));
+    // runOuter's INNER_KILL_MS timeout SIGTERMs this process (Linux/macOS): close the engine first
+    process.once('SIGTERM', () => { log('SIGTERM: closing the engine'); try { server.close(); } catch { /* gone */ } process.exit(143); });
+    log('engine: started');
     outer: for (const [arm, create, directory] of arms) {
       if (arm === 'untitled') {
         log(`phase A settle: ${PHASE_SETTLE_MS / 1000} s`);
-        await sb.sleep(PHASE_SETTLE_MS);
+        await sb.sleep(Math.max(0, Math.min(PHASE_SETTLE_MS, ctx.runEnd - Date.now())));
         phaseBStart = Date.now();
       }
       for (let i = 0; i < n; i++) {
@@ -163,8 +190,8 @@ async function main() {
     }
   } finally {
     clearInterval(ticker);
-    try { server.close(); } catch { /* engine gone */ }
-    await cap.close();
+    try { if (server) { server.close(); } } catch { /* engine gone */ }
+    await within(cap.close(), CLOSE_CAP_MS).catch(() => log('capture server: close capped'));
   }
   const all = metas.map((m) => done.get(m.key) || { ...m, skipped: true });
   const { sessions, phaseA } = J.assemble(ctx.seen, all, phaseBStart);
@@ -174,32 +201,37 @@ async function main() {
   for (const s of sessions) { (byArm[J.armOf(s.key)] = byArm[J.armOf(s.key)] || []).push(s); }
   for (const s of sessions) {
     const models = s.requests.map((q) => `${q.model}${q.late ? ' (late)' : ''}${q.by === 'window' ? ' (by window)' : ''}`).join(' > ');
-    log(`${s.key.padEnd(18)} ${models || '(no requests)'}${s.timedOut ? ' — TIMED OUT' : ''}${s.skipped ? ' — not run' : ''}${s.threw ? ` — THREW ${s.threw}` : ''}`);
+    log(`${s.key.padEnd(18)} ${models || '(no requests)'}${s.timedOut ? ` — TIMED OUT (${s.deadline} deadline)` : ''}${s.skipped ? ' — not run' : ''}${s.threw ? ` — THREW ${s.threw}` : ''}`);
   }
   const amicus = [...(byArm.amicus || []), ...(byArm['amicus-unscoped'] || [])];
-  const { verdict, why } = J.judge({ amicus, untitled: byArm.untitled || [], phaseA, deadlineMs: SESSION_DEADLINE_MS });
+  const { verdict, why } = J.judge({ amicus, untitled: byArm.untitled || [], phaseA, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs });
   log(`verdict: ${verdict} — ${why}`);
-  if (outPath) {
-    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  if (outPath && fs.existsSync(path.dirname(outPath))) { // the outer created it; gone means the caller gave up
     fs.writeFileSync(outPath, JSON.stringify({
       engine, model: MODEL,
-      settle: { sessionMs: SESSION_SETTLE_MS, phaseMs: PHASE_SETTLE_MS, deadlineMs: SESSION_DEADLINE_MS },
+      settle: { sessionMs: SESSION_SETTLE_MS, phaseMs: PHASE_SETTLE_MS, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs },
       attribution: 'a request belongs to the session whose marker (probe-267-<arm>-<i>) its user messages carry; '
         + 'one with no known marker falls back to the session whose window it arrived in (by: "window"), else owner null',
       delayLeg: delay, elapsedS: secs(Date.now()), verdict, why,
       phaseA: phaseA.map((q) => ({ ...q, at: secs(q.at) })), sessions: sessions.map(toDigest),
     }, null, 2) + '\n');
     log(`digest: ${outPath}`);
+  } else if (outPath) {
+    log(`digest: NOT written, ${path.dirname(outPath)} no longer exists`);
   }
   process.exit(J.exitCode(verdict));
 }
 
-module.exports = { judge: J.judge, exitCode: J.exitCode, MODEL, SESSION_DEADLINE_MS };
+module.exports = { judge: J.judge, exitCode: J.exitCode, MODEL, SESSION_DEADLINE_MS, RUN_DEADLINE_MS, INNER_KILL_MS };
 
 if (require.main === module) {
   if (process.argv.slice(2).includes(sb.INNER)) {
     main().catch((err) => { log(`probe failed: ${err.stack || err.message}`); process.exit(1); });
   } else {
-    process.exit(sb.runOuter(__filename, process.argv.slice(2), path.resolve('docs', 'probes', '267', 'session-title-digest.json')));
+    const argv = process.argv.slice(2);
+    const i = argv.indexOf('--out');
+    const out = i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : DEFAULT_OUT;
+    try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch { /* the inner reports a missing dir */ }
+    process.exit(sb.runOuter(__filename, argv, DEFAULT_OUT, { innerTimeoutMs: INNER_KILL_MS }));
   }
 }
