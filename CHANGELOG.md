@@ -35,10 +35,14 @@ All notable changes to Amicus are documented here. Format follows
   print one `Coverage: ...` line, and a rebuild with `council verdict` or `amicus_verdict` keeps
   the run folder's record. Documents from older runs carry none and print no such line.
 - **The council-review CI workflow shows both when a run has them (#307).** The PR comment gains
-  an Unchecked row and section, and the workflow passes `--coverage` and prints the coverage line
+  an Unchecked column in its tier table and an Unchecked section, and the workflow passes `--coverage` and prints the coverage line
   in the comment footer when the installed amicus supports the flag and the run produced a
   record. With a verdict that has none of the new keys, or an older amicus, the comment is what it
   was.
+- **Three MCP tool inputs change (#307).** `amicus_verdict` gains an optional `coverage` object, which
+  is carried into the rebuilt verdict; `amicus_council_tally` accepts an optional `unchecked` string
+  on each finding; and its adjudication `verdict` enum gains `unverifiable`. Calls that use none of
+  them are unchanged. `amicus_council_run` also gains `coverage`, described above.
 
 ### Changed
 
@@ -48,9 +52,18 @@ All notable changes to Amicus are documented here. Format follows
   `--agent`). A finding the judges used to agree on without being able to check it now draws
   `unverifiable` votes instead, and lands in Unchecked when those votes are at least as many as
   the agrees. Runs already on disk read the same: a run with no `unchecked` mark and no
-  `unverifiable` vote produces the same tiers and the same documents as before. The `second-opinion` skill no longer says seats can read files the briefing names: the
-  material has to be inline, and a claim that rests on something not shown should be marked
-  `unchecked`.
+  `unverifiable` vote produces the same tiers, the same JSON documents and the same `report.md` as
+  before; `report.html` differs by two inlined CSS token lines. The `second-opinion` skill no longer
+  says seats can read files the briefing names: the material has to be inline, and a claim that rests
+  on something not shown should be marked `unchecked`.
+- **What this does to a CI gate (#307).** Review judges are not shown the briefing's material (they
+  get the anonymized reviews and the findings index, and no tools by default), so on a
+  briefing-only run many code findings will move from Confirmed to Unchecked. The council-review
+  workflow's inline PR annotations are Confirmed-only, so there will be fewer of them. The chair is
+  told not to rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone, so a
+  workflow whose `fail_on` input is `fix` (fail unless the chair says "Ship it") or `rethink`
+  (fail only on "Fundamental rethink") may pass more often than before. `fail_on: none` is
+  unaffected. The comment lists the Unchecked findings with the seat's note, so they stay visible.
 
 - **A council seat that runs out of output room is relaunched once at double the budget.** A Stage-1
   seat (bench, critic or lens) that ends `error` with an `OUTPUT_LENGTH:` reason used to be a lost
