@@ -31,3 +31,28 @@ describe('normalizeUnchecked', () => {
     expect(normalizeUnchecked(value)).toBeNull();
   });
 });
+
+// #307 B3: the reader helpers.
+describe('reader helpers', () => {
+  const u = require('../../src/council/unchecked');
+  test('basisText: a/d/n exactly, /u only from 1', () => {
+    expect(u.basisText({ a: 1, d: 0, n: 1 })).toBe('a1/d0/n1');
+    expect(u.basisText({ a: 1, d: 0, n: 1, u: 0 })).toBe('a1/d0/n1');
+    expect(u.basisText({ a: 1, d: 0, n: 1, u: 2 })).toBe('a1/d0/n1/u2');
+  });
+  test('uncheckedCount ignores absent, zero, negative and non-numeric counts', () => {
+    expect([undefined, {}, { Unchecked: 0 }, { Unchecked: -1 }, { Unchecked: '2' }, { Unchecked: NaN }].map(u.uncheckedCount)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(u.uncheckedCount({ Unchecked: 3 })).toBe(3);
+  });
+  test('uncheckedLine re-normalizes; uncheckedField is {} for a non-sentence', () => {
+    expect(u.uncheckedLine({ unchecked: 'a\nb' })).toBe('Could not check: a b');
+    expect(u.uncheckedLine({})).toBeNull();
+    expect(u.uncheckedField({ unchecked: 5 })).toEqual({});
+    expect(u.uncheckedField({ unchecked: ' x ' })).toEqual({ unchecked: 'x' });
+  });
+  test('hasUnverifiableVote reads the model cells', () => {
+    expect(u.hasUnverifiableVote([{ byJudge: { gpt: 'agree' } }])).toBe(false);
+    expect(u.hasUnverifiableVote([{ byJudge: { gpt: 'agree' } }, { byJudge: { gpt: 'unverifiable' } }])).toBe(true);
+    expect(u.hasUnverifiableVote(undefined)).toBe(false);
+  });
+});

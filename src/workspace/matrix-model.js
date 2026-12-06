@@ -25,6 +25,7 @@
 
 const { SYMBOL, isSeatSpace } = require('../council/report');
 const { labelFor, pairFor } = require('./blind-mode');
+const { uncheckedField } = require('../council/unchecked'); // #307
 
 // v4.8 T-C2 (SI-22.5, ruling R18): the ONE column every vote whose key names no
 // column folds into. A SECOND implementation on purpose — ruling R17 took the
@@ -197,6 +198,7 @@ function buildMatrixModel(tally, labelMap, verdict) {
       // otherwise the starred column and the Raiser cell name different things.
       raiser: { model: raiserKey, label: labelFor(f.raiser, map) },
       basis: f.basis || { a: 0, d: 0, n: 0 },
+      ...uncheckedField(f), // #307: emit-when-set
       cells: columns.map((c) => {
         const vote = Object.prototype.hasOwnProperty.call(votes, c.key) ? votes[c.key] : null;
         return {

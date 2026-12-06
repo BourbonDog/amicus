@@ -1160,3 +1160,22 @@ describe('council show', () => {
     }
   });
 });
+
+// #307 B3: the `council tally` text line gains " · Unchecked N" only when N is at least 1.
+describe('#307: council tally text', () => {
+  const { uncheckedInput } = require('./fixtures/unchecked-input');
+  const text = async (input) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'council-cli-'));
+    const file = path.join(dir, 'input.json');
+    fs.writeFileSync(file, JSON.stringify(input));
+    const { code, out } = await capture(() => handleCouncil({ _: ['council', 'tally', file], 'no-ledger': true }));
+    expect(code).toBe(0);
+    return out.split('\n')[1];
+  };
+  test('a run with an Unchecked finding appends the count', async () => {
+    expect(await text(uncheckedInput())).toBe('  Confirmed 1  Contested 0  Singleton 0  Disputed 0 · Unchecked 2');
+  });
+  test('a run without one prints the line it printed before', async () => {
+    expect(await text(avInput)).toBe('  Confirmed 29  Contested 2  Singleton 1  Disputed 3');
+  });
+});

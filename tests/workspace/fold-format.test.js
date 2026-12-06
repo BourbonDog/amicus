@@ -352,3 +352,21 @@ describe('buildFoldText', () => {
     });
   });
 });
+
+describe('#307: the Unchecked count on the tier line', () => {
+  const fold = (tierCounts) => buildFoldText({
+    nonce: NONCE, project: '/p', run: load('council-run-complete', 'run.json'),
+    tally: load('council-run-complete', 'tally.json'),
+    verdict: { ...load('council-run-complete', 'verdict.json'), tierCounts },
+    chairText: 'chair prose',
+  }).split('\n')[8];
+  test('a run with an Unchecked finding gains " · Unchecked N" at the end of the line', () => {
+    expect(fold({ Confirmed: 1, Disputed: 1, Contested: 1, Singleton: 1, Unchecked: 2 }))
+      .toBe('Tiers: Confirmed 1 · Disputed 1 · Contested 1 · Singleton 1 · Unchecked 2');
+  });
+  test('the tier line is unchanged without an Unchecked finding', () => {
+    const four = 'Tiers: Confirmed 1 · Disputed 1 · Contested 1 · Singleton 1';
+    expect(fold({ Confirmed: 1, Disputed: 1, Contested: 1, Singleton: 1 })).toBe(four);
+    expect(fold({ Confirmed: 1, Disputed: 1, Contested: 1, Singleton: 1, Unchecked: 0 })).toBe(four);
+  });
+});

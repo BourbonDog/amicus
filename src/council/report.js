@@ -15,14 +15,14 @@
  * file's own job that narrowed.
  */
 
-// v4.9 W8 T-A: the cost table's model lives in ./report-cost (extraction, this
-// file's headroom). Eager, not lazy: that module back-requires nothing here.
+// v4.9 W8 T-A: the cost table's model lives in ./report-cost (extraction, this file's headroom). Eager, not lazy: that module back-requires nothing here.
 const { buildCostModel } = require('./report-cost');
 const { lostRowsOf } = require('./report-lost-rows'); // #242: a leaf; back-requires nothing here
+const { uncheckedField } = require('./unchecked'); // #307: a leaf (one require, the house ANSI pattern)
 
-const TIER_ORDER = ['Disputed', 'Contested', 'Confirmed', 'Singleton'];
+const TIER_ORDER = ['Disputed', 'Contested', 'Unchecked', 'Confirmed', 'Singleton']; // #307: a renderer prints Unchecked's row and section only when its count is at least 1
 // __proto__: null — an inherited/unknown vote key (e.g. "toString") must fold as unrecognized, never resolve off Object.prototype.
-const SYMBOL = { __proto__: null, agree: '✓', dispute: '✗', neutral: '–' };
+const SYMBOL = { __proto__: null, agree: '✓', dispute: '✗', neutral: '–', unverifiable: '?' };
 // v4.8 T-C1 (SI-22.5, ruling R18): the ONE column every vote whose key names no
 // column folds into. Deliberately NOT exported: R17 took the narrow option —
 // src/workspace/matrix-model.js gets the same rule as a SEPARATE implementation
@@ -212,7 +212,7 @@ function toModel(verdict, wave) {
       // it is named here. tally.js has stamped R8's sameModelCorroboration since PR4c and
       // verdict.js carries it, but no renderer could see it. Emit-when-true, matching the
       // producer: it is never written as `false`.
-      ...(f.sameModelCorroboration ? { sameModelCorroboration: true } : {}),
+      ...(f.sameModelCorroboration ? { sameModelCorroboration: true } : {}), ...uncheckedField(f), // #307: emit-when-set, like the marker beside it
     };
   });
   // 'movements' is deliberately re-vote-only (defended/amended): a withdrawn or

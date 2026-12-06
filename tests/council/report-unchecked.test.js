@@ -1,0 +1,96 @@
+// tests/council/report-unchecked.test.js
+'use strict';
+// #307 B3: the Unchecked tier, the `u` vote count, the `unverifiable` vote and a
+// finding's `unchecked` text in both report formats. RED-at-HEAD: every test in
+// "a three-finding verdict". GREEN-at-HEAD (preservation): "no Unchecked finding",
+// guarded by the named mutant UNCHECKEDROWALWAYS in src/council/report-md.js and
+// report-html.js, and by the existing snapshots and exact-string pins, which
+// are unedited.
+const { tally } = require('../../src/council/tally');
+const { buildVerdict } = require('../../src/council/verdict');
+const { buildReport, toModel, TIER_ORDER, SYMBOL } = require('../../src/council/report');
+const { uncheckedInput, MARK } = require('./fixtures/unchecked-input');
+const avInput = require('./fixtures/av-receiver-input');
+
+const verdict = () => buildVerdict(tally(uncheckedInput()), []);
+const md = (v) => buildReport({ verdict: v }, { format: 'md' });
+const html = (v) => buildReport({ verdict: v }, { format: 'html' });
+
+describe('the vocabulary', () => {
+  test('TIER_ORDER places Unchecked between Contested and Confirmed; the vote has a symbol', () => {
+    expect(TIER_ORDER).toEqual(['Disputed', 'Contested', 'Unchecked', 'Confirmed', 'Singleton']);
+    expect(SYMBOL.unverifiable).toBe('?');
+  });
+});
+
+describe('a three-finding verdict (Confirmed, Unchecked by vote, Unchecked by mark)', () => {
+  test('the model carries unchecked on the marked finding only, and basis.u on the voted one', () => {
+    const m = toModel(verdict());
+    const byId = Object.fromEntries(m.findings.map(f => [f.id, f]));
+    expect(byId.U2.unchecked).toBe(MARK);
+    expect('unchecked' in byId.C1).toBe(false);
+    expect('unchecked' in byId.U1).toBe(false);
+    expect(byId.U1.basis).toEqual({ a: 0, d: 0, n: 0, u: 2 });
+  });
+
+  test('markdown: tier row, section, basis, the mark on its own line, the ? cells and the legend', () => {
+    const out = md(verdict());
+    expect(out).toContain('| Contested | 0 |\n| Unchecked | 2 |\n| Confirmed | 1 |');
+    expect(out).toContain('### Unchecked\n- **U1** (minor, raiser gemini) — a0/d0/n0/u2\n- **U2** (nit, raiser gemini) — a2/d0/n0\n  Could not check: ' + MARK + '\n');
+    expect(out).toContain('| U1 | minor | gemini |  * | ? | ? | Unchecked |  |');
+    expect(out).toContain('– neutral · ? unverifiable ·');
+    expect(out.indexOf('### Unchecked')).toBeLessThan(out.indexOf('### Confirmed'));
+  });
+
+  test('markdown report matches its snapshot', () => {
+    expect(md(verdict())).toMatchSnapshot();
+  });
+
+  test('html: tier row, unchecked colour, escaped mark, ? legend', () => {
+    const out = html(verdict());
+    expect(out).toContain('<tr><td>Unchecked</td><td>2</td></tr>');
+    expect(out).toContain('background:var(--tier-unchecked)');
+    expect(out).toContain('color:var(--tier-unchecked-ink)');
+    expect(out).toContain('Could not check: the caller in &lt;b&gt;x.js&lt;/b&gt; was not shown');
+    expect(out).not.toContain('<b>x.js</b>');
+    expect(out).toContain('? unverifiable');
+  });
+
+  test('html tokens: the Unchecked pair is declared beside the other four', () => {
+    const out = html(verdict());
+    expect(out).toContain('--tier-unchecked: #f3f2ee');
+    expect(out).toContain('--tier-unchecked-ink: #44403c');
+  });
+
+  test('a hand-written mark with a newline and a fence cannot forge markdown structure', () => {
+    const v = verdict();
+    v.findings.find(f => f.id === 'U2').unchecked = 'ok\n```\n## Forged heading';
+    const out = md(v);
+    expect(out).toContain('  Could not check: ok ``` ## Forged heading\n');
+    expect(out).not.toContain('\n## Forged heading');
+  });
+});
+
+describe('no Unchecked finding: nothing about the tier appears', () => {
+  const v = buildVerdict(tally(avInput), []);
+  test('no Unchecked row, section, legend entry or Could-not-check line in either format', () => {
+    for (const out of [md(v), html(v)]) {
+      expect(out).not.toContain('Unchecked');
+      expect(out).not.toContain('unverifiable');
+      expect(out).not.toContain('Could not check');
+      expect(out).not.toContain('tier-unchecked'); // the token pair is withheld from a report with no such row
+    }
+  });
+  test('the basis text is exactly a/d/n with no u', () => {
+    expect(md(v)).toMatch(/— a\d+\/d\d+\/n\d+(?!\/u)/);
+    expect(md(v)).not.toMatch(/\/u\d/);
+  });
+  test('the model has no unchecked key on any finding', () => {
+    expect(toModel(v).findings.some(f => 'unchecked' in f)).toBe(false);
+  });
+  test('a tierCounts of Unchecked: 0 renders no row (the count must be at least 1)', () => {
+    const w = { ...v, tierCounts: { ...v.tierCounts, Unchecked: 0 } };
+    expect(md(w)).not.toContain('Unchecked');
+    expect(html(w)).not.toContain('Unchecked');
+  });
+});

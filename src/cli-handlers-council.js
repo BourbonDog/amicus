@@ -66,7 +66,7 @@ function renderRecord(r) {
   const t = r.tierCounts;
   const cost = sumWaveUsage(r.runStats || []).cost;
   return `Council tally (${r.meta.runId})\n` +
-    `  Confirmed ${t.Confirmed}  Contested ${t.Contested}  Singleton ${t.Singleton}  Disputed ${t.Disputed}\n` +
+    `  Confirmed ${t.Confirmed}  Contested ${t.Contested}  Singleton ${t.Singleton}  Disputed ${t.Disputed}${require('./council/unchecked').uncheckedTierSuffix(t)}\n` +
     `  Cost: ${formatCost(cost)}\n`;
 }
 function renderStats(agg) {

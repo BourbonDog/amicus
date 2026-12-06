@@ -1504,3 +1504,17 @@ test('appendRun after a torn first append writes only the rows that never landed
   const lines = fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean);
   expect(lines.filter(l => all.includes(l))).toEqual(all);
 });
+
+// #307 B3: the reliability ledger does not move for the Unchecked tier. GREEN at HEAD
+// by construction (the rates filter Confirmed and Disputed and divide by every finding);
+// no one-line mutant is uniquely caught by this pin that the rate tests above do not catch.
+describe('buildLedgerRows — an Unchecked finding counts in the denominator, in neither numerator (#307)', () => {
+  const { uncheckedInput } = require('./fixtures/unchecked-input');
+  test('1 Confirmed + 2 Unchecked: findingsRaised 3, confirmRate 1/3, factErrorRate 0', () => {
+    const rows = buildLedgerRows(tally(uncheckedInput()));
+    const gemini = rows.find(r => r.model === 'gemini');
+    expect(gemini.findingsRaised).toBe(3);
+    expect(gemini.confirmRate).toBeCloseTo(1 / 3);
+    expect(gemini.factErrorRate).toBe(0);
+  });
+});

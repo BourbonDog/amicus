@@ -58,10 +58,12 @@
   --tier-contested: #efe4c4;
   --tier-disputed: #ecd4ec;
   --tier-singleton: #e2e0ea;
+  --tier-unchecked: #f3f2ee;
   --tier-confirmed-ink: #15803d;
   --tier-contested-ink: #b45309;
   --tier-disputed-ink: #a21caf;
   --tier-singleton-ink: #4b5563;
+  --tier-unchecked-ink: #44403c;
 
   /* ---- Severity ----------------------------------------------------- */
   --sev-blocker: #E05252;

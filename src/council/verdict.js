@@ -88,6 +88,7 @@ function buildVerdict(record, decisions = [], opts = {}) {
         // both producers (tally.js) and keeps a non-twin verdict byte-identical.
         ...(f.raiserSeat ? { raiserSeat: f.raiserSeat } : {}),
         ...(f.sameModelCorroboration ? { sameModelCorroboration: true } : {}),
+        ...(f.unchecked ? { unchecked: f.unchecked } : {}), // #307: the raiser's own mark, normalized at the tally
       };
       if (f.debate) { out.debate = f.debate; }   // v4.1: additive debate decoration carry-through (spec §5.6)
       return out;

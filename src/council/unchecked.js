@@ -60,7 +60,69 @@ function uncheckedIndexSuffix(f) {
   return f && typeof f.unchecked === 'string' && f.unchecked !== '' ? ` (raiser could not check: ${f.unchecked})` : '';
 }
 
+/**
+ * The chair-packet paragraph for a run that has at least one Unchecked finding.
+ * One rule, two scales: the review chair's non-top verdicts and the task chair's
+ * non-top answers are spelled out here as literals (src/council/briefings-chair.js ::
+ * CHAIR_VERDICT_VALUES and briefings-chair-task.js :: CHAIR_ANSWER_VALUES), because
+ * requiring either module from here would close a cycle; the drift pin is
+ * tests/council/chair-packet-unchecked.test.js.
+ */
+const CHAIR_UNCHECKED_RULE = 'Unchecked findings are claims no one on the council could check against the material. You may name one as "check before merge". Do not rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone.';
+const TASK_CHAIR_UNCHECKED_RULE = 'Unchecked claims are claims no one on the council could check against the material. You may name one as "check before relying on it". Do not rest "Split" or "Insufficient" on Unchecked claims alone.';
+
+/** How many findings the tier counts place in Unchecked (0 for an absent or malformed key). */
+function uncheckedCount(tierCounts) {
+  const n = tierCounts && tierCounts[UNCHECKED_TIER];
+  return typeof n === 'number' && n >= 1 ? n : 0;
+}
+
+/**
+ * The chair paragraph for a run, or null when no finding is Unchecked, so the
+ * packet of a run without one stays byte-identical to before #307.
+ * @param {object} tierCounts
+ * @param {?string} intent 'task' selects the task scale's wording
+ * @returns {?string}
+ */
+function chairUncheckedRule(tierCounts, intent) {
+  // Named mutant "CHAIRRULEALWAYS": return the rule whatever the count; reddens tests/council/chair-packet-unchecked.test.js "a run with no Unchecked finding has the packet it had before".
+  if (uncheckedCount(tierCounts) === 0) { return null; }
+  return intent === 'task' ? TASK_CHAIR_UNCHECKED_RULE : CHAIR_UNCHECKED_RULE;
+}
+
+/** ' · Unchecked N' for a tier line that already ends in the four old tiers; '' when N is 0. */
+function uncheckedTierSuffix(tierCounts) {
+  // Named mutant "FOLDUNCHECKEDALWAYS": return ` · Unchecked ${uncheckedCount(tierCounts)}` unconditionally; reddens tests/workspace/fold-format.test.js "the tier line is unchanged without an Unchecked finding".
+  const n = uncheckedCount(tierCounts);
+  return n >= 1 ? ` · Unchecked ${n}` : '';
+}
+
+/** The basis as a/d/n, plus /uN only when the finding drew an unverifiable vote. */
+function basisText(basis) {
+  const b = basis || {};
+  return `a${b.a}/d${b.d}/n${b.n}${b.u >= 1 ? `/u${b.u}` : ''}`;
+}
+
+/** The report model's optional field: {unchecked} for a finding carrying a usable sentence, else {}. */
+function uncheckedField(f) {
+  const text = normalizeUnchecked(f && f.unchecked);
+  return text === null ? {} : { unchecked: text };
+}
+
+/** 'Could not check: <text>' for a finding with a mark, else null. Re-normalized: a verdict.json can be hand-written. */
+function uncheckedLine(f) {
+  const text = normalizeUnchecked(f && f.unchecked);
+  return text === null ? null : `Could not check: ${text}`;
+}
+
+/** Does any finding of the model carry an `unverifiable` vote in its matrix cells? */
+function hasUnverifiableVote(findings) {
+  return (findings || []).some(f => Object.values((f && f.byJudge) || {}).includes(UNVERIFIABLE));
+}
+
 module.exports = {
   UNCHECKED_TIER, UNVERIFIABLE, MAX_UNCHECKED_CHARS, normalizeUnchecked,
   SEAT_UNCHECKED_RULE, JUDGE_UNVERIFIABLE_RULE, uncheckedIndexSuffix,
+  CHAIR_UNCHECKED_RULE, TASK_CHAIR_UNCHECKED_RULE, uncheckedCount, chairUncheckedRule, uncheckedTierSuffix,
+  basisText, uncheckedField, uncheckedLine, hasUnverifiableVote,
 };

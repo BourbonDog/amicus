@@ -2,8 +2,7 @@
 'use strict';
 // #307 B2: a seat's `unchecked` mark, end to end with the REAL functions and no
 // fakes between hops: findings JSON text -> validateFindings -> toGlobalFindings
-// -> buildTallyInput -> tally. The verdict hop (buildVerdict) is added by the
-// next task (B3); this file stops at the tally on purpose.
+// -> buildTallyInput -> tally -> buildVerdict (the last hop sits at the end of this file).
 const { validateFindings } = require('../../src/council/findings');
 const { toGlobalFindings } = require('../../src/council/anonymize');
 const asm = require('../../src/council/run-assemble');
@@ -57,5 +56,24 @@ describe('a marked finding, end to end (through the tally)', () => {
   test.each([[true], [''], [{}]])('a non-sentence mark %p does not fail the review and leaves the finding Confirmed', (v) => {
     const { result } = run(v);
     expect(result.findings.find(x => x.id === 'A1').tier).toBe('Confirmed');
+  });
+});
+
+// The verdict hop (added by B3): buildVerdict is the last function that builds the document a reader opens.
+const { buildVerdict } = require('../../src/council/verdict');
+describe('a marked finding, through the verdict', () => {
+  test('the string survives buildVerdict, and the tier is Unchecked', () => {
+    const { result } = run(` ${MARK} `);
+    const v = buildVerdict(result, []);
+    const f = v.findings.find(x => x.id === 'A1');
+    expect(f.unchecked).toBe(MARK);
+    expect(f.tier).toBe('Unchecked');
+    expect(v.tierCounts.Unchecked).toBe(1);
+  });
+  test('an unmarked finding has no unchecked key in the verdict and no Unchecked in its tierCounts', () => {
+    const { result } = run(undefined);
+    const v = buildVerdict(result, []);
+    expect('unchecked' in v.findings.find(x => x.id === 'A1')).toBe(false);
+    expect('Unchecked' in v.tierCounts).toBe(false);
   });
 });

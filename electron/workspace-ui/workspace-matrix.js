@@ -101,8 +101,10 @@
       }
       var dBadge = debateBadge(R, row.debate, row.tier);
       if (dBadge) { tierTd.appendChild(dBadge); }
+      // issue 307: the raiser's own mark is model text — a text node (R.el children), never innerHTML.
+      if (row.unchecked) { tierTd.appendChild(R.el('div', { className: 'unchecked-note' }, ['Could not check: ' + row.unchecked])); }
       cells.push(tierTd);
-      cells.push(R.el('td', { className: 'num' }, [row.basis.a + '/' + row.basis.d + '/' + row.basis.n]));
+      cells.push(R.el('td', { className: 'num' }, [row.basis.a + '/' + row.basis.d + '/' + row.basis.n + (row.basis.u >= 1 ? '/u' + row.basis.u : '')]));
       return R.el('tr', { className: 'tier-' + (row.tier || 'none'), dataset: { findingId: row.id } }, cells);
     });
 
@@ -117,7 +119,7 @@
     // `revotes[] {judge, id, verdict, reason}` (run-debate.js :: runDebate's `revotesJson` push)
     // — so the parenthetical must not claim "no structured field". Wording below covers both.
     container.appendChild(R.el('p', { className: 'empty-note' }, [
-      'Legend: ✓ agree · ✗ dispute · – neutral · * raiser · click a dispute cell for the judge’s prose (rationale lives in prose; on --debate runs a re-voted cell also carries a structured reason from debate.json).',
+      'Legend: ✓ agree · ✗ dispute · – neutral' + (matrix.rows.some(function (r) { return r.cells.some(function (c) { return c.verdict === 'unverifiable'; }); }) ? ' · ? unverifiable' : '') + ' · * raiser · click a dispute cell for the judge’s prose (rationale lives in prose; on --debate runs a re-voted cell also carries a structured reason from debate.json).',
     ]));
   }
 
@@ -142,7 +144,9 @@
     if (vp.tierCounts) {
       container.appendChild(R.el('p', { className: 'mono' }, [
         'Confirmed ' + (vp.tierCounts.Confirmed || 0) + ' · Disputed ' + (vp.tierCounts.Disputed || 0) +
-        ' · Contested ' + (vp.tierCounts.Contested || 0) + ' · Singleton ' + (vp.tierCounts.Singleton || 0),
+        ' · Contested ' + (vp.tierCounts.Contested || 0) + ' · Singleton ' + (vp.tierCounts.Singleton || 0) +
+        // issue 307: only when a finding is Unchecked, so every other run's line is unchanged.
+        (vp.tierCounts.Unchecked >= 1 ? ' · Unchecked ' + vp.tierCounts.Unchecked : ''),
       ]));
     }
 

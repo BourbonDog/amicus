@@ -804,3 +804,31 @@ describe('debateTargets — the unattributable-drop mark rides beside peerVerdic
     expect('unattributedPeerDrops' in row).toBe(false);
   });
 });
+
+// #307 B3: debate does not reopen Unchecked. GREEN at HEAD by construction (debateTargets selects
+// Contested and Disputed only); no one-line mutant is uniquely caught by this pin that the
+// Contested/Disputed selection tests above do not already catch, so it carries none.
+describe('debateTargets — an Unchecked finding is never a debate target (#307)', () => {
+  test('Unchecked by vote and by mark are skipped; a Disputed sibling is still selected', () => {
+    const input = {
+      meta: { runId: 'r', models: ['gemini', 'gpt', 'qwen'], chair: 'deepseek', claudeInCouncil: false },
+      findings: [
+        { id: 'A1', raiser: 'gemini', severity: 'major', claim: 'by vote' },
+        { id: 'A2', raiser: 'gemini', severity: 'major', claim: 'by mark', unchecked: 'file not shown' },
+        { id: 'A3', raiser: 'gemini', severity: 'major', claim: 'disputed' },
+      ],
+      adjudications: [
+        { findingId: 'A1', judge: 'gpt', verdict: 'unverifiable' }, { findingId: 'A1', judge: 'qwen', verdict: 'unverifiable' },
+        { findingId: 'A2', judge: 'gpt', verdict: 'agree' }, { findingId: 'A2', judge: 'qwen', verdict: 'agree' },
+        { findingId: 'A3', judge: 'gpt', verdict: 'dispute' }, { findingId: 'A3', judge: 'qwen', verdict: 'dispute' },
+      ],
+      rankings: [{ judge: 'gpt', order: ['gemini', 'qwen'] }, { judge: 'qwen', order: ['gemini', 'gpt'] }],
+      runStats: [],
+    };
+    const record = tally(input);
+    expect(record.findings.map(f => f.tier)).toEqual(['Unchecked', 'Unchecked', 'Disputed']);
+    const { byRaiser, previousTier } = debateTargets(record, input);
+    expect(byRaiser.gemini.map(f => f.id)).toEqual(['A3']);
+    expect(Object.keys(previousTier)).toEqual(['A3']);
+  });
+});
