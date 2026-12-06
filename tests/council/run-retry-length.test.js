@@ -296,7 +296,8 @@ describe('#309: retryStage1WithLength', () => {
 
   test('over budget: the second pass skips, and the clause is the over-budget one', async () => {
     // The first pass never asks the cost gate about a held leg (its zero-model unit is skipped
-    // first), so the one consultation is the length unit's, in the second pass.
+    // first). This ctx has no `lengthEngine`, so the one consultation is now the pre-acquire check
+    // in retryStage1WithLength (F2), not the second pass's; the second pass never starts.
     const held = firstLeg('a', 1, FIRST);
     const ctx = ctxOf({ overBudget: () => true, reply: (opts) => [okLeg('a', opts.waveId, 1)] });
     const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [held], counts: COUNTS });
@@ -489,6 +490,51 @@ describe('#309: retryStage1WithLength', () => {
     const without = await retryStage1WithLength(ctxOf({ reply: (opts) => [okLeg('a', opts.waveId, 1)] }),
       { deadWaves: [], deadLegs: [firstLeg('a', 1, FIRST)], counts: COUNTS });
     expect(without.lengthEngineNote).toBeNull();
+  });
+
+  test('F1: a refusal detail of 5000 characters with newlines and controls reaches the prose as one bounded line; data.detail is raw', async () => {
+    // Named mutant "DETAILUNBOUNDED" (interpolate got.detail raw into `why`): this reds.
+    const ctl = String.fromCharCode(0, 7, 27);
+    const raw = `START${ctl}
+line two
+` + 'x'.repeat(5000);
+    const lengthEngine = jest.fn(async () => ({ refused: 'engine-failed', detail: raw }));
+    const out = await retryStage1WithLength(ctxOf({ lengthEngine }),
+      { deadWaves: [], deadLegs: [firstLeg('a', 1, FIRST)], counts: COUNTS });
+    const { why, data } = out.lengthEngineNote;
+    expect(why).not.toMatch(/[ -]/);
+    expect(why.length).toBeLessThan(1000);
+    expect(why).toContain('START');
+    expect(data.detail).toBe(raw);
+  });
+
+  test('F1: a refusal with no detail reads as a fixed phrase, never undefined', async () => {
+    const lengthEngine = jest.fn(async () => ({ refused: 'engine-unverified' }));
+    const out = await retryStage1WithLength(ctxOf({ lengthEngine }),
+      { deadWaves: [], deadLegs: [firstLeg('a', 1, FIRST)], counts: COUNTS });
+    expect(out.lengthEngineNote.why).not.toContain('undefined');
+    expect(out.lengthEngineNote.data.detail).toBeNull();
+  });
+
+  test('F2: a run already over --max-cost acquires no engine, launches nothing, and reads as over-budget', async () => {
+    // Named mutant "ENGINEBEFOREBUDGET" (delete the pre-acquire overBudget line): the spy is called.
+    const held = firstLeg('a', 1, FIRST);
+    const { lengthEngine } = granted();
+    const ctx = ctxOf({ lengthEngine, overBudget: () => true });
+    const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [held], counts: COUNTS });
+    expect(lengthEngine).not.toHaveBeenCalled();
+    expect(ctx.launchers.launchWave).not.toHaveBeenCalled();
+    expect(ctx.launchers.launchSolo).not.toHaveBeenCalled();
+    expect(out.skippedDeadLegs).toEqual([held]);
+    expect(out.lengthHeld.has(held)).toBe(false);
+    expect(outputLengthSkipClause(held, out.lengthHeld)).toBe(LENGTH_RETRY_SKIP['over-budget']);
+  });
+
+  test('F2 GREEN-at-HEAD: not over budget, the engine is acquired once', async () => {
+    const { lengthEngine } = granted();
+    const ctx = ctxOf({ lengthEngine, reply: (opts) => [okLeg('a', opts.waveId, 1)] });
+    await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [firstLeg('a', 1, FIRST)], counts: COUNTS });
+    expect(lengthEngine).toHaveBeenCalledTimes(1);
   });
 
   test('a refused engine keeps the legs the plan already held under their own key', async () => {

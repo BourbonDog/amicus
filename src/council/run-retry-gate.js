@@ -76,7 +76,7 @@ function isOutputLengthLoss(leg) {
 /** The words a held leg's skipped-leg note ends with, by why it was not retried at a larger budget. */
 const LENGTH_RETRY_SKIP = {
   'budget-unknown': '; its retry at a larger output budget was skipped: the budget its first attempt ran at is not known',
-  'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already this model\'s output ceiling',
+  'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already at or above this model\'s output ceiling',
   'no-headroom': '; its retry at a larger output budget was skipped: this model\'s output ceiling is less than double the budget in force',
   'over-budget': '; its retry at a larger output budget was skipped: --max-cost has no room left for it',
   'engine-failed': '; its retry at a larger output budget was skipped: the retry\'s engine did not start',

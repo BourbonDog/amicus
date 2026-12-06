@@ -58,7 +58,7 @@ describe('#309: run-retry-gate :: LENGTH_RETRY_SKIP', () => {
     // #309 owner ruling 2026-12-05: the two engine keys are run-retry-length-engine.js's refusals.
     expect(LENGTH_RETRY_SKIP).toEqual({
       'budget-unknown': '; its retry at a larger output budget was skipped: the budget its first attempt ran at is not known',
-      'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already this model\'s output ceiling',
+      'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already at or above this model\'s output ceiling',
       'no-headroom': '; its retry at a larger output budget was skipped: this model\'s output ceiling is less than double the budget in force',
       'over-budget': '; its retry at a larger output budget was skipped: --max-cost has no room left for it',
       'engine-failed': '; its retry at a larger output budget was skipped: the retry\'s engine did not start',

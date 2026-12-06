@@ -253,7 +253,7 @@ own once-only relaunch, at the same budget).
   reservation. It runs after the ordinary retries, with the seat's own briefing. Its wave id ends
   `-s1o1` (bench), `-c1o1` (critic) or `-l<i>o1` (lens).
 - **It does not run**, and the seat's note says which of these applies, when the budget the seat ran
-  at is not known (the run's shared engine never started); when that budget is already the model's
+  at is not known (the run's shared engine never started); when that budget is at or above the model's
   known output ceiling, so doubling cannot help; when the model's known output ceiling is above that
   budget but less than double it (the note ends `this model's output ceiling is less than double the
   budget in force`); when `--max-cost` has no room left for it; when the

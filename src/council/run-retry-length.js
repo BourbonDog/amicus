@@ -5,8 +5,9 @@
  * pure; `retryStage1WithLength` wires them into the retry. #309 owner ruling 2026-12-05: the pass
  * runs on ONE engine, started and verified by `run-retry-length-engine.js` (`ctx.lengthEngine`) and
  * injected into every launch of the pass (run-launch.js's `opts.engine`); before that ruling each
- * budgeted launch started its own, unverified, engine inside fanout (still the path of a ctx with no
- * `lengthEngine`: a run with injected launchers, which bring their own transport).
+ * budgeted launch started its own, unverified, engine inside fanout. That fanout-owned path is
+ * reachable now only by a hand-built ctx in a unit test (no `lengthEngine`): a `runCouncil` run with
+ * injected launchers has no engine handle, so it plans `budget-unknown` and relaunches nothing.
  */
 'use strict';
 
@@ -14,6 +15,7 @@ const { ENGINE_DEFAULT_OUTPUT_TOKENS, PLAIN_OUTPUT_TOKEN_FLAG } = require('../ut
 const { buildLimitLookup, positiveCount } = require('../utils/model-output-limit');
 const { readCache } = require('../utils/model-catalog');
 const { isOutputLengthLoss } = require('./run-retry-gate');
+const { boundReason } = require('./run-retry-notes');
 const runRetry = require('./run-retry'); // the module object, not a destructure: a test counts the passes
 
 /**
@@ -96,6 +98,8 @@ async function retryStage1WithLength(ctx, args = {}) {
   const plan = planLengthRetry({ heldLegs,
     inForce: budgetInForce(ctx.engineServer ? ctx.engineServer() : null), ceilingOf: ceilingLookup() });
   if (plan.eligible.length === 0) { return { ...first, lengthHeld: plan.held }; }
+  // Named mutant "ENGINEBEFOREBUDGET": delete this line (the engine is acquired, and closed unused, for a run already over --max-cost).
+  if (ctx.overBudget()) { return { ...first, lengthHeld: plan.held }; }
   // #309 owner ruling 2026-12-05: ONE verified engine for the whole pass, acquired before any launch.
   // Named mutant "ENGINEPERUNIT": acquire inside the derived launchers (one engine per launch).
   const got = typeof ctx.lengthEngine === 'function' ? await ctx.lengthEngine(plan.budget) : null;
@@ -152,11 +156,13 @@ function refusedPass(first, plan, got, seatOf) {
   const lengthHeld = new Map(plan.held);
   for (const leg of plan.eligible) { lengthHeld.set(leg, got.refused); }
   const seats = plan.eligible.map((l) => ((seatOf && seatOf.get(l)) || {}).id || l.modelInput || l.model);
+  // Named mutant "DETAILUNBOUNDED": interpolate `got.detail` raw (engine text, unbounded, on stderr/run.json/the report).
+  const detailProse = typeof got.detail === 'string' && got.detail ? boundReason(got.detail) : 'no detail was given';
   const engineWhy = got.refused === 'engine-failed' ? 'did not start' : 'could not be verified';
   return { ...first, lengthHeld, lengthEngineNote: {
     channel: 'stage1-retry', kind: 'degrade',
     what: `the retry at ${plan.budget} output tokens did not run for seat${seats.length === 1 ? '' : 's'} ${seats.join(', ')}`,
-    why: `the retry's engine ${engineWhy}: ${got.detail || 'no detail'}`,
+    why: `the retry's engine ${engineWhy}: ${detailProse}`,
     effect: 'nothing was launched on it; each seat it would have retried stays lost, and the run will exit degraded (2)',
     data: { reason: got.refused, detail: got.detail || null, outputBudget: plan.budget, seats },
   } };
