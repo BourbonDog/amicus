@@ -168,3 +168,14 @@ describe('an unchecked payload adds no line to any judge prompt', () => {
     expect(lines(hostile).filter(l => /^A9 |^---/.test(l))).toEqual(lines(plain).filter(l => /^A9 |^---/.test(l)));
   });
 });
+
+// #307 B8: the exact wording. Everything above composes from the constants, so
+// only a literal pin catches a reworded rule; the owner ruled this text.
+describe('the two rules are the owner-approved wording (#307 B8)', () => {
+  test('SEAT_UNCHECKED_RULE', () => {
+    expect(SEAT_UNCHECKED_RULE).toBe('- "unchecked" — optional. Use it only when the claim would be false if something you were not shown turned out differently, and name that thing in one sentence (a file, a function, a config value). Do not use it for assumptions about how an attack would be carried out, for details that do not change whether the claim is true, or for a claim you checked against what you can see.');
+  });
+  test('JUDGE_UNVERIFIABLE_RULE keeps its two leading spaces', () => {
+    expect(JUDGE_UNVERIFIABLE_RULE).toBe('  unverifiable = the claim depends on something you have not been shown, so you cannot tell whether it is true. When what you were given lets you check the claim, check it and vote agree or dispute. neutral = no view, or a matter of taste.');
+  });
+});

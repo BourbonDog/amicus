@@ -49,9 +49,9 @@ function normalizeUnchecked(value) {
 }
 
 /** The seat-facing rule line, shared by the review and task findings shapes. */
-const SEAT_UNCHECKED_RULE = '- "unchecked" — optional. One sentence naming what this claim depends on that you were not shown (a file, a function, a config value). Add it whenever a claim rests on code or facts outside the material; leave it out when you checked the claim against what you can see.';
+const SEAT_UNCHECKED_RULE = '- "unchecked" — optional. Use it only when the claim would be false if something you were not shown turned out differently, and name that thing in one sentence (a file, a function, a config value). Do not use it for assumptions about how an attack would be carried out, for details that do not change whether the claim is true, or for a claim you checked against what you can see.';
 /** The judge-facing rule, placed straight after the verdict list in the shared judge contract. */
-const JUDGE_UNVERIFIABLE_RULE = '  unverifiable = this is a claim of fact and you cannot tell from what you can see whether it is true. Use it instead of agree when you cannot check. neutral = no view, or a matter of taste.';
+const JUDGE_UNVERIFIABLE_RULE = '  unverifiable = the claim depends on something you have not been shown, so you cannot tell whether it is true. When what you were given lets you check the claim, check it and vote agree or dispute. neutral = no view, or a matter of taste.';
 
 /**
  * The judge-index / defense-block suffix for a finding its raiser marked

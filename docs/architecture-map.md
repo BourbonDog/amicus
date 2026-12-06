@@ -21,6 +21,7 @@ src/
 ├── council/
 │   ├── abort-council.js  # Abort a council run through its pointer (moved out of mcp-council-awareness.js for the size gate, which
 │   ├── anonymize.js
+│   ├── briefing-fence.js
 │   ├── briefings-chair-task.js
 │   ├── briefings-chair.js
 │   ├── briefings-debate.js
@@ -641,6 +642,7 @@ evals/
 | `spend-query.js` |  | `filterRows()`, `groupRows()`, `computeWasted()`, `emptyTokens()`, `addTokens()` |
 | `council/abort-council.js` | Abort a council run through its pointer (moved out of mcp-council-awareness.js for the size gate, which | `cascadeWave()`, `abortCouncilRun()` |
 | `council/anonymize.js` |  | `assignLabels()`, `toGlobalId()`, `toGlobalFindings()`, `rankingToOrder()`, `LETTERS` |
+| `council/briefing-fence.js` |  | `BRIEFING_FENCE_OPEN`, `BRIEFING_FENCE_CLOSE`, `fenceWith()` |
 | `council/briefings-chair-task.js` |  | `CHAIR_ANSWER_VALUES`, `ANSWER_SCALE_ADDENDUM`, `TASK_CHAIR_SYNTHESIS`, `TASK_CHAIR_SYNTHESIS_NO_CLAIMS`, `TASK_CONCURRENCE_CAVEAT` |
 | `council/briefings-chair.js` |  | `dateLine()`, `CHAIR_NO_TOOLS_LEAD`, `CHAIR_NO_TOOLS_PREAMBLE`, `chairRepairPromptFor()`, `CHAIR_VERDICT_VALUES` |
 | `council/briefings-debate.js` |  | `DEBATE_NO_TOOLS_PREAMBLE`, `DEFENSE_CONTRACT`, `REVOTE_CONTRACT`, `buildDefenseBrief()`, `buildRevoteBundle()` |
