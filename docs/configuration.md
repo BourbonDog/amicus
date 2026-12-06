@@ -278,12 +278,17 @@ own once-only relaunch, at the same budget).
   exactly as the retry's was. It is started only when such a seat is about to launch a repair, is
   shared by every such seat in the run, and is closed after the last repair; the pre-launch cost
   estimate and each repair's spend-ledger row use the doubled budget too. The engine is started
-  before that estimate is taken, so when the estimate is refused it is closed again with nothing
-  launched on it and nothing billed. There is no fallback to the original budget for cost: a
-  repair whose doubled estimate `--max-cost` cannot fit is refused before launch and announced
-  (`<run>-p<N> was refused before launch: --max-cost had no room for its estimate`, with the
-  `raise --max-cost` remedy), so under a tight `--max-cost` a repair that would have run at the
-  original budget before this change may now be refused. If that engine does not start or cannot
+  before that estimate is taken, so it can be started with nothing launched on it and nothing
+  billed. When `--max-cost` has no room for a repair's estimate at the doubled budget, that repair
+  is not lost: nothing was launched or billed at the doubled budget, and the same repair (same wave
+  id) is launched once more on the run's own engine at its budget, exactly as any other seat's
+  repair is. A `Note:` says so (`seat <seat>'s findings repair <run>-p<N> ran at the run's own
+  budget, not at 64000 output tokens — --max-cost had no room for its estimate at 64000 output
+  tokens …`); it does not change the exit code. The seat's later repair goes straight to the run's
+  budget, since the doubled estimate would only be refused again. Only if `--max-cost` has no room
+  at the run's budget either is the repair refused before launch, as any repair can be
+  (`<run>-p<N> was refused before launch: --max-cost had no room for its estimate, at 64000 output
+  tokens or at the run's own budget`, with the `raise --max-cost` remedy). If that engine does not start or cannot
   be verified, the repairs run on the run's own engine at its budget instead, as before, and the
   run's log carries a warning with the engine's error (`Findings-repair engine did not start — the
   repairs run on the run's own engine`, or `Findings-repair engine failed verification — closed, the

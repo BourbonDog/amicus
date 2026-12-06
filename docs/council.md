@@ -784,7 +784,11 @@ review was retried and its repairs ran with 64000 output tokens requested, on an
 that budget`); if that engine was refused, the repairs ran on the run's own engine and the note
 names its budget and why (`… and its repairs ran on the run's own engine, started at 32000, because
 the repair engine at 64000 did not start: …`, or `ran at the run's own budget` when that is not
-known); if no repair ran, it says `and no findings repair ran`. All are budgets requested. The record is in `run.json` and `verdict.json`
+known); if no repair ran, it says `and no findings repair ran`. A repair whose estimate at the
+doubled budget `--max-cost` could not fit is launched once more at the run's own budget (a
+`Note:` on the `budget-refusal` channel, kind `info`, says so), and the note names which
+attempts ran where (`… ran on the run's own engine, started at 32000, because --max-cost had no
+room for its estimate at 64000`). All are budgets requested. The record is in `run.json` and `verdict.json`
 `degrades[]` (`data`: the seat, the repair wave ids, each repair's status and raw reason), the
 report's **What was lost** lists it, the end-of-run stderr line adds `N of M seats' findings did not
 reach the tally (<seats>)`, and the run exits degraded (2). It is not a lost seat — its review was

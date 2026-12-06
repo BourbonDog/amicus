@@ -200,14 +200,14 @@ async function runStage1(ctx) {
         repairSeq += 1;
         const waveId = `${o.runId}-p${repairSeq}`;
         runState.appendStageWave(o.runDir, 'stage1', waveId);
-        const solo = await ctx.launchers.launchSolo({
+        const solo = await rep.launchSolo(m, { // B-CL-22: a length-healed seat's repair at its doubled budget, falling back once on a cost refusal (findings-repair-engine.js)
           model: m.modelInput,
           prompt: briefings.stage1RepairPrompt(o.intent, { errors: res.errors, review: repairing }),
           project: o.runDir, waveId, timeout: o.timeout,
           gateway: o.gateway, noValidateModel: o.noValidateModel, noCostGate: o.noCostGate,
           councilRunId: o.runId, councilName: o.councilName,
           tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
-          fallback: o.fallback, catalog: o.catalog, ...(await rep.optsFor(m)), // B-CL-22: a length-healed seat's repair at its doubled budget, on the repair engine; `{}` for every other seat (named mutant "REPAIRBEFOREBUDGET": read before the overBudget check)
+          fallback: o.fallback, catalog: o.catalog, // every other seat's repair: these options, byte for byte
         });
         ctx.addWave(solo.wave); tried.push({ waveId, leg: solo.leg, code: (solo.errorDoc && solo.errorDoc.code) || null }); // named mutants "TRIEDNOTPUSHED", "CODENOTCARRIED" (B-CL-29) (tests/council/findings-lost.test.js)
         if (isAbortExit(solo.exitCode)) {

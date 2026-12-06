@@ -63,10 +63,14 @@ All notable changes to Amicus are documented here. Format follows
   If that engine does not start or cannot be verified, the repairs run on the run's own engine as
   before, and the `findings-lost` notice, if the seat ends there, says so and why (`… its repairs ran
   on the run's own engine, started at 32000, because the repair engine at 64000 did not start: …`;
-  `data.repairEngineRefused`). Repairs of every other seat are unchanged. The trade-off: those
-  repairs are estimated and reserved at the doubled budget, and one that `--max-cost` refuses at it
-  is not retried at the original budget, so under a tight `--max-cost` a repair that would have run
-  before is now refused before launch (announced, with the `raise --max-cost` remedy). The same notice no longer
+  `data.repairEngineRefused`). Repairs of every other seat are unchanged. A repair whose estimate at
+  the doubled budget `--max-cost` cannot fit (nothing launched or billed) is launched once more,
+  as the same attempt, on the run's own engine at the original budget, with a `Note:` that does not
+  change the exit code, so a tight `--max-cost` never costs a repair that would have run before;
+  that seat's later repair goes straight to the original budget. The `findings-lost` notice, if the
+  seat ends there, says per attempt where it ran (`… ran on the run's own engine, started at 32000,
+  because --max-cost had no room for its estimate at 64000`) and `data.repairs[]` carries each
+  attempt's `outputBudget`. The same notice no longer
   says `its repair ran` when no repair ran (it says `no findings repair ran` and records no repair
   budget), and a repair the pre-launch cost estimate refused now reads `<run>-p<N> was refused before
   launch: --max-cost had no room for its estimate` with the `raise --max-cost` remedy and

@@ -19,6 +19,15 @@
  *   REPAIRBEFOREBUDGET run-stages.js: `rep.optsFor(...)` called for every seat ahead of its repair loop
  *                     (so before the loop's overBudget check).
  *   FALLBACKUNBOUNDED findings-lost-note.js :: healOf: the refusal detail interpolated raw.
+ *   NOCOSTFALLBACK    findings-repair-engine.js :: launchSolo: return the refused doubled launch as is
+ *                     (owner ruling 2026-12-06 reversed: the repair is lost to the doubled estimate).
+ *   FALLBACKOWNWAVEID findings-repair-engine.js :: launchSolo: the fallback launched under a new waveId
+ *                     (the refused id is left in stage1.waveIds with no wave behind it).
+ *   REFUSALANNOUNCED  findings-repair-engine.js :: launchSolo: `onBudgetRefusal` not overridden on the
+ *                     doubled launch (the run's budget-refusal degrade fires and the run exits 2).
+ *   COSTNOTSTICKY     findings-repair-engine.js :: launchSolo: `costFellBack` not consulted (the
+ *                     seat's second attempt asks the doubled estimate again).
+ *   FALLBACKSILENT    findings-repair-engine.js :: launchSolo: the info note not emitted.
  *   REPAIRPURPOSEDROPPED findings-repair-engine.js :: acquire: `{ purpose: 'repair' }` not passed (the
  *                     factory's log lines would claim a retry was skipped).
  */
@@ -161,6 +170,7 @@ describe('B-CL-22: a length-healed seat\'s repairs run at the doubled budget on 
     for (const s of ctx._solos) {
       expect(s).not.toHaveProperty('outputBudget');
       expect(s).not.toHaveProperty('engine');
+      expect(s).not.toHaveProperty('onBudgetRefusal');
     }
   });
 
@@ -236,5 +246,102 @@ describe('B-CL-22: the budgeted repair reaches the transport (and so the ledger 
     expect(by('abc123-p3').server.outputBudget).toBe(64000);
     expect(by('abc123-p1').server).toBe(SHARED.server);            // seat c (not healed) rides the shared engine
     expect(by('abc123-p1')).not.toHaveProperty('outputBudget');
+  });
+});
+
+describe('owner ruling 2026-12-06 (PR #314 council round): a repair the doubled estimate cannot fit falls back to the run\'s budget', () => {
+  const REFUSED = { wave: null, exitCode: 1, errorDoc: { code: 'BUDGET_EXCEEDED', message: 'estimate $0.90 exceeds the $0.50 left' } };
+  const stageWaves = (ctx) => {
+    const run = JSON.parse(fs.readFileSync(path.join(ctx.o.runDir, 'run.json'), 'utf-8'));
+    return (run.stages.find((x) => x.name === 'stage1') || {}).waveIds;
+  };
+  /** A solo that refuses its doubled launch and answers `fallback` at the run's own budget. */
+  const costGated = (id, fallback) => (opts) => (opts.outputBudget ? REFUSED
+    : (fallback === 'refused' ? REFUSED : wave(id, [leg('b', fallback, id, 1)])));
+  const strip = (o) => { const { outputBudget: _b, engine: _e, onBudgetRefusal: _r, ...rest } = o; return rest; };
+
+  test('the fallback is the SAME attempt, same waveId, with a non-healed repair\'s options; it heals the seat with no degrade', async () => {
+    const { fn } = engines('grant');
+    const ctx = makeCtx({ waves: healedB(), lengthEngine: fn, solos: { 'abc123-p1': costGated('abc123-p1', block('b')) } });
+    const r = await runStage1(ctx);
+    expect(ctx._solos.map((x) => [x.waveId, x.outputBudget, x.engine])) // NOCOSTFALLBACK, FALLBACKOWNWAVEID
+      .toEqual([['abc123-p1', 64000, REPAIR], ['abc123-p1', undefined, undefined]]);
+    expect(typeof ctx._solos[0].onBudgetRefusal).toBe('function');  // REFUSALANNOUNCED
+    expect(Object.keys(ctx._solos[1]).sort()).toEqual(Object.keys(strip(ctx._solos[0])).sort());
+    expect(ctx._solos[1]).toEqual(strip(ctx._solos[0]));            // exactly a non-healed seat's repair options
+    const b = r.reviews.find((x) => x.modelInput === 'b');
+    expect(b.conformance).toBe('repaired');
+    expect(lostOf(ctx)).toEqual([]);
+    expect(ctx._degraded.value).toBe(false);
+    expect(stageWaves(ctx).filter((w) => w.includes('-p'))).toEqual(['abc123-p1']); // no orphan, no duplicate
+    expect(r.extraRows.filter((x) => x.role === 'repair')).toHaveLength(1);           // one row for the one attempt
+    const info = ctx.degrade.all().filter((n) => n.channel === 'budget-refusal');
+    expect(info).toHaveLength(1);                                   // FALLBACKSILENT
+    expect(info[0]).toMatchObject({ kind: 'info',
+      what: "seat b's findings repair abc123-p1 ran at the run's own budget, not at 64000 output tokens",
+      why: '--max-cost had no room for its estimate at 64000 output tokens: estimate $0.90 exceeds the $0.50 left',
+      effect: "it was relaunched once, on the run's own engine, started at 32000; nothing was launched or billed at 64000",
+      data: { seat: 'b', waveId: 'abc123-p1', outputBudget: 64000, fallbackOutputBudget: 32000, fallback: 'ran' } });
+  });
+
+  test('the fallback refused too: a cost skip naming both budgets; the second attempt goes straight to the run\'s budget', async () => {
+    const { fn } = engines('grant');
+    const ctx = makeCtx({ waves: healedB(), lengthEngine: fn,
+      solos: { 'abc123-p1': costGated('abc123-p1', 'refused'), 'abc123-p2': () => REFUSED } });
+    await runStage1(ctx);
+    expect(ctx._solos.map((x) => [x.waveId, x.outputBudget])) // COSTNOTSTICKY: p2 asks at 64000 first
+      .toEqual([['abc123-p1', 64000], ['abc123-p1', undefined], ['abc123-p2', undefined]]);
+    const [n] = lostOf(ctx);
+    expect(n.why).toContain('neither findings repair ran: abc123-p1 was refused before launch: --max-cost had no room for its estimate, '
+      + 'at 64000 output tokens or at the run\'s own budget; abc123-p2 was refused before launch: --max-cost had no room for its estimate');
+    expect(n.why).toContain('; its review was retried with 64000 output tokens requested and no findings repair ran, ');
+    expect(n.remedy).toBe('raise --max-cost');
+    expect(n.data.skipped).toBe('max-cost');
+    const info = ctx.degrade.all().filter((x) => x.channel === 'budget-refusal');
+    expect(info.map((x) => [x.kind, x.data.fallback])).toEqual([['info', 'refused']]);
+    expect(info[0].what).toBe("seat b's findings repair abc123-p1 did not run at 64000 output tokens or at the run's own budget");
+  });
+
+  test('both attempts ran at the run\'s budget after a cost fallback: the note says so, per attempt and in data', async () => {
+    const { fn } = engines('grant');
+    const ctx = makeCtx({ waves: healedB(), lengthEngine: fn, solos: {
+      'abc123-p1': costGated('abc123-p1', 'still no block'), 'abc123-p2': () => wave('abc123-p2', [leg('b', 'nor here', 'abc123-p2', 1)]) } });
+    await runStage1(ctx);
+    expect(ctx._solos).toHaveLength(3);                            // two attempts, one fallback; never more
+    const [n] = lostOf(ctx);
+    expect(n.why.endsWith("; its review was retried with 64000 output tokens requested and its repairs ran on the run's own engine, "
+      + 'started at 32000, because --max-cost had no room for their estimate at 64000, so the earlier Recovered line for this seat no longer holds')).toBe(true);
+    expect(n.data.repairOutputBudget).toBe(32000);
+    expect(n.data.repairs.map((a) => [a.waveId, a.outputBudget, a.costFallback])).toEqual([['abc123-p1', 32000, true], ['abc123-p2', 32000, true]]);
+  });
+
+  test('one attempt at the doubled budget, the next fell back: each named, no single repairOutputBudget', async () => {
+    const { fn } = engines('grant');
+    const ctx = makeCtx({ waves: healedB(), lengthEngine: fn, solos: {
+      'abc123-p1': () => wave('abc123-p1', [leg('b', 'still no block', 'abc123-p1', 1)]), 'abc123-p2': costGated('abc123-p2', 'nor here') } });
+    await runStage1(ctx);
+    expect(ctx._solos.map((x) => [x.waveId, x.outputBudget])).toEqual([['abc123-p1', 64000], ['abc123-p2', 64000], ['abc123-p2', undefined]]);
+    const [n] = lostOf(ctx);
+    expect(n.why.endsWith('; its review was retried with 64000 output tokens requested; abc123-p1 ran at that budget on an engine started at it, '
+      + "and abc123-p2 ran on the run's own engine, started at 32000, because --max-cost had no room for its estimate at 64000, "
+      + 'so the earlier Recovered line for this seat no longer holds')).toBe(true);
+    expect(n.data).not.toHaveProperty('repairOutputBudget');
+    expect(n.data.repairs.map((a) => [a.waveId, a.outputBudget, a.costFallback])).toEqual([['abc123-p1', 64000, undefined], ['abc123-p2', 32000, true]]);
+  });
+
+  test('real createLaunchers: the doubled refusal does not reach the run\'s budget-refusal announcement; the fallback\'s would', async () => {
+    const SHARED = { serverClient: { tag: 'shared-client' }, server: { tag: 'shared-server', outputBudget: null } };
+    const scripted = { ...healedB(), 'abc123-p1': (o) => (o.server === REPAIR.server ? { wave: null, exitCode: 1, errorDoc: REFUSED.errorDoc }
+      : wave('abc123-p1', [leg('b', block('b'), 'abc123-p1', 1)])) };
+    const calls = [];
+    const fanoutFn = jest.fn(async (opts) => { calls.push(opts); return scripted[opts.waveId](opts); });
+    const announced = jest.fn();
+    const ctx = makeCtx({ lengthEngine: engines('grant').fn });
+    ctx.launchers = createLaunchers({ fanoutFn, sharedServer: () => SHARED, onBudgetRefusal: announced });
+    const r = await runStage1(ctx);
+    expect(calls.filter((c) => c.waveId === 'abc123-p1').map((c) => [c.outputBudget, c.server])).toEqual([[64000, REPAIR.server], [undefined, SHARED.server]]);
+    expect(announced).not.toHaveBeenCalled();                      // REFUSALANNOUNCED
+    expect(ctx._degraded.value).toBe(false);
+    expect(r.reviews.find((x) => x.modelInput === 'b').conformance).toBe('repaired');
   });
 });
