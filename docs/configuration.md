@@ -273,12 +273,20 @@ own once-only relaunch, at the same budget).
   run's ordinary budget-refusal notice.
 - **If it works**, the seat is healed like any other retried seat and the `Recovered:` line says
   how: `... and was relaunched once at 64000 output tokens`. The run exits 0, unless the healed
-  review has no valid findings block and its findings repairs fail too. Those repairs run on the
-  run's own engine at the original budget, so a review that was cut again at the doubled budget can
-  lose its findings this way. Then a later `Notice: seat <seat>'s findings did not reach the tally — …`
-  corrects the `Recovered:` line, naming both budgets (`its review was retried with 64000 output
-  tokens requested and its repair ran on the run's own engine, started at 32000`, or `ran at the
-  run's own budget` when that is not known; both are budgets requested, which the engine may clamp), and the run exits 2. See
+  review has no valid findings block and its findings repairs fail too. Those repairs (`-p<N>`) run
+  at the same doubled budget, on one more engine of their own, started at that budget and verified
+  exactly as the retry's was. It is started only when such a seat actually launches a repair, is
+  shared by every such seat in the run, and is closed after the last repair; the pre-launch cost
+  estimate and each repair's spend-ledger row use the doubled budget too. If that engine does not
+  start or cannot be verified, the repairs run on the run's own engine at its budget instead, as
+  before (the run's log carries a warning with the engine's error). Repairs of every other seat are
+  unchanged. Then a later `Notice: seat <seat>'s findings did not reach the tally — …` corrects the
+  `Recovered:` line and says where the repairs ran: `its review was retried and its repairs ran with
+  64000 output tokens requested, on an engine started at that budget`; or, after a refused repair
+  engine, `its review was retried with 64000 output tokens requested and its repairs ran on the
+  run's own engine, started at 32000, because the repair engine at 64000 did not start: …` (`ran at
+  the run's own budget` when that is not known); or `… and no findings repair ran` when `--max-cost`
+  left room for none. All are budgets requested, which the engine may clamp. The run exits 2. See
   [A Seat's Findings Did Not Reach the Tally](./troubleshooting.md#a-seats-findings-did-not-reach-the-tally).
 - **If it dies too**, the seat is lost like any other dead seat. There is no third attempt. The
   first attempt keeps its `superseded` row in the run's records. Whatever the retry died of, the

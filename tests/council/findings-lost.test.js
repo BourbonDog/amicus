@@ -18,6 +18,10 @@
  *   LEVERDROPPED    findings-lost-note.js: the BUDGET_LEVER entry dropped from `levers`.
  *   LOSTCHANNELUNREG utils/degrade.js: 'findings-lost' removed from DEGRADE_CHANNELS.
  *   FINISHSILENT    run-finish.js: the findings-lost part dropped from the end-of-run Notice.
+ *   REFUSEDASNOLEG  findings-lost-note.js :: attemptOf: the BUDGET_EXCEEDED arm deleted (B-CL-29).
+ *   REFUSEDNOLEVER  findings-lost-note.js: `refusedAny` dropped from the COST_LEVER / skipped test (B-CL-29).
+ *   CODENOTCARRIED  run-stages.js: `code` dropped from the `tried.push(...)` entry (B-CL-29).
+ *   NOREPAIRRAN     findings-lost-note.js :: healOf: the `ran === 0` arm deleted (B-CL-30).
  */
 
 const fs = require('fs');
@@ -67,7 +71,7 @@ function makeCtx({ models = ['a', 'b'], critic = null, waves = {}, solos = {}, o
         const fn = solos[opts.waveId];
         if (!fn) { throw new Error(`no solo scripted for ${opts.waveId}`); }
         const r = fn(opts);
-        return { ...r, leg: (r.wave.legs && r.wave.legs[0]) || null };
+        return { ...r, leg: (r.wave && r.wave.legs && r.wave.legs[0]) || null };
       }),
     },
     addWave: () => {}, overBudget: () => overBudget(soloCalls), degrade,
@@ -154,16 +158,16 @@ describe('runStage1: a seat whose findings repairs fail is announced and degrade
     ctx.engineServer = () => DEFAULT_ENGINE;
     const r = await runStage1(ctx);
     expect(ctx.launchers.launchWave.mock.calls[1][0]).toMatchObject({ waveId: 'abc123-s1o1', outputBudget: 64000 });
-    // The repairs ride the run's engine: no budget, no engine of their own (B-CL-22 stays open).
+    // No ctx.lengthEngine here (a hand-built ctx): the repairs fall back to the run's engine (B-CL-22's fallback).
     expect(ctx._solos.map((s) => [s.waveId, s.outputBudget, s.engine])).toEqual([['abc123-p1', undefined, undefined], ['abc123-p2', undefined, undefined]]);
     const heal = ctx.degrade.all().find((n) => n.kind === 'heal');
     expect(heal.effect).toBe('The seat is in this council; nothing was lost'); // append-only: stands, and is corrected below
     const [n] = lostOf(ctx);
     expect(n.why).toContain("abc123-p1 ended 'error' (finish 'length'): OUTPUT_LENGTH:");
-    expect(n.why.endsWith("; its review was retried with 64000 output tokens requested and its repair ran on the run's own engine, started at 32000, "
-      + 'so the earlier Recovered line for this seat no longer holds')).toBe(true); // LENGTHHEALBLIND
+    expect(n.why.endsWith("; its review was retried with 64000 output tokens requested and its repairs ran on the run's own engine, started at 32000, "
+      + 'because no repair engine at 64000 was available, so the earlier Recovered line for this seat no longer holds')).toBe(true); // LENGTHHEALBLIND
     expect(n.remedy).toBe('raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)'); // LEVERDROPPED
-    expect(n.data).toMatchObject({ seat: 'b', healedOn: 'abc123-s1o1', outputBudget: 64000, repairOutputBudget: 32000 });
+    expect(n.data).toMatchObject({ seat: 'b', healedOn: 'abc123-s1o1', outputBudget: 64000, repairOutputBudget: 32000, repairEngineRefused: 'no-engine' });
     expect(n.data.repairs[0]).toEqual({ waveId: 'abc123-p1', status: 'error', finish: 'length', reason: REPAIRCUT });
     expect(r.reviews.find((x) => x.modelInput === 'b').findings).toEqual([]);
     expect(ctx._degraded.value).toBe(true);
@@ -182,8 +186,74 @@ describe('runStage1: a seat whose findings repairs fail is announced and degrade
     ctx.engineServer = jest.fn().mockReturnValueOnce(DEFAULT_ENGINE).mockReturnValue(null);
     await runStage1(ctx);
     const [n] = lostOf(ctx);
-    expect(n.why).toContain("its review was retried with 64000 output tokens requested and its repair ran at the run's own budget, "); // REPAIRBUDGETGUESS
+    expect(n.why).toContain("its review was retried with 64000 output tokens requested and its repairs ran at the run's own budget, because "); // REPAIRBUDGETGUESS
     expect(n.data.repairOutputBudget).toBeNull();
+  });
+
+  test('B-CL-30: a LENGTH-healed seat whose repairs were all skipped for --max-cost never reads "its repair ran"', async () => {
+    const ctx = makeCtx({
+      waves: {
+        'abc123-s1': () => wave('abc123-s1', [leg('a', review('a'), 'abc123-s1', 1),
+          leg('b', '', 'abc123-s1', 2, { status: 'error', error: CUT, finish: 'length' })]),
+        'abc123-s1o1': () => wave('abc123-s1o1', [leg('b', prose('b'), 'abc123-s1o1', 1)]),
+      },
+      // The length pass consults the ceiling before its launch; by the repair loop it is full.
+      overBudget: () => ctx.launchers.launchWave.mock.calls.length >= 2,
+    });
+    ctx.engineServer = () => DEFAULT_ENGINE;
+    await runStage1(ctx);
+    const [n] = lostOf(ctx);
+    expect(n.why).toBe("its review's findings block did not validate (NO_FENCED_BLOCK) and its findings repair was skipped: --max-cost had no room"
+      + '; its review was retried with 64000 output tokens requested and no findings repair ran, so the earlier Recovered line for this seat no longer holds'); // NOREPAIRRAN
+    expect(n.why).not.toContain('its repair ran');
+    expect(n.data).toMatchObject({ healedOn: 'abc123-s1o1', outputBudget: 64000, skipped: 'max-cost' });
+    expect(n.data).not.toHaveProperty('repairOutputBudget');
+    expect(n.data).not.toHaveProperty('repairEngineRefused');
+  });
+
+  test('B-CL-29: a repair refused by the pre-launch estimate reads as a cost skip, names the cost lever, and is recorded', async () => {
+    const refused = () => () => ({ wave: null, exitCode: 1, errorDoc: { code: 'BUDGET_EXCEEDED', message: 'estimate over the ceiling' } });
+    const ctx = makeCtx({
+      waves: { 'abc123-s1': () => wave('abc123-s1', [leg('a', review('a'), 'abc123-s1', 1), leg('b', prose('b'), 'abc123-s1', 2)]) },
+      solos: { 'abc123-p1': refused(), 'abc123-p2': refused() },
+    });
+    await runStage1(ctx);
+    const [n] = lostOf(ctx);
+    const R = 'was refused before launch: --max-cost had no room for its estimate';
+    expect(n.why).toBe(`its review's findings block did not validate (NO_FENCED_BLOCK) and neither findings repair ran: abc123-p1 ${R}; abc123-p2 ${R}`); // REFUSEDASNOLEG
+    expect(n.why).not.toContain('returned no leg');
+    expect(n.remedy).toBe('raise --max-cost');                      // REFUSEDNOLEVER
+    expect(n.data.skipped).toBe('max-cost');                        // REFUSEDNOLEVER
+    expect(n.data.repairs).toEqual([{ waveId: 'abc123-p1', status: null, reason: null, refused: 'max-cost' },
+      { waveId: 'abc123-p2', status: null, reason: null, refused: 'max-cost' }]); // CODENOTCARRIED
+  });
+
+  test('B-CL-29: one repair fails, the second is refused before launch: each named for what it was', async () => {
+    const ctx = makeCtx({
+      waves: { 'abc123-s1': () => wave('abc123-s1', [leg('a', review('a'), 'abc123-s1', 1), leg('b', prose('b'), 'abc123-s1', 2)]) },
+      solos: { 'abc123-p1': () => wave('abc123-p1', [leg('b', 'nope', 'abc123-p1', 1)]),
+        'abc123-p2': () => ({ wave: null, exitCode: 1, errorDoc: { code: 'BUDGET_EXCEEDED', message: 'm' } }) },
+    });
+    await runStage1(ctx);
+    const [n] = lostOf(ctx);
+    expect(n.why).toContain("both findings repairs failed: abc123-p1 ended 'complete' but its findings block did not validate (NO_FENCED_BLOCK); "
+      + 'abc123-p2 was refused before launch: --max-cost had no room for its estimate');
+    expect(n.remedy).toBe('raise --max-cost');
+    expect(n.data.skipped).toBe('max-cost');
+  });
+
+  test('a repair that returned no leg for another reason still reads "returned no leg", with no cost lever', async () => {
+    const ctx = makeCtx({
+      waves: { 'abc123-s1': () => wave('abc123-s1', [leg('a', review('a'), 'abc123-s1', 1), leg('b', prose('b'), 'abc123-s1', 2)]) },
+      solos: { 'abc123-p1': () => ({ wave: null, exitCode: 1, errorDoc: { code: 'SOMETHING_ELSE', message: 'm' } }),
+        'abc123-p2': () => ({ wave: null, exitCode: 1, errorDoc: null }) },
+    });
+    await runStage1(ctx);
+    const [n] = lostOf(ctx);
+    expect(n.why).toContain('both findings repairs failed: abc123-p1 returned no leg; abc123-p2 returned no leg');
+    expect(n.remedy).toBeUndefined();
+    expect(n.data.skipped).toBeNull();
+    expect(n.data.repairs).toEqual([{ waveId: 'abc123-p1', status: null, reason: null }, { waveId: 'abc123-p2', status: null, reason: null }]);
   });
 
   test('an ORDINARY-retry-healed seat: the heal clause without budgets', async () => {

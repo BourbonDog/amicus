@@ -13,12 +13,10 @@ All notable changes to Amicus are documented here. Format follows
   first attempt ran at: your `outputBudget`, else an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you
   exported, else the engine's 32,000. If the retry delivers, the `Recovered:` line names the budget
   (`... and was relaunched once at 64000 output tokens`) and the run exits 0, unless the healed
-  review has no valid findings block and its findings repairs, which still run on the run's own
-  engine at the original budget, fail too: then the seat's findings never reach the tally, a
-  `findings-lost` notice corrects the `Recovered:` line and names both budgets (`its review was
-  retried with 64000 output tokens requested and its repair ran on the run's own engine, started at
-  32000`), and the
-  run exits 2 (see Fixed below; running that repair at the doubled budget is BACKLOG B-CL-22); if it dies too, the seat
+  review has no valid findings block and its findings repairs, which run at the same doubled budget
+  (see Fixed below), fail too: then the seat's findings never reach the tally, a
+  `findings-lost` notice corrects the `Recovered:` line and says where the repairs ran, and the
+  run exits 2 (see Fixed below); if it dies too, the seat
   is lost as before, with no third attempt, and its notice names the reservation it was retried at
   (`its once-only retry at 64000 output tokens also ended ...`), whatever killed it — a credit
   refusal included. The retry runs on one engine of its own, started at the
@@ -56,6 +54,21 @@ All notable changes to Amicus are documented here. Format follows
   in `seatsReviewed`, and it is not a lost seat (`seatLoss` and the CI's lost-seat list do not count it).
   A repair that succeeded or was refused, a seat with a valid block, and a dead seat are reported as
   before; a run in which no repair fails is unchanged. (#309)
+- **The findings repairs of a seat healed at double its output budget now run at that budget.** They
+  used to run on the run's own engine at the original budget, so a review that was cut again at the
+  doubled budget tended to lose its repairs to the same limit and its findings with them. They now
+  run on one engine of their own, started at the doubled budget and verified exactly as the retry's
+  engine is (started only when such a seat needs a repair, shared by every such seat in the run,
+  closed after the last repair); their cost estimate and spend-ledger rows use the doubled budget.
+  If that engine does not start or cannot be verified, the repairs run on the run's own engine as
+  before, and the `findings-lost` notice, if the seat ends there, says so and why (`… its repairs ran
+  on the run's own engine, started at 32000, because the repair engine at 64000 did not start: …`;
+  `data.repairEngineRefused`). Repairs of every other seat are unchanged. The same notice no longer
+  says `its repair ran` when no repair ran (it says `no findings repair ran` and records no repair
+  budget), and a repair the pre-launch cost estimate refused now reads `<run>-p<N> was refused before
+  launch: --max-cost had no room for its estimate` with the `raise --max-cost` remedy and
+  `refused: 'max-cost'` in `data.repairs[]`, instead of `returned no leg`. (BACKLOG B-CL-22,
+  B-CL-29, B-CL-30)
 
 ## [4.17.0] - 2026-12-05
 

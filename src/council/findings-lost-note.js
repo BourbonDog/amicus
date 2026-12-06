@@ -8,13 +8,15 @@
  *
  * The outcome: the seat's review carried no valid findings block, and every findings repair
  * `run-stages.js :: runStage1` gave it (at most two `-p<N>` solos) failed, or was skipped because
- * `ctx.overBudget()` said `--max-cost` had no room. The seat ends `conformance: 'unstructured'` with
+ * `ctx.overBudget()` said `--max-cost` had no room (or, B-CL-29, its pre-launch estimate was refused). The seat ends `conformance: 'unstructured'` with
  * zero findings: its prose still reaches the judges and the chair, but it raises nothing. Before
  * this module nothing said so — no Notice, no `degrades[]` record, no "What was lost" row, exit 0 —
  * and a seat healed by a retry kept its earlier `Recovered: ... nothing was lost` line (the sink is
  * append-only, so that line cannot be withdrawn; this note is its correction). Same for any seat on
- * origin/main; #309 made it likelier (a review healed at double the budget is often itself cut, and
- * its repair rides the run's shared engine at the ORIGINAL budget: BACKLOG B-CL-22).
+ * origin/main; #309 made it likelier (a review healed at double the budget is often itself cut). Since
+ * BACKLOG B-CL-22 such a seat's repairs run at that doubled budget on an engine of their own
+ * (`findings-repair-engine.js`), or, when that engine is refused, on the run's own engine at its
+ * budget; the note says which (`place`, below).
  *
  * ONE note per such seat: channel `findings-lost`, kind 'degrade' (run-degrade.js flips `degraded`
  * on that kind alone, which is what moves the exit code). It is NOT a lost seat — its review was
@@ -42,6 +44,12 @@ const { OUTPUT_LENGTH_PREFIX } = require('../utils/output-length');
 const BUDGET_LEVER = 'raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)';
 const COST_LEVER = 'raise --max-cost';
 const COST_SKIP = 'skipped: --max-cost had no room';
+// B-CL-29: a repair the pre-launch estimate refused (`sidecar/fanout.js` mints BUDGET_EXCEEDED; the
+// per-$/Mtok cap shares the code but already passed these models at Stage 1) ran nothing.
+const COST_REFUSED = 'was refused before launch: --max-cost had no room for its estimate';
+const refusedOf = (t) => !t.leg && t.code === 'BUDGET_EXCEEDED';
+// B-CL-22: why a length-healed seat's repairs fell back to the run's own engine.
+const FALLBACK_WHY = { 'engine-failed': 'did not start', 'engine-unverified': 'could not be verified' };
 
 /** The distinct validation codes of a text's findings block, in order. */
 function codesOf(text) {
@@ -57,9 +65,12 @@ function diedOfLength(leg) {
 
 /**
  * One repair attempt: its prose (bounded) and its raw record.
- * @param {{waveId: string, leg: ?object}} t
+ * @param {{waveId: string, leg: ?object, code?: ?string}} t
  */
-function attemptOf({ waveId, leg }) {
+function attemptOf(t) {
+  const { waveId, leg } = t;
+  // Named mutant "REFUSEDASNOLEG": delete this arm (a cost refusal reads "returned no leg").
+  if (refusedOf(t)) { return { prose: `${waveId} ${COST_REFUSED}`, raw: { waveId, status: null, reason: null, refused: 'max-cost' } }; }
   if (!leg) { return { prose: `${waveId} returned no leg`, raw: { waveId, status: null, reason: null } }; }
   const finish = leg.finish === 'length' ? " (finish 'length')" : '';
   const raw = { waveId, status: leg.status || null, ...(leg.finish ? { finish: leg.finish } : {}), reason: leg.error || null };
@@ -76,21 +87,40 @@ function attemptOf({ waveId, leg }) {
 
 /**
  * The heal clause and its data, when the seat's review came from a retry in this run. A length
- * heal names both budgets, each the one an engine was STARTED with: the retry's (`retry.lengthRecovered.budget`) and the one its repair rode
- * — the run's shared engine's budget in force (`ctx.engineServer()`, read as the length pass reads
- * it), or "the run's own budget" when that is not known. Never a guessed number.
+ * heal names the budgets its launches were STARTED with (requested; the engine may clamp either,
+ * #309 G2), never a guessed number: the retry's (`retry.lengthRecovered.budget`) and where the
+ * repairs ran (`place`, from `findings-repair-engine.js :: placeOf`): on the repair engine at that
+ * same budget, or on the run's shared engine at its budget in force (`ctx.engineServer()`, read as
+ * the length pass reads it; "the run's own budget" when unknown), with the reason it fell back.
+ * B-CL-30: when no repair launched (`ran === 0`) it says so and records no repair budget.
+ * @param {object} ctx @param {object} m @param {object} retry
+ * @param {number} ran repairs actually launched @param {?object} place
  */
-function healOf(ctx, m, retry) {
+function healOf(ctx, m, retry, ran, place) {
   const lr = retry && retry.lengthRecovered;
   if (lr && Array.isArray(lr.legs) && lr.legs.includes(m.leg)) { // named mutant "LENGTHHEALBLIND": delete this arm
+    const tail = 'so the earlier Recovered line for this seat no longer holds';
+    const data = { healedOn: m.leg.waveId || null, outputBudget: lr.budget };
+    if (ran === 0) { // named mutant "NOREPAIRRAN": delete this arm
+      return { clause: `; its review was retried with ${lr.budget} output tokens requested and no findings repair ran, ${tail}`, data };
+    }
+    const its = ran === 1 ? 'its repair' : 'its repairs';
+    if (place && place.budget) {
+      return { clause: `; its review was retried and ${its} ran with ${lr.budget} output tokens requested, on an engine started at that budget, ${tail}`,
+        data: { ...data, repairOutputBudget: place.budget } };
+    }
     const handle = typeof ctx.engineServer === 'function' ? ctx.engineServer() : null;
     const repairBudget = budgetInForce(handle);
     // Named mutant "REPAIRBUDGETGUESS": always the number arm (prints "null" for an unknown budget).
-    // Both figures are budgets an engine was STARTED with (requested); the engine may clamp either (#309 G2).
     const at = repairBudget === null ? "at the run's own budget" : `on the run's own engine, started at ${repairBudget}`;
-    return { clause: `; its review was retried with ${lr.budget} output tokens requested and its repair ran ${at}, `
-      + 'so the earlier Recovered line for this seat no longer holds',
-    data: { healedOn: m.leg.waveId || null, outputBudget: lr.budget, repairOutputBudget: repairBudget } };
+    const refused = (place && place.refused) || 'no-engine';
+    // Named mutant "FALLBACKUNBOUNDED": interpolate `place.detail` raw (engine text, unbounded, in prose).
+    const why = FALLBACK_WHY[refused]
+      ? `the repair engine at ${lr.budget} ${FALLBACK_WHY[refused]}: ${place.detail ? boundReason(place.detail) : 'no detail was given'}`
+      : `no repair engine at ${lr.budget} was available`;
+    return { clause: `; its review was retried with ${lr.budget} output tokens requested and ${its} ran ${at}, because ${why}, ${tail}`,
+      data: { ...data, repairOutputBudget: repairBudget, repairEngineRefused: refused,
+        ...(place && place.detail ? { repairEngineDetail: place.detail } : {}) } };
   }
   if (retry && Array.isArray(retry.recoveredLegs) && retry.recoveredLegs.includes(m.leg)) {
     return { clause: '; the seat had been healed by its retry, so the earlier Recovered line for it no longer holds',
@@ -102,19 +132,24 @@ function healOf(ctx, m, retry) {
 /**
  * The note for one seat. `tried` is every `-p<N>` launch the loop made for it, in order; fewer than
  * two means the loop stopped on `ctx.overBudget()` (its only other exit with the findings invalid).
+ * An entry the pre-launch estimate refused (B-CL-29) is a cost skip too: nothing ran.
  * @param {object} ctx run-stages.js's ctx (`engineServer` optional)
- * @param {{m: object, tried: Array<{waveId: string, leg: ?object}>, retry: object}} p
+ * @param {{m: object, tried: Array<{waveId: string, leg: ?object, code?: ?string}>, retry: object,
+ *   place?: ?object}} p `place`: findings-repair-engine.js :: placeOf for this seat
  * @returns {object} a degrade-sink input
  */
-function findingsLostNote(ctx, { m, tried, retry }) {
+function findingsLostNote(ctx, { m, tried, retry, place = null }) {
   const seat = (m.seat && m.seat.id) || m.modelInput;
   const attempts = tried.map(attemptOf);
-  const skipped = tried.length < 2; // named mutant "SKIPINVERTED": `<= 2` (a two-attempt failure reads as skipped)
+  const refusedAny = tried.some(refusedOf);
+  const ran = tried.filter((t) => !refusedOf(t)).length;
+  const short = tried.length < 2; // named mutant "SKIPINVERTED": `<= 2` (a two-attempt failure reads as skipped)
+  const skipped = short || refusedAny; // named mutant "REFUSEDNOLEVER": drop `|| refusedAny`
   const repairs = attempts.length === 0 ? `its findings repair was ${COST_SKIP}`
     : attempts.length === 1
-      ? `its findings repair ${attempts[0].prose}${skipped ? `, and the second was ${COST_SKIP}` : ''}`
-      : `both findings repairs failed: ${attempts.map((a) => a.prose).join('; ')}`;
-  const heal = healOf(ctx, m, retry);
+      ? `its findings repair ${attempts[0].prose}${short ? `, and the second was ${COST_SKIP}` : ''}`
+      : `${ran === 0 ? 'neither findings repair ran' : 'both findings repairs failed'}: ${attempts.map((a) => a.prose).join('; ')}`;
+  const heal = healOf(ctx, m, retry, ran, place);
   // Named mutant "LEVERDROPPED": drop the BUDGET_LEVER entry (a repair that died OUTPUT_LENGTH names no lever).
   const levers = [...(tried.some((t) => diedOfLength(t.leg)) ? [BUDGET_LEVER] : []), ...(skipped ? [COST_LEVER] : [])];
   return {
