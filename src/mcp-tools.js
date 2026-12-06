@@ -652,6 +652,13 @@ function getTools() {
         'Escape hatch: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). ' +
         'Cannot be combined with tools.'
       ),
+      coverage: z.object({
+        bytesShown: z.number().int().nonnegative(), bytesTotal: z.number().int().nonnegative(),
+        filesShown: z.number().int().nonnegative(), filesTotal: z.number().int().nonnegative(),
+      }).strict().optional().describe(
+        'What the council was shown, declared by you: bytesShown of bytesTotal and filesShown of filesTotal (whole numbers, each shown no larger than its total). ' +
+        'Recorded as coverage in run.json and verdict.json and printed in the report; amicus does not measure it. Omit it and the report says the totals were not declared.'
+      ),
       ui: z.boolean().optional().describe(
         'Auto-open the Council Workspace window on this run. Default: opens when the client is ' +
         'Claude Code (local), Electron is installed, a display exists, and config workspace.autoOpen is ' +

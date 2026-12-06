@@ -147,6 +147,9 @@ function buildFoldText(o) {
     ? ` (${cost.source})`
     : '';
   head.push(`Cost: ${formatCost(cost)}${costSourceLabel}`);
+  // #307: what the council was shown, only when the verdict carries a record (council/coverage.js :: coverageLine, the one rendering).
+  const covLine = verdict && verdict.coverage ? require('../council/coverage').coverageLine(verdict.coverage) : null;
+  if (covLine) { head.push(covLine); }
 
   // Review follow-up #1: strip FIRST, then test emptiness on the STRIPPED
   // result — not the raw one. A chair body consisting solely of a marker

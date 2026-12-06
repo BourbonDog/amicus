@@ -192,6 +192,38 @@
               "Build"
             ]
           },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "bytesShown": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "bytesTotal": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "filesShown": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "filesTotal": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "bytesShown",
+              "bytesTotal",
+              "filesShown",
+              "filesTotal"
+            ],
+            "additionalProperties": false
+          },
           "ui": {
             "type": "boolean"
           },

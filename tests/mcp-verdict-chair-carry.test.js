@@ -149,3 +149,31 @@ test('amicus_verdict\'s `record` parameter WARNS that meta.intent must survive a
   expect(describe_).toMatch(/trim/i);
   expect(describe_).toMatch(/ANSWER|task/);
 });
+
+// #307 B4. The coverage record has no input of its own: an outDir that names the run folder is where
+// the prior verdict.json is read, under the same runId guard as the CLI rebuild.
+describe('amicus_verdict carries coverage from the prior verdict.json in outDir', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { buildCoverage } = require('../src/council/coverage');
+  const cov = buildCoverage({ briefing: 'abc' }, { bytesShown: 1, bytesTotal: 2, filesShown: 1, filesTotal: 1 });
+  function project(prior) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-verdict-cov-'));
+    fs.mkdirSync(path.join(dir, 'run'));
+    if (prior) { fs.writeFileSync(path.join(dir, 'run', 'verdict.json'), JSON.stringify(prior)); }
+    return dir;
+  }
+  const call = (dir, extra = {}) => handlers.amicus_verdict({ record: record(), decisions: [], outDir: 'run', ...extra }, dir);
+
+  test('a prior verdict with coverage keeps it through the rebuild', async () => {
+    // Named mutant "COVERAGEDROPPEDONREBUILD": drop `coverage: priorCoverage` in mcp-server.js :: amicus_verdict; reddens this test.
+    expect(verdictOf(await call(project({ runId: 'r', coverage: cov }))).coverage).toEqual(cov);
+  });
+  test('a prior verdict without one, a foreign runId, no prior file and no outDir add none', async () => {
+    expect('coverage' in verdictOf(await call(project({ runId: 'r' })))).toBe(false);
+    expect('coverage' in verdictOf(await call(project({ runId: 'other', coverage: cov })))).toBe(false);
+    expect('coverage' in verdictOf(await call(project(null)))).toBe(false);
+    expect('coverage' in verdictOf(await handlers.amicus_verdict({ record: record(), decisions: [] }, project({ runId: 'r', coverage: cov })))).toBe(false);
+  });
+});

@@ -122,6 +122,35 @@
         }
       }
     },
+    "coverage": {
+      "description": "#307, optional. What the council was shown, declared by the caller (`council run --coverage <file.json>`; MCP `coverage`) and recorded once per run. `access` is `tree` when the seats could read the project folder (a local seat tool or --agent), else `briefing-only`. `tools` names the seat and judge tools (`agent:<Plan|Build>` under --agent). `parts` is one entry per briefing part (always one today): `briefingBytes` is the size of the briefing text; `shown` and `total` appear only when the caller declared them. Every new engine run writes it; a document built from inputs that have none omits the key.",
+      "type": "object",
+      "required": ["access", "tools", "parts"],
+      "properties": {
+        "access": { "enum": ["briefing-only", "tree"] },
+        "tools": {
+          "type": "object",
+          "required": ["seats", "judges"],
+          "properties": {
+            "seats": { "type": "array", "items": { "type": "string" } },
+            "judges": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["briefingBytes"],
+            "properties": {
+              "briefingBytes": { "type": "integer", "minimum": 0 },
+              "shown": { "type": "object", "properties": { "bytes": { "type": "integer", "minimum": 0 }, "files": { "type": "integer", "minimum": 0 } } },
+              "total": { "type": "object", "properties": { "bytes": { "type": "integer", "minimum": 0 }, "files": { "type": "integer", "minimum": 0 } } }
+            }
+          }
+        }
+      }
+    },
     "chairAttempts": {
       "description": "v4.6.2 PR5 (LC-5): one entry per resolved chair fallback-walk attempt (ch1/ch2/ch3 — the ch4 VERDICT-line repair is not an attempt, see classifyChairAttempt), checkpointed incrementally so a mid-walk kill preserves the attempts already resolved. Additive; absent on chairless (cost-skipped) runs and on every pre-PR5 run.",
       "type": "array",

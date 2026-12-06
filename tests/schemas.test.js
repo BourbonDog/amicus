@@ -593,3 +593,45 @@ describe('schema publishing (v4.0 §7)', () => {
     expect(doc).toContain('ledger');
   });
 });
+
+// #307 B4: `coverage` on council-run and council-verdict. Both schemas are open at the top level, so an
+// ajv pass alone proves nothing about a new key: the shape is also shown to be enforced when present.
+describe('#307: coverage (access enum, tools, parts minItems 1) on council-run and council-verdict', () => {
+  const avInput = require('./council/fixtures/av-receiver-input');
+  const { tally } = require('../src/council/tally');
+  const { buildVerdict } = require('../src/council/verdict');
+  const { buildCoverage } = require('../src/council/coverage');
+  const declared = { bytesShown: 239995, bytesTotal: 2853750, filesShown: 60, filesTotal: 521 };
+  const coverages = [
+    buildCoverage({ briefing: 'abc' }, null),
+    buildCoverage({ briefing: 'abc', seatTools: ['read', 'glob', 'grep'], seatToolsLocal: true }, declared),
+    buildCoverage({ briefing: 'abc', agent: 'Plan' }, declared),
+  ];
+  const verdictWith = (coverage) => buildVerdict(tally(avInput), [], { coverage });
+  const runWith = (coverage) => ({ schemaVersion: 2, type: 'council-run', runId: 'r', status: 'complete', stages: [], bench: ['a', 'b'], chair: 'c', coverage });
+
+  test.each(coverages.map((c, i) => [i, c]))('a built verdict and a run document with coverage %#  validate', (_i, c) => {
+    expect(verdictWith(c).coverage).toEqual(c);
+    expectValid(compile('council-verdict'), verdictWith(c));
+    expectValid(compile('council-run'), runWith(c));
+  });
+
+  test.each([
+    ['an unknown access', (c) => ({ ...c, access: 'everything' })],
+    ['empty parts', (c) => ({ ...c, parts: [] })],
+    ['parts without briefingBytes', (c) => ({ ...c, parts: [{}] })],
+    ['tools.seats as a string', (c) => ({ ...c, tools: { ...c.tools, seats: 'read' } })],
+    ['a negative size', (c) => ({ ...c, parts: [{ briefingBytes: -1 }] })],
+    ['a missing tools', (c) => { const { tools, ...rest } = c; return rest; }],
+  ])('%s is rejected by both schemas', (_n, mutate) => {
+    const bad = mutate(coverages[1]);
+    expect(compile('council-verdict')(verdictWith(bad))).toBe(false);
+    expect(compile('council-run')(runWith(bad))).toBe(false);
+  });
+
+  test('a verdict built without coverage carries no key and still validates', () => {
+    const v = buildVerdict(tally(avInput), []);
+    expect('coverage' in v).toBe(false);
+    expectValid(compile('council-verdict'), v);
+  });
+});

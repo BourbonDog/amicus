@@ -297,3 +297,48 @@ describe('tools/agent are declared on the amicus_council_run schema (spec 2026-0
     expect(schema.safeParse({ ...base, tools: 'read' }).success).toBe(false);
   });
 });
+
+// #307 B4. RED-at-HEAD: the `coverage` argument did not exist. The parent writes the declared numbers to
+// <runDir>/coverage.json and passes that path; no agent-supplied path is read.
+describe('coverage', () => {
+  const GOOD = { bytesShown: 239995, bytesTotal: 2853750, filesShown: 60, filesTotal: 521 };
+  const outDirOf = (args) => args[args.indexOf('--out-dir') + 1];
+
+  test('reaches the child as --coverage <runDir>/coverage.json holding exactly the declared numbers', async () => {
+    const calls = [];
+    const res = await handleCouncilRunTool(input({ coverage: GOOD }), tmp, helpers(calls));
+    expect(res.isError).toBeUndefined();
+    const args = calls[0].args;
+    const file = args[args.indexOf('--coverage') + 1];
+    expect(file).toBe(path.join(outDirOf(args), 'coverage.json'));
+    expect(path.isAbsolute(file)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(file, 'utf-8'))).toEqual(GOOD);
+  });
+
+  test('omitted: no flag and no file (argv byte-unchanged)', async () => {
+    const calls = [];
+    await handleCouncilRunTool(input(), tmp, helpers(calls));
+    expect(calls[0].args).not.toContain('--coverage');
+    expect(fs.existsSync(path.join(outDirOf(calls[0].args), 'coverage.json'))).toBe(false);
+  });
+
+  test('shown above total is refused before anything is written or spawned', async () => {
+    const calls = [];
+    const before = fs.readdirSync(tmp).sort();
+    const res = await handleCouncilRunTool(input({ coverage: { ...GOOD, filesShown: GOOD.filesTotal + 1 } }), tmp, helpers(calls));
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toMatch(/^council_coverage_invalid: "filesShown" is larger than "filesTotal"/);
+    expect(calls).toHaveLength(0);
+    expect(fs.readdirSync(tmp).sort()).toEqual(before);
+  });
+
+  test('the schema is a strict object of four non-negative integers', () => {
+    const shape = getTools().find((t) => t.name === 'amicus_council_run').inputSchema.coverage;
+    expect(shape.safeParse(GOOD).success).toBe(true);
+    expect(shape.safeParse(undefined).success).toBe(true);
+    for (const bad of [{ ...GOOD, extra: 1 }, { ...GOOD, bytesShown: -1 }, { ...GOOD, filesTotal: 1.5 },
+      { ...GOOD, bytesTotal: '5' }, { bytesShown: 1 }, 'x', 5]) {
+      expect(shape.safeParse(bad).success).toBe(false);
+    }
+  });
+});

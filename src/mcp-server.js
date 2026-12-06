@@ -1541,8 +1541,22 @@ const handlers = {
       // explicit input; omitted → null, never fabricated.
       // #87: seatLoss/degrades get the same additive-passthrough treatment —
       // present only when the caller supplies them, never fabricated here.
+      // #307: coverage is the one loss surface with no input of its own: when an outDir names the run
+      // folder, its prior verdict.json (the same file this rebuild replaces) is where the record is
+      // carried from, under the same runId guard; no outDir, or one outside the project, carries none.
+      // The folder passes the same write door the render below uses BEFORE anything is read through it
+      // (council/run-dir-guard.js :: guardRunDir: tests/mcp-project-arg-door.test.js pins that a network or
+      // link path is never touched); a refusal here only means no prior coverage, the render still answers it.
+      let priorCoverage = null;
+      if (input.outDir) {
+        const priorCwd = project || getProjectDir(input.project);
+        const priorDir = path.resolve(priorCwd, String(input.outDir));
+        const pg = isPathInside(priorDir, priorCwd)
+          ? require('./council/run-dir-guard').guardRunDir(priorCwd, priorDir, { inside: true, flag: 'an outDir' }) : { ok: false };
+        if (pg.ok) { priorCoverage = require('./council/coverage').readPriorVerdictCoverage(pg.physical, input.record && input.record.meta && input.record.meta.runId); }
+      }
       const verdict = buildVerdict(input.record, input.decisions || [],
-        { overallVerdict: input.overallVerdict,
+        { overallVerdict: input.overallVerdict, coverage: priorCoverage,
           ...(input.seatLoss ? { seatLoss: input.seatLoss } : {}),
           ...(Array.isArray(input.degrades) && input.degrades.length ? { degrades: input.degrades } : {}) });
       if (!input.render) {

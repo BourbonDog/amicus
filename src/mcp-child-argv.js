@@ -92,7 +92,7 @@ const COMMANDS = Object.freeze({
     'prompt-file': PATH, 'run-id': ID, 'out-dir': PATH, json: BOOL, cwd: PATH, models: MODELS, chair: MODEL,
     client: CLIENT, critic: MODEL, lenses: LENSES, timeout: AMOUNT, 'max-cost': AMOUNT, gateway: GATEWAY,
     'council-name': REF, 'dropped-members': JSON_ARRAY, debate: BOOL, 'claude-review': PATH,
-    'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT } },
+    'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT, coverage: PATH } },
   setup: { positionals: 0, flags: {} },
 });
 
@@ -133,7 +133,7 @@ const MCP_ARG_ROUTES = Object.freeze({
   amicus_council_run: { briefingFile: 'file', models: '--models', council: '--models', chair: '--chair',
     critic: '--critic', lenses: '--lenses', outDir: '--out-dir', maxCost: '--max-cost', timeoutMinutes: '--timeout',
     gateway: '--gateway', debate: '--debate', claudeReviewFile: '--claude-review', noCostGate: '--no-cost-gate',
-    onComplete: IN, pack: IN, tag: '--tag', intent: '--intent', tools: '--tools', agent: '--agent', ui: IN, project: IN },
+    onComplete: IN, pack: IN, tag: '--tag', intent: '--intent', tools: '--tools', agent: '--agent', coverage: '--coverage', ui: IN, project: IN },
   amicus_spend: { since: IN, wave: IN, council: IN, filterProject: IN, model: IN, op: IN, failed: IN, groupBy: IN, rows: IN },
   amicus_guide: {},
 });

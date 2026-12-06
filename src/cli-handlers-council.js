@@ -242,12 +242,12 @@ function runVerdict(args, useJson) {
       || (ownRunDoc && runDoc.intent === 'task')
       || readPriorVerdictIntent(runDir, record.meta.runId) === 'task') ? 'task' : 'review';
     const overallVerdict = readOverallVerdict(runDir, record.meta.runId, intent);
-    // #87: tally.json carries neither seatLoss nor degrades — recover both from
-    // the run folder's verdict the same way the chair line is recovered.
+    // #87 (+ #307 coverage): tally.json carries none of seatLoss, degrades, coverage —
+    // recover each from the run folder's verdict the same way the chair line is recovered.
     const prior = readPriorVerdictSurfaces(runDir, record.meta.runId);
     verdict = buildVerdict(record, decisions, { overallVerdict, intent,
       ...(prior.seatLoss ? { seatLoss: prior.seatLoss } : {}),
-      ...(prior.degrades ? { degrades: prior.degrades } : {}) });
+      ...(prior.degrades ? { degrades: prior.degrades } : {}), coverage: require('./council/coverage').readPriorVerdictCoverage(runDir, record.meta.runId) });
   }
   catch (e) {
     return failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: `cannot build verdict: ${e.message}`,

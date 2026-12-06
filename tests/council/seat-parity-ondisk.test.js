@@ -87,7 +87,12 @@ describe('unique-alias bench: on-disk artifact parity (plan §3.5)', () => {
 
   test('all five documents exist and none contains a seat key or a placeholder id', () => {
     const hits = [];
-    for (const [name, text] of Object.entries(raw)) {
+    // #307 B4: every engine run now writes a top-level `coverage` record whose `tools.seats` lists TOOL NAMES
+    // (council/coverage.js :: buildCoverage), not seat keys, so that one block is set aside before the scan; the
+    // rest of each document is searched exactly as before.
+    const withoutCoverage = (text) => { const d = JSON.parse(text); delete d.coverage; return JSON.stringify(d, null, 2); };
+    for (const [name, rawText] of Object.entries(raw)) {
+      const text = withoutCoverage(rawText);
       for (const needle of FORBIDDEN) { if (text.includes(needle)) { hits.push(`${name} contains ${needle}`); } }
     }
     expect(hits).toEqual([]);

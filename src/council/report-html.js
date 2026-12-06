@@ -168,7 +168,7 @@ td.c { text-align: center; }
 .legend { font-size: .85rem; }
 </style></head><body>
 <h1>Council Report — ${esc(h.runType)} (${esc(h.runId)})</h1>
-<p class="meta">${meta}</p>
+<p class="meta">${meta}</p>${h.coverage ? `\n<p class="meta">${esc(h.coverage)}</p>` : ''}
 <h2>${summaryHeading}</h2>
 <table><tr><th>Tier</th><th>Count</th></tr>${tierRows}</table>${qualifier}${lostSection}${notesSection}
 <h2>Adjudication matrix</h2>

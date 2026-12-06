@@ -252,7 +252,7 @@ function toModel(verdict, wave) {
       // renaming the key would edit two files to say the same thing.
       runType: intent === 'task' ? 'task' : (verdict.runType || 'review'),
       runId: verdict.runId, date: verdict.date,
-      chair: verdict.chair, council, claudeInCouncil: verdict.claudeInCouncil === true,
+      chair: verdict.chair, council, claudeInCouncil: verdict.claudeInCouncil === true, ...require('./coverage').headerField(verdict.coverage), // #307: emit-when-set
     },
     intent,
     tierCounts: verdict.tierCounts || { Confirmed: 0, Contested: 0, Singleton: 0, Disputed: 0 },

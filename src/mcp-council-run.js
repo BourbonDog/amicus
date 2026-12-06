@@ -125,6 +125,9 @@ async function handleCouncilRunTool(input, project, helpers) {
       (typeof input.maxCost !== 'number' || !Number.isFinite(input.maxCost) || input.maxCost <= 0)) {
     return textResult('maxCost must be a positive number.', true);
   }
+  // #307: the declared coverage is checked here, before anything is written or spawned; the child re-reads the file it is given (council/coverage.js).
+  const badCoverage = input.coverage === undefined ? null : require('./council/coverage').checkDeclared(input.coverage);
+  if (badCoverage) { return textResult(badCoverage, true); }
   // Spec 2026-09-11 §4 (P2-R28 supersedes P2-R25): --tools/--agent are refused together, before either is consulted, on every door. Tools that never touch the tree (webfetch, websearch, todowrite) ride through; local tools are refused naming the CLI.
   const toolsIn = (input.tools === undefined || input.tools === null) ? undefined : (Array.isArray(input.tools) ? input.tools : [String(input.tools)]);
   const mcpWording = (m) => m.replace(/^--tools:/, 'tools:').replace(/--agent Build/g, 'agent: "Build"').replace(/(?<!run )--tools/g, 'tools').replace(/--agent/g, 'agent'); // C6 (P2-R35): rewrites flag wording EXCEPT inside an actual `council run --tools ...` CLI suggestion (resolveRemoteOnlyTools's local-tool message), which stays literal.
@@ -182,12 +185,16 @@ async function handleCouncilRunTool(input, project, helpers) {
   // Named mutant TOOLSEMITALWAYS: `mt.ids` (an array) is always truthy even when empty — swapping `.length` for a bare `mt.ids` check pushes `--tools ''` on every run; reddens 'absent tools/agent leave the argv byte-identical' in tests/mcp-council-run.test.js.
   if (mt.ids.length) { args.push('--tools', mt.ids.join(',')); }
   if (input.agent) { args.push('--agent', input.agent); }
+  // #307: the parent writes the declared numbers to <runDir>/coverage.json below and passes that path; no agent-supplied path is read.
+  const coveragePath = path.join(runDir, 'coverage.json');
+  if (input.coverage) { args.push('--coverage', coveragePath); }
   // Fail closed, before the first write: the rule is required here, never injected, and the starter must be present.
   if (typeof helpers.spawnFn !== 'function') { return textResult('Failed to start council run: no child process starter was supplied.', true); }
   try { require('./mcp-child-argv').judgeChildArgv(args, { models: bench, lenses, tools: mt.ids }); } catch (err) { return textResult(`Failed to start council run: ${err.message}`, true); }
   try {
     fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
     require('./utils/run-file-write').writeRunFile(briefingPath, briefing, { mode: 0o600 }); // refused when briefing.md is a link
+    if (input.coverage) { require('./utils/run-file-write').writeRunFile(coveragePath, JSON.stringify(input.coverage), { mode: 0o600 }); }
     runState.initRun(runDir, {
       schemaVersion: 2, type: 'council-run', runId, status: 'running', stages: [],
       bench, chair, critic, lenses, labelMap: null,

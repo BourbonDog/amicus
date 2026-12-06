@@ -22,7 +22,7 @@ const SAMPLE = {
   models: 'gemini,openrouter/x/y:free', 'wave-id': 'w1w2w3w4', 'run-id': 'r1r2r3r4', 'out-dir': `${ABS}/council-r1`,
   chair: 'deepseek', critic: 'gpt', lenses: 'security review,cost', 'council-name': 'budget',
   'dropped-members': JSON.stringify([{ member: 'deepseek', reason: 'not "listed" here' }]),
-  'claude-review': `${ABS}/review.md`, intent: 'task', tools: 'webfetch,websearch',
+  'claude-review': `${ABS}/review.md`, intent: 'task', tools: 'webfetch,websearch', coverage: `${ABS}/coverage.json`,
 };
 /** What src/cli.js :: parseValue makes of a sample. */
 const parsedValue = (flag, v) => {

@@ -1,0 +1,172 @@
+// src/council/coverage.js
+'use strict';
+
+/**
+ * @module council/coverage
+ * #307: the coverage record says what the council was shown. The caller declares
+ * the size of the material (`--coverage <file.json>`, MCP `coverage`); the engine
+ * adds what it knows itself (the briefing's size, the seat and judge tools, whether
+ * the seats could read the project folder) and writes one record to run.json and
+ * verdict.json. Reports and the Workspace fold print it through `coverageLine`,
+ * the one rendering, so the surfaces cannot word it two ways.
+ *
+ * The record is a statement by the caller, not a measurement: nothing here
+ * checks the numbers against a tree. What IS checked is that the file is
+ * well-formed, so a typo cannot print as a fact (refused before any launch).
+ */
+
+const fs = require('fs');
+const { safeFragment, collapseExcerpt } = require('../utils/text-sanitize');
+
+const INVALID = 'council_coverage_invalid';
+/** What a valid file looks like, appended to every refusal so the message stands alone. */
+const VALID_SHAPE = 'a valid file is JSON like {"bytesShown": 239995, "bytesTotal": 2853750, "filesShown": 60, "filesTotal": 521}, four whole numbers with each shown no larger than its total';
+/** A coverage file is four numbers; anything larger is not one. */
+const MAX_COVERAGE_FILE_BYTES = 8192;
+const ACCESS = ['briefing-only', 'tree'];
+const KEYS = ['bytesShown', 'bytesTotal', 'filesShown', 'filesTotal'];
+
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+const refusal = (detail) => ({ ok: false, message: `${INVALID}: ${detail}; ${VALID_SHAPE}` });
+
+/**
+ * Read and validate a `--coverage` file.
+ * @param {string} file absolute path
+ * @returns {{ok: true, declared: {bytesShown: number, bytesTotal: number, filesShown: number, filesTotal: number}}
+ *   | {ok: false, message: string}}
+ */
+function readCoverageFile(file) {
+  let text;
+  try {
+    if (fs.statSync(file).size > MAX_COVERAGE_FILE_BYTES) { return refusal(`${collapseExcerpt(file, 200)} is larger than ${MAX_COVERAGE_FILE_BYTES} bytes`); }
+    text = fs.readFileSync(file, 'utf-8');
+  } catch (e) { return refusal(`cannot read ${collapseExcerpt(file, 200)}: ${collapseExcerpt(e.message, 200)}`); }
+  let doc;
+  try { doc = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return refusal(`${collapseExcerpt(file, 200)} is not valid JSON`); }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) { return refusal('the file must hold one JSON object'); }
+  for (const k of KEYS) {
+    if (!isCount(doc[k])) { return refusal(`"${k}" must be a non-negative whole number`); }
+  }
+  if (doc.bytesShown > doc.bytesTotal) { return refusal('"bytesShown" is larger than "bytesTotal"'); }
+  if (doc.filesShown > doc.filesTotal) { return refusal('"filesShown" is larger than "filesTotal"'); }
+  return { ok: true, declared: { bytesShown: doc.bytesShown, bytesTotal: doc.bytesTotal, filesShown: doc.filesShown, filesTotal: doc.filesTotal } };
+}
+
+/** The MCP object's twin of readCoverageFile's checks: `null` when valid, else the refusal message. */
+function checkDeclared(doc) {
+  if (!doc || typeof doc !== 'object') { return refusal('coverage must be an object').message; }
+  for (const k of KEYS) { if (!isCount(doc[k])) { return refusal(`"${k}" must be a non-negative whole number`).message; } }
+  if (doc.bytesShown > doc.bytesTotal) { return refusal('"bytesShown" is larger than "bytesTotal"').message; }
+  if (doc.filesShown > doc.filesTotal) { return refusal('"filesShown" is larger than "filesTotal"').message; }
+  return null;
+}
+
+/**
+ * The coverage record for a run.
+ * @param {{briefing: string, seatTools?: string[], seatToolsLocal?: boolean, agent?: string}} o run options
+ * @param {?{bytesShown: number, bytesTotal: number, filesShown: number, filesTotal: number}} declared
+ * @returns {{access: string, tools: {seats: string[], judges: string[]}, parts: Array<object>}}
+ */
+function buildCoverage(o, declared) {
+  const agent = o.agent ? [`agent:${o.agent}`] : null;
+  return {
+    access: (o.seatToolsLocal || o.agent) ? 'tree' : 'briefing-only',
+    tools: { seats: agent || (Array.isArray(o.seatTools) ? o.seatTools.slice() : []), judges: agent ? agent.slice() : [] },
+    parts: [{ briefingBytes: Buffer.byteLength(String(o.briefing || ''), 'utf8'),
+      ...(declared ? { shown: { bytes: declared.bytesShown, files: declared.filesShown },
+        total: { bytes: declared.bytesTotal, files: declared.filesTotal } } : {}) }],
+  };
+}
+
+/**
+ * Validate the preflight and write the record, once, before any launch.
+ * @param {object} o run options (briefing, seatTools, seatToolsLocal, agent, runDir, coverageFile?)
+ * @returns {{coverage: ?object, error: ?{code: string, message: string}}}
+ */
+function prepareCoverage(o) {
+  let declared = null;
+  if (o.coverageFile) {
+    const r = readCoverageFile(o.coverageFile);
+    if (!r.ok) { return { coverage: null, error: { code: 'BAD_ARGS', message: r.message } }; }
+    declared = r.declared;
+  }
+  const coverage = buildCoverage(o, declared);
+  o.coverage = coverage;   // read by run-finish.js :: finishRun for the verdict
+  require('./run-state').checkpoint(o.runDir, { coverage });
+  return { coverage, error: null };
+}
+
+const shortStrings = (a) => Array.isArray(a) && a.length <= 16 && a.every((s) => typeof s === 'string' && s.length <= 64);
+const countPair = (p) => p === undefined || (!!p && typeof p === 'object' && isCount(p.bytes) && isCount(p.files));
+const copyPair = (p) => (p ? { bytes: p.bytes, files: p.files } : undefined);
+
+/**
+ * A clean copy of a coverage record from a document on disk, or null when it is not one.
+ * The shape is validated, not trusted: accepted are the two known `access` values, two
+ * arrays of short strings, and a non-empty `parts` of objects with numeric fields.
+ * @param {*} c
+ * @returns {?object}
+ */
+function sanitizeCoverage(c) {
+  if (!c || typeof c !== 'object' || !ACCESS.includes(c.access)) { return null; }
+  if (!c.tools || !shortStrings(c.tools.seats) || !shortStrings(c.tools.judges)) { return null; }
+  if (!Array.isArray(c.parts) || c.parts.length === 0 || c.parts.length > 16) { return null; }
+  const ok = c.parts.every((p) => !!p && typeof p === 'object' && isCount(p.briefingBytes) && countPair(p.shown) && countPair(p.total));
+  if (!ok) { return null; }
+  return { access: c.access, tools: { seats: c.tools.seats.slice(), judges: c.tools.judges.slice() },
+    parts: c.parts.map((p) => ({ briefingBytes: p.briefingBytes,
+      ...(p.shown ? { shown: copyPair(p.shown) } : {}), ...(p.total ? { total: copyPair(p.total) } : {}) })) };
+}
+
+/**
+ * The coverage a Stage-5 rebuild carries forward: the run folder's own verdict.json is the
+ * only source, a foreign runId never leaks (the guard readPriorVerdictSurfaces uses:
+ * `!runId || prior.runId === runId`), and absence yields null, so a rebuild preserves and
+ * never invents. A separate function: verdict.js :: readPriorVerdictSurfaces is pinned to
+ * return exactly {seatLoss, degrades}.
+ * @param {string} runDir
+ * @param {string} [runId]
+ * @returns {?object}
+ */
+function readPriorVerdictCoverage(runDir, runId) {
+  try {
+    const prior = JSON.parse(require('../utils/run-file-read').readRunFile(require('path').join(runDir, 'verdict.json')));
+    if (!runId || prior.runId === runId) { return sanitizeCoverage(prior.coverage); }
+  } catch { /* no prior verdict.json, or unreadable: nothing to carry */ }
+  return null;
+}
+
+/** Group thousands with a comma, whatever the machine's locale. */
+const num = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/**
+ * The one line every surface prints, or null when `c` is not a coverage record.
+ * @param {*} c
+ * @returns {?string}
+ */
+function coverageLine(c) {
+  const k = sanitizeCoverage(c);
+  if (!k) { return null; }
+  const bytes = num(k.parts.reduce((n, p) => n + p.briefingBytes, 0));
+  const sum = (key, f) => num(k.parts.reduce((n, p) => n + p[key][f], 0));
+  const declared = k.parts.every((p) => p.shown && p.total);
+  const shown = declared ? `shown ${sum('shown', 'bytes')} of ${sum('total', 'bytes')} bytes and ${sum('shown', 'files')} of ${sum('total', 'files')} files` : null;
+  const names = (a) => a.map((s) => safeFragment(s)).sort().join(', ');
+  const judges = `judges: ${k.tools.judges.length ? names(k.tools.judges) : 'no tools'}`;
+  if (k.access === 'tree') {
+    return `Coverage: seats could read the project folder (${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}); briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;
+  }
+  const seats = `seats: ${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}`;
+  return declared
+    ? `Coverage: briefing only, ${bytes} bytes; ${shown}; ${seats}; ${judges}`
+    : `Coverage: not declared; the council saw the briefing only (${bytes} bytes); ${seats}; ${judges}`;
+}
+
+/** The report model's header field: {coverage: <line>} for a verdict carrying a record, else {} (so a header without one is unchanged). */
+function headerField(c) {
+  const line = coverageLine(c);
+  return line === null ? {} : { coverage: line };
+}
+
+module.exports = { headerField, readCoverageFile, checkDeclared, buildCoverage, prepareCoverage, sanitizeCoverage,
+  readPriorVerdictCoverage, coverageLine, INVALID };

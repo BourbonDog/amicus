@@ -27,6 +27,8 @@ function renderMd(m) {
   const meta = [h.date, h.chair ? `chair: ${h.chair}` : null, `council: ${h.council.join(', ')}`,
     h.claudeInCouncil ? 'Claude in council' : null].filter(Boolean).join(' · ');
   out.push(`\n_${meta}_\n`);
+  // #307: the coverage line, only when the verdict carries a record. Named mutant "COVERAGEALWAYS": print `h.coverage || 'Coverage: not declared'`; reddens the pinned report snapshots and tests/council/coverage.test.js "neither renderer prints a Coverage line when the verdict has none".
+  if (h.coverage) { out.push(`${h.coverage}\n`); }
 
   // v4.9 PR #200 round-4 B1: the section carrying the run's PRIMARY summary is
   // named for what the run PRODUCED. A task run has no verdict — its chair closes
