@@ -277,4 +277,4 @@ Save the chair's output to the run folder as `verdict.md`.
     the chair's synthesis and the decision log. Prefer the renderer's Markdown over
     hand-assembling the matrix by hand.
 
-Tell the user exactly which files were written and where, leading with `report.html`, **and present the verdict inline in chat** — the chair's overall assessment (verbatim or lightly trimmed) plus the tier counts (Confirmed/Disputed/Contested/Singleton) and what was applied. Never hand over only file paths.
+Tell the user exactly which files were written and where, leading with `report.html`, **and present the verdict inline in chat** — the chair's overall assessment (verbatim or lightly trimmed) plus the tier counts (Confirmed/Disputed/Contested/Singleton, plus Unchecked when any) and what was applied. Never hand over only file paths.

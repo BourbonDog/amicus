@@ -109,7 +109,8 @@ absolute path in all path arguments.
 **Prepare material for council models:**
 - Large, linked, or heavily marked-up sources → extract clean text to a small, clearly-named file
   in the run folder (briefing hygiene: token cost and model focus), then put what the council
-  needs to see into the briefing itself. A review seat cannot open a file the briefing only names.
+  needs to see into the briefing itself. By default a review seat cannot open a file the briefing
+  only names.
 - Small, clean text → feed inline in the briefing.
 
 **Author ONE briefing file: `<run-folder>/briefing.md`.** This is the only briefing Claude
@@ -472,7 +473,7 @@ The fast path retires the manual path's two hand-written artifacts: there is no
 `report.html`/`report.md`) and no `verdict.md` (the chair's prose is `chair-output.md`, written by
 the engine). Do not recreate them — `MANUAL-ORCHESTRATION.md` is where they still live.
 
-Tell the user exactly which files were written and where, leading with `report.html`, **and present the verdict inline in chat** — the chair's overall assessment (verbatim or lightly trimmed), its closing `VERDICT:`/`ANSWER:` line, plus the tier counts (Confirmed/Disputed/Contested/Singleton) and what was applied. On a task run lead with the answer itself, not the process. Never hand over only file paths.
+Tell the user exactly which files were written and where, leading with `report.html`, **and present the verdict inline in chat** — the chair's overall assessment (verbatim or lightly trimmed), its closing `VERDICT:`/`ANSWER:` line, plus the tier counts (Confirmed/Disputed/Contested/Singleton, plus Unchecked when any) and what was applied. On a task run lead with the answer itself, not the process. Never hand over only file paths.
 
 ---
 

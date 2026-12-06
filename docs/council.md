@@ -144,8 +144,8 @@ Key semantics:
   file is refused before any model is launched (exit 1, recorded in `run.json`). amicus does not
   measure the numbers, it records them. The engine adds what it knows itself and writes one
   `coverage` record to `run.json` and `verdict.json`: `access` (`briefing-only`, or `tree` when the
-  run granted seats local tools such as `read` or `grep` through `--tools`, or used `--agent`), `tools` (`seats` and `judges`,
-  the tools granted to each), and `parts` (one entry today: the briefing's `briefingBytes`, plus
+  run granted seats local tools such as `read` or `grep` through `--tools`, or used `--agent`),
+  `tools` (`seats` and `judges`, the tools granted to each), and `parts` (one entry today: the briefing's `briefingBytes`, plus
   `shown` and `total`, each `{bytes, files}`, when the numbers were declared). The report header
   and the Workspace print it as one `Coverage: …` line; without the flag the line says the totals
   were not declared. The MCP tool `amicus_council_run` takes the same four numbers as a
@@ -995,12 +995,13 @@ A finding with `unchecked` text or an `unverifiable` vote adds optional keys to 
 | `d >= 1` (and not Disputed) | Contested | thin if `a+d<=1`, else solid |
 | else (`a === 0 && d === 0`) | Singleton | thin |
 
-Disputed is decided first, so a finding the raiser marked and two peers dispute is Disputed. No
-judge has read access today, so a raiser's mark always holds: a marked finding with two agrees and no
-dispute is Unchecked, not Confirmed. A run with no mark and no `unverifiable` vote gets exactly the
-tiers the first, third, fourth and fifth rows give. Judges are told to vote `unverifiable` rather than
-`agree` when they cannot check a claim, so a run whose seats saw only the briefing shows fewer
-Confirmed findings than before.
+Disputed is decided first, so a finding the raiser marked and two peers dispute is Disputed. By
+default judges have no tools, and a raiser's mark is not lifted by a judge's agreement in this
+release (whatever tools the run granted), so a marked finding is Unchecked unless it is Disputed:
+with two agrees and no dispute it is Unchecked, not Confirmed. A run with no mark and no
+`unverifiable` vote gets exactly the tiers the first, third, fourth and fifth rows give. Judges are
+told to vote `unverifiable` rather than `agree` when they cannot check a claim, so a run whose seats
+saw only the briefing shows fewer Confirmed findings than before.
 
 A lone corroborating peer (`a=1, d=0`) ranks as **Confirmed (thin)** — it must not rank weaker than
 a lone disputing peer (`a=0, d=1`, which is **Contested (thin)**). A 2-vs-2 split is **Contested**

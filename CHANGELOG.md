@@ -10,13 +10,14 @@ All notable changes to Amicus are documented here. Format follows
 - **A judge can vote `unverifiable`, a seat can mark a finding `unchecked`, and a finding can land
   in a fifth tier, `Unchecked` (#307).** `unverifiable` means the finding is a claim of fact and
   the judge cannot tell from what it can see whether it is true; it counts as neither agree nor
-  dispute and is recorded as `basis.u`, present only when at least one judge voted it. A seat's
+  dispute and is recorded as `basis.u`, present only when at least one peer judge voted it. A seat's
   finding may carry an optional `unchecked` string: one sentence naming what the claim depends on
   that the seat was not shown. The tier rule is applied in this order: Disputed first, exactly as
   before (`d >= 2` and `d > a`); otherwise a finding is Unchecked when its raiser marked it, or
   when it drew at least one `unverifiable` vote and at least as many of them as agrees; otherwise
-  the earlier rules apply. No judge has read access today, so a raiser's mark always holds unless
-  the finding is Disputed. Unchecked findings get their own section in the reports and the PR
+  the earlier rules apply. By default judges have no tools, and a raiser's mark is not lifted by a
+  judge's agreement in this release (whatever tools the run granted), so a marked finding is
+  Unchecked unless it is Disputed. Unchecked findings get their own section in the reports and the PR
   comment, with the raiser's note; they get no inline PR annotation, which stays Confirmed-only;
   debate does not reopen them; the chair may name one as "check before merge" but may not rest
   "Fix these first" or "Fundamental rethink" on Unchecked findings alone; and in the reliability
@@ -46,9 +47,8 @@ All notable changes to Amicus are documented here. Format follows
   can see, and a review seat sees only the briefing unless the run grants it tools (`--tools`, or
   `--agent`). A finding the judges used to agree on without being able to check it now draws
   `unverifiable` votes instead, and lands in Unchecked when those votes are at least as many as
-  the agrees. Runs already on disk read the same: a run with no
-  `unchecked` mark and no `unverifiable` vote produces the same tiers and the same documents as
-  before. The `second-opinion` skill no longer says seats can read files the briefing names: the
+  the agrees. Runs already on disk read the same: a run with no `unchecked` mark and no
+  `unverifiable` vote produces the same tiers and the same documents as before. The `second-opinion` skill no longer says seats can read files the briefing names: the
   material has to be inline, and a claim that rests on something not shown should be marked
   `unchecked`.
 
