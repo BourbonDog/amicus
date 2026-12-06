@@ -256,6 +256,7 @@ Key semantics:
 | Cost ceiling hit after the tally exists | verdict written (no chair), `overallVerdict:null` | 2 |
 | Cost ceiling hit before the tally | stop; error doc `COST_EXCEEDED` | 1 |
 | Cost ceiling refused a wave at pre-flight | partial bench; `Notice:` + `run.json` `budgetRefusals[]` | 2 |
+| A Stage-1 seat's findings repairs all failed or were skipped (#309) | its review still judged, none of its findings tallied; `Notice: seat <seat>'s findings did not reach the tally — …` on the `findings-lost` channel | 2 |
 | `--max-cost` set and `usage.costExact:false` | stages/verdict/usage untouched; `run.json` `status` becomes `partial` — the total is a floor, so it is not reported as clean | 2 |
 | Aborted | `run.json` status `aborted` | 130/143 |
 
@@ -765,6 +766,26 @@ row naming the code. Since council #248 round 2 it is also counted under `seatsR
 printed on the check title and sticky comment as `(N refused)`, and named on the end-of-run
 stderr line.
 
+**When every repair fails, or is skipped, the seat's findings are lost — and that is announced**
+(#309, owner ruling 2026-12-05; `findings-lost-note.js`). The seat's own prose still reaches the
+judges and the chair, but none of its findings reach the tally. One `Notice:` per such seat, on the
+`findings-lost` channel, says so and names each repair's outcome:
+`Notice: seat <seat>'s findings did not reach the tally — its review's findings block did not
+validate (NO_FENCED_BLOCK) and both findings repairs failed: <run>-p1 ended 'complete' but its
+findings block did not validate (NO_FENCED_BLOCK); <run>-p2 ended 'error': <reason>. its review was
+read by the judges and the chair, but none of its findings were tallied: …`. A repair the cost
+ceiling stopped reads `its findings repair was skipped: --max-cost had no room`. When the seat had
+been healed by a retry earlier in the run, the note adds that the earlier `Recovered:` line no
+longer holds, and for a seat healed at a doubled output budget it names both budgets (`its review
+was retried at 64000 output tokens and its repair ran at 32000 (the shared engine's budget)`, or `at
+the run's own budget` when that is not known). The record is in `run.json` and `verdict.json`
+`degrades[]` (`data`: the seat, the repair wave ids, each repair's status and raw reason), the
+report's **What was lost** lists it, the end-of-run stderr line adds `N of M seats' findings did not
+reach the tally (<seats>)`, and the run exits degraded (2). It is not a lost seat — its review was
+read — so the seat still counts in `seatsReviewed.reviewed` (no count field was added), and
+`seatLoss`, the Workspace's dead-seat rows and the CI's lost-seat list do not count it. A repair
+that succeeded (`unverified`) or was refused (`refused`) is not this outcome.
+
 This closes a contradiction that used to be shipped in every run: the anti-sycophancy clause in
 each Stage-1 briefing says "An empty severity category is a valid result", while the validator
 rejected exactly that answer — so the only way for a reviewer to satisfy the schema was to
@@ -1038,7 +1059,7 @@ named here. That is why the v4.8 keys below each needed their own line.
 - `seats` — **v4.8**, optional. The tally record's `meta.seats` (same `{id, alias, role, lens, position}` shape), promoted to the top level next to `seatLoss`. Present only when the tally record carried one, i.e. only when the bench repeated an alias. It is what makes the `alias#N` ids on `findings[].raiserSeat`, `adjudications[].seat` and `runStats[].seat` resolvable from the verdict **alone** — before v4.8 the verdict named seats it could not resolve. `council report` reads it to give each seat its own adjudication-matrix column; when it is absent, or is not an array of objects each carrying a string `id`, the **adjudication matrix** falls back to alias space whole and renders exactly as it did before v4.8. ⚠️ **That fallback is the matrix's alone — it is not a whole-document guarantee.** The street-cred table beside it labels each row from `streetCred[].seat` whenever the row carries one, a predicate independent of this key, so a verdict with seated `streetCred[]` rows and no usable `seats` renders seat ids in the street-cred table and aliases in the matrix (measured on an absent `seats`, a non-array `seats`, and an array-of-strings `seats`). In-process both fields come from the same twin bench and travel together; the split is reachable on a hand-assembled or externally-supplied record, which `buildVerdict`'s own docblock names. A verdict written before v4.8 carries no `streetCred[].seat` at all and is unaffected.
 - `findings[].raiserSeat` — **v4.8**, optional. The raising seat's id, carried through from the tally record; absent unless the bench repeated an alias. `findings[].raiser` stays the alias.
 - `findings[].sameModelCorroboration` — **v4.8**, optional, `true` only. Carried through from the tally record; see the tally-record notes above for the stamp's meaning **and for the two directions in which it is wrong** (it misses one model behind two aliases, and it fires falsely on one alias behind two executables).
-- `seatsReviewed` — **#202**, optional: `{reviewed, unverified, refused, of}`, derived from `runStats` at build time (never passed in) and emitted only when the record carries at least one bench-role row (`seat`, `critic`, `lens:<slug>`), so `0 of 0` is never written. `of` counts bench seats post-retry (a healed seat once — its first attempt is `role:'superseded'`), `reviewed` those whose leg completed, and `unverified` (**v4.9.8**, #242) those among them whose findings came from a repair of a response with no parseable findings block (`runStats[].findingsUnverified`); the tally scored those findings, nothing verified the repair, and the flag is not a stub detector (a real review whose trailing JSON block was malformed carries it too). `refused` (**v4.9.8**, council #248 round 2) counts those whose repair was refused (`runStats[].repairRefused`): the seat contributed no findings at all and would otherwise read as a full reviewer on every gate surface. Both are always written with the census and never more than `reviewed` — the census and the report share one predicate (a bench role, a completed leg, and the literal `true` or a plain-object `repairRefused`), so a flagged row that is not a completed bench seat is counted nowhere and rendered nowhere. The report's `unverified-repair` and `repair-refused` rows name such seats; the check title and sticky comment print `(N unverified)` and `(N refused)` only when non-zero; at the end of a run whose counts are non-zero the CLI prints one `Notice:` line on stderr naming the seats.
+- `seatsReviewed` — **#202**, optional: `{reviewed, unverified, refused, of}`, derived from `runStats` at build time (never passed in) and emitted only when the record carries at least one bench-role row (`seat`, `critic`, `lens:<slug>`), so `0 of 0` is never written. `of` counts bench seats post-retry (a healed seat once — its first attempt is `role:'superseded'`), `reviewed` those whose leg completed, and `unverified` (**v4.9.8**, #242) those among them whose findings came from a repair of a response with no parseable findings block (`runStats[].findingsUnverified`); the tally scored those findings, nothing verified the repair, and the flag is not a stub detector (a real review whose trailing JSON block was malformed carries it too). `refused` (**v4.9.8**, council #248 round 2) counts those whose repair was refused (`runStats[].repairRefused`): the seat contributed no findings at all and would otherwise read as a full reviewer on every gate surface. Both are always written with the census and never more than `reviewed` — the census and the report share one predicate (a bench role, a completed leg, and the literal `true` or a plain-object `repairRefused`), so a flagged row that is not a completed bench seat is counted nowhere and rendered nowhere. The report's `unverified-repair` and `repair-refused` rows name such seats; the check title and sticky comment print `(N unverified)` and `(N refused)` only when non-zero; at the end of a run whose counts are non-zero the CLI prints one `Notice:` line on stderr naming the seats. A seat whose every findings repair failed or was skipped (#309) stays in `reviewed` and is counted in neither `unverified` nor `refused`: its `findings-lost` degrade is the record, it is named on the same end-of-run line, and the run exits 2.
 - All other keys (`runId`, `council`, `findings`, `streetCred`, `runStats`, `tierCounts`) are passed through unchanged from the tally record.
 
 **Write path:** always atomic — a `<out>.tmp-<pid>` file is written first, then renamed over the
@@ -1086,7 +1107,7 @@ one-line concurrence qualifier (*tiers report peer concurrence, never verificati
 **What was lost** section
 when the run degraded — and, since v4.9.8 (#242), one row per seat whose findings came from a
 repair of a response with no findings block (channel `unverified-repair`) and one per refused
-repair (channel `repair-refused`, naming the code) — and, since N-01, one per leg (any role, a debate's
+repair (channel `repair-refused`, naming the code); since #309 the sink's own `findings-lost` record (a seat whose every findings repair failed or was skipped) lists there like any other degrade — and, since N-01, one per leg (any role, a debate's
 rebuttal and re-vote legs included) whose `runStats` row carries `lateError` (channel `late-error`, quoting the error and saying whether the run used the leg's text; the run also prints it as one `Notice:`
 line on stderr at the end, the seat still counts as reviewed and the exit code does not move) —
 derived from `runStats[]` when the report is

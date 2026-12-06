@@ -12,7 +12,12 @@ All notable changes to Amicus are documented here. Format follows
   seat with no retry. It is now relaunched once at twice the output budget its
   first attempt ran at: your `outputBudget`, else an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you
   exported, else the engine's 32,000. If the retry delivers, the `Recovered:` line names the budget
-  (`... and was relaunched once at 64000 output tokens`) and the run exits 0; if it dies too, the seat
+  (`... and was relaunched once at 64000 output tokens`) and the run exits 0, unless the healed
+  review has no valid findings block and its findings repairs, which still run on the run's own
+  engine at the original budget, fail too: then the seat's findings never reach the tally, a
+  `findings-lost` notice corrects the `Recovered:` line and names both budgets (`its review was
+  retried at 64000 output tokens and its repair ran at 32000 (the shared engine's budget)`), and the
+  run exits 2 (see Fixed below; running that repair at the doubled budget is BACKLOG B-CL-22); if it dies too, the seat
   is lost as before, with no third attempt, and its notice names the reservation it was retried at
   (`its once-only retry at 64000 output tokens also ended ...`), whatever killed it — a credit
   refusal included. The retry runs on one engine of its own, started at the
@@ -30,6 +35,21 @@ All notable changes to Amicus are documented here. Format follows
   field. The `OUTPUT_LENGTH` reason and the cut-review note now say
   `raise outputBudget in config.json or lower the reasoning effort`. A run in which no seat dies this
   way is unchanged. See "When a seat runs out of room" in `docs/configuration.md`. (#309)
+
+### Fixed
+
+- **A council seat whose findings never reached the tally is announced, and the run exits 2.** When a
+  Stage-1 seat's review (bench, critic or lens; first attempt or retried) had no valid findings block
+  and both findings repairs failed, or were skipped because `--max-cost` had no room, the seat's prose
+  still reached the judges and the chair but it contributed no findings, and nothing said so: no
+  notice, no "What was lost" row, exit 0. Now one `Notice: seat <seat>'s findings did not reach the
+  tally — …` per such seat names each repair's outcome (or `skipped: --max-cost had no room`), is
+  recorded in `run.json` and `verdict.json` `degrades[]` on the new `findings-lost` channel, is listed
+  under "What was lost" in the report and on the end-of-run notice line (`N of M seats' findings did not
+  reach the tally (<seats>)`), and makes the run exit degraded (2). The seat still counts as reviewed
+  in `seatsReviewed`, and it is not a lost seat (`seatLoss` and the CI's lost-seat list do not count it).
+  A repair that succeeded or was refused, a seat with a valid block, and a dead seat are reported as
+  before; a run in which no repair fails is unchanged. (#309)
 
 ## [4.17.0] - 2026-12-05
 

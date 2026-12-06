@@ -349,9 +349,12 @@ describe('runStage1', () => {
       expect(repairRows[0]).toMatchObject({ model: 'gpt', status: 'complete',
         conformance: 'unstructured', promoted: true });
       expect('promoted' in repairRows[1]).toBe(false);
-      // R-X21: silent. No new channel, no note — the row and the seat's
-      // conformance are the record.
-      expect(ctx._notes).toEqual([]);
+      // R-X21: the promoted ATTEMPT is silent — no note of its own; its row is its record. Since
+      // #309 r2 (owner ruling 2026-12-05) the seat's OUTCOME is not: both repairs failed, so its
+      // findings never reached the tally, and ONE findings-lost degrade names every attempt,
+      // the promoted one included (tests/council/findings-lost.test.js pins the note itself).
+      expect(ctx._notes.map((n) => [n.channel, n.kind])).toEqual([['findings-lost', 'degrade']]);
+      expect(ctx._notes[0].why).toContain("abc123-p1 ended 'complete' and answered only in its reasoning channel; abc123-p2 ended 'error': boom");
     });
 
     test('the bound still rescues: a promoted -p1 leaves -p2 free to repair the seat', async () => {

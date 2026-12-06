@@ -60,6 +60,13 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   // N-01 (owner decision 2026-12-03): the same render-time kind of row, for a leg whose runStats
   // row carries `lateError` (council/report-lost-rows.js :: lateErrorRowsOf). Never sunk.
   'late-error',
+  // #309 round 2, owner ruling 2026-12-05: a Stage-1 seat whose review reached the packet but whose
+  // findings never reached the tally — every findings repair failed, or was skipped for --max-cost
+  // (council/findings-lost-note.js). SUNK, kind 'degrade': the run exits 2. Not a lost seat (its
+  // review was read), so the seat-loss readers' allowlists (verdict-seat-loss.js, the Workspace's
+  // live-dead-seats.js / workspace-seats.js, council-review.yml) never admit it. Named mutant
+  // "LOSTCHANNELUNREG" (tests/council/findings-lost.test.js): remove it from this set.
+  'findings-lost',
   'internal',
   // doctor channels
   'doctor-check-failed', 'doctor-fix',

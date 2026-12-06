@@ -14,7 +14,7 @@
  * Headless adaptation (vs SKILL.md): a review still malformed after 2 repair
  * re-prompts is KEPT with conformance 'unstructured' and zero findings entries
  * (the skill's Claude hand-parse fallback has no headless equivalent; the
- * review still gets ranked in Stage 2).
+ * review still gets ranked in Stage 2; #309 r2: ./findings-lost-note.js announces it, exit 2).
  */
 
 const { validateFindings, countAttemptedFindings } = require('./findings');
@@ -168,7 +168,7 @@ async function runStage1(ctx) {
   for (const m of materialized) {
     let conformance = 'clean';
     let res = validateFindings(m.text);
-    let attempts = 0;
+    let attempts = 0; const tried = []; // #309 r2: every -p<N> launch's {waveId, leg}, read by findings-lost-note.js below
     // ⚠️ LC-6: the text the repair prompt must carry. A repair solo is a FRESH
     // session — it has no memory of the review turn — so shipping only
     // res.errors asked the model to correct something it had never seen. Two
@@ -209,7 +209,7 @@ async function runStage1(ctx) {
         tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
         fallback: o.fallback, catalog: o.catalog,
       });
-      ctx.addWave(solo.wave);
+      ctx.addWave(solo.wave); tried.push({ waveId, leg: solo.leg }); // named mutant "TRIEDNOTPUSHED" (tests/council/findings-lost.test.js)
       if (isAbortExit(solo.exitCode)) {
         // SL-2 fix-wave: this used to read the pre-retry `deadWaves` binding —
         // run.js persists this return into stage-1 state before the abort
@@ -230,7 +230,7 @@ async function runStage1(ctx) {
         wasChair: false, conformance: res.ok ? 'clean' : 'unstructured' }));
       if (res.ok) { conformance = 'repaired'; }
     }
-    if (!res.ok) { conformance = 'unstructured'; }
+    if (!res.ok) { conformance = 'unstructured'; require('./findings-lost-note').noteFindingsLost(ctx, { m, tried, retry }); } // #309 r2 (owner ruling 2026-12-05): every repair failed or was skipped for --max-cost — announced, exit 2; named mutant "HOOKDROPPED"
     // ⚠️ LC-11. `text` below is ALWAYS the seat's own prose — never the repair's
     // output, which is a bare JSON block by design (briefings.js:19-26
     // deliberately omits the two-part prose framing from repair prompts).

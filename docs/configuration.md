@@ -265,7 +265,14 @@ own once-only relaunch, at the same budget).
   no room left for it`, nothing was launched or billed for it, and a refused launch also prints the
   run's ordinary budget-refusal notice.
 - **If it works**, the seat is healed like any other retried seat and the `Recovered:` line says
-  how: `... and was relaunched once at 64000 output tokens`. The run exits 0.
+  how: `... and was relaunched once at 64000 output tokens`. The run exits 0, unless the healed
+  review has no valid findings block and its findings repairs fail too. Those repairs run on the
+  run's own engine at the original budget, so a review that was cut again at the doubled budget can
+  lose its findings this way. Then a later `Notice: seat <seat>'s findings did not reach the tally — …`
+  corrects the `Recovered:` line, naming both budgets (`its review was retried at 64000 output
+  tokens and its repair ran at 32000 (the shared engine's budget)`, or `at the run's own budget` when
+  that is not known), and the run exits 2. See
+  [A Seat's Findings Did Not Reach the Tally](./troubleshooting.md#a-seats-findings-did-not-reach-the-tally).
 - **If it dies too**, the seat is lost like any other dead seat. There is no third attempt. The
   first attempt keeps its `superseded` row in the run's records. Whatever the retry died of, the
   seat's note names the reservation it was retried at (`its once-only retry at 64000 output tokens

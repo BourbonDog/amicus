@@ -75,15 +75,23 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // report.html is written by writeVerdictFiles in the call just above, so the pointer is never
   // dangling (council #248 r2, C3).
   const census = verdict && verdict.seatsReviewed;
-  if (census && (census.unverified > 0 || census.refused > 0)) {
+  // #309 r2 (owner ruling 2026-12-05): a seat whose findings never reached the tally is a SINK record
+  // (`findings-lost`, kind 'degrade': it already printed its own Notice in Stage 1 and moved the exit
+  // code); it is named on this end-of-run line too, so the summary never reads as if every reviewed
+  // seat contributed findings. Named mutant "FINISHSILENT" (tests/council/findings-lost.test.js).
+  const lost = ((verdict && verdict.degrades) || []).filter((d) => d && d.channel === 'findings-lost' && d.kind === 'degrade');
+  if ((census && (census.unverified > 0 || census.refused > 0)) || lost.length > 0) {
     const rows = Array.isArray(verdict.runStats) ? verdict.runStats : [];
     const parts = [];
-    if (census.unverified > 0) {
+    if (lost.length > 0) {
+      parts.push(`${lost.length}${census ? ` of ${census.of}` : ''} seats' findings did not reach the tally (${lost.map((d) => (d.data && d.data.seat) || 'unknown').join(', ')})`);
+    }
+    if (census && census.unverified > 0) {
       parts.push(`${census.unverified} of ${census.of} seats' findings came from a repair nothing could verify (${rows.filter(isUnverifiedSeat).map(seatLabel).join(', ')})`);
     }
     // council #248 round 2 (A2/C2, P3-R17): a refused repair — no findings tallied at all — is named
     // on the same line, so a seat that contributed nothing is never silent locally either.
-    if (census.refused > 0) {
+    if (census && census.refused > 0) {
       parts.push(`${census.refused} of ${census.of} seats' repairs were refused and contributed no findings (${rows.filter(isRefusedSeat).map(seatLabel).join(', ')})`);
     }
     process.stderr.write(`Notice: ${parts.join('; ')} — see "What was lost" in report.html\n`);

@@ -76,7 +76,8 @@ function ceilingLookup() {
 /**
  * The Stage-1 retry, then ONE length pass over the OUTPUT_LENGTH legs the first pass held. Same
  * `args` and return shape as `run-retry.js :: retryStage1Losses`, plus `lengthHeld` (leg -> why it
- * was not relaunched; a held leg it does not name was skipped by the cost gate). The length pass
+ * was not relaunched; a held leg it does not name was skipped by the cost gate) and, when the pass
+ * ran, `lengthRecovered` ({budget, legs}: the legs it healed). The length pass
  * runs on a derived ctx whose `o.lengthRetry` puts its units on `o1` waves and whose launchers
  * send `plan.budget` (run-launch.js's `opts.outputBudget`) and, when `ctx.lengthEngine` is set, the
  * ONE verified engine acquired for the whole pass (`opts.engine`), released in a `finally` (on success,
@@ -137,6 +138,9 @@ async function retryStage1WithLength(ctx, args = {}) {
     twins: first.twins,
     lengthHeld: plan.held,
     lengthEngineNote: null,
+    // #309 r2: which recovered legs THIS pass healed, and at what budget — read by findings-lost-note.js,
+    // whose correction of a heal line names it. Absent on every other return (nothing healed at length).
+    lengthRecovered: { budget: plan.budget, legs: second.recoveredLegs },
   };
 }
 
