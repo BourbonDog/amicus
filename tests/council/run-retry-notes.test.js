@@ -675,7 +675,7 @@ describe('#257 R-X38 the cap never truncates a reason amicus itself minted', () 
   });
 
   test('the REMEDY — the sentence the ruling exists for — survives the cap in the prose', () => {
-    const REMEDY = 'raise outputBudget in config.json (docs/configuration.md, Output budget)';
+    const REMEDY = 'raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)';
     const reason = formatOutputLengthReason({ tokens: TOKENS, budget: null,
       reasoningOnly: true, ambientFlag: '64000abc' });
     expect(reason).toContain(REMEDY);                        // the formatter really ends in it

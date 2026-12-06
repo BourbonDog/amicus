@@ -57,7 +57,7 @@ src/
 │   ├── run-finish.js
 │   ├── run-launch.js
 │   ├── run-pointer.js
-│   ├── run-retry-gate.js  # The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held, never relaunched.
+│   ├── run-retry-gate.js  # The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309).
 │   ├── run-retry-group.js
 │   ├── run-retry-keys.js
 │   ├── run-retry-launch.js
@@ -670,7 +670,7 @@ evals/
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
 | `council/run-pointer.js` |  | `pointerPath()`, `writePointer()`, `readPointer()`, `listPointers()`, `stripPrefix()` |
-| `council/run-retry-gate.js` | The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held, never relaunched. | `isOutputLengthLoss()`, `outputLengthSkipClause()`, `lengthRetryClause()`, `LENGTH_RETRY_SKIP` |
+| `council/run-retry-gate.js` | The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309). | `isOutputLengthLoss()`, `outputLengthSkipClause()`, `lengthRetryClause()`, `LENGTH_RETRY_SKIP` |
 | `council/run-retry-group.js` |  | `lensIndexOf()`, `recordFailure()`, `groupStage1Losses()`, `planStillDeadSources()`, `seatKey()` |
 | `council/run-retry-keys.js` |  | `seatKey()`, `twinAliases()`, `legLossKey()`, `srcLegClaimer()` |
 | `council/run-retry-launch.js` |  | `briefingFor()`, `bindRetryWave()` |

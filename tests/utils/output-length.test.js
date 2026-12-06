@@ -28,7 +28,7 @@ describe('formatOutputLengthReason (#218 PR 3)', () => {
     expect(formatOutputLengthReason({ tokens, budget: null, reasoningOnly: false })).toBe(
       "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — "
       + "32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — "
-      + 'raise outputBudget in config.json (docs/configuration.md, Output budget)');
+      + 'raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)');
   });
   test('a reasoning-only message says so', () => {
     expect(formatOutputLengthReason({ tokens, budget: null, reasoningOnly: true }))

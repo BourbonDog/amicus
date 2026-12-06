@@ -1,6 +1,6 @@
 /**
  * @module council/run-retry-gate
- * The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held, never relaunched.
+ * The once-only Stage-1 retry's death-class gate (D-06): an OUTPUT_LENGTH death is held out of the same-budget retry, then relaunched once at double the budget (#309).
  *
  * An OUTPUT_LENGTH death (`utils/output-length.js :: isOutputLengthDeath`) is a leg whose
  * provider stopped at the max_tokens reservation before any answer text. Its retry would run on

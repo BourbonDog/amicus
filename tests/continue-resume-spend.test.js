@@ -203,7 +203,7 @@ describe('continue/resume wiring: end-to-end spend-ledger + metadata.usage (Find
   // the one that writes metadata.json directly and never calls finalizeSession.
   // Named mutants: "SOLOERRORNOFINISH" (drop the `meta.finish` line from that
   // branch) and "SOLOROWNOFINISH" (drop `finish` from the appendSpend call).
-  const OUTPUT_LENGTH_REASON = "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — 32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — raise outputBudget in config.json (docs/configuration.md, Output budget)";
+  const OUTPUT_LENGTH_REASON = "OUTPUT_LENGTH: the provider stopped at the max_tokens reservation (finish 'length') and no answer text arrived — 32000 reasoning / 0 output tokens; outputBudget is unset — the engine's 32000 default reservation governs — raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)";
   const lengthDeath = {
     completed: false, error: OUTPUT_LENGTH_REASON, summary: '', finish: 'length',
     variant: 'high', variantUnverified: true,

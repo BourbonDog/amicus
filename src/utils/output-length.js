@@ -139,7 +139,7 @@ function formatOutputLengthReason({ tokens, budget, reasoningOnly, ambientFlag }
           : `outputBudget is unset and the ambient ${OUTPUT_TOKEN_FLAG}=${ambient} the engine was started with is not a plain positive integer — the only form measured to be honoured (probe D1/D2: 64000abc and 0 fell back to ${ENGINE_DEFAULT_OUTPUT_TOKENS} silently); any other form is unmeasured`;
   return `${OUTPUT_LENGTH_PREFIX} the provider stopped at the max_tokens reservation (finish 'length') and ${streamed} — `
     + `${counts}; ${knob} — `
-    + 'raise outputBudget in config.json (docs/configuration.md, Output budget)';
+    + 'raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)';
 }
 
 module.exports = { OUTPUT_LENGTH_PREFIX, isOutputLengthDeath, formatOutputLengthReason };

@@ -141,8 +141,9 @@ peer-consensus≠evidence rule upstreamed)._
   finding counts.** Every lost seat/leg is announced in one voice on stderr and recorded in
   `run.json.degrades[]`, `verdict.json.degrades[]`, the report's **"What was lost"** section, and
   `verdict.seatLoss`, and the run exits degraded (2). A Stage-1 wave or leg that dies is relaunched exactly once (serially, after the
-  surviving launches settle; skipped when the run is already over `--max-cost`, and never for an
-  `OUTPUT_LENGTH` death, whose lever is `outputBudget` — the `Notice:` says so): a heal announces
+  surviving launches settle; skipped when the run is already over `--max-cost`; an
+  `OUTPUT_LENGTH` death is relaunched once at double its output budget, on its own engine, and the
+  `Notice:` says why when it cannot be — the lever past that is `outputBudget`): a heal announces
   as a `Recovered:` line and the run stays exit 0; a seat still dead after its retry is recorded
   with both attempts named in the why. A dead route still doesn't stop a council — it shrinks it —
   but the shrinkage is no longer silent: confirm the bench you paid for from
@@ -334,8 +335,9 @@ peer-consensus≠evidence rule upstreamed)._
 - **On a very large inlined briefing (~65 KB) it spends its output reservation thinking.** One
   Stage-1 leg's first token came at 523 s (past the 300 s window, saved by the once-only extension),
   then it stopped for length after ~30 K reasoning / ~2 K output tokens, and its findings came from
-  a repair the engine marked unverifiable. Raise its output budget for briefings that size, or
-  expect a truncated review.
+  a repair the engine marked unverifiable. A seat that dies this way with no answer is relaunched once
+  at double its output budget; raise `outputBudget` for briefings that size, or expect a truncated
+  review.
 
 ### GPT  (`--model gpt` → via OpenRouter)
 - **Strengths:** reachable via the OpenRouter key; resilient; very thorough structured critique

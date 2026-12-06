@@ -288,7 +288,7 @@ function truncatedReviewNote(seat, leg) {
     what: `seat ${seat}'s review was cut at its output reservation`,
     why: `the provider stopped for length (finish 'length')${r === null || o === null ? ' — token usage not reported' : ` after ${r} reasoning / ${o} output tokens`}; the review ends where the reservation ended`,
     effect: 'The review is in the packet as far as it got, and its header in the chair packet says it was cut; nothing else changes',
-    remedy: 'raise outputBudget in config.json (docs/configuration.md, Output budget)',
+    remedy: 'raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)',
     data: { seat, finish: 'length', reasoningTokens: r, outputTokens: o } };
 }
 

@@ -869,7 +869,7 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
       + 'its retry at a larger output budget was skipped: the budget its first attempt ran at is not known');
     // The clause the #257 ruling exists for, named so a future cap change reds HERE and not only
     // in tests/council/run-retry-notes.test.js's minted-reason corpus.
-    expect(n.why).toContain('raise outputBudget in config.json (docs/configuration.md, Output budget)');
+    expect(n.why).toContain('raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)');
     expect(n.why).toContain("outputBudget is unset — the engine's 32000 default reservation governs");
     // Nothing was relaunched, so no retryWaveId and no firstFailure: the machine surface is the
     // first leg's own reason, verbatim.
@@ -1015,6 +1015,38 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
     expect(r.degraded).toBe(false);
   });
 
+  // Review Focus 3's billing clause: an ordinary retry (-s1r1) and a length retry (-s1o1) in ONE
+  // run. Each first leg is superseded exactly once, carrying its OWN usage, so nothing is billed
+  // twice and nothing is dropped; each healed review is bound to its own seat.
+  test('runStage1: an ordinary loss and a held loss both heal — two superseded rows, one per first leg, each with its own usage', async () => {
+    const { formatOutputLengthReason } = require('../../src/utils/output-length');
+    const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
+      budget: null, reasoningOnly: true, ambientFlag: null });
+    const cost = (amount) => ({ cost: { amount, source: 'reported' } });
+    // roster (-s1): ['a', 'b'] -> a=slot1, b=slot2. a dies an ordinary death; b dies OUTPUT_LENGTH.
+    const boom = { ...deadLeg('a', 'error', 'boom', 'abc123-s1', 1), usage: cost(0.02) };
+    const held = { ...deadLeg('b', 'error', MINTED, 'abc123-s1', 2), finish: 'length', usage: cost(0.03) };
+    const ctx = makeCtx({ models: ['a', 'b'] });
+    ctx.engineServer = DEFAULT_ENGINE;
+    ctx.launchers.launchWave
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1', legs: [boom, held] }, exitCode: 0 })
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1r1', legs: [usableLeg('a', 'abc123-s1r1', 1)] }, exitCode: 0 })
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1o1', legs: [usableLeg('b', 'abc123-s1o1', 1)] }, exitCode: 0 });
+    const r = await runStage1(ctx);
+    expect(ctx.launchers.launchWave.mock.calls.map((c) => [c[0].waveId, c[0].models, c[0].outputBudget]))
+      .toEqual([['abc123-s1', ['a', 'b'], undefined], ['abc123-s1r1', ['a'], undefined], ['abc123-s1o1', ['b'], 64000]]);
+    expect(r.reviews.map((x) => [x.modelInput, x.seat && x.seat.id, x.leg.waveId]))
+      .toEqual([['a', 'a', 'abc123-s1r1'], ['b', 'b', 'abc123-s1o1']]);
+    const superseded = r.extraRows.filter((x) => x.role === 'superseded');
+    expect(superseded.map((x) => [x.model, x.waveId, x.usage])).toEqual([
+      ['a', 'abc123-s1', cost(0.02)],
+      ['b', 'abc123-s1', cost(0.03)],
+    ]);
+    expect(r.extraRows.filter((x) => x.role !== 'superseded')).toEqual([]);
+    expect(ctx._notes.map((n) => n.channel)).toEqual(['stage1-retry', 'stage1-retry']);
+    expect(r.degraded).toBe(false);
+  });
+
   test('runStage1: a seat still lost after the length retry has one dead-seat row and the run is degraded', async () => {
     const { formatOutputLengthReason } = require('../../src/utils/output-length');
     const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
@@ -1032,6 +1064,11 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
     expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(2); // Stage 1 and ONE length retry
     expect(r.reviews.map((x) => x.modelInput)).toEqual(['a']);
     expect(ctx._notes.filter((n) => n.channel === 'stage1-retry')).toHaveLength(0);
+    // The one dead-seat note names the retry's own death at the budget it ran at.
+    const deadB = ctx._notes.filter((n) => n.data && n.data.seat === 'b');
+    expect(deadB).toHaveLength(1);
+    expect(deadB[0].why).toContain('outputBudget is 64000');
+    expect(deadB[0].data.reason).toBe(AGAIN);
     const rowsB = r.extraRows.filter((x) => x.model === 'b');
     expect(rowsB.filter((x) => x.role === 'seat')).toHaveLength(1); // one dead-seat row
     expect(rowsB.map((x) => [x.role, x.status, x.waveId]))
