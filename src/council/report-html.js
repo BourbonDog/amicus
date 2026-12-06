@@ -12,7 +12,7 @@ const { formatDuration } = require('../utils/format-duration');
 const { TIER_ORDER, SYMBOL } = require('./report');
 const { tokenCss } = require('../design/tokens');
 const { formatDegrade } = require('../utils/degrade');
-const { UNCHECKED_TIER, uncheckedCount, uncheckedLine, hasUnverifiableVote } = require('./unchecked'); // #307
+const { UNCHECKED_TIER, uncheckedRowCount, uncheckedLine, hasUnverifiableVote } = require('./unchecked'); // #307
 
 const TIER_VAR = {
   Disputed: 'var(--tier-disputed)',
@@ -62,8 +62,9 @@ function renderHtml(m) {
   const credRows = m.streetCred.map(s =>
     `<tr><td>${esc(s.seat || s.model)}</td><td>${num(s.peersOnly)}</td><td>${num(s.withSelf)}</td></tr>`).join('');
   // Named mutant "UNCHECKEDROWALWAYS": drop the filter so the row prints at count 0; reddens tests/council/report-unchecked.test.js "no Unchecked finding: nothing about the tier appears" and tests/council/report.test.js.
-  const tierRows = TIER_ORDER.filter(t => t !== UNCHECKED_TIER || uncheckedCount(m.tierCounts) >= 1).map(t =>
-    `<tr><td>${t}</td><td>${m.tierCounts[t]}</td></tr>`).join('');
+  const tierRows = TIER_ORDER.map(t => [t, t === UNCHECKED_TIER ? uncheckedRowCount(m.tierCounts, m.findings) : m.tierCounts[t]])
+    .filter(([t, n]) => t !== UNCHECKED_TIER || n >= 1).map(([t, n]) =>
+    `<tr><td>${t}</td><td>${n}</td></tr>`).join('');
   const costRows = m.cost.rows.map(r =>
     `<tr><td>${esc(r.model)}</td><td>${esc(r.status)}</td><td>${dur(r.durationMs)}</td>` +
     `<td>${esc(formatCost(r.cost))}</td></tr>`).join('');
@@ -76,12 +77,7 @@ function renderHtml(m) {
   // toModel` splits them). A <ul>, not a second table: the debate lists below use
   // exactly this idiom, and a note carries no channel column's worth of weight.
   const noteItems = (m.notes || []).map(d => `<li>${esc(formatDegrade(d).trimEnd())}</li>`).join('');
-  // #307: the Unchecked token pair lives in tokens.css for every surface, but a report with no Unchecked
-  // finding must stay byte-identical to before it existed, so its inlined copy and the re-declaration
-  // below appear only when the tier has a row. Named mutant "TOKENSALWAYS": set `hasUnchecked` to true;
-  // reddens the pinned no-Unchecked HTML snapshots (tests/council/report-debate.test.js).
-  const hasUnchecked = uncheckedCount(m.tierCounts) >= 1;
-  const css = hasUnchecked ? tokenCss() : tokenCss().replace(/^[ \t]*--tier-unchecked(?:-ink)?:[^\n]*\n/gm, '');
+  const css = tokenCss();
   const meta = [h.date, h.chair ? `chair: ${h.chair}` : null, `council: ${h.council.join(', ')}`,
     h.claudeInCouncil ? 'Claude in council' : null].filter(Boolean).map(esc).join(' · ');
 
@@ -155,7 +151,9 @@ ${css}
   --tier-confirmed-ink: #15803d;
   --tier-contested-ink: #b45309;
   --tier-disputed-ink: #a21caf;
-  --tier-singleton-ink: #4b5563;${hasUnchecked ? '\n  --tier-unchecked: #f3f2ee;\n  --tier-unchecked-ink: #44403c;' : ''}
+  --tier-singleton-ink: #4b5563;
+  --tier-unchecked: #f3f2ee;
+  --tier-unchecked-ink: #44403c;
 }
 body { font: 14px/1.6 'Outfit', ui-sans-serif, system-ui, -apple-system, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; background: #fff; }
 h1 { font-family: 'Outfit', ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; }

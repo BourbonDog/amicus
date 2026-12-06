@@ -86,6 +86,19 @@ function uncheckedCount(tierCounts) {
 }
 
 /**
+ * What the Unchecked row of a summary table prints: the declared count, or (for a hand-written verdict
+ * with an Unchecked finding but no count) the number of such findings; 0 means no row and no section.
+ * @param {object} tierCounts
+ * @param {Array<{tier?: string}>} findings
+ * @returns {number}
+ */
+function uncheckedRowCount(tierCounts, findings) {
+  const n = uncheckedCount(tierCounts);
+  if (n >= 1) { return n; }
+  return Array.isArray(findings) ? findings.filter(f => f && f.tier === UNCHECKED_TIER).length : 0;
+}
+
+/**
  * The chair paragraph for a run, or null when no finding is Unchecked, so the
  * packet of a run without one stays byte-identical to before #307.
  * @param {object} tierCounts
@@ -129,7 +142,7 @@ function hasUnverifiableVote(findings) {
 }
 
 module.exports = {
-  UNCHECKED_TIER, UNVERIFIABLE, MAX_UNCHECKED_CHARS, normalizeUnchecked,
+  UNCHECKED_TIER, UNVERIFIABLE, uncheckedRowCount, MAX_UNCHECKED_CHARS, normalizeUnchecked,
   SEAT_UNCHECKED_RULE, JUDGE_UNVERIFIABLE_RULE, uncheckedIndexSuffix,
   CHAIR_UNCHECKED_RULE, TASK_CHAIR_UNCHECKED_RULE, uncheckedCount, chairUncheckedRule, uncheckedTierSuffix,
   basisText, uncheckedField, uncheckedLine, hasUnverifiableVote,

@@ -78,8 +78,12 @@ describe('no Unchecked finding: nothing about the tier appears', () => {
       expect(out).not.toContain('Unchecked');
       expect(out).not.toContain('unverifiable');
       expect(out).not.toContain('Could not check');
-      expect(out).not.toContain('tier-unchecked'); // the token pair is withheld from a report with no such row
     }
+  });
+  test('the HTML body names no Unchecked tier colour (the inlined token file still declares the pair)', () => {
+    const body = html(v).split('</style>')[1];
+    expect(body).not.toContain('tier-unchecked');
+    expect(html(v)).toContain('--tier-unchecked: #f3f2ee');
   });
   test('the basis text is exactly a/d/n with no u', () => {
     expect(md(v)).toMatch(/— a\d+\/d\d+\/n\d+(?!\/u)/);
@@ -92,5 +96,25 @@ describe('no Unchecked finding: nothing about the tier appears', () => {
     const w = { ...v, tierCounts: { ...v.tierCounts, Unchecked: 0 } };
     expect(md(w)).not.toContain('Unchecked');
     expect(html(w)).not.toContain('Unchecked');
+  });
+});
+
+describe('one predicate for the row and the section: a count OR an Unchecked finding', () => {
+  // RED-at-HEAD: the row was keyed on tierCounts alone, the section on the findings.
+  const handWritten = () => {
+    const v = verdict();
+    const { Unchecked, ...rest } = v.tierCounts; // eslint-disable-line no-unused-vars
+    return { ...v, tierCounts: rest, findings: v.findings.filter(f => f.id !== 'U1') };
+  };
+  test('markdown: no count, one Unchecked finding: the row prints 1 and the section renders', () => {
+    const out = md(handWritten());
+    expect(out).toContain('| Unchecked | 1 |');
+    expect(out).toContain('### Unchecked');
+  });
+  test('html: no count, one Unchecked finding: the row prints 1', () => {
+    expect(html(handWritten())).toContain('<tr><td>Unchecked</td><td>1</td></tr>');
+  });
+  test('a declared count still wins over the finding count', () => {
+    expect(md(verdict())).toContain('| Unchecked | 2 |');
   });
 });

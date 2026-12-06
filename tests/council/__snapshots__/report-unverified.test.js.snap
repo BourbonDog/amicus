@@ -65,10 +65,12 @@ exports[`byte-identity: a verdict with no flagged row renders exactly as before 
   --tier-contested: #efe4c4;
   --tier-disputed: #ecd4ec;
   --tier-singleton: #e2e0ea;
+  --tier-unchecked: #f3f2ee;
   --tier-confirmed-ink: #15803d;
   --tier-contested-ink: #b45309;
   --tier-disputed-ink: #a21caf;
   --tier-singleton-ink: #4b5563;
+  --tier-unchecked-ink: #44403c;
 
   /* ---- Severity ----------------------------------------------------- */
   --sev-blocker: #E05252;
@@ -152,6 +154,8 @@ exports[`byte-identity: a verdict with no flagged row renders exactly as before 
   --tier-contested-ink: #b45309;
   --tier-disputed-ink: #a21caf;
   --tier-singleton-ink: #4b5563;
+  --tier-unchecked: #f3f2ee;
+  --tier-unchecked-ink: #44403c;
 }
 body { font: 14px/1.6 'Outfit', ui-sans-serif, system-ui, -apple-system, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; background: #fff; }
 h1 { font-family: 'Outfit', ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; }

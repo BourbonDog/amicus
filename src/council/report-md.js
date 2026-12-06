@@ -15,7 +15,7 @@ const { formatCost } = require('../utils/pricing');
 const { formatDuration } = require('../utils/format-duration');
 const { TIER_ORDER, SYMBOL } = require('./report');
 const { formatDegrade } = require('../utils/degrade');
-const { UNCHECKED_TIER, uncheckedCount, basisText, uncheckedLine, hasUnverifiableVote } = require('./unchecked'); // #307
+const { UNCHECKED_TIER, uncheckedRowCount, basisText, uncheckedLine, hasUnverifiableVote } = require('./unchecked'); // #307
 
 function fmtNum(v) { return (v === null || v === undefined) ? '—' : v.toFixed(2); }
 function fmtDur(ms) { return formatDuration(ms, '—'); }
@@ -43,8 +43,9 @@ function renderMd(m) {
   out.push('| Tier | Count |\n|---|---|');
   for (const t of TIER_ORDER) {
     // Named mutant "UNCHECKEDROWALWAYS": drop this guard so the row prints at count 0; reddens tests/council/report-unchecked.test.js "no Unchecked finding: nothing about the tier appears" and the existing .snap documents.
-    if (t === UNCHECKED_TIER && uncheckedCount(m.tierCounts) === 0) { continue; }
-    out.push(`| ${t} | ${m.tierCounts[t]} |`);
+    const rowCount = t === UNCHECKED_TIER ? uncheckedRowCount(m.tierCounts, m.findings) : m.tierCounts[t];
+    if (t === UNCHECKED_TIER && rowCount === 0) { continue; }
+    out.push(`| ${t} | ${rowCount} |`);
   }
   // v4.9 W8 T-A (spec §5.4): the concurrence qualifier, on a TASK run only, and
   // directly under the counts it qualifies — a reader who reads only the tier
@@ -124,8 +125,8 @@ function renderMd(m) {
 
   out.push('\n## Findings by tier\n');
   // LC-10 fast-follow (review minor M3): m.findings can legitimately be EMPTY
-  // (every seat honestly reported nothing) — TIER_ORDER's four groups are then
-  // all empty too, and the loop below emits nothing, leaving this heading with
+  // (every seat honestly reported nothing) — every TIER_ORDER group is then
+  // empty too, and the loop below emits nothing, leaving this heading with
   // no content beneath it before '## Cost'. Same heading-over-nothing class
   // Task 3 closed in the Stage-2 prompts (buildJudgeBundle/buildChairPacket),
   // human-facing here rather than model-facing. State the clean bench instead
