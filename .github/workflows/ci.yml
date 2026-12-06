@@ -267,10 +267,10 @@ jobs:
     # tests/probe-session-title-canary.integration.test.js — one more engine start,
     # six sessions, which pins that the engine still sends no hidden title request
     # for a session amicus names (#267); ~40 s on a healthy engine, but 125–175 s
-    # was observed on runner image 20261129.15.1 (in the one run logged per
-    # request, one session stalled 105.7 s and five took under 4 s; cause
-    # unknown, BACKLOG B-CL-32); it bounds itself at 120 s per
-    # session and 300 s per run, writing its verdict on a timeout or a failed
+    # was observed on runner image 20261129.15.1 (in the two runs logged per
+    # request, one session per run stalled 105.7 s / 116.5 s and the other five
+    # took under 5 s; cause unknown, BACKLOG B-CL-32); it bounds itself at 180 s
+    # per session and 300 s per run, writing its verdict on a timeout or a failed
     # engine start too; its wrapper SIGTERMs it at 330 s (partial digest, verdict
     # KILLED) and SIGKILLs it at 340 s; spawn 360 s, jest 420 s; it prints every
     # line live).

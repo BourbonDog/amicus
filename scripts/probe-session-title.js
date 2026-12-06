@@ -65,11 +65,17 @@ const J = require('./probe-session-title-judge');
 const { MODEL } = J;
 const SESSION_SETTLE_MS = 3000;
 const PHASE_SETTLE_MS = 15000;
-const SESSION_DEADLINE_MS = 120000; // per session, from its start
-// The whole run, from this (inner) process's start. A uniformly slow runner passes while
-// engine start S + 15 (phase settle) + 6 x (L + 3) <= 300: legs up to L = 34 s with the worst
-// engine start the harness allows (60 s, startEngine's timeout), 43 s with a 5 s start. Any
-// slower run ends as TIMEOUT at 300 s; wrap-up (engine close, capture close capped at
+// Per session, from its start. 180 s, chosen from two CI observations (PR #314): one stall per
+// run, 105.7 s and 116.5 s, in a different session and arm each time; 120 s sat 3.5 s above the
+// second. Capped, like every wait, by the time left in the run.
+const SESSION_DEADLINE_MS = 180000;
+// The whole run, from this (inner) process's start (S = engine start, at most 60 s, startEngine's
+// timeout). One stall up to the session deadline still fits: S + (180 + 3) + 5 normal sessions
+// x ~7 s + 15 (phase settle) = S + 233 <= 300 for any S up to 67 s. Two ~110 s stalls fit only
+// with S up to ~30 s (S + 2 x 113 + 4 x 7 + 15); anything longer reaches the run deadline and is
+// TIMEOUT, never a count mismatch. A uniformly slow runner passes while S + 15 + 6 x (L + 3)
+// <= 300: legs up to L = 34 s with S = 60 s, 43 s with S = 5 s. Any slower run ends as
+// TIMEOUT at 300 s; wrap-up (engine close, capture close capped at
 // CLOSE_CAP_MS, digest write) takes under 5 s. The chain above it: runOuterBounded SIGTERMs
 // this process at INNER_KILL_MS (330 s; it writes a partial KILLED digest, waiting at most
 // 5 s for a pending engine start), SIGKILLs it KILL_GRACE_MS later (340 s); the canary's

@@ -15,14 +15,16 @@
  * tests/probe-session-title-judge.test.js. Zero spend.
  *
  * Timing, measured: about 40 s on a healthy engine (~0.3 s per prompt); 125–175 s
- * on the CI runner image 20261129.15.1; in the one run logged per request (PR #314,
- * 148 s) one session stalled 105.7 s before its leg and the other five took under
- * 4 s, cause unknown (BACKLOG B-CL-32). The probe bounds itself: a 120 s
- * per-session deadline and a 300 s whole-run deadline (RUN_DEADLINE_MS, engine start
+ * on the CI runner image 20261129.15.1; in the two runs logged per request (PR #314,
+ * 148 s and 160.5 s) one session per run stalled before its leg (105.7 s, 116.5 s;
+ * a different session and arm each time) and the other five took under 5 s, cause
+ * unknown (BACKLOG B-CL-32). The probe bounds itself: a 180 s per-session deadline
+ * (chosen from those two observations; one such stall plus five normal sessions fits
+ * the run, two may not and then report TIMEOUT) and a 300 s whole-run deadline (RUN_DEADLINE_MS, engine start
  * included), after which it stops and writes its digest and verdict (TIMEOUT) in
  * under 5 s; an engine that did not start is reported the same way (TIMEOUT or FAIL,
  * "the engine did not start ..."). A uniformly slow runner passes with legs up to
- * ~34 s (60 s engine start) to ~43 s (5 s start). Behind that, the probe's outer
+ * ~34 s (60 s engine start) to ~43 s (5 s start); the arithmetic is in the probe. Behind that, the probe's outer
  * wrapper SIGTERMs the inner at 330 s (INNER_KILL_MS; on Linux/macOS it writes a
  * partial digest, verdict KILLED, unjudged), SIGKILLs it 10 s later (KILL_GRACE_MS)
  * and removes its sandbox; this spawn times out at 360 s and jest at 420 s, so
