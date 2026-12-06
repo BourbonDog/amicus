@@ -648,6 +648,21 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
       expect(filterCoverage('', 1000).doc).toEqual({ bytesShown: 0, bytesTotal: 0, filesShown: 0, filesTotal: 0 });
     });
 
+    test('a coverage.json that cannot be written does not fail the filter: same stdout, same notes, exit 0', () => {
+      const diff = block('src/cli.js', 'SRCTEXT') + block('docs/other/big.md', 'X'.repeat(500));
+      const { file, dir } = harvestFilter();
+      const input = path.join(dir, 'full.diff');
+      fs.writeFileSync(input, diff, 'utf-8');
+      const normal = require('child_process').spawnSync(process.execPath, [file, input, '120'], { encoding: 'utf-8', cwd: dir });
+      fs.rmSync(path.join(dir, 'coverage.json'));
+      fs.mkdirSync(path.join(dir, 'coverage.json')); // a directory in the way: writeFileSync throws EISDIR
+      const blocked = require('child_process').spawnSync(process.execPath, [file, input, '120'], { encoding: 'utf-8', cwd: dir });
+      expect(blocked.status).toBe(0);
+      expect(blocked.stdout).toBe(normal.stdout);
+      expect(blocked.stderr).toBe(normal.stderr);
+      expect(blocked.stderr).toContain('cut to fit');
+    });
+
     test('the diff comes from git objects fetched into a bare repository, not from the PR diff API, and nothing is checked out', () => {
       const y = yml();
       const step = y.slice(y.indexOf('Build council briefing from the PR diff'), y.indexOf('Run the adjudicated council'));
@@ -2990,6 +3005,13 @@ describe('#307 B5 — the --coverage flag is appended only when the installed am
     return dedentRun(y.slice(start, end));
   }
   /** Run it under `bash -e` with a stub `amicus` on PATH; returns the ARGS the step would pass. */
+  /** The first bash on the PATH this process runs under, as spawnSync('bash') would find it. */
+  const BASH = (() => {
+    for (const d of (process.env.PATH || '').split(path.delimiter)) {
+      for (const n of ['bash', 'bash.exe']) { const f = path.join(d, n); if (d && fs.existsSync(f)) { return f; } }
+    }
+    return 'bash';
+  })();
   function argsFor({ stub, withFile }) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-cov-flag-'));
     try {
@@ -2998,9 +3020,10 @@ describe('#307 B5 — the --coverage flag is appended only when the installed am
       if (stub !== null) { fs.writeFileSync(path.join(bin, 'amicus'), `#!/usr/bin/env bash\n${stub}\n`, { mode: 0o755 }); }
       if (withFile) { fs.writeFileSync(path.join(dir, 'coverage.json'), '{}'); }
       const script = `ARGS=(--models a,b --chair c)\n${predicate()}\nprintf '%s\\n' "\${ARGS[@]}"\n`;
-      const r = spawnSync('bash', ['-e', '-c', script], {
-        cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
-      });
+      // No stub: the PATH holds only the empty bin dir and bash's own directory, so a globally installed
+      // amicus on the machine running the tests cannot be found (the predicate needs only builtins).
+      const PATH = stub === null ? `${bin}${path.delimiter}${path.dirname(BASH)}` : `${bin}${path.delimiter}${process.env.PATH}`;
+      const r = spawnSync(stub === null ? BASH : 'bash', ['-e', '-c', script], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH } });
       return { status: r.status, args: r.stdout.split('\n').filter(Boolean), stderr: r.stderr };
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
@@ -3019,6 +3042,22 @@ describe('#307 B5 — the --coverage flag is appended only when the installed am
     expect(r.args).toEqual(['--models', 'a,b', '--chair', 'c', '--coverage', 'coverage.json']);
   });
 
+  test('the flag is matched as a word: --coverage-report alone does not enable it, and neither does a longer name', () => {
+    for (const help of ['echo "council run <b> [--coverage-report <f>] [--coverage-x=1]"', 'echo "council run <b> --coveragefile <f>"']) {
+      const r = argsFor({ stub: help, withFile: true });
+      expect(r.status).toBe(0);
+      expect(r.args).toEqual(['--models', 'a,b', '--chair', 'c']);
+    }
+  });
+
+  test('the flag is matched in every form a help text prints it: --coverage <f>, --coverage=<f>, --coverage] and a line ending', () => {
+    for (const help of ['echo "x [--coverage <file.json>]"', 'echo "x [--coverage=<file.json>]"', 'echo "x [--coverage]"', 'echo "x --coverage<file>"', 'printf "x\\n  --coverage\\n"', 'echo "[--coverage-report <f>] [--coverage <file.json>]"']) {
+      const r = argsFor({ stub: help, withFile: true });
+      expect(r.status).toBe(0);
+      expect(r.args.slice(-2)).toEqual(['--coverage', 'coverage.json']);
+    }
+  });
+
   test('the flag is listed but no coverage.json exists: nothing is appended', () => {
     const r = argsFor({ stub: HELP_NEW, withFile: false });
     expect(r.status).toBe(0);
@@ -3032,6 +3071,8 @@ describe('#307 B5 — the --coverage flag is appended only when the installed am
   });
 
   test('no amicus on PATH at all: the step is not failed and the flag is not appended', () => {
+    const bashDir = path.dirname(BASH);
+    for (const n of ['amicus', 'amicus.cmd', 'amicus.exe']) { expect(fs.existsSync(path.join(bashDir, n))).toBe(false); } // the precondition of this test
     const r = argsFor({ stub: null, withFile: true });
     expect(r.status).toBe(0);
     expect(r.args).toEqual(['--models', 'a,b', '--chair', 'c']);
@@ -3053,14 +3094,15 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
   const dedentRun = (s) => s.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
   const between = (y, a, b, from) => { const i = y.indexOf(a, from); if (i < 0) { throw new Error(`${a.trim()} not found`); } return y.slice(i, y.indexOf(b, i)); };
   const REPO_ROOT = path.join(__dirname, '..', '..');
-  // The commit before B5: the workflow as the released-amicus runs had it. A verdict from the released
-  // amicus must come out of the new workflow byte-for-byte as it came out of this one.
-  const BASELINE = 'fd5b405b';
+  // The two steps as the released-amicus runs had them before B5 (commit fd5b405b), FROZEN in a fixture:
+  // CI checks out shallow and a squash merge drops the commit, so no test asks git for it. A verdict from
+  // the released amicus must come out of the new workflow byte-for-byte as it came out of these steps.
+  const BASELINE_FIXTURE = path.join(REPO_ROOT, 'tests', 'fixtures', 'council-review-pre-307-steps.yml.txt');
+  const BASELINE_BEGIN = '# ---- BEGIN FROZEN BASELINE ----\n';
   const baselineYml = (() => {
-    try {
-      const r = spawnSync('git', ['show', `${BASELINE}:.github/workflows/council-review.yml`], { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-      return r.status === 0 && r.stdout.includes('Post sticky PR comment') ? r.stdout : null;
-    } catch { return null; }
+    const raw = fs.readFileSync(BASELINE_FIXTURE, 'utf8'); // a missing fixture fails loudly: no catch
+    const at = raw.indexOf(BASELINE_BEGIN);
+    return at < 0 ? null : raw.slice(at + BASELINE_BEGIN.length);
   })();
   const stickyAt = (y) => y.indexOf('- name: Post sticky PR comment');
   const checkAt = (y) => y.indexOf('- name: Publish the Council Review check run');
@@ -3108,11 +3150,31 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
 
   const jqAvailable = (() => { try { return spawnSync('jq', ['--version'], { encoding: 'utf8' }).status === 0; } catch { return false; } })();
   const gnuSed = (() => { try { const r = spawnSync('bash', ['-c', 'sed --version'], { encoding: 'utf8' }); return r.status === 0 && /GNU sed/.test(r.stdout); } catch { return false; } })();
-  // jq is not installed on this project's Windows development machines: these skip with a named reason
-  // there and RUN on the Linux CI runners, where jq is preinstalled (the A4 suite's rule).
-  const maybe = jqAvailable && gnuSed && baselineYml !== null ? describe : describe.skip;
+  // New-behaviour tests need jq, GNU sed and bash only; the byte-identity group inside also reads the frozen
+  // fixture, which is always present. jq is not installed on this project's Windows development machines:
+  // these skip with a named reason there and RUN on the Linux CI runners, where jq is preinstalled.
+  const maybe = jqAvailable && gnuSed ? describe : describe.skip;
 
-  maybe(`executed (jq: ${jqAvailable}, GNU sed: ${gnuSed}, baseline ${BASELINE} readable: ${baselineYml !== null})`, () => {
+  // Never skipped. On a Linux CI leg a missing jq or GNU sed must FAIL, not skip: ubuntu-latest ships both,
+  // and a silent skip there is how the first version of these tests ran nowhere. Elsewhere the skip below
+  // stays, with its reason in the describe's name.
+  test('a Linux CI leg has jq and GNU sed, so the executed jq tests below cannot skip silently', () => {
+    const ci = !!process.env.CI && process.env.CI !== 'false' && process.env.CI !== '0';
+    if (ci && process.platform === 'linux' && !(jqAvailable && gnuSed)) {
+      throw new Error(`CI on linux but jq present: ${jqAvailable}, GNU sed present: ${gnuSed}. The #307 B5 jq tests would be skipped; install jq / GNU sed on this leg instead of letting them skip.`);
+    }
+  });
+
+  test('the frozen baseline fixture holds both pre-#307 steps, and is the unchanged text', () => {
+    expect(baselineYml).not.toBeNull();
+    expect(baselineYml.startsWith('      - name: Publish the Council Review check run')).toBe(true);
+    expect(baselineYml).toContain('      - name: Post sticky PR comment');
+    expect(baselineYml).not.toMatch(/Unchecked|coverage:/); // the baseline predates #307 and must stay that way
+    expect(stickyScript(baselineYml)).toContain('for TIER in Confirmed Contested Disputed Singleton; do');
+    expect(checkScript(baselineYml)).toContain('TITLE=$(jq');
+  });
+
+  maybe(`executed (jq: ${jqAvailable}, GNU sed: ${gnuSed})`, () => {
     const NOTE = 'the caller in @someone <b>x.js</b> | y `tick` was not shown';
     const finding = (id, tier, extra = {}) => ({ id, severity: 'major', raiser: 'glm', basis: { a: 2, d: 0, n: 0 }, confidence: 'high', tier, claim: `claim ${id}`, ...extra });
     const currentVerdict = (extra = {}) => ({
@@ -3268,6 +3330,15 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         const v = currentVerdict();
         v.findings[0].basis = { a: 1, d: 0, n: 0, u: 1 };
         expect(sticky(v)).toContain('a1/d0/n0/u1 · high');
+      });
+      test('basis.u that is not a number (a string, a fraction below 1, zero) prints no /u', () => {
+        for (const u of ['2', 0, 0.5, null, true]) {
+          const v = currentVerdict();
+          v.findings[0].basis = { a: 2, d: 0, n: 0, u };
+          const line = sticky(v).split('\n').find((l) => l.startsWith('- **F1**'));
+          expect(line).toContain('a2/d0/n0 · high');
+          expect(line).not.toContain('/u');
+        }
       });
     });
   });

@@ -853,9 +853,12 @@ jobs:
           // #307: what the council was shown, in the same four quantities the note above prints (so the two
           // cannot disagree), written ALWAYS: shown equals total when nothing was cut. The run step passes
           // it to `amicus council run --coverage` only when the installed amicus knows that flag.
-          fs.writeFileSync('coverage.json', JSON.stringify({
-            bytesShown: Buffer.byteLength(out), bytesTotal: Buffer.byteLength(raw), filesShown: shownFiles, filesTotal: parts.length,
-          }));
+          // Best effort: a failed write must not fail the diff filter (the capped diff and notes are already out).
+          try {
+            fs.writeFileSync('coverage.json', JSON.stringify({
+              bytesShown: Buffer.byteLength(out), bytesTotal: Buffer.byteLength(raw), filesShown: shownFiles, filesTotal: parts.length,
+            }));
+          } catch (e) { /* no coverage.json: the run step then passes no --coverage */ }
           FILTER_EOF
           node filter-diff.js full.diff "$DIFF_CAP" > capped.diff 2> diff-notes.txt
 
@@ -1534,8 +1537,8 @@ jobs:
           # that predates --coverage would refuse the flag as unknown. The help is read into a variable
           # (`|| true`), never piped into grep, so no exit status can end the step under `set -e`.
           COUNCIL_HELP=$(amicus council run --help 2>&1 || true)
-          case "$COUNCIL_HELP" in
-            *--coverage*) if [ -f coverage.json ]; then ARGS+=(--coverage coverage.json); fi ;;
+          case "$COUNCIL_HELP"$'\n' in
+            *"--coverage "*|*"--coverage="*|*"--coverage]"*|*"--coverage<"*|*"--coverage"$'\n'*) if [ -f coverage.json ]; then ARGS+=(--coverage coverage.json); fi ;;
           esac
           # Project-level engine configuration is loaded only when trusted. When the routing
           # experiment's document was written, trust is turned on for this whole council run
@@ -1959,7 +1962,7 @@ jobs:
               | def note: ((.unchecked // $src[.id].unchecked // "") | if type == "string" then gsub("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"; " ") | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "") | gsub("`"; "\u0027") | .[0:300] else "" end) as $u | if $u == "" then "" else " · could not check: `\($u)`" end;
               [ .findings[] | select(.tier == $tier)
                   | select((.debate.action // "") != "withdrawn")
-                  | "- **\(.id)** [\(.severity)] \((.claim // $src[.id].claim // "(no claim text recorded)")) _(raiser: \(.raiser) · a\(.basis.a)/d\(.basis.d)/n\(.basis.n)\(if (.basis.u // 0) >= 1 then "/u\(.basis.u)" else "" end) · \(.confidence)\(note))_" ]
+                  | "- **\(.id)** [\(.severity)] \((.claim // $src[.id].claim // "(no claim text recorded)")) _(raiser: \(.raiser) · a\(.basis.a)/d\(.basis.d)/n\(.basis.n)\(if ((.basis.u | type) == "number" and .basis.u >= 1) then "/u\(.basis.u)" else "" end) · \(.confidence)\(note))_" ]
               | if length == 0 then "_none_" else join("\n") end
             ' "$RUN_DIR/verdict.json" > "tier-${TIER}.md"
             neutralize < "tier-${TIER}.md" > "tier-${TIER}-safe.md"
