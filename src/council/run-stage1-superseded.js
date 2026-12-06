@@ -20,7 +20,8 @@ const { buildRunStatsEntry } = require('./run-assemble');
 // header above documents eliminating stays eliminated.
 const { formatDegrade } = require('../utils/degrade');
 // D-06: the ONE spelling of the death class the retry holds back, for the held-leg exception in
-// `supersededRows` below. A held leg is never relaunched, so it is not a split.
+// `supersededRows` below. A held leg (skipped, and of the class) was never relaunched, so it is not a
+// split; since #309 that rests on the invariant in the `run-retry-gate.js` module docblock.
 const { isOutputLengthLoss } = require('./run-retry-gate');
 // The announcement must not be defeatable by the caller's sink, so anything that cannot carry it
 // falls back to the same sentence on stderr — resolved inside `supersededRows` (see `sink` there),
@@ -90,12 +91,16 @@ function supersededRows({ retry, deadLegs0, keyOf, rowKeyOf, degrade }) {
   // twice.
   // ⚠️ D-06 is the ONE sanctioned exception to (2). A leg that
   // `run-retry-gate.js :: isOutputLengthLoss` names rides a zero-model `held` unit of its own
-  // (`run-retry-group.js :: groupStage1Losses`) and is never relaunched, so an UNBOUND held twin IS
-  // skipped while its sibling is retried. That is not a split: no retry replaced the held leg, so
+  // (`run-retry-group.js :: groupStage1Losses`) on the first pass, so an UNBOUND held twin IS
+  // skipped while its sibling is retried. Since #309 the length pass relaunches the eligible held
+  // legs, so "held" here means skipped by BOTH passes and of the class, and the twin argument spans
+  // two passes: the invariant and its three reasons are stated once, in the `run-retry-gate.js`
+  // module docblock ("THE INVARIANT SINCE #309"). That is not a split: no retry replaced the held leg, so
   // no superseded row is ever its due, and the loop below skips a held leg (skipped, and of that
   // class) before the join. Its dead-seat row is its OWN first leg, keyed by the leg itself in
   // `run-stage1-rows.js :: pushDeadSeatRows`, so no billed usage can drop, and there is nothing to
-  // refuse or announce. MEASURED over 22,083 runStage1 cells (council round 2): every held leg is
+  // refuse or announce. MEASURED over 22,083 runStage1 cells (council round 2, BEFORE #309's length
+  // pass existed; not re-run since): every held leg is
   // on exactly one row, never a superseded one, and no remaining miscount names a held leg's usage.
   // What still miscounts is among NON-held legs: R2's taskId-less floor collapse (identical on main
   // where no leg is held) and B-CL-1's stray retry legs. Before, the held leg was written a
@@ -153,7 +158,7 @@ function supersededRows({ retry, deadLegs0, keyOf, rowKeyOf, degrade }) {
   // workspace/seat-space.js) gate on dead-leg/dead-wave/seat-unbound first, so it reaches none, and it cannot
   // move the exit code either: run-stages.js notes a `dead-leg` degrade for every skipped leg
   // before this function is called, so the run is already degraded whenever this can fire.
-  const isHeld = (l) => skippedLegs.has(l) && isOutputLengthLoss(l);   // D-06: skipped, and of the class
+  const isHeld = (l) => skippedLegs.has(l) && isOutputLengthLoss(l);   // D-06: skipped, and of the class (#309: run-retry-gate.js docblock, (a))
   const willTakeItsOwnLeg = (dead) => !retry.attemptedSeats.has(rowKeyOf(dead))
     && deadLegs0.find(l => rowKeyOf(l) === rowKeyOf(dead) && !isHeld(l)) === dead;
   const refuseSupersede = (dead) => {

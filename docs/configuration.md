@@ -235,12 +235,16 @@ as the review (see [Troubleshooting](./troubleshooting.md#headless-leg-fails-wit
 
 A council seat that dies `OUTPUT_LENGTH` (it spent its whole output reservation and returned no
 answer) is relaunched once, at **double** the budget it ran at. This covers a Stage-1 bench seat, the
-critic and a lens. Judges and the chair are not relaunched.
+critic and a lens. Judges and the chair get no larger-budget retry (a promoted judge still gets its
+own once-only relaunch, at the same budget).
 
 - **The budget it doubles** is the one the seat's engine was started with: your `outputBudget`;
   failing that, an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you exported yourself, if it is a plain
-  whole number; failing that, the engine's 32,000. So 32,000 becomes 64,000. Where the catalog knows
-  the model's ceiling, the reservation is still held to that ceiling.
+  whole number; failing that, the engine's 32,000. So 32,000 becomes 64,000. The reservation is held
+  to the model's output ceiling only where Amicus's model catalog knows both the model's context
+  length and its output ceiling; otherwise Amicus sends the doubled figure as it is, and any lower
+  limit is the engine's or the provider's own. Either way, the budget the seat's note names is the
+  one Amicus requested.
 - **The retry runs on its own engine**, started with the doubled budget and closed afterwards. The
   run's other legs keep their reservation. It runs after the ordinary retries, with the seat's own
   briefing. Its wave id ends `-s1o1` (bench), `-c1o1` (critic) or `-l<i>o1` (lens).

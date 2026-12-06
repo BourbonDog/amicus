@@ -46,7 +46,12 @@ function preflightBudget(okLegs, options) {
     || (options.prompt ? options.prompt.length : 0);
   const maxCost = options.maxCost !== null && options.maxCost !== undefined ? options.maxCost : cfg.maxCost;
 
-  const budget = checkBudget(okLegs, { maxCostPerMtok, maxCost, promptChars });
+  // #309: a wave launched at an explicit `outputBudget` (the length retry's doubled
+  // budget) is estimated at that many output tokens per leg, not checkBudget's 4000
+  // default. Spread-guarded so a wave without one is byte-identical. Named mutant
+  // "ASSUMEDOUTPUTDROPPED" (drop the spread).
+  const budget = checkBudget(okLegs, { maxCostPerMtok, maxCost, promptChars,
+    ...(options.outputBudget ? { assumedOutputTokens: options.outputBudget } : {}) });
   if (!budget.ok) {
     return { ok: false, message: 'Error: budget gate refused the wave', hint: formatBudgetError(budget) };
   }

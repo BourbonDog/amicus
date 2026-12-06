@@ -232,6 +232,11 @@ describe('#309: retryStage1WithLength', () => {
     // retryLegStillDeadNote's `retryCause`): prose and machine surface both.
     expect(out.stillDeadNotes[0].why).toContain('outputBudget is 64000');
     expect(out.stillDeadNotes[0].data.reason).toBe(AGAIN);
+    // ...and the FIRST attempt's cause, at the budget IT ran at, rides the same prose (the note
+    // renders both reasons; #309 final review F4). FIRST ran on the engine default.
+    expect(out.stillDeadNotes[0].why).toContain('outputBudget is unset');
+    expect(out.stillDeadNotes[0].why.indexOf('outputBudget is unset'))
+      .toBeLessThan(out.stillDeadNotes[0].why.indexOf('outputBudget is 64000'));
     expect(out.stillDeadRetryLegs).toHaveLength(1);
     expect(out.stillDeadLegs).toEqual([held]);
     expect(out.recoveredLegs).toEqual([]);
@@ -245,12 +250,25 @@ describe('#309: retryStage1WithLength', () => {
     const good = okLeg('deepseek', 'r1-s1', 1);
     const held = firstLeg('deepseek', 2, FIRST);
     const seatOf = new Map([[good, seat1], [held, seat2]]);
+    const goodBefore = JSON.stringify(good);
     const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [held], seatOf, counts: COUNTS });
     expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(1);
     expect(ctx.launchers.launchWave.mock.calls[0][0].models).toEqual(['deepseek']);
     expect(out.recoveredLegs).toHaveLength(1);
     expect(out.seatOf.get(out.recoveredLegs[0]).id).toBe('deepseek#2');
     expect(heals(ctx)[0].data.firstFailure.seatId).toBe('deepseek#2');
+    // The complete twin is untouched (#309 final review F4): not relaunched (one launch, one model,
+    // its recovered leg bound to seat 2), not superseded or skipped (in no retry array), never
+    // counted as attempted, and still bound to its own seat. Named mutant "TWINBOTHRELAUNCHED"
+    // (pass `deadLegs: [good, held]`): reds this test.
+    for (const arr of [out.recoveredLegs, out.stillDeadLegs, out.skippedDeadLegs, out.stillDeadRetryLegs]) {
+      expect(arr).not.toContain(good);
+    }
+    expect(out.seatOf.has(good)).toBe(false);
+    expect([...out.seatOf.values()].map((s) => s.id)).not.toContain('deepseek#1');
+    expect(out.attemptedSeats.has('deepseek#1')).toBe(false);
+    expect(seatOf.get(good)).toBe(seat1);
+    expect(JSON.stringify(good)).toBe(goodBefore);
   });
 
   test('over budget: the second pass skips, and the clause is the over-budget one', async () => {

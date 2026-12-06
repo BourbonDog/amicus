@@ -166,7 +166,8 @@ function recordFailure(unit, seat, ff, trackModel = true, seatObj = null, twins 
  * retry unit. It rides a `held` unit instead, with zero models, so the first guard of
  * `run-retry.js :: retryStage1Losses` routes its sources to `skippedDeadLegs` and run-stages.js
  * announces it like any skipped leg, never silently (the null-lens precedent below). Emitted
- * LAST: it is never launched, so it perturbs no unit's order.
+ * LAST: it is never launched, so it perturbs no unit's order. #309: that is the first pass only; on
+ * the length pass (`o.lengthRetry`) such a leg is an ordinary loss (the `run-retry-gate.js` docblock).
  *
  * `seatOf` (v4.8 PR2b) is Stage-1's leg->seat binding, keyed by leg OBJECT
  * identity: it is how a dead LEG contributes the seat it was actually bound to

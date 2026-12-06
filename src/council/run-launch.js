@@ -133,7 +133,7 @@ function createLaunchers(deps = {}) {
       // Spread-guarded so a normal launch's transport call stays byte-identical.
       ...(opts.retryOfWaveId ? { retryOfWaveId: opts.retryOfWaveId } : {}),
       ...(agents ? { serverAgents: agents } : {}),
-      ...(opts.outputBudget ? { outputBudget: opts.outputBudget } : {}), // BUDGETKEYALWAYS
+      ...(opts.outputBudget ? { outputBudget: opts.outputBudget } : {}), // #309 BUDGETKEYALWAYS: send `outputBudget: opts.outputBudget` unguarded
       models: opts.models.join(','),
       prompt: opts.prompt,
       promptMeta: { source: 'council-engine', file: null, chars: opts.prompt.length },

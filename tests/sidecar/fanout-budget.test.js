@@ -85,6 +85,34 @@ describe('preflightBudget', () => {
     expect(reserveBudget).not.toHaveBeenCalled();
   });
 
+  // #309 final review F1: the length retry relaunches a seat at a doubled
+  // `outputBudget`, so its estimate must assume that many output tokens per leg
+  // (checkBudget's `assumedOutputTokens`), not the 4000 default. Named mutant
+  // "ASSUMEDOUTPUTDROPPED" on the guarded spread in fanout-budget.js.
+  test('a wave with outputBudget reserves the estimate taken at that many output tokens per leg', () => {
+    const { checkBudget } = require('../../src/sidecar/budget');
+    const legs = [leg('gpt', 0.02), leg('gemini', 0.03)];
+    const plain = jest.fn(() => true);
+    const doubled = jest.fn(() => true);
+    preflightBudget(legs, opts({ maxCost: 100, reserveBudget: plain }));
+    preflightBudget(legs, opts({ maxCost: 100, reserveBudget: doubled, outputBudget: 64000 }));
+    const expected = checkBudget(legs, { maxCostPerMtok: 1000, maxCost: 100, promptChars: 40, assumedOutputTokens: 64000 })
+      .breakdown.totalEstCost;
+    expect(doubled.mock.calls[0][0]).toBeGreaterThan(plain.mock.calls[0][0]);
+    expect(doubled.mock.calls[0][0]).toBeCloseTo(expected, 8);
+    expect(doubled.mock.calls[0][0]).toBeCloseTo(0.05 * 16, 8);
+  });
+
+  test('a wave without outputBudget passes checkBudget no assumedOutputTokens key', () => {
+    const budget = require('../../src/sidecar/budget');
+    const spy = jest.spyOn(budget, 'checkBudget');
+    try {
+      preflightBudget([leg('gpt', 0.02)], opts({ maxCost: 1 }));
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(Object.prototype.hasOwnProperty.call(spy.mock.calls[0][1], 'assumedOutputTokens')).toBe(false);
+    } finally { spy.mockRestore(); }
+  });
+
   test('an unpriced wave estimates $0 and never consumes allowance', () => {
     const reserveBudget = jest.fn(() => true);
     const res = preflightBudget(

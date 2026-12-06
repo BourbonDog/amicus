@@ -6,7 +6,7 @@
  * provider stopped at the max_tokens reservation before any answer text. Its retry would run on
  * an engine started from the same config.json (the run's shared engine, or a per-wave one:
  * `run-server.js :: acquireRunServer`), whose output budget is read once at that engine's spawn
- * (`opencode-client.js :: startServer`), so the relaunch reserves the same budget again.
+ * (`opencode-client.js :: startServer`), so a SAME-budget relaunch would reserve that budget again.
  * The lever for this death is `outputBudget`, ONE top-level key in config.json
  * (`utils/config.js :: getOutputBudget`; amicus has no per-alias budget), and the leg's own reason
  * already names the value in force and the fix.
@@ -24,19 +24,38 @@
  *
  * Downstream, "held" is read as "skipped by the retry, and of this class": by run-stages.js's
  * skipped-leg clause, `run-stage1-superseded.js :: supersededRows` and
- * `run-stage1-rows.js :: pushDeadSeatRows`. That is exact while `groupStage1Losses` holds every leg
- * this names, which run-retry.test.js's D-06 describe pins, so a routing change there reds first.
+ * `run-stage1-rows.js :: pushDeadSeatRows`. Until #309 that was exact because `groupStage1Losses`
+ * held EVERY leg this names (run-retry.test.js's D-06 describe still pins the first pass's routing).
  *
  * #309: a relaunch at the SAME budget stays forbidden; a relaunch at DOUBLE the budget, on its own
  * engine, is the rule. `run-retry-length.js` owns it.
+ *
+ * THE INVARIANT SINCE #309 (the one statement of it; the two row modules point here). The length
+ * pass relaunches the eligible held legs, so the grouper no longer holds every leg of this class
+ * and "held" no longer means "never relaunched" by routing alone. The row logic is still exact,
+ * for three reasons, each read off the code (#309 final review, BACKLOG B-CL-17):
+ *  (a) both row modules test `isHeld` as "in `retry.skippedDeadLegs` AND of this class", never the
+ *      class alone, so a relaunched leg is held only if it is still in that list;
+ *  (b) `run-retry-length.js :: retryStage1WithLength`'s merge drops every relaunched leg from the
+ *      first pass's `skippedDeadLegs` and adds back only what the second pass skipped (named mutant
+ *      ELIGIBLESTILLSKIPPED), so `skippedDeadLegs` lists exactly the legs no retry replaced;
+ *  (c) the T-A5 twin argument (`run-stage1-superseded.js :: supersededRows`) now spans two passes:
+ *      an unbound non-class twin the first pass SKIPPED must not have its alias superseded by a
+ *      class twin the second pass relaunched. Both resolve to the same unit (`lensIndexOf` is
+ *      first-match on the alias), so the unmappable and out-of-range skips repeat, and the cost
+ *      skip repeats because `run-budget.js :: overBudget` is monotonic within a run (known spend
+ *      only grows: `addWave` only appends legs, and the ceiling is fixed).
+ * The 22,083-cell matrix probe that measured the D-06 exemption predates the length pass and was
+ * not re-run; (a)-(c) are a reading of the code, not a measurement.
  */
 'use strict';
 
 const { OUTPUT_LENGTH_PREFIX } = require('../utils/output-length');
 
 /**
- * Did this Stage-1 loss die OUTPUT_LENGTH? `run-retry-group.js :: groupStage1Losses` holds such a
- * leg out of every retry unit. Named mutant "PREFIXANYWHERE": `includes` for `startsWith`.
+ * Did this Stage-1 loss die OUTPUT_LENGTH? On the first (same-budget) pass
+ * `run-retry-group.js :: groupStage1Losses` holds such a leg out of every retry unit; the #309 length
+ * pass groups it as an ordinary loss. Named mutant "PREFIXANYWHERE": `includes` for `startsWith`.
  * @param {?object} leg a Stage-1 leg document that produced no usable review
  * @returns {boolean}
  */
