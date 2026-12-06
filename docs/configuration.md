@@ -286,9 +286,11 @@ own once-only relaunch, at the same budget).
   budget, not at 64000 output tokens — --max-cost had no room for its estimate at 64000 output
   tokens …`); it does not change the exit code. The seat's later repair goes straight to the run's
   budget, since the doubled estimate would only be refused again. Only if `--max-cost` has no room
-  at the run's budget either is the repair refused before launch, as any repair can be
-  (`<run>-p<N> was refused before launch: --max-cost had no room for its estimate, at 64000 output
-  tokens or at the run's own budget`, with the `raise --max-cost` remedy). If that engine does not start or cannot
+  at the run's budget either is the repair refused before launch, as any repair can be, with the
+  `raise --max-cost` remedy. The attempt refused at both budgets reads `<run>-p<N> was refused
+  before launch: --max-cost had no room for its estimate, at 64000 output tokens or at the run's
+  own budget`; a later attempt that went straight to the run's budget and was refused there reads
+  the plain `<run>-p<N> was refused before launch: --max-cost had no room for its estimate`. If that engine does not start or cannot
   be verified, the repairs run on the run's own engine at its budget instead, as before, and the
   run's log carries a warning with the engine's error (`Findings-repair engine did not start — the
   repairs run on the run's own engine`, or `Findings-repair engine failed verification — closed, the

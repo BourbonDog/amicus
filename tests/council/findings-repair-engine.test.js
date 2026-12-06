@@ -28,6 +28,12 @@
  *   COSTNOTSTICKY     findings-repair-engine.js :: launchSolo: `costFellBack` not consulted (the
  *                     seat's second attempt asks the doubled estimate again).
  *   FALLBACKSILENT    findings-repair-engine.js :: launchSolo: the info note not emitted.
+ *   FALLBACKANYERROR  findings-repair-engine.js :: launchSolo: the `code === 'BUDGET_EXCEEDED'` conjunct of
+ *                     `refused` dropped (any leg-less error falls back).
+ *   FALLBACKWITHLEG   findings-repair-engine.js :: launchSolo: the `!solo.leg` conjunct of `refused` dropped
+ *                     (a launch that ran falls back too).
+ *   ABORTREADSRAN     findings-repair-engine.js :: launchSolo: the abort arm of the fallback outcome
+ *                     dropped (an interrupted fallback reads as having run).
  *   REPAIRPURPOSEDROPPED findings-repair-engine.js :: acquire: `{ purpose: 'repair' }` not passed (the
  *                     factory's log lines would claim a retry was skipped).
  */
@@ -327,6 +333,34 @@ describe('owner ruling 2026-12-06 (PR #314 council round): a repair the doubled 
       + 'so the earlier Recovered line for this seat no longer holds')).toBe(true);
     expect(n.data).not.toHaveProperty('repairOutputBudget');
     expect(n.data.repairs.map((a) => [a.waveId, a.outputBudget, a.costFallback])).toEqual([['abc123-p1', 64000, undefined], ['abc123-p2', 32000, true]]);
+  });
+
+  test.each([
+    ['no leg, another error code', () => ({ wave: null, exitCode: 1, errorDoc: { code: 'SOMETHING_ELSE', message: 'm' } }), 'FALLBACKANYERROR'],
+    ['a leg AND a BUDGET_EXCEEDED errorDoc', () => ({ ...wave('abc123-p1', [leg('b', 'nope', 'abc123-p1', 1)]),
+      errorDoc: { code: 'BUDGET_EXCEEDED', message: 'm' } }), 'FALLBACKWITHLEG'],
+  ])('the doubled launch returns %s: no fallback, ONE launch for the attempt', async (_label, reply) => {
+    const { fn } = engines('grant');
+    const ctx = makeCtx({ waves: healedB(), lengthEngine: fn,
+      solos: { 'abc123-p1': reply, 'abc123-p2': () => wave('abc123-p2', [leg('b', 'nor here', 'abc123-p2', 1)]) } });
+    await runStage1(ctx);
+    expect(ctx._solos.map((x) => [x.waveId, x.outputBudget])).toEqual([['abc123-p1', 64000], ['abc123-p2', 64000]]);
+    expect(ctx.degrade.all().filter((n) => n.channel === 'budget-refusal')).toEqual([]);
+  });
+
+  test('an aborted fallback: the note says it was relaunched and the run was interrupted, never that it ran', async () => {
+    const { fn } = engines('grant');
+    const ctx = makeCtx({ waves: healedB(), lengthEngine: fn, solos: { 'abc123-p1': (opts) => (opts.outputBudget ? REFUSED
+      : { wave: { waveId: 'abc123-p1', status: 'complete', legs: [] }, exitCode: 130 }) } });
+    const r = await runStage1(ctx);
+    expect(r.aborted).toBe(130);
+    const info = ctx.degrade.all().filter((n) => n.channel === 'budget-refusal');
+    expect(info).toHaveLength(1);
+    expect(info[0]).toMatchObject({ kind: 'info',                   // ABORTREADSRAN
+      what: "seat b's findings repair abc123-p1 was relaunched at the run's own budget, not at 64000 output tokens",
+      effect: "it was relaunched once, on the run's own engine, started at 32000, and the run was interrupted; nothing was launched or billed at 64000",
+      data: { fallback: 'aborted' } });
+    expect(info[0].what).not.toContain(' ran ');
   });
 
   test('real createLaunchers: the doubled refusal does not reach the run\'s budget-refusal announcement; the fallback\'s would', async () => {

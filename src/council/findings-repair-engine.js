@@ -89,14 +89,18 @@ function repairEngineFor(ctx, retry) {
       let refusal = null;
       // Named mutant "REFUSALANNOUNCED": drop this override (the run's budget-refusal degrade fires).
       const solo = await ctx.launchers.launchSolo({ ...opts, ...extra, onBudgetRefusal: (info) => { refusal = info || {}; } });
+      // Only a cost refusal before launch (no leg: nothing ran, nothing billed) falls back. Named mutants
+      // "FALLBACKWITHLEG" (drop `!solo.leg &&`) and "FALLBACKANYERROR" (drop the code conjunct).
       const refused = !solo.leg && !!solo.errorDoc && solo.errorDoc.code === 'BUDGET_EXCEEDED';
       if (!refused) { return solo; } // named mutant "NOCOSTFALLBACK": return here unconditionally
       costFellBack.add(m.leg); mark(opts.waveId, 'here');
       // Named mutant "FALLBACKOWNWAVEID": launch with `waveId: opts.waveId + 'f'` (an orphan id in run.json).
       const fb = await ctx.launchers.launchSolo(opts);
-      const ran = !(!fb.leg && fb.errorDoc && fb.errorDoc.code === 'BUDGET_EXCEEDED');
+      // The fallback's outcome, for the note. Named mutant "ABORTREADSRAN": drop the abort arm.
+      const outcome = require('./run-launch').isAbortExit(fb.exitCode) ? 'aborted'
+        : (!fb.leg && fb.errorDoc && fb.errorDoc.code === 'BUDGET_EXCEEDED') ? 'refused' : 'ran';
       // Named mutant "FALLBACKSILENT": drop this note.
-      ctx.degrade.note(fallbackNote({ m, waveId: opts.waveId, budget: lr.budget, ran,
+      ctx.degrade.note(fallbackNote({ m, waveId: opts.waveId, budget: lr.budget, outcome,
         message: (refusal && refusal.message) || solo.errorDoc.message || null, inForce: budgetInForce(engineHandle(ctx)) }));
       return fb;
     },
@@ -127,16 +131,22 @@ const engineHandle = (ctx) => (typeof ctx.engineServer === 'function' ? ctx.engi
  * The kind-'info' record of a doubled estimate refused and its fallback launch: on the run's
  * `budget-refusal` channel (the ceiling refused a launch), never a degrade by itself.
  */
-function fallbackNote({ m, waveId, budget, ran, message, inForce }) {
+function fallbackNote({ m, waveId, budget, outcome, message, inForce }) {
   const seat = (m.seat && m.seat.id) || m.modelInput;
   const where = `on the run's own engine${inForce === null ? '' : `, started at ${inForce}`}`;
-  return { channel: 'budget-refusal', kind: 'info',
-    what: ran ? `seat ${seat}'s findings repair ${waveId} ran at the run's own budget, not at ${budget} output tokens`
-      : `seat ${seat}'s findings repair ${waveId} did not run at ${budget} output tokens or at the run's own budget`,
+  const what = {
+    ran: `seat ${seat}'s findings repair ${waveId} ran at the run's own budget, not at ${budget} output tokens`,
+    aborted: `seat ${seat}'s findings repair ${waveId} was relaunched at the run's own budget, not at ${budget} output tokens`,
+    refused: `seat ${seat}'s findings repair ${waveId} did not run at ${budget} output tokens or at the run's own budget`,
+  }[outcome];
+  const effect = {
+    ran: `it was relaunched once, ${where}; nothing was launched or billed at ${budget}`,
+    aborted: `it was relaunched once, ${where}, and the run was interrupted; nothing was launched or billed at ${budget}`,
+    refused: "it was relaunched once at the run's own budget and --max-cost refused that too; nothing ran or was billed for it",
+  }[outcome];
+  return { channel: 'budget-refusal', kind: 'info', what,
     why: `--max-cost had no room for its estimate at ${budget} output tokens${message ? `: ${boundReason(message)}` : ''}`,
-    effect: ran ? `it was relaunched once, ${where}; nothing was launched or billed at ${budget}`
-      : 'it was relaunched once at the run\'s own budget and --max-cost refused that too; nothing ran or was billed for it',
-    data: { seat, waveId, outputBudget: budget, fallbackOutputBudget: inForce, fallback: ran ? 'ran' : 'refused' } };
+    effect, data: { seat, waveId, outputBudget: budget, fallbackOutputBudget: inForce, fallback: outcome } };
 }
 
 module.exports = { repairEngineFor };
