@@ -9,13 +9,16 @@ All notable changes to Amicus are documented here. Format follows
 
 - **A council seat that runs out of output room is relaunched once at double the budget.** A Stage-1
   seat (bench, critic or lens) that ends `error` with an `OUTPUT_LENGTH:` reason used to be a lost
-  seat with no retry. It is now relaunched once, on its own engine, at twice the output budget its
+  seat with no retry. It is now relaunched once at twice the output budget its
   first attempt ran at: your `outputBudget`, else an `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` you
   exported, else the engine's 32,000. If the retry delivers, the `Recovered:` line names the budget
   (`... and was relaunched once at 64000 output tokens`) and the run exits 0; if it dies too, the seat
-  is lost as before, with no third attempt. The retry does not run, and the seat's notice says why,
-  when the budget the seat ran at is not known, when that budget is already the model's known output
-  ceiling, or when `--max-cost` has no room left. A retry is never made at the same budget. With
+  is lost as before, with no third attempt. The retry runs on one engine of its own, started at the
+  larger budget and verified exactly as the run's own engine is before any seat is launched on it.
+  The retry does not run, and the seat's notice says why, when the budget the seat ran at is not
+  known, when that budget is already the model's known output ceiling, when `--max-cost` has no room
+  left, when the retry's engine did not start, or when it could not be verified (a separate notice
+  then quotes the engine's error). A retry is never made at the same budget. With
   `outputBudget` set, the retry doubles it, and OpenRouter checks that reservation against your
   remaining credit before serving. The `OUTPUT_LENGTH` reason and the cut-review note now say
   `raise outputBudget in config.json or lower the reasoning effort`. A run in which no seat dies this

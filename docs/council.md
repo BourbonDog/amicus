@@ -403,8 +403,8 @@ exit code) naming the seat and the engine's reasoning/output token counts for th
 raise outputBudget…`. The chair packet marks that review too — its header reads `--- Review by
 <seat> — CUT at its output reservation (…) ---` — so the chair weighs it as partial. A length stop
 with **no** answer text is a dead leg whose reason starts `OUTPUT_LENGTH:`, and it is the one death
-class the once-only Stage-1 retry treats differently: the seat is relaunched once on its own engine
-at double the output budget it ran at, never at the same budget (#309). If that retry cannot run, the
+class the once-only Stage-1 retry treats differently: the seat is relaunched once, on one verified engine of its
+own, at double the output budget it ran at, never at the same budget (#309). If that retry cannot run, the
 `Notice:` says why, and the quoted reason names the `outputBudget` in force — see
 [When a seat runs out of room](./configuration.md#when-a-seat-runs-out-of-room) and
 [Troubleshooting](./troubleshooting.md#headless-leg-fails-with-output_length).

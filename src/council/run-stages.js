@@ -115,6 +115,7 @@ async function runStage1(ctx) {
   // Same shape as `stillDeadNotes` below: the builder lives in run-retry-notes.js (v4.9 W9
   // fix round), beside `waveStillDeadNote` whose partial arm it mirrors; this file EMITS.
   for (const d of retry.skippedDeadWaves) { ctx.degrade.note(skippedWaveNote(d)); }
+  if (retry.lengthEngineNote) { ctx.degrade.note(retry.lengthEngineNote); } // #309: a refused length-retry engine's detail, built by run-retry-length.js :: refusedPass; named mutant "DETAILDROPPED"
   for (const leg of retry.skippedDeadLegs) {
     const pf = promotedFacts(leg); // named in the `why` AND carried in `data` — one read (#257 C7)
     ctx.degrade.note({

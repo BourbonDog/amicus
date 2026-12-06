@@ -73,7 +73,7 @@ function createLaunchers(deps = {}) {
    * @param {{models: string[], prompt: string, project: string, waveId: string,
    *   timeout?: number, gateway?: string, noValidateModel?: boolean, agent?: string,
    *   councilRunId?: string, councilName?: string, tag?: string, seats?: Array<object>,
-   *   fallback?: object, catalog?: Array, noOutputBackstopMs?: number, role?: 'seat', directory?: string}} opts
+   *   fallback?: object, catalog?: Array, noOutputBackstopMs?: number, role?: 'seat', directory?: string, outputBudget?: number, engine?: {serverClient: object, server: object}}} opts (#309: `engine` is the length pass's verified engine, injected in place of the shared one)
    *   councilRunId/councilName (v4.3 Task 3, spec §7.2) are additive attribution
    *   ids forwarded verbatim into the runFanout call so it can stamp them onto
    *   every leg. tag (v4.7 F8 D16) rides the same forward — every call site
@@ -112,7 +112,7 @@ function createLaunchers(deps = {}) {
     // NOT `client` — that key is fanout's client TYPE string; the SDK client is
     // `serverClient` (see the seam comment in fanout.js). Absent → the wave
     // starts and closes its own server, exactly as before.
-    const shared = (sharedServer && !opts.outputBudget) ? sharedServer() : null; // #309 SHAREDWITHBUDGET: a budgeted launch owns its engine
+    const shared = opts.engine || ((sharedServer && !opts.outputBudget) ? sharedServer() : null); // #309 SHAREDWITHBUDGET: a budgeted launch with no `opts.engine` owns its engine; ENGINEIGNORED: drop `opts.engine ||` (the length pass's verified engine, run-retry-length-engine.js, rides as the shared one would)
     const agents = councilAgents();
     // Spec 2026-09-11 §4: stage-1 seats and their retries run as council-seat,
     // every other role as council-support; an explicit agent (the --agent

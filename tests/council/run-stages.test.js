@@ -1076,6 +1076,35 @@ describe('#218 PR 3: a review cut at its output reservation is announced, not lo
     expect(r.degraded).toBe(true);
   });
 
+  // #309 owner ruling 2026-12-05: the retry's engine is verified like the run's own; a refused
+  // engine launches nothing, and the seat is lost with the engine clause.
+  test('runStage1: a refused retry engine leaves the seat lost with the engine clause, one dead-seat row, no superseded row, run degraded', async () => {
+    const { formatOutputLengthReason } = require('../../src/utils/output-length');
+    const { LENGTH_RETRY_SKIP } = require('../../src/council/run-retry-gate');
+    const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
+      budget: null, reasoningOnly: true, ambientFlag: null });
+    const dead = { ...deadLeg('b', 'error', MINTED, 'abc123-s1', 2), finish: 'length' };
+    const ctx = makeCtx({ models: ['a', 'b'] });
+    ctx.engineServer = DEFAULT_ENGINE;
+    ctx.lengthEngine = jest.fn(async () => ({ refused: 'engine-unverified', detail: 'Error: the engine rendered it wrong' }));
+    ctx.launchers.launchWave
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1', legs: [usableLeg('a', 'abc123-s1', 1), dead] }, exitCode: 0 });
+    const r = await runStage1(ctx);
+    expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(1); // Stage 1 only: nothing on the refused engine
+    expect(ctx.lengthEngine).toHaveBeenCalledWith(64000);
+    expect(r.reviews.map((x) => x.modelInput)).toEqual(['a']);
+    const deadB = ctx._notes.filter((n) => n.channel === 'dead-leg' && n.data && n.data.seat === 'b');
+    expect(deadB).toHaveLength(1);
+    expect(deadB[0].why.endsWith(LENGTH_RETRY_SKIP['engine-unverified'])).toBe(true);
+    // Named mutant "DETAILDROPPED" (run-stages.js does not emit `retry.lengthEngineNote`): reds here.
+    const engineNotes = ctx._notes.filter((n) => n.channel === 'stage1-retry');
+    expect(engineNotes).toHaveLength(1);
+    expect(engineNotes[0].why).toContain('the engine rendered it wrong');
+    const rowsB = r.extraRows.filter((x) => x.model === 'b');
+    expect(rowsB.map((x) => [x.role, x.status, x.waveId])).toEqual([['seat', 'error', 'abc123-s1']]);
+    expect(r.degraded).toBe(true);
+  });
+
   test('legs with no finish produce no output-truncated note', async () => {
     const ctx = makeCtx({ models: ['a', 'b'],
       onWave: (opts) => okWave(opts.models.map((m, i) => mkLeg(m, review(m), 'complete', opts.waveId, i + 1))),

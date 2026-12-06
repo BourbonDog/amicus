@@ -142,7 +142,7 @@ peer-consensus≠evidence rule upstreamed)._
   `run.json.degrades[]`, `verdict.json.degrades[]`, the report's **"What was lost"** section, and
   `verdict.seatLoss`, and the run exits degraded (2). A Stage-1 wave or leg that dies is relaunched exactly once (serially, after the
   surviving launches settle; skipped when the run is already over `--max-cost`; an
-  `OUTPUT_LENGTH` death is relaunched once at double its output budget, on its own engine, and the
+  `OUTPUT_LENGTH` death is relaunched once at double its output budget, on one verified engine of its own, and the
   `Notice:` says why when it cannot be — the lever past that is `outputBudget`): a heal announces
   as a `Recovered:` line and the run stays exit 0; a seat still dead after its retry is recorded
   with both attempts named in the why. A dead route still doesn't stop a council — it shrinks it —

@@ -27,8 +27,11 @@
  * `run-stage1-rows.js :: pushDeadSeatRows`. Until #309 that was exact because `groupStage1Losses`
  * held EVERY leg this names (run-retry.test.js's D-06 describe still pins the first pass's routing).
  *
- * #309: a relaunch at the SAME budget stays forbidden; a relaunch at DOUBLE the budget, on its own
- * engine, is the rule. `run-retry-length.js` owns it.
+ * #309: a relaunch at the SAME budget stays forbidden; a relaunch at DOUBLE the budget, on an engine
+ * started at that budget, is the rule. `run-retry-length.js` owns it.
+ * #309 owner ruling 2026-12-05: the retry's engine is verified like the run's own (ONE engine per
+ * length pass, `run-retry-length-engine.js`); an engine that fails the check, or does not start,
+ * launches nothing, and its held legs carry the `engine-unverified` / `engine-failed` clause.
  *
  * THE INVARIANT SINCE #309 (the one statement of it; the two row modules point here). The length
  * pass relaunches the eligible held legs, so the grouper no longer holds every leg of this class
@@ -68,6 +71,8 @@ const LENGTH_RETRY_SKIP = {
   'budget-unknown': '; its retry at a larger output budget was skipped: the budget its first attempt ran at is not known',
   'at-ceiling': '; its retry at a larger output budget was skipped: the budget in force is already this model\'s output ceiling',
   'over-budget': '; its retry at a larger output budget was skipped: --max-cost has no room left for it',
+  'engine-failed': '; its retry at a larger output budget was skipped: the retry\'s engine did not start',
+  'engine-unverified': '; its retry at a larger output budget was skipped: the retry\'s engine could not be verified',
 };
 
 /**

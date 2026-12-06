@@ -61,6 +61,7 @@ src/
 │   ├── run-retry-group.js
 │   ├── run-retry-keys.js
 │   ├── run-retry-launch.js
+│   ├── run-retry-length-engine.js  # #309 owner ruling 2026-12-05 ("Verify"): the output-length retry runs on ONE engine per length
 │   ├── run-retry-length.js  # #309: which held OUTPUT_LENGTH seats can retry once at DOUBLE the output budget their first
 │   ├── run-retry-notes.js
 │   ├── run-retry-window.js  # The Stage-1 retry's no-output window: how long a RELAUNCHED leg may stay
@@ -674,6 +675,7 @@ evals/
 | `council/run-retry-group.js` |  | `lensIndexOf()`, `recordFailure()`, `groupStage1Losses()`, `planStillDeadSources()`, `seatKey()` |
 | `council/run-retry-keys.js` |  | `seatKey()`, `twinAliases()`, `legLossKey()`, `srcLegClaimer()` |
 | `council/run-retry-launch.js` |  | `briefingFor()`, `bindRetryWave()` |
+| `council/run-retry-length-engine.js` | #309 owner ruling 2026-12-05 ("Verify"): the output-length retry runs on ONE engine per length | `makeLengthEngine()` |
 | `council/run-retry-length.js` | #309: which held OUTPUT_LENGTH seats can retry once at DOUBLE the output budget their first | `budgetInForce()`, `planLengthRetry()`, `ceilingLookup()`, `retryStage1WithLength()` |
 | `council/run-retry-notes.js` |  | `waveStillDeadNote()`, `skippedWaveNote()`, `srcLegStillDeadNote()`, `retryLegStillDeadNote()`, `missingLegStillDeadNote()` |
 | `council/run-retry-window.js` | The Stage-1 retry's no-output window: how long a RELAUNCHED leg may stay | `retryBackstopMs()` |

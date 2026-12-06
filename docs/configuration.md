@@ -245,12 +245,17 @@ own once-only relaunch, at the same budget).
   length and its output ceiling; otherwise Amicus sends the doubled figure as it is, and any lower
   limit is the engine's or the provider's own. Either way, the budget the seat's note names is the
   one Amicus requested.
-- **The retry runs on its own engine**, started with the doubled budget and closed afterwards. The
-  run's other legs keep their reservation. It runs after the ordinary retries, with the seat's own
-  briefing. Its wave id ends `-s1o1` (bench), `-c1o1` (critic) or `-l<i>o1` (lens).
+- **The retry runs on one engine of its own**, started with the doubled budget for the whole retry
+  (every seat it retries shares it) and closed afterwards. Before any seat is launched on it, that
+  engine is verified exactly as the run's own engine is: the council agents must be rendered as
+  registered, and the seat tools are checked against the tools it declares. The run's other legs keep their
+  reservation. It runs after the ordinary retries, with the seat's own briefing. Its wave id ends
+  `-s1o1` (bench), `-c1o1` (critic) or `-l<i>o1` (lens).
 - **It does not run**, and the seat's note says which of these applies, when the budget the seat ran
   at is not known (the run's shared engine never started); when that budget is already the model's
-  known output ceiling, so doubling cannot help; or when `--max-cost` has no room left for it.
+  known output ceiling, so doubling cannot help; when `--max-cost` has no room left for it; when the
+  retry's engine did not start; or when the retry's engine could not be verified. In the last two
+  cases nothing is launched on it, and one more `Notice:` gives the engine's own error.
 - **If it works**, the seat is healed like any other retried seat and the `Recovered:` line says
   how: `... and was relaunched once at 64000 output tokens`. The run exits 0.
 - **If it dies too**, the seat is lost like any other dead seat. There is no third attempt. The

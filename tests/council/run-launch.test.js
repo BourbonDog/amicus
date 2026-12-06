@@ -165,6 +165,32 @@ describe('launchWave (DI over runFanout)', () => {
     expect(seen[0]).not.toHaveProperty('outputBudget');
   });
 
+  // #309 owner ruling 2026-12-05. RED-at-HEAD. Named mutant "ENGINEIGNORED": drop
+  // `opts.engine ||` at the `shared` read (the launch then owns its own engine again).
+  test('opts.engine is injected as serverClient/server in place of the shared engine, and the budget is still sent', async () => {
+    const seen = [];
+    const fanoutFn = async (opts) => { seen.push(opts); return { wave: { waveId: opts.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+    const shared = { serverClient: { tag: 'run-c' }, server: { tag: 'run-s' } };
+    const engine = { serverClient: { tag: 'retry-c' }, server: { tag: 'retry-s' } };
+    const { launchWave } = createLaunchers({ fanoutFn, sharedServer: () => shared });
+    await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, waveId: 'r-s1o1', outputBudget: 64000, engine });
+    expect(seen[0].serverClient).toBe(engine.serverClient);
+    expect(seen[0].server).toBe(engine.server);
+    expect(seen[0].outputBudget).toBe(64000);
+    expect(seen[0]).not.toHaveProperty('engine');
+  });
+
+  // GREEN-at-HEAD: without opts.engine nothing changes (the shared engine, or none with a budget).
+  test('without opts.engine a launch with no budget still rides the shared engine', async () => {
+    const seen = [];
+    const fanoutFn = async (opts) => { seen.push(opts); return { wave: { waveId: opts.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+    const shared = { serverClient: { tag: 'run-c' }, server: { tag: 'run-s' } };
+    const { launchWave } = createLaunchers({ fanoutFn, sharedServer: () => shared });
+    await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, waveId: 'r-s1' });
+    expect(seen[0].server).toBe(shared.server);
+    expect(seen[0]).not.toHaveProperty('engine');
+  });
+
   // RED-at-HEAD (no outputBudget handling at all, so serverAgents is the only key it
   // would already carry; the assertion pairs it with the budget).
   test('the council agents still reach an owned engine', async () => {

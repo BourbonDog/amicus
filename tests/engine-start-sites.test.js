@@ -134,6 +134,7 @@ describe('the commands that accept the flag against the code that starts engines
     'src/cli-handlers-council-run.js': 'council run',
     'src/council/run.js': 'council run',
     'src/council/run-server.js': 'council run',
+    'src/council/run-retry-length-engine.js': 'council run (the #309 output-length retry\'s one verified engine)',
     'src/council/run-launch.js': 'council run (each wave through runFanout)',
     'src/sidecar/fanout-retry.js': 'fanout retries (runFanout)',
     'src/sidecar/models.js': 'models --check --live',

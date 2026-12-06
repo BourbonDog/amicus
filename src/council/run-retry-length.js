@@ -2,7 +2,11 @@
  * @module council/run-retry-length
  * #309: which held OUTPUT_LENGTH seats can retry once at DOUBLE the output budget their first
  * attempt ran at (`run-retry-gate.js` holds the same-budget relaunch forbidden). The decisions are
- * pure; `retryStage1WithLength` wires them into the retry, and the engine start is run-launch.js's.
+ * pure; `retryStage1WithLength` wires them into the retry. #309 owner ruling 2026-12-05: the pass
+ * runs on ONE engine, started and verified by `run-retry-length-engine.js` (`ctx.lengthEngine`) and
+ * injected into every launch of the pass (run-launch.js's `opts.engine`); before that ruling each
+ * budgeted launch started its own, unverified, engine inside fanout (still the path of a ctx with no
+ * `lengthEngine`: a run with injected launchers, which bring their own transport).
  */
 'use strict';
 
@@ -65,8 +69,13 @@ function ceilingLookup() {
  * `args` and return shape as `run-retry.js :: retryStage1Losses`, plus `lengthHeld` (leg -> why it
  * was not relaunched; a held leg it does not name was skipped by the cost gate). The length pass
  * runs on a derived ctx whose `o.lengthRetry` puts its units on `o1` waves and whose launchers
- * start each launch on its own engine at `plan.budget` (run-launch.js's `opts.outputBudget`).
- * @param {object} ctx run-stages.js's ctx; `ctx.engineServer()` is the run's engine handle
+ * send `plan.budget` (run-launch.js's `opts.outputBudget`) and, when `ctx.lengthEngine` is set, the
+ * ONE verified engine acquired for the whole pass (`opts.engine`), released in a `finally` (on success,
+ * on a throw, and when the pass reports `aborted`). A refused engine launches nothing: every eligible
+ * leg is held under the refusal's key, and `lengthEngineNote` carries the refusal's detail for the
+ * caller to emit (this module, like run-retry.js, never notes a degrade itself).
+ * @param {object} ctx run-stages.js's ctx; `ctx.engineServer()` is the run's engine handle;
+ *   `ctx.lengthEngine` (optional) is run-retry-length-engine.js :: makeLengthEngine's function
  * @param {object} args retryStage1Losses's args
  * @returns {Promise<object>}
  */
@@ -80,16 +89,27 @@ async function retryStage1WithLength(ctx, args = {}) {
   const plan = planLengthRetry({ heldLegs,
     inForce: budgetInForce(ctx.engineServer ? ctx.engineServer() : null), ceilingOf: ceilingLookup() });
   if (plan.eligible.length === 0) { return { ...first, lengthHeld: plan.held }; }
+  // #309 owner ruling 2026-12-05: ONE verified engine for the whole pass, acquired before any launch.
+  // Named mutant "ENGINEPERUNIT": acquire inside the derived launchers (one engine per launch).
+  const got = typeof ctx.lengthEngine === 'function' ? await ctx.lengthEngine(plan.budget) : null;
+  // Named mutant "REFUSEDLAUNCHES": fall through to the second pass after a refusal.
+  if (got && got.refused) { return refusedPass(first, plan, got, args.seatOf); }
   // Named mutant "SOLONOBUDGET": `launchSolo: ctx.launchers.launchSolo` (a critic or lens retry rides the run's engine).
-  const withBudget = (opts) => ({ ...opts, outputBudget: plan.budget });
+  const withBudget = (opts) => ({ ...opts, outputBudget: plan.budget, ...(got ? { engine: got.engine } : {}) });
   const derived = { ...ctx, o: { ...ctx.o, lengthRetry: { budget: plan.budget } }, launchers: { ...ctx.launchers,
     launchWave: (opts) => ctx.launchers.launchWave(withBudget(opts)),
     launchSolo: (opts) => ctx.launchers.launchSolo(withBudget(opts)) } };
   // ONE pass, never a loop: a seat the length retry loses is final (one retry per seat).
   // Named mutant "LENGTHLOOP": feed this pass's dead legs into another pass (its stillDeadRetryLegs:
   // a third launch; its skippedDeadLegs: a second cost-gate consultation).
-  const second = await runRetry.retryStage1Losses(derived,
-    { deadWaves: [], deadLegs: plan.eligible, seatOf: args.seatOf, counts: args.counts });
+  let second;
+  try {
+    second = await runRetry.retryStage1Losses(derived,
+      { deadWaves: [], deadLegs: plan.eligible, seatOf: args.seatOf, counts: args.counts });
+  } finally {
+    // Named mutant "NORELEASE": drop this release (the pass's engine outlives it).
+    if (got) { await got.release(); }
+  }
   // Named mutant "ELIGIBLESTILLSKIPPED": keep first.skippedDeadLegs whole (a healed seat is also announced lost).
   const relaunched = new Set(plan.eligible);
   return {
@@ -105,7 +125,34 @@ async function retryStage1WithLength(ctx, args = {}) {
     attemptedSeats: new Set([...first.attemptedSeats, ...second.attemptedSeats]),
     twins: first.twins,
     lengthHeld: plan.held,
+    lengthEngineNote: null,
   };
+}
+
+/**
+ * The pass's result when its engine was refused: nothing was launched, so it is the first pass's,
+ * with every eligible leg held under the refusal key (the plan's own holds kept), and ONE note
+ * carrying the refusal's detail, which a skipped seat's clause cannot (the caller emits it).
+ * Its channel is the Stage-1 retry's own (`stage1-retry`, kind 'degrade'); it never names a seat
+ * as lost — each seat's own `dead-leg` note does that, with the engine clause.
+ * @param {object} first the first pass's result
+ * @param {{budget: number, eligible: object[], held: Map<object, string>}} plan
+ * @param {{refused: string, detail: string}} got the refusal
+ * @param {Map<object, object>} [seatOf] leg -> seat
+ * @returns {object}
+ */
+function refusedPass(first, plan, got, seatOf) {
+  const lengthHeld = new Map(plan.held);
+  for (const leg of plan.eligible) { lengthHeld.set(leg, got.refused); }
+  const seats = plan.eligible.map((l) => ((seatOf && seatOf.get(l)) || {}).id || l.modelInput || l.model);
+  const engineWhy = got.refused === 'engine-failed' ? 'did not start' : 'could not be verified';
+  return { ...first, lengthHeld, lengthEngineNote: {
+    channel: 'stage1-retry', kind: 'degrade',
+    what: `the retry at ${plan.budget} output tokens did not run for seat${seats.length === 1 ? '' : 's'} ${seats.join(', ')}`,
+    why: `the retry's engine ${engineWhy}: ${got.detail || 'no detail'}`,
+    effect: 'nothing was launched on it; each seat it would have retried stays lost, and the run will exit degraded (2)',
+    data: { reason: got.refused, detail: got.detail || null, outputBudget: plan.budget, seats },
+  } };
 }
 
 module.exports = { budgetInForce, planLengthRetry, ceilingLookup, retryStage1WithLength };

@@ -117,12 +117,12 @@ describe('#309: retryStage1WithLength', () => {
     summary: `review by ${alias}`, taskId: `${waveId}-${slot}`, waveId });
 
   // `reply(opts)` answers each launch with the legs it returns (default: none).
-  function ctxOf({ models = ['a', 'b'], critic = null, server = DEFAULT_HANDLE, overBudget = () => false,
-    reply = () => [], exitCode = () => 0 } = {}) {
+  function ctxOf({ models = ['a', 'b'], critic = null, lenses = null, server = DEFAULT_HANDLE, overBudget = () => false,
+    reply = () => [], exitCode = () => 0, lengthEngine } = {}) {
     const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'len309-'));
     dirs.push(runDir);
     const notes = [];
-    const o = { runId: 'r1', runDir, models, critic, lenses: null, briefing: 'B', date: 'D',
+    const o = { runId: 'r1', runDir, models, critic, lenses, briefing: 'B', date: 'D',
       timeout: 5, gateway: undefined, noValidateModel: false, noCostGate: false, councilName: null,
       fallback: null, catalog: null };
     o.seats = buildSeats(o.models, o.critic, o.lenses);
@@ -130,7 +130,7 @@ describe('#309: retryStage1WithLength', () => {
     const launch = async (opts) => ({ wave: { waveId: opts.waveId, legs: reply(opts) }, exitCode: exitCode(opts) });
     return { o, launchers: { launchWave: jest.fn(launch), launchSolo: jest.fn(launch) },
       degrade: { note: (n) => notes.push(n) }, addWave: jest.fn(), overBudget: jest.fn(overBudget),
-      engineServer: jest.fn(() => server), _notes: notes };
+      engineServer: jest.fn(() => server), _notes: notes, ...(lengthEngine ? { lengthEngine } : {}) };
   }
   const heals = (ctx) => ctx._notes.filter((n) => n.channel === 'stage1-retry' && n.kind === 'heal');
 
@@ -141,6 +141,8 @@ describe('#309: retryStage1WithLength', () => {
     expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(1);
     const call = ctx.launchers.launchWave.mock.calls[0][0];
     expect(call).toMatchObject({ waveId: 'r1-s1o1', retryOfWaveId: 'r1-s1', models: ['a'], outputBudget: 64000 });
+    // GREEN-at-HEAD: a ctx with no `lengthEngine` (injected launchers) sends no `engine` key.
+    expect(call).not.toHaveProperty('engine');
     expect(heals(ctx)).toHaveLength(1);
     expect(heals(ctx)[0].why.endsWith('and was relaunched once at 64000 output tokens')).toBe(true);
     // The heal's machine surface carries the budget the retry ran at.
@@ -312,5 +314,131 @@ describe('#309: retryStage1WithLength', () => {
     expect(ctx.launchers.launchWave.mock.calls[0][0].waveId).toBe('r1-s1r1');
     expect(ctx.engineServer).not.toHaveBeenCalled();
     expect(out.lengthHeld.size).toBe(0);
+  });
+
+  // ---- #309 owner ruling 2026-12-05: the pass runs on ONE verified engine (ctx.lengthEngine) ----
+  const ENGINE = { serverClient: { tag: 'retry-client' }, server: { tag: 'retry-server' } };
+  const granted = () => {
+    const release = jest.fn(async () => {});
+    return { release, lengthEngine: jest.fn(async () => ({ engine: ENGINE, release })) };
+  };
+
+  test('every launch of the pass (bench wave, critic solo) carries the engine and the budget; ONE acquire, ONE release after', async () => {
+    // Named mutants "ENGINEPERUNIT" (acquire inside the derived launcher: two acquires here) and
+    // "NORELEASE" (drop the release: zero calls).
+    const heldA = firstLeg('a', 1, FIRST);
+    const heldCrit = { ...firstLeg('crit', 1, FIRST), taskId: 'r1-c1-1', waveId: 'r1-c1' };
+    const { release, lengthEngine } = granted();
+    const order = [];
+    release.mockImplementation(async () => { order.push('release'); });
+    const ctx = ctxOf({ models: ['a', 'b', 'crit'], critic: 'crit', lengthEngine,
+      reply: (opts) => { order.push(opts.waveId); return [okLeg(opts.model || opts.models[0], opts.waveId, 1)]; } });
+    const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [heldA, heldCrit], counts: COUNTS });
+    expect(lengthEngine).toHaveBeenCalledTimes(1);
+    expect(lengthEngine).toHaveBeenCalledWith(64000);
+    const wave = ctx.launchers.launchWave.mock.calls.map((c) => c[0]);
+    const solo = ctx.launchers.launchSolo.mock.calls.map((c) => c[0]);
+    expect(wave.map((c) => c.waveId)).toEqual(['r1-s1o1']);
+    expect(solo.map((c) => c.waveId)).toEqual(['r1-c1o1']);
+    for (const call of [...wave, ...solo]) {
+      expect(call.engine).toBe(ENGINE);
+      expect(call.outputBudget).toBe(64000);
+    }
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(order[order.length - 1]).toBe('release');
+    expect(out.recoveredLegs).toHaveLength(2);
+    expect(out.lengthHeld.size).toBe(0);
+  });
+
+  test('a lens solo of the pass carries the engine and the budget', async () => {
+    const held = { ...firstLeg('m1', 1, FIRST), taskId: 'r1-l1-1', waveId: 'r1-l1' };
+    const { release, lengthEngine } = granted();
+    const ctx = ctxOf({ models: ['m1', 'm2'], lenses: ['security', 'perf'], lengthEngine,
+      reply: (opts) => [okLeg('m1', opts.waveId, 1)] });
+    await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [held], counts: COUNTS });
+    expect(ctx.launchers.launchWave).not.toHaveBeenCalled();
+    expect(ctx.launchers.launchSolo).toHaveBeenCalledTimes(1);
+    expect(ctx.launchers.launchSolo.mock.calls[0][0]).toMatchObject({ waveId: 'r1-l1o1', engine: ENGINE, outputBudget: 64000 });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  test('the engine is released when the second pass throws', async () => {
+    const held = firstLeg('a', 1, FIRST);
+    const { release, lengthEngine } = granted();
+    const ctx = ctxOf({ lengthEngine, reply: () => { throw new Error('transport blew up'); } });
+    await expect(retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [held], counts: COUNTS }))
+      .rejects.toThrow('transport blew up');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  test('the engine is released when the second pass reports aborted', async () => {
+    const held = firstLeg('a', 1, FIRST);
+    const { release, lengthEngine } = granted();
+    const ctx = ctxOf({ lengthEngine, exitCode: (opts) => (opts.waveId === 'r1-s1o1' ? 130 : 0) });
+    const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [held], counts: COUNTS });
+    expect(out.aborted).toBe(130);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  test('no held legs: the engine is never acquired', async () => {
+    const boom = firstLeg('b', 2, 'boom');
+    const { lengthEngine } = granted();
+    const ctx = ctxOf({ lengthEngine, reply: (opts) => [okLeg('b', opts.waveId, 1)] });
+    await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [boom], counts: COUNTS });
+    expect(lengthEngine).not.toHaveBeenCalled();
+  });
+
+  test.each(['engine-unverified', 'engine-failed'])('a refused engine (%s) launches nothing; every eligible leg is held with that key and announced once', async (key) => {
+    // Named mutant "REFUSEDLAUNCHES": launch anyway after a refusal.
+    const heldA = firstLeg('a', 1, FIRST);
+    const heldB = firstLeg('b', 2, FIRST);
+    const lengthEngine = jest.fn(async () => ({ refused: key, detail: `detail of ${key}` }));
+    const ctx = ctxOf({ lengthEngine, reply: (opts) => [okLeg(opts.models[0], opts.waveId, 1)] });
+    const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [heldA, heldB], counts: COUNTS });
+    expect(ctx.launchers.launchWave).not.toHaveBeenCalled();
+    expect(ctx.launchers.launchSolo).not.toHaveBeenCalled();
+    expect(out.skippedDeadLegs).toEqual([heldA, heldB]);
+    for (const l of [heldA, heldB]) {
+      expect(out.lengthHeld.get(l)).toBe(key);
+      expect(outputLengthSkipClause(l, out.lengthHeld)).toBe(LENGTH_RETRY_SKIP[key]);
+    }
+    expect(out.recoveredLegs).toEqual([]);
+    // The detail is BUILT here and emitted by the caller (run-stages.js), like every other Stage-1
+    // retry degrade: the retry modules emit heals only.
+    expect(ctx._notes).toEqual([]);
+    const note = out.lengthEngineNote;
+    expect(note).toMatchObject({ channel: 'stage1-retry', kind: 'degrade' });
+    expect(note.why).toContain(`detail of ${key}`);
+    expect(note.data).toEqual({ reason: key, detail: `detail of ${key}`, outputBudget: 64000, seats: ['a', 'b'] });
+    // It is a well-formed degrade record (utils/degrade.js :: makeDegrade throws otherwise).
+    expect(() => require('../../src/utils/degrade').makeDegrade(note)).not.toThrow();
+  });
+
+  test('a granted engine and a ctx with no lengthEngine build no engine note', async () => {
+    const held = firstLeg('a', 1, FIRST);
+    const { lengthEngine } = granted();
+    const withEngine = await retryStage1WithLength(ctxOf({ lengthEngine, reply: (opts) => [okLeg('a', opts.waveId, 1)] }),
+      { deadWaves: [], deadLegs: [held], counts: COUNTS });
+    expect(withEngine.lengthEngineNote).toBeNull();
+    const without = await retryStage1WithLength(ctxOf({ reply: (opts) => [okLeg('a', opts.waveId, 1)] }),
+      { deadWaves: [], deadLegs: [firstLeg('a', 1, FIRST)], counts: COUNTS });
+    expect(without.lengthEngineNote).toBeNull();
+  });
+
+  test('a refused engine keeps the legs the plan already held under their own key', async () => {
+    const catalog = path.join(process.env.AMICUS_CONFIG_DIR, 'model-catalog.json');
+    fs.writeFileSync(catalog, JSON.stringify({ fetchedAt: Date.now(),
+      models: [{ id: 'test/a', contextLength: 200000, maxOutputTokens: 32000 }] }));
+    try {
+      const heldA = firstLeg('a', 1, FIRST); // at its ceiling
+      const heldB = firstLeg('b', 2, FIRST); // eligible
+      const lengthEngine = jest.fn(async () => ({ refused: 'engine-failed', detail: 'no start' }));
+      const ctx = ctxOf({ lengthEngine });
+      const out = await retryStage1WithLength(ctx, { deadWaves: [], deadLegs: [heldA, heldB], counts: COUNTS });
+      expect(out.lengthHeld.get(heldA)).toBe('at-ceiling');
+      expect(out.lengthHeld.get(heldB)).toBe('engine-failed');
+    } finally {
+      fs.rmSync(catalog, { force: true });
+    }
   });
 });

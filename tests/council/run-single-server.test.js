@@ -363,6 +363,80 @@ describe('runCouncil — ONE OpenCode server per run (v4.4.1 Task 0.5)', () => {
     });
   });
 
+  // #309 owner ruling 2026-12-05: a seat that dies OUTPUT_LENGTH is retried at double the budget
+  // on ONE engine the council starts and VERIFIES (run.js wires `ctx.lengthEngine` because this
+  // run owns its transport), never on an engine fanout starts unverified.
+  describe('the output-length retry runs on a verified engine of its own', () => {
+    const { formatOutputLengthReason } = require('../../src/utils/output-length');
+    const MINTED = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 },
+      budget: null, reasoningOnly: true, ambientFlag: null });
+    let retryPair; let stderr;
+    beforeEach(() => {
+      retryPair = {
+        client: { tag: 'retry-client' },
+        server: { url: 'http://127.0.0.1:9/retry', goPid: 88, outputBudget: 64000, close: jest.fn(async () => {}) },
+      };
+      startFn = jest.fn().mockResolvedValueOnce(pair).mockResolvedValueOnce(retryPair);
+      script['abc123-s1'] = () => ({ wave: { status: 'partial', legs: [
+        { ...mkLeg('gemini', ''), status: 'error', error: MINTED, finish: 'length' },
+        mkLeg('gpt', review('gpt')), mkLeg('qwen', review('qwen'))] }, exitCode: 2 });
+      script['abc123-s1o1'] = () => ({ wave: { status: 'complete', legs: [mkLeg('gemini', review('gemini'))] }, exitCode: 0 });
+      stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    });
+    afterEach(() => { stderr.mockRestore(); });
+
+    test('the retry wave rides the second, verified engine at 64000; both engines close exactly once', async () => {
+      const seenHandles = [];
+      const listEngineAgentsFn = jest.fn(async (handle, dir) => { seenHandles.push(handle); return cleanListEngineAgentsFn(handle, dir); });
+      const { exitCode } = await run({}, { listEngineAgentsFn });
+      expect(exitCode).toBe(0);
+      expect(startFn).toHaveBeenCalledTimes(2);
+      expect(startFn.mock.calls[1][1]).toMatchObject({ outputBudget: 64000 });
+      expect(startFn.mock.calls[1][1].models).toEqual(startFn.mock.calls[0][1].models);
+      // The retry engine was verified (its own handle reached the agent lister).
+      expect(seenHandles.some((h) => h && h.serverClient === retryPair.client)).toBe(true);
+      const retryCall = mockRunFanout.mock.calls.map(([o]) => o).find((o) => o.waveId === 'abc123-s1o1');
+      expect(retryCall.server).toBe(retryPair.server);
+      expect(retryCall.serverClient).toBe(retryPair.client);
+      expect(retryCall.outputBudget).toBe(64000);
+      // Every other launch still rides the run's engine.
+      for (const [o] of mockRunFanout.mock.calls) {
+        if (o.waveId !== 'abc123-s1o1') { expect(o.server).toBe(pair.server); }
+      }
+      expect(retryPair.server.close).toHaveBeenCalledTimes(1);
+      expect(pair.server.close).toHaveBeenCalledTimes(1);
+    });
+
+    test('a retry engine that fails verification launches nothing, is closed, and its detail is announced', async () => {
+      const listEngineAgentsFn = jest.fn(async (handle, dir) => (handle && handle.serverClient === retryPair.client
+        ? null : cleanListEngineAgentsFn(handle, dir)));
+      // Two reviews survive, so the happy script's three-label judge blocks do not parse and each
+      // judge earns a repair (-q<N>); answer them empty — Stage 2 is not what this test is about.
+      const base = mockRunFanout.getMockImplementation();
+      mockRunFanout.mockImplementation(async (o) => (/-q\d+$/.test(o.waveId)
+        ? { wave: { status: 'error', legs: [] }, exitCode: 1 } : base(o)));
+      const { exitCode, run: doc } = await run({}, { listEngineAgentsFn });
+      expect(doc.error || null).toBeNull();
+      expect(exitCode).toBe(2);
+      expect(mockRunFanout.mock.calls.some(([o]) => o.waveId === 'abc123-s1o1')).toBe(false);
+      expect(retryPair.server.close).toHaveBeenCalledTimes(1);
+      expect(pair.server.close).toHaveBeenCalledTimes(1);
+      const out = stderr.mock.calls.map((c) => String(c[0])).join('');
+      expect(out).toContain('the retry\'s engine could not be verified: Error: the council agents could not be verified');
+      expect(out).toContain('its retry at a larger output budget was skipped: the retry\'s engine could not be verified');
+    });
+
+    test('a signal during the length pass: exit 130, both engines closed exactly once', async () => {
+      const box = {};
+      script['abc123-s1o1'] = () => { box.fire('SIGINT'); return { wave: { status: 'aborted', legs: [] }, exitCode: 130 }; };
+      const capturing = ({ onAbort }) => { box.fire = onAbort; return jest.fn(); };
+      const { exitCode } = await run({}, { installSignalAbortFn: capturing });
+      expect(exitCode).toBe(130);
+      expect(retryPair.server.close).toHaveBeenCalledTimes(1);
+      expect(pair.server.close).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // F2: finalize must survive its own failure.
   //
   // ⚠️ Correction to the review's stated mechanism: run.js's `return finalize(…)`
