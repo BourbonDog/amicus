@@ -219,7 +219,8 @@ async function runLegWithFallback(args, deps = {}) {
     attempts.push({ model: currentModel, status: last.status, usage: last.usage || null,
       startedAt, completedAt: new Date().toISOString(), reason: last.reason || last.error || null });
 
-    // record this attempt's spend (one row per attempt — spec 6.2)
+    // record this attempt's spend (one row per attempt — spec 6.2). #309: `server` carries the
+    // engine's stated budget; named mutant "FALLBACKNOBUDGET" (tests/sidecar/runleg-fallback.test.js): drop it.
     recordAttemptSpend({ doc: last, leg, currentModel, legId, waveId, project, attempt,
       originalModel: leg.model, routeGateway: currentGateway, server: args.server }, deps);
 

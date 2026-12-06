@@ -117,6 +117,7 @@ function lengthRetryClause(o) {
  * never relaunched, so its seat ends `LENGTH_RETRY_SKIP['over-budget']` and the invariant above
  * holds (a skipped leg of this class was never relaunched). Named mutant "REFUSALEVERYPASS": drop
  * the `o.lengthRetry` test (an ordinary refusal is skipped too).
+ * `BUDGET_EXCEEDED` is also the per-$/Mtok cap's code, which cannot newly trip here: the same models at the same prices passed it at Stage 1 (only a mid-run config or catalog change could).
  * @param {object} o the pass's options
  * @param {?{errorDoc: ?{code: string}}} res the launcher's return
  * @returns {boolean}

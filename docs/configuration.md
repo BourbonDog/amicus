@@ -275,9 +275,12 @@ If you have already set `outputBudget`, the retry doubles that number: with 64,0
 asks for 128,000. OpenRouter checks the reservation against your remaining credit before it serves,
 so a retry can be refused for credit even where the first attempt was not. A refused retry is a lost
 seat, with the provider's refusal as its reason and the reservation it asked for named beside it.
-The first attempt is paid for either way. Each leg's row in the spend ledger (`amicus spend --rows`)
-records the budget its engine ran at as `outputBudget`, so the retry's `-s1o1` row shows the
-doubled figure.
+The first attempt is paid for either way. A council or fanout leg's row in the spend ledger
+(`amicus spend --rows`) records the budget its engine was started with as `outputBudget`, so the
+retry's `-s1o1` row shows the doubled figure. The field is absent when the engine stated no budget
+(no `outputBudget` configured, so the engine's 32,000 default or an exported
+`OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` governed), on rows written before this change, and on
+`start`, `continue` and `resume` rows.
 
 ---
 
