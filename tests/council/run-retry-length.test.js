@@ -294,7 +294,7 @@ describe('#309: retryStage1WithLength', () => {
     expect(JSON.stringify(good)).toBe(goodBefore);
   });
 
-  test('over budget: the second pass skips, and the clause is the over-budget one', async () => {
+  test('over budget: the length pass does not start, and the clause is the over-budget one', async () => {
     // The first pass never asks the cost gate about a held leg (its zero-model unit is skipped
     // first). This ctx has no `lengthEngine`, so the one consultation is now the pre-acquire check
     // in retryStage1WithLength (F2), not the second pass's; the second pass never starts.
@@ -502,7 +502,7 @@ line two
     const out = await retryStage1WithLength(ctxOf({ lengthEngine }),
       { deadWaves: [], deadLegs: [firstLeg('a', 1, FIRST)], counts: COUNTS });
     const { why, data } = out.lengthEngineNote;
-    expect(why).not.toMatch(/[ -]/);
+    expect([...why].every((c) => c.charCodeAt(0) >= 32)).toBe(true);
     expect(why.length).toBeLessThan(1000);
     expect(why).toContain('START');
     expect(data.detail).toBe(raw);
