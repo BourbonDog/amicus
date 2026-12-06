@@ -213,8 +213,44 @@ function engineHeader() {
   };
 }
 
+/**
+ * Linux only: the RSS of every process descended from `rootPid` (the engine the
+ * SDK spawned has no pid of its own on its handle, so the tree is the measure) and
+ * the host's MemAvailable. A diagnostic: null on any other platform or any error.
+ * @param {number} [rootPid] defaults to this process
+ * @returns {string|null}
+ */
+function resourceLine(rootPid = process.pid) {
+  if (process.platform !== 'linux') { return null; }
+  try {
+    const children = new Map();
+    for (const d of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(d)) { continue; }
+      try {
+        const stat = fs.readFileSync(`/proc/${d}/stat`, 'utf8');
+        const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+        if (!children.has(ppid)) { children.set(ppid, []); }
+        children.get(ppid).push(Number(d));
+      } catch { /* the process exited mid-scan */ }
+    }
+    const tree = [];
+    for (const queue = [...(children.get(rootPid) || [])]; queue.length > 0;) {
+      const pid = queue.shift();
+      tree.push(pid);
+      queue.push(...(children.get(pid) || []));
+    }
+    const kb = (text, field) => Number((new RegExp(`^${field}:\\s+(\\d+)`, 'm').exec(text) || [])[1] || 0);
+    let rss = 0;
+    for (const pid of tree) {
+      try { rss += kb(fs.readFileSync(`/proc/${pid}/status`, 'utf8'), 'VmRSS'); } catch { /* exited */ }
+    }
+    const avail = kb(fs.readFileSync('/proc/meminfo', 'utf8'), 'MemAvailable');
+    return `resources: child-process tree rss ${Math.round(rss / 1024)} MB (${tree.length} procs), MemAvailable ${Math.round(avail / 1024)} MB`;
+  } catch { return null; }
+}
+
 module.exports = {
   INNER, FLAG, SANDBOX_PREFIX, DEFAULT_USAGE,
   sleep, runOuter, assertSandboxed, startCapture, sse, startEngine,
-  resolveEngineBinary, pkgVersion, engineHeader,
+  resolveEngineBinary, pkgVersion, engineHeader, resourceLine,
 };

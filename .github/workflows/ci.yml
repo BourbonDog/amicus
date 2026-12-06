@@ -266,7 +266,10 @@ jobs:
     # from a config-only one (council #235 r3, record M23), plus
     # tests/probe-session-title-canary.integration.test.js — one more engine start,
     # six sessions, which pins that the engine still sends no hidden title request
-    # for a session amicus names (#267)).
+    # for a session amicus names (#267); ~40 s on a healthy engine, but 125–175 s
+    # was observed on runner image 20261129.15.1 (each prompt 15–23 s to reach the
+    # provider, cause unknown, BACKLOG B-CL-32); its own limits are 120 s per
+    # session, 360 s spawn, 420 s jest, and it prints every line live).
     # tests/engine-project-config-canary.integration.test.js — two more engine starts, no session, no prompt: the engine honours OPENCODE_DISABLE_PROJECT_CONFIG.
     #
     # DO NOT ADD SECRETS TO THIS JOB. Paid suites belong on the human-initiated

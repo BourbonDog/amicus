@@ -12,7 +12,19 @@
  * Linux, so an engine bump that ignores `body.title`, or adds another request of
  * its own, turns that job red instead of quietly reopening spend the ledger
  * cannot see. The verdict's cases are pinned engine-free by
- * tests/probe-session-title-judge.test.js. Zero spend; about 45 seconds.
+ * tests/probe-session-title-judge.test.js. Zero spend.
+ *
+ * Timing, measured: about 40 s on a healthy engine (~0.3 s per prompt); 125–175 s
+ * on the CI runner image 20261129.15.1, where each prompt took 15–23 s to reach the
+ * provider, cause unknown (BACKLOG B-CL-32). The limits below hold both: a uniformly
+ * slow runner at 25 s per leg finishes in about 213 s, and the worst TIMEOUT path
+ * (five slow sessions, then a sixth that hangs for the probe's 120 s per-session
+ * deadline; the probe stops at the first timeout) in about 310 s, so the probe
+ * reports its own verdict before the 360 s spawn timeout and the 420 s jest timeout.
+ *
+ * The probe's output is INHERITED, not captured, so every line (elapsed seconds,
+ * each request as it arrives, each session start/end) reaches the job log as it is
+ * produced and survives a runner kill; the verdict is read from the probe's digest.
  */
 const fs = require('fs');
 const os = require('os');
@@ -20,23 +32,31 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const PROBE = path.join(__dirname, '..', 'scripts', 'probe-session-title.js');
+const SPAWN_TIMEOUT_MS = 360000;
+const JEST_TIMEOUT_MS = 420000;
 
 test('the pinned engine sends no title request for a session amicus names (#267)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-267-'));
+  const digestPath = path.join(dir, 'digest.json');
   try {
-    const r = spawnSync(process.execPath, [PROBE, '--n', '2', '--out', path.join(dir, 'digest.json')], {
+    const r = spawnSync(process.execPath, [PROBE, '--n', '2', '--out', digestPath], {
       cwd: path.join(__dirname, '..'),
-      encoding: 'utf8',
-      timeout: 240000,
+      stdio: 'inherit',
+      timeout: SPAWN_TIMEOUT_MS,
       env: process.env, // the probe re-sandboxes itself (OUTER/INNER) regardless
     });
-    const out = `${r.stdout || ''}\n${r.stderr || ''}`;
-    const verdict = out.split(/\r?\n/).find((l) => l.startsWith('verdict: '));
-    // PASS only: BLIND (the control lost sight of the request) fails as hard as FAIL.
-    // The reason after the dash is the probe's to word; the whole line is printed on failure.
-    expect(verdict).toMatch(/^verdict: PASS — /);
+    let digest = null;
+    try { digest = JSON.parse(fs.readFileSync(digestPath, 'utf8')); } catch { /* reported below */ }
+    const summary = digest
+      ? `verdict: ${digest.verdict} — ${digest.why}\n${JSON.stringify(digest, null, 2)}`
+      : `no digest (exit ${r.status}, signal ${r.signal}${r.error ? `, ${r.error.message}` : ''}); the probe's output is above in this log`;
+    // PASS only: BLIND (the control lost sight of the request) and TIMEOUT fail as hard as FAIL.
+    if (!digest || digest.verdict !== 'PASS' || r.status !== 0) {
+      throw new Error(`session-title canary did not pass (exit ${r.status}):\n${summary}`);
+    }
+    expect(digest.verdict).toBe('PASS');
     expect(r.status).toBe(0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-}, 300000);
+}, JEST_TIMEOUT_MS);
