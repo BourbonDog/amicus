@@ -72,12 +72,13 @@ function uncheckedIndexSuffix(f) {
  * The chair-packet paragraph for a run that has at least one Unchecked finding.
  * One rule, two scales: the review chair's non-top verdicts and the task chair's
  * non-top answers are spelled out here as literals (src/council/briefings-chair.js ::
- * CHAIR_VERDICT_VALUES and briefings-chair-task.js :: CHAIR_ANSWER_VALUES), because
+ * CHAIR_VERDICT_VALUES; the task rule names the top answer, CHAIR_ANSWER_VALUES[0] in
+ * briefings-chair-task.js), because
  * requiring either module from here would close a cycle; the drift pin is
  * tests/council/chair-packet-unchecked.test.js.
  */
-const CHAIR_UNCHECKED_RULE = 'Unchecked findings are claims no one on the council could check against the material. You may name one as "check before merge". Do not rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone.';
-const TASK_CHAIR_UNCHECKED_RULE = 'Unchecked claims are claims no one on the council could check against the material. You may name one as "check before relying on it". Do not rest "Split" or "Insufficient" on Unchecked claims alone.';
+const CHAIR_UNCHECKED_RULE = 'Unchecked findings are claims no peer on the council could check against the material. You may name one as "check before merge". Do not rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone.';
+const TASK_CHAIR_UNCHECKED_RULE = 'Unchecked claims are claims no peer on the council could check against the material. You may name one as "check before relying on it". Do not call the answer "Converged" on Unchecked claims alone.';
 
 /** How many findings the tier counts place in Unchecked (0 for an absent or malformed key). */
 function uncheckedCount(tierCounts) {
@@ -100,15 +101,25 @@ function uncheckedRowCount(tierCounts, findings) {
 
 /**
  * The chair paragraph for a run, or null when no finding is Unchecked, so the
- * packet of a run without one stays byte-identical to before #307.
+ * packet of a run without one stays byte-identical to before #307. When the
+ * tallied findings are handed over, the paragraph also names which ones are
+ * Unchecked, each followed by the raiser's note when it left one.
  * @param {object} tierCounts
  * @param {?string} intent 'task' selects the task scale's wording
+ * @param {Array<object>} [findings] the tallied findings (id, tier, unchecked)
  * @returns {?string}
  */
-function chairUncheckedRule(tierCounts, intent) {
+function chairUncheckedRule(tierCounts, intent, findings) {
   // Named mutant "CHAIRRULEALWAYS": return the rule whatever the count; reddens tests/council/chair-packet-unchecked.test.js "a run with no Unchecked finding has the packet it had before".
   if (uncheckedCount(tierCounts) === 0) { return null; }
-  return intent === 'task' ? TASK_CHAIR_UNCHECKED_RULE : CHAIR_UNCHECKED_RULE;
+  const task = intent === 'task';
+  const rule = task ? TASK_CHAIR_UNCHECKED_RULE : CHAIR_UNCHECKED_RULE;
+  // Named mutant "CHAIRUNCHECKEDIDSALWAYS": list every finding id, not only the Unchecked ones; reddens tests/council/chair-packet-unchecked.test.js "names the Unchecked findings and only those".
+  const named = (findings || [])
+    .filter(f => f && f.id && f.tier === UNCHECKED_TIER)
+    .map(f => `${f.id}${uncheckedIndexSuffix(f)}`);
+  if (named.length === 0) { return rule; }
+  return `${rule} Unchecked ${task ? 'claims' : 'findings'} in this run: ${named.join(', ')}.`;
 }
 
 /** ' · Unchecked N' for a tier line that already ends in the four old tiers; '' when N is 0. */

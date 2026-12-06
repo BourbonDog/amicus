@@ -29,7 +29,7 @@
  */
 
 const { dateLine } = require('./briefings-stage2');
-const { UNVERIFIABLE, uncheckedIndexSuffix } = require('./unchecked');
+const { UNVERIFIABLE, uncheckedIndexSuffix, JUDGE_UNVERIFIABLE_RULE } = require('./unchecked');
 
 const DEBATE_NO_TOOLS_PREAMBLE =
   'Do NOT use any tools or read any files; everything is in this message; ' +
@@ -66,8 +66,10 @@ const REVOTE_CONTRACT = [
   '}',
   '```',
   '',
-  '`verdict` is one of agree | dispute | neutral | unverifiable. Every listed finding id must ' +
-  'appear exactly once.',
+  '`verdict` is one of agree | dispute | neutral | unverifiable.',
+  // Named mutant "REVOTERULEDROPPED": omit this line; reddens tests/council/briefings-debate.test.js "the re-vote contract defines unverifiable".
+  JUDGE_UNVERIFIABLE_RULE,
+  'Every listed finding id must appear exactly once.',
 ].join('\n');
 
 /** Count the anonymized peer verdicts carried on a finding. */
