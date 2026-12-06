@@ -777,8 +777,8 @@ read by the judges and the chair, but none of its findings were tallied: …`. A
 ceiling stopped reads `its findings repair was skipped: --max-cost had no room`. When the seat had
 been healed by a retry earlier in the run, the note adds that the earlier `Recovered:` line no
 longer holds, and for a seat healed at a doubled output budget it names both budgets (`its review
-was retried at 64000 output tokens and its repair ran at 32000 (the shared engine's budget)`, or `at
-the run's own budget` when that is not known). The record is in `run.json` and `verdict.json`
+was retried with 64000 output tokens requested and its repair ran on the run's own engine, started
+at 32000`, or `ran at the run's own budget` when that is not known; both are budgets requested). The record is in `run.json` and `verdict.json`
 `degrades[]` (`data`: the seat, the repair wave ids, each repair's status and raw reason), the
 report's **What was lost** lists it, the end-of-run stderr line adds `N of M seats' findings did not
 reach the tally (<seats>)`, and the run exits degraded (2). It is not a lost seat — its review was

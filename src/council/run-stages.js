@@ -56,7 +56,7 @@ function roleFor(o, alias) {
  *   PRIMARY error row per seat with no surviving review at all.
  *   `degraded` covers BOTH ways a seat can go missing: a leg that ran and died
  *   (deadLegs) and a whole sub-wave that
- *   died before its legs existed (deadWaves). A pushed review carries
+ *   died before its legs existed (deadWaves); a findings-lost seat (#309) degrades the run via the sink, not this flag. A pushed review carries
  *   `findingsUnverified: true` (LC-11) when its findings came from a repair whose
  *   contract could not be checked — the original block was absent or unparseable,
  *   so there was no finding count to compare against — and `repairRefused:

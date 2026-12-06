@@ -76,7 +76,7 @@ function attemptOf({ waveId, leg }) {
 
 /**
  * The heal clause and its data, when the seat's review came from a retry in this run. A length
- * heal names both budgets: the retry's (`retry.lengthRecovered.budget`) and the one its repair rode
+ * heal names both budgets, each the one an engine was STARTED with: the retry's (`retry.lengthRecovered.budget`) and the one its repair rode
  * — the run's shared engine's budget in force (`ctx.engineServer()`, read as the length pass reads
  * it), or "the run's own budget" when that is not known. Never a guessed number.
  */
@@ -86,8 +86,9 @@ function healOf(ctx, m, retry) {
     const handle = typeof ctx.engineServer === 'function' ? ctx.engineServer() : null;
     const repairBudget = budgetInForce(handle);
     // Named mutant "REPAIRBUDGETGUESS": always the number arm (prints "null" for an unknown budget).
-    const at = repairBudget === null ? "the run's own budget" : `${repairBudget} (the shared engine's budget)`;
-    return { clause: `; its review was retried at ${lr.budget} output tokens and its repair ran at ${at}, `
+    // Both figures are budgets an engine was STARTED with (requested); the engine may clamp either (#309 G2).
+    const at = repairBudget === null ? "at the run's own budget" : `on the run's own engine, started at ${repairBudget}`;
+    return { clause: `; its review was retried with ${lr.budget} output tokens requested and its repair ran ${at}, `
       + 'so the earlier Recovered line for this seat no longer holds',
     data: { healedOn: m.leg.waveId || null, outputBudget: lr.budget, repairOutputBudget: repairBudget } };
   }

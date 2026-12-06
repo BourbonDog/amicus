@@ -16,7 +16,8 @@ All notable changes to Amicus are documented here. Format follows
   review has no valid findings block and its findings repairs, which still run on the run's own
   engine at the original budget, fail too: then the seat's findings never reach the tally, a
   `findings-lost` notice corrects the `Recovered:` line and names both budgets (`its review was
-  retried at 64000 output tokens and its repair ran at 32000 (the shared engine's budget)`), and the
+  retried with 64000 output tokens requested and its repair ran on the run's own engine, started at
+  32000`), and the
   run exits 2 (see Fixed below; running that repair at the doubled budget is BACKLOG B-CL-22); if it dies too, the seat
   is lost as before, with no third attempt, and its notice names the reservation it was retried at
   (`its once-only retry at 64000 output tokens also ended ...`), whatever killed it — a credit

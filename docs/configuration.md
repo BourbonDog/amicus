@@ -276,9 +276,9 @@ own once-only relaunch, at the same budget).
   review has no valid findings block and its findings repairs fail too. Those repairs run on the
   run's own engine at the original budget, so a review that was cut again at the doubled budget can
   lose its findings this way. Then a later `Notice: seat <seat>'s findings did not reach the tally — …`
-  corrects the `Recovered:` line, naming both budgets (`its review was retried at 64000 output
-  tokens and its repair ran at 32000 (the shared engine's budget)`, or `at the run's own budget` when
-  that is not known), and the run exits 2. See
+  corrects the `Recovered:` line, naming both budgets (`its review was retried with 64000 output
+  tokens requested and its repair ran on the run's own engine, started at 32000`, or `ran at the
+  run's own budget` when that is not known; both are budgets requested, which the engine may clamp), and the run exits 2. See
   [A Seat's Findings Did Not Reach the Tally](./troubleshooting.md#a-seats-findings-did-not-reach-the-tally).
 - **If it dies too**, the seat is lost like any other dead seat. There is no third attempt. The
   first attempt keeps its `superseded` row in the run's records. Whatever the retry died of, the

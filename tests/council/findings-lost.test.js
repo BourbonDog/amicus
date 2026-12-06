@@ -45,7 +45,7 @@ const CUT = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 }, 
 const DEFAULT_ENGINE = { outputBudget: null, ambientOutputTokenFlag: null }; // 32000 in force
 
 /** A ctx on a REAL degrade sink, so "the run is degraded" is the sink's own flag. */
-function makeCtx({ models = ['a', 'b'], waves = {}, solos = {}, overBudget = () => false } = {}) {
+function makeCtx({ models = ['a', 'b'], critic = null, waves = {}, solos = {}, overBudget = () => false } = {}) {
   const runDir = path.join(tmp, 'council-abc123');
   fs.mkdirSync(runDir, { recursive: true });
   const degraded = { value: false };
@@ -53,8 +53,9 @@ function makeCtx({ models = ['a', 'b'], waves = {}, solos = {}, overBudget = () 
   const degrade = createDegradeSink({ runDir, degraded, write: (s) => lines.push(s) });
   const soloCalls = [];
   return {
-    o: { briefing: 'material', models, chair: 'deepseek', critic: null, lenses: null, runId: 'abc123', runDir,
-      timeout: 10, gateway: 'auto', noValidateModel: false, date: '2026-12-05', seats: buildSeats(models, null, null) },
+    o: { briefing: 'material', models, chair: 'deepseek', critic, lenses: null, runId: 'abc123', runDir,
+      timeout: 10, gateway: 'auto', noValidateModel: false, date: '2026-12-05', seats: buildSeats(models, critic, null),
+      criticSeat: critic },
     launchers: {
       launchWave: jest.fn(async (opts) => {
         const fn = waves[opts.waveId];
@@ -137,7 +138,7 @@ describe('runStage1: a seat whose findings repairs fail is announced and degrade
     expect(n.remedy).toBe('raise --max-cost');
   });
 
-  test('a LENGTH-healed seat: the note names the retry budget and the shared engine budget its repair ran at', async () => {
+  test('a LENGTH-healed seat: the note names the retry budget requested and the budget the run engine was started at', async () => {
     const REPAIRCUT = formatOutputLengthReason({ tokens: { reasoning: 32000, output: 0 }, budget: null, reasoningOnly: true, ambientFlag: null });
     const ctx = makeCtx({
       waves: {
@@ -159,7 +160,7 @@ describe('runStage1: a seat whose findings repairs fail is announced and degrade
     expect(heal.effect).toBe('The seat is in this council; nothing was lost'); // append-only: stands, and is corrected below
     const [n] = lostOf(ctx);
     expect(n.why).toContain("abc123-p1 ended 'error' (finish 'length'): OUTPUT_LENGTH:");
-    expect(n.why.endsWith('; its review was retried at 64000 output tokens and its repair ran at 32000 (the shared engine\'s budget), '
+    expect(n.why.endsWith("; its review was retried with 64000 output tokens requested and its repair ran on the run's own engine, started at 32000, "
       + 'so the earlier Recovered line for this seat no longer holds')).toBe(true); // LENGTHHEALBLIND
     expect(n.remedy).toBe('raise outputBudget in config.json or lower the reasoning effort (docs/configuration.md, Output budget)'); // LEVERDROPPED
     expect(n.data).toMatchObject({ seat: 'b', healedOn: 'abc123-s1o1', outputBudget: 64000, repairOutputBudget: 32000 });
@@ -181,7 +182,7 @@ describe('runStage1: a seat whose findings repairs fail is announced and degrade
     ctx.engineServer = jest.fn().mockReturnValueOnce(DEFAULT_ENGINE).mockReturnValue(null);
     await runStage1(ctx);
     const [n] = lostOf(ctx);
-    expect(n.why).toContain("its review was retried at 64000 output tokens and its repair ran at the run's own budget, "); // REPAIRBUDGETGUESS
+    expect(n.why).toContain("its review was retried with 64000 output tokens requested and its repair ran at the run's own budget, "); // REPAIRBUDGETGUESS
     expect(n.data.repairOutputBudget).toBeNull();
   });
 
@@ -199,6 +200,25 @@ describe('runStage1: a seat whose findings repairs fail is announced and degrade
     expect(n.why).not.toContain('output tokens');
     expect(n.data).toMatchObject({ healedOn: 'abc123-s1r1' });
     expect(n.data.outputBudget).toBeUndefined();
+  });
+
+  test('a CRITIC seat (not a bench seat) whose repairs fail gets the note too', async () => {
+    const ctx = makeCtx({
+      models: ['a', 'b'], critic: 'c',
+      waves: { 'abc123-s1': () => wave('abc123-s1', [leg('a', review('a'), 'abc123-s1', 1), leg('b', review('b'), 'abc123-s1', 2)]) },
+      solos: {
+        'abc123-c1': () => wave('abc123-c1', [leg('c', prose('c'), 'abc123-c1', 1)]),
+        'abc123-p1': () => wave('abc123-p1', [leg('c', 'no', 'abc123-p1', 1)]),
+        'abc123-p2': () => wave('abc123-p2', [leg('c', 'no', 'abc123-p2', 1)]),
+      },
+    });
+    const r = await runStage1(ctx);
+    const c = r.reviews.find((x) => x.modelInput === 'c');
+    expect(c.role).toBe('critic');
+    expect(c.findings).toEqual([]);
+    expect(lostOf(ctx).map((n) => [n.what, n.data.repairWaveIds]))
+      .toEqual([["seat c's findings did not reach the tally", ['abc123-p1', 'abc123-p2']]]);
+    expect(ctx._degraded.value).toBe(true);
   });
 
   test('two seats both lost: two notes, one per seat, in seat order', async () => {

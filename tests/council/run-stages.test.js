@@ -281,11 +281,13 @@ describe('runStage1', () => {
    * surface.
    *
    * The rule: a promoted `-p<N>` solo is a FAILED repair attempt inside the
-   * existing bound (`attempts < 2`) — byte-identical to a dead repair. It is
-   * SILENT at run time by design (R-X21): a failed repair has never announced
-   * itself, and its record is the `role: 'repair'` row (which carries
-   * `promoted: true` straight off the leg) plus the seat's `unstructured`
-   * conformance.
+   * existing bound (`attempts < 2`) — byte-identical to a dead repair. The
+   * ATTEMPT is silent at run time (R-X21): it gets no note of its own, and its
+   * record is the `role: 'repair'` row (which carries `promoted: true` straight
+   * off the leg). The seat's OUTCOME is not silent: since #309 (owner ruling
+   * 2026-12-05), when every repair fails or is skipped the seat ends
+   * `unstructured` AND one `findings-lost` degrade names every attempt
+   * (src/council/findings-lost-note.js; tests/council/findings-lost.test.js).
    *
    * NAMED MUTANT — REPAIRPROMOTEDUSED: drop `!isPromotedLeg(solo.leg) &&` from
    * run-stages.js's `const repaired = …` line. Reds the first test below — the
