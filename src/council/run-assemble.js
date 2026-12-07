@@ -163,7 +163,7 @@ function buildTallyInput({ runId, date, bench, chair, reviews, judgeResults, cha
     // mutates meta.seats — unlike models, which meta.models.push mutates below —
     // so no test can distinguish the copy from the reference.
     ...(Array.isArray(seats) && seats.some(s => s.id !== s.alias) ? { seats: seats.slice() } : {}),
-    ...(judgeMaterial === true ? { judgeMaterial: true } : {}),   // #307, emit-when-true: the run prepared the material for its judges, so two agreeing peers lift a raiser's mark (tally.js :: assignTier). A CUT material still counts; coverage discloses the cut
+    ...(judgeMaterial === true ? { judgeMaterial: true } : {}),   // #307, emit-when-true: the run gave its judges the WHOLE material, so two agreeing peers lift a raiser's mark (tally.js :: assignTier). A CUT material omits the key (coverage.js :: judgesSawMaterial); coverage discloses the cut
   };
   const findings = reviews.flatMap(r => r.globalFindings);
   const okJudges = judgeResults.filter(j => j.ok);

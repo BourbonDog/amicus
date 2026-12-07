@@ -450,7 +450,7 @@ function getTools() {
         // Both spellings accepted, matching amicus_council_run's enum below, so
         // one input does not mean two things at two doors.
         intent: z.enum(['review', 'task']).optional(),
-        // #307: declared or zod strips it. `true` says the run prepared the material for its judges, so two agreeing peers lift a raiser's mark.
+        // #307: declared or zod strips it. `true` says every judge was given the WHOLE material (not a cut one), so two agreeing peers lift a raiser's mark; set it only then.
         judgeMaterial: z.boolean().optional(),
       }).describe('Run metadata; meta.models lists every reviewed model.'),
       findings: z.array(z.object({

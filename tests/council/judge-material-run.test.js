@@ -53,3 +53,29 @@ test('a briefing over the cap: one info note, exit code unchanged, the bundle en
   expect(bundle.endsWith(`[material cut to fit: ${jm.shown} of ${jm.total} characters shown; the rest was not shown to you]\n</council_briefing>`)).toBe(true);
   expect(readDoc('verdict.json').degraded).not.toBe(true);
 });
+
+// Owner-approved (task B10): a CUT material must not lift a raiser's mark.
+// Named mutant "CUTSTILLLIFTS" (src/council/coverage.js :: judgesSawMaterial): ignore the cut flag; reddens "a briefing over the cap leaves meta.judgeMaterial out, so a marked finding with two agrees stays Unchecked".
+test('a briefing over the cap leaves meta.judgeMaterial out, so a marked finding with two agrees stays Unchecked', async () => {
+  const { tally } = require('../../src/council/tally');
+  const { judgesSawMaterial } = require('../../src/council/coverage');
+  const { buildTallyInput } = require('../../src/council/run-assemble');
+  const big = 'x'.repeat(JUDGE_MATERIAL_CAP_CHARS + 1);
+  expect(judgesSawMaterial({ briefing: big })).toBe(false);
+  const meta = buildTallyInput({ runId: 'r', date: 'd', bench: ['a', 'b', 'c'], chair: 'z', reviews: [], judgeResults: [], chairStats: null, judgeMaterial: judgesSawMaterial({ briefing: big }) }).meta;
+  expect('judgeMaterial' in meta).toBe(false);
+  const rec = (m) => tally({ meta: m, findings: [{ id: 'F1', raiser: 'a', severity: 'major', unchecked: 'the callee' }], rankings: [],
+    adjudications: [{ findingId: 'F1', judge: 'b', verdict: 'agree' }, { findingId: 'F1', judge: 'c', verdict: 'agree' }] }).findings[0];
+  expect(rec(meta).tier).toBe('Unchecked');
+  expect(rec({ ...meta, judgeMaterial: true }).tier).toBe('Confirmed');
+});
+
+test('end to end: over the cap tally.json has no meta.judgeMaterial (coverage still records the cut); at the cap it is true', async () => {
+  await drive({ briefing: 'y'.repeat(JUDGE_MATERIAL_CAP_CHARS + 5) });
+  expect('judgeMaterial' in readDoc('tally.json').meta).toBe(false);
+  expect('judgeMaterial' in readDoc('tally-input.json').meta).toBe(false);
+  expect(readDoc('run.json').coverage.parts[0].judgeMaterial).toEqual({ shown: JUDGE_MATERIAL_CAP_CHARS, total: JUDGE_MATERIAL_CAP_CHARS + 5 });
+  fs.rmSync(path.join(tmp, 'council-abc123'), { recursive: true, force: true });
+  await drive({ briefing: 'y'.repeat(JUDGE_MATERIAL_CAP_CHARS) });
+  expect(readDoc('tally.json').meta.judgeMaterial).toBe(true);
+});

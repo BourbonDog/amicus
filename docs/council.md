@@ -1012,14 +1012,14 @@ A finding with `unchecked` text or an `unverifiable` vote adds optional keys to 
 Disputed is decided first, so a finding the raiser marked and two peers dispute is Disputed. A finding
 that would be Unchecked but for a dispute is capped at Contested (the cascade does not run for it, so
 one more dispute never moves a finding up): one dispute with no agree is Contested, so the debate round can reopen it. A raiser's mark is
-**lifted** when at least two peers agree (`a >= 2`) and the run prepared the material for its judges
-(`liftable`, which the engine takes from `meta.judgeMaterial`, set when the run prepared a
-non-empty briefing for its judges; a cut material still counts, and the cut is disclosed separately). A lifted
+**lifted** when at least two peers agree (`a >= 2`) and the judges were given the whole material
+(`liftable`, which the engine takes from `meta.judgeMaterial`, set only when the judge bundle carried the whole non-empty briefing:
+a briefing cut at the cap omits the key, so its marks stay, and the cut is disclosed separately). A lifted
 finding is tiered by the ordinary rules, as if it had not been marked, and keeps its `unchecked` string in `tally.json` and `verdict.json`; the reports print it
 under its tier as `Raiser's note (could not check at the time): <text>`, while under Unchecked it reads
 `Could not check: <text>`. One agreeing peer does not lift a mark, and neither does a
 hand-assembled tally input (CLI `council tally`, MCP `amicus_council_tally`) that omits
-`meta.judgeMaterial`: there a marked finding with two agrees and no dispute is Unchecked. A run with no
+`meta.judgeMaterial` (a hand-assembled input sets it true only if every judge was given the whole material): there a marked finding with two agrees and no dispute is Unchecked. A run with no
 mark and no `unverifiable` vote gets exactly the tiers the first, third, fourth and fifth rows give. Review judges are
 shown the material the seats reviewed (the run's briefing, fenced as reference text, at the end of the
 bundle) and are told to check each finding against it before voting; they vote `unverifiable` only

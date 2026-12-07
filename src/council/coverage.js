@@ -77,8 +77,13 @@ function judgeMaterialOf(o) {
   return o.intent === 'task' ? { shown: m.total, total: m.total } : { shown: m.shown, total: m.total };
 }
 
-/** Was material prepared for this run's judges? Source of the tally input's `meta.judgeMaterial`. */
-const judgesSawMaterial = (o) => judgeMaterialOf(o) !== null;
+/**
+ * Was the WHOLE material prepared for this run's judges? Source of the tally input's `meta.judgeMaterial`,
+ * the flag that lets two agreeing peers lift a raiser's mark. A cut material does not count: judges that
+ * were not given all of it cannot be taken to have checked what the raiser could not.
+ */
+// Named mutant "CUTSTILLLIFTS": `m !== null && m.shown === m.total` becomes `m !== null`; reddens tests/council/judge-material-run.test.js "a briefing over the cap leaves meta.judgeMaterial out, so a marked finding with two agrees stays Unchecked".
+const judgesSawMaterial = (o) => { const m = judgeMaterialOf(o); return m !== null && m.shown === m.total; };
 
 /**
  * The coverage record for a run.
