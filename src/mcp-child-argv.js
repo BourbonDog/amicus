@@ -92,7 +92,7 @@ const COMMANDS = Object.freeze({
     'prompt-file': PATH, 'run-id': ID, 'out-dir': PATH, json: BOOL, cwd: PATH, models: MODELS, chair: MODEL,
     client: CLIENT, critic: MODEL, lenses: LENSES, timeout: AMOUNT, 'max-cost': AMOUNT, gateway: GATEWAY,
     'council-name': REF, 'dropped-members': JSON_ARRAY, debate: BOOL, 'claude-review': PATH,
-    'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT, coverage: PATH } },
+    'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT, coverage: PATH, 'no-tree': BOOL } },
   setup: { positionals: 0, flags: {} },
 });
 

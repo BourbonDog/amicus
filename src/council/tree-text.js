@@ -34,6 +34,30 @@ function treeOldGitPartialClone() {
   return 'this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository\'s own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later';
 }
 
+const TREE_NO_TREE_CONTRADICTS = (flags) => `--no-tree (or --tree=false) turns the copy off while ${flags} asks for one: the two contradict; give one of them`;
+const TREE_STRAY_WORD = (word) => `--tree takes no value, but '${typedText(word)}' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
+const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so seats get a read-only copy of its working tree by default (more of the repository is sent to the model providers than the briefing alone); pass --no-tree for a briefing-only run.';
+const TREE_NOT_A_REPO = 'Notice: this folder is not a git repository, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.';
+const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the working tree by default (--tree). --agent will be removed for review runs once judges can read a tree.';
+/** Aliases (or ids) that did poorly as a tool-using seat when measured; the run goes ahead. */
+const TOOL_SEAT_CAUTION = [/(^|[/-])kimi/i];
+
+/**
+ * @param {string[]} aliases the seats as typed
+ * @returns {string}
+ */
+function toolSeatCaution(aliases) {
+  return `Notice: ${aliases.map(typedText).join(', ')} did poorly as a tool-using seat when measured (timeouts, lost seats, cost); consider another model for that seat, or --no-tree.`;
+}
+
+/**
+ * @param {string} message the snapshot's own refusal (already one clean line)
+ * @returns {string} that refusal, with the two ways forward when the copy was the default
+ */
+function treeDefaultFailed(message) {
+  return `${message} (the working-tree copy a review run makes by default failed; pass --no-tree to review the briefing alone, or --tree-from <dir> to name a folder for the seats to read)`;
+}
+
 /** The categories of `tree.withheld`, in the order the notice names them. */
 const WITHHELD_ORDER = [
   ['secret', (n) => `${n} secret`],
@@ -65,4 +89,5 @@ function treeNotice(tree, typedDir) {
   return `Notice: seats can read a copy of ${source} (${tree.files} files, ${tree.bytes} bytes; ${withheld}) with read, glob and grep; it is removed when the run ends.`;
 }
 
-module.exports = { TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText };
+module.exports = { TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
+  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution, treeDefaultFailed };

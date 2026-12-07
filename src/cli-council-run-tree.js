@@ -47,7 +47,33 @@ function treeFlag(args) {
   });
   if (kinds.includes('bad')) { return { on: false, refusal: text.TREE_BAD_VALUE }; }
   if (kinds.includes('on') && kinds.includes('off')) { return { on: false, refusal: text.TREE_CONFLICT }; }
-  return { on: kinds[0] === 'on' };
+  return { on: kinds[0] === 'on', off: kinds[0] === 'off' };
+}
+
+/**
+ * The typed seats that match TOOL_SEAT_CAUTION, as typed: the alias itself or the model id it resolves to.
+ * @param {Array<string|undefined|null>} seats bench and critic
+ * @returns {string[]}
+ */
+function cautionedSeats(seats) {
+  const config = require('./utils/config');
+  return [...new Set(seats.filter((s) => typeof s === 'string' && s !== ''))].filter((s) => {
+    const ids = [s];
+    const r = config.tryResolveModel(s);
+    if (typeof r.model === 'string') { ids.push(r.model); }
+    return ids.some((id) => text.TOOL_SEAT_CAUTION.some((re) => re.test(id)));
+  });
+}
+
+/**
+ * The result of a run that gets no snapshot: `around` prints the notices (stderr) and runs `fn`.
+ * @param {string[]} notices
+ */
+function noTreeResult(notices) {
+  return {
+    error: null, tree: null, notices,
+    around: async (fn) => { for (const n of notices) { process.stderr.write(`${n}\n`); } return fn(); },
+  };
 }
 
 /**
@@ -58,13 +84,24 @@ function treeFlag(args) {
  *   | {error: null, tree: object, around: function}>}
  *   `around(fn)` prints the notice (stderr), runs `fn` and releases the snapshot on every exit path.
  */
-async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverride, runId }, deps = {}) {
-  const around = async (fn) => fn();
+async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverride, runId, bench, critic }, deps = {}) {
   const asked = treeFlag(args);
   if (asked.refusal) { return refuse(asked.refusal); }
   const has = (k) => args[k] !== undefined && args[k] !== null && args[k] !== false;
   const named = [...(asked.on ? ['tree'] : []), ...['tree-ref', 'tree-from'].filter(has)];
-  if (!named.length) { return { error: null, tree: null, around }; }
+  const noTree = has('no-tree') || asked.off;
+  if (noTree && named.length) { return refuse(text.TREE_NO_TREE_CONTRADICTS(named.map((k) => `--${k}`).join(', '))); }
+  if (asked.on && Array.isArray(args._) && args._.length > 2) { return refuse(text.TREE_STRAY_WORD(args._[2])); }
+  const local = (toolIds || []).filter((id) => isLocal([id]));
+  const agentNotice = intent !== 'task' && agentOverride ? [text.AGENT_REVIEW_DEPRECATED] : [];
+  let defaulted = false;
+  if (!named.length) {
+    // No tree flag: the default is the working tree for a review run in a git repository (#307 owner ruling).
+    if (noTree || intent === 'task' || agentOverride || local.length) { return noTreeResult(agentNotice); }
+    if (!require('./council/tree-git').gitTopLevel(project, deps).ok) { return noTreeResult([text.TREE_NOT_A_REPO]); }
+    named.push('tree');
+    defaulted = true;
+  }
   if (named.length > 1) { return refuse(text.TREE_ONE_SOURCE, `you gave ${named.map((k) => `--${k}`).join(' and ')}`); }
   const flag = `--${named[0]}`;
   let value = null;
@@ -74,7 +111,6 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     if (value.startsWith('-')) { return refuse(`${flag} cannot start with '-': got '${text.typedText(value)}'`); }
   }
   if (agentOverride) { return refuse(text.TREE_WITH_AGENT); }
-  const local = (toolIds || []).filter((id) => isLocal([id]));
   if (local.length) { return refuse(text.TREE_WITH_LOCAL_TOOL(local)); }
   if (intent === 'task') { return refuse(text.TREE_NEEDS_REVIEW); }
 
@@ -92,18 +128,21 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   if (!built.ok) {
     // The message embeds the typed ref, git's own text or the folder path: one line, no escape sequences.
     const msg = collapseExcerpt(built.message, 600);
+    if (defaulted) { return { error: { code: built.code, message: text.treeDefaultFailed(msg) } }; }
     return { error: { code: built.code, message: msg.includes(flag) ? msg : `${msg} (from ${flag})` } };
   }
   const { tree } = built;
+  const cautioned = cautionedSeats([...(bench || []), critic]);
+  const notices = [...(defaulted ? [text.TREE_DEFAULT_ON] : []), text.treeNotice(tree, value), ...(cautioned.length ? [text.toolSeatCaution(cautioned)] : [])];
   return {
     error: null,
     tree,
+    notices,
     // The release is the snapshot's whole lifetime: nothing may sit between the build and this try, so the
-    // notice is written inside it (a throw from stderr or from the run must not leave the copy behind).
+    // notices are written inside it (a throw from stderr or from the run must not leave the copy behind).
     around: async (fn) => {
       try {
-        for (const n of [text.treeNotice(tree, value)]) { process.stderr.write(`${n}
-`); }
+        for (const n of notices) { process.stderr.write(`${n}\n`); }
         return await fn();
       } finally { tree.release(); }
     },

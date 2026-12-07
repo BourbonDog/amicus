@@ -204,6 +204,7 @@ amicus council run --prompt-file briefing.md --models gemini,glm --chair deepsee
 | `--tree` | Seats read a copy of the working tree (tracked and untracked files git does not ignore) with `read`, `glob` and `grep`; the copy is removed when the run ends. Review mode only; at most one of the three tree flags; cannot be combined with `--agent` or a local `--tools`. |
 | `--tree-ref <ref>` | The same, from the files of a git ref (branch, tag or commit) instead of the working tree. |
 | `--tree-from <dir>` | The same, from a prepared folder (resolved against the project folder). |
+| `--no-tree` | Briefing only: no copy of the working tree. Inside a git repository a review run gives its seats the working tree by default; this turns that off. Refused together with any tree flag. |
 | `--no-cost-gate` | Disable the per-leg price gate for the whole run (repairs + chair). |
 | `--pack <name\|path>` | Load a saved [policy pack](#policy-packs) — its bench/chair/critic/lenses/options/template fill in for anything you didn't type explicitly. |
 | `--template <name\|path>` | Render a [briefing template](#briefing-templates) (`{{prompt}}`, `{{artifact}}`, `{{artifact_path}}`, `{{date}}`, `{{project}}`, `{{var.*}}`). |

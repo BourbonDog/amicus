@@ -1,0 +1,219 @@
+// tests/cli-council-run-tree-default.test.js
+'use strict';
+
+/**
+ * #307 step 3a, Task 5b: a review run inside a git repository gives its seats the working tree by default;
+ * --no-tree turns it off. Driven the way tests/cli-council-run-tree.test.js drives the handler (runCouncil mocked).
+ *
+ * Named mutants (each restored by editing):
+ * - DEFAULTONTASK: drop the task-intent guard in cli-council-run-tree.js: "--intent task builds none" reddens.
+ * - DEFAULTIGNORESNOTREE: stop reading args['no-tree']: "--no-tree builds none" reddens.
+ * - MCPDEFAULTTREE: drop the --no-tree the MCP handler adds: the MCP test in tests/mcp-council-run.test.js reddens.
+ * - NOTAREPOREFUSES: turn TREE_NOT_A_REPO into a refusal: "not a repository: proceeds" reddens.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { tempRoot } = require('./helpers/temp-root');
+
+jest.mock('../src/council/run', () => ({ runCouncil: jest.fn() }));
+const { runCouncil } = require('../src/council/run');
+const { parseArgs } = require('../src/cli');
+const { handleCouncilRun } = require('../src/cli-handlers-council-run');
+const { checkCouncilRunTree } = require('../src/cli-council-run-tree');
+const text = require('../src/council/tree-text');
+
+let tmp; let out; let err; let briefingFile; let outside;
+const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: tmp, encoding: 'utf8' });
+beforeEach(() => {
+  tmp = tempRoot('cli-council-treedef-');
+  outside = tempRoot('cli-council-treedef-out-');
+  briefingFile = path.join(tmp, 'briefing.md');
+  fs.writeFileSync(briefingFile, 'Review this.');
+  out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  runCouncil.mockReset();
+  runCouncil.mockResolvedValue({ exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } });
+});
+afterEach(() => {
+  delete process.env.AMICUS_TREE_MAX_FILES;
+  out.mockRestore(); err.mockRestore();
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(outside, { recursive: true, force: true });
+});
+
+const argsBase = (extra = {}) => ({ _: ['council', 'run'], json: true, cwd: tmp, 'prompt-file': briefingFile, models: 'gemini,gpt,qwen', ...extra });
+const stdout = () => out.mock.calls.map((c) => c[0]).join('');
+const stderr = () => err.mock.calls.map((c) => c[0]).join('');
+const opts = () => runCouncil.mock.calls[0][0];
+const COPY = /Notice: seats can read a copy of the working tree/;
+const typed = (argv, extra = {}) => handleCouncilRun(Object.assign(parseArgs(['council', 'run', ...argv]), { json: true, cwd: tmp, 'prompt-file': briefingFile, models: 'gemini,gpt,qwen', ...extra }));
+
+describe('inside a git repository', () => {
+  beforeEach(() => { git('init', '-q'); });
+
+  test('a plain review run builds a working-tree snapshot and says so, default notice first', async () => {
+    expect(await handleCouncilRun(argsBase())).toBe(0);
+    expect(opts().tree.source).toBe('working-tree');
+    const e = stderr();
+    expect(e).toContain(`${text.TREE_DEFAULT_ON}\n`);
+    expect(e.indexOf(text.TREE_DEFAULT_ON)).toBeLessThan(e.search(COPY));
+    expect(e).not.toContain(text.TREE_NOT_A_REPO);
+    expect(stdout()).not.toContain('Notice:');
+  });
+
+  test('--no-tree builds none, prints neither notice, and the options carry no tree', async () => {
+    expect(await typed(['--no-tree'])).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).not.toMatch(COPY);
+  });
+
+  test('--intent task builds none and prints no tree notice', async () => {
+    expect(await handleCouncilRun(argsBase({ intent: 'task' }))).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).not.toContain(text.AGENT_REVIEW_DEPRECATED);
+  });
+
+  test('--agent Build on a task run prints nothing new', async () => {
+    expect(await handleCouncilRun(argsBase({ intent: 'task', agent: 'Build' }))).toBe(0);
+    expect(stderr()).not.toContain(text.AGENT_REVIEW_DEPRECATED);
+  });
+
+  test('--agent Build on a review run builds none and prints the deprecation', async () => {
+    expect(await handleCouncilRun(argsBase({ agent: 'Build' }))).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).toContain(`${text.AGENT_REVIEW_DEPRECATED}\n`);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+  });
+
+  test('--tools read with an --out-dir outside the project builds none and prints no tree notice', async () => {
+    expect(await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': path.join(outside, 'run') }))).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).not.toMatch(COPY);
+  });
+
+  test('--tools webfetch keeps the default tree', async () => {
+    expect(await handleCouncilRun(argsBase({ tools: 'webfetch' }))).toBe(0);
+    expect(opts().tree.source).toBe('working-tree');
+  });
+
+  test('an explicit --tree does not print the default notice', async () => {
+    expect(await typed(['--tree'])).toBe(0);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).toMatch(COPY);
+  });
+
+  test('a snapshot failure on the default path is a refusal naming --no-tree and --tree-from, with nothing written', async () => {
+    process.env.AMICUS_TREE_MAX_FILES = '1';
+    fs.writeFileSync(path.join(tmp, 'a.txt'), 'a');
+    const before = fs.readdirSync(tmp).sort();
+    expect(await handleCouncilRun(argsBase())).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
+    expect(fs.readdirSync(tmp).sort()).toEqual(before);
+    const m = JSON.parse(stdout()).error.message;
+    expect(m).toMatch(/^Error: /);
+    expect(m).toContain('--no-tree');
+    expect(m).toContain('--tree-from');
+  });
+});
+
+describe('--no-tree against the explicit flags', () => {
+  beforeEach(() => { git('init', '-q'); fs.mkdirSync(path.join(tmp, 'prepared')); });
+  const rows = [
+    ['--no-tree --tree', ['--no-tree', '--tree']],
+    ['--no-tree --tree-ref main', ['--no-tree', '--tree-ref', 'main']],
+    ['--no-tree --tree-from prepared', ['--no-tree', '--tree-from', 'prepared']],
+    ['--tree=false --tree-ref main', ['--tree=false', '--tree-ref', 'main']],
+    ['--tree=false --tree-from prepared', ['--tree=false', '--tree-from', 'prepared']],
+    ['--no-tree --tree=true', ['--no-tree', '--tree=true']],
+  ];
+  test.each(rows)('%s is refused as a contradiction, nothing written', async (_n, argv) => {
+    const before = fs.readdirSync(tmp).sort();
+    expect(await typed(argv)).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
+    expect(fs.readdirSync(tmp).sort()).toEqual(before);
+    const doc = JSON.parse(stdout());
+    expect(doc.error.code).toBe('BAD_ARGS');
+    expect(doc.error.message).toMatch(/^Error: .*contradict/);
+  });
+
+  test('a stray word after a bare --tree is refused and named', async () => {
+    expect(await typed(['--tree', 'main'])).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
+    expect(JSON.parse(stdout()).error.message).toMatch(/--tree takes no value, but 'main' follows it/);
+  });
+
+  test('--no-tree is a known boolean flag and does not swallow the next word', () => {
+    const a = parseArgs(['council', 'run', '--no-tree', 'extra']);
+    expect(a['no-tree']).toBe(true);
+    expect(a._).toContain('extra');
+  });
+});
+
+describe('not inside a git repository', () => {
+  test('no snapshot, the not-a-repo notice once, the run proceeds', async () => {
+    expect(await handleCouncilRun(argsBase())).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr().split(text.TREE_NOT_A_REPO).length - 1).toBe(1);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+  });
+
+  test('--no-tree there prints nothing about trees', async () => {
+    expect(await typed(['--no-tree'])).toBe(0);
+    expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+  });
+
+  test('--intent task there prints nothing about trees', async () => {
+    expect(await handleCouncilRun(argsBase({ intent: 'task' }))).toBe(0);
+    expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+  });
+
+  test('git missing from PATH is the same notice, never a refusal', async () => {
+    const r = await checkCouncilRunTree({ args: {}, project: tmp, runId: 'x' }, { commandFor: () => null });
+    expect(r.error).toBeNull();
+    expect(r.tree).toBeNull();
+    await r.around(async () => 0);
+    expect(stderr()).toContain(`${text.TREE_NOT_A_REPO}\n`);
+  });
+});
+
+describe('the tool-seat caution', () => {
+  const build = jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 1, bytes: 1, withheld: {}, release() {} } }));
+  beforeEach(() => { build.mockClear(); });
+  const caution = (a) => text.toolSeatCaution(a);
+
+  test('a bench of gpt,kimi on a tree run names kimi only, and the run goes ahead', async () => {
+    const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'kimi'] }, { buildTreeSnapshot: build });
+    expect(r.error).toBeNull();
+    await r.around(async () => 0);
+    expect(stderr()).toContain(`${caution(['kimi'])}\n`);
+    expect(stderr()).toContain('kimi did poorly as a tool-using seat when measured');
+    expect(stderr()).not.toMatch(/gpt did poorly/);
+  });
+
+  test('a provider id and a critic outside the list are matched too', async () => {
+    const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'moonshotai/kimi-k2'], critic: 'qwen' }, { buildTreeSnapshot: build });
+    await r.around(async () => 0);
+    expect(stderr()).toContain(caution(['moonshotai/kimi-k2']));
+  });
+
+  test('with --no-tree it is not printed', async () => {
+    const r = await checkCouncilRunTree({ args: { 'no-tree': true }, project: tmp, runId: 'x', bench: ['gpt', 'kimi'] }, { buildTreeSnapshot: build });
+    await r.around(async () => 0);
+    expect(stderr()).not.toContain('did poorly');
+  });
+
+  test('a bench without it prints none', async () => {
+    const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'gemini'] }, { buildTreeSnapshot: build });
+    await r.around(async () => 0);
+    expect(stderr()).not.toContain('did poorly');
+  });
+
+  test('the typed alias is printed as one clean line', () => {
+    expect(text.toolSeatCaution(['kimi\u001b[31m'])).not.toContain('\u001b');
+  });
+});

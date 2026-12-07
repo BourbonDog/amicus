@@ -175,6 +175,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (input.debate) { args.push('--debate'); }
   if (files.claudeReviewFile) { args.push('--claude-review', files.claudeReviewFile); } // the door's physical path
   if (input.noCostGate) { args.push('--no-cost-gate'); }
+  args.push('--no-tree'); // an MCP-started run stays briefing-only until step 3b (#307): the CLI default would copy the working tree
   // v4.7 F8 (D13): the spawned CLI child's own cli-handlers-council-run.js
   // stores the tag on the run.json seed (Task 3) — this handler only forwards.
   if (input.tag) { args.push('--tag', input.tag); }
