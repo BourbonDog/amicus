@@ -82,6 +82,8 @@ async function snapshotFromGit(opts, deps) {
   const top = git.gitTopLevel(opts.project, deps);
   if (!top.ok) { return bad(top.message); }
   const root = top.root;
+  const inside = require('./tree-source-root').protectedRootReason(root); // council round 2 B1: before any other git read
+  if (inside) { return bad(`Error: ${inside}.`); }
   const oldGit = oldGitPartialCloneRefusal(root, deps); // before any other git read here; nothing is created yet
   if (oldGit) { return bad(oldGit); }
   let commit = null;
@@ -110,7 +112,7 @@ async function snapshotFromGit(opts, deps) {
     const excluded = makeExcluder(opts.exclude, deps); // this run's own records (--out-dir, --claude-review, ...)
     // Record folders are found by what they hold (tree-records.js), decided before anything is copied.
     const rec = await findRecords({ root, listed, commit, locate: (rel) => sourcePath(rootPhys, rel, parents), deps });
-    const recordCtx = { recordDirs: rec.recordDirs, recordFiles: rec.recordFiles };
+    const recordCtx = { recordDirs: rec.recordDirs, recordFiles: rec.recordFiles, rootName: require('./tree-source-root').rootNameOf(root) }; // B1
     for (const e of listed) {
       let why = e.path.endsWith('/') ? 'not-a-file' : (unsafePath(e.path) ? 'unsafe-name' : null);
       // Named mutant OWNRECORDSCOPIED: replace the next line's condition with `false`.

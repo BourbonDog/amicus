@@ -37,8 +37,9 @@ const ENGINE_CONFIG_FILES = new Set(['opencode.json', 'opencode.jsonc']);
 /**
  * Why a file is withheld from the snapshot, or null when it is kept.
  * @param {string} relPath posix-separated path relative to the tree root (callers normalise separators)
- * @param {{recordDirs?: Set<string>, recordFiles?: Set<string>}} [ctx] from tree-records.js :: detectRecords: lower-case posix
- *   record folders (withheld whole) and record files (withheld alone: a record file at the source root)
+ * @param {{recordDirs?: Set<string>, recordFiles?: Set<string>, rootName?: string}} [ctx] from tree-records.js :: detectRecords:
+ *   lower-case posix record folders (withheld whole) and record files (withheld alone: a record file at the source root);
+ *   `rootName`: the source root's own folder name (tree-source-root.js :: rootNameOf), for the parent-segment rules
  * @returns {null|'secret'|'engine-config'|'instructions'|'git'|'amicus-records'}
  */
 function withheldReason(relPath, ctx = {}) {
@@ -47,16 +48,20 @@ function withheldReason(relPath, ctx = {}) {
   if (segments.includes('.git')) { return 'git'; }
   if (segments.includes('.opencode')) { return 'engine-config'; }
   const folders = segments.slice(0, -1);
-  const inRecordFolder = (f, i) => (f === '.claude' && segments[i + 1] === 'amicus_sessions')
-    // The record folders come from tree-records.js (named mutant RECORDBYNAMEONLY lives there).
-    || Boolean(ctx.recordDirs && ctx.recordDirs.has(segments.slice(0, i + 1).join('/')));
+  // Council round 2 B1: the rules that name a parent segment are judged on the physical path, with the source root's own
+  // folder name (ctx.rootName, tree-source-root.js) in front: `--tree-from ~/.aws` still withholds `credentials`.
+  const phys = ctx.rootName ? [String(ctx.rootName).toLowerCase(), ...segments] : segments;
+  const physFolders = phys.slice(0, -1);
+  if (physFolders.some((f, i) => f === '.claude' && phys[i + 1] === 'amicus_sessions')) { return 'amicus-records'; }
+  // The record folders come from tree-records.js (named mutant RECORDBYNAMEONLY lives there).
+  const inRecordFolder = (f, i) => Boolean(ctx.recordDirs && ctx.recordDirs.has(segments.slice(0, i + 1).join('/')));
   if (folders.some(inRecordFolder) || (ctx.recordFiles && ctx.recordFiles.has(segments.join('/')))) { return 'amicus-records'; }
   const name = segments[segments.length - 1] || '';
   if (name.endsWith('.env') || name.endsWith('.envrc') || name.includes('.env.')) { return 'secret'; }
   // Named mutant CREDFILESCOPIED: delete the next three lines (common credential files are then copied).
   if (SECRET_NAMES.has(name) || SECRET_EXTENSIONS.some((x) => name.endsWith(x))) { return 'secret'; }
-  if (folders.some((f, i) => SECRET_FOLDERS.has(f) || (f === '.config' && folders[i + 1] === 'gcloud'))) { return 'secret'; }
-  if (SECRET_TAILS.has(segments.slice(-2).join('/'))) { return 'secret'; }
+  if (folders.some((f) => SECRET_FOLDERS.has(f)) || physFolders.some((f, i) => f === '.config' && physFolders[i + 1] === 'gcloud')) { return 'secret'; }
+  if (SECRET_TAILS.has(phys.slice(-2).join('/'))) { return 'secret'; }
   if (ENGINE_CONFIG_FILES.has(name)) { return 'engine-config'; }
   if (INSTRUCTION_FILES.has(name)) { return 'instructions'; }
   return null;

@@ -183,6 +183,9 @@ function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
   } catch {
     return { ok: false, code: 'BAD_ARGS', message: `Error: --tree-from ${fromDir} is not a readable folder.` };
   }
+  // Council round 2 B1: a source inside a folder the rules leave out whole is refused before anything is made.
+  const inside = require('./tree-source-root').protectedRootReason(fromDir);
+  if (inside) { return { ok: false, code: 'BAD_ARGS', message: `Error: ${inside}.` }; }
   let made;
   try { made = createSnapshotDir(runId, deps); } catch (err) {
     return { ok: false, code: 'BAD_ARGS',
@@ -226,7 +229,7 @@ function fillFromFolder(fromDir, dir, release, deps, exclude) {
   const tr = require('./tree-records');
   const read = tr.diskReader((rel) => path.join(fromDir, ...rel.split('/')), deps);
   const found = tr.detectRecords(tr.listFolderFiles(fromDir), (rel) => tr.decideContent(rel.slice(rel.lastIndexOf('/') + 1).toLowerCase(), read(rel)));
-  const ctx = { recordDirs: found.dirs, recordFiles: found.files };
+  const ctx = { recordDirs: found.dirs, recordFiles: found.files, rootName: require('./tree-source-root').rootNameOf(fromDir) }; // B1
   const records = (childRel, isDir) => excluded(path.join(fromPhys, childRel)) || withheldReason(isDir ? `${childRel}/x` : childRel, ctx) === 'amicus-records'; // one of amicus's own records
   const list = (p) => (deps.readdirSync ? deps.readdirSync(p, { withFileTypes: true }) : fs.readdirSync(p, { withFileTypes: true }));
   const walk = (abs, rel) => {
