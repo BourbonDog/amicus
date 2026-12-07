@@ -154,6 +154,26 @@ describe('working tree: a git-ignored record file', () => {
     const r = await snap('working-tree');
     expect(r.files).toEqual(['.gitignore', 'src/a.js']);
   });
+
+  // Council round 3 A2. Named mutant ANCESTORMARKERMISSED (tree-records-git.js: probe only each file's own folder): reddens.
+  test('an ignored marker in an ANCESTOR folder withholds the files in its subfolders; a sibling tree without one is copied', async () => {
+    put('.gitignore', 'run.json\nverdict.json\n');
+    put('reviews/q3/run.json', RUN); put('reviews/q3/legs/a/out.md'); put('reviews/q3/legs/b/deep/x.md');
+    put('reviews/q4/verdict.json', VERDICT); put('reviews/q4/legs/a/out.md');
+    put('reviews/q5/legs/a/out.md'); put('reviews/q5/notes.md'); put('src/a.js');
+    git('add', '-A'); git('commit', '-q', '-m', 'one');
+    for (const scope of ['tracked', 'all']) {
+      const r = await snap('working-tree', { scope });
+      expect(r.files).toEqual(['.gitignore', 'reviews/q5/legs/a/out.md', 'reviews/q5/notes.md', 'src/a.js']);
+      expect(r.withheld['amicus-records']).toBe(3);
+    }
+  });
+
+  test('an ignored json that is not an amicus record in an ancestor folder withholds nothing', async () => {
+    put('.gitignore', 'run.json\n'); put('tools/run.json', '{"name":"build"}'); put('tools/scripts/build.js'); put('src/a.js');
+    const r = await snap('working-tree');
+    expect(r.files).toEqual(['.gitignore', 'src/a.js', 'tools/scripts/build.js']);
+  });
 });
 
 describe('the ref source reads each candidate once and charges the bytes', () => {

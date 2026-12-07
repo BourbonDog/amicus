@@ -1,8 +1,8 @@
 /**
  * @module council/tree-records-git
  * #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule).
- * - working tree: the candidate files are read from disk; a folder with listed files is also probed for a
- *   `run.json` / `verdict.json` that git ignores (so it is absent from the listing).
+ * - working tree: the candidate files are read from disk; every folder above a listed file (below the root) is also
+ *   probed for a `run.json` / `verdict.json` that git ignores (so it is absent from the listing).
  * - ref: each distinct (blob, kind) is read ONCE, only the yes/no answer is kept (never the bytes), the bytes read are
  *   charged against the snapshot's byte cap and the candidates counted against its file cap.
  */
@@ -62,7 +62,19 @@ async function findRecords({ root, listed, commit, locate, deps }) {
     const have = new Set(paths);
     const read = diskReader(locate, deps);
     const extra = [];
-    const folders = new Set(paths.map((p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')));
+    // Council round 3 A2: EVERY folder above a listed file, up to (not including) the source root, is probed: an ignored
+    // marker in `reviews/q3/` makes it a record folder even when only `reviews/q3/legs/a/out.md` is listed. The root itself
+    // is probed only when a file directly in it is listed (its own rule: tree-records.js, rule 3). One probe pair per
+    // distinct folder (the Set). Named mutant ANCESTORMARKERMISSED: add only each file's own folder again.
+    const folders = new Set();
+    for (const p of paths) {
+      if (!p.includes('/')) { folders.add(''); continue; }
+      for (let at = p.lastIndexOf('/'); at > 0; at = p.lastIndexOf('/', at - 1)) {
+        const f = p.slice(0, at);
+        if (folders.has(f)) { break; } // its ancestors were added with it
+        folders.add(f);
+      }
+    }
     for (const f of folders) { // a run.json / verdict.json that git ignores is not listed: look on disk, once per folder
       for (const n of ['run.json', 'verdict.json']) {
         const rel = f ? `${f}/${n}` : n;
