@@ -106,6 +106,84 @@ describe('a source inside a folder the rules leave out whole is refused', () => 
   });
 });
 
+// Council round 3 A3. Named mutant SOURCEINSIDECUSTOMRECORD (tree-source-root.js: ancestorRecordReason returns null at
+// once): the refusal, undecidable, git and default-skip rows redden.
+describe('council round 3 A3: a source below a record folder of ANY name is refused, judged by what the folder holds', () => {
+  const VERDICT = JSON.stringify({ schemaVersion: 2, overallVerdict: 'accept' });
+
+  test('a --tree-from folder below a custom-named folder holding an amicus run.json or verdict.json is refused, nothing made', async () => {
+    put('reviews/q3/run.json', RUN); put('reviews/q3/legs/a/out.md');
+    put('out/verdict.json', VERDICT); put('out/x/y/z.md');
+    for (const [rel, holder, name] of [['reviews/q3/legs', 'reviews/q3', 'run.json'], ['reviews/q3/legs/a', 'reviews/q3', 'run.json'], ['out/x/y', 'out', 'verdict.json']]) {
+      const r = await fromFolder(rel);
+      expect(r.ok).toBe(false);
+      expect(r.code).toBe('BAD_ARGS');
+      expect(r.message).toMatch(/^Error: the source folder /);
+      expect(r.message).toContain(`${path.join(tmp, ...holder.split('/'))} (an amicus record folder: it holds an amicus ${name})`);
+      expect(r.message).toContain('so it will not copy from inside it');
+      expect(fs.readdirSync(roots)).toEqual([]);
+    }
+  });
+
+  test('an ancestor run.json that cannot be judged (too big) counts as a record, and says so', async () => {
+    put('big/run.json', Buffer.alloc(require('../../src/council/tree-records').MAX_RECORD_BYTES + 1, 'a')); put('big/src/a.txt');
+    const r = await fromFolder('big/src');
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('(an amicus record folder: it holds a run.json that cannot be read, which counts as a record)');
+  });
+
+  test('an ancestor that cannot be checked refuses with a sentence that says so, never claiming a record', async () => {
+    put('locked/src/a.txt');
+    const target = path.join(fs.realpathSync.native(tmp), 'locked', 'verdict.json');
+    const real = fs.lstatSync;
+    const spy = jest.spyOn(fs, 'lstatSync').mockImplementation((p, ...rest) => {
+      if (p === target) { const e = new Error('EACCES'); e.code = 'EACCES'; throw e; }
+      return real(p, ...rest);
+    });
+    try {
+      const r = await fromFolder('locked/src');
+      expect(r.ok).toBe(false);
+      expect(r.message).toMatch(/^Error: amicus cannot check whether .*locked, a folder above the source folder .*, holds an amicus record \(EACCES\), so it will not copy from below it; choose a source folder elsewhere\.$/);
+      expect(r.message).not.toContain('is or lies inside');
+    } finally { spy.mockRestore(); }
+  });
+
+  test('a git repository whose top lies below a custom-named record folder: typed refused, the default skipped', async () => {
+    put('reviews/q3/verdict.json', VERDICT);
+    const top = path.join(tmp, 'reviews', 'q3', 'repo');
+    put('reviews/q3/repo/a.txt');
+    spawnSync('git', ['init', '-q'], { cwd: top });
+    spawnSync('git', ['add', '-A'], { cwd: top });
+    const typed = await buildTreeSnapshot({ source: 'working-tree', scope: 'all', project: top, runId: 'r' }, { tmpRoot: roots });
+    expect(typed.ok).toBe(false);
+    expect(typed.message).toContain('(an amicus record folder: it holds an amicus verdict.json)');
+    const r = await checkCouncilRunTree({ args: {}, project: top, runId: 'abcd1234' }, { tmpRoot: roots, homedir: () => path.join(tmp, 'nohome') });
+    expect(r.error).toBeNull();
+    expect(r.tree).toBeNull();
+    const err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      await r.around(async () => 0);
+      expect(err.mock.calls.map((c) => String(c[0])).join('')).toMatch(/was skipped \(the source folder .*\(an amicus record folder: it holds an amicus verdict\.json\)/);
+    } finally { err.mockRestore(); }
+    expect(fs.readdirSync(roots)).toEqual([]);
+  });
+
+  test('keep-cases: record folders BELOW the root, a non-amicus run.json above it, a folder named run.json above it, a record at the root', async () => {
+    // a project holding its own record folders below its top: copied, the records withheld by the copy rules
+    put('proj/src/a.js'); put('proj/reviews/q3/run.json', RUN); put('proj/reviews/q3/review-glm.md'); put('proj/old/verdict.json', VERDICT);
+    expect(protectedRootReason(path.join(tmp, 'proj'))).toBeNull();
+    const p = await fromFolder('proj');
+    try { expect(listAll(p.tree.dir)).toEqual(['src/a.js']); } finally { p.tree.release(); }
+    // an ordinary run.json (not amicus's) and a folder named verdict.json above the source refuse nothing
+    put('tool/run.json', '{"name":"build"}'); put('tool/verdict.json/x.md'); put('tool/src/b.js');
+    expect(protectedRootReason(path.join(tmp, 'tool', 'src'))).toBeNull();
+    // the root's own record keeps the root rule: the record file is withheld, the rest copied
+    put('rooted/run.json', RUN); put('rooted/src/c.js');
+    const q = await fromFolder('rooted');
+    try { expect(listAll(q.tree.dir)).toEqual(['src/c.js']); } finally { q.tree.release(); }
+  });
+});
+
 describe('a parent-segment rule matches when that parent is the source root', () => {
   test.each([
     ['.aws', 'credentials', 'config'],
