@@ -14,7 +14,7 @@
  * - TYPEDFAILPROCEEDS: make that branch `if (true)`: the "refused" rows redden.
  * - RECORDBYNAMEONLY (round 2): in tree-records.js :: detectRecords drop `!isRecordContent(name, read(p))` (any run.json/verdict.json
  *   counts) and add folders only when their name ends in `-council`: the content rows (data/run.json kept, reviews/q3 withheld) redden.
- * - ROOTRECORDWIPESALL: make the root branch add every listed path to `files`: "a root verdict.json is withheld alone" reddens.
+ * - ROOTRECORDWIPESALL: make the root branch add every listed path to `files`: "a root verdict.json is withheld with the writers' sibling files" reddens.
  * - EMPTYCOPYSILENT: delete the `tree.files === 0` branch in cli-council-run-tree.js: the empty-copy rows redden.
  * - HOMEREPODEFAULT: replace the `coversHome(...)` condition with `false`: the home rows redden.
  */
@@ -117,7 +117,7 @@ describe('C1: the copy leaves out amicus\'s own records', () => {
     expect(r.files).not.toContain(file);
   });
 
-  test('a root verdict.json (amicus) is withheld alone; the rest of the project is copied', async () => {
+  test('a root verdict.json (amicus) is withheld with the council writers sibling files; the rest of the project is copied', async () => {
     put('src.js'); put('verdict.json', VERDICT);
     const r = await seen({});
     expect(r.files).toEqual(['src.js']); // briefing.md is a file the council writers put beside a record

@@ -64,9 +64,14 @@ function decideContent(name, content) {
 /** The names the council writers put beside a record in a run folder (run.js, run-launch.js, run-stage2*.js, run-assemble.js,
  *  run-debate*.js, run-verdict-files.js, run-state.js, mcp-council-run.js, cli-handlers-council.js `council verdict --render`). */
 const ROOT_SIBLING_FILES = new Set(['run.json', 'verdict.json', 'spawn.pid', 'briefing.md', 'briefing-stage1.md', 'coverage.json', 'bundle-stage2.md',
-  'chair-packet.md', 'chair-output.md', 'tally-input.json', 'tally.json', 'tally-provisional.json', 'debate.json', 'revote-bundle.md', 'report.html', 'debug.log']);
+  'chair-packet.md', 'chair-output.md', 'tally-input.json', 'tally.json', 'tally-provisional.json', 'debate.json', 'revote-bundle.md', 'report.html', 'debug.log',
+  'events.jsonl', // observe/events.js, on every council run
+  // the second-opinion skill's own run-folder files (skills/second-opinion/SKILL.md, COUNCIL-DESIGN.md, MANUAL-ORCHESTRATION.md)
+  'decisions.json', 'report.md', 'answer.md', 'crossreview-matrix.md', 'verdict.md']);
 /** `<prefix>-<seat>.md`, the artifact of a stage leg (seats.js :: artifactName). */
-const ROOT_SIBLING_PATTERN = /^(review|judge|rebuttal|revote)-.*.md$/;
+const ROOT_SIBLING_PATTERN = /^(review|judge|rebuttal|revote)-.*\.md$|^_tmp-.*\.md$/;
+/** The writers' leftovers: run-state.js's `run.json.corrupt-<id>` and atomic-write.js's `.<name>.<pid>.<12 hex>.tmp`. */
+const ROOT_LEFTOVER_PATTERN = /^run\.json\.corrupt-|^\.[^/]+\.\d+\.[0-9a-f]{12}\.tmp$/;
 /** The folder the support legs run in (run-seat-tools-verify.js). */
 const ROOT_SIBLING_DIR = '_scratch';
 
@@ -94,7 +99,7 @@ function detectRecords(paths, decide) {
   if (rootRecord) { // a confirmed record at the root: the writers' other files beside it go with it, nothing else
     for (const p of paths) {
       const lower = String(p).toLowerCase();
-      if (!lower.includes('/') && (ROOT_SIBLING_FILES.has(lower) || ROOT_SIBLING_PATTERN.test(lower))) { files.add(lower); }
+      if (!lower.includes('/') && (ROOT_SIBLING_FILES.has(lower) || ROOT_SIBLING_PATTERN.test(lower) || ROOT_LEFTOVER_PATTERN.test(lower))) { files.add(lower); }
       if (lower.startsWith(`${ROOT_SIBLING_DIR}/`)) { dirs.add(ROOT_SIBLING_DIR); }
     }
   }

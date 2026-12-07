@@ -63,6 +63,26 @@ describe.each(SOURCES)('root records, source %s', (source) => {
     expect(r.files).toEqual(['README.md', 'docs/report.html', 'notes/review-plan.md', 'src/a.js']);
   });
 
+  test('events.jsonl, the crash leftovers and the skill run-folder files go with a confirmed root record', async () => {
+    put('run.json', RUN); put('events.jsonl'); put('run.json.corrupt-1700000000000-4242-abc123'); put('.run.json.4242.0123456789ab.tmp');
+    put('decisions.json', '[]'); put('report.md'); put('answer.md'); put('crossreview-matrix.md'); put('verdict.md'); put('_tmp-briefing-stage1.md');
+    put('src/a.js'); put('notes.md'); put('events.json', '{}');
+    const r = await snapAll(source);
+    expect(r.files).toEqual(['events.json', 'notes.md', 'src/a.js']);
+  });
+
+  test('inside a record folder the leftovers are withheld with the rest of the folder', async () => {
+    put('reviews/q3/run.json', RUN); put('reviews/q3/run.json.corrupt-1-2-abc'); put('reviews/q3/.run.json.1.0123456789ab.tmp'); put('src/a.js');
+    const r = await snapAll(source);
+    expect(r.files).toEqual(['src/a.js']);
+  });
+
+  test('a folder named run.json (or verdict.json) is not a candidate: its parent is copied', async () => {
+    put('src/run.json/schema.js'); put('src/verdict.json/x.js'); put('src/index.js');
+    const r = await snapAll(source);
+    expect(r.files).toEqual(['src/index.js', 'src/run.json/schema.js', 'src/verdict.json/x.js']);
+  });
+
   test('a user\'s root report.html with NO amicus record is copied', async () => {
     put('report.html', '<html>'); put('review-notes.md'); put('src/a.js'); put('data.json', '{"a":1}');
     const r = await snapAll(source);
@@ -133,6 +153,20 @@ describe('working tree: a git-ignored record file', () => {
 
 describe('the ref source reads each candidate once and charges the bytes', () => {
   const entriesOf = (n) => Array.from({ length: n }, (_, i) => ({ path: `d${i}/run.json`, blob: 'a'.repeat(40) }));
+
+  test.each([
+    ['a missing object (a partial clone)', { missing: true }, false],
+    ['an oversize blob (not read)', {}, true],
+  ])('%s is undecidable: its folder is withheld', async (_n, meta, oversize) => {
+    const records = require('../../src/council/tree-records-git');
+    const listed = [{ path: 'odd/run.json', blob: 'a'.repeat(40) }, { path: 'src/a.js', blob: 'b'.repeat(40) }];
+    const fake = async (root, entries, onBlob, d) => {
+      for (const e of entries) { if (oversize) { d.wantBlob(e, MAX_RECORD_BYTES + 1); } onBlob(e, null, meta); }
+      return { ok: true, stopped: false };
+    };
+    const found = await records.findRecords({ root: tmp, listed, commit: 'c'.repeat(40), locate: () => null, deps: { readBlobs: fake } });
+    expect([...found.recordDirs]).toEqual(['odd']);
+  });
 
   test('many paths pointing at one blob: one read', async () => {
     const records = require('../../src/council/tree-records-git');

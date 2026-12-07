@@ -37,9 +37,10 @@ async function findRecords({ root, listed, commit, locate, deps }) {
     const answers = new Map(); // key -> 'record' | 'other' | 'undecidable' (the bytes are dropped at once)
     let bytes = 0;
     let capped = null;
-    const got = await (deps.readBlobs || git.readBlobs)(root, [...byKey.values()], (e, buf, meta) => {
+    const got = await (deps.readBlobs || git.readBlobs)(root, [...byKey.values()], (e, buf) => {
       const k = `${e.blob}:${baseName(e.path)}`;
-      answers.set(k, buf === null ? (meta && meta.missing ? 'other' : 'undecidable') : decideContent(baseName(e.path), buf));
+      answers.set(k, buf === null ? 'undecidable' : // a missing object (a partial clone), an oversize blob: fail closed
+         decideContent(baseName(e.path), buf));
       return null;
     }, { ...deps, wantBlob: (e, size) => {
       if (size > MAX_RECORD_BYTES) { return false; }
@@ -61,7 +62,8 @@ async function findRecords({ root, listed, commit, locate, deps }) {
         const rel = f ? `${f}/${n}` : n;
         const abs = have.has(rel.toLowerCase()) ? null : locate(rel);
         let there = false;
-        try { there = abs !== null && fs.lstatSync(abs) !== null; } catch { there = false; }
+        try { const st = abs === null ? null : fs.lstatSync(abs); there = st !== null && (st.isFile() || st.isSymbolicLink()); } // a folder named run.json is no candidate
+         catch { there = false; }
         if (there) { extra.push(rel); }
       }
     }
