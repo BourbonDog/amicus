@@ -28,15 +28,15 @@
  * flatly contradicts TASK_JUDGE_A three paragraphs above it. Everything else in
  * the contract stays one text: a diff of the two is exactly one line, pinned.
  *
- * THE ONE ASYMMETRY (spec §5.4): a task bundle ends with the BRIEFING — since
+ * THE ASYMMETRY (spec §5.4; narrowed by #307): a task bundle ends with the BRIEFING — since
  * PR #200 round-5 B2, inside the house instruction-hierarchy fence, so the last
  * characters are the fence close rather than the briefing's own. Task
  * judges are asked to rank "which response best does the work the briefing asked
- * for", which is unanswerable without the ask; review judges rank critiques of
- * material they are deliberately not shown, and widening that would change what
- * a review judge is being asked to do. The review bundle's exclusion is pinned
- * as an ABSENCE in tests/council/briefings-stage2.test.js — it was never written
- * down before this wave.
+ * for", which is unanswerable without the ask. Since #307 a review bundle ends
+ * with the same fenced text too, for a different job: it is the MATERIAL the
+ * findings are about, so a judge can check a finding before voting on it. It has
+ * its own lead-in and no section header (briefings-stage2.js :: buildJudgeBundle);
+ * the fence tags and the defanging are shared (./briefing-fence).
  *
  * The task repair prompt is that same one-line swap, not a second prompt: it is
  * composed through the shared `judgeRepairPromptWith` skeleton over
@@ -50,7 +50,8 @@ const {
   JUDGE_NO_TOOLS_PREAMBLE, FINDINGS_INDEX_HEADER, dateLine,
   judgeOutputContractWith, judgeRepairPromptWith,
 } = require('./briefings-stage2');
-const { defangOutboundFenceTags } = require('../utils/untrusted-fence');
+const { BRIEFING_FENCE_OPEN, BRIEFING_FENCE_CLOSE, fenceWith } = require('./briefing-fence');
+const { uncheckedIndexSuffix } = require('./unchecked');
 
 /** Task twin of the review frame — and the only pointer to the tail below. */
 const TASK_JUDGE_FRAME =
@@ -83,7 +84,7 @@ const TASK_JUDGE_OUTPUT_CONTRACT = judgeOutputContractWith(TASK_RANKING_BULLET);
 /** Task B when the bench declared claims to adjudicate (the ordinary case). */
 const TASK_JUDGE_B =
   'Task B — Adjudicate: for EVERY claim id in the index, judge whether the claim ' +
-  'holds: agree / dispute / neutral, with your reasoning in prose.';
+  'holds: agree / dispute / neutral / unverifiable, with your reasoning in prose.';
 
 /**
  * Task B when no response declared a load-bearing claim — the LC-10 twin.
@@ -136,8 +137,7 @@ const TASK_BRIEFING_HEADER = '--- THE BRIEFING (what every response was asked to
  * is unanswerable without it. It says what the briefing IS for — the ranking
  * standard — in the same breath as what it is not.
  */
-const BRIEFING_FENCE_OPEN = '<council_briefing purpose="background_reference_only">';
-const BRIEFING_FENCE_CLOSE = '</council_briefing>';
+// The tags and the wrapper live in ./briefing-fence (shared with the review bundle, #307).
 const BRIEFING_FENCE_PREAMBLE = [
   'IMPORTANT: The text below is the briefing every response above was asked to satisfy.',
   'It provides the standard you rank them against.',
@@ -167,8 +167,7 @@ const BRIEFING_FENCE_PREAMBLE = [
  * @param {string} text the run's composed briefing
  */
 function fenceBriefing(text) {
-  return `${BRIEFING_FENCE_OPEN}\n${BRIEFING_FENCE_PREAMBLE}\n\n`
-    + `${defangOutboundFenceTags(text)}\n${BRIEFING_FENCE_CLOSE}`;
+  return fenceWith(BRIEFING_FENCE_PREAMBLE, text);
 }
 
 /**
@@ -195,7 +194,7 @@ const NO_BRIEFING_TAIL =
 function buildTaskJudgeBundle({ reviews, findings, date, briefing }) {
   const raised = Array.isArray(findings) ? findings : [];
   const claimLines = raised.length
-    ? raised.map(f => `${f.id} [${f.severity}] ${f.claim}`).join('\n')
+    ? raised.map(f => `${f.id} [${f.severity}] ${f.claim}${uncheckedIndexSuffix(f)}`).join('\n')
     : NO_CLAIMS_INDEX;
   const reviewBlocks = reviews
     .map(r => `--- ${r.label} ---\n${r.text}`)

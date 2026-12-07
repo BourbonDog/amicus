@@ -4483,15 +4483,31 @@ describe('runStage2 threads the intent + the briefing into the bundle (v4.9 W7 T
     expect(waves[0].prompt).not.toContain(BRIEFING);
   });
 
-  test('review control: no intent → the review bundle, byte-identical, NO briefing', async () => {
+  test('review intent (#307 B8): the -s2 prompt IS the review bundle, ending on the fenced material', async () => {
     const { ctx, waves } = drive(null);
+    await runStage2(ctx, { reviews: w7Reviews(), labels: w7Labels, globalFindings: w7Findings });
+    expect(waves[0].prompt).toBe(stage2.buildJudgeBundle({
+      reviews: labeledFor(), findings: w7Findings, date: ctx.o.date, briefing: BRIEFING,
+    }));
+    // Named individually so a half-threaded call (bundle built, briefing dropped) cannot pass.
+    expect(waves[0].prompt).toContain('You are judging the anonymized peer reviews below.');
+    expect(waves[0].prompt).toContain(stage2.JUDGE_TASK_B_MATERIAL);
+    expect(waves[0].prompt.endsWith('<council_briefing purpose="background_reference_only">\n'
+      + stage2.MATERIAL_FENCE_LEAD_IN + '\n\n' + BRIEFING + '\n</council_briefing>')).toBe(true);
+    expect(waves[0].prompt).not.toContain(BRIEFING_HEADER);
+    // …and the persisted artifact is that same bundle, byte for byte.
+    expect(fs.readFileSync(path.join(ctx.o.runDir, 'bundle-stage2.md'), 'utf-8')).toBe(waves[0].prompt);
+  });
+
+  test('review intent with no o.briefing: the bundle is the one judges got before B8', async () => {
+    const { ctx, waves } = drive(null);
+    ctx.o.briefing = undefined;
     await runStage2(ctx, { reviews: w7Reviews(), labels: w7Labels, globalFindings: w7Findings });
     expect(waves[0].prompt).toBe(stage2.buildJudgeBundle({
       reviews: labeledFor(), findings: w7Findings, date: ctx.o.date,
     }));
-    expect(waves[0].prompt).not.toContain(BRIEFING_HEADER);
-    expect(waves[0].prompt).not.toContain(BRIEFING);
-    expect(waves[0].prompt).toContain('You are judging the anonymized peer reviews below.');
+    expect(waves[0].prompt).not.toContain('<council_briefing');
+    expect(waves[0].prompt).not.toContain(stage2.JUDGE_TASK_B_MATERIAL);
   });
 
   // v4.9 W7 fix round (review MAJOR F1). The bundle was not the only Stage-2

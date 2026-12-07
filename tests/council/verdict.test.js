@@ -490,3 +490,42 @@ describe('#202 — verdict.json publishes seats reviewed of seats benched', () =
   });
   // Named mutant REFUSEDPROMOTED: delete `&& r.promoted !== true` from isRefusedSeat — the test above reads refused: 1.
 });
+
+// #307 B3: buildVerdict's finding literal is closed, so the raiser's `unchecked` mark needs its own line.
+describe('#307: findings[] carry the raiser\'s unchecked mark', () => {
+  const { tally } = require('../../src/council/tally');
+  const { uncheckedInput, MARK } = require('./fixtures/unchecked-input');
+  const rec = tally(uncheckedInput());
+  const v = buildVerdict(rec, []);
+  test('a marked finding keeps its sentence, an unmarked one has no key', () => {
+    // RED at HEAD: the closed literal dropped the field the schema already declares.
+    expect(v.findings.find(f => f.id === 'U2').unchecked).toBe(MARK);
+    expect('unchecked' in v.findings.find(f => f.id === 'C1')).toBe(false);
+    expect('unchecked' in v.findings.find(f => f.id === 'U1')).toBe(false);
+    expect(JSON.stringify(v.findings.find(f => f.id === 'C1'))).not.toContain('"unchecked"');
+  });
+  test('it is a pure tail: the eleven shipped keys keep their order, the mark follows them', () => {
+    expect(Object.keys(v.findings.find(f => f.id === 'U2'))).toEqual(
+      ['id', 'raiser', 'severity', 'tier', 'basis', 'confidence', 'tierOverride',
+        'duplicateOf', 'adjudications', 'decision', 'applied', 'unchecked']);
+  });
+  test('the tier, basis.u and tierCounts.Unchecked ride through unchanged', () => {
+    expect(v.findings.find(f => f.id === 'U1').tier).toBe('Unchecked');
+    expect(v.findings.find(f => f.id === 'U1').basis).toEqual({ a: 0, d: 0, n: 0, u: 2 });
+    expect(v.tierCounts.Unchecked).toBe(2);
+  });
+});
+
+// Group B (M2), RED-at-HEAD: a hand-supplied record (MCP amicus_verdict, an edited tally.json) can carry
+// any value in `unchecked`; verdict.json must hold a normalized string or no key.
+describe('buildVerdict normalizes the raiser mark it carries', () => {
+  const withMark = (unchecked) => ({ ...record, findings: record.findings.map((f, i) => (i === 0 ? { ...f, unchecked } : f)) });
+  test('a non-string mark yields no key', () => {
+    for (const bad of [{ a: 1 }, 5, true, ['x'], '', '   ']) {
+      expect(Object.keys(buildVerdict(withMark(bad), []).findings[0])).not.toContain('unchecked');
+    }
+  });
+  test('a string mark is collapsed to one trimmed line', () => {
+    expect(buildVerdict(withMark(' x\ny '), []).findings[0].unchecked).toBe('x y');
+  });
+});

@@ -169,7 +169,7 @@ verbatim:
 > has now responded. Re-adjudicate ONLY these findings in light of the response. For each,
 > respond with exactly one line:
 >
-> `<id>: agree | dispute | neutral — <one-line reason>`
+> `<id>: agree | dispute | neutral | unverifiable — <one-line reason>`
 >
 > Changing your verdict when the defense is convincing is good judging, not weakness; so is
 > holding your dispute when it isn't.

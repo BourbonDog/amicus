@@ -66,7 +66,7 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   // Verdict assembly is the degrade cut-off: anything noted after this line
   // reaches stderr + run.json but not verdict.json (spec §6 rule 1).
   const verdict = asm.writeVerdictFiles({ runDir: o.runDir, record, overallVerdict, chairText,
-    critic: o.critic, deadWaves, degrades: degrade.all() });
+    critic: o.critic, deadWaves, degrades: degrade.all(), coverage: o.coverage });
   // council #248 round 1 (C1/D1): the census is in verdict.json and on the CI title, but a LOCAL
   // run said nothing — the product principle's silent-degrade shape. One stderr line, read off the
   // census the verdict already carries: no new computation, no artifact, no exit-code change, not a

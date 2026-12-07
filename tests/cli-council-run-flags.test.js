@@ -80,6 +80,23 @@ describe('council run forwards the three v4.1 flags into runCouncil options', ()
     expect(opts.claudeReviewFile).toBe(path.resolve('./rel/review.md'));
   });
 
+  // #307 B4. RED-at-HEAD: the option did not exist. The engine validates the file (council/coverage.js
+  // :: prepareCoverage), so the handler only resolves the path, as it does for --claude-review.
+  test('--coverage is resolved to an absolute path and passed as coverageFile; omitted it is null', async () => {
+    await handleCouncilRun(argsBase({ coverage: './rel/cov.json' }));
+    expect(runCouncil.mock.calls[0][0].coverageFile).toBe(path.resolve('./rel/cov.json'));
+    runCouncil.mockClear();
+    await handleCouncilRun(argsBase());
+    expect(runCouncil.mock.calls[0][0].coverageFile).toBeNull();
+  });
+  test('--coverage is a known flag that takes a value', () => {
+    const { getKnownFlags } = require('../src/utils/known-flags');
+    expect(getKnownFlags().has('coverage')).toBe(true);
+    const args = parseArgs(['council', 'run', '--coverage', 'c.json', '--debate']);
+    expect(args.coverage).toBe('c.json');
+    expect(args.debate).toBe(true);
+  });
+
   // Additive contract: a run passing NONE of the new flags must produce the
   // same engine options a v4.0 run produced (debate off, gate on, no file).
   test('omitting the flags leaves debate/noCostGate false and claudeReviewFile null', async () => {
@@ -337,6 +354,7 @@ describe('valueless and dash-leading value flags (v4.7 PR6)', () => {
     ['out-dir', true, /--out-dir requires a value/],
     ['out-dir', '-x', /--out-dir cannot start with '-'/],
     ['claude-review', true, /--claude-review requires a value/],
+    ['coverage', true, /--coverage requires a value/],   // #307
     ['run-id', true, /--run-id requires a value/],
     ['timeout', true, /--timeout requires a number/],
     ['timeout', 'abc', /--timeout requires a number/],

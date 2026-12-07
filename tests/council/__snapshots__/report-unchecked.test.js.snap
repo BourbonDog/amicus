@@ -1,0 +1,53 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`a three-finding verdict (Confirmed, Unchecked by vote, Unchecked by mark) markdown report matches its snapshot 1`] = `
+"# Council Report — headless (r-unchecked)
+
+_2026-12-06 · chair: deepseek · council: gemini, gpt, qwen_
+
+## Verdict summary
+
+| Tier | Count |
+|---|---|
+| Disputed | 0 |
+| Contested | 0 |
+| Unchecked | 2 |
+| Confirmed | 1 |
+| Singleton | 0 |
+
+## Adjudication matrix
+
+| Finding | Sev | Raiser | gemini | gpt | qwen | Tier | Decision |
+|---|---|---|---|---|---|---|---|
+| C1 | major | gemini |  * | ✓ | ✓ | Confirmed |  |
+| U1 | minor | gemini |  * | ? | ? | Unchecked |  |
+| U2 | nit | gemini |  * | ✓ | ✓ | Unchecked |  |
+
+_Legend: ✓ agree · ✗ dispute · – neutral · ? unverifiable · \`*\` raiser's own vote_
+
+## Street-cred (peers-only; lower = better)
+
+| Model | peers-only | with-self |
+|---|---|---|
+| gemini | 1.00 | 1.00 |
+| gpt | 2.00 | 2.00 |
+| qwen | 2.00 | 2.00 |
+
+## Findings by tier
+
+### Unchecked
+- **U1** (minor, raiser gemini) — a0/d0/n0/u2
+- **U2** (nit, raiser gemini) — a2/d0/n0
+  Could not check: \`the caller in <b>x.js</b> was not shown\`
+
+### Confirmed
+- **C1** (major, raiser gemini) — a2/d0/n0
+
+## Cost
+
+| Model | Status | Duration | Cost |
+|---|---|---|---|
+| gemini | complete | 0s | — |
+| **Wave total** | | | ? |
+"
+`;

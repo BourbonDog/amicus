@@ -277,7 +277,8 @@ describe('the briefing tail is FENCED (PR #200 round-5 B2)', () => {
 });
 
 // ── NAMED MUTANT "BRIEFFENCEBREAKOUT" ──────────────────────────────────────
-// MUTATION: in src/council/briefings-stage2-task.js :: fenceBriefing, drop the
+// MUTATION: in src/council/briefing-fence.js :: fenceWith (moved there by #307 B8;
+// the task bundle reaches it through briefings-stage2-task.js :: fenceBriefing), drop the
 // `defangOutboundFenceTags(...)` wrapper and interpolate `text` raw again —
 // i.e. restore the PR #200 round-5 B2 shape, fence and all, minus the tail's
 // neutralization. Strictly narrower than BUNDLEFENCE above: the fence is still

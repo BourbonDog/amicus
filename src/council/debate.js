@@ -275,7 +275,7 @@ function debateTargets(provisionalRecord, tallyInput) {
     const drops = unattributedPeerDrops(f, adjs);
     const raiserKey = f.raiserSeat || f.raiser;
     (byRaiser[raiserKey] = byRaiser[raiserKey] || []).push({ id: f.id, claim: src.claim,
-      severity: f.severity, location: src.location, peerVerdicts,
+      severity: f.severity, location: src.location, peerVerdicts, ...(src.unchecked ? { unchecked: src.unchecked } : {}),
       ...(drops > 0 ? { unattributedPeerDrops: drops } : {}), disputeReasons: [] });
   }
   return { byRaiser, previousTier };

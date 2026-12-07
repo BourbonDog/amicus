@@ -16,13 +16,14 @@ const VERDICT_SCHEMA_VERSION = 2;
 // #202: the bench-seat census leaf (the 300-line gate — same reason
 // verdict-seat-loss.js is its own module).
 const { seatsReviewedOf } = require('./verdict-seats-reviewed');
+const { uncheckedField } = require('./unchecked');
 
 /**
  * Merge a tally record with Claude's Stage-4 decisions into the verdict record.
  * @param {object} record  tally() output
  * @param {Array<{id,decision,applied,duplicateOf,tierOverride}>} decisions
  * @param {{overallVerdict?: (string|null), intent?: (string|null),
- *   seatLoss?: object, degrades?: Array<object>}} [opts]
+ *   seatLoss?: object, degrades?: Array<object>, coverage?: object}} [opts]
  *   `overallVerdict` is the engine hook (Plan B): the parsed chair terminal line
  *   (`VERDICT:` on a review run, `ANSWER:` on a task run — v4.9 W5/W7);
  *   omitted/undefined → null. `intent` is the Stage-5 rebuild's carrier (v4.9 fix
@@ -88,6 +89,7 @@ function buildVerdict(record, decisions = [], opts = {}) {
         // both producers (tally.js) and keeps a non-twin verdict byte-identical.
         ...(f.raiserSeat ? { raiserSeat: f.raiserSeat } : {}),
         ...(f.sameModelCorroboration ? { sameModelCorroboration: true } : {}),
+        ...uncheckedField(f), // #307: the raiser's own mark, normalized here too (a hand-supplied record can carry anything)
       };
       if (f.debate) { out.debate = f.debate; }   // v4.1: additive debate decoration carry-through (spec §5.6)
       return out;
@@ -151,6 +153,7 @@ function buildVerdict(record, decisions = [], opts = {}) {
     // verdict is byte-for-byte unchanged. schemaVersion stays 2 (the v4.5.2
     // seatLoss precedent).
     ...(opts.degrades && opts.degrades.length ? { degrades: opts.degrades } : {}),
+    ...(opts.coverage ? { coverage: opts.coverage } : {}),   // #307: last key; emit-when-set (council/coverage.js)
   };
 }
 

@@ -629,11 +629,14 @@ Subcommands for 'council':
       [--fallback] [--no-fallback] [--on-complete <cmd>]
       [--template <name|path>] [--artifact <file>] [--var <k=v>]
       [--pack <name|path>] [--tag <t>] [--intent review|task]
-      [--tools <a,b,c>] [--agent Plan|Build]
+      [--tools <a,b,c>] [--agent Plan|Build] [--coverage <file.json>]
                                 Run the full headless council engine (v4.0).
                                 Chair default: deepseek (must NOT be a bench seat).
                                 --critic and --lenses are mutually exclusive.
                                 --debate adds a Stage-2.5 rebuttal round.
+                                --coverage <file.json> declares what the council was
+                                shown ({"bytesShown","bytesTotal","filesShown",
+                                "filesTotal"}); reports print it.
                                 --claude-review <file> enters Claude's own review as
                                 a judged entry; --no-cost-gate disables the per-leg
                                 price gate for the whole run (repairs + chair).

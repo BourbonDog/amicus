@@ -128,8 +128,8 @@ async function runCouncil(options, deps = {}) {
     }
     // v4.1 §4.4: Claude-in-council is a FILE input — validated after initRun (so the
     // error doc lands in a run dir that exists) and before any launch (zero spend).
-    const pre = asm.preflightClaudeReview(o);
-    if (pre.error) { return finalize(1, pre.error); }
+    const pre = asm.preflightClaudeReview(o); const cov = pre.error ? pre : require('./coverage').prepareCoverage(o); // #307: same slot, same rule: refused before any launch, once, into run.json and o.coverage (net zero lines here: the file is at the size limit)
+    if (cov.error) { return finalize(1, cov.error); }
     const claudeReview = pre.claudeReview;
 
     // v4.8 §4.3: seats are derived pre-spend from data run.json already holds,
@@ -260,7 +260,7 @@ async function runCouncil(options, deps = {}) {
         // the single seam meta.seats enters through. The final input is derived by
         // SPREAD (run-finish.js:36), not rebuilt, so both the provisional and the
         // debated input inherit it from here.
-        seats: o.seats,
+        seats: o.seats, judgeMaterial: require('./coverage').judgesSawMaterial(o), // #307: emit-when-true; run-assemble.js :: buildTallyInput
       });
       // v4.9 W5.3: emit-when-'task' as a pure meta TAIL; review meta stays untouched.
       if (o.intent === 'task') { input.meta = { ...input.meta, intent: 'task' }; }

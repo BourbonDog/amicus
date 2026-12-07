@@ -850,6 +850,15 @@ jobs:
           if (headTruncated) { notes.push('truncated mid-file (larger than the whole budget): ' + headTruncated); }
           if (unparseable) { notes.push('unrecognized diff sections (path not parsed): ' + unparseable); }
           process.stderr.write(notes.join('\n'));
+          // #307: what the council was shown, in the same four quantities the note above prints (so the two
+          // cannot disagree), written ALWAYS: shown equals total when nothing was cut. The run step passes
+          // it to `amicus council run --coverage` only when the installed amicus knows that flag.
+          // Best effort: a failed write must not fail the diff filter (the capped diff and notes are already out).
+          try {
+            fs.writeFileSync('coverage.json', JSON.stringify({
+              bytesShown: Math.min(Buffer.byteLength(out), Buffer.byteLength(raw)), bytesTotal: Buffer.byteLength(raw), filesShown: shownFiles, filesTotal: parts.length,
+            }));
+          } catch (e) { /* no coverage.json: the run step then passes no --coverage */ }
           FILTER_EOF
           node filter-diff.js full.diff "$DIFF_CAP" > capped.diff 2> diff-notes.txt
 
@@ -1523,6 +1532,14 @@ jobs:
                 --json --max-cost "$CEILING" --timeout 16)
           if [ -n "$CRITIC" ]; then ARGS+=(--critic "$CRITIC"); fi
           if [ "$DEBATE" = "true" ]; then ARGS+=(--debate); fi
+          # #307: declare what the briefing step cut, but only to an amicus that has the flag. This job
+          # installs the RELEASED package, whose help text is the one source of what it accepts; a copy
+          # that predates --coverage would refuse the flag as unknown. The help is read into a variable
+          # (`|| true`), never piped into grep, so no exit status can end the step under `set -e`.
+          COUNCIL_HELP=$(amicus council run --help 2>&1 || true)
+          case "$COUNCIL_HELP"$'\n' in
+            *"--coverage "*|*"--coverage="*|*"--coverage]"*|*"--coverage<"*|*"--coverage"$'\n'*) if [ -f coverage.json ]; then ARGS+=(--coverage coverage.json); fi ;;
+          esac
           # Project-level engine configuration is loaded only when trusted. When the routing
           # experiment's document was written, trust is turned on for this whole council run
           # process: every directory its engine serves (the run folder, the workspace and their
@@ -1857,11 +1874,20 @@ jobs:
           # non-zero — jq orders null below every number, so an older verdict.json
           # (no key) and a clean run (0) both print exactly as before.
           # Round 2 (P3-R17): `refused` the same way — a seat that contributed no findings.
-          TITLE=$(jq -r --arg v "$OVERALL" '"VERDICT: \($v) — Confirmed \(.tierCounts.Confirmed) · Contested \(.tierCounts.Contested) · Disputed \(.tierCounts.Disputed) · Singleton \(.tierCounts.Singleton)" + (if .seatsReviewed then " · seats \(.seatsReviewed.reviewed)/\(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) else "" end)' "$RUN_DIR/verdict.json")
+          # #307: the Unchecked count rides the title, the table and the comment only when the verdict
+          # has one (a number of at least 1); a verdict.json from the released amicus has no such key,
+          # so UNCHECKED_N stays empty and every line below is byte-for-byte what it was.
+          UNCHECKED_N=$(jq -r 'if (.tierCounts.Unchecked | type) == "number" and .tierCounts.Unchecked >= 1 then .tierCounts.Unchecked else "" end' "$RUN_DIR/verdict.json")
+          TIERS_HEAD="| Confirmed | Contested | Disputed | Singleton |"
+          TIERS_SEP="|---|---|---|---|"
+          if [ -n "$UNCHECKED_N" ]; then TIERS_HEAD="${TIERS_HEAD} Unchecked |"; TIERS_SEP="${TIERS_SEP}---|"; fi
+          TITLE=$(jq -r --arg v "$OVERALL" --arg un "$UNCHECKED_N" '"VERDICT: \($v) — Confirmed \(.tierCounts.Confirmed) · Contested \(.tierCounts.Contested) · Disputed \(.tierCounts.Disputed) · Singleton \(.tierCounts.Singleton)" + (if $un != "" then " · Unchecked \($un)" else "" end) + (if .seatsReviewed then " · seats \(.seatsReviewed.reviewed)/\(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) else "" end)' "$RUN_DIR/verdict.json")
           {
             echo "**Chair verdict:** VERDICT: ${OVERALL}"
             echo
-            jq -r '.tierCounts | "| Confirmed | Contested | Disputed | Singleton |\n|---|---|---|---|\n| \(.Confirmed) | \(.Contested) | \(.Disputed) | \(.Singleton) |"' "$RUN_DIR/verdict.json"
+            echo "$TIERS_HEAD"
+            echo "$TIERS_SEP"
+            jq -r --arg un "$UNCHECKED_N" '.tierCounts | "| \(.Confirmed) | \(.Contested) | \(.Disputed) | \(.Singleton) |" + (if $un != "" then " \($un) |" else "" end)' "$RUN_DIR/verdict.json"
             echo
             echo "Gate policy fail_on: ${FAIL_ON} — conclusion: ${CONCLUSION}."
             echo
@@ -1924,16 +1950,25 @@ jobs:
           # stays frozen pre-debate, so withdrawn Contested/Disputed findings
           # WOULD otherwise render in these lists) — see the comment below,
           # they get their own "Withdrawn in debate" collapsible instead.
-          for TIER in Confirmed Contested Disputed Singleton; do
+          # #307: Unchecked is a fifth list. Its lines, like every tier's, may carry a seat's note of
+          # what it could not check. That note is model text going into a PR comment: it is cleaned
+          # HERE (control and format characters become spaces, whitespace collapses to one line,
+          # backticks become apostrophes, 300 code points at most) and printed inside a code span, where
+          # @mentions, #refs, HTML and Markdown (a pipe too) are inert; neutralize() then runs over the
+          # whole line as it does for every claim. The claim itself is NOT escaped beyond neutralize().
+          for TIER in Confirmed Contested Disputed Singleton Unchecked; do
             jq -r --arg tier "$TIER" --slurpfile ti "$RUN_DIR/tally-input.json" '
               (($ti[0].findings // []) | map({key: .id, value: .}) | from_entries) as $src
-              | [ .findings[] | select(.tier == $tier)
+              | def note: ((.unchecked // $src[.id].unchecked // "") | if type == "string" then gsub("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"; " ") | gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "") | gsub("`"; "\u0027") | .[0:300] else "" end) as $u | if $u == "" then "" else " · could not check: `\($u)`" end;
+              [ .findings[] | select(.tier == $tier)
                   | select((.debate.action // "") != "withdrawn")
-                  | "- **\(.id)** [\(.severity)] \((.claim // $src[.id].claim // "(no claim text recorded)")) _(raiser: \(.raiser) · a\(.basis.a)/d\(.basis.d)/n\(.basis.n) · \(.confidence))_" ]
+                  | "- **\(.id)** [\(.severity)] \((.claim // $src[.id].claim // "(no claim text recorded)")) _(raiser: \(.raiser) · a\(.basis.a)/d\(.basis.d)/n\(.basis.n)\(if ((.basis.u | type) == "number" and .basis.u >= 1) then "/u\(.basis.u)" else "" end) · \(.confidence)\(note))_" ]
               | if length == 0 then "_none_" else join("\n") end
             ' "$RUN_DIR/verdict.json" > "tier-${TIER}.md"
             neutralize < "tier-${TIER}.md" > "tier-${TIER}-safe.md"
           done
+          # The Unchecked section exists only when a finding sits in that tier (the file is then absent).
+          if [ "$(cat tier-Unchecked.md)" = "_none_" ]; then rm -f tier-Unchecked.md tier-Unchecked-safe.md; fi
           # Findings withdrawn during the Stage-2.5 debate round: retracted by
           # their own raiser, so they never belong in the tier lists above, but
           # they get their own collapsible for auditability (spec OQ-6). Same
@@ -2062,6 +2097,11 @@ jobs:
             + [ .streetCred[] | "| \(.model) | \(.peersOnly | r2) | \(.withSelf | r2) |" ]
             | join("\n")' "$RUN_DIR/verdict.json")
           TIERS_ROW=$(jq -r '.tierCounts | "| \(.Confirmed) | \(.Contested) | \(.Disputed) | \(.Singleton) |"' "$RUN_DIR/verdict.json")
+          # #307: the Unchecked cell, only when the verdict counts one (a number of at least 1).
+          UNCHECKED_HEAD=""
+          UNCHECKED_SEP=""
+          UNCHECKED_N=$(jq -r 'if (.tierCounts.Unchecked | type) == "number" and .tierCounts.Unchecked >= 1 then .tierCounts.Unchecked else "" end' "$RUN_DIR/verdict.json")
+          if [ -n "$UNCHECKED_N" ]; then UNCHECKED_HEAD=" Unchecked |"; UNCHECKED_SEP="---|"; TIERS_ROW="${TIERS_ROW} ${UNCHECKED_N} |"; fi
           # usage.cost is an OBJECT ({amount, source, ...}) — amount is null on
           # unpriced (cold-runner) runs; source says how authoritative it is.
           COST_AMOUNT=$(jq -r '.usage.cost.amount // "unknown"' "$RUN_DIR/run.json")
@@ -2080,6 +2120,11 @@ jobs:
           # byte-identical rather than stranding a " · ".
           # #242 (v4.9.8): the unverified count, only when non-zero (see the TITLE note).
           SEATS_LINE=$(jq -r 'if .seatsReviewed then "seats reviewed: \(.seatsReviewed.reviewed) of \(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) + " · " else "" end' "$RUN_DIR/verdict.json")
+          # #307: what the council was shown, from verdict.json :: coverage (absent in a verdict from the
+          # released amicus, so the line is empty then). Same shape as SEATS_LINE: it carries its own
+          # trailing separator. Numbers only are printed, and only when all four are numbers (plus, only when the judge bundle's material was cut, the two judgeMaterial numbers); any other
+          # shape reads as "totals not declared" rather than ending the step.
+          COVERAGE_LINE=$(jq -r 'if (.coverage | type) == "object" then (try ((.coverage.parts[0]) as $p | (if ([$p.shown.bytes, $p.total.bytes, $p.shown.files, $p.total.files] | all(type == "number")) then "coverage: \($p.shown.bytes) of \($p.total.bytes) bytes, \($p.shown.files) of \($p.total.files) files" else "coverage: briefing only, totals not declared" end) + (if ([$p.judgeMaterial.shown, $p.judgeMaterial.total] | all(type == "number")) and $p.judgeMaterial.shown < $p.judgeMaterial.total then ", judge material: \($p.judgeMaterial.shown) of \($p.judgeMaterial.total) characters" else "" end)) catch "coverage: briefing only, totals not declared") + " · " else "" end' "$RUN_DIR/verdict.json")
           # One footer for both bodies below (the full one and the over-budget one).
           # MODELS and CHAIR are the CALLER's own inputs and otherwise unbounded, so the footer
           # shows at most 200 code points of each (an ellipsis marks a cut): that bounds the
@@ -2087,15 +2132,15 @@ jobs:
           cap_cp() { printf '%s' "$1" | node -e 'let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",(d)=>{s+=d;}).on("end",()=>{const c=Array.from(s);process.stdout.write(c.length>200?c.slice(0,199).join("")+"…":s);});'; }
           MODELS_SHOWN=$(cap_cp "$MODELS")
           CHAIR_SHOWN=$(cap_cp "$CHAIR")
-          FOOTER="_${STATUS} · ${COST_LINE} · models: ${MODELS_SHOWN} · ${SEATS_LINE}chair: ${CHAIR_SHOWN} · fail_on: ${FAIL_ON} · [evidence artifact](${RUN_URL}) · adjudicated council verdict_"
+          FOOTER="_${STATUS} · ${COST_LINE} · models: ${MODELS_SHOWN} · ${SEATS_LINE}${COVERAGE_LINE}chair: ${CHAIR_SHOWN} · fail_on: ${FAIL_ON} · [evidence artifact](${RUN_URL}) · adjudicated council verdict_"
           {
             echo "$MARKER"
             echo "## Council Review (adjudicated — engine v2)"
             echo
             echo "$VERDICT_LINE"
             echo
-            echo "| Confirmed | Contested | Disputed | Singleton |"
-            echo "|---|---|---|---|"
+            echo "| Confirmed | Contested | Disputed | Singleton |${UNCHECKED_HEAD}"
+            echo "|---|---|---|---|${UNCHECKED_SEP}"
             echo "$TIERS_ROW"
             echo
             echo "### Confirmed findings"
@@ -2107,6 +2152,14 @@ jobs:
             echo
             echo "</details>"
             echo
+            if [ -s tier-Unchecked-safe.md ]; then
+              echo "<details><summary>Unchecked findings</summary>"
+              echo
+              cat tier-Unchecked-safe.md
+              echo
+              echo "</details>"
+              echo
+            fi
             echo "<details><summary>Disputed findings</summary>"
             echo
             cat tier-Disputed-safe.md
@@ -2149,8 +2202,8 @@ jobs:
               echo
               echo "$VERDICT_LINE"
               echo
-              echo "| Confirmed | Contested | Disputed | Singleton |"
-              echo "|---|---|---|---|"
+              echo "| Confirmed | Contested | Disputed | Singleton |${UNCHECKED_HEAD}"
+              echo "|---|---|---|---|${UNCHECKED_SEP}"
               echo "$TIERS_ROW"
               echo
               echo "The full comment came to ${COMMENT_BYTES} bytes, over the 58,000-byte budget this workflow keeps under GitHub's comment limit, so its finding lists, lost-seat causes and street-cred are not repeated here: read them in the Council Review check run and the [evidence artifact](${RUN_URL})."

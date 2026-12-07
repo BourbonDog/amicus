@@ -29,6 +29,7 @@
  */
 
 const { dateLine } = require('./briefings-stage2');
+const { UNVERIFIABLE, uncheckedIndexSuffix, JUDGE_UNVERIFIABLE_RULE } = require('./unchecked');
 
 const DEBATE_NO_TOOLS_PREAMBLE =
   'Do NOT use any tools or read any files; everything is in this message; ' +
@@ -65,13 +66,15 @@ const REVOTE_CONTRACT = [
   '}',
   '```',
   '',
-  '`verdict` is one of agree | dispute | neutral. Every listed finding id must ' +
-  'appear exactly once.',
+  '`verdict` is one of agree | dispute | neutral | unverifiable.',
+  // Named mutant "REVOTERULEDROPPED": omit this line; reddens tests/council/briefings-debate.test.js "the re-vote contract defines unverifiable".
+  JUDGE_UNVERIFIABLE_RULE,
+  'Every listed finding id must appear exactly once.',
 ].join('\n');
 
 /** Count the anonymized peer verdicts carried on a finding. */
 function verdictCounts(list) {
-  const c = { dispute: 0, agree: 0, neutral: 0 };
+  const c = { dispute: 0, agree: 0, neutral: 0, [UNVERIFIABLE]: 0 };
   for (const v of list || []) { if (c[v] !== undefined) { c[v] += 1; } }
   return c;
 }
@@ -85,8 +88,8 @@ function findingBlockDefense(f) {
   const why = reasons.length
     ? `  Peers disputed it for:\n${reasons.map(r => `    - ${r}`).join('\n')}`
     : '  No written dispute reasons were captured.';
-  return `- ${f.id} [${f.severity}]${loc}: ${f.claim}\n`
-    + `  Peer verdicts (anonymized): ${c.dispute} dispute, ${c.agree} agree, ${c.neutral} neutral.\n`
+  return `- ${f.id} [${f.severity}]${loc}: ${f.claim}${uncheckedIndexSuffix(f)}\n`
+    + `  Peer verdicts (anonymized): ${c.dispute} dispute, ${c.agree} agree, ${c.neutral} neutral${c.unverifiable ? `, ${c.unverifiable} unverifiable` : ''}.\n`
     + why;
 }
 
@@ -142,7 +145,7 @@ const REVOTE_FRAME =
 const TASK_REVOTE_FRAME =
   'You previously adjudicated claims from this bench\'s answers and disputed at ' +
   'least one of those below. The raiser has now responded. Re-vote each claim: ' +
-  'agree / dispute / neutral. Changing your verdict ' +
+  'agree / dispute / neutral / unverifiable. Changing your verdict ' +
   'when the defense is convincing is good judging, not weakness; so is holding ' +
   'your dispute when it isn\'t.';
 

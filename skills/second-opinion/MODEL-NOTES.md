@@ -403,6 +403,15 @@ peer-consensus≠evidence rule upstreamed)._
   judge), but briefings over ~60 KB put the first token at 281 s and then 324 s — the second past
   the window and saved only by the once-only extension.
 - Stalls on long agentic reads (poller "Incomplete" with only a preamble). Reserve for short-artifact work.
+- **A bad choice for a tool-using seat** (`--tools read,glob,grep`, or any run where seats read a
+  tree). Measured 2026-12-06 on `kimi-k3` over eight review runs of about 60 tool calls a seat: it
+  lost four of eight first attempts (three ran to a 25-minute leg limit while still reading, one
+  died on a provider error raised during tool use), needed its once-only retry to recover three of
+  them, and lost one seat outright. Its legs cost several times the other two seats' combined, and
+  one run reached its cost ceiling before Stage 2. Both of that bench's false claims were its own,
+  each on a file it did not open or misread. The same eight runs with `glm` in the seat had no
+  timeout, no lost seat and about a third of the total cost, at the same accuracy. Keep kimi for
+  inline briefings, where the notes above stand; give a tool-using seat to another model.
 
 ### Mistral  (`--model mistral` → via OpenRouter)
 - Fast, broad coverage, catches real issues.
@@ -468,6 +477,10 @@ peer-consensus≠evidence rule upstreamed)._
   and healed on the once-only retry more than once (retry first tokens of 28 s and 34 s). Size a
   window from glm's `ttftMs`, not gpt's. As a judge it has answered entirely in its reasoning
   channel (0 output tokens) — 4.14.0 relaunches such a judge rather than using it.
+- **Holds up as a tool-using seat** (5.3, measured 2026-12-06): eight review runs with
+  `--tools read,glob,grep`, 43 to 89 tool calls a leg, no timeout and no lost seat, 4 to 9 findings a
+  run, one false claim in the eight runs (on a file it never opened). As a judge on those runs it
+  disputed more than the other two judges did.
 
 ### Qwen  (`--model qwen` → qwen3.8-max via OpenRouter; distinct from `qwen-coder`)
 - Very large context (1M tokens per catalog). As a red-team substitute it has produced a thorough,
@@ -672,3 +685,8 @@ This section keeps only per-model **qualitative quirks** and **structural-confor
   `gpt-pro` chair section. The glm and minimax headings follow the v4.16.0 pins. Adopted back into
   the local ledger: the shipped pins for qwen (3.8-max), `gpt-pro`, glm and minimax. No run
   identifiers, project material or dollar figures carried in.
+- **2026-12-06** — Tool-using seats measured for the first time since the 4.9.8 and 4.13.0 fixes:
+  two arms of eight review runs with `--tools read,glob,grep`, differing only in the third seat.
+  kimi is a bad choice for a tool-using seat (timeouts, a lost seat, cost); glm-5.3 held up. gpt
+  and deepseek delivered every tool-using leg in both arms. No run identifiers, project material
+  or dollar figures carried in.

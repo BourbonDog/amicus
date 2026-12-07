@@ -200,6 +200,7 @@ amicus council run --prompt-file briefing.md --models gemini,glm --chair deepsee
 | `--gateway <mode>` / `--no-validate-model` | Same routing/validation semantics as `start`/`fanout`. |
 | `--debate` | Adds a Stage-2.5 rebuttal round (provisional tally → defense → re-vote → final tally) between cross-review and the final tally. |
 | `--claude-review <file>` | Enters Claude's own review from a file as judged review N+1 — no leg is ever launched for it; `claude` is a reserved seat name and may not also appear in `--models`, `--chair`, or `--critic` (pre-flight error). |
+| `--coverage <file.json>` | Declares what the council was shown: a JSON file `{"bytesShown": 239995, "bytesTotal": 2853750, "filesShown": 60, "filesTotal": 521}` of four non-negative whole numbers, each shown no larger than its total. The engine checks the file before any model is launched (a bad file is refused as `BAD_ARGS` with a message starting `council_coverage_invalid`, exit 1) and records it as `coverage` in `run.json` and `verdict.json`; reports and the Workspace print it as a `Coverage:` line. amicus does not measure the numbers. Without the flag the record still says what amicus knows (the briefing's size, the seat tools) and that the totals were not declared. |
 | `--no-cost-gate` | Disable the per-leg price gate for the whole run (repairs + chair). |
 | `--pack <name\|path>` | Load a saved [policy pack](#policy-packs) — its bench/chair/critic/lenses/options/template fill in for anything you didn't type explicitly. |
 | `--template <name\|path>` | Render a [briefing template](#briefing-templates) (`{{prompt}}`, `{{artifact}}`, `{{artifact_path}}`, `{{date}}`, `{{project}}`, `{{var.*}}`). |
@@ -1052,7 +1053,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 
 **`amicus_council_tally`** — deterministic tiers + street-cred from an assembled council record.
 
-- `meta` — run metadata; `meta.models` lists every reviewed model, and `meta.intent` marks a task run.
+- `meta` — run metadata; `meta.models` lists every reviewed model, `meta.intent` marks a task run, and `meta.judgeMaterial: true` says the run gave its judges the whole material (not a cut one; set it true only if every judge was given all of it), so a raiser's `unchecked` mark is lifted when two peers agree (without it a marked finding with two agrees and no dispute is Unchecked).
 - `findings` — the run-global findings, ids already `A1`/`B2`/`C3`-prefixed.
 - `adjudications` — one row per (judge × finding): `judge`, `findingId`, `verdict`.
 - `rankings` — each judge's preference order over the reviews; ties are a nested array.
@@ -1064,6 +1065,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `decisions` — per-finding Stage-4 decisions; defaults to `[]`.
 - `overallVerdict` — the chair's terminal line, carried through from the engine-written `verdict.json`. It is the only copy; omit it when the chair was skipped, and never author one yourself.
 - `seatLoss` / `degrades` — the engine-written critic-seating block and the "what was lost" list, carried through the same way. Omitted means absent, never fabricated.
+- `coverage` — the engine-written coverage block (what the council was shown), carried through the same way. A valid value wins over the coverage read from the prior `verdict.json` in `outDir`. An invalid value is dropped, and the run folder's record, if any, is used instead; with neither, the rebuilt verdict carries none.
 - `render` — also return the markdown rendering of the decided verdict.
 - `outDir` — where to refresh `report.html` when `render` is true; rejected if it escapes the project dir. Omit to write nothing.
 
@@ -1081,6 +1083,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `gateway` — routing preference, as on `amicus_start`.
 - `debate` — add a Stage-2.5 rebuttal round before the chair synthesizes.
 - `claudeReviewFile` — path to Claude's own review, included as a judged entry. Claude is reviewed and ranked like a seat, but never judges or chairs.
+- `coverage` — what the council was shown, declared by you: an object `{bytesShown, bytesTotal, filesShown, filesTotal}` of four non-negative whole numbers, each shown no larger than its total (anything else is refused with `council_coverage_invalid` before a run folder is made). Recorded as `coverage` in `run.json` and `verdict.json` and printed in the report; amicus does not measure it. The server writes it to `coverage.json` in the run folder and passes that path to the child, so no path you supply is read. Omit it and the report says the totals were not declared.
 - `intent` — `task` marks a task-mode run (recorded on `run.json`/`verdict.json`, kept out of the reliability ledger): seats produce the deliverable and the chair closes with `ANSWER:` on a disjoint scale. `review` is the default and is never stored. See [docs/council.md § Task mode](./council.md#task-mode---intent-task).
 - `tools` — tool ids stage-1 seats may use, by the engine's own ids (task mode defaults to `webfetch`, review to none). Over MCP only tools that never touch the tree (`webfetch`, `websearch`, `todowrite`) can be opted in: the MCP run directory stays inside the project, so a seat with a local tool (`read`, `grep`, `glob`, `bash`, …) is refused with a message naming the CLI's `--tools` + `--out-dir` (outside the project) instead. `task`, `skill`, `question`, `invalid`, `edit`, `write` and `apply_patch` are always refused. Cannot be combined with `agent`.
 - `agent` — escape hatch: run every leg on the engine's own agent instead of the council agents, with no tool allowlist. `Plan` or `Build` only — unlike `amicus_start`'s `agent`, `Chat` is not accepted here. Cannot be combined with `tools`.

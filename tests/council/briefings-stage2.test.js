@@ -287,29 +287,29 @@ describe('repair prompts', () => {
   });
 });
 
-describe('review judges never see the briefing — the anonymity narrowing (v4.9 W7 T-B)', () => {
-  // Spec §5.4 makes the briefing tail the ONE thing a TASK bundle adds. The
-  // converse — that a REVIEW bundle carries no briefing at all — is the half
-  // that was never written down: review judges rank critiques of material they
-  // are deliberately not shown, and nothing pinned that. Written now, so the
-  // review bundle can never be widened by accident under a task-mode edit.
+describe('review judges are shown the material, not the task briefing section (#307 B8; was v4.9 W7 T-B)', () => {
+  // Spec §5.4 makes the briefing tail the ONE thing a TASK bundle added. B8 (#307)
+  // gives a REVIEW bundle the same text, fenced, as the material the findings are
+  // about. What stays true, and is pinned here: the review bundle never carries the
+  // TASK section header or the task lead-in, and without a briefing it ends on the
+  // last labeled review. Full coverage of the new tail: briefings-stage2-material.test.js.
   const BRIEFING = 'Size the SMB churn risk of a 12% price increase.';
   const BRIEFING_HEADER = '--- THE BRIEFING (what every response was asked to do) ---';
 
-  test('the review bundle renders no briefing section, even when handed one', () => {
+  test('the review bundle carries the material but not the task section header', () => {
     const withArg = s2.buildJudgeBundle({ reviews: REVIEWS, findings: FINDINGS, briefing: BRIEFING });
     expect(withArg).not.toContain(BRIEFING_HEADER);
     expect(withArg).not.toContain('THE BRIEFING');
-    expect(withArg).not.toContain(BRIEFING);
-    expect(withArg).toBe(s2.buildJudgeBundle({ reviews: REVIEWS, findings: FINDINGS }));
+    expect(withArg).not.toContain('the briefing every response above was asked to satisfy');
+    expect(withArg).toContain(BRIEFING);
   });
 
-  test('it ends on the last labeled review — nothing is appended after the bench', () => {
+  test('without a briefing it ends on the last labeled review — nothing is appended after the bench', () => {
     const bundle = s2.buildJudgeBundle({ reviews: REVIEWS, findings: FINDINGS });
     expect(bundle.endsWith('--- Review B ---\nB prose review.')).toBe(true);
   });
 
-  test('the task twin is the ONLY builder that carries the tail', () => {
+  test('the task twin still carries its own header and lead-in', () => {
     const task = require('../../src/council/briefings-stage2-task').buildTaskJudgeBundle({
       reviews: REVIEWS, findings: FINDINGS, briefing: BRIEFING,
     });
@@ -317,18 +317,13 @@ describe('review judges never see the briefing — the anonymity narrowing (v4.9
     expect(task).toContain(BRIEFING);
   });
 
-  // PR #200 round-5 B2 — the REVIEW-CONTROL ABSENCE PIN for the briefing fence.
-  // The fence exists because the task tail puts caller-supplied text in front of
-  // the judges whose rankings drive the answer. A review bundle carries no such
-  // text, so it must carry no fence either: this is the pin that fails if the
-  // fence is ever composed unconditionally and the review bundle's bytes move.
-  test('the review bundle carries NO briefing fence — it has no untrusted tail to fence', () => {
+  // PR #200 round-5 B2 — the briefing fence. The review bundle's fence is the same
+  // tags with its own lead-in; the task lead-in must not leak into it.
+  test('the review fence uses the shared tags and the review lead-in', () => {
     const review = s2.buildJudgeBundle({ reviews: REVIEWS, findings: FINDINGS, briefing: BRIEFING });
-    expect(review).not.toContain('<council_briefing');
-    expect(review).not.toContain('</council_briefing>');
+    expect(review).toContain('<council_briefing purpose="background_reference_only">\n' + s2.MATERIAL_FENCE_LEAD_IN);
+    expect(review.endsWith('</council_briefing>')).toBe(true);
     expect(review).not.toContain('READ-ONLY reference material');
-    expect(review).not.toContain('purpose="background_reference_only"');
-    // Non-vacuous: the task twin, built from the same args, does carry it.
     const task = require('../../src/council/briefings-stage2-task').buildTaskJudgeBundle({
       reviews: REVIEWS, findings: FINDINGS, briefing: BRIEFING,
     });

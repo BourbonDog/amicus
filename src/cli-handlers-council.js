@@ -11,6 +11,7 @@ const { validateFindings, buildValidateDoc } = require('./council/findings');
 const { buildVerdict, readOverallVerdict, readPriorVerdictSurfaces, readPriorVerdictIntent,
   writeVerdictAtomic } = require('./council/verdict');
 const { readRun } = require('./council/run-state');
+const { verdictCoverageOpts } = require('./council/coverage');
 const {
   runSave: runCouncilSave,
   runList: runCouncilList,
@@ -66,7 +67,7 @@ function renderRecord(r) {
   const t = r.tierCounts;
   const cost = sumWaveUsage(r.runStats || []).cost;
   return `Council tally (${r.meta.runId})\n` +
-    `  Confirmed ${t.Confirmed}  Contested ${t.Contested}  Singleton ${t.Singleton}  Disputed ${t.Disputed}\n` +
+    `  Confirmed ${t.Confirmed}  Contested ${t.Contested}  Singleton ${t.Singleton}  Disputed ${t.Disputed}${require('./council/unchecked').uncheckedTierSuffix(t)}\n` +
     `  Cost: ${formatCost(cost)}\n`;
 }
 function renderStats(agg) {
@@ -242,12 +243,12 @@ function runVerdict(args, useJson) {
       || (ownRunDoc && runDoc.intent === 'task')
       || readPriorVerdictIntent(runDir, record.meta.runId) === 'task') ? 'task' : 'review';
     const overallVerdict = readOverallVerdict(runDir, record.meta.runId, intent);
-    // #87: tally.json carries neither seatLoss nor degrades — recover both from
-    // the run folder's verdict the same way the chair line is recovered.
+    // #87 (+ #307 coverage): tally.json carries none of seatLoss, degrades, coverage —
+    // recover each from the run folder's verdict the same way the chair line is recovered.
     const prior = readPriorVerdictSurfaces(runDir, record.meta.runId);
     verdict = buildVerdict(record, decisions, { overallVerdict, intent,
       ...(prior.seatLoss ? { seatLoss: prior.seatLoss } : {}),
-      ...(prior.degrades ? { degrades: prior.degrades } : {}) });
+      ...(prior.degrades ? { degrades: prior.degrades } : {}), ...verdictCoverageOpts({ runDir, runId: record.meta.runId }) });
   }
   catch (e) {
     return failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: `cannot build verdict: ${e.message}`,

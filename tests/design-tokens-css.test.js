@@ -47,3 +47,30 @@ describe('src/design/tokens.css', () => {
     expect(CSS).toMatch(/--tier-disputed-ink:\s*#a21caf/);
   });
 });
+
+describe('#307: the Unchecked tier token pair', () => {
+  const { tokenCss } = require('../src/design/tokens');
+  const css = tokenCss();
+  const lum = (h) => {
+    const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  test('declares a background and an ink, with at least 4.5:1 between them', () => {
+    const bg = css.match(/--tier-unchecked:\s*(#[0-9a-f]{6})/)[1];
+    const ink = css.match(/--tier-unchecked-ink:\s*(#[0-9a-f]{6})/)[1];
+    expect([bg, ink]).toEqual(['#f3f2ee', '#44403c']);
+    expect(ratio(bg, ink)).toBeGreaterThanOrEqual(4.5);
+  });
+  test('differs from the four existing tier backgrounds', () => {
+    const bg = css.match(/--tier-unchecked:\s*(#[0-9a-f]{6})/)[1];
+    for (const t of ['confirmed', 'contested', 'disputed', 'singleton']) {
+      expect(css.match(new RegExp(`--tier-${t}:\\s*(#[0-9a-f]{6})`))[1]).not.toBe(bg);
+    }
+  });
+  test('the workspace stylesheet colours tr.tier-Unchecked with the pair', () => {
+    const wsCss = require('fs').readFileSync(require('path').join(__dirname, '..', 'electron', 'workspace-ui', 'workspace.css'), 'utf-8');
+    expect(wsCss).toContain('tr.tier-Unchecked td { background: var(--tier-unchecked); color: var(--tier-unchecked-ink); }');
+  });
+});

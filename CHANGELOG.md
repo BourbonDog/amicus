@@ -5,7 +5,94 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A judge can vote `unverifiable`, a seat can mark a finding `unchecked`, and a finding can land
+  in a fifth tier, `Unchecked` (#307).** `unverifiable` means the claim depends on something
+  the judge has not been shown, so it cannot tell whether it is true (a judge who can check the
+  claim from what it was given is told to check it and vote agree or dispute); it counts as neither agree nor
+  dispute and is recorded as `basis.u`, present only when at least one peer judge voted it. A seat's
+  finding may carry an optional `unchecked` string: one sentence naming the thing the seat was not
+  shown that would make the claim false if it turned out differently. Seats are told not to use it for
+  assumptions about how an attack would be carried out, for details that do not change whether the claim
+  is true, or for a claim they checked against what they could see. The tier rule is applied in this order: Disputed first, exactly as
+  before (`d >= 2` and `d > a`); otherwise a finding is Unchecked when its
+  raiser marked it and the mark was not lifted, or when it drew at least one `unverifiable` vote and at
+  least as many of them as agrees, and no peer disputed it; otherwise the earlier rules apply. A finding that
+  would be Unchecked but for a dispute is Contested (never promoted to Confirmed), so the debate round can
+  reopen it. A raiser's mark is lifted when at least two peers agree and the judges were given the
+  whole material, not a cut one (below): such a finding is tiered by the ordinary rules, as if it had not been marked, keeps its `unchecked` string in `tally.json` and
+  `verdict.json`, and the reports print the note under its tier as `Raiser's note (could not check at the
+  time): <text>`. In `report.md` the note is printed as a code span, so Markdown inside it cannot render. One agreeing peer does not lift a mark, and a hand-assembled tally input
+  (`amicus council tally`, MCP `amicus_council_tally`) lifts only when its `meta.judgeMaterial` is
+  `true`, a key the engine writes (emit-when-true) when the judge bundle carried the whole non-empty briefing (a briefing cut at the cap omits it, so its marks stay).
+  Unchecked findings get their own section in the reports and the PR
+  comment, with the raiser's note; they get no inline PR annotation, which stays Confirmed-only;
+  debate does not reopen them; the chair may name one as "check before merge" but may not rest
+  "Fix these first" or "Fundamental rethink" on Unchecked findings alone; and in the reliability
+  ledger they count like a Singleton, in the denominator of both rates and in neither numerator.
+  `tierCounts.Unchecked` appears only when at least one finding is in the tier. The `second-opinion`
+  skill, `docs/council.md` and the README list the new vote and tier.
+- **A run records what the council was shown (#307).** Every new run writes a `coverage` record to
+  `run.json` and `verdict.json`: `access` (`briefing-only`, or `tree` when the run granted seats
+  local tools or used `--agent`), the `tools` granted to seats and to judges, and `parts` with the
+  briefing's size in bytes, the characters of it prepared for the judges (`judgeMaterial`) and, when you declare them, the bytes and files shown of the total.
+  Declare the totals with `--coverage <file.json>` (four non-negative whole numbers, `bytesShown`,
+  `bytesTotal`, `filesShown`, `filesTotal`, each shown no larger than its total) or with the
+  `coverage` object on the MCP tool `amicus_council_run`; a bad file is refused before any model
+  is launched. amicus records the numbers and does not measure them. The reports and the Workspace
+  print one `Coverage: ...` line, and a rebuild with `council verdict` or `amicus_verdict` keeps
+  the run folder's record. Documents from older runs carry none and print no such line.
+- **The council-review CI workflow shows both when a run has them (#307).** The PR comment gains
+  an Unchecked column in its tier table and an Unchecked section, and the workflow passes `--coverage` and prints the coverage line
+  in the comment footer when the installed amicus supports the flag and the run produced a
+  record. With a verdict that has none of the new keys, or an older amicus, the comment is what it
+  was.
+- **Three MCP tool inputs change (#307).** `amicus_verdict` gains an optional `coverage` object, which
+  is carried into the rebuilt verdict; `amicus_council_tally` accepts an optional `unchecked` string
+  on each finding; and its adjudication `verdict` enum gains `unverifiable`. Calls that use none of
+  them are unchanged. `amicus_council_run` also gains `coverage`, described above.
+
 ### Changed
+
+- **Review judges are now shown the material the seats reviewed (#307).** The review judge bundle
+  used to hold the findings index and the anonymized reviews and nothing else, so a judge could not
+  check a finding against the code or text it was about. It now ends with the run's briefing, in the
+  same outbound fence the task bundle uses (the text is marked as reference material, not
+  instructions, and a fence tag inside it is neutralized), and Task B says to check each finding
+  against it before voting. A run whose briefing is empty gets the bundle it got before. Judge legs now carry the briefing, so
+  their input tokens grow by about the size of the briefing, on top of the reviews; the `--max-cost`
+  estimate reads the size of the prompt it is launching, so it counts that. The material is capped at 300,000 characters: a longer briefing is cut at the last line break
+  within 2,000 characters before the cap (else exactly at the cap), the last line inside the fence says
+  how much was shown (`[material cut to fit: <shown> of <total> characters shown; the rest was not
+  shown to you]`), and the run prints one `Note:` on the new `judge-material-cut` channel (`kind: "info"`:
+  the exit code does not move) and records `judgeMaterial: {shown, total}` in `coverage`, which the
+  `Coverage:` line then prints (`; judges: no tools, material prepared for judges in full`, or `material prepared for judges: <n> of <m>
+  characters` when cut; it records what was prepared at the start of the run, so a run that stops before cross-review still carries it). Below the cap a large briefing still enlarges every judge prompt by about its size. The judge repair prompt and the
+  debate defense and re-vote prompts are unchanged and do not carry the material.
+  **What this exposes:** the material is the briefing, which in the review workflow is the pull
+  request's diff, written by the PR's author. It is shown to judges inside a fence with a lead-in
+  saying it is reference material, but text inside it can still try to steer a judge's votes or
+  imitate the bundle's own headings, and nothing but the fence and the lead-in stops that. Seats and
+  task-mode judges have the same exposure to the briefing they are given.
+- **Briefing-only runs may show fewer Confirmed findings than before (#307).** Judges are now told
+  to vote `unverifiable` rather than `agree` when a claim depends on something they have not been
+  shown, and a review seat sees only the briefing unless the run grants it tools (`--tools`, or
+  `--agent`). A finding whose claim rests on code or facts outside the briefing may now draw
+  `unverifiable` votes instead of agrees, and lands in Unchecked when those votes are at least as many as
+  the agrees and nobody disputed it. A claim that the briefing lets a judge check is not affected by this. Runs already on disk read the same: a run with no `unchecked` mark and no
+  `unverifiable` vote produces the same tiers, the same JSON documents (apart from the new `meta.judgeMaterial: true` in `tally-input.json` and `tally.json` and `judgeMaterial` in `coverage`) and the same `report.md` as
+  before; `report.html` differs by two inlined CSS token lines. The `second-opinion` skill no longer
+  says seats can read files the briefing names: the material has to be inline, and a claim that
+  would be false if something not shown turned out differently should be marked `unchecked`.
+- **What this does to a CI gate (#307).** Review judges are shown the briefing's material, so a
+  claim the briefing lets them check is voted on as before. A claim that rests on code outside the
+  briefing may still move from Confirmed to Unchecked on a briefing-only run, and the council-review
+  workflow's inline PR annotations are Confirmed-only, so there may be fewer of them. The chair is
+  told not to rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone, so a
+  workflow whose `fail_on` input is `fix` (fail unless the chair says "Ship it") or `rethink`
+  (fail only on "Fundamental rethink") may pass more often than before. `fail_on: none` is
+  unaffected. The comment lists the Unchecked findings with the seat's note, so they stay visible.
 
 - **A council seat that runs out of output room is relaunched once at double the budget.** A Stage-1
   seat (bench, critic or lens) that ends `error` with an `OUTPUT_LENGTH:` reason used to be a lost

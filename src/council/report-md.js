@@ -15,6 +15,7 @@ const { formatCost } = require('../utils/pricing');
 const { formatDuration } = require('../utils/format-duration');
 const { TIER_ORDER, SYMBOL } = require('./report');
 const { formatDegrade } = require('../utils/degrade');
+const { UNCHECKED_TIER, uncheckedRowCount, basisText, uncheckedLineMd, hasUnverifiableVote } = require('./unchecked'); // #307
 
 function fmtNum(v) { return (v === null || v === undefined) ? '—' : v.toFixed(2); }
 function fmtDur(ms) { return formatDuration(ms, '—'); }
@@ -26,6 +27,8 @@ function renderMd(m) {
   const meta = [h.date, h.chair ? `chair: ${h.chair}` : null, `council: ${h.council.join(', ')}`,
     h.claudeInCouncil ? 'Claude in council' : null].filter(Boolean).join(' · ');
   out.push(`\n_${meta}_\n`);
+  // #307: the coverage line, only when the verdict carries a record. Named mutant "COVERAGEALWAYS": print `h.coverage || 'Coverage: not declared'`; reddens the pinned report snapshots and tests/council/coverage.test.js "neither renderer prints a Coverage line when the verdict has none".
+  if (h.coverage) { out.push(`${h.coverage}\n`); }
 
   // v4.9 PR #200 round-4 B1: the section carrying the run's PRIMARY summary is
   // named for what the run PRODUCED. A task run has no verdict — its chair closes
@@ -38,7 +41,12 @@ function renderMd(m) {
   // Named mutant: SUMMARYLABEL (tests/council/report-intent.test.js).
   out.push(m.intent === 'task' ? '## Answer summary\n' : '## Verdict summary\n');
   out.push('| Tier | Count |\n|---|---|');
-  for (const t of TIER_ORDER) { out.push(`| ${t} | ${m.tierCounts[t]} |`); }
+  for (const t of TIER_ORDER) {
+    // Named mutant "UNCHECKEDROWALWAYS": drop this guard so the row prints at count 0; reddens tests/council/report-unchecked.test.js "no Unchecked finding: nothing about the tier appears" and the existing .snap documents.
+    const rowCount = t === UNCHECKED_TIER ? uncheckedRowCount(m.tierCounts, m.findings) : m.tierCounts[t];
+    if (t === UNCHECKED_TIER && rowCount === 0) { continue; }
+    out.push(`| ${t} | ${rowCount} |`);
+  }
   // v4.9 W8 T-A (spec §5.4): the concurrence qualifier, on a TASK run only, and
   // directly under the counts it qualifies — a reader who reads only the tier
   // table must not be able to miss it. Gated exactly as the `†` legend below is:
@@ -86,7 +94,7 @@ function renderMd(m) {
     const tier = f.sameModelCorroboration ? `${f.tier}†` : f.tier;
     out.push(`| ${f.id} | ${f.severity} | ${f.raiser} | ${cells.join(' | ')} | ${tier} | ${f.decision || ''} |`);
   }
-  out.push('\n_Legend: ✓ agree · ✗ dispute · – neutral · `*` raiser\'s own vote_\n');
+  out.push(`\n_Legend: ✓ agree · ✗ dispute · – neutral${hasUnverifiableVote(m.findings) ? ' · ? unverifiable' : ''} · \`*\` raiser's own vote_\n`);
   // ⚠️ GATED. Written unconditionally this line shifts every subsequent line of a
   // unique-alias report, breaking byte-identity on EVERY run and reddening the existing
   // pins and all four snapshots. Only a twin bench can raise the flag, so only a twin
@@ -117,8 +125,8 @@ function renderMd(m) {
 
   out.push('\n## Findings by tier\n');
   // LC-10 fast-follow (review minor M3): m.findings can legitimately be EMPTY
-  // (every seat honestly reported nothing) — TIER_ORDER's four groups are then
-  // all empty too, and the loop below emits nothing, leaving this heading with
+  // (every seat honestly reported nothing) — every TIER_ORDER group is then
+  // empty too, and the loop below emits nothing, leaving this heading with
   // no content beneath it before '## Cost'. Same heading-over-nothing class
   // Task 3 closed in the Stage-2 prompts (buildJudgeBundle/buildChairPacket),
   // human-facing here rather than model-facing. State the clean bench instead
@@ -134,7 +142,9 @@ function renderMd(m) {
       out.push(`### ${t}`);
       for (const f of group) {
         const dec = f.decision ? ` — ${f.decision}${f.applied ? ' (applied)' : ''}` : '';
-        out.push(`- **${f.id}** (${f.severity}, raiser ${f.raiser}) — a${f.basis.a}/d${f.basis.d}/n${f.basis.n}${dec}`);
+        out.push(`- **${f.id}** (${f.severity}, raiser ${f.raiser}) — ${basisText(f.basis)}${dec}`);
+        const note = uncheckedLineMd(f);
+        if (note) { out.push(`  ${note}`); }
       }
       out.push('');
     }

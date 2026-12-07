@@ -25,6 +25,8 @@
 const fs = require('fs');
 const path = require('path');
 const stage2 = require('./briefings-stage2');
+const { judgeMaterial } = require('./briefing-fence');
+const { judgeMaterialCutNote } = require('./judge-material-note');
 const { isAbortExit } = require('./run-launch');
 const runState = require('./run-state');
 const { orphanLegNote, bindPaddedWave } = require('./stage1-bind');
@@ -121,6 +123,10 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   // dispatchers compose from — so the text is never re-read off disk.
   const bundle = stage2.judgeBundleFor(o.intent,
     { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing });
+  // Owner ruling 2026-12-06: a review bundle caps the material (briefing-fence.js :: judgeMaterial, the same decision
+  // the bundle was built from); say so once. Task mode's bundle carries the briefing whole, so it has nothing to say.
+  const material = judgeMaterial(o.briefing);
+  if (o.intent !== 'task' && material.cut) { ctx.degrade.note(judgeMaterialCutNote(material)); }
   require('../utils/run-file-write').writeRunFile(path.join(o.runDir, 'bundle-stage2.md'), bundle, { mode: 0o600 });
 
   // ROSTER, not bundle: derived ONLY from legs that actually ran, so a file-sourced

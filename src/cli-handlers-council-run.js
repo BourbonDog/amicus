@@ -54,7 +54,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
   // v4.7 PR6: these all parse as boolean `true` when typed without a value
   // (src/cli.js:101) and reached runCouncil as `true`, a NaN, or a bogus path.
   // Voice matches the R5 -o/--out precedent (cli-handlers-council.js:183).
-  for (const flag of ['out-dir', 'claude-review', 'run-id']) {
+  for (const flag of ['out-dir', 'claude-review', 'run-id', 'coverage']) {
     if (!explicitKeys.has(flag)) { continue; }
     const v = args[flag];
     if (typeof v !== 'string' || v === '') {
@@ -259,6 +259,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
     // give the identical mistake two different error codes by entry point.
     debate: !!args.debate,
     claudeReviewFile: args['claude-review'] ? path.resolve(args['claude-review']) : null,
+    coverageFile: args.coverage ? path.resolve(args.coverage) : null, // validated by the engine (council/coverage.js :: prepareCoverage), like claudeReviewFile
     noCostGate: !!args['no-cost-gate'],
     // v4.3 Task 13: --follow's json-vs-human mode mirrors the same --json this
     // handler already resolved for the final run doc, so `--json --follow`

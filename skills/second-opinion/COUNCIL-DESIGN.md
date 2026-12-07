@@ -48,7 +48,7 @@ non-Claude chairman + per-model inspectable artifacts.
 | Independent reviews | ✅ Phase 2 parallel sidecars | ✅ Stage 1 — now emits a **structured findings list** |
 | Cross-review | ❌ none | ⭐ **Stage 2** — anonymized peer ranking **+** per-finding adjudication |
 | Synthesis | Claude synthesizes | ⭐ **Council-model chair** synthesizes; Claude only presents |
-| Decision tiers | Claude's consensus/divergence read | ⭐ **Peer-validated** tiers (Disputed / Confirmed / Contested / Singleton) |
+| Decision tiers | Claude's consensus/divergence read | ⭐ **Peer-validated** tiers (Disputed / Unchecked / Confirmed / Contested / Singleton) |
 | Scoring | none | ⭐ Reviewer **street-cred** + per-finding **peer-confidence** |
 | Artifacts | reviewed copy + report | + per-model raw reviews, cross-review matrix, chair verdict (run folder) |
 | MODEL-NOTES | per-model quirks | + **reviewer-reliability** rolling table feeding recommendations |
@@ -90,12 +90,13 @@ Run as ordered phases; track as todos. **Three sequential waves of model calls**
 
 ### Stage 2 — Cross-review (the headline)
 - Claude builds **one shared anonymized bundle**: all Stage 1 reviews relabeled **Review A/B/C…**,
-  with a private label↔model map Claude keeps (§5.1).
+  with a private label↔model map Claude keeps (§5.1). In a review run the bundle ends with the material
+  the seats reviewed, fenced as reference text (see MANUAL-ORCHESTRATION.md, Stage 2).
 - The **same bundle** goes to **every** council model — exactly fanout's shared-prompt model: one
   wave call distributes it, and each judge is asked to do two things on the bundle:
   1. **Rank** the reviews by accuracy + insight, ending with a parseable block:
      `FINAL RANKING:` then `1. Review C` / `2. Review A` … (LLM Council's format).
-  2. **Adjudicate findings** — for each finding in the bundle: `agree | dispute | neutral` +
+  2. **Adjudicate findings** — for each finding in the bundle: `agree | dispute | neutral | unverifiable` +
      one-line reason (an "I missed this, it's valid" counts as agree). Findings are referenced
      by **review label + finding id** (e.g. `A2` = Review A's 2nd finding) so Claude can map
      each verdict back to the originating model and claim when tallying.
@@ -111,7 +112,7 @@ Run as ordered phases; track as todos. **Three sequential waves of model calls**
 
 ### Stage 4 — Tiered decisions (peer-validated)
 - **Consensus tier** = **Confirmed** findings (≥ 2 peer agreements with agrees dominating — or a lone corroborating peer with zero disputes) → offer one **bulk accept/deny** (user may name exceptions).
-- **Judgment tier** = **Disputed** (strong peer pushback), **Contested** (live dispute), or **Singleton** (only the raiser) → present **each individually**, showing the adjudication data and which model raised/disputed it.
+- **Judgment tier** = **Disputed** (strong peer pushback), **Contested** (live dispute), or **Singleton** (only the raiser), or **Unchecked** (no one could check the claim) → present **each individually**, showing the adjudication data and which model raised/disputed it.
 - Record every decision (accepted / denied / modified / deferred).
 
 ### Stage 5 — Outputs
@@ -153,11 +154,12 @@ The cross-review matrix shows both; the ledger and Stage-0 bench recommendations
 | Priority | Tier | Rule | Meaning |
 |---|---|---|---|
 | 1 | **Disputed** | `d ≥ 2` and `d > a` | Strong peer pushback — the finding itself is likely wrong |
-| 2 | **Confirmed** | `a ≥ 2` and `a > d`, or `a = 1` and `d = 0` | ≥ 2 independent corroborations, agrees dominate — or a lone corroborating peer (thin) |
-| 3 | **Contested** | `d ≥ 1` (whatever remains) | At least one live dispute — in question |
-| 4 | **Singleton** | else (`a = 0` and `d = 0`) | No peer engaged at all — thin |
+| 2 | **Unchecked** | the raiser marked the finding `unchecked` and the mark is not lifted (lifted = `a ≥ 2` and the judges were given the whole material, not a cut one), or `u ≥ 1` and `u ≥ a` — and `d = 0`; with `d ≥ 1` it is **Contested** instead, never promoted by rows 3–5 | The council could not check the claim against what it was shown (`u` = peers' `unverifiable` votes) |
+| 3 | **Confirmed** | `a ≥ 2` and `a > d`, or `a = 1` and `d = 0` | ≥ 2 independent corroborations, agrees dominate — or a lone corroborating peer (thin) |
+| 4 | **Contested** | `d ≥ 1` (whatever remains) | At least one live dispute — in question |
+| 5 | **Singleton** | else (`a = 0` and `d = 0`) | No peer engaged at all — thin |
 
-`confidence` is `thin` when total engaged peers `a + d ≤ 1` — cells `(0,0)`, `(1,0)`, and `(0,1)`. **Claude may override the tier at `thin` margins** (recorded as `tierOverride: {from, to, reason}` and surfaced in the matrix and `verdict.json`). These four tiers drive Stage 4. `amicus council tally` assigns them deterministically; judgment at the margins remains Claude's.
+`confidence` is `thin` when total engaged peers `a + d ≤ 1` — cells `(0,0)`, `(1,0)`, and `(0,1)`. **Claude may override the tier at `thin` margins** (recorded as `tierOverride: {from, to, reason}` and surfaced in the matrix and `verdict.json`). These five tiers drive Stage 4 (Unchecked appears when an undisputed finding is marked and the mark is not lifted, or draws at least one `unverifiable` vote and at least as many as its agrees, and Disputed is decided first; a run with neither has the four tiers it always had). A raiser's `unchecked` mark is lifted when at least two peers agree and the judges were given the whole material, not a cut one (the tally input's `meta.judgeMaterial: true`, which the engine writes and a hand-assembled input must set only if every judge was given all of it); the finding is then tiered by the ordinary rules, as if it had not been marked, and keeps its note. One agreeing peer does not lift it, and a finding that would be Unchecked but for a dispute is Contested, not Confirmed. `amicus council tally` assigns them deterministically; judgment at the margins remains Claude's.
 
 ⚠️ **v4.8 — "except R" is a SEAT rule, not a model rule, whenever seat ids are available.** A bench may seat the same model twice (`--models deepseek,deepseek,gpt`), and those two seats are genuinely independent reviewers: each gets its own review, its own anonymized label, and its own vote. Excluding by *model* threw away the twin's real vote along with the raiser's own, which is why a finding with one true corroborating peer could report as `Singleton {a:0,d:0}` — and why a bench of three identical aliases discarded its entire cross-review. The engine now excludes by **seat** (`adjudications[].seat` vs `findings[].raiserSeat`) whenever the vote *and* the finding both carry one, and falls back to excluding by **alias** when either does not — a pre-v4.8 document, a hand-assembled one, or a real run whose leg never bound to its seat. Two consequences to expect on a repeated-alias bench: tiers move in **both** directions (a twin's corroboration promotes, a twin's dispute demotes), and a finding whose only agreeing peer shares the raiser's alias is stamped `sameModelCorroboration: true` — corroboration that exists, but is not independent.
 
@@ -180,7 +182,7 @@ Lets you see how the bench judges Claude's *own* take.
 - **Which review: always fresh** — Claude does a new structured Stage-1 review on the artifact
   every time it's enabled (not a formalization of upstream feedback).
 - **Readout — "How Claude's review fared":** Claude's street-cred rank among peers and the
-  Disputed/Confirmed/Contested/Singleton split of its findings, reported in the matrix and report.
+  Disputed/Confirmed/Contested/Singleton split of its findings (plus Unchecked when any), reported in the matrix and report.
 - **Integrity:** when Claude presents results, it reports the bench's verdict on its own review
   at face value — no defending or re-litigating.
 

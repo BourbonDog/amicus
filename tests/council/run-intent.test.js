@@ -144,11 +144,11 @@ describe("v4.9 W5.3: a task run stamps intent:'task' on meta, run.json and the v
     expect(readDoc('verdict.json').intent).toBe('task');
   });
 
-  test('meta.intent is a pure TAIL — the shipped six-key meta order is untouched', async () => {
+  test('meta.intent is a pure TAIL — the shipped six keys keep their order; judgeMaterial (emit-when-true) sits between them and intent', async () => {
     await runCouncil(baseOptions(tmp, { intent: 'task' }),
       deps(scriptedLaunchers(taskChair(happyScript()))));
     expect(Object.keys(readDoc('tally.json').meta)).toEqual(
-      ['runId', 'date', 'runType', 'models', 'chair', 'claudeInCouncil', 'intent']);
+      ['runId', 'date', 'runType', 'models', 'chair', 'claudeInCouncil', 'judgeMaterial', 'intent']);
   });
 });
 

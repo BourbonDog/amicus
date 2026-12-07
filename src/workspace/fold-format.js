@@ -35,6 +35,7 @@ const { formatCost } = require('../utils/pricing');
 // run.json, verdict.json and the chair output are files in the run dir: control and bidi characters
 // out of every string interpolated below (council/run-text.js), so none can add or rewrite a line.
 const { runText, runTextBlock } = require('../council/run-text');
+const { uncheckedTierSuffix } = require('../council/unchecked'); // #307
 // Sanitize FIRST, then strip markers until none is left: a removed character cannot rejoin a marker,
 // and one strip cannot join the halves of another (review N4).
 const stripAll = (x) => { let prev; let cur = x; do { prev = cur; cur = stripFoldMarkers(cur); } while (cur !== prev); return cur; };
@@ -51,7 +52,7 @@ function ok(doc) { return doc && !doc.parseError ? doc : null; }
 function tierLine(tierCounts) {
   const t = tierCounts || {};
   const n = (k) => (typeof t[k] === 'number' ? t[k] : 0);
-  return `Tiers: Confirmed ${n('Confirmed')} · Disputed ${n('Disputed')} · Contested ${n('Contested')} · Singleton ${n('Singleton')}`;
+  return `Tiers: Confirmed ${n('Confirmed')} · Disputed ${n('Disputed')} · Contested ${n('Contested')} · Singleton ${n('Singleton')}${uncheckedTierSuffix(t)}`;
 }
 
 function stageSummary(run) {
@@ -146,6 +147,9 @@ function buildFoldText(o) {
     ? ` (${cost.source})`
     : '';
   head.push(`Cost: ${formatCost(cost)}${costSourceLabel}`);
+  // #307: what the council was shown, only when the verdict carries a record (council/coverage.js :: coverageLine, the one rendering).
+  const covLine = verdict && verdict.coverage ? require('../council/coverage').coverageLine(verdict.coverage) : null;
+  if (covLine) { head.push(covLine); }
 
   // Review follow-up #1: strip FIRST, then test emptiness on the STRIPPED
   // result — not the raw one. A chair body consisting solely of a marker

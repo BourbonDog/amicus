@@ -377,7 +377,7 @@ const maybe = gnuSedInBash ? describe : describe.skip;
 maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed: ${gnuSedInBash})`, () => {
   const between = (y, a, b, from) => { const i = y.indexOf(a, from); if (i < 0) { throw new Error(`${a.trim()} not found`); } return y.slice(i, y.indexOf(b, i)); };
   /** neutralize() → seat-causes-safe.md → the body block (with its byte guard) → comment.md, all from the workflow. */
-  function render(degrades, { tierBytes = 0, filler, models = 'glm,qwen,gpt,deepseek', chair = 'gemini-pro', env: extraEnv = {} } = {}) {
+  function render(degrades, { tierBytes = 0, filler, unchecked, models = 'glm,qwen,gpt,deepseek', chair = 'gemini-pro', env: extraEnv = {} } = {}) {
     const y = yml();
     const stepAt = y.indexOf('- name: Post sticky PR comment');
     const neutralizeFn = dedent(`${between(y, '          neutralize() {', '\n          }\n', stepAt)}\n          }`);
@@ -388,6 +388,7 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
       for (const t of ['Confirmed', 'Contested', 'Disputed', 'Singleton', 'Withdrawn']) {
         fs.writeFileSync(path.join(dir, `tier-${t}-safe.md`), t === 'Confirmed' && filler !== undefined ? filler : (t === 'Confirmed' && tierBytes ? 'Z'.repeat(tierBytes) : '_none_'));
       }
+      if (unchecked !== undefined) { fs.writeFileSync(path.join(dir, 'tier-Unchecked-safe.md'), unchecked); } // #307: the file exists only when a finding is Unchecked
       const r = spawnSync('bash', ['-c', `${neutralizeFn}\nneutralize < seat-causes.md > seat-causes-safe.md\n${bodyBlock}\n`], {
         cwd: dir, encoding: 'utf8',
         env: { ...process.env, MARKER: '<!-- council-review-sticky -->', VERDICT_LINE: '**Chair verdict:** VERDICT: Ship it',
@@ -424,6 +425,38 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
     expect(body.trimEnd().split('\n').pop()).toBe(FOOTER);
     expect(listed).toContain('- seat `p`: answered with reasoning only');
     expect(listed).toContain('- seat `deepseek`: no cause recorded');
+  });
+
+  // #307 (B5): the body block's three new seams, driven by the variables the step sets before it. RED-at-HEAD:
+  // the block had no Unchecked section, no UNCHECKED_HEAD/SEP and no COVERAGE_LINE. The tests above, which set
+  // none of them, are the proof that an old verdict's body is unchanged (they ran unedited).
+  describe('the Unchecked section, the fifth column and the coverage segment', () => {
+    const NOTE_LINE = '- **U1** [minor] claim _(raiser: g · a1/d0/n1/u1 · high · could not check: `x`)_';
+    const WITH = { unchecked: `${NOTE_LINE}\n`, env: { UNCHECKED_HEAD: ' Unchecked |', UNCHECKED_SEP: '---|', TIERS_ROW: '| 1 | 0 | 0 | 0 | 1 |', COVERAGE_LINE: 'coverage: 10 of 20 bytes, 1 of 2 files · ' } };
+    const FIVE = '| Confirmed | Contested | Disputed | Singleton | Unchecked |\n|---|---|---|---|---|\n| 1 | 0 | 0 | 0 | 1 |\n';
+    test('the section is a <details> between Contested and Disputed', () => {
+      const b = render([], WITH);
+      expect(b.indexOf('<details><summary>Contested findings</summary>')).toBeLessThan(b.indexOf('<details><summary>Unchecked findings</summary>'));
+      expect(b.indexOf('<details><summary>Unchecked findings</summary>')).toBeLessThan(b.indexOf('<details><summary>Disputed findings</summary>'));
+      expect(b).toContain(`<details><summary>Unchecked findings</summary>\n\n${NOTE_LINE}\n\n</details>\n`);
+    });
+    test('no Unchecked file: no section, and no Unchecked column', () => {
+      const b = render([]);
+      expect(b).not.toContain('Unchecked');
+      expect(b).toContain('| Confirmed | Contested | Disputed | Singleton |\n|---|---|---|---|\n| 1 | 0 | 0 | 0 |\n');
+    });
+    test('the five-column table, and the coverage segment sits between the seat census and the chair', () => {
+      const b = render([], WITH);
+      expect(b).toContain(FIVE);
+      expect(b.trimEnd().split('\n').pop()).toContain('seats reviewed: 2 of 4 · coverage: 10 of 20 bytes, 1 of 2 files · chair: gemini-pro · ');
+    });
+    test('the over-budget short body carries the fifth column and the coverage segment, not the section', () => {
+      const b = render([], { ...WITH, tierBytes: 60000 });
+      expect(b).toContain('The full comment came to');
+      expect(b).toContain(FIVE);
+      expect(b).not.toContain('Unchecked findings');
+      expect(b.trimEnd().split('\n').pop()).toContain('coverage: 10 of 20 bytes, 1 of 2 files · chair:');
+    });
   });
 
   test('a run with no lost seat posts no section (the body is otherwise unchanged)', () => {

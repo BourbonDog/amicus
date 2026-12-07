@@ -212,6 +212,26 @@ describe('debateTargets — byRaiser is keyed on the SEAT (v4.8 PR3 Task 6)', ()
   });
 });
 
+describe('debateTargets — the Contested finding the Unchecked rule used to take (#307, owner ruling 2026-12-06)', () => {
+  test('a finding with one dispute and one unverifiable peer vote (a0 d1 u1) is Contested and is a debate target', () => {
+    const input = {
+      meta: { runId: 'r', models: ['gemini', 'gpt', 'qwen'], chair: 'gemini', claudeInCouncil: false },
+      findings: [{ id: 'A1', raiser: 'gemini', severity: 'major', claim: 'the callee leaks' }],
+      adjudications: [
+        { findingId: 'A1', judge: 'gpt', verdict: 'dispute' },
+        { findingId: 'A1', judge: 'qwen', verdict: 'unverifiable' },
+      ],
+      rankings: [{ judge: 'gpt', order: ['gemini'] }, { judge: 'qwen', order: ['gemini'] }],
+      runStats: [],
+    };
+    const record = tally(input);
+    expect(record.findings[0].tier).toBe('Contested');
+    expect(record.findings[0].basis).toEqual({ a: 0, d: 1, n: 0, u: 1 });
+    const { byRaiser } = debateTargets(record, input);
+    expect(byRaiser.gemini.map(f => f.id)).toEqual(['A1']);
+  });
+});
+
 describe('decorateRecord — additive past-tense debate field', () => {
   test('maps present-tense action to past-tense and attaches previousTier', () => {
     const record = { findings: [
@@ -802,5 +822,33 @@ describe('debateTargets — the unattributable-drop mark rides beside peerVerdic
     const row = debateTargets(tally(input), input).byRaiser.gemini[0];
     expect(row.peerVerdicts).toEqual(['dispute']);
     expect('unattributedPeerDrops' in row).toBe(false);
+  });
+});
+
+// #307 B3: debate does not reopen Unchecked. GREEN at HEAD by construction (debateTargets selects
+// Contested and Disputed only); no one-line mutant is uniquely caught by this pin that the
+// Contested/Disputed selection tests above do not already catch, so it carries none.
+describe('debateTargets — an Unchecked finding is never a debate target (#307)', () => {
+  test('Unchecked by vote and by mark are skipped; a Disputed sibling is still selected', () => {
+    const input = {
+      meta: { runId: 'r', models: ['gemini', 'gpt', 'qwen'], chair: 'deepseek', claudeInCouncil: false },
+      findings: [
+        { id: 'A1', raiser: 'gemini', severity: 'major', claim: 'by vote' },
+        { id: 'A2', raiser: 'gemini', severity: 'major', claim: 'by mark', unchecked: 'file not shown' },
+        { id: 'A3', raiser: 'gemini', severity: 'major', claim: 'disputed' },
+      ],
+      adjudications: [
+        { findingId: 'A1', judge: 'gpt', verdict: 'unverifiable' }, { findingId: 'A1', judge: 'qwen', verdict: 'unverifiable' },
+        { findingId: 'A2', judge: 'gpt', verdict: 'agree' }, { findingId: 'A2', judge: 'qwen', verdict: 'agree' },
+        { findingId: 'A3', judge: 'gpt', verdict: 'dispute' }, { findingId: 'A3', judge: 'qwen', verdict: 'dispute' },
+      ],
+      rankings: [{ judge: 'gpt', order: ['gemini', 'qwen'] }, { judge: 'qwen', order: ['gemini', 'gpt'] }],
+      runStats: [],
+    };
+    const record = tally(input);
+    expect(record.findings.map(f => f.tier)).toEqual(['Unchecked', 'Unchecked', 'Disputed']);
+    const { byRaiser, previousTier } = debateTargets(record, input);
+    expect(byRaiser.gemini.map(f => f.id)).toEqual(['A3']);
+    expect(Object.keys(previousTier)).toEqual(['A3']);
   });
 });

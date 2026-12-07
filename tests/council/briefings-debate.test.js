@@ -59,6 +59,17 @@ describe('buildDefenseBrief (spec §5.3a)', () => {
 });
 
 describe('buildRevoteBundle (spec §5.3b)', () => {
+  // Group A (M4), RED-at-HEAD: a re-vote leg is a fresh session, so the contract defines the vote it names.
+  test('the re-vote contract defines unverifiable, after the line that lists the votes and before the id rule', () => {
+    const { JUDGE_UNVERIFIABLE_RULE } = require('../../src/council/unchecked');
+    const c = d.REVOTE_CONTRACT;
+    expect(c).toContain(JUDGE_UNVERIFIABLE_RULE);
+    expect(c.indexOf(JUDGE_UNVERIFIABLE_RULE)).toBeGreaterThan(c.indexOf('agree | dispute | neutral | unverifiable.'));
+    expect(c.indexOf(JUDGE_UNVERIFIABLE_RULE)).toBeLessThan(c.indexOf('Every listed finding id must appear exactly once.'));
+    for (const intent of [undefined, 'task']) {
+      expect(d.buildRevoteBundle({ date: DATE, intent, findings: [{ id: 'A1', claim: 'c', severity: 'major', argument: 'a' }] })).toContain(JUDGE_UNVERIFIABLE_RULE);
+    }
+  });
   const bundle = d.buildRevoteBundle({ date: DATE, findings: [
     { id: 'A1', claim: 'Corrected claim.', severity: 'major', amended: true, argument: 'narrowed to the retry path' },
     { id: 'B2', claim: 'Typo remains.', severity: 'nit', amended: false, argument: 'still reproduces on line 4' },
@@ -205,7 +216,7 @@ const REVIEW_REVOTE_FRAME =
 const TASK_REVOTE_FRAME =
   'You previously adjudicated claims from this bench\'s answers and disputed at ' +
   'least one of those below. The raiser has now responded. Re-vote each claim: ' +
-  'agree / dispute / neutral. Changing your verdict ' +
+  'agree / dispute / neutral / unverifiable. Changing your verdict ' +
   'when the defense is convincing is good judging, not weakness; so is holding ' +
   'your dispute when it isn\'t.';
 

@@ -640,4 +640,64 @@ describe('workspace-matrix.js (adjudication matrix + verdict painters)', () => {
       marks.forEach((m) => expect(m.textContent).toBe('B31'));
     });
   });
+
+  // #307 B3: the Unchecked tier in the Workspace painter. RED at HEAD: all but the preservation pair.
+  describe('#307: Unchecked', () => {
+    const { tally: runTally } = require('../../src/council/tally');
+    const { uncheckedInput } = require('../council/fixtures/unchecked-input');
+    const noop = () => {};
+    const panel = (container, vp) => AmicusMatrix.renderVerdict(container, vp, {
+      labelOf: () => null, isBlind: () => false, reportPresent: false, onFold: noop, onOpenReport: noop,
+    });
+    test('rows carry tr.tier-Unchecked, the basis gains /u only when counted, and the mark is a text node', () => {
+      const container = document.createElement('div');
+      const input = uncheckedInput();
+      input.findings[2].unchecked = 'the <img src=x onerror=1> caller was not shown';
+      AmicusMatrix.renderMatrix(container, buildMatrixModel(runTally(input), {}), noop);
+      const trs = container.querySelectorAll('tr').filter((tr) => tr.dataset && tr.dataset.findingId);
+      const byId = Object.fromEntries(trs.map((tr) => [tr.dataset.findingId, tr]));
+      expect(byId.U1.className).toBe('tier-Unchecked');
+      expect(byId.U1.textContent).toContain('0/0/0/u2');
+      expect(byId.C1.textContent).toContain('2/0/0');
+      expect(byId.C1.textContent).not.toContain('/u');
+      expect(byId.U2.textContent).toContain('Could not check: the <img src=x onerror=1> caller was not shown');
+      expect(byId.U2.querySelectorAll('img').length).toBe(0);
+      expect(container.textContent).toContain('? unverifiable');
+    });
+    test('a lifted mark (any tier but Unchecked) reads as the raiser note, as a text node', () => {
+      const container = document.createElement('div');
+      const input = uncheckedInput();
+      input.meta.judgeMaterial = true;
+      input.findings[2].unchecked = 'the <img src=x onerror=1> caller was not shown';
+      AmicusMatrix.renderMatrix(container, buildMatrixModel(runTally(input), {}), noop);
+      const trs = container.querySelectorAll('tr').filter((tr) => tr.dataset && tr.dataset.findingId);
+      const byId = Object.fromEntries(trs.map((tr) => [tr.dataset.findingId, tr]));
+      expect(byId.U2.className).toBe('tier-Confirmed');
+      expect(byId.U2.textContent).toContain("Raiser's note (could not check at the time): the <img src=x onerror=1> caller was not shown");
+      expect(byId.U2.textContent).not.toContain('Could not check');
+      expect(byId.U2.querySelectorAll('img').length).toBe(0);
+    });
+    test('a matrix with no unverifiable vote has the legend it had before', () => {
+      const container = document.createElement('div');
+      const matrix = {
+        judges: [{ model: 'gemini', label: 'Review A' }],
+        rows: [{ id: 'A1', severity: 'high', tier: 'Confirmed', thin: false, tierOverride: null, debate: null,
+          raiser: { model: 'gemini', label: 'Review A' }, basis: { a: 1, d: 0, n: 0 },
+          cells: [{ judge: { model: 'gemini', label: 'Review A' }, verdict: 'agree', sym: '✓', isRaiser: true }] }],
+        tierCounts: { Confirmed: 1 }, judged: true,
+      };
+      AmicusMatrix.renderMatrix(container, matrix, noop);
+      expect(container.textContent).toContain('Legend: ✓ agree · ✗ dispute · – neutral · * raiser');
+      expect(container.textContent).not.toContain('unverifiable');
+    });
+    test('the verdict panel appends " · Unchecked N" only when N is at least 1', () => {
+      const withU = document.createElement('div');
+      panel(withU, { present: true, overallVerdict: 'Ship it', tierCounts: { Confirmed: 1, Disputed: 0, Contested: 0, Singleton: 0, Unchecked: 2 }, streetCred: [], decisions: [] });
+      expect(withU.textContent).toContain('Confirmed 1 · Disputed 0 · Contested 0 · Singleton 0 · Unchecked 2');
+      const without = document.createElement('div');
+      panel(without, { present: true, overallVerdict: 'Ship it', tierCounts: { Confirmed: 1, Disputed: 0, Contested: 0, Singleton: 0 }, streetCred: [], decisions: [] });
+      expect(without.textContent).toContain('Confirmed 1 · Disputed 0 · Contested 0 · Singleton 0');
+      expect(without.textContent).not.toContain('Unchecked');
+    });
+  });
 });

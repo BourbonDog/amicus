@@ -404,7 +404,7 @@ function getTools() {
     description:
       'Deterministic council tally over an ASSEMBLED, de-anonymized input ' +
       '(meta + findings + adjudications + rankings). Peers-only tier cascade ' +
-      '(Confirmed/Contested/Disputed/Singleton) + street-cred. Pure + synchronous: ' +
+      '(Confirmed/Contested/Disputed/Unchecked/Singleton) + street-cred. Pure + synchronous: ' +
       'returns the tally record immediately. No subprocess, no polling. Claude ' +
       'assembles the input and may override margin tiers afterward.',
     inputSchema: {
@@ -450,6 +450,8 @@ function getTools() {
         // Both spellings accepted, matching amicus_council_run's enum below, so
         // one input does not mean two things at two doors.
         intent: z.enum(['review', 'task']).optional(),
+        // #307: declared or zod strips it. `true` says every judge was given the WHOLE material (not a cut one), so two agreeing peers lift a raiser's mark; set it only then.
+        judgeMaterial: z.boolean().optional(),
       }).describe('Run metadata; meta.models lists every reviewed model.'),
       findings: z.array(z.object({
         id: z.string(), raiser: z.string(), severity: z.string(), claim: z.string().optional(),
@@ -485,9 +487,10 @@ function getTools() {
         // pre-R10); SI-23 fix round 1 (PR #183 council, A1/B1) closed that
         // gap in the same map, same convention.
         location: z.string().optional(),
+        unchecked: z.string().optional(),
       })).describe('Run-global findings (ids already A1/B2/C3-prefixed by Claude).'),
       adjudications: z.array(z.object({
-        judge: z.string(), findingId: z.string(), verdict: z.enum(['agree', 'dispute', 'neutral']),
+        judge: z.string(), findingId: z.string(), verdict: z.enum(['agree', 'dispute', 'neutral', 'unverifiable']),
         seat: z.string().nullable().optional(),
       })).describe('One row per (judge × finding).'),
       // v4.8 T3.2: `seat` added here to match `adjudications.seat` immediately
@@ -565,6 +568,11 @@ function getTools() {
         'The engine-written <runDir>/verdict.json degrades[] (v4.6 Plan 2 — what was lost). ' +
         'Additive passthrough — preserved onto the rebuilt verdict; omitted → absent, never ' +
         'fabricated (#87).'),
+      coverage: z.record(z.any()).nullable().optional().describe(
+        'The engine-written <runDir>/verdict.json coverage block (#307 — what the council was shown). ' +
+        'Additive passthrough — preserved onto the rebuilt verdict; an invalid value is dropped, never ' +
+        'fabricated. When given, it wins over the coverage read from the prior verdict.json in outDir; ' +
+        'omit both and the rebuilt verdict carries none.'),
       render: z.boolean().optional().describe('Also return the markdown rendering of the decided verdict (and refresh report.html when outDir is given).'),
       outDir: z.string().optional().describe('Dir to write report.html into when render:true — resolved against the project dir and rejected if it escapes it. Omit to write nothing.'),
       project: z.string().optional().describe('Optional project directory path.'),
@@ -650,6 +658,13 @@ function getTools() {
       agent: z.enum(['Plan', 'Build']).optional().describe(
         'Escape hatch: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). ' +
         'Cannot be combined with tools.'
+      ),
+      coverage: z.object({
+        bytesShown: z.number().int().nonnegative(), bytesTotal: z.number().int().nonnegative(),
+        filesShown: z.number().int().nonnegative(), filesTotal: z.number().int().nonnegative(),
+      }).strict().optional().describe(
+        'What the council was shown, declared by you: bytesShown of bytesTotal and filesShown of filesTotal (whole numbers, each shown no larger than its total). ' +
+        'Recorded as coverage in run.json and verdict.json and printed in the report; amicus does not measure it. Omit it and the report says the totals were not declared.'
       ),
       ui: z.boolean().optional().describe(
         'Auto-open the Council Workspace window on this run. Default: opens when the client is ' +

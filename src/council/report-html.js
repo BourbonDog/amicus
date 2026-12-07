@@ -12,18 +12,21 @@ const { formatDuration } = require('../utils/format-duration');
 const { TIER_ORDER, SYMBOL } = require('./report');
 const { tokenCss } = require('../design/tokens');
 const { formatDegrade } = require('../utils/degrade');
+const { UNCHECKED_TIER, uncheckedRowCount, uncheckedLine, hasUnverifiableVote } = require('./unchecked'); // #307
 
 const TIER_VAR = {
   Disputed: 'var(--tier-disputed)',
   Contested: 'var(--tier-contested)',
   Confirmed: 'var(--tier-confirmed)',
   Singleton: 'var(--tier-singleton)',
+  Unchecked: 'var(--tier-unchecked)',
 };
 const TIER_INK = {
   Disputed: 'var(--tier-disputed-ink)',
   Contested: 'var(--tier-contested-ink)',
   Confirmed: 'var(--tier-confirmed-ink)',
   Singleton: 'var(--tier-singleton-ink)',
+  Unchecked: 'var(--tier-unchecked-ink)',
 };
 
 function esc(s) {
@@ -44,7 +47,8 @@ function renderHtml(m) {
       return `<td class="c">${v ? (SYMBOL[v] || '?') : ''}${j === f.raiser ? '<sup>*</sup>' : ''}</td>`;
     }).join('');
     return `<tr style="background:${TIER_VAR[f.tier] || '#fff'}">` +
-      `<td>${esc(f.id)}</td><td>${esc(f.severity)}</td><td>${esc(f.raiser)}</td>${cells}` +
+      // #307: the raiser's own mark, as model text: escaped like every other model string here, never raw.
+      `<td>${esc(f.id)}${uncheckedLine(f) ? `<br><small>${esc(uncheckedLine(f))}</small>` : ''}</td><td>${esc(f.severity)}</td><td>${esc(f.raiser)}</td>${cells}` +
       // v4.8 PR5a T6 (R5-10): the R8 marker on the TIER cell, mirroring renderMd. A
       // SEPARATE test pins each renderer — a shared one would let either regress silently.
       `<td style="color:${TIER_INK[f.tier] || 'inherit'};font-weight:600">${esc(f.tier)}${f.sameModelCorroboration ? '<sup>†</sup>' : ''}</td>` +
@@ -57,8 +61,10 @@ function renderHtml(m) {
   // identically to before. Named mutant: tests/council/preset-trim-mutants.js :: ROWSEATDROP.
   const credRows = m.streetCred.map(s =>
     `<tr><td>${esc(s.seat || s.model)}</td><td>${num(s.peersOnly)}</td><td>${num(s.withSelf)}</td></tr>`).join('');
-  const tierRows = TIER_ORDER.map(t =>
-    `<tr><td>${t}</td><td>${m.tierCounts[t]}</td></tr>`).join('');
+  // Named mutant "UNCHECKEDROWALWAYS": drop the filter so the row prints at count 0; reddens tests/council/report-unchecked.test.js "no Unchecked finding: nothing about the tier appears" and tests/council/report.test.js.
+  const tierRows = TIER_ORDER.map(t => [t, t === UNCHECKED_TIER ? uncheckedRowCount(m.tierCounts, m.findings) : m.tierCounts[t]])
+    .filter(([t, n]) => t !== UNCHECKED_TIER || n >= 1).map(([t, n]) =>
+    `<tr><td>${t}</td><td>${n}</td></tr>`).join('');
   const costRows = m.cost.rows.map(r =>
     `<tr><td>${esc(r.model)}</td><td>${esc(r.status)}</td><td>${dur(r.durationMs)}</td>` +
     `<td>${esc(formatCost(r.cost))}</td></tr>`).join('');
@@ -145,6 +151,8 @@ ${tokenCss()}
   --tier-contested-ink: #b45309;
   --tier-disputed-ink: #a21caf;
   --tier-singleton-ink: #4b5563;
+  --tier-unchecked: #f3f2ee;
+  --tier-unchecked-ink: #44403c;
 }
 body { font: 14px/1.6 'Outfit', ui-sans-serif, system-ui, -apple-system, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; background: #fff; }
 h1 { font-family: 'Outfit', ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; }
@@ -157,12 +165,12 @@ td.c { text-align: center; }
 .legend { font-size: .85rem; }
 </style></head><body>
 <h1>Council Report — ${esc(h.runType)} (${esc(h.runId)})</h1>
-<p class="meta">${meta}</p>
+<p class="meta">${meta}</p>${h.coverage ? `\n<p class="meta">${esc(h.coverage)}</p>` : ''}
 <h2>${summaryHeading}</h2>
 <table><tr><th>Tier</th><th>Count</th></tr>${tierRows}</table>${qualifier}${lostSection}${notesSection}
 <h2>Adjudication matrix</h2>
 <table><tr><th>Finding</th><th>Sev</th><th>Raiser</th>${judgeHead}<th>Tier</th><th>Decision</th></tr>${matrixRows}</table>
-<p class="legend">✓ agree · ✗ dispute · – neutral · <sup>*</sup> raiser's own vote</p>${m.findings.some(f => f.sameModelCorroboration) ? '\n<p class="legend"><sup>†</sup> corroborated only by another seat running the SAME model — concurrence, not independent support.</p>' : ''}
+<p class="legend">✓ agree · ✗ dispute · – neutral${hasUnverifiableVote(m.findings) ? ' · ? unverifiable' : ''} · <sup>*</sup> raiser's own vote</p>${m.findings.some(f => f.sameModelCorroboration) ? '\n<p class="legend"><sup>†</sup> corroborated only by another seat running the SAME model — concurrence, not independent support.</p>' : ''}
 <h2>Street-cred <span class="meta">(peers-only; lower = better)</span></h2>
 <table><tr><th>Model</th><th>peers-only</th><th>with-self</th></tr>${credRows}</table>${debateSection}
 <h2>Cost</h2>

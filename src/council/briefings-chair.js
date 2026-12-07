@@ -245,6 +245,7 @@ function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, 
   // R8's placement rule, applied again: after the votes it qualifies, before the
   // scale — read while the adjudications are still in view.
   if (task) { parts.push(task.TASK_CONCURRENCE_CAVEAT); }
+  const uncheckedRule = require('./unchecked').chairUncheckedRule(tierCounts, intent, findings); if (uncheckedRule) { parts.push(uncheckedRule); } // #307: only when a finding is Unchecked
   parts.push(task ? task.ANSWER_SCALE_ADDENDUM : VERDICT_SCALE_ADDENDUM);
   return parts.join('\n\n');
 }

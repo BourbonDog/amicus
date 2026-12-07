@@ -22,6 +22,10 @@
           "type": "array",
           "description": "v4.8, optional. The run's seat table, one {id, alias, role, lens, position} entry per BENCH seat in bench order, echoed verbatim from the tally input. The engine emits it only when the bench repeats an alias — the one case where the `alias#N` ids on findings[].raiserSeat, adjudications[].seat and runStats[].seat resolve to nothing else in the document, since meta.models is the ALIAS list. Bench-only: 'claude' is never a seat, so meta.models.length need not equal seats.length and the two must never be joined positionally. ABSENCE DOES NOT MEAN the bench had no repeated alias — hand-assembled and MCP-assembled input reaches tally() with no seat machinery behind it; it means only that no seat table is available. `items` is deliberately unconstrained: consumers must tolerate a table that is not an array of seat objects (the report and Workspace renderers fall back to alias space whole rather than failing), and the MCP input schema accepts the same latitude."
         },
+        "judgeMaterial": {
+          "type": "boolean",
+          "description": "#307, optional, emit-when-true. The run gave its judges the whole material under review (the briefing), not a cut one: a raiser's mark that two peers agree with is then lifted, and the finding is tiered by the ordinary rules rather than held in Unchecked. A cut material omits the key (the cut is disclosed on the `judge-material-cut` note and in the coverage record). Hand-assembled input: set it true only if every judge was given the whole material; without it every mark stays un-liftable."
+        },
         "intent": {
           "enum": ["review", "task"],
           "description": "v4.9, optional. The run's intent. The engine emits it only when 'task' — a review run's meta never materializes the key, keeping every review artifact byte-identical — but an explicit 'review' from hand-assembled input is accepted."
@@ -58,11 +62,16 @@
           "id": { "type": "string" },
           "raiser": { "type": ["string", "null"] },
           "severity": { "type": ["string", "null"] },
-          "tier": { "enum": ["Confirmed", "Contested", "Singleton", "Disputed"] },
+          "tier": { "enum": ["Confirmed", "Contested", "Singleton", "Disputed", "Unchecked"] },
           "basis": {
             "type": "object",
             "required": ["a", "d", "n"],
-            "properties": { "a": { "type": "number" }, "d": { "type": "number" }, "n": { "type": "number" } }
+            "properties": {
+              "a": { "type": "number" },
+              "d": { "type": "number" },
+              "n": { "type": "number" },
+              "u": { "type": "number", "description": "#307, optional, EMITTED ONLY WHEN >= 1. Peer judges who voted `unverifiable`: they could not check the claim against the code they were given. Never emitted as 0, so a run with no such vote has basis keys a, d, n exactly as before." }
+            }
           },
           "confidence": { "enum": ["thin", "solid"] },
           "tierOverride": { "type": ["object", "null"] },
@@ -78,6 +87,10 @@
           "claim": {
             "type": "string",
             "description": "v4.8, optional (SI-23 fix round 1, PR #183 council A1/B1). Echoed verbatim from the input finding when present, the same emit-when-present rule as `location` immediately above; absent when the input finding carried none. `claim` was already declared on the amicus_council_tally input schema before SI-23 R10 — R10 fixed `location`'s identical drop in this same outFindings map and left this sibling gap for a later round, closed here."
+          },
+          "unchecked": {
+            "type": "string",
+            "description": "#307, optional, emitted only when the input finding carried a non-empty sentence. The raising seat's own statement of what it could not check, control characters stripped and cut to 300 characters (unchecked.js :: normalizeUnchecked). Its presence puts the finding in the Unchecked tier unless two peers dispute it."
           },
           "sameModelCorroboration": {
             "const": true,
@@ -136,7 +149,8 @@
         "Confirmed": { "type": "number" },
         "Contested": { "type": "number" },
         "Singleton": { "type": "number" },
-        "Disputed": { "type": "number" }
+        "Disputed": { "type": "number" },
+        "Unchecked": { "type": "number", "description": "#307, optional, emitted only when at least one finding is Unchecked, so a run without one keeps the four keys above." }
       }
     }
   }

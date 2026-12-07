@@ -97,3 +97,26 @@ describe('buildMatrixModel', () => {
     expect(dm.rows[0].cells.map((c) => c.verdict)).toEqual([null, 'agree']);
   });
 });
+
+describe('#307: Unchecked in the Workspace matrix model', () => {
+  const { tally: runTally } = require('../../src/council/tally');
+  const { uncheckedInput, MARK } = require('../council/fixtures/unchecked-input');
+  const rec = runTally(uncheckedInput());
+  const dm = buildMatrixModel(rec, {});
+  const row = (id) => dm.rows.find((r) => r.id === id);
+  test('the marked row carries its sentence; the others have no key', () => {
+    expect(row('U2').unchecked).toBe(MARK);
+    expect('unchecked' in row('C1')).toBe(false);
+    expect('unchecked' in row('U1')).toBe(false);
+  });
+  test('an unverifiable vote is a "?" cell, and basis.u rides on the row', () => {
+    expect(row('U1').cells.map((c) => c.sym)).toEqual([' ', '?', '?']);
+    expect(row('U1').cells[1].verdict).toBe('unverifiable');
+    expect(row('U1').basis).toEqual({ a: 0, d: 0, n: 0, u: 2 });
+    expect(row('U1').tier).toBe('Unchecked');
+  });
+  test('a model with no Unchecked finding has no unchecked key on any row', () => {
+    const plain = buildMatrixModel(tally, run.labelMap || {});
+    expect(plain.rows.some((r) => 'unchecked' in r)).toBe(false);
+  });
+});

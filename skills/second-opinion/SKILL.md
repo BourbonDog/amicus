@@ -25,7 +25,7 @@ Four principles govern this skill:
 1. **Secondary tool.** By the time this skill runs, Claude has already given its opinion in the main conversation. The skill exists to bring in *independent outside* views — it does not replace or re-run Claude's upstream analysis.
 2. **The council is the non-Claude bench by default.** Council members are models from families other than the orchestrator (Gemini, DeepSeek, GPT, etc.). Claude is not a first-opinion council member unless the optional "Claude in the council" toggle is on — and even then it is judged but does not vote or chair.
 3. **Claude orchestrates; Claude does not synthesize the verdict.** Claude preps material, recommends the council, drives the run, presents accept/deny decisions, and applies them. A designated non-Claude chair model synthesizes the final verdict. Claude's role ends at presenting it.
-4. **The subject of cross-review is the other reviews, not the artifact again.** In the peer cross-review stage, models critique and rank *each other's reviews* — not re-review the original artifact (in task mode: each other's *responses*; the subject is never the briefing again). This is the mechanism that surfaces reviewer blind spots and inflated confidence.
+4. **The subject of cross-review is the other reviews, not the artifact again.** In the peer cross-review stage, models critique and rank *each other's reviews* — not re-review the original artifact (the judges are shown the material so they can check a finding against it, but they do not review it afresh; in task mode: each other's *responses*; the subject is never the briefing again). This is the mechanism that surfaces reviewer blind spots and inflated confidence.
 
 **Two intents, one machine (v4.9).** The council runs in one of two intents, and choosing between
 them is a Stage-0 decision, not a wording preference:
@@ -108,15 +108,18 @@ absolute path in all path arguments.
 
 **Prepare material for council models:**
 - Large, linked, or heavily marked-up sources → extract clean text to a small, clearly-named file
-  in the run folder (briefing hygiene: token cost and model focus). Reference its absolute path in
-  the briefing, or inline it if small.
+  in the run folder (briefing hygiene: token cost and model focus), then put what the council
+  needs to see into the briefing itself. By default a review seat cannot open a file the briefing
+  only names.
 - Small, clean text → feed inline in the briefing.
 
 **Author ONE briefing file: `<run-folder>/briefing.md`.** This is the only briefing Claude
 writes, and it carries only the *request* — the review request, or in task mode the work request:
 
-- the material — inline when small and clean, otherwise the **absolute path** of the extracted
-  clean-text file (Stage-1 seats run agentically in the invoking cwd and can read referenced files);
+- the material — **inline in the briefing**. A review seat sees the briefing and nothing else
+  unless the run grants tools (`--tools`, or `--agent`), so a path to a file is not material. When
+  a claim must rest on something the briefing does not include, seats are asked to mark that
+  finding `unchecked`, and it lands in the Unchecked tier instead of being confirmed;
 - the analysis request (task mode: the brief — what to produce, and in what form);
 - the criteria;
 - any material-specific cautions ("the appendix is out of scope", "treat the numbers as given").
@@ -205,7 +208,7 @@ Rules for this menu:
 **When "Claude in the council" is ON**, author `<run-folder>/review-claude.md` before launching: a
 **fresh** structured Stage-1 review of the artifact — prose plus a trailing fenced ` ```json ` block
 `{"overall": "…", "findings": [{"id": 1, "severity": "blocker", "claim": "…", "location": "…",
-"rationale": "…"}]}` — not a formalization of anything said upstream. The engine pre-flight-validates
+"rationale": "…", "unchecked": "…"}]}` (`unchecked` optional) — not a formalization of anything said upstream. The engine pre-flight-validates
 this file and fails the run *before any spend* if it is malformed, so a bad file costs nothing but a
 relaunch. See §5.4.
 
@@ -321,10 +324,19 @@ engine's tally computed (see *Key mechanics → §5.2 Scoring*, and COUNCIL-DESI
 cascade): **Disputed** (strong peer pushback — `d ≥ 2` and `d > a`), **Confirmed** (≥ 2 peer
 agreements, agrees dominate — or a lone corroborating peer with zero disputes), **Contested** (at
 least one live dispute), **Singleton** (no peer engagement at all — zero agreements, zero
-disputes). `confidence: thin` cells `(0,0)/(1,0)/(0,1)` are override-eligible —
+disputes). A fifth tier, **Unchecked**, holds findings the council could not check, and never one anybody disputed:
+the raiser marked the finding `unchecked` (one sentence naming the thing it was not shown that would make the claim false if it turned out differently) and the mark was not lifted, or at
+least one judge voted `unverifiable` and unverifiable votes are at least as many as agrees. A mark is lifted when at least two peers agree and the judges were given the whole material, not a cut one (`meta.judgeMaterial`); the finding is then tiered by the ordinary rules, as if it had not been marked, and the note stays on it as the raiser's.
+Disputed is decided first, so a marked finding that two peers dispute is still Disputed. A finding that would be Unchecked but for a dispute is Contested, never Confirmed.
+Review judges are shown the material the seats reviewed (fenced, at the end of the bundle) and are told to check each finding against it; they vote `unverifiable` only when a claim depends on something they were not shown. A run whose seats saw only the
+briefing may show fewer Confirmed findings than before, for claims that rest on code outside it. The run's
+`coverage` record (access, tools, bytes shown) says what the council was shown; `--coverage <file>`
+declares the size of the whole material.
+`confidence: thin` cells `(0,0)/(1,0)/(0,1)` are override-eligible —
 record any override in `tierOverride: {from, to, reason}` on that finding's decision entry. Present
 the tiers in this order: Confirmed first (bulk decision), then Disputed and Contested and Singleton
-individually in the judgment tier.
+individually in the judgment tier, and Unchecked findings individually too, with the raiser's
+`unchecked` sentence beside each ("Could not check: …"); a Confirmed finding whose mark was lifted shows it as "Raiser's note (could not check at the time): …".
 
 **Scale-down:** In a 1-model run there is no peer-confidence data, so present every finding individually for decision (no tiers). In a 2-model run the Confirmed tier rests on thin cross-review (one ranker per review, per Stage 0) — say so when presenting it.
 
@@ -351,13 +363,14 @@ does the chair's answer stand as written.
 
 - The user may accept the block, deny the block, or enumerate exceptions. Handle exceptions individually before moving on.
 
-**Judgment tier — Disputed, Contested, and Singleton findings**
+**Judgment tier — Disputed, Contested, Singleton, and Unchecked findings**
 
-This is one tier with three sub-types presented separately. Present each finding individually. Handle the sub-types distinctly:
+This is one tier with four sub-types presented separately. Present each finding individually. Handle the sub-types distinctly:
 
 - **Disputed** (`d ≥ 2` and `d > a` — strong peer pushback, the finding itself may be wrong): For each finding show the claim, severity, which model raised it, which peers dispute it and why. Ask for a decision before proceeding to the next: **accept / deny / modify**.
 - **Contested** (`d ≥ 1` with a meaningful split): For each finding show the claim and severity, which model raised it, who agreed, who disputed, and the one-line reasons from the adjudications. Ask for a decision before proceeding to the next: **accept / deny / modify**.
 - **Singleton** (only the original raiser; all other judges were neutral or silent — `a === 0` and `d === 0`): For each finding show the claim and severity and that no other judge engaged with it. Name the sole raiser. Ask for a decision before proceeding to the next: **accept / deny / modify**.
+- **Unchecked** (no dispute, and either the raiser marked it `unchecked` and two agreeing peers did not lift the mark, or `u ≥ 1` and `u ≥ a` — the council could not check the claim against what it was shown): For each finding show the claim and severity, the raiser's `unchecked` sentence, and any `unverifiable` votes. Say it is neither confirmed nor refuted, and check it yourself or ask the user to before deciding. Ask for a decision before proceeding to the next: **accept / deny / modify**. Debate mode does not reopen an Unchecked finding.
 
 **Recording decisions.** Keep a running decision log throughout this stage — every finding's
 outcome (accepted / denied / modified, with any modification noted) — and write it to
@@ -460,7 +473,7 @@ The fast path retires the manual path's two hand-written artifacts: there is no
 `report.html`/`report.md`) and no `verdict.md` (the chair's prose is `chair-output.md`, written by
 the engine). Do not recreate them — `MANUAL-ORCHESTRATION.md` is where they still live.
 
-Tell the user exactly which files were written and where, leading with `report.html`, **and present the verdict inline in chat** — the chair's overall assessment (verbatim or lightly trimmed), its closing `VERDICT:`/`ANSWER:` line, plus the tier counts (Confirmed/Disputed/Contested/Singleton) and what was applied. On a task run lead with the answer itself, not the process. Never hand over only file paths.
+Tell the user exactly which files were written and where, leading with `report.html`, **and present the verdict inline in chat** — the chair's overall assessment (verbatim or lightly trimmed), its closing `VERDICT:`/`ANSWER:` line, plus the tier counts (Confirmed/Disputed/Contested/Singleton, plus Unchecked when any) and what was applied. On a task run lead with the answer itself, not the process. Never hand over only file paths.
 
 ---
 
@@ -516,6 +529,8 @@ memory and `run.json`, never in any judge-visible file. The judge legs run in a 
 subdirectory of the run folder precisely so a wandering judge cannot read the de-anonymized
 `review-<model>.md` files sitting next to it.
 
+In a review run the bundle also ends with the material the seats reviewed (the run's briefing), fenced as reference text and capped at 300,000 characters (a longer briefing is cut at the last line break within 2,000 characters before the cap, else at the cap, and the last line inside the fence says how much was shown). The material is the briefing, which in the review workflow is the pull request's diff, written by the PR's author; text inside the fence can still try to steer a judge's votes or imitate the bundle's headings, and nothing but the fence and its lead-in stops that. Seats and task-mode judges have the same exposure.
+
 The **identical** bundle goes to every judge. Because no judge can tell which review is its own, each model unknowingly ranks and adjudicates its own review — this is the anti-favoritism mechanism, not a bug. Self-bias washes out symmetrically across judges rather than systematically inflating any one model.
 
 De-anonymization happens only when scoring and when rendering `report.html` / `report.md`. The map is never forwarded to any council model.
@@ -541,7 +556,7 @@ The engine's tally stage computes the two scoring signals and writes them to
 
 Both are surfaced in `report.html` and `report.md`. The ledger and Stage-0 bench recommendations use **peersOnly** only.
 
-**Per-finding peer-confidence tier** — assigned by the peers-only cascade (see COUNCIL-DESIGN.md §5.2 for the full table): **Disputed** → **Confirmed** → **Contested** → **Singleton**. The raiser's own adjudication is excluded from the cascade — **by seat, not by model, whenever seat ids are present** (v4.8): on a bench that seats one model twice, the twin's vote is a real peer vote and is now counted, and only the raising *seat's* own vote is dropped. Without seat ids on both the vote and the finding the engine falls back to excluding by alias, which is the pre-v4.8 behaviour. `confidence: thin` when total engaged peers `a + d ≤ 1` — cells `(0,0)`, `(1,0)`, `(0,1)`. **Claude may override a `thin` tier at the margins** before presenting Stage 4 — the override is recorded in `tierOverride: {from, to, reason}` and surfaced in `verdict.json`.
+**Per-finding peer-confidence tier** — assigned by the peers-only cascade (see COUNCIL-DESIGN.md §5.2 for the full table): **Disputed** → **Unchecked** → **Confirmed** → **Contested** → **Singleton**. The raiser's own adjudication is excluded from the cascade — **by seat, not by model, whenever seat ids are present** (v4.8): on a bench that seats one model twice, the twin's vote is a real peer vote and is now counted, and only the raising *seat's* own vote is dropped. Without seat ids on both the vote and the finding the engine falls back to excluding by alias, which is the pre-v4.8 behaviour. `confidence: thin` when total engaged peers `a + d ≤ 1` — cells `(0,0)`, `(1,0)`, `(0,1)`. **Claude may override a `thin` tier at the margins** before presenting Stage 4 — the override is recorded in `tierOverride: {from, to, reason}` and surfaced in `verdict.json`.
 
 ---
 
@@ -585,7 +600,7 @@ in `--critic`, which must be a bench seat) with `council_claude_review_invalid`.
 
 **"How Claude's review fared" readout.** Include in `report.md`:
 - Claude's peers-only street-cred rank (`withSelf == peersOnly` for Claude, since it casts no rankings).
-- The Disputed / Confirmed / Contested / Singleton split of Claude's findings — how many of its claims the bench pushed back on, endorsed, disputed, or ignored.
+- The Disputed / Confirmed / Contested / Singleton split of Claude's findings (plus Unchecked when any) — how many of its claims the bench pushed back on, endorsed, disputed, ignored, or could not check.
 
 **Integrity.** When Claude presents results — including the bench's assessment of its own review — it reports the verdict at face value. Claude does not defend, contextualize away, or re-litigate findings the bench disputed or ranked poorly. The point of the element is an honest external read on Claude's review; undermining that defeats the purpose.
 
@@ -607,7 +622,7 @@ expert perspective), so menu items 1–3 are all available.
 
 **What the judges rank.** Review mode ranks how ACCURATE a critique was; there is no critique here,
 so the axis is how well the asked-for work was DONE. Adjudication is unchanged — agree / dispute /
-neutral, per claim.
+neutral / unverifiable, per claim.
 
 **What the chair produces.** An ANSWER, not a verdict: adopt the strongest response, merge
 complementary ones, or refuse the premise if the bench showed it unsound; state the consensus and

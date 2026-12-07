@@ -9,6 +9,8 @@
  * live in ./briefings-stage2.js (300-line gate split).
  */
 
+const { SEAT_UNCHECKED_RULE } = require('./unchecked');
+
 /** SEAT-BRIEFS.md standard anti-sycophancy clause — verbatim, EVERY Stage-1 review briefing (task briefings carry briefings-task.js's claims-worded twin). */
 const ANTI_SYCOPHANCY_CLAUSE =
   'Do not soften findings to be agreeable. Lead with your most severe finding. ' +
@@ -63,6 +65,7 @@ const FINDINGS_JSON_SHAPE = [
   '- "id" — sequential integer within this review, starting at 1.',
   '- "severity" — one of: blocker | major | minor | nit.',
   '- "claim", "location", "rationale" — non-empty strings.',
+  SEAT_UNCHECKED_RULE,
   'Emit the JSON verbatim after the prose, without preamble, so it parses cleanly.',
 ].join('\n');
 
