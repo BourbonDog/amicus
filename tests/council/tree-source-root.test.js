@@ -169,13 +169,15 @@ describe('council round 3 A3: a source below a record folder of ANY name is refu
   });
 
   test('review Minor 2: with a source path of about 300 characters the default notice still names the record file whole', () => {
-    const deep = ['a'.repeat(60), 'b'.repeat(60), 'c'.repeat(60), 'd'.repeat(60), 'e'.repeat(40)];
     const base = path.join(tmp, 'rec');
     put('rec/run.json', RUN);
-    let src = path.join(base, ...deep);
-    while (src.length < 300) { src = path.join(src, 'f'.repeat(20)); }
+    // Build the path to 300 characters exactly, whatever the temp root's own length is: the macOS
+    // temp root (/private/var/folders/...) is far longer than the Linux or Windows one, and a path
+    // well past 300 would be cut by the notice's own cap, which is not what this test is about.
+    let src = base;
+    while (src.length < 300) { src = path.join(src, 'f'.repeat(Math.max(1, Math.min(40, 300 - src.length - 1)))); }
     fs.mkdirSync(src, { recursive: true });
-    expect(src.length).toBeGreaterThanOrEqual(300);
+    expect(src.length).toBe(300);
     const { protectedRootRefusal } = require('../../src/council/tree-source-root');
     const r = protectedRootRefusal(src, { defaulted: true });
     expect(r.remedy).toBe('move or delete that run.json');
