@@ -1,0 +1,75 @@
+/**
+ * @module council/tree-records-git
+ * #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule).
+ * - working tree: the candidate files are read from disk; a folder with listed files is also probed for a
+ *   `run.json` / `verdict.json` that git ignores (so it is absent from the listing).
+ * - ref: each distinct (blob, kind) is read ONCE, only the yes/no answer is kept (never the bytes), the bytes read are
+ *   charged against the snapshot's byte cap and the candidates counted against its file cap.
+ */
+'use strict';
+
+const fs = require('fs');
+const git = require('./tree-git');
+const { detectRecords, diskReader, decideContent, isCandidateName, MAX_RECORD_BYTES } = require('./tree-records');
+const { resolveCaps, capMessage } = require('./tree-snapshot');
+
+const baseName = (p) => p.slice(p.lastIndexOf('/') + 1).toLowerCase();
+
+/** An Error carrying the refusal sentence the caller returns as is. */
+function refusal(message) { const e = new Error(message); e.userMessage = message; return e; }
+
+/**
+ * @param {{root: string, listed: Array<{path: string, blob?: string}>, commit: (string|null),
+ *   locate: function(string): (string|null), deps: object}} ctx `locate`: the physical path of a working-tree file, or null
+ * @returns {Promise<{recordDirs: Set<string>, recordFiles: Set<string>}>}
+ * @throws {Error} with `userMessage` for a refusal (a cap, a git failure)
+ */
+async function findRecords({ root, listed, commit, locate, deps }) {
+  const paths = listed.filter((e) => !e.path.endsWith('/')).map((e) => e.path);
+  let decide;
+  let all = paths;
+  if (commit) {
+    const caps = resolveCaps();
+    const cands = listed.filter((e) => isCandidateName(baseName(e.path)));
+    const byKey = new Map(); // `${blob}:${kind}` -> the one entry to read
+    for (const e of cands) { const k = `${e.blob}:${baseName(e.path)}`; if (!byKey.has(k)) { byKey.set(k, e); } }
+    if (byKey.size > caps.files) { throw refusal(capMessage('cap-files', { files: caps.files, bytes: 0 }, caps)); }
+    const answers = new Map(); // key -> 'record' | 'other' | 'undecidable' (the bytes are dropped at once)
+    let bytes = 0;
+    let capped = null;
+    const got = await (deps.readBlobs || git.readBlobs)(root, [...byKey.values()], (e, buf, meta) => {
+      const k = `${e.blob}:${baseName(e.path)}`;
+      answers.set(k, buf === null ? (meta && meta.missing ? 'other' : 'undecidable') : decideContent(baseName(e.path), buf));
+      return null;
+    }, { ...deps, wantBlob: (e, size) => {
+      if (size > MAX_RECORD_BYTES) { return false; }
+      bytes += size; // Named mutant CANDBYTESUNCHARGED: delete this line and the cap check below (the reads are then unbounded).
+      if (bytes > caps.bytes) { capped = capMessage('cap-bytes', { files: 0, bytes }, caps); return 'stop'; }
+      return true;
+    } });
+    if (capped) { throw refusal(capped); }
+    if (!got.ok) { throw refusal(`Error: git could not read the candidate record files (${got.message}).`); }
+    const blobOf = new Map(listed.map((e) => [e.path, e.blob]));
+    decide = (p) => answers.get(`${blobOf.get(p)}:${baseName(p)}`) || 'other';
+  } else {
+    const have = new Set(paths.map((p) => p.toLowerCase()));
+    const read = diskReader(locate, deps);
+    const extra = [];
+    const folders = new Set(paths.map((p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')));
+    for (const f of folders) { // a run.json / verdict.json that git ignores is not listed: look on disk, once per folder
+      for (const n of ['run.json', 'verdict.json']) {
+        const rel = f ? `${f}/${n}` : n;
+        const abs = have.has(rel.toLowerCase()) ? null : locate(rel);
+        let there = false;
+        try { there = abs !== null && fs.lstatSync(abs) !== null; } catch { there = false; }
+        if (there) { extra.push(rel); }
+      }
+    }
+    all = [...paths, ...extra];
+    decide = (p) => decideContent(baseName(p), read(p));
+  }
+  const found = detectRecords(all, decide);
+  return { recordDirs: found.dirs, recordFiles: found.files };
+}
+
+module.exports = { findRecords };

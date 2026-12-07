@@ -8,12 +8,15 @@
 const fs = require('fs');
 const path = require('path');
 const { tempRoot } = require('../helpers/temp-root');
-const { detectRecords, isRecordContent } = require('../../src/council/tree-records');
+const { detectRecords, isRecordContent, decideContent, UNDECIDABLE } = require('../../src/council/tree-records');
 const { makeExcluder } = require('../../src/council/tree-exclude');
 
 const RUN = JSON.stringify({ schemaVersion: 2, type: 'council-run', runId: 'abc', status: 'running', stages: [] });
 const VERDICT = JSON.stringify({ overallVerdict: null });
-const detect = (files) => detectRecords(Object.keys(files), (p) => (files[p] === undefined ? null : Buffer.from(files[p])));
+const detect = (files) => detectRecords(Object.keys(files), (p) => {
+  const v = files[p];
+  return decideContent(p.slice(p.lastIndexOf('/') + 1).toLowerCase(), v === undefined || v === null ? null : (v === 'UNDECIDABLE' ? UNDECIDABLE : Buffer.from(v)));
+});
 
 describe('isRecordContent', () => {
   test.each([
@@ -48,6 +51,17 @@ describe('detectRecords', () => {
   test('a *-council or *-council-N folder with a review-*.md is a record folder; without one, or under another name, it is not', () => {
     const r = detect({ 'notes-council/review-gpt.md': '', 'x/notes-council-12/review-a.md': '', 'plain-council/z.txt': '', 'my-reviews/review-a.md': '', 'council/review-a.md': '' });
     expect([...r.dirs].sort()).toEqual(['notes-council', 'x/notes-council-12']);
+  });
+  test('an undecidable candidate (a link, unreadable, too big) counts as a record: its folder is withheld', () => {
+    expect([...detect({ 'a/run.json': 'UNDECIDABLE', 'a/x.md': 'x' }).dirs]).toEqual(['a']);
+    expect([...detect({ 'b/verdict.json': 'UNDECIDABLE' }).dirs]).toEqual(['b']);
+  });
+  test('at the root a lone undecidable candidate withholds itself only; a confirmed one brings the sibling files of the council writers', () => {
+    const lone = detect({ 'verdict.json': 'UNDECIDABLE', 'report.html': '<html>', 'src/a.js': 'x' });
+    expect([...lone.files]).toEqual(['verdict.json']);
+    const both = detect({ 'verdict.json': VERDICT, 'run.json': 'UNDECIDABLE', 'report.html': '<html>', 'review-gpt.md': '', 'readme.md': '', '_scratch/a': '', 'src/a.js': 'x' });
+    expect([...both.files].sort()).toEqual(['report.html', 'review-gpt.md', 'run.json', 'verdict.json']);
+    expect([...both.dirs]).toEqual(['_scratch']);
   });
   test('names are compared case-insensitively', () => {
     const r = detect({ 'A/Run.JSON': RUN });

@@ -92,7 +92,7 @@ describe('C1: the copy leaves out amicus\'s own records', () => {
     put('misc/verdict.json', '{"ok": true}');
     put('verdict.json', VERDICT);
   };
-  const KEPT = ['briefing.md', 'council-notes/x.txt', 'data/run.json', 'misc/verdict.json', 'plain-council/z.txt', 'src.js'];
+  const KEPT = ['council-notes/x.txt', 'data/run.json', 'misc/verdict.json', 'plain-council/z.txt', 'src.js'];
   const own = () => ({ 'claude-review': path.join(tmp, 'review-claude.md'), 'out-dir': path.join(tmp, 'myout'), coverage: path.join(tmp, 'cov.json') });
 
   test('a working tree: this run\'s own files, earlier records under any name and the session store are not in the copy', async () => {
@@ -101,8 +101,8 @@ describe('C1: the copy leaves out amicus\'s own records', () => {
     expect(r.code).toBe(0);
     expect(r.files).toEqual(KEPT);
     // review, coverage, 2 in --out-dir, council-0123abcd/run.json, the session file, 2 + 2 + 2 in the three record
-    // folders, 1 + 1 manual folders, and the root verdict.json (withheld alone, the rest of the project copied)
-    expect(r.withheld['amicus-records']).toBe(15);
+    // folders, 1 + 1 manual folders, the root verdict.json and its writer's sibling briefing.md (the rest is copied)
+    expect(r.withheld['amicus-records']).toBe(16);
   });
 
   test.each([
@@ -120,8 +120,8 @@ describe('C1: the copy leaves out amicus\'s own records', () => {
   test('a root verdict.json (amicus) is withheld alone; the rest of the project is copied', async () => {
     put('src.js'); put('verdict.json', VERDICT);
     const r = await seen({});
-    expect(r.files).toEqual(['briefing.md', 'src.js']);
-    expect(r.withheld['amicus-records']).toBe(1);
+    expect(r.files).toEqual(['src.js']); // briefing.md is a file the council writers put beside a record
+    expect(r.withheld['amicus-records']).toBe(2);
   });
 
   test('a user data/run.json that is not an amicus record, and a verdict.json without overallVerdict, are copied', async () => {
@@ -149,7 +149,7 @@ describe('C1: the copy leaves out amicus\'s own records', () => {
     const prep = (rel, body = 'x') => put(path.join('prepared', rel), body);
     fill(prep);
     const r = await seen({ 'tree-from': 'prepared', 'claude-review': path.join(tmp, 'prepared', 'review-claude.md'), 'out-dir': path.join(tmp, 'prepared', 'myout'), coverage: path.join(tmp, 'prepared', 'cov.json') });
-    expect(r.files).toEqual(KEPT.filter((f) => f !== 'briefing.md'));
+    expect(r.files).toEqual(KEPT);
     // review, coverage, myout/, council-0123abcd/, sessions/, 3 record folders, 2 manual folders, root verdict.json
     expect(r.withheld['amicus-records']).toBe(11);
   });
@@ -159,7 +159,7 @@ describe('C1: the copy leaves out amicus\'s own records', () => {
     git('add', '-A'); git('commit', '-q', '-m', 'one');
     const r = await seen({ 'tree-ref': 'HEAD', ...own() });
     expect(r.files).toEqual(KEPT);
-    expect(r.withheld['amicus-records']).toBe(15);
+    expect(r.withheld['amicus-records']).toBe(16);
   });
 
   test('the exclusion is a folder boundary, not a prefix: --out-dir myout leaves myout-two alone', async () => {
@@ -182,7 +182,7 @@ describe('I-R2: an exclude that holds the whole source', () => {
     expect(stderr()).toMatch(/was skipped \(--out-dir holds the whole folder/);
   });
 
-  test('--tree-from review/material --out-dir review: refused, naming both flags, nothing run', async () => {
+  test('--tree-from review/material --out-dir review/material: refused, naming both flags, nothing run', async () => {
     put('review/material/a.txt');
     expect(await handleCouncilRun(argsBase({ 'tree-from': 'review/material', 'out-dir': path.join(tmp, 'review', 'material') }))).toBe(1);
     expect(runCouncil).not.toHaveBeenCalled();
@@ -190,7 +190,7 @@ describe('I-R2: an exclude that holds the whole source', () => {
     expect(m).toMatch(/^Error: --out-dir names a folder that holds all of what --tree-from would copy/);
   });
 
-  test('--tree-from review/material with --out-dir review (outside the material, a parent of it) is fine: the folder only has to hold files', async () => {
+  test('--tree-from review/material with --out-dir review/run (a sibling of the material, outside it) is fine', async () => {
     put('review/material/a.txt');
     expect(await handleCouncilRun(argsBase({ 'tree-from': 'review/material', 'out-dir': path.join(tmp, 'review', 'run') }))).toBe(0);
     expect(runCouncil.mock.calls[0][0].tree.files).toBe(1);

@@ -1,0 +1,172 @@
+// tests/council/tree-records-sources.test.js
+'use strict';
+
+/**
+ * #307 step 3a, Task 5b fix round 3: record detection through the three real sources (src/council/tree-records*.js).
+ *
+ * Named mutants (each restored by editing):
+ * - ROOTSIBLINGSCOPIED: in tree-records.js :: detectRecords make `rootRecord` stay false: the root-sibling rows redden.
+ * - NOBLOBDEDUPE (the deterministic pin nearest to CANDIDATEBLOBSKEPT): in tree-records-git.js key `byKey` by `e.path`
+ *   instead of blob and kind: "many paths, one blob: one read" reddens.
+ * - CANDBYTESUNCHARGED: delete the `bytes += size` line and the cap check after it: "candidate reads count against the byte cap" reddens.
+ * - UNDECIDABLEOPEN: make diskReader return null instead of UNDECIDABLE: the link / oversize / unreadable rows redden.
+ */
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { tempRoot } = require('../helpers/temp-root');
+const { buildTreeSnapshot } = require('../../src/council/tree-snapshot');
+const { MAX_RECORD_BYTES } = require('../../src/council/tree-records');
+
+const RUN = JSON.stringify({ schemaVersion: 2, type: 'council-run', runId: 'abc', status: 'complete', stages: [] });
+const VERDICT = JSON.stringify({ schemaVersion: 2, type: 'council-verdict', overallVerdict: 'accept' });
+const OLD_VERDICT = JSON.stringify({ schemaVersion: 1, runId: 'old', findings: [], streetCred: [] });
+
+let tmp; let spare;
+const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: tmp, encoding: 'utf8' });
+const put = (rel, body = 'x') => { const f = path.join(tmp, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); return f; };
+const listFiles = (dir, rel = '') => fs.readdirSync(path.join(dir, rel), { withFileTypes: true })
+  .flatMap((e) => (e.isDirectory() ? listFiles(dir, `${rel}${e.name}/`) : [`${rel}${e.name}`])).sort();
+async function snap(source = 'working-tree', extra = {}, deps = {}) {
+  const opts = source === 'folder' ? { source, fromDir: tmp, runId: 'x', ...extra } : { source, project: tmp, runId: 'x', ...extra };
+  const r = await buildTreeSnapshot(opts, { tmpRoot: spare, ...deps });
+  if (!r.ok) { return { ok: false, message: r.message }; }
+  const files = listFiles(r.tree.dir);
+  const { withheld } = r.tree;
+  r.tree.release();
+  return { ok: true, files, withheld };
+}
+const SOURCES = ['working-tree', 'ref', 'folder'];
+/** Make the fixture visible to every source: committed for the ref, left in the folder for the others. */
+async function snapAll(source, extra, deps) {
+  if (source === 'ref') { git('add', '-A'); git('commit', '-q', '-m', 'one'); return snap('ref', { ref: 'HEAD', ...extra }, deps); }
+  return snap(source, extra, deps);
+}
+
+beforeEach(() => { tmp = tempRoot('tree-rec-src-'); spare = tempRoot('tree-rec-spare-'); git('init', '-q'); });
+afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); fs.rmSync(spare, { recursive: true, force: true }); delete process.env.AMICUS_TREE_MAX_MB; });
+
+describe.each(SOURCES)('root records, source %s', (source) => {
+  test('a root verdict.json and the report.html `council verdict --render` wrote beside it are withheld; src/ is copied', async () => {
+    put('verdict.json', VERDICT); put('report.html', '<html>'); put('src/a.js'); put('README.md');
+    const r = await snapAll(source);
+    expect(r.files).toEqual(['README.md', 'src/a.js']);
+  });
+
+  test('the root of an earlier `--out-dir .` run: every file the writers put there goes, the user\'s files stay', async () => {
+    put('run.json', RUN); put('tally.json', '{}'); put('tally-input.json', '{}'); put('tally-provisional.json', '{}'); put('debate.json', '{}');
+    put('chair-output.md'); put('chair-packet.md'); put('bundle-stage2.md'); put('briefing-stage1.md'); put('revote-bundle.md'); put('debug.log'); put('spawn.pid');
+    put('review-claude.md'); put('review-gpt.md'); put('judge-gpt.md'); put('rebuttal-gpt.md'); put('revote-gpt.md'); put('report.html'); put('coverage.json', '{}');
+    put('_scratch/leg/out.md');
+    put('src/a.js'); put('README.md'); put('notes/review-plan.md'); put('docs/report.html');
+    const r = await snapAll(source);
+    expect(r.files).toEqual(['README.md', 'docs/report.html', 'notes/review-plan.md', 'src/a.js']);
+  });
+
+  test('a user\'s root report.html with NO amicus record is copied', async () => {
+    put('report.html', '<html>'); put('review-notes.md'); put('src/a.js'); put('data.json', '{"a":1}');
+    const r = await snapAll(source);
+    expect(r.files).toEqual(['data.json', 'report.html', 'review-notes.md', 'src/a.js']);
+  });
+
+  test('a v1.2-v3.x verdict.json (schemaVersion, runId, findings, streetCred; no overallVerdict) is recognised', async () => {
+    put('old/verdict.json', OLD_VERDICT); put('src/a.js');
+    const r = await snapAll(source);
+    expect(r.files).toEqual(['src/a.js']);
+  });
+});
+
+describe('candidates that cannot be judged are treated as records', () => {
+  test('oversize run.json in a folder: the folder is withheld, in the working tree and in a prepared folder', async () => {
+    put('big/run.json', Buffer.alloc(MAX_RECORD_BYTES + 1, 'a')); put('big/other.md'); put('src/a.js');
+    for (const source of ['working-tree', 'folder']) {
+      const r = await snap(source);
+      expect(r.files).toEqual(['src/a.js']);
+    }
+  });
+
+  test('unreadable run.json in a folder: the folder is withheld', async () => {
+    put('odd/run.json', RUN); put('odd/other.md'); put('src/a.js');
+    const readFile = (f) => { if (/run\.json$/.test(f)) { const e = new Error('EACCES'); e.code = 'EACCES'; throw e; } return fs.readFileSync(f); };
+    for (const source of ['working-tree', 'folder']) {
+      const r = await snap(source, {}, { readFile });
+      expect(r.files).toEqual(['src/a.js']);
+    }
+  });
+
+  const linkable = (() => {
+    const t = tempRoot('tree-rec-probe-');
+    try { fs.writeFileSync(path.join(t, 'a'), 'x'); fs.symlinkSync(path.join(t, 'a'), path.join(t, 'b')); return true; } catch { return false; } finally { fs.rmSync(t, { recursive: true, force: true }); }
+  })();
+  // Skipped (with this reason) where the platform or the user may not create a symlink.
+  (linkable ? test : test.skip)('a run.json that is a link: its folder is withheld', async () => {
+    put('real.json', RUN); put('lnk/other.md'); put('src/a.js');
+    fs.symlinkSync(path.join(tmp, 'real.json'), path.join(tmp, 'lnk', 'run.json'));
+    for (const source of ['working-tree', 'folder']) {
+      const r = await snap(source);
+      expect(r.files).not.toContain('lnk/other.md');
+      expect(r.files).toContain('src/a.js');
+    }
+  });
+
+  test('a lone undecidable candidate at the root withholds only itself, not its would-be siblings', async () => {
+    put('verdict.json', Buffer.alloc(MAX_RECORD_BYTES + 1, 'a')); put('report.html', '<html>'); put('src/a.js');
+    const r = await snap('working-tree');
+    expect(r.files).toEqual(['report.html', 'src/a.js']);
+  });
+});
+
+describe('working tree: a git-ignored record file', () => {
+  test('*.json ignored, a custom-named folder with an amicus run.json and a tracked review file: the folder is withheld', async () => {
+    put('.gitignore', '*.json\n');
+    put('out/x/run.json', RUN); put('out/x/review-claude.md'); put('out/x/chair-output.md'); put('src/a.js');
+    const r = await snap('working-tree');
+    expect(r.files).toEqual(['.gitignore', 'src/a.js']);
+  });
+
+  test('an ignored root verdict.json confirms the root record: its siblings go', async () => {
+    put('.gitignore', '*.json\n'); put('verdict.json', VERDICT); put('report.html', '<html>'); put('src/a.js');
+    const r = await snap('working-tree');
+    expect(r.files).toEqual(['.gitignore', 'src/a.js']);
+  });
+});
+
+describe('the ref source reads each candidate once and charges the bytes', () => {
+  const entriesOf = (n) => Array.from({ length: n }, (_, i) => ({ path: `d${i}/run.json`, blob: 'a'.repeat(40) }));
+
+  test('many paths pointing at one blob: one read', async () => {
+    const records = require('../../src/council/tree-records-git');
+    const listed = entriesOf(500);
+    const calls = [];
+    const fake = async (root, entries, onBlob) => { calls.push(entries.length); entries.forEach((e) => { onBlob(e, Buffer.from(RUN), { size: RUN.length }); }); return { ok: true, stopped: false }; };
+    const found = await records.findRecords({ root: tmp, rootPhys: tmp, listed, commit: 'c'.repeat(40), locate: () => null, deps: { readBlobs: fake } });
+    expect(calls).toEqual([1]);
+    expect(found.recordDirs.size).toBe(500); // every path got the one answer
+  });
+
+  test('candidate reads count against the byte cap: a reader that would exceed it gets the cap error, not unbounded growth', async () => {
+    process.env.AMICUS_TREE_MAX_MB = '1';
+    const records = require('../../src/council/tree-records-git');
+    const listed = Array.from({ length: 5 }, (_, i) => ({ path: `d${i}/run.json`, blob: String(i).repeat(40).slice(0, 40) }));
+    let asked = 0;
+    const fake = async (root, entries, onBlob, d) => {
+      for (const e of entries) { asked += 1; if (d.wantBlob(e, 600 * 1024) === 'stop') { return { ok: true, stopped: true }; } onBlob(e, Buffer.from(RUN), {}); }
+      return { ok: true, stopped: false };
+    };
+    await expect(records.findRecords({ root: tmp, rootPhys: tmp, listed, commit: 'c'.repeat(40), locate: () => null, deps: { readBlobs: fake } }))
+      .rejects.toMatchObject({ userMessage: expect.stringMatching(/more than 1 MB/) });
+    expect(asked).toBe(2); // stopped at the second 600 KB blob, not after all five
+  });
+
+  test('more candidate blobs than the file cap is the cap error before any read', async () => {
+    process.env.AMICUS_TREE_MAX_FILES = '3';
+    const records = require('../../src/council/tree-records-git');
+    const listed = Array.from({ length: 4 }, (_, i) => ({ path: `d${i}/run.json`, blob: String(i + 1).repeat(40).slice(0, 40) }));
+    const fake = jest.fn();
+    try {
+      await expect(records.findRecords({ root: tmp, rootPhys: tmp, listed, commit: 'c'.repeat(40), locate: () => null, deps: { readBlobs: fake } }))
+        .rejects.toMatchObject({ userMessage: expect.stringMatching(/more than 3 files/) });
+    } finally { delete process.env.AMICUS_TREE_MAX_FILES; }
+    expect(fake).not.toHaveBeenCalled();
+  });
+});

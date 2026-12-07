@@ -189,7 +189,8 @@ function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
   const excluded = makeExcluder(exclude, deps);
   const fromPhys = physical(fromDir);
   const tr = require('./tree-records');
-  const found = tr.detectRecords(tr.listFolderFiles(fromDir), tr.diskReader((rel) => path.join(fromDir, ...rel.split('/'))));
+  const read = tr.diskReader((rel) => path.join(fromDir, ...rel.split('/')), deps);
+  const found = tr.detectRecords(tr.listFolderFiles(fromDir), (rel) => tr.decideContent(rel.slice(rel.lastIndexOf('/') + 1).toLowerCase(), read(rel)));
   const ctx = { recordDirs: found.dirs, recordFiles: found.files };
   const records = (childRel, isDir) => excluded(path.join(fromPhys, childRel)) || withheldReason(isDir ? `${childRel}/x` : childRel, ctx) === 'amicus-records'; // one of amicus's own records
   const walk = (abs, rel) => {
