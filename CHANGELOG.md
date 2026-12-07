@@ -5,6 +5,16 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.18.0] - 2026-12-06
+
+A council release about what a review could and could not check. A judge can now say a claim rests on
+something it was not shown, a seat can say the same about its own finding, and such findings land in
+their own tier instead of reaching Confirmed on agreement alone. Review judges are shown the material
+the seats reviewed, every run records what the council was given, and a seat that runs out of output
+room is retried once at double the budget. Two changes can alter what a CI gate or a script sees:
+briefing-only runs may show fewer Confirmed findings, and a seat whose findings never reached the
+tally now makes the run exit 2.
+
 ### Added
 
 - **A judge can vote `unverifiable`, a seat can mark a finding `unchecked`, and a finding can land
@@ -81,8 +91,8 @@ All notable changes to Amicus are documented here. Format follows
   `--agent`). A finding whose claim rests on code or facts outside the briefing may now draw
   `unverifiable` votes instead of agrees, and lands in Unchecked when those votes are at least as many as
   the agrees and nobody disputed it. A claim that the briefing lets a judge check is not affected by this. Runs already on disk read the same: a run with no `unchecked` mark and no
-  `unverifiable` vote produces the same tiers, the same JSON documents (apart from the new `meta.judgeMaterial: true` in `tally-input.json` and `tally.json` and `judgeMaterial` in `coverage`) and the same `report.md` as
-  before; `report.html` differs by two inlined CSS token lines. The `second-opinion` skill no longer
+  `unverifiable` vote produces the same tiers, the same JSON documents (apart from the new `coverage` record in `run.json` and `verdict.json` and the new `meta.judgeMaterial: true` in `tally-input.json` and `tally.json`) and the same `report.md` as
+  before apart from the one `Coverage:` line; `report.html` gains that line and two inlined CSS token lines. The `second-opinion` skill no longer
   says seats can read files the briefing names: the material has to be inline, and a claim that
   would be false if something not shown turned out differently should be marked `unchecked`.
 - **What this does to a CI gate (#307).** Review judges are shown the briefing's material, so a
@@ -93,6 +103,9 @@ All notable changes to Amicus are documented here. Format follows
   workflow whose `fail_on` input is `fix` (fail unless the chair says "Ship it") or `rethink`
   (fail only on "Fundamental rethink") may pass more often than before. `fail_on: none` is
   unaffected. The comment lists the Unchecked findings with the seat's note, so they stay visible.
+- **The `second-opinion` skill's model notes gain two entries on tool-using seats.** Measured over two
+  sets of eight review runs with `--tools read,glob,grep`: kimi is a bad choice for a seat that uses
+  tools (timeouts, a lost seat, cost), and glm-5.3 held up in the same seat.
 
 - **A council seat that runs out of output room is relaunched once at double the budget.** A Stage-1
   seat (bench, critic or lens) that ends `error` with an `OUTPUT_LENGTH:` reason used to be a lost
@@ -165,6 +178,20 @@ All notable changes to Amicus are documented here. Format follows
   repairs ran and the other was refused, the notice reads `one findings repair failed and the other
   was refused before launch: …` rather than `both findings repairs failed`. (BACKLOG B-CL-22,
   B-CL-29, B-CL-30)
+
+### Known limits of this release
+
+- **Three advisories against `cross-spawn` 7.0.6 are open in the locked production tree, and this
+  release does not clear them.** They are GHSA-ghv9-86vm-4v8m (critical), GHSA-m6qr-m48x-3xhh (high)
+  and GHSA-w3gc-668g-rf8f (high), published between 2026-12-01 and 2026-12-04: on Windows, crafted
+  arguments or a crafted command name can inject a command when a batch file is spawned. The engine
+  SDK (`@opencode-ai/sdk`) pins `cross-spawn` at exactly 7.0.6 in every version published so far,
+  the newest included, so no version of it that amicus could move to carries the fix; 4.17.0 shipped
+  the same dependency tree. The SDK uses it to start the engine, and amicus hands that start the
+  command name `opencode` and three arguments it builds itself (`serve`, a hostname that is
+  `127.0.0.1` unless a caller inside amicus sets one, and a port number). That reading of the code
+  found no way for text from a project, a briefing or an MCP call to reach those arguments; it was
+  read, not tested. amicus will move to a fixed SDK when one is published (BACKLOG B-ENG-7).
 
 ## [4.17.0] - 2026-12-05
 

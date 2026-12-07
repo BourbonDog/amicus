@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.17.0** (2026-12-05). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.18.0** (2026-12-06). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1 and v4.16.2) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window) it did so to
@@ -28,9 +28,10 @@ and reporting no usage at all), and v4.16.0 changed what a failed read may do (i
 longer overwrite the file it failed to read), and v4.17.0 changed what amicus accepts from a
 project tree, an MCP call and its own records (a path is checked before it is used, a project's
 engine configuration loads only when trusted, an abort signals only a process amicus recorded),
-so each gets a section. See `CHANGELOG.md` for what each one contained.
+and v4.18.0 changed what a council may call Confirmed (a claim no judge could check is labelled
+Unchecked, and judges are shown the material the seats reviewed), so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.17.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
+**Status:** v4.0 through **v4.18.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -766,6 +767,40 @@ and the behaviour changes a user can meet carry upgrade notes in the CHANGELOG.
 > question through every place amicus takes a path, a value or a process id from something it does
 > not control, and closed them together so the upgrade notes arrive in one release instead of
 > several. The council and session-index lanes rode along because each was ready and small.
+
+## v4.18 — "A council says what it could not check" *(honest labelling for review councils — #307 steps 1 and 2; with the output-length retry of #309)* — ✅ SHIPPED v4.18.0, 2026-12-06
+**Benefit:** a finding that rests on something nobody on the council was shown no longer reaches
+Confirmed because one judge agreed with it. Judges can say they could not check a claim, seats can
+say so about their own findings, such findings are listed in their own tier, and every run records
+what the council was given. Review judges are shown the material the seats reviewed, so a claim
+the briefing lets them check is checked.
+
+- **★ An `unverifiable` vote, an `unchecked` note and an Unchecked tier** — a judge votes
+  `unverifiable` when a claim depends on something it was not shown; a seat may attach one sentence
+  naming what it was not shown. A finding with such votes at least as many as its agrees, or with
+  an unlifted note, is Unchecked when nobody disputed it and Contested when somebody did. Two
+  agreeing peers lift a note when the judges were given the whole material. Unchecked findings get
+  their own section in the reports, the Workspace and the PR comment, are not reopened by debate,
+  and cannot alone carry a blocking verdict. *(L)*
+- **★ Review judges see the material** — the review judge bundle ends with the run's briefing,
+  fenced as reference text, up to 300,000 characters; a cut is said inside the fence, in a run
+  note and in the coverage record. *(M)*
+- **★ A coverage record on every run** — `run.json` and `verdict.json` say whether the council had
+  the briefing only or a tree, which tools seats and judges had, the briefing's size, and the bytes
+  and files shown of the total when the caller declares them (`--coverage`, MCP `coverage`); the
+  reports, the Workspace and the PR comment print it as one line. *(M)*
+- **A seat that runs out of output room is retried once at double the budget** — on one verified
+  engine of its own, with the reason said when the retry cannot run; its findings repairs run at
+  the doubled budget too, and a seat whose findings never reached the tally is announced and makes
+  the run exit 2. (#309) *(M)*
+- **Model notes on tool-using seats** — measured over two sets of eight review runs with read
+  tools: kimi is a bad choice for such a seat, glm-5.3 held up. *(S)*
+> Why here: a paid probe on the eight areas of the 4.17 review showed blind seats were wrong on
+> about four claims in ten and seats with read tools on about one in fifty. Read access for seats
+> and judges is the larger change and comes in later steps of #307; this release makes the
+> briefing-only council honest about its limits first, so the later steps can be measured against
+> a labelled baseline. The PR diff a CI judge now sees is text its author wrote, behind a fence
+> only; that exposure is stated in the CHANGELOG and is not closed here.
 
 ## Backlog (tracked, not scheduled)
 
