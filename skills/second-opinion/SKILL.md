@@ -217,7 +217,7 @@ relaunch. See §5.4.
 **Disclose the run shape up front**, naming the intent and any enabled elements and their cost
 impact — e.g.:
 
-> This run uses 3 council models across 2 engine waves + 1 chair call (~7 model runs), ~10 min.
+> This run uses 3 council models across 2 engine waves + 1 chair call (~7 model runs), ~10 min briefing-only (11 to 20 min when the seats read a repository copy, measured once).
 
 or, in task mode:
 
@@ -227,6 +227,18 @@ or, in task mode:
 or, with elements enabled:
 
 > This run uses 3 council models across 2 engine waves + 1 chair call, with **critic seat + debate mode ON** (~7 base runs + up to 6 rebuttal calls), ~15 min.
+
+**Say what the seats can read, and what it costs in time.** This skill starts runs through the CLI
+from the user's project, so inside a git repository a review run gives its seats a read-only copy of
+the repository by default. Run `git rev-parse --show-toplevel` from the folder you will launch in.
+If it succeeds and the run is a review, tell the user before launch: "In a git repository the CLI
+gives each seat a temporary read-only copy of the repository (`<top folder>`; secret and common
+credential files are left out), so the files the seats open are sent to the seat models' providers,
+and the reviews that quote them go to the judges and the chair. It takes about 11 to 20 minutes
+instead of about 7 (measured once). Reply 'briefing only' to turn that off." If the user answers
+briefing only, add `--no-tree` to the launch command. If the run is outside a repository, or you use
+the MCP tool, say "seats see the briefing only". The launch confirmation must name which of the two
+applies. Never launch a review in a repository without having said this.
 
 Then **wait for confirmation**. Never launch without it.
 
@@ -285,8 +297,8 @@ Preferred: call `amicus_wait` with the runId — one blocking call; re-call it w
 `timedOut: true`. Fallback: poll `amicus_status`, which shows stage progression. Then read the
 run-folder artifacts with the host's file tools. Council JSON returned by the MCP tools arrives
 wrapped in the `<untrusted_sidecar_output>` fence — parse the JSON from inside the fence; CLI
-`--json` output remains unfenced. The council's briefings are always self-contained, so MCP
-transport is equivalent.
+`--json` output remains unfenced. Over MCP a review is briefing-only in this release, so a run
+launched by MCP and one launched by the CLI in a git repository do not read the same material.
 
 **When the run returns, read `run.json` and the exit code — never present a degraded run as
 clean.** The engine owns degradation; you own disclosure and the user's choice:

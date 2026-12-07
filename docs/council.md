@@ -163,8 +163,10 @@ Key semantics:
   gave seats a copy prints `Coverage: seats could read a copy of the repository (<source>, <n> files, <n> bytes) with glob, grep, read; briefing …`,
   where `<source>` is `working tree`, `ref <ref>` or `prepared folder`; a `tree` record that does not
   validate when read back prints `(details unavailable)` in place of that parenthesis, and the line
-  never claims the live folder was read. The Council Review workflow's PR comment footer carries this
-  line whenever the run has one; the workflow itself passes no tree flag. The MCP tool `amicus_council_run` takes the same four numbers as a
+  never claims the live folder was read. The Council Review workflow's PR comment footer does not
+  print this line: it prints a shorter `coverage:` text built from the briefing numbers only
+  (`coverage: <n> of <m> bytes, <n> of <m> files`, or `coverage: briefing only, totals not
+  declared`) and does not mention a copy; the workflow makes no copy in this release. The MCP tool `amicus_council_run` takes the same four numbers as a
   `coverage` object.
 - `--timeout` is the **per-leg** timeout (existing fanout semantics); there is no run-level
   watchdog in v4.0 — bound the aggregate with your CI job timeout.
@@ -452,7 +454,8 @@ caveat beside the adjudications it is weighing. Peer agreement on a generative b
 between models trained on overlapping priors — a tier says *how many peers concurred*, never *that
 the claim was checked*.
 
-**Review runs are byte-identical.** Not "unchanged as far as we know": the review path composes
+**Review runs are byte-identical** (without a tree: a tree run's seat prompt carries one more
+sentence, see Seats read a copy of the repository). Not "unchanged as far as we know": the review path composes
 through the same dispatcher, and the shared packet — section headers, `Review by <model>` labels,
 empty-section wordings — is used verbatim in both intents. One vocabulary, two instructions.
 
@@ -496,8 +499,8 @@ declares. `--agent Plan|Build` is the escape hatch: every leg runs on the engine
 council agents, no allowlist; it cannot be combined with `--tools` or with a tree flag. On a review
 run it is deprecated: the CLI prints a Notice (`--agent on a review run is deprecated; inside a git
 repository seats get a read-only copy of the working tree by default (--tree). --agent will be
-removed for review runs once judges can read a tree.`), and it will be removed for review runs once
-judges can read a copy (step 4 of #307, not in this release). A task run keeps it. Its legs run with the run
+removed for review runs once judges can read a tree.`); the Notice announces that intent, and no
+release date is set. A task run keeps `--agent`. Its legs run with the run
 directory (inside the project) as their working directory, so a seat can read the run's own
 records, the label map included — use it only where that is acceptable.
 `Build` is edit-capable: unlike the council agents' fenced allowlist, it can edit files and run
@@ -522,7 +525,7 @@ before any launch if an `opencode.json` or `.opencode/agent` file the engine loa
 directory (the tree's, when the project is trusted, or your global config) altered them — naming that config as the cause
 and `--agent` as the knowingly-unprotected alternative (ruling P2-R33). No `external_directory`
 allow after the wildcard deny is exempt: any one reads as a widened agent and refuses the run
-(ruling P2-R40). Before #307 step 3a the engine's own tool-output cache was exempt (ruling
+(ruling P2-R40). Before this release the engine's own tool-output cache was exempt (ruling
 P2-R42); it is not any more. Each council agent now also denies, by name, the folder pattern
 the engine uses for that cache (`<data>/opencode/tool-output/*`, where `<data>` is
 `$XDG_DATA_HOME` when set, else `<home>/.local/share`, spelled exactly as the engine spells it),
@@ -599,10 +602,10 @@ it in only where that is acceptable; the CLI prints a Notice when you do.
 
 ### Seats read a copy of the repository
 
-(#307, step 3a.) A review run can give its stage-1 seats `read`, `glob` and `grep` on a **copy**
-of the repository, so a seat can open the code a finding depends on instead of working from the
-briefing alone. The copy is a temporary folder (a "tree snapshot"). The seats' working folder is
-that copy and nothing else; they never read the live project folder.
+A review run can give its stage-1 seats `read`, `glob` and `grep` on a **copy** of the repository,
+so a seat can open the code a finding depends on instead of working from the briefing alone. The
+copy is a temporary folder (a "tree snapshot"); a run that makes one is a **tree run**. The seats'
+working folder is that copy and nothing else; they never read the live project folder.
 
 **The flags.**
 
@@ -614,28 +617,32 @@ that copy and nothing else; they never read the live project folder.
 | `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. |
 
 Give at most one of the three source flags. `--tree` takes no value: `--tree main` and
-`--tree false` are refused, and `--tree-ref` and `--tree-from` need one.
+`--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
+`--tree-from` need one.
 
 **The default.** A **review** run started **from the CLI** inside a git repository behaves as if
 `--tree` were typed. This is a behaviour change in this release: before it, such a run gave seats
 no tools. It does not apply to:
 
 - task runs (`--intent task`);
-- runs outside a git repository (one Notice: `this folder is not a git repository, so seats see
+- runs outside a git repository, or where git cannot be run or refuses the folder (one Notice,
+  which says `not a git repository` in either case: `this folder is not a git repository, so seats see
   the briefing only; pass --tree-from <dir> to give them a folder to read.`);
 - runs with `--agent` or with a local `--tools` id (`read`, `grep`, `glob`, `bash`, ...), which
   keep what they had;
 - runs started through the MCP server (`amicus_council_run`), which pass `--no-tree` to the run
-  they start in this release; the default for MCP is a later step (3b);
-- the Council Review GitHub Action, which passes no tree flag in this release.
+  they start in this release; an MCP-started run has no copy, and the default for MCP is a later
+  release;
+- the Council Review GitHub Action. It runs without a checkout, so its working folder is not a git
+  repository: it stays briefing-only in this release, and one extra Notice appears in its log.
 
 A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it gains `read`,
 `glob` and `grep` on the copy as well.
 
 **The copy is of the repository's top folder**, wherever in the repository the run starts, not of
 the folder the run started in. `git rev-parse --show-toplevel` decides it, and
-`GIT_CEILING_DIRECTORIES`, if you set it, is honoured. The default prints this Notice on stderr,
-then the one below it:
+`GIT_CEILING_DIRECTORIES`, if you set it, is honoured. The default prints both Notices below on
+stderr; a typed flag prints only the second:
 
 ```
 Notice: this review run is inside a git repository, so seats get a read-only copy of its working tree by default (more of the repository is sent to the model providers than the briefing alone); pass --no-tree for a briefing-only run. Copied: <repository top> (<n> files).
@@ -650,19 +657,23 @@ Notice: seats can read a copy of <source> (<n> files, <n> bytes; withheld: <coun
 **When the default cannot be built, the run goes ahead without it.** An untyped default never
 refuses a run that worked before. The run proceeds briefing-only and prints one Notice,
 `the working-tree copy a review run makes by default was skipped (<reason>), so the seats have no read access this run and see the briefing only; pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`
-The reasons are: the copy is over the caps (below); git is older than 2.45 and the repository is a
-partial clone; git failed or timed out (60 seconds per git call); no temporary folder could be
-made; the repository's top folder is, or contains, your home folder (a dotfiles repository would
-otherwise send personal files to every provider); the copy would hold no files; or one of this
-run's own record paths (`--out-dir`, `--claude-review`, `--coverage`) holds the whole repository.
-**A typed `--tree`, `--tree-ref` or `--tree-from` refuses in those cases instead** (exit 1,
-`BAD_ARGS`, a message starting `Error: ` that names the flag), before anything is launched or spent.
+The reasons include: the copy is over the caps (below); git is older than 2.45 and the repository
+is a partial clone; git failed or timed out (60 seconds per git call); no temporary folder could be
+made; the copy would hold no files; one of this run's own record paths (`--out-dir`,
+`--claude-review`, `--coverage`) holds the whole repository; any other failure to build the copy
+(the notice prints the reason); and, only for the default, that the repository's top folder is, or
+contains, your home folder (a dotfiles repository would otherwise send personal files to every
+provider).
+**A typed `--tree`, `--tree-ref` or `--tree-from` refuses for every reason above except the
+home-folder one** (exit 1, `BAD_ARGS`, a message starting `Error: ` that names the flag), before
+anything is launched or spent. A typed `--tree` in a repository that holds your home folder copies
+it, subject to the caps: that is how a dotfiles user opts in.
 
 **What the copy leaves out, and why.** Each is counted and named in the notice.
 
 | Left out | Why |
 |---|---|
-| Secret files: names matching `*.env`, `*.env.*`, `*.envrc` | They hold credentials. Names are compared case-insensitively at every depth. |
+| Secret files: names matching `*.env`, `*.env.*`, `*.envrc`; and common credential files: `.npmrc`, `.netrc`, `_netrc`, `.pypirc`, `.git-credentials`, `.dockercfg`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (their `.pub` halves are kept), any `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `.aws/credentials`, `.docker/config.json`, and the whole `.ssh/` and `.gnupg/` folders | They hold credentials. Names are compared case-insensitively at every depth. **Other secrets, such as a key or token written inside an ordinary source or config file, are not detected and are copied.** |
 | Engine configuration: `opencode.json`, `opencode.jsonc`, any `.opencode` folder | A copy's own engine configuration would merge into the seat's agent. |
 | Instruction files: `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` | The engine would load them as instructions to the seat. |
 | The `.git` folder (any path with a `.git` segment) | History and repository configuration are not the files under review. |
@@ -673,12 +684,34 @@ run's own record paths (`--out-dir`, `--claude-review`, `--coverage`) holds the 
 
 amicus's own records are: this run's `--claude-review` file, `--out-dir` folder (or the default run
 folder) and `--coverage` file; `.claude/amicus_sessions/`; a folder named `council-` plus eight
-hexadecimal digits; any folder that directly holds an amicus `run.json` (a `type` of `council-run`
-and a `runId`) or `verdict.json` (an `overallVerdict` key), whatever the folder is called; and a
-`*-council` or `*-council-<n>` folder that holds `review-*.md` files. At the top of the source only
-the record files themselves are left out. A folder you named `council-notes` is kept. **The
-briefing file is not left out**: its text is already in every seat's prompt, and it may be the
-very file under review.
+hexadecimal digits; and records found by what a folder holds, whatever it is called:
+
+- a folder that directly holds an amicus `run.json` (a `type` of `council-run` and a `runId`) or
+  `verdict.json` (an `overallVerdict` key, or the shape older releases wrote: `schemaVersion`,
+  `runId`, `findings`, `streetCred`) is left out whole;
+- a `*-council` or `*-council-<n>` folder that holds `review-*.md` files is left out whole;
+- at the **top of the source** only the record files are left out, plus, when one of them is
+  confirmed as a record, the files amicus and the second-opinion skill write beside it:
+  `spawn.pid`, `briefing.md`, `briefing-stage1.md`, `coverage.json`, `bundle-stage2.md`,
+  `chair-packet.md`, `chair-output.md`, `tally-input.json`, `tally.json`, `tally-provisional.json`,
+  `debate.json`, `revote-bundle.md`, `report.html`, `debug.log`, `events.jsonl`, `decisions.json`,
+  `report.md`, `answer.md`, `crossreview-matrix.md`, `verdict.md`, files named `review-*.md`,
+  `judge-*.md`, `rebuttal-*.md`, `revote-*.md` and `_tmp-*.md`, the leftovers `run.json.corrupt-*`
+  and `.<name>.<pid>.<12 hex digits>.tmp`, and a `_scratch/` folder;
+- a `run.json` or `verdict.json` that cannot be judged (a link, unreadable, over 8 MB, or a git
+  object that is missing) is treated as a record (at the top of the source it leaves out only
+  itself);
+- record files that `.gitignore` hides are looked for on disk for a working-tree copy, so a folder
+  whose `run.json` git ignores is still left out;
+- a `--tree-ref` copy reads each candidate `run.json` and `verdict.json` once; those bytes count
+  against the byte cap and the files against the file cap, so a ref copy can be refused for that.
+
+This can hide a file of your own that has one of those names and a record's content, or that sits
+beside a record at the top of the source (a `report.html` of yours next to a run's); the notice
+shows the count (`amicus records`). A folder you named `council-notes` is kept. **The briefing
+file is not left out** (its text is already in every seat's prompt, and it may be the very file
+under review), unless it sits inside a folder that is left out, such as the run folder or
+`--out-dir`, or beside a confirmed record at the top of the source.
 
 **Caps.** The copy is refused when it would hold more than 20,000 files or 200 MB. Raise the caps
 with `AMICUS_TREE_MAX_FILES` and `AMICUS_TREE_MAX_MB` (positive whole numbers; any other value is
@@ -690,22 +723,31 @@ name starts `amicus-tree-`. The folder is not private: on Windows it is created 
 local processes, and any process of your account can find the fixed name prefix. It is removed
 when the run ends, on a normal exit, an error, or a forced exit of the process. A run killed hard
 (power loss, `kill -9`) runs no cleanup and leaves its folder behind; the next run that makes a
-copy removes any `amicus-tree-*` folder older than 24 hours. Neither the copy's path nor its
-contents appear in a prompt, `run.json`, `verdict.json` or a report; the path may appear in a
-stderr notice or refusal. The run folder may stay inside the project on a tree run (the seats
-never read it; see the placement rule above).
+copy removes any `amicus-tree-*` folder older than 24 hours. amicus does not write the copy's path
+or its files into a prompt or a record itself. What a seat chooses to quote from a file it opened,
+or a path its tool results showed it, can appear in its review, and so in what the judges and the
+chair receive and in the report. The path may also appear in a stderr notice or refusal. The run
+folder may stay inside the project on a tree run (the seats never read it; see the placement rule
+above).
 
 **What is sent to the model providers.** More than a hand-packed briefing sends. A seat chooses
-which files to open, and everything its `read`, `glob` and `grep` calls return is sent to the
-provider that seat's model runs on, under that provider's privacy policy (a local model provider
-keeps it on your machine). Secret-named files are left out, but a secret inside any other file
-is not. To send the briefing alone, pass `--no-tree`. See [PRIVACY.md](../PRIVACY.md).
+which files to open. The file names and file contents its `read`, `glob` and `grep` calls return
+are sent to the provider that seat's model runs on, under that provider's privacy policy (a local
+model provider keeps them on your machine). A seat's review may quote what it opened, and the
+reviews go to the judges and the chair, so quoted excerpts and file names can reach their
+providers too, which can be other providers than the seat's. Secret-named files are left out, but
+a secret inside any other file is not. To send the briefing alone, pass `--no-tree`. See
+[PRIVACY.md](../PRIVACY.md).
 
-**Run time and cost.** Seats that read take longer and spend more. In the pre-release probe (eight
-runs with a glm seat) a run took 11 to 20 minutes against about 7 for a briefing-only run; the
-runs of a kimi arm took 11 to 42 minutes; and one tool-using seat leg cost $0.19 to $0.97 (glm) or
-$0.96 to $6.50 (kimi). These are single-probe figures, not a promise for your repository or models. A seat whose alias or model id contains `kimi` also prints
-`Notice: kimi did poorly as a tool-using seat when measured (timeouts, lost seats, cost); consider another model for that seat, or --no-tree.` (the alias or model id is printed as typed, and the run goes ahead).
+**Run time and cost.** Seats that read take longer. In one pre-release probe, with seats reading
+a clone through `--tools` before the snapshot existed, a run with a glm seat took 11 to 20
+minutes against about 7 for a briefing-only run (eight runs), and the runs of a kimi arm took 11 to
+42 minutes. Cost depended on the model: one tool-using seat leg cost $0.19 to $0.97 (glm) or $0.96
+to $6.50 (kimi); the eight glm runs cost less in total than the briefing-only baseline, and the
+kimi arm cost 2.9 times it. These are single-probe figures, not a promise for your repository or
+models; the time to build the copy is not in them. A seat whose alias or model id starts with
+`kimi`, or has `kimi` right after a `/` or `-`, also prints
+`Notice: <alias> did poorly as a tool-using seat when measured (timeouts, lost seats, cost); consider another model for that seat, or --no-tree.` (`<alias>` is the seat as typed, and the run goes ahead).
 
 **Refusals** (typed flags; each is raised before the run folder is written, with
 `BAD_ARGS`):
@@ -715,15 +757,16 @@ $0.96 to $6.50 (kimi). These are single-probe figures, not a promise for your re
 - a tree flag with `--agent`: `--tree, --tree-ref or --tree-from cannot be combined with --agent: the override runs every leg on the engine's own agent with that agent's own tool set, not on the copy; drop one of them`;
 - a tree flag with a local `--tools` id: `a tree run already gives seats read, glob and grep on the copy, so --tools <ids> would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
 - a tree flag with `--intent task`: `--tree, --tree-ref or --tree-from apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
-- `--tree` given a value (`--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`, or, for a separate word after it, `--tree does not take a separate value: write --tree=false to turn it off, …`);
+- `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
 - `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
 - a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
 - git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch;
 - a copy over the caps, or that would hold no files (`... would give the seats a copy with no files to read; name a source that holds files`), or whose source is held by one of this run's own record paths.
 
-The engine repeats the combination refusals and adds three of its own (a tree whose folder is
-unusable, a tree that contains the live project or the run folder, or one with no known source),
-and one more: a tree run whose engine cannot list its tools is refused
+The engine repeats the combination refusals and adds refusals for a tree whose folder is unusable
+(not an existing folder given by an absolute path), a tree with no known source, and four
+placement cases: the run folder inside the copy, the live project inside the copy, and the copy
+inside the project or inside the run folder. It adds one more: a tree run whose engine cannot list its tools is refused
 (`a tree run gives its seats read, glob and grep on the copy, but the run's engine did not list its tools ... nothing was launched`),
 because seats promised read access that cannot be confirmed would fail silently. `--no-tree` is the
 way through that one.
@@ -750,9 +793,10 @@ engine behaviour found by measurement, not on a documented engine guarantee. If 
 re-adds access, the launch check refuses the run (`the engine re-added access to its tool-output
 folder, so the seat is not confined; amicus refused the run`), naming both folder patterns.
 
-**What judges see.** Only the briefing. The Stage-2 judges, the debate legs and the chair have no
-tools and cannot read the copy; reading by judges is step 4 of #307 and is not in this
-release. A seat's finding that rests on a file the seat read is judged from the seat's text.
+**What judges see.** The only source material the Stage-2 judges, the debate legs and the chair
+can read is the briefing: they have no tools and cannot open the copy. Giving judges read access
+is a later release. They do read the seats' reviews, which may quote what a seat opened, so a
+finding that rests on a file the seat read is judged from the seat's text.
 
 ### Debate mode
 
