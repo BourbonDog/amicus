@@ -181,3 +181,64 @@ describe('no tree: the gate runs once', () => {
     expect(deps.listEngineToolIdsFn).not.toHaveBeenCalled(); // a no-tree review seat holds no tools: nothing to declare
   });
 });
+
+/**
+ * Council round 2 review M2: a failed first engine start on a default tree is not left behind by the restart. Only the
+ * surviving attempt's outcome is recorded (run.json `degrades`) and printed. Named mutant STALEDEGRADE (tree-fallback.js:
+ * the first attempt notes into the real sink): both rows redden.
+ */
+describe('review M2: the first attempt\'s degrade does not survive a restart', () => {
+  const { createDegradeSink } = require('../../src/council/run-degrade');
+  const sinkFor = () => {
+    const degraded = { value: false };
+    const lines = [];
+    return { degraded, lines, degrade: createDegradeSink({ runDir, degraded, write: (s) => lines.push(s) }) };
+  };
+
+  test('first start fails, second succeeds: no degrade recorded or printed, the run is not degraded', async () => {
+    const { servers, o, deps } = harness();
+    const start = deps.startOpenCodeServerFn;
+    let calls = 0;
+    deps.startOpenCodeServerFn = async (...a) => { calls += 1; if (calls === 1) { throw new Error('first start failed'); } return start(...a); };
+    const { degraded, lines, degrade } = sinkFor();
+    const gate = await seatToolsGate(o, deps, degrade);
+    expect(gate.error).toBeNull();
+    expect(servers).toHaveLength(1);
+    expect(degraded.value).toBe(false);
+    expect(lines).toEqual([]);
+    const run = runState.readRun(runDir);
+    expect(run.degrades).toBeUndefined();
+    expect(run).not.toHaveProperty('sharedServerUnavailable');
+    expect(run.sharedServer.goPid).toBe(servers[0].goPid);
+  });
+
+  test('both starts fail: the degrade is recorded and printed once, the run is degraded', async () => {
+    const { o, deps } = harness();
+    deps.startOpenCodeServerFn = async () => { throw new Error('no engine'); };
+    const { degraded, lines, degrade } = sinkFor();
+    const gate = await seatToolsGate(o, deps, degrade);
+    expect(gate.error).toBeNull();
+    expect(degraded.value).toBe(true);
+    expect(lines).toHaveLength(1);
+    expect(runState.readRun(runDir).degrades).toHaveLength(1);
+    expect(runState.readRun(runDir).sharedServerUnavailable.error).toBe('no engine');
+  });
+
+  test('a default that stands (no restart) still records its first attempt\'s degrade', async () => {
+    const { o, deps } = harness();
+    deps.startOpenCodeServerFn = async () => { throw new Error('no engine'); };
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']); // the tree is not refused
+    deps.listEngineAgentsFn = jest.fn(async () => ([
+      { name: 'council-seat', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' },
+        ...['glob', 'grep', 'read'].map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+        ...['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' }))] },
+      { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] },
+    ]));
+    const { degraded, lines, degrade } = sinkFor();
+    const gate = await seatToolsGate(o, deps, degrade);
+    expect(gate.error).toBeNull();
+    expect(o.tree).toBeDefined();
+    expect(degraded.value).toBe(true);
+    expect(lines).toHaveLength(1);
+  });
+});

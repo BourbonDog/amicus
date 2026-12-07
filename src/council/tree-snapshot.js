@@ -139,6 +139,9 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
   // Council round 2 B2: a copied file is whole or absent. Write until every byte is written; on any error after the file
   // was created, close it, remove it and count it 'unreadable' (the copy goes on, as for any file that cannot be copied).
   // Named mutant PARTIALFILEKEPT: delete the unlink line below (a short or failed write then leaves a part file).
+  // M6: the descriptor is closed at most once (a close that throws is not retried on a number the OS may have reused).
+  const close = (n) => (deps.closeSync ? deps.closeSync(n) : fs.closeSync(n));
+  let open = true;
   try {
     let off = 0;
     while (off < data.length) {
@@ -146,9 +149,10 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
       if (!(n > 0)) { throw new Error('the write made no progress'); }
       off += n;
     }
-    fs.closeSync(fd);
+    open = false;
+    close(fd);
   } catch {
-    try { fs.closeSync(fd); } catch { /* already closed */ }
+    if (open) { open = false; try { close(fd); } catch { /* the write already failed */ } }
     try { fs.unlinkSync(target); } catch { /* best effort: the copy's folder is removed at release */ }
     return { ok: false, reason: 'unreadable' };
   }

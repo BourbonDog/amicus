@@ -56,11 +56,16 @@ async function seatToolsGate(o, deps, degrade) {
   const server = require('./run-server');
   const defaulted = fallsBack(o);
   const seen = new Set(); // route notices print once even when the server starts twice
+  // Review M2: on a default tree the first attempt's degrades (a failed engine start) are held, and recorded only if that
+  // attempt is the one that stands; a restart drops them, so only the surviving attempt's outcome is recorded and printed.
+  // Named mutant STALEDEGRADE: make `sink` below always `degrade`.
+  const held = [];
+  let sink = defaulted ? { note: (r) => { held.push(r); } } : degrade;
   const prepare = async () => {
     const st = rst.preflightSeatTools(o);
     if (st.error) { return { error: st.error, sharedServer: null, acquired: false }; }
     Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents });
-    const shared = deps.launchers ? null : await server.acquireRunServer({ ...o, degrade }, { ...deps, routeNoticesSeen: seen });
+    const shared = deps.launchers ? null : await server.acquireRunServer({ ...o, degrade: sink }, { ...deps, routeNoticesSeen: seen });
     const ev = await rst.validateSeatToolsAgainstEngine(o, shared, deps);
     return { error: ev.error || null, toolsUnlisted: ev.toolsUnlisted === true, sharedServer: shared, acquired: !deps.launchers };
   };
@@ -76,12 +81,15 @@ async function seatToolsGate(o, deps, degrade) {
     // which drops a key whose value is undefined (run-state.js :: writeRun), so both keys leave run.json here.
     if (gate.acquired) { try { require('./run-state').checkpoint(o.runDir, { sharedServer: undefined, sharedServerUnavailable: undefined }); } catch { /* best effort */ } }
     dropDefaultTree(o);
+    held.length = 0; // the first attempt's degrades go with it
+    sink = degrade;
     gate = await prepare();
     if (!gate.error) {
       const say = deps.treeNotice || ((s) => process.stderr.write(`${s}\n`));
       say(require('./tree-default-text').treeDefaultSkipped(reason));
     }
   }
+  for (const r of held) { degrade.note(r); } // no restart: the first attempt stands, and so do its degrades
   // A2/C3: the copy is announced only now that the engine door has accepted it. Named mutant ANNOUNCEBEFOREDOOR lives in
   // cli-council-run-tree.js (print the notices before fn() again).
   if (!gate.error && o.tree && typeof o.tree.announce === 'function') { o.tree.announce(); }

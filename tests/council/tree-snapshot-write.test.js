@@ -78,3 +78,37 @@ test('a folder copy whose write throws mid-file counts it unreadable and goes on
     expect(r.tree.files).toBe(1);
   } finally { r.tree.release(); }
 });
+
+/** Council round 2 review M6: the descriptor is closed exactly once on every path. Named mutant DOUBLECLOSE: in the
+ *  catch, call close(fd) again without the `if (open)` guard: the "close throws" row reddens. */
+describe('the descriptor is closed once', () => {
+  const counting = (throwOnFirst) => {
+    const calls = [];
+    const closeSync = jest.fn((fd) => {
+      calls.push(fd);
+      fs.closeSync(fd);
+      if (throwOnFirst && calls.length === 1) { throw Object.assign(new Error('EIO: close'), { code: 'EIO' }); }
+    });
+    return { calls, closeSync };
+  };
+
+  test('a whole write closes once', () => {
+    const { calls, closeSync } = counting(false);
+    expect(writeSnapshotFile(tmp, 'a.txt', DATA, { files: 0, bytes: 0 }, { closeSync })).toEqual({ ok: true });
+    expect(calls).toHaveLength(1);
+  });
+
+  test('a write that throws closes once, then removes the file', () => {
+    const { calls, closeSync } = counting(false);
+    expect(writeSnapshotFile(tmp, 'a.txt', DATA, { files: 0, bytes: 0 }, { closeSync, writeSync: throwsAfter(3) })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(calls).toHaveLength(1);
+    expect(fs.existsSync(path.join(tmp, 'a.txt'))).toBe(false);
+  });
+
+  test('a close that throws after a whole write is not retried; the file is removed and reported unreadable', () => {
+    const { calls, closeSync } = counting(true);
+    expect(writeSnapshotFile(tmp, 'a.txt', DATA, { files: 0, bytes: 0 }, { closeSync })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(calls).toHaveLength(1);
+    expect(fs.existsSync(path.join(tmp, 'a.txt'))).toBe(false);
+  });
+});

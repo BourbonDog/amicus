@@ -106,7 +106,7 @@ async function runCouncil(options, deps = {}) {
 
   // Spec 2026-09-11 §4 (PR 2): seat tools decided + refused pre-spend, checked below.
   // Then the shared server (injected launchers bring their own transport; never throws, degrades to null), then the
-  // engine check; #307 C4: an untyped default tree refused for a reason of its own falls back to no tree (tree-fallback.js).
+  // engine check; #307: an untyped default tree refused for any reason falls back when the no-tree gate passes (tree-fallback.js).
   const gate = await require('./tree-fallback').seatToolsGate(o, deps, degrade);
   sharedServer = gate.sharedServer;
   if (gate.error) { return finalize(1, gate.error); }
