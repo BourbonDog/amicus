@@ -30,12 +30,15 @@ const { UNCHECKED_TIER, normalizeUnchecked } = require('./unchecked'); // #307
  * of them could check it: its raiser marked it and no two peers lifted the
  * mark, or its peers voted `unverifiable` at least as often as they agreed.
  * Three limits keep that honest. Two disputes still win over everything (the
- * Disputed rule is first). Any dispute keeps a finding OUT of Unchecked
- * (d === 0 is part of the rule), so one dispute with no agree is Contested
- * and the debate round can reopen it. And a raiser's mark is lifted when at
- * least two peers agree AND the run showed judges the material (`liftable`,
- * from `meta.judgeMaterial`); one agreeing peer does not lift it. With u = 0
- * and marked = false this is the cascade above, unchanged.
+ * Disputed rule is first). A finding that would be Unchecked but for a dispute
+ * is capped at Contested (never promoted to Confirmed by the cascade below),
+ * so the debate round can reopen it and one more dispute never moves a finding
+ * up. And a raiser's mark is lifted when at least two peers agree AND the run
+ * showed judges the material (`liftable`, from `meta.judgeMaterial`); a lifted
+ * finding is tiered by the ordinary rules, so it is still Unchecked when
+ * unverifiable votes are at least as many as its agrees. One agreeing peer
+ * does not lift a mark. With u = 0 and marked = false this is the cascade
+ * above, unchanged.
  * @param {number} a - peer agree count
  * @param {number} d - peer dispute count
  * @param {number} [u] - peer unverifiable count
@@ -47,11 +50,12 @@ function assignTier(a, d, u = 0, marked = false, liftable = false) {
   let tier;
   // Named mutant "UNCHECKEDBEFOREDISPUTED": rule 2 tested ahead of this one; reddens tests/council/tally.test.js "two disputing peers beat the raiser own mark: Disputed wins".
   if (d >= 2 && d > a) { tier = 'Disputed'; }
-  // Named mutant "DISPUTEHIDDEN": drop `d === 0 &&` here; reddens tests/council/tally.test.js "assignTier(%i,%i,%i,%s,%s) is %s" and "a finding with one dispute and one unverifiable peer vote is Contested with basis {a:0,d:1,n:0,u:1}".
+  // Named mutant "DISPUTEHIDDEN": `d === 0 ?` becomes `true ?`, so a dispute no longer keeps the finding out of Unchecked; reddens tests/council/tally.test.js "assignTier(%i,%i,%i,%s,%s) is %s" and "a finding with one dispute and one unverifiable peer vote is Contested with basis {a:0,d:1,n:0,u:1}".
+  // Named mutant "DISPUTEPROMOTES": the branch tests `d === 0 && wouldBeUnchecked`, so a disputed finding falls through to the old cascade and a2 d1 u2 is promoted to Confirmed; reddens tests/council/tally.test.js "assignTier(%i,%i,%i,%s,%s) is %s" (rows [2,1,2,false,false] and [2,1,0,true,false]).
   // Named mutant "MARKNEVERLIFTED": `lifted` is always false; reddens tests/council/tally.test.js "assignTier(%i,%i,%i,%s,%s) is %s" and "a marked finding with two agreeing peers is Unchecked without meta.judgeMaterial and Confirmed with it, and keeps its note in both".
   // Named mutant "LIFTWITHOUTMATERIAL": `lifted` drops `liftable &&`; reddens tests/council/tally.test.js "assignTier(%i,%i,%i,%s,%s) is %s" (row [2,0,0,true,false]).
   // Named mutant "LIFTONONEAGREE": `a >= 2` becomes `a >= 1` in `lifted`; reddens tests/council/tally.test.js "assignTier(%i,%i,%i,%s,%s) is %s" (row [1,0,0,true,true]) and "a marked finding with one agreeing peer stays Unchecked even when judges saw the material".
-  else if (d === 0 && ((marked && !(liftable && a >= 2)) || (u >= 1 && u >= a))) { tier = UNCHECKED_TIER; }
+  else if ((marked && !(liftable && a >= 2)) || (u >= 1 && u >= a)) { tier = d === 0 ? UNCHECKED_TIER : 'Contested'; }
   else if ((a >= 2 && a > d) || (a === 1 && d === 0)) { tier = 'Confirmed'; }
   else if (d >= 1) { tier = 'Contested'; }
   else { tier = 'Singleton'; }

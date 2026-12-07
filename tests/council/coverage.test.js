@@ -93,32 +93,32 @@ describe('coverageLine', () => {
   const brief = { briefing: 'x'.repeat(58637), seatTools: [], seatToolsLocal: false };
   test('declared, briefing only (verbatim)', () => {
     expect(coverageLine(buildCoverage(brief, GOOD))).toBe(
-      'Coverage: briefing only, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: no tools; judges: no tools, shown the material');
+      'Coverage: briefing only, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: no tools; judges: no tools, material prepared for judges in full');
   });
   test('not declared (verbatim)', () => {
     expect(coverageLine(buildCoverage(brief, null))).toBe(
-      'Coverage: not declared; the council saw the briefing only (58,637 bytes); seats: no tools; judges: no tools, shown the material');
+      'Coverage: not declared; the council saw the briefing only (58,637 bytes); seats: no tools; judges: no tools, material prepared for judges in full');
   });
   test('tree, not declared and declared (tool names sorted)', () => {
     const tree = { ...brief, seatTools: ['read', 'glob', 'grep'], seatToolsLocal: true };
     expect(coverageLine(buildCoverage(tree, null))).toBe(
-      'Coverage: seats could read the project folder (glob, grep, read); briefing 58,637 bytes; totals not declared; judges: no tools, shown the material');
+      'Coverage: seats could read the project folder (glob, grep, read); briefing 58,637 bytes; totals not declared; judges: no tools, material prepared for judges in full');
     expect(coverageLine(buildCoverage(tree, GOOD))).toBe(
-      'Coverage: seats could read the project folder (glob, grep, read); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: no tools, shown the material');
+      'Coverage: seats could read the project folder (glob, grep, read); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: no tools, material prepared for judges in full');
   });
   test('--agent, not declared and declared', () => {
     const ag = { ...brief, agent: 'Plan' };
     expect(coverageLine(buildCoverage(ag, null))).toBe(
-      'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; totals not declared; judges: agent:Plan, shown the material');
+      'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; totals not declared; judges: agent:Plan, material prepared for judges in full');
     expect(coverageLine(buildCoverage(ag, GOOD))).toBe(
-      'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: agent:Plan, shown the material');
+      'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: agent:Plan, material prepared for judges in full');
   });
   test('briefing-only with a remote tool names it and says the web tools reached beyond the briefing (m7)', () => {
     const web = { ...brief, seatTools: ['webfetch'] };
     expect(coverageLine(buildCoverage(web, null))).toBe(
-      'Coverage: not declared; the council saw the briefing and what its web tools fetched (58,637 bytes of briefing); seats: webfetch; judges: no tools, shown the material');
+      'Coverage: not declared; the council saw the briefing and what its web tools fetched (58,637 bytes of briefing); seats: webfetch; judges: no tools, material prepared for judges in full');
     expect(coverageLine(buildCoverage(web, GOOD))).toBe(
-      'Coverage: briefing plus web tools, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: webfetch; judges: no tools, shown the material');
+      'Coverage: briefing plus web tools, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: webfetch; judges: no tools, material prepared for judges in full');
   });
   test('grouping does not depend on the machine locale', () => {
     const spy = jest.spyOn(Number.prototype, 'toLocaleString').mockReturnValue('1.234');

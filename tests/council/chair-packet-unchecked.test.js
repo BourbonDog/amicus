@@ -26,7 +26,7 @@ describe('review chair packet', () => {
   });
   test('a run with no Unchecked finding has the packet it had before', () => {
     expect(base(WITHOUT)).not.toContain('Unchecked');
-    expect(base({ ...WITHOUT, Unchecked: 0 })).not.toContain('claims no peer on the council could check');
+    expect(base({ ...WITHOUT, Unchecked: 0 })).not.toContain(CHAIR_UNCHECKED_RULE);
     expect(base(WITHOUT)).toBe(base(WITHOUT, 'review'));
   });
 });
@@ -40,7 +40,7 @@ describe('task chair packet', () => {
     expect(p.indexOf(TASK_CHAIR_UNCHECKED_RULE)).toBeLessThan(p.indexOf('ANSWER: Converged'));
   });
   test('a task run with no Unchecked finding has no rule', () => {
-    expect(base(WITHOUT, 'task')).not.toContain('claims no peer on the council could check');
+    expect(base(WITHOUT, 'task')).not.toContain(TASK_CHAIR_UNCHECKED_RULE);
   });
 });
 

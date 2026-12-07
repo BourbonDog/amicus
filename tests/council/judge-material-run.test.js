@@ -27,11 +27,14 @@ test('a review run with a briefing: meta.judgeMaterial true in tally-input and t
   expect((readDoc('run.json').degrades || []).filter(d => d.channel === 'judge-material-cut')).toHaveLength(0);
 });
 
-test('a run with an empty briefing keeps the key out of every document', async () => {
-  await drive({ briefing: '' }).catch(() => {});
-  for (const f of ['tally-input.json', 'tally.json']) {
-    if (fs.existsSync(path.join(tmp, 'council-abc123', f))) { expect('judgeMaterial' in readDoc(f).meta).toBe(false); }
-  }
+test('no briefing, no flag: judgesSawMaterial is false and buildTallyInput leaves the key out; only the literal true writes it', () => {
+  const { judgesSawMaterial } = require('../../src/council/coverage');
+  const { buildTallyInput } = require('../../src/council/run-assemble');
+  for (const briefing of ['', '   ', '\n \t', undefined, 42]) { expect(judgesSawMaterial({ briefing })).toBe(false); }
+  expect(judgesSawMaterial({ briefing: 'x' })).toBe(true);
+  const args = { runId: 'r', date: 'd', bench: ['a'], chair: 'c', reviews: [], judgeResults: [], chairStats: null };
+  for (const flag of [undefined, false, 'yes', 1]) { expect('judgeMaterial' in buildTallyInput({ ...args, judgeMaterial: flag }).meta).toBe(false); }
+  expect(buildTallyInput({ ...args, judgeMaterial: true }).meta.judgeMaterial).toBe(true);
 });
 
 test('a briefing over the cap: one info note, exit code unchanged, the bundle ends on the notice, coverage says how much', async () => {

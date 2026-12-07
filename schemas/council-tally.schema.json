@@ -24,7 +24,7 @@
         },
         "judgeMaterial": {
           "type": "boolean",
-          "description": "#307, optional, emit-when-true. The run showed its judges the material under review (the briefing): a marked finding that two peers agree with is then Confirmed rather than Unchecked. A cut material still counts; the cut is disclosed on the `judge-material-cut` note and in the coverage record. Hand-assembled input without it keeps every mark un-liftable."
+          "description": "#307, optional, emit-when-true. The run prepared the material under review (the briefing) for its judges: a raiser's mark that two peers agree with is then lifted, and the finding is tiered by the ordinary rules rather than held in Unchecked. A cut material still counts; the cut is disclosed on the `judge-material-cut` note and in the coverage record. Hand-assembled input without it keeps every mark un-liftable."
         },
         "intent": {
           "enum": ["review", "task"],

@@ -46,7 +46,7 @@ describe('judgeMaterial', () => {
     expect(m.text).toBe(text.slice(0, CAP));
   });
 
-  test('a newline 1999 characters before the cap is used; one 2001 before is not', () => {
+  test('a newline exactly 2000 characters before the cap is used; one 2001 before is not', () => {
     const near = `${'n'.repeat(CAP - 2000)}\n${'m'.repeat(CAP)}`; // newline at index CAP-2000: inside the window
     expect(fb.judgeMaterial(near).shown).toBe(CAP - 2000);
     const far = `${'n'.repeat(CAP - 2001)}\n${'m'.repeat(CAP)}`;
@@ -125,14 +125,14 @@ describe('coverage', () => {
     expect(c.parts[0].judgeMaterial).toEqual({ shown: CAP + 10, total: CAP + 10 });
   });
 
-  test('the line ends with "; judges: no tools, shown the material" when all of it was shown', () => {
+  test('the line ends with "; judges: no tools, material prepared for judges in full" when all of it is prepared', () => {
     expect(cov.coverageLine(base([part({ shown: 3, total: 3 })])))
-      .toBe('Coverage: not declared; the council saw the briefing only (5 bytes); seats: no tools; judges: no tools, shown the material');
+      .toBe('Coverage: not declared; the council saw the briefing only (5 bytes); seats: no tools; judges: no tools, material prepared for judges in full');
   });
 
-  test('and "shown N of M characters of the material" (thousands grouped) when it was cut', () => {
+  test('and "material prepared for judges: N of M characters" (thousands grouped) when it was cut', () => {
     expect(cov.coverageLine(base([part({ shown: 299000, total: 1234567 })])))
-      .toBe('Coverage: not declared; the council saw the briefing only (5 bytes); seats: no tools; judges: no tools, shown 299,000 of 1,234,567 characters of the material');
+      .toBe('Coverage: not declared; the council saw the briefing only (5 bytes); seats: no tools; judges: no tools, material prepared for judges: 299,000 of 1,234,567 characters');
   });
 
   test('a record without judgeMaterial prints exactly what it printed', () => {

@@ -3337,6 +3337,14 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         const v = currentVerdict({ coverage: { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 5000 }] } });
         expect(sticky(v).trimEnd().split('\n').pop()).toContain('seats reviewed: 3 of 4 (1 unverified) · coverage: briefing only, totals not declared · chair: gemini · ');
       });
+      test('a cut judge material adds "judge material: N of M characters" to the footer; uncut, non-numeric or missing adds nothing', () => {
+        const part = (jm) => ({ briefingBytes: 5000, shown: { bytes: 10, files: 1 }, total: { bytes: 20, files: 2 }, ...(jm === undefined ? {} : { judgeMaterial: jm }) });
+        const last = (jm) => sticky(currentVerdict({ coverage: { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [part(jm)] } })).trimEnd().split('\n').pop();
+        expect(last({ shown: 299000, total: 1234567 })).toContain('coverage: 10 of 20 bytes, 1 of 2 files, judge material: 299000 of 1234567 characters · chair: gemini · ');
+        for (const jm of [{ shown: 5, total: 5 }, { shown: 'a', total: 9 }, { shown: 1 }, null, undefined]) {
+          expect(last(jm)).toContain('coverage: 10 of 20 bytes, 1 of 2 files · chair: gemini · ');
+        }
+      });
       test('a malformed coverage block does not end the step', () => {
         for (const coverage of [{ parts: 'x' }, { parts: [{ shown: 'many', total: { bytes: 1, files: 1 } }] }, { parts: [] }]) {
           expect(sticky(currentVerdict({ coverage })).trimEnd().split('\n').pop()).toContain('coverage: briefing only, totals not declared · chair: gemini');

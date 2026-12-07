@@ -63,7 +63,7 @@ function checkDeclared(doc) {
 }
 
 /**
- * What the run's Stage-2 judges were shown of the briefing, in characters: `{shown, total}`, or null
+ * What the run's Stage-2 judge bundle is prepared to carry of the briefing, in characters: `{shown, total}`, or null
  * when they were shown none (an empty briefing). A review bundle is capped (briefing-fence.js ::
  * judgeMaterial, the one decision the bundle is built from); a task bundle carries the whole
  * briefing, so there shown equals total.
@@ -191,11 +191,12 @@ function coverageLine(c) {
   const declared = k.parts.every((p) => p.shown && p.total);
   const shown = declared ? `shown ${sum('shown', 'bytes')} of ${sum('total', 'bytes')} bytes and ${sum('shown', 'files')} of ${sum('total', 'files')} files` : null;
   const names = (a) => a.map((s) => safeFragment(s)).sort().join(', ');
-  // Owner ruling 2026-12-06: what the judges were shown of the material. A record without it prints what it always did.
+  // Owner ruling 2026-12-06: what was prepared for the judges of the material (recorded at preflight, so a run that stops before Stage 2 still carries it). A record without it prints what it always did.
   const seen = k.parts.filter((p) => p.judgeMaterial);
   const mShown = seen.reduce((n, p) => n + p.judgeMaterial.shown, 0);
   const mTotal = seen.reduce((n, p) => n + p.judgeMaterial.total, 0);
-  const material = seen.length === 0 ? '' : (mShown === mTotal ? ', shown the material' : `, shown ${num(mShown)} of ${num(mTotal)} characters of the material`);
+  // Named mutant "MATERIALALWAYS": `seen.length === 0` becomes `false`, so a record without judgeMaterial prints a zero-character material suffix; reddens tests/council/judge-material.test.js "a record without judgeMaterial prints exactly what it printed".
+  const material = seen.length === 0 ? '' : (mShown === mTotal ? ', material prepared for judges in full' : `, material prepared for judges: ${num(mShown)} of ${num(mTotal)} characters`);
   const judges = `judges: ${k.tools.judges.length ? names(k.tools.judges) : 'no tools'}${material}`;
   if (k.access === 'tree') {
     return `Coverage: seats could read the project folder (${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}); briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;

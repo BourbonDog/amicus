@@ -937,13 +937,15 @@ describe('tally() — rescued rides the allowlist beside promoted (#257 R-X45)',
 // #307: the fourth judge vote, the vote count and the Unchecked tier.
 describe('assignTier — the unverifiable vote and the raiser mark (#307)', () => {
   // Changed row (owner ruling 2026-12-06): [0, 1, 1, false] was 'Unchecked', now 'Contested' (a dispute keeps a finding out of Unchecked).
-  // Every other row of the previous table is unchanged: [1,0,1,F], [2,0,1,F], [2,0,2,F], [0,0,1,F], [0,2,3,F], [2,0,0,T], [0,2,0,T], [1,2,5,T].
+  // Fix round 1: row [2,1,0,true,false] went Confirmed -> Contested (a dispute caps a would-be-Unchecked finding at Contested). Every other row of the previous table is unchanged: [1,0,1,F], [2,0,1,F], [2,0,2,F], [0,0,1,F], [0,2,3,F], [2,0,0,T], [0,2,0,T], [1,2,5,T].
   test.each([
     // a, d, u, marked, liftable, tier
     [0, 1, 1, false, false, 'Contested'], [1, 1, 1, false, false, 'Contested'], [0, 1, 0, true, false, 'Contested'], [1, 1, 0, true, false, 'Contested'],
     [0, 0, 1, false, false, 'Unchecked'], [1, 0, 1, false, false, 'Unchecked'], [2, 0, 1, false, false, 'Confirmed'], [2, 0, 2, false, false, 'Unchecked'],
     [2, 0, 0, true, false, 'Unchecked'], [2, 0, 0, true, true, 'Confirmed'], [1, 0, 0, true, true, 'Unchecked'], [3, 0, 0, true, true, 'Confirmed'],
-    [2, 0, 1, true, true, 'Confirmed'], [2, 0, 2, true, true, 'Unchecked'], [0, 2, 0, true, true, 'Disputed'], [2, 1, 0, true, false, 'Confirmed'], [0, 0, 0, true, true, 'Unchecked'],
+    [2, 0, 1, true, true, 'Confirmed'], [2, 0, 2, true, true, 'Unchecked'], [0, 2, 0, true, true, 'Disputed'], [2, 1, 0, true, false, 'Contested'], [0, 0, 0, true, true, 'Unchecked'],
+    // Fix round 1 (controller ruling): a finding that would be Unchecked but for a dispute is Contested, never promoted by the cascade.
+    [2, 1, 2, false, false, 'Contested'], [3, 1, 0, true, true, 'Confirmed'], [3, 1, 0, true, false, 'Contested'], [2, 1, 2, true, true, 'Contested'],
     [0, 2, 3, false, false, 'Disputed'], [1, 2, 5, true, false, 'Disputed'], [0, 2, 0, true, false, 'Disputed'],
   ])('assignTier(%i,%i,%i,%s,%s) is %s', (a, d, u, marked, liftable, tier) => {
     expect(assignTier(a, d, u, marked, liftable).tier).toBe(tier);
