@@ -119,7 +119,8 @@ writes, and it carries only the *request* — the review request, or in task mod
 - the material — **inline in the briefing**. A review seat sees the briefing and nothing else
   unless the run grants tools (`--tools`, `--agent`, or a run started with `--tree`, which gives
   seats a read-only copy of the repository; a CLI review inside a git repository does this by
-  default, an MCP-started one does not), so a path to a file is not material. When
+  default with the files git tracks only, an MCP-started one does not), so a path to a file is not
+  material, and a file the user has not `git add`ed is not in a default copy. When
   a claim must rest on something the briefing does not include, seats are asked to mark that
   finding `unchecked`, and it lands in the Unchecked tier instead of being confirmed;
 - the analysis request (task mode: the brief — what to produce, and in what form);
@@ -230,10 +231,11 @@ or, with elements enabled:
 
 **Say what the seats can read, and what it costs in time.** This skill starts runs through the CLI
 from the user's project, so inside a git repository a review run gives its seats a read-only copy of
-the repository by default. Run `git rev-parse --show-toplevel` from the folder you will launch in.
+the files git tracks in the repository by default (new files not yet added to git are not in it;
+`--tree` adds them). Run `git rev-parse --show-toplevel` from the folder you will launch in.
 If it succeeds and the run is a review, tell the user before launch: "In a git repository the CLI
-gives each seat a temporary read-only copy of the repository (`<top folder>`; secret and common
-credential files are left out), so the files the seats open are sent to the seat models' providers,
+gives each seat a temporary read-only copy of the files git tracks in the repository (`<top folder>`;
+files not yet added to git are not in it, and secret and common credential files are left out), so the files the seats open are sent to the seat models' providers,
 and the reviews that quote them go to the judges and the chair. It takes about 11 to 20 minutes
 instead of about 7 (measured once). Reply 'briefing only' to turn that off." If the user answers
 briefing only, add `--no-tree` to the launch command. If the run is outside a repository, or you use

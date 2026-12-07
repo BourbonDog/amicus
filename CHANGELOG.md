@@ -15,19 +15,28 @@ All notable changes to Amicus are documented here. Format follows
   nothing is checked out), `--tree-from <dir>` a prepared folder. Give at most one. The copy is of the
   repository's top folder wherever the run starts, is capped at 20,000 files and 200 MB
   (`AMICUS_TREE_MAX_FILES`, `AMICUS_TREE_MAX_MB`), and is removed when the run ends; a run killed
-  hard leaves it in the temporary folder until a later run that makes a copy removes `amicus-tree-*`
-  folders older than 24 hours. `--no-tree` (or `--tree=false`) makes a run briefing-only. Review mode only; refused
+  hard leaves it in the temporary folder until a later run that makes a copy removes it. That sweep
+  removes only a copy whose owner file (`amicus-tree-<six>.owner.json`, beside the folder) names a
+  process that is no longer running and that is more than 24 hours old; a folder without one, or the
+  copy of a run still going, is never removed. The copy is protected only by the temporary folder's
+  own permissions (mode 0700 on Linux and macOS; on Windows the temporary folder's access list). `--no-tree` (or `--tree=false`) makes a run briefing-only. Review mode only; refused
   together with `--agent` or a local `--tools` id. Left out of the copy: secret files (`*.env`,
   `*.env.*`, `*.envrc`), engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode`),
   `AGENTS.md`, `CLAUDE.md` and `CONTEXT.md` (the engine would load them as instructions), the `.git`
   folder, links and other files that are not regular files, untracked files git ignores, and
   unreadable files and unsafe names (skipped and counted). Secret files are the names above plus the
-  common credential files (`.npmrc`, `.netrc`, `.git-credentials`, SSH private keys including
-  `id_ecdsa_sk` and `id_ed25519_sk`, `*.pem`, `*.key`, `.aws/credentials`, the `.ssh/` and `.gnupg/`
-  folders and the rest of the list in docs/council.md). Judges still see only the briefing; reading
+  common credential files (`.npmrc`, `.netrc`, `.git-credentials`, `.gitcookies`, `.htpasswd`, SSH
+  private keys including `id_ecdsa_sk` and `id_ed25519_sk`, `*.pem`, `*.key`, `.aws/credentials`,
+  `.kube/config`, `.claude/settings.local.json`, Terraform variable and state files, `secrets.yml`,
+  `credentials.json`, the `.ssh/`, `.gnupg/` and `.config/gcloud/` folders and the rest of the list in
+  docs/council.md). Secrets in ordinary files are not detected and are copied (`gradle.properties`,
+  say, is an ordinary build file and is copied). Judges still see only the briefing; reading
   by judges is a later step. Submodule contents are not in the copy, and with `--tree-ref` an LFS file
   is its pointer text. On git older than 2.45 a partial clone is refused as a git source (it could
-  fetch from its remote and run the repository's transport commands); use `--tree-from`. Reference:
+  fetch from its remote and run the repository's transport commands); use `--tree-from`. With git
+  2.45 or later a `--tree-ref` copy of a partial clone goes ahead without the files whose content the
+  clone does not have, and counts them as `missing` in its Notice, its record and the coverage line.
+  A `--tree-from` folder swapped for a link during the copy is not followed. Reference:
   [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 - **The copy leaves out amicus's own records.** So a seat cannot read another reviewer's opinion, an
   earlier verdict or the label map, the copy leaves out this run's `--claude-review` file,
@@ -36,8 +45,9 @@ All notable changes to Amicus are documented here. Format follows
   called, and `*-council` or `*-council-<n>` folders that hold `review-*.md`. The briefing file is not
   left out.
 - **The coverage record gains `tree` (#307).** On a run that gave seats a copy, `run.json` and
-  `verdict.json` carry `coverage.tree` (`source`, `ref`, `commit`, `files`, `bytes`; no path; a `ref`
-  over 200 characters is cut), `access` is `tree`, and the `Coverage:` line, which the Council Review
+  `verdict.json` carry `coverage.tree` (`source`, `ref`, `commit`, `files`, `bytes`, and when present
+  `scope` (`tracked` or `all`, working tree only) and `missing`; no path; a `ref` over 200 characters
+  is cut), `access` is `tree`, and the `Coverage:` line, which the Council Review
   PR comment footer also prints, reads `seats could read a copy of the repository (...) with <the seats' tools>` (`glob, grep, read`,
   plus any web tool the run opted in).
   Runs without a copy are unchanged.
@@ -54,8 +64,10 @@ All notable changes to Amicus are documented here. Format follows
 - **Upgrade note: a review run started from the CLI inside a git repository now gives its seats a
   copy of the repository by default (#307).** This is a behaviour change. Before it, such a run gave
   seats no tools and they saw only the briefing. Now a plain `amicus council run` review inside a git
-  repository behaves as if `--tree` were typed: seats read the working tree of the repository's top
-  folder with `read`, `glob` and `grep`. **What is sent to the model providers grows**: every file a
+  repository gives its seats a copy of the files git **tracks** in the repository's top folder (their
+  working-tree content, uncommitted edits included), read with `read`, `glob` and `grep`. Files git
+  does not track are not in it: **a new file you have not `git add`ed is invisible to the seats on a
+  default run**; a typed `--tree` adds the untracked files git does not ignore. **What is sent to the model providers grows**: every file a
   seat opens or searches goes to that seat's provider, in addition to the briefing, so more of the
   repository leaves your machine than a hand-packed briefing sends (secret-named files are left out;
   a secret inside another file is not). **Runs take longer and cost more:** in the pre-release probe
@@ -69,7 +81,9 @@ All notable changes to Amicus are documented here. Format follows
   older than 2.45; git missing, refusing the folder or timing out, each named in the Notice; no
   temporary folder; a temporary folder inside a git repository; a repository top that is or contains
   your home folder; or a copy that would be empty), the
-  run goes ahead briefing-only with one Notice; a typed tree flag refuses in those cases. A
+  run goes ahead briefing-only with one Notice; a typed tree flag refuses in those cases. The same
+  holds when the engine refuses the default copy before launch for a reason of its own (an unusable
+  copy folder, a `.git` above it, the placement rule, or an engine that cannot list its tools). A
   `--tools webfetch`, `websearch` or `todowrite` review run now also gains the copy. A run that makes
   the copy prints a Notice naming the repository top and the file count, and one naming what was
   withheld.

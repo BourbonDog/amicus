@@ -498,7 +498,7 @@ declared list when the engine lists its tools; an unknown id is `BAD_ARGS` namin
 declares. `--agent Plan|Build` is the escape hatch: every leg runs on the engine's own agent, no
 council agents, no allowlist; it cannot be combined with `--tools` or with a tree flag. On a review
 run it is deprecated: the CLI prints a Notice (`--agent on a review run is deprecated; inside a git
-repository seats get a read-only copy of the working tree by default (--tree). --agent will be
+repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be
 removed for review runs once judges can read a tree.`); the Notice announces that intent, and no
 release date is set. A task run keeps `--agent`. Its legs run with the run
 directory (inside the project) as their working directory, so a seat can read the run's own
@@ -564,9 +564,10 @@ read it there either.
 **What the seat is told.** With no tools it gets the same no-tools sentence as the chair
 (`Do NOT use any tools or read any files; …`), with `--tools` one line naming exactly them, and
 under `--agent` a line saying it runs as the engine's named agent with its own tool set. On a
-tree run it is told what its copy is and what the copy leaves out, in one of three sentences by
+tree run it is told what its copy is and what the copy leaves out, in one of four sentences by
 source (the sentence never gives the copy's path, because the seat's working folder is the copy):
-- Working tree: `Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
+- The default copy (tracked files only): `Your working folder is a copy of the files the project's git repository tracks, made for this review (their current content, uncommitted edits included); you can read it with read, glob and grep. It leaves out files git does not track (new files not yet added to git, and files git ignores such as build output and installed dependencies), secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
+- Working tree (a typed `--tree`): `Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
 - Ref: `Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
 - Folder: `Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
 
@@ -611,18 +612,21 @@ working folder is that copy and nothing else; they never read the live project f
 
 | Flag | The copy is made from |
 |---|---|
-| `--tree` | The working tree: tracked files, plus untracked files that git does not ignore. Files are read from disk as they are. |
+| `--tree` | The working tree: tracked files, plus untracked files that git does not ignore. Files are read from disk as they are. (The untyped default copies tracked files only; see below.) |
 | `--tree-ref <ref>` | The files of a git ref (branch, tag or commit). git objects are read; nothing is checked out. The commit id is recorded. |
-| `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. |
+| `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. Each folder is checked again just before it is read; one swapped for a link during the copy is not followed (counted as `not regular files`). |
 | `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. |
 
 Give at most one of the three source flags. `--tree` takes no value: `--tree main` and
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
 `--tree-from` need one.
 
-**The default.** A **review** run started **from the CLI** inside a git repository behaves as if
-`--tree` were typed. This is a behaviour change in this release: before it, such a run gave seats
-no tools. It does not apply to:
+**The default.** A **review** run started **from the CLI** inside a git repository gets a copy of
+the files git **tracks**, with their working-tree content (uncommitted edits included); a tracked
+file deleted from disk is skipped and counted. Files git does not track, ignored or not, are not in
+it. The cost: **a new file you have not `git add`ed is invisible to the seats on a default run**;
+type `--tree` to include untracked files git does not ignore, or `git add` the file first. This is
+a behaviour change in this release: before it, such a run gave seats no tools. It does not apply to:
 
 - task runs (`--intent task`);
 - runs outside a git repository, or where git cannot be run or refuses the folder (one Notice,
@@ -645,14 +649,24 @@ the folder the run started in. `git rev-parse --show-toplevel` decides it, and
 stderr; a typed flag prints only the second:
 
 ```
-Notice: this review run is inside a git repository, so seats get a read-only copy of its working tree by default (more of the repository is sent to the model providers than the briefing alone); pass --no-tree for a briefing-only run. Copied: <repository top> (<n> files).
+Notice: this review run is inside a git repository, so seats get a read-only copy of the files git tracks there by default (their current content, uncommitted edits included; more of the repository is sent to the model providers than the briefing alone). New files not yet added to git are not in the copy: pass --tree to include them, or --no-tree for a briefing-only run. Copied: <repository top> (<n> files).
 Notice: seats can read a copy of <source> (<n> files, <n> bytes; withheld: <counts>) with read, glob and grep; it is removed when the run ends.
 ```
 
-`<source>` is `the working tree`, `<ref> (<first 12 characters of the commit>)` or `the folder
+`<source>` is `the tracked files of the working tree` (the default), `the working tree (untracked
+files included)` (a typed `--tree`), `<ref> (<first 12 characters of the commit>)` or `the folder
 <dir>`. `<counts>` lists only the non-zero kinds, in this order and with these labels: `secret`,
 `engine-config`, `instruction`, `git`, `amicus record` (or `amicus records`), `not regular files`,
-`unreadable`, `unsafe names`; when none is non-zero, `withheld: <counts>` reads `nothing withheld`.
+`unreadable`, `unsafe names`, `missing from this clone (git has no content for them here)`; when
+none is non-zero, `withheld: <counts>` reads `nothing withheld`. `run.json`, the coverage record and
+the coverage line say which working-tree copy it was (`scope`: `tracked` or `all`; the line reads
+`working tree, tracked files only` or `working tree, untracked files included`).
+
+A `--tree-ref` copy of a **partial clone** can name committed files whose content the clone does
+not have (git is told not to fetch them). They are not copied, the run goes ahead, and they are
+counted as `missing`: in the notice, as `missing` in the `tree` record of `run.json` and the
+coverage record, and on the coverage line (`<n> missing from the clone`). The seat sentence already
+tells the seat to report what it could not see.
 
 **When the default cannot be built, the run goes ahead without it.** An untyped default never
 refuses a run that worked before. The run proceeds briefing-only and prints one Notice,
@@ -668,17 +682,22 @@ provider).
 home-folder one** (exit 1, `BAD_ARGS`, a message starting `Error: ` that names the flag), before
 anything is launched or spent. A typed `--tree` in a repository that holds your home folder copies
 it, subject to the caps: that is how a dotfiles user opts in.
+The same holds at the engine door: when it refuses a default copy for a reason of the copy's own
+(its folder is unusable, its source is unknown, the placement rule below, a `.git` above it, or the
+engine cannot list its tools), the copy is removed and the run goes on exactly as with `--no-tree`
+(no tree tools, no tree sentence, coverage `briefing-only`), with the same skipped Notice naming the
+reason. A typed tree is refused there, as below.
 
 **What the copy leaves out, and why.** Each is counted and named in the notice.
 
 | Left out | Why |
 |---|---|
-| Secret files: names matching `*.env`, `*.env.*`, `*.envrc`; and common credential files: `.npmrc`, `.netrc`, `_netrc`, `.pypirc`, `.git-credentials`, `.dockercfg`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `id_ecdsa_sk`, `id_ed25519_sk` (their `.pub` halves are kept), any `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `.aws/credentials`, `.docker/config.json`, and the whole `.ssh/` and `.gnupg/` folders | They hold credentials. Names are compared case-insensitively at every depth. **Other secrets, such as a key or token written inside an ordinary source or config file, are not detected and are copied.** |
+| Secret files: names matching `*.env`, `*.env.*`, `*.envrc`; and common credential files: `.npmrc`, `.netrc`, `_netrc`, `.pypirc`, `.git-credentials`, `.gitcookies`, `.dockercfg`, `.htpasswd`, `.terraformrc`, `terraform.tfvars`, `secrets.yml`, `secrets.yaml`, `secrets.json`, `credentials.json`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `id_ecdsa_sk`, `id_ed25519_sk` (their `.pub` halves are kept), any `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.auto.tfvars`, `*.tfstate`, `*.tfstate.backup`, `.aws/credentials`, `.docker/config.json`, `.kube/config`, `.claude/settings.local.json`, and the whole `.ssh/`, `.gnupg/` and `.config/gcloud/` folders | They hold credentials. Names are compared case-insensitively at every depth. **Other secrets, such as a key or token written inside an ordinary source or config file, are not detected and are copied.** For example `gradle.properties` is copied: it is an ordinary build file in most projects, but it can hold signing keys or tokens. |
 | Engine configuration: `opencode.json`, `opencode.jsonc`, any `.opencode` folder | A copy's own engine configuration would merge into the seat's agent. |
 | Instruction files: `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` | The engine would load them as instructions to the seat. |
 | The `.git` folder (any path with a `.git` segment) | History and repository configuration are not the files under review. |
 | Anything that is not a regular file: links, devices, sockets, submodule entries, a tracked file deleted from disk | No link is followed, so a link cannot point a seat outside the copy. |
-| Untracked files that git ignores (working-tree copies only: build output, installed dependencies) | They are not source. A `--tree-ref` copy holds committed files only, so it has nothing to ignore. |
+| Untracked files that git ignores (working-tree copies only: build output, installed dependencies); on the default copy, every untracked file | They are not source; the default copies what git tracks. A `--tree-ref` copy holds committed files only, so it has nothing to ignore. |
 | amicus's own records (below) | A seat must not read another reviewer's opinion, an earlier verdict or the label map that anonymizes the bench. |
 | Files that could not be read, and git paths whose names the platform cannot hold (a backslash, a colon, a NUL byte, bad UTF-8) | Skipped and counted as `unreadable` and `unsafe names`. |
 
@@ -718,12 +737,19 @@ with `AMICUS_TREE_MAX_FILES` and `AMICUS_TREE_MAX_MB` (positive whole numbers; a
 ignored and the default kept). The refusal names the cap, the count found so far and both
 variable names.
 
-**Where the copy lives, and when it goes.** Under the system temporary folder, in a folder whose
-name starts `amicus-tree-`. The folder is not private: on Windows it is created readable by other
-local processes, and any process of your account can find the fixed name prefix. It is removed
+**Where the copy lives, and when it goes.** Under the system temporary folder, in a folder named
+`amicus-tree-` plus six random characters, with a small owner file beside it
+(`amicus-tree-<six>.owner.json`, holding the owning process id and start time; it sits outside the
+folder, so no seat can read it). What keeps other local users out is the temporary folder's own
+protection: on Linux and macOS the folder is made with mode 0700; on Windows it inherits the
+temporary folder's access list, which on a per-user `%TEMP%` gives your account, SYSTEM and
+Administrators access only (measured with `icacls`). A shared or world-readable temporary folder
+removes that protection. Any process of your own account can read the copy. It is removed
 when the run ends, on a normal exit, an error, or a forced exit of the process. A run killed hard
 (power loss, `kill -9`) runs no cleanup and leaves its folder behind; the next run that makes a
-copy removes any `amicus-tree-*` folder older than 24 hours. amicus does not write the copy's path
+copy removes such a folder only when its owner file is there and readable, its owning process is no
+longer running, and it is more than 24 hours old. A folder with no owner file is never removed, and
+neither is the copy of a run that is still going, however long it takes. amicus does not write the copy's path
 or its files into a prompt or a record itself. What a seat chooses to quote from a file it opened,
 or a path its tool results showed it, can appear in its review, and so in what the judges and the
 chair receive and in the report. The path may also appear in a stderr notice or refusal. The run
@@ -769,7 +795,9 @@ placement cases: the run folder inside the copy, the live project inside the cop
 inside the project or inside the run folder. It adds one more: a tree run whose engine cannot list its tools is refused
 (`a tree run gives its seats read, glob and grep on the copy, but the run's engine did not list its tools ... nothing was launched`),
 because seats promised read access that cannot be confirmed would fail silently. `--no-tree` is the
-way through that one.
+way through that one. These engine-door refusals apply to a typed tree; an untyped default copy
+refused there for one of the tree's own reasons falls back to a briefing-only run with the skipped
+Notice instead (see "When the default cannot be built" above).
 
 **git.** The only program amicus runs for a copy is `git`, found on `PATH` by absolute path and
 never through a shell (a `.cmd` or `.bat` shim is refused). Every call carries
