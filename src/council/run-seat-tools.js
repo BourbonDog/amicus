@@ -257,7 +257,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
         if (!verified.ok && verified.toolOutputAllowed) {
           const { toolOutputRefusal } = require('./run-seat-tools-verify');
           const registered = o.councilAgents[name] && o.councilAgents[name].permission && o.councilAgents[name].permission.external_directory;
-          const denied = registered && typeof registered === 'object' ? Object.keys(registered)[1] : undefined; // the glob this run registered
+          const denied = registered && typeof registered === 'object' ? Object.keys(registered).find((k) => k !== '*') : undefined; // D6: the glob this run registered, by key not position
           return { error: { code: 'BAD_ARGS', message: toolOutputRefusal({ agent: name, directory: dir, allowed: verified.toolOutputAllowed, denied }) } };
         }
         if (!verified.ok) { return renderMismatch(verified.reason, dir); }

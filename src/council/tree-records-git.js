@@ -55,14 +55,17 @@ async function findRecords({ root, listed, commit, locate, deps }) {
     const blobOf = new Map(listed.map((e) => [e.path, e.blob]));
     decide = (p) => answers.get(`${blobOf.get(p)}:${baseName(p)}`) || 'other';
   } else {
-    const have = new Set(paths.map((p) => p.toLowerCase()));
+    // C5 (council round 1): compared exactly, not case-folded: on a case-sensitive volume a listed RUN.JSON must not hide an
+    // ignored run.json beside it. On a case-insensitive one the probe then finds the listed file again (a harmless re-read).
+    // Named mutant CASEHIDESPROBE: fold both sides to lower case again.
+    const have = new Set(paths);
     const read = diskReader(locate, deps);
     const extra = [];
     const folders = new Set(paths.map((p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')));
     for (const f of folders) { // a run.json / verdict.json that git ignores is not listed: look on disk, once per folder
       for (const n of ['run.json', 'verdict.json']) {
         const rel = f ? `${f}/${n}` : n;
-        const abs = have.has(rel.toLowerCase()) ? null : locate(rel);
+        const abs = have.has(rel) ? null : locate(rel);
         let there = false;
         try { const st = abs === null ? null : fs.lstatSync(abs); there = st !== null && (st.isFile() || st.isSymbolicLink()); } // a folder named run.json is no candidate
          catch { there = false; }

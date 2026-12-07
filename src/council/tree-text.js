@@ -41,7 +41,8 @@ const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so 
 const TREE_NOT_A_REPO = 'Notice: this folder is not a git repository, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.';
 const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be removed for review runs once judges can read a tree.';
 /** Aliases (or ids) that did poorly as a tool-using seat when measured; the run goes ahead. */
-const TOOL_SEAT_CAUTION = [/(^|[/-])kimi/i];
+// D5 (council round 1): a boundary after the name too, so `kimiko` is not matched. Named mutant KIMIPREFIX: drop the `(?![a-z0-9])`.
+const TOOL_SEAT_CAUTION = [/(^|[/-])kimi(?![a-z0-9])/i];
 
 /**
  * @param {string[]} aliases the seats as typed
