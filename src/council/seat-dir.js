@@ -19,7 +19,10 @@
 const fs = require('fs');
 const path = require('path');
 const { collapseExcerpt } = require('../utils/text-sanitize');
-const { TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW } = require('./tree-text');
+const { TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_SOURCE_UNKNOWN } = require('./tree-text');
+
+/** The three sources a snapshot can have (tree-snapshot.js). */
+const TREE_SOURCES = Object.freeze(['working-tree', 'ref', 'folder']);
 
 /**
  * What a tree run's Stage-1 seats are told about their copy (never its path: the seat's folder IS the copy).
@@ -27,13 +30,23 @@ const { TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW } = require('./
  * leaves out git-ignored files; a ref copy holds committed files only; a prepared folder is copied as it is.
  */
 const TREE_SEAT_SENTENCES = Object.freeze({
-  'working-tree': 'Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secrets, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, files git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
-  ref: 'Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out secrets, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
-  folder: 'Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out secrets, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
+  'working-tree': 'Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
+  ref: 'Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
+  folder: 'Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
 });
 
-/** The seat sentence for a tree source (an unknown source gets the ref wording: it claims the least). @param {string} source @returns {string} */
-function treeSeatSentence(source) { return TREE_SEAT_SENTENCES[source] || TREE_SEAT_SENTENCES.ref; }
+/** The sentence for a source we cannot name: the ref wording without "(committed files only)", so it claims neither commit nor ignore behaviour. */
+const TREE_SEAT_SENTENCE_NEUTRAL = TREE_SEAT_SENTENCES.ref.replace('the commit under review (committed files only)', 'the project');
+
+/** The seat sentence for a tree source; an unknown or missing one gets the neutral wording. @param {*} source @returns {string} */
+function treeSeatSentence(source) { return Object.prototype.hasOwnProperty.call(TREE_SEAT_SENTENCES, source) ? TREE_SEAT_SENTENCES[source] : TREE_SEAT_SENTENCE_NEUTRAL; }
+
+/**
+ * The one place a launch site asks which source a run's seats are told about: undefined with no tree, else
+ * the tree's source, or 'unknown' when it has none (so a tree run always tells its seats, never silently not).
+ * @param {{tree?: {source?: *}}} o @returns {string|undefined}
+ */
+function treeSourceOf(o) { return o.tree ? (o.tree.source || 'unknown') : undefined; }
 
 /** The local tools every seat gets on a tree run, scoped to the copy. */
 const TREE_TOOL_IDS = Object.freeze(['glob', 'grep', 'read']);
@@ -85,7 +98,13 @@ function seatOptIn(o, ids) {
 /** A ref as recorded: sanitised, at most 200 characters (collapseExcerpt's ellipsis), undefined when nothing is left. */
 function treeRef(ref) {
   if (typeof ref !== 'string') { return undefined; }
-  return collapseExcerpt(ref, 200) || undefined;
+  const clean = collapseExcerpt(ref, 1000000);
+  if (clean.length <= 200) { return clean || undefined; }
+  // Cut on a code-point boundary: a high surrogate left at the cut would be a lone half character before the ellipsis.
+  let cut = clean.slice(0, 199);
+  const last = cut.charCodeAt(cut.length - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) { cut = cut.slice(0, -1); }
+  return cut + String.fromCharCode(0x2026);
 }
 
 /**
@@ -145,6 +164,8 @@ function treeRefusal(o) {
   const local = typed.filter((id) => !NON_LOCAL_TOOL_IDS.includes(id));
   if (local.length) { return TREE_WITH_LOCAL_TOOL(local); }
   if (!usableTreeDir(o.tree)) { return TREE_DIR_UNUSABLE; }
+  // Named mutant TREESOURCEUNCHECKED: dropping this lets a tree with no known source through, to be briefed with the neutral sentence.
+  if (!TREE_SOURCES.includes(o.tree.source)) { return TREE_SOURCE_UNKNOWN; }
   return treePlacementRefusal(o);
 }
 
@@ -180,6 +201,6 @@ function treeToolsUnlisted() {
 }
 
 module.exports = {
-  TREE_SEAT_SENTENCES, treeSeatSentence, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
+  TREE_SEAT_SENTENCES, TREE_SEAT_SENTENCE_NEUTRAL, treeSeatSentence, treeSourceOf, TREE_SOURCES, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
   treeToolsUnlisted,
 };

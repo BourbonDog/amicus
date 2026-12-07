@@ -58,7 +58,7 @@ describe('seat-dir: the one place a seat folder is read (#307 Task 5)', () => {
       fs.mkdirSync(runDir, { recursive: true }); fs.mkdirSync(snap);
     });
     afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
-    const o = (extra = {}) => ({ tree: { dir: snap }, project, runDir, ...extra });
+    const o = (extra = {}) => ({ tree: { dir: snap, source: 'ref' }, project, runDir, ...extra });
 
     test('no tree: null', () => { expect(sd.treeRefusal({ project, runDir, agent: 'Plan' })).toBeNull(); });
     test('a plain tree run with the run folder inside the project is allowed', () => {
@@ -89,8 +89,8 @@ describe('seat-dir: the one place a seat folder is read (#307 Task 5)', () => {
     test('a copy that holds the live project (its parent) is refused, with the run folder outside it', () => {
       const runOut = fs.mkdtempSync(path.join(os.tmpdir(), 'seat-dir-run-'));
       try {
-        expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: tmp } }))).toContain(`the project ${project} sits inside the tree copy`);
-        expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: project } }))).toContain('sits inside the tree copy');
+        expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: tmp, source: 'ref' } }))).toContain(`the project ${project} sits inside the tree copy`);
+        expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: project, source: 'ref' } }))).toContain('sits inside the tree copy');
       } finally { fs.rmSync(runOut, { recursive: true, force: true }); }
     });
     test('treeToolsUnlisted is a BAD_ARGS refusal worded for a tree run', () => {
@@ -100,10 +100,10 @@ describe('seat-dir: the one place a seat folder is read (#307 Task 5)', () => {
     });
     test('the copy inside the project, or inside the run folder, is refused', () => {
       const inProj = path.join(project, 'snap'); fs.mkdirSync(inProj);
-      expect(sd.treeRefusal(o({ tree: { dir: inProj } }))).toContain('sits inside the project or the run folder');
+      expect(sd.treeRefusal(o({ tree: { dir: inProj, source: 'ref' } }))).toContain('sits inside the project or the run folder');
       // A run folder OUTSIDE the project, so only the run-folder conjunct can catch this one.
       const runOut = path.join(tmp, 'run-out'); const inRun = path.join(runOut, 'snap'); fs.mkdirSync(inRun, { recursive: true });
-      expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: inRun } }))).toContain('sits inside the project or the run folder');
+      expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: inRun, source: 'ref' } }))).toContain('sits inside the project or the run folder');
     });
   });
 });

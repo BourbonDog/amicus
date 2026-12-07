@@ -431,6 +431,19 @@ describe('coverage.tree', () => {
     expect(readPriorVerdictCoverage(d, 'r1').tree).toEqual(c.tree);
     expect(require('../../src/council/seat-dir').treeRecord({ source: 'ref', ref: long, files: 1, bytes: 1 }).ref).toHaveLength(200);
   });
+  test('the ref cap cuts on a code-point boundary: an astral character at the cut leaves no lone surrogate', () => {
+    const { treeRecord } = require('../../src/council/seat-dir');
+    const ref = 'a'.repeat(198) + String.fromCodePoint(0x1F600) + 'b'.repeat(20);
+    const out = treeRecord({ source: 'ref', ref, files: 1, bytes: 1 }).ref;
+    expect(out.length).toBeLessThanOrEqual(200);
+    expect(out.endsWith(String.fromCharCode(0x2026))).toBe(true);
+    expect(out).toBe('a'.repeat(198) + String.fromCharCode(0x2026));
+    for (let i = 0; i < out.length; i++) {
+      const u = out.charCodeAt(i);
+      expect(u >= 0xD800 && u <= 0xDFFF).toBe(false);
+    }
+    expect(sanitizeCoverage({ ...buildCoverage(opts({ source: 'ref', ref, files: 1, bytes: 1 }), null) }).tree.ref).toBe(out);
+  });
   test('a tree that does not validate reads as a copy (details unavailable), never as the live project folder', () => {
     const c = buildCoverage(opts(TREE), null);
     const line = coverageLine({ ...c, tree: { source: 'nowhere', files: 1, bytes: 1 } });

@@ -10,15 +10,16 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const briefings = require('../../src/council/briefings');
-const { treeSeatSentence } = require('../../src/council/seat-dir');
+const seatDirMod = require('../../src/council/seat-dir');
+const { treeSeatSentence, TREE_SEAT_SENTENCE_NEUTRAL, treeRefusal } = seatDirMod;
 const { runCouncil } = require('../../src/council/run');
 const fakes = require('./helpers/fake-launchers');
 
 const PARA = String.fromCharCode(10).repeat(2);
 const TAIL = ' Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.';
-const LEAVES = 'secrets, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links';
+const LEAVES = 'secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links';
 const NOT_THERE = "; so if something you need is not there, say you could not see it; do not conclude it does not exist.";
-const WORKING = `Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, files git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
+const WORKING = `Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const REF = `Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const FOLDER = `Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const SENTENCE = WORKING;
@@ -31,8 +32,15 @@ describe('the tree sentence', () => {
     expect(treeSeatSentence('ref')).toBe(REF);
     expect(treeSeatSentence('folder')).toBe(FOLDER);
   });
+  test('an unknown or missing source gets the neutral sentence: no commit claim, no ignore claim, still tells the seat what it could not see', () => {
+    for (const bad of [undefined, '', 'nowhere', 5, null, '__proto__', 'constructor']) { expect(treeSeatSentence(bad)).toBe(TREE_SEAT_SENTENCE_NEUTRAL); }
+    expect(TREE_SEAT_SENTENCE_NEUTRAL).not.toContain('committed files only');
+    expect(TREE_SEAT_SENTENCE_NEUTRAL).not.toContain('git ignores');
+    expect(TREE_SEAT_SENTENCE_NEUTRAL).toContain('do not conclude it does not exist');
+    expect(TREE_SEAT_SENTENCE_NEUTRAL).toContain('leaves out secret files such as .env files');
+  });
   test('only a working-tree copy says git-ignored files are left out; every sentence tells the seat to report what it could not see', () => {
-    expect(WORKING).toContain('files git ignores');
+    expect(WORKING).toContain('untracked files that git ignores');
     expect(REF).not.toContain('git ignores');
     expect(FOLDER).not.toContain('git ignores');
     for (const t of [WORKING, REF, FOLDER]) { expect(t).toContain('do not conclude it does not exist'); }
@@ -150,5 +158,99 @@ describe('a retried seat is told too (run-retry-launch.js :: briefingFor)', () =
   });
   test.each(units)('the %s retry prompt does not on a no-tree run', (_n, unit) => {
     expect(briefingFor(o(), unit)).not.toContain('working folder');
+  });
+});
+
+describe('the engine door refuses a tree with no known source (TREESOURCEUNCHECKED)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tree-src-'));
+  const runDir = path.join(os.tmpdir(), 'tree-src-run-' + process.pid);
+  const project = path.join(os.tmpdir(), 'tree-src-proj-' + process.pid);
+  const ask = (tree) => treeRefusal({ tree, runDir, project, intent: undefined });
+  afterAll(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+  test.each([['missing', undefined], ['empty', ''], ['unknown string', 'nowhere'], ['a number', 5], ['null', null], ['an object', {}]])('source %s is refused', (_n, source) => {
+    const tree = { dir, files: 1, bytes: 1 };
+    if (source !== undefined) { tree.source = source; }
+    expect(ask(tree)).toContain('tree.source');
+  });
+  test.each(['working-tree', 'ref', 'folder'])('source %s is allowed', (source) => {
+    expect(ask({ dir, source, files: 1, bytes: 1 })).toBeNull();
+  });
+  test('treeSourceOf gives undefined with no tree, the source with one, and unknown for a tree without', () => {
+    expect(seatDirMod.treeSourceOf({})).toBeUndefined();
+    expect(seatDirMod.treeSourceOf({ tree: { source: 'ref' } })).toBe('ref');
+    expect(seatDirMod.treeSourceOf({ tree: {} })).toBe('unknown');
+  });
+});
+
+// Every launch site asks the helper: with the helper forced to say 'folder' for a working-tree copy, each prompt carries the FOLDER wording.
+describe('every launch site takes its source from treeSourceOf', () => {
+  let spy;
+  beforeEach(() => { spy = jest.spyOn(seatDirMod, 'treeSourceOf').mockReturnValue('folder'); });
+  afterEach(() => { spy.mockRestore(); });
+  const O = (extra = {}) => ({ intent: undefined, briefing: 'MATERIAL', date: '2026-12-07', seatTools: ['glob', 'grep', 'read'], lenses: ['security engineer'], tree: { source: 'working-tree' }, ...extra });
+  test.each([['seat', { unit: 'seat' }], ['critic', { unit: 'critic' }], ['lens', { unit: 'lens', lensIndex: 1 }]])('retry site: %s', (_n, unit) => {
+    const text = require('../../src/council/run-retry-launch').briefingFor(O(), unit);
+    expect(text).toContain(FOLDER);
+    expect(text).not.toContain(WORKING);
+  });
+  test('retry sites say the working-tree wording when the source is working-tree', () => {
+    spy.mockRestore();
+    for (const unit of [{ unit: 'seat' }, { unit: 'critic' }, { unit: 'lens', lensIndex: 1 }]) {
+      expect(require('../../src/council/run-retry-launch').briefingFor(O(), unit)).toContain(WORKING);
+    }
+  });
+  test('first-launch seat, critic and lens sites, and the persisted briefing-stage1.md', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tree-helper-'));
+    try {
+      const project = path.join(tmp, 'proj'); const snap = path.join(tmp, 'snap');
+      fs.mkdirSync(snap); fs.mkdirSync(project);
+      const seams = () => ({
+        listEngineToolIdsFn: jest.fn(async () => ['glob', 'grep', 'read']),
+        listEngineAgentsFn: jest.fn(async () => ([
+          { name: 'council-seat', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' },
+            ...['glob', 'grep', 'read'].map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+            ...['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' }))] },
+          { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] },
+        ])),
+      });
+      for (const [extra, waves] of [[{ critic: 'qwen' }, ['r1-s1', 'r1-c1']], [{ models: ['gemini', 'gpt'], critic: null, lenses: ['growth-stage VC', 'security architect'] }, ['r1-l1']]]) {
+        const runDir = path.join(project, '.amicus', 'council-r1');
+        fs.rmSync(path.join(project, '.amicus'), { recursive: true, force: true });
+        fs.mkdirSync(runDir, { recursive: true });
+        const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
+        await runCouncil({ briefing: 'Review this.', models: ['gemini', 'gpt', 'qwen'], chair: 'deepseek', project, runId: 'r1', runDir, timeout: 1,
+          maxCost: null, gateway: 'auto', noValidateModel: true, date: '2026-12-07', json: true,
+          tree: { dir: snap, source: 'working-tree', files: 1, bytes: 1, withheld: {}, release: () => {} }, ...extra }, { launchers, ...seams() });
+        for (const w of waves) {
+          const p = launchers.calls.find((c) => c.waveId === w).prompt;
+          expect([w, p.includes(FOLDER), p.includes(WORKING)]).toEqual([w, true, false]);
+        }
+        expect(fs.readFileSync(path.join(runDir, 'briefing-stage1.md'), 'utf8')).toContain(FOLDER);
+      }
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  });
+});
+
+describe('a run with no tree: the whole Stage-1 briefing is the literal it was', () => {
+  test('seat briefing, paragraph by paragraph', () => {
+    const got = briefings.stage1SeatBriefing(undefined, args());
+    expect(got).toBe([
+      "You are one reviewer on an independent multi-model review bench. Review the material below against the briefing's own criteria.",
+      TOOLS_LINE,
+      briefings.ANTI_SYCOPHANCY_CLAUSE,
+      "Today's date is 2026-12-07.",
+      briefings.FINDINGS_CONTRACT,
+      '--- MATERIAL / BRIEFING ---',
+      'MATERIAL',
+    ].join(PARA));
+  });
+  test('the coverage record, as a literal', () => {
+    const { buildCoverage } = require('../../src/council/coverage');
+    expect(buildCoverage({ briefing: 'abc', seatTools: ['read'], seatToolsLocal: true }, null)).toEqual({
+      access: 'tree', tools: { seats: ['read'], judges: [] }, parts: [{ briefingBytes: 3, judgeMaterial: { shown: 3, total: 3 } }],
+    });
+    expect(buildCoverage({ briefing: 'abc' }, null)).toEqual({
+      access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 3, judgeMaterial: { shown: 3, total: 3 } }],
+    });
   });
 });
