@@ -68,6 +68,7 @@ test('the default copy holds tracked files only, with their working-tree content
   expect(edited).toBe('edited, not committed\n');
   expect(tree.withheld['not-a-file']).toBe(1); // gone.txt
   expect(tree.scope).toBe('tracked');
+  expect(tree.defaulted).toBe(true); // C4: the engine door falls back for a default; never recorded (treeRecord below)
   expect(treeRecord(tree)).toEqual({ source: 'working-tree', files: 2, bytes: tree.bytes, scope: 'tracked' });
   const e = stderr();
   expect(e).toContain(text.TREE_DEFAULT_ON);
@@ -82,6 +83,7 @@ test('a typed --tree also holds the untracked files git does not ignore', async 
   expect(edited).toBe('edited, not committed\n');
   expect(tree.withheld['not-a-file']).toBe(1);
   expect(tree.scope).toBe('all');
+  expect(tree).not.toHaveProperty('defaulted'); // C4: a typed tree is refused at the engine door, never dropped
   expect(treeRecord(tree).scope).toBe('all');
   expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
   expect(stderr()).toContain('Notice: seats can read a copy of the working tree (untracked files included) (4 files,');

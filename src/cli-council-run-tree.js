@@ -211,6 +211,8 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     return { error: { code: built.code, message: msg.includes(flag) ? msg : `${msg} (from ${flag})` } };
   }
   const { tree } = built;
+  // C4: the engine door must know a default from a typed tree (a default it refuses falls back). Not in run.json.
+  if (defaulted) { tree.defaulted = true; }
   if (tree.files === 0) { // never announce an empty copy as readable
     tree.release();
     // Named mutant EMPTYCOPYSILENT: delete the two lines below (an empty copy is then announced).

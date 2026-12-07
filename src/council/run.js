@@ -105,14 +105,11 @@ async function runCouncil(options, deps = {}) {
   };
 
   // Spec 2026-09-11 §4 (PR 2): seat tools decided + refused pre-spend, checked below.
-  const st = require('./run-seat-tools').preflightSeatTools(o);
-  if (st.error) { return finalize(1, st.error); }
-  Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents });
-
-  // Injected launchers bring their own transport. Never throws — degrades to null.
-  if (!deps.launchers) { sharedServer = await require('./run-server').acquireRunServer({ ...o, degrade }, deps); }
-  const ev = await require('./run-seat-tools').validateSeatToolsAgainstEngine(o, sharedServer, deps);
-  if (ev.error) { return finalize(1, ev.error); }
+  // Then the shared server (injected launchers bring their own transport; never throws, degrades to null), then the
+  // engine check; #307 C4: an untyped default tree refused for a reason of its own falls back to no tree (tree-fallback.js).
+  const gate = await require('./tree-fallback').seatToolsGate(o, deps, degrade);
+  sharedServer = gate.sharedServer;
+  if (gate.error) { return finalize(1, gate.error); }
 
   const ctx = { o, launchers, addWave, overBudget, degrade, scratchDir: path.join(o.runDir, '_scratch'), engineServer: () => (sharedServer ? sharedServer.server : null), lengthEngine: deps.launchers ? null : require('./run-retry-length-engine').makeLengthEngine(o, deps) }; // #309: the handle the length pass reads its budget off; its ONE verified engine (owner ruling 2026-12-05), only when the run owns its transport (P2-R38: injected launchers bring their own)
 

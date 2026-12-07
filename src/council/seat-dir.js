@@ -174,6 +174,17 @@ function treeRefusal(o) {
   const typed = (Array.isArray(o.tools) ? o.tools : []).map((s) => String(s).trim().toLowerCase()).filter(Boolean);
   const local = typed.filter((id) => !NON_LOCAL_TOOL_IDS.includes(id));
   if (local.length) { return TREE_WITH_LOCAL_TOOL(local); }
+  return treeOwnRefusal(o);
+}
+
+/**
+ * The refusals that come from the tree itself (not from what the caller combined it with): no usable folder, an
+ * unknown source, the placement rule, a `.git` above the copy. An untyped default tree refused for one of these
+ * falls back to a run with no tree (tree-fallback.js, council round 1 C4); a typed one is refused.
+ * @param {{tree: object, runDir: string, project?: string}} o @returns {string|null}
+ */
+function treeOwnRefusal(o) {
+  if (!o.tree) { return null; }
   if (!usableTreeDir(o.tree)) { return TREE_DIR_UNUSABLE; }
   // Named mutant TREESOURCEUNCHECKED: dropping this lets a tree with no known source through, to be briefed with the neutral sentence.
   if (!TREE_SOURCES.includes(o.tree.source)) { return TREE_SOURCE_UNKNOWN; }
@@ -204,10 +215,12 @@ function usableTreeDir(tree) {
  * The refusal when a tree run's engine cannot list its tool ids (run-seat-tools.js's validation):
  * the seats were promised read access and cannot be shown to have it, so the run is not launched.
  * Named mutant TREETOOLSUNLISTED: dropping the call lets a tree run fall through to the quiet degrade.
- * @returns {{error: {code: string, message: string}}}
+ * `toolsUnlisted` marks it as a tree-specific refusal, so an untyped default tree falls back instead (tree-fallback.js).
+ * @returns {{error: {code: string, message: string}, toolsUnlisted: true}}
  */
 function treeToolsUnlisted() {
   return {
+    toolsUnlisted: true,
     error: {
       code: 'BAD_ARGS',
       message: 'Error: a tree run gives its seats read, glob and grep on the copy, but the run\'s engine did not list '
@@ -218,5 +231,5 @@ function treeToolsUnlisted() {
 
 module.exports = {
   TREE_SEAT_SENTENCE_NEUTRAL, treeSeatSentence, treeSourceOf, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
-  treeToolsUnlisted,
+  treeOwnRefusal, treeToolsUnlisted,
 };
