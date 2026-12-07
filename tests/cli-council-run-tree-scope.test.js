@@ -58,7 +58,7 @@ async function copyOf(args) {
   const d = await checkCouncilRunTree({ args, project: tmp, runId: 'x' }, { tmpRoot: spare });
   expect(d.error).toBeNull();
   let files; let edited;
-  await d.around(async () => { files = listFiles(d.tree.dir); edited = fs.readFileSync(path.join(d.tree.dir, 'src', 'a.js'), 'utf8'); });
+  await d.around(async () => { d.tree.announce(); /* an accepting engine door (council round 2 A2/C3) */ files = listFiles(d.tree.dir); edited = fs.readFileSync(path.join(d.tree.dir, 'src', 'a.js'), 'utf8'); });
   return { tree: d.tree, files, edited };
 }
 
