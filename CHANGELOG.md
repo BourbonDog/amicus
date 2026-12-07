@@ -118,6 +118,8 @@ All notable changes to Amicus are documented here. Format follows
   so the rule that a run with a local tool needs `--out-dir` outside the project does not apply to
   them. It still applies to `--tools` with a local id.
 
+- **The merge-gating council bench seats Gemini 4 Hydrogen in place of qwen.** On PR 317 qwen wrote no review in two rounds (it spent its whole 64000-token budget on reasoning), so both rounds ran on 3 of 4 seats. The CI alias map gains `gemini-hydrogen` (`openrouter/google/gemini-4-hydrogen`); `qwen` stays in the map but is off the default bench.
+
 ### Security
 
 - **A council seat can no longer read the engine's tool-output folder (#307).** Measured on opencode
