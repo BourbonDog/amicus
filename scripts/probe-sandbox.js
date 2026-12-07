@@ -46,6 +46,7 @@ function prepareOuter(args, defaultOut) {
   for (const d of [sandboxHome, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.APPDATA, projectDir]) {
     try { fs.mkdirSync(d, { recursive: true }); } catch { /* best effort */ }
   }
+  require('./seed-engine-config').seedEngineConfigDir(env.XDG_CONFIG_HOME); // B-CL-32: no in-process plugin install on engine start
   delete env[FLAG]; // the inner half sets it per engine, never ambiently
   env.OPENCODE_DISABLE_AUTOUPDATE = '1';
   const innerArgs = [...args];

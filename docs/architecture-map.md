@@ -553,6 +553,7 @@ scripts/
 ├── probe-shared-server.js  # Wave 3.0 Read D — D1 (Read A's Test R1) and D3 (one observable for Read C).
 ├── probe-wire-64k.js  # Wave 3.0 Read D / D2 — Read B's wire table re-captured at CI's REAL output
 ├── run-integration-keyless.js
+├── seed-engine-config.js  # Test and CI tooling (not shipped): mark an EMPTY engine config folder as already
 ├── setup-hooks.js  # Configure git to run the version-controlled hooks in .husky/.
 ├── test-tools.sh
 ├── validate-docs.js  # CLAUDE.md drift detection script.

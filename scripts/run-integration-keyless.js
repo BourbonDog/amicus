@@ -187,6 +187,9 @@ function run() {
     fs.mkdirSync(xdgDataHome, { recursive: true });
     fs.mkdirSync(xdgConfigHome, { recursive: true });
     fs.mkdirSync(appData, { recursive: true });
+    // B-CL-32: an empty engine config folder makes the engine install its plugin package
+    // in-process on start (about 100 s on a CI runner, a session can wait for all of it).
+    require('./seed-engine-config').seedEngineConfigDir(xdgConfigHome);
   } catch { /* best effort: a missing dir still reads as "no credentials" */ }
 
   // NB: 'jest/bin/jest' (no .js) -- that is the subpath jest's package
