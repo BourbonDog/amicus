@@ -194,6 +194,23 @@ function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
   }
 }
 
+/**
+ * C3 (council round 1): the physical path of the folder `abs` when, right now, it is a real folder (not a link) whose
+ * physical path lies below `rootPhys`; else null. Residual: a swap between this check and the read that follows.
+ * Named mutant FOLDERSWAPFOLLOWED: make this return `abs` at once.
+ * @returns {string|null}
+ */
+function folderStillPlain(abs, rootPhys) {
+  try {
+    const st = fs.lstatSync(abs);
+    if (st.isSymbolicLink() || !st.isDirectory()) { return null; }
+    const real = fs.realpathSync.native(abs);
+    const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+    const root = fold(rootPhys);
+    return fold(real).startsWith(root.endsWith(path.sep) ? root : root + path.sep) ? real : null;
+  } catch { return null; }
+}
+
 /** The body of snapshotFromFolder once its folder exists; may throw (the caller releases). */
 function fillFromFolder(fromDir, dir, release, deps, exclude) {
   const counters = { files: 0, bytes: 0 };
@@ -208,9 +225,10 @@ function fillFromFolder(fromDir, dir, release, deps, exclude) {
   const found = tr.detectRecords(tr.listFolderFiles(fromDir), (rel) => tr.decideContent(rel.slice(rel.lastIndexOf('/') + 1).toLowerCase(), read(rel)));
   const ctx = { recordDirs: found.dirs, recordFiles: found.files };
   const records = (childRel, isDir) => excluded(path.join(fromPhys, childRel)) || withheldReason(isDir ? `${childRel}/x` : childRel, ctx) === 'amicus-records'; // one of amicus's own records
+  const list = (p) => (deps.readdirSync ? deps.readdirSync(p, { withFileTypes: true }) : fs.readdirSync(p, { withFileTypes: true }));
   const walk = (abs, rel) => {
     let entries;
-    try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch (err) {
+    try { entries = list(abs); } catch (err) {
       return `Error: --tree-from cannot read ${abs} (${err.code || 'error'}).`;
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -224,7 +242,10 @@ function fillFromFolder(fromDir, dir, release, deps, exclude) {
         const lower = e.name.toLowerCase();
         if (lower === '.git' || lower === '.opencode') { withheld[withheldReason(childRel)] += 1; continue; }
         if (records(childRel, true)) { withheld['amicus-records'] = (withheld['amicus-records'] || 0) + 1; continue; }
-        const err = walk(childAbs, childRel);
+        // C3: the listing is old news by now; the folder is judged again just before it is read, and read by that verified path.
+        const verifiedDir = folderStillPlain(childAbs, fromPhys);
+        if (verifiedDir === null) { withheld['not-a-file'] += 1; continue; } // swapped for a link (or gone) since the listing
+        const err = walk(verifiedDir, childRel);
         if (err) { return err; }
         continue;
       }

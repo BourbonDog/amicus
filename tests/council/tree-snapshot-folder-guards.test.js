@@ -45,3 +45,33 @@ test('m6: a throw after the snapshot folder exists releases it and is reported a
     expect(fs.readdirSync(tmpRoot)).toEqual([]);
   } finally { fs.rmSync(tmpRoot, { recursive: true, force: true }); }
 });
+
+// Council round 1 C3. Named mutant FOLDERSWAPFOLLOWED (folderStillPlain returns its path unchecked): this row reddens.
+test('C3: a folder swapped for a link after the listing is refused and counted, and nothing behind the link is copied', () => {
+  const src = path.join(scratch, 'src');
+  const outside = path.join(scratch, 'outside');
+  fs.mkdirSync(path.join(src, 'sub'), { recursive: true });
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(src, 'top.txt'), 't');
+  fs.writeFileSync(path.join(src, 'sub', 'inner.txt'), 'i');
+  fs.writeFileSync(path.join(outside, 'secret-outside.txt'), 'must not be copied');
+  const tmpRoot = path.join(scratch, 'tmp');
+  fs.mkdirSync(tmpRoot);
+  let swapped = false;
+  const readdirSync = (p, o) => {
+    const entries = fs.readdirSync(p, o);
+    if (!swapped && path.resolve(p) === path.resolve(src)) { // the listing is taken; now the folder becomes a link
+      swapped = true;
+      fs.rmSync(path.join(src, 'sub'), { recursive: true });
+      fs.symlinkSync(outside, path.join(src, 'sub'), 'junction'); // 'junction' is ignored off Windows
+    }
+    return entries;
+  };
+  const r = snapshotFromFolder(src, 'x', { tmpRoot, readdirSync });
+  expect(swapped).toBe(true);
+  expect(r.ok).toBe(true);
+  try {
+    expect(listAll(r.tree.dir)).toEqual(['top.txt']);
+    expect(r.tree.withheld['not-a-file']).toBe(1);
+  } finally { r.tree.release(); }
+});
