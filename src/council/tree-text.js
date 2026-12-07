@@ -17,6 +17,10 @@ const TREE_ONE_SOURCE = `${TREE_FLAGS} name one source for the seats to read; gi
 const TREE_WITH_AGENT = `${TREE_FLAGS} cannot be combined with --agent: the override runs every leg on the engine's own agent with that agent's own tool set, not on the copy; drop one of them`;
 const TREE_NEEDS_REVIEW = `${TREE_FLAGS} apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
 
+const TREE_BAD_VALUE = '--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>';
+const TREE_SPACED_VALUE = '--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>';
+const TREE_CONFLICT = '--tree was given both on and off; give it once';
+
 /**
  * @param {string[]} ids the local tool ids the caller typed
  * @returns {string}
@@ -56,4 +60,4 @@ function treeNotice(tree, typedDir) {
   return `Notice: seats can read a copy of ${source} (${tree.files} files, ${tree.bytes} bytes; ${withheld}) with read, glob and grep; it is removed when the run ends.`;
 }
 
-module.exports = { TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, treeNotice, typedText };
+module.exports = { TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeNotice, typedText };

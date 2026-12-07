@@ -20,6 +20,7 @@ const { runCouncil } = require('../src/council/run');
 const { parseArgs } = require('../src/cli');
 const { handleCouncilRun } = require('../src/cli-handlers-council-run');
 const { treeNotice } = require('../src/council/tree-text');
+const { checkCouncilRunTree } = require('../src/cli-council-run-tree');
 const text = require('../src/council/tree-text');
 
 let tmp; let out; let err; let briefingFile; let folder;
@@ -107,6 +108,81 @@ describe('refused before anything is written', () => {
   });
 });
 
+describe('refusals judged by the flag itself', () => {
+  const run = (argv, extra = {}) => handleCouncilRun(Object.assign(parseArgs(['council', 'run', ...argv]), { json: true, cwd: tmp, 'prompt-file': briefingFile, models: 'gemini,gpt,qwen', ...extra }));
+
+  test.each(['--tree=main', '--tree=', '--tree=maybe'])('%s is refused and names --tree-ref and --tree-from', async (flag) => {
+    expect(await run([flag])).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
+    expect(JSON.parse(stdout()).error.message).toMatch(/--tree-ref <ref>.*--tree-from <dir>/);
+  });
+  test('--tree=true and a bare --tree ask for the working tree; --tree=false (any false word, any case) asks for nothing', async () => {
+    spawnSync('git', ['init', '-q'], { cwd: tmp });
+    expect(await run(['--tree=true'])).toBe(0);
+    expect(runCouncil.mock.calls[0][0].tree.source).toBe('working-tree');
+    for (const w of ['false', '0', 'no', 'OFF', 'N']) {
+      runCouncil.mockClear();
+      expect(await run([`--tree=${w}`])).toBe(0);
+      expect('tree' in runCouncil.mock.calls[0][0]).toBe(false);
+    }
+  });
+  test('--tree=false still meets the other conflicts as no tree at all (no refusal)', async () => {
+    expect(await run(['--tree=false', '--agent', 'Build'])).toBe(0);
+  });
+  test('--tree=true --tree=false is refused as a conflict', async () => {
+    expect(await run(['--tree=true', '--tree=false'])).toBe(1);
+    expect(JSON.parse(stdout()).error.message).toMatch(/both on and off/);
+    expect(runCouncil).not.toHaveBeenCalled();
+  });
+  test('a bare --tree followed by a boolean-looking word is refused', async () => {
+    expect(await run(['--tree', 'false'])).toBe(1);
+    expect(JSON.parse(stdout()).error.message).toMatch(/does not take a separate value/);
+    expect(runCouncil).not.toHaveBeenCalled();
+  });
+});
+
+describe('no snapshot is built for a refusal (BUILDTHENREFUSE)', () => {
+  // Named mutant BUILDTHENREFUSE: in cli-council-run-tree.js move the buildTreeSnapshot call above the
+  // --agent / local tool / --intent task checks (refuse after building): the --agent, local tool and --intent rows redden at
+  // `expect(build).not.toHaveBeenCalled()`, while the refusal tests above still pass.
+  const rows = [
+    ['two sources', { args: { tree: true, 'tree-ref': 'main' } }],
+    ['--agent', { args: { tree: true }, agentOverride: 'Build' }],
+    ['a local --tools id', { args: { tree: true }, toolIds: ['read'] }],
+    ['--intent task', { args: { tree: true }, intent: 'task' }],
+  ];
+  test.each(rows)('%s', async (_n, ctx) => {
+    const build = jest.fn(async () => ({ ok: true, tree: { release() {} } }));
+    const r = await checkCouncilRunTree({ project: tmp, runId: 'x', ...ctx }, { buildTreeSnapshot: build });
+    expect(r.error.code).toBe('BAD_ARGS');
+    expect(build).not.toHaveBeenCalled();
+  });
+});
+
+describe('a passed-through refusal is one clean line', () => {
+  test('an escape sequence in a ref reaches neither stderr nor the --json error document', async () => {
+    spawnSync('git', ['init', '-q'], { cwd: tmp });
+    const bad = 'x]0;pwnedy';
+    const code = await handleCouncilRun(argsBase({ 'tree-ref': bad }));
+    expect(code).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
+    expect(stdout()).not.toContain('');
+    expect(stderr()).not.toContain('');
+    expect(JSON.parse(stdout()).error.message).toMatch(/^Error: --tree-ref xy does not name a commit/);
+  });
+});
+
+describe('the copy is released when something between the build and the run throws', () => {
+  test('a throw while the notice is written releases it', async () => {
+    const release = jest.fn();
+    const build = jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 0, bytes: 0, withheld: {}, release } }));
+    const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x' }, { buildTreeSnapshot: build });
+    err.mockImplementation(() => { throw new Error('EPIPE'); });
+    await expect(r.around(async () => 0)).rejects.toThrow('EPIPE');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('accepted', () => {
   test('--tree-from a folder: runCouncil gets a live tree, the notice is on stderr only, the copy is released after', async () => {
     let dirDuring;
@@ -149,14 +225,14 @@ describe('accepted', () => {
     expect(stderr()).toMatch(/Notice: seats can read a copy of the working tree \(\d+ files, \d+ bytes; (nothing withheld|withheld: .*)\) with read, glob and grep/);
   });
 
-  test('--tree-ref accepts a number back as its text (a tag named 1234) and names the commit', async () => {
+  test('--tree-ref 1234 as the CLI parses it (text) names a tag 1234 and its commit', async () => {
     const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: tmp, encoding: 'utf8' });
     git('init', '-q');
     git('add', 'briefing.md');
     git('commit', '-q', '-m', 'one');
     git('tag', '1234');
     const commit = git('rev-parse', 'HEAD').stdout.trim();
-    const code = await handleCouncilRun(argsBase({ 'tree-ref': 1234 }));
+    const code = await handleCouncilRun(argsBase({ 'tree-ref': parseArgs(['council', 'run', '--tree-ref', '1234'])['tree-ref'] }));
     expect(code).toBe(0);
     expect(runCouncil.mock.calls[0][0].tree.ref).toBe('1234');
     expect(stderr()).toContain(`a copy of 1234 (${commit.slice(0, 12)}) (1 files,`);

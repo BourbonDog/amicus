@@ -190,7 +190,7 @@ const BOOLEAN_FLAGS = [
  * anything else or a conflict
  * (utils/project-config-trust-cli.js :: trustFlagUsageError).
  */
-const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config'];
+const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config', 'tree'];
 
 /**
  * Check if a flag is boolean (doesn't take a value)
