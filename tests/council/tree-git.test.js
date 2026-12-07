@@ -154,7 +154,9 @@ d('buildTreeSnapshot, source working-tree: paths and environment', () => {
     expect(r.ok).toBe(true);
     try {
       expect(listAll(r.tree.dir)).toEqual(['keep.txt']);
-      expect(r.tree.withheld['not-a-file']).toBe(1);
+      // The tracked d/f.txt is refused on every platform. Off Windows the link itself is also
+      // listed by git as an untracked entry `d` (a symlink) and refused; a Windows junction is not listed.
+      expect(r.tree.withheld['not-a-file']).toBe(process.platform === 'win32' ? 1 : 2);
     } finally { r.tree.release(); }
   });
 
