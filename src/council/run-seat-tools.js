@@ -220,14 +220,12 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
     // Shared by both checks below (permission rendering and, ruling P2-R53,
     // the non-permission surface) so their refusal is byte-identical either
     // way — a caller cannot tell which check caught the tree from the message.
-    const renderMismatch = (reason, dir) => ({
+    // Council round 2 review I1: the sentences (an external_directory allow/ask has its own) live in launch-check-text.js.
+    // `agent` is passed for a permission mismatch only; a fields mismatch keeps the general sentence.
+    const renderMismatch = (reason, dir, agent) => ({
       error: {
         code: 'BAD_ARGS',
-        message: 'Error: the engine rendered the council agents differently from what this run registered '
-          + `(${reason}, directory ${dir}) — an opencode.json or .opencode/agent file the engine `
-          + 'loads for that directory (the tree\'s, or your global config) defines council-seat/'
-          + 'council-support and alters them; remove those entries, or run with --agent Plan to use the '
-          + 'engine\'s own agent knowingly (v4.9.7 behaviour). Nothing was launched.',
+        message: require('./launch-check-text').renderMismatchMessage(reason, dir, agent),
       },
     });
     const directories = verificationDirectories(o);
@@ -260,7 +258,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
           const denied = registered && typeof registered === 'object' ? Object.keys(registered).find((k) => k !== '*') : undefined; // D6: the glob this run registered, by key not position
           return { error: { code: 'BAD_ARGS', message: toolOutputRefusal({ agent: name, directory: dir, allowed: verified.toolOutputAllowed, denied }) } };
         }
-        if (!verified.ok) { return renderMismatch(verified.reason, dir); }
+        if (!verified.ok) { return renderMismatch(verified.reason, dir, name); }
         // Ruling P2-R53 (B1, round 6): verifyAgentRendering only ever checked
         // `permission` — a tree can ALSO set a council agent's prompt, model,
         // sampling, options and mode (measured 2026-09-13). Named mutant

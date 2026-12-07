@@ -38,6 +38,7 @@ src/
 │   ├── findings-repair-engine.js
 │   ├── findings.js
 │   ├── judge-material-note.js
+│   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
 │   ├── ledger.js
@@ -684,6 +685,7 @@ evals/
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
+| `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |

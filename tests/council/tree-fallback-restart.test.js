@@ -133,7 +133,7 @@ describe('council round 2 A1: render mismatches with a real server start', () =>
     expect(GRANTED(servers[1].agents['council-seat'], 'read')).toBe(false);
     expect(tree.released).toBe(1);
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain('the engine rendered the council agents differently');
+    expect(notices[0]).toContain("an opencode.json the engine loaded gives amicus's council-seat agent an external_directory entry");
     expect(runState.readRun(runDir).sharedServer.goPid).toBe(servers[1].goPid);
   });
 
@@ -168,7 +168,7 @@ describe('no tree: the gate runs once', () => {
   const seatDeny = (extra) => ({ name: 'council-seat', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }, ...extra] });
   test.each([
     ['clean', [], null],
-    ['a render mismatch', [{ permission: 'external_directory', pattern: '/elsewhere/*', action: 'allow' }], 'the engine rendered the council agents differently'],
+    ['a render mismatch', [{ permission: 'external_directory', pattern: '/elsewhere/*', action: 'allow' }], "an opencode.json the engine loaded gives amicus's council-seat agent an external_directory entry"],
   ])('%s', async (_n, extra, error) => {
     const { servers, o, deps } = harness();
     delete o.tree;

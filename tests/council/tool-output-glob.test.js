@@ -134,10 +134,10 @@ describe('validateSeatToolsAgainstEngine: a re-added tool-output allow gets its 
     expect(error.message).not.toContain('opencode.json');
   });
 
-  test('a non-tool-output external_directory allow still gets the generic render-mismatch message', async () => {
+  test('a non-tool-output external_directory allow gets the loaded-config sentence, not the tool-output one', async () => {
     const { result } = run([{ permission: 'external_directory', pattern: path.join(tmp, 'secrets', '*'), action: 'allow' }]);
     const { error } = await result;
-    expect(error.message).toContain('the engine rendered the council agents differently');
+    expect(error.message).toContain("an opencode.json the engine loaded gives amicus's council-seat agent an external_directory entry that allows or asks");
     expect(error.message).not.toContain('re-added access to its tool-output folder');
   });
 

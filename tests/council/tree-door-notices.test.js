@@ -85,7 +85,7 @@ describe('the copy is announced only after the engine door accepts it', () => {
     expect(exitCode).toBe(0);
     const lines = treeLines();
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^Notice: the working-tree copy a review run makes by default was skipped \(the engine rendered the council agents differently/);
+    expect(lines[0]).toMatch(/^Notice: the working-tree copy a review run makes by default was skipped \(an opencode\.json the engine loaded gives amicus's council-seat agent an external_directory entry/);
     expect(lines.join('\n')).not.toContain(text.TREE_DEFAULT_ON);
     expect(lines.join('\n')).not.toContain('seats can read a copy');
   });
@@ -96,7 +96,7 @@ describe('the copy is announced only after the engine door accepts it', () => {
     fs.writeFileSync(path.join(prepared, 'b.txt'), 'beta');
     const { exitCode, run: rec } = await run({ 'tree-from': prepared }, (dir, tree) => dir === tree.dir);
     expect(exitCode).toBe(1);
-    expect(rec.error.message).toMatch(/^Error: the engine rendered the council agents differently/);
+    expect(rec.error.message).toMatch(/^Error: an opencode\.json the engine loaded gives amicus's council-seat agent an external_directory entry/);
     expect(treeLines()).toEqual([]);
   });
 });

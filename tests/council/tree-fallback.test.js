@@ -160,7 +160,7 @@ describe('council round 2 A1: any engine-door refusal of a default tree', () => 
   const lister = (tree, extra, where) => jest.fn(async (_s, dir) => listing(seatRules(tree.released ? [] : TREE_TOOLS, where(dir) ? [extra] : [])));
 
   test.each([
-    ['a render mismatch only at the copy', WIDEN, 'the engine rendered the council agents differently from what this run registered (external_directory[/elsewhere/*]=allow'],
+    ['a render mismatch only at the copy', WIDEN, "an opencode.json the engine loaded gives amicus's council-seat agent an external_directory entry that allows or asks (external_directory[/elsewhere/*]=allow"],
     ['a re-added tool-output allow only at the copy', TOOL_OUTPUT, 'the engine re-added'],
   ])('%s: falls back, notice once, copy released, seats briefing-only', async (_n, extra, reason) => {
     const tree = treeOf(snap);
