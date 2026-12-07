@@ -256,3 +256,34 @@ describe('createSnapshotDir', () => {
     expect(fs.readdirSync(tmpRoot)).toEqual([]);
   }, 30000);
 });
+
+describe('the verified-parents cache and links', () => {
+  test('a parent swapped for a link between two writes is detected when the same build verifies a NEW parent below it', () => {
+    const { dir, release } = createSnapshotDir('r', { tmpRoot });
+    const outside = path.join(scratch, 'outside');
+    fs.mkdirSync(outside);
+    const counters = { files: 0, bytes: 0 };
+    try {
+      expect(writeSnapshotFile(dir, 'a/x.txt', Buffer.from('x'), counters).ok).toBe(true);
+      fs.rmSync(path.join(dir, 'a'), { recursive: true, force: true });
+      try { fs.symlinkSync(outside, path.join(dir, 'a'), 'junction'); } catch (err) {
+        if (err.code === 'EPERM') { console.warn('skipping: this machine refuses to create a link'); return; }
+        throw err;
+      }
+      expect(writeSnapshotFile(dir, 'a/b/y.txt', Buffer.from('y'), counters)).toEqual({ ok: false, reason: 'path' });
+      expect(fs.readdirSync(outside)).toEqual([]);
+    } finally { release(); }
+  });
+
+  test('an escaping, absolute or empty-part path is never written, whatever the cache holds', () => {
+    const { dir, release } = createSnapshotDir('r', { tmpRoot });
+    const counters = { files: 0, bytes: 0 };
+    try {
+      expect(writeSnapshotFile(dir, 'a/x.txt', Buffer.from('x'), counters).ok).toBe(true);
+      for (const bad of ['a/../../escape.txt', '../escape.txt', '/abs.txt', 'a//c.txt', 'a/./c.txt']) {
+        expect(writeSnapshotFile(dir, bad, Buffer.from('z'), counters)).toEqual({ ok: false, reason: 'path' });
+      }
+      expect(fs.existsSync(path.join(path.dirname(dir), 'escape.txt'))).toBe(false);
+    } finally { release(); }
+  });
+});

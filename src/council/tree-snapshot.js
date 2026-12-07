@@ -1,8 +1,8 @@
 /**
  * @module council/tree-snapshot
  * #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
- * Git sources (later tasks) fill the same folder through
- * writeSnapshotFile. The snapshot holds only files the user already has; it is NOT private: on
+ * The git sources (tree-snapshot-git.js) fill the same folder through
+ * writeSnapshotFile; buildTreeSnapshot is the one entry point. The snapshot holds only files the user already has; it is NOT private: on
  * Windows mkdtempSync yields mode 666 and another local process can find the fixed prefix
  * (electron-custody.js measured both).
  *
@@ -86,7 +86,11 @@ function createSnapshotDir(runId, deps = {}) {
 
 /**
  * Write one regular file into the snapshot. Parents are created below `dir` one component at a
- * time, each judged by resolveBelow (no link followed, nothing outside `dir`).
+ * time, each judged by resolveBelow (no link followed, nothing outside `dir`). Guaranteed: no write
+ * lands outside `dir` or through a link present when its parent was first verified, and a link swapped
+ * in later is caught when this build verifies a NEW parent below it. Not guaranteed: a parent swapped
+ * after it was verified is still used for files written directly in it, and the snapshot folder is not
+ * private on Windows, so another local process could make that swap.
  * @param {string} dir the snapshot folder from createSnapshotDir
  * @param {string} relPath posix-separated, relative to `dir`
  * @param {Buffer|string} bufferOrSourcePath the bytes, or the path of a regular file to read
@@ -208,4 +212,18 @@ function snapshotFromFolder(fromDir, runId, deps = {}) {
   return { ok: true, tree: { dir, source: 'folder', files: counters.files, bytes: counters.bytes, withheld, release } };
 }
 
-module.exports = { TREE_CAPS, resolveCaps, createSnapshotDir, writeSnapshotFile, snapshotFromFolder };
+/**
+ * The one entry point: build the snapshot a tree run's seats read.
+ * @param {{source: 'working-tree'|'ref'|'folder', project?: string, ref?: string, fromDir?: string, runId?: string}} opts
+ * @param {object} [deps] tests only (tmpRoot, now, readFile, and the tree-git seams)
+ * @returns {Promise<{ok: true, tree: {dir: string, source: string, files: number, bytes: number,
+ *   withheld: Record<string, number>, release: function(): void, ref?: string, commit?: string}}
+ *   | {ok: false, code: 'BAD_ARGS', message: string}>} `withheld` gains `unsafe-name` only when a git path
+ *   was refused for its name; a git ref also sets `ref` (as typed) and `commit`
+ */
+async function buildTreeSnapshot(opts, deps = {}) {
+  if (opts.source === 'folder') { return snapshotFromFolder(opts.fromDir, opts.runId, deps); }
+  return require('./tree-snapshot-git').snapshotFromGit(opts, deps); // loaded here: that file requires this one
+}
+
+module.exports = { TREE_CAPS, resolveCaps, createSnapshotDir, writeSnapshotFile, snapshotFromFolder, buildTreeSnapshot, capMessage };

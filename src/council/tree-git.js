@@ -1,0 +1,229 @@
+/**
+ * @module council/tree-git
+ * #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's
+ * objects (never a checkout), and blobs over one `git cat-file --batch` child.
+ *
+ * Every git start goes through runGit: the absolute program from program-path.js :: commandFor
+ * (never the bare name; a .cmd/.bat shim is refused rather than run through a shell), the options
+ * `-c core.fsmonitor=false -c core.hooksPath=`, the env GIT_OPTIONAL_LOCKS=0 and GIT_TERMINAL_PROMPT=0,
+ * cwd = the repository (so that repository's own git config applies), stdin closed, a 60 s timeout.
+ * Lists are read with -z and split on NUL.
+ */
+'use strict';
+
+const childProcess = require('child_process');
+const { commandFor } = require('../utils/program-path');
+
+const GIT_TIMEOUT_MS = 60000;
+const FIXED_OPTIONS = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath='];
+
+/** The first non-empty line of git's stderr, or the fallback. */
+function firstLine(text, fallback) {
+  const line = String(text || '').split(/\r?\n/).find((l) => l.trim());
+  return line ? line.trim() : fallback;
+}
+
+/** The env every git child gets: no optional locks, no prompts; `deps.childEnv` extends it (tests). */
+function gitEnv(deps) {
+  return { ...process.env, ...(deps.childEnv || {}), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' };
+}
+
+/** Resolve git once: `{command, args}` or a refusal. */
+function resolveGit(args, deps) {
+  const how = (deps.commandFor || commandFor)('git', [...FIXED_OPTIONS, ...args], deps);
+  if (!how) { return { ok: false, kind: 'no-git', message: 'git was not found on PATH (install git, or use --tree-from <folder>)' }; }
+  if (how.shell) {
+    return { ok: false, kind: 'shell', message: 'git must be a real program on PATH (a .cmd or .bat shim is not run, because that would pass arguments through a shell)' };
+  }
+  return { ok: true, command: how.command, args: how.args };
+}
+
+/**
+ * Run git synchronously in `root` and return its output.
+ * @param {string} root the repository (or, for gitTopLevel, the project folder); git's cwd
+ * @param {string[]} args git arguments after the fixed options
+ * @param {{commandFor?: function, spawnSync?: function, childEnv?: object}} [deps] tests only
+ * @returns {{ok: true, stdout: Buffer}|{ok: false, kind: 'no-git'|'shell'|'failed', message: string}}
+ */
+function runGit(root, args, deps = {}) {
+  const git = resolveGit(args, deps);
+  if (!git.ok) { return git; }
+  const r = (deps.spawnSync || childProcess.spawnSync)(git.command, git.args, {
+    cwd: root, env: gitEnv(deps), stdio: ['ignore', 'pipe', 'pipe'], timeout: GIT_TIMEOUT_MS,
+    maxBuffer: 512 * 1024 * 1024, windowsHide: true, shell: false,
+  });
+  if (r.error) { return { ok: false, kind: 'failed', message: firstLine(r.error.code === 'ETIMEDOUT' ? 'git timed out' : r.error.message, 'git failed') }; }
+  if (r.status !== 0) { return { ok: false, kind: 'failed', message: firstLine(String(r.stderr || ''), `git exited with ${r.status}`) }; }
+  return { ok: true, stdout: r.stdout };
+}
+
+/** Split NUL-separated git output into strings, dropping the empty tail. */
+function splitNul(buf) {
+  return buf.toString('utf8').split('\0').filter((s) => s !== '');
+}
+
+/**
+ * The top of the repository that holds `project`.
+ * @param {string} project a folder inside the repository
+ * @param {object} [deps] as runGit
+ * @returns {{ok: true, root: string}|{ok: false, message: string}}
+ */
+function gitTopLevel(project, deps = {}) {
+  const r = runGit(project, ['rev-parse', '--show-toplevel'], deps);
+  if (r.ok) { return { ok: true, root: r.stdout.toString('utf8').replace(/\r?\n$/, '') }; }
+  const why = r.kind === 'failed' ? `${project} is not inside a git repository (git: ${r.message})` : r.message;
+  return { ok: false, message: `Error: --tree and --tree-ref need a git repository: ${why}. Use --tree-from <folder> to review a prepared folder instead.` };
+}
+
+/**
+ * Paths of the working tree: tracked files plus untracked files that git does not ignore, each once.
+ * A tracked file deleted from disk is still listed (the copier counts it).
+ * @param {string} root the repository top
+ * @param {object} [deps] as runGit
+ * @returns {string[]} posix paths relative to `root`
+ * @throws {Error} when git fails
+ */
+function listWorkingTree(root, deps = {}) {
+  const r = runGit(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], deps);
+  if (!r.ok) { throw new Error(r.message); }
+  return [...new Set(splitNul(r.stdout))];
+}
+
+/**
+ * Resolve a user-typed ref to a commit id. `--end-of-options` keeps a ref that starts with `-` from
+ * ever being read as an option.
+ * @param {string} root the repository top
+ * @param {string} ref as typed
+ * @param {object} [deps] as runGit
+ * @returns {{ok: true, commit: string}|{ok: false, message: string}}
+ */
+function resolveRef(root, ref, deps = {}) {
+  // Named mutant NOENDOFOPTIONS: delete '--end-of-options' from the next line.
+  const r = runGit(root, ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], deps);
+  const commit = r.ok ? r.stdout.toString('utf8').trim() : '';
+  if (r.ok && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit)) { return { ok: true, commit }; }
+  return { ok: false, message: `Error: --tree-ref ${ref} does not name a commit (git: ${r.ok ? 'unexpected output' : r.message}).` };
+}
+
+/**
+ * The regular files of a commit's tree (modes 100644 and 100755; links, submodules and the rest are left out).
+ * @param {string} root the repository top
+ * @param {string} commit a 40-hex commit id from resolveRef
+ * @param {object} [deps] as runGit
+ * @returns {Array<{path: string, blob: string}>}
+ * @throws {Error} when git fails
+ */
+function listRef(root, commit, deps = {}) {
+  const r = runGit(root, ['ls-tree', '-r', '-z', '--full-tree', commit], deps);
+  if (!r.ok) { throw new Error(r.message); }
+  const out = [];
+  for (const rec of splitNul(r.stdout)) {
+    const tab = rec.indexOf('\t');
+    const [mode, type, blob] = rec.slice(0, tab).split(' ');
+    // Named mutant KEEPSYMLINKMODE: add `|| mode === '120000'` to the next condition.
+    if (type === 'blob' && (mode === '100644' || mode === '100755')) { out.push({ path: rec.slice(tab + 1), blob }); }
+  }
+  return out;
+}
+
+/**
+ * Parse the `git cat-file --batch` stream incrementally: a header line, `size` bytes, a newline.
+ * @returns {{push: function(Buffer): (string|null), done: function(): boolean}}
+ */
+function batchParser(entries, wantBlob, onBlob) {
+  let i = 0;
+  let head = [];
+  let cur = null;
+  const finish = () => { cur = null; i += 1; };
+  function header(line) {
+    const entry = entries[i];
+    const m = /^[0-9a-f]+ (\S+) (\d+)$/.exec(line);
+    if (!m) { onBlob(entry, null, { missing: true, size: 0 }); i += 1; return null; }
+    const size = Number(m[2]);
+    const want = m[1] === 'blob' && wantBlob(entry, size);
+    if (want === 'stop') { return 'stop'; }
+    cur = { entry, size, left: size, want: Boolean(want), chunks: [], nl: false };
+    return null;
+  }
+  function push(chunk) {
+    while (chunk.length && i < entries.length) {
+      if (!cur) {
+        const nl = chunk.indexOf(10);
+        if (nl < 0) { head.push(chunk); return null; }
+        const line = Buffer.concat([...head, chunk.subarray(0, nl)]).toString('utf8');
+        head = [];
+        chunk = chunk.subarray(nl + 1);
+        if (header(line) === 'stop') { return 'stop'; }
+      } else if (cur.nl) {
+        chunk = chunk.subarray(1);
+        finish();
+      } else {
+        const take = Math.min(cur.left, chunk.length);
+        if (cur.want) { cur.chunks.push(chunk.subarray(0, take)); }
+        cur.left -= take;
+        chunk = chunk.subarray(take);
+        if (cur.left === 0) {
+          cur.nl = true;
+          if (onBlob(cur.entry, cur.want ? Buffer.concat(cur.chunks) : null, { size: cur.size, missing: false }) === 'stop') { return 'stop'; }
+        }
+      }
+    }
+    return null;
+  }
+  return { push, done: () => i >= entries.length };
+}
+
+/**
+ * Read blobs over ONE `git cat-file --batch` child, in the order of `entries`, never holding the
+ * whole stream: each blob's content is buffered only when `deps.wantBlob(entry, size)` says true
+ * (judged from the header, before any content is read); false skips the content unread, and the
+ * string 'stop' ends the run. `onBlob(entry, buffer|null, {size, missing})` is called once per entry
+ * (buffer null when skipped or missing) and may return 'stop'.
+ * @param {string} root the repository top
+ * @param {Array<{path: string, blob: string}>} entries
+ * @param {function} onBlob
+ * @param {{wantBlob?: function, commandFor?: function, spawn?: function, childEnv?: object, timeoutMs?: number}} [deps]
+ * @returns {Promise<{ok: true, stopped: boolean}|{ok: false, message: string}>}
+ */
+function readBlobs(root, entries, onBlob, deps = {}) {
+  const git = resolveGit(['cat-file', '--batch'], deps);
+  if (!git.ok) { return Promise.resolve(git); }
+  if (!entries.length) { return Promise.resolve({ ok: true, stopped: false }); }
+  return new Promise((resolve) => {
+    const child = (deps.spawn || childProcess.spawn)(git.command, git.args, {
+      cwd: root, env: gitEnv(deps), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: false,
+    });
+    const parser = batchParser(entries, deps.wantBlob || (() => true), onBlob);
+    let stderr = '';
+    let settled = false;
+    let timer;
+    const end = (result) => {
+      if (settled) { return; }
+      settled = true;
+      clearTimeout(timer);
+      try { child.kill(); } catch { /* already gone */ }
+      resolve(result);
+    };
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => end({ ok: false, message: 'git cat-file timed out' }), deps.timeoutMs || GIT_TIMEOUT_MS);
+    };
+    arm();
+    child.on('error', (err) => end({ ok: false, message: firstLine(err.message, 'git failed') }));
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.stdout.on('data', (chunk) => {
+      if (settled) { return; }
+      arm();
+      let verdict;
+      try { verdict = parser.push(chunk); } catch (err) { end({ ok: false, message: err.message }); return; }
+      if (verdict === 'stop') { end({ ok: true, stopped: true }); } else if (parser.done()) { end({ ok: true, stopped: false }); }
+    });
+    child.on('close', (code) => {
+      end(parser.done() ? { ok: true, stopped: false } : { ok: false, message: firstLine(stderr, `git cat-file ended early (exit ${code})`) });
+    });
+    child.stdin.on('error', () => { /* the child ended; close reports it */ });
+    child.stdin.end(`${entries.map((e) => e.blob).join('\n')}\n`);
+  });
+}
+
+module.exports = { runGit, gitTopLevel, listWorkingTree, resolveRef, listRef, readBlobs };

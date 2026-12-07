@@ -1,0 +1,268 @@
+// tests/council/tree-git.test.js
+'use strict';
+
+/**
+ * #307 step 3a: the git sources of a tree snapshot (src/council/tree-git.js and buildTreeSnapshot).
+ * Real repositories are made in a scratch folder; the developer's own git config is shut out with
+ * GIT_CONFIG_GLOBAL / GIT_CONFIG_SYSTEM pointing at an empty file. Ref cases read objects only.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { buildTreeSnapshot } = require('../../src/council/tree-snapshot');
+const tg = require('../../src/council/tree-git');
+
+const HAS_GIT = spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0;
+const d = HAS_GIT ? describe : describe.skip; // skipped only when git is not on PATH
+
+let scratch;
+let repo;
+let env;
+let deps;
+
+function git(args, cwd = repo, input) {
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false',
+    '-c', 'core.autocrlf=false', '-c', 'init.defaultBranch=main', ...args], { cwd, env: { ...process.env, ...env }, input, encoding: 'utf8' });
+  if (r.status !== 0) { throw new Error(`git ${args.join(' ')}: ${r.stderr}`); }
+  return r.stdout.trim();
+}
+const write = (rel, text) => {
+  const p = path.join(repo, ...rel.split('/'));
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, text);
+};
+const listAll = (dir) => {
+  const out = [];
+  const walk = (abs, rel) => {
+    for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) { walk(path.join(abs, e.name), r); } else { out.push(r); }
+    }
+  };
+  walk(dir, '');
+  return out.sort();
+};
+
+beforeEach(() => {
+  scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tree-git-')));
+  const empty = path.join(scratch, 'empty.gitconfig');
+  fs.writeFileSync(empty, '');
+  env = { GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_SYSTEM: empty, GIT_CONFIG_NOSYSTEM: '1', GIT_CEILING_DIRECTORIES: scratch };
+  deps = { childEnv: env, tmpRoot: path.join(scratch, 'tmp') };
+  fs.mkdirSync(deps.tmpRoot);
+  repo = path.join(scratch, 'repo');
+  fs.mkdirSync(repo);
+  git(['init', '-q']);
+});
+afterEach(() => {
+  delete process.env.AMICUS_TREE_MAX_FILES;
+  delete process.env.AMICUS_TREE_MAX_MB;
+  fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+/** Try a real symlink to a file outside the repo; false (with a named reason) where the OS refuses it. */
+function tryLink(rel, target) {
+  try { fs.symlinkSync(target, path.join(repo, rel), 'file'); return true; } catch (err) {
+    if (err.code === 'EPERM' || err.code === 'EACCES') { console.warn(`skipping the symlink assertions: ${err.code} creating a symlink on this machine`); return false; }
+    throw err;
+  }
+}
+
+d('buildTreeSnapshot, source working-tree', () => {
+  test('holds tracked and untracked files, leaves out ignored, deleted, linked and withheld ones, and counts them', async () => {
+    write('tracked.txt', 'one');
+    write('gone.txt', 'will be deleted');
+    write('-rf.txt', 'dash');
+    write('with space.txt', 'space');
+    write('prod.env', 'SECRET=1');
+    write('AGENTS.md', 'x');
+    write('.gitignore', 'ignored.log\n');
+    const outside = path.join(scratch, 'outside.txt');
+    fs.writeFileSync(outside, 'outside');
+    const linked = tryLink('link.txt', outside);
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'init']);
+    fs.rmSync(path.join(repo, 'gone.txt'));
+    write('untracked.txt', 'new');
+    write('ignored.log', 'noise');
+    const r = await buildTreeSnapshot({ source: 'working-tree', project: repo, runId: 'r1' }, deps);
+    expect(r.ok).toBe(true);
+    const { tree } = r;
+    try {
+      expect(tree.source).toBe('working-tree');
+      expect(listAll(tree.dir)).toEqual(['-rf.txt', '.gitignore', 'tracked.txt', 'untracked.txt', 'with space.txt']);
+      expect(fs.readFileSync(path.join(tree.dir, 'tracked.txt'), 'utf8')).toBe('one');
+      expect(tree.files).toBe(5);
+      expect(tree.withheld).toMatchObject({ secret: 1, instructions: 1, 'not-a-file': linked ? 2 : 1 });
+    } finally { tree.release(); }
+  });
+
+  test('started from a subfolder it still snapshots the whole repository', async () => {
+    write('top.txt', 'top');
+    write('sub/inner.txt', 'inner');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'init']);
+    const r = await buildTreeSnapshot({ source: 'working-tree', project: path.join(repo, 'sub'), runId: 'r2' }, deps);
+    expect(r.ok).toBe(true);
+    try { expect(listAll(r.tree.dir)).toEqual(['sub/inner.txt', 'top.txt']); } finally { r.tree.release(); }
+  });
+
+  test('outside a repository it refuses and names --tree-from', async () => {
+    const plain = path.join(scratch, 'plain');
+    fs.mkdirSync(plain);
+    const r = await buildTreeSnapshot({ source: 'working-tree', project: plain, runId: 'r3' }, deps);
+    expect(r).toMatchObject({ ok: false, code: 'BAD_ARGS' });
+    expect(r.message).toMatch(/^Error: /);
+    expect(r.message).toContain('--tree-from');
+    expect(r.message).toMatch(/not inside a git repository/);
+  });
+
+  test('a file cap trips with a refusal and leaves no folder behind', async () => {
+    write('a.txt', '1');
+    write('b.txt', '2');
+    git(['add', '-A']);
+    process.env.AMICUS_TREE_MAX_FILES = '1';
+    const r = await buildTreeSnapshot({ source: 'working-tree', project: repo, runId: 'r4' }, deps);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('AMICUS_TREE_MAX_FILES');
+    expect(fs.readdirSync(deps.tmpRoot)).toEqual([]);
+  });
+});
+
+d('buildTreeSnapshot, source ref', () => {
+  function history() {
+    write('a.txt', 'old a');
+    write('dir/b.txt', 'old b');
+    write('big.bin', Buffer.alloc(200 * 1024, 'x\n').toString('latin1'));
+    write('empty.txt', '');
+    write('prod.env', 'S=1');
+    const blob = git(['hash-object', '-w', '--stdin'], repo, 'target.txt');
+    git(['add', '-A']);
+    git(['update-index', '--add', '--cacheinfo', `120000,${blob},link.txt`]);
+    git(['commit', '-q', '-m', 'one']);
+    write('a.txt', 'new a');
+    write('later.txt', 'later');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'two']);
+  }
+
+  test('reads each file as it was at the ref, leaves links and later files out, and checks nothing out', async () => {
+    history();
+    const before = git(['status', '--porcelain']);
+    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: 'HEAD~1', runId: 'r5' }, deps);
+    expect(r.ok).toBe(true);
+    const { tree } = r;
+    try {
+      expect(tree.source).toBe('ref');
+      expect(tree.ref).toBe('HEAD~1');
+      expect(tree.commit).toBe(git(['rev-parse', 'HEAD~1']));
+      expect(tree.commit).toMatch(/^[0-9a-f]{40}$/);
+      expect(listAll(tree.dir)).toEqual(['a.txt', 'big.bin', 'dir/b.txt', 'empty.txt']);
+      expect(fs.readFileSync(path.join(tree.dir, 'a.txt'), 'utf8')).toBe('old a');
+      expect(fs.readFileSync(path.join(tree.dir, 'big.bin')).length).toBe(200 * 1024);
+      expect(fs.readFileSync(path.join(tree.dir, 'empty.txt')).length).toBe(0);
+      expect(tree.withheld.secret).toBe(1);
+      expect(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe('new a'); // nothing checked out
+      expect(git(['status', '--porcelain'])).toBe(before);
+    } finally { tree.release(); }
+  });
+
+  test('a ref that does not resolve refuses with git\'s first stderr line', async () => {
+    history();
+    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: 'no-such-ref', runId: 'r6' }, deps);
+    expect(r).toMatchObject({ ok: false, code: 'BAD_ARGS' });
+    expect(r.message).toMatch(/^Error: --tree-ref no-such-ref does not name a commit \(git: fatal: /);
+    expect(fs.readdirSync(deps.tmpRoot)).toEqual([]);
+  });
+
+  test('a ref typed as an option refuses, and --end-of-options stands directly before it in git\'s argv', async () => {
+    history();
+    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: '--upload-pack=x', runId: 'r7' }, deps);
+    expect(r.ok).toBe(false);
+    const seen = [];
+    const spy = { ...deps, spawnSync: (cmd, args, o) => { seen.push(args); return spawnSync(cmd, args, o); } };
+    tg.resolveRef(repo, '--upload-pack=x', spy);
+    const args = seen[0];
+    const at = args.indexOf('--end-of-options');
+    expect(at).toBeGreaterThan(-1);
+    expect(args[at + 1]).toBe('--upload-pack=x^{commit}');
+  });
+
+  test('a blob over the byte cap is refused from its header, before its content is read', async () => {
+    write('huge.bin', Buffer.alloc(2 * 1024 * 1024, 'z').toString('latin1'));
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'huge']);
+    process.env.AMICUS_TREE_MAX_MB = '1';
+    let contentCalls = 0;
+    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: 'HEAD', runId: 'r8' },
+      { ...deps, readFile: () => { contentCalls += 1; } });
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('AMICUS_TREE_MAX_MB');
+    expect(contentCalls).toBe(0);
+    expect(fs.readdirSync(deps.tmpRoot)).toEqual([]);
+  });
+
+  test('listRef keeps modes 100644 and 100755 only', () => {
+    write('p.txt', 'p');
+    write('x.sh', 'x');
+    const blob = git(['hash-object', '-w', '--stdin'], repo, 't');
+    git(['add', '-A']);
+    git(['update-index', '--chmod=+x', 'x.sh']);
+    git(['update-index', '--add', '--cacheinfo', `120000,${blob},l`]);
+    git(['commit', '-q', '-m', 'm']);
+    const got = tg.listRef(repo, git(['rev-parse', 'HEAD']), deps).map((e) => e.path).sort();
+    expect(got).toEqual(['p.txt', 'x.sh']);
+  });
+});
+
+describe('how git is started and what a listing may hold', () => {
+  const root = path.join(os.tmpdir(), 'tree-git-fake-root');
+  const fakeGit = path.join(os.tmpdir(), 'abs', 'git-resolved');
+
+  test('git is started by the absolute path commandFor returned, with the fixed options, cwd and env', () => {
+    const calls = [];
+    const r = tg.runGit(root, ['status'], {
+      commandFor: (name, args) => { calls.push(name); return { command: fakeGit, args, shell: false }; },
+      spawnSync: (command, args, opts) => { calls.push({ command, args, opts }); return { status: 0, stdout: Buffer.from('') }; },
+    });
+    expect(r.ok).toBe(true);
+    expect(calls[0]).toBe('git');
+    expect(calls[1].command).toBe(fakeGit);
+    expect(calls[1].args).toEqual(['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=', 'status']);
+    expect(calls[1].opts).toMatchObject({ cwd: root, shell: false, timeout: 60000 });
+    expect(calls[1].opts.env).toMatchObject({ GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' });
+    expect(calls[1].opts.stdio).toEqual(['ignore', 'pipe', 'pipe']);
+  });
+
+  test('a shell form (.cmd shim) is refused, and git missing from PATH is refused, naming --tree-from', () => {
+    const shell = tg.gitTopLevel(root, { commandFor: () => ({ command: '"C:\\x\\git.cmd" a', args: [], shell: true }), spawnSync: () => { throw new Error('must not run'); } });
+    expect(shell.ok).toBe(false);
+    expect(shell.message).toMatch(/real program on PATH/);
+    const none = tg.gitTopLevel(root, { commandFor: () => null });
+    expect(none.ok).toBe(false);
+    expect(none.message).toMatch(/not found on PATH/);
+    expect(none.message).toContain('--tree-from');
+  });
+
+  test('a git path with a backslash, colon or bad UTF-8 is refused and counted, never written below an unverified folder', async () => {
+    const listing = Buffer.concat([Buffer.from('a\\b.txt\0c:d.txt\0ok.txt\0sub/ok2.txt\0'), Buffer.from([0x62, 0xff, 0x2e, 0x74, 0x78, 0x74, 0])]);
+    const fake = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tree-git-fake-')));
+    const tmpRoot = path.join(fake, 'tmp');
+    fs.mkdirSync(tmpRoot);
+    fs.mkdirSync(path.join(fake, 'sub'));
+    fs.writeFileSync(path.join(fake, 'ok.txt'), 'ok');
+    fs.writeFileSync(path.join(fake, 'sub', 'ok2.txt'), 'ok2');
+    const spawn = (cmd, args) => (args.includes('--show-toplevel')
+      ? { status: 0, stdout: Buffer.from(`${fake}\n`) } : { status: 0, stdout: listing });
+    try {
+      const r = await buildTreeSnapshot({ source: 'working-tree', project: fake, runId: 'r9' },
+        { tmpRoot, commandFor: (n, a) => ({ command: 'git-fake', args: a, shell: false }), spawnSync: spawn });
+      expect(r.ok).toBe(true);
+      try {
+        expect(listAll(r.tree.dir)).toEqual(['ok.txt', 'sub/ok2.txt']);
+        expect(r.tree.withheld['unsafe-name']).toBe(3);
+      } finally { r.tree.release(); }
+    } finally { fs.rmSync(fake, { recursive: true, force: true }); }
+  });
+});
