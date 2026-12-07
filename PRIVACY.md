@@ -79,7 +79,7 @@ files, SSH and other private keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, 
 `.ssh/`, `.gnupg/` and `.config/gcloud/` folders), engine configuration, `AGENTS.md`,
 `CLAUDE.md`, `CONTEXT.md`, the `.git` folder, links, files git ignores, and amicus's own run
 records, and it refuses to copy from a folder that is or lies inside one of those folders it leaves out
-whole. It does not detect secrets written inside other files (a `gradle.properties` holding a
+whole, or that lies below a folder holding an earlier amicus record. It does not detect secrets written inside other files (a `gradle.properties` holding a
 signing key, for example, is copied). The copy sits in your system temporary folder, protected only
 by that folder's own permissions (on Linux and macOS the copy's folder is private to your account;
 on Windows it inherits the temporary folder's access list, which on a per-user temporary folder

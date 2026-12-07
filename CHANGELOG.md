@@ -18,7 +18,9 @@ All notable changes to Amicus are documented here. Format follows
   hard leaves it in the temporary folder until a later run that makes a copy removes it. That sweep
   removes only a copy whose owner file (`amicus-tree-<six>.owner.json`, beside the folder) names a
   process that is no longer running and that is more than 24 hours old; a folder without one, or the
-  copy of a run still going, is never removed. The copy is protected only by the temporary folder's
+  copy of a run still going, is never removed; an owner file whose folder is already gone is removed
+  under the same conditions. A process id the system has given to a new process counts as running, so
+  such a copy stays until that process exits. The copy is protected only by the temporary folder's
   own permissions (mode 0700 on Linux and macOS; on Windows the temporary folder's access list). `--no-tree` (or `--tree=false`) makes a run briefing-only. Review mode only; refused
   together with `--agent` or a local `--tools` id. Left out of the copy: secret files (`*.env`,
   `*.env.*`, `*.envrc`), engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode`),
@@ -33,13 +35,18 @@ All notable changes to Amicus are documented here. Format follows
   docs/council.md); a rule naming a parent folder (`.aws/credentials`, `.kube/config`, ...) also matches when
   that parent is the source folder itself, and a source that is or lies inside a folder the copy leaves out
   whole (`.ssh`, `.gnupg`, `.git`, `.opencode`, `.config/gcloud`, `.claude/amicus_sessions`, a council record
-  folder) is refused (the default copy is skipped). Secrets in ordinary files are not detected and are copied (`gradle.properties`,
+  folder, or a folder of any name above the source that directly holds an amicus `run.json` or
+  `verdict.json`) is refused (the default copy is skipped); a folder above the source that cannot be
+  checked refuses too, and says so. Secrets in ordinary files are not detected and are copied (`gradle.properties`,
   say, is an ordinary build file and is copied). Judges still see only the briefing; reading
   by judges is a later step. Submodule contents are not in the copy, and with `--tree-ref` an LFS file
   is its pointer text. On git older than 2.45 a partial clone is refused as a git source (it could
-  fetch from its remote and run the repository's transport commands); use `--tree-from`. Only the
-  repository's own config counts, and only a set value (`extensions.partialClone` empty or `false`, or
-  `remote.<name>.promisor=false`, is not a partial clone). With git
+  fetch from its remote and run the repository's transport commands); use `--tree-from`. The
+  configuration git uses for the repository is read as a whole, files it includes too; a value git
+  reports as coming from your global or system config does not count, and only a set value counts
+  (`extensions.partialClone` empty or `false`, or `remote.<name>.promisor=false`, is not a partial
+  clone). A git older than 2.26 cannot report where a value comes from, so there any value counts,
+  global ones included. With git
   2.45 or later a `--tree-ref` copy of a partial clone goes ahead without the files whose content the
   clone does not have, and counts them as `missing` in its Notice, its record and the coverage line.
   A `--tree-from` folder swapped for a link during the copy is not followed, and a copied file is whole
@@ -49,7 +56,8 @@ All notable changes to Amicus are documented here. Format follows
   earlier verdict or the label map, the copy leaves out this run's `--claude-review` file,
   `--out-dir` and `--coverage` file, `.claude/amicus_sessions/`, and earlier council records found by
   what they are: a folder that directly holds an amicus `run.json` or `verdict.json`, whatever it is
-  called, `*-council` or `*-council-<n>` folders that hold `review-*.md`, and `council-<8 hex>` folders
+  called (for a working-tree copy, such a file that git ignores is looked for on disk in every folder
+  above a copied file), `*-council` or `*-council-<n>` folders that hold `review-*.md`, and `council-<8 hex>` folders
   that hold a file the council writers write (the name alone leaves nothing out). The briefing file is not
   left out.
 - **The coverage record gains `tree` (#307).** On a run that gave seats a copy, `run.json` and
@@ -94,7 +102,8 @@ All notable changes to Amicus are documented here. Format follows
   folder, a `.git` above it, the placement rule, an engine that cannot list its tools, or council
   agents the engine rendered differently, say through a project's `opencode.json`), provided the same
   run with no copy passes the engine's launch checks; if it does not, the run stops with that no-copy
-  refusal. A
+  refusal. That skipped Notice names a short reason chosen for each refusal, never the refusal's own
+  sentence (which says the run was refused). A
   `--tools webfetch`, `websearch` or `todowrite` review run now also gains the copy. A run that makes
   the copy prints a Notice naming the repository top and the file count, and one naming what was
   withheld, once the engine door has accepted the copy (a fallback prints only its skipped Notice, a

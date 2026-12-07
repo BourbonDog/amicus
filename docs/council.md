@@ -699,7 +699,10 @@ its tools or does not declare one of them, or the engine rendered the council ag
 from what the run registered, for example because a project's `opencode.json` adds an
 `external_directory` rule to them). The copy is removed and the same launch checks run once more for
 the run with no copy. If they pass, the run goes on exactly as with `--no-tree` (no tree tools, no
-tree sentence, coverage `briefing-only`), with the same skipped Notice naming the first refusal. If
+tree sentence, coverage `briefing-only`), with the same skipped Notice naming the first refusal by a
+short reason chosen for that refusal (for example `the engine re-added access to its tool-output
+folder for amicus's council-seat agent, so that agent would not be confined to the copy`), never the
+refusal's own sentence, which is written for a run that stops. If
 they refuse too, the run stops with that refusal (the one a `--no-tree` run would get), and no tree
 Notice is printed. This happens at most once per run. A typed tree is refused there, as below.
 
@@ -740,8 +743,9 @@ and records found by what a folder holds, whatever it is called:
 - a `run.json` or `verdict.json` that cannot be judged (a link, unreadable, over 8 MB, or a git
   object that is missing) is treated as a record (at the top of the source it leaves out only
   itself);
-- record files that `.gitignore` hides are looked for on disk for a working-tree copy, so a folder
-  whose `run.json` git ignores is still left out;
+- record files that `.gitignore` hides are looked for on disk for a working-tree copy, in every
+  folder above a copied file (below the top of the source), so a folder whose `run.json` git ignores
+  is still left out, its subfolders included;
 - a `--tree-ref` copy reads each candidate `run.json` and `verdict.json` once; those bytes count
   against the byte cap and the files against the file cap, so a ref copy can be refused for that.
 
@@ -759,9 +763,18 @@ inside a `.ssh`, `.gnupg`, `.git` or `.opencode` folder, `.config/gcloud`, `.cla
 or a council record folder (a `council-<8 hex>` folder holding a writer's file or a record, or a
 `*-council[-<n>]` folder holding a `review-*.md`) is refused: `the source folder <folder> is or lies
 inside <folder> (<rule>), a folder amicus leaves out of every copy, so it will not copy from inside it;
-choose a source folder outside it`. A typed flag refuses with it; the default is skipped with it in
-its Notice. Other folders above the source are not read, so a stray `run.json` in your home folder
-refuses nothing. An ordinary folder whose path holds none of these names copies as before.
+choose a source folder outside it`. A record folder of any name counts too: every folder above the
+source, up to the filesystem root, is checked for a `run.json` or `verdict.json` directly in it, judged
+by its content as above (one that cannot be judged counts), and one that holds an amicus record refuses
+the source with the rule `an amicus record folder: it holds an amicus run.json` (or `verdict.json`).
+So an amicus `run.json` left in your home folder refuses every source below it; an ordinary
+`run.json` refuses nothing. A folder above the source that amicus cannot check (an error other than
+"not there") refuses with `amicus cannot check whether <folder>, a folder above the source folder
+<folder>, holds an amicus record (<error code>), so it will not copy from below it; choose a source
+folder elsewhere` (a council-named folder at or above the source that cannot be listed gives a
+sentence of the same kind). A typed flag refuses with these; the default is skipped with them in its Notice.
+Record folders below the top of the source are left out by the rules above, and the rest of the
+source copies as before. An ordinary folder whose path holds none of these copies as before.
 
 **Caps.** The copy is refused when it would hold more than 20,000 files or 200 MB. Raise the caps
 with `AMICUS_TREE_MAX_FILES` and `AMICUS_TREE_MAX_MB` (positive whole numbers; any other value is
@@ -779,8 +792,10 @@ removes that protection. Any process of your own account can read the copy. It i
 when the run ends, on a normal exit, an error, or a forced exit of the process. A run killed hard
 (power loss, `kill -9`) runs no cleanup and leaves its folder behind; the next run that makes a
 copy removes such a folder only when its owner file is there and readable, its owning process is no
-longer running, and it is more than 24 hours old. A folder with no owner file is never removed, and
-neither is the copy of a run that is still going, however long it takes. amicus does not write the copy's path
+longer running, and it is more than 24 hours old. An owner file whose folder is already gone is
+removed under the same three conditions. A folder with no owner file is never removed, and
+neither is the copy of a run that is still going, however long it takes. A process id the system
+has since given to a new process counts as running, so such a copy stays until that process exits. amicus does not write the copy's path
 or its files into a prompt or a record itself. What a seat chooses to quote from a file it opened,
 or a path its tool results showed it, can appear in its review, and so in what the judges and the
 chair receive and in the report. The path may also appear in a stderr notice or refusal. The run
@@ -817,7 +832,7 @@ models; the time to build the copy is not in them. A seat whose alias or model i
 - `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
 - `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
 - a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
-- git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the repository's own config (`git config --local`; not your global or system config) sets `extensions.partialClone` to a value that is not empty and not a false word, or sets a `remote.<name>.promisor` to true; a config read that fails counts as one;
+- git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the configuration git uses for this repository sets `extensions.partialClone` to a value that is not empty and not a false word, or sets a `remote.<name>.promisor` to true. amicus reads that configuration as a whole, so a file the repository's config includes (`include.path`, `includeIf`) counts; a value git reports as coming from your global or system config does not (`git config --show-scope`). A git older than 2.26 cannot report where a value comes from, so there any value counts, wherever it is set: such a git refuses a repository when your global config alone sets one, and `--tree-from` is the way through. A config read that fails counts as one;
 - a copy over the caps, or that would hold no files (`... would give the seats a copy with no files to read; name a source that holds files`), or whose source is held by one of this run's own record paths;
 - a source that is or lies inside a folder the copy leaves out whole (`the source folder ... a folder amicus leaves out of every copy, so it will not copy from inside it; ...`, above).
 
@@ -873,7 +888,7 @@ skipped with that reason in its Notice, which carries the same remedy in place o
 A folder amicus cannot read to check (a permissions error) counts as holding a `.git`, and is then
 named honestly: `the folder for the copy sits under a folder amicus could not check for a .git
 (<folder>), so it cannot show that the seats would be confined to the copy`. The engine side checks the copy's folder again before seats
-launch. A home folder that is itself a git repository (a dotfiles repository) is the common case,
+launch; a `.git` created above the copy after that check, while the seats run, is not caught. A home folder that is itself a git repository (a dotfiles repository) is the common case,
 since the temporary folder often sits under it.
 
 **What judges see.** The only source material the Stage-2 judges, the debate legs and the chair
