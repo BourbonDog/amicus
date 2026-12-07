@@ -57,7 +57,7 @@ Operating lessons from each run fold back into `MODEL-NOTES.md` (with approval),
 
 **Before launching any model, READ `MODEL-NOTES.md`** (next to this file). It holds the operating rules and per-model quirks that decide whether a run succeeds or silently fails. These were learned the hard way; skipping them wastes runs and produces empty results that look like answers.
 
-**Transport rule — CLI not on PATH:** every command below assumes the `amicus` CLI. If `amicus` is not on PATH (typical for **plugin-only installs**), run the identical commands as `npx -y amicus@latest <args>` (e.g. `npx -y amicus@latest council run --prompt-file <path> --models "m1,m2,m3" --json`), or use the equivalent MCP tools (`amicus_council_run`, `amicus_wait`, `amicus_status`, `amicus_verdict`, `amicus_council_stats`, plus `amicus_fanout` / `amicus_start` / `amicus_read` for the manual fallback) — council briefings are always self-contained, so MCP transport is equivalent.
+**Transport rule — CLI not on PATH:** every command below assumes the `amicus` CLI. If `amicus` is not on PATH (typical for **plugin-only installs**), run the identical commands as `npx -y amicus@latest <args>` (e.g. `npx -y amicus@latest council run --prompt-file <path> --models "m1,m2,m3" --json`), or use the equivalent MCP tools (`amicus_council_run`, `amicus_wait`, `amicus_status`, `amicus_verdict`, `amicus_council_stats`, plus `amicus_fanout` / `amicus_start` / `amicus_read` for the manual fallback) — council briefings are always self-contained, so either path can run a council. The two are **not** identical in this release: a review started with the CLI inside a git repository gives its seats a read-only copy of the repository by default (`--no-tree` turns that off, and more of the repository is sent to the model providers), while a review started with the MCP tool does not.
 
 ## When to use
 
@@ -109,15 +109,17 @@ absolute path in all path arguments.
 **Prepare material for council models:**
 - Large, linked, or heavily marked-up sources → extract clean text to a small, clearly-named file
   in the run folder (briefing hygiene: token cost and model focus), then put what the council
-  needs to see into the briefing itself. By default a review seat cannot open a file the briefing
-  only names.
+  needs to see into the briefing itself. A review seat cannot open a file the briefing only names,
+  unless the run gives it a copy of the repository (next).
 - Small, clean text → feed inline in the briefing.
 
 **Author ONE briefing file: `<run-folder>/briefing.md`.** This is the only briefing Claude
 writes, and it carries only the *request* — the review request, or in task mode the work request:
 
 - the material — **inline in the briefing**. A review seat sees the briefing and nothing else
-  unless the run grants tools (`--tools`, or `--agent`), so a path to a file is not material. When
+  unless the run grants tools (`--tools`, `--agent`, or a run started with `--tree`, which gives
+  seats a read-only copy of the repository; a CLI review inside a git repository does this by
+  default, an MCP-started one does not), so a path to a file is not material. When
   a claim must rest on something the briefing does not include, seats are asked to mark that
   finding `unchecked`, and it lands in the Unchecked tier instead of being confirmed;
 - the analysis request (task mode: the brief — what to produce, and in what form);

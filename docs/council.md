@@ -145,7 +145,11 @@ Key semantics:
   file is refused before any model is launched (exit 1, recorded in `run.json`). amicus does not
   measure the numbers, it records them. The engine adds what it knows itself and writes one
   `coverage` record to `run.json` and `verdict.json`: `access` (`briefing-only`, or `tree` when the
-  run granted seats local tools such as `read` or `grep` through `--tools`, or used `--agent`),
+  run granted seats local tools such as `read` or `grep` through `--tools`, used `--agent`, or gave
+  seats a copy of the repository, see [Seats read a copy of the repository](#seats-read-a-copy-of-the-repository)),
+  `tree` (only on a run that gave seats a copy: `source` is `working-tree`, `ref` or `folder`;
+  `ref` and `commit` for a ref; `files` and `bytes` copied; it holds no path, and a `ref` over
+  200 characters is cut to 200 characters with an ellipsis),
   `tools` (`seats` and `judges`, the tools granted to each), and `parts` (one entry today: the briefing's `briefingBytes`, plus
   `shown` and `total`, each `{bytes, files}`, when the numbers were declared; and `judgeMaterial`,
   `{shown, total}` in characters, whenever the run prepared a non-empty briefing for its judges: it records what was prepared at preflight, so a run that stops before cross-review still carries it). The line then ends with
@@ -155,7 +159,12 @@ Key semantics:
   `judgeMaterial` is not two whole numbers with `shown <= total`. The report header
   and the Workspace print it as one `Coverage: …` line; without the flag the line says the totals
   were not declared. The line says "plus web tools" only when seats had `webfetch` or `websearch`; any other tool
-  (`todowrite`, say) is listed after `seats:` and the line keeps its briefing-only wording. The MCP tool `amicus_council_run` takes the same four numbers as a
+  (`todowrite`, say) is listed after `seats:` and the line keeps its briefing-only wording. A run that
+  gave seats a copy prints `Coverage: seats could read a copy of the repository (<source>, <n> files, <n> bytes) with glob, grep, read; briefing …`,
+  where `<source>` is `working tree`, `ref <ref>` or `prepared folder`; a `tree` record that does not
+  validate when read back prints `(details unavailable)` in place of that parenthesis, and the line
+  never claims the live folder was read. The Council Review workflow's PR comment footer carries this
+  line whenever the run has one; the workflow itself passes no tree flag. The MCP tool `amicus_council_run` takes the same four numbers as a
   `coverage` object.
 - `--timeout` is the **per-leg** timeout (existing fanout semantics); there is no run-level
   watchdog in v4.0 — bound the aggregate with your CI job timeout.
@@ -465,9 +474,13 @@ council leg runs as one of two agents the run's own OpenCode server registers:
 
 - **`council-seat`** — stage-1 seats (the bench wave, the critic, the lenses) and their retries.
   Its tools are the intent's default ∪ `--tools`: **task mode** defaults to `webfetch` (the
-  co-worker can research); **review mode** defaults to none (the artifact under review arrives
-  in the briefing — `--artifact`, `--pack`, or pasted). `--tools read,grep,glob,bash` opts local
-  tools in, even for task mode — opt-in is deliberate.
+  co-worker can research). **Review mode** has two cases. A review run started from the CLI
+  inside a git repository gives its seats `read`, `glob` and `grep` on a copy of the repository
+  by default (next section); `--no-tree` turns that off. Every other review run (outside a
+  repository, started over MCP, or run with `--no-tree`) has no tools by default, and the
+  artifact under review arrives in the briefing — `--artifact`, `--pack`, or pasted.
+  `--tools read,grep,glob,bash` opts local tools in on the **live** project folder, even for
+  task mode — opt-in is deliberate.
 - **`council-support`** — repair re-prompts, the Stage-2 judges, debate legs and the chair.
   No tools, ever: their briefings already say so, and the agent now enforces it.
   The wildcard deny also covers the engine's own doom-loop and question prompts, so the engine
@@ -480,7 +493,11 @@ where a seat starts reading the harness instead of the brief), as are `edit`, `w
 `invalid`. Every seat tool — the intent's default included — is validated against the engine's
 declared list when the engine lists its tools; an unknown id is `BAD_ARGS` naming what the engine
 declares. `--agent Plan|Build` is the escape hatch: every leg runs on the engine's own agent, no
-council agents, no allowlist; it cannot be combined with `--tools`. Its legs run with the run
+council agents, no allowlist; it cannot be combined with `--tools` or with a tree flag. On a review
+run it is deprecated: the CLI prints a Notice (`--agent on a review run is deprecated; inside a git
+repository seats get a read-only copy of the working tree by default (--tree). --agent will be
+removed for review runs once judges can read a tree.`), and it will be removed for review runs once
+judges can read a copy (step 4 of #307, not in this release). A task run keeps it. Its legs run with the run
 directory (inside the project) as their working directory, so a seat can read the run's own
 records, the label map included — use it only where that is acceptable.
 `Build` is edit-capable: unlike the council agents' fenced allowlist, it can edit files and run
@@ -499,15 +516,24 @@ P2-R38).
 
 **Engine-rendered verification.** After registration, the run reads back what the engine actually
 rendered for `council-seat`/`council-support` — the run directory, its `_scratch` support-leg
-directory, and the project tree too when a local tool is opted in (ruling P2-R39) — and refuses
+directory, and the seat's own folder when it has one (the copy on a tree run; the live project
+tree when a local tool is opted in with `--tools`, ruling P2-R39) — and refuses
 before any launch if an `opencode.json` or `.opencode/agent` file the engine loads for that
 directory (the tree's, when the project is trusted, or your global config) altered them — naming that config as the cause
-and `--agent` as the knowingly-unprotected alternative (ruling P2-R33). An `external_directory`
-allow after the wildcard deny is exempted only when it is the engine's own tool-output cache
-under its own XDG-first data directory (`$XDG_DATA_HOME/opencode` when set, else
-`~/.local/share/opencode` — ruling P2-R42, matching how `src/utils/auth-json.js`/
-`src/utils/engine-log.js` already resolve it); any other one reads as a widened agent too
-(ruling P2-R40). Unverifiable (no shared server to ask) REFUSES whenever
+and `--agent` as the knowingly-unprotected alternative (ruling P2-R33). No `external_directory`
+allow after the wildcard deny is exempt: any one reads as a widened agent and refuses the run
+(ruling P2-R40). Before #307 step 3a the engine's own tool-output cache was exempt (ruling
+P2-R42); it is not any more. Each council agent now also denies, by name, the folder pattern
+the engine uses for that cache (`<data>/opencode/tool-output/*`, where `<data>` is
+`$XDG_DATA_HOME` when set, else `<home>/.local/share`, spelled exactly as the engine spells it),
+and the engine, measured, adds no allow of its own for a folder the agent already denies by that
+exact pattern. If an allow for that folder comes back anyway, the launch check refuses the run
+with its own sentence (`the engine re-added access to its tool-output folder, so the seat is not
+confined; amicus refused the run`), which names both folder patterns: the one amicus denied and the
+one the engine allowed. The same holds for a trusted project: its `opencode.json` can add
+`external_directory` entries to a council agent (measured: a later entry that allows a folder
+widens the seat), and any entry that allows a folder makes the launch check refuse the run.
+Unverifiable (no shared server to ask) REFUSES whenever
 verification can run at all — a defaults-only run included, no more quiet degrade (ruling
 P2-R38); it is skipped only when a caller supplies its own transport with no way to ask the
 engine at all (test-only — production always VERIFIES and refuses when it has no server to ask).
@@ -517,21 +543,32 @@ fallback servers that used to absorb a shared-server failure for every run now s
 `--agent` run, whose verification is skipped by design and so never has to ask at all (ruling
 P2-R43). `--agent Plan` restores v4.9.7's per-wave behaviour exactly.
 
-**Run-directory placement with a local tool.** A seat that can read the project tree must
-not be able to read this run's sibling sessions, so with any local tool opted in the run dir
-must sit **outside** the project tree (`--out-dir`), under your home, tmp or
-`AMICUS_PROJECT_ROOTS`; the seats are then scoped to the project tree (`external_directory:
-deny`) while their metadata stays in the run dir. The launch directory's pointer cannot reach a run
+**Run-directory placement when seats read the live folder.** This rule applies only when a seat
+can read the **live** project folder, that is, when a local tool is opted in with `--tools`. Such
+a seat must not be able to read this run's sibling sessions, so the run dir must sit **outside**
+the live project folder (`--out-dir`), under your home, tmp or `AMICUS_PROJECT_ROOTS`; the seats
+are then scoped to the project folder (`external_directory: deny`) while their metadata stays in
+the run dir. The launch directory's pointer cannot reach a run
 dir outside the project, so the run also writes its pointer into the run dir itself: `status`,
 `abort`, `list` and `watch` find the run with `--cwd <out-dir>` (MCP: `project`); the CLI prints a
 Notice with that command when the run starts, and its Workspace notice adds the same `--cwd` to `amicus watch <runId> --ui`. Over MCP the run dir stays inside the
-project, so local tools are refused there with the CLI named; tools that never touch the tree
-(`webfetch`, `websearch`, `todowrite`) over MCP are fine.
+project, so `--tools` with a local tool is refused there with the CLI named; tools that never touch
+the project folder (`webfetch`, `websearch`, `todowrite`) over MCP are fine. A **tree run does not
+need this**: its seats read a copy, not the live folder, so the run dir may stay inside the
+project (the default `council-<runId>/`). The copy leaves out the run folder, so the seats cannot
+read it there either.
 
 **What the seat is told.** With no tools it gets the same no-tools sentence as the chair
-(`Do NOT use any tools or read any files; …`), with tools one line naming exactly them, and
-under `--agent` a line saying it runs as the engine's named agent with its own tool set. The
-config enforces; the sentence informs — study run E1 showed gemini makes zero tool calls when
+(`Do NOT use any tools or read any files; …`), with `--tools` one line naming exactly them, and
+under `--agent` a line saying it runs as the engine's named agent with its own tool set. On a
+tree run it is told what its copy is and what the copy leaves out, in one of three sentences by
+source (the sentence never gives the copy's path, because the seat's working folder is the copy):
+- Working tree: `Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
+- Ref: `Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
+- Folder: `Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
+
+
+The config enforces; the sentence informs — study run E1 showed gemini makes zero tool calls when
 told not to.
 
 **Secrets.** With `read` opted in, the seat agent denies `.env`, `.env.*` and `.envrc` files at
@@ -547,13 +584,175 @@ everything in the tree, `.env` included — grep returns its contents, glob list
 the CLI prints a Notice when you opt any of grep, glob or bash in. Keep secrets out of any tree
 you point a `bash`, `grep` or `glob` seat at.
 With a local tool the seat's engine session is rooted at the project tree, so the engine also
-loads that tree's own opencode config; do not point a local-tools seat at a tree you do not trust.
+loads that tree's own opencode config, but only when the project is trusted (project-level
+engine configuration is not loaded by default; see
+[docs/configuration.md § Project-level engine configuration](./configuration.md#project-level-engine-configuration));
+do not trust a project, and do not point a local-tools seat at a tree, you do not trust. On a tree run the copy holds
+no `opencode.json`, `opencode.jsonc` or `.opencode` folder, so the copy brings no engine
+configuration of its own.
 
 `bash` is outside every fence: a bash seat runs commands as you — it can reach the run
 directory outside the tree (this run's own records included: the label map that anonymizes the
 bench and every review already on disk, so bench anonymity and independence do not hold under
 bash), your home directory and the network, and the `webfetch` deny does not bind a shell. Opt
 it in only where that is acceptable; the CLI prints a Notice when you do.
+
+### Seats read a copy of the repository
+
+(#307, step 3a.) A review run can give its stage-1 seats `read`, `glob` and `grep` on a **copy**
+of the repository, so a seat can open the code a finding depends on instead of working from the
+briefing alone. The copy is a temporary folder (a "tree snapshot"). The seats' working folder is
+that copy and nothing else; they never read the live project folder.
+
+**The flags.**
+
+| Flag | The copy is made from |
+|---|---|
+| `--tree` | The working tree: tracked files, plus untracked files that git does not ignore. Files are read from disk as they are. |
+| `--tree-ref <ref>` | The files of a git ref (branch, tag or commit). git objects are read; nothing is checked out. The commit id is recorded. |
+| `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. |
+| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. |
+
+Give at most one of the three source flags. `--tree` takes no value: `--tree main` and
+`--tree false` are refused, and `--tree-ref` and `--tree-from` need one.
+
+**The default.** A **review** run started **from the CLI** inside a git repository behaves as if
+`--tree` were typed. This is a behaviour change in this release: before it, such a run gave seats
+no tools. It does not apply to:
+
+- task runs (`--intent task`);
+- runs outside a git repository (one Notice: `this folder is not a git repository, so seats see
+  the briefing only; pass --tree-from <dir> to give them a folder to read.`);
+- runs with `--agent` or with a local `--tools` id (`read`, `grep`, `glob`, `bash`, ...), which
+  keep what they had;
+- runs started through the MCP server (`amicus_council_run`), which pass `--no-tree` to the run
+  they start in this release; the default for MCP is a later step (3b);
+- the Council Review GitHub Action, which passes no tree flag in this release.
+
+A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it gains `read`,
+`glob` and `grep` on the copy as well.
+
+**The copy is of the repository's top folder**, wherever in the repository the run starts, not of
+the folder the run started in. `git rev-parse --show-toplevel` decides it, and
+`GIT_CEILING_DIRECTORIES`, if you set it, is honoured. The default prints this Notice on stderr,
+then the one below it:
+
+```
+Notice: this review run is inside a git repository, so seats get a read-only copy of its working tree by default (more of the repository is sent to the model providers than the briefing alone); pass --no-tree for a briefing-only run. Copied: <repository top> (<n> files).
+Notice: seats can read a copy of <source> (<n> files, <n> bytes; withheld: <counts>) with read, glob and grep; it is removed when the run ends.
+```
+
+`<source>` is `the working tree`, `<ref> (<first 12 characters of the commit>)` or `the folder
+<dir>`. `<counts>` lists only the non-zero kinds, in this order and with these labels: `secret`,
+`engine-config`, `instruction`, `git`, `amicus record` (or `amicus records`), `not regular files`,
+`unreadable`, `unsafe names`; when none is non-zero, `withheld: <counts>` reads `nothing withheld`.
+
+**When the default cannot be built, the run goes ahead without it.** An untyped default never
+refuses a run that worked before. The run proceeds briefing-only and prints one Notice,
+`the working-tree copy a review run makes by default was skipped (<reason>), so the seats have no read access this run and see the briefing only; pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`
+The reasons are: the copy is over the caps (below); git is older than 2.45 and the repository is a
+partial clone; git failed or timed out (60 seconds per git call); no temporary folder could be
+made; the repository's top folder is, or contains, your home folder (a dotfiles repository would
+otherwise send personal files to every provider); the copy would hold no files; or one of this
+run's own record paths (`--out-dir`, `--claude-review`, `--coverage`) holds the whole repository.
+**A typed `--tree`, `--tree-ref` or `--tree-from` refuses in those cases instead** (exit 1,
+`BAD_ARGS`, a message starting `Error: ` that names the flag), before anything is launched or spent.
+
+**What the copy leaves out, and why.** Each is counted and named in the notice.
+
+| Left out | Why |
+|---|---|
+| Secret files: names matching `*.env`, `*.env.*`, `*.envrc` | They hold credentials. Names are compared case-insensitively at every depth. |
+| Engine configuration: `opencode.json`, `opencode.jsonc`, any `.opencode` folder | A copy's own engine configuration would merge into the seat's agent. |
+| Instruction files: `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` | The engine would load them as instructions to the seat. |
+| The `.git` folder (any path with a `.git` segment) | History and repository configuration are not the files under review. |
+| Anything that is not a regular file: links, devices, sockets, submodule entries, a tracked file deleted from disk | No link is followed, so a link cannot point a seat outside the copy. |
+| Untracked files that git ignores (working-tree copies only: build output, installed dependencies) | They are not source. A `--tree-ref` copy holds committed files only, so it has nothing to ignore. |
+| amicus's own records (below) | A seat must not read another reviewer's opinion, an earlier verdict or the label map that anonymizes the bench. |
+| Files that could not be read, and git paths whose names the platform cannot hold (a backslash, a colon, a NUL byte, bad UTF-8) | Skipped and counted as `unreadable` and `unsafe names`. |
+
+amicus's own records are: this run's `--claude-review` file, `--out-dir` folder (or the default run
+folder) and `--coverage` file; `.claude/amicus_sessions/`; a folder named `council-` plus eight
+hexadecimal digits; any folder that directly holds an amicus `run.json` (a `type` of `council-run`
+and a `runId`) or `verdict.json` (an `overallVerdict` key), whatever the folder is called; and a
+`*-council` or `*-council-<n>` folder that holds `review-*.md` files. At the top of the source only
+the record files themselves are left out. A folder you named `council-notes` is kept. **The
+briefing file is not left out**: its text is already in every seat's prompt, and it may be the
+very file under review.
+
+**Caps.** The copy is refused when it would hold more than 20,000 files or 200 MB. Raise the caps
+with `AMICUS_TREE_MAX_FILES` and `AMICUS_TREE_MAX_MB` (positive whole numbers; any other value is
+ignored and the default kept). The refusal names the cap, the count found so far and both
+variable names.
+
+**Where the copy lives, and when it goes.** Under the system temporary folder, in a folder whose
+name starts `amicus-tree-`. The folder is not private: on Windows it is created readable by other
+local processes, and any process of your account can find the fixed name prefix. It is removed
+when the run ends, on a normal exit, an error, or a forced exit of the process. A run killed hard
+(power loss, `kill -9`) runs no cleanup and leaves its folder behind; the next run that makes a
+copy removes any `amicus-tree-*` folder older than 24 hours. Neither the copy's path nor its
+contents appear in a prompt, `run.json`, `verdict.json` or a report; the path may appear in a
+stderr notice or refusal. The run folder may stay inside the project on a tree run (the seats
+never read it; see the placement rule above).
+
+**What is sent to the model providers.** More than a hand-packed briefing sends. A seat chooses
+which files to open, and everything its `read`, `glob` and `grep` calls return is sent to the
+provider that seat's model runs on, under that provider's privacy policy (a local model provider
+keeps it on your machine). Secret-named files are left out, but a secret inside any other file
+is not. To send the briefing alone, pass `--no-tree`. See [PRIVACY.md](../PRIVACY.md).
+
+**Run time and cost.** Seats that read take longer and spend more. In the pre-release probe (eight
+runs with a glm seat) a run took 11 to 20 minutes against about 7 for a briefing-only run; the
+runs of a kimi arm took 11 to 42 minutes; and one tool-using seat leg cost $0.19 to $0.97 (glm) or
+$0.96 to $6.50 (kimi). These are single-probe figures, not a promise for your repository or models. A seat whose alias or model id contains `kimi` also prints
+`Notice: kimi did poorly as a tool-using seat when measured (timeouts, lost seats, cost); consider another model for that seat, or --no-tree.` (the alias or model id is printed as typed, and the run goes ahead).
+
+**Refusals** (typed flags; each is raised before the run folder is written, with
+`BAD_ARGS`):
+
+- more than one of `--tree`, `--tree-ref`, `--tree-from`: `--tree, --tree-ref or --tree-from name one source for the seats to read; give at most one of them`;
+- a tree flag with `--no-tree` or `--tree=false`: `--no-tree (or --tree=false) turns the copy off while <flags> asks for one: the two contradict; give one of them`;
+- a tree flag with `--agent`: `--tree, --tree-ref or --tree-from cannot be combined with --agent: the override runs every leg on the engine's own agent with that agent's own tool set, not on the copy; drop one of them`;
+- a tree flag with a local `--tools` id: `a tree run already gives seats read, glob and grep on the copy, so --tools <ids> would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
+- a tree flag with `--intent task`: `--tree, --tree-ref or --tree-from apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
+- `--tree` given a value (`--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`, or, for a separate word after it, `--tree does not take a separate value: write --tree=false to turn it off, …`);
+- `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
+- a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
+- git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch;
+- a copy over the caps, or that would hold no files (`... would give the seats a copy with no files to read; name a source that holds files`), or whose source is held by one of this run's own record paths.
+
+The engine repeats the combination refusals and adds three of its own (a tree whose folder is
+unusable, a tree that contains the live project or the run folder, or one with no known source),
+and one more: a tree run whose engine cannot list its tools is refused
+(`a tree run gives its seats read, glob and grep on the copy, but the run's engine did not list its tools ... nothing was launched`),
+because seats promised read access that cannot be confirmed would fail silently. `--no-tree` is the
+way through that one.
+
+**git.** The only program amicus runs for a copy is `git`, found on `PATH` by absolute path and
+never through a shell (a `.cmd` or `.bat` shim is refused). Every call carries
+`-c core.fsmonitor=false -c core.hooksPath=` and `GIT_OPTIONAL_LOCKS=0` and
+`GIT_TERMINAL_PROMPT=0`; GIT_* variables of your environment other than `GIT_CEILING_DIRECTORIES`
+are not passed on. Submodule contents are not in the copy. Git LFS: a `--tree-ref` copy reads git
+objects, so an LFS file is its pointer text; a working-tree copy holds whatever is on disk.
+
+**Confinement, and what was measured.** On a tree run the seats read the copy and nothing else.
+The engine refuses a seat's `read`, `glob` and `grep` aimed outside the copy (an absolute path, a
+`..` path, a sibling folder, a file under your home folder, a skill folder). One engine folder was
+an exception before this release: the engine's own tool-output folder
+(`<data>/opencode/tool-output`, where it keeps cut-off tool results of your other sessions) stayed
+readable because the engine adds an allow for it after the seat's deny. Every council seat now
+denies that folder by name (see Engine-rendered verification above), so a seat can no longer read
+it. A cost: a `webfetch` seat can no longer read back the saved full copy of a long page; it keeps
+the first 2,000 lines or 50 KB it was shown. Limits of the measurement: it was made by hand on
+Windows with opencode 1.18.15; on Linux the same checks run in this repository's CI canary
+(`tests/seat-confinement-canary.integration.test.js`); on macOS they have not been run. It rests on
+engine behaviour found by measurement, not on a documented engine guarantee. If a future engine
+re-adds access, the launch check refuses the run (`the engine re-added access to its tool-output
+folder, so the seat is not confined; amicus refused the run`), naming both folder patterns.
+
+**What judges see.** Only the briefing. The Stage-2 judges, the debate legs and the chair have no
+tools and cannot read the copy; reading by judges is step 4 of #307 and is not in this
+release. A seat's finding that rests on a file the seat read is judged from the seat's text.
 
 ### Debate mode
 
