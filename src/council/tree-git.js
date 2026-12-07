@@ -17,6 +17,8 @@ const childProcess = require('child_process');
 const { commandFor } = require('../utils/program-path');
 
 const GIT_TIMEOUT_MS = 60000;
+/** How long readBlobs waits for a killed `cat-file` child to report its exit before settling anyway. */
+const KILL_GRACE_MS = 10000;
 const FIXED_OPTIONS = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath='];
 
 /** The first non-empty line of git's stderr, or the fallback. */
@@ -83,14 +85,17 @@ function splitNul(buf) {
  * The top of the repository that holds `project`.
  * @param {string} project a folder inside the repository
  * @param {object} [deps] as runGit
- * @returns {{ok: true, root: string}|{ok: false, message: string}}
+ * @returns {{ok: true, root: string}|{ok: false, message: string, notRepo: boolean, reason: string}} `notRepo`: git
+ *   ran and said the folder is not in a repository; any other failure (no git, a shim, dubious ownership, a timeout)
+ *   is not that, and `reason` says which, in one plain clause
  */
 function gitTopLevel(project, deps = {}) {
   const r = runGit(project, ['rev-parse', '--show-toplevel'], deps);
   if (r.ok) { return { ok: true, root: r.stdout.toString('utf8').replace(/\r?\n$/, '') }; }
+  // Named mutant ALLNOTAREPO: make the next line `const notRepo = true;` (every git failure is then "not a repository").
   const notRepo = r.kind === 'failed' && /not a git repository/i.test(r.message);
   const why = r.kind !== 'failed' ? r.message : (notRepo ? `${project} is not inside a git repository (git: ${r.message})` : `git could not read ${project} (${r.message})`);
-  return { ok: false, message: `Error: --tree and --tree-ref need a git repository: ${why}. Use --tree-from <folder> to review a prepared folder instead.` };
+  return { ok: false, notRepo, reason: why, message: `Error: --tree and --tree-ref need a git repository: ${why}. Use --tree-from <folder> to review a prepared folder instead.` };
 }
 
 /**
@@ -196,7 +201,8 @@ function batchParser(entries, wantBlob, onBlob) {
  * whole stream: each blob's content is buffered only when `deps.wantBlob(entry, size)` says true
  * (judged from the header, before any content is read); false skips the content unread, and the
  * string 'stop' ends the run. `onBlob(entry, buffer|null, {size, missing})` is called once per entry
- * (buffer null when skipped or missing) and may return 'stop'.
+ * (buffer null when skipped or missing) and may return 'stop'. On every path (done, stop, error, timeout) the
+ * promise settles only after the child has exited, so no git process is left standing in `root`.
  * @param {string} root the repository top
  * @param {Array<{path: string, blob: string}>} entries
  * @param {function} onBlob
@@ -215,12 +221,21 @@ function readBlobs(root, entries, onBlob, deps = {}) {
     let stderr = '';
     let settled = false;
     let timer;
+    let grace;
+    let outcome = null;
+    // The promise settles only once the child has EXITED (its 'close'): a live child keeps the repository as its
+    // cwd, and Windows refuses to remove a folder a process stands in (EPERM, measured 2026-12-07). A child that
+    // never started (no pid) has nothing to wait for; one that does not report its exit is waited for at most
+    // KILL_GRACE_MS. Named mutant CHILDOPENATSETTLE: make `end` call `finish()` right after `child.kill()`.
+    const finish = () => { clearTimeout(grace); resolve(outcome); };
     const end = (result) => {
       if (settled) { return; }
       settled = true;
+      outcome = result;
       clearTimeout(timer);
+      if (child.pid === undefined) { finish(); return; }
       try { child.kill(); } catch { /* already gone */ }
-      resolve(result);
+      grace = setTimeout(finish, KILL_GRACE_MS);
     };
     const arm = () => {
       clearTimeout(timer);
@@ -238,6 +253,7 @@ function readBlobs(root, entries, onBlob, deps = {}) {
     });
     child.on('close', (code) => {
       end(parser.done() ? { ok: true, stopped: false } : { ok: false, message: firstLine(stderr, `git cat-file ended early (exit ${code})`) });
+      finish();
     });
     child.stdin.on('error', () => { /* the child ended; close reports it */ });
     child.stdin.end(`${entries.map((e) => e.blob).join('\n')}\n`);

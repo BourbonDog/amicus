@@ -72,7 +72,7 @@ function cautionedSeats(seats) {
  */
 function noTreeResult(notices) {
   return {
-    error: null, tree: null, notices,
+    error: null, tree: null,
     around: async (fn) => { for (const n of notices) { process.stderr.write(`${n}\n`); } return fn(); },
   };
 }
@@ -99,8 +99,18 @@ function collidingFlag(own, root, deps) {
   return hit ? hit.flag : null;
 }
 
-/** True when `top` is `home` or a folder above it (physical paths; case-insensitive on Windows). */
+/**
+ * The home folder, or null when none is known: os.homedir() throws in a container with no HOME and no passwd
+ * entry, and an empty answer names no folder. Unknown is treated as "not the home folder", never as a crash.
+ * @param {{homedir?: function}} deps @returns {string|null}
+ */
+function knownHome(deps) {
+  try { const h = (deps.homedir || require('os').homedir)(); return typeof h === 'string' && h !== '' ? h : null; } catch { return null; }
+}
+
+/** True when `top` is `home` or a folder above it (physical paths; case-insensitive on Windows); false for no home. */
 function coversHome(top, home) {
+  if (!home) { return false; }
   const { physical } = require('./council/tree-exclude');
   const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
   const t = fold(physical(top)); const h = fold(physical(home));
@@ -141,10 +151,11 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     // No tree flag: the default is the working tree for a review run in a git repository (#307 owner ruling).
     if (noTree || intent === 'task' || agentOverride || local.length) { return noTreeResult(agentNotice); }
     const top = require('./council/tree-git').gitTopLevel(project, deps);
-    if (!top.ok) { return noTreeResult([text.TREE_NOT_A_REPO]); }
+    // I2: "not a git repository" only when git said so; no git, a shim, dubious ownership or a timeout is named.
+    if (!top.ok) { return noTreeResult([top.notRepo ? text.TREE_NOT_A_REPO : dflt.treeDefaultSkipped(top.reason)]); }
     // A repository that holds the home folder (a dotfiles repository) would send personal files to every provider.
     // Named mutant HOMEREPODEFAULT: replace the next condition with `false`.
-    if (coversHome(top.root, (deps.homedir || require('os').homedir)())) { return noTreeResult([dflt.treeDefaultSkipped(dflt.HOME_REASON)]); }
+    if (coversHome(top.root, knownHome(deps))) { return noTreeResult([dflt.treeDefaultSkipped(dflt.HOME_REASON)]); }
     defaultTop = top.root;
     named.push('tree');
     defaulted = true;

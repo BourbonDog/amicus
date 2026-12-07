@@ -206,6 +206,6 @@ function treeToolsUnlisted() {
 }
 
 module.exports = {
-  TREE_SEAT_SENTENCES, TREE_SEAT_SENTENCE_NEUTRAL, treeSeatSentence, treeSourceOf, TREE_SOURCES, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
+  TREE_SEAT_SENTENCE_NEUTRAL, treeSeatSentence, treeSourceOf, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
   treeToolsUnlisted,
 };

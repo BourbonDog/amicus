@@ -30,7 +30,8 @@ function sanitizeTree(t) {
     out.ref = ref;
   }
   if (t.commit !== undefined) {
-    if (typeof t.commit !== 'string' || !/^[0-9a-f]{40}$/i.test(t.commit)) { return null; }
+    // m4: a SHA-256 repository's commit id is 64 hex (tree-git.js :: resolveRef accepts it). Named mutant SHA1ONLY: drop `([0-9a-f]{24})?`.
+    if (typeof t.commit !== 'string' || !/^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(t.commit)) { return null; }
     out.commit = t.commit;
   }
   return { ...out, files: t.files, bytes: t.bytes };
@@ -43,14 +44,15 @@ function treeSourceLabel(t) {
 }
 
 /**
- * The seats clause of the coverage line for a tree record.
- * @param {object} t a sanitized tree @param {(n: number) => string} num @returns {string}
+ * The seats clause of the coverage line for a tree record. `tools`: the seats' tools as the record lists them
+ * (glob, grep, read plus any remote tool the run opted in), already joined (m8).
+ * @param {object} t a sanitized tree @param {(n: number) => string} num @param {string} tools @returns {string}
  */
-function treeSeatsClause(t, num) {
-  return `seats could read a copy of the repository (${treeSourceLabel(t)}, ${num(t.files)} ${t.files === 1 ? 'file' : 'files'}, ${num(t.bytes)} ${t.bytes === 1 ? 'byte' : 'bytes'}) with glob, grep, read`;
+function treeSeatsClause(t, num, tools) {
+  return `seats could read a copy of the repository (${treeSourceLabel(t)}, ${num(t.files)} ${t.files === 1 ? 'file' : 'files'}, ${num(t.bytes)} ${t.bytes === 1 ? 'byte' : 'bytes'}) with ${tools}`;
 }
 
 /** The clause when a record says a tree was read but its details did not validate: still a copy, never the live folder. */
-const TREE_UNAVAILABLE_CLAUSE = 'seats could read a copy of the repository (details unavailable) with glob, grep, read';
+const treeUnavailableClause = (tools) => `seats could read a copy of the repository (details unavailable) with ${tools}`;
 
-module.exports = { sanitizeTree, treeSeatsClause, TREE_UNAVAILABLE_CLAUSE };
+module.exports = { sanitizeTree, treeSeatsClause, treeUnavailableClause };

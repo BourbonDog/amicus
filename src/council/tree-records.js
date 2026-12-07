@@ -140,4 +140,4 @@ function diskReader(resolve, deps = {}) {
   };
 }
 
-module.exports = { UNDECIDABLE, decideContent, ROOT_SIBLING_FILES, listFolderFiles, diskReader, detectRecords, isRecordContent, isCandidateName, MANUAL_FOLDER, REVIEW_FILE, MAX_RECORD_BYTES };
+module.exports = { UNDECIDABLE, decideContent, listFolderFiles, diskReader, detectRecords, isRecordContent, isCandidateName, MAX_RECORD_BYTES };

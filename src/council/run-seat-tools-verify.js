@@ -273,5 +273,5 @@ function isPhysicallyInside(child, parent) {
 
 module.exports = {
   verificationDirectories, listEngineAgents, verifyAgentRendering, verifyAgentFields,
-  resolvePhysicalPath, isPhysicallyInside, toolOutputRefusal, TOOL_OUTPUT_REASON,
+  resolvePhysicalPath, isPhysicallyInside, toolOutputRefusal,
 };

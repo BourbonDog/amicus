@@ -49,14 +49,14 @@ describe('withheldReason', () => {
   });
 
   test.each([
-    '.npmrc', 'sub/.NPMRC', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.dockercfg', 'id_rsa', 'a/ID_RSA', 'id_dsa', 'id_ecdsa', 'id_ed25519',
+    '.npmrc', 'sub/.NPMRC', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.dockercfg', 'id_rsa', 'a/ID_RSA', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'id_ecdsa_sk', 'deep/ID_ED25519_SK',
     'cert.pem', 'KEY.PEM', 'server.key', 'a/b/store.p12', 'x.pfx', 'x.jks', 'x.keystore',
     '.aws/credentials', 'home/.AWS/Credentials', '.docker/config.json', '.ssh/config', '.ssh/known_hosts', 'a/.ssh/anything/deep', '.gnupg/pubring.kbx',
   ])('%s is withheld as a secret (credential files)', (rel) => {
     expect(withheldReason(rel)).toBe('secret');
   });
 
-  test.each(['id_rsa.pub', 'id_ed25519.pub', 'monkey.js', 'keys.md', 'README.pem.md', 'key.js', 'credentials', 'aws/credentials', 'config.json', '.docker/other.json', 'npmrc', 'ssh/config'])(
+  test.each(['id_rsa.pub', 'id_ed25519.pub', 'id_ed25519_sk.pub', 'monkey.js', 'keys.md', 'README.pem.md', 'key.js', 'credentials', 'aws/credentials', 'config.json', '.docker/other.json', 'npmrc', 'ssh/config'])(
     '%s is kept (not a credential file)', (rel) => { expect(withheldReason(rel)).toBeNull(); });
 
   test.each([

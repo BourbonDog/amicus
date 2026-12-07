@@ -1,0 +1,47 @@
+// tests/council/tree-snapshot-folder-guards.test.js
+'use strict';
+
+/**
+ * #307 step 3a, final wave m5 + m6: the folder source (--tree-from) never copies its own snapshot into itself
+ * when the source holds the temp root, and releases the snapshot folder on every throw.
+ *
+ * Named mutants: COPYINTOSELF (drop `dir` from the excluder in tree-snapshot.js :: fillFromFolder): the first row
+ * reddens. FOLDERTHROWKEEPS (rethrow instead of release in snapshotFromFolder): the second row reddens.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { snapshotFromFolder } = require('../../src/council/tree-snapshot');
+
+let scratch;
+beforeEach(() => { scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tree-folder-guard-'))); });
+afterEach(() => { fs.rmSync(scratch, { recursive: true, force: true }); });
+
+const listAll = (dir, rel = '') => fs.readdirSync(path.join(dir, rel), { withFileTypes: true })
+  .flatMap((e) => (e.isDirectory() ? listAll(dir, `${rel}${e.name}/`) : [`${rel}${e.name}`])).sort();
+
+test('m5: a source folder that holds the temp root copies its files, never the snapshot being written', () => {
+  fs.writeFileSync(path.join(scratch, 'a.txt'), 'a');
+  fs.writeFileSync(path.join(scratch, 'b.txt'), 'b');
+  const tmpRoot = path.join(scratch, 'tmp'); // the temp root sits INSIDE the source
+  fs.mkdirSync(tmpRoot);
+  const r = snapshotFromFolder(scratch, 'x', { tmpRoot });
+  expect(r.ok).toBe(true);
+  try {
+    expect(listAll(r.tree.dir)).toEqual(['a.txt', 'b.txt']);
+    expect(r.tree.files).toBe(2);
+  } finally { r.tree.release(); }
+});
+
+test('m6: a throw after the snapshot folder exists releases it and is reported as a refusal', () => {
+  fs.writeFileSync(path.join(scratch, 'a.txt'), 'a');
+  const tmpRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tree-folder-guard-tmp-')));
+  try {
+    // createSnapshotDir reads only tmpRoot/now; the first read of `platform` is inside the copy, after the folder exists
+    const deps = { tmpRoot, get platform() { throw new RangeError('Maximum call stack size exceeded'); } };
+    const r = snapshotFromFolder(scratch, 'x', deps);
+    expect(r).toEqual({ ok: false, code: 'BAD_ARGS', message: expect.stringContaining('failed (Maximum call stack size exceeded)') });
+    expect(fs.readdirSync(tmpRoot)).toEqual([]);
+  } finally { fs.rmSync(tmpRoot, { recursive: true, force: true }); }
+});

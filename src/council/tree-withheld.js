@@ -23,7 +23,7 @@
 const INSTRUCTION_FILES = new Set(['agents.md', 'claude.md', 'context.md']);
 /** The folder name amicus gives a run (`council-<runId>`, runId = 8 hex digits), lower-cased. */
 const RUN_FOLDER = /^council-[0-9a-f]{8}$/;
-const SECRET_NAMES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.dockercfg', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519']);
+const SECRET_NAMES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.dockercfg', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'id_ecdsa_sk', 'id_ed25519_sk']);
 const SECRET_EXTENSIONS = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore'];
 const SECRET_FOLDERS = new Set(['.ssh', '.gnupg']);
 const ENGINE_CONFIG_FILES = new Set(['opencode.json', 'opencode.jsonc']);

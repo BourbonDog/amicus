@@ -154,11 +154,14 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
   return { ok: true };
 }
 
-/** The refusal for a tripped cap: what was found so far, the cap and both env names (the caller names the flag). */
-function capMessage(reason, counters, caps) {
+/**
+ * The refusal for a tripped cap: what was found so far, the cap and both env names (the caller names the flag).
+ * `listed`: the counters are the whole listing, judged before any copy (I1), not a running total.
+ */
+function capMessage(reason, counters, caps, listed = false) {
   const what = reason === 'cap-files'
-    ? `more than ${caps.files} files (${counters.files + 1} found so far)`
-    : `more than ${Math.round(caps.bytes / 1024 / 1024)} MB (${counters.bytes} bytes copied so far)`;
+    ? `more than ${caps.files} files (${listed ? `${counters.files} listed` : `${counters.files + 1} found so far`})`
+    : `more than ${Math.round(caps.bytes / 1024 / 1024)} MB (${counters.bytes} bytes ${listed ? 'listed' : 'copied so far'})`;
   return `Error: the tree holds ${what}. Raise the cap with AMICUS_TREE_MAX_FILES or AMICUS_TREE_MAX_MB, or choose a smaller tree.`;
 }
 
@@ -183,10 +186,22 @@ function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
       message: `Error: cannot create the snapshot folder under ${deps.tmpRoot || os.tmpdir()} (${err.code || err.message}).` };
   }
   const { dir, release } = made;
+  // m6: anything that throws after the folder exists (a very deep tree's RangeError, an fs error) releases it here.
+  // Named mutant FOLDERTHROWKEEPS: replace the catch body with `throw err;`.
+  try { return fillFromFolder(fromDir, dir, release, deps, exclude); } catch (err) {
+    release();
+    return { ok: false, code: 'BAD_ARGS', message: `Error: the copy of --tree-from ${fromDir} failed (${err && err.message}).` };
+  }
+}
+
+/** The body of snapshotFromFolder once its folder exists; may throw (the caller releases). */
+function fillFromFolder(fromDir, dir, release, deps, exclude) {
   const counters = { files: 0, bytes: 0 };
   const withheld = { secret: 0, 'engine-config': 0, instructions: 0, git: 0, 'not-a-file': 0, unreadable: 0 };
   const fail = (message) => { release(); return { ok: false, code: 'BAD_ARGS', message }; };
-  const excluded = makeExcluder(exclude, deps);
+  // m5: the snapshot's own folder is left out, so a source that holds the temp root never copies the copy into itself.
+  // Named mutant COPYINTOSELF: drop `dir` from the next line.
+  const excluded = makeExcluder([...(exclude || []), dir], deps);
   const fromPhys = physical(fromDir);
   const tr = require('./tree-records');
   const read = tr.diskReader((rel) => path.join(fromDir, ...rel.split('/')), deps);

@@ -52,6 +52,27 @@ function sourcePath(rootPhys, rel, cache) {
 }
 
 /**
+ * The cap refusal for a whole listing, judged before any copy, or null. A ref is judged by its file count (git
+ * gives no sizes in the listing already made); the working tree by the count of its regular files and the sum of
+ * their lstat sizes. The per-write checks in writeSnapshotFile still hold for what changes during the copy.
+ * @returns {string|null}
+ */
+function overCapListing(wanted, commit, rootPhys, parents) {
+  const caps = resolveCaps();
+  if (commit) { return wanted.length > caps.files ? capMessage('cap-files', { files: wanted.length, bytes: 0 }, caps, true) : null; }
+  let files = 0;
+  let bytes = 0;
+  for (const e of wanted) {
+    const abs = sourcePath(rootPhys, e.path, parents);
+    let st = null;
+    try { st = abs === null ? null : fs.lstatSync(abs); } catch { st = null; }
+    if (st && st.isFile()) { files += 1; bytes += st.size; }
+  }
+  if (files > caps.files) { return capMessage('cap-files', { files, bytes }, caps, true); }
+  return bytes > caps.bytes ? capMessage('cap-bytes', { files, bytes }, caps, true) : null;
+}
+
+/**
  * Snapshot a git source: the working tree (tracked files plus untracked ones git does not ignore) or
  * the files of a ref (objects read, nothing checked out), always of the whole repository.
  * @returns {Promise<object>} as buildTreeSnapshot
@@ -73,11 +94,6 @@ async function snapshotFromGit(opts, deps) {
   try { listed = commit ? git.listRef(root, commit, deps) : git.listWorkingTree(root, deps).map((p) => ({ path: p })); } catch (err) {
     return bad(`Error: git could not list the files (${err.message}).`);
   }
-  let made;
-  try { made = createSnapshotDir(opts.runId, deps); } catch (err) {
-    return bad(`Error: cannot create the snapshot folder (${err.code || err.message}).`);
-  }
-  const { dir, release } = made;
   const counters = { files: 0, bytes: 0 };
   const withheld = { secret: 0, 'engine-config': 0, instructions: 0, git: 0, 'not-a-file': 0, unreadable: 0 };
   const count = (k) => { withheld[k] = (withheld[k] || 0) + 1; };
@@ -87,11 +103,11 @@ async function snapshotFromGit(opts, deps) {
     return null;
   };
   const wanted = [];
-  let problem = null;
+  const parents = new Map();
+  let rootPhys;
   try {
-    const rootPhys = fs.realpathSync.native(root); // the repository top is the user's own folder (trusted)
+    rootPhys = fs.realpathSync.native(root); // the repository top is the user's own folder (trusted)
     const excluded = makeExcluder(opts.exclude, deps); // this run's own records (--out-dir, --claude-review, ...)
-    const parents = new Map();
     // Record folders are found by what they hold (tree-records.js), decided before anything is copied.
     const rec = await findRecords({ root, listed, commit, locate: (rel) => sourcePath(rootPhys, rel, parents), deps });
     const recordCtx = { recordDirs: rec.recordDirs, recordFiles: rec.recordFiles };
@@ -103,6 +119,18 @@ async function snapshotFromGit(opts, deps) {
       if (!why) { why = withheldReason(e.path, recordCtx); }
       if (why) { count(why); } else { wanted.push(e); }
     }
+  } catch (err) { return bad(err.userMessage || `Error: the snapshot failed (${err.message}).`); }
+  // I1: a listing over a cap is refused BEFORE any folder is made or any file copied (counts for a ref; counts and
+  // lstat sizes for the working tree). Named mutant CAPAFTERCOPY: make the `if (over)` below `if (false)`.
+  const over = overCapListing(wanted, commit, rootPhys, parents);
+  if (over) { return bad(over); }
+  let made;
+  try { made = createSnapshotDir(opts.runId, deps); } catch (err) {
+    return bad(`Error: cannot create the snapshot folder (${err.code || err.message}).`);
+  }
+  const { dir, release } = made;
+  let problem = null;
+  try {
     if (commit) {
       const read = await (deps.readBlobs || git.readBlobs)(root, wanted, (e, buf, meta) => {
         if (buf === null) { count(meta.missing ? 'not-a-file' : 'unreadable'); return null; }

@@ -18,7 +18,7 @@
 const fs = require('fs');
 const { safeFragment, collapseExcerpt } = require('../utils/text-sanitize');
 const { judgeMaterial } = require('./briefing-fence');
-const { sanitizeTree, treeSeatsClause, TREE_UNAVAILABLE_CLAUSE } = require('./coverage-tree');
+const { sanitizeTree, treeSeatsClause, treeUnavailableClause } = require('./coverage-tree');
 
 const INVALID = 'council_coverage_invalid';
 /** What a valid file looks like, appended to every refusal so the message stands alone. */
@@ -211,7 +211,8 @@ function coverageLine(c) {
   const material = seen.length === 0 ? '' : (mShown === mTotal ? ', material prepared for judges in full' : `, material prepared for judges: ${num(mShown)} of ${num(mTotal)} characters`);
   const judges = `judges: ${k.tools.judges.length ? names(k.tools.judges) : 'no tools'}${material}`;
   if (k.access === 'tree' && (k.tree || treeLost)) {
-    return `Coverage: ${k.tree ? treeSeatsClause(k.tree, num) : TREE_UNAVAILABLE_CLAUSE}; briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;
+    const tools = k.tools.seats.length ? names(k.tools.seats) : 'no tools'; // m8: the seats' real tools (webfetch included when opted in)
+    return `Coverage: ${k.tree ? treeSeatsClause(k.tree, num, tools) : treeUnavailableClause(tools)}; briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;
   }
   if (k.access === 'tree') {
     return `Coverage: seats could read the project folder (${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}); briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;

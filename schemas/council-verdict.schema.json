@@ -272,7 +272,7 @@
       "required": ["access", "tools", "parts"],
       "properties": {
         "access": { "enum": ["briefing-only", "tree"] },
-        "tree": { "type": "object", "required": ["source", "files", "bytes"], "description": "#307 step 3a, optional, emit-when-present: the copy of the repository a tree run gave its seats, with no path. `source` is the working tree, a git `ref` (with `commit`, the 40-hex id it resolved to) or a prepared `folder`.", "properties": { "source": { "enum": ["working-tree", "ref", "folder"] }, "ref": { "type": "string", "maxLength": 200 }, "commit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" }, "files": { "type": "integer", "minimum": 0 }, "bytes": { "type": "integer", "minimum": 0 } } },
+        "tree": { "type": "object", "required": ["source", "files", "bytes"], "description": "#307 step 3a, optional, emit-when-present: the copy of the repository a tree run gave its seats, with no path. `source` is the working tree, a git `ref` (with `commit`, the 40-hex id it resolved to, or 64-hex in a SHA-256 repository) or a prepared `folder`.", "properties": { "source": { "enum": ["working-tree", "ref", "folder"] }, "ref": { "type": "string", "maxLength": 200 }, "commit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$" }, "files": { "type": "integer", "minimum": 0 }, "bytes": { "type": "integer", "minimum": 0 } } },
         "tools": {
           "type": "object",
           "required": ["seats", "judges"],

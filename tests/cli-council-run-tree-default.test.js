@@ -160,12 +160,13 @@ describe('not inside a git repository', () => {
     expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
   });
 
-  test('git missing from PATH is the same notice, never a refusal', async () => {
+  test('git missing from PATH is never a refusal, and is named as such (final wave I2: not "not a git repository")', async () => {
     const r = await checkCouncilRunTree({ args: {}, project: tmp, runId: 'x' }, { commandFor: () => null });
     expect(r.error).toBeNull();
     expect(r.tree).toBeNull();
     await r.around(async () => 0);
-    expect(stderr()).toContain(`${text.TREE_NOT_A_REPO}\n`);
+    expect(stderr()).toContain('was skipped (git was not found on PATH');
+    expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
   });
 });
 

@@ -167,3 +167,35 @@ describe('the seat is registered with the glob of the env the engine is spawned 
     }
   });
 });
+
+describe('final wave item 4: no home folder known at all', () => {
+  const { validateSeatToolsAgainstEngine } = require('../../src/council/run-seat-tools');
+  const { buildCouncilAgents } = require('../../src/council/seat-tools');
+  let spy;
+  beforeEach(() => { spy = jest.spyOn(os, 'userInfo').mockImplementation(() => { throw new Error('ENOENT: no passwd entry'); }); });
+  afterEach(() => { spy.mockRestore(); });
+
+  test('engineHomeDir and the glob do not throw: the glob is relative, so it can never equal the engine\'s', () => {
+    expect(engineHomeDir({}, 'linux')).toBe('');
+    expect(engineHomeDir({}, 'win32')).toBe('');
+    const glob = engineToolOutputGlob({}, 'linux');
+    expect(path.isAbsolute(glob)).toBe(false);
+    expect(() => buildCouncilAgents({ tools: ['read'], env: {} })).not.toThrow();
+  });
+
+  test('the launch check then refuses with the tool-output refusal when the engine appends its own allow (fails closed)', async () => {
+    const agents = buildCouncilAgents({ tools: [], env: {} });
+    const sealed = Object.keys(agents['council-seat'].permission.external_directory)[1];
+    const engineAllowed = path.join(os.tmpdir(), 'engine-home', '.local', 'share', 'opencode', 'tool-output', '*');
+    const rules = [
+      { permission: '*', pattern: '*', action: 'deny' },
+      { permission: 'external_directory', pattern: '*', action: 'deny' },
+      { permission: 'external_directory', pattern: sealed, action: 'deny' },
+      { permission: 'external_directory', pattern: engineAllowed, action: 'allow' },
+    ];
+    const lister = async () => ([{ name: 'council-seat', mode: 'primary', permission: rules }, { name: 'council-support', mode: 'primary', permission: rules }]);
+    const o = { councilAgents: agents, seatTools: [], runDir: path.join(os.tmpdir(), 'tog-nohome-run'), project: os.tmpdir() };
+    const { error } = await validateSeatToolsAgainstEngine(o, null, { listEngineAgentsFn: lister });
+    expect(error.message.startsWith('Error: the engine re-added access to its tool-output folder')).toBe(true);
+  });
+});

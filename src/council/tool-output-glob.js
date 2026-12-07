@@ -28,10 +28,15 @@ const path = require('path');
  * account's profile. Measured 2026-12-07 on opencode 1.18.15 / win32 (5c fix round 1): with
  * HOME and USERPROFILE set to two different folders, the engine's tool-output rule and Node's
  * os.homedir() both used USERPROFILE. Named mutant HOMEFROMPROCESS: reading os.homedir().
+ * No home known at all (os.userInfo() throws in a container with no passwd entry): '' rather than a
+ * crash. The glob is then relative and can never equal the engine's own, so the engine appends its
+ * tool-output allow and the launch check refuses the run with its tool-output refusal: closed, not open.
  * @param {object} env @param {string} platform @returns {string}
  */
 function engineHomeDir(env, platform) {
-  return (platform === 'win32' ? env.USERPROFILE : env.HOME) || os.userInfo().homedir;
+  const named = platform === 'win32' ? env.USERPROFILE : env.HOME;
+  if (named) { return named; }
+  try { return os.userInfo().homedir || ''; } catch { return ''; }
 }
 
 /**
