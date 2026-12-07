@@ -133,7 +133,9 @@ async function snapshotFromGit(opts, deps) {
   try {
     if (commit) {
       const read = await (deps.readBlobs || git.readBlobs)(root, wanted, (e, buf, meta) => {
-        if (buf === null) { count(meta.missing ? 'not-a-file' : 'unreadable'); return null; }
+        // C2: an object the clone does not have (a partial clone) is its own count, announced; never 'not-a-file'.
+        // Named mutant MISSINGASNOTAFILE: make the 'missing' below 'not-a-file'.
+        if (buf === null) { count(meta.missing ? 'missing' : 'unreadable'); return null; }
         problem = tally(writeSnapshotFile(dir, e.path, buf, counters, deps));
         return problem ? 'stop' : null;
       }, { ...deps, wantBlob: (e, size) => {

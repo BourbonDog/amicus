@@ -44,8 +44,10 @@ async function findRecords({ root, listed, commit, locate, deps }) {
       return null;
     }, { ...deps, wantBlob: (e, size) => {
       if (size > MAX_RECORD_BYTES) { return false; }
-      bytes += size; // Named mutant CANDBYTESUNCHARGED: delete this line and the cap check below (the reads are then unbounded).
-      if (bytes > caps.bytes) { capped = capMessage('cap-bytes', { files: 0, bytes }, caps); return 'stop'; }
+      // B3: the message counts the bytes read before the blob that trips the cap, not that blob too.
+      // Named mutant CANDBYTESUNCHARGED: delete this check and the charge below (the reads are then unbounded).
+      if (bytes + size > caps.bytes) { capped = capMessage('cap-bytes', { files: 0, bytes }, caps); return 'stop'; }
+      bytes += size;
       return true;
     } });
     if (capped) { throw refusal(capped); }

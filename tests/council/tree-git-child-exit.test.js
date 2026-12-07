@@ -101,6 +101,22 @@ test('an error from a started child: the promise waits for its close', async () 
   expect(closed).toBe(true);
 });
 
+// Council round 1 B4. Named mutant NOREKILL (giveUp only finishes): the SIGKILL row reddens.
+test('a child that outlives the grace after its kill is killed again with SIGKILL, then given up on', async () => {
+  const kills = [];
+  const fake = () => {
+    const child = new EventEmitter();
+    child.pid = 4243;
+    child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+    child.stdin = Object.assign(new EventEmitter(), { end: () => setImmediate(() => child.emit('error', new Error('boom'))) });
+    child.kill = (sig) => { kills.push(sig === undefined ? 'default' : sig); }; // never reports its exit
+    return child;
+  };
+  const r = await tg.readBlobs(repo, entries(), () => null, { ...deps, spawn: fake, killGraceMs: 20 });
+  expect(r).toEqual({ ok: false, message: 'boom' });
+  expect(kills).toEqual(['default', 'SIGKILL']);
+});
+
 test('a child that never started (no pid) settles at once with its error', async () => {
   const fake = () => {
     const child = new EventEmitter();

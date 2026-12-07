@@ -13,7 +13,7 @@ jest.setTimeout(30000);
  * - ROOTSIBLINGSCOPIED: in tree-records.js :: detectRecords make `rootRecord` stay false: the root-sibling rows redden.
  * - NOBLOBDEDUPE (the deterministic pin nearest to CANDIDATEBLOBSKEPT): in tree-records-git.js key `byKey` by `e.path`
  *   instead of blob and kind: "many paths, one blob: one read" reddens.
- * - CANDBYTESUNCHARGED: delete the `bytes += size` line and the cap check after it: "candidate reads count against the byte cap" reddens.
+ * - CANDBYTESUNCHARGED: delete the cap check and the `bytes += size` charge after it: "candidate reads count against the byte cap" reddens.
  * - UNDECIDABLEOPEN: make diskReader return null instead of UNDECIDABLE: the link / oversize / unreadable rows redden.
  */
 const fs = require('fs');
@@ -193,7 +193,7 @@ describe('the ref source reads each candidate once and charges the bytes', () =>
       return { ok: true, stopped: false };
     };
     await expect(records.findRecords({ root: tmp, rootPhys: tmp, listed, commit: 'c'.repeat(40), locate: () => null, deps: { readBlobs: fake } }))
-      .rejects.toMatchObject({ userMessage: expect.stringMatching(/more than 1 MB/) });
+      .rejects.toMatchObject({ userMessage: expect.stringMatching(/more than 1 MB \(614400 bytes /) }); // B3: the bytes before the tripping blob
     expect(asked).toBe(2); // stopped at the second 600 KB blob, not after all five
   });
 

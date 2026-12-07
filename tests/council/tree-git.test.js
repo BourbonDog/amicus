@@ -302,7 +302,9 @@ d('buildTreeSnapshot, source ref', () => {
     expect(seen).toEqual(['a.txt']);
   });
 
-  test('an object git reports as missing (a partial clone with lazy fetch off) is counted, not fetched', async () => {
+  // Council round 1 C2: counted as `missing` (never 'not-a-file'), named in the notice, carried by the record; the run goes on.
+  // Named mutant MISSINGASNOTAFILE (tree-snapshot-git.js): the `missing` rows below redden.
+  test('an object git reports as missing (a partial clone with lazy fetch off) is counted as missing, not fetched', async () => {
     write('a.txt', 'a');
     git(['add', '-A']);
     git(['commit', '-q', '-m', 'one']);
@@ -320,8 +322,32 @@ d('buildTreeSnapshot, source ref', () => {
     expect(r.ok).toBe(true);
     try {
       expect(r.tree.files).toBe(0);
-      expect(r.tree.withheld['not-a-file']).toBe(1);
+      expect(r.tree.withheld.missing).toBe(1);
+      expect(r.tree.withheld['not-a-file']).toBe(0);
+      expect(require('../../src/council/tree-text').treeNotice(r.tree)).toContain('withheld: 1 missing from this clone (git has no content for it here)');
+      expect(require('../../src/council/seat-dir').treeRecord(r.tree).missing).toBe(1);
     } finally { r.tree.release(); }
+  });
+
+  test('A6: the stop onBlob returns is honoured on a missing object too', async () => {
+    write('a.txt', 'a');
+    write('b.txt', 'b');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'two']);
+    const { EventEmitter } = require('events');
+    const fake = () => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = Object.assign(new EventEmitter(), { end: () => setImmediate(() => { child.stdout.emit('data', Buffer.from(`${'0'.repeat(40)} missing\n`)); }) });
+      child.kill = () => {};
+      return child;
+    };
+    const entries = tg.listRef(repo, git(['rev-parse', 'HEAD']), deps);
+    const seen = [];
+    const r = await tg.readBlobs(repo, entries, (e, buf, meta) => { seen.push([e.path, meta.missing]); return 'stop'; }, { ...deps, spawn: fake });
+    expect(r).toEqual({ ok: true, stopped: true });
+    expect(seen).toEqual([['a.txt', true]]);
   });
 
   test('listRef keeps modes 100644 and 100755 only', () => {

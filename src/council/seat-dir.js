@@ -108,9 +108,10 @@ function treeRef(ref) {
 }
 
 /**
- * The run.json record of a tree: no `dir` (the user's temp path), no `withheld`, no `release`.
- * @param {{source: string, ref?: string, commit?: string, files: number, bytes: number}} tree
- * @returns {{source: string, ref?: string, commit?: string, files: number, bytes: number}}
+ * The run.json record of a tree: no `dir` (the user's temp path), no `withheld` (but its `missing` count, when
+ * non-zero), no `release`.
+ * @param {{source: string, ref?: string, commit?: string, files: number, bytes: number, withheld?: object}} tree
+ * @returns {{source: string, ref?: string, commit?: string, files: number, bytes: number, missing?: number}}
  */
 function treeRecord(tree) {   // the ref is capped here so run.json, coverage and the read-back all carry one value
   return {
@@ -119,6 +120,7 @@ function treeRecord(tree) {   // the ref is capped here so run.json, coverage an
     ...(tree.commit !== undefined ? { commit: tree.commit } : {}),
     files: tree.files,
     bytes: tree.bytes,
+    ...(tree.withheld && Number.isSafeInteger(tree.withheld.missing) && tree.withheld.missing > 0 ? { missing: tree.withheld.missing } : {}), // C2
   };
 }
 

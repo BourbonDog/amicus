@@ -61,6 +61,8 @@ const WITHHELD_ORDER = [
   ['not-a-file', (n) => `${n} not regular files`],
   ['unreadable', (n) => `${n} unreadable`],
   ['unsafe-name', (n) => `${n} unsafe names`],
+  // C2: committed files whose content this clone does not have (a partial clone); the run goes ahead without them.
+  ['missing', (n) => `${n} missing from this clone (git has no content for ${n === 1 ? 'it' : 'them'} here)`],
 ];
 
 /**

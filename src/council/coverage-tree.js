@@ -34,7 +34,8 @@ function sanitizeTree(t) {
     if (typeof t.commit !== 'string' || !/^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(t.commit)) { return null; }
     out.commit = t.commit;
   }
-  return { ...out, files: t.files, bytes: t.bytes };
+  if (t.missing !== undefined && (!isCount(t.missing) || t.missing === 0)) { return null; }
+  return { ...out, files: t.files, bytes: t.bytes, ...(t.missing !== undefined ? { missing: t.missing } : {}) };
 }
 
 /** `working tree`, `ref <ref>` or `prepared folder`. */
@@ -49,7 +50,8 @@ function treeSourceLabel(t) {
  * @param {object} t a sanitized tree @param {(n: number) => string} num @param {string} tools @returns {string}
  */
 function treeSeatsClause(t, num, tools) {
-  return `seats could read a copy of the repository (${treeSourceLabel(t)}, ${num(t.files)} ${t.files === 1 ? 'file' : 'files'}, ${num(t.bytes)} ${t.bytes === 1 ? 'byte' : 'bytes'}) with ${tools}`;
+  const missing = t.missing ? `, ${num(t.missing)} missing from the clone` : ''; // C2
+  return `seats could read a copy of the repository (${treeSourceLabel(t)}, ${num(t.files)} ${t.files === 1 ? 'file' : 'files'}, ${num(t.bytes)} ${t.bytes === 1 ? 'byte' : 'bytes'}${missing}) with ${tools}`;
 }
 
 /** The clause when a record says a tree was read but its details did not validate: still a copy, never the live folder. */

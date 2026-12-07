@@ -161,7 +161,8 @@ function batchParser(entries, wantBlob, onBlob) {
   function header(line) {
     const entry = entries[i];
     const m = /^[0-9a-f]+ (\S+) (\d+)$/.exec(line);
-    if (!m) { onBlob(entry, null, { missing: true, size: 0 }); i += 1; return null; }
+    // A6: a missing object honours onBlob's 'stop' like any other entry.
+    if (!m) { const v = onBlob(entry, null, { missing: true, size: 0 }); i += 1; return v === 'stop' ? 'stop' : null; }
     const size = Number(m[2]);
     const want = m[1] === 'blob' && wantBlob(entry, size);
     if (want === 'stop') { return 'stop'; }
@@ -226,8 +227,11 @@ function readBlobs(root, entries, onBlob, deps = {}) {
     // The promise settles only once the child has EXITED (its 'close'): a live child keeps the repository as its
     // cwd, and Windows refuses to remove a folder a process stands in (EPERM, measured 2026-12-07). A child that
     // never started (no pid) has nothing to wait for; one that does not report its exit is waited for at most
-    // KILL_GRACE_MS. Named mutant CHILDOPENATSETTLE: make `end` call `finish()` right after `child.kill()`.
+    // KILL_GRACE_MS, then killed with SIGKILL and given up on. Named mutant CHILDOPENATSETTLE: make `end` call `finish()` right after `child.kill()`.
     const finish = () => { clearTimeout(grace); resolve(outcome); };
+    // B4: a child still standing after the grace is killed once more, hard, and then the wait is given up.
+    // Named mutant NOREKILL: make giveUp just `finish()`.
+    const giveUp = () => { try { child.kill('SIGKILL'); } catch { /* already gone */ } finish(); };
     const end = (result) => {
       if (settled) { return; }
       settled = true;
@@ -235,7 +239,7 @@ function readBlobs(root, entries, onBlob, deps = {}) {
       clearTimeout(timer);
       if (child.pid === undefined) { finish(); return; }
       try { child.kill(); } catch { /* already gone */ }
-      grace = setTimeout(finish, KILL_GRACE_MS);
+      grace = setTimeout(giveUp, deps.killGraceMs || KILL_GRACE_MS);
     };
     const arm = () => {
       clearTimeout(timer);
