@@ -177,10 +177,11 @@ d('buildTreeSnapshot, source working-tree: paths and environment', () => {
 
   test('git runs with no inherited GIT_ variable, no lazy fetch, no locks and no prompts', () => {
     const seen = [];
+    const savedSsh = process.env.GIT_SSH_COMMAND;
     process.env.GIT_SSH_COMMAND = 'evil';
     try {
       tg.runGit(repo, ['status'], { ...deps, spawnSync: (c, a, o) => { seen.push(o.env); return { status: 0, stdout: Buffer.from('') }; } });
-    } finally { delete process.env.GIT_SSH_COMMAND; }
+    } finally { if (savedSsh === undefined) { delete process.env.GIT_SSH_COMMAND; } else { process.env.GIT_SSH_COMMAND = savedSsh; } }
     expect(seen[0].GIT_SSH_COMMAND).toBeUndefined();
     expect(seen[0]).toMatchObject({ GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL });
   });
@@ -238,7 +239,7 @@ d('buildTreeSnapshot, source ref', () => {
     const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: '--upload-pack=x', runId: 'r7' },
       { ...deps, spawnSync: (c, a, o) => { calls.push(a); return spawnSync(c, a, o); } });
     expect(r.ok).toBe(false);
-    expect(calls.every((a) => a.includes('rev-parse'))).toBe(true); // nothing after the refusal: no ls-tree, no cat-file
+    expect(calls.filter((a) => !a.includes('--version')).every((a) => a.includes('rev-parse'))).toBe(true); // nothing after the refusal: no ls-tree, no cat-file
     expect(fs.readdirSync(deps.tmpRoot)).toEqual([]);
     const seen = [];
     const spy = { ...deps, spawnSync: (cmd, args, o) => { seen.push(args); return spawnSync(cmd, args, o); } };
@@ -359,7 +360,7 @@ describe('how git is started and what a listing may hold', () => {
       ? { status: 0, stdout: Buffer.from(`${fake}\n`) } : { status: 0, stdout: listing });
     try {
       const r = await buildTreeSnapshot({ source: 'working-tree', project: fake, runId: 'r9' },
-        { tmpRoot, commandFor: (n, a) => ({ command: 'git-fake', args: a, shell: false }), spawnSync: spawn });
+        { tmpRoot, gitVersion: 'git version 2.50.0', commandFor: (n, a) => ({ command: 'git-fake', args: a, shell: false }), spawnSync: spawn });
       expect(r.ok).toBe(true);
       try {
         expect(listAll(r.tree.dir)).toEqual(['ok.txt', 'sub/ok2.txt']);

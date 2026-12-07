@@ -29,6 +29,11 @@ function TREE_WITH_LOCAL_TOOL(ids) {
   return `a tree run already gives seats read, glob and grep on the copy, so --tools ${ids.join(',')} would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
 }
 
+/** @returns {string} the refusal for a partial clone read with a git older than 2.45 (no leading `Error: `) */
+function treeOldGitPartialClone() {
+  return 'this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository\'s own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later';
+}
+
 /** The categories of `tree.withheld`, in the order the notice names them. */
 const WITHHELD_ORDER = [
   ['secret', (n) => `${n} secret`],
@@ -60,4 +65,4 @@ function treeNotice(tree, typedDir) {
   return `Notice: seats can read a copy of ${source} (${tree.files} files, ${tree.bytes} bytes; ${withheld}) with read, glob and grep; it is removed when the run ends.`;
 }
 
-module.exports = { TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeNotice, typedText };
+module.exports = { TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText };

@@ -8,6 +8,8 @@
 const fs = require('fs');
 const path = require('path');
 const git = require('./tree-git');
+// Named mutant OLDGITPROMISOR: make oldGitPartialCloneRefusal return null at once (the refusal is dropped).
+const { oldGitPartialCloneRefusal } = require('./tree-git-version');
 const { withheldReason } = require('./tree-withheld');
 const names = require('../utils/fence-names');
 const { createSnapshotDir, writeSnapshotFile, resolveCaps, capMessage } = require('./tree-snapshot');
@@ -22,6 +24,7 @@ function unsafePath(rel) {
  * The physical path of the working-tree file `rel` below the physical root `rootPhys`, reached through
  * resolveBelow (no link followed) and, for every remembered parent, an lstat before each use; null when
  * a parent is missing or a link or the path escapes. `cache` is per build: parent rel -> physical.
+ * Residual: a parent or file swapped for a link between its lstat and the later read is followed.
  * @param {string} rootPhys
  * @param {string} rel posix path from git
  * @param {Map<string, string>} cache
@@ -56,6 +59,8 @@ async function snapshotFromGit(opts, deps) {
   const top = git.gitTopLevel(opts.project, deps);
   if (!top.ok) { return bad(top.message); }
   const root = top.root;
+  const oldGit = oldGitPartialCloneRefusal(root, deps); // before any other git read here; nothing is created yet
+  if (oldGit) { return bad(oldGit); }
   let commit = null;
   if (opts.source === 'ref') {
     const r = git.resolveRef(root, opts.ref, deps);

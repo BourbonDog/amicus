@@ -5,8 +5,10 @@
  *
  * Every git start goes through runGit: the absolute program from program-path.js :: commandFor
  * (never the bare name; a .cmd/.bat shim is refused rather than run through a shell), the options
- * `-c core.fsmonitor=false -c core.hooksPath=`, the env GIT_OPTIONAL_LOCKS=0 and GIT_TERMINAL_PROMPT=0,
+ * `-c core.fsmonitor=false -c core.hooksPath=`, the env of gitEnv (no inherited GIT_* variable,
+ * GIT_OPTIONAL_LOCKS=0, GIT_TERMINAL_PROMPT=0, GIT_NO_LAZY_FETCH=1),
  * cwd = the repository (so that repository's own git config applies), stdin closed, a 60 s timeout.
+ * On a git older than 2.45 (which ignores GIT_NO_LAZY_FETCH) a partial clone is refused first: tree-git-version.js.
  * Lists are read with -z and split on NUL.
  */
 'use strict';
@@ -27,12 +29,13 @@ function firstLine(text, fallback) {
  * The env every git child gets: the caller's environment WITHOUT any GIT_* variable (and SSH_ASKPASS),
  * so an exported GIT_DIR, GIT_INDEX_FILE (as a git hook sets), GIT_CONFIG_* or GIT_SSH_COMMAND cannot
  * point the child at another repository or inject config; then GIT_OPTIONAL_LOCKS=0, GIT_TERMINAL_PROMPT=0
- * and GIT_NO_LAZY_FETCH=1, then `deps.childEnv` (tests: their own isolation, passed through the seam).
+ * and GIT_NO_LAZY_FETCH=1. `deps.childEnv` (tests: their own isolation, passed through the seam) is applied
+ * BEFORE those three, so a seam cannot override them.
  * GIT_NO_LAZY_FETCH (the env form of `git --no-lazy-fetch`, git 2.45, per its release notes) makes a
  * partial clone report a missing object as missing instead of fetching it, which would run the remote's
  * transport helpers (core.sshCommand, credential helpers). A git older than 2.45 ignores the variable,
- * so there a partial clone can still fetch; `--no-lazy-fetch` is NOT passed, because git before 2.45
- * would refuse the unknown option and every run would fail.
+ * so there a partial clone can still fetch (tree-git-version.js refuses such a repository up front);
+ * `--no-lazy-fetch` is NOT passed, because git before 2.45 would refuse the unknown option.
  */
 function gitEnv(deps) {
   const env = {};
@@ -57,7 +60,7 @@ function resolveGit(args, deps) {
  * @param {string} root the repository (or, for gitTopLevel, the project folder); git's cwd
  * @param {string[]} args git arguments after the fixed options
  * @param {{commandFor?: function, spawnSync?: function, childEnv?: object}} [deps] tests only
- * @returns {{ok: true, stdout: Buffer}|{ok: false, kind: 'no-git'|'shell'|'failed', message: string}}
+ * @returns {{ok: true, stdout: Buffer}|{ok: false, kind: 'no-git'|'shell'|'failed', message: string, status?: number}} `status` is git's exit code when it ran and failed
  */
 function runGit(root, args, deps = {}) {
   const git = resolveGit(args, deps);
@@ -67,7 +70,7 @@ function runGit(root, args, deps = {}) {
     maxBuffer: 512 * 1024 * 1024, windowsHide: true, shell: false,
   });
   if (r.error) { return { ok: false, kind: 'failed', message: firstLine(r.error.code === 'ETIMEDOUT' ? 'git timed out' : r.error.message, 'git failed') }; }
-  if (r.status !== 0) { return { ok: false, kind: 'failed', message: firstLine(String(r.stderr || ''), `git exited with ${r.status}`) }; }
+  if (r.status !== 0) { return { ok: false, kind: 'failed', status: r.status, message: firstLine(String(r.stderr || ''), `git exited with ${r.status}`) }; }
   return { ok: true, stdout: r.stdout };
 }
 
