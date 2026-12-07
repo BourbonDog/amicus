@@ -169,9 +169,9 @@ function treeRefusal(o) {
   const placed = treePlacementRefusal(o);
   if (placed) { return placed; }
   // C1 (measured): a `.git` at or above the copy makes the engine treat that whole repository as the seat's project.
-  const { gitAncestorOf, gitAboveReason } = require('./tree-git-above');
-  const above = gitAncestorOf(o.tree.dir);
-  return above ? `${gitAboveReason(above)}; nothing was launched` : null;
+  const { gitAncestorCheck, gitAboveReason } = require('./tree-git-above');
+  const above = gitAncestorCheck(o.tree.dir);
+  return above ? `${gitAboveReason(above.dir, above.unsure)}; nothing was launched` : null;
 }
 
 /** The refusal when a tree has no usable folder (seat-dir.js :: usableTreeDir). */

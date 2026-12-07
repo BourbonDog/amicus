@@ -123,8 +123,8 @@ function coversHome(top, home) {
  */
 function gitAboveTempRoot(deps) {
   const ga = require('./council/tree-git-above');
-  const above = ga.gitAncestorOf(deps.tmpRoot || require('os').tmpdir());
-  return above ? { reason: ga.gitAboveReason(above), hint: ga.GIT_ABOVE_HINT } : null;
+  const above = ga.gitAncestorCheck(deps.tmpRoot || require('os').tmpdir());
+  return above ? { reason: ga.gitAboveReason(above.dir, above.unsure), hint: ga.GIT_ABOVE_HINT } : null;
 }
 
 /**
@@ -193,7 +193,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   // C1 (measured): a copy under a `.git` would not confine the seats; checked on the temp root BEFORE any copy is made.
   const gitAbove = gitAboveTempRoot(deps);
   if (gitAbove) {
-    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(gitAbove.reason)]); }
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(gitAbove.reason, gitAbove.hint)]); }
     return refuse(gitAbove.reason, gitAbove.hint);
   }
   const cautioned = cautionedSeats([...(bench || []), critic]);

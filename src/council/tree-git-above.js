@@ -23,9 +23,9 @@ const { typedText } = require('./tree-text');
  * that cannot be checked (any error but "not there") counts as present, so the check fails closed.
  * @param {string} dir an absolute folder
  * @param {{lstat?: function, realpath?: function}} [deps] tests only
- * @returns {string|null}
+ * @returns {{dir: string, unsure: boolean}|null} unsure: the folder could not be read, nothing says it holds a .git
  */
-function gitAncestorOf(dir, deps = {}) {
+function gitAncestorCheck(dir, deps = {}) {
   // looked up at call time, so the observing fence tests see every read (tests/fence-fs-forms.test.js)
   const lstat = deps.lstat || ((p) => fs.lstatSync(p));
   const realpath = deps.realpath || ((p) => fs.realpathSync.native(p));
@@ -34,8 +34,8 @@ function gitAncestorOf(dir, deps = {}) {
   for (const start of starts) {
     // Named mutant GITABOVECOPY: make this function return null at once (the ancestor check is dropped).
     for (let d = start; ; d = path.dirname(d)) {
-      try { lstat(path.join(d, '.git')); return d; } catch (err) {
-        if (!err || (err.code !== 'ENOENT' && err.code !== 'ENOTDIR')) { return d; }
+      try { lstat(path.join(d, '.git')); return { dir: d, unsure: false }; } catch (err) {
+        if (!err || (err.code !== 'ENOENT' && err.code !== 'ENOTDIR')) { return { dir: d, unsure: true }; }
       }
       if (path.dirname(d) === d) { break; }
     }
@@ -43,8 +43,18 @@ function gitAncestorOf(dir, deps = {}) {
   return null;
 }
 
-/** @param {string} ancestor @returns {string} why a copy under `ancestor` is refused (no `Error: `, no hint) */
-function gitAboveReason(ancestor) {
+/** @param {string} dir an absolute folder @param {object} [deps] tests only @returns {string|null} the nearest folder with a .git, or that could not be checked */
+function gitAncestorOf(dir, deps) {
+  const found = gitAncestorCheck(dir, deps);
+  return found ? found.dir : null;
+}
+
+/** @param {string} ancestor @param {boolean} [unsure] the folder could not be read @returns {string} why a copy under `ancestor` is refused (no `Error: `, no hint) */
+function gitAboveReason(ancestor, unsure = false) {
+  if (unsure) {
+    return `the folder for the copy sits under a folder amicus could not check for a .git (${typedText(ancestor)}), `
+      + 'so it cannot show that the seats would be confined to the copy';
+  }
   return `the folder for the copy sits inside a git repository (${typedText(ancestor)} holds .git); `
     + 'the engine would treat that whole repository as the seats\' project, so the seats would not be confined to the copy';
 }
@@ -52,4 +62,4 @@ function gitAboveReason(ancestor) {
 /** What the user can do about it (the CLI's refusal hint). */
 const GIT_ABOVE_HINT = 'for this run, set TMP and TEMP (Windows) or TMPDIR to a folder that is not inside any git repository';
 
-module.exports = { gitAncestorOf, gitAboveReason, GIT_ABOVE_HINT };
+module.exports = { gitAncestorCheck, gitAncestorOf, gitAboveReason, GIT_ABOVE_HINT };

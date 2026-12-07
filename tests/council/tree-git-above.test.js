@@ -54,6 +54,15 @@ describe('gitAncestorOf', () => {
     expect(ga.gitAncestorOf(P, { lstat, realpath: (p) => p })).toBe(P);
   });
 
+  test('an unreadable folder is reported as unsure; a real .git is not', () => {
+    const lstat = () => { const e = new Error('denied'); e.code = 'EACCES'; throw e; };
+    expect(ga.gitAncestorCheck(P, { lstat, realpath: (p) => p })).toEqual({ dir: P, unsure: true });
+    fs.mkdirSync(path.join(P, '.git'));
+    expect(ga.gitAncestorCheck(P)).toEqual({ dir: P, unsure: false });
+    fs.rmSync(path.join(P, '.git'), { recursive: true });
+    expect(ga.gitAncestorCheck(P, { lstat: enoent, realpath: (p) => p })).toBeNull();
+  });
+
   test('the physical spelling is walked as well as the given one', () => {
     const real = path.join(P, 'real');
     fs.mkdirSync(path.join(real, 'copy'), { recursive: true });
@@ -78,6 +87,13 @@ describe('the engine door refuses a copy under a .git', () => {
     // the same layout with no .git is allowed
     fs.rmSync(path.join(P, '.git'), { recursive: true });
     expect(sd.treeRefusal({ tree: { dir: snap, source: 'working-tree' }, project, runDir })).toBeNull();
+  });
+
+  test('an unreadable folder is not claimed to hold .git', () => {
+    const msg = ga.gitAboveReason(P, true);
+    expect(msg).not.toContain('holds .git');
+    expect(msg).toContain(`amicus could not check for a .git (${P}), so it cannot show that the seats would be confined to the copy`);
+    expect(ga.gitAboveReason('/tmp/a[31mb', true)).not.toContain('');
   });
 
   test('the named folder is sanitised (no escape sequence reaches the terminal)', () => {
@@ -114,6 +130,10 @@ describe('the CLI checks the temp root before any copy', () => {
       await r.around(async () => 0);
       const said = err.mock.calls.map((c) => c[0]).join('');
       expect(said).toContain('the working-tree copy a review run makes by default was skipped (the folder for the copy sits inside a git repository');
+      expect(said).toContain(ga.GIT_ABOVE_HINT);
+      expect(said).toContain('or pass --no-tree to silence this notice.');
+      expect(said).not.toContain('--tree to make the copy a hard requirement');
+      expect(said).not.toMatch(/pass --tree/);
       expect(build).not.toHaveBeenCalled();
     } finally { err.mockRestore(); }
   });

@@ -21,11 +21,14 @@ function treeDefaultOn(top, files) {
 
 /**
  * @param {string} reason one plain reason (a builder refusal is cleaned: its `Error: ` lead and escape sequences go)
+ * @param {string} [remedy] what the user can do instead of passing --tree (which would only refuse); replaces that tail
  * @returns {string}
  */
-function treeDefaultSkipped(reason) {
+function treeDefaultSkipped(reason, remedy) {
   const why = collapseExcerpt(String(reason).replace(/^Error:\s*/, ''), 400);
-  return `Notice: the working-tree copy a review run makes by default was skipped (${why}), so the seats have no read access this run and see the briefing only; pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`;
+  const head = `Notice: the working-tree copy a review run makes by default was skipped (${why}), so the seats have no read access this run and see the briefing only; `;
+  if (remedy) { return `${head}${collapseExcerpt(String(remedy), 200)}, or pass --no-tree to silence this notice.`; }
+  return `${head}pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`;
 }
 
 const EMPTY_REASON = 'the copy would hold no files';

@@ -804,7 +804,11 @@ there, a typed `--tree`, `--tree-ref` or `--tree-from` refuses (`the folder for 
 git repository (<folder> holds .git); the engine would treat that whole repository as the seats'
 project, so the seats would not be confined to the copy`, with the hint to set `TMP` and `TEMP` on
 Windows, or `TMPDIR`, to a folder outside any git repository for that run), and the default copy is
-skipped with that reason in its Notice. The engine side checks the copy's folder again before seats
+skipped with that reason in its Notice, which carries the same remedy in place of the `--tree` tip
+(`...see the briefing only; for this run, set TMP and TEMP (Windows) or TMPDIR to a folder that is not inside any git repository, or pass --no-tree to silence this notice.`).
+A folder amicus cannot read to check (a permissions error) counts as holding a `.git`, and is then
+named honestly: `the folder for the copy sits under a folder amicus could not check for a .git
+(<folder>), so it cannot show that the seats would be confined to the copy`. The engine side checks the copy's folder again before seats
 launch. A home folder that is itself a git repository (a dotfiles repository) is the common case,
 since the temporary folder often sits under it.
 
