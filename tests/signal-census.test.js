@@ -98,6 +98,8 @@ const PINS = {
   'src/utils/server-setup.js': ["process.kill(pid, 'SIGTERM');"],
   // in-memory ChildProcess handles this process started.
   'src/observe/on-complete.js': ['try { child.kill(); } catch { }'],
+  // the git cat-file child readBlobs started itself (a handle, no pid read from anywhere).
+  'src/council/tree-git.js': ['try { child.kill(); } catch { }'],
   'src/utils/activity-poller.js': ["if (child && !child.killed) { child.kill('SIGTERM'); }"],
   // probes (signal 0): lock files and the council crash probe; the record's own liveness probe.
   'src/mcp-council-awareness.js': ['try { process.kill(pid, 0); } catch (err) {'],
