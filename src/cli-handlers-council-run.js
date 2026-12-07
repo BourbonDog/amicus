@@ -217,6 +217,9 @@ async function handleCouncilRun(args, depsOverride = {}) {
   // Spec 2026-09-11 §4 + the v4.7 PR6 fence + D-04: --tools/--agent shape, --out-dir placement and an --out-dir in use — ./cli-council-run-tools.
   const tf = require('./cli-council-run-tools').checkCouncilRunTools({ args, explicitKeys, runDir, project, runId });
   if (tf.error) { return failJson(useJson, tf.error); }
+  const tr = await require('./cli-council-run-tree').checkCouncilRunTree({ args, project, intent: args.intent, toolIds: tf.toolIds, agentOverride: tf.agentOverride, runId });
+  if (tr.error) { return failJson(useJson, tr.error); }
+  tf.notices = [...(tf.notices || []), ...(tr.notices || [])]; // the tree notice prints with the tools notices
   // A1/D2: e.g. the --tools bash Notice, printed either way (JSON still uses stderr for it).
   for (const n of tf.notices || []) { process.stderr.write(n + '\n'); }
 
@@ -236,7 +239,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
     process.stderr.write(`Notice: the Council Workspace can render this run live — open it with: ${require('./council/outside-run-hint').workspaceWatchCommand(project, runId, runDir)}\n`);
   }
 
-  const { exitCode, run } = await runCouncil({
+  const { exitCode, run } = await tr.around(() => runCouncil({ ...(tr.tree ? { tree: tr.tree } : {}),
     briefing: promptRes.prompt, models: bench, chair, critic, lenses,
     project, runId, runDir: tf.runDir || runDir, // the physical run dir the write door returned (cli-council-run-tools.js)
     timeout: args.timeout, maxCost: mc !== undefined ? mc : null,
@@ -276,7 +279,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
       config: cfg,
     }),
     catalog: (readCache() || {}).models || [],
-  });
+  }));
 
   if (useJson) {
     // Spec §4: exit-1 rows fail through the error envelope; 0/2 emit the manifest.

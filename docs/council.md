@@ -117,6 +117,7 @@ amicus council run --prompt-file <briefing.md>
     [--intent review|task]                                     # v4.9, see Task mode below
     [--tools <a,b,c>] [--agent Plan|Build]                    # v4.9.8, see Tool access below
     [--coverage <file.json>]                                   # #307, see Key semantics below
+    [--tree | --tree-ref <ref> | --tree-from <dir>]            # #307: seats read a copy of a tree (one of the three)
 ```
 
 **The headless engine (v4.0).** Everything the `second-opinion` skill orchestrates by hand in

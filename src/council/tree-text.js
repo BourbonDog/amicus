@@ -1,0 +1,59 @@
+/**
+ * @module council/tree-text
+ * The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals
+ * and the one notice. Here, not in a `cli-*` module, because the engine door (Task 5) says the same
+ * words and `src/council/` must not import the CLI. Written like `seat-tools.js :: agentToolsConflict`:
+ * no leading `Error: ` (the caller adds it), and each says what to drop. They name the CLI flags; the MCP
+ * door rewrites `--tools` to `tools` the way it does for that sentence.
+ */
+
+'use strict';
+
+const { collapseExcerpt, MAX_EXCERPT_CHARS } = require('../utils/text-sanitize');
+
+const TREE_FLAGS = '--tree, --tree-ref or --tree-from';
+
+const TREE_ONE_SOURCE = `${TREE_FLAGS} name one source for the seats to read; give at most one of them`;
+const TREE_WITH_AGENT = `${TREE_FLAGS} cannot be combined with --agent: the override runs every leg on the engine's own agent with that agent's own tool set, not on the copy; drop one of them`;
+const TREE_NEEDS_REVIEW = `${TREE_FLAGS} apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
+
+/**
+ * @param {string[]} ids the local tool ids the caller typed
+ * @returns {string}
+ */
+function TREE_WITH_LOCAL_TOOL(ids) {
+  return `a tree run already gives seats read, glob and grep on the copy, so --tools ${ids.join(',')} would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
+}
+
+/** The categories of `tree.withheld`, in the order the notice names them. */
+const WITHHELD_ORDER = [
+  ['secret', (n) => `${n} secret`],
+  ['engine-config', (n) => `${n} engine-config`],
+  ['instructions', (n) => `${n} instruction`],
+  ['git', (n) => `${n} git`],
+  ['not-a-file', (n) => `${n} not regular files`],
+  ['unreadable', (n) => `${n} unreadable`],
+  ['unsafe-name', (n) => `${n} unsafe names`],
+];
+
+/**
+ * A typed ref or folder, safe to print on one terminal line.
+ * @param {*} text @returns {string}
+ */
+function typedText(text) { return collapseExcerpt(text, MAX_EXCERPT_CHARS); }
+
+/**
+ * @param {{source: string, ref?: string, commit?: string, files: number, bytes: number, withheld: Record<string, number>}} tree
+ * @param {string} [typedDir] the folder as the caller typed it (a folder tree's own `dir` is the temp copy)
+ * @returns {string}
+ */
+function treeNotice(tree, typedDir) {
+  let source = 'the working tree';
+  if (tree.source === 'ref') { source = `${typedText(tree.ref)} (${String(tree.commit || '').slice(0, 12)})`; }
+  if (tree.source === 'folder') { source = `the folder ${typedText(typedDir)}`; }
+  const parts = WITHHELD_ORDER.filter(([key]) => (tree.withheld[key] || 0) > 0).map(([key, say]) => say(tree.withheld[key]));
+  const withheld = parts.length ? `withheld: ${parts.join(', ')}` : 'nothing withheld';
+  return `Notice: seats can read a copy of ${source} (${tree.files} files, ${tree.bytes} bytes; ${withheld}) with read, glob and grep; it is removed when the run ends.`;
+}
+
+module.exports = { TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, treeNotice, typedText };

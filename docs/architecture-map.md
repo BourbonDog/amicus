@@ -95,6 +95,7 @@ src/
 │   ├── tree-git.js  # #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's
 │   ├── tree-snapshot-git.js  # #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js).
 │   ├── tree-snapshot.js  # #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
+│   ├── tree-text.js  # The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals
 │   ├── tree-withheld.js  # #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem.
 │   ├── unchecked.js
 │   ├── verdict-seat-loss.js
@@ -407,6 +408,7 @@ src/
 ├── cli-council-run-bench.js  # Bench and input resolution for the council run command.
 ├── cli-council-run-render.js
 ├── cli-council-run-tools.js  # `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`.
+├── cli-council-run-tree.js  # `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad
 ├── cli-handlers-abort.js  # CLI Abort Handler (B21-rest extraction)
 ├── cli-handlers-council-run.js
 ├── cli-handlers-council.js
@@ -594,6 +596,7 @@ evals/
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
 | `cli-council-run-tools.js` | `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`. | `checkCouncilRunTools()` |
+| `cli-council-run-tree.js` | `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad | `checkCouncilRunTree()` |
 | `cli-handlers-abort.js` | CLI Abort Handler (B21-rest extraction) | `handleAbort()` |
 | `cli-handlers-council-run.js` |  | `handleCouncilRun()`, `renderRunHuman()`, `CHAIR_DEFAULT` |
 | `cli-handlers-council.js` |  | `handleCouncil()` |
@@ -725,6 +728,7 @@ evals/
 | `council/tree-git.js` | #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's | `runGit()`, `gitTopLevel()`, `listWorkingTree()`, `resolveRef()`, `listRef()` |
 | `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |
 | `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()`, `snapshotFromFolder()` |
+| `council/tree-text.js` | The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals | `TREE_ONE_SOURCE`, `TREE_WITH_AGENT`, `TREE_WITH_LOCAL_TOOL()`, `TREE_NEEDS_REVIEW`, `treeNotice()` |
 | `council/tree-withheld.js` | #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem. | `withheldReason()` |
 | `council/unchecked.js` |  | `UNCHECKED_TIER`, `UNVERIFIABLE`, `uncheckedRowCount()`, `MAX_UNCHECKED_CHARS`, `normalizeUnchecked()` |
 | `council/verdict-seat-loss.js` |  | `summarizeSeatLoss()`, `deriveSeatLoss()` |
