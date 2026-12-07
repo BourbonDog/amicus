@@ -200,11 +200,11 @@ describe('the ref source reads each candidate once and charges the bytes', () =>
   test('more candidate blobs than the file cap is the cap error before any read', async () => {
     process.env.AMICUS_TREE_MAX_FILES = '3';
     const records = require('../../src/council/tree-records-git');
-    const listed = Array.from({ length: 4 }, (_, i) => ({ path: `d${i}/run.json`, blob: String(i + 1).repeat(40).slice(0, 40) }));
+    const listed = Array.from({ length: 6 }, (_, i) => ({ path: `d${i}/run.json`, blob: String(i + 1).repeat(40).slice(0, 40) }));
     const fake = jest.fn();
     try {
       await expect(records.findRecords({ root: tmp, rootPhys: tmp, listed, commit: 'c'.repeat(40), locate: () => null, deps: { readBlobs: fake } }))
-        .rejects.toMatchObject({ userMessage: expect.stringMatching(/more than 3 files/) });
+        .rejects.toMatchObject({ userMessage: expect.stringMatching(/more than 3 files \(6 listed\)/) }); // A6: the real count, not the cap plus one
     } finally { delete process.env.AMICUS_TREE_MAX_FILES; }
     expect(fake).not.toHaveBeenCalled();
   });

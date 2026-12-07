@@ -33,7 +33,8 @@ async function findRecords({ root, listed, commit, locate, deps }) {
     const cands = listed.filter((e) => isCandidateName(baseName(e.path)));
     const byKey = new Map(); // `${blob}:${kind}` -> the one entry to read
     for (const e of cands) { const k = `${e.blob}:${baseName(e.path)}`; if (!byKey.has(k)) { byKey.set(k, e); } }
-    if (byKey.size > caps.files) { throw refusal(capMessage('cap-files', { files: caps.files, bytes: 0 }, caps)); }
+    // A6 (council round 2): the message counts the candidates listed, not the cap plus one.
+    if (byKey.size > caps.files) { throw refusal(capMessage('cap-files', { files: byKey.size, bytes: 0 }, caps, true)); }
     const answers = new Map(); // key -> 'record' | 'other' | 'undecidable' (the bytes are dropped at once)
     let bytes = 0;
     let capped = null;

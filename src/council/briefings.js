@@ -108,7 +108,8 @@ function dateLine(date) {
  * src/sidecar/list-search.js:14 splits briefing-stage1.md on it — a single
  * spelling in both modes. briefings-task.js top-requires this.
  * @param {string} role @param {string} clause @param {string} contract
- * @param {{briefing: string, date?: string, tools?: string[], agent?: string}} args
+ * @param {{briefing: string, date?: string, tools?: string[], agent?: string, tree?: string}} args `tree`: the copy's
+ *   SOURCE KEY (seat-dir.js :: treeSourceOf, e.g. 'working-tree-tracked', 'ref'), or undefined with no tree; never its path
  * @param {'review'|'answer'} [kind] the no-tools sentence's last word (spec §4:
  *   the seat sentence forks exactly where the chair's does)
  */
@@ -118,7 +119,7 @@ function composeWith(role, clause, contract, { briefing, date, tools, agent, tre
   const { seatToolsSentence } = require('./seat-tools');
   return [
     role,
-    // #307 3a: a tree run's seats are told what their tools open; `tree` is a boolean here, never the copy's path.
+    // #307 3a: a tree run's seats are told what their tools open; `tree` is the source key (treeSourceOf), never the copy's path.
     // Named mutant TREEPATHINPROMPT would interpolate tree.dir into this sentence.
     seatToolsSentence(tools || [], kind, { agent }) + (tree ? ` ${require('./seat-dir').treeSeatSentence(tree)}` : ''),
     clause,
