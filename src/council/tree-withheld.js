@@ -11,10 +11,10 @@
  * - 'instructions': `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` (owner ruling 2026-12-07)
  * - 'amicus-records' (#307 5b fix round 1): amicus's own records, so a seat cannot read Claude's review, a label
  *   map or an earlier verdict: `.claude/amicus_sessions/` whole; a folder named exactly as amicus names a council
- *   run folder (`council-` and 8 hex digits, sidecar/start.js :: generateTaskId); and a folder named
- *   `<stem>-council` (the second-opinion skill's output folder) ONLY when it directly holds a `run.json`
- *   (the caller says which folders do: `ctx.recordDirs`). A user's `council-notes` folder is kept.
- *   The run's own paths (`--out-dir`, `--claude-review`, ...) are excluded by tree-exclude.js.
+ *   run folder (`council-` and 8 hex digits, sidecar/start.js :: generateTaskId); and any record folder found by
+ *   what it holds (tree-records.js: a parsing amicus `run.json` / `verdict.json`, or a `*-council[-N]` folder with
+ *   `review-*.md`), whatever its name. A user's `council-notes` folder is kept.
+ *   The run's own paths (`--out-dir`, `--claude-review`, `--coverage`) are excluded by tree-exclude.js.
  */
 'use strict';
 
@@ -26,7 +26,8 @@ const ENGINE_CONFIG_FILES = new Set(['opencode.json', 'opencode.jsonc']);
 /**
  * Why a file is withheld from the snapshot, or null when it is kept.
  * @param {string} relPath posix-separated path relative to the tree root (callers normalise separators)
- * @param {{recordDirs?: Set<string>}} [ctx] `recordDirs`: lower-case posix folders that directly hold a run.json
+ * @param {{recordDirs?: Set<string>, recordFiles?: Set<string>}} [ctx] from tree-records.js :: detectRecords: lower-case posix
+ *   record folders (withheld whole) and record files (withheld alone: a record file at the source root)
  * @returns {null|'secret'|'engine-config'|'instructions'|'git'|'amicus-records'}
  */
 function withheldReason(relPath, ctx = {}) {
@@ -35,9 +36,11 @@ function withheldReason(relPath, ctx = {}) {
   if (segments.includes('.git')) { return 'git'; }
   if (segments.includes('.opencode')) { return 'engine-config'; }
   const folders = segments.slice(0, -1);
-  if (folders.some((f, i) => (f === '.claude' && segments[i + 1] === 'amicus_sessions')
+  const inRecordFolder = (f, i) => (f === '.claude' && segments[i + 1] === 'amicus_sessions')
     || RUN_FOLDER.test(f)
-    || (f.endsWith('-council') && ctx.recordDirs && ctx.recordDirs.has(segments.slice(0, i + 1).join('/'))))) { return 'amicus-records'; }
+    // The record folders come from tree-records.js (named mutant RECORDBYNAMEONLY lives there).
+    || Boolean(ctx.recordDirs && ctx.recordDirs.has(segments.slice(0, i + 1).join('/')));
+  if (folders.some(inRecordFolder) || (ctx.recordFiles && ctx.recordFiles.has(segments.join('/')))) { return 'amicus-records'; }
   const name = segments[segments.length - 1] || '';
   if (name.endsWith('.env') || name.endsWith('.envrc') || name.includes('.env.')) { return 'secret'; }
   if (ENGINE_CONFIG_FILES.has(name)) { return 'engine-config'; }
@@ -45,17 +48,4 @@ function withheldReason(relPath, ctx = {}) {
   return null;
 }
 
-/**
- * The folders (lower-case posix, relative) that directly hold a run.json, from a list of file paths.
- * @param {string[]} paths @returns {Set<string>}
- */
-function recordDirsOf(paths) {
-  const dirs = new Set();
-  for (const p of paths) {
-    const parts = String(p).toLowerCase().split('/');
-    if (parts.length > 1 && parts[parts.length - 1] === 'run.json') { dirs.add(parts.slice(0, -1).join('/')); }
-  }
-  return dirs;
-}
-
-module.exports = { withheldReason, recordDirsOf, RUN_FOLDER };
+module.exports = { withheldReason, RUN_FOLDER };

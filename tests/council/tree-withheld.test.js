@@ -2,7 +2,7 @@
 'use strict';
 
 /** #307 step 3a: the rule for what a tree snapshot leaves out (src/council/tree-withheld.js). */
-const { withheldReason, recordDirsOf } = require('../../src/council/tree-withheld');
+const { withheldReason } = require('../../src/council/tree-withheld');
 
 describe('withheldReason', () => {
   test.each([
@@ -35,11 +35,13 @@ describe('withheldReason', () => {
     expect(withheldReason(rel)).toBe(why);
   });
 
-  test('a *-council folder is withheld only when it directly holds a run.json', () => {
-    const dirs = recordDirsOf(['out/spec-council/run.json', 'out/spec-council/briefing.md', 'other-council/notes.md']);
-    expect(withheldReason('out/spec-council/briefing.md', { recordDirs: dirs })).toBe('amicus-records');
-    expect(withheldReason('other-council/notes.md', { recordDirs: dirs })).toBeNull();
-    expect(withheldReason('out/spec-council/briefing.md')).toBeNull();
+  test('a record folder or file handed in by the caller is withheld, and only those', () => {
+    const ctx = { recordDirs: new Set(['out/q3']), recordFiles: new Set(['verdict.json']) };
+    expect(withheldReason('out/q3/anything.md', ctx)).toBe('amicus-records');
+    expect(withheldReason('verdict.json', ctx)).toBe('amicus-records');
+    expect(withheldReason('out/q3-b/x.md', ctx)).toBeNull();
+    expect(withheldReason('sub/verdict.json', ctx)).toBeNull();
+    expect(withheldReason('out/q3/anything.md')).toBeNull();
   });
 
   test.each(['council-notes/x.txt', 'council-0123abc/x', 'council-0123abcde/x', 'council-0123abcg/x', 'my-council/x', 'council-0123abcd'])('%s is kept (not the generated run-folder name)', (rel) => {

@@ -12,6 +12,10 @@
  * - RUNFOLDERCOPIED: delete `RUN_FOLDER.test(f) ||` in tree-withheld.js: "an earlier run folder is withheld" reddens.
  * - DEFAULTFAILREFUSES: make the `if (defaulted)` branch after a failed build refuse: the "proceeds" rows redden.
  * - TYPEDFAILPROCEEDS: make that branch `if (true)`: the "refused" rows redden.
+ * - RECORDBYNAMEONLY (round 2): in tree-records.js :: detectRecords drop `!isRecordContent(name, read(p))` (any run.json/verdict.json
+ *   counts) and add folders only when their name ends in `-council`: the content rows (data/run.json kept, reviews/q3 withheld) redden.
+ * - ROOTRECORDWIPESALL: make the root branch add every listed path to `files`: "a root verdict.json is withheld alone" reddens.
+ * - EMPTYCOPYSILENT: delete the `tree.files === 0` branch in cli-council-run-tree.js: the empty-copy rows redden.
  * - HOMEREPODEFAULT: replace the `coversHome(...)` condition with `false`: the home rows redden.
  */
 
@@ -66,64 +70,147 @@ async function seen(extra) {
   return { code, files, withheld };
 }
 
+const RUN = JSON.stringify({ schemaVersion: 2, type: 'council-run', runId: 'abc', status: 'complete', stages: [] });
+const VERDICT = JSON.stringify({ overallVerdict: 'accept', decisions: [] });
+
 describe('C1: the copy leaves out amicus\'s own records', () => {
-  const fill = () => {
+  const fill = (put) => {
     put('src.js');
     put('review-claude.md', 'Claude review');
     put('cov.json', '{}');
     put('myout/notes.md'); put('myout/briefing.md');
-    put('council-0123abcd/run.json', '{}');
+    put('council-0123abcd/run.json', RUN);
     put('council-notes/x.txt');
     put('.claude/amicus_sessions/s.json');
-    put('myreview-council/run.json', '{}'); put('myreview-council/y.md');
+    put('myreview-council-2/run.json', RUN); put('myreview-council-2/y.md');
+    put('reviews/q3/run.json', RUN); put('reviews/q3/report.md');
+    put('council-myrun/run.json', RUN); put('council-myrun/stage.md');
+    put('notes-council/review-gpt.md');
+    put('notes-council-3/review-x.md');
     put('plain-council/z.txt');
+    put('data/run.json', '{"rows": 1}');
+    put('misc/verdict.json', '{"ok": true}');
+    put('verdict.json', VERDICT);
   };
+  const KEPT = ['briefing.md', 'council-notes/x.txt', 'data/run.json', 'misc/verdict.json', 'plain-council/z.txt', 'src.js'];
+  const own = () => ({ 'claude-review': path.join(tmp, 'review-claude.md'), 'out-dir': path.join(tmp, 'myout'), coverage: path.join(tmp, 'cov.json') });
 
-  test('a working tree: this run\'s own files, earlier run folders and the session store are not in the copy', async () => {
-    fill();
-    const r = await seen({ 'claude-review': path.join(tmp, 'review-claude.md'), 'out-dir': path.join(tmp, 'myout'), coverage: path.join(tmp, 'cov.json') });
+  test('a working tree: this run\'s own files, earlier records under any name and the session store are not in the copy', async () => {
+    fill(put);
+    const r = await seen(own());
     expect(r.code).toBe(0);
-    expect(r.files).toEqual(['council-notes/x.txt', 'plain-council/z.txt', 'src.js']);
-    // review, 2 in --out-dir, coverage, briefing, council-0123abcd/run.json, the session file, 2 in myreview-council
-    expect(r.withheld['amicus-records']).toBe(9);
+    expect(r.files).toEqual(KEPT);
+    // review, coverage, 2 in --out-dir, council-0123abcd/run.json, the session file, 2 + 2 + 2 in the three record
+    // folders, 1 + 1 manual folders, and the root verdict.json (withheld alone, the rest of the project copied)
+    expect(r.withheld['amicus-records']).toBe(15);
   });
 
-  test('a user folder named council-notes IS copied, and so is a *-council folder holding no run record', async () => {
-    fill();
+  test.each([
+    ['a numbered skill folder <stem>-council-2/ with run.json', 'myreview-council-2/y.md'],
+    ['a custom-named reviews/q3/ holding an amicus run.json', 'reviews/q3/report.md'],
+    ['council-myrun/ (a custom --run-id)', 'council-myrun/stage.md'],
+    ['a manual notes-council/ with only review-gpt.md', 'notes-council/review-gpt.md'],
+    ['a manual notes-council-3/ with only a review file', 'notes-council-3/review-x.md'],
+  ])('%s is not in the copy', async (_n, file) => {
+    fill(put);
+    const r = await seen({});
+    expect(r.files).not.toContain(file);
+  });
+
+  test('a root verdict.json (amicus) is withheld alone; the rest of the project is copied', async () => {
+    put('src.js'); put('verdict.json', VERDICT);
+    const r = await seen({});
+    expect(r.files).toEqual(['briefing.md', 'src.js']);
+    expect(r.withheld['amicus-records']).toBe(1);
+  });
+
+  test('a user data/run.json that is not an amicus record, and a verdict.json without overallVerdict, are copied', async () => {
+    put('data/run.json', '{"type": "other", "runId": 7}'); put('misc/verdict.json', '{"ok": true}'); put('bad/run.json', 'not json');
+    const r = await seen({});
+    expect(r.files).toEqual(['bad/run.json', 'briefing.md', 'data/run.json', 'misc/verdict.json']);
+    expect(r.withheld['amicus-records']).toBeUndefined();
+  });
+
+  test('a user folder named council-notes IS copied, and so is a *-council folder holding no record', async () => {
+    fill(put);
     const r = await seen({});
     expect(r.files).toContain('council-notes/x.txt');
     expect(r.files).toContain('plain-council/z.txt');
-    expect(r.files).not.toContain('council-0123abcd/run.json');
-    expect(r.files).not.toContain('myreview-council/y.md');
     expect(r.files).not.toContain('.claude/amicus_sessions/s.json');
   });
 
-  test('an earlier run folder is withheld by its generated name', async () => {
-    put('src.js'); put('council-deadbeef/verdict.json', '{}'); put('a/council-deadbeef/x.md');
+  test('an earlier run folder is withheld by its generated name, with no record file inside it', async () => {
+    put('src.js'); put('council-deadbeef/stage.md', 'x'); put('a/council-deadbeef/x.md');
     const r = await seen({});
-    expect(r.files).toEqual(['src.js']);
+    expect(r.files).toEqual(['briefing.md', 'src.js']);
   });
 
-  test('--tree-from: the same paths and names are left out of a prepared folder', async () => {
-    const prep = (rel, body = 'x') => { const f = path.join(tmp, 'prepared', rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
-    prep('src.js'); prep('review-claude.md'); prep('council-0123abcd/run.json'); prep('council-notes/x.txt');
-    prep('.claude/amicus_sessions/s.json'); prep('myreview-council/run.json'); prep('myout/notes.md');
-    const r = await seen({ 'tree-from': 'prepared', 'claude-review': path.join(tmp, 'prepared', 'review-claude.md'), 'out-dir': path.join(tmp, 'prepared', 'myout') });
-    expect(r.files).toEqual(['council-notes/x.txt', 'src.js']);
-    expect(r.withheld['amicus-records']).toBe(5);
+  test('--tree-from: the same records are left out of a prepared folder (a record folder counts once)', async () => {
+    const prep = (rel, body = 'x') => put(path.join('prepared', rel), body);
+    fill(prep);
+    const r = await seen({ 'tree-from': 'prepared', 'claude-review': path.join(tmp, 'prepared', 'review-claude.md'), 'out-dir': path.join(tmp, 'prepared', 'myout'), coverage: path.join(tmp, 'prepared', 'cov.json') });
+    expect(r.files).toEqual(KEPT.filter((f) => f !== 'briefing.md'));
+    // review, coverage, myout/, council-0123abcd/, sessions/, 3 record folders, 2 manual folders, root verdict.json
+    expect(r.withheld['amicus-records']).toBe(11);
   });
 
-  test('--tree-ref: the committed copy leaves them out by path and by name', async () => {
-    fill();
+  test('--tree-ref: the committed copy leaves them out too, a candidate read from the committed blob', async () => {
+    fill(put);
     git('add', '-A'); git('commit', '-q', '-m', 'one');
-    const r = await seen({ 'tree-ref': 'HEAD', 'claude-review': path.join(tmp, 'review-claude.md'), 'out-dir': path.join(tmp, 'myout') });
-    expect(r.files).toEqual(['council-notes/x.txt', 'cov.json', 'plain-council/z.txt', 'src.js']);
+    const r = await seen({ 'tree-ref': 'HEAD', ...own() });
+    expect(r.files).toEqual(KEPT);
+    expect(r.withheld['amicus-records']).toBe(15);
   });
 
   test('the exclusion is a folder boundary, not a prefix: --out-dir myout leaves myout-two alone', async () => {
     put('src.js'); put('myout/notes.md'); put('myout-two/keep.txt');
     const r = await seen({ 'out-dir': path.join(tmp, 'myout') });
-    expect(r.files).toEqual(['myout-two/keep.txt', 'src.js']);
+    expect(r.files).toEqual(['briefing.md', 'myout-two/keep.txt', 'src.js']);
+  });
+
+  test('the briefing file is NOT excluded: it may be the material under review', async () => {
+    const r = await seen({});
+    expect(r.files).toEqual(['briefing.md']);
+  });
+});
+
+describe('I-R2: an exclude that holds the whole source', () => {
+  test('--out-dir . on the default: skipped with a notice naming it', async () => {
+    put('src.js');
+    expect(await handleCouncilRun(argsBase({ 'out-dir': tmp }))).toBe(0);
+    expect('tree' in runCouncil.mock.calls[0][0]).toBe(false);
+    expect(stderr()).toMatch(/was skipped \(--out-dir holds the whole folder/);
+  });
+
+  test('--tree-from review/material --out-dir review: refused, naming both flags, nothing run', async () => {
+    put('review/material/a.txt');
+    expect(await handleCouncilRun(argsBase({ 'tree-from': 'review/material', 'out-dir': path.join(tmp, 'review', 'material') }))).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
+    const m = JSON.parse(out.mock.calls.map((c) => c[0]).join('')).error.message;
+    expect(m).toMatch(/^Error: --out-dir names a folder that holds all of what --tree-from would copy/);
+  });
+
+  test('--tree-from review/material with --out-dir review (outside the material, a parent of it) is fine: the folder only has to hold files', async () => {
+    put('review/material/a.txt');
+    expect(await handleCouncilRun(argsBase({ 'tree-from': 'review/material', 'out-dir': path.join(tmp, 'review', 'run') }))).toBe(0);
+    expect(runCouncil.mock.calls[0][0].tree.files).toBe(1);
+  });
+
+  test('a copy with no files at all: refused when typed, skipped on the default, never announced as readable', async () => {
+    const build = jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 0, bytes: 0, withheld: {}, release: jest.fn() } }));
+    const d = await checkCouncilRunTree({ args: {}, project: tmp, runId: 'x' }, { buildTreeSnapshot: build });
+    expect(d.tree).toBeNull();
+    await d.around(async () => 0);
+    expect(stderr()).toContain('the copy would hold no files');
+    expect(stderr()).not.toContain('seats can read a copy');
+    const t = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x' }, { buildTreeSnapshot: build });
+    expect(t.error.message).toMatch(/^Error: --tree would give the seats a copy with no files/);
+  });
+
+  test('an empty prepared folder is refused for real', async () => {
+    fs.mkdirSync(path.join(tmp, 'empty'));
+    expect(await handleCouncilRun(argsBase({ 'tree-from': 'empty' }))).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
   });
 });
 

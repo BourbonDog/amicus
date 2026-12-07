@@ -188,11 +188,10 @@ function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
   const fail = (message) => { release(); return { ok: false, code: 'BAD_ARGS', message }; };
   const excluded = makeExcluder(exclude, deps);
   const fromPhys = physical(fromDir);
-  const records = (childAbs, childRel, lower) => { // a folder or file that is one of amicus's own records
-    if (excluded(path.join(fromPhys, childRel))) { return true; }
-    const recordDirs = new Set(lower.endsWith('-council') && fs.existsSync(path.join(childAbs, 'run.json')) ? [childRel.toLowerCase()] : []);
-    return withheldReason(`${childRel}/x`, { recordDirs }) === 'amicus-records';
-  };
+  const tr = require('./tree-records');
+  const found = tr.detectRecords(tr.listFolderFiles(fromDir), tr.diskReader((rel) => path.join(fromDir, ...rel.split('/'))));
+  const ctx = { recordDirs: found.dirs, recordFiles: found.files };
+  const records = (childRel, isDir) => excluded(path.join(fromPhys, childRel)) || withheldReason(isDir ? `${childRel}/x` : childRel, ctx) === 'amicus-records'; // one of amicus's own records
   const walk = (abs, rel) => {
     let entries;
     try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch (err) {
@@ -208,13 +207,13 @@ function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
         // A withheld folder (.git, .opencode) is skipped whole and counted once under its reason.
         const lower = e.name.toLowerCase();
         if (lower === '.git' || lower === '.opencode') { withheld[withheldReason(childRel)] += 1; continue; }
-        if (records(childAbs, childRel, lower)) { withheld['amicus-records'] = (withheld['amicus-records'] || 0) + 1; continue; }
+        if (records(childRel, true)) { withheld['amicus-records'] = (withheld['amicus-records'] || 0) + 1; continue; }
         const err = walk(childAbs, childRel);
         if (err) { return err; }
         continue;
       }
-      if (excluded(path.join(fromPhys, childRel))) { withheld['amicus-records'] = (withheld['amicus-records'] || 0) + 1; continue; }
-      const why = withheldReason(childRel);
+      if (records(childRel)) { withheld['amicus-records'] = (withheld['amicus-records'] || 0) + 1; continue; }
+      const why = withheldReason(childRel, ctx);
       if (why) { withheld[why] += 1; continue; }
       if (!e.isFile()) { withheld['not-a-file'] += 1; continue; }
       const w = writeSnapshotFile(dir, childRel, childAbs, counters, deps);

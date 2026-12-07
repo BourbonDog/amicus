@@ -10,7 +10,8 @@ const path = require('path');
 const git = require('./tree-git');
 // Named mutant OLDGITPROMISOR: make oldGitPartialCloneRefusal return null at once (the refusal is dropped).
 const { oldGitPartialCloneRefusal } = require('./tree-git-version');
-const { withheldReason, recordDirsOf } = require('./tree-withheld');
+const { withheldReason } = require('./tree-withheld');
+const { detectRecords, diskReader, isCandidateName, MAX_RECORD_BYTES } = require('./tree-records');
 const { makeExcluder } = require('./tree-exclude');
 const names = require('../utils/fence-names');
 const { createSnapshotDir, writeSnapshotFile, resolveCaps, capMessage } = require('./tree-snapshot');
@@ -90,13 +91,24 @@ async function snapshotFromGit(opts, deps) {
   try {
     const rootPhys = fs.realpathSync.native(root); // the repository top is the user's own folder (trusted)
     const excluded = makeExcluder(opts.exclude, deps); // this run's own records (--out-dir, --claude-review, ...)
-    const recordDirs = recordDirsOf(listed.map((e) => e.path));
+    const parents = new Map();
+    // The candidate record files (run.json / verdict.json) are read, so a record folder is found by what it holds.
+    const candidates = new Map();
+    if (commit) {
+      const want = listed.filter((e) => isCandidateName(e.path.split('/').pop().toLowerCase()));
+      const got = await (deps.readBlobs || git.readBlobs)(root, want, (e, buf) => { if (buf) { candidates.set(e.path, buf); } return null; },
+        { ...deps, wantBlob: (e, size) => size <= MAX_RECORD_BYTES });
+      if (!got.ok) { throw new Error(`git could not read the candidate record files (${got.message})`); }
+    }
+    const readCandidate = commit ? (rel) => candidates.get(rel) || null : diskReader((rel) => sourcePath(rootPhys, rel, parents));
+    const found = detectRecords(listed.filter((e) => !e.path.endsWith('/')).map((e) => e.path), readCandidate);
+    const recordCtx = { recordDirs: found.dirs, recordFiles: found.files };
     for (const e of listed) {
       let why = e.path.endsWith('/') ? 'not-a-file' : (unsafePath(e.path) ? 'unsafe-name' : null);
       // Named mutant OWNRECORDSCOPIED: replace the next line's condition with `false`.
       if (!why && excluded(path.join(rootPhys, e.path))) { why = 'amicus-records'; }
       // Named mutant RUNFOLDERCOPIED: pass no `recordDirs` and strip the run-folder rule in tree-withheld.js.
-      if (!why) { why = withheldReason(e.path, { recordDirs }); }
+      if (!why) { why = withheldReason(e.path, recordCtx); }
       if (why) { count(why); } else { wanted.push(e); }
     }
     if (commit) {
@@ -112,7 +124,6 @@ async function snapshotFromGit(opts, deps) {
       } });
       if (!read.ok) { problem = `Error: git could not read the files of ${opts.ref} (${read.message}).`; }
     } else {
-      const parents = new Map();
       for (const e of wanted) {
         const abs = sourcePath(rootPhys, e.path, parents);
         let regular = false; // deleted from disk, below a link, a link itself, a submodule folder: not a regular file

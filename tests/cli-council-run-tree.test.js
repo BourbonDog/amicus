@@ -175,7 +175,7 @@ describe('a passed-through refusal is one clean line', () => {
 describe('the copy is released when something between the build and the run throws', () => {
   test('a throw while the notice is written releases it', async () => {
     const release = jest.fn();
-    const build = jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 0, bytes: 0, withheld: {}, release } }));
+    const build = jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 1, bytes: 0, withheld: {}, release } }));
     const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x' }, { buildTreeSnapshot: build });
     err.mockImplementation(() => { throw new Error('EPIPE'); });
     await expect(r.around(async () => 0)).rejects.toThrow('EPIPE');
@@ -228,8 +228,7 @@ describe('accepted', () => {
   test('--tree-ref 1234 as the CLI parses it (text) names a tag 1234 and its commit', async () => {
     const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: tmp, encoding: 'utf8' });
     git('init', '-q');
-    fs.writeFileSync(path.join(tmp, 'notes.txt'), 'n');
-    git('add', 'briefing.md', 'notes.txt'); // the briefing is this run's own file: the copy leaves it out, so 1 file, not 2
+    git('add', 'briefing.md');
     git('commit', '-q', '-m', 'one');
     git('tag', '1234');
     const commit = git('rev-parse', 'HEAD').stdout.trim();

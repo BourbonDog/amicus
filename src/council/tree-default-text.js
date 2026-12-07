@@ -28,4 +28,12 @@ function treeDefaultSkipped(reason) {
   return `Notice: the working-tree copy a review run makes by default was skipped (${why}), so the seats have no read access this run and see the briefing only; pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`;
 }
 
-module.exports = { treeDefaultOn, treeDefaultSkipped, HOME_REASON };
+const EMPTY_REASON = 'the copy would hold no files';
+/** @param {string} own the flag (or 'the run folder') that holds the source @returns {string} */
+const collision = (own) => `${own} holds the whole folder the seats would read`;
+/** @returns {string} the typed refusal, no leading `Error: ` (the caller adds it) */
+const collisionRefusal = (own, src) => `${own} names a folder that holds all of what ${src} would copy, so the copy would have no files; point ${own} outside it, or give ${src} a folder of its own`;
+/** @returns {string} */
+const emptyRefusal = (src) => `${src} would give the seats a copy with no files to read; name a source that holds files`;
+
+module.exports = { treeDefaultOn, treeDefaultSkipped, HOME_REASON, EMPTY_REASON, collision, collisionRefusal, emptyRefusal };

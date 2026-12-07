@@ -79,13 +79,24 @@ function noTreeResult(notices) {
 
 /**
  * The paths of this run's own records, which no tree snapshot may hold (council/tree-exclude.js): the
- * --claude-review file, the run folder (--out-dir, else council-<runId>), the --coverage file, the briefing file.
- * @returns {string[]}
+ * --claude-review file, the run folder (--out-dir, else council-<runId>) and the --coverage file. The briefing
+ * file is NOT one: its text is in every seat's prompt, and it may be the very material under review.
+ * @returns {Array<{flag: string, path: string}>}
  */
 function ownRecordPaths(args, project, runId) {
   const str = (v) => (typeof v === 'string' && v !== '' ? v : null);
   const runDir = str(args['out-dir']) ? path.resolve(project, args['out-dir']) : path.resolve(project, `council-${runId}`);
-  return [str(args['claude-review']), str(args.coverage), str(args['prompt-file'])].filter(Boolean).map((p) => path.resolve(p)).concat([runDir]);
+  const own = [['--claude-review', str(args['claude-review'])], ['--coverage', str(args.coverage)]].filter(([, v]) => v).map(([flag, v]) => ({ flag, path: path.resolve(v) }));
+  return [...own, { flag: str(args['out-dir']) ? '--out-dir' : 'the run folder', path: runDir }];
+}
+
+/** The flag of an own-record path that equals or contains the source root (the copy would be empty), or null. */
+function collidingFlag(own, root, deps) {
+  if (!root) { return null; }
+  const { makeExcluder, physical } = require('./council/tree-exclude');
+  const rootPhys = physical(root);
+  const hit = own.find((o) => makeExcluder([o.path], deps)(rootPhys));
+  return hit ? hit.flag : null;
 }
 
 /** True when `top` is `home` or a folder above it (physical paths; case-insensitive on Windows). */
@@ -140,7 +151,8 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   if (local.length) { return refuse(text.TREE_WITH_LOCAL_TOOL(local)); }
   if (intent === 'task') { return refuse(text.TREE_NEEDS_REVIEW); }
 
-  const opts = { runId, project, exclude: ownRecordPaths(args, project, runId) };
+  const own = ownRecordPaths(args, project, runId);
+  const opts = { runId, project, exclude: own.map((o) => o.path) };
   if (named[0] === 'tree') { opts.source = 'working-tree'; }
   if (named[0] === 'tree-ref') { Object.assign(opts, { source: 'ref', ref: value }); }
   if (named[0] === 'tree-from') {
@@ -150,10 +162,17 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     if (!isDir) { return refuse(`--tree-from '${text.typedText(value)}' is not a folder that can be read`); }
     Object.assign(opts, { source: 'folder', fromDir: dir });
   }
+  let root = opts.fromDir || null;
+  if (!root) { const top = require('./council/tree-git').gitTopLevel(project, deps); root = top.ok ? top.root : null; }
+  const clash = collidingFlag(own, root, deps);
+  if (clash) {
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.collision(clash))]); }
+    return refuse(dflt.collisionRefusal(clash, flag));
+  }
   const cautioned = cautionedSeats([...(bench || []), critic]);
   let built;
   try { built = await (deps.buildTreeSnapshot || require('./council/tree-snapshot').buildTreeSnapshot)(opts, deps); } catch (err) {
-    built = { ok: false, code: ERROR_CODES.BAD_ARGS, message: `the copy failed (${err && err.message})` };
+    built = { ok: false, code: ERROR_CODES.BAD_ARGS, message: `Error: the copy failed (${err && err.message})` };
   }
   if (!built.ok) {
     // A default nobody typed never refuses a run that worked before: it goes ahead without a tree and says so.
@@ -164,6 +183,12 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     return { error: { code: built.code, message: msg.includes(flag) ? msg : `${msg} (from ${flag})` } };
   }
   const { tree } = built;
+  if (tree.files === 0) { // never announce an empty copy as readable
+    tree.release();
+    // Named mutant EMPTYCOPYSILENT: delete the two lines below (an empty copy is then announced).
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.EMPTY_REASON)]); }
+    return refuse(dflt.emptyRefusal(flag));
+  }
   return {
     error: null,
     tree,
