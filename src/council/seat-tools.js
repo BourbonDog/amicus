@@ -18,6 +18,7 @@
  */
 
 const { CHAIR_NO_TOOLS_LEAD } = require('./briefings-chair');
+const { sealedExternalDirectory } = require('./tool-output-glob');
 
 /**
  * Ids a council seat may never opt into. Hand-listed on purpose: each names why.
@@ -236,18 +237,18 @@ function resolveSeatTools({ intent, optIn = [], declaredIds = null } = {}) {
  * the object REPLACES rather than refines the tools-derived allow and ordinary
  * reads fall through to `*=deny`. `grep` and `bash` have no such fence: opting
  * either in trusts the seat with the tree's contents, `.env` included. Never
- * emits `chat`.
- * @param {{tools: string[]}} args
+ * emits `chat`. `env` (#307 5c): the env the engine is spawned with (tool-output-glob.js).
+ * @param {{tools: string[], env?: object}} args
  * @returns {{'council-seat': object, 'council-support': object}}
  */
-function buildCouncilAgents({ tools = [] } = {}) {
+function buildCouncilAgents({ tools = [], env = process.env } = {}) {
   const allow = Object.fromEntries(tools.map((id) => [id, true]));
   return {
     'council-support': {
       description: 'Council support role (repair, judge, debate, chair): no tools — the material is in the briefing.',
       mode: 'primary',
       tools: { '*': false },
-      permission: { edit: 'deny', bash: 'deny', webfetch: 'deny', external_directory: 'deny' },
+      permission: { edit: 'deny', bash: 'deny', webfetch: 'deny', external_directory: sealedExternalDirectory(env) },
     },
     'council-seat': {
       description: `Council stage-1 seat: tools ${tools.length ? tools.join(', ') : 'none'}.`,
@@ -257,9 +258,8 @@ function buildCouncilAgents({ tools = [] } = {}) {
         edit: 'deny',
         bash: tools.includes('bash') ? 'allow' : 'deny',
         webfetch: tools.includes('webfetch') ? 'allow' : 'deny',
-        // council-seat always denies external directories; a tree cannot own
-        // that key — even a webfetch-only seat gets this rule (measured 2026-09-12).
-        external_directory: 'deny',
+        // Always denied, webfetch-only seats too (2026-09-12); #307 5c: '*' then the engine's tool-output glob, by name.
+        external_directory: sealedExternalDirectory(env),
         // The '*': 'allow' entry is load-bearing, not decorative (measured 2026-09-12):
         // a nested `read` object REPLACES, rather than refines, the tools-map's
         // read=allow under the engine's findLast evaluation. Dropping it is a named

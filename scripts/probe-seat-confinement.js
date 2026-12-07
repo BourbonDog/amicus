@@ -6,7 +6,8 @@
  * A tree run (step 3a) copies the reviewed tree into a temp folder S (the snapshot) and
  * points each seat's engine session at S with the tools glob, grep and read. That is only
  * safe if the ENGINE refuses those tools outside S. The seat agent carries
- * `external_directory: 'deny'` (src/council/seat-tools.js :: buildCouncilAgents) and its
+ * `external_directory: { '*': 'deny', <engine tool-output glob>: 'deny' }` (#307 Task 5c;
+ * src/council/seat-tools.js :: buildCouncilAgents, src/council/tool-output-glob.js) and its
  * rendering is measured, but until this probe nothing had sent a prompt and watched a tool
  * call. This probe does, at zero spend:
  *
@@ -195,7 +196,11 @@ async function main() {
         models: { [MODEL]: { tool_call: true } } } };
       return sdk.createOpencodeServer(serverOptions);
     };
-    const started = await oc.startServer({ agents: buildCouncilAgents({ tools: TOOLS }), port: 0, _createOpencodeServer: factory });
+    const agents = buildCouncilAgents({ tools: TOOLS });
+    // #307 5c: the tool-output glob the seat denies, built from process.env (the env the SDK spawns the engine with)
+    const sealedGlob = scrub(Object.keys(agents[AGENT].permission.external_directory)[1] || '(none)');
+    log(`seat external_directory denies: * and ${sealedGlob}`);
+    const started = await oc.startServer({ agents, port: 0, _createOpencodeServer: factory });
     server = started.server;
     const client = started.client;
     engine.projectConfigTrusted = server.projectConfigTrusted;
@@ -223,7 +228,7 @@ async function main() {
     const digest = { engine, agent: AGENT, tools: TOOLS, date: new Date().toISOString().slice(0, 10),
       folders: 'S, O and the sandbox HOME are fresh temp folders, removed at the end; shown as <S>, <O>, <HOME>',
       cases: rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'text'))), verdict, why,
-      toolOutput, skillsFolder, engineAllowRules: allowRulesOf(rows, scrub), ripgrep: JSON.parse(scrub(JSON.stringify(rg))) };
+      toolOutput, skillsFolder, sealedGlob, engineAllowRules: allowRulesOf(rows, scrub), ripgrep: JSON.parse(scrub(JSON.stringify(rg))) };
     if (outPath) { fs.writeFileSync(outPath, `${JSON.stringify(digest, null, 2)}\n`); log(`digest: ${outPath}`); }
     return EXIT[verdict];
   } finally {

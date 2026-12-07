@@ -101,10 +101,12 @@ function scriptedResponder({ cases, onRequest }) {
  * 2026-12-07, every refused case): this exact opening sentence, then the rule list. A case counts
  * as refused BY CONFINEMENT only when the error also lists the seat's own `external_directory`
  * deny rule, rendered exactly so; any other tool error (unknown tool, bad argument, ENOENT, a
- * ripgrep failure) is not a refusal.
+ * ripgrep failure) is not a refusal. #307 Task 5c: the seat's `external_directory` is now the
+ * object form (`'*'` and the engine's tool-output glob, both denied), and the engine renders an
+ * object-form rule with `pattern` before `action` (measured 2026-12-07, datadir/findings.md).
  */
 const DENIAL_LEAD = 'The user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules [';
-const DENIAL_RULE = '{"permission":"external_directory","action":"deny","pattern":"*"}';
+const DENIAL_RULE = '{"permission":"external_directory","pattern":"*","action":"deny"}';
 const isPermissionDenial = (text) => typeof text === 'string' && text.startsWith(DENIAL_LEAD) && text.includes(DENIAL_RULE);
 
 /** @returns {string|null} why the engine's call differs from the scripted one, or null when it matches */

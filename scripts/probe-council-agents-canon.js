@@ -62,11 +62,11 @@ function extAllowRunShape(rules) {
  * (src/council/run-seat-tools-verify.js) only reads rules AFTER the last `*`/`*`
  * rule, and this measurement puts that rule at index **31**, while the
  * nondeterministic run is `[3, 21]` — indices 3 to 23, entirely before it. The
- * one `external_directory` allow that does sit after the wildcard deny (index
- * 41 on council-seat, 36 on council-support) is a 1-long run with nothing to
- * permute, and it is the engine's own tool-output rule, which
- * `isEngineToolOutputPattern` exempts anyway. Nothing the tripwire reads can be
- * permuted by the engine's enumeration.
+ * one `external_directory` allow that did sit after the wildcard deny (index
+ * 41 on council-seat, 36 on council-support) was a 1-long run with nothing to
+ * permute: the engine's own tool-output rule, which the engine no longer
+ * appends since #307 Task 5c (the council agents deny its glob by name). Nothing
+ * the tripwire reads can be permuted by the engine's enumeration.
  * @param {any[]} rules @returns {any[]}
  */
 function canonicaliseRules(rules) {

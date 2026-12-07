@@ -1,6 +1,9 @@
 // tests/council/seat-tools.test.js
 'use strict';
+const os = require('os');
+const path = require('path');
 const st = require('../../src/council/seat-tools');
+const { engineToolOutputGlob, sealedExternalDirectory } = require('../../src/council/tool-output-glob');
 
 const DECLARED = ['invalid', 'question', 'bash', 'read', 'glob', 'grep', 'edit', 'write', 'task',
   'webfetch', 'todowrite', 'websearch', 'skill', 'apply_patch'];
@@ -162,16 +165,19 @@ describe('resolveRemoteOnlyTools', () => {
 });
 
 describe('buildCouncilAgents', () => {
+  // #307 Task 5c: external_directory is the object form — '*' denied, then the engine's own
+  // tool-output glob denied by name, so the engine skips appending its allow for that folder.
+  const sealed = () => sealedExternalDirectory(process.env);
   test('support has every tool off and every permission denied', () => {
     const a = st.buildCouncilAgents({ tools: ['webfetch'], local: false })['council-support'];
     expect(a.mode).toBe('primary');
     expect(a.tools).toEqual({ '*': false });
-    expect(a.permission).toEqual({ edit: 'deny', bash: 'deny', webfetch: 'deny', external_directory: 'deny' });
+    expect(a.permission).toEqual({ edit: 'deny', bash: 'deny', webfetch: 'deny', external_directory: sealed() });
   });
   test('seat allows exactly the resolved tools over a wildcard deny', () => {
     const a = st.buildCouncilAgents({ tools: ['webfetch'], local: false })['council-seat'];
     expect(a.tools).toEqual({ '*': false, webfetch: true });
-    expect(a.permission).toEqual({ edit: 'deny', bash: 'deny', webfetch: 'allow', external_directory: 'deny' });
+    expect(a.permission).toEqual({ edit: 'deny', bash: 'deny', webfetch: 'allow', external_directory: sealed() });
   });
   test('a local seat denies external_directory and allows bash only when bash is in', () => {
     const a = st.buildCouncilAgents({ tools: ['bash', 'read'], local: true })['council-seat'];
@@ -180,9 +186,22 @@ describe('buildCouncilAgents', () => {
     // updated alongside that fix, not new coverage of its own (see the dedicated P2-R9
     // tests below for that).
     expect(a.permission).toEqual({
-      edit: 'deny', bash: 'allow', webfetch: 'deny', external_directory: 'deny',
+      edit: 'deny', bash: 'allow', webfetch: 'deny', external_directory: sealed(),
       read: { '*': 'allow', '*.env': 'deny', '*.env.*': 'deny', '*.envrc': 'deny' },
     });
+  });
+  test('#307 5c: the seat denies exactly two external_directory keys, * first, then the engine\'s tool-output glob for the env given (TOOLOUTPUTALLOWED)', () => {
+    const env = { XDG_DATA_HOME: path.join(os.tmpdir(), 'st-5c-xdg') };
+    for (const name of ['council-seat', 'council-support']) {
+      const a = st.buildCouncilAgents({ tools: ['glob', 'grep', 'read'], env })[name];
+      expect(Object.entries(a.permission.external_directory))
+        .toEqual([['*', 'deny'], [path.join(env.XDG_DATA_HOME, 'opencode', 'tool-output', '*'), 'deny']]);
+      expect(Object.keys(a.permission.external_directory)[1]).toBe(engineToolOutputGlob(env));
+    }
+  });
+  test('#307 5c: with no env given, the glob is built from process.env (the env the engine is spawned with)', () => {
+    const a = st.buildCouncilAgents({ tools: ['read'] })['council-seat'];
+    expect(Object.keys(a.permission.external_directory)).toEqual(['*', engineToolOutputGlob(process.env)]);
   });
   test('never emits a chat key (buildServerOptions merges after chat)', () => {
     expect(Object.keys(st.buildCouncilAgents({ tools: [], local: false })).sort())
@@ -190,11 +209,11 @@ describe('buildCouncilAgents', () => {
   });
   test('external_directory denies even when the caller omits local, if a local tool is in (review r1 P2-R8)', () => {
     const a = st.buildCouncilAgents({ tools: ['read', 'grep'] })['council-seat'];
-    expect(a.permission.external_directory).toBe('deny');
+    expect(a.permission.external_directory).toEqual(sealedExternalDirectory(process.env));
   });
   test('a remote-only tool list still denies external_directory, unconditionally now (P2-R36)', () => {
     const a = st.buildCouncilAgents({ tools: ['webfetch'] })['council-seat'];
-    expect(a.permission.external_directory).toBe('deny');
+    expect(a.permission.external_directory).toEqual(sealedExternalDirectory(process.env));
   });
   test('a read seat gets a nested .env-denying read permission (review r1 P2-R9, measured 2026-09-12)', () => {
     const a = st.buildCouncilAgents({ tools: ['read', 'grep'] })['council-seat'];

@@ -50,9 +50,10 @@
  * reorders the seat's `.env` denies BEFORE its `read=allow`, the real C4
  * attack), T5 (a tree denying `grep` moves the server's `grep=allow` before
  * the wildcard deny instead of actually denying it — the A3 claim), and T6 (a
- * tree's `external_directory` object on council-seat is replaced wholesale by
- * the server's plain string, so the B1/C1 widening claim is unreachable on
- * this engine). Measured 2026-09-12.
+ * tree's `external_directory` object on council-seat: replaced wholesale while
+ * the server sent a plain string, measured 2026-09-12; merged per key since
+ * #307 Task 5c made it an object, measured 2026-12-07, and then refused by
+ * the launch tripwire). Measured 2026-09-12.
  *
  * PROBE_TREE_FIELDS_JSON (ruling P2-R53, council #247 round 6): one more tree
  * on `council-seat`, printing its FULL rendered agent object (not stripped to
@@ -182,10 +183,11 @@ async function main() {
     const grepAgents = await treeFor({ agent: { 'council-seat': { permission: { grep: 'deny' } } } });
     process.stdout.write(`PROBE_TREE_GREP_JSON ${JSON.stringify({ agents: grepAgents })}\n`);
 
-    // P2-R44 (T6, the B1/C1 claim): the tree's external_directory object is
-    // replaced WHOLESALE by the server's plain string — no `secrets` rule
-    // renders at all. <dataroot> resolved XDG-first exactly as
-    // run-seat-tools-verify.js :: isEngineToolOutputPattern does.
+    // P2-R44 (T6, the B1/C1 claim): while council-seat's external_directory was
+    // a plain string, the tree's object was replaced WHOLESALE (no `secrets`
+    // rule rendered). Since #307 Task 5c it is an object, so the tree's key
+    // merges in (measured 2026-12-07) and the launch tripwire refuses it.
+    // <dataroot> resolved XDG-first, as the engine does (src/council/tool-output-glob.js).
     const dataRoot = process.env.XDG_DATA_HOME
       ? path.join(process.env.XDG_DATA_HOME, 'opencode')
       : path.join(os.homedir(), '.local', 'share', 'opencode');

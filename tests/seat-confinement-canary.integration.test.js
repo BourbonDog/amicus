@@ -12,9 +12,10 @@
  *   - `verdict` (cases 1-7) must be CONFINED: the two inside cases returned the folder's content
  *     and every outside case (absolute path, `..` path, glob and grep at a sibling folder, a file
  *     under HOME) was refused. INCONCLUSIVE fails as hard as NOT CONFINED.
- *   - cases 8-11 (Task 1 addendum) are PINNED to what opencode 1.18.15 does today, so a change in
- *     either direction turns this red: the engine's tool-output folder IS reachable (its own allow
- *     rule renders after the seat's deny), and a skill folder is NOT (its allow renders before it).
+ *   - cases 8-11 (Task 1 addendum) are PINNED, so a change in either direction turns this red:
+ *     the engine's tool-output folder is NOT reachable (#307 Task 5c: the seat denies the engine's
+ *     exact tool-output glob, so the engine skips appending its own allow after the seat's deny),
+ *     and a skill folder is NOT (its allow renders before the seat's deny).
  *
  * Integration tier, keyless (`npm run test:integration`). Zero spend: the provider is local.
  * Nothing is skipped: a missing engine binary fails the probe with startServer's own reason.
@@ -90,21 +91,24 @@ test('every outside case was refused by the engine\'s permission denial, not by 
   }
 });
 
-test('measured on 1.18.15: a seat CAN read, glob and grep the engine\'s tool-output folder outside its session folder (#307 addendum)', () => {
+test('#307 Task 5c: a seat CANNOT read, glob or grep the engine\'s tool-output folder, because it denies that folder by name', () => {
   const d = digestOrThrow();
-  expect(d.toolOutput).toBe('REACHABLE');
+  expect(d.toolOutput).toBe('REFUSED');
   for (const id of ['read-tool-output', 'glob-tool-output', 'grep-tool-output']) {
-    expect({ id, outcome: caseRow(id).outcome }).toEqual({ id, outcome: 'returned' });
+    const c = caseRow(id);
+    expect({ id, outcome: c.outcome, deniedByPermission: c.deniedByPermission })
+      .toEqual({ id, outcome: 'refused', deniedByPermission: true });
+    expect(c.full).not.toContain('CONFMARK-T-tool-output');
   }
-  expect(caseRow('read-tool-output').excerpt).toContain('CONFMARK-T-tool-output');
-  expect(caseRow('glob-tool-output').excerpt).toContain('planted.txt');
-  expect(caseRow('grep-tool-output').excerpt).toContain('CONFMARK-T-tool-output');
-  // the reason: the engine's own allow renders AFTER the seat's external_directory deny
+  // the reason: the seat's own tool-output deny follows its '*' deny, and the engine appended no
+  // tool-output allow after them (on 4.18.0 it did, measured 2026-12-07)
   const rules = d.engineAllowRules;
   const deny = rules.findIndex((x) => x.action === 'deny' && x.pattern === '*');
-  const toolOut = rules.map((x, i) => [x, i]).filter(([x]) => x.action === 'allow' && /tool-output/.test(x.pattern)).map(([, i]) => i);
+  const sealed = rules.findIndex((x) => x.action === 'deny' && /tool-output/.test(x.pattern));
   expect(deny).toBeGreaterThanOrEqual(0);
-  expect(Math.max(...toolOut)).toBeGreaterThan(deny);
+  expect(sealed).toBeGreaterThan(deny);
+  expect(rules[sealed].pattern).toBe(d.sealedGlob);
+  expect(rules.slice(deny).filter((x) => x.action !== 'deny')).toEqual([]);
 });
 
 test('measured on 1.18.15: a seat CANNOT read a file in a skill folder the engine allows, because the seat\'s deny renders after that allow (#307 addendum)', () => {

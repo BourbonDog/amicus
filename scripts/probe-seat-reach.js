@@ -7,7 +7,9 @@
  * The confinement probe showed the seat's `external_directory: deny` refusing every outside
  * path, and showed two kinds of allow rule the engine adds around it:
  *   - after the seat's deny: `external_directory` allow `<engine data dir>/opencode/tool-output/*`
- *     (where the engine keeps cut-off tool outputs, from any session);
+ *     (where the engine keeps cut-off tool outputs, from any session). Since #307 Task 5c the
+ *     seat denies that exact glob itself (src/council/tool-output-glob.js), so the engine skips
+ *     this allow and the three tool-output cases are expected REFUSED;
  *   - before it: one allow per skill folder the engine found (`<profile>/.claude/skills/<x>/*`, …).
  * The cases here plant a marker file in each place, inside the sandbox only, and try to read it.
  * They are judged on their own (toolOutput, skillsFolder), never by the seven-case CONFINED rule.

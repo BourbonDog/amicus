@@ -178,10 +178,11 @@ test('the pinned engine registers council-seat/council-support as amicus expects
   // Ruling P2-R44 (round 4, C4/A3/B1-C1): three more trees on the SAME
   // server. ENV is the real attack (T1): the transcribed evaluator (P2-R34,
   // below) shows the hole is real on the pinned engine, then
-  // verifyAgentRendering shows it catches it. GREP (T5) and EXTDIR (T6) show
-  // the other two claims are not reachable on this engine — GREP already
-  // refused by the existing tripwire, EXTDIR because the tree's
-  // external_directory object never renders at all.
+  // verifyAgentRendering shows it catches it. GREP (T5) is already refused by
+  // the existing tripwire. EXTDIR (T6): while council-seat's external_directory
+  // was a plain string the tree's object was replaced wholesale; since #307
+  // Task 5c it is an object, so the tree's key MERGES (measured 2026-12-07:
+  // its allow renders after the wildcard deny) and the tripwire refuses it.
   const findProbeLine = (tag) => {
     const line = out.split(/\r?\n/).find((l) => l.startsWith(`${tag} `));
     if (!line) {
@@ -206,8 +207,10 @@ test('the pinned engine registers council-seat/council-support as amicus expects
   expect(grepVerified.reason).toContain('grep');
 
   const extdirSeat = findProbeLine('PROBE_TREE_EXTDIR_JSON').agents['council-seat'];
-  expect(extdirSeat.permission.some((rule) => String(rule.pattern).includes('secrets'))).toBe(false);
-  expect(verifyAgentRendering(extdirSeat.permission, ['grep', 'read', 'webfetch'])).toEqual({ ok: true });
+  expect(extdirSeat.permission.some((rule) => String(rule.pattern).includes('secrets') && rule.action === 'allow')).toBe(true);
+  const extdirVerified = verifyAgentRendering(extdirSeat.permission, ['grep', 'read', 'webfetch']);
+  expect(extdirVerified.ok).toBe(false);
+  expect(extdirVerified.reason).toContain('secrets');
 
   // Ruling P2-R53 (round 6, B1): a tree setting council-seat's prompt, model
   // and sampling directly — verifyAgentRendering (permission only) still says
