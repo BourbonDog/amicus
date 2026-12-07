@@ -142,7 +142,7 @@ async function runCouncil(options, deps = {}) {
     runState.checkpoint(o.runDir, { seats: o.seats, criticSeat: o.criticSeat,
       ...(o.intent === 'task' ? { intent: 'task' } : {}),   // v4.9 W5.3: emit-when-'task', never 'review'
       // spec §4: seatTools emit-when-non-empty, agentOverride emit-when-set.
-      ...(o.seatTools && o.seatTools.length ? { seatTools: o.seatTools } : {}), ...(o.agent ? { agentOverride: o.agent } : {}) });
+      ...(o.seatTools && o.seatTools.length ? { seatTools: o.seatTools } : {}), ...(o.agent ? { agentOverride: o.agent } : {}), ...(o.tree ? { tree: require('./seat-dir').treeRecord(o.tree) } : {}) }); // #307: tree emit-when-present, never its dir
 
     // Composed Stage-1 seat briefing persisted for auditability (spec §4 layout).
     writeRunFile(path.join(o.runDir, 'briefing-stage1.md'),

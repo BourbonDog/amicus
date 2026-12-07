@@ -37,7 +37,7 @@ async function launchStage1(ctx) {
     // tool opted in they are scoped to the project tree while their metadata
     // stays in the run dir (`project: o.runDir` above).
     role: 'seat',
-    ...(o.seatToolsLocal ? { directory: o.project } : {}),
+    ...require('./seat-dir').seatDirectoryOpt(o), // #307: the tree copy on a tree run, the project on a local --tools run
   };
   const launches = [];
   const seated = []; // parallel to `launches`: what each one was SUPPOSED to seat

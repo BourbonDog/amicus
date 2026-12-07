@@ -90,7 +90,7 @@ async function retryStage1Losses(ctx, { deadWaves = [], deadLegs = [],
       fallback: o.fallback, catalog: o.catalog,
       // Spec 2026-09-11 §4: a retry relaunches as role 'seat', scoped like Stage 1's own launch.
       // Named mutant RETRYROLEDROP: dropping this line reddens run-retry.test.js's "seat tools" describe (review r1).
-      role: 'seat', ...(o.seatToolsLocal ? { directory: o.project } : {}),
+      role: 'seat', ...require('./seat-dir').seatDirectoryOpt(o), // #307: the folder Stage 1 used (the tree copy on a tree run)
       waveId: unit.waveId, retryOfWaveId: unit.retryOfWaveId, prompt: briefingFor(o, unit),
       noOutputBackstopMs: escalatedBackstopMs };
     // Dispatch by UNIT TYPE, not model count (spec §4: bench is always a wave —

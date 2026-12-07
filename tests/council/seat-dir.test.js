@@ -1,0 +1,84 @@
+// tests/council/seat-dir.test.js
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const sd = require('../../src/council/seat-dir');
+const { TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW } = require('../../src/council/tree-text');
+
+describe('seat-dir: the one place a seat folder is read (#307 Task 5)', () => {
+  test('TREE_TOOL_IDS is exactly glob, grep, read', () => {
+    expect(sd.TREE_TOOL_IDS).toEqual(['glob', 'grep', 'read']);
+    expect(Object.isFrozen(sd.TREE_TOOL_IDS)).toBe(true);
+  });
+
+  test('seatDirectory: the copy on a tree run, the project on a local --tools run, else undefined', () => {
+    expect(sd.seatDirectory({ tree: { dir: '/snap' }, seatToolsLocal: true, project: '/proj' })).toBe('/snap');
+    expect(sd.seatDirectory({ seatToolsLocal: true, project: '/proj' })).toBe('/proj');
+    expect(sd.seatDirectory({ project: '/proj' })).toBeUndefined();
+  });
+
+  test('seatDirectoryOpt / seatDirectoryList carry no key and no member when there is no folder', () => {
+    expect(sd.seatDirectoryOpt({ project: '/proj' })).toEqual({});
+    expect('directory' in sd.seatDirectoryOpt({ project: '/proj' })).toBe(false);
+    expect(sd.seatDirectoryOpt({ tree: { dir: '/snap' }, project: '/proj' })).toEqual({ directory: '/snap' });
+    expect(sd.seatDirectoryList({ project: '/proj' })).toEqual([]);
+    expect(sd.seatDirectoryList({ seatToolsLocal: true, project: '/proj' })).toEqual(['/proj']);
+    expect(sd.seatDirectoryList({ tree: { dir: '/snap' }, seatToolsLocal: true, project: '/proj' })).toEqual(['/snap']);
+  });
+
+  test('seatsReadLive: only a local --tools run without a tree', () => {
+    expect(sd.seatsReadLive({ seatToolsLocal: true })).toBe(true);
+    expect(sd.seatsReadLive({ seatToolsLocal: true, tree: { dir: '/snap' } })).toBe(false);
+    expect(sd.seatsReadLive({})).toBe(false);
+  });
+
+  test('seatOptIn: unchanged without a tree; the sorted union with the tree tools on one', () => {
+    const ids = ['webfetch'];
+    expect(sd.seatOptIn({}, ids)).toBe(ids);
+    expect(sd.seatOptIn({}, 'read')).toBe('read');
+    expect(sd.seatOptIn({ tree: { dir: '/s' } }, ['webfetch', 'read'])).toEqual(['glob', 'grep', 'read', 'webfetch']);
+    expect(sd.seatOptIn({ tree: { dir: '/s' } }, [])).toEqual(['glob', 'grep', 'read']);
+  });
+
+  test('treeRecord keeps source/ref/commit/files/bytes only — never dir, withheld or release', () => {
+    const tree = { dir: '/tmp/snap', source: 'ref', ref: 'HEAD~1', commit: 'abc123', files: 3, bytes: 42,
+      withheld: { secret: 1 }, release: () => {} };
+    expect(sd.treeRecord(tree)).toEqual({ source: 'ref', ref: 'HEAD~1', commit: 'abc123', files: 3, bytes: 42 });
+    const wt = sd.treeRecord({ dir: '/tmp/snap', source: 'working-tree', files: 1, bytes: 2, withheld: {} });
+    expect(wt).toEqual({ source: 'working-tree', files: 1, bytes: 2 });
+    expect(Object.keys(wt)).toEqual(['source', 'files', 'bytes']);
+  });
+
+  describe('treeRefusal', () => {
+    let tmp; let project; let snap; let runDir;
+    beforeEach(() => {
+      tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'seat-dir-'));
+      project = path.join(tmp, 'proj'); snap = path.join(tmp, 'snap'); runDir = path.join(project, 'runs', 'r1');
+      fs.mkdirSync(runDir, { recursive: true }); fs.mkdirSync(snap);
+    });
+    afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+    const o = (extra = {}) => ({ tree: { dir: snap }, project, runDir, ...extra });
+
+    test('no tree: null', () => { expect(sd.treeRefusal({ project, runDir, agent: 'Plan' })).toBeNull(); });
+    test('a plain tree run with the run folder inside the project is allowed', () => {
+      expect(sd.treeRefusal(o())).toBeNull();
+      expect(sd.treeRefusal(o({ tools: ['webfetch', 'WebSearch'] }))).toBeNull();
+    });
+    test('agent, task intent and a typed local tool use the tree-text sentences', () => {
+      expect(sd.treeRefusal(o({ agent: 'Plan' }))).toBe(TREE_WITH_AGENT);
+      expect(sd.treeRefusal(o({ intent: 'task' }))).toBe(TREE_NEEDS_REVIEW);
+      expect(sd.treeRefusal(o({ tools: ['webfetch', 'read', 'grep'] }))).toBe(TREE_WITH_LOCAL_TOOL(['read', 'grep']));
+    });
+    test('the run folder inside the copy is refused', () => {
+      expect(sd.treeRefusal(o({ runDir: path.join(snap, 'run') }))).toContain('sits inside the tree copy');
+    });
+    test('the copy inside the project, or inside the run folder, is refused', () => {
+      const inProj = path.join(project, 'snap'); fs.mkdirSync(inProj);
+      expect(sd.treeRefusal(o({ tree: { dir: inProj } }))).toContain('sits inside the project or the run folder');
+      // A run folder OUTSIDE the project, so only the run-folder conjunct can catch this one.
+      const runOut = path.join(tmp, 'run-out'); const inRun = path.join(runOut, 'snap'); fs.mkdirSync(inRun, { recursive: true });
+      expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: inRun } }))).toContain('sits inside the project or the run folder');
+    });
+  });
+});

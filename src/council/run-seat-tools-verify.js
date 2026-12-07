@@ -47,7 +47,7 @@ function verificationDirectories(o) {
     // Best-effort: a directory the engine cannot be asked about either
     // degrades or refuses exactly like any other unreachable directory below.
   }
-  return [...new Set([o.runDir, scratchDir, ...(o.seatToolsLocal ? [o.project] : [])])];
+  return [...new Set([o.runDir, scratchDir, ...require('./seat-dir').seatDirectoryList(o)])]; // #307: the seat's own folder (the tree copy on a tree run)
 }
 
 /**

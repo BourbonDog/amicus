@@ -1319,6 +1319,18 @@ describe('retryStage1Losses seat tools (spec 2026-09-11 §4, PR 2 review r1)', (
     expect(withoutLocal.mock.calls[0][0].directory).toBeUndefined();
   });
 
+  // #307 Task 5: on a tree run the retry is scoped to the copy, never the live project (named
+  // mutant RETRYLIVEFOLDER: leaving run-retry.js's directory on `o.project` reddens this).
+  test('a tree run scopes the retry launch to the copy, not the project', async () => {
+    const project = path.join(os.tmpdir(), 'seat-tools-project-tree');
+    const snap = path.join(os.tmpdir(), 'seat-tools-tree-copy');
+    const launchWave = jest.fn().mockResolvedValue(recoveredWave());
+    const ctx = fakeCtx({ seatToolsLocal: true, project, tree: { dir: snap } }, { launchWave });
+    await retryStage1Losses(ctx, { deadWaves: [oneDeadWave], deadLegs: [], counts: COUNTS });
+    expect(launchWave.mock.calls[0][0].directory).toBe(snap);
+    expect(launchWave.mock.calls[0][0].role).toBe('seat');
+  });
+
   test('the retried legs\' prompt carries the run\'s seat tools — briefingFor forwards `tools`', async () => {
     const launchWave = jest.fn().mockResolvedValue(recoveredWave());
     const ctx = fakeCtx({ seatTools: ['read'] }, { launchWave });

@@ -71,7 +71,7 @@ function preflightSeatTools(o) {
   // every door. Named mutant AGENTTOOLSCONFLICT: dropping this check reddens
   // the runCouncil conflict test (agent + a non-empty tools array must exit 1
   // naming "cannot be combined", never reach a launch).
-  const conflict = seatTools.agentToolsConflict(o.agent, o.tools);
+  const conflict = require('./seat-dir').treeRefusal(o) || seatTools.agentToolsConflict(o.agent, o.tools); // #307: the tree refusals first
   if (conflict) { return { error: { code: 'BAD_ARGS', message: `Error: ${conflict}` } }; }
   // The --agent escape hatch wins: no council agents, every leg runs on the
   // engine's own agent — so --tools is never even consulted under it. Pinned
@@ -81,9 +81,9 @@ function preflightSeatTools(o) {
   // give `tools: []`), only the task default (`['webfetch']`) can.
   const seatPolicy = o.agent
     ? { ok: true, tools: [], local: false }
-    : seatTools.resolveSeatTools({ intent: seatIntentOf(o), optIn: Array.isArray(o.tools) ? o.tools : [] });
+    : seatTools.resolveSeatTools({ intent: seatIntentOf(o), optIn: require('./seat-dir').seatOptIn(o, Array.isArray(o.tools) ? o.tools : []) });
   if (!seatPolicy.ok) { return { error: { code: seatPolicy.code, message: `Error: ${seatPolicy.message}` } }; }
-  if (seatPolicy.local) {
+  if (require('./seat-dir').seatsReadLive({ seatToolsLocal: seatPolicy.local, tree: o.tree })) { // #307: a tree run's placement rule is seat-dir.js :: treeRefusal
     // Defensive refusal: with a local tool and a falsy o.project,
     // isPathInside(runDir, undefined) is false, so the placement rule below
     // would PASS, and run-launch.js's directory fallback
@@ -181,7 +181,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
   if (Array.isArray(o.seatTools) && o.seatTools.length) {
     const seatTools = require('./seat-tools');
     const listIds = deps.listEngineToolIdsFn || require('./run-server').listEngineToolIds;
-    const declared = await listIds(sharedServer, o.project);
+    const declared = await listIds(sharedServer, require('./seat-dir').seatDirectory(o) || o.project); // #307: asked where seats run
     if (!declared) {
       // No way to ask: an explicit opt-in is refused (as before P2-R30); a
       // defaults-only run's declared-id check is skipped instead — nobody
@@ -206,7 +206,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
       // and unchanged by this check, so `checked.tools`/`checked.local` are
       // deliberately discarded here — only `checked.ok` (declared-id
       // refusals, now over the default too) is consulted.
-      const checked = seatTools.resolveSeatTools({ intent: seatIntentOf(o), optIn: o.tools || [], declaredIds: declared });
+      const checked = seatTools.resolveSeatTools({ intent: seatIntentOf(o), optIn: require('./seat-dir').seatOptIn(o, o.tools || []), declaredIds: declared });
       if (!checked.ok) { return { error: { code: checked.code, message: `Error: ${checked.message}` } }; }
     }
   }
