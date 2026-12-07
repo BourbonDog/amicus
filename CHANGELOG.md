@@ -5,6 +5,10 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The merge-gating council bench seats Gemini 4 Hydrogen in place of qwen.** On PR 317 qwen wrote no review in two rounds (it spent its whole 64000-token budget on reasoning), so both rounds ran on 3 of 4 seats. The CI alias map gains `gemini-hydrogen` (`openrouter/google/gemini-4-hydrogen`); `qwen` stays in the map but is off the default bench.
+
 ## [4.18.0] - 2026-12-06
 
 A council release about what a review could and could not check. A judge can now say a claim rests on

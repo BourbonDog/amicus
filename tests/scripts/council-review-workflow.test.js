@@ -179,7 +179,7 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     // chairs. kimi's alias-map pin stays so an explicit `models: kimi` input
     // still resolves to the pinned id instead of silently falling back to the
     // shipped curated table (the known CI config-skew class).
-    expect(y).toContain('glm,qwen,gpt,deepseek');
+    expect(y).toContain('glm,gemini-hydrogen,gpt,deepseek');
     expect(y).toContain("CHAIR: ${{ inputs.chair || 'gemini-pro' }}");
     expect(y).not.toMatch(/\bo3\b|o3-pro|opus/);
   });
@@ -232,7 +232,7 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
 
   test('workflow_call surface: callers and this repo\'s pull_request fallback bench the same four seats', () => {
     const y = yml();
-    expect(y).toContain("MODELS: ${{ inputs.models || 'glm,qwen,gpt,deepseek' }}");
+    expect(y).toContain("MODELS: ${{ inputs.models || 'glm,gemini-hydrogen,gpt,deepseek' }}");
     expect(y).toContain("CHAIR: ${{ inputs.chair || 'gemini-pro' }}");
     expect(y).toContain("CRITIC: ${{ inputs.critic || '' }}");
     expect(y).toContain("FAIL_ON: ${{ inputs.fail_on || 'rethink' }}");
@@ -289,9 +289,16 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     const y = yml();
     const bench = y.match(/MODELS: \$\{\{ inputs\.models \|\| '([^']*)' \}\}/)[1].split(',');
     const chair = y.match(/CHAIR: \$\{\{ inputs\.chair \|\| '([^']*)' \}\}/)[1];
-    for (const alias of [...bench, chair]) {
-      expect(Object.keys(shipped)).toContain(alias);
+    // 2026-12-07: gemini-hydrogen is bound ONLY in the repo's alias map (the
+    // shipped table has no entry for it), so a bench seat must be in the shipped
+    // table OR in the map the pre-flight step checks. The chair stays shipped.
+    const repoMap = JSON.parse(require('fs').readFileSync(
+      require('path').join(__dirname, '..', '..', '.github', 'amicus-ci-aliases.json'), 'utf-8'));
+    for (const alias of bench) {
+      const bound = Object.keys(shipped).includes(alias) || Object.prototype.hasOwnProperty.call(repoMap.aliases, alias);
+      expect(`${alias}: ${bound}`).toBe(`${alias}: true`);
     }
+    expect(Object.keys(shipped)).toContain(chair);
     // The engine refuses a bench under 2 seats, and the chair is stripped
     // from the bench before launch — so the default must survive that strip.
     expect(bench.filter((m) => m !== chair).length).toBeGreaterThanOrEqual(2);

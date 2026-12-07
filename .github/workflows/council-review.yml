@@ -19,7 +19,7 @@ on:
       models:
         description: Comma-separated amicus model aliases (or full model ids). Every alias must be bound in .github/amicus-ci-aliases.json on the base ref; the pre-flight step fails the run before any spend if one is not. With no map at all it also fails, unless allow_shipped_aliases is true, which accepts the table the installed amicus ships (src/utils/curated-models.js).
         type: string
-        default: 'glm,qwen,gpt,deepseek'
+        default: 'glm,gemini-hydrogen,gpt,deepseek'
       chair:
         description: Chair model that synthesizes the verdict. Must not sit on the bench — if it appears in models, it is excluded from the bench for the run.
         type: string
@@ -112,7 +112,7 @@ jobs:
       # KEEP THE TWO IN SYNC: changing only the input default above silently
       # leaves every PR on this repo running the old bench, because no
       # pull_request run ever reads it.
-      MODELS: ${{ inputs.models || 'glm,qwen,gpt,deepseek' }}
+      MODELS: ${{ inputs.models || 'glm,gemini-hydrogen,gpt,deepseek' }}
       CHAIR: ${{ inputs.chair || 'gemini-pro' }}
       CRITIC: ${{ inputs.critic || '' }}
       DEBATE: ${{ format('{0}', inputs.debate) }}
