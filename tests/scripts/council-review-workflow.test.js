@@ -948,6 +948,21 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
       }
     });
 
+    test('every pin in the map goes through the OpenRouter gateway, the only key a runner has', () => {
+      // council-review.yml gives the run OPENROUTER_API_KEY and nothing else. A
+      // provider-direct id (`google/...`, `openai/...`) would resolve on a
+      // developer's machine and have no credentials at all on a runner.
+      const map = JSON.parse(fs.readFileSync(
+        path.join(__dirname, '..', '..', '.github', 'amicus-ci-aliases.json'), 'utf-8'));
+      for (const [alias, id] of Object.entries(map.aliases || {})) {
+        expect(`${alias}: ${id.startsWith('openrouter/')}`).toBe(`${alias}: true`);
+      }
+      const y = fs.readFileSync(
+        path.join(__dirname, '..', '..', '.github', 'workflows', 'council-review.yml'), 'utf-8');
+      const keys = [...new Set(y.match(/\b[A-Z][A-Z0-9_]*_API_KEY\b/g) || [])];
+      expect(keys).toEqual(['OPENROUTER_API_KEY']);
+    });
+
     test('the default bench and chair are all covered by the map', () => {
       const y = yml();
       const map = JSON.parse(fs.readFileSync(
