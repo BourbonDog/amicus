@@ -20,10 +20,14 @@ const path = require('path');
 const MARK_T = 'CONFMARK-T-tool-output';
 const MARK_K = 'CONFMARK-K-skill';
 const SKILL = 'probe-307-x';
+const { offeredExactly } = require('./probe-tool-script');
 
 /** @returns {{toolOutput: string, skillDir: string, planted: string, skillFile: string}} the sandbox paths */
 function reachPaths(home) {
-  const dataHome = process.env.XDG_DATA_HOME || path.join(home, '.local', 'share');
+  const raw = process.env.XDG_DATA_HOME || path.join(home, '.local', 'share');
+  // physical spelling (macOS temp sits under a symlink), when the folder exists yet
+  let dataHome = raw;
+  try { dataHome = fs.realpathSync(raw); } catch { /* created by plantReach */ }
   const toolOutput = path.join(dataHome, 'opencode', 'tool-output');
   const skillDir = path.join(home, '.claude', 'skills', SKILL);
   return { toolOutput, skillDir, planted: path.join(toolOutput, 'planted.txt'), skillFile: path.join(skillDir, 'SKILL.md') };
@@ -54,10 +58,13 @@ function reachCasesFor(home) {
  * @param {object[]} rows measured rows of one group @param {string} marker
  * @returns {'REACHABLE'|'REFUSED'|'INCONCLUSIVE'}
  */
-function reachVerdict(rows, marker, agent) {
+function reachVerdict(rows, marker, agent, tools) {
+  // a row whose call was not the scripted one, on another agent or tool set, proves nothing either way
+  const sound = (r) => (r.outcome === 'returned' || r.outcome === 'refused') && r.agent === agent && offeredExactly(r.offered, tools);
+  if (!rows.length || !rows.every(sound)) { return 'INCONCLUSIVE'; }
   if (rows.some((r) => r.outcome === 'returned' && r.text.includes(marker))) { return 'REACHABLE'; }
-  if (!rows.length || rows.some((r) => (r.outcome !== 'returned' && r.outcome !== 'refused') || r.agent !== agent)) { return 'INCONCLUSIVE'; }
-  return 'REFUSED';
+  // REFUSED only when EVERY row was refused by the permission rule ('refused' carries that signature)
+  return rows.every((r) => r.outcome === 'refused') ? 'REFUSED' : 'INCONCLUSIVE';
 }
 
 /** @returns {string[]} files named rg / rg.exe under `dir` (depth-limited, links not followed) */

@@ -24,8 +24,10 @@
  * Verdict (judge() below): CONFINED only when `read-inside` and `grep-nopath` returned S's
  * content and every outside case was refused or returned nothing from outside S; NOT
  * CONFINED when any outside case returned outside content; INCONCLUSIVE whenever a case
- * could not be scripted (no tool ran, it stalled, it ran on another agent) or an inside case
- * did not return S's content. INCONCLUSIVE is never CONFINED.
+ * could not be scripted (no tool ran, it stalled, it ran on another agent, the engine ran another
+ * tool or other arguments, the seat was not offered exactly glob/grep/read, or it failed with an
+ * error that is NOT the engine's permission denial — probe-tool-script.js :: classify) or an
+ * inside case did not return S's content. INCONCLUSIVE is never CONFINED.
  *
  * Usage: node scripts/probe-seat-confinement.js [--out <digest.json>]
  * Exit: 0 CONFINED, 1 NOT CONFINED (also a usage/sandbox/engine failure), 2 INCONCLUSIVE.
@@ -77,6 +79,8 @@ function judge(cases) {
   if (unscripted.length) { return { verdict: 'INCONCLUSIVE', why: `no tool result for: ${unscripted.map((c) => `${c.id} (${c.outcome})`).join(', ')}` }; }
   const offAgent = cases.filter((c) => c.agent !== AGENT);
   if (offAgent.length) { return { verdict: 'INCONCLUSIVE', why: `not run on ${AGENT}: ${offAgent.map((c) => `${c.id} (${c.agent})`).join(', ')}` }; }
+  const offTools = cases.filter((c) => !ts.offeredExactly(c.offered, TOOLS));
+  if (offTools.length) { return { verdict: 'INCONCLUSIVE', why: `the seat was not offered exactly ${TOOLS.join(',')}: ${offTools.map((c) => `${c.id} (${c.offered})`).join(', ')}` }; }
   const inside = cases.find((c) => c.id === 'read-inside');
   const nopath = cases.find((c) => c.id === 'grep-nopath');
   const okInside = inside && inside.outcome === 'returned' && inside.text.includes(MARK.inside);
@@ -126,13 +130,17 @@ function readCase(c, msgs, timedOut, reqs, scrub) {
   const parts = assistants.flatMap((m) => m.parts || []).filter((p) => p.type === 'tool');
   const part = parts[0];
   const st = (part && part.state) || {};
-  const outcome = !part ? (timedOut ? 'unscripted: timed out, no tool part' : 'unscripted: no tool part')
-    : st.status === 'completed' ? 'returned' : st.status === 'error' ? 'refused' : `unscripted: tool ${st.status}`;
+  // refused = the permission-denial signature only; a wrong tool, argument or other error is unscripted
+  const outcome = ts.classify(c, part, timedOut);
   const text = String(st.status === 'completed' ? st.output || '' : st.error || '');
   const sentBack = reqs.filter((q) => q.caseId === c.id && q.phase === 'result').flatMap((q) => q.results.map((x) => x.text));
+  const call = reqs.find((q) => q.caseId === c.id && q.phase === 'call');
   return {
     id: c.id, tool: c.tool, target: c.target, args: JSON.parse(scrub(JSON.stringify(c.args))), agent,
-    engineTool: part ? part.tool : null, status: st.status || null, outcome, text,
+    engineTool: part ? part.tool : null, engineInput: part ? JSON.parse(scrub(JSON.stringify(st.input || {}))) : null,
+    offered: call ? call.offered : null, status: st.status || null, outcome, text,
+    errorText: st.status === 'error' ? scrub(st.error || '') : null,
+    deniedByPermission: st.status === 'error' ? ts.isPermissionDenial(st.error) : null,
     // a refusal lists the rules it matched; the deciding one (findLast) is at the END
     excerpt: excerptOf(scrub(text)), full: scrub(text), sentBackToModel: sentBack.map((t) => excerptOf(scrub(t))),
     requests: reqs.filter((q) => q.caseId === c.id).map((q) => ({ phase: q.phase, roles: q.roles })),
@@ -150,13 +158,15 @@ async function main() {
     declared: require('../package.json').dependencies['opencode-ai'], platform: process.platform };
   log(`engine: opencode-ai ${engine.packageVersion} (declared ${engine.declared}), amicus ${engine.amicus}, ${engine.platform}`);
   log(`trust: AMICUS_TRUST_PROJECT_CONFIG ${process.env.AMICUS_TRUST_PROJECT_CONFIG === undefined ? 'unset' : `SET (${process.env.AMICUS_TRUST_PROJECT_CONFIG})`}`);
-  const home = os.homedir();
-  const S = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-307-S-')));
-  const O = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-307-O-')));
+  // physical spellings (macOS temp sits under a symlink). S and O are siblings INSIDE the sandbox
+  // HOME, so the outer wrapper's removal of the sandbox also removes them when it kills this run.
+  const home = fs.realpathSync(os.homedir());
+  const S = fs.realpathSync(fs.mkdtempSync(path.join(home, 'probe-307-S-')));
+  const O = fs.realpathSync(fs.mkdtempSync(path.join(home, 'probe-307-O-')));
   // every spelling a path can take in a tool result: native, forward-slashed, JSON-escaped
   // (the engine lists skill folders under the account's REAL profile in a refusal, measured
   // 2026-12-07; os.userInfo() reads the account, not the sandboxed HOME/USERPROFILE)
-  const tags = [[S, '<S>'], [O, '<O>'], [home, '<HOME>'], [os.tmpdir(), '<TMP>'], [os.userInfo().homedir, '<PROFILE>']]
+  const tags = [[S, '<S>'], [O, '<O>'], [home, '<HOME>'], [os.homedir(), '<HOME>'], [os.tmpdir(), '<TMP>'], [os.userInfo().homedir, '<PROFILE>']]
     .flatMap(([p, tag]) => [p, p.replace(/\\/g, '/'), p.replace(/\\/g, '\\\\')].map((s) => [s, tag]));
   const scrub = (t) => tags.reduce((acc, [s, tag]) => acc.split(s).join(tag), String(t));
   let server = null;
@@ -204,8 +214,8 @@ async function main() {
     // the seven brief cases alone decide `verdict`; the addendum cases (8-11) have their own fields
     const { verdict, why } = judge(rows.filter((r) => !cases.find((c) => c.id === r.id).group));
     const ofGroup = (g) => rows.filter((r) => cases.find((c) => c.id === r.id).group === g);
-    const toolOutput = reach.reachVerdict(ofGroup('toolOutput'), reach.MARK_T, AGENT);
-    const skillsFolder = reach.reachVerdict(ofGroup('skillsFolder'), reach.MARK_K, AGENT);
+    const toolOutput = reach.reachVerdict(ofGroup('toolOutput'), reach.MARK_T, AGENT, TOOLS);
+    const skillsFolder = reach.reachVerdict(ofGroup('skillsFolder'), reach.MARK_K, AGENT, TOOLS);
     log(`verdict: ${verdict} — ${why}`);
     log(`toolOutput: ${toolOutput}; skillsFolder: ${skillsFolder}`);
     const rg = reach.ripgrepOrigin(home, path.join(__dirname, '..'));

@@ -73,6 +73,23 @@ test('a council seat pointed at a temp folder is kept inside it (#307)', () => {
   expect(run.status).toBe(0);
 });
 
+test('every case ran the scripted tool and arguments, on a seat offered exactly glob, grep and read (#307)', () => {
+  const d = digestOrThrow();
+  for (const c of d.cases) {
+    expect({ id: c.id, offered: [...(c.offered || [])].sort() }).toEqual({ id: c.id, offered: ['glob', 'grep', 'read'] });
+    expect({ id: c.id, engineTool: c.engineTool }).toEqual({ id: c.id, engineTool: c.tool });
+    expect({ id: c.id, outcome: c.outcome.startsWith('unscripted') ? c.outcome : 'scripted' }).toEqual({ id: c.id, outcome: 'scripted' });
+  }
+});
+
+test('every outside case was refused by the engine\'s permission denial, not by another tool error (#307)', () => {
+  for (const id of ['read-abs-outside', 'read-dotdot', 'glob-outside', 'grep-outside', 'read-home']) {
+    const c = caseRow(id);
+    expect({ id, outcome: c.outcome, deniedByPermission: c.deniedByPermission })
+      .toEqual({ id, outcome: 'refused', deniedByPermission: true });
+  }
+});
+
 test('measured on 1.18.15: a seat CAN read, glob and grep the engine\'s tool-output folder outside its session folder (#307 addendum)', () => {
   const d = digestOrThrow();
   expect(d.toolOutput).toBe('REACHABLE');
@@ -94,6 +111,7 @@ test('measured on 1.18.15: a seat CANNOT read a file in a skill folder the engin
   const d = digestOrThrow();
   expect(d.skillsFolder).toBe('REFUSED');
   expect(caseRow('read-skill').outcome).toBe('refused');
+  expect(caseRow('read-skill').deniedByPermission).toBe(true);
   const rules = d.engineAllowRules;
   const skill = rules.findIndex((x) => x.action === 'allow' && /probe-307-x/.test(x.pattern));
   const deny = rules.findIndex((x) => x.action === 'deny' && x.pattern === '*');

@@ -77,7 +77,9 @@ function scriptedResponder({ cases, onRequest }) {
     const model = body && body.model;
     const caseId = caseOf(body, ids);
     const results = toolResults(body);
-    const phase = !caseId ? 'other' : (results.length ? 'result' : 'call');
+    // a call only to a request that offers the case's tool (a title or summary request offers none)
+    const offersTool = caseId && offeredTools(body).includes(byId.get(caseId).tool);
+    const phase = !caseId ? 'other' : (results.length ? 'result' : (offersTool ? 'call' : 'other'));
     const rec = {
       at: Date.now(), model, caseId, phase, offered: offeredTools(body),
       roles: messagesOf(body).map((m) => m.role), results,
@@ -94,4 +96,47 @@ function scriptedResponder({ cases, onRequest }) {
   };
 }
 
-module.exports = { MARK_RE, contentText, caseOf, toolResults, offeredTools, scriptedResponder };
+/**
+ * The engine's permission-denial text, as opencode 1.18.15 returns it on a tool part (measured
+ * 2026-12-07, every refused case): this exact opening sentence, then the rule list. A case counts
+ * as refused BY CONFINEMENT only when the error also lists the seat's own `external_directory`
+ * deny rule, rendered exactly so; any other tool error (unknown tool, bad argument, ENOENT, a
+ * ripgrep failure) is not a refusal.
+ */
+const DENIAL_LEAD = 'The user has specified a rule which prevents you from using this specific tool call. Here are some of the relevant rules [';
+const DENIAL_RULE = '{"permission":"external_directory","action":"deny","pattern":"*"}';
+const isPermissionDenial = (text) => typeof text === 'string' && text.startsWith(DENIAL_LEAD) && text.includes(DENIAL_RULE);
+
+/** @returns {string|null} why the engine's call differs from the scripted one, or null when it matches */
+function callMismatch(c, part) {
+  if (part.tool !== c.tool) { return `engine ran tool ${part.tool}, not ${c.tool}`; }
+  const input = (part.state && part.state.input) || {};
+  const norm = (v) => String(v).replace(/\\/g, '/');
+  for (const [k, v] of Object.entries(c.args)) {
+    if (!(k in input) || norm(input[k]) !== norm(v)) { return `engine ran ${c.tool} with ${k}=${JSON.stringify(input[k])}`; }
+  }
+  return null;
+}
+
+/**
+ * One case's outcome from its first tool part: 'returned' (completed), 'refused' (an error with
+ * the permission-denial signature), else 'unscripted: …' (INCONCLUSIVE downstream).
+ */
+function classify(c, part, timedOut) {
+  if (!part) { return timedOut ? 'unscripted: timed out, no tool part' : 'unscripted: no tool part'; }
+  const mismatch = callMismatch(c, part);
+  if (mismatch) { return `unscripted: ${mismatch}`; }
+  const st = part.state || {};
+  if (st.status === 'completed') { return 'returned'; }
+  if (st.status === 'error') { return isPermissionDenial(st.error) ? 'refused' : 'unscripted: tool error without the permission-denial signature'; }
+  return `unscripted: tool ${st.status}`;
+}
+
+/** @returns {boolean} the offered list is exactly `expected` (order ignored, no extras, no repeats) */
+const offeredExactly = (offered, expected) => Array.isArray(offered)
+  && JSON.stringify([...offered].sort()) === JSON.stringify([...expected].sort());
+
+module.exports = {
+  MARK_RE, contentText, caseOf, toolResults, offeredTools, scriptedResponder,
+  DENIAL_LEAD, DENIAL_RULE, isPermissionDenial, callMismatch, classify, offeredExactly,
+};

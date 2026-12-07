@@ -92,6 +92,8 @@ src/
 │   ├── stage1-bind.js
 │   ├── street-cred.js
 │   ├── tally.js
+│   ├── tree-git.js  # #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's
+│   ├── tree-snapshot-git.js  # #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js).
 │   ├── tree-snapshot.js  # #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
 │   ├── tree-withheld.js  # #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem.
 │   ├── unchecked.js
@@ -720,6 +722,8 @@ evals/
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
+| `council/tree-git.js` | #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's | `runGit()`, `gitTopLevel()`, `listWorkingTree()`, `resolveRef()`, `listRef()` |
+| `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |
 | `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()`, `snapshotFromFolder()` |
 | `council/tree-withheld.js` | #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem. | `withheldReason()` |
 | `council/unchecked.js` |  | `UNCHECKED_TIER`, `UNVERIFIABLE`, `uncheckedRowCount()`, `MAX_UNCHECKED_CHARS`, `normalizeUnchecked()` |
