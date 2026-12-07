@@ -135,3 +135,31 @@ test('a real fs.mkdtempSync name matches the sweep pattern, and a real copy with
   expect(fs.readdirSync(tmpRoot)).toEqual([]);
   release(); // only drops the exit hook now
 });
+
+// Council round 3 B6: a marker whose folder is gone. Named mutant ORPHANMARKERKEPT (tree-sweep.js: the orphan branch's
+// condition made `false`): the first row reddens.
+describe('an orphan marker (its folder no longer exists)', () => {
+  const orphan = (name, body) => { const f = path.join(tmpRoot, `${name}.owner.json`); fs.writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body)); return f; };
+
+  test('a dead owner and an age over 24 hours: the marker is removed', () => {
+    const f = orphan('amicus-tree-Orph01', { pid: 99999, started: old() });
+    sweep.sweepOld(tmpRoot, Date.now(), { pidAlive: dead });
+    expect(fs.existsSync(f)).toBe(false);
+  });
+
+  test('a live owner, an age under 24 hours, a marker that does not parse, or a name amicus does not make: kept', () => {
+    const live = orphan('amicus-tree-Orph02', { pid: process.pid, started: old() });
+    const young = orphan('amicus-tree-Orph03', { pid: 99999, started: Date.now() - 23 * H });
+    const bad = orphan('amicus-tree-Orph04', 'not json');
+    const foreign = orphan('amicus-tree-Orph0055', { pid: 99999, started: old() });
+    sweep.sweepOld(tmpRoot, Date.now(), { pidAlive: (pid) => pid === process.pid });
+    for (const f of [live, young, bad, foreign]) { expect(fs.existsSync(f)).toBe(true); }
+  });
+
+  test('a marker beside a folder that still exists is the folder rule\'s: a live owner keeps both', () => {
+    const dir = leftover('amicus-tree-Orph05', { pid: process.pid, started: old() });
+    sweep.sweepOld(tmpRoot, Date.now(), { pidAlive: (pid) => pid === process.pid });
+    expect(fs.existsSync(dir)).toBe(true);
+    expect(fs.existsSync(`${dir}.owner.json`)).toBe(true);
+  });
+});
