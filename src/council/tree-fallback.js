@@ -40,18 +40,23 @@ async function seatToolsGate(o, deps, degrade) {
     const why = require('./seat-dir').treeOwnRefusal(o);
     if (why) { dropDefaultTree(o, why, deps); }
   }
+  const seen = new Set(); // route notices print once even when the server starts twice
   const prepare = async () => {
     const st = rst.preflightSeatTools(o);
     if (st.error) { return { error: st.error, sharedServer: null }; }
     Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents });
-    const shared = deps.launchers ? null : await server.acquireRunServer({ ...o, degrade }, deps);
+    const shared = deps.launchers ? null : await server.acquireRunServer({ ...o, degrade }, { ...deps, routeNoticesSeen: seen });
     const ev = await rst.validateSeatToolsAgainstEngine(o, shared, deps);
     return { error: ev.error || null, toolsUnlisted: ev.toolsUnlisted === true, sharedServer: shared };
   };
   let gate = await prepare();
   if (gate.error && gate.toolsUnlisted && fallsBack(o)) {
     // The server was started with the tree's council agents: close it and start again with the no-tree ones.
+    // This is the one pre-launch close site besides run.js's finalize (no leg exists yet). Named mutant
+    // RESTARTLEAKSSERVER: delete the next line.
     await server.releaseRunServer(gate.sharedServer);
+    // The second start's record replaces the first's (never a closed goPid beside a later failure).
+    try { require('./run-state').checkpoint(o.runDir, { sharedServer: undefined, sharedServerUnavailable: undefined }); } catch { /* best effort */ }
     dropDefaultTree(o, TOOLS_UNLISTED_REASON, deps);
     gate = await prepare();
   }

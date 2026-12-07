@@ -90,7 +90,7 @@ async function runCouncil(options, deps = {}) {
 
   const finalize = async (exitCode, error) => {
     uninstall();
-    // ONE close site: finalize is the single path every terminal outcome takes.
+    // ONE close site after launch: finalize, the single terminal path (pre-launch exception: tree-fallback.js's restart).
     // ⚠️ …and it CLAIMS the handle before releasing it, so no re-entry (present
     // or future) can close the same server twice. A double close is worse than a
     // duplicate start: it tears the server out from under anything still in

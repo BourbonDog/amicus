@@ -116,3 +116,22 @@ test('createSnapshotDir sweeps with the same rule before it makes its own folder
     expect(fs.existsSync(`${dir}.owner.json`)).toBe(true);
   } finally { release(); }
 });
+
+// Review M3: a real mkdtemp name under a temp root matches the sweep's pattern (a Node or libc change to mkdtemp's
+// suffix would otherwise stop every sweep, silently), and the marker the copy writes is the one the sweep reads.
+test('a real fs.mkdtempSync name matches the sweep pattern, and a real copy with a dead, old marker is swept', () => {
+  for (let i = 0; i < 20; i++) {
+    const d = fs.mkdtempSync(path.join(tmpRoot, 'amicus-tree-'));
+    expect(path.basename(d)).toMatch(sweep.TREE_NAME);
+    fs.rmdirSync(d);
+  }
+  const { dir, release } = createSnapshotDir('r', { tmpRoot });
+  expect(path.basename(dir)).toMatch(sweep.TREE_NAME);
+  expect(sweep.markerOf(dir)).toBe(path.join(tmpRoot, `${path.basename(dir)}.owner.json`));
+  expect(sweep.readMarker(sweep.markerOf(dir))).toEqual({ pid: process.pid, started: expect.any(Number) });
+  fs.writeFileSync(sweep.markerOf(dir), JSON.stringify({ pid: 99999, started: old() }));
+  sweep.sweepOld(fs.realpathSync.native(tmpRoot), Date.now(), { pidAlive: dead });
+  expect(fs.existsSync(dir)).toBe(false);
+  expect(fs.readdirSync(tmpRoot)).toEqual([]);
+  release(); // only drops the exit hook now
+});

@@ -1,0 +1,98 @@
+// tests/council/tree-fallback-restart.test.js
+'use strict';
+
+/**
+ * #307 step 3a, council round 1 review I1/M4: the tools-unlisted fallback of tree-fallback.js :: seatToolsGate with a
+ * REAL acquire path (a fake startOpenCodeServerFn, no injected launchers). Server 1 is started with the tree's agents,
+ * closed exactly once, and server 2 is started with the no-tree agents (no read/glob/grep, the tool-output deny kept);
+ * the fallback notice prints once, each route notice prints once, the gate restarts at most once, and run.json's
+ * `sharedServer` record is the second start's alone.
+ *
+ * Named mutant RESTARTLEAKSSERVER (delete `await server.releaseRunServer(gate.sharedServer);`): the close row reddens.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const runState = require('../../src/council/run-state');
+const { seatToolsGate } = require('../../src/council/tree-fallback');
+
+let tmp; let project; let runDir; let snap; let notices; let errs;
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tree-fallback-restart-'));
+  project = path.join(tmp, 'proj');
+  runDir = path.join(project, 'council-r1');
+  snap = path.join(tmp, 'snap');
+  fs.mkdirSync(runDir, { recursive: true });
+  fs.mkdirSync(snap);
+  runState.initRun(runDir, { schemaVersion: 2, type: 'council-run', runId: 'r1', status: 'running', stages: [] });
+  notices = [];
+  errs = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+afterEach(() => { errs.mockRestore(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+const ROUTE_NOTICE = 'gemini routed through openrouter for this run';
+const GRANTED = (agent, id) => Boolean(agent.tools && agent.tools[id] === true);
+
+function harness() {
+  const servers = [];
+  const startOpenCodeServerFn = async (mcp, options) => {
+    const s = { n: servers.length + 1, agents: options.agents, closes: 0, url: 'http://127.0.0.1:1', goPid: 1000 + servers.length };
+    s.close = async () => { s.closes += 1; };
+    servers.push(s);
+    return { client: {}, server: s };
+  };
+  const tree = { dir: snap, source: 'working-tree', scope: 'tracked', files: 1, bytes: 1, withheld: {}, defaulted: true, released: 0 };
+  tree.release = () => { tree.released += 1; };
+  const o = { runId: 'r1', runDir, project, models: ['gemini', 'gpt'], chair: 'deepseek', tree };
+  const deps = {
+    startOpenCodeServerFn,
+    resolveRouteFn: async ({ model }) => ({ kind: 'resolved', executableId: `openrouter/x/${model}`, ...(model === 'gemini' ? { notice: ROUTE_NOTICE } : {}) }),
+    statsFn: () => [],
+    listEngineToolIdsFn: jest.fn(async () => null), // the engine never lists its tools
+    listEngineAgentsFn: jest.fn(async () => ([
+      { name: 'council-seat', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] },
+      { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] },
+    ])),
+    treeNotice: (s) => notices.push(s),
+  };
+  return { servers, o, tree, deps };
+}
+
+test('tools unlisted on a default tree: server 1 closed once, server 2 started with the no-tree agents, once', async () => {
+  const { servers, o, tree, deps } = harness();
+  const degrade = { note: () => {} };
+  const gate = await seatToolsGate(o, deps, degrade);
+  expect(gate.error).toBeNull();
+  expect(servers).toHaveLength(2); // never a third start
+  const [s1, s2] = servers;
+  expect(s1.closes).toBe(1);
+  expect(s2.closes).toBe(0); // the caller (run.js finalize) owns server 2
+  expect(gate.sharedServer.server).toBe(s2);
+  for (const id of ['read', 'glob', 'grep']) {
+    expect(GRANTED(s1.agents['council-seat'], id)).toBe(true);
+    expect(GRANTED(s2.agents['council-seat'], id)).toBe(false);
+  }
+  const ext = s2.agents['council-seat'].permission.external_directory;
+  expect(ext['*']).toBe('deny');
+  expect(Object.keys(ext).filter((k) => k !== '*' && /tool-output/.test(k)).map((k) => ext[k])).toEqual(['deny']); // the tool-output deny is kept
+  expect(o.tree).toBeUndefined();
+  expect(tree.released).toBe(1);
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toContain("the run's engine did not list its tools");
+  const routeLines = errs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes(ROUTE_NOTICE));
+  expect(routeLines).toHaveLength(1);
+  expect(runState.readRun(runDir).sharedServer.goPid).toBe(s2.goPid);
+});
+
+test('a failed second start leaves only its own record: no closed server 1 beside it', async () => {
+  const { servers, o, deps } = harness();
+  const start = deps.startOpenCodeServerFn;
+  deps.startOpenCodeServerFn = async (...a) => { if (servers.length === 1) { throw new Error('second start failed'); } return start(...a); };
+  const gate = await seatToolsGate(o, deps, { note: () => {} });
+  expect(servers).toHaveLength(1);
+  expect(servers[0].closes).toBe(1);
+  expect(gate.sharedServer).toBeNull();
+  const run = runState.readRun(runDir);
+  expect(run).not.toHaveProperty('sharedServer');
+  expect(run.sharedServerUnavailable.error).toBe('second start failed');
+});

@@ -82,4 +82,4 @@ function sweepOld(root, now, deps = {}) {
   }
 }
 
-module.exports = { sweepOld, writeMarker, readMarker, markerOf, removeQuietly, pidAlive, MARKER_SUFFIX, SWEEP_AGE_MS };
+module.exports = { sweepOld, writeMarker, readMarker, markerOf, removeQuietly, pidAlive, MARKER_SUFFIX, SWEEP_AGE_MS, TREE_NAME };

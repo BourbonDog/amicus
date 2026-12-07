@@ -76,8 +76,8 @@ function createSnapshotDir(runId, deps = {}) {
  * in the same build are remembered, and EVERY remembered ancestor is lstat'ed again before each write
  * and refused when it is no longer a plain folder (a junction or symlink swapped in). Guaranteed: no
  * write lands outside `dir` or through a link that is in place at that lstat. Not guaranteed: a swap
- * between that lstat and the open of the file (a race against another local process), and the snapshot
- * folder is not private on Windows, so such a process can exist.
+ * between that lstat and the open of the file (a race against a local process with access to the temp folder:
+ * your own account's, or anyone's when the temp folder is shared; see the module docblock).
  *
  * @param {string} dir the snapshot folder from createSnapshotDir
  * @param {string} relPath posix-separated, relative to `dir`
