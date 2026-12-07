@@ -73,12 +73,13 @@ addition to the briefing. A seat's review may quote what it opened, and the revi
 and the chair, so quoted text and file names can reach their providers too. Judges and the chair
 cannot open the copy themselves. The copy leaves out `*.env`, `*.env.*` and `*.envrc` files, common
 credential files (`.npmrc`, `.netrc`, `.pypirc`, `.git-credentials`, `.gitcookies`, `.dockercfg`,
-`.htpasswd`, `secrets.yml`/`.yaml`/`.json`, `credentials.json`, Terraform variable and state
+`.htpasswd`, `.yarnrc`/`.yarnrc.yml`, `secrets.yml`/`.yaml`/`.json`, `credentials.json`, Terraform variable and state
 files, SSH and other private keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`,
 `.aws/credentials`, `.docker/config.json`, `.kube/config`, `.claude/settings.local.json`, the
 `.ssh/`, `.gnupg/` and `.config/gcloud/` folders), engine configuration, `AGENTS.md`,
 `CLAUDE.md`, `CONTEXT.md`, the `.git` folder, links, files git ignores, and amicus's own run
-records. It does not detect secrets written inside other files (a `gradle.properties` holding a
+records, and it refuses to copy from a folder that is or lies inside one of those folders it leaves out
+whole. It does not detect secrets written inside other files (a `gradle.properties` holding a
 signing key, for example, is copied). The copy sits in your system temporary folder, protected only
 by that folder's own permissions (on Linux and macOS the copy's folder is private to your account;
 on Windows it inherits the temporary folder's access list, which on a per-user temporary folder

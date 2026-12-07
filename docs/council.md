@@ -646,7 +646,9 @@ A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it ga
 **The copy is of the repository's top folder**, wherever in the repository the run starts, not of
 the folder the run started in. `git rev-parse --show-toplevel` decides it, and
 `GIT_CEILING_DIRECTORIES`, if you set it, is honoured. The default prints both Notices below on
-stderr; a typed flag prints only the second:
+stderr; a typed flag prints only the second. They are printed once the engine has accepted the copy,
+just before the seats launch, never earlier: a default copy the engine door drops prints only the
+skipped Notice (below), and a typed tree the engine door refuses prints only its refusal.
 
 ```
 Notice: this review run is inside a git repository, so seats get a read-only copy of the files git tracks there by default (their current content, uncommitted edits included; more of the repository is sent to the model providers than the briefing alone). New files not yet added to git are not in the copy: pass --tree to include them, or --no-tree for a briefing-only run. Copied: <repository top> (<n> files).
@@ -674,7 +676,8 @@ refuses a run that worked before. The run proceeds briefing-only and prints one 
 The reasons include: the copy is over the caps (below); git is older than 2.45 and the repository
 is a partial clone; git failed or timed out (60 seconds per git call); no temporary folder could be
 made; the copy would hold no files; one of this run's own record paths (`--out-dir`,
-`--claude-review`, `--coverage`) holds the whole repository; any other failure to build the copy
+`--claude-review`, `--coverage`) holds the whole repository; the source lies inside a folder the copy
+leaves out whole (below); any other failure to build the copy
 (the notice prints the reason); and, only for the default, that the repository's top folder is, or
 contains, your home folder (a dotfiles repository would otherwise send personal files to every
 provider).
@@ -682,33 +685,42 @@ provider).
 home-folder one** (exit 1, `BAD_ARGS`, a message starting `Error: ` that names the flag), before
 anything is launched or spent. A typed `--tree` in a repository that holds your home folder copies
 it, subject to the caps: that is how a dotfiles user opts in.
-The same holds at the engine door: when it refuses a default copy for a reason of the copy's own
-(its folder is unusable, its source is unknown, the placement rule below, a `.git` above it, or the
-engine cannot list its tools), the copy is removed and the run goes on exactly as with `--no-tree`
-(no tree tools, no tree sentence, coverage `briefing-only`), with the same skipped Notice naming the
-reason. A typed tree is refused there, as below.
+The same holds at the engine door, for **any** refusal of a default copy there (its folder is
+unusable, its source is unknown, the placement rule below, a `.git` above it, the engine cannot list
+its tools or does not declare one of them, or the engine rendered the council agents differently
+from what the run registered, for example because a project's `opencode.json` adds an
+`external_directory` rule to them). The copy is removed and the same launch checks run once more for
+the run with no copy. If they pass, the run goes on exactly as with `--no-tree` (no tree tools, no
+tree sentence, coverage `briefing-only`), with the same skipped Notice naming the first refusal. If
+they refuse too, the run stops with that refusal (the one a `--no-tree` run would get), and no tree
+Notice is printed. This happens at most once per run. A typed tree is refused there, as below.
 
 **What the copy leaves out, and why.** Each is counted and named in the notice.
 
 | Left out | Why |
 |---|---|
-| Secret files: names matching `*.env`, `*.env.*`, `*.envrc`; and common credential files: `.npmrc`, `.netrc`, `_netrc`, `.pypirc`, `.git-credentials`, `.gitcookies`, `.dockercfg`, `.htpasswd`, `.terraformrc`, `terraform.tfvars`, `secrets.yml`, `secrets.yaml`, `secrets.json`, `credentials.json`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `id_ecdsa_sk`, `id_ed25519_sk` (their `.pub` halves are kept), any `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.auto.tfvars`, `*.tfstate`, `*.tfstate.backup`, `.aws/credentials`, `.docker/config.json`, `.kube/config`, `.claude/settings.local.json`, and the whole `.ssh/`, `.gnupg/` and `.config/gcloud/` folders | They hold credentials. Names are compared case-insensitively at every depth. **Other secrets, such as a key or token written inside an ordinary source or config file, are not detected and are copied.** For example `gradle.properties` is copied: it is an ordinary build file in most projects, but it can hold signing keys or tokens. |
+| Secret files: names matching `*.env`, `*.env.*`, `*.envrc`; and common credential files: `.npmrc`, `.netrc`, `_netrc`, `.pypirc`, `.git-credentials`, `.gitcookies`, `.dockercfg`, `.htpasswd`, `.terraformrc`, `.yarnrc`, `.yarnrc.yml`, `secrets.yml`, `secrets.yaml`, `secrets.json`, `credentials.json`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `id_ecdsa_sk`, `id_ed25519_sk` (their `.pub` halves are kept), any `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.backup`, `.aws/credentials`, `.docker/config.json`, `.kube/config`, `.claude/settings.local.json`, and the whole `.ssh/`, `.gnupg/` and `.config/gcloud/` folders | They hold credentials. Names are compared case-insensitively at every depth; a rule that names a parent folder (`.aws/credentials`, `.kube/config`, `.docker/config.json`, `.claude/settings.local.json`, `.config/gcloud/`) also matches when that parent is the source folder itself (`--tree-from ~/.aws` leaves `credentials` out). **Other secrets, such as a key or token written inside an ordinary source or config file, are not detected and are copied.** For example `gradle.properties` is copied: it is an ordinary build file in most projects, but it can hold signing keys or tokens. |
 | Engine configuration: `opencode.json`, `opencode.jsonc`, any `.opencode` folder | A copy's own engine configuration would merge into the seat's agent. |
 | Instruction files: `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` | The engine would load them as instructions to the seat. |
 | The `.git` folder (any path with a `.git` segment) | History and repository configuration are not the files under review. |
 | Anything that is not a regular file: links, devices, sockets, submodule entries, a tracked file deleted from disk | No link is followed, so a link cannot point a seat outside the copy. |
 | Untracked files that git ignores (working-tree copies only: build output, installed dependencies); on the default copy, every untracked file | They are not source; the default copies what git tracks. A `--tree-ref` copy holds committed files only, so it has nothing to ignore. |
 | amicus's own records (below) | A seat must not read another reviewer's opinion, an earlier verdict or the label map that anonymizes the bench. |
-| Files that could not be read, and git paths whose names the platform cannot hold (a backslash, a colon, a NUL byte, bad UTF-8) | Skipped and counted as `unreadable` and `unsafe names`. |
+| Files that could not be read, files whose copy could not be written whole, and git paths whose names the platform cannot hold (a backslash, a colon, a NUL byte, bad UTF-8) | Skipped and counted as `unreadable` (the first two) and `unsafe names`. A copied file is whole or absent: a write that fails part-way removes what it wrote. |
 
 amicus's own records are: this run's `--claude-review` file, `--out-dir` folder (or the default run
-folder) and `--coverage` file; `.claude/amicus_sessions/`; a folder named `council-` plus eight
-hexadecimal digits; and records found by what a folder holds, whatever it is called:
+folder) and `--coverage` file (left out by path, even before they hold anything); `.claude/amicus_sessions/`;
+and records found by what a folder holds, whatever it is called:
 
 - a folder that directly holds an amicus `run.json` (a `type` of `council-run` and a `runId`) or
   `verdict.json` (an `overallVerdict` key, or the shape older releases wrote: `schemaVersion`,
   `runId`, `findings`, `streetCred`) is left out whole;
 - a `*-council` or `*-council-<n>` folder that holds `review-*.md` files is left out whole;
+- a folder named `council-` plus eight hexadecimal digits (the name amicus gives a run folder) that
+  directly holds one of the files the council writers put there (the names listed for the top of the
+  source, below; a `run.json` or `verdict.json` counts only with a record's content) is left out whole;
+  the name alone leaves nothing out, so an empty `council-deadbeef/` or one holding only your notes
+  is copied;
 - at the **top of the source** only the record files are left out, plus, when one of them is
   confirmed as a record, the files amicus and the second-opinion skill write beside it:
   `spawn.pid`, `briefing.md`, `briefing-stage1.md`, `coverage.json`, `bundle-stage2.md`,
@@ -731,6 +743,17 @@ shows the count (`amicus records`). A folder you named `council-notes` is kept. 
 file is not left out** (its text is already in every seat's prompt, and it may be the very file
 under review), unless it sits inside a folder that is left out, such as the run folder or
 `--out-dir`, or beside a confirmed record at the top of the source.
+
+**A source inside a folder the copy leaves out whole is refused.** The rules above judge paths below
+the source folder, so the source's own location is judged too, on its physical path (links resolved;
+names compared case-insensitively): a `--tree-from` folder, or a repository top, that is or lies
+inside a `.ssh`, `.gnupg`, `.git` or `.opencode` folder, `.config/gcloud`, `.claude/amicus_sessions`,
+or a council record folder (a `council-<8 hex>` folder holding a writer's file or a record, or a
+`*-council[-<n>]` folder holding a `review-*.md`) is refused: `the source folder <folder> is or lies
+inside <folder> (<rule>), a folder amicus leaves out of every copy, so it will not copy from inside it;
+choose a source folder outside it`. A typed flag refuses with it; the default is skipped with it in
+its Notice. Other folders above the source are not read, so a stray `run.json` in your home folder
+refuses nothing. An ordinary folder whose path holds none of these names copies as before.
 
 **Caps.** The copy is refused when it would hold more than 20,000 files or 200 MB. Raise the caps
 with `AMICUS_TREE_MAX_FILES` and `AMICUS_TREE_MAX_MB` (positive whole numbers; any other value is
@@ -786,8 +809,9 @@ models; the time to build the copy is not in them. A seat whose alias or model i
 - `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
 - `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
 - a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
-- git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch;
-- a copy over the caps, or that would hold no files (`... would give the seats a copy with no files to read; name a source that holds files`), or whose source is held by one of this run's own record paths.
+- git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the repository's own config (`git config --local`; not your global or system config) sets `extensions.partialClone` to a value that is not empty and not a false word, or sets a `remote.<name>.promisor` to true; a config read that fails counts as one;
+- a copy over the caps, or that would hold no files (`... would give the seats a copy with no files to read; name a source that holds files`), or whose source is held by one of this run's own record paths;
+- a source that is or lies inside a folder the copy leaves out whole (`the source folder ... a folder amicus leaves out of every copy, so it will not copy from inside it; ...`, above).
 
 The engine repeats the combination refusals and adds refusals for a tree whose folder is unusable
 (not an existing folder given by an absolute path), a tree with no known source, and four
@@ -795,9 +819,10 @@ placement cases: the run folder inside the copy, the live project inside the cop
 inside the project or inside the run folder. It adds one more: a tree run whose engine cannot list its tools is refused
 (`a tree run gives its seats read, glob and grep on the copy, but the run's engine did not list its tools ... nothing was launched`),
 because seats promised read access that cannot be confirmed would fail silently. `--no-tree` is the
-way through that one. These engine-door refusals apply to a typed tree; an untyped default copy
-refused there for one of the tree's own reasons falls back to a briefing-only run with the skipped
-Notice instead (see "When the default cannot be built" above).
+way through that one. These engine-door refusals, and the engine-rendered verification's, apply to a
+typed tree; an untyped default copy refused there for any reason falls back to a briefing-only run
+with the skipped Notice instead, when the same run with no copy passes those checks (see "When the
+default cannot be built" above).
 
 **git.** The only program amicus runs for a copy is `git`, found on `PATH` by absolute path and
 never through a shell (a `.cmd` or `.bat` shim is refused). Every call carries
@@ -817,8 +842,11 @@ it. A cost: a `webfetch` seat can no longer read back the saved full copy of a l
 the first 2,000 lines or 50 KB it was shown. Limits of the measurement: it was made by hand on
 Windows with opencode 1.18.15; on Linux the same checks run in this repository's CI canary
 (`tests/seat-confinement-canary.integration.test.js`); on macOS they have not been run. It rests on
-engine behaviour found by measurement, not on a documented engine guarantee. If a future engine
-re-adds access, the launch check refuses the run (`the engine re-added access to its tool-output
+engine behaviour found by measurement, not on a documented engine guarantee. The launch check and
+the canary watch only the mechanisms measured here (the `external_directory` rules and a `.git` above
+the copy); a future engine could widen a seat's access through a mechanism they do not watch, such
+as another permission key or a new way of choosing a seat's project folder. If a future engine
+re-adds access to its tool-output folder, the launch check refuses the run (`the engine re-added access to its tool-output
 folder, so the seat is not confined; amicus refused the run`), naming both folder patterns.
 
 **The copy must not sit inside a git repository.** The engine walks up from a seat's folder for a

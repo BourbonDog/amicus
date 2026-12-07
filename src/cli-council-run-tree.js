@@ -133,7 +133,8 @@ function gitAboveTempRoot(deps) {
  * @returns {Promise<{error: {code: string, message: string, hint?: string}}
  *   | {error: null, tree: null, around: function}
  *   | {error: null, tree: object, around: function}>}
- *   `around(fn)` prints the notice (stderr), runs `fn` and releases the snapshot on every exit path.
+ *   `around(fn)` runs `fn` and releases the snapshot on every exit path; with no snapshot it prints its notices (stderr)
+ *   first, with one it sets `tree.announce`, which the engine door calls once it accepts the copy (council round 2 A2/C3).
  */
 async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverride, runId, bench, critic }, deps = {}) {
   const asked = treeFlag(args);

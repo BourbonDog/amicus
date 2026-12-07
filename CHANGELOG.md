@@ -27,22 +27,30 @@ All notable changes to Amicus are documented here. Format follows
   unreadable files and unsafe names (skipped and counted). Secret files are the names above plus the
   common credential files (`.npmrc`, `.netrc`, `.git-credentials`, `.gitcookies`, `.htpasswd`, SSH
   private keys including `id_ecdsa_sk` and `id_ed25519_sk`, `*.pem`, `*.key`, `.aws/credentials`,
-  `.kube/config`, `.claude/settings.local.json`, Terraform variable and state files, `secrets.yml`,
+  `.kube/config`, `.claude/settings.local.json`, Terraform variable and state files (every `*.tfvars` and
+  `*.tfvars.json`), Yarn's `.yarnrc` and `.yarnrc.yml`, `secrets.yml`,
   `credentials.json`, the `.ssh/`, `.gnupg/` and `.config/gcloud/` folders and the rest of the list in
-  docs/council.md). Secrets in ordinary files are not detected and are copied (`gradle.properties`,
+  docs/council.md); a rule naming a parent folder (`.aws/credentials`, `.kube/config`, ...) also matches when
+  that parent is the source folder itself, and a source that is or lies inside a folder the copy leaves out
+  whole (`.ssh`, `.gnupg`, `.git`, `.opencode`, `.config/gcloud`, `.claude/amicus_sessions`, a council record
+  folder) is refused (the default copy is skipped). Secrets in ordinary files are not detected and are copied (`gradle.properties`,
   say, is an ordinary build file and is copied). Judges still see only the briefing; reading
   by judges is a later step. Submodule contents are not in the copy, and with `--tree-ref` an LFS file
   is its pointer text. On git older than 2.45 a partial clone is refused as a git source (it could
-  fetch from its remote and run the repository's transport commands); use `--tree-from`. With git
+  fetch from its remote and run the repository's transport commands); use `--tree-from`. Only the
+  repository's own config counts, and only a set value (`extensions.partialClone` empty or `false`, or
+  `remote.<name>.promisor=false`, is not a partial clone). With git
   2.45 or later a `--tree-ref` copy of a partial clone goes ahead without the files whose content the
   clone does not have, and counts them as `missing` in its Notice, its record and the coverage line.
-  A `--tree-from` folder swapped for a link during the copy is not followed. Reference:
+  A `--tree-from` folder swapped for a link during the copy is not followed, and a copied file is whole
+  or absent (a write that fails part-way removes what it wrote and is counted `unreadable`). Reference:
   [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 - **The copy leaves out amicus's own records.** So a seat cannot read another reviewer's opinion, an
   earlier verdict or the label map, the copy leaves out this run's `--claude-review` file,
   `--out-dir` and `--coverage` file, `.claude/amicus_sessions/`, and earlier council records found by
   what they are: a folder that directly holds an amicus `run.json` or `verdict.json`, whatever it is
-  called, and `*-council` or `*-council-<n>` folders that hold `review-*.md`. The briefing file is not
+  called, `*-council` or `*-council-<n>` folders that hold `review-*.md`, and `council-<8 hex>` folders
+  that hold a file the council writers write (the name alone leaves nothing out). The briefing file is not
   left out.
 - **The coverage record gains `tree` (#307).** On a run that gave seats a copy, `run.json` and
   `verdict.json` carry `coverage.tree` (`source`, `ref`, `commit`, `files`, `bytes`, and when present
@@ -82,11 +90,14 @@ All notable changes to Amicus are documented here. Format follows
   temporary folder; a temporary folder inside a git repository; a repository top that is or contains
   your home folder; or a copy that would be empty), the
   run goes ahead briefing-only with one Notice; a typed tree flag refuses in those cases. The same
-  holds when the engine refuses the default copy before launch for a reason of its own (an unusable
-  copy folder, a `.git` above it, the placement rule, or an engine that cannot list its tools). A
+  holds when the engine refuses the default copy before launch, for any reason (an unusable copy
+  folder, a `.git` above it, the placement rule, an engine that cannot list its tools, or council
+  agents the engine rendered differently, say through a project's `opencode.json`), provided the same
+  run with no copy passes the engine's launch checks; if it does not, the run stops with that no-copy
+  refusal. A
   `--tools webfetch`, `websearch` or `todowrite` review run now also gains the copy. A run that makes
   the copy prints a Notice naming the repository top and the file count, and one naming what was
-  withheld.
+  withheld, once the engine has accepted the copy (never before a fallback or a refusal).
 - **`--agent` on a review run is deprecated (#307).** The CLI prints a Notice. It will be removed
   for review runs once judges can read a copy; task runs keep it.
 - **A tool-using seat measured to do badly prints a caution (#307).** A tree run whose bench or
