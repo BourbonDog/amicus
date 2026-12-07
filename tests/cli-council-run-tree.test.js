@@ -41,7 +41,8 @@ beforeEach(() => {
   out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
   err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   runCouncil.mockReset();
-  runCouncil.mockResolvedValue({ exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } });
+  // Council round 2 A2/C3: the engine door announces an accepted copy; the mock stands in for an accepting door.
+  runCouncil.mockImplementation(async (o) => { if (o.tree && o.tree.announce) { o.tree.announce(); } return { exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } }; });
 });
 afterEach(() => {
   delete process.env.AMICUS_TREE_MAX_FILES;
@@ -183,7 +184,7 @@ describe('the copy is released when something between the build and the run thro
     const build = jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 1, bytes: 0, withheld: {}, release } }));
     const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x' }, { buildTreeSnapshot: build });
     err.mockImplementation(() => { throw new Error('EPIPE'); });
-    await expect(r.around(async () => 0)).rejects.toThrow('EPIPE');
+    await expect(r.around(async () => { r.tree.announce(); return 0; })).rejects.toThrow('EPIPE');
     expect(release).toHaveBeenCalledTimes(1);
   });
 });
@@ -193,6 +194,7 @@ describe('accepted', () => {
     let dirDuring;
     runCouncil.mockImplementation(async (o) => {
       dirDuring = o.tree.dir;
+      o.tree.announce();
       expect(fs.existsSync(path.join(o.tree.dir, 'a.txt'))).toBe(true);
       return { exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } };
     });

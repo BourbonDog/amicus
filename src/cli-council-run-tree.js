@@ -222,12 +222,20 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   return {
     error: null,
     tree,
-    // The release is the snapshot's whole lifetime: nothing may sit between the build and this try, so the
-    // notices are written inside it (a throw from stderr or from the run must not leave the copy behind).
+    // The release is the snapshot's whole lifetime: nothing may sit between the build and this try (a throw from
+    // stderr or from the run must not leave the copy behind). Council round 2 A2/C3: the copy's notices are printed by
+    // the engine door (tree-fallback.js) once it has ACCEPTED the tree, never before: a default it drops prints only
+    // the skipped notice, a typed tree it refuses only the refusal. Named mutant ANNOUNCEBEFOREDOOR: call
+    // `tree.announce()` right after it is set below.
     around: async (fn) => {
       try {
-        const notices = [...(defaulted ? [dflt.treeDefaultOn(defaultTop, tree.files)] : []), text.treeNotice(tree, value), ...(cautioned.length ? [text.toolSeatCaution(cautioned)] : [])];
-        for (const n of notices) { process.stderr.write(`${n}\n`); }
+        let said = false;
+        tree.announce = () => {
+          if (said) { return; }
+          said = true;
+          const notices = [...(defaulted ? [dflt.treeDefaultOn(defaultTop, tree.files)] : []), text.treeNotice(tree, value), ...(cautioned.length ? [text.toolSeatCaution(cautioned)] : [])];
+          for (const n of notices) { process.stderr.write(`${n}\n`); }
+        };
         return await fn();
       } finally { tree.release(); }
     },

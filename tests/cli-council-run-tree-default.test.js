@@ -39,7 +39,8 @@ beforeEach(() => {
   out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
   err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   runCouncil.mockReset();
-  runCouncil.mockResolvedValue({ exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } });
+  // Council round 2 A2/C3: the engine door announces an accepted copy; the mock stands in for an accepting door.
+  runCouncil.mockImplementation(async (o) => { if (o.tree && o.tree.announce) { o.tree.announce(); } return { exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } }; });
 });
 afterEach(() => {
   delete process.env.AMICUS_TREE_MAX_FILES;
@@ -185,7 +186,7 @@ describe('the tool-seat caution', () => {
   test('a bench of gpt,kimi on a tree run names kimi only, and the run goes ahead', async () => {
     const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'kimi'] }, { buildTreeSnapshot: build });
     expect(r.error).toBeNull();
-    await r.around(async () => 0);
+    await r.around(async () => { r.tree.announce(); return 0; }); // an accepting engine door (A2/C3)
     expect(stderr()).toContain(`${caution(['kimi'])}\n`);
     expect(stderr()).toContain('kimi did poorly as a tool-using seat when measured');
     expect(stderr()).not.toMatch(/gpt did poorly/);
@@ -193,7 +194,7 @@ describe('the tool-seat caution', () => {
 
   test('a provider id and a critic outside the list are matched too', async () => {
     const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'moonshotai/kimi-k2'], critic: 'qwen' }, { buildTreeSnapshot: build });
-    await r.around(async () => 0);
+    await r.around(async () => { r.tree.announce(); return 0; }); // an accepting engine door (A2/C3)
     expect(stderr()).toContain(caution(['moonshotai/kimi-k2']));
   });
 
@@ -205,7 +206,7 @@ describe('the tool-seat caution', () => {
 
   test('a bench without it prints none', async () => {
     const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'gemini'] }, { buildTreeSnapshot: build });
-    await r.around(async () => 0);
+    await r.around(async () => { r.tree.announce(); return 0; }); // an accepting engine door (A2/C3)
     expect(stderr()).not.toContain('did poorly');
   });
 

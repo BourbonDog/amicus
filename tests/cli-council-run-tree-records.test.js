@@ -52,7 +52,8 @@ beforeEach(() => {
   out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
   err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   runCouncil.mockReset();
-  runCouncil.mockResolvedValue({ exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } });
+  // Council round 2 A2/C3: the engine door announces an accepted copy; the mock stands in for an accepting door.
+  runCouncil.mockImplementation(async (o) => { if (o.tree && o.tree.announce) { o.tree.announce(); } return { exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } }; });
   git('init', '-q');
 });
 afterEach(() => {
@@ -68,7 +69,7 @@ const argsBase = (extra = {}) => ({ _: ['council', 'run'], json: true, cwd: tmp,
 async function seen(extra) {
   let files = null; let withheld = null;
   runCouncil.mockImplementation(async (o) => {
-    if (o.tree) { files = listFiles(o.tree.dir); withheld = o.tree.withheld; }
+    if (o.tree) { files = listFiles(o.tree.dir); withheld = o.tree.withheld; o.tree.announce(); }
     return { exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } };
   });
   git('add', '-A'); // the default copies tracked files only (owner ruling 2026-12-07); what git ignores stays untracked

@@ -96,3 +96,68 @@ test('a failed second start leaves only its own record: no closed server 1 besid
   expect(run).not.toHaveProperty('sharedServer');
   expect(run.sharedServerUnavailable.error).toBe('second start failed');
 });
+
+/**
+ * Council round 2 A1 with the real acquire path: a render mismatch at the copy restarts once (server 1 closed, server 2
+ * with the no-tree agents); a mismatch that persists without the tree stops after the second gate. Named mutant
+ * FALLBACKLOOPS (make the fallback `if` in tree-fallback.js a `while`): the persistent row reddens (the lister's guard
+ * throws on a third gate).
+ */
+describe('council round 2 A1: render mismatches with a real server start', () => {
+  const WIDEN = { permission: 'external_directory', pattern: '/elsewhere/*', action: 'allow' };
+  const seat = (tools, extra) => [{ permission: '*', pattern: '*', action: 'deny' },
+    ...tools.map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+    ...(tools.includes('read') ? ['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' })) : []),
+    ...(extra ? [WIDEN] : [])];
+  const support = { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] };
+  /** Renders what the server was started with; `widen(dir)` adds the widening allow. Throws on a third gate (a loop). */
+  const renderLister = (widen) => {
+    let gates = new Set();
+    return jest.fn(async (shared, dir) => {
+      gates.add(shared && shared.server ? shared.server.n : 0);
+      if (gates.size > 2) { gates = new Set(); throw new Error('a third gate: the fallback looped'); }
+      const tools = Object.keys((shared.server.agents['council-seat'] || {}).tools || {}).filter((k) => k !== '*');
+      return [{ name: 'council-seat', mode: 'primary', permission: seat(tools, widen(dir)) }, support];
+    });
+  };
+
+  test('a mismatch only at the copy: server 1 closed once, server 2 without tree tools, one notice', async () => {
+    const { servers, o, tree, deps } = harness();
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    deps.listEngineAgentsFn = renderLister((dir) => dir === snap);
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error).toBeNull();
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1);
+    expect(servers[1].closes).toBe(0);
+    expect(GRANTED(servers[1].agents['council-seat'], 'read')).toBe(false);
+    expect(tree.released).toBe(1);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain('the engine rendered the council agents differently');
+    expect(runState.readRun(runDir).sharedServer.goPid).toBe(servers[1].goPid);
+  });
+
+  test('a mismatch that persists: two gates, never a third; the no-tree refusal; no notice', async () => {
+    const { servers, o, tree, deps } = harness();
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    deps.listEngineAgentsFn = renderLister(() => true);
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error.message).toContain(`directory ${runDir})`);
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1);
+    expect(gate.sharedServer.server).toBe(servers[1]); // run.js finalize closes it
+    expect(tree.released).toBe(1);
+    expect(o.tree).toBeUndefined();
+    expect(notices).toEqual([]);
+  });
+});
+
+/** Council round 2 A5: run-state's checkpoint really deletes a key written as undefined (JSON drops it). */
+test('A5: checkpoint with sharedServer undefined removes the key from run.json', () => {
+  runState.checkpoint(runDir, { sharedServer: { acquired: true, goPid: 7 }, sharedServerUnavailable: { error: 'x' } });
+  expect(runState.readRun(runDir).sharedServer.goPid).toBe(7);
+  runState.checkpoint(runDir, { sharedServer: undefined, sharedServerUnavailable: undefined });
+  const raw = fs.readFileSync(path.join(runDir, 'run.json'), 'utf8');
+  expect(raw).not.toContain('sharedServer');
+  expect(runState.readRun(runDir)).not.toHaveProperty('sharedServer');
+});

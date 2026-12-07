@@ -92,13 +92,15 @@ describe('an untyped default tree refused at the engine door falls back to no tr
     expectNoTreeRun(launchers, tree, "the run's engine did not list its tools");
   });
 
-  test('a caller conflict (agent) is not a tree reason: still refused even for a default', async () => {
+  test('a caller conflict (agent) falls back too: the same run with no tree passes (council round 2 A1 ruling: any reason)', async () => {
     const tree = treeOf(snap);
     tree.defaulted = true;
     const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
     const { exitCode } = await runCouncil(base(tree, { agent: 'Plan' }), deps(launchers));
-    expect(exitCode).toBe(1);
-    expect(notices).toEqual([]);
+    expect(exitCode).toBe(0);
+    expect(tree.released).toBe(1);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain('cannot be combined with --agent');
   });
 
   test('a usable default tree is not dropped', async () => {
@@ -132,5 +134,78 @@ describe('a typed tree is still refused at the engine door', () => {
     expect(exitCode).toBe(1);
     expect(run.error.message).toContain('a tree run gives its seats read, glob and grep on the copy');
     expect(notices).toEqual([]);
+  });
+});
+
+/**
+ * Council round 2 A1 (controller ruling): ANY engine-door refusal of an untyped default tree falls back when the SAME
+ * gate passes for the run with no tree, decided by running it again; a refusal that persists without the tree is the
+ * run's error (the no-tree one), with no tree notice. Named mutant DEFAULTRENDERABORTS (tree-fallback.js: add
+ * `&& gate.toolsUnlisted` to the fallback condition): the render-mismatch, tool-output and declared-id rows redden.
+ */
+describe('council round 2 A1: any engine-door refusal of a default tree', () => {
+  const TREE_TOOLS = ['glob', 'grep', 'read'];
+  const seatRules = (tools, extra = []) => [
+    { permission: '*', pattern: '*', action: 'deny' },
+    ...tools.map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+    ...(tools.includes('read') ? ['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' })) : []),
+    ...extra,
+  ];
+  const listing = (seat) => ([{ name: 'council-seat', mode: 'primary', permission: seat },
+    { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] }]);
+  // A trusted project's opencode.json adding an external_directory key under council-seat (the shape this PR made reachable).
+  const WIDEN = { permission: 'external_directory', pattern: '/elsewhere/*', action: 'allow' };
+  const TOOL_OUTPUT = { permission: 'external_directory', pattern: '/home/u/.local/share/opencode/tool-output/*', action: 'allow' };
+  /** The engine renders the seat as registered (tree tools while the copy is held), plus `extra` where `where(dir)` says. */
+  const lister = (tree, extra, where) => jest.fn(async (_s, dir) => listing(seatRules(tree.released ? [] : TREE_TOOLS, where(dir) ? [extra] : [])));
+
+  test.each([
+    ['a render mismatch only at the copy', WIDEN, 'the engine rendered the council agents differently from what this run registered (external_directory[/elsewhere/*]=allow'],
+    ['a re-added tool-output allow only at the copy', TOOL_OUTPUT, 'the engine re-added'],
+  ])('%s: falls back, notice once, copy released, seats briefing-only', async (_n, extra, reason) => {
+    const tree = treeOf(snap);
+    tree.defaulted = true;
+    const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
+    const { exitCode } = await runCouncil(base(tree), deps(launchers, { listEngineAgentsFn: lister(tree, extra, (d) => d === snap) }));
+    expect(exitCode).toBe(0);
+    expectNoTreeRun(launchers, tree, reason);
+    expect(notices[0]).not.toContain('--agent Plan'); // a typed run's advice is not the skipped notice's reason
+  });
+
+  test('the engine does not declare a tree tool: falls back (the no-tree seats hold no tools)', async () => {
+    const tree = treeOf(snap);
+    tree.defaulted = true;
+    const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
+    const { exitCode } = await runCouncil(base(tree), deps(launchers, { listEngineToolIdsFn: jest.fn(async () => ['grep', 'read']) }));
+    expect(exitCode).toBe(0);
+    expectNoTreeRun(launchers, tree, 'glob');
+  });
+
+  test('a mismatch that persists without the tree: refused with the no-tree refusal, no tree notice', async () => {
+    const tree = treeOf(snap);
+    tree.defaulted = true;
+    const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
+    const agents = lister(tree, WIDEN, () => true);
+    const { exitCode, run } = await runCouncil(base(tree), deps(launchers, { listEngineAgentsFn: agents }));
+    expect(exitCode).toBe(1);
+    expect(run.error.message).toContain(`directory ${runDir})`); // the no-tree run's first folder, not the copy
+    expect(run.error.message).toContain('Nothing was launched.');
+    expect(launchers.calls).toHaveLength(0);
+    expect(notices).toEqual([]);
+    expect(tree.released).toBe(1);
+    expect(runState.readRun(runDir)).not.toHaveProperty('tree');
+    // Exactly two gates: the tree's (refused at the run folder) and the no-tree one (refused there too); never a third.
+    expect(agents.mock.calls.map((c) => c[1])).toEqual([runDir, runDir]);
+  });
+
+  test('a typed tree with a mismatch at the copy is refused, nothing dropped', async () => {
+    const tree = treeOf(snap);
+    const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
+    const { exitCode, run } = await runCouncil(base(tree), deps(launchers, { listEngineAgentsFn: lister(tree, WIDEN, (d) => d === snap) }));
+    expect(exitCode).toBe(1);
+    expect(run.error.message).toContain(`directory ${snap})`);
+    expect(launchers.calls).toHaveLength(0);
+    expect(notices).toEqual([]);
+    expect(tree.released).toBe(0);
   });
 });
