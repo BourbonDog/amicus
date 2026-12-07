@@ -191,7 +191,11 @@ tally now makes the run exit 2.
   command name `opencode` and three arguments it builds itself (`serve`, a hostname that is
   `127.0.0.1` unless a caller inside amicus sets one, and a port number). That reading of the code
   found no way for text from a project, a briefing or an MCP call to reach those arguments; it was
-  read, not tested. amicus will move to a fixed SDK when one is published (BACKLOG B-ENG-7).
+  read, not tested. An `overrides` entry in amicus's own `package.json` would not help an installed
+  amicus: npm applies overrides from the root project only, so `npm install -g amicus` and
+  `npx amicus` would still resolve the SDK's pinned 7.0.6. Publishing an `npm-shrinkwrap.json` could
+  reach installs and was not evaluated for this release. amicus will move to a fixed SDK when one is
+  published (BACKLOG B-ENG-7).
 
 ## [4.17.0] - 2026-12-05
 
