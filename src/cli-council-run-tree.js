@@ -174,7 +174,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   if (intent === 'task') { return refuse(text.TREE_NEEDS_REVIEW); }
 
   const own = ownRecordPaths(args, project, runId);
-  const opts = { runId, project, exclude: own.map((o) => o.path) };
+  const opts = { runId, project, exclude: own.map((o) => o.path), ...(defaulted ? { defaulted: true } : {}) }; // review Minor 1: the record-above remedy
   // Owner ruling 2026-12-07: the untyped default copies tracked files only; a typed --tree adds the untracked ones git does not ignore.
   if (named[0] === 'tree') { Object.assign(opts, { source: 'working-tree', scope: defaulted ? 'tracked' : 'all' }); }
   if (named[0] === 'tree-ref') { Object.assign(opts, { source: 'ref', ref: value }); }
@@ -206,7 +206,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   if (!built.ok) {
     // A default nobody typed never refuses a run that worked before: it goes ahead without a tree and says so.
     // Named mutant DEFAULTFAILREFUSES: replace the next line's condition with `false` and keep the refusal below.
-    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(built.message)]); }
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(built.message, built.remedy)]); }
     // The message embeds the typed ref, git's own text or the folder path: one line, no escape sequences.
     const msg = collapseExcerpt(built.message, 600);
     return { error: { code: built.code, message: msg.includes(flag) ? msg : `${msg} (from ${flag})` } };

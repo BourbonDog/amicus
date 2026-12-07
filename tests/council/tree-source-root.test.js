@@ -118,9 +118,8 @@ describe('council round 3 A3: a source below a record folder of ANY name is refu
       const r = await fromFolder(rel);
       expect(r.ok).toBe(false);
       expect(r.code).toBe('BAD_ARGS');
-      expect(r.message).toMatch(/^Error: the source folder /);
-      expect(r.message).toContain(`${path.join(tmp, ...holder.split('/'))} (an amicus record folder: it holds an amicus ${name})`);
-      expect(r.message).toContain('so it will not copy from inside it');
+      // Review Minors 1-2: the record file leads; a typed source may choose another folder or move the file.
+      expect(r.message).toBe(`Error: the ${name} in ${path.join(tmp, ...holder.split('/'))} is an amicus record, so that folder is an amicus record folder, which amicus leaves out of every copy, and the source folder ${path.join(tmp, ...rel.split('/'))} lies inside it, so it will not copy from inside it; choose a source folder outside it, or move that file away.`);
       expect(fs.readdirSync(roots)).toEqual([]);
     }
   });
@@ -129,7 +128,7 @@ describe('council round 3 A3: a source below a record folder of ANY name is refu
     put('big/run.json', Buffer.alloc(require('../../src/council/tree-records').MAX_RECORD_BYTES + 1, 'a')); put('big/src/a.txt');
     const r = await fromFolder('big/src');
     expect(r.ok).toBe(false);
-    expect(r.message).toContain('(an amicus record folder: it holds a run.json that cannot be read, which counts as a record)');
+    expect(r.message).toMatch(/^Error: the run\.json in .*big cannot be read, which counts as an amicus record, so that folder is an amicus record folder/);
   });
 
   test('an ancestor that cannot be checked refuses with a sentence that says so, never claiming a record', async () => {
@@ -156,16 +155,42 @@ describe('council round 3 A3: a source below a record folder of ANY name is refu
     spawnSync('git', ['add', '-A'], { cwd: top });
     const typed = await buildTreeSnapshot({ source: 'working-tree', scope: 'all', project: top, runId: 'r' }, { tmpRoot: roots });
     expect(typed.ok).toBe(false);
-    expect(typed.message).toContain('(an amicus record folder: it holds an amicus verdict.json)');
+    expect(typed.message).toContain(`the verdict.json in ${path.join(tmp, 'reviews', 'q3')} is an amicus record`);
     const r = await checkCouncilRunTree({ args: {}, project: top, runId: 'abcd1234' }, { tmpRoot: roots, homedir: () => path.join(tmp, 'nohome') });
     expect(r.error).toBeNull();
     expect(r.tree).toBeNull();
     const err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       await r.around(async () => 0);
-      expect(err.mock.calls.map((c) => String(c[0])).join('')).toMatch(/was skipped \(the source folder .*\(an amicus record folder: it holds an amicus verdict\.json\)/);
+      // Review Minor 1: nobody chose the default's source, so the notice says to move or delete the file, or --no-tree.
+      expect(err.mock.calls.map((c) => String(c[0])).join('')).toBe(`Notice: the working-tree copy a review run makes by default was skipped (the verdict.json in ${path.join(tmp, 'reviews', 'q3')} is an amicus record, so that folder is an amicus record folder, which amicus leaves out of every copy, and the source folder ${top} lies inside it), so the seats have no read access this run and see the briefing only; move or delete that verdict.json, or pass --no-tree to silence this notice.\n`);
     } finally { err.mockRestore(); }
     expect(fs.readdirSync(roots)).toEqual([]);
+  });
+
+  test('review Minor 2: with a source path of about 300 characters the default notice still names the record file whole', () => {
+    const deep = ['a'.repeat(60), 'b'.repeat(60), 'c'.repeat(60), 'd'.repeat(60), 'e'.repeat(40)];
+    const base = path.join(tmp, 'rec');
+    put('rec/run.json', RUN);
+    let src = path.join(base, ...deep);
+    while (src.length < 300) { src = path.join(src, 'f'.repeat(20)); }
+    fs.mkdirSync(src, { recursive: true });
+    expect(src.length).toBeGreaterThanOrEqual(300);
+    const { protectedRootRefusal } = require('../../src/council/tree-source-root');
+    const r = protectedRootRefusal(src, { defaulted: true });
+    expect(r.remedy).toBe('move or delete that run.json');
+    const notice = require('../../src/council/tree-default-text').treeDefaultSkipped(`Error: ${r.sentence}`, r.remedy);
+    expect(notice).toContain(`skipped (the run.json in ${base} is an amicus record`);
+    expect(notice).toMatch(/; move or delete that run\.json, or pass --no-tree to silence this notice\.$/);
+    // and a record file whose own path is about 300 characters: named whole too
+    fs.writeFileSync(path.join(src, 'verdict.json'), JSON.stringify({ overallVerdict: 'accept' }));
+    const below = path.join(src, 'g');
+    fs.mkdirSync(below);
+    const r2 = protectedRootRefusal(below, { defaulted: true });
+    const n2 = require('../../src/council/tree-default-text').treeDefaultSkipped(`Error: ${r2.sentence}`, r2.remedy);
+    expect(src.length).toBeGreaterThanOrEqual(300);
+    expect(n2).toContain(`skipped (the verdict.json in ${src} is an amicus record`);
+    expect(n2).toMatch(/; move or delete that verdict\.json, or pass --no-tree to silence this notice\.$/);
   });
 
   test('keep-cases: record folders BELOW the root, a non-amicus run.json above it, a folder named run.json above it, a record at the root', async () => {

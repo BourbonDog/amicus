@@ -56,7 +56,7 @@ function holdsRecord(abs, runFolder) {
 
 /**
  * Council round 3 A3: does the folder `dir` directly hold an amicus run.json / verdict.json (tree-records.js's rule;
- * undecidable counts)? `{rule}` when it does, `{cannot}` (an error code) when it cannot be checked, null when not.
+ * undecidable counts)? `{name, undecidable}` when it does, `{cannot}` (an error code) when it cannot be checked, null when not.
  * A folder named run.json is no candidate (as in the copy rules).
  */
 function recordIn(dir) {
@@ -70,8 +70,7 @@ function recordIn(dir) {
     }
     if (st.isDirectory()) { continue; }
     const d = tr.decideContent(name, tr.diskReader(() => abs)(name));
-    if (d === 'record') { return { rule: `an amicus record folder: it holds an amicus ${name}` }; }
-    if (d === 'undecidable') { return { rule: `an amicus record folder: it holds a ${name} that cannot be read, which counts as a record` }; }
+    if (d !== 'other') { return { name, undecidable: d === 'undecidable' }; }
   }
   return null;
 }
@@ -79,17 +78,29 @@ function recordIn(dir) {
 /**
  * Council round 3 A3: the refusal for a root below a record folder of any name, or one that cannot be checked; null
  * otherwise. Walks the physical ancestors of `phys` (not `phys` itself) up to the filesystem root.
+ * Review Minors 1-2: the record file (its folder and name) leads the sentence, so the skipped notice's 400-character cut
+ * never takes it; the remedy fits who chose the source: a typed one may pick another folder, a default (nobody chose
+ * it) gets `remedy` for the notice's tail instead (move or delete that file).
  * Named mutant SOURCEINSIDECUSTOMRECORD: make this return null at once.
- * @param {string} phys the root's physical path @returns {string|null}
+ * @param {string} phys the root's physical path @param {boolean} defaulted the untyped default copy
+ * @returns {{sentence: string, remedy?: string}|null}
  */
-function ancestorRecordReason(phys) {
+function ancestorRecordReason(phys, defaulted) {
   const { typedText } = require('./tree-text');
   for (let dir = path.dirname(phys), prev = phys; dir !== prev; prev = dir, dir = path.dirname(dir)) {
     const found = recordIn(dir);
     if (found && found.cannot) {
-      return `amicus cannot check whether ${typedText(dir)}, a folder above the source folder ${typedText(phys)}, holds an amicus record (${found.cannot}), so it will not copy from below it; choose a source folder elsewhere`;
+      const head = `amicus cannot check whether ${typedText(dir)}, a folder above the source folder ${typedText(phys)}, holds an amicus record (${found.cannot}), so it will not copy from below it`;
+      return defaulted ? { sentence: head, remedy: 'make that folder readable' } : { sentence: `${head}; choose a source folder elsewhere` };
     }
-    if (found) { return `the source folder ${typedText(phys)} is or lies inside ${typedText(dir)} (${found.rule}), a folder amicus leaves out of every copy, so it will not copy from inside it; choose a source folder outside it`; }
+    if (found) {
+      const what = found.undecidable ? 'cannot be read, which counts as an amicus record' : 'is an amicus record';
+      // The name first, then its folder with a cap of its own (typedText's would cut a long one), then the source.
+      const folder = require('../utils/text-sanitize').collapseExcerpt(dir, 600);
+      const head = `the ${found.name} in ${folder} ${what}, so that folder is an amicus record folder, which amicus leaves out of every copy, and the source folder ${typedText(phys)} lies inside it`;
+      return defaulted ? { sentence: head, remedy: `move or delete that ${found.name}` }
+        : { sentence: `${head}, so it will not copy from inside it; choose a source folder outside it, or move that file away` };
+    }
   }
   return null;
 }
@@ -98,9 +109,16 @@ function ancestorRecordReason(phys) {
  * Why `root` may not be a tree source, as a plain sentence (no `Error: `), or null.
  * Named mutant ROOTINSIDEPROTECTED: make this return null at once.
  * @param {string} root the source root (a --tree-from folder, or the repository top)
+ * @param {{defaulted?: boolean}} [o] the untyped default copy (its record-above sentence carries a `remedy` instead)
  * @returns {string|null}
  */
-function protectedRootReason(root) {
+function protectedRootReason(root, o = {}) {
+  const r = protectedRootRefusal(root, o);
+  return r ? r.sentence : null;
+}
+
+/** As protectedRootReason, with the default's `remedy` (for treeDefaultSkipped) when there is one. @returns {{sentence: string, remedy?: string}|null} */
+function protectedRootRefusal(root, o = {}) {
   const phys = physicalOf(root);
   const parts = phys.split(/[\\/]+/);
   for (let i = 0; i < parts.length; i++) {
@@ -113,17 +131,17 @@ function protectedRootReason(root) {
       const held = (run || manual) ? holdsRecord(parts.slice(0, i + 1).join(path.sep) || path.sep, run) : false;
       if (held && held.cannot) {
         const { typedText } = require('./tree-text');
-        return `amicus cannot check whether ${typedText(parts.slice(0, i + 1).join(path.sep))}, a council-named folder at or above the source folder ${typedText(phys)}, holds a council record (${held.cannot}), so it will not copy from inside it; choose a source folder elsewhere`;
+        return { sentence: `amicus cannot check whether ${typedText(parts.slice(0, i + 1).join(path.sep))}, a council-named folder at or above the source folder ${typedText(phys)}, holds a council record (${held.cannot}), so it will not copy from inside it; choose a source folder elsewhere` };
       }
       if (held) { rule = 'a council record folder'; }
     }
     if (rule) {
       const at = parts.slice(0, i + 1).join(path.sep);
       const { typedText } = require('./tree-text');
-      return `the source folder ${typedText(phys)} is or lies inside ${typedText(at)} (${rule}), a folder amicus leaves out of every copy, so it will not copy from inside it; choose a source folder outside it`;
+      return { sentence: `the source folder ${typedText(phys)} is or lies inside ${typedText(at)} (${rule}), a folder amicus leaves out of every copy, so it will not copy from inside it; choose a source folder outside it` };
     }
   }
-  return ancestorRecordReason(phys); // council round 3 A3: a record folder of any name above the root
+  return ancestorRecordReason(phys, o.defaulted === true); // council round 3 A3: a record folder of any name above the root
 }
 
-module.exports = { protectedRootReason, rootNameOf };
+module.exports = { protectedRootReason, protectedRootRefusal, rootNameOf };

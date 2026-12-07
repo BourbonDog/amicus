@@ -82,8 +82,8 @@ async function snapshotFromGit(opts, deps) {
   const top = git.gitTopLevel(opts.project, deps);
   if (!top.ok) { return bad(top.message); }
   const root = top.root;
-  const inside = require('./tree-source-root').protectedRootReason(root); // council round 2 B1: before any other git read
-  if (inside) { return bad(`Error: ${inside}.`); }
+  const inside = require('./tree-source-root').protectedRootRefusal(root, { defaulted: opts.defaulted === true }); // council round 2 B1: before any other git read
+  if (inside) { return inside.remedy ? { ...bad(`Error: ${inside.sentence}`), remedy: inside.remedy } : bad(`Error: ${inside.sentence}.`); } // a default's reason sits in the notice's brackets
   const oldGit = oldGitPartialCloneRefusal(root, deps); // before any other git read here; nothing is created yet
   if (oldGit) { return bad(oldGit); }
   let commit = null;

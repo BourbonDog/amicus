@@ -766,13 +766,21 @@ inside <folder> (<rule>), a folder amicus leaves out of every copy, so it will n
 choose a source folder outside it`. A record folder of any name counts too: every folder above the
 source, up to the filesystem root, is checked for a `run.json` or `verdict.json` directly in it, judged
 by its content as above (one that cannot be judged counts), and one that holds an amicus record refuses
-the source with the rule `an amicus record folder: it holds an amicus run.json` (or `verdict.json`).
-So an amicus `run.json` left in your home folder refuses every source below it; an ordinary
+a typed source with `the run.json in <folder> is an amicus record, so that folder is an amicus record
+folder, which amicus leaves out of every copy, and the source folder <folder> lies inside it, so it will
+not copy from inside it; choose a source folder outside it, or move that file away` (`verdict.json` the
+same; a file that cannot be judged says `cannot be read, which counts as an amicus record`). The file's
+name and folder come first, so the default's Notice, which cuts its reason at 400 characters, keeps them.
+The default copy is skipped with the same sentence up to `lies inside it`, and its Notice ends
+`...see the briefing only; move or delete that run.json, or pass --no-tree to silence this notice.`
+(nobody chose the default's source, so choosing another is no remedy). So an amicus `run.json` left in your home folder refuses every source below it; an ordinary
 `run.json` refuses nothing. A folder above the source that amicus cannot check (an error other than
 "not there") refuses with `amicus cannot check whether <folder>, a folder above the source folder
 <folder>, holds an amicus record (<error code>), so it will not copy from below it; choose a source
 folder elsewhere` (a council-named folder at or above the source that cannot be listed gives a
-sentence of the same kind). A typed flag refuses with these; the default is skipped with them in its Notice.
+sentence of the same kind); on the default the first of these stops at `below it` and the Notice ends `...make
+that folder readable, or pass --no-tree to silence this notice.` A typed flag refuses with these; the
+default is skipped with them in its Notice.
 Record folders below the top of the source are left out by the rules above, and the rest of the
 source copies as before. An ordinary folder whose path holds none of these copies as before.
 
