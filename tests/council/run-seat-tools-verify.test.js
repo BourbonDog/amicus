@@ -214,35 +214,41 @@ describe('verifyAgentRendering (ruling P2-R33)', () => {
 
   test('5c: the 4.18.0 rendering (* deny, then the engine\'s tool-output allow) is refused, naming the tool-output folder (TOOLOUTPUTEXEMPT)', () => {
     expect(verifyAgentRendering([...CLEAN_SEAT, extDir(GLOB, 'allow')], ['read', 'webfetch']))
-      .toEqual({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+      .toEqual({ ok: false, reason: TOOL_OUTPUT_SENTENCE, toolOutputAllowed: GLOB });
+  });
+
+  test('5c: a non-tool-output external_directory allow carries no toolOutputAllowed (it gets the generic message)', () => {
+    const r = verifyAgentRendering([...CLEAN_SEAT, extDir('/tmp/*', 'allow')], ['read', 'webfetch']);
+    expect(r.ok).toBe(false);
+    expect(r).not.toHaveProperty('toolOutputAllowed');
   });
 
   test('5c: the same allow in forward-slash form is refused the same way', () => {
     const fwd = GLOB.replace(/\\/g, '/');
     expect(verifyAgentRendering([...CLEAN_SEAT, extDir(fwd, 'allow')], ['read', 'webfetch']))
-      .toEqual({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
   });
 
   test('5c: a tool-output allow AFTER the seat\'s own tool-output deny is refused', () => {
     expect(verifyAgentRendering([...CLEAN_SEAT, extDir(GLOB, 'deny'), extDir(GLOB, 'allow')], ['read', 'webfetch']))
-      .toEqual({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
   });
 
   test('5c: a deny that differs from the glob by case, plus the engine\'s allow, is refused', () => {
     expect(verifyAgentRendering([...CLEAN_SEAT, extDir(GLOB.toUpperCase(), 'deny'), extDir(GLOB, 'allow')], ['read', 'webfetch']))
-      .toEqual({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
   });
 
   test('5c: a deny that differs from the glob by separator, plus the engine\'s allow, is refused', () => {
     const other = process.platform === 'win32' ? GLOB.replace(/\\/g, '/') : GLOB.replace(/\//g, '\\');
     expect(verifyAgentRendering([...CLEAN_SEAT, extDir(other, 'deny'), extDir(GLOB, 'allow')], ['read', 'webfetch']))
-      .toEqual({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
   });
 
   test('5c: the tool-output allow under $XDG_DATA_HOME is refused too', () => {
     const pattern = path.join(os.tmpdir(), 'p5c-xdg', 'opencode', 'tool-output', '*');
     expect(verifyAgentRendering([...CLEAN_SEAT, extDir(pattern, 'allow')], ['read', 'webfetch']))
-      .toEqual({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
   });
 
   test('5c: an external_directory allow is refused even if a caller lists external_directory as a granted id', () => {

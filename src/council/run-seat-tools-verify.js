@@ -85,6 +85,24 @@ const TOOL_OUTPUT_TAIL = /[\\/]opencode[\\/]tool-output[\\/]\*$/i;
 const TOOL_OUTPUT_REASON = 'the engine re-added access to its tool-output folder, so the seat is not confined; amicus refused the run';
 
 /**
+ * 5c fix round 1 (review I1): the refusal for a re-added tool-output allow, separate from the
+ * generic render-mismatch text — that one blames an opencode.json and offers `--agent`, and
+ * neither fits here. Names both folder patterns (each through run-text.js :: runText) and the
+ * real causes. Named mutant TOOLOUTPUTGENERICMSG: run-seat-tools.js routing this case back to
+ * the generic message.
+ * @param {{agent: string, directory: string, allowed: string, denied?: string}} o
+ * @returns {string}
+ */
+function toolOutputRefusal({ agent, directory, allowed, denied = require('./tool-output-glob').engineToolOutputGlob() }) {
+  const { runText } = require('./run-text');
+  return `Error: ${TOOL_OUTPUT_REASON} (agent ${agent}, directory ${runText(directory)}). `
+    + `amicus denied the folder pattern ${runText(denied)}; the engine allowed ${runText(allowed)}. `
+    + 'This happens when the engine resolved a different data folder than amicus expected '
+    + '(XDG_DATA_HOME, or on Windows a home folder that differs between HOME and USERPROFILE), '
+    + 'or when the engine version changed how it adds this rule. Nothing was launched.';
+}
+
+/**
  * Pure tripwire (ruling P2-R33): does an ENGINE-RENDERED rule list for a
  * council agent behave the way its allowlist says it should? A reviewed
  * tree's own opencode.json (or .opencode/agent/<name>.md) merges INTO the
@@ -131,7 +149,8 @@ function verifyAgentRendering(rules, allowlist) {
     // #307 5c: an external_directory allow (or ask) after the wildcard is never granted, whatever
     // the allowlist says. Named mutant TOOLOUTPUTEXEMPT: skipping the tool-output case here.
     if (r.permission === 'external_directory' && r.action !== 'deny') {
-      return { ok: false, reason: TOOL_OUTPUT_TAIL.test(String(r.pattern)) ? TOOL_OUTPUT_REASON : `external_directory[${r.pattern}]=${r.action} is allowed after the wildcard deny` };
+      if (TOOL_OUTPUT_TAIL.test(String(r.pattern))) { return { ok: false, reason: TOOL_OUTPUT_REASON, toolOutputAllowed: String(r.pattern) }; }
+      return { ok: false, reason: `external_directory[${r.pattern}]=${r.action} is allowed after the wildcard deny` };
     }
     if (r.action === 'deny') {
       if (allowlist.includes(r.permission) && !(r.permission === 'read' && SEAT_READ_DENY_PATTERNS.includes(r.pattern))) {
@@ -254,5 +273,5 @@ function isPhysicallyInside(child, parent) {
 
 module.exports = {
   verificationDirectories, listEngineAgents, verifyAgentRendering, verifyAgentFields,
-  resolvePhysicalPath, isPhysicallyInside,
+  resolvePhysicalPath, isPhysicallyInside, toolOutputRefusal, TOOL_OUTPUT_REASON,
 };

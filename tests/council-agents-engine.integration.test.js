@@ -212,6 +212,23 @@ test('the pinned engine registers council-seat/council-support as amicus expects
   expect(extdirVerified.ok).toBe(false);
   expect(extdirVerified.reason).toContain('secrets');
 
+  // #307 5c fix round 1 (review I2): the trusted-project shape that really WIDENS access. The
+  // tree's allow renders after the seat's own external_directory '*' deny and after the last
+  // `*/*`, so the engine's findLast ALLOWS that folder (the transcribed evaluator shows it), and
+  // the launch check must refuse the run, naming the pattern.
+  const widen = findProbeLine('PROBE_TREE_EXTDIR_WIDEN_JSON');
+  const widenSeat = widen.agents['council-seat'];
+  const extStarDeny = lastRule(widenSeat, 'external_directory', '*');
+  const secretsAllow = lastRule(widenSeat, 'external_directory', widen.secrets);
+  expect(extStarDeny.action).toBe('deny');
+  expect(secretsAllow.action).toBe('allow');
+  expect(secretsAllow.index).toBeGreaterThan(extStarDeny.index);
+  expect(secretsAllow.index).toBeGreaterThan(lastRule(widenSeat, '*', '*').index);
+  expect(evaluate(widenSeat.permission, 'external_directory', widen.secrets.replace(/\*$/, 'auth.json')).action).toBe('allow');
+  const widenVerified = verifyAgentRendering(widenSeat.permission, ['grep', 'read', 'webfetch']);
+  expect(widenVerified.ok).toBe(false);
+  expect(widenVerified.reason).toContain('secrets');
+
   // Ruling P2-R53 (round 6, B1): a tree setting council-seat's prompt, model
   // and sampling directly — verifyAgentRendering (permission only) still says
   // ok (the hole this rounds closes: the permission list is untouched), but

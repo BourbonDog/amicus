@@ -23,13 +23,27 @@ const os = require('os');
 const path = require('path');
 
 /**
+ * The engine's home folder, read from `env` the way libuv's uv_os_homedir does (Node's
+ * os.homedir() and, measured, the engine): USERPROFILE on Windows, HOME elsewhere, then the
+ * account's profile. Measured 2026-12-07 on opencode 1.18.15 / win32 (5c fix round 1): with
+ * HOME and USERPROFILE set to two different folders, the engine's tool-output rule and Node's
+ * os.homedir() both used USERPROFILE. Named mutant HOMEFROMPROCESS: reading os.homedir().
+ * @param {object} env @param {string} platform @returns {string}
+ */
+function engineHomeDir(env, platform) {
+  return (platform === 'win32' ? env.USERPROFILE : env.HOME) || os.userInfo().homedir;
+}
+
+/**
  * The engine's tool-output glob, exactly as the engine renders it (no realpath: named mutant
  * GLOBREALPATH). `||`, not `??`: an empty XDG_DATA_HOME falls back, as the engine's does.
+ * A pure function of the env (and platform) it is given.
  * @param {NodeJS.ProcessEnv|object} [env] the env the engine is spawned with
+ * @param {string} [platform] the platform the engine runs on
  * @returns {string}
  */
-function engineToolOutputGlob(env = process.env) {
-  const data = env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+function engineToolOutputGlob(env = process.env, platform = process.platform) {
+  const data = env.XDG_DATA_HOME || path.join(engineHomeDir(env, platform), '.local', 'share');
   return path.join(data, 'opencode', 'tool-output', '*');
 }
 
@@ -44,4 +58,4 @@ function sealedExternalDirectory(env = process.env) {
   return { '*': 'deny', [engineToolOutputGlob(env)]: 'deny' };
 }
 
-module.exports = { engineToolOutputGlob, sealedExternalDirectory };
+module.exports = { engineToolOutputGlob, engineHomeDir, sealedExternalDirectory };

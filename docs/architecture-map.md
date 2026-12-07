@@ -733,7 +733,7 @@ evals/
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
-| `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `sealedExternalDirectory()` |
+| `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `engineHomeDir()`, `sealedExternalDirectory()` |
 | `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `HOME_REASON` |
 | `council/tree-exclude.js` | #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir` | `makeExcluder()`, `physical()` |
 | `council/tree-git-version.js` | #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from | `oldGitPartialCloneRefusal()`, `parseGitVersion()` |

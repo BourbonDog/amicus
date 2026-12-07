@@ -253,6 +253,13 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
           return { error: { code: 'BAD_ARGS', message: `Error: the engine did not register ${name}` } };
         }
         const verified = verifyAgentRendering(Array.isArray(agent.permission) ? agent.permission : [], allowlist);
+        // #307 5c fix round 1 (I1): a re-added tool-output allow gets its own refusal, not the config-blaming one.
+        if (!verified.ok && verified.toolOutputAllowed) {
+          const { toolOutputRefusal } = require('./run-seat-tools-verify');
+          const registered = o.councilAgents[name] && o.councilAgents[name].permission && o.councilAgents[name].permission.external_directory;
+          const denied = registered && typeof registered === 'object' ? Object.keys(registered)[1] : undefined; // the glob this run registered
+          return { error: { code: 'BAD_ARGS', message: toolOutputRefusal({ agent: name, directory: dir, allowed: verified.toolOutputAllowed, denied }) } };
+        }
         if (!verified.ok) { return renderMismatch(verified.reason, dir); }
         // Ruling P2-R53 (B1, round 6): verifyAgentRendering only ever checked
         // `permission` — a tree can ALSO set a council agent's prompt, model,

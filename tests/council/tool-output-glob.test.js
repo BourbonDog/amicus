@@ -17,7 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { engineToolOutputGlob, sealedExternalDirectory } = require('../../src/council/tool-output-glob');
+const { engineToolOutputGlob, engineHomeDir, sealedExternalDirectory } = require('../../src/council/tool-output-glob');
 
 const homeForm = () => path.join(os.homedir(), '.local', 'share', 'opencode', 'tool-output', '*');
 
@@ -27,12 +27,28 @@ describe('engineToolOutputGlob', () => {
     expect(engineToolOutputGlob({ XDG_DATA_HOME: xdg })).toBe(path.join(xdg, 'opencode', 'tool-output', '*'));
   });
 
-  test('with XDG_DATA_HOME unset: falls back to <home>/.local/share', () => {
-    expect(engineToolOutputGlob({})).toBe(homeForm());
+  test('with XDG_DATA_HOME unset: falls back to <home>/.local/share, the same folder Node\'s os.homedir() gives for this env', () => {
+    const { XDG_DATA_HOME: _dropped, ...withoutXdg } = process.env;
+    expect(engineToolOutputGlob(withoutXdg)).toBe(homeForm());
   });
 
   test('with XDG_DATA_HOME empty: falls back, as the engine\'s || does', () => {
-    expect(engineToolOutputGlob({ XDG_DATA_HOME: '' })).toBe(homeForm());
+    expect(engineToolOutputGlob({ XDG_DATA_HOME: '', USERPROFILE: os.homedir(), HOME: os.homedir() })).toBe(homeForm());
+  });
+
+  // 5c fix round 1 (review m1 + the measurement): the home folder comes from the env given, as
+  // libuv reads it — USERPROFILE on win32, HOME elsewhere (measured: the engine used USERPROFILE
+  // when HOME differed). Named mutant HOMEFROMPROCESS: reading os.homedir() instead.
+  test('a synthetic env: the home fallback is read from that env, USERPROFILE on win32 and HOME elsewhere (HOMEFROMPROCESS)', () => {
+    const env = { HOME: path.join(os.tmpdir(), 'tog-H'), USERPROFILE: path.join(os.tmpdir(), 'tog-U') };
+    expect(engineToolOutputGlob(env, 'win32')).toBe(path.join(env.USERPROFILE, '.local', 'share', 'opencode', 'tool-output', '*'));
+    expect(engineToolOutputGlob(env, 'linux')).toBe(path.join(env.HOME, '.local', 'share', 'opencode', 'tool-output', '*'));
+    expect(engineHomeDir(env, 'darwin')).toBe(env.HOME);
+  });
+
+  test('a synthetic env without the home variable falls back to the account profile', () => {
+    expect(engineHomeDir({}, 'win32')).toBe(os.userInfo().homedir);
+    expect(engineHomeDir({ HOME: '/elsewhere' }, 'win32')).toBe(os.userInfo().homedir);
   });
 
   test('ends with the platform separator and *', () => {
@@ -74,6 +90,61 @@ describe('sealedExternalDirectory', () => {
 
   test('each call returns a fresh object', () => {
     expect(sealedExternalDirectory({})).not.toBe(sealedExternalDirectory({}));
+  });
+});
+
+// 5c fix round 1 (review I1): the launch check's refusal for a re-added tool-output allow is its
+// own sentence — both folder patterns, the real causes, no opencode.json blame, no --agent.
+// Named mutant TOOLOUTPUTGENERICMSG: run-seat-tools.js routing this case to renderMismatch.
+describe('validateSeatToolsAgainstEngine: a re-added tool-output allow gets its own refusal', () => {
+  const { validateSeatToolsAgainstEngine } = require('../../src/council/run-seat-tools');
+  const { buildCouncilAgents } = require('../../src/council/seat-tools');
+  let tmp;
+  beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tog-validate-')); });
+  afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+  const base = [
+    { permission: '*', pattern: '*', action: 'deny' },
+    { permission: 'edit', pattern: '*', action: 'deny' },
+    { permission: 'bash', pattern: '*', action: 'deny' },
+    { permission: 'webfetch', pattern: '*', action: 'deny' },
+    { permission: 'external_directory', pattern: '*', action: 'deny' },
+  ];
+  const run = (extra) => {
+    const env = { XDG_DATA_HOME: path.join(tmp, 'amicus-data') };
+    const o = { councilAgents: buildCouncilAgents({ tools: [], env }), seatTools: [], runDir: path.join(tmp, 'run'), project: tmp };
+    const lister = async () => ([
+      { name: 'council-seat', mode: 'primary', permission: [...base, ...extra] },
+      { name: 'council-support', mode: 'primary', permission: [...base, ...extra] },
+    ]);
+    return { env, result: validateSeatToolsAgainstEngine(o, null, { listEngineAgentsFn: lister }) };
+  };
+
+  test('the 4.18.0 rendering [* deny, <glob> allow] refuses with the tool-output sentence and both folder patterns (TOOLOUTPUTGENERICMSG)', async () => {
+    const engineAllowed = path.join(tmp, 'engine-data', 'opencode', 'tool-output', '*');
+    const { env, result } = run([{ permission: 'external_directory', pattern: engineAllowed, action: 'allow' }]);
+    const { error } = await result;
+    expect(error.code).toBe('BAD_ARGS');
+    expect(error.message.startsWith('Error: the engine re-added access to its tool-output folder, so the seat is not confined; amicus refused the run')).toBe(true);
+    expect(error.message).toContain(`amicus denied the folder pattern ${engineToolOutputGlob(env)}`);
+    expect(error.message).toContain(`the engine allowed ${engineAllowed}`);
+    expect(error.message).toContain('XDG_DATA_HOME');
+    expect(error.message).toContain('HOME and USERPROFILE');
+    expect(error.message).toContain('engine version');
+    expect(error.message).not.toContain('--agent');
+    expect(error.message).not.toContain('opencode.json');
+  });
+
+  test('a non-tool-output external_directory allow still gets the generic render-mismatch message', async () => {
+    const { result } = run([{ permission: 'external_directory', pattern: path.join(tmp, 'secrets', '*'), action: 'allow' }]);
+    const { error } = await result;
+    expect(error.message).toContain('the engine rendered the council agents differently');
+    expect(error.message).not.toContain('re-added access to its tool-output folder');
+  });
+
+  test('a clean sealed rendering passes', async () => {
+    const { env, result } = run([{ permission: 'external_directory', pattern: path.join(tmp, 'x'), action: 'deny' }]);
+    expect(env).toBeTruthy();
+    expect(await result).toEqual({ error: null });
   });
 });
 
