@@ -8,9 +8,9 @@
  * - 'engine-config': any path with a `.opencode` segment, and `opencode.json` / `opencode.jsonc`
  *   (a tree's engine config would merge into the engine's registered agents)
  * - 'secret': `*.env`, `*.env.*`, `*.envrc`; by exact name `.npmrc` `.netrc` `_netrc` `.pypirc` `.git-credentials` `.gitcookies`
- *   `.dockercfg` `.htpasswd` `.terraformrc` `terraform.tfvars` `secrets.yml` `secrets.yaml` `secrets.json` `credentials.json`
+ *   `.dockercfg` `.htpasswd` `.terraformrc` `.yarnrc` `.yarnrc.yml` `secrets.yml` `secrets.yaml` `secrets.json` `credentials.json`
  *   `id_rsa` `id_dsa` `id_ecdsa` `id_ed25519` (their `.pub` halves are kept); by extension `*.pem` `*.key` `*.p12` `*.pfx`
- *   `*.jks` `*.keystore` `*.auto.tfvars` `*.tfstate` `*.tfstate.backup`; by path `.aws/credentials`, `.docker/config.json`,
+ *   `*.jks` `*.keystore` `*.tfvars` `*.tfvars.json` `*.tfstate` `*.tfstate.backup`; by path `.aws/credentials`, `.docker/config.json`,
  *   `.kube/config`, `.claude/settings.local.json`, and the whole `.ssh/`, `.gnupg/` and `.config/gcloud/` folders.
  *   `gradle.properties` is NOT withheld (owner ruling 2026-12-07: an ordinary build file in most projects)
  * - 'instructions': `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` (owner ruling 2026-12-07)
@@ -26,9 +26,9 @@
 const INSTRUCTION_FILES = new Set(['agents.md', 'claude.md', 'context.md']);
 /** The folder name amicus gives a run (`council-<runId>`, runId = 8 hex digits), lower-cased. */
 const RUN_FOLDER = /^council-[0-9a-f]{8}$/;
-const SECRET_NAMES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.gitcookies', '.dockercfg', '.htpasswd', '.terraformrc', 'terraform.tfvars',
+const SECRET_NAMES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.gitcookies', '.dockercfg', '.htpasswd', '.terraformrc', '.yarnrc', '.yarnrc.yml',
   'secrets.yml', 'secrets.yaml', 'secrets.json', 'credentials.json', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'id_ecdsa_sk', 'id_ed25519_sk']);
-const SECRET_EXTENSIONS = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore', '.auto.tfvars', '.tfstate', '.tfstate.backup'];
+const SECRET_EXTENSIONS = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore', '.tfvars', '.tfvars.json', '.tfstate', '.tfstate.backup'];
 /** Secret files known by their last two path segments. */
 const SECRET_TAILS = new Set(['.aws/credentials', '.docker/config.json', '.kube/config', '.claude/settings.local.json']);
 const SECRET_FOLDERS = new Set(['.ssh', '.gnupg']);

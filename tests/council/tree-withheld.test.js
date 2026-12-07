@@ -76,6 +76,14 @@ describe('withheldReason', () => {
     'terraform.tf', 'variables.tfvars.md', 'tfstate.md',
   ])('%s is kept (not on the widened list)', (rel) => { expect(withheldReason(rel)).toBeNull(); });
 
+  // Council round 2 A3: every *.tfvars and *.tfvars.json, and Yarn's .yarnrc / .yarnrc.yml (registry tokens).
+  test.each([
+    'prod.tfvars', 'envs/Staging.TFVARS', 'x.tfvars.json', 'infra/Prod.TFVARS.JSON', '.yarnrc', 'pkg/.YARNRC', '.yarnrc.yml', 'a/b/.Yarnrc.YML',
+  ])('%s is withheld as a secret (council round 2)', (rel) => { expect(withheldReason(rel)).toBe('secret'); });
+
+  test.each(['tfvars', 'tfvars.md', 'x.tfvars.example', 'yarnrc', '.yarnrc.yml.example', 'yarn.lock', '.yarn/releases/yarn.cjs', 'gradle.properties'])(
+    '%s is kept (council round 2 keep-case)', (rel) => { expect(withheldReason(rel)).toBeNull(); });
+
   test.each(['id_rsa.pub','id_ed25519.pub', 'id_ed25519_sk.pub', 'monkey.js', 'keys.md', 'README.pem.md', 'key.js', 'credentials', 'aws/credentials', 'config.json', '.docker/other.json', 'npmrc', 'ssh/config'])(
     '%s is kept (not a credential file)', (rel) => { expect(withheldReason(rel)).toBeNull(); });
 
