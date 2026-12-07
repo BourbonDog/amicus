@@ -73,7 +73,7 @@ function overCapListing(wanted, commit, rootPhys, parents) {
 }
 
 /**
- * Snapshot a git source: the working tree (tracked files plus untracked ones git does not ignore) or
+ * Snapshot a git source: the working tree (tracked files, plus with `scope: 'all'` untracked ones git does not ignore) or
  * the files of a ref (objects read, nothing checked out), always of the whole repository.
  * @returns {Promise<object>} as buildTreeSnapshot
  */
@@ -91,7 +91,7 @@ async function snapshotFromGit(opts, deps) {
     commit = r.commit;
   }
   let listed;
-  try { listed = commit ? git.listRef(root, commit, deps) : git.listWorkingTree(root, deps).map((p) => ({ path: p })); } catch (err) {
+  try { listed = commit ? git.listRef(root, commit, deps) : git.listWorkingTree(root, deps, opts.scope).map((p) => ({ path: p })); } catch (err) {
     return bad(`Error: git could not list the files (${err.message}).`);
   }
   const counters = { files: 0, bytes: 0 };
@@ -159,6 +159,7 @@ async function snapshotFromGit(opts, deps) {
   if (problem) { release(); return bad(problem); }
   const tree = { dir, source: opts.source, files: counters.files, bytes: counters.bytes, withheld, release };
   if (commit) { tree.ref = opts.ref; tree.commit = commit; }
+  if (!commit) { tree.scope = opts.scope === 'tracked' ? 'tracked' : 'all'; } // which working-tree copy it was (owner ruling 2026-12-07)
   return { ok: true, tree };
 }
 

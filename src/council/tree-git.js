@@ -99,15 +99,19 @@ function gitTopLevel(project, deps = {}) {
 }
 
 /**
- * Paths of the working tree: tracked files plus untracked files that git does not ignore, each once.
+ * Paths of the working tree: tracked files plus (scope 'all') untracked files that git does not ignore, each once.
+ * Scope 'tracked' (the untyped default, owner ruling 2026-12-07) lists the files git tracks only.
  * A tracked file deleted from disk is still listed (the copier counts it).
  * @param {string} root the repository top
  * @param {object} [deps] as runGit
+ * @param {'tracked'|'all'} [scope] default 'all'
  * @returns {string[]} posix paths relative to `root`
  * @throws {Error} when git fails
  */
-function listWorkingTree(root, deps = {}) {
-  const r = runGit(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], deps);
+function listWorkingTree(root, deps = {}, scope = 'all') {
+  // Named mutant DEFAULTCOPIESUNTRACKED: make the next line's condition `false` (the untracked files are then listed for 'tracked' too).
+  const others = scope === 'tracked' ? [] : ['--others', '--exclude-standard'];
+  const r = runGit(root, ['ls-files', '-z', '--cached', ...others], deps);
   if (!r.ok) { throw new Error(r.message); }
   return [...new Set(splitNul(r.stdout))];
 }

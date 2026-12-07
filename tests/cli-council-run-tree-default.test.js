@@ -52,13 +52,14 @@ const argsBase = (extra = {}) => ({ _: ['council', 'run'], json: true, cwd: tmp,
 const stdout = () => out.mock.calls.map((c) => c[0]).join('');
 const stderr = () => err.mock.calls.map((c) => c[0]).join('');
 const opts = () => runCouncil.mock.calls[0][0];
-const COPY = /Notice: seats can read a copy of the working tree/;
+const COPY = /Notice: seats can read a copy of (the tracked files of )?the working tree/;
 const typed = (argv, extra = {}) => handleCouncilRun(Object.assign(parseArgs(['council', 'run', ...argv]), { json: true, cwd: tmp, 'prompt-file': briefingFile, models: 'gemini,gpt,qwen', ...extra }));
 
 describe('inside a git repository', () => {
   beforeEach(() => { git('init', '-q'); });
 
   test('a plain review run builds a working-tree snapshot and says so, default notice first', async () => {
+    git('add', 'briefing.md'); // the default copies tracked files only (owner ruling 2026-12-07)
     expect(await handleCouncilRun(argsBase())).toBe(0);
     expect(opts().tree.source).toBe('working-tree');
     const e = stderr();
@@ -103,6 +104,7 @@ describe('inside a git repository', () => {
   });
 
   test('--tools webfetch keeps the default tree', async () => {
+    git('add', 'briefing.md');
     expect(await handleCouncilRun(argsBase({ tools: 'webfetch' }))).toBe(0);
     expect(opts().tree.source).toBe('working-tree');
   });

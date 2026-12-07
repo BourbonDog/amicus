@@ -35,13 +35,16 @@ function sanitizeTree(t) {
     out.commit = t.commit;
   }
   if (t.missing !== undefined && (!isCount(t.missing) || t.missing === 0)) { return null; }
-  return { ...out, files: t.files, bytes: t.bytes, ...(t.missing !== undefined ? { missing: t.missing } : {}) };
+  if (t.scope !== undefined && !(t.source === 'working-tree' && (t.scope === 'tracked' || t.scope === 'all'))) { return null; }
+  return { ...out, files: t.files, bytes: t.bytes, ...(t.scope !== undefined ? { scope: t.scope } : {}), ...(t.missing !== undefined ? { missing: t.missing } : {}) };
 }
 
-/** `working tree`, `ref <ref>` or `prepared folder`. */
+/** `working tree` (with its scope when recorded), `ref <ref>` or `prepared folder`. */
 function treeSourceLabel(t) {
   if (t.source === 'ref') { return `ref ${t.ref === undefined ? '' : t.ref}`.trim(); }
-  return t.source === 'folder' ? 'prepared folder' : 'working tree';
+  if (t.source === 'folder') { return 'prepared folder'; }
+  if (t.scope === 'tracked') { return 'working tree, tracked files only'; }
+  return t.scope === 'all' ? 'working tree, untracked files included' : 'working tree';
 }
 
 /**

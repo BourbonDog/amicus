@@ -37,9 +37,9 @@ function treeOldGitPartialClone() {
 
 const TREE_NO_TREE_CONTRADICTS = (flags) => `--no-tree (or --tree=false) turns the copy off while ${flags} asks for one: the two contradict; give one of them`;
 const TREE_STRAY_WORD = (word) => `--tree takes no value, but '${typedText(word)}' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
-const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so seats get a read-only copy of its working tree by default (more of the repository is sent to the model providers than the briefing alone); pass --no-tree for a briefing-only run.';
+const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so seats get a read-only copy of the files git tracks there by default (their current content, uncommitted edits included; more of the repository is sent to the model providers than the briefing alone). New files not yet added to git are not in the copy: pass --tree to include them, or --no-tree for a briefing-only run.';
 const TREE_NOT_A_REPO = 'Notice: this folder is not a git repository, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.';
-const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the working tree by default (--tree). --agent will be removed for review runs once judges can read a tree.';
+const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be removed for review runs once judges can read a tree.';
 /** Aliases (or ids) that did poorly as a tool-using seat when measured; the run goes ahead. */
 const TOOL_SEAT_CAUTION = [/(^|[/-])kimi/i];
 
@@ -72,12 +72,14 @@ const WITHHELD_ORDER = [
 function typedText(text) { return collapseExcerpt(text, MAX_EXCERPT_CHARS); }
 
 /**
- * @param {{source: string, ref?: string, commit?: string, files: number, bytes: number, withheld: Record<string, number>}} tree
+ * @param {{source: string, scope?: string, ref?: string, commit?: string, files: number, bytes: number, withheld: Record<string, number>}} tree
  * @param {string} [typedDir] the folder as the caller typed it (a folder tree's own `dir` is the temp copy)
  * @returns {string}
  */
 function treeNotice(tree, typedDir) {
   let source = 'the working tree';
+  if (tree.source === 'working-tree' && tree.scope === 'tracked') { source = 'the tracked files of the working tree'; }
+  if (tree.source === 'working-tree' && tree.scope === 'all') { source = 'the working tree (untracked files included)'; }
   if (tree.source === 'ref') { source = `${typedText(tree.ref)} (${String(tree.commit || '').slice(0, 12)})`; }
   if (tree.source === 'folder') { source = `the folder ${typedText(typedDir)}`; }
   const parts = WITHHELD_ORDER.filter(([key]) => (tree.withheld[key] || 0) > 0).map(([key, say]) => say(tree.withheld[key]));

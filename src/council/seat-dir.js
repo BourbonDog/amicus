@@ -32,6 +32,8 @@ const TREE_SOURCES = Object.freeze(['working-tree', 'ref', 'folder']);
 const TREE_SEAT_SENTENCES = Object.freeze({
   'working-tree': 'Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
   ref: 'Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
+  // The untyped default (scope 'tracked', owner ruling 2026-12-07): files git does not track are not in the copy.
+  'working-tree-tracked': 'Your working folder is a copy of the files the project\'s git repository tracks, made for this review (their current content, uncommitted edits included); you can read it with read, glob and grep. It leaves out files git does not track (new files not yet added to git, and files git ignores such as build output and installed dependencies), secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
   folder: 'Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
 });
 
@@ -43,10 +45,16 @@ function treeSeatSentence(source) { return Object.prototype.hasOwnProperty.call(
 
 /**
  * The one place a launch site asks which source a run's seats are told about: undefined with no tree, else
- * the tree's source, or 'unknown' when it has none (so a tree run always tells its seats, never silently not).
+ * the tree's source ('working-tree-tracked' for the tracked-only default copy), or 'unknown' when it has none (so a tree
+ * run always tells its seats, never silently not).
  * @param {{tree?: {source?: *}}} o @returns {string|undefined}
  */
-function treeSourceOf(o) { return o.tree ? (o.tree.source || 'unknown') : undefined; }
+function treeSourceOf(o) {
+  if (!o.tree) { return undefined; }
+  // The default working-tree copy (scope 'tracked') has its own sentence key; a typed --tree (scope 'all' or none) keeps 'working-tree'.
+  if (o.tree.source === 'working-tree' && o.tree.scope === 'tracked') { return 'working-tree-tracked'; }
+  return o.tree.source || 'unknown';
+}
 
 /** The local tools every seat gets on a tree run, scoped to the copy. */
 const TREE_TOOL_IDS = Object.freeze(['glob', 'grep', 'read']);
@@ -111,7 +119,7 @@ function treeRef(ref) {
  * The run.json record of a tree: no `dir` (the user's temp path), no `withheld` (but its `missing` count, when
  * non-zero), no `release`.
  * @param {{source: string, ref?: string, commit?: string, files: number, bytes: number, withheld?: object}} tree
- * @returns {{source: string, ref?: string, commit?: string, files: number, bytes: number, missing?: number}}
+ * @returns {{source: string, ref?: string, commit?: string, files: number, bytes: number, scope?: string, missing?: number}}
  */
 function treeRecord(tree) {   // the ref is capped here so run.json, coverage and the read-back all carry one value
   return {
@@ -120,6 +128,7 @@ function treeRecord(tree) {   // the ref is capped here so run.json, coverage an
     ...(tree.commit !== undefined ? { commit: tree.commit } : {}),
     files: tree.files,
     bytes: tree.bytes,
+    ...(tree.scope === 'tracked' || tree.scope === 'all' ? { scope: tree.scope } : {}), // owner ruling 2026-12-07
     ...(tree.withheld && Number.isSafeInteger(tree.withheld.missing) && tree.withheld.missing > 0 ? { missing: tree.withheld.missing } : {}), // C2
   };
 }

@@ -174,7 +174,8 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
 
   const own = ownRecordPaths(args, project, runId);
   const opts = { runId, project, exclude: own.map((o) => o.path) };
-  if (named[0] === 'tree') { opts.source = 'working-tree'; }
+  // Owner ruling 2026-12-07: the untyped default copies tracked files only; a typed --tree adds the untracked ones git does not ignore.
+  if (named[0] === 'tree') { Object.assign(opts, { source: 'working-tree', scope: defaulted ? 'tracked' : 'all' }); }
   if (named[0] === 'tree-ref') { Object.assign(opts, { source: 'ref', ref: value }); }
   if (named[0] === 'tree-from') {
     const dir = path.resolve(project, value);

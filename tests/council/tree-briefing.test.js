@@ -21,6 +21,7 @@ const LEAVES = 'secret files such as .env files, engine configuration files, ins
 const NOT_THERE = "; so if something you need is not there, say you could not see it; do not conclude it does not exist.";
 const WORKING = `Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const REF = `Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
+const TRACKED = `Your working folder is a copy of the files the project's git repository tracks, made for this review (their current content, uncommitted edits included); you can read it with read, glob and grep. It leaves out files git does not track (new files not yet added to git, and files git ignores such as build output and installed dependencies), ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const FOLDER = `Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const SENTENCE = WORKING;
 const args = (extra = {}) => ({ briefing: 'MATERIAL', date: '2026-12-07', tools: ['glob', 'grep', 'read'], ...extra });
@@ -31,6 +32,16 @@ describe('the tree sentence', () => {
     expect(treeSeatSentence('working-tree')).toBe(WORKING);
     expect(treeSeatSentence('ref')).toBe(REF);
     expect(treeSeatSentence('folder')).toBe(FOLDER);
+    expect(treeSeatSentence('working-tree-tracked')).toBe(TRACKED); // the untyped default (owner ruling 2026-12-07)
+  });
+  test('the default (tracked) copy says new and ignored files are left out; the typed working tree keeps its git-ignores wording', () => {
+    expect(TRACKED).toContain('files git does not track (new files not yet added to git, and files git ignores');
+    expect(TRACKED).toContain('do not conclude it does not exist');
+    expect(WORKING).toContain('untracked files that git ignores');
+    expect(seatDirMod.treeSourceOf({ tree: { source: 'working-tree', scope: 'tracked' } })).toBe('working-tree-tracked');
+    expect(seatDirMod.treeSourceOf({ tree: { source: 'working-tree', scope: 'all' } })).toBe('working-tree');
+    expect(seatDirMod.treeSourceOf({ tree: { source: 'working-tree' } })).toBe('working-tree');
+    expect(briefings.stage1SeatBriefing(undefined, args({ tree: 'working-tree-tracked' })).split(PARA)[1]).toBe(`${TOOLS_LINE} ${TRACKED}`);
   });
   test('an unknown or missing source gets the neutral sentence: no commit claim, no ignore claim, still tells the seat what it could not see', () => {
     for (const bad of [undefined, '', 'nowhere', 5, null, '__proto__', 'constructor']) { expect(treeSeatSentence(bad)).toBe(TREE_SEAT_SENTENCE_NEUTRAL); }

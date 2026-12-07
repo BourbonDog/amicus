@@ -227,7 +227,7 @@ describe('accepted', () => {
     const o = runCouncil.mock.calls[0][0];
     expect(o.tree.source).toBe('working-tree');
     expect(o.tools).toEqual(['webfetch']);
-    expect(stderr()).toMatch(/Notice: seats can read a copy of the working tree \(\d+ files, \d+ bytes; (nothing withheld|withheld: .*)\) with read, glob and grep/);
+    expect(stderr()).toMatch(/Notice: seats can read a copy of the working tree \(untracked files included\) \(\d+ files, \d+ bytes; (nothing withheld|withheld: .*)\) with read, glob and grep/);
   });
 
   test('--tree-ref 1234 as the CLI parses it (text) names a tag 1234 and its commit', async () => {

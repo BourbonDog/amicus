@@ -252,12 +252,13 @@ function fillFromFolder(fromDir, dir, release, deps, exclude) {
 
 /**
  * The one entry point: build the snapshot a tree run's seats read.
- * @param {{source: 'working-tree'|'ref'|'folder', project?: string, ref?: string, fromDir?: string, runId?: string, exclude?: string[]}} opts
+ * @param {{source: 'working-tree'|'ref'|'folder', scope?: 'tracked'|'all', project?: string, ref?: string, fromDir?: string, runId?: string, exclude?: string[]}} opts
+ *   `scope` (working tree only): 'tracked' copies the files git tracks; 'all' (the default) adds the untracked ones git does not ignore
  * @param {object} [deps] tests only (tmpRoot, now, readFile, and the tree-git seams)
  * @returns {Promise<{ok: true, tree: {dir: string, source: string, files: number, bytes: number,
  *   withheld: Record<string, number>, release: function(): void, ref?: string, commit?: string}}
  *   | {ok: false, code: 'BAD_ARGS', message: string}>} `withheld` gains `unsafe-name` only when a git path
- *   was refused for its name; a git ref also sets `ref` (as typed) and `commit`
+ *   was refused for its name; a git ref also sets `ref` (as typed) and `commit`; the working tree sets `scope`
  */
 async function buildTreeSnapshot(opts, deps = {}) {
   if (opts.source === 'folder') { return snapshotFromFolder(opts.fromDir, opts.runId, deps, opts.exclude); }

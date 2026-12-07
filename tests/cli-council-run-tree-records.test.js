@@ -71,6 +71,7 @@ async function seen(extra) {
     if (o.tree) { files = listFiles(o.tree.dir); withheld = o.tree.withheld; }
     return { exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } };
   });
+  git('add', '-A'); // the default copies tracked files only (owner ruling 2026-12-07); what git ignores stays untracked
   const code = await handleCouncilRun(argsBase(extra));
   return { code, files, withheld };
 }
@@ -222,10 +223,10 @@ describe('I-R2: an exclude that holds the whole source', () => {
 describe('I1: a default tree that cannot be built is skipped, a typed one is refused', () => {
   const realSpawn = require('child_process').spawnSync;
   const classes = [
-    ['the cap', () => { process.env.AMICUS_TREE_MAX_FILES = '1'; put('a.txt'); put('b.txt'); return { tmpRoot: spare }; }, /more than 1 files/],
+    ['the cap', () => { process.env.AMICUS_TREE_MAX_FILES = '1'; put('a.txt'); put('b.txt'); git('add', '-A'); return { tmpRoot: spare }; }, /more than 1 files/],
     ['git older than 2.45 on a partial clone', () => ({ buildTreeSnapshot: async () => ({ ok: false, code: 'BAD_ARGS', message: `Error: ${text.treeOldGitPartialClone()}` }) }), /older than 2\.45/],
     ['a git listing error', () => ({ tmpRoot: spare, spawnSync: (c, a, o) => (a.includes('ls-files') ? { status: 1, stderr: Buffer.from('fatal: boom'), stdout: Buffer.from('') } : realSpawn(c, a, o)) }), /boom/],
-    ['a temp folder that cannot be made', () => { put('a.txt'); return { tmpRoot: path.join(spare, 'no-such-folder') }; }, /snapshot folder/],
+    ['a temp folder that cannot be made', () => { put('a.txt'); git('add', '-A'); return { tmpRoot: path.join(spare, 'no-such-folder') }; }, /snapshot folder/],
   ];
 
   test.each(classes)('%s: default proceeds with one notice and no tree; typed is refused', async (_n, setup, re) => {
@@ -288,6 +289,7 @@ describe('I2: the default is skipped when the repository holds the home folder',
 
   test('a home folder outside the repository does not stop the default', async () => {
     put('a.txt');
+    git('add', '-A');
     const d = await checkCouncilRunTree({ args: {}, project: tmp, runId: 'x' }, { homedir: () => spare });
     expect(d.tree.source).toBe('working-tree');
     d.tree.release();
