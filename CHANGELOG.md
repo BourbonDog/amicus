@@ -16,16 +16,17 @@ All notable changes to Amicus are documented here. Format follows
   shown that would make the claim false if it turned out differently. Seats are told not to use it for
   assumptions about how an attack would be carried out, for details that do not change whether the claim
   is true, or for a claim they checked against what they could see. The tier rule is applied in this order: Disputed first, exactly as
-  before (`d >= 2` and `d > a`); otherwise a finding with no dispute (`d === 0`) is Unchecked when its
+  before (`d >= 2` and `d > a`); otherwise a finding is Unchecked when its
   raiser marked it and the mark was not lifted, or when it drew at least one `unverifiable` vote and at
-  least as many of them as agrees; otherwise the earlier rules apply. A dispute always keeps a
-  finding out of Unchecked: one dispute with no agree is Contested, so the debate round can reopen
-  it. A raiser's mark is lifted when at least two peers agree and the run showed its judges the
-  material (below): such a finding is Confirmed, keeps its `unchecked` string in `tally.json` and
+  least as many of them as agrees, and no peer disputed it; otherwise the earlier rules apply. A finding that
+  would be Unchecked but for a dispute is Contested (never promoted to Confirmed), so the debate round can
+  reopen it. A raiser's mark is lifted when at least two peers agree and the run prepared the
+  material for its judges (below): such a finding is tiered by the ordinary rules (Confirmed unless
+  unverifiable votes are at least as many as its agrees), keeps its `unchecked` string in `tally.json` and
   `verdict.json`, and the reports print the note under its tier as `Raiser's note (could not check at the
   time): <text>`. One agreeing peer does not lift a mark, and a hand-assembled tally input
   (`amicus council tally`, MCP `amicus_council_tally`) lifts only when its `meta.judgeMaterial` is
-  `true`, a key the engine writes (emit-when-true) when the run's judges were shown a non-empty briefing.
+  `true`, a key the engine writes (emit-when-true) when the run prepared a non-empty briefing for its judges.
   Unchecked findings get their own section in the reports and the PR
   comment, with the raiser's note; they get no inline PR annotation, which stays Confirmed-only;
   debate does not reopen them; the chair may name one as "check before merge" but may not rest
@@ -36,7 +37,7 @@ All notable changes to Amicus are documented here. Format follows
 - **A run records what the council was shown (#307).** Every new run writes a `coverage` record to
   `run.json` and `verdict.json`: `access` (`briefing-only`, or `tree` when the run granted seats
   local tools or used `--agent`), the `tools` granted to seats and to judges, and `parts` with the
-  briefing's size in bytes, the characters of it the judges were shown (`judgeMaterial`) and, when you declare them, the bytes and files shown of the total.
+  briefing's size in bytes, the characters of it prepared for the judges (`judgeMaterial`) and, when you declare them, the bytes and files shown of the total.
   Declare the totals with `--coverage <file.json>` (four non-negative whole numbers, `bytesShown`,
   `bytesTotal`, `filesShown`, `filesTotal`, each shown no larger than its total) or with the
   `coverage` object on the MCP tool `amicus_council_run`; a bad file is refused before any model
@@ -67,8 +68,8 @@ All notable changes to Amicus are documented here. Format follows
   how much was shown (`[material cut to fit: <shown> of <total> characters shown; the rest was not
   shown to you]`), and the run prints one `Note:` on the new `judge-material-cut` channel (`kind: "info"`:
   the exit code does not move) and records `judgeMaterial: {shown, total}` in `coverage`, which the
-  `Coverage:` line then prints (`; judges: no tools, shown the material`, or `shown <n> of <m>
-  characters of the material` when cut). Below the cap a large briefing still enlarges every judge prompt by about its size. The judge repair prompt and the
+  `Coverage:` line then prints (`; judges: no tools, material prepared for judges in full`, or `material prepared for judges: <n> of <m>
+  characters` when cut; it records what was prepared at the start of the run, so a run that stops before cross-review still carries it). Below the cap a large briefing still enlarges every judge prompt by about its size. The judge repair prompt and the
   debate defense and re-vote prompts are unchanged and do not carry the material.
   **What this exposes:** the material is the briefing, which in the review workflow is the pull
   request's diff, written by the PR's author. It is shown to judges inside a fence with a lead-in
@@ -81,7 +82,7 @@ All notable changes to Amicus are documented here. Format follows
   `--agent`). A finding whose claim rests on code or facts outside the briefing may now draw
   `unverifiable` votes instead of agrees, and lands in Unchecked when those votes are at least as many as
   the agrees and nobody disputed it. A claim that the briefing lets a judge check is not affected by this. Runs already on disk read the same: a run with no `unchecked` mark and no
-  `unverifiable` vote produces the same tiers, the same JSON documents and the same `report.md` as
+  `unverifiable` vote produces the same tiers, the same JSON documents (apart from the new `meta.judgeMaterial: true` in `tally-input.json` and `tally.json` and `judgeMaterial` in `coverage`) and the same `report.md` as
   before; `report.html` differs by two inlined CSS token lines. The `second-opinion` skill no longer
   says seats can read files the briefing names: the material has to be inline, and a claim that
   would be false if something not shown turned out differently should be marked `unchecked`.

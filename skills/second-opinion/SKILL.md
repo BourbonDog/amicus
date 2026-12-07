@@ -325,10 +325,9 @@ cascade): **Disputed** (strong peer pushback — `d ≥ 2` and `d > a`), **Confi
 agreements, agrees dominate — or a lone corroborating peer with zero disputes), **Contested** (at
 least one live dispute), **Singleton** (no peer engagement at all — zero agreements, zero
 disputes). A fifth tier, **Unchecked**, holds findings the council could not check, and never one anybody disputed:
-the raiser marked the finding `unchecked` (one sentence naming the thing it was not shown that would make the claim false if it turned out differently) and fewer than two peers agreed, or at
-least one judge voted `unverifiable` and unverifiable votes are at least as many as agrees. A mark is lifted, and the
-finding is Confirmed, when at least two peers agree and the run showed its judges the material (`meta.judgeMaterial`); the note stays on the finding as the raiser's.
-Disputed is decided first, so a marked finding that two peers dispute is still Disputed, and one dispute with no agree makes it Contested.
+the raiser marked the finding `unchecked` (one sentence naming the thing it was not shown that would make the claim false if it turned out differently) and the mark was not lifted, or at
+least one judge voted `unverifiable` and unverifiable votes are at least as many as agrees. A mark is lifted when at least two peers agree and the run prepared the material for its judges (`meta.judgeMaterial`); the finding is then tiered by the ordinary rules (Confirmed, unless unverifiable votes are at least as many as its agrees), and the note stays on it as the raiser's.
+Disputed is decided first, so a marked finding that two peers dispute is still Disputed. A finding that would be Unchecked but for a dispute is Contested, never Confirmed.
 Review judges are shown the material the seats reviewed (fenced, at the end of the bundle) and are told to check each finding against it; they vote `unverifiable` only when a claim depends on something they were not shown. A run whose seats saw only the
 briefing may show fewer Confirmed findings than before, for claims that rest on code outside it. The run's
 `coverage` record (access, tools, bytes shown) says what the council was shown; `--coverage <file>`

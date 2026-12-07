@@ -147,9 +147,9 @@ Key semantics:
   run granted seats local tools such as `read` or `grep` through `--tools`, or used `--agent`),
   `tools` (`seats` and `judges`, the tools granted to each), and `parts` (one entry today: the briefing's `briefingBytes`, plus
   `shown` and `total`, each `{bytes, files}`, when the numbers were declared; and `judgeMaterial`,
-  `{shown, total}` in characters, whenever the run's judges were shown a non-empty briefing). The line then ends with
-  `; judges: no tools, shown the material`, or `; judges: no tools, shown <shown> of <total> characters of the
-  material` when the material was cut to fit the judge bundle's cap. A record read back from disk is dropped
+  `{shown, total}` in characters, whenever the run prepared a non-empty briefing for its judges: it records what was prepared at preflight, so a run that stops before cross-review still carries it). The line then ends with
+  `; judges: no tools, material prepared for judges in full`, or `; judges: no tools, material prepared for judges: <shown> of <total> characters`
+  when the material was cut to fit the judge bundle's cap. A record read back from disk is dropped
   (and prints no line) when its `shown` exceeds its `total`, when only one of the two is present, or when
   `judgeMaterial` is not two whole numbers with `shown <= total`. The report header
   and the Workspace print it as one `Coverage: …` line; without the flag the line says the totals
@@ -1004,18 +1004,18 @@ A finding with `unchecked` text or an `unverifiable` vote adds optional keys to 
 | Condition | Tier | Confidence |
 |---|---|---|
 | `d >= 2 && d > a` | Disputed | solid |
-| `d === 0` and either the raiser marked the finding `unchecked` and two agreeing peers did not lift the mark (see below), or `u >= 1 && u >= a` (**#307**) | Unchecked | thin if `a+d<=1`, else solid |
+| the raiser marked the finding `unchecked` and two agreeing peers did not lift the mark (see below), or `u >= 1 && u >= a` (**#307**) — and `d === 0`; with `d >= 1` the finding is **Contested** here instead | Unchecked | thin if `a+d<=1`, else solid |
 | `a >= 2 && a > d`, or `a === 1 && d === 0` | Confirmed | solid (≥2 agree) / thin (lone peer) |
 | `d >= 1` (and not Disputed) | Contested | thin if `a+d<=1`, else solid |
 | else (`a === 0 && d === 0`) | Singleton | thin |
 
-Disputed is decided first, so a finding the raiser marked and two peers dispute is Disputed. A dispute
-always keeps a finding out of Unchecked (the rule needs `d === 0`): one dispute with no agree is
-Contested, so the debate round can reopen it, where it used to sit in Unchecked. A raiser's mark is
+Disputed is decided first, so a finding the raiser marked and two peers dispute is Disputed. A finding
+that would be Unchecked but for a dispute is capped at Contested (the cascade does not run for it, so
+one more dispute never moves a finding up): one dispute with no agree is Contested, so the debate round can reopen it. A raiser's mark is
 **lifted** when at least two peers agree (`a >= 2`) and the run showed its judges the material
-(`liftable`, which the engine takes from `meta.judgeMaterial`, set when the run's judges were shown a
-non-empty briefing; a cut material still counts, and the cut is disclosed separately). A lifted
-finding is Confirmed, and keeps its `unchecked` string in `tally.json` and `verdict.json`; the reports print it
+(`liftable`, which the engine takes from `meta.judgeMaterial`, set when the run prepared a
+non-empty briefing for its judges; a cut material still counts, and the cut is disclosed separately). A lifted
+finding is tiered by the ordinary rules (Confirmed, unless `unverifiable` votes are at least as many as its agrees, which keeps it Unchecked), and keeps its `unchecked` string in `tally.json` and `verdict.json`; the reports print it
 under its tier as `Raiser's note (could not check at the time): <text>`, while under Unchecked it reads
 `Could not check: <text>`. One agreeing peer does not lift a mark, and neither does a
 hand-assembled tally input (CLI `council tally`, MCP `amicus_council_tally`) that omits
