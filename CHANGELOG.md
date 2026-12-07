@@ -97,7 +97,8 @@ All notable changes to Amicus are documented here. Format follows
   refusal. A
   `--tools webfetch`, `websearch` or `todowrite` review run now also gains the copy. A run that makes
   the copy prints a Notice naming the repository top and the file count, and one naming what was
-  withheld, once the engine has accepted the copy (never before a fallback or a refusal).
+  withheld, once the engine door has accepted the copy (a fallback prints only its skipped Notice, a
+  refused copy only the refusal; a later check of another input can still refuse the run).
 - **`--agent` on a review run is deprecated (#307).** The CLI prints a Notice. It will be removed
   for review runs once judges can read a copy; task runs keep it.
 - **A tool-using seat measured to do badly prints a caution (#307).** A tree run whose bench or
@@ -121,6 +122,13 @@ All notable changes to Amicus are documented here. Format follows
   tool-output folder comes back, or a trusted project's `opencode.json` adds an `external_directory`
   entry that allows a folder, the run is refused before any seat starts. The refusal for the
   tool-output folder names both folder patterns.
+  **Upgrade note:** a council run now stops before launch when an engine configuration it loads gives
+  amicus's `council-seat` or `council-support` agent an `external_directory` entry that allows or asks;
+  4.18.0 silently ignored such an entry. This affects review runs (`--no-tree` included), task runs and
+  runs started through the MCP server, whenever such a file is loaded: a project's own `opencode.json`
+  (loaded only when project configuration is trusted) or your global engine configuration. It does not
+  affect `--agent` runs (they register no council agents) or the Council Review GitHub Action. The
+  refusal names the entry; remove it, or run with `--no-trust-project-config` when it is the project's file.
 
 ## [4.18.0] - 2026-12-06
 

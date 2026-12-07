@@ -522,8 +522,10 @@ rendered for `council-seat`/`council-support` — the run directory, its `_scrat
 directory, and the seat's own folder when it has one (the copy on a tree run; the live project
 tree when a local tool is opted in with `--tools`, ruling P2-R39) — and refuses
 before any launch if an `opencode.json` or `.opencode/agent` file the engine loads for that
-directory (the tree's, when the project is trusted, or your global config) altered them — naming that config as the cause
-and `--agent` as the knowingly-unprotected alternative (ruling P2-R33). No `external_directory`
+directory (the project's own, loaded only when project configuration is trusted, or your global engine
+configuration; a tree copy never holds one) altered them — naming those two places as the cause,
+`--no-trust-project-config` for the project's file, and `--agent` as the knowingly-unprotected
+alternative (ruling P2-R33). No `external_directory`
 allow after the wildcard deny is exempt: any one reads as a widened agent and refuses the run
 (ruling P2-R40). Before this release the engine's own tool-output cache was exempt (ruling
 P2-R42); it is not any more. Each council agent now also denies, by name, the folder pattern
@@ -535,7 +537,12 @@ with its own sentence (`the engine re-added access to its tool-output folder, so
 confined; amicus refused the run`), which names both folder patterns: the one amicus denied and the
 one the engine allowed. The same holds for a trusted project: its `opencode.json` can add
 `external_directory` entries to a council agent (measured: a later entry that allows a folder
-widens the seat), and any entry that allows a folder makes the launch check refuse the run.
+widens the seat), and any entry that allows or asks for a folder makes the launch check refuse the run,
+with a sentence of its own: `an opencode.json the engine loaded gives amicus's <agent> agent an
+external_directory entry that allows or asks (...), so that agent would not be confined to its folder,
+and amicus refused the run`, naming the two places such a file can live and the remedies (remove the
+entry, or `--no-trust-project-config` when it is the project's file). This applies to every run that
+registers the council agents, `--no-tree` and task runs included; 4.18.0 silently ignored such an entry.
 Unverifiable (no shared server to ask) REFUSES whenever
 verification can run at all — a defaults-only run included, no more quiet degrade (ruling
 P2-R38); it is skipped only when a caller supplies its own transport with no way to ask the
@@ -646,9 +653,10 @@ A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it ga
 **The copy is of the repository's top folder**, wherever in the repository the run starts, not of
 the folder the run started in. `git rev-parse --show-toplevel` decides it, and
 `GIT_CEILING_DIRECTORIES`, if you set it, is honoured. The default prints both Notices below on
-stderr; a typed flag prints only the second. They are printed once the engine has accepted the copy,
-just before the seats launch, never earlier: a default copy the engine door drops prints only the
-skipped Notice (below), and a typed tree the engine door refuses prints only its refusal.
+stderr; a typed flag prints only the second. They are printed once the engine door has accepted the copy, never before: a default copy the engine
+door drops prints only the skipped Notice (below), and a typed tree the engine door refuses prints only
+its refusal. A later check of another input (an unknown `--intent`, say) can still refuse the run after
+they are printed.
 
 ```
 Notice: this review run is inside a git repository, so seats get a read-only copy of the files git tracks there by default (their current content, uncommitted edits included; more of the repository is sent to the model providers than the briefing alone). New files not yet added to git are not in the copy: pass --tree to include them, or --no-tree for a briefing-only run. Copied: <repository top> (<n> files).
