@@ -73,7 +73,7 @@ describe('snapshotFromFolder', () => {
     expect(tree.files).toBe(2);
     expect(tree.bytes).toBe(9);
     expect(tree.withheld).toEqual({
-      secret: 1, 'engine-config': 1, instructions: 1, git: 1, 'not-a-file': linked ? 1 : 0,
+      secret: 1, 'engine-config': 1, instructions: 1, git: 1, 'not-a-file': linked ? 1 : 0, unreadable: 0,
     });
     if (!linked) { console.warn('symlink creation refused on this platform: link assertions skipped'); }
     expect(fs.realpathSync(tree.dir).startsWith(fs.realpathSync(tmpRoot))).toBe(true);
@@ -99,6 +99,66 @@ describe('snapshotFromFolder', () => {
     expect(r.message).toContain('AMICUS_TREE_MAX_FILES');
     expect(r.message).toContain('AMICUS_TREE_MAX_MB');
     expect(fs.readdirSync(tmpRoot)).toEqual([]);
+  });
+
+  test('a withheld folder is skipped whole and counted once, at any depth', () => {
+    const src = path.join(scratch, 'src2');
+    fs.mkdirSync(path.join(src, '.git', 'objects'), { recursive: true });
+    for (let i = 0; i < 50; i++) { fs.writeFileSync(path.join(src, '.git', 'objects', `o${i}`), 'x'); }
+    fs.mkdirSync(path.join(src, 'sub', '.OpenCode'), { recursive: true });
+    fs.writeFileSync(path.join(src, 'sub', '.OpenCode', 'x.md'), 'x');
+    fs.writeFileSync(path.join(src, 'sub', '.OpenCode', 'y.md'), 'x');
+    fs.writeFileSync(path.join(src, 'sub', 'keep.txt'), 'k');
+    const r = snapshotFromFolder(src, 'run1', { tmpRoot });
+    expect(r.ok).toBe(true);
+    expect(r.tree.withheld.git).toBe(1);
+    expect(r.tree.withheld['engine-config']).toBe(1);
+    expect(r.tree.files).toBe(1);
+    r.tree.release();
+  });
+
+  test('a regular file that cannot be read is counted as unreadable, not as not-a-file', () => {
+    const src = buildSource();
+    const readFile = () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); };
+    const r = snapshotFromFolder(src, 'run1', { tmpRoot, readFile });
+    expect(r.ok).toBe(true);
+    expect(r.tree.withheld.unreadable).toBe(2);
+    expect(r.tree.withheld['not-a-file']).toBe(0);
+    expect(r.tree.files).toBe(0);
+    r.tree.release();
+  });
+
+  test('a file over the byte cap is refused from its size, before any read', () => {
+    process.env.AMICUS_TREE_MAX_MB = '1';
+    const src = path.join(scratch, 'src3');
+    fs.mkdirSync(src);
+    fs.writeFileSync(path.join(src, 'big.bin'), Buffer.alloc(1024 * 1024 + 1));
+    const readFile = jest.fn(() => Buffer.alloc(0));
+    const r = snapshotFromFolder(src, 'run1', { tmpRoot, readFile });
+    expect(r).toMatchObject({ ok: false, code: 'BAD_ARGS' });
+    expect(r.message).toContain('more than 1 MB');
+    expect(r.message).toContain('AMICUS_TREE_MAX_FILES');
+    expect(r.message).not.toContain('--tree');
+    expect(readFile).not.toHaveBeenCalled();
+    expect(fs.readdirSync(tmpRoot)).toEqual([]);
+  });
+
+  test('a read that fails as too large counts against the byte cap, not as a path', () => {
+    const src = path.join(scratch, 'src4');
+    fs.mkdirSync(src);
+    fs.writeFileSync(path.join(src, 'f.bin'), 'x');
+    const readFile = () => { throw Object.assign(new Error('big'), { code: 'ERR_FS_FILE_TOO_LARGE' }); };
+    const r = snapshotFromFolder(src, 'run1', { tmpRoot, readFile });
+    expect(r).toMatchObject({ ok: false, code: 'BAD_ARGS' });
+    expect(r.message).toContain('AMICUS_TREE_MAX_MB');
+  });
+
+  test('a snapshot folder that cannot be created is BAD_ARGS naming the temp folder and the code', () => {
+    const missing = path.join(scratch, 'no-such-tmp');
+    const r = snapshotFromFolder(buildSource(), 'run1', { tmpRoot: missing });
+    expect(r).toMatchObject({ ok: false, code: 'BAD_ARGS' });
+    expect(r.message).toContain(missing);
+    expect(r.message).toContain('ENOENT');
   });
 
   test('a folder that does not exist is BAD_ARGS and creates nothing', () => {
@@ -135,6 +195,15 @@ describe('writeSnapshotFile', () => {
     process.env.AMICUS_TREE_MAX_MB = '1';
     const big = Buffer.alloc(1024 * 1024);
     expect(writeSnapshotFile(dir, 'big.bin', big, counters)).toEqual({ ok: false, reason: 'cap-bytes' });
+    release();
+  });
+
+  test('many files below remembered parents are all written below dir', () => {
+    const { dir, release } = createSnapshotDir('r', { tmpRoot });
+    const counters = { files: 0, bytes: 0 };
+    for (let i = 0; i < 30; i++) { expect(writeSnapshotFile(dir, `d/e/f${i}.txt`, Buffer.from('x'), counters).ok).toBe(true); }
+    expect(fs.readdirSync(path.join(dir, 'd', 'e')).length).toBe(30);
+    expect(writeSnapshotFile(dir, 'd/e/f1.txt', Buffer.from('y'), counters)).toEqual({ ok: false, reason: 'path' });
     release();
   });
 

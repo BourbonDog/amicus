@@ -92,7 +92,7 @@ src/
 │   ├── stage1-bind.js
 │   ├── street-cred.js
 │   ├── tally.js
-│   ├── tree-snapshot.js  # #307 step 3a: the temp folder that holds a clean copy of a tree for review seats to read, and the
+│   ├── tree-snapshot.js  # #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
 │   ├── tree-withheld.js  # #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem.
 │   ├── unchecked.js
 │   ├── verdict-seat-loss.js
@@ -550,6 +550,7 @@ scripts/
 ├── probe-provider-routing.js  # Wire probe for issue #202 Lever 2: does an OpenRouter PROVIDER-ROUTING
 ├── probe-sandbox.js  # Wave 3.0 Read D — the credential-scrubbed sandbox + capture server, factored
 ├── probe-seat-confinement.js  # #307 step 3a, Task 1 — is a council seat's file access kept inside its session folder?
+├── probe-seat-reach.js
 ├── probe-session-obs.js  # Wave 3.0 Read D — the observation half of the two Read D probes: what the
 ├── probe-session-title-judge.js  # #267 — the session-title probe's pure half: request attribution and the verdict.
 ├── probe-session-title.js  # #267 — does a titled session stop the engine's hidden title-generation request?
@@ -719,7 +720,7 @@ evals/
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
-| `council/tree-snapshot.js` | #307 step 3a: the temp folder that holds a clean copy of a tree for review seats to read, and the | `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()`, `snapshotFromFolder()` |
+| `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()`, `snapshotFromFolder()` |
 | `council/tree-withheld.js` | #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem. | `withheldReason()` |
 | `council/unchecked.js` |  | `UNCHECKED_TIER`, `UNVERIFIABLE`, `uncheckedRowCount()`, `MAX_UNCHECKED_CHARS`, `normalizeUnchecked()` |
 | `council/verdict-seat-loss.js` |  | `summarizeSeatLoss()`, `deriveSeatLoss()` |

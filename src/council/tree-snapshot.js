@@ -1,7 +1,7 @@
 /**
  * @module council/tree-snapshot
- * #307 step 3a: the temp folder that holds a clean copy of a tree for review seats to read, and the
- * copy of a prepared folder into it. Git sources (later tasks) fill the same folder through
+ * #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
+ * Git sources (later tasks) fill the same folder through
  * writeSnapshotFile. The snapshot holds only files the user already has; it is NOT private: on
  * Windows mkdtempSync yields mode 666 and another local process can find the fixed prefix
  * (electron-custody.js measured both).
@@ -17,9 +17,12 @@ const os = require('os');
 const path = require('path');
 const { withheldReason } = require('./tree-withheld');
 const { resolveBelow } = require('../utils/fence-resolver');
+const names = require('../utils/fence-names');
 
 const PREFIX = 'amicus-tree-';
 const SWEEP_AGE_MS = 24 * 60 * 60 * 1000;
+/** Per build (keyed by its counters object): relative parent path -> physical path, verified below the root. */
+const verified = new WeakMap();
 
 /** Default caps; resolveCaps applies the env overrides. */
 const TREE_CAPS = { files: 20000, bytes: 200 * 1024 * 1024 };
@@ -88,43 +91,63 @@ function createSnapshotDir(runId, deps = {}) {
  * @param {string} relPath posix-separated, relative to `dir`
  * @param {Buffer|string} bufferOrSourcePath the bytes, or the path of a regular file to read
  * @param {{files: number, bytes: number}} counters running totals, updated on success
- * @returns {{ok: true}|{ok: false, reason: 'cap-files'|'cap-bytes'|'path'}}
+ * @param {{readFile?: function}} [deps] tests only: the read seam
+ * @returns {{ok: true}|{ok: false, reason: 'cap-files'|'cap-bytes'|'path'|'unreadable'}} `unreadable`: a regular
+ *   source file that could not be read
  */
-function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters) {
+function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}) {
   const caps = resolveCaps();
   // Named mutant CAPIGNORED: replace the next line's condition with `false`.
   if (counters.files + 1 > caps.files) { return { ok: false, reason: 'cap-files' }; }
   let data = bufferOrSourcePath;
-  try {
-    if (typeof data === 'string') {
-      if (!fs.lstatSync(data).isFile()) { return { ok: false, reason: 'path' }; }
-      data = fs.readFileSync(data);
+  if (typeof data === 'string') {
+    try {
+      const st = fs.lstatSync(data);
+      if (!st.isFile()) { return { ok: false, reason: 'path' }; }
+      // The size is judged BEFORE the read, so a huge file is never buffered (and one over 2 GB, which
+      // readFileSync refuses, still reads as a cap, not as a path).
+      if (counters.bytes + st.size > caps.bytes) { return { ok: false, reason: 'cap-bytes' }; }
+      data = deps.readFile ? deps.readFile(data) : fs.readFileSync(data);
+    } catch (err) {
+      return { ok: false, reason: err && err.code === 'ERR_FS_FILE_TOO_LARGE' ? 'cap-bytes' : 'unreadable' };
     }
-  } catch { return { ok: false, reason: 'path' }; }
-  // Named mutant CAPIGNORED applies to this check too.
+  }
+  // Named mutant CAPIGNORED applies to this check too (a Buffer has no lstat size).
   if (counters.bytes + data.length > caps.bytes) { return { ok: false, reason: 'cap-bytes' }; }
+  if (names.refusedRel(String(relPath), process.platform)) { return { ok: false, reason: 'path' }; } // no `..`, absolute or empty part
   const parts = String(relPath).split('/');
+  const name = parts[parts.length - 1];
   try {
+    // Parents already created and verified below `dir` during this build are remembered, so
+    // resolveBelow (which lists every ancestor) runs once per NEW folder, not once per file.
+    if (!verified.has(counters)) { verified.set(counters, new Map([['', dir]])); }
+    const known = verified.get(counters);
+    let parentPhysical = dir;
     for (let i = 1; i < parts.length; i++) {
-      const parent = resolveBelow(dir, parts.slice(0, i).join('/'));
+      const key = parts.slice(0, i).join('/');
+      if (known.has(key)) { parentPhysical = known.get(key); continue; }
+      const parent = resolveBelow(dir, key);
       if (!parent.ok) { return { ok: false, reason: 'path' }; }
       if (!parent.exists) { fs.mkdirSync(parent.physical); }
+      known.set(key, parent.physical);
+      parentPhysical = parent.physical;
     }
-    const target = resolveBelow(dir, parts.join('/'));
-    if (!target.ok) { return { ok: false, reason: 'path' }; }
-    fs.writeFileSync(target.physical, data, { mode: 0o600 });
+    // The file's own name must be one plain segment; 'wx' refuses an existing entry, a link included.
+    if (names.refusedRel(name, process.platform) || names.refusedName(name, process.platform, true)) { return { ok: false, reason: 'path' }; }
+    const fd = fs.openSync(path.join(parentPhysical, name), 'wx', 0o600);
+    try { fs.writeSync(fd, data); } finally { fs.closeSync(fd); }
   } catch { return { ok: false, reason: 'path' }; }
   counters.files += 1;
   counters.bytes += data.length;
   return { ok: true };
 }
 
-/** The refusal for a tripped cap; names what was found so far, the cap and both env names. */
+/** The refusal for a tripped cap: what was found so far, the cap and both env names (the caller names the flag). */
 function capMessage(reason, counters, caps) {
   const what = reason === 'cap-files'
     ? `more than ${caps.files} files (${counters.files + 1} found so far)`
     : `more than ${Math.round(caps.bytes / 1024 / 1024)} MB (${counters.bytes} bytes copied so far)`;
-  return `Error: --tree-from folder holds ${what}. Raise the cap with AMICUS_TREE_MAX_FILES or AMICUS_TREE_MAX_MB, or point it at a smaller folder.`;
+  return `Error: the tree holds ${what}. Raise the cap with AMICUS_TREE_MAX_FILES or AMICUS_TREE_MAX_MB, or choose a smaller tree.`;
 }
 
 /**
@@ -142,9 +165,14 @@ function snapshotFromFolder(fromDir, runId, deps = {}) {
   } catch {
     return { ok: false, code: 'BAD_ARGS', message: `Error: --tree-from ${fromDir} is not a readable folder.` };
   }
-  const { dir, release } = createSnapshotDir(runId, deps);
+  let made;
+  try { made = createSnapshotDir(runId, deps); } catch (err) {
+    return { ok: false, code: 'BAD_ARGS',
+      message: `Error: cannot create the snapshot folder under ${deps.tmpRoot || os.tmpdir()} (${err.code || err.message}).` };
+  }
+  const { dir, release } = made;
   const counters = { files: 0, bytes: 0 };
-  const withheld = { secret: 0, 'engine-config': 0, instructions: 0, git: 0, 'not-a-file': 0 };
+  const withheld = { secret: 0, 'engine-config': 0, instructions: 0, git: 0, 'not-a-file': 0, unreadable: 0 };
   const fail = (message) => { release(); return { ok: false, code: 'BAD_ARGS', message }; };
   const walk = (abs, rel) => {
     let entries;
@@ -158,6 +186,9 @@ function snapshotFromFolder(fromDir, runId, deps = {}) {
       // Named mutant FOLLOWLINKS: replace `e.isDirectory()` / `e.isFile()` below with
       // `fs.statSync(childAbs).isDirectory()` / `.isFile()` (a link is then walked or copied).
       if (e.isDirectory()) {
+        // A withheld folder (.git, .opencode) is skipped whole and counted once under its reason.
+        const lower = e.name.toLowerCase();
+        if (lower === '.git' || lower === '.opencode') { withheld[withheldReason(childRel)] += 1; continue; }
         const err = walk(childAbs, childRel);
         if (err) { return err; }
         continue;
@@ -165,8 +196,9 @@ function snapshotFromFolder(fromDir, runId, deps = {}) {
       const why = withheldReason(childRel);
       if (why) { withheld[why] += 1; continue; }
       if (!e.isFile()) { withheld['not-a-file'] += 1; continue; }
-      const w = writeSnapshotFile(dir, childRel, childAbs, counters);
+      const w = writeSnapshotFile(dir, childRel, childAbs, counters, deps);
       if (!w.ok && w.reason === 'path') { withheld['not-a-file'] += 1; continue; }
+      if (!w.ok && w.reason === 'unreadable') { withheld.unreadable += 1; continue; }
       if (!w.ok) { return capMessage(w.reason, counters, resolveCaps()); }
     }
     return null;
