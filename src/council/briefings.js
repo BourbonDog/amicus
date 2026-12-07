@@ -112,13 +112,15 @@ function dateLine(date) {
  * @param {'review'|'answer'} [kind] the no-tools sentence's last word (spec §4:
  *   the seat sentence forks exactly where the chair's does)
  */
-function composeWith(role, clause, contract, { briefing, date, tools, agent }, kind = 'review') {
+function composeWith(role, clause, contract, { briefing, date, tools, agent, tree }, kind = 'review') {
   // lazy, defensively — not cycle-avoidance: seat-tools.js requires only ./briefings-chair,
   // which itself requires only ./seats, so no require cycle with this module exists today.
   const { seatToolsSentence } = require('./seat-tools');
   return [
     role,
-    seatToolsSentence(tools || [], kind, { agent }),
+    // #307 3a: a tree run's seats are told what their tools open; `tree` is a boolean here, never the copy's path.
+    // Named mutant TREEPATHINPROMPT would interpolate tree.dir into this sentence.
+    seatToolsSentence(tools || [], kind, { agent }) + (tree ? ` ${require('./seat-dir').TREE_SEAT_SENTENCE}` : ''),
     clause,
     dateLine(date),
     contract,
@@ -156,13 +158,13 @@ function buildCriticBriefing(args) {
  * the seat (LENSTOOLSDROP guard)', tests/council/briefings-tools.test.js. The task-intent
  * twin of this same mutant lives in briefings-task.js :: buildTaskLensBriefing.
  */
-function buildLensBriefing({ lens, briefing, date, tools, agent }) {
+function buildLensBriefing({ lens, briefing, date, tools, agent, tree }) {
   return compose(
     `Review this material strictly through the lens of a ${lens}. Raise only findings ` +
     'that perspective is qualified to raise, at the depth a top practitioner of it would ' +
     'reach. Stay in-domain: if something matters but is outside your lens, leave it to ' +
     'the other reviewers.',
-    { briefing, date, tools, agent }
+    { briefing, date, tools, agent, tree }
   );
 }
 

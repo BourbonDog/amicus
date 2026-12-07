@@ -1,0 +1,53 @@
+// src/council/coverage-tree.js
+'use strict';
+
+/**
+ * @module council/coverage-tree
+ * #307 step 3a (Task 6): the `tree` member of a coverage record, what a tree run's seats could read.
+ * The record itself is built by seat-dir.js :: treeRecord (path-free); this module validates one read
+ * back from disk and words it for the coverage line.
+ */
+
+const { collapseExcerpt } = require('../utils/text-sanitize');
+
+const SOURCES = ['working-tree', 'ref', 'folder'];
+const MAX_REF_CHARS = 200;
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+
+/**
+ * A clean copy of a coverage record's `tree`, or null when it is not one (the caller drops it and
+ * keeps the rest of the record).
+ * @param {*} t @returns {?{source: string, ref?: string, commit?: string, files: number, bytes: number}}
+ */
+function sanitizeTree(t) {
+  if (!t || typeof t !== 'object' || Array.isArray(t)) { return null; }
+  if (!SOURCES.includes(t.source) || !isCount(t.files) || !isCount(t.bytes)) { return null; }
+  const out = { source: t.source };
+  if (t.ref !== undefined) {
+    if (typeof t.ref !== 'string') { return null; }
+    const ref = collapseExcerpt(t.ref, Number.MAX_SAFE_INTEGER);
+    if (!ref || ref.length > MAX_REF_CHARS) { return null; }
+    out.ref = ref;
+  }
+  if (t.commit !== undefined) {
+    if (typeof t.commit !== 'string' || !/^[0-9a-f]{40}$/i.test(t.commit)) { return null; }
+    out.commit = t.commit;
+  }
+  return { ...out, files: t.files, bytes: t.bytes };
+}
+
+/** `working tree`, `ref <ref>` or `prepared folder`. */
+function treeSourceLabel(t) {
+  if (t.source === 'ref') { return `ref ${t.ref === undefined ? '' : t.ref}`.trim(); }
+  return t.source === 'folder' ? 'prepared folder' : 'working tree';
+}
+
+/**
+ * The seats clause of the coverage line for a tree record.
+ * @param {object} t a sanitized tree @param {(n: number) => string} num @returns {string}
+ */
+function treeSeatsClause(t, num) {
+  return `seats could read a copy of the repository (${treeSourceLabel(t)}, ${num(t.files)} files, ${num(t.bytes)} bytes) with glob, grep, read`;
+}
+
+module.exports = { sanitizeTree, treeSeatsClause };

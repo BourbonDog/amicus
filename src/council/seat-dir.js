@@ -20,6 +20,9 @@ const fs = require('fs');
 const path = require('path');
 const { TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW } = require('./tree-text');
 
+/** Told to a tree run's Stage-1 seats, appended to the tools sentence (never the copy's path: the seat's folder IS the copy). */
+const TREE_SEAT_SENTENCE = 'Your tools open a read-only copy of the repository under review; paths are relative to the folder your tools start in. Some files are left out of the copy: secrets, engine configuration and agent instruction files. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.';
+
 /** The local tools every seat gets on a tree run, scoped to the copy. */
 const TREE_TOOL_IDS = Object.freeze(['glob', 'grep', 'read']);
 
@@ -159,6 +162,6 @@ function treeToolsUnlisted() {
 }
 
 module.exports = {
-  TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
+  TREE_SEAT_SENTENCE, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
   treeToolsUnlisted,
 };
