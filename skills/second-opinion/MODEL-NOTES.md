@@ -95,7 +95,8 @@ peer-consensus≠evidence rule upstreamed)._
     fires a tool call disarms the backstop within seconds; only the separate
     `TOOL_CALL_STALL_MS` (`src/headless.js :: TOOL_CALL_STALL_MS`) can kill it after that, and *that* window is
     not doubled on retry. Since v4.9.8 review-mode seats run with no tools at all (`council-seat`),
-    so this mostly concerns task mode and `--tools` opt-ins.
+    unless the review runs inside a git repository, where seats read a copy of it with `read`, `glob`
+    and `grep` by default (#307), so this concerns tree reviews, task mode and `--tools` opt-ins.
   - The error text ("likely a listed-but-not-serving model or a dead endpoint") names the
     mechanism's design target, not the case in front of you; it fires identically on a dead route
     and on a live model that simply thinks past the window. **Distinguish with a solo re-run before

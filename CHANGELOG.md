@@ -15,13 +15,16 @@ All notable changes to Amicus are documented here. Format follows
   nothing is checked out), `--tree-from <dir>` a prepared folder. Give at most one. The copy is of the
   repository's top folder wherever the run starts, is capped at 20,000 files and 200 MB
   (`AMICUS_TREE_MAX_FILES`, `AMICUS_TREE_MAX_MB`), and is removed when the run ends; a run killed
-  hard leaves it in the temporary folder until a later run removes `amicus-tree-*` folders older than
-  24 hours. `--no-tree` (or `--tree=false`) makes a run briefing-only. Review mode only; refused
+  hard leaves it in the temporary folder until a later run that makes a copy removes `amicus-tree-*`
+  folders older than 24 hours. `--no-tree` (or `--tree=false`) makes a run briefing-only. Review mode only; refused
   together with `--agent` or a local `--tools` id. Left out of the copy: secret files (`*.env`,
   `*.env.*`, `*.envrc`), engine configuration (`opencode.json`, `opencode.jsonc`, `.opencode`),
   `AGENTS.md`, `CLAUDE.md` and `CONTEXT.md` (the engine would load them as instructions), the `.git`
   folder, links and other files that are not regular files, untracked files git ignores, and
-  unreadable files and unsafe names (skipped and counted). Judges still see only the briefing; reading
+  unreadable files and unsafe names (skipped and counted). Secret files are the names above plus the
+  common credential files (`.npmrc`, `.netrc`, `.git-credentials`, SSH private keys including
+  `id_ecdsa_sk` and `id_ed25519_sk`, `*.pem`, `*.key`, `.aws/credentials`, the `.ssh/` and `.gnupg/`
+  folders and the rest of the list in docs/council.md). Judges still see only the briefing; reading
   by judges is a later step. Submodule contents are not in the copy, and with `--tree-ref` an LFS file
   is its pointer text. On git older than 2.45 a partial clone is refused as a git source (it could
   fetch from its remote and run the repository's transport commands); use `--tree-from`. Reference:
@@ -35,8 +38,14 @@ All notable changes to Amicus are documented here. Format follows
 - **The coverage record gains `tree` (#307).** On a run that gave seats a copy, `run.json` and
   `verdict.json` carry `coverage.tree` (`source`, `ref`, `commit`, `files`, `bytes`; no path; a `ref`
   over 200 characters is cut), `access` is `tree`, and the `Coverage:` line, which the Council Review
-  PR comment footer also prints, reads `seats could read a copy of the repository (...) with glob, grep, read`.
+  PR comment footer also prints, reads `seats could read a copy of the repository (...) with <the seats' tools>` (`glob, grep, read`,
+  plus any web tool the run opted in).
   Runs without a copy are unchanged.
+- **A copy inside a git repository is refused (#307).** The engine treats every path in the git
+  repository that holds a seat's folder as inside it (measured), so a copy whose temporary folder sits
+  inside a repository (a home folder that is a git repository, say) would not confine the seats. Such a
+  run refuses a typed tree flag, with the hint to point `TMP`/`TEMP` or `TMPDIR` outside any repository,
+  and skips the default copy with that reason in its Notice.
 - **The seat is told what its copy leaves out.** A tree seat's prompt names what the copy omits and
   says to report "could not see", never "does not exist", for something it cannot find.
 
@@ -52,11 +61,14 @@ All notable changes to Amicus are documented here. Format follows
   a secret inside another file is not). **Runs take longer and cost more:** in the pre-release probe
   a run with a glm seat took 11 to 20 minutes against about 7 for a briefing-only run (a kimi arm took
   11 to 42 minutes). Pass `--no-tree` to keep the old behaviour. Not changed in this release: task
-  runs, runs outside a git repository (one Notice, then briefing-only), runs with `--agent` or a
-  local `--tools` id, runs started through the MCP server (they pass `--no-tree` until a later step),
-  and the Council Review GitHub Action (it passes no tree flag). If the default copy cannot be built
-  (over the caps, a partial clone on git older than 2.45, a git error or timeout, no temporary
-  folder, a repository top that is or contains your home folder, or a copy that would be empty), the
+  runs, runs outside a git repository (changed only by one Notice, then briefing-only), runs with
+  `--agent` or a local `--tools` id, runs started through the MCP server (they pass `--no-tree` until
+  a later step), and the Council Review GitHub Action (it runs without a checkout, so it is not in a
+  repository: changed only by that Notice). If the default copy cannot be built
+  (over the caps, judged from the file listing before anything is copied; a partial clone on git
+  older than 2.45; git missing, refusing the folder or timing out, each named in the Notice; no
+  temporary folder; a temporary folder inside a git repository; a repository top that is or contains
+  your home folder; or a copy that would be empty), the
   run goes ahead briefing-only with one Notice; a typed tree flag refuses in those cases. A
   `--tools webfetch`, `websearch` or `todowrite` review run now also gains the copy. A run that makes
   the copy prints a Notice naming the repository top and the file count, and one naming what was

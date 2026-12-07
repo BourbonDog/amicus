@@ -160,8 +160,8 @@ Key semantics:
   and the Workspace print it as one `Coverage: …` line; without the flag the line says the totals
   were not declared. The line says "plus web tools" only when seats had `webfetch` or `websearch`; any other tool
   (`todowrite`, say) is listed after `seats:` and the line keeps its briefing-only wording. A run that
-  gave seats a copy prints `Coverage: seats could read a copy of the repository (<source>, <n> files, <n> bytes) with glob, grep, read; briefing …`,
-  where `<source>` is `working tree`, `ref <ref>` or `prepared folder`; a `tree` record that does not
+  gave seats a copy prints `Coverage: seats could read a copy of the repository (<source>, <n> files, <n> bytes) with <tools>; briefing …`,
+  where `<tools>` is the seats' tools (`glob, grep, read`, plus any web tool the run opted in) and `<source>` is `working tree`, `ref <ref>` or `prepared folder`; a `tree` record that does not
   validate when read back prints `(details unavailable)` in place of that parenthesis, and the line
   never claims the live folder was read. The Council Review workflow's PR comment footer does not
   print this line: it prints a shorter `coverage:` text built from the briefing numbers only
@@ -673,7 +673,7 @@ it, subject to the caps: that is how a dotfiles user opts in.
 
 | Left out | Why |
 |---|---|
-| Secret files: names matching `*.env`, `*.env.*`, `*.envrc`; and common credential files: `.npmrc`, `.netrc`, `_netrc`, `.pypirc`, `.git-credentials`, `.dockercfg`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (their `.pub` halves are kept), any `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `.aws/credentials`, `.docker/config.json`, and the whole `.ssh/` and `.gnupg/` folders | They hold credentials. Names are compared case-insensitively at every depth. **Other secrets, such as a key or token written inside an ordinary source or config file, are not detected and are copied.** |
+| Secret files: names matching `*.env`, `*.env.*`, `*.envrc`; and common credential files: `.npmrc`, `.netrc`, `_netrc`, `.pypirc`, `.git-credentials`, `.dockercfg`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `id_ecdsa_sk`, `id_ed25519_sk` (their `.pub` halves are kept), any `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `.aws/credentials`, `.docker/config.json`, and the whole `.ssh/` and `.gnupg/` folders | They hold credentials. Names are compared case-insensitively at every depth. **Other secrets, such as a key or token written inside an ordinary source or config file, are not detected and are copied.** |
 | Engine configuration: `opencode.json`, `opencode.jsonc`, any `.opencode` folder | A copy's own engine configuration would merge into the seat's agent. |
 | Instruction files: `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` | The engine would load them as instructions to the seat. |
 | The `.git` folder (any path with a `.git` segment) | History and repository configuration are not the files under review. |
@@ -792,6 +792,21 @@ Windows with opencode 1.18.15; on Linux the same checks run in this repository's
 engine behaviour found by measurement, not on a documented engine guarantee. If a future engine
 re-adds access, the launch check refuses the run (`the engine re-added access to its tool-output
 folder, so the seat is not confined; amicus refused the run`), naming both folder patterns.
+
+**The copy must not sit inside a git repository.** The engine walks up from a seat's folder for a
+`.git`, takes the repository it finds as that seat's project, and treats every path inside it as
+inside: the seat's deny never fires there. Measured with opencode 1.18.15 at zero spend
+(`scripts/probe-seat-layouts.js`, pinned by the same canary): a copy under a folder holding a `.git`
+let the seat read, list and search that whole folder and its other subfolders, while a copy directly
+under the temporary folder with no `.git` above it was confined. So before any copy is made, amicus
+checks the temporary folder and every folder above it for a `.git` (folder or file); if one is
+there, a typed `--tree`, `--tree-ref` or `--tree-from` refuses (`the folder for the copy sits inside a
+git repository (<folder> holds .git); the engine would treat that whole repository as the seats'
+project, so the seats would not be confined to the copy`, with the hint to set `TMP` and `TEMP` on
+Windows, or `TMPDIR`, to a folder outside any git repository for that run), and the default copy is
+skipped with that reason in its Notice. The engine side checks the copy's folder again before seats
+launch. A home folder that is itself a git repository (a dotfiles repository) is the common case,
+since the temporary folder often sits under it.
 
 **What judges see.** The only source material the Stage-2 judges, the debate legs and the chair
 can read is the briefing: they have no tools and cannot open the copy. Giving judges read access
