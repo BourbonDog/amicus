@@ -1,6 +1,11 @@
 // tests/council/tree-git-child-exit.test.js
 'use strict';
 
+// Real git children and (for CLI runs) a sweep of the machine's temp folder in every test: under full-suite load a
+// single test measured well past jest's 5 s default on Windows (#307 final wave, follow-up). 30 s is the bound the
+// repository's other subprocess-spawning unit tests use (tree-snapshot.test.js, findings-lost.test.js).
+jest.setTimeout(30000);
+
 /**
  * #307 step 3a, final wave 5b: readBlobs (src/council/tree-git.js) used to settle as soon as it had read the
  * last blob (or was told to stop), while the `git cat-file --batch` child it had just killed was still alive with

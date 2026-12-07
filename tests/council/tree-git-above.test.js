@@ -1,6 +1,11 @@
 // tests/council/tree-git-above.test.js
 'use strict';
 
+// Real git children and (for CLI runs) a sweep of the machine's temp folder in every test: under full-suite load a
+// single test measured well past jest's 5 s default on Windows (#307 final wave, follow-up). 30 s is the bound the
+// repository's other subprocess-spawning unit tests use (tree-snapshot.test.js, findings-lost.test.js).
+jest.setTimeout(30000);
+
 /**
  * #307 step 3a, final wave C1: a `.git` at or above the copy widens a seat to that whole repository
  * (measured with scripts/probe-seat-layouts.js), so the engine door refuses such a tree and the CLI checks
