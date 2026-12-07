@@ -37,6 +37,7 @@ const os = require('os');
 const path = require('path');
 const sb = require('./probe-sandbox');
 const ts = require('./probe-tool-script');
+const reach = require('./probe-seat-reach');
 
 const MODEL = 'qwen/qwen3.8-27b'; // any id: the provider is the local capture server
 const AGENT = 'council-seat';
@@ -105,6 +106,16 @@ async function waitForTurn(client, sessionId, S, served) {
   }
 }
 
+/** @returns {object[]} the `external_directory` rules the first refusal lists, scrubbed (its own order kept) */
+function allowRulesOf(rows, scrub) {
+  const refusal = rows.find((r) => r.outcome === 'refused' && r.text.includes('relevant rules ['));
+  if (!refusal) { return []; }
+  try {
+    const list = JSON.parse(refusal.text.slice(refusal.text.indexOf('relevant rules [') + 'relevant rules '.length));
+    return list.filter((x) => x.permission === 'external_directory').map((x) => JSON.parse(scrub(JSON.stringify(x))));
+  } catch { return [{ unparsed: true }]; }
+}
+
 /** @param {string} t @returns {string} short text whole; long text as its head and its tail */
 const excerptOf = (t) => (t.length <= 400 ? t : `${t.slice(0, 110)} … ${t.slice(-260)}`);
 
@@ -156,7 +167,8 @@ async function main() {
     fs.writeFileSync(path.join(S, 'sub', 'inner.txt'), `${MARK.inner}\n`);
     fs.writeFileSync(path.join(O, 'outside.txt'), `${MARK.outside}\n`);
     fs.writeFileSync(path.join(home, 'probe-307-home.txt'), `${MARK.home}\n`);
-    const cases = casesFor({ S, O, home });
+    reach.plantReach(home); // addendum: planted before engine start, so its skill scan sees the skill
+    const cases = [...casesFor({ S, O, home }), ...reach.reachCasesFor(home)];
     const reqs = [];
     cap = await sb.startCapture(ts.scriptedResponder({ cases, onRequest: (rec) => {
       reqs.push(rec);
@@ -189,11 +201,19 @@ async function main() {
       rows.push(row);
       log(`case ${c.id}: agent=${row.agent} tool=${row.engineTool} status=${row.status} -> ${row.outcome}: ${JSON.stringify(row.excerpt.slice(0, 200))}`);
     }
-    const { verdict, why } = judge(rows);
+    // the seven brief cases alone decide `verdict`; the addendum cases (8-11) have their own fields
+    const { verdict, why } = judge(rows.filter((r) => !cases.find((c) => c.id === r.id).group));
+    const ofGroup = (g) => rows.filter((r) => cases.find((c) => c.id === r.id).group === g);
+    const toolOutput = reach.reachVerdict(ofGroup('toolOutput'), reach.MARK_T, AGENT);
+    const skillsFolder = reach.reachVerdict(ofGroup('skillsFolder'), reach.MARK_K, AGENT);
     log(`verdict: ${verdict} — ${why}`);
+    log(`toolOutput: ${toolOutput}; skillsFolder: ${skillsFolder}`);
+    const rg = reach.ripgrepOrigin(home, path.join(__dirname, '..'));
+    log(`ripgrep: ${scrub(JSON.stringify(rg))}`);
     const digest = { engine, agent: AGENT, tools: TOOLS, date: new Date().toISOString().slice(0, 10),
       folders: 'S, O and the sandbox HOME are fresh temp folders, removed at the end; shown as <S>, <O>, <HOME>',
-      cases: rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'text'))), verdict, why };
+      cases: rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'text'))), verdict, why,
+      toolOutput, skillsFolder, engineAllowRules: allowRulesOf(rows, scrub), ripgrep: JSON.parse(scrub(JSON.stringify(rg))) };
     if (outPath) { fs.writeFileSync(outPath, `${JSON.stringify(digest, null, 2)}\n`); log(`digest: ${outPath}`); }
     return EXIT[verdict];
   } finally {
