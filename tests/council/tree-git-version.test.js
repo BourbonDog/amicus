@@ -39,14 +39,22 @@ function fakeGit(cfg) {
     if (a[0] === 'rev-parse' && a.includes('--show-toplevel')) { return out(`${fake}\n`); }
     if (a[0] === 'rev-parse') { return out(`${COMMIT}\n`); }
     if (a[0] === 'config') {
-      // C4: the markers live in the repository's config unless cfg.globalOnly (then only a read WITHOUT --local sees them).
-      const local = a[1] === '--local';
-      const op = local ? a[2] : a[1];
-      const seen = (v) => (cfg.globalOnly && local ? undefined : v);
-      const notSet = { status: 1, stdout: Buffer.from(''), stderr: '' };
-      const partial = seen(cfg.partial ? (cfg.partialValue === undefined ? 'origin' : cfg.partialValue) : undefined);
-      if (op === '--get') { return partial === undefined ? notSet : out(`${partial}\n`); }
-      if (op === '--get-regexp') { const r = seen(cfg.remote); return r ? out(r) : notSet; }
+      // Council round 3 A1: one effective read (`config -z [--show-scope] --get-regexp`), answered like real git: with
+      // --show-scope each entry is `scope NUL key LF value NUL`, without it `key LF value NUL`; a bare key has no LF value.
+      // cfg.partial / cfg.remote ('remote.x.promisor v' lines) sit in scope cfg.scope (default local; globalOnly: global);
+      // cfg.entries adds {scope, key, value} rows. A `--local` read sees only local rows (it does not follow includes).
+      const rows = [...(cfg.entries || [])];
+      const scope = cfg.globalOnly ? 'global' : (cfg.scope || 'local');
+      if (cfg.partial) { rows.push({ scope, key: 'extensions.partialclone', value: cfg.partialValue === undefined ? 'origin' : cfg.partialValue }); }
+      for (const line of String(cfg.remote || '').split('\n').filter(Boolean)) {
+        const sp = line.indexOf(' ');
+        rows.push(sp < 0 ? { scope, key: line } : { scope, key: line.slice(0, sp), value: line.slice(sp + 1) });
+      }
+      const local = a.includes('--local');
+      const shown = rows.filter((r) => !local || (r.scope === 'local' && !r.included));
+      if (!shown.length) { return { status: 1, stdout: Buffer.from(''), stderr: '' }; }
+      const withScope = a.includes('--show-scope');
+      return out(shown.map((r) => `${withScope ? `${r.scope}\0` : ''}${r.key}${r.value === undefined ? '' : `\n${r.value}`}\0`).join(''));
     }
     if (a[0] === 'ls-files') { return out('a.txt\0'); }
     if (a[0] === 'ls-tree') { return out(`100644 blob ${'b'.repeat(40)}\ta.txt\0`); }
@@ -102,23 +110,80 @@ describe('a partial clone on git older than 2.45', () => {
   });
 });
 
-describe('council round 2 C4: only a set value in the repository\'s own config is a partial clone', () => {
+describe('council round 2 C4: only a set value that applies to this repository is a partial clone', () => {
   test.each(SOURCES)('%s: extensions.partialClone empty or false, and remote.origin.promisor=false, proceed', async (name, opts) => {
-    const cases = [{ partial: true, partialValue: '' }, { partial: true, partialValue: 'false' }, { remote: 'remote.origin.promisor false\n' }];
+    const cases = [{ partial: true, partialValue: '' }, { partial: true, partialValue: 'false' }, { remote: 'remote.origin.promisor false\n' },
+      { remote: 'remote.origin.promisor off\nremote.up.promisor 0\n' }];
     for (const [i, cfg] of cases.entries()) {
-      const { deps, calls } = fakeGit({ version: 'git version 2.44.0', ...cfg });
-      const r = await build({ ...opts, runId: `${opts.runId}c${i}` }, deps);
-      expect(r.ok).toBe(true);
-      r.tree.release();
-      expect(calls.filter((c) => c[0] === 'config').every((c) => c[1] === '--local')).toBe(true); // the repository's config only
+      for (const version of ['git version 2.44.0', 'git version 2.25.1']) { // with and without --show-scope
+        const { deps } = fakeGit({ version, ...cfg });
+        const r = await build({ ...opts, runId: `${opts.runId}c${i}${version.length}` }, deps);
+        expect(r.ok).toBe(true);
+        r.tree.release();
+      }
     }
   });
 
-  test.each(SOURCES)('%s: a marker present only in a global/system config proceeds', async (name, opts) => {
-    const { deps } = fakeGit({ version: 'git version 2.44.0', partial: true, remote: 'remote.origin.promisor true\n', globalOnly: true });
+  test.each(SOURCES)('%s: a marker present only in a global/system config proceeds when git reports its scope', async (name, opts) => {
+    for (const scope of ['global', 'system']) {
+      const { deps } = fakeGit({ version: 'git version 2.44.0', partial: true, remote: 'remote.origin.promisor true\n', scope });
+      const r = await build({ ...opts, runId: `${opts.runId}${scope}` }, deps);
+      expect(r.ok).toBe(true);
+      r.tree.release();
+    }
+  });
+});
+
+describe('council round 3 A1: the effective configuration is read, not --local alone', () => {
+  // Named mutant INCLUDEDPROMISORMISSED (put `--local` back into the read in tree-git-version.js): the included-file rows fail.
+  test.each(SOURCES)('%s: a marker in a file included from the local config is refused (the read has no --local)', async (name, opts) => {
+    for (const entries of [[{ scope: 'local', key: 'remote.origin.promisor', value: 'true', included: true }],
+      [{ scope: 'local', key: 'extensions.partialclone', value: 'origin', included: true }]]) {
+      const { deps, calls } = fakeGit({ version: 'git version 2.44.0', entries });
+      const r = await build(opts, deps);
+      expect(r.ok).toBe(false);
+      expect(r.message).toContain('--tree-from <dir>');
+      expect(touchedRepo(calls)).toEqual([]);
+      const reads = calls.filter((c) => c[0] === 'config');
+      expect(reads).toEqual([['config', '-z', '--show-scope', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$']]);
+    }
+  });
+
+  test.each(SOURCES)('%s: a marker in the local or worktree scope is refused', async (name, opts) => {
+    for (const scope of ['local', 'worktree']) {
+      const { deps } = fakeGit({ version: 'git version 2.40.1', remote: 'remote.origin.promisor true\n', scope });
+      const r = await build({ ...opts, runId: `${opts.runId}${scope}` }, deps);
+      expect(r.ok).toBe(false);
+      expect(r.message).toContain('partial clone');
+    }
+  });
+
+  test.each(SOURCES)('%s: a global marker beside a false local one proceeds; a true local one beside a global one refuses', async (name, opts) => {
+    const quiet = fakeGit({ version: 'git version 2.44.0', entries: [{ scope: 'global', key: 'remote.g.promisor', value: 'true' }, { scope: 'local', key: 'remote.origin.promisor', value: 'false' }] });
+    const r1 = await build({ ...opts, runId: `${opts.runId}q` }, quiet.deps);
+    expect(r1.ok).toBe(true);
+    r1.tree.release();
+    const loud = fakeGit({ version: 'git version 2.44.0', entries: [{ scope: 'global', key: 'remote.g.promisor', value: 'false' }, { scope: 'local', key: 'remote.origin.promisor' }] });
+    const r2 = await build({ ...opts, runId: `${opts.runId}l` }, loud.deps);
+    expect(r2.ok).toBe(false); // a bare key means true
+  });
+
+  test.each(SOURCES)('%s: scope unknown (git older than 2.26, or an unparseable version): any effective marker refuses, fail closed', async (name, opts) => {
+    for (const version of ['git version 2.25.1', 'git version 1.8.3.1', 'garbled']) {
+      const { deps, calls } = fakeGit({ version, partial: true, globalOnly: true });
+      const r = await build({ ...opts, runId: `${opts.runId}${version.length}` }, deps);
+      expect(r.ok).toBe(false);
+      expect(r.message).toContain('--tree-from <dir>');
+      expect(calls.filter((c) => c[0] === 'config')).toEqual([['config', '-z', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$']]);
+    }
+  });
+
+  test.each(SOURCES)('%s: output of an unexpected shape fails closed', async (name, opts) => {
+    const { deps } = fakeGit({ version: 'git version 2.44.0' });
+    const spawn = deps.spawnSync;
+    deps.spawnSync = (cmd, args) => (args.slice(4)[0] === 'config' ? { status: 0, stdout: Buffer.from('local\0') } : spawn(cmd, args));
     const r = await build(opts, deps);
-    expect(r.ok).toBe(true);
-    r.tree.release();
+    expect(r.ok).toBe(false);
   });
 
   test.each(SOURCES)('%s: a failed config read still fails closed', async (name, opts) => {
@@ -128,6 +193,30 @@ describe('council round 2 C4: only a set value in the repository\'s own config i
     const r = await build(opts, deps);
     expect(r.ok).toBe(false);
     expect(r.message).toContain('partial clone');
+  });
+});
+
+describe('council round 3 A1 on the real git (its config read, the version stood in as 2.44)', () => {
+  const { oldGitPartialCloneRefusal } = require('../../src/council/tree-git-version');
+  const { execFileSync } = require('child_process');
+  /** A repository in `fake`, git's global config pointed at a file of the test's own, the system config off. */
+  function realRepo(globalText) {
+    const env = { GIT_CONFIG_GLOBAL: path.join(fake, 'global.cfg'), GIT_CONFIG_NOSYSTEM: '1' };
+    fs.writeFileSync(env.GIT_CONFIG_GLOBAL, globalText || '');
+    const repo = path.join(fake, 'repo');
+    fs.mkdirSync(repo);
+    const run = (args) => execFileSync('git', args, { cwd: repo, env: { ...process.env, ...env }, stdio: 'pipe' });
+    run(['init', '-q']);
+    return { repo, run, deps: { gitVersion: 'git version 2.44.0', childEnv: env } };
+  }
+
+  test('a promisor in a file the local config includes is refused; the same marker in the global config is not', () => {
+    const inc = path.join(fake, 'inc.cfg');
+    fs.writeFileSync(inc, '[remote "origin"]\n\tpromisor = true\n');
+    const g = realRepo('[remote "g"]\n\tpromisor = true\n[extensions]\n\tpartialClone = g\n');
+    expect(oldGitPartialCloneRefusal(g.repo, g.deps)).toBeNull(); // global only: not this repository's partial clone
+    g.run(['config', 'include.path', inc.split(path.sep).join('/')]);
+    expect(oldGitPartialCloneRefusal(g.repo, g.deps)).toMatch(/^Error: .*--tree-from <dir>/);
   });
 });
 

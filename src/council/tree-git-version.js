@@ -3,7 +3,8 @@
  * #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from
  * git 2.45; on an older git a partial clone can still fetch a missing object on demand, which runs the
  * repository's own core.sshCommand, remote.<name>.uploadpack or credential.helper. So on a git older than
- * 2.45 a repository that declares a promisor remote is refused as a tree source (both git sources);
+ * 2.45 a repository whose effective configuration declares a promisor remote (hasPromisor) is refused as a
+ * tree source (both git sources);
  * on 2.45 or later nothing extra is read.
  */
 'use strict';
@@ -48,25 +49,48 @@ function readVersion(root, deps) {
   return value;
 }
 
+/** The first git version with `git config --show-scope`. */
+const SCOPE_MAJOR = 2;
+const SCOPE_MINOR = 26;
+/** Config scopes that do not belong to this repository: a marker there is not its partial clone. */
+const OTHER_SCOPES = new Set(['global', 'system']);
+const PROMISOR_KEYS = '^(extensions\\.partialclone|remote\\..*\\.promisor)$';
+
+/** Does this git have `git config --show-scope` (2.26 or later)? An unknown version does not. */
+function knowsScope(version) {
+  return Boolean(version) && (version.major > SCOPE_MAJOR || (version.major === SCOPE_MAJOR && version.minor >= SCOPE_MINOR));
+}
+
 /**
- * Does the repository's own config declare a promisor remote (`extensions.partialClone` set to a non-empty value that
- * is not a false word, or a `remote.<name>.promisor` that is true)? Only the repository's config is read (`--local`,
- * council round 2 C4): a marker in the global or system config is not this repository's partial clone. A config read
- * that fails for a reason other than "not set" (exit 1) counts as a marker: fail closed.
- * Named mutant PROMISORVALUEBLIND: make `set` below return true for any value.
+ * Does the configuration git will use for this repository declare a promisor remote (`extensions.partialClone` set to a
+ * non-empty value that is not a false word, or a `remote.<name>.promisor` that is true)? Council round 3 A1: the
+ * EFFECTIVE value is read (no `--local`, which does not follow `include.path` / `includeIf`), and only what applies to
+ * this repository counts: with `--show-scope` (git 2.26 or later) a marker whose scope is `global` or `system` is not
+ * counted; every other scope is (`local`, `worktree`, `command`, and a file included from the local config, which git
+ * reports with the scope of the file that includes it). On a git with no `--show-scope` every effective marker counts
+ * (fail closed: a global marker then refuses, and the refusal names --tree-from). A config read that fails for a reason
+ * other than "nothing matched" (exit 1) counts as a marker: fail closed.
+ * Named mutants: PROMISORVALUEBLIND (make `set` below return true for any value), INCLUDEDPROMISORMISSED (put `--local`
+ * back into the read below: a marker in an included file is then missed).
+ * @param {string} root @param {object} deps @param {{major: number, minor: number}|null} version
+ * @returns {boolean}
  */
-function hasPromisor(root, deps) {
+function hasPromisor(root, deps, version) {
   const set = (value) => !/^(false|no|off|0)?$/i.test(String(value).trim()); // git's false spellings, and an empty value
-  const ext = runGit(root, ['config', '--local', '--get', 'extensions.partialClone'], deps);
-  if (!ext.ok && ext.status !== 1) { return true; }
-  if (ext.ok && set(ext.stdout.toString('utf8'))) { return true; }
-  const rem = runGit(root, ['config', '--local', '--get-regexp', '^remote\\..*\\.promisor$'], deps);
-  if (!rem.ok) { return rem.status !== 1; }
-  return rem.stdout.toString('utf8').split(/\r?\n/).filter(Boolean).some((line) => {
-    const space = line.search(/\s/);
-    if (space < 0) { return true; } // a bare key (no value) means true
-    return set(line.slice(space));
-  });
+  const scoped = knowsScope(version);
+  const r = runGit(root, ['config', '-z', ...(scoped ? ['--show-scope'] : []), '--get-regexp', PROMISOR_KEYS], deps);
+  if (!r.ok) { return r.status !== 1; }
+  const tokens = r.stdout.toString('utf8').split('\0');
+  if (tokens[tokens.length - 1] === '') { tokens.pop(); }
+  const step = scoped ? 2 : 1;
+  if (tokens.length % step !== 0) { return true; } // output of an unexpected shape: fail closed
+  for (let i = 0; i < tokens.length; i += step) {
+    if (scoped && OTHER_SCOPES.has(tokens[i].trim().toLowerCase())) { continue; }
+    const entry = tokens[i + step - 1];
+    const nl = entry.indexOf('\n');
+    if (nl < 0 || set(entry.slice(nl + 1))) { return true; } // a bare key (no value) means true
+  }
+  return false;
 }
 
 /**
@@ -79,7 +103,7 @@ function hasPromisor(root, deps) {
 function oldGitPartialCloneRefusal(root, deps = {}) {
   const version = readVersion(root, deps);
   if (!isOld(version)) { return null; }
-  return hasPromisor(root, deps) ? `Error: ${treeOldGitPartialClone()}` : null;
+  return hasPromisor(root, deps, version) ? `Error: ${treeOldGitPartialClone()}` : null;
 }
 
 module.exports = { oldGitPartialCloneRefusal, parseGitVersion };
