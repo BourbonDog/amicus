@@ -104,6 +104,7 @@ src/
 │   ├── tree-records.js  # #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by
 │   ├── tree-snapshot-git.js  # #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js).
 │   ├── tree-snapshot.js  # #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
+│   ├── tree-sweep.js  # #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of
 │   ├── tree-text.js  # The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals
 │   ├── tree-withheld.js  # #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem.
 │   ├── unchecked.js
@@ -747,6 +748,7 @@ evals/
 | `council/tree-records.js` | #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by | `UNDECIDABLE`, `decideContent()`, `listFolderFiles()`, `diskReader()`, `detectRecords()` |
 | `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |
 | `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()`, `snapshotFromFolder()` |
+| `council/tree-sweep.js` | #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of | `sweepOld()`, `writeMarker()`, `readMarker()`, `markerOf()`, `removeQuietly()` |
 | `council/tree-text.js` | The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals | `TREE_SOURCE_UNKNOWN`, `TREE_ONE_SOURCE`, `TREE_WITH_AGENT`, `TREE_WITH_LOCAL_TOOL()`, `TREE_NEEDS_REVIEW` |
 | `council/tree-withheld.js` | #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem. | `withheldReason()`, `RUN_FOLDER` |
 | `council/unchecked.js` |  | `UNCHECKED_TIER`, `UNVERIFIABLE`, `uncheckedRowCount()`, `MAX_UNCHECKED_CHARS`, `normalizeUnchecked()` |

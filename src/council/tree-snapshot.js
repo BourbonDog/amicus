@@ -2,13 +2,14 @@
  * @module council/tree-snapshot
  * #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
  * The git sources (tree-snapshot-git.js) fill the same folder through
- * writeSnapshotFile; buildTreeSnapshot is the one entry point. The snapshot holds only files the user already has; it is NOT private: on
- * Windows mkdtempSync yields mode 666 and another local process can find the fixed prefix
- * (electron-custody.js measured both).
+ * writeSnapshotFile; buildTreeSnapshot is the one entry point. The snapshot holds only files the user already has.
+ * What keeps other local users out is the temp root's own protection, nothing of amicus's: on POSIX mkdtemp's mode
+ * 0700; on Windows the folder inherits the temp folder's ACL (measured 2026-12-07 on a per-user %TEMP%: the user,
+ * SYSTEM and Administrators only; Node's mode bits mean nothing there). A shared or world-readable temp root removes that.
  *
  * Cleanup has three layers: release() (normal), a synchronous process 'exit' hook (a forced exit;
- * the pattern of run-retry-length-engine.js :: reapOnExit) and a sweep of `amicus-tree-*` leftovers
- * older than 24 hours at the next creation (a hard kill runs no hook).
+ * the pattern of run-retry-length-engine.js :: reapOnExit) and, at the next creation, a sweep of leftovers a hard
+ * kill left (no hook runs): only marked folders whose owner process is gone and older than 24 hours (tree-sweep.js).
  */
 'use strict';
 
@@ -21,7 +22,7 @@ const { resolveBelow } = require('../utils/fence-resolver');
 const names = require('../utils/fence-names');
 
 const PREFIX = 'amicus-tree-';
-const SWEEP_AGE_MS = 24 * 60 * 60 * 1000;
+const sweep = require('./tree-sweep');
 /** Per build (keyed by its counters object): relative parent path -> physical path, verified below the root. */
 const verified = new WeakMap();
 
@@ -41,38 +42,22 @@ function resolveCaps(env = process.env) {
   return { files: files || TREE_CAPS.files, bytes: mb ? mb * 1024 * 1024 : TREE_CAPS.bytes };
 }
 
-/** Remove a folder, best effort, synchronously (safe inside an 'exit' handler). */
-function removeQuietly(dir) {
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
-}
-
-/** Remove `amicus-tree-*` siblings in `root` whose mtime is over 24 hours old; never throws. */
-function sweepOld(root, now) {
-  let names = [];
-  try { names = fs.readdirSync(root); } catch { return; }
-  for (const name of names) {
-    if (!name.startsWith(PREFIX)) { continue; }
-    const full = path.join(root, name);
-    try {
-      const st = fs.lstatSync(full);
-      if (st.isDirectory() && now - st.mtimeMs > SWEEP_AGE_MS) { removeQuietly(full); }
-    } catch { /* gone already */ }
-  }
-}
-
 /**
- * Create the snapshot folder under the physical temp root, after sweeping old leftovers.
+ * Create the snapshot folder under the physical temp root, after sweeping abandoned leftovers, with its owner
+ * marker beside it (tree-sweep.js; the marker is a sibling file, so no seat reading the folder can read it).
  * @param {string} runId carried for the caller's logs; not part of the folder name
- * @param {{tmpRoot?: string, now?: number}} [deps] tests only
+ * @param {{tmpRoot?: string, now?: number, pidAlive?: function}} [deps] tests only
  * @returns {{dir: string, release: function(): void}} `dir` is a physical, long-form path; `release`
- *   removes the folder and the exit hook, and may be called twice
+ *   removes the folder, its marker and the exit hook, and may be called twice
  */
 function createSnapshotDir(runId, deps = {}) {
   const root = fs.realpathSync.native(deps.tmpRoot || os.tmpdir());
-  sweepOld(root, deps.now === undefined ? Date.now() : deps.now);
+  sweep.sweepOld(root, deps.now === undefined ? Date.now() : deps.now, deps);
   const dir = fs.mkdtempSync(path.join(root, PREFIX));
   try { fs.chmodSync(dir, 0o700); } catch { /* Windows ignores modes */ }
-  const hook = () => removeQuietly(dir);
+  try { sweep.writeMarker(dir); } catch (err) { sweep.removeQuietly(dir); throw err; }
+  const removeBoth = () => { sweep.removeQuietly(dir); sweep.removeQuietly(sweep.markerOf(dir)); };
+  const hook = () => removeBoth();
   // Named mutant NOEXITHOOK: delete the next line (a forced exit then leaves the folder behind).
   process.once('exit', hook);
   let released = false;
@@ -80,7 +65,7 @@ function createSnapshotDir(runId, deps = {}) {
     if (released) { return; }
     released = true;
     process.removeListener('exit', hook);
-    removeQuietly(dir);
+    removeBoth();
   };
   return { dir, release };
 }
@@ -218,7 +203,7 @@ function fillFromFolder(fromDir, dir, release, deps, exclude) {
   const fail = (message) => { release(); return { ok: false, code: 'BAD_ARGS', message }; };
   // m5: the snapshot's own folder is left out, so a source that holds the temp root never copies the copy into itself.
   // Named mutant COPYINTOSELF: drop `dir` from the next line.
-  const excluded = makeExcluder([...(exclude || []), dir], deps);
+  const excluded = makeExcluder([...(exclude || []), dir, sweep.markerOf(dir)], deps); // and its owner marker beside it
   const fromPhys = physical(fromDir);
   const tr = require('./tree-records');
   const read = tr.diskReader((rel) => path.join(fromDir, ...rel.split('/')), deps);

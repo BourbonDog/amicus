@@ -222,21 +222,15 @@ describe('writeSnapshotFile', () => {
 });
 
 describe('createSnapshotDir', () => {
-  test('sweeps amicus-tree-* folders older than 24 hours and keeps a recent one', () => {
-    const old = path.join(tmpRoot, 'amicus-tree-old');
-    const recent = path.join(tmpRoot, 'amicus-tree-recent');
-    const other = path.join(tmpRoot, 'unrelated-old');
-    for (const d of [old, recent, other]) { fs.mkdirSync(d); }
-    const twoDays = new Date(Date.now() - 48 * 3600 * 1000);
-    const anHour = new Date(Date.now() - 3600 * 1000);
-    fs.utimesSync(old, twoDays, twoDays);
-    fs.utimesSync(other, twoDays, twoDays);
-    fs.utimesSync(recent, anHour, anHour);
-    const { release } = createSnapshotDir('r', { tmpRoot });
-    expect(fs.existsSync(old)).toBe(false);
-    expect(fs.existsSync(recent)).toBe(true);
-    expect(fs.existsSync(other)).toBe(true);
+  // The sweep's own conditions are pinned in tree-sweep.test.js (council round 1: A4, C1, D3).
+  test('a new folder gets its owner marker beside it, and release removes both', () => {
+    const { dir, release } = createSnapshotDir('r', { tmpRoot });
+    const marker = JSON.parse(fs.readFileSync(dir + '.owner.json', 'utf8'));
+    expect(marker.pid).toBe(process.pid);
+    expect(Math.abs(Date.now() - marker.started)).toBeLessThan(60000);
+    expect(path.dirname(dir)).toBe(fs.realpathSync.native(tmpRoot)); // the seat folder is still a direct child of the temp root
     release();
+    expect(fs.readdirSync(tmpRoot)).toEqual([]);
   });
 
   test('a forced process.exit without release still removes the folder', () => {
