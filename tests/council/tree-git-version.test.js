@@ -38,8 +38,16 @@ function fakeGit(cfg) {
     if (a[0] === '--version') { return out(`${cfg.version}\n`); }
     if (a[0] === 'rev-parse' && a.includes('--show-toplevel')) { return out(`${fake}\n`); }
     if (a[0] === 'rev-parse') { return out(`${COMMIT}\n`); }
-    if (a[0] === 'config' && a[1] === '--get') { return cfg.partial ? out('origin\n') : { status: 1, stdout: Buffer.from(''), stderr: '' }; }
-    if (a[0] === 'config' && a[1] === '--get-regexp') { return cfg.remote ? out(cfg.remote) : { status: 1, stdout: Buffer.from(''), stderr: '' }; }
+    if (a[0] === 'config') {
+      // C4: the markers live in the repository's config unless cfg.globalOnly (then only a read WITHOUT --local sees them).
+      const local = a[1] === '--local';
+      const op = local ? a[2] : a[1];
+      const seen = (v) => (cfg.globalOnly && local ? undefined : v);
+      const notSet = { status: 1, stdout: Buffer.from(''), stderr: '' };
+      const partial = seen(cfg.partial ? (cfg.partialValue === undefined ? 'origin' : cfg.partialValue) : undefined);
+      if (op === '--get') { return partial === undefined ? notSet : out(`${partial}\n`); }
+      if (op === '--get-regexp') { const r = seen(cfg.remote); return r ? out(r) : notSet; }
+    }
     if (a[0] === 'ls-files') { return out('a.txt\0'); }
     if (a[0] === 'ls-tree') { return out(`100644 blob ${'b'.repeat(40)}\ta.txt\0`); }
     return { status: 1, stdout: Buffer.from(''), stderr: 'unexpected' };
@@ -91,6 +99,35 @@ describe('a partial clone on git older than 2.45', () => {
     const r = await build(opts, deps);
     expect(r.ok).toBe(false);
     expect(r.message).toContain('older than 2.45');
+  });
+});
+
+describe('council round 2 C4: only a set value in the repository\'s own config is a partial clone', () => {
+  test.each(SOURCES)('%s: extensions.partialClone empty or false, and remote.origin.promisor=false, proceed', async (name, opts) => {
+    const cases = [{ partial: true, partialValue: '' }, { partial: true, partialValue: 'false' }, { remote: 'remote.origin.promisor false\n' }];
+    for (const [i, cfg] of cases.entries()) {
+      const { deps, calls } = fakeGit({ version: 'git version 2.44.0', ...cfg });
+      const r = await build({ ...opts, runId: `${opts.runId}c${i}` }, deps);
+      expect(r.ok).toBe(true);
+      r.tree.release();
+      expect(calls.filter((c) => c[0] === 'config').every((c) => c[1] === '--local')).toBe(true); // the repository's config only
+    }
+  });
+
+  test.each(SOURCES)('%s: a marker present only in a global/system config proceeds', async (name, opts) => {
+    const { deps } = fakeGit({ version: 'git version 2.44.0', partial: true, remote: 'remote.origin.promisor true\n', globalOnly: true });
+    const r = await build(opts, deps);
+    expect(r.ok).toBe(true);
+    r.tree.release();
+  });
+
+  test.each(SOURCES)('%s: a failed config read still fails closed', async (name, opts) => {
+    const { deps } = fakeGit({ version: 'git version 2.44.0' });
+    const spawn = deps.spawnSync;
+    deps.spawnSync = (cmd, args) => (args.slice(4)[0] === 'config' ? { status: 128, stdout: Buffer.from(''), stderr: 'fatal' } : spawn(cmd, args));
+    const r = await build(opts, deps);
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('partial clone');
   });
 });
 

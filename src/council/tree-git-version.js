@@ -49,19 +49,23 @@ function readVersion(root, deps) {
 }
 
 /**
- * Does the repository's own config declare a promisor remote (`extensions.partialClone`, or a
- * `remote.<name>.promisor` that is true)? A config read that fails for a reason other than "not set"
- * (exit 1) counts as a marker: fail closed.
+ * Does the repository's own config declare a promisor remote (`extensions.partialClone` set to a non-empty value that
+ * is not a false word, or a `remote.<name>.promisor` that is true)? Only the repository's config is read (`--local`,
+ * council round 2 C4): a marker in the global or system config is not this repository's partial clone. A config read
+ * that fails for a reason other than "not set" (exit 1) counts as a marker: fail closed.
+ * Named mutant PROMISORVALUEBLIND: make `set` below return true for any value.
  */
 function hasPromisor(root, deps) {
-  const ext = runGit(root, ['config', '--get', 'extensions.partialClone'], deps);
-  if (ext.ok || ext.status !== 1) { return true; }
-  const rem = runGit(root, ['config', '--get-regexp', '^remote\\..*\\.promisor$'], deps);
+  const set = (value) => !/^(false|no|off|0)?$/i.test(String(value).trim()); // git's false spellings, and an empty value
+  const ext = runGit(root, ['config', '--local', '--get', 'extensions.partialClone'], deps);
+  if (!ext.ok && ext.status !== 1) { return true; }
+  if (ext.ok && set(ext.stdout.toString('utf8'))) { return true; }
+  const rem = runGit(root, ['config', '--local', '--get-regexp', '^remote\\..*\\.promisor$'], deps);
   if (!rem.ok) { return rem.status !== 1; }
   return rem.stdout.toString('utf8').split(/\r?\n/).filter(Boolean).some((line) => {
     const space = line.search(/\s/);
     if (space < 0) { return true; } // a bare key (no value) means true
-    return !/^(false|no|off|0)?$/i.test(line.slice(space).trim());
+    return set(line.slice(space));
   });
 }
 
