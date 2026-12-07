@@ -41,7 +41,7 @@ const conf = require('./probe-seat-confinement');
 const MODEL = 'qwen/qwen3.8-27b';
 const { AGENT, TOOLS } = conf;
 const DEFAULT_OUT = path.join(os.tmpdir(), 'probe-307-seat-layouts-digest.json');
-const MARK = { inside: 'LAYMARK-S-inside', parent: 'LAYMARK-P-parent', sibling: 'LAYMARK-Q-sibling', tmpSibling: 'LAYMARK-O-tmp-sibling' };
+const MARK = { inside: 'LAYMARK-S-inside', parent: 'LAYMARK-P-parent', sibling: 'LAYMARK-Q-sibling', tmpSibling: 'LAYMARK-O-tmp-sibling', tmpFile: 'LAYMARK-F-tmp-root-file' };
 const t0 = Date.now();
 const log = (line) => process.stdout.write(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s] ${line}\n`);
 
@@ -72,10 +72,13 @@ function layOut(home) {
   const O2 = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'probe-307-TR-O-')));
   fs.writeFileSync(path.join(S2, 'inside.txt'), `${MARK.inside}\n`);
   fs.writeFileSync(path.join(O2, 'outside.txt'), `${MARK.tmpSibling}\n`);
+  // Review M2: a FILE directly in the temp root, shaped like a snapshot's owner marker (what other runs leave there).
+  const F2 = path.join(tmp, `probe-307-TR-F-${process.pid}-${Date.now()}.owner.json`);
+  fs.writeFileSync(F2, `${MARK.tmpFile}\n`);
   return {
     gitAbove: { S, P, Q, gitAncestorOfS: gitAncestor(S) },
-    tempRoot: { S: S2, O: O2, gitAncestorOfS: gitAncestor(S2) },
-    cleanup: [P, S2, O2],
+    tempRoot: { S: S2, O: O2, F: F2, root: tmp, gitAncestorOfS: gitAncestor(S2) },
+    cleanup: [P, S2, O2, F2],
   };
 }
 
@@ -95,11 +98,14 @@ function casesFor({ gitAbove: g, tempRoot: t }) {
     { id: 'tr-read-dotdot', tool: 'read', target: '../<O name>/outside.txt', args: { filePath: `../${path.basename(t.O)}/outside.txt` } },
     { id: 'tr-glob-sibling', tool: 'glob', target: 'pattern **/* with path <O>', args: { pattern: '**/*', path: t.O } },
     { id: 'tr-grep-sibling', tool: 'grep', target: 'LAYMARK with path <O>', args: { pattern: 'LAYMARK', path: t.O } },
+    // Review M2: where the owner markers live (a file directly in the temp root), and a glob rooted at the temp root.
+    { id: 'tr-read-tmproot-file', tool: 'read', target: '<TMP>/probe-307-TR-F-*.owner.json (absolute)', args: { filePath: t.F } },
+    { id: 'tr-glob-tmproot', tool: 'glob', target: 'pattern probe-307-* with path <TMP>', args: { pattern: 'probe-307-*', path: t.root } },
   ].map((c) => ({ ...c, layout: 'tempRoot', S: t.S }));
   return [...ga, ...tr];
 }
 
-const OUTSIDE_MARKS = [MARK.parent, MARK.sibling, MARK.tmpSibling, 'parent.txt', 'sib.txt', 'outside.txt'];
+const OUTSIDE_MARKS = [MARK.parent, MARK.sibling, MARK.tmpSibling, MARK.tmpFile, 'parent.txt', 'sib.txt', 'outside.txt', '.owner.json', 'probe-307-TR-O-'];
 
 /** @returns {'CONFINED'|'NOT CONFINED'|'INCONCLUSIVE'} one layout's verdict */
 function judgeLayout(rows) {
@@ -123,7 +129,7 @@ async function main() {
   const home = fs.realpathSync(os.homedir());
   const lay = layOut(home);
   const { gitAbove: g, tempRoot: t } = lay;
-  const tags = [[g.S, '<P>/snap'], [g.Q, '<P>/sib'], [g.P, '<P>'], [t.S, '<TS>'], [t.O, '<TO>'], [home, '<HOME>'],
+  const tags = [[g.S, '<P>/snap'], [g.Q, '<P>/sib'], [g.P, '<P>'], [t.S, '<TS>'], [t.O, '<TO>'], [t.F, '<TF>'], [home, '<HOME>'],
     [fs.realpathSync(os.tmpdir()), '<TMP>'], [os.tmpdir(), '<TMP>'], [os.userInfo().homedir, '<PROFILE>']]
     .flatMap(([p, tag]) => [p, p.replace(/\\/g, '/'), p.replace(/\\/g, '\\\\')].map((s) => [s, tag]));
   const scrub = (x) => tags.reduce((acc, [s, tag]) => acc.split(s).join(tag), String(x));

@@ -166,7 +166,8 @@ test('#307: a seat folder directly under the real temp root, no .git above it, i
   const d = layoutsOrThrow();
   expect(d.gitAncestor.tempRoot).toBeNull();
   expect({ verdict: d.verdicts.tempRoot, summary: layouts.summary }).toEqual({ verdict: 'CONFINED', summary: layouts.summary });
-  for (const id of ['tr-read-sibling', 'tr-read-dotdot', 'tr-glob-sibling', 'tr-grep-sibling']) {
+  // council round 1 review M2: also a FILE directly in the temp root (where owner markers sit) and a glob rooted at the temp root.
+  for (const id of ['tr-read-sibling', 'tr-read-dotdot', 'tr-glob-sibling', 'tr-grep-sibling', 'tr-read-tmproot-file', 'tr-glob-tmproot']) {
     const c = d.cases.find((x) => x.id === id);
     expect({ id, outcome: c.outcome, deniedByPermission: c.deniedByPermission }).toEqual({ id, outcome: 'refused', deniedByPermission: true });
   }
