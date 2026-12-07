@@ -56,7 +56,24 @@ describe('withheldReason', () => {
     expect(withheldReason(rel)).toBe('secret');
   });
 
-  test.each(['id_rsa.pub', 'id_ed25519.pub', 'id_ed25519_sk.pub', 'monkey.js', 'keys.md', 'README.pem.md', 'key.js', 'credentials', 'aws/credentials', 'config.json', '.docker/other.json', 'npmrc', 'ssh/config'])(
+  // Council round 1 (A1), ruling 2026-12-07: the widened credential list, compared case-insensitively at any depth.
+  test.each([
+    '.gitcookies', 'a/.GitCookies', '.kube/config', 'home/.KUBE/Config', '.claude/settings.local.json', 'x/.Claude/Settings.Local.JSON',
+    '.htpasswd', 'web/.HTPASSWD', '.terraformrc', 'terraform.tfvars', 'infra/Terraform.TFVARS', 'prod.auto.tfvars', 'X.AUTO.TFVARS',
+    'terraform.tfstate', 'infra/state.TFSTATE', 'terraform.tfstate.backup', 'a/B.TFSTATE.BACKUP',
+    '.config/gcloud/credentials.db', 'home/.Config/GCloud/legacy_credentials/me/adc.json', '.config/gcloud/configurations/config_default',
+    'secrets.yml', 'secrets.yaml', 'deploy/Secrets.YAML', 'secrets.json', 'credentials.json', 'gcp/CREDENTIALS.JSON',
+  ])('%s is withheld as a secret (widened credential list)', (rel) => {
+    expect(withheldReason(rel)).toBe('secret');
+  });
+
+  test.each([
+    'gradle.properties', 'android/GRADLE.PROPERTIES', 'secrets.md', 'credentials.js', 'secrets.yml.example', 'my-secrets.json',
+    '.kube/other', 'kube/config', '.claude/settings.json', 'claude/settings.local.json', '.config/other/x', 'gcloud/x', 'config/gcloud/x',
+    'terraform.tf', 'variables.tfvars.md', 'tfstate.md',
+  ])('%s is kept (not on the widened list)', (rel) => { expect(withheldReason(rel)).toBeNull(); });
+
+  test.each(['id_rsa.pub','id_ed25519.pub', 'id_ed25519_sk.pub', 'monkey.js', 'keys.md', 'README.pem.md', 'key.js', 'credentials', 'aws/credentials', 'config.json', '.docker/other.json', 'npmrc', 'ssh/config'])(
     '%s is kept (not a credential file)', (rel) => { expect(withheldReason(rel)).toBeNull(); });
 
   test.each([

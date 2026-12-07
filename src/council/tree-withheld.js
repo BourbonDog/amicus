@@ -7,9 +7,12 @@
  * - 'git': any path with a `.git` segment
  * - 'engine-config': any path with a `.opencode` segment, and `opencode.json` / `opencode.jsonc`
  *   (a tree's engine config would merge into the engine's registered agents)
- * - 'secret': `*.env`, `*.env.*`, `*.envrc`; by exact name `.npmrc` `.netrc` `_netrc` `.pypirc` `.git-credentials` `.dockercfg`
+ * - 'secret': `*.env`, `*.env.*`, `*.envrc`; by exact name `.npmrc` `.netrc` `_netrc` `.pypirc` `.git-credentials` `.gitcookies`
+ *   `.dockercfg` `.htpasswd` `.terraformrc` `terraform.tfvars` `secrets.yml` `secrets.yaml` `secrets.json` `credentials.json`
  *   `id_rsa` `id_dsa` `id_ecdsa` `id_ed25519` (their `.pub` halves are kept); by extension `*.pem` `*.key` `*.p12` `*.pfx`
- *   `*.jks` `*.keystore`; by path `.aws/credentials`, `.docker/config.json`, and the whole `.ssh/` and `.gnupg/` folders
+ *   `*.jks` `*.keystore` `*.auto.tfvars` `*.tfstate` `*.tfstate.backup`; by path `.aws/credentials`, `.docker/config.json`,
+ *   `.kube/config`, `.claude/settings.local.json`, and the whole `.ssh/`, `.gnupg/` and `.config/gcloud/` folders.
+ *   `gradle.properties` is NOT withheld (owner ruling 2026-12-07: an ordinary build file in most projects)
  * - 'instructions': `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` (owner ruling 2026-12-07)
  * - 'amicus-records' (#307 5b fix round 1): amicus's own records, so a seat cannot read Claude's review, a label
  *   map or an earlier verdict: `.claude/amicus_sessions/` whole; a folder named exactly as amicus names a council
@@ -23,8 +26,11 @@
 const INSTRUCTION_FILES = new Set(['agents.md', 'claude.md', 'context.md']);
 /** The folder name amicus gives a run (`council-<runId>`, runId = 8 hex digits), lower-cased. */
 const RUN_FOLDER = /^council-[0-9a-f]{8}$/;
-const SECRET_NAMES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.dockercfg', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'id_ecdsa_sk', 'id_ed25519_sk']);
-const SECRET_EXTENSIONS = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore'];
+const SECRET_NAMES = new Set(['.npmrc', '.netrc', '_netrc', '.pypirc', '.git-credentials', '.gitcookies', '.dockercfg', '.htpasswd', '.terraformrc', 'terraform.tfvars',
+  'secrets.yml', 'secrets.yaml', 'secrets.json', 'credentials.json', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'id_ecdsa_sk', 'id_ed25519_sk']);
+const SECRET_EXTENSIONS = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore', '.auto.tfvars', '.tfstate', '.tfstate.backup'];
+/** Secret files known by their last two path segments. */
+const SECRET_TAILS = new Set(['.aws/credentials', '.docker/config.json', '.kube/config', '.claude/settings.local.json']);
 const SECRET_FOLDERS = new Set(['.ssh', '.gnupg']);
 const ENGINE_CONFIG_FILES = new Set(['opencode.json', 'opencode.jsonc']);
 
@@ -48,11 +54,10 @@ function withheldReason(relPath, ctx = {}) {
   if (folders.some(inRecordFolder) || (ctx.recordFiles && ctx.recordFiles.has(segments.join('/')))) { return 'amicus-records'; }
   const name = segments[segments.length - 1] || '';
   if (name.endsWith('.env') || name.endsWith('.envrc') || name.includes('.env.')) { return 'secret'; }
-  // Named mutant CREDFILESCOPIED: delete the next five lines (common credential files are then copied).
+  // Named mutant CREDFILESCOPIED: delete the next three lines (common credential files are then copied).
   if (SECRET_NAMES.has(name) || SECRET_EXTENSIONS.some((x) => name.endsWith(x))) { return 'secret'; }
-  if (folders.some((f) => SECRET_FOLDERS.has(f))) { return 'secret'; }
-  const tail = segments.slice(-2).join('/');
-  if (tail === '.aws/credentials' || tail === '.docker/config.json') { return 'secret'; }
+  if (folders.some((f, i) => SECRET_FOLDERS.has(f) || (f === '.config' && folders[i + 1] === 'gcloud'))) { return 'secret'; }
+  if (SECRET_TAILS.has(segments.slice(-2).join('/'))) { return 'secret'; }
   if (ENGINE_CONFIG_FILES.has(name)) { return 'engine-config'; }
   if (INSTRUCTION_FILES.has(name)) { return 'instructions'; }
   return null;
