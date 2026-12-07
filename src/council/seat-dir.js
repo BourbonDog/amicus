@@ -16,6 +16,8 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const { TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW } = require('./tree-text');
 
 /** The local tools every seat gets on a tree run, scoped to the copy. */
@@ -82,9 +84,10 @@ function treeRecord(tree) {
 
 /**
  * The tree run's placement rule: the run folder must not sit inside the copy (a seat reading the
- * copy would read the run's sibling sessions), and the copy must not sit inside the project or the
- * run folder (a seat scoped to it would reach the live project or those sessions). Lexical and
- * physical paths are both compared, like the `--tools` placement rule in run-seat-tools.js.
+ * copy would read the run's sibling sessions); the live project must not sit inside the copy (a copy
+ * that is the project, or one of its ancestors, is the live folder); and the copy must not sit inside
+ * the project or the run folder (a seat scoped to it would reach the live project or those sessions).
+ * Lexical and physical paths are both compared, like the `--tools` placement rule in run-seat-tools.js.
  * @param {{tree: {dir: string}, runDir: string, project?: string}} o @returns {string|null}
  */
 function treePlacementRefusal(o) {
@@ -94,6 +97,10 @@ function treePlacementRefusal(o) {
   const dir = o.tree.dir;
   if (inside(o.runDir, dir)) {
     return `the run folder ${o.runDir} sits inside the tree copy ${dir}; a seat that reads the copy must not be able to read the run's sibling sessions, so choose an --out-dir outside it`;
+  }
+  // Named mutant PROJECTINSIDETREE: dropping this lets a copy that holds the live project through.
+  if (inside(o.project, dir)) {
+    return `the project ${o.project} sits inside the tree copy ${dir}; a seat scoped to the copy would read the live project, so the copy must be a separate folder`;
   }
   if (inside(dir, o.project) || inside(dir, o.runDir)) {
     return `the tree copy ${dir} sits inside the project or the run folder; a seat scoped to the copy must not reach the live project or the run's sibling sessions, so the copy must sit outside both`;
@@ -116,9 +123,42 @@ function treeRefusal(o) {
   const typed = (Array.isArray(o.tools) ? o.tools : []).map((s) => String(s).trim().toLowerCase()).filter(Boolean);
   const local = typed.filter((id) => !NON_LOCAL_TOOL_IDS.includes(id));
   if (local.length) { return TREE_WITH_LOCAL_TOOL(local); }
+  if (!usableTreeDir(o.tree)) { return TREE_DIR_UNUSABLE; }
   return treePlacementRefusal(o);
+}
+
+/** The refusal when a tree has no usable folder (seat-dir.js :: usableTreeDir). */
+const TREE_DIR_UNUSABLE = 'a tree run needs tree.dir to name an existing folder by an absolute path; without one the seats would be scoped to the run folder, so nothing was launched';
+
+/**
+ * True when `tree.dir` is a non-empty absolute string naming an existing folder. Without it,
+ * seatDirectoryOpt would give no `directory` and run-launch.js would scope a tool-holding seat to the
+ * run folder itself. Named mutant TREEDIRSHAPE: returning true unconditionally lets that through.
+ * @param {*} tree @returns {boolean}
+ */
+function usableTreeDir(tree) {
+  const dir = tree && typeof tree === 'object' ? tree.dir : undefined;
+  if (typeof dir !== 'string' || !dir || !path.isAbsolute(dir)) { return false; }
+  try { return fs.statSync(dir).isDirectory(); } catch { return false; }
+}
+
+/**
+ * The refusal when a tree run's engine cannot list its tool ids (run-seat-tools.js's validation):
+ * the seats were promised read access and cannot be shown to have it, so the run is not launched.
+ * Named mutant TREETOOLSUNLISTED: dropping the call lets a tree run fall through to the quiet degrade.
+ * @returns {{error: {code: string, message: string}}}
+ */
+function treeToolsUnlisted() {
+  return {
+    error: {
+      code: 'BAD_ARGS',
+      message: 'Error: a tree run gives its seats read, glob and grep on the copy, but the run\'s engine did not list '
+        + 'its tools (no shared server, or the tool-ids endpoint failed), so that access could not be confirmed; nothing was launched',
+    },
+  };
 }
 
 module.exports = {
   TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
+  treeToolsUnlisted,
 };

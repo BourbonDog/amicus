@@ -73,6 +73,31 @@ describe('seat-dir: the one place a seat folder is read (#307 Task 5)', () => {
     test('the run folder inside the copy is refused', () => {
       expect(sd.treeRefusal(o({ runDir: path.join(snap, 'run') }))).toContain('sits inside the tree copy');
     });
+    // Fix round 1, I1 (named mutant TREEDIRSHAPE): a tree with no usable folder would scope the seats
+    // to the run folder (run-launch.js's directory fallback), so it is refused.
+    test.each([
+      ['an empty object', () => ({})],
+      ['an empty dir', () => ({ dir: '' })],
+      ['true', () => true],
+      ['a relative dir', () => ({ dir: path.join('relative', 'snap') })],
+      ['an absolute dir that does not exist', () => ({ dir: path.join(tmp, 'missing') })],
+      ['a file, not a folder', () => { const f = path.join(tmp, 'a-file'); fs.writeFileSync(f, 'x'); return { dir: f }; }],
+    ])('a tree whose folder is unusable is refused: %s', (_label, make) => {
+      expect(sd.treeRefusal(o({ tree: make() }))).toContain('needs tree.dir to name an existing folder by an absolute path');
+    });
+    // Fix round 1, I2 (named mutant PROJECTINSIDETREE): a copy that holds the live project.
+    test('a copy that holds the live project (its parent) is refused, with the run folder outside it', () => {
+      const runOut = fs.mkdtempSync(path.join(os.tmpdir(), 'seat-dir-run-'));
+      try {
+        expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: tmp } }))).toContain(`the project ${project} sits inside the tree copy`);
+        expect(sd.treeRefusal(o({ runDir: runOut, tree: { dir: project } }))).toContain('sits inside the tree copy');
+      } finally { fs.rmSync(runOut, { recursive: true, force: true }); }
+    });
+    test('treeToolsUnlisted is a BAD_ARGS refusal worded for a tree run', () => {
+      const r = sd.treeToolsUnlisted();
+      expect(r.error.code).toBe('BAD_ARGS');
+      expect(r.error.message.startsWith('Error: a tree run gives its seats read, glob and grep')).toBe(true);
+    });
     test('the copy inside the project, or inside the run folder, is refused', () => {
       const inProj = path.join(project, 'snap'); fs.mkdirSync(inProj);
       expect(sd.treeRefusal(o({ tree: { dir: inProj } }))).toContain('sits inside the project or the run folder');

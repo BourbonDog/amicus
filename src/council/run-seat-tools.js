@@ -191,7 +191,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
       // a null agent list comes back. Named mutant EARLYRETURN: restoring
       // `return { error: null }` here lets a task-intent default run launch
       // unverified when the engine lists no tool ids.
-      if (Array.isArray(o.tools) && o.tools.length) {
+      if (o.tree) { return require('./seat-dir').treeToolsUnlisted(); } if (Array.isArray(o.tools) && o.tools.length) { // #307: a tree run refuses too
         return {
           error: {
             code: 'BAD_ARGS',

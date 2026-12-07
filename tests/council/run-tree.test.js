@@ -131,5 +131,47 @@ describe('runCouncil on a tree run (#307 Task 5)', () => {
       const inProj = path.join(project, 'snap'); fs.mkdirSync(inProj);
       return refused({ tree: treeOf(inProj) }, 'sits inside the project or the run folder');
     });
+    // Fix round 1, I1 (TREEDIRSHAPE): no usable folder; I2 (PROJECTINSIDETREE): a copy holding the project.
+    test('with a tree that has no dir', () => refused({ tree: { source: 'ref', files: 1, bytes: 1 } }, 'needs tree.dir'));
+    test('with tree: true', () => refused({ tree: true }, 'needs tree.dir'));
+    test('with a relative tree dir', () => refused({ tree: treeOf('snap') }, 'needs tree.dir'));
+    test('with a tree dir that does not exist', () => refused({ tree: treeOf(path.join(tmp, 'gone')) }, 'needs tree.dir'));
+    test('with the copy holding the project, the run folder outside it', () => {
+      const runOut = fs.mkdtempSync(path.join(os.tmpdir(), 'run-tree-out-'));
+      return refused({ tree: treeOf(tmp), runDir: runOut }, 'sits inside the tree copy')
+        .finally(() => fs.rmSync(runOut, { recursive: true, force: true }));
+    });
+  });
+
+  // Fix round 1, ruling on concern 2 (named mutant TREETOOLSUNLISTED): a tree run whose engine cannot
+  // list its tool ids refuses; a run with no tree keeps today's behaviour and message exactly.
+  describe('when the engine cannot list its tool ids', () => {
+    test('a tree run is refused with the tree sentence, nothing launches', async () => {
+      const launchers = launchersFor();
+      const { exitCode, run } = await runCouncil(base(),
+        { launchers, listEngineToolIdsFn: async () => null, listEngineAgentsFn: agentsFor(TREE_IDS) });
+      expect(exitCode).toBe(1);
+      expect(run.error.code).toBe('BAD_ARGS');
+      expect(run.error.message).toContain('Error: a tree run gives its seats read, glob and grep on the copy');
+      expect(launchers.calls).toHaveLength(0);
+    });
+    test('without a tree, an explicit --tools keeps the old refusal word for word', async () => {
+      const launchers = launchersFor();
+      const { exitCode, run } = await runCouncil(base({ tree: undefined, tools: ['webfetch'] }),
+        { launchers, listEngineToolIdsFn: async () => null, listEngineAgentsFn: agentsFor(['webfetch']) });
+      expect(exitCode).toBe(1);
+      expect(run.error.message).toBe('Error: --tools could not be validated: the run\'s engine did not list its tools '
+        + '(no shared server, or the tool-ids endpoint failed); nothing was launched');
+    });
+    test('without a tree, a defaults-only task run still degrades quietly and launches', async () => {
+      const launchers = fakes.scriptedLaunchers({
+        ...fakes.happyScript('r1'),
+        'r1-ch1': () => fakes.okWave([fakes.mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged', 'complete', 0.03)]),
+      });
+      const { exitCode } = await runCouncil(base({ tree: undefined, intent: 'task' }),
+        { launchers, listEngineToolIdsFn: async () => null, listEngineAgentsFn: agentsFor(['webfetch']) });
+      expect(exitCode).toBe(0);
+      expect(launchers.calls.length).toBeGreaterThan(0);
+    });
   });
 });
