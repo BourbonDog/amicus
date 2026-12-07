@@ -146,9 +146,15 @@ Key semantics:
   `coverage` record to `run.json` and `verdict.json`: `access` (`briefing-only`, or `tree` when the
   run granted seats local tools such as `read` or `grep` through `--tools`, or used `--agent`),
   `tools` (`seats` and `judges`, the tools granted to each), and `parts` (one entry today: the briefing's `briefingBytes`, plus
-  `shown` and `total`, each `{bytes, files}`, when the numbers were declared). The report header
+  `shown` and `total`, each `{bytes, files}`, when the numbers were declared; and `judgeMaterial`,
+  `{shown, total}` in characters, whenever the run's judges were shown a non-empty briefing). The line then ends with
+  `; judges: no tools, shown the material`, or `; judges: no tools, shown <shown> of <total> characters of the
+  material` when the material was cut to fit the judge bundle's cap. A record read back from disk is dropped
+  (and prints no line) when its `shown` exceeds its `total`, when only one of the two is present, or when
+  `judgeMaterial` is not two whole numbers with `shown <= total`. The report header
   and the Workspace print it as one `Coverage: …` line; without the flag the line says the totals
-  were not declared. The MCP tool `amicus_council_run` takes the same four numbers as a
+  were not declared. The line says "plus web tools" only when seats had `webfetch` or `websearch`; any other tool
+  (`todowrite`, say) is listed after `seats:` and the line keeps its briefing-only wording. The MCP tool `amicus_council_run` takes the same four numbers as a
   `coverage` object.
 - `--timeout` is the **per-leg** timeout (existing fanout semantics); there is no run-level
   watchdog in v4.0 — bound the aggregate with your CI job timeout.
@@ -423,6 +429,13 @@ own, at double the output budget it ran at, never requested at the same budget, 
 [When a seat runs out of room](./configuration.md#when-a-seat-runs-out-of-room) and
 [Troubleshooting](./troubleshooting.md#headless-leg-fails-with-output_length).
 
+**A cut judge bundle is announced, not lost** (#307). A review judge's bundle carries at most 300,000
+characters of the material. When the briefing is longer, the run prints one `Note:` on the
+`judge-material-cut` channel (`kind: "info"`, so it never degrades the run or moves the exit code):
+`review judges were shown part of the material`, naming the briefing's size and how much the judges
+were shown, with `Try: send a smaller briefing, or split the review`. Findings about the part that was
+not shown may be voted `unverifiable`. The coverage record and line carry the same two numbers.
+
 **Read the tiers correctly.** A task run's report carries the line *"Tiers report peer concurrence,
 never verification."* directly under the tier counts, and the chair's own packet carries the same
 caveat beside the adjudications it is weighing. Peer agreement on a generative bench is correlation
@@ -567,7 +580,8 @@ one round.
 
 **Exactly one round** — there is no second defense/re-vote cycle; whatever remains unsettled
 after the re-vote keeps its final tier. **Unchecked findings are not reopened** — only Contested
-and Disputed findings go back for defense. A re-vote line may still say `unverifiable`, and the
+and Disputed findings go back for defense. A dispute always keeps a finding out of Unchecked, so a
+finding with one dispute, no agree and an `unverifiable` vote is Contested and is reopened. A re-vote line may still say `unverifiable`, and the
 final tally counts it as `basis.u`.
 
 **Where it shows up:**
@@ -985,26 +999,44 @@ A finding with `unchecked` text or an `unverifiable` vote adds optional keys to 
 | `findings[].unattributedPeerDrops` | **v4.8**, optional, integer `> 0` only — a count of the votes excluded from `basis` that the engine could not attribute to anyone. **Two shapes produce it.** (1) *Raiser named:* the alias fallback excluded a vote while exactly one side of the pair (the finding's `raiserSeat` or the vote's `seat`) carried a seat id and the other did not — a seat-less vote sharing the raiser's alias cannot be told apart from the raiser's own, so excluding it is the safe call **and** may be discarding a real twin's signal. (2) *Raiser not named:* the finding's `raiser` is empty or missing and so is the vote's `judge`, so the vote may be the unnamed raiser's own. ⚠️ **Neither shape includes a vote the seat ids settled.** When the vote and the finding both carry a seat id the engine knows whose vote it is, so excluding it *attributes* it rather than losing it and nothing is announced — this count is for genuine ambiguity only. Emitted only when `> 0`, so a document with no unattributable drop is byte-identical to a pre-v4.8 one. ⚠️ **On shape (1) this field announces the drop; it does not change it.** That vote was already excluded from `basis` before v4.8 and still is — deliberately, by owner ruling R2. ⚠️ **And shape (1) records a POSSIBLE loss, not an established one.** A seat-less vote sharing the raiser's alias is *either* a real twin's signal being discarded *or* the raiser's own vote being correctly excluded — the shape is defined by the engine not being able to tell, so it cannot also be read as knowing. Not being able to tell is precisely why the drop is **announced** rather than silently taken. SI-22.1 / SI-22.2 track that possibility, which this release does not close; they do not record a loss anyone has established. ⚠️ **On shape (2) the exclusion *is* the change**, and `basis` moves: those votes used to be counted, which let an unnamed raiser corroborate its own finding. It is not yet rendered anywhere. As of v4.8 T2.3 the only **artifacts** it reaches are the tally documents — `tally.json`, and `tally-provisional.json` on a debate run, which is the same `tally()` record written as an audit artifact before any debate leg launches. `verdict.js`'s findings literal is closed and does not copy it, so it never reaches `verdict.json`; `debate.json`'s findings rows are built from a separate closed literal, so it never reaches those either; and no renderer (`council report`, the Workspace matrix, the defense brief) displays it. ⚠️ It **is** present in memory, on the `byRaiser` rows `debate.js`'s `debateTargets` hands to the defense brief — the brief simply never prints it. |
 | `tierCounts` | Convenience totals across all findings — this is what `renderRecord`'s human-readable summary prints. The four older tiers are always present; `Unchecked` (**#307**) is added only when at least one finding is in it. |
 
-**The peers-only tier cascade** (`assignTier(a, d, u, marked)` — rules are tried in this order):
+**The peers-only tier cascade** (`assignTier(a, d, u, marked, liftable)` — rules are tried in this order):
 
 | Condition | Tier | Confidence |
 |---|---|---|
 | `d >= 2 && d > a` | Disputed | solid |
-| the raiser marked the finding `unchecked`, or `u >= 1 && u >= a` (**#307**) | Unchecked | thin if `a+d<=1`, else solid |
+| `d === 0` and either the raiser marked the finding `unchecked` and two agreeing peers did not lift the mark (see below), or `u >= 1 && u >= a` (**#307**) | Unchecked | thin if `a+d<=1`, else solid |
 | `a >= 2 && a > d`, or `a === 1 && d === 0` | Confirmed | solid (≥2 agree) / thin (lone peer) |
 | `d >= 1` (and not Disputed) | Contested | thin if `a+d<=1`, else solid |
 | else (`a === 0 && d === 0`) | Singleton | thin |
 
-Disputed is decided first, so a finding the raiser marked and two peers dispute is Disputed. By
-default judges have no tools, and a raiser's mark is not lifted by a judge's agreement in this
-release (whatever tools the run granted), so a marked finding is Unchecked unless it is Disputed:
-with two agrees and no dispute it is Unchecked, not Confirmed. A run with no mark and no
-`unverifiable` vote gets exactly the tiers the first, third, fourth and fifth rows give. Review judges are
+Disputed is decided first, so a finding the raiser marked and two peers dispute is Disputed. A dispute
+always keeps a finding out of Unchecked (the rule needs `d === 0`): one dispute with no agree is
+Contested, so the debate round can reopen it, where it used to sit in Unchecked. A raiser's mark is
+**lifted** when at least two peers agree (`a >= 2`) and the run showed its judges the material
+(`liftable`, which the engine takes from `meta.judgeMaterial`, set when the run's judges were shown a
+non-empty briefing; a cut material still counts, and the cut is disclosed separately). A lifted
+finding is Confirmed, and keeps its `unchecked` string in `tally.json` and `verdict.json`; the reports print it
+under its tier as `Raiser's note (could not check at the time): <text>`, while under Unchecked it reads
+`Could not check: <text>`. One agreeing peer does not lift a mark, and neither does a
+hand-assembled tally input (CLI `council tally`, MCP `amicus_council_tally`) that omits
+`meta.judgeMaterial`: there a marked finding with two agrees and no dispute is Unchecked. A run with no
+mark and no `unverifiable` vote gets exactly the tiers the first, third, fourth and fifth rows give. Review judges are
 shown the material the seats reviewed (the run's briefing, fenced as reference text, at the end of the
 bundle) and are told to check each finding against it before voting; they vote `unverifiable` only
 when a claim depends on something outside what they were shown. A run whose seats saw only the
 briefing may still show fewer Confirmed findings than before, for claims that rest on code outside
-the briefing. The material is appended in full with no cap, so a large briefing enlarges every judge prompt by its size; the `--max-cost` estimate is computed from the length of the prompt being launched, so it counts that.
+the briefing. The material is capped at 300,000 characters (`JUDGE_MATERIAL_CAP_CHARS`): a longer
+briefing is cut at the last line break within 2,000 characters before the cap (else exactly at the cap, never inside a
+surrogate pair), and the last line inside the fence says `[material cut to fit: <shown> of <total>
+characters shown; the rest was not shown to you]`. A cut also raises one `Note:` on the `judge-material-cut` channel (`kind: "info"`, so the
+exit code does not move) and the coverage line says how much the judges were shown. Below the cap the bundle carries the whole briefing, so a briefing near the cap still enlarges every
+judge prompt by about its size; the `--max-cost` estimate is computed from the length of the prompt being launched, so it counts that.
+
+**What the material exposes.** The material is the briefing, which in the review workflow is the pull
+request's diff, written by the PR's author. It is shown to judges inside a fence with a lead-in saying it is
+reference material, but text inside it can still try to steer a judge's votes or imitate the bundle's own headings, and
+nothing but the fence and the lead-in stops that. Seats and task-mode judges have the same exposure to
+the briefing they are given.
 
 A lone corroborating peer (`a=1, d=0`) ranks as **Confirmed (thin)** — it must not rank weaker than
 a lone disputing peer (`a=0, d=1`, which is **Contested (thin)**). A 2-vs-2 split is **Contested**
@@ -1158,7 +1190,7 @@ built, so re-rendering an older `verdict.json` shows them too — plus a **Notes
 informational records (e.g. a task run's ledger-skipped announcement), the **adjudication
 matrix** (finding × judge, `✓`/`✗`/`–`, `?` for `unverifiable` or any other verdict outside those three, and blank for no
 vote, with `*` marking the raiser's own vote), the **peers-only street-cred table**, **findings grouped by
-tier** (Disputed first; an Unchecked section, with each raiser's "Could not check" note, only when a finding is in that tier), and a **cost table** (per-model status/duration/cost + wave total,
+tier** (Disputed first; an Unchecked section, with each raiser's "Could not check" note, only when a finding is in that tier; a mark that was lifted prints under its own tier as "Raiser's note (could not check at the time)"), and a **cost table** (per-model status/duration/cost + wave total,
 sourced from `runStats[].usage`).
 
 ⚠️ **v4.8 — on a bench that repeats an alias, the matrix is keyed by SEAT.** When `verdict.json`

@@ -324,10 +324,11 @@ engine's tally computed (see *Key mechanics → §5.2 Scoring*, and COUNCIL-DESI
 cascade): **Disputed** (strong peer pushback — `d ≥ 2` and `d > a`), **Confirmed** (≥ 2 peer
 agreements, agrees dominate — or a lone corroborating peer with zero disputes), **Contested** (at
 least one live dispute), **Singleton** (no peer engagement at all — zero agreements, zero
-disputes). A fifth tier, **Unchecked**, holds findings no judge could check: the raiser marked the
-finding `unchecked` (one sentence naming the thing it was not shown that would make the claim false if it turned out differently), or at
-least one judge voted `unverifiable` and unverifiable votes are at least as many as agrees.
-Disputed is decided first, so a marked finding that two peers dispute is still Disputed.
+disputes). A fifth tier, **Unchecked**, holds findings the council could not check, and never one anybody disputed:
+the raiser marked the finding `unchecked` (one sentence naming the thing it was not shown that would make the claim false if it turned out differently) and fewer than two peers agreed, or at
+least one judge voted `unverifiable` and unverifiable votes are at least as many as agrees. A mark is lifted, and the
+finding is Confirmed, when at least two peers agree and the run showed its judges the material (`meta.judgeMaterial`); the note stays on the finding as the raiser's.
+Disputed is decided first, so a marked finding that two peers dispute is still Disputed, and one dispute with no agree makes it Contested.
 Review judges are shown the material the seats reviewed (fenced, at the end of the bundle) and are told to check each finding against it; they vote `unverifiable` only when a claim depends on something they were not shown. A run whose seats saw only the
 briefing may show fewer Confirmed findings than before, for claims that rest on code outside it. The run's
 `coverage` record (access, tools, bytes shown) says what the council was shown; `--coverage <file>`
@@ -336,7 +337,7 @@ declares the size of the whole material.
 record any override in `tierOverride: {from, to, reason}` on that finding's decision entry. Present
 the tiers in this order: Confirmed first (bulk decision), then Disputed and Contested and Singleton
 individually in the judgment tier, and Unchecked findings individually too, with the raiser's
-`unchecked` sentence beside each ("Could not check: …").
+`unchecked` sentence beside each ("Could not check: …"); a Confirmed finding whose mark was lifted shows it as "Raiser's note (could not check at the time): …".
 
 **Scale-down:** In a 1-model run there is no peer-confidence data, so present every finding individually for decision (no tiers). In a 2-model run the Confirmed tier rests on thin cross-review (one ranker per review, per Stage 0) — say so when presenting it.
 
@@ -370,7 +371,7 @@ This is one tier with four sub-types presented separately. Present each finding 
 - **Disputed** (`d ≥ 2` and `d > a` — strong peer pushback, the finding itself may be wrong): For each finding show the claim, severity, which model raised it, which peers dispute it and why. Ask for a decision before proceeding to the next: **accept / deny / modify**.
 - **Contested** (`d ≥ 1` with a meaningful split): For each finding show the claim and severity, which model raised it, who agreed, who disputed, and the one-line reasons from the adjudications. Ask for a decision before proceeding to the next: **accept / deny / modify**.
 - **Singleton** (only the original raiser; all other judges were neutral or silent — `a === 0` and `d === 0`): For each finding show the claim and severity and that no other judge engaged with it. Name the sole raiser. Ask for a decision before proceeding to the next: **accept / deny / modify**.
-- **Unchecked** (the raiser marked it `unchecked`, or `u ≥ 1` and `u ≥ a`, and it is not Disputed — the council could not check the claim against the material): For each finding show the claim and severity, the raiser's `unchecked` sentence, and any `unverifiable` votes. Say it is neither confirmed nor refuted, and check it yourself or ask the user to before deciding. Ask for a decision before proceeding to the next: **accept / deny / modify**. Debate mode does not reopen an Unchecked finding.
+- **Unchecked** (no dispute, and either the raiser marked it `unchecked` and two agreeing peers did not lift the mark, or `u ≥ 1` and `u ≥ a` — the council could not check the claim against what it was shown): For each finding show the claim and severity, the raiser's `unchecked` sentence, and any `unverifiable` votes. Say it is neither confirmed nor refuted, and check it yourself or ask the user to before deciding. Ask for a decision before proceeding to the next: **accept / deny / modify**. Debate mode does not reopen an Unchecked finding.
 
 **Recording decisions.** Keep a running decision log throughout this stage — every finding's
 outcome (accepted / denied / modified, with any modification noted) — and write it to
@@ -529,7 +530,7 @@ memory and `run.json`, never in any judge-visible file. The judge legs run in a 
 subdirectory of the run folder precisely so a wandering judge cannot read the de-anonymized
 `review-<model>.md` files sitting next to it.
 
-In a review run the bundle also ends with the material the seats reviewed (the run's briefing), fenced as reference text and appended in full with no cap.
+In a review run the bundle also ends with the material the seats reviewed (the run's briefing), fenced as reference text and capped at 300,000 characters (a longer briefing is cut at the last line break within 2,000 characters before the cap, else at the cap, and the last line inside the fence says how much was shown). The material is the briefing, which in the review workflow is the pull request's diff, written by the PR's author; text inside the fence can still try to steer a judge's votes or imitate the bundle's headings, and nothing but the fence and its lead-in stops that. Seats and task-mode judges have the same exposure.
 
 The **identical** bundle goes to every judge. Because no judge can tell which review is its own, each model unknowingly ranks and adjudicates its own review — this is the anti-favoritism mechanism, not a bug. Self-bias washes out symmetrically across judges rather than systematically inflating any one model.
 
