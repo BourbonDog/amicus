@@ -37,4 +37,16 @@ function renderMismatchMessage(reason, dir, agent) {
     + 'knowingly (v4.9.7 behaviour). Nothing was launched.';
 }
 
-module.exports = { renderMismatchMessage };
+/**
+ * Council round 3 C3: the phrase a skipped default copy's notice names for a render mismatch (the run then goes on
+ * without the copy, so nothing in it says the run was refused or that nothing was launched).
+ * @param {string} reason as renderMismatchMessage @param {string} [agent] @returns {string}
+ */
+function renderMismatchReason(reason, agent) {
+  if (agent && /^external_directory\[/.test(String(reason))) {
+    return `an opencode.json the engine loaded gives amicus's ${agent} agent an external_directory entry that allows or asks (${runText(reason)})`;
+  }
+  return `the engine rendered the council agents differently from what this run registered (${runText(reason)})`;
+}
+
+module.exports = { renderMismatchMessage, renderMismatchReason };

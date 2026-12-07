@@ -83,6 +83,8 @@ async function listEngineAgents(shared, directory) {
  */
 const TOOL_OUTPUT_TAIL = /[\\/]opencode[\\/]tool-output[\\/]\*$/i;
 const TOOL_OUTPUT_REASON = 'the engine re-added access to its tool-output folder, so the seat is not confined; amicus refused the run';
+/** Council round 3 C3: the phrase a skipped default copy's notice names for this refusal (the run then goes on). */
+const toolOutputReason = (agent) => `the engine re-added access to its tool-output folder for amicus's ${agent} agent, so that agent would not be confined to the copy`;
 
 /**
  * 5c fix round 1 (review I1): the refusal for a re-added tool-output allow, separate from the
@@ -273,5 +275,5 @@ function isPhysicallyInside(child, parent) {
 
 module.exports = {
   verificationDirectories, listEngineAgents, verifyAgentRendering, verifyAgentFields,
-  resolvePhysicalPath, isPhysicallyInside, toolOutputRefusal,
+  resolvePhysicalPath, isPhysicallyInside, toolOutputRefusal, toolOutputReason,
 };

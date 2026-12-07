@@ -17,25 +17,25 @@
  */
 'use strict';
 
-const NOTHING_LAUNCHED = /[,;.]?\s*(so )?nothing was launched\.?$/i;
-const TOOLS_UNLISTED_REASON = "the run's engine did not list its tools, so the seats' read access to the copy could not be confirmed";
+const { TOOLS_UNLISTED_REASON } = require('./seat-dir');
+/** The reason named when a refusal carries none of its own (every gate refusal does today: run-seat-tools.js). */
+const UNNAMED_REASON = 'a check before launch did not accept the copy';
 
 /** True for a tree nobody typed. Named mutants: DEFAULTDOORREFUSES (return false), TYPEDDOORFALLSBACK (return !!o.tree). */
 function fallsBack(o) { return !!(o.tree && o.tree.defaulted === true); }
 
 /**
- * The plain reason of a gate refusal, for the skipped notice: no `Error: ` lead, only its first clause (a render
- * mismatch's advice after ` — ` and a tool-output refusal's sentences after the first are for a typed run), and no
- * "nothing was launched" (the run goes on).
- * @param {{message?: string, toolsUnlisted?: boolean}} gate @returns {string}
+ * The reason of a gate refusal, for the skipped notice. Council round 3 C3: each refusal that can reach here carries a
+ * short phrase chosen beside its sentence (`error.reason`: run-seat-tools.js, seat-dir.js :: treeRefusalOf,
+ * launch-check-text.js, run-seat-tools-verify.js :: toolOutputReason); the notice names that, never a sentence cut
+ * down (which could still say "amicus refused the run" while the run goes on).
+ * Named mutant TRIMMEDREASON: return the refusal's message with its `Error: ` lead removed instead.
+ * @param {{error?: {reason?: string}, toolsUnlisted?: boolean}} gate @returns {string}
  */
 function refusalReason(gate) {
-  if (gate.toolsUnlisted) { return TOOLS_UNLISTED_REASON; }
-  let s = String(gate.error && gate.error.message).replace(/^Error:\s*/, '');
-  s = s.split(' — ')[0];
-  const end = s.search(/\.\s/);
-  if (end > 0) { s = s.slice(0, end); }
-  return s.replace(NOTHING_LAUNCHED, '');
+  const r = gate.error && gate.error.reason;
+  if (typeof r === 'string' && r.trim()) { return r; }
+  return gate.toolsUnlisted ? TOOLS_UNLISTED_REASON : UNNAMED_REASON;
 }
 
 /** Release the default copy and drop it from the run (no notice: the caller says why once the no-tree gate has passed). */

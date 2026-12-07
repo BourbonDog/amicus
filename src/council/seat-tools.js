@@ -206,7 +206,7 @@ function resolveSeatTools({ intent, optIn = [], declaredIds = null } = {}) {
     if (unknown.length) {
       const offered = declaredIds.filter((id) => !Object.prototype.hasOwnProperty.call(REFUSED_TOOL_IDS, id)).sort();
       return {
-        ok: false, code: 'BAD_ARGS',
+        ok: false, code: 'BAD_ARGS', reason: `the run's engine does not declare ${unknown.join(', ')}`, // council round 3 C3
         message: `--tools: the engine does not declare ${unknown.join(', ')}; it declares: ${offered.join(', ')}`,
       };
     }

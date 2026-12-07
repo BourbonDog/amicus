@@ -66,14 +66,16 @@ function expectNoTreeRun(launchers, tree, reason) {
   expect(notices[0]).toMatch(/^Notice: the working-tree copy a review run makes by default was skipped \(/);
   expect(notices[0]).toContain(reason);
   expect(notices[0]).not.toContain('nothing was launched');
+  // Council round 3 C3: the run goes on, so the notice never says it was refused or that nothing was launched.
+  expect(notices[0]).not.toMatch(/refused the run|nothing was launched/i);
 }
 
 describe('an untyped default tree refused at the engine door falls back to no tree', () => {
   test.each([
-    ['no usable folder', () => treeOf(path.join(tmp, 'gone')), 'needs tree.dir to name an existing folder'],
-    ['an unknown source', () => treeOf(snap, { source: 'nowhere' }), 'needs tree.source to be working-tree, ref or folder'],
-    ['the copy holding the project', () => treeOf(tmp), 'sits inside the tree copy'],
-    ['a .git above the copy', () => { fs.mkdirSync(path.join(tmp, '.git')); return treeOf(snap); }, 'holds .git'],
+    ['no usable folder', () => treeOf(path.join(tmp, 'gone')), '(the copy has no usable folder)'],
+    ['an unknown source', () => treeOf(snap, { source: 'nowhere' }), '(the copy names no known source)'],
+    ['the copy holding the project', () => treeOf(tmp), '(the run folder sits inside the copy)'],
+    ['a .git above the copy', () => { fs.mkdirSync(path.join(tmp, '.git')); return treeOf(snap); }, "holds .git); the engine would treat that whole repository as the seats' project, so the seats would not be confined to the copy)"],
   ])('%s: the run goes ahead briefing-only and names the reason', async (_n, make, reason) => {
     const tree = make();
     tree.defaulted = true;
@@ -100,7 +102,7 @@ describe('an untyped default tree refused at the engine door falls back to no tr
     expect(exitCode).toBe(0);
     expect(tree.released).toBe(1);
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain('cannot be combined with --agent');
+    expect(notices[0]).toContain("(the run names --agent, which runs every leg on the engine's own agent, not on a copy)");
   });
 
   test('a usable default tree is not dropped', async () => {
@@ -172,13 +174,31 @@ describe('council round 2 A1: any engine-door refusal of a default tree', () => 
     expect(notices[0]).not.toContain('--agent Plan'); // a typed run's advice is not the skipped notice's reason
   });
 
+  // Council round 3 C3: the notice names each refusal's own short reason, chosen beside its sentence; never the sentence
+  // cut down ("amicus refused the run", "Nothing was launched." and the typed run's advice stay out). Named mutant
+  // TRIMMEDREASON (tree-fallback.js :: refusalReason returns the message minus `Error: `): both rows redden.
+  const tail = '), so the seats have no read access this run and see the briefing only; pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.';
+  const head = 'Notice: the working-tree copy a review run makes by default was skipped (';
+  test.each([
+    ['render mismatch', WIDEN, "an opencode.json the engine loaded gives amicus's council-seat agent an external_directory entry that allows or asks (external_directory[/elsewhere/*]=allow is allowed after the wildcard deny)"],
+    ['tool output', TOOL_OUTPUT, "the engine re-added access to its tool-output folder for amicus's council-seat agent, so that agent would not be confined to the copy"],
+  ])('the %s notice, word for word', async (_n, extra, reason) => {
+    const tree = treeOf(snap);
+    tree.defaulted = true;
+    const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
+    const { exitCode } = await runCouncil(base(tree), deps(launchers, { listEngineAgentsFn: lister(tree, extra, (d) => d === snap) }));
+    expect(exitCode).toBe(0);
+    expect(notices).toEqual([`${head}${reason}${tail}`]);
+    expect(notices[0]).not.toMatch(/refused|nothing was launched|--agent Plan|--no-trust-project-config/i);
+  });
+
   test('the engine does not declare a tree tool: falls back (the no-tree seats hold no tools)', async () => {
     const tree = treeOf(snap);
     tree.defaulted = true;
     const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
     const { exitCode } = await runCouncil(base(tree), deps(launchers, { listEngineToolIdsFn: jest.fn(async () => ['grep', 'read']) }));
     expect(exitCode).toBe(0);
-    expectNoTreeRun(launchers, tree, 'glob');
+    expectNoTreeRun(launchers, tree, "(the run's engine does not declare glob)");
   });
 
   test('a mismatch that persists without the tree: refused with the no-tree refusal, no tree notice', async () => {

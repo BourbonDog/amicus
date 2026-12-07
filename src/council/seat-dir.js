@@ -139,7 +139,7 @@ function treeRecord(tree) {   // the ref is capped here so run.json, coverage an
  * that is the project, or one of its ancestors, is the live folder); and the copy must not sit inside
  * the project or the run folder (a seat scoped to it would reach the live project or those sessions).
  * Lexical and physical paths are both compared, like the `--tools` placement rule in run-seat-tools.js.
- * @param {{tree: {dir: string}, runDir: string, project?: string}} o @returns {string|null}
+ * @param {{tree: {dir: string}, runDir: string, project?: string}} o @returns {{sentence: string, reason: string}|null}
  */
 function treePlacementRefusal(o) {
   const { isPathInside } = require('../project-root-allowlist');
@@ -147,54 +147,65 @@ function treePlacementRefusal(o) {
   const inside = (child, parent) => isPathInside(child, parent) || isPhysicallyInside(child, parent);
   const dir = o.tree.dir;
   if (inside(o.runDir, dir)) {
-    return `the run folder ${o.runDir} sits inside the tree copy ${dir}; a seat that reads the copy must not be able to read the run's sibling sessions, so choose an --out-dir outside it`;
+    return refusalOf(`the run folder ${o.runDir} sits inside the tree copy ${dir}; a seat that reads the copy must not be able to read the run's sibling sessions, so choose an --out-dir outside it`, 'the run folder sits inside the copy');
   }
   // Named mutant PROJECTINSIDETREE: dropping this lets a copy that holds the live project through.
   if (inside(o.project, dir)) {
-    return `the project ${o.project} sits inside the tree copy ${dir}; a seat scoped to the copy would read the live project, so the copy must be a separate folder`;
+    return refusalOf(`the project ${o.project} sits inside the tree copy ${dir}; a seat scoped to the copy would read the live project, so the copy must be a separate folder`, 'the project sits inside the copy');
   }
   if (inside(dir, o.project) || inside(dir, o.runDir)) {
-    return `the tree copy ${dir} sits inside the project or the run folder; a seat scoped to the copy must not reach the live project or the run's sibling sessions, so the copy must sit outside both`;
+    return refusalOf(`the tree copy ${dir} sits inside the project or the run folder; a seat scoped to the copy must not reach the live project or the run's sibling sessions, so the copy must sit outside both`, 'the copy sits inside the project or the run folder');
   }
   return null;
 }
 
 /**
- * The engine door's tree refusals, as a sentence with no leading `Error: ` (the caller adds it), or
- * null when the run has no tree or the tree run is allowed.
+ * The engine door's tree refusals: `{sentence, reason}` (the sentence has no leading `Error: `, the caller adds it;
+ * `reason` is the short phrase a skipped default copy's notice names, council round 3 C3), or null when the run has
+ * no tree or the tree run is allowed. `treeRefusal(o)` gives the sentence alone.
  * @param {{tree?: object, agent?: string, intent?: string, tools?: string[], runDir: string, project?: string}} o
- * @returns {string|null}
+ * @returns {{sentence: string, reason: string}|null}
  */
-function treeRefusal(o) {
+function treeRefusalOf(o) {
   if (!o.tree) { return null; }
-  if (o.agent) { return TREE_WITH_AGENT; }
-  if (o.intent === 'task') { return TREE_NEEDS_REVIEW; }
+  if (o.agent) { return refusalOf(TREE_WITH_AGENT, "the run names --agent, which runs every leg on the engine's own agent, not on a copy"); }
+  if (o.intent === 'task') { return refusalOf(TREE_NEEDS_REVIEW, 'the run is a task run, and a copy is for review runs only'); }
   const { NON_LOCAL_TOOL_IDS } = require('./seat-tools');
   // Normalized the way seat-tools.js :: normalizeIds does, so `WebFetch` is not mistaken for a local id.
   const typed = (Array.isArray(o.tools) ? o.tools : []).map((s) => String(s).trim().toLowerCase()).filter(Boolean);
   const local = typed.filter((id) => !NON_LOCAL_TOOL_IDS.includes(id));
-  if (local.length) { return TREE_WITH_LOCAL_TOOL(local); }
-  return treeOwnRefusal(o);
+  if (local.length) { return refusalOf(TREE_WITH_LOCAL_TOOL(local), `the run asks for a local tool (${local.join(', ')}), which a copy cannot be combined with`); }
+  return treeOwnRefusalOf(o);
 }
+
+/** The sentence of treeRefusalOf, or null. @returns {string|null} */
+function treeRefusal(o) { const r = treeRefusalOf(o); return r ? r.sentence : null; }
 
 /**
  * The refusals that come from the tree itself (not from what the caller combined it with): no usable folder, an
  * unknown source, the placement rule, a `.git` above the copy. An untyped default tree refused for one of these
  * falls back to a run with no tree (tree-fallback.js, council round 1 C4); a typed one is refused.
- * @param {{tree: object, runDir: string, project?: string}} o @returns {string|null}
+ * @param {{tree: object, runDir: string, project?: string}} o @returns {{sentence: string, reason: string}|null}
  */
-function treeOwnRefusal(o) {
+function treeOwnRefusalOf(o) {
   if (!o.tree) { return null; }
-  if (!usableTreeDir(o.tree)) { return TREE_DIR_UNUSABLE; }
+  if (!usableTreeDir(o.tree)) { return refusalOf(TREE_DIR_UNUSABLE, 'the copy has no usable folder'); }
   // Named mutant TREESOURCEUNCHECKED: dropping this lets a tree with no known source through, to be briefed with the neutral sentence.
-  if (!TREE_SOURCES.includes(o.tree.source)) { return TREE_SOURCE_UNKNOWN; }
+  if (!TREE_SOURCES.includes(o.tree.source)) { return refusalOf(TREE_SOURCE_UNKNOWN, 'the copy names no known source'); }
   const placed = treePlacementRefusal(o);
   if (placed) { return placed; }
   // C1 (measured): a `.git` at or above the copy makes the engine treat that whole repository as the seat's project.
   const { gitAncestorCheck, gitAboveReason } = require('./tree-git-above');
   const above = gitAncestorCheck(o.tree.dir);
-  return above ? `${gitAboveReason(above.dir, above.unsure)}; nothing was launched` : null;
+  if (!above) { return null; }
+  return refusalOf(`${gitAboveReason(above.dir, above.unsure)}; nothing was launched`, gitAboveReason(above.dir, above.unsure));
 }
+
+/** The sentence of treeOwnRefusalOf, or null. @returns {string|null} */
+function treeOwnRefusal(o) { const r = treeOwnRefusalOf(o); return r ? r.sentence : null; }
+
+/** Council round 3 C3: a refusal's sentence and the short reason the skipped notice names (never cut from the sentence). */
+function refusalOf(sentence, reason) { return { sentence, reason }; }
 
 /** The refusal when a tree has no usable folder (seat-dir.js :: usableTreeDir). */
 const TREE_DIR_UNUSABLE = 'a tree run needs tree.dir to name an existing folder by an absolute path; without one the seats would be scoped to the run folder, so nothing was launched';
@@ -218,6 +229,8 @@ function usableTreeDir(tree) {
  * `toolsUnlisted` marks it as a tree-specific refusal, so an untyped default tree falls back instead (tree-fallback.js).
  * @returns {{error: {code: string, message: string}, toolsUnlisted: true}}
  */
+/** The phrase a skipped default copy's notice names for that refusal (council round 3 C3). */
+const TOOLS_UNLISTED_REASON = "the run's engine did not list its tools, so the seats' read access to the copy could not be confirmed";
 function treeToolsUnlisted() {
   return {
     toolsUnlisted: true,
@@ -225,11 +238,12 @@ function treeToolsUnlisted() {
       code: 'BAD_ARGS',
       message: 'Error: a tree run gives its seats read, glob and grep on the copy, but the run\'s engine did not list '
         + 'its tools (no shared server, or the tool-ids endpoint failed), so that access could not be confirmed; nothing was launched',
+      reason: TOOLS_UNLISTED_REASON,
     },
   };
 }
 
 module.exports = {
   TREE_SEAT_SENTENCE_NEUTRAL, treeSeatSentence, treeSourceOf, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
-  treeOwnRefusal, treeToolsUnlisted,
+  treeRefusalOf, treeOwnRefusal, treeToolsUnlisted, TOOLS_UNLISTED_REASON,
 };
