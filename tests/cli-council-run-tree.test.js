@@ -228,7 +228,8 @@ describe('accepted', () => {
   test('--tree-ref 1234 as the CLI parses it (text) names a tag 1234 and its commit', async () => {
     const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: tmp, encoding: 'utf8' });
     git('init', '-q');
-    git('add', 'briefing.md');
+    fs.writeFileSync(path.join(tmp, 'notes.txt'), 'n');
+    git('add', 'briefing.md', 'notes.txt'); // the briefing is this run's own file: the copy leaves it out, so 1 file, not 2
     git('commit', '-q', '-m', 'one');
     git('tag', '1234');
     const commit = git('rev-parse', 'HEAD').stdout.trim();

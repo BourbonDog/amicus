@@ -16,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { withheldReason } = require('./tree-withheld');
+const { makeExcluder, physical } = require('./tree-exclude');
 const { resolveBelow } = require('../utils/fence-resolver');
 const names = require('../utils/fence-names');
 
@@ -170,7 +171,7 @@ function capMessage(reason, counters, caps) {
  *   withheld: Record<string, number>, release: function(): void}}
  *   | {ok: false, code: 'BAD_ARGS', message: string}}
  */
-function snapshotFromFolder(fromDir, runId, deps = {}) {
+function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
   try {
     if (!fs.statSync(fromDir).isDirectory()) { throw new Error('not a folder'); }
   } catch {
@@ -185,6 +186,13 @@ function snapshotFromFolder(fromDir, runId, deps = {}) {
   const counters = { files: 0, bytes: 0 };
   const withheld = { secret: 0, 'engine-config': 0, instructions: 0, git: 0, 'not-a-file': 0, unreadable: 0 };
   const fail = (message) => { release(); return { ok: false, code: 'BAD_ARGS', message }; };
+  const excluded = makeExcluder(exclude, deps);
+  const fromPhys = physical(fromDir);
+  const records = (childAbs, childRel, lower) => { // a folder or file that is one of amicus's own records
+    if (excluded(path.join(fromPhys, childRel))) { return true; }
+    const recordDirs = new Set(lower.endsWith('-council') && fs.existsSync(path.join(childAbs, 'run.json')) ? [childRel.toLowerCase()] : []);
+    return withheldReason(`${childRel}/x`, { recordDirs }) === 'amicus-records';
+  };
   const walk = (abs, rel) => {
     let entries;
     try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch (err) {
@@ -200,10 +208,12 @@ function snapshotFromFolder(fromDir, runId, deps = {}) {
         // A withheld folder (.git, .opencode) is skipped whole and counted once under its reason.
         const lower = e.name.toLowerCase();
         if (lower === '.git' || lower === '.opencode') { withheld[withheldReason(childRel)] += 1; continue; }
+        if (records(childAbs, childRel, lower)) { withheld['amicus-records'] = (withheld['amicus-records'] || 0) + 1; continue; }
         const err = walk(childAbs, childRel);
         if (err) { return err; }
         continue;
       }
+      if (excluded(path.join(fromPhys, childRel))) { withheld['amicus-records'] = (withheld['amicus-records'] || 0) + 1; continue; }
       const why = withheldReason(childRel);
       if (why) { withheld[why] += 1; continue; }
       if (!e.isFile()) { withheld['not-a-file'] += 1; continue; }
@@ -221,7 +231,7 @@ function snapshotFromFolder(fromDir, runId, deps = {}) {
 
 /**
  * The one entry point: build the snapshot a tree run's seats read.
- * @param {{source: 'working-tree'|'ref'|'folder', project?: string, ref?: string, fromDir?: string, runId?: string}} opts
+ * @param {{source: 'working-tree'|'ref'|'folder', project?: string, ref?: string, fromDir?: string, runId?: string, exclude?: string[]}} opts
  * @param {object} [deps] tests only (tmpRoot, now, readFile, and the tree-git seams)
  * @returns {Promise<{ok: true, tree: {dir: string, source: string, files: number, bytes: number,
  *   withheld: Record<string, number>, release: function(): void, ref?: string, commit?: string}}
@@ -229,7 +239,7 @@ function snapshotFromFolder(fromDir, runId, deps = {}) {
  *   was refused for its name; a git ref also sets `ref` (as typed) and `commit`
  */
 async function buildTreeSnapshot(opts, deps = {}) {
-  if (opts.source === 'folder') { return snapshotFromFolder(opts.fromDir, opts.runId, deps); }
+  if (opts.source === 'folder') { return snapshotFromFolder(opts.fromDir, opts.runId, deps, opts.exclude); }
   return require('./tree-snapshot-git').snapshotFromGit(opts, deps); // loaded here: that file requires this one
 }
 

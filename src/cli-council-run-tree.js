@@ -14,6 +14,7 @@ const { ERROR_CODES } = require('./utils/error-doc');
 const { isLocal } = require('./council/seat-tools');
 const { collapseExcerpt } = require('./utils/text-sanitize');
 const text = require('./council/tree-text');
+const dflt = require('./council/tree-default-text');
 
 const refuse = (message, hint) => ({ error: { code: ERROR_CODES.BAD_ARGS, message: `Error: ${message}`, ...(hint ? { hint } : {}) } });
 
@@ -77,6 +78,25 @@ function noTreeResult(notices) {
 }
 
 /**
+ * The paths of this run's own records, which no tree snapshot may hold (council/tree-exclude.js): the
+ * --claude-review file, the run folder (--out-dir, else council-<runId>), the --coverage file, the briefing file.
+ * @returns {string[]}
+ */
+function ownRecordPaths(args, project, runId) {
+  const str = (v) => (typeof v === 'string' && v !== '' ? v : null);
+  const runDir = str(args['out-dir']) ? path.resolve(project, args['out-dir']) : path.resolve(project, `council-${runId}`);
+  return [str(args['claude-review']), str(args.coverage), str(args['prompt-file'])].filter(Boolean).map((p) => path.resolve(p)).concat([runDir]);
+}
+
+/** True when `top` is `home` or a folder above it (physical paths; case-insensitive on Windows). */
+function coversHome(top, home) {
+  const { physical } = require('./council/tree-exclude');
+  const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const t = fold(physical(top)); const h = fold(physical(home));
+  return h === t || h.startsWith(t.endsWith(path.sep) ? t : t + path.sep);
+}
+
+/**
  * @param {{args: object, project: string, intent?: string, toolIds?: string[], agentOverride?: string, runId: string}} ctx
  * @param {object} [deps] tests only, passed to buildTreeSnapshot
  * @returns {Promise<{error: {code: string, message: string, hint?: string}}
@@ -95,10 +115,16 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   const local = (toolIds || []).filter((id) => isLocal([id]));
   const agentNotice = intent !== 'task' && agentOverride ? [text.AGENT_REVIEW_DEPRECATED] : [];
   let defaulted = false;
+  let defaultTop = '';
   if (!named.length) {
     // No tree flag: the default is the working tree for a review run in a git repository (#307 owner ruling).
     if (noTree || intent === 'task' || agentOverride || local.length) { return noTreeResult(agentNotice); }
-    if (!require('./council/tree-git').gitTopLevel(project, deps).ok) { return noTreeResult([text.TREE_NOT_A_REPO]); }
+    const top = require('./council/tree-git').gitTopLevel(project, deps);
+    if (!top.ok) { return noTreeResult([text.TREE_NOT_A_REPO]); }
+    // A repository that holds the home folder (a dotfiles repository) would send personal files to every provider.
+    // Named mutant HOMEREPODEFAULT: replace the next condition with `false`.
+    if (coversHome(top.root, (deps.homedir || require('os').homedir)())) { return noTreeResult([dflt.treeDefaultSkipped(dflt.HOME_REASON)]); }
+    defaultTop = top.root;
     named.push('tree');
     defaulted = true;
   }
@@ -114,7 +140,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   if (local.length) { return refuse(text.TREE_WITH_LOCAL_TOOL(local)); }
   if (intent === 'task') { return refuse(text.TREE_NEEDS_REVIEW); }
 
-  const opts = { runId, project };
+  const opts = { runId, project, exclude: ownRecordPaths(args, project, runId) };
   if (named[0] === 'tree') { opts.source = 'working-tree'; }
   if (named[0] === 'tree-ref') { Object.assign(opts, { source: 'ref', ref: value }); }
   if (named[0] === 'tree-from') {
@@ -124,24 +150,28 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     if (!isDir) { return refuse(`--tree-from '${text.typedText(value)}' is not a folder that can be read`); }
     Object.assign(opts, { source: 'folder', fromDir: dir });
   }
-  const built = await (deps.buildTreeSnapshot || require('./council/tree-snapshot').buildTreeSnapshot)(opts, deps);
+  const cautioned = cautionedSeats([...(bench || []), critic]);
+  let built;
+  try { built = await (deps.buildTreeSnapshot || require('./council/tree-snapshot').buildTreeSnapshot)(opts, deps); } catch (err) {
+    built = { ok: false, code: ERROR_CODES.BAD_ARGS, message: `the copy failed (${err && err.message})` };
+  }
   if (!built.ok) {
+    // A default nobody typed never refuses a run that worked before: it goes ahead without a tree and says so.
+    // Named mutant DEFAULTFAILREFUSES: replace the next line's condition with `false` and keep the refusal below.
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(built.message)]); }
     // The message embeds the typed ref, git's own text or the folder path: one line, no escape sequences.
     const msg = collapseExcerpt(built.message, 600);
-    if (defaulted) { return { error: { code: built.code, message: text.treeDefaultFailed(msg) } }; }
     return { error: { code: built.code, message: msg.includes(flag) ? msg : `${msg} (from ${flag})` } };
   }
   const { tree } = built;
-  const cautioned = cautionedSeats([...(bench || []), critic]);
-  const notices = [...(defaulted ? [text.TREE_DEFAULT_ON] : []), text.treeNotice(tree, value), ...(cautioned.length ? [text.toolSeatCaution(cautioned)] : [])];
   return {
     error: null,
     tree,
-    notices,
     // The release is the snapshot's whole lifetime: nothing may sit between the build and this try, so the
     // notices are written inside it (a throw from stderr or from the run must not leave the copy behind).
     around: async (fn) => {
       try {
+        const notices = [...(defaulted ? [dflt.treeDefaultOn(defaultTop, tree.files)] : []), text.treeNotice(tree, value), ...(cautioned.length ? [text.toolSeatCaution(cautioned)] : [])];
         for (const n of notices) { process.stderr.write(`${n}\n`); }
         return await fn();
       } finally { tree.release(); }

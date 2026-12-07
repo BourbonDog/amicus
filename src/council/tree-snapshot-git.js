@@ -10,7 +10,8 @@ const path = require('path');
 const git = require('./tree-git');
 // Named mutant OLDGITPROMISOR: make oldGitPartialCloneRefusal return null at once (the refusal is dropped).
 const { oldGitPartialCloneRefusal } = require('./tree-git-version');
-const { withheldReason } = require('./tree-withheld');
+const { withheldReason, recordDirsOf } = require('./tree-withheld');
+const { makeExcluder } = require('./tree-exclude');
 const names = require('../utils/fence-names');
 const { createSnapshotDir, writeSnapshotFile, resolveCaps, capMessage } = require('./tree-snapshot');
 const { resolveBelow } = require('../utils/fence-resolver');
@@ -87,8 +88,15 @@ async function snapshotFromGit(opts, deps) {
   const wanted = [];
   let problem = null;
   try {
+    const rootPhys = fs.realpathSync.native(root); // the repository top is the user's own folder (trusted)
+    const excluded = makeExcluder(opts.exclude, deps); // this run's own records (--out-dir, --claude-review, ...)
+    const recordDirs = recordDirsOf(listed.map((e) => e.path));
     for (const e of listed) {
-      const why = e.path.endsWith('/') ? 'not-a-file' : (unsafePath(e.path) ? 'unsafe-name' : withheldReason(e.path));
+      let why = e.path.endsWith('/') ? 'not-a-file' : (unsafePath(e.path) ? 'unsafe-name' : null);
+      // Named mutant OWNRECORDSCOPIED: replace the next line's condition with `false`.
+      if (!why && excluded(path.join(rootPhys, e.path))) { why = 'amicus-records'; }
+      // Named mutant RUNFOLDERCOPIED: pass no `recordDirs` and strip the run-folder rule in tree-withheld.js.
+      if (!why) { why = withheldReason(e.path, { recordDirs }); }
       if (why) { count(why); } else { wanted.push(e); }
     }
     if (commit) {
@@ -104,7 +112,6 @@ async function snapshotFromGit(opts, deps) {
       } });
       if (!read.ok) { problem = `Error: git could not read the files of ${opts.ref} (${read.message}).`; }
     } else {
-      const rootPhys = fs.realpathSync.native(root); // the repository top is the user's own folder (trusted)
       const parents = new Map();
       for (const e of wanted) {
         const abs = sourcePath(rootPhys, e.path, parents);

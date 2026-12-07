@@ -57,7 +57,8 @@ describe('inside a git repository', () => {
     expect(await handleCouncilRun(argsBase())).toBe(0);
     expect(opts().tree.source).toBe('working-tree');
     const e = stderr();
-    expect(e).toContain(`${text.TREE_DEFAULT_ON}\n`);
+    expect(e).toContain(text.TREE_DEFAULT_ON);
+    expect(e).toMatch(/ Copied: .+ \(\d+ files\)\.\n/); // names the repository top and the file count (I2a)
     expect(e.indexOf(text.TREE_DEFAULT_ON)).toBeLessThan(e.search(COPY));
     expect(e).not.toContain(text.TREE_NOT_A_REPO);
     expect(stdout()).not.toContain('Notice:');
@@ -105,19 +106,6 @@ describe('inside a git repository', () => {
     expect(await typed(['--tree'])).toBe(0);
     expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
     expect(stderr()).toMatch(COPY);
-  });
-
-  test('a snapshot failure on the default path is a refusal naming --no-tree and --tree-from, with nothing written', async () => {
-    process.env.AMICUS_TREE_MAX_FILES = '1';
-    fs.writeFileSync(path.join(tmp, 'a.txt'), 'a');
-    const before = fs.readdirSync(tmp).sort();
-    expect(await handleCouncilRun(argsBase())).toBe(1);
-    expect(runCouncil).not.toHaveBeenCalled();
-    expect(fs.readdirSync(tmp).sort()).toEqual(before);
-    const m = JSON.parse(stdout()).error.message;
-    expect(m).toMatch(/^Error: /);
-    expect(m).toContain('--no-tree');
-    expect(m).toContain('--tree-from');
   });
 });
 

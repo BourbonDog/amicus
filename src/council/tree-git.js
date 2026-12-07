@@ -26,7 +26,7 @@ function firstLine(text, fallback) {
 }
 
 /**
- * The env every git child gets: the caller's environment WITHOUT any GIT_* variable (and SSH_ASKPASS),
+ * The env every git child gets: the caller's environment WITHOUT any GIT_* variable (and SSH_ASKPASS) except GIT_CEILING_DIRECTORIES (the user's own limit on where git looks for a repository),
  * so an exported GIT_DIR, GIT_INDEX_FILE (as a git hook sets), GIT_CONFIG_* or GIT_SSH_COMMAND cannot
  * point the child at another repository or inject config; then GIT_OPTIONAL_LOCKS=0, GIT_TERMINAL_PROMPT=0
  * and GIT_NO_LAZY_FETCH=1. `deps.childEnv` (tests: their own isolation, passed through the seam) is applied
@@ -40,7 +40,7 @@ function firstLine(text, fallback) {
 function gitEnv(deps) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (!/^git_/i.test(k) && k.toUpperCase() !== 'SSH_ASKPASS') { env[k] = v; }
+    if ((!/^git_/i.test(k) && k.toUpperCase() !== 'SSH_ASKPASS') || k.toUpperCase() === 'GIT_CEILING_DIRECTORIES') { env[k] = v; } // the ceiling is the user's own safety setting: kept
   }
   return { ...env, ...(deps.childEnv || {}), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' };
 }

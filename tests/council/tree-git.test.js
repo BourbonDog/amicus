@@ -185,6 +185,17 @@ d('buildTreeSnapshot, source working-tree: paths and environment', () => {
     expect(seen[0].GIT_SSH_COMMAND).toBeUndefined();
     expect(seen[0]).toMatchObject({ GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL });
   });
+
+  test('GIT_CEILING_DIRECTORIES (the user own safety setting) is passed through; other GIT_ variables are not', () => {
+    const seen = [];
+    const saved = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = scratch;
+    try {
+      tg.runGit(repo, ['status'], { spawnSync: (c, a, o) => { seen.push(o.env); return { status: 0, stdout: Buffer.from('') }; } });
+    } finally { if (saved === undefined) { delete process.env.GIT_CEILING_DIRECTORIES; } else { process.env.GIT_CEILING_DIRECTORIES = saved; } }
+    expect(seen[0].GIT_CEILING_DIRECTORIES).toBe(scratch);
+    expect(seen[0].GIT_DIR).toBeUndefined();
+  });
 });
 
 d('buildTreeSnapshot, source ref', () => {
