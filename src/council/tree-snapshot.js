@@ -86,11 +86,13 @@ function createSnapshotDir(runId, deps = {}) {
 
 /**
  * Write one regular file into the snapshot. Parents are created below `dir` one component at a
- * time, each judged by resolveBelow (no link followed, nothing outside `dir`). Guaranteed: no write
- * lands outside `dir` or through a link present when its parent was first verified, and a link swapped
- * in later is caught when this build verifies a NEW parent below it. Not guaranteed: a parent swapped
- * after it was verified is still used for files written directly in it, and the snapshot folder is not
- * private on Windows, so another local process could make that swap.
+ * time, each judged by resolveBelow (no link followed, nothing outside `dir`); parents verified earlier
+ * in the same build are remembered, and EVERY remembered ancestor is lstat'ed again before each write
+ * and refused when it is no longer a plain folder (a junction or symlink swapped in). Guaranteed: no
+ * write lands outside `dir` or through a link that is in place at that lstat. Not guaranteed: a swap
+ * between that lstat and the open of the file (a race against another local process), and the snapshot
+ * folder is not private on Windows, so such a process can exist.
+ *
  * @param {string} dir the snapshot folder from createSnapshotDir
  * @param {string} relPath posix-separated, relative to `dir`
  * @param {Buffer|string} bufferOrSourcePath the bytes, or the path of a regular file to read
@@ -101,6 +103,7 @@ function createSnapshotDir(runId, deps = {}) {
  */
 function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}) {
   const caps = resolveCaps();
+  if (names.refusedRel(String(relPath), process.platform)) { return { ok: false, reason: 'path' }; } // no `..`, absolute or empty part
   // Named mutant CAPIGNORED: replace the next line's condition with `false`.
   if (counters.files + 1 > caps.files) { return { ok: false, reason: 'cap-files' }; }
   let data = bufferOrSourcePath;
@@ -118,7 +121,6 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
   }
   // Named mutant CAPIGNORED applies to this check too (a Buffer has no lstat size).
   if (counters.bytes + data.length > caps.bytes) { return { ok: false, reason: 'cap-bytes' }; }
-  if (names.refusedRel(String(relPath), process.platform)) { return { ok: false, reason: 'path' }; } // no `..`, absolute or empty part
   const parts = String(relPath).split('/');
   const name = parts[parts.length - 1];
   try {
@@ -129,12 +131,17 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
     let parentPhysical = dir;
     for (let i = 1; i < parts.length; i++) {
       const key = parts.slice(0, i).join('/');
-      if (known.has(key)) { parentPhysical = known.get(key); continue; }
-      const parent = resolveBelow(dir, key);
-      if (!parent.ok) { return { ok: false, reason: 'path' }; }
-      if (!parent.exists) { fs.mkdirSync(parent.physical); }
-      known.set(key, parent.physical);
-      parentPhysical = parent.physical;
+      if (known.has(key)) {
+        parentPhysical = known.get(key);
+      } else {
+        const parent = resolveBelow(dir, key);
+        if (!parent.ok) { return { ok: false, reason: 'path' }; }
+        if (!parent.exists) { fs.mkdirSync(parent.physical); }
+        known.set(key, parent.physical);
+        parentPhysical = parent.physical;
+      }
+      const pst = fs.lstatSync(parentPhysical); // a remembered parent may have been swapped for a link since
+      if (pst.isSymbolicLink() || !pst.isDirectory()) { return { ok: false, reason: 'path' }; }
     }
     // The file's own name must be one plain segment; 'wx' refuses an existing entry, a link included.
     if (names.refusedRel(name, process.platform) || names.refusedName(name, process.platform, true)) { return { ok: false, reason: 'path' }; }

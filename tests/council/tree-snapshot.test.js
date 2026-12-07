@@ -258,20 +258,26 @@ describe('createSnapshotDir', () => {
 });
 
 describe('the verified-parents cache and links', () => {
-  test('a parent swapped for a link between two writes is detected when the same build verifies a NEW parent below it', () => {
+  test('a parent already verified and then swapped for a link is refused on the next write, and nothing lands outside', () => {
     const { dir, release } = createSnapshotDir('r', { tmpRoot });
     const outside = path.join(scratch, 'outside');
     fs.mkdirSync(outside);
     const counters = { files: 0, bytes: 0 };
     try {
       expect(writeSnapshotFile(dir, 'a/x.txt', Buffer.from('x'), counters).ok).toBe(true);
+      expect(writeSnapshotFile(dir, 'a/b/x.txt', Buffer.from('x'), counters).ok).toBe(true);
       fs.rmSync(path.join(dir, 'a'), { recursive: true, force: true });
       try { fs.symlinkSync(outside, path.join(dir, 'a'), 'junction'); } catch (err) {
         if (err.code === 'EPERM') { console.warn('skipping: this machine refuses to create a link'); return; }
         throw err;
       }
-      expect(writeSnapshotFile(dir, 'a/b/y.txt', Buffer.from('y'), counters)).toEqual({ ok: false, reason: 'path' });
-      expect(fs.readdirSync(outside)).toEqual([]);
+      fs.mkdirSync(path.join(outside, 'b')); // so the deeper cached parent exists below the link, too
+      // the already-verified parent itself, a NEW parent below it, and a deeper cached parent whose ancestor was swapped
+      for (const rel of ['a/z.txt', 'a/c/y.txt', 'a/b/z.txt']) {
+        expect(writeSnapshotFile(dir, rel, Buffer.from('y'), counters)).toEqual({ ok: false, reason: 'path' });
+      }
+      expect(fs.readdirSync(outside)).toEqual(['b']);
+      expect(fs.readdirSync(path.join(outside, 'b'))).toEqual([]);
     } finally { release(); }
   });
 

@@ -14,7 +14,8 @@ const { buildTreeSnapshot } = require('../../src/council/tree-snapshot');
 const tg = require('../../src/council/tree-git');
 
 const HAS_GIT = spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0;
-const d = HAS_GIT ? describe : describe.skip; // skipped only when git is not on PATH
+if (!HAS_GIT) { console.warn('skipping the git-source suites: git is not on PATH'); }
+const d = HAS_GIT ? describe : describe.skip; // skipped only when git is not on PATH (named in the warning above)
 
 let scratch;
 let repo;
@@ -48,7 +49,7 @@ beforeEach(() => {
   scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tree-git-')));
   const empty = path.join(scratch, 'empty.gitconfig');
   fs.writeFileSync(empty, '');
-  env = { GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_SYSTEM: empty, GIT_CONFIG_NOSYSTEM: '1', GIT_CEILING_DIRECTORIES: scratch };
+  env = { HOME: scratch, USERPROFILE: scratch, XDG_CONFIG_HOME: scratch, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_SYSTEM: empty, GIT_CONFIG_NOSYSTEM: '1', GIT_CEILING_DIRECTORIES: scratch };
   deps = { childEnv: env, tmpRoot: path.join(scratch, 'tmp') };
   fs.mkdirSync(deps.tmpRoot);
   repo = path.join(scratch, 'repo');
@@ -130,6 +131,61 @@ d('buildTreeSnapshot, source working-tree', () => {
   });
 });
 
+d('buildTreeSnapshot, source working-tree: paths and environment', () => {
+  test('a tracked file below a folder replaced by a link to an outside folder is not copied', async () => {
+    write('d/f.txt', 'inside');
+    write('keep.txt', 'k');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'init']);
+    const outside = path.join(scratch, 'outside-dir');
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, 'f.txt'), 'SECRET OUTSIDE');
+    fs.rmSync(path.join(repo, 'd'), { recursive: true, force: true });
+    try { fs.symlinkSync(outside, path.join(repo, 'd'), 'junction'); } catch (err) {
+      if (err.code === 'EPERM') { console.warn('skipping: this machine refuses to create a link'); return; }
+      throw err;
+    }
+    const r = await buildTreeSnapshot({ source: 'working-tree', project: repo, runId: 'r10' }, deps);
+    expect(r.ok).toBe(true);
+    try {
+      expect(listAll(r.tree.dir)).toEqual(['keep.txt']);
+      expect(r.tree.withheld['not-a-file']).toBe(1);
+    } finally { r.tree.release(); }
+  });
+
+  test('an ambient GIT_DIR or GIT_INDEX_FILE pointing at another repository changes nothing', async () => {
+    write('mine.txt', 'mine');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'init']);
+    const other = path.join(scratch, 'other');
+    fs.mkdirSync(other);
+    git(['init', '-q'], other);
+    fs.writeFileSync(path.join(other, 'theirs.txt'), 'theirs');
+    git(['add', '-A'], other);
+    git(['commit', '-q', '-m', 'o'], other);
+    const saved = { dir: process.env.GIT_DIR, index: process.env.GIT_INDEX_FILE };
+    process.env.GIT_DIR = path.join(other, '.git');
+    process.env.GIT_INDEX_FILE = path.join(other, '.git', 'index');
+    let r;
+    try { r = await buildTreeSnapshot({ source: 'working-tree', project: path.join(repo), runId: 'r11' }, deps); } finally {
+      if (saved.dir === undefined) { delete process.env.GIT_DIR; } else { process.env.GIT_DIR = saved.dir; }
+      if (saved.index === undefined) { delete process.env.GIT_INDEX_FILE; } else { process.env.GIT_INDEX_FILE = saved.index; }
+    }
+    expect(r.ok).toBe(true);
+    try { expect(listAll(r.tree.dir)).toEqual(['mine.txt']); } finally { r.tree.release(); }
+  });
+
+  test('git runs with no inherited GIT_ variable, no lazy fetch, no locks and no prompts', () => {
+    const seen = [];
+    process.env.GIT_SSH_COMMAND = 'evil';
+    try {
+      tg.runGit(repo, ['status'], { ...deps, spawnSync: (c, a, o) => { seen.push(o.env); return { status: 0, stdout: Buffer.from('') }; } });
+    } finally { delete process.env.GIT_SSH_COMMAND; }
+    expect(seen[0].GIT_SSH_COMMAND).toBeUndefined();
+    expect(seen[0]).toMatchObject({ GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: env.GIT_CONFIG_GLOBAL });
+  });
+});
+
 d('buildTreeSnapshot, source ref', () => {
   function history() {
     write('a.txt', 'old a');
@@ -178,8 +234,12 @@ d('buildTreeSnapshot, source ref', () => {
 
   test('a ref typed as an option refuses, and --end-of-options stands directly before it in git\'s argv', async () => {
     history();
-    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: '--upload-pack=x', runId: 'r7' }, deps);
+    const calls = [];
+    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: '--upload-pack=x', runId: 'r7' },
+      { ...deps, spawnSync: (c, a, o) => { calls.push(a); return spawnSync(c, a, o); } });
     expect(r.ok).toBe(false);
+    expect(calls.every((a) => a.includes('rev-parse'))).toBe(true); // nothing after the refusal: no ls-tree, no cat-file
+    expect(fs.readdirSync(deps.tmpRoot)).toEqual([]);
     const seen = [];
     const spy = { ...deps, spawnSync: (cmd, args, o) => { seen.push(args); return spawnSync(cmd, args, o); } };
     tg.resolveRef(repo, '--upload-pack=x', spy);
@@ -189,18 +249,60 @@ d('buildTreeSnapshot, source ref', () => {
     expect(args[at + 1]).toBe('--upload-pack=x^{commit}');
   });
 
-  test('a blob over the byte cap is refused from its header, before its content is read', async () => {
+  test('a blob over the byte cap is refused from its header: its content never reaches onBlob', async () => {
     write('huge.bin', Buffer.alloc(2 * 1024 * 1024, 'z').toString('latin1'));
     git(['add', '-A']);
     git(['commit', '-q', '-m', 'huge']);
     process.env.AMICUS_TREE_MAX_MB = '1';
-    let contentCalls = 0;
-    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: 'HEAD', runId: 'r8' },
-      { ...deps, readFile: () => { contentCalls += 1; } });
+    const received = [];
+    const spy = (root, entries, onBlob, d2) => tg.readBlobs(root, entries, (e, buf, meta) => {
+      received.push({ size: meta.size, held: buf ? buf.length : 0 });
+      return onBlob(e, buf, meta);
+    }, d2);
+    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: 'HEAD', runId: 'r8' }, { ...deps, readBlobs: spy });
     expect(r.ok).toBe(false);
     expect(r.message).toContain('AMICUS_TREE_MAX_MB');
-    expect(contentCalls).toBe(0);
+    expect(received.filter((x) => x.held >= 1024 * 1024)).toEqual([]); // no over-cap content was ever held
     expect(fs.readdirSync(deps.tmpRoot)).toEqual([]);
+  });
+
+  test('readBlobs skips content unread when wantBlob says false, and stops when it says stop', async () => {
+    write('a.txt', 'aaaa');
+    write('b.txt', 'bbbbbbbb');
+    write('c.txt', 'cc');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'three']);
+    const entries = tg.listRef(repo, git(['rev-parse', 'HEAD']), deps);
+    const got = [];
+    const r = await tg.readBlobs(repo, entries, (e, buf, meta) => { got.push([e.path, buf && buf.toString(), meta.size]); }, { ...deps, wantBlob: (e, size) => size !== 8 });
+    expect(r).toEqual({ ok: true, stopped: false });
+    expect(got).toEqual([['a.txt', 'aaaa', 4], ['b.txt', null, 8], ['c.txt', 'cc', 2]]);
+    const seen = [];
+    const s = await tg.readBlobs(repo, entries, (e) => { seen.push(e.path); }, { ...deps, wantBlob: (e) => (e.path === 'b.txt' ? 'stop' : true) });
+    expect(s).toEqual({ ok: true, stopped: true });
+    expect(seen).toEqual(['a.txt']);
+  });
+
+  test('an object git reports as missing (a partial clone with lazy fetch off) is counted, not fetched', async () => {
+    write('a.txt', 'a');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'one']);
+    const { EventEmitter } = require('events');
+    const fake = () => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.stdin = Object.assign(new EventEmitter(), { end: () => setImmediate(() => { child.stdout.emit('data', Buffer.from(`${'0'.repeat(40)} missing\n`)); }) });
+      child.kill = () => {};
+      return child;
+    };
+    const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: 'HEAD', runId: 'r12' },
+      { ...deps, readBlobs: (root, entries, onBlob, d2) => tg.readBlobs(root, entries, onBlob, { ...d2, spawn: fake }) });
+    expect(r.ok).toBe(true);
+    try {
+      expect(r.tree.files).toBe(0);
+      expect(r.tree.withheld['not-a-file']).toBe(1);
+    } finally { r.tree.release(); }
   });
 
   test('listRef keeps modes 100644 and 100755 only', () => {

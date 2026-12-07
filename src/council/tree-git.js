@@ -23,9 +23,23 @@ function firstLine(text, fallback) {
   return line ? line.trim() : fallback;
 }
 
-/** The env every git child gets: no optional locks, no prompts; `deps.childEnv` extends it (tests). */
+/**
+ * The env every git child gets: the caller's environment WITHOUT any GIT_* variable (and SSH_ASKPASS),
+ * so an exported GIT_DIR, GIT_INDEX_FILE (as a git hook sets), GIT_CONFIG_* or GIT_SSH_COMMAND cannot
+ * point the child at another repository or inject config; then GIT_OPTIONAL_LOCKS=0, GIT_TERMINAL_PROMPT=0
+ * and GIT_NO_LAZY_FETCH=1, then `deps.childEnv` (tests: their own isolation, passed through the seam).
+ * GIT_NO_LAZY_FETCH (the env form of `git --no-lazy-fetch`, git 2.45, per its release notes) makes a
+ * partial clone report a missing object as missing instead of fetching it, which would run the remote's
+ * transport helpers (core.sshCommand, credential helpers). A git older than 2.45 ignores the variable,
+ * so there a partial clone can still fetch; `--no-lazy-fetch` is NOT passed, because git before 2.45
+ * would refuse the unknown option and every run would fail.
+ */
 function gitEnv(deps) {
-  return { ...process.env, ...(deps.childEnv || {}), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' };
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (!/^git_/i.test(k) && k.toUpperCase() !== 'SSH_ASKPASS') { env[k] = v; }
+  }
+  return { ...env, ...(deps.childEnv || {}), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' };
 }
 
 /** Resolve git once: `{command, args}` or a refusal. */
@@ -71,7 +85,8 @@ function splitNul(buf) {
 function gitTopLevel(project, deps = {}) {
   const r = runGit(project, ['rev-parse', '--show-toplevel'], deps);
   if (r.ok) { return { ok: true, root: r.stdout.toString('utf8').replace(/\r?\n$/, '') }; }
-  const why = r.kind === 'failed' ? `${project} is not inside a git repository (git: ${r.message})` : r.message;
+  const notRepo = r.kind === 'failed' && /not a git repository/i.test(r.message);
+  const why = r.kind !== 'failed' ? r.message : (notRepo ? `${project} is not inside a git repository (git: ${r.message})` : `git could not read ${project} (${r.message})`);
   return { ok: false, message: `Error: --tree and --tree-ref need a git repository: ${why}. Use --tree-from <folder> to review a prepared folder instead.` };
 }
 
@@ -210,7 +225,7 @@ function readBlobs(root, entries, onBlob, deps = {}) {
     };
     arm();
     child.on('error', (err) => end({ ok: false, message: firstLine(err.message, 'git failed') }));
-    child.stderr.on('data', (d) => { stderr += d; });
+    child.stderr.on('data', (d) => { if (stderr.length < 4096) { stderr += d; } });
     child.stdout.on('data', (chunk) => {
       if (settled) { return; }
       arm();

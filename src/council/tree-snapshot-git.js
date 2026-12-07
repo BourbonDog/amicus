@@ -11,10 +11,39 @@ const git = require('./tree-git');
 const { withheldReason } = require('./tree-withheld');
 const names = require('../utils/fence-names');
 const { createSnapshotDir, writeSnapshotFile, resolveCaps, capMessage } = require('./tree-snapshot');
+const { resolveBelow } = require('../utils/fence-resolver');
 
 /** A git path is posix: is any segment one the platform cannot hold as a plain name (backslash, colon, NUL, bad UTF-8)? */
 function unsafePath(rel) {
   return rel.split('/').some((seg) => /[\\:\0�]/.test(seg) || (seg !== '' && names.refusedName(seg, process.platform, true)));
+}
+
+/**
+ * The physical path of the working-tree file `rel` below the physical root `rootPhys`, reached through
+ * resolveBelow (no link followed) and, for every remembered parent, an lstat before each use; null when
+ * a parent is missing or a link or the path escapes. `cache` is per build: parent rel -> physical.
+ * @param {string} rootPhys
+ * @param {string} rel posix path from git
+ * @param {Map<string, string>} cache
+ * @returns {string|null}
+ */
+function sourcePath(rootPhys, rel, cache) {
+  const parts = rel.split('/');
+  let phys = rootPhys;
+  try {
+    for (let i = 1; i < parts.length; i++) {
+      const key = parts.slice(0, i).join('/');
+      if (!cache.has(key)) {
+        const r = resolveBelow(rootPhys, key);
+        if (!r.ok || !r.exists) { return null; }
+        cache.set(key, r.physical);
+      }
+      phys = cache.get(key);
+      const st = fs.lstatSync(phys);
+      if (st.isSymbolicLink() || !st.isDirectory()) { return null; }
+    }
+  } catch { return null; }
+  return path.join(phys, parts[parts.length - 1]);
 }
 
 /**
@@ -51,28 +80,31 @@ async function snapshotFromGit(opts, deps) {
     return null;
   };
   const wanted = [];
-  for (const e of listed) {
-    const why = e.path.endsWith('/') ? 'not-a-file' : (unsafePath(e.path) ? 'unsafe-name' : withheldReason(e.path));
-    if (why) { count(why); } else { wanted.push(e); }
-  }
   let problem = null;
   try {
+    for (const e of listed) {
+      const why = e.path.endsWith('/') ? 'not-a-file' : (unsafePath(e.path) ? 'unsafe-name' : withheldReason(e.path));
+      if (why) { count(why); } else { wanted.push(e); }
+    }
     if (commit) {
-      const read = await git.readBlobs(root, wanted, (e, buf, meta) => {
+      const read = await (deps.readBlobs || git.readBlobs)(root, wanted, (e, buf, meta) => {
         if (buf === null) { count(meta.missing ? 'not-a-file' : 'unreadable'); return null; }
         problem = tally(writeSnapshotFile(dir, e.path, buf, counters, deps));
         return problem ? 'stop' : null;
       }, { ...deps, wantBlob: (e, size) => {
+        // Named mutant HEADERCAP: make the next line `if (true) { return true; }` (a huge blob is then buffered).
         if (counters.bytes + size <= resolveCaps().bytes) { return true; }
         problem = capMessage('cap-bytes', counters, resolveCaps());
         return 'stop';
       } });
       if (!read.ok) { problem = `Error: git could not read the files of ${opts.ref} (${read.message}).`; }
     } else {
+      const rootPhys = fs.realpathSync.native(root); // the repository top is the user's own folder (trusted)
+      const parents = new Map();
       for (const e of wanted) {
-        const abs = path.join(root, ...e.path.split('/'));
-        let regular = false; // deleted from disk, a link, a submodule folder: not a regular file
-        try { regular = fs.lstatSync(abs).isFile(); } catch { /* gone */ }
+        const abs = sourcePath(rootPhys, e.path, parents);
+        let regular = false; // deleted from disk, below a link, a link itself, a submodule folder: not a regular file
+        try { regular = abs !== null && fs.lstatSync(abs).isFile(); } catch { /* gone */ }
         if (!regular) { count('not-a-file'); continue; }
         problem = tally(writeSnapshotFile(dir, e.path, abs, counters, deps));
         if (problem) { break; }
