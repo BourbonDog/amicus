@@ -99,10 +99,12 @@ const PINS = {
   // in-memory ChildProcess handles this process started.
   'src/observe/on-complete.js': ['try { child.kill(); } catch { }'],
   // the git cat-file child readBlobs started itself (a handle, no pid read from anywhere).
-  'src/council/tree-git.js': ['try { child.kill(); } catch { }'],
+  'src/council/tree-git.js': ['try { child.kill(); } catch { }', "const giveUp = () => { try { child.kill('SIGKILL'); } catch { } finish(); };"],
   'src/utils/activity-poller.js': ["if (child && !child.killed) { child.kill('SIGTERM'); }"],
   // probes (signal 0): lock files and the council crash probe; the record's own liveness probe.
   'src/mcp-council-awareness.js': ['try { process.kill(pid, 0); } catch (err) {'],
+  // the snapshot sweep's owner check (signal 0 only; the pid is read from its own marker file, never signalled).
+  'src/council/tree-sweep.js': ["try { process.kill(pid, 0); return true; } catch (err) { return !(err && err.code === 'ESRCH'); }"],
   'src/sidecar/electron-lock.js': ['process.kill(meta.pid, 0);'],
   'src/utils/engine-lock.js': ['process.kill(meta.pid, 0);'],
   'src/utils/session-lock.js': ['process.kill(pid, 0);'],
