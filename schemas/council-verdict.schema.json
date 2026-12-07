@@ -290,7 +290,7 @@
               "briefingBytes": { "type": "integer", "minimum": 0 },
               "shown": { "type": "object", "properties": { "bytes": { "type": "integer", "minimum": 0 }, "files": { "type": "integer", "minimum": 0 } } },
               "total": { "type": "object", "properties": { "bytes": { "type": "integer", "minimum": 0 }, "files": { "type": "integer", "minimum": 0 } } },
-              "judgeMaterial": { "type": "object", "required": ["shown", "total"], "description": "Owner ruling 2026-12-06, optional, emit-when-shown: how many characters of the briefing the Stage-2 judges were shown (`shown`) of its whole trimmed length (`total`). Present only when the judges were shown a non-empty briefing; `shown < total` means the judge bundle's cap cut it (the `judge-material-cut` note says so too). shown <= total.", "properties": { "shown": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 } } }
+              "judgeMaterial": { "type": "object", "required": ["shown", "total"], "description": "Owner ruling 2026-12-06, optional, emit-when-shown: how many characters of the briefing were prepared for the Stage-2 judges (`shown`) of its whole trimmed length (`total`), recorded at the start of the run. Present only when a non-empty briefing was prepared for judges; `shown < total` means the judge bundle's cap cut it (the `judge-material-cut` note says so too). shown <= total.", "properties": { "shown": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 } } }
             }
           }
         }

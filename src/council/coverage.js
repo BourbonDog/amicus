@@ -64,7 +64,8 @@ function checkDeclared(doc) {
 
 /**
  * What the run's Stage-2 judge bundle is prepared to carry of the briefing, in characters: `{shown, total}`, or null
- * when they were shown none (an empty briefing). A review bundle is capped (briefing-fence.js ::
+ * when none was prepared (an empty briefing). Recorded at preflight: it says what the bundle is
+ * prepared to carry, not that a judge ran. A review bundle is capped (briefing-fence.js ::
  * judgeMaterial, the one decision the bundle is built from); a task bundle carries the whole
  * briefing, so there shown equals total.
  * @param {{briefing?: string, intent?: string}} o run options
@@ -76,7 +77,7 @@ function judgeMaterialOf(o) {
   return o.intent === 'task' ? { shown: m.total, total: m.total } : { shown: m.shown, total: m.total };
 }
 
-/** Were this run's judges shown the material? Source of the tally input's `meta.judgeMaterial`. */
+/** Was material prepared for this run's judges? Source of the tally input's `meta.judgeMaterial`. */
 const judgesSawMaterial = (o) => judgeMaterialOf(o) !== null;
 
 /**

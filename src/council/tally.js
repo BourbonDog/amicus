@@ -34,16 +34,15 @@ const { UNCHECKED_TIER, normalizeUnchecked } = require('./unchecked'); // #307
  * is capped at Contested (never promoted to Confirmed by the cascade below),
  * so the debate round can reopen it and one more dispute never moves a finding
  * up. And a raiser's mark is lifted when at least two peers agree AND the run
- * showed judges the material (`liftable`, from `meta.judgeMaterial`); a lifted
- * finding is tiered by the ordinary rules, so it is still Unchecked when
- * unverifiable votes are at least as many as its agrees. One agreeing peer
+ * prepared the material for judges (`liftable`, from `meta.judgeMaterial`); a lifted
+ * finding is tiered by the ordinary rules, as if it had not been marked. One agreeing peer
  * does not lift a mark. With u = 0 and marked = false this is the cascade
  * above, unchanged.
  * @param {number} a - peer agree count
  * @param {number} d - peer dispute count
  * @param {number} [u] - peer unverifiable count
  * @param {boolean} [marked] - the raiser marked the finding unchecked
- * @param {boolean} [liftable] - judges were shown the material, so two agreeing peers lift the mark
+ * @param {boolean} [liftable] - the run prepared the material for judges, so two agreeing peers lift the mark
  * @returns {{tier:string, confidence:'thin'|'solid'}}
  */
 function assignTier(a, d, u = 0, marked = false, liftable = false) {
@@ -121,7 +120,7 @@ function tally(input) {
       if (key !== undefined) { basis[key] = (basis[key] || 0) + 1; } // `u` is absent until counted (#307)
     }
     // Named mutant "MARKIGNORED": the last argument is `false`; reddens tests/council/tally.test.js "an input finding unchecked text is normalized, emitted after claim, and makes the tier Unchecked".
-    const { tier, confidence } = assignTier(basis.a, basis.d, basis.u || 0, unchecked !== null, !!meta && meta.judgeMaterial === true); // #307: the flag is the run's own statement that judges were shown the material
+    const { tier, confidence } = assignTier(basis.a, basis.d, basis.u || 0, unchecked !== null, !!meta && meta.judgeMaterial === true); // #307: the flag is the run's own statement that the material was prepared for its judges
     // v4.8 PR4c §3.3 (R8): `peers` has already excluded the raiser BY SEAT, so a
     // surviving peer whose ALIAS equals the raiser's is a different seat of the
     // same model — corroboration that is not independent. Emitted only when TRUE

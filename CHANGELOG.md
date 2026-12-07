@@ -21,8 +21,7 @@ All notable changes to Amicus are documented here. Format follows
   least as many of them as agrees, and no peer disputed it; otherwise the earlier rules apply. A finding that
   would be Unchecked but for a dispute is Contested (never promoted to Confirmed), so the debate round can
   reopen it. A raiser's mark is lifted when at least two peers agree and the run prepared the
-  material for its judges (below): such a finding is tiered by the ordinary rules (Confirmed unless
-  unverifiable votes are at least as many as its agrees), keeps its `unchecked` string in `tally.json` and
+  material for its judges (below): such a finding is tiered by the ordinary rules, as if it had not been marked, keeps its `unchecked` string in `tally.json` and
   `verdict.json`, and the reports print the note under its tier as `Raiser's note (could not check at the
   time): <text>`. One agreeing peer does not lift a mark, and a hand-assembled tally input
   (`amicus council tally`, MCP `amicus_council_tally`) lifts only when its `meta.judgeMaterial` is
