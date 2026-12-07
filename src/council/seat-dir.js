@@ -18,10 +18,22 @@
 
 const fs = require('fs');
 const path = require('path');
+const { collapseExcerpt } = require('../utils/text-sanitize');
 const { TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW } = require('./tree-text');
 
-/** Told to a tree run's Stage-1 seats, appended to the tools sentence (never the copy's path: the seat's folder IS the copy). */
-const TREE_SEAT_SENTENCE = 'Your tools open a read-only copy of the repository under review; paths are relative to the folder your tools start in. Some files are left out of the copy: secrets, engine configuration and agent instruction files. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.';
+/**
+ * What a tree run's Stage-1 seats are told about their copy (never its path: the seat's folder IS the copy).
+ * Worded per source from what each snapshot really leaves out (tree-snapshot*.js): only a working-tree copy
+ * leaves out git-ignored files; a ref copy holds committed files only; a prepared folder is copied as it is.
+ */
+const TREE_SEAT_SENTENCES = Object.freeze({
+  'working-tree': 'Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secrets, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, files git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
+  ref: 'Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out secrets, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
+  folder: 'Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out secrets, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
+});
+
+/** The seat sentence for a tree source (an unknown source gets the ref wording: it claims the least). @param {string} source @returns {string} */
+function treeSeatSentence(source) { return TREE_SEAT_SENTENCES[source] || TREE_SEAT_SENTENCES.ref; }
 
 /** The local tools every seat gets on a tree run, scoped to the copy. */
 const TREE_TOOL_IDS = Object.freeze(['glob', 'grep', 'read']);
@@ -70,15 +82,21 @@ function seatOptIn(o, ids) {
   return [...new Set([...TREE_TOOL_IDS, ...(Array.isArray(ids) ? ids : [])])].sort();
 }
 
+/** A ref as recorded: sanitised, at most 200 characters (collapseExcerpt's ellipsis), undefined when nothing is left. */
+function treeRef(ref) {
+  if (typeof ref !== 'string') { return undefined; }
+  return collapseExcerpt(ref, 200) || undefined;
+}
+
 /**
  * The run.json record of a tree: no `dir` (the user's temp path), no `withheld`, no `release`.
  * @param {{source: string, ref?: string, commit?: string, files: number, bytes: number}} tree
  * @returns {{source: string, ref?: string, commit?: string, files: number, bytes: number}}
  */
-function treeRecord(tree) {
+function treeRecord(tree) {   // the ref is capped here so run.json, coverage and the read-back all carry one value
   return {
     source: tree.source,
-    ...(tree.ref !== undefined ? { ref: tree.ref } : {}),
+    ...(treeRef(tree.ref) !== undefined ? { ref: treeRef(tree.ref) } : {}),
     ...(tree.commit !== undefined ? { commit: tree.commit } : {}),
     files: tree.files,
     bytes: tree.bytes,
@@ -162,6 +180,6 @@ function treeToolsUnlisted() {
 }
 
 module.exports = {
-  TREE_SEAT_SENTENCE, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
+  TREE_SEAT_SENTENCES, treeSeatSentence, TREE_TOOL_IDS, seatDirectory, seatDirectoryOpt, seatDirectoryList, seatsReadLive, seatOptIn, treeRecord, treeRefusal,
   treeToolsUnlisted,
 };

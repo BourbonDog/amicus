@@ -411,12 +411,33 @@ describe('coverage.tree', () => {
     expect(line({ source: 'ref', ref: 'v1.2', commit: COMMIT, files: 2, bytes: 3 }))
       .toBe(`Coverage: seats could read a copy of the repository (ref v1.2, 2 files, 3 bytes) with glob, grep, read${tail}`);
     expect(line({ source: 'folder', files: 1, bytes: 0 }))
-      .toBe(`Coverage: seats could read a copy of the repository (prepared folder, 1 files, 0 bytes) with glob, grep, read${tail}`);
+      .toBe(`Coverage: seats could read a copy of the repository (prepared folder, 1 file, 0 bytes) with glob, grep, read${tail}`);
   });
   test('the line keeps declared totals and the judges clause', () => {
     expect(coverageLine(buildCoverage(opts({ source: 'folder', files: 1, bytes: 2 }), GOOD)))
-      .toBe('Coverage: seats could read a copy of the repository (prepared folder, 1 files, 2 bytes) with glob, grep, read; briefing 3 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: no tools, material prepared for judges in full');
+      .toBe('Coverage: seats could read a copy of the repository (prepared folder, 1 file, 2 bytes) with glob, grep, read; briefing 3 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: no tools, material prepared for judges in full');
   });
+  // Fix round 1, item 1: a long ref is capped when the record is BUILT, so every reader carries the same value.
+  test('a 500-character ref is capped at build time; the tree is kept by run.json, the coverage record, the read-back and a rebuilt verdict', () => {
+    const long = 'b'.repeat(500);
+    const c = buildCoverage(opts({ source: 'ref', ref: long, commit: COMMIT, files: 2, bytes: 3 }), GOOD);
+    expect(c.tree.ref).toHaveLength(200);
+    expect(c.tree.ref.endsWith('…')).toBe(true);
+    const wire = JSON.parse(JSON.stringify(c));
+    expect(sanitizeCoverage(wire)).toEqual(c);
+    expect(coverageLine(c)).toContain('(ref ' + c.tree.ref + ', 2 files, 3 bytes)');
+    const d = tmpDir('cov-tree-long-');
+    write(d, 'verdict.json', { runId: 'r1', coverage: c });
+    expect(readPriorVerdictCoverage(d, 'r1').tree).toEqual(c.tree);
+    expect(require('../../src/council/seat-dir').treeRecord({ source: 'ref', ref: long, files: 1, bytes: 1 }).ref).toHaveLength(200);
+  });
+  test('a tree that does not validate reads as a copy (details unavailable), never as the live project folder', () => {
+    const c = buildCoverage(opts(TREE), null);
+    const line = coverageLine({ ...c, tree: { source: 'nowhere', files: 1, bytes: 1 } });
+    expect(line).toBe('Coverage: seats could read a copy of the repository (details unavailable) with glob, grep, read; briefing 3 bytes; totals not declared; judges: no tools, material prepared for judges in full');
+    expect(line).not.toContain('project folder');
+  });
+
   test('a record without tree still renders as in 4.18.0', () => {
     expect(coverageLine(buildCoverage(opts(undefined), null)))
       .toBe('Coverage: seats could read the project folder (glob, grep, read); briefing 3 bytes; totals not declared; judges: no tools, material prepared for judges in full');

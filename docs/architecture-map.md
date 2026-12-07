@@ -669,7 +669,7 @@ evals/
 | `council/briefings-task.js` |  | `TASK_ANTI_SYCOPHANCY_CLAUSE`, `TASK_FINDINGS_JSON_SHAPE`, `TASK_FINDINGS_CONTRACT`, `buildTaskSeatBriefing()`, `buildTaskCriticBriefing()` |
 | `council/briefings.js` |  | `ANTI_SYCOPHANCY_CLAUSE`, `FINDINGS_CONTRACT`, `FINDINGS_JSON_SHAPE`, `FINDINGS_TWO_PART_FRAMING`, `buildSeatBriefing()` |
 | `council/chair-fallback.js` |  | `pickFallbackChair()`, `classifyChairAttempt()` |
-| `council/coverage-tree.js` |  | `sanitizeTree()`, `treeSeatsClause()` |
+| `council/coverage-tree.js` |  | `sanitizeTree()`, `treeSeatsClause()`, `TREE_UNAVAILABLE_CLAUSE` |
 | `council/coverage.js` |  | `verdictCoverageOpts()`, `headerField()`, `readCoverageFile()`, `checkDeclared()`, `buildCoverage()` |
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
 | `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
@@ -727,7 +727,7 @@ evals/
 | `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()`, `escapeJsonText()`, `terminalJson()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
-| `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE`, `TREE_TOOL_IDS`, `seatDirectory()`, `seatDirectoryOpt()`, `seatDirectoryList()` |
+| `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCES`, `treeSeatSentence()`, `TREE_TOOL_IDS`, `seatDirectory()`, `seatDirectoryOpt()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |

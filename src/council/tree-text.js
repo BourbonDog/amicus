@@ -50,20 +50,13 @@ function toolSeatCaution(aliases) {
   return `Notice: ${aliases.map(typedText).join(', ')} did poorly as a tool-using seat when measured (timeouts, lost seats, cost); consider another model for that seat, or --no-tree.`;
 }
 
-/**
- * @param {string} message the snapshot's own refusal (already one clean line)
- * @returns {string} that refusal, with the two ways forward when the copy was the default
- */
-function treeDefaultFailed(message) {
-  return `${message} (the working-tree copy a review run makes by default failed; pass --no-tree to review the briefing alone, or --tree-from <dir> to name a folder for the seats to read)`;
-}
-
 /** The categories of `tree.withheld`, in the order the notice names them. */
 const WITHHELD_ORDER = [
   ['secret', (n) => `${n} secret`],
   ['engine-config', (n) => `${n} engine-config`],
   ['instructions', (n) => `${n} instruction`],
   ['git', (n) => `${n} git`],
+  ['amicus-records', (n) => `${n} amicus ${n === 1 ? 'record' : 'records'}`],
   ['not-a-file', (n) => `${n} not regular files`],
   ['unreadable', (n) => `${n} unreadable`],
   ['unsafe-name', (n) => `${n} unsafe names`],
@@ -90,4 +83,4 @@ function treeNotice(tree, typedDir) {
 }
 
 module.exports = { TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
-  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution, treeDefaultFailed };
+  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution };

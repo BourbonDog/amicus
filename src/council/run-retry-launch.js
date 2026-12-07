@@ -22,11 +22,11 @@ const { bindPaddedWave } = require('./stage1-bind');
  * other, so it gets the same `tools`/`agent` a first attempt would have.
  */
 function briefingFor(o, unit) {
-  if (unit.unit === 'critic') { return briefings.stage1CriticBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: !!o.tree }); }
+  if (unit.unit === 'critic') { return briefings.stage1CriticBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: o.tree && o.tree.source }); }
   if (unit.unit === 'lens') {
-    return briefings.stage1LensBriefing(o.intent, { lens: o.lenses[unit.lensIndex - 1], briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: !!o.tree });
+    return briefings.stage1LensBriefing(o.intent, { lens: o.lenses[unit.lensIndex - 1], briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: o.tree && o.tree.source });
   }
-  return briefings.stage1SeatBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: !!o.tree });
+  return briefings.stage1SeatBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: o.tree && o.tree.source });
 }
 
 /**

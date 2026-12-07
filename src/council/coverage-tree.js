@@ -47,7 +47,10 @@ function treeSourceLabel(t) {
  * @param {object} t a sanitized tree @param {(n: number) => string} num @returns {string}
  */
 function treeSeatsClause(t, num) {
-  return `seats could read a copy of the repository (${treeSourceLabel(t)}, ${num(t.files)} files, ${num(t.bytes)} bytes) with glob, grep, read`;
+  return `seats could read a copy of the repository (${treeSourceLabel(t)}, ${num(t.files)} ${t.files === 1 ? 'file' : 'files'}, ${num(t.bytes)} ${t.bytes === 1 ? 'byte' : 'bytes'}) with glob, grep, read`;
 }
 
-module.exports = { sanitizeTree, treeSeatsClause };
+/** The clause when a record says a tree was read but its details did not validate: still a copy, never the live folder. */
+const TREE_UNAVAILABLE_CLAUSE = 'seats could read a copy of the repository (details unavailable) with glob, grep, read';
+
+module.exports = { sanitizeTree, treeSeatsClause, TREE_UNAVAILABLE_CLAUSE };

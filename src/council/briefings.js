@@ -120,7 +120,7 @@ function composeWith(role, clause, contract, { briefing, date, tools, agent, tre
     role,
     // #307 3a: a tree run's seats are told what their tools open; `tree` is a boolean here, never the copy's path.
     // Named mutant TREEPATHINPROMPT would interpolate tree.dir into this sentence.
-    seatToolsSentence(tools || [], kind, { agent }) + (tree ? ` ${require('./seat-dir').TREE_SEAT_SENTENCE}` : ''),
+    seatToolsSentence(tools || [], kind, { agent }) + (tree ? ` ${require('./seat-dir').treeSeatSentence(tree)}` : ''),
     clause,
     dateLine(date),
     contract,

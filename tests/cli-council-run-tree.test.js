@@ -258,6 +258,10 @@ describe('the sentences (council/tree-text.js)', () => {
     expect(treeNotice(tree(w)))
       .toContain('withheld: 1 secret, 2 engine-config, 3 instruction, 4 git, 5 not regular files, 6 unreadable, 1 unsafe names)');
   });
+  test('amicus records are named after git, singular and plural', () => {
+    expect(treeNotice(tree({ git: 1, 'amicus-records': 1 }))).toContain('withheld: 1 git, 1 amicus record)');
+    expect(treeNotice(tree({ 'amicus-records': 9, 'not-a-file': 2 }))).toContain('withheld: 9 amicus records, 2 not regular files)');
+  });
   test('a ref names its first 12 commit characters; ref and folder text are sanitised and cut to 200', () => {
     const t = tree({}, { source: 'ref', ref: 'v\u001b[31m1\u0007x', commit: 'abcdef0123456789abcdef' });
     expect(treeNotice(t)).toContain('a copy of v1 x (abcdef012345) (');
