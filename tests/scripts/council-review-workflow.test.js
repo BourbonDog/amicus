@@ -179,7 +179,7 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     // chairs. kimi's alias-map pin stays so an explicit `models: kimi` input
     // still resolves to the pinned id instead of silently falling back to the
     // shipped curated table (the known CI config-skew class).
-    expect(y).toContain('glm,qwen,gpt,deepseek');
+    expect(y).toContain('glm,gemini-hydrogen,gpt,deepseek');
     expect(y).toContain("CHAIR: ${{ inputs.chair || 'gemini-pro' }}");
     expect(y).not.toMatch(/\bo3\b|o3-pro|opus/);
   });
@@ -232,7 +232,7 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
 
   test('workflow_call surface: callers and this repo\'s pull_request fallback bench the same four seats', () => {
     const y = yml();
-    expect(y).toContain("MODELS: ${{ inputs.models || 'glm,qwen,gpt,deepseek' }}");
+    expect(y).toContain("MODELS: ${{ inputs.models || 'glm,gemini-hydrogen,gpt,deepseek' }}");
     expect(y).toContain("CHAIR: ${{ inputs.chair || 'gemini-pro' }}");
     expect(y).toContain("CRITIC: ${{ inputs.critic || '' }}");
     expect(y).toContain("FAIL_ON: ${{ inputs.fail_on || 'rethink' }}");
@@ -289,9 +289,16 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     const y = yml();
     const bench = y.match(/MODELS: \$\{\{ inputs\.models \|\| '([^']*)' \}\}/)[1].split(',');
     const chair = y.match(/CHAIR: \$\{\{ inputs\.chair \|\| '([^']*)' \}\}/)[1];
-    for (const alias of [...bench, chair]) {
-      expect(Object.keys(shipped)).toContain(alias);
+    // 2026-12-07: gemini-hydrogen is bound ONLY in the repo's alias map (the
+    // shipped table has no entry for it), so a bench seat must be in the shipped
+    // table OR in the map the pre-flight step checks. The chair stays shipped.
+    const repoMap = JSON.parse(require('fs').readFileSync(
+      require('path').join(__dirname, '..', '..', '.github', 'amicus-ci-aliases.json'), 'utf-8'));
+    for (const alias of bench) {
+      const bound = Object.keys(shipped).includes(alias) || Object.prototype.hasOwnProperty.call(repoMap.aliases, alias);
+      expect(`${alias}: ${bound}`).toBe(`${alias}: true`);
     }
+    expect(Object.keys(shipped)).toContain(chair);
     // The engine refuses a bench under 2 seats, and the chair is stripped
     // from the bench before launch — so the default must survive that strip.
     expect(bench.filter((m) => m !== chair).length).toBeGreaterThanOrEqual(2);
@@ -939,6 +946,21 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
         // invisible in both the pre-flight table and the spend ledger.
         expect(id).not.toContain('~');
       }
+    });
+
+    test('every pin in the map goes through the OpenRouter gateway, the only key a runner has', () => {
+      // council-review.yml gives the run OPENROUTER_API_KEY and nothing else. A
+      // provider-direct id (`google/...`, `openai/...`) would resolve on a
+      // developer's machine and have no credentials at all on a runner.
+      const map = JSON.parse(fs.readFileSync(
+        path.join(__dirname, '..', '..', '.github', 'amicus-ci-aliases.json'), 'utf-8'));
+      for (const [alias, id] of Object.entries(map.aliases || {})) {
+        expect(`${alias}: ${id.startsWith('openrouter/')}`).toBe(`${alias}: true`);
+      }
+      const y = fs.readFileSync(
+        path.join(__dirname, '..', '..', '.github', 'workflows', 'council-review.yml'), 'utf-8');
+      const keys = [...new Set(y.match(/\b[A-Z][A-Z0-9_]*_API_KEY\b/g) || [])];
+      expect(keys).toEqual(['OPENROUTER_API_KEY']);
     });
 
     test('the default bench and chair are all covered by the map', () => {
