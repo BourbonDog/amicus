@@ -26,8 +26,9 @@ const { typedText } = require('./tree-text');
  * @returns {string|null}
  */
 function gitAncestorOf(dir, deps = {}) {
-  const lstat = deps.lstat || fs.lstatSync;
-  const realpath = deps.realpath || fs.realpathSync.native;
+  // looked up at call time, so the observing fence tests see every read (tests/fence-fs-forms.test.js)
+  const lstat = deps.lstat || ((p) => fs.lstatSync(p));
+  const realpath = deps.realpath || ((p) => fs.realpathSync.native(p));
   const starts = [path.resolve(dir)];
   try { const phys = realpath(dir); if (phys !== starts[0]) { starts.push(phys); } } catch { /* the given spelling is walked */ }
   for (const start of starts) {
