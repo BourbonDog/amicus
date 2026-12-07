@@ -69,11 +69,11 @@ describe('buildCoverage', () => {
   const base = { briefing: 'Review X', seatTools: [], seatToolsLocal: false };
   test('no tools: briefing-only, empty tool lists, the briefing size in bytes (not characters)', () => {
     expect(buildCoverage({ ...base, briefing: 'caf\u00e9' }, null)).toEqual({
-      access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 5 }] });
+      access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 5, judgeMaterial: { shown: 4, total: 4 } }] });
   });
   test('declared numbers become shown and total', () => {
     expect(buildCoverage(base, GOOD).parts).toEqual([{ briefingBytes: 8,
-      shown: { bytes: 239995, files: 60 }, total: { bytes: 2853750, files: 521 } }]);
+      shown: { bytes: 239995, files: 60 }, total: { bytes: 2853750, files: 521 }, judgeMaterial: { shown: 8, total: 8 } }]);
   });
   test('a local seat tool makes access tree; judges keep none', () => {
     expect(buildCoverage({ ...base, seatTools: ['read', 'glob', 'grep'], seatToolsLocal: true }, null)).toMatchObject({
@@ -93,32 +93,32 @@ describe('coverageLine', () => {
   const brief = { briefing: 'x'.repeat(58637), seatTools: [], seatToolsLocal: false };
   test('declared, briefing only (verbatim)', () => {
     expect(coverageLine(buildCoverage(brief, GOOD))).toBe(
-      'Coverage: briefing only, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: no tools; judges: no tools');
+      'Coverage: briefing only, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: no tools; judges: no tools, shown the material');
   });
   test('not declared (verbatim)', () => {
     expect(coverageLine(buildCoverage(brief, null))).toBe(
-      'Coverage: not declared; the council saw the briefing only (58,637 bytes); seats: no tools; judges: no tools');
+      'Coverage: not declared; the council saw the briefing only (58,637 bytes); seats: no tools; judges: no tools, shown the material');
   });
   test('tree, not declared and declared (tool names sorted)', () => {
     const tree = { ...brief, seatTools: ['read', 'glob', 'grep'], seatToolsLocal: true };
     expect(coverageLine(buildCoverage(tree, null))).toBe(
-      'Coverage: seats could read the project folder (glob, grep, read); briefing 58,637 bytes; totals not declared; judges: no tools');
+      'Coverage: seats could read the project folder (glob, grep, read); briefing 58,637 bytes; totals not declared; judges: no tools, shown the material');
     expect(coverageLine(buildCoverage(tree, GOOD))).toBe(
-      'Coverage: seats could read the project folder (glob, grep, read); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: no tools');
+      'Coverage: seats could read the project folder (glob, grep, read); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: no tools, shown the material');
   });
   test('--agent, not declared and declared', () => {
     const ag = { ...brief, agent: 'Plan' };
     expect(coverageLine(buildCoverage(ag, null))).toBe(
-      'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; totals not declared; judges: agent:Plan');
+      'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; totals not declared; judges: agent:Plan, shown the material');
     expect(coverageLine(buildCoverage(ag, GOOD))).toBe(
-      'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: agent:Plan');
+      'Coverage: seats could read the project folder (agent:Plan); briefing 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; judges: agent:Plan, shown the material');
   });
   test('briefing-only with a remote tool names it and says the web tools reached beyond the briefing (m7)', () => {
     const web = { ...brief, seatTools: ['webfetch'] };
     expect(coverageLine(buildCoverage(web, null))).toBe(
-      'Coverage: not declared; the council saw the briefing and what its web tools fetched (58,637 bytes of briefing); seats: webfetch; judges: no tools');
+      'Coverage: not declared; the council saw the briefing and what its web tools fetched (58,637 bytes of briefing); seats: webfetch; judges: no tools, shown the material');
     expect(coverageLine(buildCoverage(web, GOOD))).toBe(
-      'Coverage: briefing plus web tools, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: webfetch; judges: no tools');
+      'Coverage: briefing plus web tools, 58,637 bytes; shown 239,995 of 2,853,750 bytes and 60 of 521 files; seats: webfetch; judges: no tools, shown the material');
   });
   test('grouping does not depend on the machine locale', () => {
     const spy = jest.spyOn(Number.prototype, 'toLocaleString').mockReturnValue('1.234');
@@ -281,7 +281,7 @@ describe('the engine: coverage is validated before any launch and written once',
     const { exitCode } = await runCouncil(opts(tmp, { coverageFile: file }), deps(scriptedLaunchers(happyScript())));
     expect(exitCode).toBe(0);
     const expected = { access: 'briefing-only', tools: { seats: [], judges: [] },
-      parts: [{ briefingBytes: BRIEFING_BYTES, shown: { bytes: 239995, files: 60 }, total: { bytes: 2853750, files: 521 } }] };
+      parts: [{ briefingBytes: BRIEFING_BYTES, shown: { bytes: 239995, files: 60 }, total: { bytes: 2853750, files: 521 }, judgeMaterial: { shown: BRIEFING_BYTES, total: BRIEFING_BYTES } }] };
     expect(json(runDirOf(tmp), 'run.json').coverage).toEqual(expected);
     expect(json(runDirOf(tmp), 'verdict.json').coverage).toEqual(expected);
     expect(fs.readFileSync(path.join(runDirOf(tmp), 'report.html'), 'utf-8')).toContain(coverageLine(expected));
@@ -291,7 +291,7 @@ describe('the engine: coverage is validated before any launch and written once',
     const tmp = tmpDir('cov-run-none-');
     const { exitCode } = await runCouncil(opts(tmp, {}), deps(scriptedLaunchers(happyScript())));
     expect(exitCode).toBe(0);
-    const expected = { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: BRIEFING_BYTES }] };
+    const expected = { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: BRIEFING_BYTES, judgeMaterial: { shown: BRIEFING_BYTES, total: BRIEFING_BYTES } }] };
     expect(json(runDirOf(tmp), 'run.json').coverage).toEqual(expected);
     expect(json(runDirOf(tmp), 'verdict.json').coverage).toEqual(expected);
   });

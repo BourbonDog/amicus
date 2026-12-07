@@ -212,6 +212,26 @@ describe('debateTargets — byRaiser is keyed on the SEAT (v4.8 PR3 Task 6)', ()
   });
 });
 
+describe('debateTargets — the Contested finding the Unchecked rule used to take (#307, owner ruling 2026-12-06)', () => {
+  test('a finding with one dispute and one unverifiable peer vote (a0 d1 u1) is Contested and is a debate target', () => {
+    const input = {
+      meta: { runId: 'r', models: ['gemini', 'gpt', 'qwen'], chair: 'gemini', claudeInCouncil: false },
+      findings: [{ id: 'A1', raiser: 'gemini', severity: 'major', claim: 'the callee leaks' }],
+      adjudications: [
+        { findingId: 'A1', judge: 'gpt', verdict: 'dispute' },
+        { findingId: 'A1', judge: 'qwen', verdict: 'unverifiable' },
+      ],
+      rankings: [{ judge: 'gpt', order: ['gemini'] }, { judge: 'qwen', order: ['gemini'] }],
+      runStats: [],
+    };
+    const record = tally(input);
+    expect(record.findings[0].tier).toBe('Contested');
+    expect(record.findings[0].basis).toEqual({ a: 0, d: 1, n: 0, u: 1 });
+    const { byRaiser } = debateTargets(record, input);
+    expect(byRaiser.gemini.map(f => f.id)).toEqual(['A1']);
+  });
+});
+
 describe('decorateRecord — additive past-tense debate field', () => {
   test('maps present-tense action to past-tense and attaches previousTier', () => {
     const record = { findings: [

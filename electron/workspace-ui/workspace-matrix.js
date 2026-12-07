@@ -102,7 +102,8 @@
       var dBadge = debateBadge(R, row.debate, row.tier);
       if (dBadge) { tierTd.appendChild(dBadge); }
       // issue 307: the raiser's own mark is model text — a text node (R.el children), never innerHTML.
-      if (row.unchecked) { tierTd.appendChild(R.el('div', { className: 'unchecked-note' }, ['Could not check: ' + row.unchecked])); }
+      // The label says which: in the Unchecked tier the claim could not be checked; under any other tier the note is the raiser's, about the time it wrote it (a mark two peers lifted).
+      if (row.unchecked) { tierTd.appendChild(R.el('div', { className: 'unchecked-note' }, [(row.tier === 'Unchecked' ? 'Could not check: ' : "Raiser's note (could not check at the time): ") + row.unchecked])); }
       cells.push(tierTd);
       cells.push(R.el('td', { className: 'num' }, [row.basis.a + '/' + row.basis.d + '/' + row.basis.n + (row.basis.u >= 1 ? '/u' + row.basis.u : '')]));
       return R.el('tr', { className: 'tier-' + (row.tier || 'none'), dataset: { findingId: row.id } }, cells);

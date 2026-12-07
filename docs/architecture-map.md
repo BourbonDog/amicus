@@ -36,6 +36,7 @@ src/
 │   ├── findings-lost-note.js
 │   ├── findings-repair-engine.js
 │   ├── findings.js
+│   ├── judge-material-note.js
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
 │   ├── ledger.js
@@ -642,7 +643,7 @@ evals/
 | `spend-query.js` |  | `filterRows()`, `groupRows()`, `computeWasted()`, `emptyTokens()`, `addTokens()` |
 | `council/abort-council.js` | Abort a council run through its pointer (moved out of mcp-council-awareness.js for the size gate, which | `cascadeWave()`, `abortCouncilRun()` |
 | `council/anonymize.js` |  | `assignLabels()`, `toGlobalId()`, `toGlobalFindings()`, `rankingToOrder()`, `LETTERS` |
-| `council/briefing-fence.js` |  | `BRIEFING_FENCE_OPEN`, `BRIEFING_FENCE_CLOSE`, `fenceWith()` |
+| `council/briefing-fence.js` |  | `BRIEFING_FENCE_OPEN`, `BRIEFING_FENCE_CLOSE`, `fenceWith()`, `JUDGE_MATERIAL_CAP_CHARS`, `judgeMaterial()` |
 | `council/briefings-chair-task.js` |  | `CHAIR_ANSWER_VALUES`, `ANSWER_SCALE_ADDENDUM`, `TASK_CHAIR_SYNTHESIS`, `TASK_CHAIR_SYNTHESIS_NO_CLAIMS`, `TASK_CONCURRENCE_CAVEAT` |
 | `council/briefings-chair.js` |  | `dateLine()`, `CHAIR_NO_TOOLS_LEAD`, `CHAIR_NO_TOOLS_PREAMBLE`, `chairRepairPromptFor()`, `CHAIR_VERDICT_VALUES` |
 | `council/briefings-debate.js` |  | `DEBATE_NO_TOOLS_PREAMBLE`, `DEFENSE_CONTRACT`, `REVOTE_CONTRACT`, `buildDefenseBrief()`, `buildRevoteBundle()` |
@@ -657,6 +658,7 @@ evals/
 | `council/findings-lost-note.js` |  | `findingsLostNote()`, `noteFindingsLost()` |
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
+| `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |

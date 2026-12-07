@@ -77,8 +77,8 @@ function uncheckedIndexSuffix(f) {
  * requiring either module from here would close a cycle; the drift pin is
  * tests/council/chair-packet-unchecked.test.js.
  */
-const CHAIR_UNCHECKED_RULE = 'Unchecked findings are claims no peer on the council could check against the material. You may name one as "check before merge". Do not rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone.';
-const TASK_CHAIR_UNCHECKED_RULE = 'Unchecked claims are claims no peer on the council could check against the material. You may name one as "check before relying on it". Do not call the answer "Converged" on Unchecked claims alone.';
+const CHAIR_UNCHECKED_RULE = 'Unchecked findings are claims the council could not check against what it was shown. You may name one as "check before merge". Do not rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone.';
+const TASK_CHAIR_UNCHECKED_RULE = 'Unchecked claims are claims the council could not check against what it was shown. You may name one as "check before relying on it". Do not call the answer "Converged" on Unchecked claims alone.';
 
 /** How many findings the tier counts place in Unchecked (0 for an absent or malformed key). */
 function uncheckedCount(tierCounts) {
@@ -132,7 +132,7 @@ function uncheckedTierSuffix(tierCounts) {
 /** The basis as a/d/n, plus /uN only when the finding drew an unverifiable vote. */
 function basisText(basis) {
   const b = basis || {};
-  return `a${b.a}/d${b.d}/n${b.n}${b.u >= 1 ? `/u${b.u}` : ''}`;
+  return `a${b.a || 0}/d${b.d || 0}/n${b.n || 0}${b.u >= 1 ? `/u${b.u}` : ''}`; // a missing count reads 0, never 'undefined'
 }
 
 /** The report model's optional field: {unchecked} for a finding carrying a usable sentence, else {}. */
@@ -141,10 +141,20 @@ function uncheckedField(f) {
   return text === null ? {} : { unchecked: text };
 }
 
-/** 'Could not check: <text>' for a finding with a mark, else null. Re-normalized: a verdict.json can be hand-written. */
+/** The label of a finding's note: 'Could not check' in the Unchecked tier, the raiser's own words about the past in any other. */
+const UNCHECKED_NOTE_LABEL = 'Could not check';
+const LIFTED_NOTE_LABEL = "Raiser's note (could not check at the time)";
+/** @param {?string} tier */
+function uncheckedNoteLabel(tier) { return typeof tier === 'string' && tier !== UNCHECKED_TIER ? LIFTED_NOTE_LABEL : UNCHECKED_NOTE_LABEL; } // no tier named: the label it always had
+
+/**
+ * The note line for a finding with a mark, else null. In the Unchecked tier it reads `Could not check: <text>`;
+ * under any other named tier (a mark two peers lifted, or one a dispute kept out of Unchecked) it reads
+ * `Raiser's note (could not check at the time): <text>`. Re-normalized: a verdict.json can be hand-written.
+ */
 function uncheckedLine(f) {
   const text = normalizeUnchecked(f && f.unchecked);
-  return text === null ? null : `Could not check: ${text}`;
+  return text === null ? null : `${uncheckedNoteLabel(f.tier)}: ${text}`;
 }
 
 /** Does any finding of the model carry an `unverifiable` vote in its matrix cells? */
@@ -156,5 +166,5 @@ module.exports = {
   UNCHECKED_TIER, UNVERIFIABLE, uncheckedRowCount, MAX_UNCHECKED_CHARS, normalizeUnchecked,
   SEAT_UNCHECKED_RULE, JUDGE_UNVERIFIABLE_RULE, uncheckedIndexSuffix,
   CHAIR_UNCHECKED_RULE, TASK_CHAIR_UNCHECKED_RULE, uncheckedCount, chairUncheckedRule, uncheckedTierSuffix,
-  basisText, uncheckedField, uncheckedLine, hasUnverifiableVote,
+  basisText, uncheckedField, uncheckedLine, uncheckedNoteLabel, hasUnverifiableVote,
 };

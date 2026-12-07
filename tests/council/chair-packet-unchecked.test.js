@@ -19,7 +19,7 @@ const WITHOUT = { Confirmed: 1, Contested: 0, Singleton: 0, Disputed: 0 };
 describe('review chair packet', () => {
   test('carries the exact rule once, after the adjudications and before the verdict scale', () => {
     const p = base(WITH);
-    expect(CHAIR_UNCHECKED_RULE).toBe('Unchecked findings are claims no peer on the council could check against the material. You may name one as "check before merge". Do not rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone.');
+    expect(CHAIR_UNCHECKED_RULE).toBe('Unchecked findings are claims the council could not check against what it was shown. You may name one as "check before merge". Do not rest "Fix these first" or "Fundamental rethink" on Unchecked findings alone.');
     expect(p.split(CHAIR_UNCHECKED_RULE).length).toBe(2);
     expect(p.indexOf(CHAIR_UNCHECKED_RULE)).toBeGreaterThan(p.indexOf('--- PER-FINDING ADJUDICATIONS ---'));
     expect(p.indexOf(CHAIR_UNCHECKED_RULE)).toBeLessThan(p.indexOf('VERDICT: Ship it'));
@@ -34,7 +34,7 @@ describe('review chair packet', () => {
 describe('task chair packet', () => {
   test('carries the task twin, naming the task scale\'s two non-top answers', () => {
     const p = base(WITH, 'task');
-    expect(TASK_CHAIR_UNCHECKED_RULE).toBe('Unchecked claims are claims no peer on the council could check against the material. You may name one as "check before relying on it". Do not call the answer "Converged" on Unchecked claims alone.');
+    expect(TASK_CHAIR_UNCHECKED_RULE).toBe('Unchecked claims are claims the council could not check against what it was shown. You may name one as "check before relying on it". Do not call the answer "Converged" on Unchecked claims alone.');
     expect(p.split(TASK_CHAIR_UNCHECKED_RULE).length).toBe(2);
     expect(p).not.toContain(CHAIR_UNCHECKED_RULE);
     expect(p.indexOf(TASK_CHAIR_UNCHECKED_RULE)).toBeLessThan(p.indexOf('ANSWER: Converged'));

@@ -50,6 +50,16 @@ describe('reader helpers', () => {
     expect(u.uncheckedField({ unchecked: 5 })).toEqual({});
     expect(u.uncheckedField({ unchecked: ' x ' })).toEqual({ unchecked: 'x' });
   });
+  test('uncheckedLine: the plain label in the Unchecked tier (and with no tier named), the raiser-note label under any other tier', () => {
+    expect(u.uncheckedLine({ tier: 'Unchecked', unchecked: 'a' })).toBe('Could not check: a');
+    expect(u.uncheckedLine({ tier: 'Confirmed', unchecked: 'a' })).toBe("Raiser's note (could not check at the time): a");
+    expect(u.uncheckedLine({ tier: 'Contested', unchecked: 'a' })).toBe("Raiser's note (could not check at the time): a");
+  });
+  test('basisText treats a missing count as 0, never prints undefined', () => {
+    expect(u.basisText({ a: 2 })).toBe('a2/d0/n0');
+    expect(u.basisText(undefined)).toBe('a0/d0/n0');
+    expect(u.basisText({ a: 1, d: 1, n: 0, u: 1 })).toBe('a1/d1/n0/u1');
+  });
   test('hasUnverifiableVote reads the model cells', () => {
     expect(u.hasUnverifiableVote([{ byJudge: { gpt: 'agree' } }])).toBe(false);
     expect(u.hasUnverifiableVote([{ byJudge: { gpt: 'agree' } }, { byJudge: { gpt: 'unverifiable' } }])).toBe(true);

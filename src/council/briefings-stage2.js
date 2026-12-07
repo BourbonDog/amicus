@@ -16,7 +16,7 @@
 // briefings-debate.js and the briefings tests import them from here.
 const chair = require('./briefings-chair');
 const { JUDGE_UNVERIFIABLE_RULE, uncheckedIndexSuffix } = require('./unchecked');
-const { fenceWith } = require('./briefing-fence');
+const { fenceWith, judgeMaterial, cutNotice } = require('./briefing-fence');
 const { dateLine } = chair;
 
 const JUDGE_NO_TOOLS_PREAMBLE =
@@ -145,7 +145,8 @@ const FINDINGS_INDEX_HEADER = '--- FINDINGS INDEX (run-global ids) ---';
  *   `findings` may legitimately be EMPTY (LC-10): every seat reported a clean read.
  *   The bundle then states so explicitly instead of emitting a heading over nothing.
  *   `briefing` (#307 B8, optional) is the run's briefing text, `o.briefing`: when it is
- *   a non-empty string it is appended LAST inside the outbound fence; absent or blank, the
+ *   a non-empty string it is appended LAST inside the outbound fence (cut at JUDGE_MATERIAL_CAP_CHARS, with the
+ *   cut said as the last line inside it: briefing-fence.js :: judgeMaterial); absent or blank, the
  *   bundle is byte-identical to the one judges got before.
  */
 function buildJudgeBundle({ reviews, findings, date, briefing }) {
@@ -156,7 +157,8 @@ function buildJudgeBundle({ reviews, findings, date, briefing }) {
   const reviewBlocks = reviews
     .map(r => `--- ${r.label} ---\n${r.text}`)
     .join('\n\n');
-  const material = typeof briefing === 'string' ? briefing.trim() : '';
+  const shownMaterial = judgeMaterial(briefing);   // owner ruling 2026-12-06: capped; the cut is the last line inside the fence
+  const material = shownMaterial.text;
   const parts = [JUDGE_NO_TOOLS_PREAMBLE];
   if (date) { parts.push(dateLine(date)); }
   const taskB = raised.length && material ? `${JUDGE_TASK_B} ${JUDGE_TASK_B_MATERIAL}` : JUDGE_TASK_B;
@@ -171,7 +173,9 @@ function buildJudgeBundle({ reviews, findings, date, briefing }) {
   );
   // Named mutant "REVIEWJUDGEBLIND": `if (false && material)` — the briefing is never appended; reddens tests/council/briefings-stage2-material.test.js "with a briefing the bundle is the old bundle, one Task B sentence longer, plus the fenced material, last".
   // Named mutant "MATERIALUNFENCED": push `material` raw instead of `fenceWith(...)`; reddens tests/council/briefings-stage2-material.test.js "the fence is the same one the task bundle uses".
-  if (material) { parts.push(fenceWith(MATERIAL_FENCE_LEAD_IN, material)); }
+  // Named mutant "CAPIGNORED": judgeMaterial (briefing-fence.js) returns the whole text with cut:false; reddens tests/council/judge-material.test.js "over the cap the fence closes on the notice line".
+  // Named mutant "NOTICEOUTSIDEFENCE": push the notice after fenceWith(...) instead of inside it; reddens the same test.
+  if (material) { parts.push(fenceWith(MATERIAL_FENCE_LEAD_IN, shownMaterial.cut ? `${material}\n${cutNotice(shownMaterial)}` : material)); }
   return parts.join('\n\n');
 }
 

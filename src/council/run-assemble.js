@@ -132,7 +132,7 @@ function claudeRunStatsRow() {
  *   `seats` (v4.8 PR4c §3.2) is run.json's seat table; see meta.seats below.
  */
 function buildTallyInput({ runId, date, bench, chair, reviews, judgeResults, chairStats,
-  claudeReview, extraRows, seats }) {
+  claudeReview, extraRows, seats, judgeMaterial }) {
   const meta = {
     runId, date, runType: 'headless',
     models: bench.slice(),          // bench seats exactly: critic included, chair excluded
@@ -163,6 +163,7 @@ function buildTallyInput({ runId, date, bench, chair, reviews, judgeResults, cha
     // mutates meta.seats — unlike models, which meta.models.push mutates below —
     // so no test can distinguish the copy from the reference.
     ...(Array.isArray(seats) && seats.some(s => s.id !== s.alias) ? { seats: seats.slice() } : {}),
+    ...(judgeMaterial === true ? { judgeMaterial: true } : {}),   // #307, emit-when-true: judges were shown the material, so two agreeing peers lift a raiser's mark (tally.js :: assignTier). A CUT material still counts; coverage discloses the cut
   };
   const findings = reviews.flatMap(r => r.globalFindings);
   const okJudges = judgeResults.filter(j => j.ok);

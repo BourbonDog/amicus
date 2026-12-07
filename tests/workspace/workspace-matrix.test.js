@@ -664,6 +664,19 @@ describe('workspace-matrix.js (adjudication matrix + verdict painters)', () => {
       expect(byId.U2.querySelectorAll('img').length).toBe(0);
       expect(container.textContent).toContain('? unverifiable');
     });
+    test('a lifted mark (any tier but Unchecked) reads as the raiser note, as a text node', () => {
+      const container = document.createElement('div');
+      const input = uncheckedInput();
+      input.meta.judgeMaterial = true;
+      input.findings[2].unchecked = 'the <img src=x onerror=1> caller was not shown';
+      AmicusMatrix.renderMatrix(container, buildMatrixModel(runTally(input), {}), noop);
+      const trs = container.querySelectorAll('tr').filter((tr) => tr.dataset && tr.dataset.findingId);
+      const byId = Object.fromEntries(trs.map((tr) => [tr.dataset.findingId, tr]));
+      expect(byId.U2.className).toBe('tier-Confirmed');
+      expect(byId.U2.textContent).toContain("Raiser's note (could not check at the time): the <img src=x onerror=1> caller was not shown");
+      expect(byId.U2.textContent).not.toContain('Could not check');
+      expect(byId.U2.querySelectorAll('img').length).toBe(0);
+    });
     test('a matrix with no unverifiable vote has the legend it had before', () => {
       const container = document.createElement('div');
       const matrix = {

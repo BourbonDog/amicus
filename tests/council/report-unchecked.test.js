@@ -118,3 +118,35 @@ describe('one predicate for the row and the section: a count OR an Unchecked fin
     expect(md(verdict())).toContain('| Unchecked | 2 |');
   });
 });
+
+// Owner ruling 2026-12-06: a mark two peers lifted keeps its note, under a label that says it is the raiser's, about the time it wrote it.
+// RED at HEAD: the note read "Could not check:" under every tier.
+describe('a lifted mark (meta.judgeMaterial, two agreeing peers)', () => {
+  const lifted = () => {
+    const input = uncheckedInput();
+    input.meta.judgeMaterial = true;
+    return buildVerdict(tally(input), []);
+  };
+  const NOTE = "Raiser's note (could not check at the time): ";
+
+  test('the finding is Confirmed, keeps its string in verdict.json, and the markdown prints the raiser-note label', () => {
+    const v = lifted();
+    const u2 = v.findings.find(f => f.id === 'U2');
+    expect(u2.tier).toBe('Confirmed');
+    expect(u2.unchecked).toBe(MARK);
+    const out = md(v);
+    expect(out).toContain('### Confirmed\n- **C1** (major, raiser gemini) — a2/d0/n0\n- **U2** (nit, raiser gemini) — a2/d0/n0\n  ' + NOTE + MARK + '\n');
+    expect(out).not.toContain('Could not check: ' + MARK);
+  });
+
+  test('html escapes the note under the raiser-note label', () => {
+    const out = html(lifted());
+    expect(out).toContain(NOTE + 'the caller in &lt;b&gt;x.js&lt;/b&gt; was not shown');
+    expect(out).not.toContain('<b>x.js</b>');
+  });
+
+  test('without the flag the same finding is Unchecked and keeps the plain label', () => {
+    expect(md(verdict())).toContain('  Could not check: ' + MARK + '\n');
+    expect(md(verdict())).not.toContain("Raiser's note");
+  });
+});

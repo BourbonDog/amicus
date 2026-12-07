@@ -39,4 +39,40 @@ function fenceWith(leadIn, text) {
   return `${BRIEFING_FENCE_OPEN}\n${leadIn}\n\n${defangOutboundFenceTags(text)}\n${BRIEFING_FENCE_CLOSE}`;
 }
 
-module.exports = { BRIEFING_FENCE_OPEN, BRIEFING_FENCE_CLOSE, fenceWith };
+/**
+ * Owner ruling 2026-12-06: the most of the material a REVIEW judge's bundle carries, in
+ * characters (UTF-16 code units, what `String.prototype.length` counts). A briefing over it
+ * is cut and the cut is said, in the bundle (the last line inside the fence), in a `Note:`
+ * (`judge-material-cut`) and in the coverage record.
+ */
+const JUDGE_MATERIAL_CAP_CHARS = 300000;
+/** How far back from the cap a line break is looked for before the cut falls exactly on the cap. */
+const CUT_LOOKBACK_CHARS = 2000;
+
+/**
+ * The one decision about how much of the material a review judge is shown. Pure. The bundle
+ * builder and both reporters (the degrade note, the coverage record) read it, so they cannot
+ * disagree. `text` is the trimmed briefing, cut when it is longer than the cap: at the last
+ * newline within `CUT_LOOKBACK_CHARS` before the cap, else exactly at the cap, never inside a
+ * surrogate pair. `text` does NOT include the notice line; `cutNotice` renders it.
+ * @param {*} briefing the run's briefing (anything but a string counts as none)
+ * @returns {{text: string, shown: number, total: number, cut: boolean}}
+ */
+function judgeMaterial(briefing) {
+  const full = typeof briefing === 'string' ? briefing.trim() : '';
+  if (full.length <= JUDGE_MATERIAL_CAP_CHARS) { return { text: full, shown: full.length, total: full.length, cut: false }; }
+  let end = JUDGE_MATERIAL_CAP_CHARS;
+  const last = full.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) { end -= 1; }   // the cap fell between the halves of a surrogate pair
+  const nl = full.lastIndexOf('\n', end - 1);
+  if (nl >= end - CUT_LOOKBACK_CHARS) { end = nl; }
+  const text = full.slice(0, end);
+  return { text, shown: text.length, total: full.length, cut: true };
+}
+
+/** The last line inside the fence of a cut material, in plain integers. */
+function cutNotice({ shown, total }) {
+  return `[material cut to fit: ${shown} of ${total} characters shown; the rest was not shown to you]`;
+}
+
+module.exports = { BRIEFING_FENCE_OPEN, BRIEFING_FENCE_CLOSE, fenceWith, JUDGE_MATERIAL_CAP_CHARS, judgeMaterial, cutNotice };

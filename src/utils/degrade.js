@@ -67,6 +67,11 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   // live-dead-seats.js / workspace-seats.js, council-review.yml) never admit it. Named mutant
   // "LOSTCHANNELUNREG" (tests/council/findings-lost.test.js): remove it from this set.
   'findings-lost',
+  // Owner ruling 2026-12-06 (#307): a REVIEW judge's bundle carries at most JUDGE_MATERIAL_CAP_CHARS of the
+  // briefing; a longer one is cut and the run says so once (council/judge-material-note.js). kind 'info' only:
+  // the judges still judged, so nothing is lost and the exit code does not move. Named mutant "CUTCHANNELUNREG"
+  // (tests/council/judge-material.test.js): remove it from this set.
+  'judge-material-cut',
   'internal',
   // doctor channels
   'doctor-check-failed', 'doctor-fix',

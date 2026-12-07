@@ -314,6 +314,9 @@
                   "review",
                   "task"
                 ]
+              },
+              "judgeMaterial": {
+                "type": "boolean"
               }
             },
             "required": [

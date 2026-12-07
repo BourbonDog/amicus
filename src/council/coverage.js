@@ -17,6 +17,7 @@
 
 const fs = require('fs');
 const { safeFragment, collapseExcerpt } = require('../utils/text-sanitize');
+const { judgeMaterial } = require('./briefing-fence');
 
 const INVALID = 'council_coverage_invalid';
 /** What a valid file looks like, appended to every refusal so the message stands alone. */
@@ -62,6 +63,23 @@ function checkDeclared(doc) {
 }
 
 /**
+ * What the run's Stage-2 judges were shown of the briefing, in characters: `{shown, total}`, or null
+ * when they were shown none (an empty briefing). A review bundle is capped (briefing-fence.js ::
+ * judgeMaterial, the one decision the bundle is built from); a task bundle carries the whole
+ * briefing, so there shown equals total.
+ * @param {{briefing?: string, intent?: string}} o run options
+ * @returns {?{shown: number, total: number}}
+ */
+function judgeMaterialOf(o) {
+  const m = judgeMaterial(o.briefing);
+  if (m.total === 0) { return null; }
+  return o.intent === 'task' ? { shown: m.total, total: m.total } : { shown: m.shown, total: m.total };
+}
+
+/** Were this run's judges shown the material? Source of the tally input's `meta.judgeMaterial`. */
+const judgesSawMaterial = (o) => judgeMaterialOf(o) !== null;
+
+/**
  * The coverage record for a run.
  * @param {{briefing: string, seatTools?: string[], seatToolsLocal?: boolean, agent?: string}} o run options
  * @param {?{bytesShown: number, bytesTotal: number, filesShown: number, filesTotal: number}} declared
@@ -69,12 +87,14 @@ function checkDeclared(doc) {
  */
 function buildCoverage(o, declared) {
   const agent = o.agent ? [`agent:${o.agent}`] : null;
+  const material = judgeMaterialOf(o);   // emit-when-shown: a run whose judges saw no material keeps the record it had
   return {
     access: (o.seatToolsLocal || o.agent) ? 'tree' : 'briefing-only',
     tools: { seats: agent || (Array.isArray(o.seatTools) ? o.seatTools.slice() : []), judges: agent ? agent.slice() : [] },
     parts: [{ briefingBytes: Buffer.byteLength(String(o.briefing || ''), 'utf8'),
       ...(declared ? { shown: { bytes: declared.bytesShown, files: declared.filesShown },
-        total: { bytes: declared.bytesTotal, files: declared.filesTotal } } : {}) }],
+        total: { bytes: declared.bytesTotal, files: declared.filesTotal } } : {}),
+      ...(material ? { judgeMaterial: material } : {}) }],
   };
 }
 
@@ -101,6 +121,9 @@ const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,64}$/;
 const toolNames = (a) => Array.isArray(a) && a.length <= 16 && a.every((s) => typeof s === 'string' && TOOL_NAME.test(s));
 const countPair = (p) => p === undefined || (!!p && typeof p === 'object' && isCount(p.bytes) && isCount(p.files));
 const copyPair = (p) => (p ? { bytes: p.bytes, files: p.files } : undefined);
+// shown and total come together and shown never exceeds total; the judge-material pair is two whole numbers, shown <= total
+const pairsAgree = (p) => (!p.shown && !p.total) || (!!p.shown && !!p.total && p.shown.bytes <= p.total.bytes && p.shown.files <= p.total.files);
+const materialPair = (m) => m === undefined || (!!m && typeof m === 'object' && isCount(m.shown) && isCount(m.total) && m.shown <= m.total);
 
 /**
  * A clean copy of a coverage record from a document on disk, or null when it is not one.
@@ -113,11 +136,12 @@ function sanitizeCoverage(c) {
   if (!c || typeof c !== 'object' || !ACCESS.includes(c.access)) { return null; }
   if (!c.tools || !toolNames(c.tools.seats) || !toolNames(c.tools.judges)) { return null; }
   if (!Array.isArray(c.parts) || c.parts.length === 0 || c.parts.length > 16) { return null; }
-  const ok = c.parts.every((p) => !!p && typeof p === 'object' && isCount(p.briefingBytes) && countPair(p.shown) && countPair(p.total));
+  const ok = c.parts.every((p) => !!p && typeof p === 'object' && isCount(p.briefingBytes) && countPair(p.shown) && countPair(p.total) && pairsAgree(p) && materialPair(p.judgeMaterial));
   if (!ok) { return null; }
   return { access: c.access, tools: { seats: c.tools.seats.slice(), judges: c.tools.judges.slice() },
     parts: c.parts.map((p) => ({ briefingBytes: p.briefingBytes,
-      ...(p.shown ? { shown: copyPair(p.shown) } : {}), ...(p.total ? { total: copyPair(p.total) } : {}) })) };
+      ...(p.shown ? { shown: copyPair(p.shown) } : {}), ...(p.total ? { total: copyPair(p.total) } : {}),
+      ...(p.judgeMaterial ? { judgeMaterial: { shown: p.judgeMaterial.shown, total: p.judgeMaterial.total } } : {}) })) };
 }
 
 /**
@@ -167,12 +191,18 @@ function coverageLine(c) {
   const declared = k.parts.every((p) => p.shown && p.total);
   const shown = declared ? `shown ${sum('shown', 'bytes')} of ${sum('total', 'bytes')} bytes and ${sum('shown', 'files')} of ${sum('total', 'files')} files` : null;
   const names = (a) => a.map((s) => safeFragment(s)).sort().join(', ');
-  const judges = `judges: ${k.tools.judges.length ? names(k.tools.judges) : 'no tools'}`;
+  // Owner ruling 2026-12-06: what the judges were shown of the material. A record without it prints what it always did.
+  const seen = k.parts.filter((p) => p.judgeMaterial);
+  const mShown = seen.reduce((n, p) => n + p.judgeMaterial.shown, 0);
+  const mTotal = seen.reduce((n, p) => n + p.judgeMaterial.total, 0);
+  const material = seen.length === 0 ? '' : (mShown === mTotal ? ', shown the material' : `, shown ${num(mShown)} of ${num(mTotal)} characters of the material`);
+  const judges = `judges: ${k.tools.judges.length ? names(k.tools.judges) : 'no tools'}${material}`;
   if (k.access === 'tree') {
     return `Coverage: seats could read the project folder (${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}); briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;
   }
   const seats = `seats: ${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}`;
-  const web = k.tools.seats.length > 0;   // a web tool reaches past the briefing, so "briefing only" would overstate
+  // a web tool reaches past the briefing, so "briefing only" would overstate; a tool that only ships work (todowrite) does not
+  const web = k.tools.seats.some((t) => t === 'webfetch' || t === 'websearch');
   return declared
     ? `Coverage: ${web ? 'briefing plus web tools' : 'briefing only'}, ${bytes} bytes; ${shown}; ${seats}; ${judges}`
     : `Coverage: not declared; the council saw ${web ? 'the briefing and what its web tools fetched' : 'the briefing only'} (${bytes} bytes${web ? ' of briefing' : ''}); ${seats}; ${judges}`;
@@ -185,4 +215,4 @@ function headerField(c) {
 }
 
 module.exports = { verdictCoverageOpts, headerField, readCoverageFile, checkDeclared, buildCoverage, prepareCoverage, sanitizeCoverage,
-  readPriorVerdictCoverage, coverageLine, INVALID };
+  readPriorVerdictCoverage, coverageLine, judgeMaterialOf, judgesSawMaterial, INVALID };
