@@ -15,7 +15,7 @@ const { formatCost } = require('../utils/pricing');
 const { formatDuration } = require('../utils/format-duration');
 const { TIER_ORDER, SYMBOL } = require('./report');
 const { formatDegrade } = require('../utils/degrade');
-const { UNCHECKED_TIER, uncheckedRowCount, basisText, uncheckedLine, hasUnverifiableVote } = require('./unchecked'); // #307
+const { UNCHECKED_TIER, uncheckedRowCount, basisText, uncheckedLineMd, hasUnverifiableVote } = require('./unchecked'); // #307
 
 function fmtNum(v) { return (v === null || v === undefined) ? '—' : v.toFixed(2); }
 function fmtDur(ms) { return formatDuration(ms, '—'); }
@@ -143,7 +143,7 @@ function renderMd(m) {
       for (const f of group) {
         const dec = f.decision ? ` — ${f.decision}${f.applied ? ' (applied)' : ''}` : '';
         out.push(`- **${f.id}** (${f.severity}, raiser ${f.raiser}) — ${basisText(f.basis)}${dec}`);
-        const note = uncheckedLine(f);
+        const note = uncheckedLineMd(f);
         if (note) { out.push(`  ${note}`); }
       }
       out.push('');

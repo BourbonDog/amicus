@@ -157,6 +157,19 @@ function uncheckedLine(f) {
   return text === null ? null : `${uncheckedNoteLabel(f.tier)}: ${text}`;
 }
 
+/**
+ * The same line for report.md: the label stays Markdown, the note is model text, so it is a code span (links,
+ * images, emphasis and inline HTML in it cannot render) with its backticks turned into apostrophes, the way the PR
+ * comment prints it (.github/workflows/council-review.yml, the `note` def). The text is already one line (normalizeUnchecked).
+ * Named mutant "NOTERAWMD": return `uncheckedLine(f)` unchanged; reddens tests/council/report-unchecked.test.js "the note in report.md is a code span: a hostile note is inert".
+ * @param {{tier?: string, unchecked?: string}} f
+ * @returns {?string}
+ */
+function uncheckedLineMd(f) {
+  const text = normalizeUnchecked(f && f.unchecked);
+  return text === null ? null : `${uncheckedNoteLabel(f.tier)}: \`${text.replace(/`/g, "'")}\``;
+}
+
 /** Does any finding of the model carry an `unverifiable` vote in its matrix cells? */
 function hasUnverifiableVote(findings) {
   return (findings || []).some(f => Object.values((f && f.byJudge) || {}).includes(UNVERIFIABLE));
@@ -166,5 +179,5 @@ module.exports = {
   UNCHECKED_TIER, UNVERIFIABLE, uncheckedRowCount, MAX_UNCHECKED_CHARS, normalizeUnchecked,
   SEAT_UNCHECKED_RULE, JUDGE_UNVERIFIABLE_RULE, uncheckedIndexSuffix,
   CHAIR_UNCHECKED_RULE, TASK_CHAIR_UNCHECKED_RULE, uncheckedCount, chairUncheckedRule, uncheckedTierSuffix,
-  basisText, uncheckedField, uncheckedLine, uncheckedNoteLabel, hasUnverifiableVote,
+  basisText, uncheckedField, uncheckedLine, uncheckedLineMd, uncheckedNoteLabel, hasUnverifiableVote,
 };

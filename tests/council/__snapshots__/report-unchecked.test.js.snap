@@ -38,7 +38,7 @@ _Legend: ✓ agree · ✗ dispute · – neutral · ? unverifiable · \`*\` rais
 ### Unchecked
 - **U1** (minor, raiser gemini) — a0/d0/n0/u2
 - **U2** (nit, raiser gemini) — a2/d0/n0
-  Could not check: the caller in <b>x.js</b> was not shown
+  Could not check: \`the caller in <b>x.js</b> was not shown\`
 
 ### Confirmed
 - **C1** (major, raiser gemini) — a2/d0/n0

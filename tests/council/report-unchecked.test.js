@@ -36,7 +36,7 @@ describe('a three-finding verdict (Confirmed, Unchecked by vote, Unchecked by ma
   test('markdown: tier row, section, basis, the mark on its own line, the ? cells and the legend', () => {
     const out = md(verdict());
     expect(out).toContain('| Contested | 0 |\n| Unchecked | 2 |\n| Confirmed | 1 |');
-    expect(out).toContain('### Unchecked\n- **U1** (minor, raiser gemini) — a0/d0/n0/u2\n- **U2** (nit, raiser gemini) — a2/d0/n0\n  Could not check: ' + MARK + '\n');
+    expect(out).toContain('### Unchecked\n- **U1** (minor, raiser gemini) — a0/d0/n0/u2\n- **U2** (nit, raiser gemini) — a2/d0/n0\n  Could not check: `' + MARK + '`\n');
     expect(out).toContain('| U1 | minor | gemini |  * | ? | ? | Unchecked |  |');
     expect(out).toContain('– neutral · ? unverifiable ·');
     expect(out.indexOf('### Unchecked')).toBeLessThan(out.indexOf('### Confirmed'));
@@ -66,7 +66,7 @@ describe('a three-finding verdict (Confirmed, Unchecked by vote, Unchecked by ma
     const v = verdict();
     v.findings.find(f => f.id === 'U2').unchecked = 'ok\n```\n## Forged heading';
     const out = md(v);
-    expect(out).toContain('  Could not check: ok ``` ## Forged heading\n');
+    expect(out).toContain("  Could not check: `ok ''' ## Forged heading`\n");
     expect(out).not.toContain('\n## Forged heading');
   });
 });
@@ -135,8 +135,8 @@ describe('a lifted mark (meta.judgeMaterial, two agreeing peers)', () => {
     expect(u2.tier).toBe('Confirmed');
     expect(u2.unchecked).toBe(MARK);
     const out = md(v);
-    expect(out).toContain('### Confirmed\n- **C1** (major, raiser gemini) — a2/d0/n0\n- **U2** (nit, raiser gemini) — a2/d0/n0\n  ' + NOTE + MARK + '\n');
-    expect(out).not.toContain('Could not check: ' + MARK);
+    expect(out).toContain('### Confirmed\n- **C1** (major, raiser gemini) — a2/d0/n0\n- **U2** (nit, raiser gemini) — a2/d0/n0\n  ' + NOTE + '`' + MARK + '`\n');
+    expect(out).not.toContain('Could not check: `' + MARK);
   });
 
   test('html escapes the note under the raiser-note label', () => {
@@ -146,7 +146,26 @@ describe('a lifted mark (meta.judgeMaterial, two agreeing peers)', () => {
   });
 
   test('without the flag the same finding is Unchecked and keeps the plain label', () => {
-    expect(md(verdict())).toContain('  Could not check: ' + MARK + '\n');
+    expect(md(verdict())).toContain('  Could not check: `' + MARK + '`\n');
     expect(md(verdict())).not.toContain("Raiser's note");
+  });
+});
+
+// Owner-approved (task B10): report.md prints the raiser's note as literal text, the way the PR comment does.
+describe('the note in report.md is a code span', () => {
+  const withNote = (note) => { const v = verdict(); v.findings.find(f => f.id === 'U2').unchecked = note; return md(v); };
+  test('the note in report.md is a code span: a hostile note is inert', () => {
+    const out = withNote('![x](http://evil/p.png) [click](http://evil) `tick` <img src=x onerror=1>');
+    expect(out).toContain("  Could not check: `![x](http://evil/p.png) [click](http://evil) 'tick' <img src=x onerror=1>`\n");
+    // the only backticks on the line are the span's own two
+    const line = out.split('\n').find(l => l.startsWith('  Could not check:'));
+    expect(line.split('`').length - 1).toBe(2);
+  });
+  test('a plain note line is pinned exactly, label outside the span', () => {
+    expect(withNote('the config value')).toContain('\n  Could not check: `the config value`\n');
+  });
+  test('the lifted label stays outside the span too', () => {
+    const input = uncheckedInput(); input.meta.judgeMaterial = true;
+    expect(md(buildVerdict(tally(input), []))).toContain("  Raiser's note (could not check at the time): `" + MARK + '`\n');
   });
 });
