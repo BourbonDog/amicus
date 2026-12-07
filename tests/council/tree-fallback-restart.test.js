@@ -161,3 +161,23 @@ test('A5: checkpoint with sharedServer undefined removes the key from run.json',
   expect(raw).not.toContain('sharedServer');
   expect(runState.readRun(runDir)).not.toHaveProperty('sharedServer');
 });
+
+/** A run with no tree is one gate, as before this wave: one server start, a refusal is the run's error, no notice. */
+describe('no tree: the gate runs once', () => {
+  const support = { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] };
+  const seatDeny = (extra) => ({ name: 'council-seat', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }, ...extra] });
+  test.each([
+    ['clean', [], null],
+    ['a render mismatch', [{ permission: 'external_directory', pattern: '/elsewhere/*', action: 'allow' }], 'the engine rendered the council agents differently'],
+  ])('%s', async (_n, extra, error) => {
+    const { servers, o, deps } = harness();
+    delete o.tree;
+    deps.listEngineAgentsFn = jest.fn(async () => [seatDeny(extra), support]);
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(servers).toHaveLength(1);
+    expect(servers[0].closes).toBe(0); // run.js finalize owns it
+    expect(notices).toEqual([]);
+    if (error) { expect(gate.error.message).toContain(error); } else { expect(gate.error).toBeNull(); }
+    expect(deps.listEngineToolIdsFn).not.toHaveBeenCalled(); // a no-tree review seat holds no tools: nothing to declare
+  });
+});
