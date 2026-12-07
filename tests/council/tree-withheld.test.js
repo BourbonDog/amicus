@@ -29,8 +29,6 @@ describe('withheldReason', () => {
   test.each([
     ['.claude/amicus_sessions/s.json', 'amicus-records'],
     ['a/.Claude/Amicus_Sessions/x', 'amicus-records'],
-    ['council-0123abcd/run.json', 'amicus-records'],
-    ['x/COUNCIL-0123ABCD/verdict.json', 'amicus-records'],
   ])('%s is withheld as %s (amicus own records)', (rel, why) => {
     expect(withheldReason(rel)).toBe(why);
   });
@@ -42,6 +40,11 @@ describe('withheldReason', () => {
     expect(withheldReason('out/q3-b/x.md', ctx)).toBeNull();
     expect(withheldReason('sub/verdict.json', ctx)).toBeNull();
     expect(withheldReason('out/q3/anything.md')).toBeNull();
+  });
+
+  // Council round 2 C2: the run-folder NAME alone withholds nothing; tree-records.js decides by content (its own tests).
+  test.each(['council-0123abcd/run.json', 'x/COUNCIL-0123ABCD/verdict.json', 'council-deadbeef/notes.txt'])('%s is not withheld by its folder name alone', (rel) => {
+    expect(withheldReason(rel)).toBeNull();
   });
 
   test.each(['council-notes/x.txt', 'council-0123abc/x', 'council-0123abcde/x', 'council-0123abcg/x', 'my-council/x', 'council-0123abcd'])('%s is kept (not the generated run-folder name)', (rel) => {

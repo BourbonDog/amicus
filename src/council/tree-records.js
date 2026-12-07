@@ -9,7 +9,9 @@
  *    two of the fields run-state.js always seeds), or a file named `verdict.json` that parses as an object with an
  *    own `overallVerdict` key, marks the folder that directly holds it as a record folder. Other JSON is not one.
  * 2. a folder named `...-council` or `...-council-<number>` that directly holds a `review-*.md` file is a record
- *    folder too (a manual-orchestration folder has no run.json yet).
+ *    folder too (a manual-orchestration folder has no run.json yet); so is a folder named `council-<8 hex>` (the name
+ *    amicus gives a run folder) that directly holds any other file the council writers put there (ROOT_SIBLING_*).
+ *    The name alone withholds nothing (council round 2 C2): an empty `council-deadbeef/` or one holding notes is copied.
  * 3. a record folder is withheld whole, except the SOURCE ROOT: there the record file(s) are withheld, and, when one is
  *    CONFIRMED, the other files the council writers put beside it (ROOT_SIBLING_*), and nothing else.
  * 4. a candidate that exists but cannot be judged (a link, unreadable, over MAX_RECORD_BYTES) counts as a record
@@ -24,6 +26,7 @@ const path = require('path');
 const MAX_RECORD_BYTES = 8 * 1024 * 1024;
 const MANUAL_FOLDER = /-council(-\d+)?$/;
 const REVIEW_FILE = /^review-.*\.md$/;
+const { RUN_FOLDER } = require('./tree-withheld');
 
 /**
  * @param {string} name the file's own name, lower-case
@@ -72,6 +75,8 @@ const ROOT_SIBLING_FILES = new Set(['run.json', 'verdict.json', 'spawn.pid', 'br
 const ROOT_SIBLING_PATTERN = /^(review|judge|rebuttal|revote)-.*\.md$|^_tmp-.*\.md$/;
 /** The writers' leftovers: run-state.js's `run.json.corrupt-<id>` and atomic-write.js's `.<name>.<pid>.<12 hex>.tmp`. */
 const ROOT_LEFTOVER_PATTERN = /^run\.json\.corrupt-|^\.[^/]+\.\d+\.[0-9a-f]{12}\.tmp$/;
+/** True for a name the council writers put in a run folder (ROOT_SIBLING_*, the writers' leftovers). @param {string} lower */
+function isWriterFile(lower) { return ROOT_SIBLING_FILES.has(lower) || ROOT_SIBLING_PATTERN.test(lower) || ROOT_LEFTOVER_PATTERN.test(lower); }
 /** The folder the support legs run in (run-seat-tools-verify.js). */
 const ROOT_SIBLING_DIR = '_scratch';
 
@@ -89,6 +94,10 @@ function detectRecords(paths, decide) {
     const name = parts[parts.length - 1].toLowerCase();
     const dir = parts.slice(0, -1).join('/').toLowerCase();
     if (REVIEW_FILE.test(name) && dir && MANUAL_FOLDER.test(parts[parts.length - 2].toLowerCase())) { dirs.add(dir); }
+    // Council round 2 C2: a folder named as amicus names a run folder (council-<8 hex>) is a record folder only when it
+    // directly holds one of the council writers' files (run.json / verdict.json still need record content, below).
+    // Named mutant RUNFOLDERBYNAME: make the next condition `dir && RUN_FOLDER.test(parts[parts.length - 2].toLowerCase())`.
+    if (dir && RUN_FOLDER.test(parts[parts.length - 2].toLowerCase()) && !isCandidateName(name) && isWriterFile(name)) { dirs.add(dir); }
     if (!isCandidateName(name)) { continue; }
     const d = decide(p); // an undecidable candidate (a link, unreadable, too big) is treated as a record
     if (d === 'other') { continue; }
@@ -99,7 +108,7 @@ function detectRecords(paths, decide) {
   if (rootRecord) { // a confirmed record at the root: the writers' other files beside it go with it, nothing else
     for (const p of paths) {
       const lower = String(p).toLowerCase();
-      if (!lower.includes('/') && (ROOT_SIBLING_FILES.has(lower) || ROOT_SIBLING_PATTERN.test(lower) || ROOT_LEFTOVER_PATTERN.test(lower))) { files.add(lower); }
+      if (!lower.includes('/') && isWriterFile(lower)) { files.add(lower); }
       if (lower.startsWith(`${ROOT_SIBLING_DIR}/`)) { dirs.add(ROOT_SIBLING_DIR); }
     }
   }

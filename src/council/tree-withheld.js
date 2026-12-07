@@ -15,10 +15,10 @@
  *   `gradle.properties` is NOT withheld (owner ruling 2026-12-07: an ordinary build file in most projects)
  * - 'instructions': `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` (owner ruling 2026-12-07)
  * - 'amicus-records' (#307 5b fix round 1): amicus's own records, so a seat cannot read Claude's review, a label
- *   map or an earlier verdict: `.claude/amicus_sessions/` whole; a folder named exactly as amicus names a council
- *   run folder (`council-` and 8 hex digits, sidecar/start.js :: generateTaskId); and any record folder found by
- *   what it holds (tree-records.js: a parsing amicus `run.json` / `verdict.json`, or a `*-council[-N]` folder with
- *   `review-*.md`), whatever its name. A user's `council-notes` folder is kept.
+ *   map or an earlier verdict: `.claude/amicus_sessions/` whole; and any record folder found by what it holds
+ *   (tree-records.js: a parsing amicus `run.json` / `verdict.json`, a `*-council[-N]` folder with `review-*.md`, or a
+ *   folder named as amicus names a run folder, `council-` and 8 hex digits, holding a council writer's file), whatever
+ *   its name. The name alone withholds nothing (council round 2 C2). A user's `council-notes` folder is kept.
  *   The run's own paths (`--out-dir`, `--claude-review`, `--coverage`) are excluded by tree-exclude.js.
  */
 'use strict';
@@ -48,7 +48,6 @@ function withheldReason(relPath, ctx = {}) {
   if (segments.includes('.opencode')) { return 'engine-config'; }
   const folders = segments.slice(0, -1);
   const inRecordFolder = (f, i) => (f === '.claude' && segments[i + 1] === 'amicus_sessions')
-    || RUN_FOLDER.test(f)
     // The record folders come from tree-records.js (named mutant RECORDBYNAMEONLY lives there).
     || Boolean(ctx.recordDirs && ctx.recordDirs.has(segments.slice(0, i + 1).join('/')));
   if (folders.some(inRecordFolder) || (ctx.recordFiles && ctx.recordFiles.has(segments.join('/')))) { return 'amicus-records'; }

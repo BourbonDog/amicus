@@ -14,7 +14,8 @@ jest.setTimeout(30000);
  * Named mutants (each restored by editing):
  * - OWNRECORDSCOPIED: replace the condition `excluded(path.join(rootPhys, e.path))` in tree-snapshot-git.js
  *   with `false`: "this run's own files are not in the copy" reddens.
- * - RUNFOLDERCOPIED: delete `RUN_FOLDER.test(f) ||` in tree-withheld.js: "an earlier run folder is withheld" reddens.
+ * - RUNFOLDERBYNAME (tree-records.js, council round 2 C2: a council-<8 hex> folder is a record folder by its name alone):
+ *   the "only when it holds a record" rows redden.
  * - DEFAULTFAILREFUSES: make the `if (defaulted)` branch after a failed build refuse: the "proceeds" rows redden.
  * - TYPEDFAILPROCEEDS: make that branch `if (true)`: the "refused" rows redden.
  * - RECORDBYNAMEONLY (round 2): in tree-records.js :: detectRecords drop `!isRecordContent(name, read(p))` (any run.json/verdict.json
@@ -146,10 +147,23 @@ describe('C1: the copy leaves out amicus\'s own records', () => {
     expect(r.files).not.toContain('.claude/amicus_sessions/s.json');
   });
 
-  test('an earlier run folder is withheld by its generated name, with no record file inside it', async () => {
-    put('src.js'); put('council-deadbeef/stage.md', 'x'); put('a/council-deadbeef/x.md');
+  // Council round 2 C2: a folder named as amicus names a run folder is withheld only when it holds a record.
+  test('a council-<8 hex> folder holding only notes is copied; one holding a writer file or an amicus run.json is not', async () => {
+    put('src.js'); put('council-deadbeef/notes.txt', 'mine'); put('a/council-deadbeef/x.md');
+    put('council-0badf00d/review-glm.md', 'r'); put('council-0badf00d/stage.md', 's');
+    put('council-c0ffee00/run.json', RUN); put('council-c0ffee00/stage.md', 's');
     const r = await seen({});
-    expect(r.files).toEqual(['briefing.md', 'src.js']);
+    expect(r.files).toEqual(['a/council-deadbeef/x.md', 'briefing.md', 'council-deadbeef/notes.txt', 'src.js']);
+  });
+
+  test('--tree-from: an empty council-<8 hex> folder and one holding only notes.txt withhold nothing; one holding an amicus run.json is withheld', async () => {
+    fs.mkdirSync(path.join(tmp, 'prepared', 'council-deadbeef'), { recursive: true });
+    put('prepared/council-feedbeef/notes.txt', 'mine');
+    put('prepared/council-c0ffee00/run.json', RUN); put('prepared/council-c0ffee00/stage.md', 's');
+    put('prepared/keep.js');
+    const r = await seen({ 'tree-from': 'prepared' });
+    expect(r.files).toEqual(['council-feedbeef/notes.txt', 'keep.js']);
+    expect(r.withheld['amicus-records']).toBe(1); // the record folder, counted once
   });
 
   test('--tree-from: the same records are left out of a prepared folder (a record folder counts once)', async () => {
