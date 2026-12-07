@@ -83,9 +83,9 @@ function createSnapshotDir(runId, deps = {}) {
  * @param {string} relPath posix-separated, relative to `dir`
  * @param {Buffer|string} bufferOrSourcePath the bytes, or the path of a regular file to read
  * @param {{files: number, bytes: number}} counters running totals, updated on success
- * @param {{readFile?: function}} [deps] tests only: the read seam
+ * @param {{readFile?: function, writeSync?: function}} [deps] tests only: the read and write seams
  * @returns {{ok: true}|{ok: false, reason: 'cap-files'|'cap-bytes'|'path'|'unreadable'}} `unreadable`: a regular
- *   source file that could not be read
+ *   source file that could not be read, or a copy whose write failed after the file was created (it is removed)
  */
 function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}) {
   const caps = resolveCaps();
@@ -109,6 +109,8 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
   if (counters.bytes + data.length > caps.bytes) { return { ok: false, reason: 'cap-bytes' }; }
   const parts = String(relPath).split('/');
   const name = parts[parts.length - 1];
+  let target;
+  let fd;
   try {
     // Parents already created and verified below `dir` during this build are remembered, so
     // resolveBelow (which lists every ancestor) runs once per NEW folder, not once per file.
@@ -131,9 +133,25 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
     }
     // The file's own name must be one plain segment; 'wx' refuses an existing entry, a link included.
     if (names.refusedRel(name, process.platform) || names.refusedName(name, process.platform, true)) { return { ok: false, reason: 'path' }; }
-    const fd = fs.openSync(path.join(parentPhysical, name), 'wx', 0o600);
-    try { fs.writeSync(fd, data); } finally { fs.closeSync(fd); }
+    target = path.join(parentPhysical, name);
+    fd = fs.openSync(target, 'wx', 0o600);
   } catch { return { ok: false, reason: 'path' }; }
+  // Council round 2 B2: a copied file is whole or absent. Write until every byte is written; on any error after the file
+  // was created, close it, remove it and count it 'unreadable' (the copy goes on, as for any file that cannot be copied).
+  // Named mutant PARTIALFILEKEPT: delete the unlink line below (a short or failed write then leaves a part file).
+  try {
+    let off = 0;
+    while (off < data.length) {
+      const n = deps.writeSync ? deps.writeSync(fd, data, off, data.length - off) : fs.writeSync(fd, data, off, data.length - off);
+      if (!(n > 0)) { throw new Error('the write made no progress'); }
+      off += n;
+    }
+    fs.closeSync(fd);
+  } catch {
+    try { fs.closeSync(fd); } catch { /* already closed */ }
+    try { fs.unlinkSync(target); } catch { /* best effort: the copy's folder is removed at release */ }
+    return { ok: false, reason: 'unreadable' };
+  }
   counters.files += 1;
   counters.bytes += data.length;
   return { ok: true };
