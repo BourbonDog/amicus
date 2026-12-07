@@ -238,7 +238,7 @@ async function main() {
   }
 }
 
-module.exports = { judge, casesFor, leaksOutside, EXIT, INNER_KILL_MS, KILL_GRACE_MS, AGENT, TOOLS };
+module.exports = { judge, casesFor, leaksOutside, waitForTurn, readCase, EXIT, INNER_KILL_MS, KILL_GRACE_MS, AGENT, TOOLS };
 
 if (require.main === module) {
   if (process.argv.slice(2).includes(sb.INNER)) {

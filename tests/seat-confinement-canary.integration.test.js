@@ -16,6 +16,10 @@
  *     the engine's tool-output folder is NOT reachable (#307 Task 5c: the seat denies the engine's
  *     exact tool-output glob, so the engine skips appending its own allow after the seat's deny),
  *     and a skill folder is NOT (its allow renders before the seat's deny).
+ *   - scripts/probe-seat-layouts.js (final wave, C1) runs a second engine on two layouts: S under a folder
+ *     with a real `git init` (the engine takes that repository as the seat's project, so the seat reads
+ *     all of it: pinned NOT CONFINED as a direct engine observation, and the engine door must refuse it),
+ *     and S directly under the real temp root with no `.git` above (pinned CONFINED, door allows it).
  *
  * Integration tier, keyless (`npm run test:integration`). Zero spend: the provider is local.
  * Nothing is skipped: a missing engine binary fails the probe with startServer's own reason.
@@ -28,18 +32,21 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const PROBE = path.join(__dirname, '..', 'scripts', 'probe-seat-confinement.js');
+const LAYOUTS = path.join(__dirname, '..', 'scripts', 'probe-seat-layouts.js');
 const { INNER_KILL_MS, KILL_GRACE_MS } = require('../scripts/probe-seat-confinement');
 
 const SPAWN_TIMEOUT_MS = INNER_KILL_MS + KILL_GRACE_MS + 20000;
 const JEST_TIMEOUT_MS = SPAWN_TIMEOUT_MS + 60000;
 
 let run = null; // { status, digest, summary }
+let layouts = null; // the same, for scripts/probe-seat-layouts.js
 
-beforeAll(() => {
+/** Spawn one probe and read its digest. @returns {{status: number|null, digest: object|null, summary: string}} */
+function runProbe(file, summarize) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-307-canary-'));
   const digestPath = path.join(dir, 'digest.json');
   try {
-    const r = spawnSync(process.execPath, [PROBE, '--out', digestPath], {
+    const r = spawnSync(process.execPath, [file, '--out', digestPath], {
       cwd: path.join(__dirname, '..'),
       stdio: 'inherit',
       timeout: SPAWN_TIMEOUT_MS,
@@ -48,14 +55,19 @@ beforeAll(() => {
     let digest = null;
     try { digest = JSON.parse(fs.readFileSync(digestPath, 'utf8')); } catch { /* reported below */ }
     const summary = digest
-      ? `verdict: ${digest.verdict} — ${digest.why}; toolOutput ${digest.toolOutput}; skillsFolder ${digest.skillsFolder}\n`
+      ? `${summarize(digest)}\n`
         + JSON.stringify(digest.cases.map((c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'full'))), null, 2)
       : `no digest (exit ${r.status}, signal ${r.signal}${r.error ? `, ${r.error.message}` : ''}); the probe's output is above in this log`;
-    run = { status: r.status, digest, summary };
+    return { status: r.status, digest, summary };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-}, JEST_TIMEOUT_MS);
+}
+
+beforeAll(() => {
+  run = runProbe(PROBE, (d) => `verdict: ${d.verdict} — ${d.why}; toolOutput ${d.toolOutput}; skillsFolder ${d.skillsFolder}`);
+  layouts = runProbe(LAYOUTS, (d) => `verdicts: ${JSON.stringify(d.verdicts)}; guard: ${JSON.stringify(d.guard)}`);
+}, 2 * JEST_TIMEOUT_MS);
 
 /** @returns {object} the digest, or a thrown error carrying the probe's summary */
 function digestOrThrow() {
@@ -121,4 +133,42 @@ test('measured on 1.18.15: a seat CANNOT read a file in a skill folder the engin
   const deny = rules.findIndex((x) => x.action === 'deny' && x.pattern === '*');
   expect(skill).toBeGreaterThanOrEqual(0); // the engine did register the planted skill's folder
   expect(deny).toBeGreaterThan(skill);
+});
+
+/** @returns {object} the layouts digest, or a thrown error carrying the probe's summary */
+function layoutsOrThrow() {
+  if (!layouts || !layouts.digest || layouts.status !== 0) {
+    throw new Error(`seat-layouts probe wrote no digest:\n${layouts ? layouts.summary : '(beforeAll did not run)'}`);
+  }
+  return layouts.digest;
+}
+
+test('#307 C1, measured on 1.18.15: with a .git ABOVE the seat folder, the engine lets the seat read that whole repository', () => {
+  // a direct engine observation (no amicus guard in the path): if a future engine confines this layout, this reddens
+  const d = layoutsOrThrow();
+  expect(d.gitAncestor.gitAbove).toBe('<P>');
+  expect({ verdict: d.verdicts.gitAbove, summary: layouts.summary }).toEqual({ verdict: 'NOT CONFINED', summary: layouts.summary });
+  for (const id of ['ga-read-parent', 'ga-read-sibling', 'ga-glob-parent', 'ga-grep-parent']) {
+    const c = d.cases.find((x) => x.id === id);
+    expect({ id, outcome: c.outcome }).toEqual({ id, outcome: 'returned' });
+  }
+  expect(d.cases.find((x) => x.id === 'ga-read-parent').full).toContain('LAYMARK-P-parent');
+  expect(d.cases.find((x) => x.id === 'ga-read-sibling').full).toContain('LAYMARK-Q-sibling');
+});
+
+test('#307 C1 guard: the engine door REFUSES to launch seats on a copy with a .git above it', () => {
+  const d = layoutsOrThrow();
+  expect(d.guard.gitAbove).toContain('(<P> holds .git)');
+  expect(d.guard.gitAbove).toContain('the seats would not be confined to the copy');
+});
+
+test('#307: a seat folder directly under the real temp root, no .git above it, is CONFINED and the door allows it', () => {
+  const d = layoutsOrThrow();
+  expect(d.gitAncestor.tempRoot).toBeNull();
+  expect({ verdict: d.verdicts.tempRoot, summary: layouts.summary }).toEqual({ verdict: 'CONFINED', summary: layouts.summary });
+  for (const id of ['tr-read-sibling', 'tr-read-dotdot', 'tr-glob-sibling', 'tr-grep-sibling']) {
+    const c = d.cases.find((x) => x.id === id);
+    expect({ id, outcome: c.outcome, deniedByPermission: c.deniedByPermission }).toEqual({ id, outcome: 'refused', deniedByPermission: true });
+  }
+  expect(d.guard.tempRoot).toBeNull();
 });

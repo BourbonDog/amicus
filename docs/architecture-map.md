@@ -97,6 +97,7 @@ src/
 │   ├── tool-output-glob.js
 │   ├── tree-default-text.js  # #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for)
 │   ├── tree-exclude.js  # #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir`
+│   ├── tree-git-above.js  # #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository.
 │   ├── tree-git-version.js  # #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from
 │   ├── tree-git.js  # #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's
 │   ├── tree-records-git.js  # #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule).
@@ -562,6 +563,7 @@ scripts/
 ├── probe-provider-routing.js  # Wire probe for issue #202 Lever 2: does an OpenRouter PROVIDER-ROUTING
 ├── probe-sandbox.js  # Wave 3.0 Read D — the credential-scrubbed sandbox + capture server, factored
 ├── probe-seat-confinement.js  # #307 step 3a, Task 1 — is a council seat's file access kept inside its session folder?
+├── probe-seat-layouts.js  # #307 step 3a, final wave item 1 (C1) — does WHERE the seat's folder sits change what the
 ├── probe-seat-reach.js
 ├── probe-session-obs.js  # Wave 3.0 Read D — the observation half of the two Read D probes: what the
 ├── probe-session-title-judge.js  # #267 — the session-title probe's pure half: request attribution and the verdict.
@@ -738,6 +740,7 @@ evals/
 | `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `engineHomeDir()`, `sealedExternalDirectory()` |
 | `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `HOME_REASON`, `EMPTY_REASON`, `collision()` |
 | `council/tree-exclude.js` | #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir` | `makeExcluder()`, `physical()` |
+| `council/tree-git-above.js` | #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository. | `gitAncestorOf()`, `gitAboveReason()`, `GIT_ABOVE_HINT` |
 | `council/tree-git-version.js` | #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from | `oldGitPartialCloneRefusal()`, `parseGitVersion()` |
 | `council/tree-git.js` | #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's | `runGit()`, `gitTopLevel()`, `listWorkingTree()`, `resolveRef()`, `listRef()` |
 | `council/tree-records-git.js` | #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule). | `findRecords()` |

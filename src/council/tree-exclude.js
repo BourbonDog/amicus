@@ -1,8 +1,8 @@
 /**
  * @module council/tree-exclude
  * #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir`
- * folder, `--coverage` file, the briefing file) that a tree snapshot leaves out wherever they lie in the
- * source. Compared as physical paths (links resolved on the deepest folder that exists), case-insensitive on
+ * folder, `--coverage` file) that a tree snapshot leaves out wherever they lie in the source (the briefing
+ * file is not one: cli-council-run-tree.js :: ownRecordPaths). Compared as physical paths (links resolved on the deepest folder that exists), case-insensitive on
  * Windows, with a separator boundary: `/a/run` covers `/a/run` and `/a/run/x`, never `/a/run-two`.
  */
 'use strict';

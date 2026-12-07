@@ -1,0 +1,54 @@
+/**
+ * @module council/tree-git-above
+ * #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository.
+ *
+ * The engine (opencode 1.18.15) walks UP from a session's folder for `.git`, takes the repository it
+ * finds as the session's worktree, and treats every path inside that worktree as inside the project:
+ * the seat's `external_directory` deny never fires there. MEASURED 2026-12-07 with
+ * scripts/probe-seat-layouts.js (zero spend): with S under a folder P holding a real `git init`, a seat
+ * scoped to S read P's file and a sibling folder's file, and glob/grep at P returned both; with S under
+ * the real temp root and no `.git` above it, every outside call was refused by the permission rule.
+ * So the copy's folder, and every folder above it, must hold no `.git` entry (folder, file or link).
+ */
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { typedText } = require('./tree-text');
+
+/**
+ * The nearest folder, from `dir` itself up to the filesystem root, that holds an entry named `.git`;
+ * null when none does. Both the spelling given and its physical spelling are walked. A `.git` entry
+ * that cannot be checked (any error but "not there") counts as present, so the check fails closed.
+ * @param {string} dir an absolute folder
+ * @param {{lstat?: function, realpath?: function}} [deps] tests only
+ * @returns {string|null}
+ */
+function gitAncestorOf(dir, deps = {}) {
+  const lstat = deps.lstat || fs.lstatSync;
+  const realpath = deps.realpath || fs.realpathSync.native;
+  const starts = [path.resolve(dir)];
+  try { const phys = realpath(dir); if (phys !== starts[0]) { starts.push(phys); } } catch { /* the given spelling is walked */ }
+  for (const start of starts) {
+    // Named mutant GITABOVECOPY: make this function return null at once (the ancestor check is dropped).
+    for (let d = start; ; d = path.dirname(d)) {
+      try { lstat(path.join(d, '.git')); return d; } catch (err) {
+        if (!err || (err.code !== 'ENOENT' && err.code !== 'ENOTDIR')) { return d; }
+      }
+      if (path.dirname(d) === d) { break; }
+    }
+  }
+  return null;
+}
+
+/** @param {string} ancestor @returns {string} why a copy under `ancestor` is refused (no `Error: `, no hint) */
+function gitAboveReason(ancestor) {
+  return `the folder for the copy sits inside a git repository (${typedText(ancestor)} holds .git); `
+    + 'the engine would treat that whole repository as the seats\' project, so the seats would not be confined to the copy';
+}
+
+/** What the user can do about it (the CLI's refusal hint). */
+const GIT_ABOVE_HINT = 'for this run, set TMP and TEMP (Windows) or TMPDIR to a folder that is not inside any git repository';
+
+module.exports = { gitAncestorOf, gitAboveReason, GIT_ABOVE_HINT };

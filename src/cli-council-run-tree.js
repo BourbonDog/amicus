@@ -108,6 +108,16 @@ function coversHome(top, home) {
 }
 
 /**
+ * The temp root the copy would be made in (tree-snapshot.js :: createSnapshotDir), checked for a `.git` at or above it.
+ * @param {{tmpRoot?: string}} deps @returns {{reason: string, hint: string}|null}
+ */
+function gitAboveTempRoot(deps) {
+  const ga = require('./council/tree-git-above');
+  const above = ga.gitAncestorOf(deps.tmpRoot || require('os').tmpdir());
+  return above ? { reason: ga.gitAboveReason(above), hint: ga.GIT_ABOVE_HINT } : null;
+}
+
+/**
  * @param {{args: object, project: string, intent?: string, toolIds?: string[], agentOverride?: string, runId: string}} ctx
  * @param {object} [deps] tests only, passed to buildTreeSnapshot
  * @returns {Promise<{error: {code: string, message: string, hint?: string}}
@@ -168,6 +178,12 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   if (clash) {
     if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.collision(clash))]); }
     return refuse(dflt.collisionRefusal(clash, flag));
+  }
+  // C1 (measured): a copy under a `.git` would not confine the seats; checked on the temp root BEFORE any copy is made.
+  const gitAbove = gitAboveTempRoot(deps);
+  if (gitAbove) {
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(gitAbove.reason)]); }
+    return refuse(gitAbove.reason, gitAbove.hint);
   }
   const cautioned = cautionedSeats([...(bench || []), critic]);
   let built;
