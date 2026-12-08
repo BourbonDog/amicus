@@ -316,7 +316,10 @@ describe('a skipped default copy is carried as skipped.reason, the same words as
       expect(rec.exitCode).toBe(1);
       expect(rec.error.code).toBe(doc.error.code);
       expect(rec.error.message).toBe(doc.error.message);
-      expect(JSON.stringify(rec)).not.toContain(tmp);
+      // The recorded field itself (a JSON dump doubles Windows backslashes, so it could never hold the path): no copy folder.
+      expect(rec.error.message).not.toContain(require('../src/council/tree-snapshot').PREFIX);
+      expect(rec.error.message).not.toContain(tmp);
+      expect('treeSkipped' in rec).toBe(false);
     });
   });
 });

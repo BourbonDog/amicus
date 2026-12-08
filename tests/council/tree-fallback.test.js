@@ -127,7 +127,11 @@ describe('an untyped default tree refused at the engine door falls back to no tr
     const rec = runState.readRun(runDir).treeSkipped;
     expect(rec).toEqual({ reason: 'the copy has no usable folder' });
     expect(notices[0]).toContain(`(${rec.reason})`);
-    expect(JSON.stringify(runState.readRun(runDir))).not.toContain(tmp);
+    // The recorded field, not the whole record (run.json holds options.outDir, a path under tmp, by design): the reason is
+    // the notice's own, and names no copy folder (tree-snapshot.js :: PREFIX).
+    expect(/was skipped \((.*)\), so the seats/.exec(notices[0])[1]).toBe(rec.reason);
+    expect(rec.reason).not.toContain(require('../../src/council/tree-snapshot').PREFIX);
+    expect(rec.reason).not.toContain(tmp);
     const Ajv2020 = require('ajv/dist/2020');
     const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schemas', 'council-run.schema.json'), 'utf8'));
     const validate = new Ajv2020({ strict: false }).compile(schema);

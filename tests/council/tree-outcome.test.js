@@ -8,7 +8,6 @@
  * REFUSALOVERLIVE (drop the pid condition): the "has a pid" row reddens.
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { tempRoot } = require('../helpers/temp-root');
 const runState = require('../../src/council/run-state');
@@ -16,6 +15,13 @@ const { skipRecord, recordTreeRefusal, treeStatusOf } = require('../../src/counc
 
 let tmp;
 beforeEach(() => { tmp = tempRoot('tree-outcome-'); });
+
+// Fixed fake paths, never the machine's temp folder (final wave F2: a temp path holding a space, such as
+// C:UsersJohn Smith..., ends a path token at the space, so a test built on it would fail there). One spelled with
+// '/', one with the backslash built from its code point; both hold a space before the copy folder.
+const BS = String.fromCharCode(92);
+const POSIX_COPY = '/home/John Smith/tmp/amicus-tree-abc123/src/a.js';
+const WIN_COPY = ['C:', 'Users', 'John Smith', 'Temp', 'amicus-tree-abc123', 'src', 'a.js'].join(BS);
 afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
 const seed = (name, rec) => {
@@ -54,10 +60,15 @@ test('recordTreeRefusal writes the error into a live same-id pre-seed and nothin
 
 test('recordTreeRefusal writes one line with the copy folder replaced, the Error: lead kept', () => {
   const a = seed('e', { runId: 'r1', status: 'running' });
-  const copy = path.join(os.tmpdir(), 'amicus-tree-abc123', 'src', 'a.js');
-  expect(recordTreeRefusal(a, 'r1', { code: 'BAD_ARGS', message: `Error: write failed
+  for (const copy of [POSIX_COPY, WIN_COPY]) {
+    fs.writeFileSync(path.join(a, 'run.json'), JSON.stringify({ runId: 'r1', status: 'running' }));
+    expect(recordTreeRefusal(a, 'r1', { code: 'BAD_ARGS', message: `Error: write failed
 at ${copy}` })).toBe(true);
-  expect(runState.readRun(a).error.message).toBe("Error: write failed at the copy's folder");
+    // The space ends the path token: the part before it may stay (tree-outcome.js :: withoutCopyFolder), the copy folder never.
+    const said = runState.readRun(a).error.message;
+    expect(said).not.toContain('amicus-tree-');
+    expect(said).toBe(copy === POSIX_COPY ? "Error: write failed at /home/John the copy's folder" : `Error: write failed at C:${BS}Users${BS}John the copy's folder`);
+  }
 });
 
 test('recordTreeRefusal never throws', () => {
@@ -75,13 +86,16 @@ test('treeStatusOf order: skipped, copied, none, pending', () => {
 });
 
 test('skipRecord drops the copy folder, either separator, and keeps a temp root or repository folder', () => {
-  const copy = path.join(os.tmpdir(), 'amicus-tree-abc123', 'src', 'a.js');
-  const a = skipRecord(`write failed (${copy}) twice`).reason;
-  expect(a).not.toContain('amicus-tree-'); // COPYPATHRECORDED
-  expect(a).toBe("write failed (the copy's folder) twice");
-  expect(skipRecord(['cannot write C:', 'x', 'amicus-tree-abc123', 'src', 'a.js'].join(String.fromCharCode(92)) + ' and /x/amicus-tree-abc123/src/b.js').reason)
+  for (const copy of ['/tmp/amicus-tree-abc123/src/a.js', ['C:', 'Temp', 'amicus-tree-abc123', 'src', 'a.js'].join(BS)]) {
+    const a = skipRecord(`write failed (${copy}) twice`).reason;
+    expect(a).not.toContain('amicus-tree-'); // COPYPATHRECORDED
+    expect(a).toBe("write failed (the copy's folder) twice");
+  }
+  expect(skipRecord(`write failed (${POSIX_COPY})`).reason).toBe("write failed (/home/John the copy's folder)");
+  expect(skipRecord(`write failed (${WIN_COPY})`).reason).toBe(`write failed (C:${BS}Users${BS}John the copy's folder)`);
+  expect(skipRecord(['cannot write C:', 'x', 'amicus-tree-abc123', 'src', 'a.js'].join(BS) + ' and /x/amicus-tree-abc123/src/b.js').reason)
     .toBe("cannot write the copy's folder and the copy's folder");
-  const keep = `cannot create the snapshot folder under ${os.tmpdir()} (${tmp} holds .git)`;
+  const keep = `cannot create the snapshot folder under /home/John Smith/tmp (${['C:', 'Users', 'John Smith', 'Temp', 'repo'].join(BS)} holds .git)`;
   expect(skipRecord(keep).reason).toBe(keep);
 });
 
