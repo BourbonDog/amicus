@@ -94,6 +94,7 @@ test.each([
   ['amicus_start', () => ({ prompt: 'p', model: 'a/b', noUi: true, coworkProcess: V })],
   ['amicus_resume', () => ({ taskId: 'nw-1', timeout: V })],
   ['amicus_continue', () => ({ taskId: '--json', prompt: 'p', model: 'a/b' })],
+  ['amicus_council_run', () => ({ briefingFile: path.join(tmp, 'briefing.md'), models: ['a/b', 'c/d', 'e/f'], treeRef: V })], // #307 step 3b
 ])('%s: a refused value writes nothing, in the project or the config dir (case %#)', async (tool, input) => {
   const before = both();
   const res = await handlers[tool](input(), tmp, null);
@@ -101,6 +102,20 @@ test.each([
   expect(res.content[0].text).toMatch(/refused before start: the value for /);
   expect(mockSpawns).toEqual([]);
   expect(mockEngineStarts).toBe(0);
+  expect(both()).toEqual(before);
+});
+
+// #307 step 3b: the tree/treeRef conflicts (mcp-council-tree.js :: resolveMcpTree) are refused before the first write too.
+test.each([
+  [{ tree: 'working', treeRef: 'main' }],
+  [{ tree: 'working', intent: 'task' }],
+  [{ treeRef: 'main', agent: 'Build' }],
+  [{ tree: 'all' }],
+])('amicus_council_run: a tree conflict %j writes nothing, in the project or the config dir', async (extra) => {
+  const before = both();
+  const res = await handlers.amicus_council_run({ briefingFile: path.join(tmp, 'briefing.md'), models: ['a/b', 'c/d', 'e/f'], ...extra }, tmp, null);
+  expect(res.isError).toBe(true);
+  expect(mockSpawns).toEqual([]);
   expect(both()).toEqual(before);
 });
 

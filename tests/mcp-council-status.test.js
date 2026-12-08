@@ -173,6 +173,62 @@ describe('amicus_status on council runIds: Surface C (Task 9 — view:live + rea
   });
 });
 
+// #307 step 3b: the tree field (council/tree-outcome.js :: treeStatusOf), and the CLI's tree flags said as MCP inputs.
+/** The MCP handler's own pre-seed: running, no pid, no seats (mcp-council-run.js). */
+function seedPreSeed(extra = {}) {
+  const runDir = path.join(tmp, 'council-abc123');
+  runState.initRun(runDir, {
+    schemaVersion: 2, type: 'council-run', runId: 'abc123', status: 'running', stages: [],
+    bench: ['gemini', 'gpt'], chair: 'deepseek', critic: null, lenses: null, labelMap: null,
+    options: { outDir: runDir }, usage: null, createdAt: new Date().toISOString(), ...extra,
+  });
+  runState.writePointer(tmp, 'abc123', runDir);
+  return runDir;
+}
+
+describe('the tree field of a council run (amicus_status and amicus_wait)', () => {
+  const statusOf = async () => parse(await handlers.amicus_status({ taskId: 'abc123' }, tmp));
+  const waitOf = async () => parse(await handlers.amicus_wait({ taskId: 'abc123', timeoutMs: 1000 }, tmp));
+
+  test('a recorded skip is skipped, with its reason in MCP wording', async () => {
+    seedRun('complete', { treeSkipped: { reason: 'no copy was made; pass --tree to include untracked files, or --no-tree' } });
+    for (const body of [await statusOf(), await waitOf()]) {
+      expect(body.tree).toEqual({ state: 'skipped', reason: 'no copy was made; pass tree: "working" to include untracked files, or tree: "none"' });
+    }
+  });
+
+  test('a recorded copy is copied, with its files and bytes', async () => {
+    seedRun('complete', { tree: { source: 'working-tree', scope: 'tracked', files: 3, bytes: 120 } });
+    for (const body of [await statusOf(), await waitOf()]) {
+      expect(body.tree).toEqual({ state: 'copied', source: 'working-tree', scope: 'tracked', files: 3, bytes: 120 });
+    }
+  });
+
+  test('a fresh pre-seed is pending', async () => {
+    seedPreSeed();
+    expect((await statusOf()).tree).toEqual({ state: 'pending' });
+  });
+
+  test('a finished run with neither record is none', async () => {
+    seedRun('complete');
+    expect((await waitOf()).tree).toEqual({ state: 'none' });
+  });
+
+  // Named mutant REASONCLIWORDING (mcp-council-awareness.js: drop mcpTreeWording on payload.reason).
+  test('a pre-seed a refused copy ended (recordTreeRefusal) gives its sentence in MCP wording as the reason', async () => {
+    const runDir = seedPreSeed();
+    const { emptyRefusal } = require('../src/council/tree-default-text');
+    const written = require('../src/council/tree-outcome').recordTreeRefusal(runDir, 'abc123', { code: 'BAD_ARGS', message: `Error: ${emptyRefusal('--tree')}` });
+    expect(written).toBe(true);
+    for (const body of [await statusOf(), await waitOf()]) {
+      expect(body.status).toBe('error');
+      expect(body.reason).toBe(`BAD_ARGS: Error: ${emptyRefusal('tree: "working"')}`);
+      expect(body.reason).not.toContain('--tree');
+      expect(body.tree).toEqual({ state: 'none' });
+    }
+  });
+});
+
 describe('amicus_wait on council runIds', () => {
   test('resolves when run.json flips terminal on disk', async () => {
     const runDir = seedRun('running');

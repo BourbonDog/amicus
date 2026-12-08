@@ -136,6 +136,8 @@ async function handleCouncilRunTool(input, project, helpers) {
   const mt = (toolsIn !== undefined)
     ? require('./council/seat-tools').resolveRemoteOnlyTools(toolsIn) : { ok: true, ids: [] };
   if (!mt.ok) { return textResult(mcpWording(mt.message), true); }
+  const tr = require('./mcp-council-tree').resolveMcpTree(input, { project, clientRoots: helpers.clientRoots || [] }); // #307 step 3b: tree/treeRef, before anything is written
+  if (tr.error) { return textResult(tr.error, true); }
 
   const { generateTaskId } = require('./sidecar/start');
   const runId = generateTaskId();
@@ -175,7 +177,7 @@ async function handleCouncilRunTool(input, project, helpers) {
   if (input.debate) { args.push('--debate'); }
   if (files.claudeReviewFile) { args.push('--claude-review', files.claudeReviewFile); } // the door's physical path
   if (input.noCostGate) { args.push('--no-cost-gate'); }
-  args.push('--no-tree'); // an MCP-started run stays briefing-only until step 3b (#307): the CLI default would copy the working tree
+  args.push(...tr.args); // #307 step 3b (mcp-council-tree.js). Named mutant MCPNOTREEALWAYS: push '--no-tree' here unconditionally again.
   // v4.7 F8 (D13): the spawned CLI child's own cli-handlers-council-run.js
   // stores the tag on the run.json seed (Task 3) — this handler only forwards.
   if (input.tag) { args.push('--tag', input.tag); }
@@ -258,7 +260,9 @@ async function handleCouncilRunTool(input, project, helpers) {
     schemaVersion: 2, type: 'council-run', runId, runDir, status: 'running',
     message: 'Council run started. Preferred: call amicus_wait with the runId — one blocking ' +
       'call replaces polling; re-call it while it returns timedOut: true. Fallback: poll ' +
-      'amicus_status with the runId. Artifacts land in runDir (verdict.json, report.html).',
+      'amicus_status with the runId. Artifacts land in runDir (verdict.json, report.html).' +
+      (tr.requested === 'none' ? '' : ' What the seats could read (a copy of the repository, or the briefing only and why) is in the tree field of amicus_status and amicus_wait.'),
+    tree: { requested: tr.requested }, // Named mutant TREESENTENCEALWAYS: add the sentence above when requested is 'none' too.
     workspaceOpened,
     ...(workspaceOpenReason ? { workspaceOpenReason } : {}),
     // v4.5 Wave 2: otherwise invisible here short of separately reading run.json.

@@ -67,6 +67,10 @@ const AMOUNT = rule('must be a positive number written in its shortest form (as 
 const SUMMARY = re('must be brief, normal or verbose', /^(brief|normal|verbose)$/i);
 const TOOLS = csv('must be a comma-separated list of tool ids', /^[a-z][a-z0-9_-]{0,63}$/);
 const JSON_ARRAY = rule('must be a JSON array', (v) => { try { return Array.isArray(JSON.parse(v)); } catch { return false; } });
+// #307 step 3b: mcp-tools.js's treeRef pattern; the folders a copy may come from (council/tree-roots.js). Named mutant ROOTSANYJSON: JSON_ARRAY here.
+const TREE_REF = re('must be a git ref (letters, digits and _ . / @ ^ ~ { } + -)', /^[A-Za-z0-9_./@^~{}+][A-Za-z0-9_./@^~{}+-]{0,199}$/);
+const ROOTS = rule('must be a JSON array of absolute paths',
+  (v) => { try { const a = JSON.parse(v); return Array.isArray(a) && a.every((p) => typeof p === 'string' && p !== '' && path.isAbsolute(p)); } catch { return false; } });
 const CLIENT = oneOf(['code-local', 'code-web', 'cowork']); // utils/client-detect.js :: VALID_CLIENTS
 const GATEWAY = oneOf(GATEWAY_MODES);
 const THINKING = oneOf(VARIANT_LEVELS);
@@ -92,7 +96,8 @@ const COMMANDS = Object.freeze({
     'prompt-file': PATH, 'run-id': ID, 'out-dir': PATH, json: BOOL, cwd: PATH, models: MODELS, chair: MODEL,
     client: CLIENT, critic: MODEL, lenses: LENSES, timeout: AMOUNT, 'max-cost': AMOUNT, gateway: GATEWAY,
     'council-name': REF, 'dropped-members': JSON_ARRAY, debate: BOOL, 'claude-review': PATH,
-    'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT, coverage: PATH, 'no-tree': BOOL } },
+    'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT, coverage: PATH, 'no-tree': BOOL,
+    tree: BOOL, 'tree-ref': TREE_REF, 'tree-roots': ROOTS } },
   setup: { positionals: 0, flags: {} },
 });
 
@@ -133,7 +138,8 @@ const MCP_ARG_ROUTES = Object.freeze({
   amicus_council_run: { briefingFile: 'file', models: '--models', council: '--models', chair: '--chair',
     critic: '--critic', lenses: '--lenses', outDir: '--out-dir', maxCost: '--max-cost', timeoutMinutes: '--timeout',
     gateway: '--gateway', debate: '--debate', claudeReviewFile: '--claude-review', noCostGate: '--no-cost-gate',
-    onComplete: IN, pack: IN, tag: '--tag', intent: '--intent', tools: '--tools', agent: '--agent', coverage: '--coverage', ui: IN, project: IN },
+    onComplete: IN, pack: IN, tag: '--tag', intent: '--intent', tools: '--tools', agent: '--agent', coverage: '--coverage', ui: IN, project: IN,
+    tree: '--tree', treeRef: '--tree-ref' },
   amicus_spend: { since: IN, wave: IN, council: IN, filterProject: IN, model: IN, op: IN, failed: IN, groupBy: IN, rows: IN },
   amicus_guide: {},
 });
