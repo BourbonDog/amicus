@@ -52,5 +52,7 @@ test('an MCP-started review run copies, skips or refuses the repository copy as 
     expect({ id, state: c.tree.state, files: c.tree.files, copies: c.copies.map((k) => k.files), left: c.leftAfter })
       .toEqual({ id, state: 'copied', files: 3, copies: [['a.txt', 'b.txt', 's/c.txt']], left: [] });
   }
-  expect(digest.cases.every((c) => c.serverCredentialLikeEnv.length === 0)).toBe(true);
+  // zero spend, as the stub saw it: every request it received is recorded per case, and no chat request reached it
+  const chats = digest.cases.flatMap((c) => c.stubRequests.filter((q) => /chat\/completions/.test(q)).map((q) => `${c.id}: ${q}`));
+  expect(chats).toEqual([]);
 }, JEST_TIMEOUT_MS);

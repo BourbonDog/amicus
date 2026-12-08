@@ -51,7 +51,8 @@ const INNER_KILL_MS = 480000;
 const KILL_GRACE_MS = 15000;
 const DEFAULT_OUT = path.join(os.tmpdir(), 'probe-307-mcp-tree-digest.json');
 const PREFIX = 'amicus-tree-';
-const CREDENTIAL_LIKE = /KEY|TOKEN|SECRET|AUTH|PASSWORD|CREDENTIAL/i;
+const TOKEN = `probe-307-${require('crypto').randomBytes(6).toString('hex')}`; // in every tracked file: marks a copy as this run's
+const CREDENTIAL_LIKE =/KEY|TOKEN|SECRET|AUTH|PASSWORD|CREDENTIAL/i;
 const t0 = Date.now();
 const log = (line) => process.stdout.write(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s] ${line}\n`);
 
@@ -59,8 +60,10 @@ const log = (line) => process.stdout.write(`[${((Date.now() - t0) / 1000).toFixe
 const CASES = [
   { id: 'A', row: 'A default', start: 'repo', temp: 'plain', input: {}, expect: 'copied' },
   { id: 'B', row: 'B guard', start: 'repo', temp: 'git', input: {}, expect: 'skipped-git' },
-  { id: 'C1', row: 'C typed refusal (tree: working, temp root in a git repository)', start: 'repo', temp: 'git', input: { tree: 'working' }, expect: 'error', reasonHas: 'holds .git' },
-  { id: 'C2', row: 'C typed refusal (treeRef: no-such-ref)', start: 'repo', temp: 'plain', input: { treeRef: 'no-such-ref' }, expect: 'error', reasonHas: 'no-such-ref' },
+  // C1's reason must also name the second repository (judgeCase adds o.gitRepoName, as in B). C2: the refusal itself,
+  // src/council/tree-git.js `--tree-ref ${ref} does not name a commit (git: ...)`, plus the ref it names.
+  { id: 'C1', row: 'C typed refusal (tree: working, temp root in a git repository)', start: 'repo', temp: 'git', input: { tree: 'working' }, expect: 'error', reasonHas: ['holds .git'] },
+  { id: 'C2', row: 'C typed refusal (treeRef: no-such-ref)', start: 'repo', temp: 'plain', input: { treeRef: 'no-such-ref' }, expect: 'error', reasonHas: ['does not name a commit', 'no-such-ref'] },
   { id: 'D', row: 'D server elsewhere', start: 'empty', temp: 'plain', project: 'repo', roots: ['repo'], input: {}, expect: 'copied' },
   { id: 'E', row: 'E subfolder', start: 'empty', temp: 'plain', project: 'sub', roots: ['sub'], input: {}, expect: 'skipped-roots' },
   { id: 'F', row: 'F none', start: 'repo', temp: 'plain', input: { tree: 'none' }, expect: 'none' },
@@ -78,9 +81,9 @@ function git(cwd, args) {
 /** The scratch repository: three tracked files, a tracked `.env` (dummy value), one untracked file. */
 function makeRepo(dir) {
   fs.mkdirSync(path.join(dir, 's'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'a.txt'), 'probe a\n');
-  fs.writeFileSync(path.join(dir, 'b.txt'), 'probe b\n');
-  fs.writeFileSync(path.join(dir, 's', 'c.txt'), 'probe c\n');
+  fs.writeFileSync(path.join(dir, 'a.txt'), `${TOKEN} a\n`);
+  fs.writeFileSync(path.join(dir, 'b.txt'), `${TOKEN} b\n`);
+  fs.writeFileSync(path.join(dir, 's', 'c.txt'), `${TOKEN} c\n`);
   fs.writeFileSync(path.join(dir, '.env'), 'PROBE_DUMMY=not-a-key\n');
   git(dir, ['init', '-q']);
   git(dir, ['add', 'a.txt', 'b.txt', 's/c.txt', '.env']);
@@ -101,16 +104,20 @@ function listFiles(dir, rel = '') {
   return out.sort();
 }
 
-/** Poll `root` for copy folders from now on: first/last seen, every file seen in each. */
-function watchTemp(root) {
+/** Poll `root` for copy folders from now on (those named in `skip` already existed): first/last seen, every file seen in each. */
+function watchTemp(root, { skip = new Set(), listAll = true, token = TOKEN } = {}) {
   const seen = new Map();
+  // `marked`: a file of the copy holds this probe's token, so the folder is a copy of THIS scratch repository
+  const marks = (dir) => EXPECT_FILES.some((f) => { try { return fs.readFileSync(path.join(dir, f), 'utf8').includes(token); } catch { return false; } });
   const tick = () => {
     let names = [];
-    try { names = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(PREFIX)).map((e) => e.name); } catch { /* gone */ }
+    try { names = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && !skip.has(e.name)).map((e) => e.name); } catch { /* gone */ }
     for (const n of names) {
-      const rec = seen.get(n) || { name: n, firstSeen: Date.now(), files: new Set() };
+      const rec = seen.get(n) || { name: n, firstSeen: Date.now(), files: new Set(), marked: false };
       rec.lastSeen = Date.now();
-      for (const f of listFiles(path.join(root, n))) { rec.files.add(f); }
+      // a folder under the real temp root is only checked for the token (another process's copy can be large)
+      if (listAll) { for (const f of listFiles(path.join(root, n))) { rec.files.add(f); } }
+      rec.marked = rec.marked || marks(path.join(root, n));
       seen.set(n, rec);
     }
   };
@@ -118,7 +125,7 @@ function watchTemp(root) {
   const timer = setInterval(tick, POLL_MS);
   return {
     stop: () => { clearInterval(timer); tick(); },
-    folders: () => [...seen.values()].map((r) => ({ name: '<copy>', files: [...r.files].sort(), seenMs: r.lastSeen - r.firstSeen })),
+    folders: () => [...seen.values()].map((r) => ({ name: '<copy>', files: [...r.files].sort(), marked: r.marked, seenMs: r.lastSeen - r.firstSeen })),
     present: () => { try { return fs.readdirSync(root).filter((n) => n.startsWith(PREFIX)); } catch { return []; } },
   };
 }
@@ -182,6 +189,13 @@ function judgeCase(c, o) {
   const copies = o.copies;
   const left = o.leftAfter.length;
   const bad = (why) => ({ verdict: 'FAIL', why });
+  // Every branch: a copy of THIS repository under the probe's real temp root (a file in it holds this probe's random
+  // token) is a FAIL; another new copy folder there may be another amicus process's, so the case cannot be ruled.
+  const realOurs = (o.realTmpNewCopies || []).filter((k) => k.marked);
+  if (realOurs.length) { return bad(`${realOurs.length} copy of this repository appeared under the real temp root, not the one the server was given`); }
+  if ((o.realTmpNewCopies || []).length) { return { verdict: 'INCONCLUSIVE', why: `${o.realTmpNewCopies.length} new copy folder(s) under the real temp root that cannot be attributed to this run` }; }
+  if (o.endTimedOut) { return { verdict: 'INCONCLUSIVE', why: `the run did not end within ${END_MS} ms (after the abort, if one was sent)` }; }
+  if (o.childAliveAfter) { return { verdict: 'INCONCLUSIVE', why: 'the council child was still alive after the run ended and the abort' }; }
   if (c.expect === 'copied') {
     if (o.tree.state !== 'copied') { return bad(`tree.state is ${o.tree.state}${o.tree.reason ? ` (${o.tree.reason})` : ''}`); }
     if (o.tree.files !== 3) { return bad(`tree.files is ${o.tree.files}`); }
@@ -193,7 +207,7 @@ function judgeCase(c, o) {
       return missing.length && files.every((f) => EXPECT_FILES.includes(f))
         ? { verdict: 'INCONCLUSIVE', why: `the copy was read before it was complete: ${JSON.stringify(files)}` } : bad(`the copy holds ${JSON.stringify(files)}`);
     }
-    if (o.endTimedOut) { return { verdict: 'INCONCLUSIVE', why: 'the run did not end' }; }
+    if (!copies[0].marked) { return { verdict: 'INCONCLUSIVE', why: 'the copy folder\'s files were never read back with this probe\'s token' }; }
     if (left) { return bad(`${left} copy folder(s) remain after the run ended`); }
     return { verdict: 'PASS', why: `copied, files 3, one copy folder holding ${files.join(', ')}, gone after the run` };
   }
@@ -208,13 +222,18 @@ function judgeCase(c, o) {
   }
   if (c.expect === 'error') {
     if (o.status !== 'error') { return bad(`status is ${o.status}`); }
-    if (!o.reason || !o.reason.includes(c.reasonHas)) { return bad(`reason lacks the child's sentence (${c.reasonHas}): ${o.reason}`); }
+    const wants = [...c.reasonHas, ...(c.temp === 'git' ? [o.gitRepoName] : [])];
+    const lacking = wants.find((want) => !want || !String(o.reason || '').includes(want));
+    if (lacking !== undefined) { return bad(`reason lacks the child's sentence ("${lacking}"): ${o.reason}`); }
     if (left) { return bad('a copy folder remains'); }
     return { verdict: 'PASS', why: `error: ${o.reason}` };
   }
   if (o.tree.state !== 'none') { return bad(`tree.state is ${o.tree.state}`); }
   if (copies.length || left) { return bad('a copy folder was created'); }
-  return { verdict: 'PASS', why: 'tree.state none, no copy folder' };
+  // `none` is also what a run that failed BEFORE the copy step reads as (tree-outcome.js :: treeStatusOf); run.json's
+  // `seats` array is written after the copy decision, so only a run that has it shows "none" was the decision.
+  if (!o.runJson || !Array.isArray(o.runJson.seats)) { return { verdict: 'INCONCLUSIVE', why: 'tree.state none, but run.json has no seats: the run may have ended before the copy step' }; }
+  return { verdict: 'PASS', why: `tree.state none, no copy folder, run.json has ${o.runJson.seats.length} seat record(s)` };
 }
 
 async function runCase(c, ctx) {
@@ -241,10 +260,11 @@ async function runCase(c, ctx) {
   o.serverStartedIn = c.start === 'repo' ? '<repo>' : '<empty>';
   o.projectArg = c.project ? (c.project === 'repo' ? '<repo>' : '<repo>/s') : '(omitted)';
   o.projectRoots = c.roots ? c.roots.map((r) => (r === 'repo' ? '<repo>' : '<repo>/s')) : [];
-  const realBefore = new Set(ctx.realTmpCopies());
+  const realW = watchTemp(ctx.realTmp, { skip: new Set(ctx.realTmpCopies()), listAll: false }); // the probe's own temp root: no copy may land there
+  const capFrom = ctx.cap.captures.length;
   const w = watchTemp(temp);
   const srv = startServer(where[c.start], env);
-  let runId = null; let runDir = null;
+  let runId = null; let runDir = null; let statusArgs = null;
   try {
     await srv.request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'probe-307', version: '1.0.0' } }, 30000);
     srv.notify('notifications/initialized', {});
@@ -255,7 +275,7 @@ async function runCase(c, ctx) {
     if (!j || !j.runId) { o.callError = ctx.scrub(text || JSON.stringify(res.error || res)).slice(0, 800); return o; }
     runId = j.runId; runDir = j.runDir;
     log(`case ${c.id}: run ${runId} started`);
-    const statusArgs = { taskId: runId, ...(c.project ? { project: where[c.project] } : {}) };
+    statusArgs = { taskId: runId, ...(c.project ? { project: where[c.project] } : {}) };
     const status = async () => jsonOf(textOf(await srv.request('tools/call', { name: 'amicus_status', arguments: statusArgs }, 30000))) || {};
     let st = {};
     const decideEnd = Date.now() + DECIDE_MS;
@@ -277,7 +297,7 @@ async function runCase(c, ctx) {
     const endBy = Date.now() + END_MS;
     for (;;) {
       st = await status();
-      if (st.status && st.status !== 'running') { break; }
+      if (st.status && st.status !== 'running') { o.ended = true; break; }
       if (Date.now() >= endBy) { o.endTimedOut = true; break; }
       await sb.sleep(300);
     }
@@ -288,20 +308,37 @@ async function runCase(c, ctx) {
   } catch (err) {
     o.callError = o.callError || ctx.scrub(err.message);
   } finally {
-    w.stop();
+    // a run not seen to end (a status call threw, or the end deadline passed) is aborted before the server goes
+    if (runId && !o.ended) {
+      o.endTimedOut = true;
+      const ab = await srv.request('tools/call', { name: 'amicus_abort', arguments: statusArgs }, 30000).catch((e) => ({ error: e.message }));
+      o.finallyAbort = ctx.scrub(textOf(ab) || JSON.stringify(ab.error || '')).slice(0, 300);
+    }
+    w.stop(); realW.stop();
     o.copies = w.folders();
     o.leftAfter = w.present();
+    o.realTmpNewCopies = realW.folders().map((k) => ({ marked: k.marked, seenMs: k.seenMs }));
+    o.stubRequests = ctx.cap.captures.slice(capFrom).map((q) => `${q.method} ${q.url}`);
     await srv.close();
     o.serverStderrTail = ctx.scrub(srv.stderr()).slice(-600);
     if (runDir) {
       try { o.debugLog = ctx.scrub(fs.readFileSync(path.join(runDir, 'debug.log'), 'utf8')).split('\n').filter((l) => l.trim()).slice(0, 30); } catch { o.debugLog = ['(no debug.log)']; }
-      try { const rj = JSON.parse(fs.readFileSync(path.join(runDir, 'run.json'), 'utf8')); o.runJson = JSON.parse(ctx.scrub(JSON.stringify({ status: rj.status, error: rj.error, tree: rj.tree, treeSkipped: rj.treeSkipped }))); } catch { o.runJson = null; }
+      try {
+        const rj = JSON.parse(fs.readFileSync(path.join(runDir, 'run.json'), 'utf8'));
+        // seats: the roster run.js checkpoints after the copy decision and the engine door (pre-spend); stages: how
+        // each leg ended (what COUNCIL_QUORUM counted), cut to 1500 characters
+        o.runJson = JSON.parse(ctx.scrub(JSON.stringify({ status: rj.status, error: rj.error, tree: rj.tree, treeSkipped: rj.treeSkipped, seats: rj.seats })));
+        o.stagesExcerpt = ctx.scrub(JSON.stringify(rj.stages || null)).slice(0, 1500);
+      } catch { o.runJson = null; }
       try {
         const pid = require('../src/council/run-state').readSpawnPid(runDir);
-        o.childPid = pid; o.childAliveAfter = pid ? alive(pid) : null;
+        o.childPid = pid;
+        const deadBy = Date.now() + END_MS; // the abort's own grace before amicus stops the child
+        while (pid && alive(pid) && Date.now() < deadBy) { await sb.sleep(200); }
+        o.childAliveAfter = pid ? alive(pid) : null;
+        if (o.childAliveAfter) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } } // recorded above; never left running
       } catch { /* no pid */ }
     }
-    o.realTmpNewCopies = ctx.realTmpCopies().filter((n) => !realBefore.has(n)).length;
     try { fs.rmSync(caseDir, { recursive: true, force: true }); } catch { /* the outer wrapper removes the sandbox */ }
   }
   return o;
@@ -322,16 +359,20 @@ async function main() {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(home, 'r-')));
   const empty = fs.realpathSync(fs.mkdtempSync(path.join(home, 'e-')));
   ctx.repo = repo; ctx.empty = empty;
-  // longest first, every spelling a path takes in a message: native, forward-slashed, JSON-escaped
+  // every spelling a path takes in a message (native, forward-slashed, JSON-escaped), longest first so a folder inside
+  // another (the repository inside HOME, HOME inside the real temp root) is replaced before its parent
   const tags = [[repo, '<repo>'], [empty, '<empty>'], [home, '<HOME>'], [os.homedir(), '<HOME>'], [realTmp, '<TMP>']]
-    .flatMap(([p, t]) => [p, p.replace(/\\/g, '/'), p.replace(/\\/g, '\\\\')].map((s) => [s, t]));
+    .flatMap(([p, t]) => [p, p.replace(/\\/g, '/'), p.replace(/\\/g, '\\\\')].map((s) => [s, t]))
+    .sort((x, y) => y[0].length - x[0].length);
   ctx.scrub = (t) => tags.reduce((acc, [s, tag]) => acc.split(s).join(tag), String(t));
+  ctx.realTmp = realTmp;
   ctx.realTmpCopies = () => { try { return fs.readdirSync(realTmp).filter((n) => n.startsWith(PREFIX)); } catch { return []; } };
   const tracked = makeRepo(repo);
   log(`repo: tracked ${tracked.join(',')}; untracked u.txt; .env holds a dummy value`);
   // the stub provider: probe-sandbox.js's capture server, registered as a local provider; it HOLDS every chat request
   const held = [];
   const cap = await sb.startCapture(({ res }) => { held.push(res); });
+  ctx.cap = cap; // every request the stub received is recorded (startCapture's `captures`), per case in the digest
   const cfgDir = path.join(home, '.config', 'amicus');
   fs.mkdirSync(cfgDir, { recursive: true });
   fs.writeFileSync(path.join(cfgDir, 'config.json'), JSON.stringify({ aliases: {}, providers: { [STUB]: { type: 'openai-compatible', baseURL: `${cap.origin}/v1`, flavor: 'generic' } } }));
