@@ -91,6 +91,8 @@ function detectRecords(paths, decide) {
   let rootRecord = false;
   for (const p of paths) {
     const parts = String(p).split('/');
+    // Council round 4 C3: names from a listing are matched case-insensitively (`Run.json`, `VERDICT.JSON`), on every
+    // platform. Named mutant RECORDNAMECASE: drop the toLowerCase() on the next line.
     const name = parts[parts.length - 1].toLowerCase();
     const dir = parts.slice(0, -1).join('/').toLowerCase();
     if (REVIEW_FILE.test(name) && dir && MANUAL_FOLDER.test(parts[parts.length - 2].toLowerCase())) { dirs.add(dir); }

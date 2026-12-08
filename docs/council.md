@@ -748,9 +748,17 @@ and records found by what a folder holds, whatever it is called:
 - a `run.json` or `verdict.json` that cannot be judged (a link, unreadable, over 8 MB, or a git
   object that is missing) is treated as a record (at the top of the source it leaves out only
   itself);
-- record files that `.gitignore` hides are looked for on disk for a working-tree copy, in every
-  folder above a copied file (below the top of the source), so a folder whose `run.json` git ignores
-  is still left out, its subfolders included;
+- record files that `.gitignore` hides are looked for on disk for a working-tree copy, at the top of
+  the source and in every folder above a copied file, so a folder whose `run.json` git ignores is
+  still left out, its subfolders included, and an ignored record at the top takes the writers' files
+  and `_scratch/` with it even when every copied file is in a subfolder;
+- the names `run.json` and `verdict.json` are matched in any case (`Run.json`, `VERDICT.JSON`) wherever
+  the source's own listing names the file (every tracked or listed file, every file of a `--tree-ref`
+  or `--tree-from` copy, and a council-named folder at or above the source). Two checks look a name up
+  on disk instead, exactly as written: the ignored-file lookup just above and the folders-above check
+  below. On Windows and on a default macOS volume (case-insensitive) they find any case; on a
+  case-sensitive filesystem (Linux, say) a git-ignored marker, or one in a folder above the source,
+  spelled in another case is not found;
 - a `--tree-ref` copy reads each candidate `run.json` and `verdict.json` once; those bytes count
   against the byte cap and the files against the file cap, so a ref copy can be refused for that.
 

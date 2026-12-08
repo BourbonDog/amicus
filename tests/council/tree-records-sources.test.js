@@ -101,6 +101,23 @@ describe.each(SOURCES)('root records, source %s', (source) => {
   });
 });
 
+// Council round 4 C3: a record marker is matched by name case-insensitively wherever the source's own listing names it
+// (all three sources). Each case variant is the ONLY marker in its folder, so the test reads the same on a
+// case-insensitive filesystem (Windows, default macOS). Named mutant RECORDNAMECASE (tree-records.js :: detectRecords:
+// drop the toLowerCase() on the file's own name): reddens.
+describe.each(SOURCES)('record markers in another case, source %s', (source) => {
+  test('Run.json and VERDICT.JSON mark their folders; a root Verdict.json takes the writers\' files beside it', async () => {
+    put('reviews/q3/Run.json', RUN); put('reviews/q3/legs/a.md');
+    put('out/VERDICT.JSON', VERDICT); put('out/review-glm.md');
+    put('Verdict.json', VERDICT); put('report.html', '<html>');
+    put('src/a.js'); put('notes.md');
+    const r = await snapAll(source);
+    expect(r.files).toEqual(['notes.md', 'src/a.js']);
+    // A prepared folder counts a withheld folder once (2 folders + 2 root files); a git source counts each listed file (6).
+    expect(r.withheld['amicus-records']).toBe(source === 'folder' ? 4 : 6);
+  });
+});
+
 describe('candidates that cannot be judged are treated as records', () => {
   test('oversize run.json in a folder: the folder is withheld, in the working tree and in a prepared folder', async () => {
     put('big/run.json', Buffer.alloc(MAX_RECORD_BYTES + 1, 'a')); put('big/other.md'); put('src/a.js');

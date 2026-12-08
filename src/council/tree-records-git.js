@@ -77,6 +77,9 @@ async function findRecords({ root, listed, commit, locate, deps }) {
         folders.add(f);
       }
     }
+    // Council round 4 C3, a stated limit: the probe looks for these exact names (no listing of the folder is available
+    // here, and one readdir per folder is not added); on a case-sensitive filesystem an IGNORED marker spelled in another
+    // case (`Run.json`) is not found. A LISTED one in any case is (tree-records.js :: detectRecords).
     for (const f of folders) { // a run.json / verdict.json that git ignores is not listed: look on disk, once per folder
       for (const n of ['run.json', 'verdict.json']) {
         const rel = f ? `${f}/${n}` : n;

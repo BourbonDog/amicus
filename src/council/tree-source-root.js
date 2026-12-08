@@ -58,6 +58,9 @@ function holdsRecord(abs, runFolder) {
  * Council round 3 A3: does the folder `dir` directly hold an amicus run.json / verdict.json (tree-records.js's rule;
  * undecidable counts)? `{name, undecidable}` when it does, `{cannot}` (an error code) when it cannot be checked, null when not.
  * A folder named run.json is no candidate (as in the copy rules).
+ * Council round 4 C3, a stated limit: the names are probed exactly as written, with no listing of the ancestor (that
+ * would need read permission on every folder above the source and list each one). On a case-insensitive filesystem the
+ * probe finds `Run.json` too; on a case-sensitive one a marker spelled in another case above the source is not found.
  */
 function recordIn(dir) {
   const tr = require('./tree-records');

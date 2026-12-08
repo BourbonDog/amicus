@@ -60,6 +60,14 @@ describe('a source inside a folder the rules leave out whole is refused', () => 
     expect(fs.readdirSync(roots)).toEqual([]); // nothing was made
   });
 
+  // Council round 4 C3: the council-named folder is LISTED (holdsRecord), so a marker in another case counts there too.
+  test('a council-<8 hex> folder whose only marker is RUN.JSON (another case) is refused', async () => {
+    put('runs/council-0badcafe/RUN.JSON', RUN); put('runs/council-0badcafe/sub/a.txt');
+    const r = await fromFolder('runs/council-0badcafe/sub');
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain('(a council record folder)');
+  });
+
   test('a council-<8 hex> folder holding an amicus run.json, and a ...-council folder holding a review, are refused', async () => {
     put('runs/council-deadbeef/run.json', RUN); put('runs/council-deadbeef/sub/a.txt');
     put('notes-council/review-glm.md'); put('notes-council/inner/b.txt');
