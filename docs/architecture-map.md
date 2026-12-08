@@ -102,6 +102,7 @@ src/
 │   ├── tree-git-above.js  # #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository.
 │   ├── tree-git-version.js  # #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from
 │   ├── tree-git.js  # #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's
+│   ├── tree-outcome.js  # #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped
 │   ├── tree-records-git.js  # #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule).
 │   ├── tree-records.js  # #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by
 │   ├── tree-snapshot-git.js  # #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js).
@@ -743,12 +744,13 @@ evals/
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
 | `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `engineHomeDir()`, `sealedExternalDirectory()` |
-| `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `localToolsSkipped()`, `HOME_REASON`, `UNKNOWN_HOME_REASON` |
+| `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `localToolsSkipped()`, `localToolsReason()`, `HOME_REASON` |
 | `council/tree-exclude.js` | #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir` | `makeExcluder()`, `physical()` |
 | `council/tree-fallback.js` | #307 step 3a, council round 1 C4: runCouncil's seat-tools gate (moved out of run.js, which sits at the size cap): | `seatToolsGate()`, `TOOLS_UNLISTED_REASON` |
 | `council/tree-git-above.js` | #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository. | `gitAncestorCheck()`, `gitAncestorOf()`, `gitAboveReason()`, `GIT_ABOVE_HINT` |
 | `council/tree-git-version.js` | #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from | `oldGitPartialCloneRefusal()`, `parseGitVersion()` |
 | `council/tree-git.js` | #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's | `runGit()`, `gitTopLevel()`, `listWorkingTree()`, `resolveRef()`, `listRef()` |
+| `council/tree-outcome.js` | #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped | `skipRecord()`, `recordTreeRefusal()`, `treeStatusOf()` |
 | `council/tree-records-git.js` | #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule). | `findRecords()` |
 | `council/tree-records.js` | #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by | `UNDECIDABLE`, `decideContent()`, `listFolderFiles()`, `diskReader()`, `detectRecords()` |
 | `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |

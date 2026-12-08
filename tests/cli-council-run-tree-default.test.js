@@ -198,6 +198,7 @@ describe('not inside a git repository', () => {
     expect(await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': path.join(outside, 'run') }))).toBe(0);
     expect(stderr()).not.toContain('no read-only copy');
     expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+    expect('treeSkipped' in opts()).toBe(false); // LOCALSKIPOUTSIDEREPO (cli-council-run-tree.js: record the skip whatever `inRepo` says)
   });
 
   test('git missing from PATH is never a refusal, and is named as such (final wave I2: not "not a git repository")', async () => {
@@ -207,6 +208,116 @@ describe('not inside a git repository', () => {
     await r.around(async () => 0);
     expect(stderr()).toContain('was skipped (git was not found on PATH');
     expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+  });
+});
+
+describe('a skipped default copy is carried as skipped.reason, the same words as its notice (#307 step 3b)', () => {
+  const dfl = require('../src/council/tree-default-text');
+  const build = (result) => jest.fn(async () => result);
+  // Runs the check and prints its notices: the reason must sit inside the printed notice.
+  const skip = async (args, deps, ctx = {}) => {
+    const r = await checkCouncilRunTree({ args, project: tmp, intent: 'review', toolIds: [], runId: 'x', ...ctx }, { tmpRoot: outside, homedir: () => outside, ...deps });
+    expect(r.error).toBeNull();
+    await r.around(async () => 0);
+    return r;
+  };
+
+  test('not a git repository', async () => {
+    const r = await skip({}, {});
+    expect(r.skipped).toEqual({ reason: 'this folder is not a git repository' });
+    expect(stderr()).toContain(r.skipped.reason);
+  });
+
+  test('git itself failed: the reason git gave', async () => {
+    const r = await skip({}, { commandFor: () => null });
+    expect(r.skipped.reason).toContain('git was not found on PATH');
+    expect(stderr()).toContain(`(${r.skipped.reason})`);
+  });
+
+  describe('inside a repository', () => {
+    beforeEach(() => { git('init', '-q'); git('add', 'briefing.md'); });
+
+    test('an unknown home folder', async () => {
+      const r = await skip({}, { homedir: () => { throw new Error('no home'); } });
+      expect(r.skipped.reason).toBe(dfl.UNKNOWN_HOME_REASON);
+      expect(stderr()).toContain(`(${r.skipped.reason})`);
+    });
+
+    test('the repository holds the home folder', async () => {
+      const r = await skip({}, { homedir: () => tmp });
+      expect(r.skipped.reason).toBe(dfl.HOME_REASON);
+      expect(stderr()).toContain(`(${r.skipped.reason})`);
+    });
+
+    test('an own record holds the whole folder', async () => {
+      const r = await skip({ 'out-dir': tmp }, {});
+      expect(r.skipped.reason).toBe(dfl.collision('--out-dir'));
+      expect(stderr()).toContain(`(${r.skipped.reason})`);
+    });
+
+    test('a .git at or above the temp root', async () => {
+      const inside = path.join(tmp, 'tmproot');
+      fs.mkdirSync(inside);
+      const r = await skip({}, { tmpRoot: inside });
+      expect(r.skipped.reason).toMatch(/\.git/);
+      expect(stderr()).toContain(r.skipped.reason);
+    });
+
+    test('a failed build: its message, without the Error: lead', async () => {
+      const r = await skip({}, { buildTreeSnapshot: build({ ok: false, message: 'Error: the copy broke' }) });
+      expect(r.skipped).toEqual({ reason: 'the copy broke' });
+      expect(stderr()).toContain('(the copy broke)');
+    });
+
+    test('an empty copy', async () => {
+      const release = jest.fn();
+      const r = await skip({}, { buildTreeSnapshot: build({ ok: true, tree: { source: 'working-tree', files: 0, bytes: 0, withheld: {}, release } }) });
+      expect(r.skipped.reason).toBe(dfl.EMPTY_REASON);
+      expect(release).toHaveBeenCalled();
+      expect(stderr()).toContain(`(${r.skipped.reason})`);
+    });
+
+    test('local tools: the reason in the notice', async () => {
+      const r = await skip({}, {}, { toolIds: ['read'] });
+      expect(r.skipped.reason).toBe("this run's seats use local tools on the live project folder (--tools read), and the two cannot be combined");
+      expect(stderr()).toContain(r.skipped.reason);
+    });
+
+    test('--agent: the reason names the flag', async () => {
+      const r = await skip({}, {}, { agentOverride: 'Build' });
+      expect(r.skipped.reason).toContain('(--agent Build)');
+      expect(stderr()).toContain(r.skipped.reason);
+    });
+
+    test('a copy that is made, --no-tree and a task run carry skipped: null', async () => {
+      const ok = await checkCouncilRunTree({ args: {}, project: tmp, intent: 'review', toolIds: [], runId: 'x' }, { tmpRoot: outside, homedir: () => outside });
+      expect(ok.skipped).toBeNull();
+      ok.tree.release();
+      expect((await checkCouncilRunTree({ args: { 'no-tree': true }, project: tmp, intent: 'review', toolIds: [], runId: 'x' })).skipped).toBeNull();
+      expect((await checkCouncilRunTree({ args: {}, project: tmp, intent: 'task', toolIds: [], runId: 'x' })).skipped).toBeNull();
+    });
+
+    test('the handler hands runCouncil treeSkipped, and nothing when the copy is made', async () => {
+      expect(await handleCouncilRun(argsBase({ agent: 'Build' }))).toBe(0);
+      expect(opts().treeSkipped.reason).toContain('(--agent Build)');
+      runCouncil.mockClear();
+      expect(await handleCouncilRun(argsBase())).toBe(0);
+      expect('treeSkipped' in opts()).toBe(false);
+    });
+
+    test('a refused typed tree is written into the live pre-seed before the error is reported', async () => {
+      const runDir = path.join(tmp, 'council-pre');
+      fs.mkdirSync(runDir);
+      fs.writeFileSync(path.join(runDir, 'run.json'), JSON.stringify({ runId: 'pre', status: 'running' }));
+      expect(await typed(['--tree-ref', 'no-such-ref-anywhere'], { 'run-id': 'pre', 'out-dir': runDir })).toBe(1);
+      const rec = JSON.parse(fs.readFileSync(path.join(runDir, 'run.json'), 'utf8'));
+      const doc = JSON.parse(stdout());
+      expect(rec.status).toBe('error');
+      expect(rec.exitCode).toBe(1);
+      expect(rec.error.code).toBe(doc.error.code);
+      expect(rec.error.message).toBe(doc.error.message);
+      expect(JSON.stringify(rec)).not.toContain(tmp);
+    });
   });
 });
 

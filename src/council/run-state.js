@@ -152,6 +152,7 @@ function initCouncilRun(o) {
     // merge-preserve precedent as pack above (mergeRun's shallow merge never
     // drops a key a later patch doesn't mention).
     ...(o.tag ? { tag: o.tag } : {}),
+    ...(o.treeSkipped ? { treeSkipped: o.treeSkipped } : {}), // #307 step 3b: the default copy the CLI skipped, and why; emit-when-skipped
     // v4.5 Wave 2 (post-HOLD chip, task-23-report.md Anomaly 1): additive-only
     // — absent (never an empty array) when nothing was dropped. Handler-computed
     // (cli-handlers-council-run.js's resolveBench, via resolveCouncilMembers) so

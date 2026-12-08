@@ -87,6 +87,9 @@ async function seatToolsGate(o, deps, degrade) {
     if (!gate.error) {
       const say = deps.treeNotice || ((s) => process.stderr.write(`${s}\n`));
       say(require('./tree-default-text').treeDefaultSkipped(reason));
+      // #307 step 3b: the run.json twin of that notice (the reason as it is worded, one line). Named mutant FALLBACKUNRECORDED: delete the next two lines.
+      o.treeSkipped = require('./tree-outcome').skipRecord(reason);
+      try { require('./run-state').checkpoint(o.runDir, { treeSkipped: o.treeSkipped }); } catch { /* best effort, like the notice */ }
     }
   }
   for (const r of held) { degrade.note(r); } // no restart: the first attempt stands, and so do its degrades
