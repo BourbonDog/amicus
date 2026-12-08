@@ -132,7 +132,7 @@ describe('the commands that accept the flag against the code that starts engines
     'src/sidecar/fanout-leg.js': 'fanout',
     'src/cli-handlers-fanout.js': 'fanout',
     'src/cli-handlers-council-run.js': 'council run',
-    'src/council/run.js': 'council run',
+    'src/council/tree-fallback.js': 'council run (its seat-tools gate starts the shared server: acquireRunServer)',
     'src/council/run-server.js': 'council run',
     'src/council/run-retry-length-engine.js': 'council run (the #309 output-length retry\'s one verified engine)',
     'src/council/run-launch.js': 'council run (each wave through runFanout)',

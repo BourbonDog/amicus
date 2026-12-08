@@ -362,6 +362,19 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
     expect(spawnCalls[0].args).not.toContain('--agent');
   });
 
+  // #307 5b: the CLI now copies the working tree by default; an MCP-started run stays briefing-only until step 3b.
+  // Named mutant MCPDEFAULTTREE: delete the `args.push('--no-tree')` line in src/mcp-council-run.js.
+  test('the child argv carries --no-tree exactly once and passes judgeChildArgv, with or without tools', async () => {
+    const { judgeChildArgv } = require('../src/mcp-child-argv');
+    for (const extra of [{}, { tools: ['webfetch'] }, { intent: 'task' }]) {
+      const spawnCalls = [];
+      await handleCouncilRunTool(input(extra), tmp, helpers(spawnCalls));
+      const argv = spawnCalls[0].args;
+      expect(argv.filter((a) => a === '--no-tree')).toHaveLength(1);
+      expect(() => judgeChildArgv(argv)).not.toThrow();
+    }
+  });
+
   // council #247 round 6 (P2-R55, D5): tools: null is the MCP house style for
   // an unset param too (mirrors the CLI's own tools: null / agent: null house
   // style, and runCouncil's own preflight, which already treats a null

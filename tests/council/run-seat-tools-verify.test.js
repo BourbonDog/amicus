@@ -188,38 +188,74 @@ describe('verifyAgentRendering (ruling P2-R33)', () => {
     expect(r).toEqual({ ok: false, reason: 'no wildcard deny' });
   });
 
-  // Ruling P2-R40 (A2/B2, round 3) narrowed this from "any specific
-  // external_directory pattern is ignored" to "only the engine's OWN data
-  // directory is ignored" — a tree could otherwise hide a widening allow
-  // behind any path that merely LOOKED specific. Measured against the REAL
-  // pinned engine (tests/council-agents-engine.integration.test.js): it
-  // appends exactly one such rule after the agent block, for its own
-  // tool-output cache under its own data directory
-  // (`<home>/.local/share/opencode/tool-output/*`), sometimes AFTER our own
-  // rules. buildCouncilAgents never emits `external_directory` with any
-  // pattern but `*`, so this one is never OUR policy and must not read as a
-  // widened agent — built here from the real `os.homedir()`, in its native
-  // (backslash, on this platform) form.
-  test('engine-injected external_directory noise for its OWN data dir, native-separator form, is ignored', () => {
-    const enginePath = path.join(os.homedir(), '.local', 'share', 'opencode', 'tool-output', '*');
-    const withNoise = [
-      ...CLEAN_SEAT,
-      { permission: 'external_directory', pattern: enginePath, action: 'allow' },
-    ];
-    expect(verifyAgentRendering(withNoise, ['read', 'webfetch'])).toEqual({ ok: true });
+  // #307 Task 5c (owner ruling 2026-12-07) replaces the P2-R40/R42/R45 exemption: the seat
+  // now denies the engine's tool-output glob by name, so the engine appends no allow for it,
+  // and ANY external_directory allow after the wildcard deny fails the launch check. Named
+  // mutant TOOLOUTPUTEXEMPT: waving the engine's tool-output allow through again (the old
+  // isEngineToolOutputPattern filter) reddens 'the 4.18.0 rendering … is refused'.
+  const GLOB = path.join(os.homedir(), '.local', 'share', 'opencode', 'tool-output', '*');
+  const TOOL_OUTPUT_SENTENCE = 'the engine re-added access to its tool-output folder, so the seat is not confined; amicus refused the run';
+  const extDir = (pattern, action) => ({ permission: 'external_directory', pattern, action });
+
+  test('5c: the new rendering (* deny, then the tool-output deny, nothing else) is ok', () => {
+    expect(verifyAgentRendering([...CLEAN_SEAT, extDir(GLOB, 'deny')], ['read', 'webfetch'])).toEqual({ ok: true });
   });
 
-  // Same directory, forward-slash form (the canonical `<home>/.local/share/
-  // opencode/tool-output/*` notation this module's own docblock uses) —
-  // compared case-insensitively/slash-insensitively, so either rendering of
-  // the same real path is recognized.
-  test('the same engine data dir, forward-slash form, is also ignored', () => {
-    const enginePathFwd = `${os.homedir().replace(/\\/g, '/')}/.local/share/opencode/tool-output/*`;
-    const withNoise = [
-      ...CLEAN_SEAT,
-      { permission: 'external_directory', pattern: enginePathFwd, action: 'allow' },
+  test('5c: the support agent rendered the same way is ok', () => {
+    const support = [
+      { permission: '*', pattern: '*', action: 'deny' },
+      { permission: 'edit', pattern: '*', action: 'deny' },
+      { permission: 'bash', pattern: '*', action: 'deny' },
+      { permission: 'webfetch', pattern: '*', action: 'deny' },
+      extDir('*', 'deny'), extDir(GLOB, 'deny'),
     ];
-    expect(verifyAgentRendering(withNoise, ['read', 'webfetch'])).toEqual({ ok: true });
+    expect(verifyAgentRendering(support, [])).toEqual({ ok: true });
+  });
+
+  test('5c: the 4.18.0 rendering (* deny, then the engine\'s tool-output allow) is refused, naming the tool-output folder (TOOLOUTPUTEXEMPT)', () => {
+    expect(verifyAgentRendering([...CLEAN_SEAT, extDir(GLOB, 'allow')], ['read', 'webfetch']))
+      .toEqual({ ok: false, reason: TOOL_OUTPUT_SENTENCE, toolOutputAllowed: GLOB });
+  });
+
+  test('5c: a non-tool-output external_directory allow carries no toolOutputAllowed (it gets the generic message)', () => {
+    const r = verifyAgentRendering([...CLEAN_SEAT, extDir('/tmp/*', 'allow')], ['read', 'webfetch']);
+    expect(r.ok).toBe(false);
+    expect(r).not.toHaveProperty('toolOutputAllowed');
+  });
+
+  test('5c: the same allow in forward-slash form is refused the same way', () => {
+    const fwd = GLOB.replace(/\\/g, '/');
+    expect(verifyAgentRendering([...CLEAN_SEAT, extDir(fwd, 'allow')], ['read', 'webfetch']))
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+  });
+
+  test('5c: a tool-output allow AFTER the seat\'s own tool-output deny is refused', () => {
+    expect(verifyAgentRendering([...CLEAN_SEAT, extDir(GLOB, 'deny'), extDir(GLOB, 'allow')], ['read', 'webfetch']))
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+  });
+
+  test('5c: a deny that differs from the glob by case, plus the engine\'s allow, is refused', () => {
+    expect(verifyAgentRendering([...CLEAN_SEAT, extDir(GLOB.toUpperCase(), 'deny'), extDir(GLOB, 'allow')], ['read', 'webfetch']))
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+  });
+
+  test('5c: a deny that differs from the glob by separator, plus the engine\'s allow, is refused', () => {
+    const other = process.platform === 'win32' ? GLOB.replace(/\\/g, '/') : GLOB.replace(/\//g, '\\');
+    expect(verifyAgentRendering([...CLEAN_SEAT, extDir(other, 'deny'), extDir(GLOB, 'allow')], ['read', 'webfetch']))
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+  });
+
+  test('5c: the tool-output allow under $XDG_DATA_HOME is refused too', () => {
+    const pattern = path.join(os.tmpdir(), 'p5c-xdg', 'opencode', 'tool-output', '*');
+    expect(verifyAgentRendering([...CLEAN_SEAT, extDir(pattern, 'allow')], ['read', 'webfetch']))
+      .toMatchObject({ ok: false, reason: TOOL_OUTPUT_SENTENCE });
+  });
+
+  test('5c: an external_directory allow is refused even if a caller lists external_directory as a granted id', () => {
+    const noExtDeny = CLEAN_SEAT.filter((x) => x.permission !== 'external_directory');
+    const r = verifyAgentRendering([...noExtDeny, extDir('*', 'allow')], ['read', 'webfetch', 'external_directory']);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain('external_directory[*]=allow');
   });
 
   // Ruling P2-R40 (B2): a specific external_directory allow that is NOT
@@ -232,60 +268,9 @@ describe('verifyAgentRendering (ruling P2-R33)', () => {
     expect(r.reason).toContain('/tmp/*');
   });
 
-  // Ruling P2-R42 (round-3 nits, mutant XDGROOTDROP): the engine data dir is
-  // resolved XDG-first, matching src/utils/auth-json.js :: authJsonCandidates
-  // and src/utils/engine-log.js :: engineLogDirCandidates (same engine, same
-  // data root) — not only the hard-coded ~/.local/share/opencode home form.
-  test('P2-R42: an external_directory allow under $XDG_DATA_HOME/opencode is exempt when XDG_DATA_HOME is set', () => {
-    const xdgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p2r42-xdg-'));
-    const original = process.env.XDG_DATA_HOME;
-    try {
-      process.env.XDG_DATA_HOME = xdgDir;
-      const pattern = path.join(xdgDir, 'opencode', 'tool-output', '*');
-      expect(verifyAgentRendering(
-        [...CLEAN_SEAT, { permission: 'external_directory', pattern, action: 'allow' }],
-        ['read', 'webfetch'],
-      )).toEqual({ ok: true });
-    } finally {
-      if (original === undefined) { delete process.env.XDG_DATA_HOME; } else { process.env.XDG_DATA_HOME = original; }
-      fs.rmSync(xdgDir, { recursive: true, force: true });
-    }
-  });
-
-  test('P2-R42: the SAME $XDG_DATA_HOME-shaped pattern is NOT exempt once XDG_DATA_HOME is unset', () => {
-    const original = process.env.XDG_DATA_HOME;
-    try {
-      delete process.env.XDG_DATA_HOME;
-      const pattern = path.join(os.tmpdir(), 'p2r42-xdg-unset-fixture', 'opencode', 'tool-output', '*');
-      const r = verifyAgentRendering(
-        [...CLEAN_SEAT, { permission: 'external_directory', pattern, action: 'allow' }],
-        ['read', 'webfetch'],
-      );
-      expect(r.ok).toBe(false);
-      expect(r.reason).toContain('tool-output');
-    } finally {
-      if (original === undefined) { delete process.env.XDG_DATA_HOME; } else { process.env.XDG_DATA_HOME = original; }
-    }
-  });
-
-  test('P2-R42: the ~/.local/share/opencode home form is still exempt with XDG_DATA_HOME unset', () => {
-    const original = process.env.XDG_DATA_HOME;
-    try {
-      delete process.env.XDG_DATA_HOME;
-      const pattern = path.join(os.homedir(), '.local', 'share', 'opencode', 'tool-output', '*');
-      expect(verifyAgentRendering(
-        [...CLEAN_SEAT, { permission: 'external_directory', pattern, action: 'allow' }],
-        ['read', 'webfetch'],
-      )).toEqual({ ok: true });
-    } finally {
-      if (original === undefined) { delete process.env.XDG_DATA_HOME; } else { process.env.XDG_DATA_HOME = original; }
-    }
-  });
-
-  // P2-R45 (round 4, B1/C1, mutant EXEMPTBROAD): the exemption is narrowed to
-  // the data root's `tool-output/` subdirectory only — a sibling directory
-  // under the SAME data root (which also holds the engine's `auth.json`) is
-  // a widened rule like any other, not "noise".
+  // P2-R45 (round 4, B1/C1): a sibling directory under the engine's data
+  // root (which also holds the engine's `auth.json`) is a widened rule like
+  // any other, named in the reason.
   test('P2-R45: an external_directory allow under the home data root but NOT tool-output (e.g. secrets) is not ok, naming it', () => {
     const pattern = path.join(os.homedir(), '.local', 'share', 'opencode', 'secrets', '*');
     const r = verifyAgentRendering(

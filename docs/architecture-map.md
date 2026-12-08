@@ -30,6 +30,7 @@ src/
 │   ├── briefings-task.js
 │   ├── briefings.js
 │   ├── chair-fallback.js
+│   ├── coverage-tree.js
 │   ├── coverage.js
 │   ├── debate.js
 │   ├── doctor-seat-promotion.js
@@ -37,6 +38,7 @@ src/
 │   ├── findings-repair-engine.js
 │   ├── findings.js
 │   ├── judge-material-note.js
+│   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
 │   ├── ledger.js
@@ -87,11 +89,27 @@ src/
 │   ├── run-text.js  # A council run's own text, with control and bidi characters removed before it is shown.
 │   ├── run-verdict-files.js
 │   ├── run.js
+│   ├── seat-dir.js  # The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5).
 │   ├── seat-tools.js
 │   ├── seats.js
 │   ├── stage1-bind.js
 │   ├── street-cred.js
 │   ├── tally.js
+│   ├── tool-output-glob.js
+│   ├── tree-default-text.js  # #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for)
+│   ├── tree-exclude.js  # #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir`
+│   ├── tree-fallback.js  # #307 step 3a, council round 1 C4: runCouncil's seat-tools gate (moved out of run.js, which sits at the size cap):
+│   ├── tree-git-above.js  # #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository.
+│   ├── tree-git-version.js  # #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from
+│   ├── tree-git.js  # #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's
+│   ├── tree-records-git.js  # #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule).
+│   ├── tree-records.js  # #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by
+│   ├── tree-snapshot-git.js  # #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js).
+│   ├── tree-snapshot.js  # #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
+│   ├── tree-source-root.js  # #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so
+│   ├── tree-sweep.js  # #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of
+│   ├── tree-text.js  # The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals
+│   ├── tree-withheld.js  # #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem.
 │   ├── unchecked.js
 │   ├── verdict-seat-loss.js
 │   ├── verdict-seats-reviewed.js  # #202: the bench-seat census for verdict.json, as a spreadable fragment.
@@ -403,6 +421,7 @@ src/
 ├── cli-council-run-bench.js  # Bench and input resolution for the council run command.
 ├── cli-council-run-render.js
 ├── cli-council-run-tools.js  # `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`.
+├── cli-council-run-tree.js  # `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad
 ├── cli-handlers-abort.js  # CLI Abort Handler (B21-rest extraction)
 ├── cli-handlers-council-run.js
 ├── cli-handlers-council.js
@@ -547,10 +566,14 @@ scripts/
 ├── probe-project-config-canary.js
 ├── probe-provider-routing.js  # Wire probe for issue #202 Lever 2: does an OpenRouter PROVIDER-ROUTING
 ├── probe-sandbox.js  # Wave 3.0 Read D — the credential-scrubbed sandbox + capture server, factored
+├── probe-seat-confinement.js  # #307 step 3a, Task 1 — is a council seat's file access kept inside its session folder?
+├── probe-seat-layouts.js  # #307 step 3a, final wave item 1 (C1) — does WHERE the seat's folder sits change what the
+├── probe-seat-reach.js
 ├── probe-session-obs.js  # Wave 3.0 Read D — the observation half of the two Read D probes: what the
 ├── probe-session-title-judge.js  # #267 — the session-title probe's pure half: request attribution and the verdict.
 ├── probe-session-title.js  # #267 — does a titled session stop the engine's hidden title-generation request?
 ├── probe-shared-server.js  # Wave 3.0 Read D — D1 (Read A's Test R1) and D3 (one observable for Read C).
+├── probe-tool-script.js
 ├── probe-wire-64k.js  # Wave 3.0 Read D / D2 — Read B's wire table re-captured at CI's REAL output
 ├── run-integration-keyless.js
 ├── seed-engine-config.js  # Test and CI tooling (not shipped): mark an EMPTY engine config folder as already
@@ -587,6 +610,7 @@ evals/
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
 | `cli-council-run-tools.js` | `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`. | `checkCouncilRunTools()` |
+| `cli-council-run-tree.js` | `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad | `checkCouncilRunTree()` |
 | `cli-handlers-abort.js` | CLI Abort Handler (B21-rest extraction) | `handleAbort()` |
 | `cli-handlers-council-run.js` |  | `handleCouncilRun()`, `renderRunHuman()`, `CHAIR_DEFAULT` |
 | `cli-handlers-council.js` |  | `handleCouncil()` |
@@ -653,6 +677,7 @@ evals/
 | `council/briefings-task.js` |  | `TASK_ANTI_SYCOPHANCY_CLAUSE`, `TASK_FINDINGS_JSON_SHAPE`, `TASK_FINDINGS_CONTRACT`, `buildTaskSeatBriefing()`, `buildTaskCriticBriefing()` |
 | `council/briefings.js` |  | `ANTI_SYCOPHANCY_CLAUSE`, `FINDINGS_CONTRACT`, `FINDINGS_JSON_SHAPE`, `FINDINGS_TWO_PART_FRAMING`, `buildSeatBriefing()` |
 | `council/chair-fallback.js` |  | `pickFallbackChair()`, `classifyChairAttempt()` |
+| `council/coverage-tree.js` |  | `sanitizeTree()`, `treeSeatsClause()`, `treeUnavailableClause()` |
 | `council/coverage.js` |  | `verdictCoverageOpts()`, `headerField()`, `readCoverageFile()`, `checkDeclared()`, `buildCoverage()` |
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
 | `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
@@ -660,6 +685,7 @@ evals/
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
+| `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |
@@ -710,11 +736,27 @@ evals/
 | `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()`, `escapeJsonText()`, `terminalJson()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
+| `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE_NEUTRAL()`, `treeSeatSentence()`, `treeSourceOf()`, `TREE_TOOL_IDS`, `seatDirectory()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
+| `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `engineHomeDir()`, `sealedExternalDirectory()` |
+| `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `localToolsSkipped()`, `HOME_REASON`, `UNKNOWN_HOME_REASON` |
+| `council/tree-exclude.js` | #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir` | `makeExcluder()`, `physical()` |
+| `council/tree-fallback.js` | #307 step 3a, council round 1 C4: runCouncil's seat-tools gate (moved out of run.js, which sits at the size cap): | `seatToolsGate()`, `TOOLS_UNLISTED_REASON` |
+| `council/tree-git-above.js` | #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository. | `gitAncestorCheck()`, `gitAncestorOf()`, `gitAboveReason()`, `GIT_ABOVE_HINT` |
+| `council/tree-git-version.js` | #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from | `oldGitPartialCloneRefusal()`, `parseGitVersion()` |
+| `council/tree-git.js` | #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's | `runGit()`, `gitTopLevel()`, `listWorkingTree()`, `resolveRef()`, `listRef()` |
+| `council/tree-records-git.js` | #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule). | `findRecords()` |
+| `council/tree-records.js` | #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by | `UNDECIDABLE`, `decideContent()`, `listFolderFiles()`, `diskReader()`, `detectRecords()` |
+| `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |
+| `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()`, `snapshotFromFolder()` |
+| `council/tree-source-root.js` | #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so | `protectedRootReason()`, `protectedRootRefusal()`, `rootNameOf()` |
+| `council/tree-sweep.js` | #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of | `sweepOld()`, `writeMarker()`, `readMarker()`, `markerOf()`, `removeQuietly()` |
+| `council/tree-text.js` | The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals | `TREE_SOURCE_UNKNOWN`, `TREE_ONE_SOURCE`, `TREE_WITH_AGENT`, `TREE_WITH_LOCAL_TOOL()`, `TREE_NEEDS_REVIEW` |
+| `council/tree-withheld.js` | #307 step 3a: the one rule for which files a seat's tree snapshot leaves out. Pure; no filesystem. | `withheldReason()`, `RUN_FOLDER` |
 | `council/unchecked.js` |  | `UNCHECKED_TIER`, `UNVERIFIABLE`, `uncheckedRowCount()`, `MAX_UNCHECKED_CHARS`, `normalizeUnchecked()` |
 | `council/verdict-seat-loss.js` |  | `summarizeSeatLoss()`, `deriveSeatLoss()` |
 | `council/verdict-seats-reviewed.js` | #202: the bench-seat census for verdict.json, as a spreadable fragment. | `seatsReviewedOf()`, `isBenchRole()`, `isUnverifiedSeat()`, `isRefusedSeat()`, `seatLabel()` |

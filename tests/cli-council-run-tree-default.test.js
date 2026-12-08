@@ -1,0 +1,248 @@
+// tests/cli-council-run-tree-default.test.js
+'use strict';
+
+// Real git children and (for CLI runs) a sweep of the machine's temp folder in every test: under full-suite load a
+// single test measured well past jest's 5 s default on Windows (#307 final wave, follow-up). 30 s is the bound the
+// repository's other subprocess-spawning unit tests use (tree-snapshot.test.js, findings-lost.test.js).
+jest.setTimeout(30000);
+
+/**
+ * #307 step 3a, Task 5b: a review run inside a git repository gives its seats the working tree by default;
+ * --no-tree turns it off. Driven the way tests/cli-council-run-tree.test.js drives the handler (runCouncil mocked).
+ *
+ * Named mutants (each restored by editing):
+ * - DEFAULTONTASK: drop the task-intent guard in cli-council-run-tree.js: "--intent task builds none" reddens.
+ * - DEFAULTIGNORESNOTREE: stop reading args['no-tree']: "--no-tree builds none" reddens.
+ * - MCPDEFAULTTREE: drop the --no-tree the MCP handler adds: the MCP test in tests/mcp-council-run.test.js reddens.
+ * - NOTAREPOREFUSES: turn TREE_NOT_A_REPO into a refusal: "not a repository: proceeds" reddens.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const { tempRoot } = require('./helpers/temp-root');
+
+jest.mock('../src/council/run', () => ({ runCouncil: jest.fn() }));
+const { runCouncil } = require('../src/council/run');
+const { parseArgs } = require('../src/cli');
+const { handleCouncilRun } = require('../src/cli-handlers-council-run');
+const { checkCouncilRunTree } = require('../src/cli-council-run-tree');
+const text = require('../src/council/tree-text');
+
+let tmp; let out; let err; let briefingFile; let outside;
+const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: tmp, encoding: 'utf8' });
+beforeEach(() => {
+  tmp = tempRoot('cli-council-treedef-');
+  outside = tempRoot('cli-council-treedef-out-');
+  briefingFile = path.join(tmp, 'briefing.md');
+  fs.writeFileSync(briefingFile, 'Review this.');
+  out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  runCouncil.mockReset();
+  // Council round 2 A2/C3: the engine door announces an accepted copy; the mock stands in for an accepting door.
+  runCouncil.mockImplementation(async (o) => { if (o.tree && o.tree.announce) { o.tree.announce(); } return { exitCode: 0, run: { runId: 'r', status: 'complete', exitCode: 0 } }; });
+});
+afterEach(() => {
+  delete process.env.AMICUS_TREE_MAX_FILES;
+  out.mockRestore(); err.mockRestore();
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(outside, { recursive: true, force: true });
+});
+
+const argsBase = (extra = {}) => ({ _: ['council', 'run'], json: true, cwd: tmp, 'prompt-file': briefingFile, models: 'gemini,gpt,qwen', ...extra });
+const stdout = () => out.mock.calls.map((c) => c[0]).join('');
+const stderr = () => err.mock.calls.map((c) => c[0]).join('');
+const opts = () => runCouncil.mock.calls[0][0];
+const COPY = /Notice: seats can read a copy of (the tracked files of )?the working tree/;
+const LOCAL_NOTICE = (what) => require('../src/council/tree-default-text').localToolsSkipped(what);
+const typed = (argv, extra = {}) => handleCouncilRun(Object.assign(parseArgs(['council', 'run', ...argv]), { json: true, cwd: tmp, 'prompt-file': briefingFile, models: 'gemini,gpt,qwen', ...extra }));
+
+describe('inside a git repository', () => {
+  beforeEach(() => { git('init', '-q'); });
+
+  test('a plain review run builds a working-tree snapshot and says so, default notice first', async () => {
+    git('add', 'briefing.md'); // the default copies tracked files only (owner ruling 2026-12-07)
+    expect(await handleCouncilRun(argsBase())).toBe(0);
+    expect(opts().tree.source).toBe('working-tree');
+    const e = stderr();
+    expect(e).toContain(text.TREE_DEFAULT_ON);
+    expect(e).toMatch(/ Copied: .+ \(\d+ files\)\.\n/); // names the repository top and the file count (I2a)
+    expect(e.indexOf(text.TREE_DEFAULT_ON)).toBeLessThan(e.search(COPY));
+    expect(e).not.toContain(text.TREE_NOT_A_REPO);
+    expect(stdout()).not.toContain('Notice:');
+  });
+
+  test('--no-tree builds none, prints neither notice, and the options carry no tree', async () => {
+    expect(await typed(['--no-tree'])).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).not.toMatch(COPY);
+  });
+
+  test('--intent task builds none and prints no tree notice', async () => {
+    expect(await handleCouncilRun(argsBase({ intent: 'task' }))).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).not.toContain(text.AGENT_REVIEW_DEPRECATED);
+  });
+
+  test('--agent Build on a task run prints nothing new', async () => {
+    expect(await handleCouncilRun(argsBase({ intent: 'task', agent: 'Build' }))).toBe(0);
+    expect(stderr()).not.toContain(text.AGENT_REVIEW_DEPRECATED);
+  });
+
+  test('--agent Build on a review run builds none and prints the deprecation, then why no copy was made', async () => {
+    expect(await handleCouncilRun(argsBase({ agent: 'Build' }))).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).toContain(`${text.AGENT_REVIEW_DEPRECATED}\n${LOCAL_NOTICE('--agent Build')}\n`);
+    expect(stderr().split(LOCAL_NOTICE('--agent Build')).length - 1).toBe(1);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+  });
+
+  // Council round 4 D4. Named mutant LOCALTOOLSSILENT (cli-council-run-tree.js: return noTreeResult(agentNotice) for a
+  // local --tools / --agent run again, with no notice): reddens. Which runs get a tree is unchanged: none here.
+  test('--tools read with an --out-dir outside the project builds none and says once, on stderr, why no copy was made', async () => {
+    expect(await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': path.join(outside, 'run') }))).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).not.toMatch(COPY);
+    expect(LOCAL_NOTICE('--tools read')).toBe('Notice: no read-only copy of this git repository was made for the seats: this run\'s seats use local tools '
+      + 'on the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence this notice.');
+    expect(stderr().split(`${LOCAL_NOTICE('--tools read')}\n`).length - 1).toBe(1);
+    expect(stdout()).not.toContain('no read-only copy');
+  });
+
+  test('--tools read with --no-tree says nothing about the copy', async () => {
+    expect(await typed(['--no-tree'], { tools: 'read', 'out-dir': path.join(outside, 'run') })).toBe(0);
+    expect(stderr()).not.toContain('no read-only copy');
+  });
+
+  // Council round 4 B2/D7: the default path asks git for the repository top once (it asked three times).
+  test('the default copy reads the repository top with one git rev-parse --show-toplevel', async () => {
+    git('add', 'briefing.md');
+    const cp = require('child_process');
+    const asked = [];
+    const spawn = (cmd, args, o) => { asked.push(args); return cp.spawnSync(cmd, args, o); };
+    const r = await checkCouncilRunTree({ args: {}, project: tmp, intent: 'review', toolIds: [], runId: 'one' }, { spawnSync: spawn, tmpRoot: outside });
+    try {
+      expect(r.tree.files).toBe(1);
+      expect(asked.filter((a) => a.includes('--show-toplevel')).length).toBe(1);
+    } finally { r.tree.release(); }
+  });
+
+  test('--tools webfetch keeps the default tree', async () => {
+    git('add', 'briefing.md');
+    expect(await handleCouncilRun(argsBase({ tools: 'webfetch' }))).toBe(0);
+    expect(opts().tree.source).toBe('working-tree');
+  });
+
+  test('an explicit --tree does not print the default notice', async () => {
+    expect(await typed(['--tree'])).toBe(0);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).toMatch(COPY);
+  });
+});
+
+describe('--no-tree against the explicit flags', () => {
+  beforeEach(() => { git('init', '-q'); fs.mkdirSync(path.join(tmp, 'prepared')); });
+  const rows = [
+    ['--no-tree --tree', ['--no-tree', '--tree']],
+    ['--no-tree --tree-ref main', ['--no-tree', '--tree-ref', 'main']],
+    ['--no-tree --tree-from prepared', ['--no-tree', '--tree-from', 'prepared']],
+    ['--tree=false --tree-ref main', ['--tree=false', '--tree-ref', 'main']],
+    ['--tree=false --tree-from prepared', ['--tree=false', '--tree-from', 'prepared']],
+    ['--no-tree --tree=true', ['--no-tree', '--tree=true']],
+  ];
+  test.each(rows)('%s is refused as a contradiction, nothing written', async (_n, argv) => {
+    const before = fs.readdirSync(tmp).sort();
+    expect(await typed(argv)).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
+    expect(fs.readdirSync(tmp).sort()).toEqual(before);
+    const doc = JSON.parse(stdout());
+    expect(doc.error.code).toBe('BAD_ARGS');
+    expect(doc.error.message).toMatch(/^Error: .*contradict/);
+  });
+
+  test('a stray word after a bare --tree is refused and named', async () => {
+    expect(await typed(['--tree', 'main'])).toBe(1);
+    expect(runCouncil).not.toHaveBeenCalled();
+    expect(JSON.parse(stdout()).error.message).toMatch(/--tree takes no value, but 'main' follows it/);
+  });
+
+  test('--no-tree is a known boolean flag and does not swallow the next word', () => {
+    const a = parseArgs(['council', 'run', '--no-tree', 'extra']);
+    expect(a['no-tree']).toBe(true);
+    expect(a._).toContain('extra');
+  });
+});
+
+describe('not inside a git repository', () => {
+  test('no snapshot, the not-a-repo notice once, the run proceeds', async () => {
+    expect(await handleCouncilRun(argsBase())).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr().split(text.TREE_NOT_A_REPO).length - 1).toBe(1);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+  });
+
+  test('--no-tree there prints nothing about trees', async () => {
+    expect(await typed(['--no-tree'])).toBe(0);
+    expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+  });
+
+  test('--intent task there prints nothing about trees', async () => {
+    expect(await handleCouncilRun(argsBase({ intent: 'task' }))).toBe(0);
+    expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+  });
+
+  test('--tools read there prints nothing about a copy (no default would have been made)', async () => {
+    expect(await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': path.join(outside, 'run') }))).toBe(0);
+    expect(stderr()).not.toContain('no read-only copy');
+    expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+  });
+
+  test('git missing from PATH is never a refusal, and is named as such (final wave I2: not "not a git repository")', async () => {
+    const r = await checkCouncilRunTree({ args: {}, project: tmp, runId: 'x' }, { commandFor: () => null });
+    expect(r.error).toBeNull();
+    expect(r.tree).toBeNull();
+    await r.around(async () => 0);
+    expect(stderr()).toContain('was skipped (git was not found on PATH');
+    expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+  });
+});
+
+describe('the tool-seat caution', () => {
+  const build = jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 1, bytes: 1, withheld: {}, release() {} } }));
+  beforeEach(() => { build.mockClear(); });
+  const caution = (a) => text.toolSeatCaution(a);
+
+  test('a bench of gpt,kimi on a tree run names kimi only, and the run goes ahead', async () => {
+    const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'kimi'] }, { buildTreeSnapshot: build });
+    expect(r.error).toBeNull();
+    await r.around(async () => { r.tree.announce(); return 0; }); // an accepting engine door (A2/C3)
+    expect(stderr()).toContain(`${caution(['kimi'])}\n`);
+    expect(stderr()).toContain('kimi did poorly as a tool-using seat when measured');
+    expect(stderr()).not.toMatch(/gpt did poorly/);
+  });
+
+  test('a provider id and a critic outside the list are matched too', async () => {
+    const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'moonshotai/kimi-k2'], critic: 'qwen' }, { buildTreeSnapshot: build });
+    await r.around(async () => { r.tree.announce(); return 0; }); // an accepting engine door (A2/C3)
+    expect(stderr()).toContain(caution(['moonshotai/kimi-k2']));
+  });
+
+  test('with --no-tree it is not printed', async () => {
+    const r = await checkCouncilRunTree({ args: { 'no-tree': true }, project: tmp, runId: 'x', bench: ['gpt', 'kimi'] }, { buildTreeSnapshot: build });
+    await r.around(async () => 0);
+    expect(stderr()).not.toContain('did poorly');
+  });
+
+  test('a bench without it prints none', async () => {
+    const r = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x', bench: ['gpt', 'gemini'] }, { buildTreeSnapshot: build });
+    await r.around(async () => { r.tree.announce(); return 0; }); // an accepting engine door (A2/C3)
+    expect(stderr()).not.toContain('did poorly');
+  });
+
+  test('the typed alias is printed as one clean line', () => {
+    expect(text.toolSeatCaution(['kimi\u001b[31m'])).not.toContain('\u001b');
+  });
+});

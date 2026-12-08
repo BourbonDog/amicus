@@ -267,11 +267,12 @@
       }
     },
     "coverage": {
-      "description": "#307, optional. What the council was shown, declared by the caller (`council run --coverage <file.json>`; MCP `coverage`) and recorded once per run. `access` is `tree` when the seats could read the project folder (a local seat tool or --agent), else `briefing-only`. `tools` names the seat and judge tools (`agent:<Plan|Build>` under --agent). `parts` is one entry per briefing part (always one today): `briefingBytes` is the size of the briefing text; `shown` and `total` appear only when the caller declared them. Every new engine run writes it; a document built from inputs that have none omits the key.",
+      "description": "#307, optional. What the council was shown, declared by the caller (`council run --coverage <file.json>`; MCP `coverage`) and recorded once per run. `access` is `tree` when the seats could read the project folder or a copy of it (a local seat tool, `--agent`, or a snapshot (`tree`)), else `briefing-only`. `tools` names the seat and judge tools (`agent:<Plan|Build>` under --agent). `parts` is one entry per briefing part (always one today): `briefingBytes` is the size of the briefing text; `shown` and `total` appear only when the caller declared them. Every new engine run writes it; a document built from inputs that have none omits the key.",
       "type": "object",
       "required": ["access", "tools", "parts"],
       "properties": {
         "access": { "enum": ["briefing-only", "tree"] },
+        "tree": { "type": "object", "required": ["source", "files", "bytes"], "description": "#307 step 3a, optional, emit-when-present: the copy of the repository a tree run gave its seats, with no path. `source` is the working tree, a git `ref` (with `commit`, the 40-hex id it resolved to, or 64-hex in a SHA-256 repository) or a prepared `folder`.", "properties": { "source": { "enum": ["working-tree", "ref", "folder"] }, "ref": { "type": "string", "maxLength": 200 }, "commit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$" }, "files": { "type": "integer", "minimum": 0 }, "bytes": { "type": "integer", "minimum": 0 }, "scope": { "enum": ["tracked", "all"], "description": "emit-when-present, working tree only: tracked = the files git tracks (the untyped default); all = plus the untracked files git does not ignore (a typed --tree)" }, "missing": { "type": "integer", "minimum": 1, "description": "emit-when-non-zero: committed files of a ref copy whose content the clone does not have (a partial clone)" } } },
         "tools": {
           "type": "object",
           "required": ["seats", "judges"],

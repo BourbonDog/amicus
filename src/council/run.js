@@ -90,7 +90,7 @@ async function runCouncil(options, deps = {}) {
 
   const finalize = async (exitCode, error) => {
     uninstall();
-    // ONE close site: finalize is the single path every terminal outcome takes.
+    // ONE close site after launch: finalize, the single terminal path (pre-launch exception: tree-fallback.js's restart).
     // ⚠️ …and it CLAIMS the handle before releasing it, so no re-entry (present
     // or future) can close the same server twice. A double close is worse than a
     // duplicate start: it tears the server out from under anything still in
@@ -105,14 +105,11 @@ async function runCouncil(options, deps = {}) {
   };
 
   // Spec 2026-09-11 §4 (PR 2): seat tools decided + refused pre-spend, checked below.
-  const st = require('./run-seat-tools').preflightSeatTools(o);
-  if (st.error) { return finalize(1, st.error); }
-  Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents });
-
-  // Injected launchers bring their own transport. Never throws — degrades to null.
-  if (!deps.launchers) { sharedServer = await require('./run-server').acquireRunServer({ ...o, degrade }, deps); }
-  const ev = await require('./run-seat-tools').validateSeatToolsAgainstEngine(o, sharedServer, deps);
-  if (ev.error) { return finalize(1, ev.error); }
+  // Then the shared server (injected launchers bring their own transport; never throws, degrades to null), then the
+  // engine check; #307: an untyped default tree refused for any reason falls back when the no-tree gate passes (tree-fallback.js).
+  const gate = await require('./tree-fallback').seatToolsGate(o, deps, degrade);
+  sharedServer = gate.sharedServer;
+  if (gate.error) { return finalize(1, gate.error); }
 
   const ctx = { o, launchers, addWave, overBudget, degrade, scratchDir: path.join(o.runDir, '_scratch'), engineServer: () => (sharedServer ? sharedServer.server : null), lengthEngine: deps.launchers ? null : require('./run-retry-length-engine').makeLengthEngine(o, deps) }; // #309: the handle the length pass reads its budget off; its ONE verified engine (owner ruling 2026-12-05), only when the run owns its transport (P2-R38: injected launchers bring their own)
 
@@ -142,11 +139,11 @@ async function runCouncil(options, deps = {}) {
     runState.checkpoint(o.runDir, { seats: o.seats, criticSeat: o.criticSeat,
       ...(o.intent === 'task' ? { intent: 'task' } : {}),   // v4.9 W5.3: emit-when-'task', never 'review'
       // spec §4: seatTools emit-when-non-empty, agentOverride emit-when-set.
-      ...(o.seatTools && o.seatTools.length ? { seatTools: o.seatTools } : {}), ...(o.agent ? { agentOverride: o.agent } : {}) });
+      ...(o.seatTools && o.seatTools.length ? { seatTools: o.seatTools } : {}), ...(o.agent ? { agentOverride: o.agent } : {}), ...(o.tree ? { tree: require('./seat-dir').treeRecord(o.tree) } : {}) }); // #307: tree emit-when-present, never its dir
 
     // Composed Stage-1 seat briefing persisted for auditability (spec §4 layout).
     writeRunFile(path.join(o.runDir, 'briefing-stage1.md'),
-      briefings.stage1SeatBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent }), { mode: 0o600 });
+      briefings.stage1SeatBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: require('./seat-dir').treeSourceOf(o) }), { mode: 0o600 });
 
     // ---- Stage 1: independent reviews ----
     // Lens mode launches one solo per seat instead of a `-s1` seat wave, so it

@@ -1319,6 +1319,31 @@ describe('retryStage1Losses seat tools (spec 2026-09-11 §4, PR 2 review r1)', (
     expect(withoutLocal.mock.calls[0][0].directory).toBeUndefined();
   });
 
+  // #307 Task 5: on a tree run the retry is scoped to the copy, never the live project (named
+  // mutant RETRYLIVEFOLDER: leaving run-retry.js's directory on `o.project` reddens this).
+  test('a tree run scopes the retry launch to the copy, not the project', async () => {
+    const project = path.join(os.tmpdir(), 'seat-tools-project-tree');
+    const snap = path.join(os.tmpdir(), 'seat-tools-tree-copy');
+    const launchWave = jest.fn().mockResolvedValue(recoveredWave());
+    const ctx = fakeCtx({ seatToolsLocal: true, project, tree: { dir: snap } }, { launchWave });
+    await retryStage1Losses(ctx, { deadWaves: [oneDeadWave], deadLegs: [], counts: COUNTS });
+    expect(launchWave.mock.calls[0][0].directory).toBe(snap);
+    expect(launchWave.mock.calls[0][0].role).toBe('seat');
+  });
+
+  // Council round 1 D4: the RETRIED launch's own prompt carries the tree sentence for its source (named mutant
+  // RETRYNOSENTENCE: deleting `tree: seatDir.treeSourceOf(o)` at the seat site of run-retry-launch.js reddens this).
+  test.each([
+    ['working-tree', undefined, 'working-tree'], ['working-tree', 'tracked', 'working-tree-tracked'], ['ref', undefined, 'ref'], ['folder', undefined, 'folder'],
+  ])('a tree run (%s, scope %s): the retried launch\'s prompt carries that source\'s tree sentence', async (source, scope, key) => {
+    const { treeSeatSentence } = require('../../src/council/seat-dir');
+    const launchWave = jest.fn().mockResolvedValue(recoveredWave());
+    const ctx = fakeCtx({ seatTools: ['glob', 'grep', 'read'], seatToolsLocal: true, tree: { dir: path.join(os.tmpdir(), 'seat-tools-tree-copy'), source, ...(scope ? { scope } : {}) } }, { launchWave });
+    await retryStage1Losses(ctx, { deadWaves: [oneDeadWave], deadLegs: [], counts: COUNTS });
+    expect(launchWave.mock.calls[0][0].prompt).toContain(treeSeatSentence(key));
+    expect(launchWave.mock.calls[0][0].prompt).not.toContain('seat-tools-tree-copy');
+  });
+
   test('the retried legs\' prompt carries the run\'s seat tools — briefingFor forwards `tools`', async () => {
     const launchWave = jest.fn().mockResolvedValue(recoveredWave());
     const ctx = fakeCtx({ seatTools: ['read'] }, { launchWave });

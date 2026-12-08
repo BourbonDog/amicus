@@ -6,8 +6,8 @@
  * which directories to check (`verificationDirectories`, ruling P2-R39), how
  * to ask the engine what it registered for one of them (`listEngineAgents`),
  * whether that answer still matches the allowlist an agent was given
- * (`verifyAgentRendering`, ruling P2-R40/P2-R42's external_directory
- * exemption), whether the same agent's non-permission surface was left alone
+ * (`verifyAgentRendering`; no external_directory allow is exempt since #307
+ * Task 5c), whether the same agent's non-permission surface was left alone
  * too (`verifyAgentFields`, ruling P2-R53, round 6), and whether a run
  * directory's placement holds up against a symlinked ancestor
  * (`resolvePhysicalPath`/`isPhysicallyInside`, ruling P2-R54, round 6).
@@ -19,7 +19,6 @@
 'use strict';
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { SEAT_READ_DENY_PATTERNS } = require('./seat-tools');
 const { isPathInside } = require('../project-root-allowlist');
@@ -47,7 +46,7 @@ function verificationDirectories(o) {
     // Best-effort: a directory the engine cannot be asked about either
     // degrades or refuses exactly like any other unreachable directory below.
   }
-  return [...new Set([o.runDir, scratchDir, ...(o.seatToolsLocal ? [o.project] : [])])];
+  return [...new Set([o.runDir, scratchDir, ...require('./seat-dir').seatDirectoryList(o)])]; // #307: the seat's own folder (the tree copy on a tree run)
 }
 
 /**
@@ -75,51 +74,34 @@ async function listEngineAgents(shared, directory) {
 }
 
 /**
- * Ruling P2-R40 (A2/B2, round 3): is this `external_directory` pattern the
- * engine's OWN tool-output cache rule, not a tree-supplied allow riding after
- * the wildcard deny? The pinned engine (opencode 1.18.15) appends exactly one
- * such rule after the agent block — under its own data directory's
- * `tool-output/` subdirectory; denying it would break tool output
- * round-trips, so it (and only it, by directory) is exempted from check (b)
- * below. ANY other specific `external_directory` allow is treated like any
- * other widened rule.
- *
- * Ruling P2-R45 (round 4, B1/C1): narrowed from "anywhere under the data
- * root" to "under the data root's `tool-output/` subdirectory only" —
- * measured T6: a tree's `external_directory: {'<dataroot>/secrets/*':
- * 'allow'}` on council-seat is replaced WHOLESALE by the server's plain
- * string `external_directory: 'deny'` (no per-key merge happens for this key
- * on the pinned engine), so the wider exemption was already unreachable in
- * practice — this narrowing is defense-in-depth against the exemption ever
- * covering more than the ONE rule it exists for (the data root also holds
- * the engine's `auth.json`). Named mutant EXEMPTBROAD: reverting to the bare
- * data-root prefix (dropping the `tool-output` join below) lets a tree's
- * `<dataroot>/secrets/*` allow read as this exemption again.
- *
- * Ruling P2-R42 (round-3 nits): the data directory is resolved the same
- * XDG-first way as `src/utils/auth-json.js :: authJsonCandidates` and
- * `src/utils/engine-log.js :: engineLogDirCandidates` (same engine, same
- * data root) — `$XDG_DATA_HOME/opencode` when `XDG_DATA_HOME` is set, else
- * `~/.local/share/opencode`. The original version of this check hard-coded
- * the home form only, so a machine (or sandbox — see
- * scripts/run-integration-keyless.js, which sets `XDG_DATA_HOME` itself)
- * with `XDG_DATA_HOME` actually set would render its tool-output allow
- * somewhere this check did not recognize, misreading a legitimate engine
- * default as a widened agent. Compared after normalizing both sides to
- * forward slashes, case-insensitively on win32; the backslash rewrite itself
- * is win32-only — `\` is a legal filename character on POSIX, so rewriting
- * it there could fold two DIFFERENT paths into comparing equal.
- * @param {string} pattern
- * @returns {boolean}
+ * #307 Task 5c (owner ruling 2026-12-07) replaces the P2-R40/R42/R45 exemption that let the
+ * engine's own `<data>/opencode/tool-output/*` allow pass this check. A council agent now denies
+ * that glob by name (tool-output-glob.js), which makes the pinned engine skip appending its
+ * allow; an allow that comes back anyway means the agent is not confined, so it fails the
+ * launch, with a sentence of its own. Recognised by the pattern's tail, either separator, any
+ * case — only to pick the sentence; every other external_directory allow fails too.
  */
-function isEngineToolOutputPattern(pattern) {
-  const forSlash = (p) => (process.platform === 'win32' ? String(p).replace(/\\/g, '/') : String(p));
-  const forCompare = (p) => (process.platform === 'win32' ? forSlash(p).toLowerCase() : forSlash(p));
-  const roots = [];
-  if (process.env.XDG_DATA_HOME) { roots.push(path.join(process.env.XDG_DATA_HOME, 'opencode')); }
-  roots.push(path.join(os.homedir(), '.local', 'share', 'opencode'));
-  const cmp = forCompare(pattern);
-  return roots.some((root) => cmp.startsWith(`${forCompare(path.join(root, 'tool-output'))}/`));
+const TOOL_OUTPUT_TAIL = /[\\/]opencode[\\/]tool-output[\\/]\*$/i;
+const TOOL_OUTPUT_REASON = 'the engine re-added access to its tool-output folder, so the seat is not confined; amicus refused the run';
+/** Council round 3 C3: the phrase a skipped default copy's notice names for this refusal (the run then goes on). */
+const toolOutputReason = (agent) => `the engine re-added access to its tool-output folder for amicus's ${agent} agent, so that agent would not be confined to the copy`;
+
+/**
+ * 5c fix round 1 (review I1): the refusal for a re-added tool-output allow, separate from the
+ * generic render-mismatch text — that one blames an opencode.json and offers `--agent`, and
+ * neither fits here. Names both folder patterns (each through run-text.js :: runText) and the
+ * real causes. Named mutant TOOLOUTPUTGENERICMSG: run-seat-tools.js routing this case back to
+ * the generic message.
+ * @param {{agent: string, directory: string, allowed: string, denied?: string}} o
+ * @returns {string}
+ */
+function toolOutputRefusal({ agent, directory, allowed, denied = require('./tool-output-glob').engineToolOutputGlob() }) {
+  const { runText } = require('./run-text');
+  return `Error: ${TOOL_OUTPUT_REASON} (agent ${agent}, directory ${runText(directory)}). `
+    + `amicus denied the folder pattern ${runText(denied)}; the engine allowed ${runText(allowed)}. `
+    + 'This happens when the engine resolved a different data folder than amicus expected '
+    + '(XDG_DATA_HOME, or on Windows a home folder that differs between HOME and USERPROFILE), '
+    + 'or when the engine version changed how it adds this rule. Nothing was launched.';
 }
 
 /**
@@ -152,13 +134,8 @@ function isEngineToolOutputPattern(pattern) {
  * @returns {{ok: true}|{ok: false, reason: string}}
  */
 function verifyAgentRendering(rules, allowlist) {
-  // Ruling P2-R40/P2-R42/P2-R45 narrow this from "every non-'*' external_directory
-  // rule is exempt" to only the engine's OWN tool-output rule
-  // (isEngineToolOutputPattern) — any other specific pattern (a tree's
-  // `/tmp/*`, say) now falls through to the per-rule check below like any
-  // other widened rule.
-  const list = (Array.isArray(rules) ? rules : [])
-    .filter((r) => !(r.permission === 'external_directory' && r.pattern !== '*' && isEngineToolOutputPattern(r.pattern)));
+  // #307 5c: no external_directory rule is exempt any more (see TOOL_OUTPUT_REASON above).
+  const list = Array.isArray(rules) ? rules : [];
   let starIndex = -1;
   list.forEach((r, i) => { if (r.permission === '*' && r.pattern === '*') { starIndex = i; } });
   if (starIndex < 0 || list[starIndex].action !== 'deny') { return { ok: false, reason: 'no wildcard deny' }; }
@@ -171,6 +148,12 @@ function verifyAgentRendering(rules, allowlist) {
   // earlier allow and never notices the later deny.
   for (let i = starIndex + 1; i < list.length; i++) {
     const r = list[i];
+    // #307 5c: an external_directory allow (or ask) after the wildcard is never granted, whatever
+    // the allowlist says. Named mutant TOOLOUTPUTEXEMPT: skipping the tool-output case here.
+    if (r.permission === 'external_directory' && r.action !== 'deny') {
+      if (TOOL_OUTPUT_TAIL.test(String(r.pattern))) { return { ok: false, reason: TOOL_OUTPUT_REASON, toolOutputAllowed: String(r.pattern) }; }
+      return { ok: false, reason: `external_directory[${r.pattern}]=${r.action} is allowed after the wildcard deny` };
+    }
     if (r.action === 'deny') {
       if (allowlist.includes(r.permission) && !(r.permission === 'read' && SEAT_READ_DENY_PATTERNS.includes(r.pattern))) {
         return { ok: false, reason: `${r.permission}[${r.pattern}]=deny narrows granted tool ${r.permission} after the wildcard deny` };
@@ -292,5 +275,5 @@ function isPhysicallyInside(child, parent) {
 
 module.exports = {
   verificationDirectories, listEngineAgents, verifyAgentRendering, verifyAgentFields,
-  resolvePhysicalPath, isPhysicallyInside,
+  resolvePhysicalPath, isPhysicallyInside, toolOutputRefusal, toolOutputReason,
 };

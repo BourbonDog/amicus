@@ -181,6 +181,8 @@ const BOOLEAN_FLAGS = [
      'fallback',             // fanout / council run: opt-in cheaper-model substitution (v4.3 Task 18, spec 6.2); --no-fallback negates via the generic no-* catch-all below
      'trust-project-config', // start/continue/resume/fanout/council run/models --check --live: load project-level engine configuration (src/utils/project-config-trust-cli.js)
      'no-trust-project-config', // the same commands: an explicit no, which overrides the env var and the config key
+     'tree',                 // council run: seats read a copy of the working tree (#307; --tree-ref/--tree-from take a value)
+     'no-tree',              // council run: briefing only, no copy of the working tree (the default inside a git repository)
 ];
 
 /**
@@ -189,7 +191,7 @@ const BOOLEAN_FLAGS = [
  * anything else or a conflict
  * (utils/project-config-trust-cli.js :: trustFlagUsageError).
  */
-const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config'];
+const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config', 'tree'];
 
 /**
  * Check if a flag is boolean (doesn't take a value)
@@ -630,10 +632,15 @@ Subcommands for 'council':
       [--template <name|path>] [--artifact <file>] [--var <k=v>]
       [--pack <name|path>] [--tag <t>] [--intent review|task]
       [--tools <a,b,c>] [--agent Plan|Build] [--coverage <file.json>]
+      [--tree | --tree-ref <ref> | --tree-from <dir> | --no-tree]
                                 Run the full headless council engine (v4.0).
                                 Chair default: deepseek (must NOT be a bench seat).
                                 --critic and --lenses are mutually exclusive.
                                 --debate adds a Stage-2.5 rebuttal round.
+                                --tree, --tree-ref <ref> or --tree-from <dir> (at most one)
+                                lets seats read a copy of that tree with read, glob, grep;
+                                inside a git repository a review run does so by default
+                                (the working tree), --no-tree makes it briefing-only.
                                 --coverage <file.json> declares what the council was
                                 shown ({"bytesShown","bytesTotal","filesShown",
                                 "filesTotal"}); reports print it.

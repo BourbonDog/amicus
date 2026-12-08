@@ -1,0 +1,92 @@
+/**
+ * @module council/tree-text
+ * The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals
+ * and the one notice. Here, not in a `cli-*` module, because the engine door (Task 5) says the same
+ * words and `src/council/` must not import the CLI. Written like `seat-tools.js :: agentToolsConflict`:
+ * no leading `Error: ` (the caller adds it), and each says what to drop. They name the CLI flags; the MCP
+ * door rewrites `--tools` to `tools` the way it does for that sentence.
+ */
+
+'use strict';
+
+const { collapseExcerpt, MAX_EXCERPT_CHARS } = require('../utils/text-sanitize');
+
+const TREE_FLAGS = '--tree, --tree-ref or --tree-from';
+
+const TREE_ONE_SOURCE = `${TREE_FLAGS} name one source for the seats to read; give at most one of them`;
+const TREE_WITH_AGENT = `${TREE_FLAGS} cannot be combined with --agent: the override runs every leg on the engine's own agent with that agent's own tool set, not on the copy; drop one of them`;
+const TREE_SOURCE_UNKNOWN = 'a tree run needs tree.source to be working-tree, ref or folder; without a known source the seats could not be told what their copy leaves out, so nothing was launched';
+const TREE_NEEDS_REVIEW = `${TREE_FLAGS} apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
+
+const TREE_BAD_VALUE = '--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>';
+const TREE_SPACED_VALUE = '--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>';
+const TREE_CONFLICT = '--tree was given both on and off; give it once';
+
+/**
+ * @param {string[]} ids the local tool ids the caller typed
+ * @returns {string}
+ */
+function TREE_WITH_LOCAL_TOOL(ids) {
+  return `a tree run already gives seats read, glob and grep on the copy, so --tools ${ids.join(',')} would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
+}
+
+/** @returns {string} the refusal for a partial clone read with a git older than 2.45 (no leading `Error: `) */
+function treeOldGitPartialClone() {
+  return 'this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository\'s own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later';
+}
+
+const TREE_NO_TREE_CONTRADICTS = (flags) => `--no-tree (or --tree=false) turns the copy off while ${flags} asks for one: the two contradict; give one of them`;
+const TREE_STRAY_WORD = (word) => `--tree takes no value, but '${typedText(word)}' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
+const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so seats get a read-only copy of the files git tracks there by default (their current content, uncommitted edits included; more of the repository is sent to the model providers than the briefing alone). New files not yet added to git are not in the copy: pass --tree to include them, or --no-tree for a briefing-only run.';
+const TREE_NOT_A_REPO = 'Notice: this folder is not a git repository, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.';
+const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be removed for review runs once judges can read a tree.';
+/** Aliases (or ids) that did poorly as a tool-using seat when measured; the run goes ahead. */
+// D5 (council round 1): a boundary after the name too, so `kimiko` is not matched. Named mutant KIMIPREFIX: drop the `(?![a-z0-9])`.
+const TOOL_SEAT_CAUTION = [/(^|[/-])kimi(?![a-z0-9])/i];
+
+/**
+ * @param {string[]} aliases the seats as typed
+ * @returns {string}
+ */
+function toolSeatCaution(aliases) {
+  return `Notice: ${aliases.map(typedText).join(', ')} did poorly as a tool-using seat when measured (timeouts, lost seats, cost); consider another model for that seat, or --no-tree.`;
+}
+
+/** The categories of `tree.withheld`, in the order the notice names them. */
+const WITHHELD_ORDER = [
+  ['secret', (n) => `${n} secret`],
+  ['engine-config', (n) => `${n} engine-config`],
+  ['instructions', (n) => `${n} instruction`],
+  ['git', (n) => `${n} git`],
+  ['amicus-records', (n) => `${n} amicus ${n === 1 ? 'record' : 'records'}`],
+  ['not-a-file', (n) => `${n} not regular files`],
+  ['unreadable', (n) => `${n} unreadable`],
+  ['unsafe-name', (n) => `${n} unsafe names`],
+  // C2: committed files whose content this clone does not have (a partial clone); the run goes ahead without them.
+  ['missing', (n) => `${n} missing from this clone (git has no content for ${n === 1 ? 'it' : 'them'} here)`],
+];
+
+/**
+ * A typed ref or folder, safe to print on one terminal line.
+ * @param {*} text @returns {string}
+ */
+function typedText(text) { return collapseExcerpt(text, MAX_EXCERPT_CHARS); }
+
+/**
+ * @param {{source: string, scope?: string, ref?: string, commit?: string, files: number, bytes: number, withheld: Record<string, number>}} tree
+ * @param {string} [typedDir] the folder as the caller typed it (a folder tree's own `dir` is the temp copy)
+ * @returns {string}
+ */
+function treeNotice(tree, typedDir) {
+  let source = 'the working tree';
+  if (tree.source === 'working-tree' && tree.scope === 'tracked') { source = 'the tracked files of the working tree'; }
+  if (tree.source === 'working-tree' && tree.scope === 'all') { source = 'the working tree (untracked files included)'; }
+  if (tree.source === 'ref') { source = `${typedText(tree.ref)} (${String(tree.commit || '').slice(0, 12)})`; }
+  if (tree.source === 'folder') { source = `the folder ${typedText(typedDir)}`; }
+  const parts = WITHHELD_ORDER.filter(([key]) => (tree.withheld[key] || 0) > 0).map(([key, say]) => say(tree.withheld[key]));
+  const withheld = parts.length ? `withheld: ${parts.join(', ')}` : 'nothing withheld';
+  return `Notice: seats can read a copy of ${source} (${tree.files} files, ${tree.bytes} bytes; ${withheld}) with read, glob and grep; it is removed when the run ends.`;
+}
+
+module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
+  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution };

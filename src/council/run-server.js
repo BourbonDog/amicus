@@ -215,7 +215,7 @@ async function acquireRunServer(o, deps = {}) {
   const mcpServers = buildMcpConfig({ noMcp: true });
   // #61 Task 4.6/7.3 sole-input invariant, applied one scope level up.
   const { models, notices } = await resolveRunServerModels(o, deps);
-  for (const notice of notices) { process.stderr.write(`Notice: ${notice}\n`); }
+  for (const notice of notices.filter((n) => !(deps.routeNoticesSeen && deps.routeNoticesSeen.has(n)))) { if (deps.routeNoticesSeen) { deps.routeNoticesSeen.add(notice); } process.stderr.write(`Notice: ${notice}\n`); } // #307: once per run
 
   try {
     const { client, server } = await startFn(mcpServers, {
@@ -260,9 +260,9 @@ async function acquireRunServer(o, deps = {}) {
 }
 
 /**
- * Close the run's server. Called from exactly ONE place — run.js's finalize(),
- * the single path every terminal outcome (success, error, abort, signal) already
- * funnels through. A second close site is how a mid-run teardown gets introduced.
+ * Close the run's server: from run.js's finalize() (every terminal outcome), and ONE pre-launch exception,
+ * tree-fallback.js's restart when a default tree is dropped before any leg exists. Any other close site is how
+ * a mid-run teardown gets introduced.
  * @param {{server: object}|null} shared
  */
 async function releaseRunServer(shared) {

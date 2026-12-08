@@ -410,6 +410,8 @@ more.
 | `AMICUS_MAX_SESSIONS` | Maximum number of concurrent sessions the shared OpenCode server (`src/utils/shared-server.js`) will track before rejecting new ones. Renamed from `SIDECAR_MAX_SESSIONS` in v2.0.0. | `20` |
 | `AMICUS_BASE_URL_NORMALIZE` | Set `0` to stop amicus from carrying a host-form `ANTHROPIC_BASE_URL` into the engine as `<value>/v1`. Host-form is the Anthropic-SDK convention (the SDK appends `/v1`); OpenCode treats the value as a full prefix, so unnormalized host-form 404s every direct-Anthropic leg. | `1` |
 | `AMICUS_NO_NETWORK_PROBES` | Set `1` to turn off the live provider probes `amicus doctor` runs AND the weekly background catalog refresh + the once-a-day alias notice (#238 D5). Only the literal `1` counts. | *(unset)* |
+| `AMICUS_TREE_MAX_FILES` | Most files a seat tree copy (`council run --tree`, `--tree-ref`, `--tree-from`, or the review default inside a git repository) may hold before it is refused (a typed flag) or skipped with a Notice (the review default). Positive whole numbers only; any other value is ignored and the default kept. | `20000` |
+| `AMICUS_TREE_MAX_MB` | Most megabytes a seat tree copy may hold, with the same rules. See [docs/council.md § Seats read a copy of the repository](./council.md#seats-read-a-copy-of-the-repository). | `200` |
 | `AMICUS_TRUST_PROJECT_CONFIG` | Trust project-level engine configuration (see below). `1` or `true` trusts; `0`, `false` or empty does not; any other value is treated as not trusted. | *(unset)* |
 
 ### Project-level engine configuration
@@ -430,6 +432,11 @@ and so does a file you name with `--mcp-config <path>`.
   Measured: with project configuration not loaded, a relative `instructions` entry in your global
   engine configuration no longer resolves against the project directory; use an absolute path
   (or trust the project) if you relied on that.
+- Council seats: a trusted project's `opencode.json` can add `external_directory` entries to a
+  council seat's agent (measured: a later entry that allows a folder widens the seat). Any entry
+  that allows a folder makes `council run`'s launch check refuse the run before any seat starts.
+  A seat tree copy (`council run --tree`) holds no engine configuration at all: `opencode.json`,
+  `opencode.jsonc` and `.opencode` are left out of it.
 - To trust a project, use one of these (the first one that is set decides):
   1. `--trust-project-config` on the command line (CLI only). The bare flag, `=true` and `=1`
      trust. `=false`, `=0` and `--no-trust-project-config` are an explicit no: an explicit false

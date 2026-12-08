@@ -13,6 +13,7 @@
 // placeholders); `bindPaddedWave` is the one this file calls.
 
 const briefings = require('./briefings');
+const seatDir = require('./seat-dir');
 const { bindPaddedWave } = require('./stage1-bind');
 
 /**
@@ -22,11 +23,11 @@ const { bindPaddedWave } = require('./stage1-bind');
  * other, so it gets the same `tools`/`agent` a first attempt would have.
  */
 function briefingFor(o, unit) {
-  if (unit.unit === 'critic') { return briefings.stage1CriticBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent }); }
+  if (unit.unit === 'critic') { return briefings.stage1CriticBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: seatDir.treeSourceOf(o) }); }
   if (unit.unit === 'lens') {
-    return briefings.stage1LensBriefing(o.intent, { lens: o.lenses[unit.lensIndex - 1], briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent });
+    return briefings.stage1LensBriefing(o.intent, { lens: o.lenses[unit.lensIndex - 1], briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: seatDir.treeSourceOf(o) });
   }
-  return briefings.stage1SeatBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent });
+  return briefings.stage1SeatBriefing(o.intent, { briefing: o.briefing, date: o.date, tools: o.seatTools, agent: o.agent, tree: seatDir.treeSourceOf(o) });
 }
 
 /**

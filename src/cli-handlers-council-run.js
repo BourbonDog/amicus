@@ -236,7 +236,9 @@ async function handleCouncilRun(args, depsOverride = {}) {
     process.stderr.write(`Notice: the Council Workspace can render this run live — open it with: ${require('./council/outside-run-hint').workspaceWatchCommand(project, runId, runDir)}\n`);
   }
 
-  const { exitCode, run } = await runCouncil({
+  const tr = await require('./cli-council-run-tree').checkCouncilRunTree({ args, project, intent: args.intent, toolIds: tf.toolIds, agentOverride: tf.agentOverride, runId, bench, critic });
+  if (tr.error) { return failJson(useJson, tr.error); }
+  const { exitCode, run } = await tr.around(() => runCouncil({ ...(tr.tree ? { tree: tr.tree } : {}),
     briefing: promptRes.prompt, models: bench, chair, critic, lenses,
     project, runId, runDir: tf.runDir || runDir, // the physical run dir the write door returned (cli-council-run-tools.js)
     timeout: args.timeout, maxCost: mc !== undefined ? mc : null,
@@ -276,7 +278,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
       config: cfg,
     }),
     catalog: (readCache() || {}).models || [],
-  });
+  }));
 
   if (useJson) {
     // Spec §4: exit-1 rows fail through the error envelope; 0/2 emit the manifest.

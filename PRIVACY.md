@@ -63,6 +63,32 @@ Common providers and their policies:
 - **OpenRouter** (gateway to many models) — <https://openrouter.ai/privacy>
 - **Any other provider you configure** — refer to that provider's policy.
 
+**Council reviews can read a copy of your repository.** From the release after 4.18.0, an
+`amicus council run` review started from the command line inside a git repository lets each review
+seat read a temporary copy of the files git tracks in the repository (their working-tree content,
+uncommitted edits included; files git does not track are not in it) with `read`, `glob` and `grep`
+tools. A typed `--tree` adds the untracked files git does not ignore. A seat chooses which files to open. The
+file names and file contents its tools return are sent to the provider that seat runs on, in
+addition to the briefing. A seat's review may quote what it opened, and the reviews go to the judges
+and the chair, so quoted text and file names can reach their providers too. Judges and the chair
+cannot open the copy themselves. The copy leaves out `*.env`, `*.env.*` and `*.envrc` files, common
+credential files (`.npmrc`, `.netrc`, `.pypirc`, `.git-credentials`, `.gitcookies`, `.dockercfg`,
+`.htpasswd`, `.yarnrc`/`.yarnrc.yml`, `secrets.yml`/`.yaml`/`.json`, `credentials.json`, Terraform variable and state
+files, SSH and other private keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`,
+`.aws/credentials`, `.docker/config.json`, `.kube/config`, `.claude/settings.local.json`, the
+`.ssh/`, `.gnupg/` and `.config/gcloud/` folders), engine configuration, `AGENTS.md`,
+`CLAUDE.md`, `CONTEXT.md`, the `.git` folder, links, files git ignores, and amicus's own run
+records, and it refuses to copy from a folder that is or lies inside one of those folders it leaves out
+whole, or that lies below a folder holding an earlier amicus record. It does not detect secrets written inside other files (a `gradle.properties` holding a
+signing key, for example, is copied). The copy sits in your system temporary folder, protected only
+by that folder's own permissions (on Linux and macOS the copy's folder is private to your account;
+on Windows it inherits the temporary folder's access list, which on a per-user temporary folder
+admits your account, SYSTEM and Administrators), and is deleted when the run ends; a run killed hard
+leaves it until a later run that makes a copy removes it, once its owning process is gone and it is
+more than 24 hours old. To send the briefing alone, pass `--no-tree`. Runs started through the
+MCP server, task runs, runs outside a git repository, and runs with `--agent` or `--tools` do not
+make the copy by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
+
 If you use a **local** model provider (for example, Ollama), the content sent to
 that provider stays on your own machine and is not transmitted to any third
 party.

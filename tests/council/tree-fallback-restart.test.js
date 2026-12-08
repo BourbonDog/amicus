@@ -1,0 +1,244 @@
+// tests/council/tree-fallback-restart.test.js
+'use strict';
+
+/**
+ * #307 step 3a, council round 1 review I1/M4: the tools-unlisted fallback of tree-fallback.js :: seatToolsGate with a
+ * REAL acquire path (a fake startOpenCodeServerFn, no injected launchers). Server 1 is started with the tree's agents,
+ * closed exactly once, and server 2 is started with the no-tree agents (no read/glob/grep, the tool-output deny kept);
+ * the fallback notice prints once, each route notice prints once, the gate restarts at most once, and run.json's
+ * `sharedServer` record is the second start's alone.
+ *
+ * Named mutant RESTARTLEAKSSERVER (delete `await server.releaseRunServer(gate.sharedServer);`): the close row reddens.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const runState = require('../../src/council/run-state');
+const { seatToolsGate } = require('../../src/council/tree-fallback');
+
+let tmp; let project; let runDir; let snap; let notices; let errs;
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tree-fallback-restart-'));
+  project = path.join(tmp, 'proj');
+  runDir = path.join(project, 'council-r1');
+  snap = path.join(tmp, 'snap');
+  fs.mkdirSync(runDir, { recursive: true });
+  fs.mkdirSync(snap);
+  runState.initRun(runDir, { schemaVersion: 2, type: 'council-run', runId: 'r1', status: 'running', stages: [] });
+  notices = [];
+  errs = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+});
+afterEach(() => { errs.mockRestore(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+const ROUTE_NOTICE = 'gemini routed through openrouter for this run';
+const GRANTED = (agent, id) => Boolean(agent.tools && agent.tools[id] === true);
+
+function harness() {
+  const servers = [];
+  const startOpenCodeServerFn = async (mcp, options) => {
+    const s = { n: servers.length + 1, agents: options.agents, closes: 0, url: 'http://127.0.0.1:1', goPid: 1000 + servers.length };
+    s.close = async () => { s.closes += 1; };
+    servers.push(s);
+    return { client: {}, server: s };
+  };
+  const tree = { dir: snap, source: 'working-tree', scope: 'tracked', files: 1, bytes: 1, withheld: {}, defaulted: true, released: 0 };
+  tree.release = () => { tree.released += 1; };
+  const o = { runId: 'r1', runDir, project, models: ['gemini', 'gpt'], chair: 'deepseek', tree };
+  const deps = {
+    startOpenCodeServerFn,
+    resolveRouteFn: async ({ model }) => ({ kind: 'resolved', executableId: `openrouter/x/${model}`, ...(model === 'gemini' ? { notice: ROUTE_NOTICE } : {}) }),
+    statsFn: () => [],
+    listEngineToolIdsFn: jest.fn(async () => null), // the engine never lists its tools
+    listEngineAgentsFn: jest.fn(async () => ([
+      { name: 'council-seat', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] },
+      { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] },
+    ])),
+    treeNotice: (s) => notices.push(s),
+  };
+  return { servers, o, tree, deps };
+}
+
+test('tools unlisted on a default tree: server 1 closed once, server 2 started with the no-tree agents, once', async () => {
+  const { servers, o, tree, deps } = harness();
+  const degrade = { note: () => {} };
+  const gate = await seatToolsGate(o, deps, degrade);
+  expect(gate.error).toBeNull();
+  expect(servers).toHaveLength(2); // never a third start
+  const [s1, s2] = servers;
+  expect(s1.closes).toBe(1);
+  expect(s2.closes).toBe(0); // the caller (run.js finalize) owns server 2
+  expect(gate.sharedServer.server).toBe(s2);
+  for (const id of ['read', 'glob', 'grep']) {
+    expect(GRANTED(s1.agents['council-seat'], id)).toBe(true);
+    expect(GRANTED(s2.agents['council-seat'], id)).toBe(false);
+  }
+  const ext = s2.agents['council-seat'].permission.external_directory;
+  expect(ext['*']).toBe('deny');
+  expect(Object.keys(ext).filter((k) => k !== '*' && /tool-output/.test(k)).map((k) => ext[k])).toEqual(['deny']); // the tool-output deny is kept
+  expect(o.tree).toBeUndefined();
+  expect(tree.released).toBe(1);
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toContain("the run's engine did not list its tools");
+  const routeLines = errs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes(ROUTE_NOTICE));
+  expect(routeLines).toHaveLength(1);
+  expect(runState.readRun(runDir).sharedServer.goPid).toBe(s2.goPid);
+});
+
+test('a failed second start leaves only its own record: no closed server 1 beside it', async () => {
+  const { servers, o, deps } = harness();
+  const start = deps.startOpenCodeServerFn;
+  deps.startOpenCodeServerFn = async (...a) => { if (servers.length === 1) { throw new Error('second start failed'); } return start(...a); };
+  const gate = await seatToolsGate(o, deps, { note: () => {} });
+  expect(servers).toHaveLength(1);
+  expect(servers[0].closes).toBe(1);
+  expect(gate.sharedServer).toBeNull();
+  const run = runState.readRun(runDir);
+  expect(run).not.toHaveProperty('sharedServer');
+  expect(run.sharedServerUnavailable.error).toBe('second start failed');
+});
+
+/**
+ * Council round 2 A1 with the real acquire path: a render mismatch at the copy restarts once (server 1 closed, server 2
+ * with the no-tree agents); a mismatch that persists without the tree stops after the second gate. Named mutant
+ * FALLBACKLOOPS (make the fallback `if` in tree-fallback.js a `while`): the persistent row reddens (the lister's guard
+ * throws on a third gate).
+ */
+describe('council round 2 A1: render mismatches with a real server start', () => {
+  const WIDEN = { permission: 'external_directory', pattern: '/elsewhere/*', action: 'allow' };
+  const seat = (tools, extra) => [{ permission: '*', pattern: '*', action: 'deny' },
+    ...tools.map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+    ...(tools.includes('read') ? ['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' })) : []),
+    ...(extra ? [WIDEN] : [])];
+  const support = { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] };
+  /** Renders what the server was started with; `widen(dir)` adds the widening allow. Throws on a third gate (a loop). */
+  const renderLister = (widen) => {
+    let gates = new Set();
+    return jest.fn(async (shared, dir) => {
+      gates.add(shared && shared.server ? shared.server.n : 0);
+      if (gates.size > 2) { gates = new Set(); throw new Error('a third gate: the fallback looped'); }
+      const tools = Object.keys((shared.server.agents['council-seat'] || {}).tools || {}).filter((k) => k !== '*');
+      return [{ name: 'council-seat', mode: 'primary', permission: seat(tools, widen(dir)) }, support];
+    });
+  };
+
+  test('a mismatch only at the copy: server 1 closed once, server 2 without tree tools, one notice', async () => {
+    const { servers, o, tree, deps } = harness();
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    deps.listEngineAgentsFn = renderLister((dir) => dir === snap);
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error).toBeNull();
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1);
+    expect(servers[1].closes).toBe(0);
+    expect(GRANTED(servers[1].agents['council-seat'], 'read')).toBe(false);
+    expect(tree.released).toBe(1);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain("an opencode.json the engine loaded gives amicus's council-seat agent an external_directory entry");
+    expect(runState.readRun(runDir).sharedServer.goPid).toBe(servers[1].goPid);
+  });
+
+  test('a mismatch that persists: two gates, never a third; the no-tree refusal; no notice', async () => {
+    const { servers, o, tree, deps } = harness();
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    deps.listEngineAgentsFn = renderLister(() => true);
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error.message).toContain(`directory ${runDir})`);
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1);
+    expect(gate.sharedServer.server).toBe(servers[1]); // run.js finalize closes it
+    expect(tree.released).toBe(1);
+    expect(o.tree).toBeUndefined();
+    expect(notices).toEqual([]);
+  });
+});
+
+/** Council round 2 A5: run-state's checkpoint really deletes a key written as undefined (JSON drops it). */
+test('A5: checkpoint with sharedServer undefined removes the key from run.json', () => {
+  runState.checkpoint(runDir, { sharedServer: { acquired: true, goPid: 7 }, sharedServerUnavailable: { error: 'x' } });
+  expect(runState.readRun(runDir).sharedServer.goPid).toBe(7);
+  runState.checkpoint(runDir, { sharedServer: undefined, sharedServerUnavailable: undefined });
+  const raw = fs.readFileSync(path.join(runDir, 'run.json'), 'utf8');
+  expect(raw).not.toContain('sharedServer');
+  expect(runState.readRun(runDir)).not.toHaveProperty('sharedServer');
+});
+
+/** A run with no tree is one gate, as before this wave: one server start, a refusal is the run's error, no notice. */
+describe('no tree: the gate runs once', () => {
+  const support = { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] };
+  const seatDeny = (extra) => ({ name: 'council-seat', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }, ...extra] });
+  test.each([
+    ['clean', [], null],
+    ['a render mismatch', [{ permission: 'external_directory', pattern: '/elsewhere/*', action: 'allow' }], "an opencode.json the engine loaded gives amicus's council-seat agent an external_directory entry"],
+  ])('%s', async (_n, extra, error) => {
+    const { servers, o, deps } = harness();
+    delete o.tree;
+    deps.listEngineAgentsFn = jest.fn(async () => [seatDeny(extra), support]);
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(servers).toHaveLength(1);
+    expect(servers[0].closes).toBe(0); // run.js finalize owns it
+    expect(notices).toEqual([]);
+    if (error) { expect(gate.error.message).toContain(error); } else { expect(gate.error).toBeNull(); }
+    expect(deps.listEngineToolIdsFn).not.toHaveBeenCalled(); // a no-tree review seat holds no tools: nothing to declare
+  });
+});
+
+/**
+ * Council round 2 review M2: a failed first engine start on a default tree is not left behind by the restart. Only the
+ * surviving attempt's outcome is recorded (run.json `degrades`) and printed. Named mutant STALEDEGRADE (tree-fallback.js:
+ * the first attempt notes into the real sink): both rows redden.
+ */
+describe('review M2: the first attempt\'s degrade does not survive a restart', () => {
+  const { createDegradeSink } = require('../../src/council/run-degrade');
+  const sinkFor = () => {
+    const degraded = { value: false };
+    const lines = [];
+    return { degraded, lines, degrade: createDegradeSink({ runDir, degraded, write: (s) => lines.push(s) }) };
+  };
+
+  test('first start fails, second succeeds: no degrade recorded or printed, the run is not degraded', async () => {
+    const { servers, o, deps } = harness();
+    const start = deps.startOpenCodeServerFn;
+    let calls = 0;
+    deps.startOpenCodeServerFn = async (...a) => { calls += 1; if (calls === 1) { throw new Error('first start failed'); } return start(...a); };
+    const { degraded, lines, degrade } = sinkFor();
+    const gate = await seatToolsGate(o, deps, degrade);
+    expect(gate.error).toBeNull();
+    expect(servers).toHaveLength(1);
+    expect(degraded.value).toBe(false);
+    expect(lines).toEqual([]);
+    const run = runState.readRun(runDir);
+    expect(run.degrades).toBeUndefined();
+    expect(run).not.toHaveProperty('sharedServerUnavailable');
+    expect(run.sharedServer.goPid).toBe(servers[0].goPid);
+  });
+
+  test('both starts fail: the degrade is recorded and printed once, the run is degraded', async () => {
+    const { o, deps } = harness();
+    deps.startOpenCodeServerFn = async () => { throw new Error('no engine'); };
+    const { degraded, lines, degrade } = sinkFor();
+    const gate = await seatToolsGate(o, deps, degrade);
+    expect(gate.error).toBeNull();
+    expect(degraded.value).toBe(true);
+    expect(lines).toHaveLength(1);
+    expect(runState.readRun(runDir).degrades).toHaveLength(1);
+    expect(runState.readRun(runDir).sharedServerUnavailable.error).toBe('no engine');
+  });
+
+  test('a default that stands (no restart) still records its first attempt\'s degrade', async () => {
+    const { o, deps } = harness();
+    deps.startOpenCodeServerFn = async () => { throw new Error('no engine'); };
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']); // the tree is not refused
+    deps.listEngineAgentsFn = jest.fn(async () => ([
+      { name: 'council-seat', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' },
+        ...['glob', 'grep', 'read'].map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+        ...['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' }))] },
+      { name: 'council-support', mode: 'primary', permission: [{ permission: '*', pattern: '*', action: 'deny' }] },
+    ]));
+    const { degraded, lines, degrade } = sinkFor();
+    const gate = await seatToolsGate(o, deps, degrade);
+    expect(gate.error).toBeNull();
+    expect(o.tree).toBeDefined();
+    expect(degraded.value).toBe(true);
+    expect(lines).toHaveLength(1);
+  });
+});

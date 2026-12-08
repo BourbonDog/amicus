@@ -132,6 +132,33 @@ describe('#309: makeLengthEngine', () => {
     });
   });
 
+  // #307 Task 5: this engine (also the repair engine) verifies through validateSeatToolsAgainstEngine,
+  // so a tree run's copy is in the folder list it asks about, with no change here; the live project
+  // is not. Named mutant TREEUNVERIFIED (leave the copy out of verificationDirectories) reddens this.
+  test('on a tree run the agent check asks about the copy, not the live project', async () => {
+    const seatGrant = ['glob', 'grep', 'read'];
+    const rendered = [
+      { name: 'council-seat', mode: 'primary', permission: [
+        { permission: '*', pattern: '*', action: 'deny' },
+        ...seatGrant.map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+        ...['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' })),
+      ] },
+      CLEAN[1],
+    ];
+    const { o, deps } = setup({ agents: async () => rendered });
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'len309p-')); dirs.push(project);
+    const snap = fs.mkdtempSync(path.join(os.tmpdir(), 'len309t-')); dirs.push(snap);
+    Object.assign(o, { project, seatTools: seatGrant, seatToolsLocal: true, tree: { dir: snap } });
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    const got = await makeLengthEngine(o, deps)(64000);
+    expect(got.refused).toBeUndefined();
+    const asked = deps.listEngineAgentsFn.mock.calls.map((c) => c[1]);
+    expect(asked).toEqual([o.runDir, path.join(o.runDir, '_scratch'), snap]);
+    expect(asked).not.toContain(project);
+    expect(deps.listEngineToolIdsFn.mock.calls[0][1]).toBe(snap);
+    await got.release();
+  });
+
   test('the engine handed to the verifier is the NEW one, not the run\'s', async () => {
     // Named mutant "VERIFIEDSHARED": verify `o`'s/the run's engine instead of the one just started.
     const { o, deps, engine } = setup();

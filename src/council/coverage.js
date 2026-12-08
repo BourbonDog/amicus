@@ -18,6 +18,7 @@
 const fs = require('fs');
 const { safeFragment, collapseExcerpt } = require('../utils/text-sanitize');
 const { judgeMaterial } = require('./briefing-fence');
+const { sanitizeTree, treeSeatsClause, treeUnavailableClause } = require('./coverage-tree');
 
 const INVALID = 'council_coverage_invalid';
 /** What a valid file looks like, appended to every refusal so the message stands alone. */
@@ -87,7 +88,7 @@ const judgesSawMaterial = (o) => { const m = judgeMaterialOf(o); return m !== nu
 
 /**
  * The coverage record for a run.
- * @param {{briefing: string, seatTools?: string[], seatToolsLocal?: boolean, agent?: string}} o run options
+ * @param {{briefing: string, seatTools?: string[], seatToolsLocal?: boolean, agent?: string, tree?: object}} o run options
  * @param {?{bytesShown: number, bytesTotal: number, filesShown: number, filesTotal: number}} declared
  * @returns {{access: string, tools: {seats: string[], judges: string[]}, parts: Array<object>}}
  */
@@ -95,12 +96,13 @@ function buildCoverage(o, declared) {
   const agent = o.agent ? [`agent:${o.agent}`] : null;
   const material = judgeMaterialOf(o);   // emit-when-shown: a run whose judges saw no material keeps the record it had
   return {
-    access: (o.seatToolsLocal || o.agent) ? 'tree' : 'briefing-only',
+    access: (o.seatToolsLocal || o.agent || o.tree) ? 'tree' : 'briefing-only',
     tools: { seats: agent || (Array.isArray(o.seatTools) ? o.seatTools.slice() : []), judges: agent ? agent.slice() : [] },
     parts: [{ briefingBytes: Buffer.byteLength(String(o.briefing || ''), 'utf8'),
       ...(declared ? { shown: { bytes: declared.bytesShown, files: declared.filesShown },
         total: { bytes: declared.bytesTotal, files: declared.filesTotal } } : {}),
       ...(material ? { judgeMaterial: material } : {}) }],
+    ...(o.tree ? { tree: require('./seat-dir').treeRecord(o.tree) } : {}),   // #307 3a: emit-when-present, never the copy's path
   };
 }
 
@@ -144,10 +146,13 @@ function sanitizeCoverage(c) {
   if (!Array.isArray(c.parts) || c.parts.length === 0 || c.parts.length > 16) { return null; }
   const ok = c.parts.every((p) => !!p && typeof p === 'object' && isCount(p.briefingBytes) && countPair(p.shown) && countPair(p.total) && pairsAgree(p) && materialPair(p.judgeMaterial));
   if (!ok) { return null; }
+  // Named mutant TREEDROPPEDONREADBACK: dropping this branch loses the tree on every rebuild.
+  const tree = c.tree === undefined ? null : sanitizeTree(c.tree);
   return { access: c.access, tools: { seats: c.tools.seats.slice(), judges: c.tools.judges.slice() },
     parts: c.parts.map((p) => ({ briefingBytes: p.briefingBytes,
       ...(p.shown ? { shown: copyPair(p.shown) } : {}), ...(p.total ? { total: copyPair(p.total) } : {}),
-      ...(p.judgeMaterial ? { judgeMaterial: { shown: p.judgeMaterial.shown, total: p.judgeMaterial.total } } : {}) })) };
+      ...(p.judgeMaterial ? { judgeMaterial: { shown: p.judgeMaterial.shown, total: p.judgeMaterial.total } } : {}) })),
+    ...(tree ? { tree } : {}) };
 }
 
 /**
@@ -192,6 +197,7 @@ const num = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 function coverageLine(c) {
   const k = sanitizeCoverage(c);
   if (!k) { return null; }
+  const treeLost = !k.tree && c.tree !== undefined;   // a tree that did not validate is still a copy, never the live folder
   const bytes = num(k.parts.reduce((n, p) => n + p.briefingBytes, 0));
   const sum = (key, f) => num(k.parts.reduce((n, p) => n + p[key][f], 0));
   const declared = k.parts.every((p) => p.shown && p.total);
@@ -204,6 +210,10 @@ function coverageLine(c) {
   // Named mutant "MATERIALALWAYS": `seen.length === 0` becomes `false`, so a record without judgeMaterial prints a zero-character material suffix; reddens tests/council/judge-material.test.js "a record without judgeMaterial prints exactly what it printed".
   const material = seen.length === 0 ? '' : (mShown === mTotal ? ', material prepared for judges in full' : `, material prepared for judges: ${num(mShown)} of ${num(mTotal)} characters`);
   const judges = `judges: ${k.tools.judges.length ? names(k.tools.judges) : 'no tools'}${material}`;
+  if (k.access === 'tree' && (k.tree || treeLost)) {
+    const tools = k.tools.seats.length ? names(k.tools.seats) : 'no tools'; // m8: the seats' real tools (webfetch included when opted in)
+    return `Coverage: ${k.tree ? treeSeatsClause(k.tree, num, tools) : treeUnavailableClause(tools)}; briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;
+  }
   if (k.access === 'tree') {
     return `Coverage: seats could read the project folder (${k.tools.seats.length ? names(k.tools.seats) : 'no tools'}); briefing ${bytes} bytes; ${shown || 'totals not declared'}; ${judges}`;
   }
