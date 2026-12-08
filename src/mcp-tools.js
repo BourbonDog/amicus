@@ -674,7 +674,10 @@ function getTools() {
       treeRef: z.string().regex(/^[A-Za-z0-9_./@^~{}+][A-Za-z0-9_./@^~{}+-]{0,199}$/,
         'a git ref: 1-200 characters (letters, digits and _ . / @ ^ ~ { } + -), not starting with -').optional().describe(
         'Give the seats a copy of the files at a git ref (branch, tag or commit) instead of the working tree; git objects ' +
-        'are read and nothing is checked out. The run fails if the ref does not resolve or the copy cannot be made. Not together with tree.'
+        'are read and nothing is checked out. The run fails if the ref does not resolve or the copy cannot be made. ' +
+        'Over MCP this works only in an ordinary repository, one whose .git is a real folder at its top with no shared, ' +
+        'redirected or linked git data; a linked worktree, a submodule checkout or a clone that shares another repository\'s ' +
+        'objects is refused (use tree: "working" there). Not together with tree.'
       ),
       agent: z.enum(['Plan', 'Build']).optional().describe(
         'Escape hatch: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). ' +

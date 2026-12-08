@@ -127,9 +127,10 @@ All notable changes to Amicus are documented here. Format follows
   folder the server was started in. None of the folders named here counts when it is or holds your
   home folder. Otherwise the run goes ahead on the briefing alone and the `tree` field says why
   (for this rule, with the remedy). To send the briefing alone, pass
-  `tree: "none"`. A `treeRef` copy also needs the repository's git data inside those folders: a
-  linked worktree is refused unless its main repository is inside one, and a clone that reads another
-  repository's objects is always refused. Task runs never get a copy, and a run with `agent` is
+  `tree: "none"`. A `treeRef` copy is made only from an ordinary repository, one whose `.git` is a
+  real folder at its top with no shared, redirected or linked git data: a linked worktree, a submodule
+  checkout and a clone that shares another repository's objects are refused (use `tree: "working"`
+  there). Task runs never get a copy, and a run with `agent` is
   started with no copy, so its `tree` field reads `none`. No reason `amicus_status` or `amicus_wait`
   returns for a council run names the CLI-only `--tree-from`. Measured on Windows by hand; a keyless
   canary repeats the measurement in CI on ubuntu; macOS and the environment a real desktop client

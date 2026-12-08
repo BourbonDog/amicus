@@ -199,6 +199,7 @@ describe('no --tree-from in what an MCP caller reads', () => {
     ['src/mcp-council-tree.js', '[/ Use --tree-from <folder>', 'the rewriter'],
     ['src/mcp-council-tree.js', '[/use --tree-from <dir> on a prepared folder', 'the rewriter'],
     ['src/mcp-council-tree.js', '[/; pass --tree-from <dir>', 'the rewriter'],
+    ['src/mcp-council-tree.js', "k > c.indexOf('--tree-from')", 'the rewriter (a cut-off clause, wave 2)'],
   ];
   const root = path.join(__dirname, '..');
   const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

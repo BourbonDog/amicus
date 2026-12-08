@@ -671,10 +671,20 @@ judges and the chair.
   AMICUS_PROJECT_ROOTS`. The log Notice names the same reason and remedy. A typed copy
   (`tree: "working"` or `treeRef`) is refused instead: `the copy of the repository was refused:
   <that reason>; <that remedy>`.
-- **The git data of a ref.** Over MCP, `treeRef` needs the folder's git data, not only its top
-  folder, to be inside a folder amicus reads over MCP. A linked worktree is refused unless its main
-  repository is inside one, and a clone that reads another repository's objects (`git clone
-  --shared` or `--reference`) is always refused. The refusal names no folder of that git data.
+- **A ref needs an ordinary repository.** A ref copy reads git objects, and git can be told to
+  read them from another folder. So over MCP, `treeRef` works only in an ordinary repository: one
+  whose `.git` is a real folder at the repository's top, with no shared, redirected or linked git
+  data. A `.git` pointer file, a linked worktree, a submodule checkout, a clone that shares another
+  repository's objects (`git clone --shared` or `--reference`), a `core.worktree` setting, and a
+  `.git` folder whose `objects`, `refs`, `HEAD` or `config` is a link or whose object store holds one
+  are refused, even when what they lead to is inside a folder amicus
+  reads over MCP. The refusal is one sentence for every cause and names no folder: `the copy of the
+  repository was refused: over MCP a git ref can be read only from an ordinary repository, one whose
+  .git is a real folder at its top with no shared, redirected or linked git data; give tree:
+  "working" or omit treeRef to review the files on disk, or run the review from the CLI`. The
+  default copy and `tree: "working"` are not checked this way: they read the files on disk under
+  the top folder. A CLI run has no such limit. The check runs once, before the copy: a process that
+  changes the repository between the check and the copy is not caught.
 - **The inputs.** `tree: "working"` also copies untracked files git does not ignore.
   `tree: "none"` sends the briefing alone (the CLI's `--no-tree`). `treeRef: "<ref>"` copies the
   files at a git ref (the CLI's `--tree-ref`). `tree` and `treeRef` are typed: the run fails if

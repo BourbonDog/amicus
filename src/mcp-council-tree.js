@@ -72,6 +72,27 @@ const NO_TREE_FROM = [
   [/; pass --tree-from <dir> to give them a folder to read\./g, '.'], // council/tree-text.js :: TREE_NOT_A_REPO
 ];
 
+/** Each NO_TREE_FROM clause as plain text (its source without the escapes and the trailing lookahead). */
+const CLAUSES = NO_TREE_FROM.map(([re]) => re.source.replace(/\(\?![^)]*\)$/, '').replace(/\\(.)/g, '$1'));
+const CUT = '…'; // the mark utils/text-sanitize.js :: collapseExcerpt ends a cut text with
+
+/**
+ * A recorded reason is cut (tree-outcome.js: 400 or 600 characters, ending in the cut mark), so a long path can leave a
+ * remedy clause cut off at the end, which no NO_TREE_FROM row matches. A cut text that ends inside such a clause, at or
+ * after the start of its prepared-folder flag, loses that clause's start (wave 2). Named mutant CUTREMEDYKEPT: return `s`.
+ * @param {string} s @returns {string}
+ */
+function cutRemedy(s) {
+  if (!s.endsWith(CUT)) { return s; }
+  const body = s.slice(0, -CUT.length);
+  for (const c of CLAUSES) {
+    for (let k = c.length; k > c.indexOf('--tree-from'); k -= 1) {
+      if (body.endsWith(c.slice(0, k))) { return `${body.slice(0, -k)}${CUT}`; }
+    }
+  }
+  return s;
+}
+
 // A flag stands as a token: not after a word character, a slash or a backslash (a folder name such as `my--tree`), and
 // followed by a space, `=`, punctuation or the end. A bare `--tree` followed by `=` stays literal: `--tree=false` is
 // not tree: "working". Named mutant TREEWORDINGINPATH: drop BEFORE (`/work/my--tree/x` then reads my tree: "working"/x).
@@ -91,7 +112,7 @@ const BARE_TREE = flag('--tree', AFTER_BARE);
  * @param {string} s @returns {string}
  */
 function mcpTreeWording(s) {
-  let out = String(s);
+  let out = cutRemedy(String(s));
   for (const [re, to] of NO_TREE_FROM) { out = out.replace(re, to); }
   return out.replace(TREE_REF, 'treeRef').replace(NO_TREE, 'tree: "none"').replace(BARE_TREE, 'tree: "working"');
 }
