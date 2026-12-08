@@ -139,6 +139,7 @@ const MCP_ARG_ROUTES = Object.freeze({
     critic: '--critic', lenses: '--lenses', outDir: '--out-dir', maxCost: '--max-cost', timeoutMinutes: '--timeout',
     gateway: '--gateway', debate: '--debate', claudeReviewFile: '--claude-review', noCostGate: '--no-cost-gate',
     onComplete: IN, pack: IN, tag: '--tag', intent: '--intent', tools: '--tools', agent: '--agent', coverage: '--coverage', ui: IN, project: IN,
+    // tree: "none" travels as --no-tree (mcp-council-tree.js); --tree-roots is filled by the server, not by a tool argument.
     tree: '--tree', treeRef: '--tree-ref' },
   amicus_spend: { since: IN, wave: IN, council: IN, filterProject: IN, model: IN, op: IN, failed: IN, groupBy: IN, rows: IN },
   amicus_guide: {},

@@ -477,10 +477,10 @@ council leg runs as one of two agents the run's own OpenCode server registers:
 
 - **`council-seat`** — stage-1 seats (the bench wave, the critic, the lenses) and their retries.
   Its tools are the intent's default ∪ `--tools`: **task mode** defaults to `webfetch` (the
-  co-worker can research). **Review mode** has two cases. A review run started from the CLI
+  co-worker can research). **Review mode** has two cases. A review run started from the CLI or the MCP server
   inside a git repository gives its seats `read`, `glob` and `grep` on a copy of the repository
   by default (next section); `--no-tree` turns that off. Every other review run (outside a
-  repository, started over MCP, or run with `--no-tree`) has no tools by default, and the
+  repository, one the folder rule below leaves briefing-only, or run with `--no-tree`) has no tools by default, and the
   artifact under review arrives in the briefing — `--artifact`, `--pack`, or pasted.
   `--tools read,grep,glob,bash` opts local tools in on the **live** project folder, even for
   task mode — opt-in is deliberate.
@@ -628,7 +628,7 @@ Give at most one of the three source flags. `--tree` takes no value: `--tree mai
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
 `--tree-from` need one.
 
-**The default.** A **review** run started **from the CLI** inside a git repository gets a copy of
+**The default.** A **review** run started **from the CLI or the MCP server** inside a git repository gets a copy of
 the files git **tracks**, with their working-tree content (uncommitted edits included); a tracked
 file deleted from disk is skipped and counted. Files git does not track, ignored or not, are not in
 it. The cost: **a new file you have not `git add`ed is invisible to the seats on a default run**;
@@ -645,14 +645,40 @@ a behaviour change in this release: before it, such a run gave seats no tools. I
   read-only copy of this git repository was made for the seats: this run's seats use local tools on
   the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence
   this notice.` (naming the run's own `--tools` ids, or `--agent <name>`);
-- runs started through the MCP server (`amicus_council_run`), which pass `--no-tree` to the run
-  they start in this release; an MCP-started run has no copy, and the default for MCP is a later
-  release;
 - the Council Review GitHub Action. It runs without a checkout, so its working folder is not a git
   repository: it stays briefing-only in this release, and one extra Notice appears in its log.
 
 A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it gains `read`,
 `glob` and `grep` on the copy as well.
+
+**Runs started through the MCP server.** A review started with `amicus_council_run` inside a git
+repository makes the same default copy as the CLI: the files git tracks, current content. The files
+a seat opens are sent to that seat's model provider, and the reviews that quote them go to the
+judges and the chair.
+
+- **The folder rule.** The copy is made only when the repository's top folder is at or below a
+  folder amicus reads over MCP: a folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS`
+  lists, the project folder when it lies inside one of those, `AMICUS_PROJECT_DIR` or the folder
+  the server was started in (none of these counts when it is or holds your home folder), or the
+  system temp folder. The server passes those folders to the run as an internal `--tree-roots`
+  flag; it is not a tool argument.
+- **Outside the rule.** The default copy is skipped and the run goes ahead on the briefing alone.
+  The reason is recorded as `the repository's top folder (<folder>) is not inside a folder amicus
+  reads over MCP`; the log Notice adds the remedy `open that folder in the MCP client or add it to
+  AMICUS_PROJECT_ROOTS`. A typed copy (`tree: "working"` or `treeRef`) is refused instead:
+  `the copy of the repository was refused: <that reason>; <that remedy>`.
+- **The inputs.** `tree: "working"` also copies untracked files git does not ignore.
+  `tree: "none"` sends the briefing alone (the CLI's `--no-tree`). `treeRef: "<ref>"` copies the
+  files at a git ref (the CLI's `--tree-ref`). `tree` and `treeRef` are typed: the run fails if
+  the copy cannot be made, and they are not accepted together. There is no prepared folder over MCP
+  (no `--tree-from`). Task runs and runs with `agent` never get a copy.
+- **Where the caller sees the outcome.** `amicus_status` and `amicus_wait` return a `tree`
+  field: `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`), `skipped` (with
+  `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"` or a task run) or `pending` (the run has not decided yet). A
+  refusal ends the run with status `error`, and the sentence above is its reason.
+- **Measured.** The copy on an MCP-started run was measured on Windows by hand, and by a keyless
+  canary in CI on ubuntu. macOS is not measured. The environment a real desktop client gives the
+  MCP server (its working folder and temp folder) was not measured.
 
 **The copy is of the repository's top folder**, wherever in the repository the run starts, not of
 the folder the run started in. `git rev-parse --show-toplevel` decides it, and

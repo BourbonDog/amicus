@@ -64,7 +64,7 @@ Common providers and their policies:
 - **Any other provider you configure** — refer to that provider's policy.
 
 **Council reviews can read a copy of your repository.** From the release after 4.18.0, an
-`amicus council run` review started from the command line inside a git repository lets each review
+`amicus council run` review started from the command line, or through the MCP server (`amicus_council_run`), inside a git repository lets each review
 seat read a temporary copy of the files git tracks in the repository (their working-tree content,
 uncommitted edits included; files git does not track are not in it) with `read`, `glob` and `grep`
 tools. A typed `--tree` adds the untracked files git does not ignore. A seat chooses which files to open. The
@@ -85,9 +85,14 @@ by that folder's own permissions (on Linux and macOS the copy's folder is privat
 on Windows it inherits the temporary folder's access list, which on a per-user temporary folder
 admits your account, SYSTEM and Administrators), and is deleted when the run ends; a run killed hard
 leaves it until a later run that makes a copy removes it, once its owning process is gone and it is
-more than 24 hours old. To send the briefing alone, pass `--no-tree`. Runs started through the
-MCP server, task runs, runs outside a git repository, and runs with `--agent` or `--tools` do not
-make the copy by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
+more than 24 hours old. To send the briefing alone, pass `--no-tree` (over MCP: `tree: "none"`).
+A review started through the MCP server makes the copy by default only when the repository's top
+folder is at or below a folder amicus reads over MCP: a folder the MCP client opened, a folder
+`AMICUS_PROJECT_ROOTS` lists, the project folder when it lies inside one of those,
+`AMICUS_PROJECT_DIR` or the folder the server was started in (none of these counts when it is or
+holds your home folder), or the system temp folder; otherwise it sends the briefing alone. Task
+runs, runs outside a git repository, and runs with `--agent` or a local `--tools` id (`read`,
+`grep`, `glob`, `bash`) do not make the copy by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 
 If you use a **local** model provider (for example, Ollama), the content sent to
 that provider stays on your own machine and is not transmitted to any third

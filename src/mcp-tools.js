@@ -662,8 +662,10 @@ function getTools() {
         '(current content, uncommitted edits included). Left out of the copy: secret and common credential files by name, ' +
         'instruction files, engine configuration, the .git folder, links, and amicus\'s own records. The files a seat opens ' +
         'are sent to that seat\'s model provider, and the reviews that quote them go to the judges and the chair. The copy is ' +
-        'made only when the repository\'s top folder is the project folder or lies inside a folder the MCP client opened or ' +
-        'AMICUS_PROJECT_ROOTS lists; otherwise, and whenever the copy cannot be made, the run goes ahead on the briefing alone ' +
+        'made only when the repository\'s top folder is at or below a folder amicus reads over MCP: a folder the MCP client ' +
+        'opened, a folder AMICUS_PROJECT_ROOTS lists, the project folder when it lies inside one of those, AMICUS_PROJECT_DIR or ' +
+        'the folder the server was started in (none of these counts when it is or holds your home folder), or the system temp ' +
+        'folder; otherwise, and whenever the copy cannot be made, the run goes ahead on the briefing alone ' +
         'and the tree field of amicus_status and amicus_wait says why. "working": also copy untracked files git does not ' +
         'ignore; the run fails if the copy cannot be made. "none": briefing only. Task runs and runs with agent never get a copy.'
       ),

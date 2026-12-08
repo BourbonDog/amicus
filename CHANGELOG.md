@@ -68,6 +68,13 @@ All notable changes to Amicus are documented here. Format follows
   PR comment footer also prints, reads `seats could read a copy of the repository (...) with <the seats' tools>` (`glob, grep, read`,
   plus any web tool the run opted in).
   Runs without a copy are unchanged.
+- **`amicus_council_run` takes `tree` and `treeRef`, and `amicus_status` and `amicus_wait`
+  return a `tree` field (#307).** `tree: "working"` also copies untracked files git does not
+  ignore; `tree: "none"` sends the briefing alone; `treeRef: "<ref>"` copies the files at a git ref.
+  A typed copy that cannot be made, or lies outside the folders amicus reads over MCP, ends the run
+  with status `error`. There is no prepared folder over MCP. The `tree` field has state `copied`,
+  `skipped` (with a `reason`), `none` or `pending`. The server passes the folders it reads from to
+  the run as an internal `--tree-roots` flag, which is not a tool argument.
 - **A copy inside a git repository is refused (#307).** The engine treats every path in the git
   repository that holds a seat's folder as inside it (measured), so a copy whose temporary folder sits
   inside a repository (a home folder that is a git repository, say) would not confine the seats. Such a
@@ -78,7 +85,7 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Changed
 
-- **Upgrade note: a review run started from the CLI inside a git repository now gives its seats a
+- **Upgrade note: a review run started from the CLI or the MCP server inside a git repository now gives its seats a
   copy of the repository by default (#307).** This is a behaviour change. Before it, such a run gave
   seats no tools and they saw only the briefing. Now a plain `amicus council run` review inside a git
   repository gives its seats a copy of the files git **tracks** in the repository's top folder (their
@@ -89,11 +96,10 @@ All notable changes to Amicus are documented here. Format follows
   repository leaves your machine than a hand-packed briefing sends (secret-named files are left out;
   a secret inside another file is not). **Runs take longer and cost more:** in the pre-release probe
   a run with a glm seat took 11 to 20 minutes against about 7 for a briefing-only run (a kimi arm took
-  11 to 42 minutes). Pass `--no-tree` to keep the old behaviour. Not changed in this release: task
+  11 to 42 minutes). Pass `--no-tree` (over MCP: `tree: "none"`) to keep the old behaviour. Not changed in this release: task
   runs, runs outside a git repository (changed only by one Notice, then briefing-only), runs with
   `--agent` or a local `--tools` id (inside a git repository changed only by one Notice saying no
-  copy was made because their seats use local tools on the live project), runs started through the MCP server (they pass `--no-tree` until
-  a later step), and the Council Review GitHub Action (it runs without a checkout, so it is not in a
+  copy was made because their seats use local tools on the live project), and the Council Review GitHub Action (it runs without a checkout, so it is not in a
   repository: changed only by that Notice). If the default copy cannot be built
   (over the caps, judged from the file listing before anything is copied; a partial clone on git
   older than 2.45; git missing, refusing the folder or timing out, each named in the Notice; no
@@ -111,6 +117,20 @@ All notable changes to Amicus are documented here. Format follows
   the copy prints a Notice naming the repository top and the file count, and one naming what was
   withheld, once the engine door has accepted the copy (a fallback prints only its skipped Notice, a
   refused copy only the refusal; a later check of another input can still refuse the run).
+- **Upgrade note: an MCP-started review now sends repository files to the seat models' providers
+  (#307).** A review started with `amicus_council_run` inside a git repository now makes the same
+  default copy as the CLI, of the files git tracks (current content, uncommitted edits included). Before
+  it, such a run gave seats the briefing alone. The files a seat opens are sent to that seat's model
+  provider, and the reviews that quote them go to the judges and the chair. The copy is made only
+  when the repository's top folder is at or below a folder amicus reads over MCP: a folder the MCP
+  client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder when it lies inside one
+  of those, `AMICUS_PROJECT_DIR` or the folder the server was started in (none of these counts when
+  it is or holds your home folder), or the system temp folder; otherwise the run goes ahead on the
+  briefing alone and the `tree` field says why. To send the briefing alone, pass `tree: "none"`.
+  Task runs and runs with `agent` never get a copy. Measured on Windows by hand and by a keyless
+  canary in CI on ubuntu; macOS is not measured, and neither is the environment a real desktop client
+  gives the MCP server. Reference:
+  [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 - **`--agent` on a review run is deprecated (#307).** The CLI prints a Notice. It will be removed
   for review runs once judges can read a copy; task runs keep it.
 - **A tool-using seat measured to do badly prints a caution (#307).** A tree run whose bench or

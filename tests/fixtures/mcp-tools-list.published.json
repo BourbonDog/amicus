@@ -185,6 +185,17 @@
               "minLength": 1
             }
           },
+          "tree": {
+            "type": "string",
+            "enum": [
+              "working",
+              "none"
+            ]
+          },
+          "treeRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_./@^~{}+][A-Za-z0-9_./@^~{}+-]{0,199}$"
+          },
           "agent": {
             "type": "string",
             "enum": [
