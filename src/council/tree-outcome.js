@@ -37,6 +37,7 @@ function withoutCopyFolder(s) {
  * @param {unknown} err @returns {string}
  */
 function checkFailedReason(err) {
+  // Named mutant ANYCODE: drop the pattern test (any `code` text is then said in place of the message).
   const code = err && typeof err.code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(err.code) ? err.code : null;
   const said = code || collapseExcerpt(String((err && err.message) || err || 'unknown error'), 200);
   return `the check before the copy failed (${said})`;
@@ -60,6 +61,7 @@ function recordTreeRefusal(runDir, runId, error) {
     const rec = rs.readRun(runDir);
     if (!rec || rec.runId !== runId || rec.status !== 'running' || rec.pid) { return false; }
     // `tree: true` marks the error as the tree step's, the one kind the MCP status rewords (council round 1 D3 on PR 326).
+    // Named mutant TREEERRORUNMARKED: drop `tree: true`.
     rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: collapseExcerpt(withoutCopyFolder(String(error.message)), 600), tree: true }, completedAt: new Date().toISOString() });
     return true;
   } catch { return false; }

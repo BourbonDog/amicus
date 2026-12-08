@@ -36,7 +36,8 @@ function sanitizeTree(t) {
   }
   if (t.missing !== undefined && (!isCount(t.missing) || t.missing === 0)) { return null; }
   if (t.scope !== undefined && !(t.source === 'working-tree' && (t.scope === 'tracked' || t.scope === 'all'))) { return null; }
-  // Council round 1 D4 on PR 326: kept on a read-back, like `missing`. Named mutant NOTREGULARDROPPED: leave it out of the return.
+  // Council round 1 D4 on PR 326: kept on a read-back, like `missing`. Named mutants: NOTREGULARDROPPED (leave it out of the
+  // return), NOTREGULARUNCHECKED (delete the next line: a bad count is then kept).
   if (t.notRegular !== undefined && (!isCount(t.notRegular) || t.notRegular === 0)) { return null; }
   return { ...out, files: t.files, bytes: t.bytes, ...(t.scope !== undefined ? { scope: t.scope } : {}), ...(t.missing !== undefined ? { missing: t.missing } : {}),
     ...(t.notRegular !== undefined ? { notRegular: t.notRegular } : {}) };
