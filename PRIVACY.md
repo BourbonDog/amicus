@@ -77,7 +77,8 @@ credential files (`.npmrc`, `.netrc`, `.pypirc`, `.git-credentials`, `.gitcookie
 files, SSH and other private keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`,
 `.aws/credentials`, `.docker/config.json`, `.kube/config`, `.claude/settings.local.json`, the
 `.ssh/`, `.gnupg/` and `.config/gcloud/` folders), engine configuration, `AGENTS.md`,
-`CLAUDE.md`, `CONTEXT.md`, the `.git` folder, links, files git ignores, and amicus's own run
+`CLAUDE.md`, `CONTEXT.md`, the `.git` folder, links (over MCP also a file on disk that has a
+second name, a hard link; a `treeRef` copy reads git objects and is not checked for this), files git ignores, and amicus's own run
 records, and it refuses to copy from a folder that is or lies inside one of those folders it leaves out
 whole, or that lies below a folder holding an earlier amicus record. It does not detect secrets written inside other files (a `gradle.properties` holding a
 signing key, for example, is copied). The copy sits in your system temporary folder, protected only

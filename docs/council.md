@@ -676,7 +676,7 @@ judges and the chair.
   whose `.git` is a real folder at the repository's top, with no shared, redirected or linked git
   data. A `.git` pointer file, a linked worktree, a submodule checkout, a clone that shares another
   repository's objects (`git clone --shared` or `--reference`), a `core.worktree` setting, and a
-  `.git` folder whose `objects`, `refs`, `HEAD` or `config` is a link or whose object store holds one
+  `.git` folder whose `objects`, `refs`, `HEAD`, `config` or `packed-refs` is a link or whose object store holds one
   are refused, even when what they lead to is inside a folder amicus
   reads over MCP. The refusal is one sentence for every cause and names no folder: `the copy of the
   repository was refused: over MCP a git ref can be read only from an ordinary repository, one whose
@@ -685,6 +685,11 @@ judges and the chair.
   default copy and `tree: "working"` are not checked this way: they read the files on disk under
   the top folder. A CLI run has no such limit. The check runs once, before the copy: a process that
   changes the repository between the check and the copy is not caught.
+- **Hard links.** Over MCP a working file that has a second name on disk (a hard link) is left out
+  of the default copy and of `tree: "working"`, and counted as `not regular files`. A ref copy reads
+  git objects, and an object file that is a hard link to another repository's cannot be told from an
+  ordinary one (a local clone's objects are all hard links), so `treeRef` over MCP is not protected
+  against it. A CLI run copies a hard-linked file as it copies any other.
 - **The inputs.** `tree: "working"` also copies untracked files git does not ignore.
   `tree: "none"` sends the briefing alone (the CLI's `--no-tree`). `treeRef: "<ref>"` copies the
   files at a git ref (the CLI's `--tree-ref`). `tree` and `treeRef` are typed: the run fails if
@@ -766,7 +771,7 @@ Notice is printed. This happens at most once per run. A typed tree is refused th
 | Instruction files: `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` | The engine would load them as instructions to the seat. |
 | The `.git` folder (any path with a `.git` segment) | History and repository configuration are not the files under review. |
 | Anything that is not a regular file: links, devices, sockets, submodule entries, a tracked file deleted from disk | No link is followed, so a link cannot point a seat outside the copy. |
-| Untracked files that git ignores (working-tree copies only: build output, installed dependencies); on the default copy, every untracked file | They are not source; the default copies what git tracks. A `--tree-ref` copy holds committed files only, so it has nothing to ignore. |
+| Untracked files that git ignores (working-tree copies only: build output, installed dependencies); on the default copy, every untracked file | They are not source; the default copies what git tracks. A `--tree-ref` copy holds the files of whatever commit the ref resolves to, a stash entry included (`stash^3` holds a stash's untracked files), and git's ignore rules are not applied to it. |
 | amicus's own records (below) | A seat must not read another reviewer's opinion, an earlier verdict or the label map that anonymizes the bench. |
 | Files that could not be read, files whose copy could not be written whole, and git paths whose names the platform cannot hold (a backslash, a colon, a NUL byte, bad UTF-8) | Skipped and counted as `unreadable` (the first two) and `unsafe names`. A copied file is whole or absent: a write that fails part-way removes what it wrote. |
 

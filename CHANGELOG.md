@@ -130,7 +130,9 @@ All notable changes to Amicus are documented here. Format follows
   `tree: "none"`. A `treeRef` copy is made only from an ordinary repository, one whose `.git` is a
   real folder at its top with no shared, redirected or linked git data: a linked worktree, a submodule
   checkout and a clone that shares another repository's objects are refused (use `tree: "working"`
-  there). Task runs never get a copy, and a run with `agent` is
+  there). Over MCP a working file that has a second name on disk (a hard link) is left out of the
+  copy; a `treeRef` copy reads git objects and is not protected against an object file that is a
+  hard link to another repository's. Task runs never get a copy, and a run with `agent` is
   started with no copy, so its `tree` field reads `none`. No reason `amicus_status` or `amicus_wait`
   returns for a council run names the CLI-only `--tree-from`. Measured on Windows by hand; a keyless
   canary repeats the measurement in CI on ubuntu; macOS and the environment a real desktop client
