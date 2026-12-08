@@ -90,8 +90,8 @@ A review started through the MCP server makes the copy by default only when the 
 folder is at or below a folder the MCP client opened, a folder
 `AMICUS_PROJECT_ROOTS` lists, the project folder, or the system temp folder. The project folder
 counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the folder the server
-was started in. Apart from the system temp folder, none of the folders named here counts when it
-is or holds your home folder. Otherwise it sends the briefing alone. Task
+was started in. None of the folders named here counts when it is or holds your home folder.
+Otherwise it sends the briefing alone. Task
 runs, runs outside a git repository, and runs with `--agent` or a local `--tools` id (`read`,
 `grep`, `glob`, `bash`) do not make the copy by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 

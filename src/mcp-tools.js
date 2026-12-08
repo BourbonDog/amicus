@@ -585,6 +585,8 @@ function getTools() {
       'Run the FULL headless council engine: Stage-1 independent reviews → ' +
       'anonymized peer cross-review → deterministic tally → non-bench chair ' +
       'synthesis → verdict.json + report.html, without any orchestrating agent. ' +
+      'A review run whose project is inside a git repository gives its seats a read-only copy of the repository by ' +
+      'default, and the files they open are sent to the seat models\' providers (see tree). ' +
       'Returns {runId, runDir} immediately (async). Preferred: call amicus_wait ' +
       'with the runId; re-call while it returns timedOut: true. Artifacts land ' +
       'in runDir. Exit semantics: run.json status complete (full run), partial ' +
@@ -665,8 +667,7 @@ function getTools() {
         'made only when the repository\'s top folder is at or below a folder the MCP client opened, a folder ' +
         'AMICUS_PROJECT_ROOTS lists, the project folder, or the system temp folder. The project folder counts ' +
         'only when it lies at or below one of those, AMICUS_PROJECT_DIR or the folder the server was started in. ' +
-        'Apart from the system temp folder, none of the folders named here counts when it is or holds your home ' +
-        'folder. Otherwise, and whenever the copy cannot be made, the run goes ahead on the briefing alone ' +
+        'None of the folders named here counts when it is or holds your home folder. Otherwise, and whenever the copy cannot be made, the run goes ahead on the briefing alone ' +
         'and the tree field of amicus_status and amicus_wait says why. "working": also copy untracked files git does not ' +
         'ignore; the run fails if the copy cannot be made. "none": briefing only. Task runs and runs with agent never get a copy.'
       ),

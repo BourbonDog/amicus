@@ -659,29 +659,36 @@ judges and the chair.
 - **The folder rule.** The copy is made only when the repository's top folder is at or below a
   folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the
   system temp folder. The project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the
-  folder the server was started in. Apart from the system temp folder, none of the folders named
-  here counts when it is or holds your home folder. Example: a project that is a subfolder of the
-  repository does not get the copy unless the repository's top folder is at or below a folder
-  opened in the client or listed in `AMICUS_PROJECT_ROOTS`. The server passes the folders it
+  folder the server was started in. None of the folders named here counts when it is or holds your
+  home folder. Example: a project that is a subfolder of the repository does not get the copy
+  unless the repository's top folder is at or below a folder opened in the client or listed in
+  `AMICUS_PROJECT_ROOTS`, or lies under the system temp folder (when that does not hold your home
+  folder). The server passes the folders it
   reads from to the run as an internal `--tree-roots` flag; it is not a tool argument.
 - **Outside the rule.** The default copy is skipped and the run goes ahead on the briefing alone.
-  The reason is recorded as `the repository's top folder (<folder>) is not inside a folder amicus
-  reads over MCP`; the log Notice adds the remedy `open that folder in the MCP client or add it to
-  AMICUS_PROJECT_ROOTS`. A typed copy (`tree: "working"` or `treeRef`) is refused instead:
-  `the copy of the repository was refused: <that reason>; <that remedy>`.
+  The recorded reason carries the remedy: `the repository's top folder (<folder>) is not inside a
+  folder amicus reads over MCP; open that folder in the MCP client or add it to
+  AMICUS_PROJECT_ROOTS`. The log Notice names the same reason and remedy. A typed copy
+  (`tree: "working"` or `treeRef`) is refused instead: `the copy of the repository was refused:
+  <that reason>; <that remedy>`.
+- **The git data of a ref.** Over MCP, `treeRef` needs the folder's git data, not only its top
+  folder, to be inside a folder amicus reads over MCP. A linked worktree is refused unless its main
+  repository is inside one, and a clone that reads another repository's objects (`git clone
+  --shared` or `--reference`) is always refused. The refusal names no folder of that git data.
 - **The inputs.** `tree: "working"` also copies untracked files git does not ignore.
   `tree: "none"` sends the briefing alone (the CLI's `--no-tree`). `treeRef: "<ref>"` copies the
   files at a git ref (the CLI's `--tree-ref`). `tree` and `treeRef` are typed: the run fails if
   the copy cannot be made, and they are not accepted together. There is no prepared folder over MCP
-  (no `--tree-from`). Task runs and runs with `agent` never get a copy.
+  (no `--tree-from`). Task runs never get a copy. A run with `agent` is started with no copy (its
+  seats use the engine's own agent on the live project folder), and its `tree` field reads `none`.
 - **Where the caller sees the outcome.** `amicus_status` and `amicus_wait` return a `tree`
   field: `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`), `skipped` (with
-  `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"` or a task run) or `pending` (the run has not decided yet). A
+  `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"`, a task run or a run with `agent`) or `pending` (the run has not decided yet). A
   refusal ends the run with status `error`; its reason names why (a folder-rule refusal is the sentence
   above), and the `tree` field reads `none`.
-- **Measured.** The copy on an MCP-started run was measured on Windows by hand, and by a keyless
-  canary in CI on ubuntu. macOS is not measured. The environment a real desktop client gives the
-  MCP server (its working folder and temp folder) was not measured.
+- **Measured.** The copy on an MCP-started run was measured on Windows by hand. A keyless canary
+  repeats the measurement in CI on ubuntu. macOS and the environment a real desktop client gives
+  the MCP server (its working folder and temp folder) are not measured.
 
 **The copy is of the repository's top folder**, wherever in the repository the run starts, not of
 the folder the run started in. `git rev-parse --show-toplevel` decides it, and

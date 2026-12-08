@@ -124,12 +124,16 @@ All notable changes to Amicus are documented here. Format follows
   provider, and the reviews that quote them go to the judges and the chair. The copy is made only
   when the repository's top folder is at or below a folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the system temp folder. The
   project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the
-  folder the server was started in. Apart from the system temp folder, none of the folders named
-  here counts when it is or holds your home folder. Otherwise the run goes ahead on the briefing
-  alone and the `tree` field says why. To send the briefing alone, pass `tree: "none"`.
-  Task runs and runs with `agent` never get a copy. Measured on Windows by hand and by a keyless
-  canary in CI on ubuntu; macOS is not measured, and neither is the environment a real desktop client
-  gives the MCP server. Reference:
+  folder the server was started in. None of the folders named here counts when it is or holds your
+  home folder. Otherwise the run goes ahead on the briefing alone and the `tree` field says why
+  (for this rule, with the remedy). To send the briefing alone, pass
+  `tree: "none"`. A `treeRef` copy also needs the repository's git data inside those folders: a
+  linked worktree is refused unless its main repository is inside one, and a clone that reads another
+  repository's objects is always refused. Task runs never get a copy, and a run with `agent` is
+  started with no copy, so its `tree` field reads `none`. No reason `amicus_status` or `amicus_wait`
+  returns for a council run names the CLI-only `--tree-from`. Measured on Windows by hand; a keyless
+  canary repeats the measurement in CI on ubuntu; macOS and the environment a real desktop client
+  gives the MCP server are not measured. Reference:
   [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 - **`--agent` on a review run is deprecated (#307).** The CLI prints a Notice. It will be removed
   for review runs once judges can read a copy; task runs keep it.
@@ -220,7 +224,7 @@ tally now makes the run exit 2.
 - **Three MCP tool inputs change (#307).** `amicus_verdict` gains an optional `coverage` object, which
   is carried into the rebuilt verdict; `amicus_council_tally` accepts an optional `unchecked` string
   on each finding; and its adjudication `verdict` enum gains `unverifiable`. Calls that use none of
-  them are unchanged. `amicus_council_run` also gains `coverage`, described above, and `tree` and `treeRef`, described below.
+  them are unchanged. `amicus_council_run` also gains `coverage`, and `tree` and `treeRef`, all described above.
 
 ### Changed
 

@@ -59,9 +59,12 @@ describe('second-opinion SKILL.md reads the same repository copy over both trans
     expect(rule).toContain('--tree-from');
   });
 
+  // Scoped to the disclosure paragraph (final wave F7): the transport rule names both flags too, so a whole-file check
+  // would pass with the disclosure's own mapping gone.
   it('the disclosure maps "briefing only" to --no-tree on the CLI and tree: "none" over MCP', () => {
-    expect(raw).toContain('`--no-tree`');
-    expect(raw).toContain('`tree: "none"`');
+    const para = mustMatch(raw, /\*\*Say what the seats can read[\s\S]*?(?:\n[ \t]*\n|$)/, 'disclosure paragraph')[0];
+    expect(para).toMatch(/briefing only, add `--no-tree` to the launch command, or pass `tree: "none"` to `amicus_council_run`/);
+    expect(para).toMatch(/the copy is made if the folder rule allows it/);
   });
 
   it('says the pre-launch sentence exactly once', () => {
