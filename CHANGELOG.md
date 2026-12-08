@@ -63,7 +63,7 @@ All notable changes to Amicus are documented here. Format follows
   left out.
 - **The coverage record gains `tree` (#307).** On a run that gave seats a copy, `run.json` and
   `verdict.json` carry `coverage.tree` (`source`, `ref`, `commit`, `files`, `bytes`, and when present
-  `scope` (`tracked` or `all`, working tree only) and `missing`; no path; a `ref` over 200 characters
+  `scope` (`tracked` or `all`, working tree only), `missing` and `notRegular`; no path; a `ref` over 200 characters
   is cut), `access` is `tree`, and the `Coverage:` line, which the Council Review
   PR comment footer also prints, reads `seats could read a copy of the repository (...) with <the seats' tools>` (`glob, grep, read`,
   plus any web tool the run opted in).
