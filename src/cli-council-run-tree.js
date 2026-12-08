@@ -203,16 +203,22 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     Object.assign(opts, { source: 'folder', fromDir: dir });
   }
   let root = opts.fromDir || null;
+  let topFailure = null;
   if (!root) { // council round 4 B2/D7: the default's top is reused, and the builder is handed it (one rev-parse, not three)
     const top = defaultTop ? { ok: true, root: defaultTop } : require('./council/tree-git').gitTopLevel(project, deps);
     root = top.ok ? top.root : null;
+    topFailure = top.ok ? null : top;
     if (root) { opts.top = root; }
   }
   // The internal --tree-roots (MCP child): a copy only from inside the folders the caller reads. Named mutant
   // ROOTSNOTCHECKED: skip this call (tests/cli-council-run-tree-default.test.js reddens).
   const roots = require('./council/tree-roots');
-  const verdict = roots.rootsVerdict(args['tree-roots'], root);
+  const verdict = roots.rootsVerdict(args['tree-roots'], root, topFailure);
   if (verdict && verdict.bad) { return refuse(verdict.bad); }
+  if (verdict && verdict.unknown) { // roots given, no known top: nothing is built (fail closed)
+    const why = verdict.unknown.reason;
+    return defaulted ? noTreeResult([dflt.treeDefaultSkipped(why)], skipRecord(why)) : refuse(verdict.unknown.message.replace(/^Error: /, ''));
+  }
   if (verdict && defaulted) { return noTreeResult([dflt.treeDefaultSkipped(verdict.outside, roots.OUTSIDE_ROOTS_REMEDY)], skipRecord(verdict.outside)); }
   if (verdict) { return refuse(`the copy of the repository was refused: ${verdict.outside}; ${roots.OUTSIDE_ROOTS_REMEDY}`); }
   const clash = collidingFlag(own, root, deps);

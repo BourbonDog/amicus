@@ -456,6 +456,7 @@ src/
 ├── mcp-council-pack-map.js  # COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16).
 ├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
+├── mcp-council-tree.js
 ├── mcp-debug-log.js  # The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to
 ├── mcp-default-project.js  # The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir,
 ├── mcp-index-door.js
@@ -645,6 +646,7 @@ evals/
 | `mcp-council-pack-map.js` | COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16). | `COUNCIL_PACK_PARAM_MAP` |
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
+| `mcp-council-tree.js` |  | `resolveMcpTree()`, `mcpTreeWording()` |
 | `mcp-debug-log.js` | The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to | `openDebugLog()`, `logNoticeBlocks()` |
 | `mcp-default-project.js` | The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir, | `defaultProjectDir()`, `envProject()`, `NO_PROJECT` |
 | `mcp-index-door.js` |  | `installIndexDoor()`, `clearIndexDoor()`, `admitIndexedProject()`, `MCP_MARKER` |

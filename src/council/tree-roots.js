@@ -36,6 +36,8 @@ const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
 function outsideRoots(top, roots) {
   const t = fold(physical(top));
   // Named mutant ROOTSFAILOPEN: return false when `roots` is empty (an empty list would then allow every folder).
+  // Named mutants: ROOTSEQUALOUT (drop `t === p ||`: the top equal to a root is outside); ROOTSBOUNDARY (use `p` for the
+  // separator-bounded prefix, i.e. `t.startsWith(p)`: `a-two` is then inside `a`).
   return !roots.some((r) => {
     const p = fold(physical(r));
     return t === p || t.startsWith(p.endsWith(path.sep) ? p : p + path.sep);
@@ -49,13 +51,17 @@ const OUTSIDE_ROOTS_REMEDY = 'open that folder in the MCP client or add it to AM
 /**
  * The check as cli-council-run-tree.js uses it.
  * @param {unknown} raw the `--tree-roots` value @param {string|null} root the folder the copy would be made from
- * @returns {null|{bad: string}|{outside: string}} null: go on; bad: the flag is malformed (refuse, this message);
+ * @param {{reason: string, message: string}} unknown why the top is unknown, when `root` is null
+ * @returns {null|{bad: string}|{outside: string}|{unknown: object}} null: go on; unknown: roots given but no top (fail closed); bad: the flag is malformed (refuse, this message);
  *   outside: the reason `root` is not inside the roots
  */
-function rootsVerdict(raw, root) {
+function rootsVerdict(raw, root, unknown) {
   const parsed = parseTreeRoots(raw);
   if (!parsed.ok) { return { bad: parsed.message }; }
-  if (!parsed.roots || !root || !outsideRoots(root, parsed.roots)) { return null; }
+  if (!parsed.roots) { return null; }
+  // Named mutant ROOTSNULLROOTOPEN: make the next line `if (!root) { return null; }` (a limit with no known top then fails open).
+  if (!root) { return { unknown }; }
+  if (!outsideRoots(root, parsed.roots)) { return null; }
   return { outside: OUTSIDE_ROOTS_REASON(root) };
 }
 

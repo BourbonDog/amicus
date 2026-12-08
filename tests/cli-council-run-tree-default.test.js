@@ -378,6 +378,29 @@ describe('--tree-roots (internal, MCP child)', () => {
     expect(r.error.message).not.toContain(raw);
   });
 
+  // Named mutant ROOTSNULLROOTOPEN (tree-roots.js: return null when the top is unknown): the first test below reddens.
+  // git fails on the first rev-parse --show-toplevel and answers on every later one, as the builder's own call would.
+  const flaky = () => { const cp = require('child_process'); let n = 0; return (cmd, a, o) => {
+    if (Array.isArray(a) && a.includes('--show-toplevel') && n++ === 0) { return { status: 128, stdout: Buffer.alloc(0), stderr: Buffer.from('fatal: detected dubious ownership'), signal: null }; }
+    return cp.spawnSync(cmd, a, o);
+  }; };
+  test.each([['--tree', { tree: true }], ['--tree-ref HEAD', { 'tree-ref': 'HEAD' }]])('roots given and the top unknown: %s is refused with the git reason and nothing is built', async (_n, typedArgs) => {
+    const build = spyBuild();
+    const r = await run({ ...typedArgs, 'tree-roots': rootsArg(top) }, { buildTreeSnapshot: build, spawnSync: flaky() });
+    expect(r.error.code).toBe('BAD_ARGS');
+    expect(r.error.message).toMatch(/^Error: --tree and --tree-ref need a git repository: .*dubious ownership/);
+    expect(r.error.message).not.toMatch(/Error: Error:/);
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  test('the same flaky git without --tree-roots keeps the old behaviour: the builder derives the top', async () => {
+    const build = spyBuild();
+    const r = await run({ tree: true }, { buildTreeSnapshot: build, spawnSync: flaky() });
+    expect(r.error).toBeNull();
+    expect(build).toHaveBeenCalledTimes(1);
+    r.tree.release();
+  });
+
   test('the home-folder rule still runs first: the home reason, not the roots reason', async () => {
     const r = await run({ 'tree-roots': rootsArg(sub) }, { homedir: () => tmp });
     expect(r.skipped.reason).toBe(require('../src/council/tree-default-text').HOME_REASON);
