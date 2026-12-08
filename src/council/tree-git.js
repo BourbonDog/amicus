@@ -62,7 +62,8 @@ function resolveGit(args, deps) {
  * @param {string} root the repository (or, for gitTopLevel, the project folder); git's cwd
  * @param {string[]} args git arguments after the fixed options
  * @param {{commandFor?: function, spawnSync?: function, childEnv?: object}} [deps] tests only
- * @returns {{ok: true, stdout: Buffer}|{ok: false, kind: 'no-git'|'shell'|'failed', message: string, status?: number}} `status` is git's exit code when it ran and failed
+ * @returns {{ok: true, stdout: Buffer}|{ok: false, kind: 'no-git'|'shell'|'failed', message: string, status?: number, quiet?: boolean}} `status` is git's
+ *   exit code when it ran and failed; `quiet` says it printed nothing at all then (tree-plain-repo.js: an unset config key)
  */
 function runGit(root, args, deps = {}) {
   const git = resolveGit(args, deps);
@@ -72,7 +73,10 @@ function runGit(root, args, deps = {}) {
     maxBuffer: 512 * 1024 * 1024, windowsHide: true, shell: false,
   });
   if (r.error) { return { ok: false, kind: 'failed', message: firstLine(r.error.code === 'ETIMEDOUT' ? 'git timed out' : r.error.message, 'git failed') }; }
-  if (r.status !== 0) { return { ok: false, kind: 'failed', status: r.status, message: firstLine(String(r.stderr || ''), `git exited with ${r.status}`) }; }
+  if (r.status !== 0) {
+    const quiet = String(r.stdout || '') === '' && String(r.stderr || '') === '';
+    return { ok: false, kind: 'failed', status: r.status, quiet, message: firstLine(String(r.stderr || ''), `git exited with ${r.status}`) };
+  }
   return { ok: true, stdout: r.stdout };
 }
 
