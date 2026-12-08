@@ -757,7 +757,7 @@ evals/
 | `council/tree-outcome.js` | #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped | `skipRecord()`, `recordTreeRefusal()`, `treeStatusOf()` |
 | `council/tree-records-git.js` | #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule). | `findRecords()` |
 | `council/tree-records.js` | #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by | `UNDECIDABLE`, `decideContent()`, `listFolderFiles()`, `diskReader()`, `detectRecords()` |
-| `council/tree-roots.js` | #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent | `parseTreeRoots()`, `outsideRoots()`, `rootsVerdict()`, `OUTSIDE_ROOTS_REASON()`, `OUTSIDE_ROOTS_REMEDY` |
+| `council/tree-roots.js` | #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent | `parseTreeRoots()`, `outsideRoots()`, `rootsVerdict()`, `gitDataOutside()`, `OUTSIDE_ROOTS_REASON()` |
 | `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |
 | `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `PREFIX`, `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()` |
 | `council/tree-source-root.js` | #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so | `protectedRootReason()`, `protectedRootRefusal()`, `rootNameOf()` |

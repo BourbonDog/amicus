@@ -213,7 +213,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   // The internal --tree-roots (MCP child): a copy only from inside the folders the caller reads. Named mutant
   // ROOTSNOTCHECKED: skip this call (tests/cli-council-run-tree-default.test.js reddens).
   const roots = require('./council/tree-roots');
-  const verdict = roots.rootsVerdict(args['tree-roots'], root, topFailure);
+  const verdict = roots.rootsVerdict(args['tree-roots'], root, topFailure, { ref: named[0] === 'tree-ref', project, deps });
   if (verdict && verdict.bad) { return refuse(verdict.bad); }
   if (verdict && verdict.unknown) { // roots given, no known top: nothing is built (fail closed)
     const why = verdict.unknown.reason;
