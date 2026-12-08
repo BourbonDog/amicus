@@ -57,18 +57,26 @@ function linkedEntry(dir, entries) {
 /** Condition 6: no link inside the object store, and the objects folder physically at or below the git folder. */
 function linkInStore(gitdir) {
   const objects = path.join(gitdir, 'objects');
+  // Wave 3 W5: the reference store is left out of this guard on purpose. A redirected or linked ref store (`.git/reftable`,
+  // `refs/heads`, `extensions.refStorage` given as a URI) can only supply commit ids, and an id that is not in this
+  // repository's own object store does not resolve (executed by the adversarial review). A link at `refs` or `packed-refs`
+  // itself is still refused by the lines below.
   // Named mutant OBJECTSLINKED: make the next line `if (false) {` (a refs folder that is a link to another repository's then copies).
   if (['objects', 'refs', 'HEAD'].some((n) => linkAt(path.join(gitdir, n), false))
     || [path.join('objects', 'pack'), path.join('objects', 'info'), 'config', 'packed-refs'].some((n) => linkAt(path.join(gitdir, n), true))) { return true; }
   const top = fs.readdirSync(objects, { withFileTypes: true });
+  // Named mutant OBJECTSENTRYLINKED: delete the next line (a link directly inside objects, `zz` or `ab`, then copies).
   if (linkedEntry(objects, top)) { return true; }
   const pack = path.join(objects, 'pack');
   let packEntries = [];
   try { packEntries = fs.readdirSync(pack, { withFileTypes: true }); } catch (err) { if (!err || err.code !== 'ENOENT') { throw err; } }
+  // Named mutant PACKENTRYLINKED: delete the next line (a link directly inside objects/pack then copies).
   if (linkedEntry(pack, packEntries)) { return true; }
   // Named mutant LOOSELINKED: make the next line `const loose = [];` (a link in a loose-object folder then copies).
   const loose = top.filter((e) => e.isDirectory() && /^[0-9a-f]{2}$/i.test(e.name));
   if (loose.some((e) => { const d = path.join(objects, e.name); return linkedEntry(d, fs.readdirSync(d, { withFileTypes: true })); })) { return true; }
+  // Not isolated by a test: `.git` is a real folder named by git and `objects` is not a link (both checked above), so
+  // `objects` can resolve elsewhere only through a mount (a bind mount, a mounted volume folder), which needs privilege.
   return !atOrBelow(objects, gitdir);
 }
 
@@ -78,7 +86,7 @@ function linkInStore(gitdir) {
  * 2. `<root>/.git` is a real folder (lstat: not a file, not a link of any kind);
  * 3. `git rev-parse --absolute-git-dir` and `--git-common-dir` (a relative answer resolved against `root`) both name
  *    physically `<root>/.git`, and `--show-toplevel` names physically `root`;
- * 4. the effective `core.worktree` (included config files count) is unset: git exits 1 and prints nothing;
+ * 4. the effective `core.worktree` (included config files count) is unset: git exits 1 and prints nothing on stdout;
  * 5. no `<gitdir>/commondir` and no `<gitdir>/objects/info/alternates` (lstat: any entry there refuses);
  * 6. no link inside the object store (linkInStore).
  * Git runs through tree-git.js :: runGit (its stripped environment and its `deps` seam).
@@ -102,8 +110,9 @@ function plainRepoRefusal(root, deps = {}) {
     if (!top || !same(top, root)) { return PLAIN_REPO_REASON; }
     const wt = require('./tree-git').runGit(root, ['config', '--get', 'core.worktree'], deps);
     // Named mutant WORKTREESET: make the next condition `!wt.ok && (...)` around the last three tests (a core.worktree set
-    // in the config then copies). Only an exit 1 that prints nothing is "unset"; anything else refuses.
-    if (wt.ok || wt.kind !== 'failed' || wt.status !== 1 || !wt.quiet) { return PLAIN_REPO_REASON; }
+    // in the config then copies). Wave 3 W4: "unset" is an exit 1 with nothing on stdout, whatever stderr holds; any other
+    // status, a spawn failure or a timeout (no status) refuses.
+    if (wt.ok || wt.kind !== 'failed' || wt.status !== 1 || !wt.noStdout) { return PLAIN_REPO_REASON; }
     // Named mutant COMMONDIRFILE: make the next line `if (false) {` (a .git folder holding a commondir file then copies).
     if (exists(path.join(gitdir, 'commondir'))) { return PLAIN_REPO_REASON; }
     // Named mutant ALTERNATESPRESENT: make the next line `if (false) {` (an objects/info/alternates file then copies).

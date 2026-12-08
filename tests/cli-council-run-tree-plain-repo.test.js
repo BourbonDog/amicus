@@ -20,6 +20,9 @@ jest.setTimeout(30000);
  * that names the folder itself"); ALTERNATESPRESENT ("objects/info/alternates present"); OBJECTSLINKED ("a refs folder
  * that is a link"); LOOSELINKED ("a directory link inside a loose-object folder", and on POSIX also "a loose object file
  * that is a link"); ASKFROMPROJECT ("from a subfolder project" and "a nested repository naming a plain top").
+ * Wave 3: PACKENTRYLINKED ("a directory link directly inside objects/pack", and on POSIX "a pack file that is a link");
+ * OBJECTSENTRYLINKED (both "a directory link directly inside objects" tests); WORKTREESET still turns "core.worktree
+ * answered with a value (status 0)" red.
  */
 
 const fs = require('fs');
@@ -203,6 +206,46 @@ test('a directory link inside a loose-object folder: refused', async () => {
   await expectRefused(r);
 });
 
+// Wave 3 W3: a link directly inside objects/pack, or directly inside objects (which the loose-object pass skips, a link not
+// being a real folder). Each points at an empty outside folder; without the guard line the copy goes ahead.
+describe('links directly inside the object store', () => {
+  const emptyOutside = () => { const d = path.join(ext, 'd'); fs.mkdirSync(d); return d; };
+  test('a directory link directly inside objects/pack: refused; without --tree-roots copied as before', async () => {
+    const r = repo(path.join(allowed, 'r'));
+    dirLink(emptyOutside(), path.join(r, '.git', 'objects', 'pack', 'zz'));
+    await expectCopied(r, false);
+    await expectRefused(r);
+  });
+
+  test.each([['a non-hex name', () => 'zz'], ['a two-hex name', (taken) => {
+    for (let i = 0; i < 256; i++) { const n = i.toString(16).padStart(2, '0'); if (!taken.includes(n)) { return n; } }
+    throw new Error('every two-hex name is taken');
+  }]])('a directory link directly inside objects with %s: refused; without --tree-roots copied as before', async (what, pick) => {
+    const r = repo(path.join(allowed, 'r'));
+    const objects = path.join(r, '.git', 'objects');
+    dirLink(emptyOutside(), path.join(objects, pick(fs.readdirSync(objects))));
+    await expectCopied(r, false);
+    await expectRefused(r);
+  });
+
+  posixOnly(`a pack file that is a link to an outside repository's pack: refused (${process.platform === 'win32' ? 'skipped on win32: a file symlink needs privilege there' : 'POSIX'})`, async () => {
+    const s = secret();
+    git(s, 'repack', '-q', '-a', '-d');
+    const spack = path.join(s, '.git', 'objects', 'pack');
+    const r = path.join(allowed, 'r');
+    fs.mkdirSync(r);
+    git(r, 'init', '-q');
+    for (const f of fs.readdirSync(spack).filter((n) => n.endsWith('.pack') || n.endsWith('.idx'))) {
+      const at = path.join(r, '.git', 'objects', 'pack', f);
+      fs.symlinkSync(path.join(spack, f), at, 'file'); links.push(at);
+    }
+    fs.mkdirSync(path.join(r, '.git', 'refs', 'heads'), { recursive: true });
+    fs.writeFileSync(path.join(r, '.git', 'refs', 'heads', 'main'), git(s, 'rev-parse', 'HEAD'));
+    await expectCopied(r, false); // the links do carry the outside repository's objects
+    await expectRefused(r);
+  });
+});
+
 describe('.git pointer files', () => {
   test('to an outside repository: refused; without --tree-roots copied as before', async () => {
     secret();
@@ -313,8 +356,28 @@ describe('git failing or answering elsewhere, through the deps seam (each of the
     ['--absolute-git-dir', 0], ['--git-common-dir', 0], ['--show-toplevel', 1], ['core.worktree', 0],
   ])('git failing on %s: refused', async (word, skip) => { await expectRefused(main, seam(word, failed, skip)); });
 
-  test('core.worktree: an exit 1 that prints an error is a failure, not "unset": refused', async () => {
-    await expectRefused(main, seam('core.worktree', { status: 1, stdout: Buffer.alloc(0), stderr: Buffer.from('error: bad config line 1'), signal: null }));
+  // Wave 3 W4: "unset" is exit status 1 with nothing on stdout, whatever stderr holds.
+  test('core.worktree: an exit 1 with a warning on stderr and nothing on stdout is "unset": copied', async () => {
+    const r = await run(main, true, seam('core.worktree', { status: 1, stdout: Buffer.alloc(0), stderr: Buffer.from('warning: printed on every command\n'), signal: null }));
+    expect(r.error).toBeNull();
+    try { expect(r.tree.source).toBe('ref'); expect(r.tree.files).toBe(1); } finally { r.tree.release(); }
+  });
+
+  test('core.worktree: status 128 with nothing on stdout: refused', async () => {
+    await expectRefused(main, seam('core.worktree', { status: 128, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), signal: null }));
+  });
+
+  test('core.worktree: an exit 1 that prints on stdout: refused', async () => {
+    await expectRefused(main, seam('core.worktree', { status: 1, stdout: Buffer.from('x\n'), stderr: Buffer.alloc(0), signal: null }));
+  });
+
+  test('core.worktree answered with a value (status 0): refused', async () => {
+    await expectRefused(main, seam('core.worktree', said(gitPath(main))));
+  });
+
+  test('core.worktree: git not starting (a spawn error, no status): refused', async () => {
+    const e = Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT' });
+    await expectRefused(main, seam('core.worktree', { status: null, stdout: null, stderr: null, signal: 'SIGTERM', error: e }));
   });
 
   test.each([

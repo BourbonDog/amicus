@@ -192,6 +192,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
 
   const own = ownRecordPaths(args, project, runId);
   const opts = { runId, project, exclude: own.map((o) => o.path), ...(defaulted ? { defaulted: true } : {}) }; // review Minor 1: the record-above remedy
+  if (args['tree-roots'] !== undefined && args['tree-roots'] !== null) { opts.noHardLinks = true; } // wave 3 W1: an MCP-started run
   // Owner ruling 2026-12-07: the untyped default copies tracked files only; a typed --tree adds the untracked ones git does not ignore.
   if (named[0] === 'tree') { Object.assign(opts, { source: 'working-tree', scope: defaulted ? 'tracked' : 'all' }); }
   if (named[0] === 'tree-ref') { Object.assign(opts, { source: 'ref', ref: value }); }
