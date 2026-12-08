@@ -351,10 +351,14 @@ describe('--tree-roots (internal, MCP child)', () => {
     expect(r.error).toBeNull();
     expect(r.tree).toBeNull();
     expect(build).not.toHaveBeenCalled();
-    expect(r.skipped.reason).toBe(roots.OUTSIDE_ROOTS_REASON(require('../src/council/tree-git').gitTopLevel(sub).root));
+    // Final wave F6: the recorded reason carries the remedy (an MCP caller reads run.json, never the notice); the notice
+    // is unchanged: the reason in brackets, the remedy after it. Named mutant REMEDYUNRECORDED (cli-council-run-tree.js:
+    // record the reason alone) reddens the first expectation.
+    const reason = roots.OUTSIDE_ROOTS_REASON(require('../src/council/tree-git').gitTopLevel(sub).root);
+    expect(r.skipped.reason).toBe(`${reason}; ${roots.OUTSIDE_ROOTS_REMEDY}`);
     await r.around(async () => 0);
-    expect(stderr()).toContain(`(${r.skipped.reason})`);
-    expect(stderr()).toContain(roots.OUTSIDE_ROOTS_REMEDY);
+    expect(stderr()).toContain(`(${reason}), so the seats`);
+    expect(stderr()).toContain(`; ${roots.OUTSIDE_ROOTS_REMEDY}, or pass --no-tree to silence this notice.`);
   });
 
   test('an empty list skips the default', async () => {

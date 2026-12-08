@@ -1,6 +1,3 @@
-// src/mcp-council-tree.js
-'use strict';
-
 /**
  * @module mcp-council-tree
  * #307 step 3b: amicus_council_run's `tree` and `treeRef` inputs. resolveMcpTree turns them (with `intent` and
@@ -9,14 +6,28 @@
  *
  * A review run that names no tree gets the child's default copy, limited by `--tree-roots` to the folders the MCP
  * server reads from (mcp-path-door.js :: mcpReadRoots; council/tree-roots.js in the child). No prepared folder
- * (`--tree-from`) is reachable from here.
+ * (`--tree-from`) is reachable from here, so mcpTreeWording drops every clause that offers one.
  */
+'use strict';
 
-const { mcpReadRoots } = require('./mcp-path-door');
+const os = require('os');
+const { mcpReadRoots, holdsHome } = require('./mcp-path-door');
 
 const given = (v) => v !== undefined && v !== null; // null is the MCP house style for an unset input
 
 /**
+ * The folders sent as `--tree-roots`: mcpReadRoots, without the temp folder when it is or holds the home folder (then
+ * every repository under home would pass the limit). mcpReadRoots itself and the file-read door keep it (final wave F5).
+ * @param {{project: string, clientRoots: string[]}} ctx @returns {string[]}
+ */
+function treeRoots(ctx) {
+  const tmp = os.tmpdir();
+  // Named mutant TEMPHOLDSHOME: drop this filter (a temp folder that holds home then counts as a root).
+  return mcpReadRoots({ project: ctx.project, clientRoots: ctx.clientRoots || [] }).filter((r) => r !== tmp || !holdsHome(r));
+}
+
+/**
+ * Rows, in order: both given, typed with task, typed with agent (refusals); tree: "none"; task; agent; working; ref; default.
  * @param {object} input the tool input (`tree`, `treeRef`, `intent`, `agent` are read)
  * @param {{project: string, clientRoots: string[]}} ctx
  * @returns {{error: string}|{args: string[], requested: 'default'|'working'|'ref'|'none'}}
@@ -37,21 +48,52 @@ function resolveMcpTree(input, ctx) {
   if (tree === 'none') { return { args: ['--no-tree'], requested: 'none' }; }
   // Named mutant TREETASKROOTS: drop this line (a task run's command line then gains --tree-roots).
   if (input.intent === 'task') { return { args: [], requested: 'none' }; }
-  const roots = ['--tree-roots', JSON.stringify(mcpReadRoots({ project: ctx.project, clientRoots: ctx.clientRoots || [] }))];
+  // An agent run's seats use the engine's own agent on the live project folder, never a copy: it is started with no copy,
+  // as before this step (final wave F4). Named mutant AGENTDEFAULTCOPY: drop this line (requested is then 'default').
+  if (input.agent) { return { args: ['--no-tree'], requested: 'none' }; }
+  const roots = ['--tree-roots', JSON.stringify(treeRoots(ctx))];
   if (tree === 'working') { return { args: ['--tree', ...roots], requested: 'working' }; }
   if (ref !== undefined) { return { args: ['--tree-ref', ref, ...roots], requested: 'ref' }; }
   return { args: roots, requested: 'default' };
 }
 
 /**
- * A child's sentence about the copy, as an MCP caller types it: `--tree-ref` as treeRef, `--no-tree` as
- * tree: "none", then a bare `--tree` as tree: "working" (`--tree-from`, `--tree-roots` and `--tree=` stay literal).
- * Named mutant TREEWORDINGGREEDY: drop the last lookahead (`--tree-from` would then read tree: "working"-from).
+ * The clauses of the child's sentences that offer `--tree-from` (a prepared folder, which MCP does not offer), each
+ * dropped so a whole sentence remains (final wave F3). One row per product sentence shape; every `--tree-from` in
+ * src/ is listed in tests/mcp-council-tree.test.js, which fails when a new one has no row there.
+ */
+const NO_TREE_FROM = [
+  [/, --tree-ref or --tree-from(?![\w-])/g, ' or --tree-ref'], // council/tree-text.js :: TREE_FLAGS
+  [/, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>/g, ' or name a ref with --tree-ref <ref>'], // TREE_SPACED_VALUE
+  [/ or a folder with --tree-from <dir>/g, ''], // TREE_BAD_VALUE, TREE_STRAY_WORD
+  [/, or use --tree-from <folder>/g, ''], // council/tree-git.js :: resolveGit (git not found)
+  [/ Use --tree-from <folder> to review a prepared folder instead\./g, ''], // council/tree-git.js :: gitTopLevel
+  [/use --tree-from <dir> on a prepared folder, or /g, ''], // council/tree-text.js :: treeOldGitPartialClone
+  [/; pass --tree-from <dir> to give them a folder to read\./g, '.'], // council/tree-text.js :: TREE_NOT_A_REPO
+];
+
+// A flag stands as a token: not after a word character, a slash or a backslash (a folder name such as `my--tree`), and
+// followed by a space, `=`, punctuation or the end. A bare `--tree` followed by `=` stays literal: `--tree=false` is
+// not tree: "working". Named mutant TREEWORDINGINPATH: drop BEFORE (`/work/my--tree/x` then reads my tree: "working"/x).
+const BEFORE = '(?<![\\w/\\\\])';
+const AFTER = "(?=$|[\\s=.,;:!?)\\]'\"`])";
+const AFTER_BARE = "(?=$|[\\s.,;:!?)\\]'\"`])"; // AFTER without `=`
+const flag = (name, after) => new RegExp(`${BEFORE}${name}${after}`, 'g');
+const TREE_REF = flag('--tree-ref', AFTER);
+const NO_TREE = flag('--no-tree', AFTER);
+const BARE_TREE = flag('--tree', AFTER_BARE);
+
+/**
+ * A child's sentence about the copy, as an MCP caller types it: every clause offering `--tree-from` dropped, then
+ * `--tree-ref` as treeRef, `--no-tree` as tree: "none", and a bare `--tree` as tree: "working" (`--tree-roots` and
+ * `--tree=` stay literal). Named mutant TREEWORDINGGREEDY: let the bare `--tree` match before `-` (`--tree-roots` would
+ * then read tree: "working"-roots).
  * @param {string} s @returns {string}
  */
 function mcpTreeWording(s) {
-  return String(s).replace(/--tree-ref(?![\w-])/g, 'treeRef').replace(/--no-tree(?![\w-])/g, 'tree: "none"')
-    .replace(/--tree(?![\w=-])/g, 'tree: "working"');
+  let out = String(s);
+  for (const [re, to] of NO_TREE_FROM) { out = out.replace(re, to); }
+  return out.replace(TREE_REF, 'treeRef').replace(NO_TREE, 'tree: "none"').replace(BARE_TREE, 'tree: "working"');
 }
 
 module.exports = { resolveMcpTree, mcpTreeWording };

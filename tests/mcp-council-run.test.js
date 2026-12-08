@@ -397,6 +397,27 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
       expect(count(argv, isRoots)).toBe(0);
       expect(body.tree).toEqual({ requested: 'none' });
     });
+    // Final wave F4: an agent run's seats use the engine's own agent on the live project folder, never a copy; it is
+    // started with --no-tree as before this step, and the child then says only what it said before (the deprecation).
+    test('agent with nothing typed: --no-tree once, no --tree-roots, requested none, no tree-field sentence', async () => {
+      const { argv, body } = await launch({ agent: 'Plan' });
+      expect(count(argv, (a) => a === '--no-tree')).toBe(1);
+      expect(count(argv, isRoots)).toBe(0);
+      expect(body.tree).toEqual({ requested: 'none' });
+      expect(body.message).not.toContain('tree field');
+      const { parseArgs } = require('../src/cli');
+      const { checkCouncilRunTree } = require('../src/cli-council-run-tree');
+      const said = [];
+      const err = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { said.push(String(s)); return true; });
+      try {
+        const args = parseArgs(argv);
+        const r = await checkCouncilRunTree({ args, project: tmp, intent: 'review', toolIds: [], agentOverride: args.agent, runId: 'x' });
+        expect(r.error).toBeNull();
+        expect(r.skipped).toBeNull();
+        await r.around(async () => 0);
+      } finally { err.mockRestore(); }
+      expect(said).toEqual([`${require('../src/council/tree-text').AGENT_REVIEW_DEPRECATED}\n`]);
+    });
     test('tree: "working": a bare --tree and the roots, requested working', async () => {
       const { argv, body } = await launch({ tree: 'working' });
       expect(count(argv, (a) => a === '--tree')).toBe(1);

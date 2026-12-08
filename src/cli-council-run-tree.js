@@ -219,7 +219,9 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     const why = verdict.unknown.reason;
     return defaulted ? noTreeResult([dflt.treeDefaultSkipped(why)], skipRecord(why)) : refuse(verdict.unknown.message.replace(/^Error: /, ''));
   }
-  if (verdict && defaulted) { return noTreeResult([dflt.treeDefaultSkipped(verdict.outside, roots.OUTSIDE_ROOTS_REMEDY)], skipRecord(verdict.outside)); }
+  // The recorded reason carries the remedy (final wave F6: an MCP caller reads run.json, never this notice). Named mutant
+  // REMEDYUNRECORDED: record skipRecord(verdict.outside) alone.
+  if (verdict && defaulted) { return noTreeResult([dflt.treeDefaultSkipped(verdict.outside, roots.OUTSIDE_ROOTS_REMEDY)], skipRecord(`${verdict.outside}; ${roots.OUTSIDE_ROOTS_REMEDY}`)); }
   if (verdict) { return refuse(`the copy of the repository was refused: ${verdict.outside}; ${roots.OUTSIDE_ROOTS_REMEDY}`); }
   const clash = collidingFlag(own, root, deps);
   if (clash) {
