@@ -122,11 +122,11 @@ All notable changes to Amicus are documented here. Format follows
   default copy as the CLI, of the files git tracks (current content, uncommitted edits included). Before
   it, such a run gave seats the briefing alone. The files a seat opens are sent to that seat's model
   provider, and the reviews that quote them go to the judges and the chair. The copy is made only
-  when the repository's top folder is at or below a folder amicus reads over MCP: a folder the MCP
-  client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder when it lies inside one
-  of those, `AMICUS_PROJECT_DIR` or the folder the server was started in (none of these counts when
-  it is or holds your home folder), or the system temp folder; otherwise the run goes ahead on the
-  briefing alone and the `tree` field says why. To send the briefing alone, pass `tree: "none"`.
+  when the repository's top folder is at or below a folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the system temp folder. The
+  project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the
+  folder the server was started in. Apart from the system temp folder, none of the folders named
+  here counts when it is or holds your home folder. Otherwise the run goes ahead on the briefing
+  alone and the `tree` field says why. To send the briefing alone, pass `tree: "none"`.
   Task runs and runs with `agent` never get a copy. Measured on Windows by hand and by a keyless
   canary in CI on ubuntu; macOS is not measured, and neither is the environment a real desktop client
   gives the MCP server. Reference:
@@ -220,7 +220,7 @@ tally now makes the run exit 2.
 - **Three MCP tool inputs change (#307).** `amicus_verdict` gains an optional `coverage` object, which
   is carried into the rebuilt verdict; `amicus_council_tally` accepts an optional `unchecked` string
   on each finding; and its adjudication `verdict` enum gains `unverifiable`. Calls that use none of
-  them are unchanged. `amicus_council_run` also gains `coverage`, described above.
+  them are unchanged. `amicus_council_run` also gains `coverage`, described above, and `tree` and `treeRef`, described below.
 
 ### Changed
 

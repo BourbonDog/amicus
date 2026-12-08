@@ -87,10 +87,11 @@ admits your account, SYSTEM and Administrators), and is deleted when the run end
 leaves it until a later run that makes a copy removes it, once its owning process is gone and it is
 more than 24 hours old. To send the briefing alone, pass `--no-tree` (over MCP: `tree: "none"`).
 A review started through the MCP server makes the copy by default only when the repository's top
-folder is at or below a folder amicus reads over MCP: a folder the MCP client opened, a folder
-`AMICUS_PROJECT_ROOTS` lists, the project folder when it lies inside one of those,
-`AMICUS_PROJECT_DIR` or the folder the server was started in (none of these counts when it is or
-holds your home folder), or the system temp folder; otherwise it sends the briefing alone. Task
+folder is at or below a folder the MCP client opened, a folder
+`AMICUS_PROJECT_ROOTS` lists, the project folder, or the system temp folder. The project folder
+counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the folder the server
+was started in. Apart from the system temp folder, none of the folders named here counts when it
+is or holds your home folder. Otherwise it sends the briefing alone. Task
 runs, runs outside a git repository, and runs with `--agent` or a local `--tools` id (`read`,
 `grep`, `glob`, `bash`) do not make the copy by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 

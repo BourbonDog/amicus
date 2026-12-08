@@ -657,11 +657,13 @@ a seat opens are sent to that seat's model provider, and the reviews that quote 
 judges and the chair.
 
 - **The folder rule.** The copy is made only when the repository's top folder is at or below a
-  folder amicus reads over MCP: a folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS`
-  lists, the project folder when it lies inside one of those, `AMICUS_PROJECT_DIR` or the folder
-  the server was started in (none of these counts when it is or holds your home folder), or the
-  system temp folder. The server passes those folders to the run as an internal `--tree-roots`
-  flag; it is not a tool argument.
+  folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the
+  system temp folder. The project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the
+  folder the server was started in. Apart from the system temp folder, none of the folders named
+  here counts when it is or holds your home folder. Example: a project that is a subfolder of the
+  repository does not get the copy unless the repository's top folder is at or below a folder
+  opened in the client or listed in `AMICUS_PROJECT_ROOTS`. The server passes the folders it
+  reads from to the run as an internal `--tree-roots` flag; it is not a tool argument.
 - **Outside the rule.** The default copy is skipped and the run goes ahead on the briefing alone.
   The reason is recorded as `the repository's top folder (<folder>) is not inside a folder amicus
   reads over MCP`; the log Notice adds the remedy `open that folder in the MCP client or add it to
@@ -675,7 +677,8 @@ judges and the chair.
 - **Where the caller sees the outcome.** `amicus_status` and `amicus_wait` return a `tree`
   field: `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`), `skipped` (with
   `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"` or a task run) or `pending` (the run has not decided yet). A
-  refusal ends the run with status `error`, and the sentence above is its reason.
+  refusal ends the run with status `error`; its reason names why (a folder-rule refusal is the sentence
+  above), and the `tree` field reads `none`.
 - **Measured.** The copy on an MCP-started run was measured on Windows by hand, and by a keyless
   canary in CI on ubuntu. macOS is not measured. The environment a real desktop client gives the
   MCP server (its working folder and temp folder) was not measured.
