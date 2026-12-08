@@ -174,6 +174,26 @@ describe('working tree: a git-ignored record file', () => {
     const r = await snap('working-tree');
     expect(r.files).toEqual(['.gitignore', 'src/a.js', 'tools/scripts/build.js']);
   });
+
+  // Council round 4 C4. Named mutant ROOTMARKERUNPROBED (tree-records-git.js: start the probe Set empty and add the root only
+  // for a listed root file again): reddens. The ignore rule lives in .git/info/exclude, so NO file at the root is listed.
+  test('an ignored record marker AT the root is probed when every listed file is nested: the writers\' _scratch/ goes with it', async () => {
+    put('.git/info/exclude', 'run.json\n');
+    put('run.json', RUN); put('_scratch/leg.md'); put('src/a.js');
+    git('add', '-A'); git('commit', '-q', '-m', 'one');
+    for (const scope of ['tracked', 'all']) {
+      const r = await snap('working-tree', { scope });
+      expect(r.files).toEqual(['src/a.js']);
+      expect(r.withheld['amicus-records']).toBe(1);
+    }
+  });
+
+  test('an ignored json at the root that is not an amicus record withholds nothing', async () => {
+    put('.git/info/exclude', 'run.json\n');
+    put('run.json', '{"name":"build"}'); put('_scratch/leg.md'); put('src/a.js');
+    const r = await snap('working-tree');
+    expect(r.files).toEqual(['_scratch/leg.md', 'src/a.js']);
+  });
 });
 
 describe('the ref source reads each candidate once and charges the bytes', () => {
