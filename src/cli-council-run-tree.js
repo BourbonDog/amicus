@@ -197,7 +197,11 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     Object.assign(opts, { source: 'folder', fromDir: dir });
   }
   let root = opts.fromDir || null;
-  if (!root) { const top = require('./council/tree-git').gitTopLevel(project, deps); root = top.ok ? top.root : null; }
+  if (!root) { // council round 4 B2/D7: the default's top is reused, and the builder is handed it (one rev-parse, not three)
+    const top = defaultTop ? { ok: true, root: defaultTop } : require('./council/tree-git').gitTopLevel(project, deps);
+    root = top.ok ? top.root : null;
+    if (root) { opts.top = root; }
+  }
   const clash = collidingFlag(own, root, deps);
   if (clash) {
     if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.collision(clash))]); }

@@ -79,7 +79,8 @@ function overCapListing(wanted, commit, rootPhys, parents) {
  */
 async function snapshotFromGit(opts, deps) {
   const bad = (message) => ({ ok: false, code: 'BAD_ARGS', message });
-  const top = git.gitTopLevel(opts.project, deps);
+  // The CLI hands over the repository top it already read (opts.top, council round 4 B2/D7); anything else asks git.
+  const top = typeof opts.top === 'string' && opts.top ? { ok: true, root: opts.top } : git.gitTopLevel(opts.project, deps);
   if (!top.ok) { return bad(top.message); }
   const root = top.root;
   const inside = require('./tree-source-root').protectedRootRefusal(root, { defaulted: opts.defaulted === true }); // council round 2 B1: before any other git read

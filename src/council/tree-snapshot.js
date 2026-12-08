@@ -280,7 +280,7 @@ function fillFromFolder(fromDir, dir, release, deps, exclude) {
 
 /**
  * The one entry point: build the snapshot a tree run's seats read.
- * @param {{source: 'working-tree'|'ref'|'folder', scope?: 'tracked'|'all', project?: string, ref?: string, fromDir?: string, runId?: string, exclude?: string[]}} opts
+ * @param {{source: 'working-tree'|'ref'|'folder', scope?: 'tracked'|'all', project?: string, ref?: string, fromDir?: string, runId?: string, exclude?: string[], top?: string}} opts
  *   `scope` (working tree only): 'tracked' copies the files git tracks; 'all' (the default) adds the untracked ones git does not ignore
  * @param {object} [deps] tests only (tmpRoot, now, readFile, and the tree-git seams)
  * @returns {Promise<{ok: true, tree: {dir: string, source: string, files: number, bytes: number,

@@ -117,6 +117,19 @@ describe('inside a git repository', () => {
     expect(stderr()).not.toContain('no read-only copy');
   });
 
+  // Council round 4 B2/D7: the default path asks git for the repository top once (it asked three times).
+  test('the default copy reads the repository top with one git rev-parse --show-toplevel', async () => {
+    git('add', 'briefing.md');
+    const cp = require('child_process');
+    const asked = [];
+    const spawn = (cmd, args, o) => { asked.push(args); return cp.spawnSync(cmd, args, o); };
+    const r = await checkCouncilRunTree({ args: {}, project: tmp, intent: 'review', toolIds: [], runId: 'one' }, { spawnSync: spawn, tmpRoot: outside });
+    try {
+      expect(r.tree.files).toBe(1);
+      expect(asked.filter((a) => a.includes('--show-toplevel')).length).toBe(1);
+    } finally { r.tree.release(); }
+  });
+
   test('--tools webfetch keeps the default tree', async () => {
     git('add', 'briefing.md');
     expect(await handleCouncilRun(argsBase({ tools: 'webfetch' }))).toBe(0);
