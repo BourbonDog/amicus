@@ -85,6 +85,22 @@ describe('seat-dir: the one place a seat folder is read (#307 Task 5)', () => {
     ])('a tree whose folder is unusable is refused: %s', (_label, make) => {
       expect(sd.treeRefusal(o({ tree: make() }))).toContain('needs tree.dir to name an existing folder by an absolute path');
     });
+    // Council round 4 A3 (named mutant TREEDIRLINKFOLLOWED: use fs.statSync in usableTreeDir again): a tree.dir that is a
+    // link is refused, whatever it points at (the copy is always a real folder amicus made). No link is made here: the
+    // filesystem's answers for that one path are stood in (lstat: a link; stat, which follows it: a folder), so the test
+    // reads the same on every platform.
+    test('a tree.dir that is a link (to a folder) is refused as unusable', () => {
+      const linked = path.join(tmp, 'linked-snap');
+      const realLstat = fs.lstatSync; const realStat = fs.statSync;
+      const asLink = { isSymbolicLink: () => true, isDirectory: () => false, isFile: () => false };
+      const asDir = { isSymbolicLink: () => false, isDirectory: () => true, isFile: () => false };
+      const lstat = jest.spyOn(fs, 'lstatSync').mockImplementation((p, ...rest) => (p === linked ? asLink : realLstat(p, ...rest)));
+      const stat = jest.spyOn(fs, 'statSync').mockImplementation((p, ...rest) => (p === linked ? asDir : realStat(p, ...rest)));
+      try {
+        expect(sd.treeRefusal(o({ tree: { dir: linked, source: 'ref' } }))).toContain('needs tree.dir to name an existing folder by an absolute path');
+      } finally { lstat.mockRestore(); stat.mockRestore(); }
+      expect(sd.treeRefusal(o())).toBeNull(); // the real folder beside it is still usable
+    });
     // Fix round 1, I2 (named mutant PROJECTINSIDETREE): a copy that holds the live project.
     test('a copy that holds the live project (its parent) is refused, with the run folder outside it', () => {
       const runOut = fs.mkdtempSync(path.join(os.tmpdir(), 'seat-dir-run-'));

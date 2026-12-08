@@ -214,12 +214,14 @@ const TREE_DIR_UNUSABLE = 'a tree run needs tree.dir to name an existing folder 
  * True when `tree.dir` is a non-empty absolute string naming an existing folder. Without it,
  * seatDirectoryOpt would give no `directory` and run-launch.js would scope a tool-holding seat to the
  * run folder itself. Named mutant TREEDIRSHAPE: returning true unconditionally lets that through.
+ * Council round 4 A3: lstat, not stat: a `tree.dir` that is itself a link is unusable whatever it points at (the
+ * copy is always a real folder amicus made). Named mutant TREEDIRLINKFOLLOWED: use fs.statSync below again.
  * @param {*} tree @returns {boolean}
  */
 function usableTreeDir(tree) {
   const dir = tree && typeof tree === 'object' ? tree.dir : undefined;
   if (typeof dir !== 'string' || !dir || !path.isAbsolute(dir)) { return false; }
-  try { return fs.statSync(dir).isDirectory(); } catch { return false; }
+  try { return fs.lstatSync(dir).isDirectory(); } catch { return false; }
 }
 
 /**
