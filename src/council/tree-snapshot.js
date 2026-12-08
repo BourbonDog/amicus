@@ -281,7 +281,7 @@ function fillFromFolder(fromDir, dir, release, deps, exclude) {
 /**
  * The one entry point: build the snapshot a tree run's seats read.
  * @param {{source: 'working-tree'|'ref'|'folder', scope?: 'tracked'|'all', project?: string, ref?: string, fromDir?: string, runId?: string, exclude?: string[], top?: string}} opts
- *   `scope` (working tree only): 'tracked' copies the files git tracks; 'all' (the default) adds the untracked ones git does not ignore
+ *   `scope` (working tree only): 'tracked' copies the files git tracks; 'all' (the default) adds the untracked ones git does not ignore; `noHardLinks` (working tree only, set over MCP): a file with nlink > 1 counts as 'not-a-file'
  * @param {object} [deps] tests only (tmpRoot, now, readFile, and the tree-git seams)
  * @returns {Promise<{ok: true, tree: {dir: string, source: string, files: number, bytes: number,
  *   withheld: Record<string, number>, release: function(): void, ref?: string, commit?: string}}
@@ -293,4 +293,4 @@ async function buildTreeSnapshot(opts, deps = {}) {
   return require('./tree-snapshot-git').snapshotFromGit(opts, deps); // loaded here: that file requires this one
 }
 
-module.exports = { TREE_CAPS, resolveCaps, createSnapshotDir, writeSnapshotFile, snapshotFromFolder, buildTreeSnapshot, capMessage };
+module.exports = { PREFIX, TREE_CAPS, resolveCaps, createSnapshotDir, writeSnapshotFile, snapshotFromFolder, buildTreeSnapshot, capMessage };

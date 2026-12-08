@@ -40,7 +40,12 @@ function treeDefaultSkipped(reason, remedy) {
  * @returns {string}
  */
 function localToolsSkipped(what) {
-  return `Notice: no read-only copy of this git repository was made for the seats: this run's seats use local tools on the live project folder (${text.typedText(what)}), and the two cannot be combined; pass --no-tree to silence this notice.`;
+  return `Notice: no read-only copy of this git repository was made for the seats: ${localToolsReason(what)}; pass --no-tree to silence this notice.`;
+}
+
+/** The reason clause of that notice, which the run records as `treeSkipped.reason` (council/tree-outcome.js). */
+function localToolsReason(what) {
+  return `this run's seats use local tools on the live project folder (${text.typedText(what)}), and the two cannot be combined`;
 }
 
 const EMPTY_REASON = 'the copy would hold no files';
@@ -51,4 +56,4 @@ const collisionRefusal = (own, src) => `${own} names a folder that holds all of 
 /** @returns {string} */
 const emptyRefusal = (src) => `${src} would give the seats a copy with no files to read; name a source that holds files`;
 
-module.exports = { treeDefaultOn, treeDefaultSkipped, localToolsSkipped, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, collision, collisionRefusal, emptyRefusal };
+module.exports = { treeDefaultOn, treeDefaultSkipped, localToolsSkipped, localToolsReason, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, collision, collisionRefusal, emptyRefusal };

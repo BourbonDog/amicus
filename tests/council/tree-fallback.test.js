@@ -113,7 +113,30 @@ describe('an untyped default tree refused at the engine door falls back to no tr
     expect(exitCode).toBe(0);
     expect(runState.readRun(runDir).tree).toEqual({ source: 'working-tree', files: 4, bytes: 99, scope: 'tracked' }); // `defaulted` is not recorded
     expect(notices).toEqual([]);
+    expect(runState.readRun(runDir)).not.toHaveProperty('treeSkipped'); // #307 step 3b
     expect(tree.released).toBe(0); // the CLI's around() releases it
+  });
+
+  // #307 step 3b. Named mutant FALLBACKUNRECORDED (tree-fallback.js: delete the two lines that set and checkpoint treeSkipped).
+  test('a fallback leaves the notice reason in run.json as treeSkipped, with no path', async () => {
+    const tree = treeOf(path.join(tmp, 'gone'));
+    tree.defaulted = true;
+    const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
+    const { exitCode } = await runCouncil(base(tree), deps(launchers));
+    expect(exitCode).toBe(0);
+    const rec = runState.readRun(runDir).treeSkipped;
+    expect(rec).toEqual({ reason: 'the copy has no usable folder' });
+    expect(notices[0]).toContain(`(${rec.reason})`);
+    // The recorded field, not the whole record (run.json holds options.outDir, a path under tmp, by design): the reason is
+    // the notice's own, and names no copy folder (tree-snapshot.js :: PREFIX).
+    expect(/was skipped \((.*)\), so the seats/.exec(notices[0])[1]).toBe(rec.reason);
+    expect(rec.reason).not.toContain(require('../../src/council/tree-snapshot').PREFIX);
+    expect(rec.reason).not.toContain(tmp);
+    const Ajv2020 = require('ajv/dist/2020');
+    const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schemas', 'council-run.schema.json'), 'utf8'));
+    const validate = new Ajv2020({ strict: false }).compile(schema);
+    expect(validate(runState.readRun(runDir))).toBe(true);
+    expect(validate({ ...runState.readRun(runDir), treeSkipped: { reason: 'x'.repeat(401) } })).toBe(false);
   });
 });
 

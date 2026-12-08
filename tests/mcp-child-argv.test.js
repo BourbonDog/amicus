@@ -23,6 +23,7 @@ const SAMPLE = {
   chair: 'deepseek', critic: 'gpt', lenses: 'security review,cost', 'council-name': 'budget',
   'dropped-members': JSON.stringify([{ member: 'deepseek', reason: 'not "listed" here' }]),
   'claude-review': `${ABS}/review.md`, intent: 'task', tools: 'webfetch,websearch', coverage: `${ABS}/coverage.json`,
+  'tree-ref': 'origin/main~2', 'tree-roots': JSON.stringify([ABS, `${ABS}/sub dir`]),
 };
 /** What src/cli.js :: parseValue makes of a sample. */
 const parsedValue = (flag, v) => {
@@ -71,6 +72,16 @@ describe('buildChildArgv: the table', () => {
     }
     expect(refusal(['start', '--max-cost', '1e-9x'])).toBeInstanceOf(ChildArgvRefused);
     expect(refusal(['start', '--max-cost', 'e-9'])).toBeInstanceOf(ChildArgvRefused);
+  });
+
+  // #307 step 3b. Named mutant ROOTSANYJSON (mcp-child-argv.js: any JSON array for --tree-roots).
+  test('council run: --tree is bare; --tree-ref takes a git ref; --tree-roots a JSON array of absolute paths', () => {
+    const cr = ['council', 'run'];
+    expect(buildChildArgv([...cr, '--tree', '--tree-roots', '[]'])).toEqual([...cr, '--tree', '--tree-roots=[]']);
+    for (const bad of ['a b', 'ref:x', `a${C(10)}b`]) { expect(refusal([...cr, '--tree-ref', bad])).toBeInstanceOf(ChildArgvRefused); }
+    for (const bad of ['{}', '["rel/dir"]', '[""]', '[1]', 'x']) { expect(refusal([...cr, '--tree-roots', bad])).toBeInstanceOf(ChildArgvRefused); }
+    expect(String(refusal([...cr, '--tree-ref', 'zz qq']).message)).toContain('treeRef (--tree-ref)');
+    expect(String(refusal([...cr, '--tree-ref', 'zz qq']).message)).not.toContain('zz');
   });
 
   test('setup takes nothing', () => {

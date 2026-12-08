@@ -40,6 +40,7 @@ const INTERNAL_FLAGS = new Set([
   'council-name',    // MCP → `council run`: preset name for ledger attribution
   'cowork-process',  // MCP → `start`: Cowork process handle for context capture
   'dropped-members', // MCP → 'council run': per-member preset drops as JSON (v4.6 Plan 4)
+  'tree-roots',      // MCP → 'council run': JSON array of folders a repository copy may come from (#307 step 3b)
 
   // User-facing but undocumented, and read by real handlers today. Listed so the
   // rejection is a bug fix and not a silent removal of working behaviour; if any

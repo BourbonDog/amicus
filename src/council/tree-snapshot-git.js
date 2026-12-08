@@ -152,7 +152,9 @@ async function snapshotFromGit(opts, deps) {
       for (const e of wanted) {
         const abs = sourcePath(rootPhys, e.path, parents);
         let regular = false; // deleted from disk, below a link, a link itself, a submodule folder: not a regular file
-        try { regular = abs !== null && fs.lstatSync(abs).isFile(); } catch { /* gone */ }
+        // Wave 3 W1: over MCP (opts.noHardLinks) a file with a second name on disk is not one either, as mcp-path-door.js
+        // refuses it. Named mutant HARDLINKCOPIED: drop the `&& !(...)` condition below (a hard-linked file then copies).
+        try { const st = abs === null ? null : fs.lstatSync(abs); regular = st !== null && st.isFile() && !(opts.noHardLinks && st.nlink > 1); } catch { /* gone */ }
         if (!regular) { count('not-a-file'); continue; }
         problem = tally(writeSnapshotFile(dir, e.path, abs, counters, deps));
         if (problem) { break; }

@@ -362,17 +362,87 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
     expect(spawnCalls[0].args).not.toContain('--agent');
   });
 
-  // #307 5b: the CLI now copies the working tree by default; an MCP-started run stays briefing-only until step 3b.
-  // Named mutant MCPDEFAULTTREE: delete the `args.push('--no-tree')` line in src/mcp-council-run.js.
-  test('the child argv carries --no-tree exactly once and passes judgeChildArgv, with or without tools', async () => {
+  // #307 step 3b: a review run gets the child's default copy, limited to the folders the MCP server reads (mcp-council-tree.js).
+  // Named mutant MCPNOTREEALWAYS: push '--no-tree' unconditionally again in src/mcp-council-run.js.
+  describe('tree and treeRef on the child argv (#307 step 3b)', () => {
     const { judgeChildArgv } = require('../src/mcp-child-argv');
-    for (const extra of [{}, { tools: ['webfetch'] }, { intent: 'task' }]) {
+    const launch = async (extra) => {
       const spawnCalls = [];
-      await handleCouncilRunTool(input(extra), tmp, helpers(spawnCalls));
-      const argv = spawnCalls[0].args;
-      expect(argv.filter((a) => a === '--no-tree')).toHaveLength(1);
-      expect(() => judgeChildArgv(argv)).not.toThrow();
-    }
+      const res = await handleCouncilRunTool(input(extra), tmp, helpers(spawnCalls));
+      const argv = judgeChildArgv(spawnCalls[0].args); // the argv the child receives; throws if the rule refuses it
+      return { argv, body: parseFenced(res) };
+    };
+    const count = (argv, pred) => argv.filter(pred).length;
+    const isRoots = (a) => a.startsWith('--tree-roots=');
+
+    test('a default review run: --tree-roots once, no --no-tree, requested default', async () => {
+      for (const extra of [{}, { tools: ['webfetch'] }]) {
+        const { argv, body } = await launch(extra);
+        expect(count(argv, isRoots)).toBe(1);
+        expect(argv).not.toContain('--no-tree');
+        expect(body.tree).toEqual({ requested: 'default' });
+        expect(body.message).toContain('is in the tree field of amicus_status and amicus_wait.');
+      }
+    });
+    test('tree: "none": --no-tree once, no --tree-roots, requested none', async () => {
+      const { argv, body } = await launch({ tree: 'none' });
+      expect(count(argv, (a) => a === '--no-tree')).toBe(1);
+      expect(count(argv, isRoots)).toBe(0);
+      expect(body.tree).toEqual({ requested: 'none' });
+      expect(body.message).not.toContain('tree field');
+    });
+    test('intent: "task": neither flag, requested none', async () => {
+      const { argv, body } = await launch({ intent: 'task' });
+      expect(argv).not.toContain('--no-tree');
+      expect(count(argv, isRoots)).toBe(0);
+      expect(body.tree).toEqual({ requested: 'none' });
+    });
+    // Final wave F4: an agent run's seats use the engine's own agent on the live project folder, never a copy; it is
+    // started with --no-tree as before this step, and the child then says only what it said before (the deprecation).
+    test('agent with nothing typed: --no-tree once, no --tree-roots, requested none, no tree-field sentence', async () => {
+      const { argv, body } = await launch({ agent: 'Plan' });
+      expect(count(argv, (a) => a === '--no-tree')).toBe(1);
+      expect(count(argv, isRoots)).toBe(0);
+      expect(body.tree).toEqual({ requested: 'none' });
+      expect(body.message).not.toContain('tree field');
+      const { parseArgs } = require('../src/cli');
+      const { checkCouncilRunTree } = require('../src/cli-council-run-tree');
+      const said = [];
+      const err = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { said.push(String(s)); return true; });
+      try {
+        const args = parseArgs(argv);
+        const r = await checkCouncilRunTree({ args, project: tmp, intent: 'review', toolIds: [], agentOverride: args.agent, runId: 'x' });
+        expect(r.error).toBeNull();
+        expect(r.skipped).toBeNull();
+        await r.around(async () => 0);
+      } finally { err.mockRestore(); }
+      expect(said).toEqual([`${require('../src/council/tree-text').AGENT_REVIEW_DEPRECATED}\n`]);
+    });
+    test('tree: "working": a bare --tree and the roots, requested working', async () => {
+      const { argv, body } = await launch({ tree: 'working' });
+      expect(count(argv, (a) => a === '--tree')).toBe(1);
+      expect(count(argv, isRoots)).toBe(1);
+      expect(body.tree).toEqual({ requested: 'working' });
+    });
+    test('treeRef: "main": --tree-ref=main and the roots, requested ref', async () => {
+      const { argv, body } = await launch({ treeRef: 'main' });
+      expect(argv).toContain('--tree-ref=main');
+      expect(count(argv, isRoots)).toBe(1);
+      expect(body.tree).toEqual({ requested: 'ref' });
+    });
+    test.each([
+      [{ tree: 'working', treeRef: 'main' }, 'Give tree or treeRef, not both.'],
+      [{ tree: 'working', intent: 'task' }, 'A copy of the repository is for review runs; this is a task run (intent: "task").'],
+      [{ treeRef: 'main', agent: 'Build' }, 'tree and treeRef cannot be combined with agent.'],
+    ])('a conflict (%j) is refused: nothing spawned, no run folder, no pointer', async (extra, message) => {
+      const before = fs.readdirSync(tmp).sort();
+      const spawnCalls = [];
+      const res = await handleCouncilRunTool(input(extra), tmp, helpers(spawnCalls));
+      expect(res.isError).toBe(true);
+      expect(res.content[0].text).toBe(message);
+      expect(spawnCalls).toHaveLength(0);
+      expect(fs.readdirSync(tmp).sort()).toEqual(before);
+    });
   });
 
   // council #247 round 6 (P2-R55, D5): tools: null is the MCP house style for

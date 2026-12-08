@@ -102,8 +102,11 @@ src/
 │   ├── tree-git-above.js  # #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository.
 │   ├── tree-git-version.js  # #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from
 │   ├── tree-git.js  # #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's
+│   ├── tree-outcome.js  # #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped
+│   ├── tree-plain-repo.js  # #307 step 3b, wave 2 (owner ruling "B", 2026-12-08). Over MCP (`--tree-roots` given) a `--tree-ref` copy reads git
 │   ├── tree-records-git.js  # #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule).
 │   ├── tree-records.js  # #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by
+│   ├── tree-roots.js  # #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent
 │   ├── tree-snapshot-git.js  # #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js).
 │   ├── tree-snapshot.js  # #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
 │   ├── tree-source-root.js  # #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so
@@ -454,6 +457,7 @@ src/
 ├── mcp-council-pack-map.js  # COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16).
 ├── mcp-council-run-dir.js  # amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate.
 ├── mcp-council-run.js
+├── mcp-council-tree.js  # #307 step 3b: amicus_council_run's `tree` and `treeRef` inputs. resolveMcpTree turns them (with `intent` and
 ├── mcp-debug-log.js  # The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to
 ├── mcp-default-project.js  # The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir,
 ├── mcp-index-door.js
@@ -563,6 +567,7 @@ scripts/
 ├── probe-council-agents.js  # Spec 2026-09-11 §4 — the ENGINE side of the council agents (ruling P2-R21).
 ├── probe-darwin-extract.js
 ├── probe-max-tokens.js  # Wire probe for issue #218: what max_tokens / reasoning / thinking does the
+├── probe-mcp-tree.js  # #307 step 3b, Task 4 (GATE) — does an MCP-started review run get the repository copy, at zero spend?
 ├── probe-project-config-canary.js
 ├── probe-provider-routing.js  # Wire probe for issue #202 Lever 2: does an OpenRouter PROVIDER-ROUTING
 ├── probe-sandbox.js  # Wave 3.0 Read D — the credential-scrubbed sandbox + capture server, factored
@@ -643,6 +648,7 @@ evals/
 | `mcp-council-pack-map.js` | COUNCIL_PACK_PARAM_MAP, split out of mcp-council-run.js for the 300-line size gate (P2-R16). | `COUNCIL_PACK_PARAM_MAP` |
 | `mcp-council-run-dir.js` | amicus_council_run's run dir: `outDir` resolved and refused before any write (containment by text, then physically with no link in it (council/run-dir-guard.js), then D-04's in-use check), split out of mcp-council-run.js for the 300-line size gate. | `resolveMcpRunDir()` |
 | `mcp-council-run.js` |  | `handleCouncilRunTool()`, `COUNCIL_PACK_PARAM_MAP`, `buildCouncilStatusPayload()`, `listCouncilRuns()`, `abortCouncilRun()` |
+| `mcp-council-tree.js` | #307 step 3b: amicus_council_run's `tree` and `treeRef` inputs. resolveMcpTree turns them (with `intent` and | `resolveMcpTree()`, `mcpTreeWording()` |
 | `mcp-debug-log.js` | The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to | `openDebugLog()`, `logNoticeBlocks()` |
 | `mcp-default-project.js` | The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir, | `defaultProjectDir()`, `envProject()`, `NO_PROJECT` |
 | `mcp-index-door.js` |  | `installIndexDoor()`, `clearIndexDoor()`, `admitIndexedProject()`, `MCP_MARKER` |
@@ -653,7 +659,7 @@ evals/
 | `mcp-pack-apply.js` |  | `applyPackForMcp()`, `mcpPackError()` |
 | `mcp-pack-check.js` |  | `packInputError()`, `packListError()` |
 | `mcp-path-args.js` | The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's | `mcpPathArgsError()`, `mcpPackRef()`, `mcpFileArgs()` |
-| `mcp-path-door.js` | The door from a path an MCP tool argument names (an agent's word, which hostile repository content can | `agentPath()`, `judgeMcpProject()`, `mcpReadRoots()`, `mcpProjectRoots()`, `OUTSIDE_PROJECT_ROOTS` |
+| `mcp-path-door.js` | The door from a path an MCP tool argument names (an agent's word, which hostile repository content can | `agentPath()`, `judgeMcpProject()`, `mcpReadRoots()`, `mcpProjectRoots()`, `holdsHome()` |
 | `mcp-pending-notices.js` | One-shot notices the MCP server raises outside a tool's own result (a source left out for being a filesystem root: | `queueMcpNotice()`, `takeMcpNotices()`, `withMcpNotices()` |
 | `mcp-root-sources.js` | A filesystem root never counts as a SOURCE for the MCP project rule or read rule (mcp-path-door.js :: | `isFilesystemRoot()`, `usableSources()`, `noteRootSource()`, `resetRootSourceNotes()` |
 | `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `callTool()` |
@@ -743,16 +749,19 @@ evals/
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
 | `council/tool-output-glob.js` |  | `engineToolOutputGlob()`, `engineHomeDir()`, `sealedExternalDirectory()` |
-| `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `localToolsSkipped()`, `HOME_REASON`, `UNKNOWN_HOME_REASON` |
+| `council/tree-default-text.js` | #307 step 3a, fix round 1: the notices of the DEFAULT working-tree copy (the one nobody typed a flag for) | `treeDefaultOn()`, `treeDefaultSkipped()`, `localToolsSkipped()`, `localToolsReason()`, `HOME_REASON` |
 | `council/tree-exclude.js` | #307 step 3a, fix round 1 (C1): the paths of THIS run's own records (`--claude-review` file, `--out-dir` | `makeExcluder()`, `physical()` |
 | `council/tree-fallback.js` | #307 step 3a, council round 1 C4: runCouncil's seat-tools gate (moved out of run.js, which sits at the size cap): | `seatToolsGate()`, `TOOLS_UNLISTED_REASON` |
 | `council/tree-git-above.js` | #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository. | `gitAncestorCheck()`, `gitAncestorOf()`, `gitAboveReason()`, `GIT_ABOVE_HINT` |
 | `council/tree-git-version.js` | #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from | `oldGitPartialCloneRefusal()`, `parseGitVersion()` |
 | `council/tree-git.js` | #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's | `runGit()`, `gitTopLevel()`, `listWorkingTree()`, `resolveRef()`, `listRef()` |
+| `council/tree-outcome.js` | #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped | `skipRecord()`, `recordTreeRefusal()`, `treeStatusOf()`, `checkFailedReason()` |
+| `council/tree-plain-repo.js` | #307 step 3b, wave 2 (owner ruling "B", 2026-12-08). Over MCP (`--tree-roots` given) a `--tree-ref` copy reads git | `plainRepoRefusal()`, `PLAIN_REPO_REASON` |
 | `council/tree-records-git.js` | #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule). | `findRecords()` |
 | `council/tree-records.js` | #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by | `UNDECIDABLE`, `decideContent()`, `listFolderFiles()`, `diskReader()`, `detectRecords()` |
+| `council/tree-roots.js` | #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent | `parseTreeRoots()`, `outsideRoots()`, `rootsVerdict()`, `OUTSIDE_ROOTS_REASON()`, `OUTSIDE_ROOTS_REMEDY` |
 | `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |
-| `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()`, `snapshotFromFolder()` |
+| `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `PREFIX`, `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()` |
 | `council/tree-source-root.js` | #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so | `protectedRootReason()`, `protectedRootRefusal()`, `rootNameOf()` |
 | `council/tree-sweep.js` | #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of | `sweepOld()`, `writeMarker()`, `readMarker()`, `markerOf()`, `removeQuietly()` |
 | `council/tree-text.js` | The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals | `TREE_SOURCE_UNKNOWN`, `TREE_ONE_SOURCE`, `TREE_WITH_AGENT`, `TREE_WITH_LOCAL_TOOL()`, `TREE_NEEDS_REVIEW` |

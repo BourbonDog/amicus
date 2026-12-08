@@ -1,0 +1,89 @@
+/**
+ * @module council/tree-outcome
+ * #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped
+ * default copy, a refused typed one), and how a reader names a run's copy from that record. The MCP server starts the
+ * CLI with stdout discarded and stderr in a log, so run.json is the one place an MCP caller can learn either fact.
+ * The copy's own path is never recorded.
+ */
+'use strict';
+
+const { collapseExcerpt } = require('../utils/text-sanitize');
+
+/**
+ * Replace every mention of the copy's own folder (`<temp root>/amicus-tree-<id>/...`; the name is tree-snapshot.js ::
+ * PREFIX) with words. The rule (council round 1 A4 on PR 326):
+ * 1. A path: the folder name right after a `/` or `\`. Replaced from the start of the run before the name that holds no
+ *    whitespace, quote, parenthesis, bracket or angle bracket, through the end of the path. The path ends before a quote,
+ *    a closing parenthesis, bracket or angle bracket, a comma or semicolon followed by a space or the end, a line break,
+ *    or the end of the string. A space does not end it, so a file name holding a space goes whole. A space BEFORE the
+ *    name does end the part before it: the start of the temp root may stay, and it is not the copy.
+ * 2. Any other word holding the name (prose, no separator before it): that word alone, up to whitespace.
+ * The temp root and a repository folder alone may be named. Named mutants: COPYPATHRECORDED (return `s` unchanged);
+ * PATHENDSATSPACE (end rule 1's path at whitespace, as before this rule: a file name fragment then survives).
+ * @param {string} s @returns {string}
+ */
+function withoutCopyFolder(s) {
+  const name = require('./tree-snapshot').PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const lead = '[^\\s"\'`()<>\\[\\]]*';
+  const pathEnd = '[^\\r\\n]*?(?=["\'`)\\]>]|[,;](?:\\s|$)|[\\r\\n]|$)';
+  return s.replace(new RegExp(`${lead}[\\\\/]${name}${pathEnd}`, 'g'), "the copy's folder")
+    .replace(new RegExp(`${lead}${name}[^\\s"'()<>]*`, 'g'), "the copy's folder");
+}
+
+/**
+ * Why the tree step stopped on an unexpected throw (council round 1 D1 on PR 326): the error's code when it has one
+ * (EACCES, ELOOP), else its message on one line of at most 200 characters. The callers record it through skipRecord
+ * or recordTreeRefusal, which drop the copy's folder.
+ * @param {unknown} err @returns {string}
+ */
+function checkFailedReason(err) {
+  // Named mutant ANYCODE: drop the pattern test (any `code` text is then said in place of the message).
+  const code = err && typeof err.code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(err.code) ? err.code : null;
+  const said = code || collapseExcerpt(String((err && err.message) || err || 'unknown error'), 200);
+  return `the check before the copy failed (${said})`;
+}
+
+/** @param {string} reason a skip reason, as the notice names it @returns {{reason: string}} one line, <= 400 characters, no `Error: ` lead, no copy folder */
+function skipRecord(reason) {
+  return { reason: collapseExcerpt(withoutCopyFolder(String(reason).replace(/^Error:\s*/, '')), 400) };
+}
+
+/**
+ * Write a refused tree into the MCP handler's live pre-seed (same runId, status running, no pid), so `run.json` ends
+ * as an error run instead of staying `running` for a child that has exited. Any other record is left alone.
+ * Named mutants: REFUSALANYRUN (drop the runId comparison), REFUSALOVERLIVE (drop the pid condition).
+ * @param {string} runDir @param {string} runId @param {{code: string, message: string}} error
+ * @returns {boolean} whether it wrote; never throws
+ */
+function recordTreeRefusal(runDir, runId, error) {
+  try {
+    const rs = require('./run-state');
+    const rec = rs.readRun(runDir);
+    if (!rec || rec.runId !== runId || rec.status !== 'running' || rec.pid) { return false; }
+    // `tree: true` marks the error as the tree step's, the one kind the MCP status rewords (council round 1 D3 on PR 326).
+    // Named mutant TREEERRORUNMARKED: drop `tree: true`.
+    rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: collapseExcerpt(withoutCopyFolder(String(error.message)), 600), tree: true }, completedAt: new Date().toISOString() });
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * What run.json says about the run's repository copy. Order: a recorded skip, a recorded copy, a run whose seats are
+ * decided (or that is no longer running) and has neither (none), else not yet decided (pending).
+ * @param {object} run @returns {{state: string}}
+ */
+function treeStatusOf(run) {
+  const r = run || {};
+  if (r.treeSkipped && typeof r.treeSkipped.reason === 'string') { return { state: 'skipped', reason: r.treeSkipped.reason }; }
+  const t = r.tree;
+  // A recorded copy always names its source (seat-dir.js :: treeRecord). Named mutant COPIEDWITHOUTSOURCE: drop the
+  // `typeof t.source` test (any object at `tree` then reads as copied, with no counts).
+  if (t && typeof t === 'object' && typeof t.source === 'string') {
+    return { state: 'copied', source: t.source, files: t.files, bytes: t.bytes, ...(t.scope ? { scope: t.scope } : {}), ...(t.ref ? { ref: t.ref } : {}),
+      ...(Number.isSafeInteger(t.notRegular) && t.notRegular > 0 ? { notRegular: t.notRegular } : {}) }; // D4; named mutant NOTREGULARUNSAID: drop this line
+  }
+  if (Array.isArray(r.seats) || r.status !== 'running') { return { state: 'none' }; }
+  return { state: 'pending' };
+}
+
+module.exports = { skipRecord, recordTreeRefusal, treeStatusOf, checkFailedReason };

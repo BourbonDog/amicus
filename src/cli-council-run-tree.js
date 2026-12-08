@@ -15,6 +15,7 @@ const { isLocal } = require('./council/seat-tools');
 const { collapseExcerpt } = require('./utils/text-sanitize');
 const text = require('./council/tree-text');
 const dflt = require('./council/tree-default-text');
+const { skipRecord } = require('./council/tree-outcome');
 
 const refuse = (message, hint) => ({ error: { code: ERROR_CODES.BAD_ARGS, message: `Error: ${message}`, ...(hint ? { hint } : {}) } });
 
@@ -67,12 +68,14 @@ function cautionedSeats(seats) {
 }
 
 /**
- * The result of a run that gets no snapshot: `around` prints the notices (stderr) and runs `fn`.
+ * The result of a run that gets no snapshot: `around` prints the notices (stderr) and runs `fn`. `skipped` is the
+ * recorded reason of a default copy that was skipped (tree-outcome.js), null for a run that never asked for one.
  * @param {string[]} notices
+ * @param {{reason: string}|null} [skipped]
  */
-function noTreeResult(notices) {
+function noTreeResult(notices, skipped = null) {
   return {
-    error: null, tree: null,
+    error: null, tree: null, skipped,
     around: async (fn) => { for (const n of notices) { process.stderr.write(`${n}\n`); } return fn(); },
   };
 }
@@ -137,7 +140,7 @@ function gitAboveTempRoot(deps) {
  *   `around(fn)` runs `fn` and releases the snapshot on every exit path; with no snapshot it prints its notices (stderr)
  *   first, with one it sets `tree.announce`, which the engine door calls once it accepts the copy (council round 2 A2/C3).
  */
-async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverride, runId, bench, critic }, deps = {}) {
+async function decideTree({ args, project, intent, toolIds, agentOverride, runId, bench, critic }, deps = {}) {
   const asked = treeFlag(args);
   if (asked.refusal) { return refuse(asked.refusal); }
   const has = (k) => args[k] !== undefined && args[k] !== null && args[k] !== false;
@@ -157,17 +160,18 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     if (agentOverride || local.length) {
       const what = agentOverride ? `--agent ${agentOverride}` : `--tools ${local.join(',')}`;
       const inRepo = require('./council/tree-git').gitTopLevel(project, deps).ok;
-      return noTreeResult([...agentNotice, ...(inRepo ? [dflt.localToolsSkipped(what)] : [])]);
+      // Named mutant LOCALSKIPOUTSIDEREPO: pass skipRecord(...) whatever inRepo says (a skip nobody was told of is recorded).
+      return noTreeResult([...agentNotice, ...(inRepo ? [dflt.localToolsSkipped(what)] : [])], inRepo ? skipRecord(dflt.localToolsReason(what)) : null);
     }
     const top = require('./council/tree-git').gitTopLevel(project, deps);
     // I2: "not a git repository" only when git said so; no git, a shim, dubious ownership or a timeout is named.
-    if (!top.ok) { return noTreeResult([top.notRepo ? text.TREE_NOT_A_REPO : dflt.treeDefaultSkipped(top.reason)]); }
+    if (!top.ok) { return noTreeResult([top.notRepo ? text.TREE_NOT_A_REPO : dflt.treeDefaultSkipped(top.reason)], skipRecord(top.notRepo ? text.NOT_A_REPO_REASON : top.reason)); }
     // A repository that holds the home folder (a dotfiles repository) would send personal files to every provider.
     // Named mutants: HOMEREPODEFAULT (replace the coversHome condition with `false`); UNKNOWNHOMECOPIES (delete the
     // unknown-home line, so an unknown home is "not the home folder" again, failing open).
     const home = knownHome(deps);
-    if (!home) { return noTreeResult([dflt.treeDefaultSkipped(dflt.UNKNOWN_HOME_REASON)]); }
-    if (coversHome(top.root, home)) { return noTreeResult([dflt.treeDefaultSkipped(dflt.HOME_REASON)]); }
+    if (!home) { return noTreeResult([dflt.treeDefaultSkipped(dflt.UNKNOWN_HOME_REASON)], skipRecord(dflt.UNKNOWN_HOME_REASON)); }
+    if (coversHome(top.root, home)) { return noTreeResult([dflt.treeDefaultSkipped(dflt.HOME_REASON)], skipRecord(dflt.HOME_REASON)); }
     defaultTop = top.root;
     named.push('tree');
     defaulted = true;
@@ -186,6 +190,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
 
   const own = ownRecordPaths(args, project, runId);
   const opts = { runId, project, exclude: own.map((o) => o.path), ...(defaulted ? { defaulted: true } : {}) }; // review Minor 1: the record-above remedy
+  if (args['tree-roots'] !== undefined && args['tree-roots'] !== null) { opts.noHardLinks = true; } // wave 3 W1: an MCP-started run
   // Owner ruling 2026-12-07: the untyped default copies tracked files only; a typed --tree adds the untracked ones git does not ignore.
   if (named[0] === 'tree') { Object.assign(opts, { source: 'working-tree', scope: defaulted ? 'tracked' : 'all' }); }
   if (named[0] === 'tree-ref') { Object.assign(opts, { source: 'ref', ref: value }); }
@@ -197,20 +202,35 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     Object.assign(opts, { source: 'folder', fromDir: dir });
   }
   let root = opts.fromDir || null;
+  let topFailure = null;
   if (!root) { // council round 4 B2/D7: the default's top is reused, and the builder is handed it (one rev-parse, not three)
     const top = defaultTop ? { ok: true, root: defaultTop } : require('./council/tree-git').gitTopLevel(project, deps);
     root = top.ok ? top.root : null;
+    topFailure = top.ok ? null : top;
     if (root) { opts.top = root; }
   }
+  // The internal --tree-roots (MCP child): a copy only from inside the folders the caller reads. Named mutant
+  // ROOTSNOTCHECKED: skip this call (tests/cli-council-run-tree-default.test.js reddens).
+  const roots = require('./council/tree-roots');
+  const verdict = roots.rootsVerdict(args['tree-roots'], root, topFailure, { ref: named[0] === 'tree-ref', project, deps });
+  if (verdict && verdict.bad) { return refuse(verdict.bad); }
+  if (verdict && verdict.unknown) { // roots given, no known top: nothing is built (fail closed)
+    const why = verdict.unknown.reason;
+    return defaulted ? noTreeResult([dflt.treeDefaultSkipped(why)], skipRecord(why)) : refuse(verdict.unknown.message.replace(/^Error: /, ''));
+  }
+  // The recorded reason carries the remedy (final wave F6: an MCP caller reads run.json, never this notice). Named mutant
+  // REMEDYUNRECORDED: record skipRecord(verdict.outside) alone.
+  if (verdict && defaulted) { return noTreeResult([dflt.treeDefaultSkipped(verdict.outside, roots.OUTSIDE_ROOTS_REMEDY)], skipRecord(`${verdict.outside}; ${roots.OUTSIDE_ROOTS_REMEDY}`)); }
+  if (verdict) { return refuse(`the copy of the repository was refused: ${verdict.outside}; ${roots.OUTSIDE_ROOTS_REMEDY}`); }
   const clash = collidingFlag(own, root, deps);
   if (clash) {
-    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.collision(clash))]); }
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.collision(clash))], skipRecord(dflt.collision(clash))); }
     return refuse(dflt.collisionRefusal(clash, flag));
   }
   // C1 (measured): a copy under a `.git` would not confine the seats; checked on the temp root BEFORE any copy is made.
   const gitAbove = gitAboveTempRoot(deps);
   if (gitAbove) {
-    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(gitAbove.reason, gitAbove.hint)]); }
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(gitAbove.reason, gitAbove.hint)], skipRecord(gitAbove.reason)); }
     return refuse(gitAbove.reason, gitAbove.hint);
   }
   const cautioned = cautionedSeats([...(bench || []), critic]);
@@ -221,7 +241,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   if (!built.ok) {
     // A default nobody typed never refuses a run that worked before: it goes ahead without a tree and says so.
     // Named mutant DEFAULTFAILREFUSES: replace the next line's condition with `false` and keep the refusal below.
-    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(built.message, built.remedy)]); }
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(built.message, built.remedy)], skipRecord(built.message)); }
     // The message embeds the typed ref, git's own text or the folder path: one line, no escape sequences.
     const msg = collapseExcerpt(built.message, 600);
     return { error: { code: built.code, message: msg.includes(flag) ? msg : `${msg} (from ${flag})` } };
@@ -232,12 +252,13 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   if (tree.files === 0) { // never announce an empty copy as readable
     tree.release();
     // Named mutant EMPTYCOPYSILENT: delete the two lines below (an empty copy is then announced).
-    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.EMPTY_REASON)]); }
+    if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.EMPTY_REASON)], skipRecord(dflt.EMPTY_REASON)); }
     return refuse(dflt.emptyRefusal(flag));
   }
   return {
     error: null,
     tree,
+    skipped: null,
     // The release is the snapshot's whole lifetime: nothing may sit between the build and this try (a throw from
     // stderr or from the run must not leave the copy behind). Council round 2 A2/C3: the copy's notices are printed by
     // the engine door (tree-fallback.js) once it has ACCEPTED the tree, never before: a default it drops prints only
@@ -256,6 +277,20 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
       } finally { tree.release(); }
     },
   };
+}
+
+/**
+ * decideTree, which never throws (council round 1 D1 on PR 326): an unexpected filesystem or git error in the tree step
+ * skips an untyped default and refuses a typed tree, both with a recorded reason. Named mutant TREESTEPTHROWS: return
+ * `decideTree(ctx, deps)` alone (the error then leaves the CLI with no record).
+ */
+async function checkCouncilRunTree(ctx, deps = {}) {
+  try { return await decideTree(ctx, deps); } catch (err) {
+    const why = require('./council/tree-outcome').checkFailedReason(err);
+    const args = (ctx && ctx.args) || {};
+    const typed = treeFlag(args).on || ['tree-ref', 'tree-from'].some((k) => args[k] !== undefined && args[k] !== null && args[k] !== false);
+    return typed ? refuse(`the copy of the repository was refused: ${why}`) : noTreeResult([dflt.treeDefaultSkipped(why)], skipRecord(why));
+  }
 }
 
 module.exports = { checkCouncilRunTree };

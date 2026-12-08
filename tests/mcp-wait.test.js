@@ -47,6 +47,14 @@ describe('runWait', () => {
     expect(statusFn).toHaveBeenCalledTimes(1);
   });
 
+  // #307 step 3b: a council run's result is the amicus_status payload (mcp-council-awareness.js); its tree field rides through unchanged.
+  test('a council run\'s tree field reaches the wait result unchanged', async () => {
+    const tree = { state: 'skipped', reason: 'pass tree: "working"' };
+    const statusFn = jest.fn().mockResolvedValue(statusResult({ taskId: 'r1', type: 'council-run', status: 'complete', tree }));
+    const body = JSON.parse((await runWait({ taskId: 'r1' }, '/proj', { statusFn, sleep: fastSleep })).content[0].text);
+    expect(body.tree).toEqual(tree);
+  });
+
   test('poll fallback: resolves when a later poll turns terminal', async () => {
     const seq = [
       statusResult({ taskId: 't1', status: 'running' }),

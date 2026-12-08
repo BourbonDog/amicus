@@ -585,6 +585,8 @@ function getTools() {
       'Run the FULL headless council engine: Stage-1 independent reviews → ' +
       'anonymized peer cross-review → deterministic tally → non-bench chair ' +
       'synthesis → verdict.json + report.html, without any orchestrating agent. ' +
+      'A review run whose project is inside a git repository gives its seats a read-only copy of the repository by ' +
+      'default, and the files they open are sent to the seat models\' providers (see tree). ' +
       'Returns {runId, runDir} immediately (async). Preferred: call amicus_wait ' +
       'with the runId; re-call while it returns timedOut: true. Artifacts land ' +
       'in runDir. Exit semantics: run.json status complete (full run), partial ' +
@@ -650,10 +652,32 @@ function getTools() {
       ),
       tools: z.array(z.string().min(1)).max(12).optional().describe(
         'Tool ids stage-1 seats may use, by the engine\'s own ids (task mode defaults to webfetch, review to none). ' +
-        'Over MCP only tools that never touch the tree (webfetch, websearch, todowrite) can be opted in: the MCP run ' +
-        'directory stays inside the project, and a seat with local tools must not run there — use the CLI with ' +
-        '--out-dir outside the project for read/grep/glob/bash. task, skill, question, invalid, edit, write and ' +
+        'A review run in a git repository already gives seats read, glob and grep on a copy of the repository (see tree). ' +
+        'Over MCP the only tools you can add are ones that never touch local files (webfetch, websearch, todowrite); ' +
+        'read, grep, glob and bash on the live project folder are refused here. task, skill, question, invalid, edit, write and ' +
         'apply_patch are always refused. Cannot be combined with agent.'
+      ),
+      // #307 step 3b: src/mcp-council-tree.js :: resolveMcpTree turns these into the child's tree flags.
+      tree: z.enum(['working', 'none']).optional().describe(
+        'What the review seats can read besides the briefing. Omit it, and a review run whose project folder is inside a git ' +
+        'repository gives each seat a temporary read-only copy of the files git tracks in that repository\'s top folder ' +
+        '(current content, uncommitted edits included). Left out of the copy: secret and common credential files by name, ' +
+        'instruction files, engine configuration, the .git folder, links, and amicus\'s own records. The files a seat opens ' +
+        'are sent to that seat\'s model provider, and the reviews that quote them go to the judges and the chair. The copy is ' +
+        'made only when the repository\'s top folder is at or below a folder the MCP client opened, a folder ' +
+        'AMICUS_PROJECT_ROOTS lists, the project folder, or the system temp folder. The project folder counts ' +
+        'only when it lies at or below one of those, AMICUS_PROJECT_DIR or the folder the server was started in. ' +
+        'None of the folders named here counts when it is or holds your home folder. Otherwise, and whenever the copy cannot be made, the run goes ahead on the briefing alone ' +
+        'and the tree field of amicus_status and amicus_wait says why. "working": also copy untracked files git does not ' +
+        'ignore; the run fails if the copy cannot be made. "none": briefing only. Task runs and runs with agent never get a copy.'
+      ),
+      treeRef: z.string().regex(/^[A-Za-z0-9_./@^~{}+][A-Za-z0-9_./@^~{}+-]{0,199}$/,
+        'a git ref: 1-200 characters (letters, digits and _ . / @ ^ ~ { } + -), not starting with -').optional().describe(
+        'Give the seats a copy of the files at a git ref (branch, tag or commit) instead of the working tree; git objects ' +
+        'are read and nothing is checked out. The run fails if the ref does not resolve or the copy cannot be made. ' +
+        'Over MCP this works only in an ordinary repository, one whose .git is a real folder at its top with no shared, ' +
+        'redirected or linked git data; a linked worktree, a submodule checkout or a clone that shares another repository\'s ' +
+        'objects is refused (use tree: "working" there). Not together with tree.'
       ),
       agent: z.enum(['Plan', 'Build']).optional().describe(
         'Escape hatch: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). ' +

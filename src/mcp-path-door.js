@@ -206,4 +206,4 @@ function judgeMcpProject(value, clientRoot = () => null) {
   return d;
 }
 
-module.exports = { agentPath, judgeMcpProject, mcpReadRoots, mcpProjectRoots, OUTSIDE_PROJECT_ROOTS, setServerStartDir, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };
+module.exports = { agentPath, judgeMcpProject, mcpReadRoots, mcpProjectRoots, holdsHome, OUTSIDE_PROJECT_ROOTS, setServerStartDir, OUTSIDE_ROOTS, OUTSIDE_READ_ROOTS, NETWORK_LINK };

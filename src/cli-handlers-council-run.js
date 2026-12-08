@@ -237,8 +237,8 @@ async function handleCouncilRun(args, depsOverride = {}) {
   }
 
   const tr = await require('./cli-council-run-tree').checkCouncilRunTree({ args, project, intent: args.intent, toolIds: tf.toolIds, agentOverride: tf.agentOverride, runId, bench, critic });
-  if (tr.error) { return failJson(useJson, tr.error); }
-  const { exitCode, run } = await tr.around(() => runCouncil({ ...(tr.tree ? { tree: tr.tree } : {}),
+  if (tr.error) { require('./council/tree-outcome').recordTreeRefusal(tf.runDir || runDir, runId, tr.error); return failJson(useJson, tr.error); }
+  const { exitCode, run } = await tr.around(() => runCouncil({ ...(tr.tree ? { tree: tr.tree } : {}), ...(tr.skipped ? { treeSkipped: tr.skipped } : {}),
     briefing: promptRes.prompt, models: bench, chair, critic, lenses,
     project, runId, runDir: tf.runDir || runDir, // the physical run dir the write door returned (cli-council-run-tools.js)
     timeout: args.timeout, maxCost: mc !== undefined ? mc : null,

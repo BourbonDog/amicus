@@ -477,10 +477,10 @@ council leg runs as one of two agents the run's own OpenCode server registers:
 
 - **`council-seat`** — stage-1 seats (the bench wave, the critic, the lenses) and their retries.
   Its tools are the intent's default ∪ `--tools`: **task mode** defaults to `webfetch` (the
-  co-worker can research). **Review mode** has two cases. A review run started from the CLI
+  co-worker can research). **Review mode** has two cases. A review run started from the CLI or the MCP server
   inside a git repository gives its seats `read`, `glob` and `grep` on a copy of the repository
   by default (next section); `--no-tree` turns that off. Every other review run (outside a
-  repository, started over MCP, or run with `--no-tree`) has no tools by default, and the
+  repository, one the folder rule below leaves briefing-only, or run with `--no-tree`) has no tools by default, and the
   artifact under review arrives in the briefing — `--artifact`, `--pack`, or pasted.
   `--tools read,grep,glob,bash` opts local tools in on the **live** project folder, even for
   task mode — opt-in is deliberate.
@@ -628,7 +628,7 @@ Give at most one of the three source flags. `--tree` takes no value: `--tree mai
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
 `--tree-from` need one.
 
-**The default.** A **review** run started **from the CLI** inside a git repository gets a copy of
+**The default.** A **review** run started **from the CLI or the MCP server** inside a git repository gets a copy of
 the files git **tracks**, with their working-tree content (uncommitted edits included); a tracked
 file deleted from disk is skipped and counted. Files git does not track, ignored or not, are not in
 it. The cost: **a new file you have not `git add`ed is invisible to the seats on a default run**;
@@ -645,14 +645,67 @@ a behaviour change in this release: before it, such a run gave seats no tools. I
   read-only copy of this git repository was made for the seats: this run's seats use local tools on
   the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence
   this notice.` (naming the run's own `--tools` ids, or `--agent <name>`);
-- runs started through the MCP server (`amicus_council_run`), which pass `--no-tree` to the run
-  they start in this release; an MCP-started run has no copy, and the default for MCP is a later
-  release;
 - the Council Review GitHub Action. It runs without a checkout, so its working folder is not a git
   repository: it stays briefing-only in this release, and one extra Notice appears in its log.
 
 A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it gains `read`,
 `glob` and `grep` on the copy as well.
+
+**Runs started through the MCP server.** A review started with `amicus_council_run` inside a git
+repository makes the same default copy as the CLI: the files git tracks, current content. The files
+a seat opens are sent to that seat's model provider, and the reviews that quote them go to the
+judges and the chair.
+
+- **The folder rule.** The copy is made only when the repository's top folder is at or below a
+  folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the
+  system temp folder. The project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the
+  folder the server was started in. None of the folders named here counts when it is or holds your
+  home folder. Example: a project that is a subfolder of the repository does not get the copy
+  unless the repository's top folder is at or below a folder opened in the client or listed in
+  `AMICUS_PROJECT_ROOTS`, or lies under the system temp folder (when that does not hold your home
+  folder). The server passes the folders it
+  reads from to the run as an internal `--tree-roots` flag; it is not a tool argument.
+- **Outside the rule.** The default copy is skipped and the run goes ahead on the briefing alone.
+  The recorded reason carries the remedy: `the repository's top folder (<folder>) is not inside a
+  folder amicus reads over MCP; open that folder in the MCP client or add it to
+  AMICUS_PROJECT_ROOTS`. The log Notice names the same reason and remedy. A typed copy
+  (`tree: "working"` or `treeRef`) is refused instead: `the copy of the repository was refused:
+  <that reason>; <that remedy>`.
+- **A ref needs an ordinary repository.** A ref copy reads git objects, and git can be told to
+  read them from another folder. So over MCP, `treeRef` works only in an ordinary repository: one
+  whose `.git` is a real folder at the repository's top, with no shared, redirected or linked git
+  data. A `.git` pointer file, a linked worktree, a submodule checkout, a clone that shares another
+  repository's objects (`git clone --shared` or `--reference`), a `core.worktree` setting, and a
+  `.git` folder whose `objects`, `refs`, `HEAD`, `config` or `packed-refs` is a link or whose object store holds one
+  are refused, even when what they lead to is inside a folder amicus
+  reads over MCP. The refusal is one sentence for every cause and names no folder: `the copy of the
+  repository was refused: over MCP a git ref can be read only from an ordinary repository, one whose
+  .git is a real folder at its top with no shared, redirected or linked git data; give tree:
+  "working" or omit treeRef to review the files on disk, or run the review from the CLI`. The
+  default copy and `tree: "working"` are not checked this way: they read the files on disk under
+  the top folder. A CLI run has no such limit. The check runs once, before the copy: a process that
+  changes the repository between the check and the copy is not caught.
+- **Hard links.** Over MCP a working file that has a second name on disk (a hard link) is left out
+  of the default copy and of `tree: "working"`, and counted as `not regular files`. A ref copy reads
+  git objects, and an object file that is a hard link to another repository's cannot be told from an
+  ordinary one (a local clone's objects are all hard links), so `treeRef` over MCP is not protected
+  against it. A CLI run copies a hard-linked file as it copies any other.
+- **The inputs.** `tree: "working"` also copies untracked files git does not ignore.
+  `tree: "none"` sends the briefing alone (the CLI's `--no-tree`). `treeRef: "<ref>"` copies the
+  files at a git ref (the CLI's `--tree-ref`). `tree` and `treeRef` are typed: the run fails if
+  the copy cannot be made, and they are not accepted together. There is no prepared folder over MCP
+  (no `--tree-from`). Task runs never get a copy. A run with `agent` is started with no copy (its
+  seats use the engine's own agent on the live project folder), and its `tree` field reads `none`.
+- **Where the caller sees the outcome.** `amicus_status` and `amicus_wait` return a `tree`
+  field: `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`; and `notRegular`, a count,
+  when files were left out as not regular files, for example a link, a tracked file deleted from disk
+  or, over MCP, a hard-linked file), `skipped` (with
+  `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"`, a task run or a run with `agent`) or `pending` (the run has not decided yet). A
+  refusal ends the run with status `error`; its reason names why (a folder-rule refusal is the sentence
+  above), and the `tree` field reads `none`.
+- **Measured.** The copy on an MCP-started run was measured on Windows by hand. A keyless canary
+  repeats the measurement in CI on ubuntu. macOS and the environment a real desktop client gives
+  the MCP server (its working folder and temp folder) are not measured.
 
 **The copy is of the repository's top folder**, wherever in the repository the run starts, not of
 the folder the run started in. `git rev-parse --show-toplevel` decides it, and
@@ -720,7 +773,7 @@ Notice is printed. This happens at most once per run. A typed tree is refused th
 | Instruction files: `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md` | The engine would load them as instructions to the seat. |
 | The `.git` folder (any path with a `.git` segment) | History and repository configuration are not the files under review. |
 | Anything that is not a regular file: links, devices, sockets, submodule entries, a tracked file deleted from disk | No link is followed, so a link cannot point a seat outside the copy. |
-| Untracked files that git ignores (working-tree copies only: build output, installed dependencies); on the default copy, every untracked file | They are not source; the default copies what git tracks. A `--tree-ref` copy holds committed files only, so it has nothing to ignore. |
+| Untracked files that git ignores (working-tree copies only: build output, installed dependencies); on the default copy, every untracked file | They are not source; the default copies what git tracks. A `--tree-ref` copy holds the files of whatever commit the ref resolves to, a stash entry included (`stash^3` holds a stash's untracked files), and git's ignore rules are not applied to it. |
 | amicus's own records (below) | A seat must not read another reviewer's opinion, an earlier verdict or the label map that anonymizes the bench. |
 | Files that could not be read, files whose copy could not be written whole, and git paths whose names the platform cannot hold (a backslash, a colon, a NUL byte, bad UTF-8) | Skipped and counted as `unreadable` (the first two) and `unsafe names`. A copied file is whole or absent: a write that fails part-way removes what it wrote. |
 
