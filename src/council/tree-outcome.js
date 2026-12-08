@@ -9,9 +9,22 @@
 
 const { collapseExcerpt } = require('../utils/text-sanitize');
 
-/** @param {string} reason a skip reason, as the notice names it @returns {{reason: string}} one line, <= 400 characters, no `Error: ` lead */
+/**
+ * Replace every path token that holds the copy's own folder (`<temp root>/amicus-tree-<id>/...`) with words. A token is a
+ * run of characters with no whitespace, quote, parenthesis or angle bracket around the snapshot folder's name
+ * (tree-snapshot.js :: PREFIX), either separator; a space inside such a path ends the token there (the temp root or a file
+ * name after it may then survive in part). The temp root and a repository folder alone may be named: they are not the copy.
+ * Named mutant COPYPATHRECORDED: return `s` unchanged.
+ * @param {string} s @returns {string}
+ */
+function withoutCopyFolder(s) {
+  const prefix = require('./tree-snapshot').PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return s.replace(new RegExp(`[^\\s"'()<>]*${prefix}[^\\s"'()<>]*`, 'g'), "the copy's folder");
+}
+
+/** @param {string} reason a skip reason, as the notice names it @returns {{reason: string}} one line, <= 400 characters, no `Error: ` lead, no copy folder */
 function skipRecord(reason) {
-  return { reason: collapseExcerpt(String(reason).replace(/^Error:\s*/, ''), 400) };
+  return { reason: collapseExcerpt(withoutCopyFolder(String(reason).replace(/^Error:\s*/, '')), 400) };
 }
 
 /**
@@ -26,7 +39,7 @@ function recordTreeRefusal(runDir, runId, error) {
     const rs = require('./run-state');
     const rec = rs.readRun(runDir);
     if (!rec || rec.runId !== runId || rec.status !== 'running' || rec.pid) { return false; }
-    rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: error.message }, completedAt: new Date().toISOString() });
+    rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: collapseExcerpt(withoutCopyFolder(String(error.message)), 600) }, completedAt: new Date().toISOString() });
     return true;
   } catch { return false; }
 }

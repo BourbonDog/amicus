@@ -8,6 +8,7 @@
  * REFUSALOVERLIVE (drop the pid condition): the "has a pid" row reddens.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { tempRoot } = require('../helpers/temp-root');
 const runState = require('../../src/council/run-state');
@@ -51,6 +52,14 @@ test('recordTreeRefusal writes the error into a live same-id pre-seed and nothin
   expect(fs.existsSync(path.join(d, 'run.json'))).toBe(false);
 });
 
+test('recordTreeRefusal writes one line with the copy folder replaced, the Error: lead kept', () => {
+  const a = seed('e', { runId: 'r1', status: 'running' });
+  const copy = path.join(os.tmpdir(), 'amicus-tree-abc123', 'src', 'a.js');
+  expect(recordTreeRefusal(a, 'r1', { code: 'BAD_ARGS', message: `Error: write failed
+at ${copy}` })).toBe(true);
+  expect(runState.readRun(a).error.message).toBe("Error: write failed at the copy's folder");
+});
+
 test('recordTreeRefusal never throws', () => {
   expect(recordTreeRefusal(undefined, 'r1', err)).toBe(false);
   expect(recordTreeRefusal(path.join(tmp, 'x'), 'r1', null)).toBe(false);
@@ -63,6 +72,17 @@ test('treeStatusOf order: skipped, copied, none, pending', () => {
   expect(treeStatusOf({ status: 'running', seats: [] })).toEqual({ state: 'none' });
   expect(treeStatusOf({ status: 'error' })).toEqual({ state: 'none' });
   expect(treeStatusOf({ status: 'running' })).toEqual({ state: 'pending' });
+});
+
+test('skipRecord drops the copy folder, either separator, and keeps a temp root or repository folder', () => {
+  const copy = path.join(os.tmpdir(), 'amicus-tree-abc123', 'src', 'a.js');
+  const a = skipRecord(`write failed (${copy}) twice`).reason;
+  expect(a).not.toContain('amicus-tree-'); // COPYPATHRECORDED
+  expect(a).toBe("write failed (the copy's folder) twice");
+  expect(skipRecord(['cannot write C:', 'x', 'amicus-tree-abc123', 'src', 'a.js'].join(String.fromCharCode(92)) + ' and /x/amicus-tree-abc123/src/b.js').reason)
+    .toBe("cannot write the copy's folder and the copy's folder");
+  const keep = `cannot create the snapshot folder under ${os.tmpdir()} (${tmp} holds .git)`;
+  expect(skipRecord(keep).reason).toBe(keep);
 });
 
 test('skipRecord is one line of at most 400 characters without the Error: lead', () => {

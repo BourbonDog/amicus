@@ -293,4 +293,4 @@ async function buildTreeSnapshot(opts, deps = {}) {
   return require('./tree-snapshot-git').snapshotFromGit(opts, deps); // loaded here: that file requires this one
 }
 
-module.exports = { TREE_CAPS, resolveCaps, createSnapshotDir, writeSnapshotFile, snapshotFromFolder, buildTreeSnapshot, capMessage };
+module.exports = { PREFIX, TREE_CAPS, resolveCaps, createSnapshotDir, writeSnapshotFile, snapshotFromFolder, buildTreeSnapshot, capMessage };
