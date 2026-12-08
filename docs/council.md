@@ -697,7 +697,9 @@ judges and the chair.
   (no `--tree-from`). Task runs never get a copy. A run with `agent` is started with no copy (its
   seats use the engine's own agent on the live project folder), and its `tree` field reads `none`.
 - **Where the caller sees the outcome.** `amicus_status` and `amicus_wait` return a `tree`
-  field: `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`), `skipped` (with
+  field: `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`; and `notRegular`, a count,
+  when files were left out as not regular files, for example a link, a tracked file deleted from disk
+  or, over MCP, a hard-linked file), `skipped` (with
   `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"`, a task run or a run with `agent`) or `pending` (the run has not decided yet). A
   refusal ends the run with status `error`; its reason names why (a folder-rule refusal is the sentence
   above), and the `tree` field reads `none`.

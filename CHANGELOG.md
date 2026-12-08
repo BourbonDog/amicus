@@ -133,8 +133,9 @@ All notable changes to Amicus are documented here. Format follows
   there). Over MCP a working file that has a second name on disk (a hard link) is left out of the
   copy; a `treeRef` copy reads git objects and is not protected against an object file that is a
   hard link to another repository's. Task runs never get a copy, and a run with `agent` is
-  started with no copy, so its `tree` field reads `none`. No reason `amicus_status` or `amicus_wait`
-  returns for a council run names the CLI-only `--tree-from`. Measured on Windows by hand; a keyless
+  started with no copy, so its `tree` field reads `none`. In what `amicus_status` and `amicus_wait`
+  return for a council run, amicus's own reasons do not advise the CLI-only `--tree-from`; a folder
+  path is reported as it is. Measured on Windows by hand; a keyless
   canary repeats the measurement in CI on ubuntu; macOS and the environment a real desktop client
   gives the MCP server are not measured. Reference:
   [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
