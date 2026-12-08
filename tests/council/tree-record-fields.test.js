@@ -57,3 +57,56 @@ describe('C2: missing', () => {
     expect(validate({ source: 'ref', commit: C, files: 1, bytes: 1, missing: 0 })).toBe(false);
   });
 });
+
+/** Every `tree` schema in the file (run.json has two: the top-level record and coverage.tree). */
+function treeSchemas(file) {
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'schemas', file), 'utf8'));
+  const found = [];
+  const walk = (o) => {
+    if (!o || typeof o !== 'object') { return; }
+    if (o.tree && o.tree.properties && o.tree.properties.commit) { found.push(o.tree); }
+    Object.values(o).forEach(walk);
+  };
+  walk(doc);
+  return found;
+}
+
+// Council round 1 D4 on PR 326: files left out as not regular files (withheld['not-a-file']) are recorded as notRegular.
+// Named mutants: NOTREGULARUNRECORDED (seat-dir.js :: treeRecord), NOTREGULARDROPPED (coverage-tree.js :: sanitizeTree).
+describe('D4: notRegular', () => {
+  const wt = (n) => ({ dir: '/x', source: 'working-tree', scope: 'tracked', files: 2, bytes: 3, withheld: { 'not-a-file': n }, release: () => {} });
+
+  test('treeRecord carries a non-zero count and nothing for zero or none', () => {
+    expect(treeRecord(wt(1))).toEqual({ source: 'working-tree', scope: 'tracked', files: 2, bytes: 3, notRegular: 1 });
+    expect(treeRecord(wt(0))).not.toHaveProperty('notRegular');
+    expect(treeRecord({ ...wt(0), withheld: {} })).not.toHaveProperty('notRegular');
+  });
+
+  test('sanitizeTree keeps a positive count and drops a record with a bad one', () => {
+    const t = { source: 'working-tree', files: 1, bytes: 1 };
+    expect(sanitizeTree({ ...t, notRegular: 2 })).toEqual({ ...t, notRegular: 2 });
+    for (const notRegular of [0, -1, 1.5, '2', null]) { expect(sanitizeTree({ ...t, notRegular })).toBeNull(); }
+  });
+
+  test('the coverage record survives a read-back with and without it; the coverage line is unchanged', () => {
+    const { sanitizeCoverage } = require('../../src/council/coverage');
+    const opts = (n) => ({ briefing: 'abc', seatTools: ['glob', 'grep', 'read'], seatToolsLocal: true, tree: wt(n) });
+    const withIt = buildCoverage(opts(1), null);
+    const without = buildCoverage(opts(0), null);
+    expect(withIt.tree.notRegular).toBe(1);
+    expect(without.tree).not.toHaveProperty('notRegular');
+    expect(sanitizeCoverage(JSON.parse(JSON.stringify(withIt))).tree).toEqual(withIt.tree);
+    expect(sanitizeCoverage(JSON.parse(JSON.stringify(without))).tree).toEqual(without.tree);
+    expect(coverageLine(withIt)).toBe(coverageLine(without));
+  });
+
+  test.each(['council-run.schema.json', 'council-verdict.schema.json'])('%s accepts notRegular >= 1 only, in every tree record', (file) => {
+    const schemas = treeSchemas(file);
+    expect(schemas.length).toBe(file === 'council-run.schema.json' ? 2 : 1);
+    for (const s of schemas) {
+      const validate = new Ajv2020({ strict: false }).compile(s);
+      expect(validate({ source: 'working-tree', files: 1, bytes: 1, notRegular: 1 })).toBe(true);
+      expect(validate({ source: 'working-tree', files: 1, bytes: 1, notRegular: 0 })).toBe(false);
+    }
+  });
+});

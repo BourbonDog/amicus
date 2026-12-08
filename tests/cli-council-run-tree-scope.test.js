@@ -69,7 +69,8 @@ test('the default copy holds tracked files only, with their working-tree content
   expect(tree.withheld['not-a-file']).toBe(1); // gone.txt
   expect(tree.scope).toBe('tracked');
   expect(tree.defaulted).toBe(true); // C4: the engine door falls back for a default; never recorded (treeRecord below)
-  expect(treeRecord(tree)).toEqual({ source: 'working-tree', files: 2, bytes: tree.bytes, scope: 'tracked' });
+  // notRegular: the deleted gone.txt, counted under not-a-file (council round 1 D4 on PR 326)
+  expect(treeRecord(tree)).toEqual({ source: 'working-tree', files: 2, bytes: tree.bytes, scope: 'tracked', notRegular: 1 });
   const e = stderr();
   expect(e).toContain(text.TREE_DEFAULT_ON);
   expect(text.TREE_DEFAULT_ON).toContain('a read-only copy of the files git tracks there by default');

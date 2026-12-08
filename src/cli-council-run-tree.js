@@ -28,8 +28,6 @@ function valueOf(raw) {
   return typeof raw === 'string' && raw !== '' ? raw : null;
 }
 
-/** The reason clause of text.TREE_NOT_A_REPO, as recorded in run.json. */
-const NOT_A_REPO_REASON = 'this folder is not a git repository';
 const TRUE_WORD = /^(true|1|yes|on|y)$/i;
 const FALSE_WORD = /^(false|0|no|off|n)$/i;
 
@@ -142,7 +140,7 @@ function gitAboveTempRoot(deps) {
  *   `around(fn)` runs `fn` and releases the snapshot on every exit path; with no snapshot it prints its notices (stderr)
  *   first, with one it sets `tree.announce`, which the engine door calls once it accepts the copy (council round 2 A2/C3).
  */
-async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverride, runId, bench, critic }, deps = {}) {
+async function decideTree({ args, project, intent, toolIds, agentOverride, runId, bench, critic }, deps = {}) {
   const asked = treeFlag(args);
   if (asked.refusal) { return refuse(asked.refusal); }
   const has = (k) => args[k] !== undefined && args[k] !== null && args[k] !== false;
@@ -167,7 +165,7 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     }
     const top = require('./council/tree-git').gitTopLevel(project, deps);
     // I2: "not a git repository" only when git said so; no git, a shim, dubious ownership or a timeout is named.
-    if (!top.ok) { return noTreeResult([top.notRepo ? text.TREE_NOT_A_REPO : dflt.treeDefaultSkipped(top.reason)], skipRecord(top.notRepo ? NOT_A_REPO_REASON : top.reason)); }
+    if (!top.ok) { return noTreeResult([top.notRepo ? text.TREE_NOT_A_REPO : dflt.treeDefaultSkipped(top.reason)], skipRecord(top.notRepo ? text.NOT_A_REPO_REASON : top.reason)); }
     // A repository that holds the home folder (a dotfiles repository) would send personal files to every provider.
     // Named mutants: HOMEREPODEFAULT (replace the coversHome condition with `false`); UNKNOWNHOMECOPIES (delete the
     // unknown-home line, so an unknown home is "not the home folder" again, failing open).
@@ -279,6 +277,20 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
       } finally { tree.release(); }
     },
   };
+}
+
+/**
+ * decideTree, which never throws (council round 1 D1 on PR 326): an unexpected filesystem or git error in the tree step
+ * skips an untyped default and refuses a typed tree, both with a recorded reason. Named mutant TREESTEPTHROWS: return
+ * `decideTree(ctx, deps)` alone (the error then leaves the CLI with no record).
+ */
+async function checkCouncilRunTree(ctx, deps = {}) {
+  try { return await decideTree(ctx, deps); } catch (err) {
+    const why = require('./council/tree-outcome').checkFailedReason(err);
+    const args = (ctx && ctx.args) || {};
+    const typed = treeFlag(args).on || ['tree-ref', 'tree-from'].some((k) => args[k] !== undefined && args[k] !== null && args[k] !== false);
+    return typed ? refuse(`the copy of the repository was refused: ${why}`) : noTreeResult([dflt.treeDefaultSkipped(why)], skipRecord(why));
+  }
 }
 
 module.exports = { checkCouncilRunTree };

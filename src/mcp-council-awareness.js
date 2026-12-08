@@ -176,8 +176,10 @@ function statusPayload(project, taskId) {
   const { mcpTreeWording } = require('./mcp-council-tree');
   const tree = require('./council/tree-outcome').treeStatusOf(run);
   payload.tree = tree.reason === undefined ? tree : { ...tree, reason: mcpTreeWording(tree.reason) };
-  // Named mutant REASONCLIWORDING: drop mcpTreeWording here (tests/mcp-council-status.test.js reddens).
-  if (run.error) { payload.reason = mcpTreeWording(`${run.error.code}: ${run.error.message}`); }
+  // Named mutant REASONCLIWORDING: drop mcpTreeWording here (tests/mcp-council-status.test.js reddens). Only an error the tree
+  // step recorded (tree-outcome.js :: recordTreeRefusal, `error.tree`) is reworded (council round 1 D3 on PR 326). Named
+  // mutant REWORDEVERYERROR: drop the `run.error.tree === true` test.
+  if (run.error) { const r = `${run.error.code}: ${run.error.message}`; payload.reason = run.error.tree === true ? mcpTreeWording(r) : r; }
   return markLive(sanitizeRunText(payload));
 }
 

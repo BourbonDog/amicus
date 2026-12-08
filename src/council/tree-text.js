@@ -38,7 +38,9 @@ function treeOldGitPartialClone() {
 const TREE_NO_TREE_CONTRADICTS = (flags) => `--no-tree (or --tree=false) turns the copy off while ${flags} asks for one: the two contradict; give one of them`;
 const TREE_STRAY_WORD = (word) => `--tree takes no value, but '${typedText(word)}' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
 const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so seats get a read-only copy of the files git tracks there by default (their current content, uncommitted edits included; more of the repository is sent to the model providers than the briefing alone). New files not yet added to git are not in the copy: pass --tree to include them, or --no-tree for a briefing-only run.';
-const TREE_NOT_A_REPO = 'Notice: this folder is not a git repository, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.';
+/** The reason clause of TREE_NOT_A_REPO, which run.json records as `treeSkipped.reason` (one source: council round 1 A3 on PR 326). */
+const NOT_A_REPO_REASON = 'this folder is not a git repository';
+const TREE_NOT_A_REPO = `Notice: ${NOT_A_REPO_REASON}, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.`;
 const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be removed for review runs once judges can read a tree.';
 /** Aliases (or ids) that did poorly as a tool-using seat when measured; the run goes ahead. */
 // D5 (council round 1): a boundary after the name too, so `kimiko` is not matched. Named mutant KIMIPREFIX: drop the `(?![a-z0-9])`.
@@ -89,4 +91,4 @@ function treeNotice(tree, typedDir) {
 }
 
 module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
-  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution };
+  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution };

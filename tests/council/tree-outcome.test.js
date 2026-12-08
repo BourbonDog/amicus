@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { tempRoot } = require('../helpers/temp-root');
 const runState = require('../../src/council/run-state');
-const { skipRecord, recordTreeRefusal, treeStatusOf } = require('../../src/council/tree-outcome');
+const { skipRecord, recordTreeRefusal, treeStatusOf, checkFailedReason } = require('../../src/council/tree-outcome');
 
 let tmp;
 beforeEach(() => { tmp = tempRoot('tree-outcome-'); });
@@ -40,6 +40,7 @@ test('recordTreeRefusal writes the error into a live same-id pre-seed and nothin
   expect(r.exitCode).toBe(1);
   expect(r.error.message).toBe('no such ref');
   expect(r.error.code).toBe('BAD_ARGS');
+  expect(r.error.tree).toBe(true); // council round 1 D3 on PR 326: the tree step's own error, the one the MCP status rewords
   expect(typeof r.completedAt).toBe('string');
 
   const bRec = { runId: 'other', status: 'running' };
@@ -85,6 +86,29 @@ test('treeStatusOf order: skipped, copied, none, pending', () => {
   expect(treeStatusOf({ status: 'running' })).toEqual({ state: 'pending' });
 });
 
+// Council round 1 D6 on PR 326. Named mutant COPIEDWITHOUTSOURCE: drop the `typeof t.source` test in treeStatusOf.
+test('treeStatusOf: an object at tree with no source string is not a copy', () => {
+  expect(treeStatusOf({ tree: { requested: 'default' }, status: 'running' })).toEqual({ state: 'pending' });
+  expect(treeStatusOf({ tree: { requested: 'default' }, status: 'complete' })).toEqual({ state: 'none' });
+});
+
+// Council round 1 D4 on PR 326. Named mutant NOTREGULARUNSAID: drop the notRegular line in treeStatusOf.
+test('treeStatusOf: notRegular is said when non-zero, and only then', () => {
+  const t = { source: 'working-tree', files: 1, bytes: 6, scope: 'all' };
+  expect(treeStatusOf({ tree: { ...t, notRegular: 1 } })).toEqual({ state: 'copied', ...t, notRegular: 1 });
+  expect(treeStatusOf({ tree: t })).toEqual({ state: 'copied', ...t });
+  expect('notRegular' in treeStatusOf({ tree: { ...t, notRegular: 0 } })).toBe(false);
+});
+
+// Council round 1 D1 on PR 326.
+test('checkFailedReason names a code, else one line of the message', () => {
+  const eacces = Object.assign(new Error('EACCES: permission denied, scandir /a'), { code: 'EACCES' });
+  expect(checkFailedReason(eacces)).toBe('the check before the copy failed (EACCES)');
+  expect(checkFailedReason(new Error('first\nsecond'))).toBe('the check before the copy failed (first second)');
+  expect(checkFailedReason(Object.assign(new Error('odd'), { code: 'not a code' }))).toBe('the check before the copy failed (odd)');
+  expect(checkFailedReason(undefined)).toBe('the check before the copy failed (unknown error)');
+});
+
 test('skipRecord drops the copy folder, either separator, and keeps a temp root or repository folder', () => {
   for (const copy of ['/tmp/amicus-tree-abc123/src/a.js', ['C:', 'Temp', 'amicus-tree-abc123', 'src', 'a.js'].join(BS)]) {
     const a = skipRecord(`write failed (${copy}) twice`).reason;
@@ -93,10 +117,32 @@ test('skipRecord drops the copy folder, either separator, and keeps a temp root 
   }
   expect(skipRecord(`write failed (${POSIX_COPY})`).reason).toBe("write failed (/home/John the copy's folder)");
   expect(skipRecord(`write failed (${WIN_COPY})`).reason).toBe(`write failed (C:${BS}Users${BS}John the copy's folder)`);
+  // Council round 1 A4 on PR 326: a space does not end a path, so a second path after ` and ` goes with the first.
   expect(skipRecord(['cannot write C:', 'x', 'amicus-tree-abc123', 'src', 'a.js'].join(BS) + ' and /x/amicus-tree-abc123/src/b.js').reason)
-    .toBe("cannot write the copy's folder and the copy's folder");
+    .toBe("cannot write the copy's folder");
   const keep = `cannot create the snapshot folder under /home/John Smith/tmp (${['C:', 'Users', 'John Smith', 'Temp', 'repo'].join(BS)} holds .git)`;
   expect(skipRecord(keep).reason).toBe(keep);
+});
+
+// Council round 1 A4 on PR 326 (tree-outcome.js :: withoutCopyFolder). Named mutant PATHENDSATSPACE: end the path at
+// whitespace again; the "space after" rows redden.
+describe('the copy folder is replaced through the end of its path', () => {
+  test.each([
+    ['a space before the copy folder: the temp-root prefix stays', `write failed at ${POSIX_COPY}`, "write failed at /home/John the copy's folder"],
+    ['a space after it, in a file name: no fragment survives', 'write failed at /tmp/amicus-tree-abc123/src/my notes.md', "write failed at the copy's folder"],
+    ['the same, Windows separators, a fragment after a space and a quote bound',
+      `open '${['C:', 'Temp', 'amicus-tree-abc123', 'my file.js'].join(BS)}' failed`, "open 'the copy's folder' failed"],
+    ['two paths split by "; "', 'cannot write /tmp/amicus-tree-a1/x y.js; cannot write /tmp/amicus-tree-a1/z w.js', "cannot write the copy's folder; cannot write the copy's folder"],
+    ['two paths split by ", "', '(EPERM, rename /t/amicus-tree-a1/a b.js, /t/amicus-tree-a1/c d.js)', "(EPERM, rename the copy's folder, the copy's folder)"],
+    ['a closing bracket ends a path', 'files [/t/amicus-tree-a1/a b.js] left', "files [the copy's folder] left"],
+    ['a line break ends a path', 'at /t/amicus-tree-a1/a b.js\nthen stopped', "at the copy's folder then stopped"],
+    ['a folder named in prose, with no separator before it: only that word', 'a folder named amicus-tree-demo was found in the repository',
+      "a folder named the copy's folder was found in the repository"],
+  ])('%s', (_n, said, want) => {
+    const got = skipRecord(said).reason;
+    expect(got).toBe(want);
+    expect(got).not.toContain('amicus-tree-');
+  });
 });
 
 test('skipRecord is one line of at most 400 characters without the Error: lead', () => {

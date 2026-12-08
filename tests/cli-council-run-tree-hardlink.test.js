@@ -19,6 +19,8 @@ const path = require('path');
 const cp = require('child_process');
 const { tempRoot } = require('./helpers/temp-root');
 const { checkCouncilRunTree } = require('../src/cli-council-run-tree');
+const { treeRecord } = require('../src/council/seat-dir');
+const { treeStatusOf } = require('../src/council/tree-outcome');
 
 let scratch; let allowed; let snapTmp; let err;
 beforeEach(() => {
@@ -86,6 +88,9 @@ describe.each([
       expect(copied(r.tree)).toEqual(['normal.txt']);
       expect(r.tree.files).toBe(1);
       expect(r.tree.withheld['not-a-file']).toBe(1);
+      // Council round 1 D4 on PR 326: the run.json record (run.js writes treeRecord) and the MCP status carry the count.
+      expect(treeRecord(r.tree).notRegular).toBe(1);
+      expect(treeStatusOf({ tree: treeRecord(r.tree) }).notRegular).toBe(1);
     } finally { r.tree.release(); }
   });
 
@@ -96,6 +101,8 @@ describe.each([
       expect(copied(r.tree)).toEqual(['linked.txt', 'normal.txt']);
       expect(fs.readFileSync(path.join(r.tree.dir, 'linked.txt'), 'utf8')).toBe('outside');
       expect(r.tree.withheld['not-a-file']).toBe(0);
+      expect(treeRecord(r.tree)).not.toHaveProperty('notRegular');
+      expect(treeStatusOf({ tree: treeRecord(r.tree) })).not.toHaveProperty('notRegular');
     } finally { r.tree.release(); }
   });
 });

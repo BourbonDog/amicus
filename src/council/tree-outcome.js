@@ -10,16 +10,36 @@
 const { collapseExcerpt } = require('../utils/text-sanitize');
 
 /**
- * Replace every path token that holds the copy's own folder (`<temp root>/amicus-tree-<id>/...`) with words. A token is a
- * run of characters with no whitespace, quote, parenthesis or angle bracket around the snapshot folder's name
- * (tree-snapshot.js :: PREFIX), either separator; a space inside such a path ends the token there (the temp root or a file
- * name after it may then survive in part). The temp root and a repository folder alone may be named: they are not the copy.
- * Named mutant COPYPATHRECORDED: return `s` unchanged.
+ * Replace every mention of the copy's own folder (`<temp root>/amicus-tree-<id>/...`; the name is tree-snapshot.js ::
+ * PREFIX) with words. The rule (council round 1 A4 on PR 326):
+ * 1. A path: the folder name right after a `/` or `\`. Replaced from the start of the run before the name that holds no
+ *    whitespace, quote, parenthesis, bracket or angle bracket, through the end of the path. The path ends before a quote,
+ *    a closing parenthesis, bracket or angle bracket, a comma or semicolon followed by a space or the end, a line break,
+ *    or the end of the string. A space does not end it, so a file name holding a space goes whole. A space BEFORE the
+ *    name does end the part before it: the start of the temp root may stay, and it is not the copy.
+ * 2. Any other word holding the name (prose, no separator before it): that word alone, up to whitespace.
+ * The temp root and a repository folder alone may be named. Named mutants: COPYPATHRECORDED (return `s` unchanged);
+ * PATHENDSATSPACE (end rule 1's path at whitespace, as before this rule: a file name fragment then survives).
  * @param {string} s @returns {string}
  */
 function withoutCopyFolder(s) {
-  const prefix = require('./tree-snapshot').PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return s.replace(new RegExp(`[^\\s"'()<>]*${prefix}[^\\s"'()<>]*`, 'g'), "the copy's folder");
+  const name = require('./tree-snapshot').PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const lead = '[^\\s"\'`()<>\\[\\]]*';
+  const pathEnd = '[^\\r\\n]*?(?=["\'`)\\]>]|[,;](?:\\s|$)|[\\r\\n]|$)';
+  return s.replace(new RegExp(`${lead}[\\\\/]${name}${pathEnd}`, 'g'), "the copy's folder")
+    .replace(new RegExp(`${lead}${name}[^\\s"'()<>]*`, 'g'), "the copy's folder");
+}
+
+/**
+ * Why the tree step stopped on an unexpected throw (council round 1 D1 on PR 326): the error's code when it has one
+ * (EACCES, ELOOP), else its message on one line of at most 200 characters. The callers record it through skipRecord
+ * or recordTreeRefusal, which drop the copy's folder.
+ * @param {unknown} err @returns {string}
+ */
+function checkFailedReason(err) {
+  const code = err && typeof err.code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(err.code) ? err.code : null;
+  const said = code || collapseExcerpt(String((err && err.message) || err || 'unknown error'), 200);
+  return `the check before the copy failed (${said})`;
 }
 
 /** @param {string} reason a skip reason, as the notice names it @returns {{reason: string}} one line, <= 400 characters, no `Error: ` lead, no copy folder */
@@ -39,7 +59,8 @@ function recordTreeRefusal(runDir, runId, error) {
     const rs = require('./run-state');
     const rec = rs.readRun(runDir);
     if (!rec || rec.runId !== runId || rec.status !== 'running' || rec.pid) { return false; }
-    rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: collapseExcerpt(withoutCopyFolder(String(error.message)), 600) }, completedAt: new Date().toISOString() });
+    // `tree: true` marks the error as the tree step's, the one kind the MCP status rewords (council round 1 D3 on PR 326).
+    rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: collapseExcerpt(withoutCopyFolder(String(error.message)), 600), tree: true }, completedAt: new Date().toISOString() });
     return true;
   } catch { return false; }
 }
@@ -53,11 +74,14 @@ function treeStatusOf(run) {
   const r = run || {};
   if (r.treeSkipped && typeof r.treeSkipped.reason === 'string') { return { state: 'skipped', reason: r.treeSkipped.reason }; }
   const t = r.tree;
-  if (t && typeof t === 'object') {
-    return { state: 'copied', source: t.source, files: t.files, bytes: t.bytes, ...(t.scope ? { scope: t.scope } : {}), ...(t.ref ? { ref: t.ref } : {}) };
+  // A recorded copy always names its source (seat-dir.js :: treeRecord). Named mutant COPIEDWITHOUTSOURCE: drop the
+  // `typeof t.source` test (any object at `tree` then reads as copied, with no counts).
+  if (t && typeof t === 'object' && typeof t.source === 'string') {
+    return { state: 'copied', source: t.source, files: t.files, bytes: t.bytes, ...(t.scope ? { scope: t.scope } : {}), ...(t.ref ? { ref: t.ref } : {}),
+      ...(Number.isSafeInteger(t.notRegular) && t.notRegular > 0 ? { notRegular: t.notRegular } : {}) }; // D4; named mutant NOTREGULARUNSAID: drop this line
   }
   if (Array.isArray(r.seats) || r.status !== 'running') { return { state: 'none' }; }
   return { state: 'pending' };
 }
 
-module.exports = { skipRecord, recordTreeRefusal, treeStatusOf };
+module.exports = { skipRecord, recordTreeRefusal, treeStatusOf, checkFailedReason };

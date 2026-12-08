@@ -4,8 +4,8 @@
 /**
  * #307 step 3b, wave 2: a recorded tree reason is cut (src/council/tree-outcome.js: a refusal to 600 characters, a skip
  * reason to 400) BEFORE the MCP server rewords it (src/mcp-council-awareness.js), so a long project path could leave a
- * cut-off `... Use --tree-from` tail that no whole-clause row of mcpTreeWording matches. The MCP wording must never name
- * `--tree-from`, for any path length. Named mutant CUTREMEDYKEPT (src/mcp-council-tree.js :: cutRemedy returns its
+ * cut-off `... Use --tree-from` tail that no whole-clause row of mcpTreeWording matches. amicus's own reasons, as the MCP
+ * wording says them, must never advise `--tree-from`, for any path length (the made-up paths here hold no such text). Named mutant CUTREMEDYKEPT (src/mcp-council-tree.js :: cutRemedy returns its
  * input) reddens the two sweeps.
  */
 
@@ -67,7 +67,7 @@ test('the producers still name --tree-from (each case is a real one)', () => {
   for (const [, said] of FIXED) { expect(said).toContain('--tree-from'); }
 });
 
-test.each(VARYING)('%s: path lengths 1 to 700, refused (recordTreeRefusal) and skipped (skipRecord), never name --tree-from over MCP', (_n, make) => {
+test.each(VARYING)('%s: path lengths 1 to 700, refused (recordTreeRefusal) and skipped (skipRecord), never advise --tree-from over MCP', (_n, make) => {
   const bad = [];
   for (let n = 1; n <= 700; n += 1) {
     const message = make(n);
@@ -81,7 +81,7 @@ test.each(VARYING)('%s: path lengths 1 to 700, refused (recordTreeRefusal) and s
   expect(bad).toEqual([]);
 });
 
-test.each(FIXED)('%s: cut at every length, never names --tree-from over MCP', (_n, said) => {
+test.each(FIXED)('%s: cut at every length, never advises --tree-from over MCP', (_n, said) => {
   const bad = [];
   for (let n = 2; n <= said.length + 1; n += 1) {
     const cut = mcpTreeWording(`BAD_ARGS: ${collapseExcerpt(said, n)}`);

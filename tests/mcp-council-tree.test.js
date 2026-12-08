@@ -133,10 +133,11 @@ describe('mcpTreeWording', () => {
 });
 
 /**
- * Final wave F3: no text the MCP server returns for a council run names `--tree-from` (MCP offers no prepared folder).
+ * Final wave F3: no reason amicus itself writes advises `--tree-from` in what the MCP server returns for a council run (MCP
+ * offers no prepared folder). A folder path is reported as it is, even one holding that text (council round 1 D2 on PR 326).
  * Every product string that can reach a tree skip reason or a tree refusal and names it, made by the code that makes it.
  */
-describe('no --tree-from in what an MCP caller reads', () => {
+describe('no --tree-from advice in what an MCP caller reads', () => {
   const text = require('../src/council/tree-text');
   const treeGit = require('../src/council/tree-git');
   const gitFails = (stderr) => ({ spawnSync: () => ({ status: 128, stdout: Buffer.alloc(0), stderr: Buffer.from(stderr), signal: null }) });
@@ -169,6 +170,16 @@ describe('no --tree-from in what an MCP caller reads', () => {
       expect(mcp).not.toMatch(/\.\s*\./);
     }
     if (want) { expect(mcpTreeWording(said)).toBe(want); }
+  });
+
+  // Council round 1 D2 on PR 326: the rule is about amicus's advice, not the user's folder names. A path that holds the
+  // text is reported as it is; the advice clause after it still goes.
+  test('a folder path holding --tree-from passes through unchanged', () => {
+    const odd = '/x/--tree-from/repo';
+    const { OUTSIDE_ROOTS_REASON } = require('../src/council/tree-roots');
+    expect(mcpTreeWording(OUTSIDE_ROOTS_REASON(odd))).toBe(OUTSIDE_ROOTS_REASON(odd));
+    const top = treeGit.gitTopLevel(odd, gitFails('fatal: not a git repository (or any of the parent directories)'));
+    expect(mcpTreeWording(`BAD_ARGS: ${top.message}`)).toBe(`BAD_ARGS: Error: tree: "working" and treeRef need a git repository: ${odd} is not inside a git repository (git: fatal: not a git repository (or any of the parent directories)).`);
   });
 
   /**

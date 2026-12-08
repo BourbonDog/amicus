@@ -116,10 +116,10 @@ function treeRef(ref) {
 }
 
 /**
- * The run.json record of a tree: no `dir` (the user's temp path), no `withheld` (but its `missing` count, when
- * non-zero), no `release`.
+ * The run.json record of a tree: no `dir` (the user's temp path), no `withheld` (but its `missing` count and its
+ * `not-a-file` count as `notRegular`, each when non-zero), no `release`.
  * @param {{source: string, ref?: string, commit?: string, files: number, bytes: number, withheld?: object}} tree
- * @returns {{source: string, ref?: string, commit?: string, files: number, bytes: number, scope?: string, missing?: number}}
+ * @returns {{source: string, ref?: string, commit?: string, files: number, bytes: number, scope?: string, missing?: number, notRegular?: number}}
  */
 function treeRecord(tree) {   // the ref is capped here so run.json, coverage and the read-back all carry one value
   return {
@@ -130,6 +130,9 @@ function treeRecord(tree) {   // the ref is capped here so run.json, coverage an
     bytes: tree.bytes,
     ...(tree.scope === 'tracked' || tree.scope === 'all' ? { scope: tree.scope } : {}), // owner ruling 2026-12-07
     ...(tree.withheld && Number.isSafeInteger(tree.withheld.missing) && tree.withheld.missing > 0 ? { missing: tree.withheld.missing } : {}), // C2
+    // Council round 1 D4 on PR 326: files left out as not regular files (a link, a tracked file deleted from disk, over MCP a hard-linked file).
+    // Named mutant NOTREGULARUNRECORDED: drop the next line.
+    ...(tree.withheld && Number.isSafeInteger(tree.withheld['not-a-file']) && tree.withheld['not-a-file'] > 0 ? { notRegular: tree.withheld['not-a-file'] } : {}),
   };
 }
 

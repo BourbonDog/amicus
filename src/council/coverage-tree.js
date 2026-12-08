@@ -17,7 +17,7 @@ const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
 /**
  * A clean copy of a coverage record's `tree`, or null when it is not one (the caller drops it and
  * keeps the rest of the record).
- * @param {*} t @returns {?{source: string, ref?: string, commit?: string, files: number, bytes: number}}
+ * @param {*} t @returns {?{source: string, ref?: string, commit?: string, files: number, bytes: number, scope?: string, missing?: number, notRegular?: number}}
  */
 function sanitizeTree(t) {
   if (!t || typeof t !== 'object' || Array.isArray(t)) { return null; }
@@ -36,7 +36,10 @@ function sanitizeTree(t) {
   }
   if (t.missing !== undefined && (!isCount(t.missing) || t.missing === 0)) { return null; }
   if (t.scope !== undefined && !(t.source === 'working-tree' && (t.scope === 'tracked' || t.scope === 'all'))) { return null; }
-  return { ...out, files: t.files, bytes: t.bytes, ...(t.scope !== undefined ? { scope: t.scope } : {}), ...(t.missing !== undefined ? { missing: t.missing } : {}) };
+  // Council round 1 D4 on PR 326: kept on a read-back, like `missing`. Named mutant NOTREGULARDROPPED: leave it out of the return.
+  if (t.notRegular !== undefined && (!isCount(t.notRegular) || t.notRegular === 0)) { return null; }
+  return { ...out, files: t.files, bytes: t.bytes, ...(t.scope !== undefined ? { scope: t.scope } : {}), ...(t.missing !== undefined ? { missing: t.missing } : {}),
+    ...(t.notRegular !== undefined ? { notRegular: t.notRegular } : {}) };
 }
 
 /** `working tree` (with its scope when recorded), `ref <ref>` or `prepared folder`. */

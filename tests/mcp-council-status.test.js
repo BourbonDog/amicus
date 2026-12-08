@@ -227,6 +227,29 @@ describe('the tree field of a council run (amicus_status and amicus_wait)', () =
       expect(body.tree).toEqual({ state: 'none' });
     }
   });
+
+  // Council round 1 D3 on PR 326. Named mutant REWORDEVERYERROR (mcp-council-awareness.js: drop the `error.tree` test).
+  test('an error the tree step did not record keeps its words, even one that holds --tree', async () => {
+    const message = 'the engine refused its argv: --tree --no-tree --tree-ref';
+    seedRun('error', { error: { code: 'INTERNAL', message } });
+    for (const body of [await statusOf(), await waitOf()]) {
+      expect(body.reason).toBe(`INTERNAL: ${message}`);
+    }
+  });
+
+  // Council round 1 D4 on PR 326: files left out as not regular files are counted in the copied state.
+  test('a copy that left out files that are not regular files says how many; one with none has no such key', async () => {
+    seedRun('complete', { tree: { source: 'working-tree', scope: 'tracked', files: 3, bytes: 120, notRegular: 1 } });
+    for (const body of [await statusOf(), await waitOf()]) {
+      expect(body.tree).toEqual({ state: 'copied', source: 'working-tree', scope: 'tracked', files: 3, bytes: 120, notRegular: 1 });
+    }
+  });
+
+  // Council round 1 D6 on PR 326. Named mutant COPIEDWITHOUTSOURCE (tree-outcome.js :: treeStatusOf).
+  test('a tree record with no source is not a copy', async () => {
+    seedPreSeed({ tree: { requested: 'default' } });
+    expect((await statusOf()).tree).toEqual({ state: 'pending' });
+  });
 });
 
 describe('amicus_wait on council runIds', () => {
