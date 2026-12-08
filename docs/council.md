@@ -621,7 +621,7 @@ working folder is that copy and nothing else; they never read the live project f
 |---|---|
 | `--tree` | The working tree: tracked files, plus untracked files that git does not ignore. Files are read from disk as they are. (The untyped default copies tracked files only; see below.) |
 | `--tree-ref <ref>` | The files of a git ref (branch, tag or commit). git objects are read; nothing is checked out. The commit id is recorded. |
-| `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. Each folder is checked again just before it is read; one swapped for a link during the copy is not followed (counted as `not regular files`). |
+| `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. Each folder is checked again just before it is read; one swapped for a link during the copy is not followed (counted as `not regular files`). A folder the copy leaves out whole (`.git`, `.opencode`, `.ssh`, `.gnupg`, `.config/gcloud`, a record folder) is not entered and is counted once, so one that cannot be read does not stop the copy; any other folder that cannot be read stops it (`Error: --tree-from cannot read <folder> (<code>).`). |
 | `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. |
 
 Give at most one of the three source flags. `--tree` takes no value: `--tree main` and

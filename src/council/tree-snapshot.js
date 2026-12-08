@@ -252,6 +252,9 @@ function fillFromFolder(fromDir, dir, release, deps, exclude) {
         const lower = e.name.toLowerCase();
         if (lower === '.git' || lower === '.opencode') { withheld[withheldReason(childRel)] += 1; continue; }
         if (records(childRel, true)) { withheld['amicus-records'] = (withheld['amicus-records'] || 0) + 1; continue; }
+        // Council round 4 B1: a folder the rules withhold whole (.ssh, .gnupg, .config/gcloud) is not entered, so one that
+        // cannot be read never fails the copy; counted once. Named mutant UNREADABLESECRETFAILS: delete the next line.
+        const whole = withheldReason(`${childRel}/x`, ctx); if (whole) { withheld[whole] += 1; continue; }
         // C3: the listing is old news by now; the folder is judged again just before it is read, and read by that verified path.
         const verifiedDir = folderStillPlain(childAbs, fromPhys);
         if (verifiedDir === null) { withheld['not-a-file'] += 1; continue; } // swapped for a link (or gone) since the listing

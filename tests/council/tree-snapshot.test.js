@@ -128,6 +128,60 @@ describe('snapshotFromFolder', () => {
     r.tree.release();
   });
 
+  // Council round 4 B1. Named mutant UNREADABLESECRETFAILS (tree-snapshot.js :: fillFromFolder: delete the line that
+  // skips a folder the rules withhold whole): the unreadable rows redden (the whole copy fails). "Unreadable" is stood in
+  // by the walker's readdir seam (no chmod: it means nothing on Windows), matched by the folder's own name.
+  const unreadable = (names) => {
+    const calls = [];
+    const readdirSync = (p, o) => {
+      calls.push(path.basename(p));
+      if (names.includes(path.basename(p))) { throw Object.assign(new Error('denied'), { code: 'EACCES' }); }
+      return fs.readdirSync(p, o);
+    };
+    return { readdirSync, calls };
+  };
+  const secretSource = () => {
+    const src = path.join(scratch, 'home');
+    for (const f of [['.ssh', 'id_rsa'], ['.ssh', 'known_hosts'], ['.gnupg', 'pubring.kbx'], ['.config', 'gcloud', 'creds.db'], ['.config', 'git', 'config'], ['work', 'a.txt']]) {
+      fs.mkdirSync(path.join(src, ...f.slice(0, -1)), { recursive: true });
+      fs.writeFileSync(path.join(src, ...f), 'x');
+    }
+    return src;
+  };
+
+  test('an unreadable folder the rules withhold whole (.ssh, .gnupg, .config/gcloud) is skipped and counted, not fatal', () => {
+    const src = secretSource();
+    const seam = unreadable(['.ssh', '.gnupg', 'gcloud']);
+    const r = snapshotFromFolder(src, 'run1', { tmpRoot, readdirSync: seam.readdirSync });
+    expect(r.ok).toBe(true);
+    expect(r.tree.files).toBe(2); // .config/git/config, work/a.txt
+    expect(r.tree.withheld.secret).toBe(3); // one per withheld folder
+    expect(r.tree.withheld.unreadable).toBe(0);
+    r.tree.release();
+  });
+
+  test('a readable folder withheld whole is not entered either: counted once, its listing never read', () => {
+    const src = secretSource();
+    const seam = unreadable([]);
+    const r = snapshotFromFolder(src, 'run1', { tmpRoot, readdirSync: seam.readdirSync });
+    expect(r.ok).toBe(true);
+    expect(r.tree.withheld.secret).toBe(3);
+    expect(seam.calls).not.toContain('.ssh');
+    expect(seam.calls).not.toContain('.gnupg');
+    expect(seam.calls).not.toContain('gcloud');
+    expect(seam.calls).toContain('git'); // .config/git is an ordinary folder: read and copied
+    r.tree.release();
+  });
+
+  test('an unreadable folder that is NOT withheld keeps today\'s behaviour: the whole copy fails, naming it, nothing left behind', () => {
+    const src = secretSource();
+    const seam = unreadable(['work']);
+    const r = snapshotFromFolder(src, 'run1', { tmpRoot, readdirSync: seam.readdirSync });
+    expect(r).toMatchObject({ ok: false, code: 'BAD_ARGS' });
+    expect(r.message).toMatch(/^Error: --tree-from cannot read .*work \(EACCES\)\.$/);
+    expect(fs.readdirSync(tmpRoot)).toEqual([]);
+  });
+
   test('a file over the byte cap is refused from its size, before any read', () => {
     process.env.AMICUS_TREE_MAX_MB = '1';
     const src = path.join(scratch, 'src3');

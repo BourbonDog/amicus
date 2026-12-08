@@ -49,7 +49,9 @@ All notable changes to Amicus are documented here. Format follows
   2.45 or later a `--tree-ref` copy of a partial clone goes ahead without the files whose content the
   clone does not have, and counts them as `missing` in its Notice, its record and the coverage line.
   A `--tree-from` folder swapped for a link during the copy is not followed, and a copied file is whole
-  or absent (a write that fails part-way removes what it wrote and is counted `unreadable`). Reference:
+  or absent (a write that fails part-way removes what it wrote and is counted `unreadable`). A
+  `--tree-from` folder the copy leaves out whole (`.ssh`, `.gnupg`, `.config/gcloud`, ...) is not
+  entered and is counted once, so an unreadable one does not stop the copy. Reference:
   [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 - **The copy leaves out amicus's own records.** So a seat cannot read another reviewer's opinion, an
   earlier verdict or the label map, the copy leaves out this run's `--claude-review` file,
