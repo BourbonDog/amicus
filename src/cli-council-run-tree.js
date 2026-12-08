@@ -151,7 +151,14 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
   let defaultTop = '';
   if (!named.length) {
     // No tree flag: the default is the working tree for a review run in a git repository (#307 owner ruling).
-    if (noTree || intent === 'task' || agentOverride || local.length) { return noTreeResult(agentNotice); }
+    if (noTree || intent === 'task') { return noTreeResult(agentNotice); }
+    // Council round 4 D4: seats with local tools on the live project (or --agent) get no copy, as before; inside a git
+    // repository that is said once. Named mutant LOCALTOOLSSILENT: return noTreeResult(agentNotice) here with no notice.
+    if (agentOverride || local.length) {
+      const what = agentOverride ? `--agent ${agentOverride}` : `--tools ${local.join(',')}`;
+      const inRepo = require('./council/tree-git').gitTopLevel(project, deps).ok;
+      return noTreeResult([...agentNotice, ...(inRepo ? [dflt.localToolsSkipped(what)] : [])]);
+    }
     const top = require('./council/tree-git').gitTopLevel(project, deps);
     // I2: "not a git repository" only when git said so; no git, a shim, dubious ownership or a timeout is named.
     if (!top.ok) { return noTreeResult([top.notRepo ? text.TREE_NOT_A_REPO : dflt.treeDefaultSkipped(top.reason)]); }

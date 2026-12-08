@@ -640,7 +640,11 @@ a behaviour change in this release: before it, such a run gave seats no tools. I
   which says `not a git repository` in either case: `this folder is not a git repository, so seats see
   the briefing only; pass --tree-from <dir> to give them a folder to read.`);
 - runs with `--agent` or with a local `--tools` id (`read`, `grep`, `glob`, `bash`, ...), which
-  keep what they had;
+  keep what they had: their seats use local tools on the live project folder, and a copy cannot be
+  combined with that. Inside a git repository such a run says so once, on stderr: `Notice: no
+  read-only copy of this git repository was made for the seats: this run's seats use local tools on
+  the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence
+  this notice.` (naming the run's own `--tools` ids, or `--agent <name>`);
 - runs started through the MCP server (`amicus_council_run`), which pass `--no-tree` to the run
   they start in this release; an MCP-started run has no copy, and the default for MCP is a later
   release;

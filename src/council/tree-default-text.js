@@ -33,6 +33,16 @@ function treeDefaultSkipped(reason, remedy) {
   return `${head}pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`;
 }
 
+/**
+ * Council round 4 D4: a review run inside a git repository whose seats use local tools on the live project (a local
+ * `--tools` id, or `--agent`) gets no default copy; this says so, once.
+ * @param {string} what the flag as given, e.g. `--tools read` or `--agent Build` (printed sanitised)
+ * @returns {string}
+ */
+function localToolsSkipped(what) {
+  return `Notice: no read-only copy of this git repository was made for the seats: this run's seats use local tools on the live project folder (${text.typedText(what)}), and the two cannot be combined; pass --no-tree to silence this notice.`;
+}
+
 const EMPTY_REASON = 'the copy would hold no files';
 /** @param {string} own the flag (or 'the run folder') that holds the source @returns {string} */
 const collision = (own) => `${own} holds the whole folder the seats would read`;
@@ -41,4 +51,4 @@ const collisionRefusal = (own, src) => `${own} names a folder that holds all of 
 /** @returns {string} */
 const emptyRefusal = (src) => `${src} would give the seats a copy with no files to read; name a source that holds files`;
 
-module.exports = { treeDefaultOn, treeDefaultSkipped, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, collision, collisionRefusal, emptyRefusal };
+module.exports = { treeDefaultOn, treeDefaultSkipped, localToolsSkipped, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, collision, collisionRefusal, emptyRefusal };

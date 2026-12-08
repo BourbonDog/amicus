@@ -54,6 +54,7 @@ const stdout = () => out.mock.calls.map((c) => c[0]).join('');
 const stderr = () => err.mock.calls.map((c) => c[0]).join('');
 const opts = () => runCouncil.mock.calls[0][0];
 const COPY = /Notice: seats can read a copy of (the tracked files of )?the working tree/;
+const LOCAL_NOTICE = (what) => require('../src/council/tree-default-text').localToolsSkipped(what);
 const typed = (argv, extra = {}) => handleCouncilRun(Object.assign(parseArgs(['council', 'run', ...argv]), { json: true, cwd: tmp, 'prompt-file': briefingFile, models: 'gemini,gpt,qwen', ...extra }));
 
 describe('inside a git repository', () => {
@@ -90,18 +91,30 @@ describe('inside a git repository', () => {
     expect(stderr()).not.toContain(text.AGENT_REVIEW_DEPRECATED);
   });
 
-  test('--agent Build on a review run builds none and prints the deprecation', async () => {
+  test('--agent Build on a review run builds none and prints the deprecation, then why no copy was made', async () => {
     expect(await handleCouncilRun(argsBase({ agent: 'Build' }))).toBe(0);
     expect('tree' in opts()).toBe(false);
-    expect(stderr()).toContain(`${text.AGENT_REVIEW_DEPRECATED}\n`);
+    expect(stderr()).toContain(`${text.AGENT_REVIEW_DEPRECATED}\n${LOCAL_NOTICE('--agent Build')}\n`);
+    expect(stderr().split(LOCAL_NOTICE('--agent Build')).length - 1).toBe(1);
     expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
   });
 
-  test('--tools read with an --out-dir outside the project builds none and prints no tree notice', async () => {
+  // Council round 4 D4. Named mutant LOCALTOOLSSILENT (cli-council-run-tree.js: return noTreeResult(agentNotice) for a
+  // local --tools / --agent run again, with no notice): reddens. Which runs get a tree is unchanged: none here.
+  test('--tools read with an --out-dir outside the project builds none and says once, on stderr, why no copy was made', async () => {
     expect(await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': path.join(outside, 'run') }))).toBe(0);
     expect('tree' in opts()).toBe(false);
     expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
     expect(stderr()).not.toMatch(COPY);
+    expect(LOCAL_NOTICE('--tools read')).toBe('Notice: no read-only copy of this git repository was made for the seats: this run\'s seats use local tools '
+      + 'on the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence this notice.');
+    expect(stderr().split(`${LOCAL_NOTICE('--tools read')}\n`).length - 1).toBe(1);
+    expect(stdout()).not.toContain('no read-only copy');
+  });
+
+  test('--tools read with --no-tree says nothing about the copy', async () => {
+    expect(await typed(['--no-tree'], { tools: 'read', 'out-dir': path.join(outside, 'run') })).toBe(0);
+    expect(stderr()).not.toContain('no read-only copy');
   });
 
   test('--tools webfetch keeps the default tree', async () => {
@@ -165,6 +178,12 @@ describe('not inside a git repository', () => {
 
   test('--intent task there prints nothing about trees', async () => {
     expect(await handleCouncilRun(argsBase({ intent: 'task' }))).toBe(0);
+    expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
+  });
+
+  test('--tools read there prints nothing about a copy (no default would have been made)', async () => {
+    expect(await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': path.join(outside, 'run') }))).toBe(0);
+    expect(stderr()).not.toContain('no read-only copy');
     expect(stderr()).not.toContain(text.TREE_NOT_A_REPO);
   });
 

@@ -89,7 +89,8 @@ All notable changes to Amicus are documented here. Format follows
   a run with a glm seat took 11 to 20 minutes against about 7 for a briefing-only run (a kimi arm took
   11 to 42 minutes). Pass `--no-tree` to keep the old behaviour. Not changed in this release: task
   runs, runs outside a git repository (changed only by one Notice, then briefing-only), runs with
-  `--agent` or a local `--tools` id, runs started through the MCP server (they pass `--no-tree` until
+  `--agent` or a local `--tools` id (inside a git repository changed only by one Notice saying no
+  copy was made because their seats use local tools on the live project), runs started through the MCP server (they pass `--no-tree` until
   a later step), and the Council Review GitHub Action (it runs without a checkout, so it is not in a
   repository: changed only by that Notice). If the default copy cannot be built
   (over the caps, judged from the file listing before anything is copied; a partial clone on git
