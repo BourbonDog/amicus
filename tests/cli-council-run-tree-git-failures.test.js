@@ -6,7 +6,7 @@
  * unknown home folder is no crash.
  * - "this folder is not a git repository" only when git ran and said so; git missing, a .cmd shim, dubious
  *   ownership or a timeout skip the default with that reason; a typed --tree refuses with it.
- * - os.homedir() throwing (a container with no HOME and no passwd entry) is "not the home folder".
+ * - an unknown home folder (os.homedir() throwing or empty) skips the default copy (council round 4 A4); a typed --tree goes on.
  *
  * Named mutant ALLNOTAREPO: in tree-git.js :: gitTopLevel make `const notRepo = true;`: the four
  * "is named" rows redden.
@@ -65,20 +65,31 @@ test('git saying "not a git repository" keeps the not-a-repository notice', asyn
   expect(said()).toBe(`${text.TREE_NOT_A_REPO}\n`);
 });
 
-test('an unknown home folder (os.homedir throws) is not the home folder: the default goes on to the build, no crash', async () => {
-  const deps = { commandFor: (n, a) => realGit(a), spawnSync: () => ({ status: 0, stdout: Buffer.from(`${tmp}\n`) }) };
+// Council round 4 A4 (ruling): an unknown home folder no longer fails open. The DEFAULT copy is skipped with a plain
+// reason; a typed --tree is unaffected. Named mutant UNKNOWNHOMECOPIES (cli-council-run-tree.js: drop the unknown-home
+// skip, so an unknown home is "not the home folder" again): the default rows redden.
+const UNKNOWN_HOME_NOTICE = 'Notice: the working-tree copy a review run makes by default was skipped (amicus could not determine your home folder, '
+  + 'so it cannot rule out that this repository contains it), so the seats have no read access this run and see the briefing only; '
+  + 'pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.\n';
+const topIsTmp = () => ({ commandFor: (n, a) => realGit(a), spawnSync: () => ({ status: 0, stdout: Buffer.from(`${tmp}\n`) }) });
+
+test.each([
+  ['os.homedir throws (a container with no HOME and no passwd entry)', () => { throw new Error('ENOENT: no such file or directory, uv_os_homedir'); }],
+  ['os.homedir answers an empty string', () => ''],
+])('an unknown home folder (%s): the default copy is skipped with its own reason, nothing is built', async (_label, homedir) => {
   const build = jest.fn().mockResolvedValue({ ok: false, code: 'BAD_ARGS', message: 'Error: stop here' });
-  const homedir = () => { throw new Error('ENOENT: no such file or directory, uv_os_homedir'); };
-  const r = await checkCouncilRunTree(ctx(), { ...deps, homedir, buildTreeSnapshot: build });
-  expect(build).toHaveBeenCalledTimes(1);
+  const r = await checkCouncilRunTree(ctx(), { ...topIsTmp(), homedir, buildTreeSnapshot: build });
   expect(r.error).toBeNull();
+  expect(r.tree).toBeNull();
+  expect(build).not.toHaveBeenCalled();
   await r.around(async () => 0);
-  expect(said()).toContain('was skipped (stop here)');
+  expect(said()).toBe(UNKNOWN_HOME_NOTICE);
 });
 
-test('an empty home answer is not the home folder either', async () => {
-  const deps = { commandFor: (n, a) => realGit(a), spawnSync: () => ({ status: 0, stdout: Buffer.from(`${tmp}\n`) }) };
+test('an unknown home folder does not affect a typed --tree: it goes on to the build', async () => {
   const build = jest.fn().mockResolvedValue({ ok: false, code: 'BAD_ARGS', message: 'Error: stop here' });
-  await checkCouncilRunTree(ctx(), { ...deps, homedir: () => '', buildTreeSnapshot: build });
+  const homedir = () => { throw new Error('ENOENT: no such file or directory, uv_os_homedir'); };
+  const r = await checkCouncilRunTree(ctx({ tree: true }), { ...topIsTmp(), homedir, buildTreeSnapshot: build, tmpRoot: tmp });
   expect(build).toHaveBeenCalledTimes(1);
+  expect(r.error.message).toContain('stop here');
 });

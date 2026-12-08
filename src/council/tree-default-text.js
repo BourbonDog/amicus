@@ -9,6 +9,8 @@ const text = require('./tree-text');
 const { collapseExcerpt } = require('../utils/text-sanitize');
 
 const HOME_REASON = "the repository's top folder is your home folder or contains it";
+/** Council round 4 A4: the home folder could not be determined (os.homedir() threw or was empty). */
+const UNKNOWN_HOME_REASON = 'amicus could not determine your home folder, so it cannot rule out that this repository contains it';
 
 /**
  * @param {string} top the repository top that was copied (typed by nobody; printed sanitised)
@@ -39,4 +41,4 @@ const collisionRefusal = (own, src) => `${own} names a folder that holds all of 
 /** @returns {string} */
 const emptyRefusal = (src) => `${src} would give the seats a copy with no files to read; name a source that holds files`;
 
-module.exports = { treeDefaultOn, treeDefaultSkipped, HOME_REASON, EMPTY_REASON, collision, collisionRefusal, emptyRefusal };
+module.exports = { treeDefaultOn, treeDefaultSkipped, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, collision, collisionRefusal, emptyRefusal };

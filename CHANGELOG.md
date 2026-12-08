@@ -95,8 +95,9 @@ All notable changes to Amicus are documented here. Format follows
   (over the caps, judged from the file listing before anything is copied; a partial clone on git
   older than 2.45; git missing, refusing the folder or timing out, each named in the Notice; no
   temporary folder; a temporary folder inside a git repository; a repository top that is or contains
-  your home folder; or a copy that would be empty), the
-  run goes ahead briefing-only with one Notice; a typed tree flag refuses in those cases. The same
+  your home folder, or a home folder amicus cannot determine; or a copy that would be empty), the
+  run goes ahead briefing-only with one Notice; a typed tree flag refuses in those cases (except the
+  two home-folder ones, where a typed `--tree` copies). The same
   holds when the engine refuses the default copy before launch, for any reason (an unusable copy
   folder, a `.git` above it, the placement rule, an engine that cannot list its tools, or council
   agents the engine rendered differently, say through a project's `opencode.json`), provided the same

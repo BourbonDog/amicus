@@ -688,9 +688,10 @@ made; the copy would hold no files; one of this run's own record paths (`--out-d
 leaves out whole (below); any other failure to build the copy
 (the notice prints the reason); and, only for the default, that the repository's top folder is, or
 contains, your home folder (a dotfiles repository would otherwise send personal files to every
-provider).
+provider), or that amicus could not determine your home folder (the system gave no home folder,
+for example a container with no `HOME` and no user entry), so it cannot rule that out.
 **A typed `--tree`, `--tree-ref` or `--tree-from` refuses for every reason above except the
-home-folder one** (exit 1, `BAD_ARGS`, a message starting `Error: ` that names the flag), before
+two home-folder ones** (exit 1, `BAD_ARGS`, a message starting `Error: ` that names the flag), before
 anything is launched or spent. A typed `--tree` in a repository that holds your home folder copies
 it, subject to the caps: that is how a dotfiles user opts in.
 The same holds at the engine door, for **any** refusal of a default copy there (its folder is

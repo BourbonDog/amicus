@@ -101,7 +101,8 @@ function collidingFlag(own, root, deps) {
 
 /**
  * The home folder, or null when none is known: os.homedir() throws in a container with no HOME and no passwd
- * entry, and an empty answer names no folder. Unknown is treated as "not the home folder", never as a crash.
+ * entry, and an empty answer names no folder. Never a crash; council round 4 A4: unknown skips the DEFAULT copy
+ * (it cannot be ruled out that the repository holds the home folder), a typed tree flag is unaffected.
  * @param {{homedir?: function}} deps @returns {string|null}
  */
 function knownHome(deps) {
@@ -155,8 +156,11 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     // I2: "not a git repository" only when git said so; no git, a shim, dubious ownership or a timeout is named.
     if (!top.ok) { return noTreeResult([top.notRepo ? text.TREE_NOT_A_REPO : dflt.treeDefaultSkipped(top.reason)]); }
     // A repository that holds the home folder (a dotfiles repository) would send personal files to every provider.
-    // Named mutant HOMEREPODEFAULT: replace the next condition with `false`.
-    if (coversHome(top.root, knownHome(deps))) { return noTreeResult([dflt.treeDefaultSkipped(dflt.HOME_REASON)]); }
+    // Named mutants: HOMEREPODEFAULT (replace the coversHome condition with `false`); UNKNOWNHOMECOPIES (delete the
+    // unknown-home line, so an unknown home is "not the home folder" again, failing open).
+    const home = knownHome(deps);
+    if (!home) { return noTreeResult([dflt.treeDefaultSkipped(dflt.UNKNOWN_HOME_REASON)]); }
+    if (coversHome(top.root, home)) { return noTreeResult([dflt.treeDefaultSkipped(dflt.HOME_REASON)]); }
     defaultTop = top.root;
     named.push('tree');
     defaulted = true;
