@@ -909,7 +909,10 @@ skipped with that reason in its Notice, which carries the same remedy in place o
 A folder amicus cannot read to check (a permissions error) counts as holding a `.git`, and is then
 named honestly: `the folder for the copy sits under a folder amicus could not check for a .git
 (<folder>), so it cannot show that the seats would be confined to the copy`. The engine side checks the copy's folder again before seats
-launch; a `.git` created above the copy after that check, while the seats run, is not caught. A home folder that is itself a git repository (a dotfiles repository) is the common case,
+launch; a `.git` created above the copy after that check, while the seats run, is not caught. Likewise
+each source file is checked to be a regular file, not a link, just before it is copied, but a file
+swapped for a link between that check and the read is followed: someone who can write to the source
+folder while the copy is made could put another file's content into it. A home folder that is itself a git repository (a dotfiles repository) is the common case,
 since the temporary folder often sits under it.
 
 **What judges see.** The only source material the Stage-2 judges, the debate legs and the chair
