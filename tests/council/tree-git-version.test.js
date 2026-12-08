@@ -115,7 +115,7 @@ describe('council round 2 C4: only a set value that applies to this repository i
     const cases = [{ partial: true, partialValue: '' }, { partial: true, partialValue: 'false' }, { remote: 'remote.origin.promisor false\n' },
       { remote: 'remote.origin.promisor off\nremote.up.promisor 0\n' }];
     for (const [i, cfg] of cases.entries()) {
-      for (const version of ['git version 2.44.0', 'git version 2.25.1']) { // with and without --show-scope
+      for (const version of ['git version 2.44.0', 'git version 2.25.1']) { // two old gits (round 3 read them differently)
         const { deps } = fakeGit({ version, ...cfg });
         const r = await build({ ...opts, runId: `${opts.runId}c${i}${version.length}` }, deps);
         expect(r.ok).toBe(true);
@@ -124,12 +124,20 @@ describe('council round 2 C4: only a set value that applies to this repository i
     }
   });
 
-  test.each(SOURCES)('%s: a marker present only in a global/system config proceeds when git reports its scope', async (name, opts) => {
-    for (const scope of ['global', 'system']) {
-      const { deps } = fakeGit({ version: 'git version 2.44.0', partial: true, remote: 'remote.origin.promisor true\n', scope });
-      const r = await build({ ...opts, runId: `${opts.runId}${scope}` }, deps);
-      expect(r.ok).toBe(true);
-      r.tree.release();
+  // Council round 4 C1/D3 (ruling, reverses round 3): git can use a promisor remote configured globally (or in the system
+  // config, or an included file) for this repository, so a marker in ANY scope counts. Named mutant GLOBALPROMISORSKIPPED
+  // (tree-git-version.js: read with --show-scope on git 2.26+ and skip the global and system entries again): reddens.
+  test.each(SOURCES)('%s: a marker present only in a global or system config is refused (any scope counts)', async (name, opts) => {
+    for (const version of ['git version 2.44.0', 'git version 2.26.0', 'git version 2.25.1']) {
+      for (const scope of ['global', 'system']) {
+        for (const cfg of [{ partial: true }, { remote: 'remote.origin.promisor true\n' }]) {
+          const { deps, calls } = fakeGit({ version, ...cfg, scope });
+          const r = await build(opts, deps);
+          expect(r.ok).toBe(false);
+          expect(r.message).toContain('--tree-from <dir>');
+          expect(touchedRepo(calls)).toEqual([]);
+        }
+      }
     }
   });
 });
@@ -145,7 +153,7 @@ describe('council round 3 A1: the effective configuration is read, not --local a
       expect(r.message).toContain('--tree-from <dir>');
       expect(touchedRepo(calls)).toEqual([]);
       const reads = calls.filter((c) => c[0] === 'config');
-      expect(reads).toEqual([['config', '-z', '--show-scope', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$']]);
+      expect(reads).toEqual([['config', '-z', '--get-regexp','^(extensions\\.partialclone|remote\\..*\\.promisor)$']]);
     }
   });
 
@@ -158,18 +166,17 @@ describe('council round 3 A1: the effective configuration is read, not --local a
     }
   });
 
-  test.each(SOURCES)('%s: a global marker beside a false local one proceeds; a true local one beside a global one refuses', async (name, opts) => {
+  test.each(SOURCES)('%s: a true global marker beside a false local one refuses; so does a true local one beside a false global one', async (name, opts) => {
     const quiet = fakeGit({ version: 'git version 2.44.0', entries: [{ scope: 'global', key: 'remote.g.promisor', value: 'true' }, { scope: 'local', key: 'remote.origin.promisor', value: 'false' }] });
     const r1 = await build({ ...opts, runId: `${opts.runId}q` }, quiet.deps);
-    expect(r1.ok).toBe(true);
-    r1.tree.release();
+    expect(r1.ok).toBe(false); // remote g is a promisor git can fetch from for this repository
     const loud = fakeGit({ version: 'git version 2.44.0', entries: [{ scope: 'global', key: 'remote.g.promisor', value: 'false' }, { scope: 'local', key: 'remote.origin.promisor' }] });
     const r2 = await build({ ...opts, runId: `${opts.runId}l` }, loud.deps);
     expect(r2.ok).toBe(false); // a bare key means true
   });
 
-  test.each(SOURCES)('%s: scope unknown (git older than 2.26, or an unparseable version): any effective marker refuses, fail closed', async (name, opts) => {
-    for (const version of ['git version 2.25.1', 'git version 1.8.3.1', 'garbled']) {
+  test.each(SOURCES)('%s: every old git (2.44, 2.26, older than 2.26, unparseable) reads one effective config, no scope filter', async (name, opts) => {
+    for (const version of ['git version 2.44.0', 'git version 2.26.0', 'git version 2.25.1', 'git version 1.8.3.1', 'garbled']) {
       const { deps, calls } = fakeGit({ version, partial: true, globalOnly: true });
       const r = await build({ ...opts, runId: `${opts.runId}${version.length}` }, deps);
       expect(r.ok).toBe(false);
@@ -210,13 +217,16 @@ describe('council round 3 A1 on the real git (its config read, the version stood
     return { repo, run, deps: { gitVersion: 'git version 2.44.0', childEnv: env } };
   }
 
-  test('a promisor in a file the local config includes is refused; the same marker in the global config is not', () => {
+  test('a promisor in a file the local config includes is refused; so is the same marker in the global config (round 4)', () => {
     const inc = path.join(fake, 'inc.cfg');
     fs.writeFileSync(inc, '[remote "origin"]\n\tpromisor = true\n');
+    const plain = realRepo('');
+    expect(oldGitPartialCloneRefusal(plain.repo, plain.deps)).toBeNull(); // no marker anywhere
+    plain.run(['config', 'include.path', inc.split(path.sep).join('/')]);
+    expect(oldGitPartialCloneRefusal(plain.repo, plain.deps)).toMatch(/^Error: .*--tree-from <dir>/);
+    fs.rmSync(plain.repo, { recursive: true, force: true });
     const g = realRepo('[remote "g"]\n\tpromisor = true\n[extensions]\n\tpartialClone = g\n');
-    expect(oldGitPartialCloneRefusal(g.repo, g.deps)).toBeNull(); // global only: not this repository's partial clone
-    g.run(['config', 'include.path', inc.split(path.sep).join('/')]);
-    expect(oldGitPartialCloneRefusal(g.repo, g.deps)).toMatch(/^Error: .*--tree-from <dir>/);
+    expect(oldGitPartialCloneRefusal(g.repo, g.deps)).toMatch(/^Error: .*--tree-from <dir>/); // global only: git can still use it here
   });
 });
 

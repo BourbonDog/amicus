@@ -3,7 +3,7 @@
  * #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from
  * git 2.45; on an older git a partial clone can still fetch a missing object on demand, which runs the
  * repository's own core.sshCommand, remote.<name>.uploadpack or credential.helper. So on a git older than
- * 2.45 a repository whose effective configuration declares a promisor remote (hasPromisor) is refused as a
+ * 2.45 a repository whose effective configuration (any scope) declares a promisor remote (hasPromisor) is refused as a
  * tree source (both git sources);
  * on 2.45 or later nothing extra is read.
  */
@@ -49,44 +49,29 @@ function readVersion(root, deps) {
   return value;
 }
 
-/** The first git version with `git config --show-scope`. */
-const SCOPE_MAJOR = 2;
-const SCOPE_MINOR = 26;
-/** Config scopes that do not belong to this repository: a marker there is not its partial clone. */
-const OTHER_SCOPES = new Set(['global', 'system']);
 const PROMISOR_KEYS = '^(extensions\\.partialclone|remote\\..*\\.promisor)$';
-
-/** Does this git have `git config --show-scope` (2.26 or later)? An unknown version does not. */
-function knowsScope(version) {
-  return Boolean(version) && (version.major > SCOPE_MAJOR || (version.major === SCOPE_MAJOR && version.minor >= SCOPE_MINOR));
-}
 
 /**
  * Does the configuration git will use for this repository declare a promisor remote (`extensions.partialClone` set to a
  * non-empty value that is not a false word, or a `remote.<name>.promisor` that is true)? Council round 3 A1: the
- * EFFECTIVE value is read (no `--local`, which does not follow `include.path` / `includeIf`), and only what applies to
- * this repository counts: with `--show-scope` (git 2.26 or later) a marker whose scope is `global` or `system` is not
- * counted; every other scope is (`local`, `worktree`, `command`, and a file included from the local config, which git
- * reports with the scope of the file that includes it). On a git with no `--show-scope` every effective marker counts
- * (fail closed: a global marker then refuses, and the refusal names --tree-from). A config read that fails for a reason
- * other than "nothing matched" (exit 1) counts as a marker: fail closed.
+ * EFFECTIVE value is read (no `--local`, which does not follow `include.path` / `includeIf`). Council round 4 C1/D3
+ * (ruling, reverses round 3's scope filter): a marker in ANY scope counts (local, worktree, global, system, command, an
+ * included file), because git can use a globally configured promisor remote for this repository; fail closed (the
+ * refusal names --tree-from). A config read that fails for a reason other than "nothing matched" (exit 1) counts as a
+ * marker: fail closed.
  * Named mutants: PROMISORVALUEBLIND (make `set` below return true for any value), INCLUDEDPROMISORMISSED (put `--local`
- * back into the read below: a marker in an included file is then missed).
- * @param {string} root @param {object} deps @param {{major: number, minor: number}|null} version
+ * back into the read below: a marker in an included file is then missed), GLOBALPROMISORSKIPPED (read with
+ * `--show-scope` on git 2.26 or later and skip the entries whose scope is `global` or `system`, as round 3 did).
+ * @param {string} root @param {object} deps
  * @returns {boolean}
  */
-function hasPromisor(root, deps, version) {
+function hasPromisor(root, deps) {
   const set = (value) => !/^(false|no|off|0)?$/i.test(String(value).trim()); // git's false spellings, and an empty value
-  const scoped = knowsScope(version);
-  const r = runGit(root, ['config', '-z', ...(scoped ? ['--show-scope'] : []), '--get-regexp', PROMISOR_KEYS], deps);
+  const r = runGit(root, ['config', '-z', '--get-regexp', PROMISOR_KEYS], deps);
   if (!r.ok) { return r.status !== 1; }
   const tokens = r.stdout.toString('utf8').split('\0');
   if (tokens[tokens.length - 1] === '') { tokens.pop(); }
-  const step = scoped ? 2 : 1;
-  if (tokens.length % step !== 0) { return true; } // output of an unexpected shape: fail closed
-  for (let i = 0; i < tokens.length; i += step) {
-    if (scoped && OTHER_SCOPES.has(tokens[i].trim().toLowerCase())) { continue; }
-    const entry = tokens[i + step - 1];
+  for (const entry of tokens) {
     const nl = entry.indexOf('\n');
     if (nl < 0 || set(entry.slice(nl + 1))) { return true; } // a bare key (no value) means true
   }
@@ -103,7 +88,7 @@ function hasPromisor(root, deps, version) {
 function oldGitPartialCloneRefusal(root, deps = {}) {
   const version = readVersion(root, deps);
   if (!isOld(version)) { return null; }
-  return hasPromisor(root, deps, version) ? `Error: ${treeOldGitPartialClone()}` : null;
+  return hasPromisor(root, deps) ?`Error: ${treeOldGitPartialClone()}` : null;
 }
 
 module.exports = { oldGitPartialCloneRefusal, parseGitVersion };

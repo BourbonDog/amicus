@@ -42,11 +42,10 @@ All notable changes to Amicus are documented here. Format follows
   by judges is a later step. Submodule contents are not in the copy, and with `--tree-ref` an LFS file
   is its pointer text. On git older than 2.45 a partial clone is refused as a git source (it could
   fetch from its remote and run the repository's transport commands); use `--tree-from`. The
-  configuration git uses for the repository is read as a whole, files it includes too; a value git
-  reports as coming from your global or system config does not count, and only a set value counts
-  (`extensions.partialClone` empty or `false`, or `remote.<name>.promisor=false`, is not a partial
-  clone). A git older than 2.26 cannot report where a value comes from, so there any value counts,
-  global ones included. With git
+  configuration git uses for the repository is read as a whole, and a value in any scope counts (the
+  repository's own config, files it includes, and your global or system config, which git can use for
+  this repository); only a set value counts (`extensions.partialClone` empty or `false`, or
+  `remote.<name>.promisor=false`, is not a partial clone). With git
   2.45 or later a `--tree-ref` copy of a partial clone goes ahead without the files whose content the
   clone does not have, and counts them as `missing` in its Notice, its record and the coverage line.
   A `--tree-from` folder swapped for a link during the copy is not followed, and a copied file is whole
