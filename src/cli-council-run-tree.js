@@ -208,6 +208,13 @@ async function checkCouncilRunTree({ args, project, intent, toolIds, agentOverri
     root = top.ok ? top.root : null;
     if (root) { opts.top = root; }
   }
+  // The internal --tree-roots (MCP child): a copy only from inside the folders the caller reads. Named mutant
+  // ROOTSNOTCHECKED: skip this call (tests/cli-council-run-tree-default.test.js reddens).
+  const roots = require('./council/tree-roots');
+  const verdict = roots.rootsVerdict(args['tree-roots'], root);
+  if (verdict && verdict.bad) { return refuse(verdict.bad); }
+  if (verdict && defaulted) { return noTreeResult([dflt.treeDefaultSkipped(verdict.outside, roots.OUTSIDE_ROOTS_REMEDY)], skipRecord(verdict.outside)); }
+  if (verdict) { return refuse(`the copy of the repository was refused: ${verdict.outside}; ${roots.OUTSIDE_ROOTS_REMEDY}`); }
   const clash = collidingFlag(own, root, deps);
   if (clash) {
     if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(dflt.collision(clash))], skipRecord(dflt.collision(clash))); }

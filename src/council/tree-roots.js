@@ -1,0 +1,62 @@
+/**
+ * @module council/tree-roots
+ * #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent
+ * picks the project folder, and the repository's top folder can lie above the folders the MCP server may read from;
+ * with this flag the copy is made only for a repository whose top folder is at or below one of those folders.
+ * A plain CLI run never passes it (no flag = no limit). Folders are compared physically (links resolved).
+ */
+'use strict';
+
+const path = require('path');
+const { physical } = require('./tree-exclude');
+const { typedText } = require('./tree-text');
+
+const BAD = { ok: false, message: '--tree-roots must be a JSON array of absolute folder paths' };
+
+/**
+ * @param {unknown} raw the flag as parsed (undefined/null: not given)
+ * @returns {{ok: true, roots: string[]|null}|{ok: false, message: string}} `roots: null` means no limit; `[]` allows nothing
+ */
+function parseTreeRoots(raw) {
+  if (raw === undefined || raw === null) { return { ok: true, roots: null }; }
+  if (typeof raw !== 'string') { return BAD; }
+  let list;
+  try { list = JSON.parse(raw); } catch { return BAD; }
+  if (!Array.isArray(list) || !list.every((p) => typeof p === 'string' && p !== '' && path.isAbsolute(p))) { return BAD; }
+  return { ok: true, roots: list };
+}
+
+const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+
+/**
+ * @param {string} top the folder the copy would be made from
+ * @param {string[]} roots absolute folders
+ * @returns {boolean} true unless the physical `top` equals or lies below the physical form of one root
+ */
+function outsideRoots(top, roots) {
+  const t = fold(physical(top));
+  // Named mutant ROOTSFAILOPEN: return false when `roots` is empty (an empty list would then allow every folder).
+  return !roots.some((r) => {
+    const p = fold(physical(r));
+    return t === p || t.startsWith(p.endsWith(path.sep) ? p : p + path.sep);
+  });
+}
+
+/** @param {string} top @returns {string} */
+const OUTSIDE_ROOTS_REASON = (top) => `the repository's top folder (${typedText(top)}) is not inside a folder amicus reads over MCP`;
+const OUTSIDE_ROOTS_REMEDY = 'open that folder in the MCP client or add it to AMICUS_PROJECT_ROOTS';
+
+/**
+ * The check as cli-council-run-tree.js uses it.
+ * @param {unknown} raw the `--tree-roots` value @param {string|null} root the folder the copy would be made from
+ * @returns {null|{bad: string}|{outside: string}} null: go on; bad: the flag is malformed (refuse, this message);
+ *   outside: the reason `root` is not inside the roots
+ */
+function rootsVerdict(raw, root) {
+  const parsed = parseTreeRoots(raw);
+  if (!parsed.ok) { return { bad: parsed.message }; }
+  if (!parsed.roots || !root || !outsideRoots(root, parsed.roots)) { return null; }
+  return { outside: OUTSIDE_ROOTS_REASON(root) };
+}
+
+module.exports = { parseTreeRoots, outsideRoots, rootsVerdict, OUTSIDE_ROOTS_REASON, OUTSIDE_ROOTS_REMEDY };

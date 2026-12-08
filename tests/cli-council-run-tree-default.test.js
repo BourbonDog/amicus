@@ -321,6 +321,80 @@ describe('a skipped default copy is carried as skipped.reason, the same words as
   });
 });
 
+// #307 step 3b Task 2: the internal --tree-roots limits the copy to repositories whose top folder is at or below a root.
+// Named mutant ROOTSNOTCHECKED (cli-council-run-tree.js: skip the rootsVerdict call): every "outside" test below reddens.
+describe('--tree-roots (internal, MCP child)', () => {
+  const roots = require('../src/council/tree-roots');
+  let top; let sub;
+  beforeEach(() => {
+    git('init', '-q');
+    sub = path.join(tmp, 'sub');
+    fs.mkdirSync(sub);
+    git('add', 'briefing.md');
+    top = tmp;
+  });
+  const rootsArg = (...list) => JSON.stringify(list);
+  const run = (extra, deps = {}) => checkCouncilRunTree({ args: extra, project: sub, intent: 'review', toolIds: [], runId: 'x' }, { tmpRoot: outside, homedir: () => outside, ...deps });
+  const spyBuild = () => jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 1, bytes: 1, withheld: {}, release() {} } }));
+
+  test('roots holding the repository top copy as before', async () => {
+    const r = await run({ 'tree-roots': rootsArg(top) });
+    try { expect(r.tree.source).toBe('working-tree'); expect(r.skipped).toBeNull(); } finally { r.tree.release(); }
+  });
+
+  test('roots holding only a subfolder skip the default: no snapshot built, skipped.reason set, one notice', async () => {
+    const build = spyBuild();
+    const r = await run({ 'tree-roots': rootsArg(sub) }, { buildTreeSnapshot: build });
+    expect(r.error).toBeNull();
+    expect(r.tree).toBeNull();
+    expect(build).not.toHaveBeenCalled();
+    expect(r.skipped.reason).toBe(roots.OUTSIDE_ROOTS_REASON(require('../src/council/tree-git').gitTopLevel(sub).root));
+    await r.around(async () => 0);
+    expect(stderr()).toContain(`(${r.skipped.reason})`);
+    expect(stderr()).toContain(roots.OUTSIDE_ROOTS_REMEDY);
+  });
+
+  test('an empty list skips the default', async () => {
+    const build = spyBuild();
+    const r = await run({ 'tree-roots': '[]' }, { buildTreeSnapshot: build });
+    expect(r.tree).toBeNull();
+    expect(build).not.toHaveBeenCalled();
+    expect(r.skipped.reason).toMatch(/not inside a folder amicus reads over MCP/);
+  });
+
+  test.each([['--tree', { tree: true }], ['--tree-ref HEAD', { 'tree-ref': 'HEAD' }]])('%s outside the roots is refused, nothing built', async (_n, typedArgs) => {
+    git('-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'x');
+    const build = spyBuild();
+    const r = await run({ ...typedArgs, 'tree-roots': rootsArg(sub) }, { buildTreeSnapshot: build });
+    expect(r.error.code).toBe('BAD_ARGS');
+    expect(r.error.message).toBe(`Error: the copy of the repository was refused: ${roots.OUTSIDE_ROOTS_REASON(require('../src/council/tree-git').gitTopLevel(sub).root)}; ${roots.OUTSIDE_ROOTS_REMEDY}`);
+    expect(build).not.toHaveBeenCalled();
+  });
+
+  test.each([['not JSON', 'nope'], ['a relative path', '["rel"]'], ['not an array', '{}']])('a malformed value (%s) refuses the run and never prints the value', async (_n, raw) => {
+    const r = await run({ 'tree-roots': raw });
+    expect(r.error.code).toBe('BAD_ARGS');
+    expect(r.error.message).toContain('--tree-roots');
+    expect(r.error.message).not.toContain(raw);
+  });
+
+  test('the home-folder rule still runs first: the home reason, not the roots reason', async () => {
+    const r = await run({ 'tree-roots': rootsArg(sub) }, { homedir: () => tmp });
+    expect(r.skipped.reason).toBe(require('../src/council/tree-default-text').HOME_REASON);
+  });
+
+  test('no flag behaves as before: the default copy is made', async () => {
+    const r = await run({});
+    try { expect(r.tree.source).toBe('working-tree'); } finally { r.tree.release(); }
+  });
+
+  test('through the CLI parser the flag takes the JSON as its value and the run proceeds without a copy', async () => {
+    expect(await typed(['--tree-roots', rootsArg(sub)], { cwd: sub })).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(opts().treeSkipped.reason).toMatch(/not inside a folder amicus reads over MCP/);
+  });
+});
+
 describe('the tool-seat caution', () => {
   const build = jest.fn(async () => ({ ok: true, tree: { source: 'working-tree', files: 1, bytes: 1, withheld: {}, release() {} } }));
   beforeEach(() => { build.mockClear(); });
