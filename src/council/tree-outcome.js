@@ -84,7 +84,7 @@ function treeStatusOf(run) {
     const skip = r.treeJudgesSkipped && typeof r.treeJudgesSkipped.reason === 'string' ? r.treeJudgesSkipped.reason : null;
     return { state: 'copied', source: t.source, files: t.files, bytes: t.bytes, ...(t.scope ? { scope: t.scope } : {}), ...(t.ref ? { ref: t.ref } : {}),
       ...(Number.isSafeInteger(t.notRegular) && t.notRegular > 0 ? { notRegular: t.notRegular } : {}), // D4; named mutant NOTREGULARUNSAID: drop this line
-      // #307 step 4: a skip is the later fact, so it hides `judges`. Neither key otherwise.
+      // #307 step 4: a skip is the later fact, so it hides `judges`. Neither key otherwise. Named mutant "SKIPHIDESNOTJUDGES": emit `judges` beside `judgesSkipped` (`...(skip !== null ? { judgesSkipped: skip } : {}), ...(r.treeJudges === true ? { judges: true } : {})`); reddens tests/mcp-council-judges.test.js "both recorded: judgesSkipped only".
       ...(skip !== null ? { judgesSkipped: skip } : r.treeJudges === true ? { judges: true } : {}) };
   }
   if (Array.isArray(r.seats) || r.status !== 'running') { return { state: 'none' }; }
