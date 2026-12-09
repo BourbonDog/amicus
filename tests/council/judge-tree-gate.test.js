@@ -149,6 +149,97 @@ test('3. a tree, judges typed on, the engine did not register council-judge: ref
   expect(servers).toHaveLength(1);
   expect(notices).toEqual([]);
   expect(run()).not.toHaveProperty('treeJudgesSkipped');
+  expect(o.judgeTree).toBe(false); // fix round 1, minor 3: a refused run never says its judges read
+});
+
+/**
+ * Fix round 1, Important 2: on a DEFAULT copy with judges TYPED on, a refusal of the judge agent is the run's error as
+ * it is: no restart, the copy kept, no notice, the attempt's server handed back like any refused run's.
+ */
+describe('a default copy, judges typed on, the judge agent refused', () => {
+  test.each([
+    ['council-judge not registered', omitJudge],
+    ['council-judge rendered wrongly in the copy folder only', (name, dir, r) => (name === 'council-judge' && dir === snap ? [...r, WIDEN] : r)],
+  ])('%s: the judge refusal stands, the copy is kept', async (_n, edit) => {
+    const { servers, o, tree, deps } = harness({ defaulted: true, extra: { treeJudges: true } });
+    deps.listEngineAgentsFn = renderLister(edit);
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error).not.toBeNull();
+    expect(gate.error.message).toContain('council-judge');
+    expect(gate.error.message).not.toContain('this run has no copy');
+    expect(gate.error.agent).toBe('council-judge');
+    expect(o.tree).toBe(tree);
+    expect(tree.released).toBe(0);
+    expect(notices).toEqual([]);
+    expect(servers).toHaveLength(1);
+    expect(servers[0].closes).toBe(0); // as any refused run: run.js finalize closes it
+    expect(gate.sharedServer.server).toBe(servers[0]);
+    expect(o.judgeTree).toBe(false);
+    expect(run()).not.toHaveProperty('treeSkipped');
+  });
+});
+
+/**
+ * Fix round 1, minor 1: judges dropped (attempt 1), then the default copy dropped (attempt 2 refused at the copy), then
+ * the no-copy run passes (attempt 3, whose engine start fails: its degrade is the only one, delivered once).
+ */
+test('judge dropped, then the default copy dropped: the run ends with no copy and no judge record', async () => {
+  const { createDegradeSink } = require('../../src/council/run-degrade');
+  const { servers, o, tree, deps } = harness({ defaulted: true });
+  deps.treeJudgesDefault = true;
+  let starts = 0;
+  const start = deps.startOpenCodeServerFn;
+  deps.startOpenCodeServerFn = async (...a) => { starts += 1; if (starts === 3) { throw new Error('third start failed'); } return start(...a); };
+  // Attempt 1: no judge registered. Attempt 2: the seat widened at the copy. Attempt 3 (no server): render o's own agents.
+  deps.listEngineAgentsFn = jest.fn(async (shared, dir) => {
+    const agents = shared ? shared.server.agents : o.councilAgents;
+    return Object.keys(agents).filter((n) => n !== 'council-judge' || starts !== 1).map((name) => ({ name, mode: 'primary',
+      permission: [...rendered(agents[name]), ...(name === 'council-seat' && dir === snap ? [WIDEN] : [])] }));
+  });
+  const checkpoints = [];
+  const realCheckpoint = runState.checkpoint;
+  const spy = jest.spyOn(runState, 'checkpoint').mockImplementation((d, patch) => { checkpoints.push(patch); return realCheckpoint(d, patch); });
+  const degraded = { value: false };
+  const lines = [];
+  const degrade = createDegradeSink({ runDir, degraded, write: (s) => lines.push(s) });
+  try {
+    const gate = await seatToolsGate(o, deps, degrade);
+    expect(gate.error).toBeNull();
+  } finally { spy.mockRestore(); }
+  expect(o.tree).toBeUndefined();
+  expect(tree.released).toBe(1);
+  expect(o.judgeTree).toBe(false);
+  expect(Object.keys(o.councilAgents).sort()).toEqual(['council-seat', 'council-support']);
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toMatch(/^Notice: the working-tree copy a review run makes by default was skipped \(/);
+  expect(o.treeSkipped).toBeDefined();
+  expect(o.treeJudgesSkipped).toBeUndefined();
+  expect(run()).not.toHaveProperty('treeJudgesSkipped');
+  const last = checkpoints.filter((p) => 'treeJudgesSkipped' in p).pop();
+  if (last) { expect(last.treeJudgesSkipped).toBeUndefined(); }
+  expect(starts).toBe(3);
+  expect(servers).toHaveLength(2);
+  expect(servers.map((s) => s.closes)).toEqual([1, 1]);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toContain('third start failed');
+  expect(run().degrades).toHaveLength(1);
+});
+
+/**
+ * Fix round 1, Important 1: on a run with no judge reading the launch check's refusals keep exactly the keys they had
+ * (finalize writes the whole error object into run.json). Named mutant AGENTKEYALWAYS reddens both rows.
+ */
+describe('no judge reading: refusals keep code, message and reason only', () => {
+  const { validateSeatToolsAgainstEngine } = require('../../src/council/run-seat-tools');
+  const DENY = { permission: '*', pattern: '*', action: 'deny' };
+  test.each([
+    ['a seat mismatch', [{ name: 'council-seat', mode: 'primary', permission: [DENY, WIDEN] }, { name: 'council-support', mode: 'primary', permission: [DENY] }]],
+    ['council-support missing', [{ name: 'council-seat', mode: 'primary', permission: [DENY] }]],
+  ])('%s', async (_n, list) => {
+    const o = { councilAgents: buildCouncilAgents({ tools: [] }), seatTools: [], runDir, project, judgeTree: false };
+    const { error } = await validateSeatToolsAgainstEngine(o, null, { listEngineAgentsFn: async () => list });
+    expect(Object.keys(error).sort()).toEqual(['code', 'message', 'reason']);
+  });
 });
 
 test('4. a default tree, judges wanted by default, council-judge not registered: judges drop reading, the copy stays', async () => {

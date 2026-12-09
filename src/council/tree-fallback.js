@@ -20,7 +20,8 @@
  * 'council-judge'`) and nobody typed --tree-judges / --no-tree-judges, the server is released exactly as the default-copy
  * fallback releases it, judge reading is dropped (the copy stays for the seats) and the gate runs once more; on success
  * the TREE_JUDGES_SKIPPED notice prints and run.json records `treeJudgesSkipped`. That branch runs before the
- * default-copy one, which can still apply to the attempt it leaves (each branch at most once per run).
+ * default-copy one, which can still apply to the attempt it leaves (each branch at most once per run). A judge-agent
+ * refusal with judges TYPED on restarts nothing: it is returned as it is, the copy kept (fix round 1).
  */
 'use strict';
 
@@ -67,6 +68,7 @@ async function seatToolsGate(o, deps, degrade) {
   const judgeWish = jt.judgeTreeWanted(o, dflt);
   const judgeFallsBack = judgeWish.wanted && !judgeWish.typed && !!o.tree;
   let skipReason; // set once the default copy is dropped: the reason a typed-on judge run then names
+  let judgeRecorded = false; // treeJudgesSkipped was checkpointed to run.json
   const seen = new Set(); // route notices print once even when the server starts twice
   // Review M2: on a default tree the first attempt's degrades (a failed engine start) are held, and recorded only if that
   // attempt is the one that stands; a restart drops them, so only the surviving attempt's outcome is recorded and printed.
@@ -100,12 +102,15 @@ async function seatToolsGate(o, deps, degrade) {
     gate = await prepare();
     if (!gate.error) {
       say(require('./tree-text').TREE_JUDGES_SKIPPED(reason));
-      try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: o.treeJudgesSkipped }); } catch { /* best effort, like the notice */ }
+      try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: o.treeJudgesSkipped }); judgeRecorded = true; } catch { /* best effort, like the notice */ }
     }
   }
+  // Fix round 1 (Important 2): a refusal of the judge agent when judges were TYPED on is the run's error as it is; it
+  // never drops a default copy (which would hide the real refusal behind "this run has no copy").
+  const judgeTypedRefusal = !!(gate.error && gate.error.agent === 'council-judge' && judgeWish.typed);
   // Named mutants: DEFAULTRENDERABORTS (add `&& gate.toolsUnlisted` to the condition: only the old reasons fall back),
   // FALLBACKLOOPS (make this `if` a `while`: a refusal that persists without the tree would restart again and again).
-  if (gate.error && defaulted) {
+  if (gate.error && defaulted && !judgeTypedRefusal) {
     const reason = refusalReason(gate);
     // A server started with the tree's council agents is closed before the no-tree start. These restarts are the only
     // pre-launch close sites besides run.js's finalize (no leg exists yet). Named mutant RESTARTLEAKSSERVER: delete the
@@ -114,6 +119,11 @@ async function seatToolsGate(o, deps, degrade) {
     // both keys leave run.json there.
     await releaseAttempt(gate);
     dropDefaultTree(o);
+    // Fix round 1 (minor 1): the run ends with no copy, and the copy-skipped record says why; a judge drop is moot.
+    if (o.treeJudgesSkipped) {
+      delete o.treeJudgesSkipped;
+      if (judgeRecorded) { try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: undefined }); } catch { /* best effort */ } }
+    }
     skipReason = reason; // a typed-on judge run now refuses for want of a copy, naming this
     sink = degrade;
     gate = await prepare();
@@ -124,6 +134,7 @@ async function seatToolsGate(o, deps, degrade) {
       try { require('./run-state').checkpoint(o.runDir, { treeSkipped: o.treeSkipped }); } catch { /* best effort, like the notice */ }
     }
   }
+  if (gate.error) { o.judgeTree = false; } // fix round 1 (minor 3): a refused run never says its judges read
   for (const r of held) { degrade.note(r); } // no restart: the first attempt stands, and so do its degrades
   // A2/C3: the copy is announced only now that the engine door has accepted it. Named mutant ANNOUNCEBEFOREDOOR lives in
   // cli-council-run-tree.js (print the notices before fn() again).

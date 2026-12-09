@@ -8,7 +8,8 @@
  * the fallback notice prints once, each route notice prints once, the gate restarts at most once, and run.json's
  * `sharedServer` record is the second start's alone.
  *
- * Named mutant RESTARTLEAKSSERVER (delete `await server.releaseRunServer(gate.sharedServer);`): the close row reddens.
+ * Named mutant RESTARTLEAKSSERVER (delete `await server.releaseRunServer(g.sharedServer);` in tree-fallback.js's
+ * releaseAttempt helper, which both restarts share): the close row reddens.
  */
 const fs = require('fs');
 const os = require('os');

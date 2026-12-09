@@ -225,13 +225,16 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
     // way — a caller cannot tell which check caught the tree from the message.
     // Council round 2 review I1: the sentences (an external_directory allow/ask has its own) live in launch-check-text.js.
     // `agent` is passed for a permission mismatch only; a fields mismatch keeps the general sentence.
-    // #307 step 4: `name` is the agent whose check failed (every refusal in the agent loop carries it as `error.agent`).
+    // #307 step 4 (fix round 1): `name` is the agent whose check failed; only a council-judge refusal carries it as
+    // `error.agent` (finalize writes the whole error into run.json, so the other two keep code/message/reason only).
+    // Named mutant "AGENTKEYALWAYS": make `tag` return `{ agent: name }` for every agent; reddens tests/council/judge-tree-gate.test.js "no judge reading: refusals keep code, message and reason only"
+    const tag = (name) => (name === 'council-judge' ? { agent: name } : {});
     const renderMismatch = (reason, dir, agent, name) => ({
       error: {
         code: 'BAD_ARGS',
         message: require('./launch-check-text').renderMismatchMessage(reason, dir, agent, name),
         reason: require('./launch-check-text').renderMismatchReason(reason, agent),
-        agent: name,
+        ...tag(name),
       },
     });
     const directories = verificationDirectories(o);
@@ -257,7 +260,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
       for (const [name, allowlist] of [['council-seat', o.seatTools || []], ['council-support', []], ...(o.judgeTree ? [['council-judge', require('./judge-tree').judgeToolIds()]] : [])]) {
         const agent = list.find((a) => a.name === name);
         if (!agent) {
-          return { error: { code: 'BAD_ARGS', message: `Error: the engine did not register ${name}`, reason: `the engine did not register ${name}`, agent: name } };
+          return { error: { code: 'BAD_ARGS', message: `Error: the engine did not register ${name}`, reason: `the engine did not register ${name}`, ...tag(name) } };
         }
         const verified = verifyAgentRendering(Array.isArray(agent.permission) ? agent.permission : [], allowlist);
         // #307 5c fix round 1 (I1): a re-added tool-output allow gets its own refusal, not the config-blaming one.
@@ -265,7 +268,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
           const { toolOutputRefusal, toolOutputReason } = require('./run-seat-tools-verify');
           const registered = o.councilAgents[name] && o.councilAgents[name].permission && o.councilAgents[name].permission.external_directory;
           const denied = registered && typeof registered === 'object' ? Object.keys(registered).find((k) => k !== '*') : undefined; // D6: the glob this run registered, by key not position
-          return { error: { code: 'BAD_ARGS', message: toolOutputRefusal({ agent: name, directory: dir, allowed: verified.toolOutputAllowed, denied }), reason: toolOutputReason(name), agent: name } };
+          return { error: { code: 'BAD_ARGS', message: toolOutputRefusal({ agent: name, directory: dir, allowed: verified.toolOutputAllowed, denied }), reason: toolOutputReason(name), ...tag(name) } };
         }
         if (!verified.ok) { return renderMismatch(verified.reason, dir, name, name); }
         // Ruling P2-R53 (B1, round 6): verifyAgentRendering only ever checked
