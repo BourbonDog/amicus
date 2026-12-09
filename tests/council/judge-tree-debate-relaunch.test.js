@@ -167,3 +167,65 @@ describe('a round that launches nothing never asks about the copy', () => {
     expect(notes).toHaveLength(0);
   });
 });
+
+// Fix round 2: every FRESH debate launch asks about the copy at its own launch.
+describe('every fresh debate launch checks the copy at its own launch', () => {
+  const REV = (w) => w.models.map((m, i) => mkLeg(m, GOOD_REVOTE, w.waveId, i + 1));
+
+  test('the copy removed after the defence solo and before the re-vote wave: the wave is no-tools, one note, no judgesRead', async () => {
+    const { ctx, solos, waves, notes } = makeRun({ rmAfter: 'r-d1' });
+    const res = await go(ctx, inputOf());
+    expect(solos[0].role).toBe('judge');
+    expect(waves).toHaveLength(1);
+    noTools(waves[0]);
+    expect(waves[0].prompt.startsWith(dbrief.DEBATE_NO_TOOLS_PREAMBLE)).toBe(true);
+    expect(waves[0].prompt).not.toContain(DEBATE_TREE_PREAMBLE);
+    expect(lost(notes)).toHaveLength(1);
+    expect(lost(notes)[0].why).toContain('when the debate round started');
+    expect(res.debatedInput.meta).not.toHaveProperty('judgesRead');
+  });
+
+  test('two raisers, the copy gone before the round: both defence solos are no-tools; one note in all', async () => {
+    const { ctx, solos, notes, gone } = makeRun({ onSolo: (opts) => mkLeg(opts.model, opts.model === 'gemini' ? GOOD_A : GOOD_B, opts.waveId) });
+    gone();
+    await go(ctx, inputOf({ second: true }));
+    const firsts = solos.filter(s => /^r-d\d$/.test(s.waveId));
+    expect(firsts).toHaveLength(2);
+    for (const s of firsts) { noTools(s); expect(s.prompt.startsWith(dbrief.DEBATE_NO_TOOLS_PREAMBLE)).toBe(true); }
+    expect(lost(notes)).toHaveLength(1);
+  });
+
+  test('the copy present throughout: every fresh launch reads (judgesReadNow consulted once per fresh launch, counted through o.tree reads); judgesRead kept', async () => {
+    const { ctx, o, solos, waves, notes } = makeRun({ onSolo: (opts) => mkLeg(opts.model, opts.model === 'gemini' ? GOOD_A : GOOD_B, opts.waveId) });
+    const tree = o.tree; let reads = 0;
+    Object.defineProperty(o, 'tree', { get() { reads += 1; return tree; }, configurable: true });
+    const res = await go(ctx, inputOf({ second: true }));
+    for (const opts of [...solos, ...waves]) { expect(opts.role).toBe('judge'); }
+    expect(solos).toHaveLength(2);
+    expect(waves).toHaveLength(1);
+    expect(reads).toBe(2 * (solos.length + waves.length)); // two reads of o.tree per fresh launch: usableTreeDir's check, then the folder for the options; a retry would add more
+    expect(res.debatedInput.meta.judgesRead).toBe(true);
+    expect(lost(notes)).toHaveLength(0);
+  });
+
+  test('a repair retry after the copy was removed: no role, no note, and the round still reads throughout', async () => {
+    const { ctx, solos, notes } = makeRun({ rmAfter: 'r-d1',
+      onSolo: (opts) => mkLeg('gemini', opts.waveId === 'r-d1' ? 'prose with no JSON block at all' : defenseOut([{ id: 'A1', action: 'withdraw' }]), opts.waveId),
+      onWave: () => { throw new Error('no re-vote wave expected: the repair withdrew, so nothing is re-voted'); } });
+    const res = await go(ctx, inputOf());
+    expect(solos.map(s => s.waveId)).toEqual(['r-d1', 'r-d1r']);
+    expect(solos[0].role).toBe('judge');
+    noTools(solos[1]);
+    expect(notes).toHaveLength(0);
+    expect(res.debatedInput.meta.judgesRead).toBe(true);
+  });
+
+  test('a non-reading run returns the very same input object', async () => {
+    const { ctx } = makeRun({ reading: false });
+    const input = inputOf({ judgesRead: false });
+    const res = await go(ctx, input);
+    expect(res.debatedInput.meta).not.toHaveProperty('judgesRead');
+    const again = await go(makeRun({ reading: false }).ctx, input);
+    expect(again.debatedInput).toEqual(res.debatedInput);
+  });
+});

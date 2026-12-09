@@ -44,11 +44,12 @@ const { legOpts, legRow, runRevoteWave } = require('./run-debate-revote');
  * @param {Array<object>} findings that raiser's contested/disputed findings
  * @param {number} idx defense-wave position (names the waveId)
  * @param {function(string): string} aliasOf seat key → bench alias
- * @param {object} round runDebate's debateRound(ctx): `round.reads()` says whether this leg reads the copy (a fresh brief and a promoted relaunch do, a repair never does)
+ * @param {object} round runDebate's debateRound(ctx): `round.ask` is called once, at this solo's own launch (a fresh brief and a promoted relaunch read the copy, a repair never does)
  */
 async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, round) {
   const raiserAlias = aliasOf(raiserKey);
-  const brief = dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent, tree: round.reads() });
+  const reads = round.ask('the debate round'); // no await between here and the launch below: the text and the options share this one answer
+  const brief = dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent, tree: reads });
   const waveId = `${ctx.o.runId}-d${idx + 1}`;
   const expectedIds = findings.map(f => f.id);
   // Record the sub-wave BEFORE launching: `amicus abort` cascades over stages[].waveIds
@@ -56,7 +57,7 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, round) {
   // launch leaves an in-flight leg reachable only by the pid kill. The v4.0.1
   // abort-cascade fix must hold for debate stages too.
   runState.appendStageWave(ctx.o.runDir, 'debate-defense', waveId);
-  const res = await ctx.launchers.launchSolo({ ...legOpts(ctx, waveId), ...round.launchOpt(), model: raiserAlias, prompt: brief });
+  const res = await ctx.launchers.launchSolo({ ...legOpts(ctx, waveId), ...round.launchOpt(reads), model: raiserAlias, prompt: brief });
   ctx.addWave(res.wave);
   if (isAbortExit(res.exitCode)) { return { raiser: raiserKey, aborted: res.exitCode }; }
   let leg = res.leg && res.leg.status === 'complete' ? res.leg : null;
@@ -80,7 +81,7 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, round) {
       ...legOpts(ctx, repairId), model: raiserAlias,
       // ⚠️ LC-12: a repair solo is a fresh session — the defense that failed rides along.
       // #257 R-X33 (owner A′): a promoted defence is RELAUNCHED with its ORIGINAL brief — a repair prompt never carries its deliberation (Named mutant "DEFENSERELAUNCHISREPAIR": `promoted: false` for `promoted: isPromotedLeg(leg)` below; reddens tests/council/run-debate.test.js "#257 R-X33: a promoted defence's one repair is a RELAUNCH — its prompt is byte-identical to the -d1 brief").
-      ...retryLaunch(ctx, { promoted: isPromotedLeg(leg), reads: round.reads(), round, fresh: brief,
+      ...retryLaunch(ctx, { promoted: isPromotedLeg(leg), reads, round, fresh: brief,
         blind: () => dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent }),
         repair: () => dbrief.buildDefenseRepairPrompt({ errors: parsed.errors, defense: leg.summary }) }),
     });

@@ -34,7 +34,7 @@ src/
 │   ├── council-agents.js
 │   ├── coverage-tree.js
 │   ├── coverage.js
-│   ├── debate-relaunch.js  # #307 step 4, Task 8 (fix round 1): which launch options and which prompt a debate leg gets when the judges read the
+│   ├── debate-relaunch.js  # Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8).
 │   ├── debate.js
 │   ├── doctor-seat-promotion.js
 │   ├── findings-lost-note.js
@@ -694,7 +694,7 @@ evals/
 | `council/council-agents.js` |  | `buildCouncilAgents()`, `SEAT_READ_DENY_PATTERNS` |
 | `council/coverage-tree.js` |  | `sanitizeTree()`, `treeSeatsClause()`, `treeUnavailableClause()` |
 | `council/coverage.js` |  | `verdictCoverageOpts()`, `headerField()`, `readCoverageFile()`, `checkDeclared()`, `buildCoverage()` |
-| `council/debate-relaunch.js` | #307 step 4, Task 8 (fix round 1): which launch options and which prompt a debate leg gets when the judges read the | `legOpts()`, `debateRound()`, `retryLaunch()` |
+| `council/debate-relaunch.js` | Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8). | `legOpts()`, `debateRound()`, `retryLaunch()` |
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
 | `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
 | `council/findings-lost-note.js` |  | `findingsLostNote()`, `noteFindingsLost()` |
