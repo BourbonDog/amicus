@@ -130,6 +130,7 @@ function preflightSeatTools(o) {
       };
     }
   }
+  // Named mutant "JUDGEALWAYS": `judgeTools: require('./judge-tree').judgeToolIds()` (drop the o.judgeTree test); reddens tests/council/judge-tree-gate.test.js "1. no tree, judges not wanted: two agents registered and asked about, as before (the byte-identical pin)"
   return {
     error: null,
     seatTools: seatPolicy.tools,
