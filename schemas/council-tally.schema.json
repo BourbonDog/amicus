@@ -28,7 +28,7 @@
         },
         "judgesRead": {
           "type": "boolean",
-          "description": "The run's judge wave was launched with read tools on the copy the seats read, so two agreeing peers lift a raiser's unchecked mark."
+          "description": "The run's judge wave was launched with read tools on the copy the seats read, so two agreeing peers lift a raiser's unchecked mark. Hand-assembled input: set it true only if every voting judge had read tools on the copy for the whole of judging and any debate."
         },
         "intent": {
           "enum": ["review", "task"],

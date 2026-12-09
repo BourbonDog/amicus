@@ -38,7 +38,6 @@ beforeEach(() => {
 afterEach(() => { out.mockRestore(); err.mockRestore(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 const stdout = () => out.mock.calls.map((c) => c[0]).join('');
-const listing = () => fs.readdirSync(tmp).sort();
 const run = (argv, extra = {}) => handleCouncilRun(Object.assign(parseArgs(['council', 'run', ...argv]), { json: true, cwd: tmp, 'prompt-file': briefingFile, models: 'gemini,gpt,qwen', ...extra }));
 const forwarded = () => runCouncil.mock.calls[0][0];
 
@@ -130,11 +129,9 @@ describe('validated before the engine starts', () => {
     expect(text.TREE_JUDGES_NO_COPY('x')).toContain('(x)');
   });
 
-  test('a refusal leaves the folder as a tree refusal does, and a copy it held is released', async () => {
-    const before = listing();
+  test('a refusal over a prepared copy launches nothing and reports the conflict', async () => {
     await run(['--tree-judges', '--no-tree-judges'], { 'tree-from': 'prepared' });
     expect(runCouncil).not.toHaveBeenCalled();
-    expect(listing()).toEqual(before);
     expect(JSON.parse(stdout()).error.message).toBe(`Error: ${text.TREE_JUDGES_CONFLICT}`);
   });
 
@@ -157,6 +154,12 @@ describe('checkTreeJudges releases a copy it refuses over', () => {
     expect(around).toHaveBeenCalledTimes(1);
     around.mockClear();
     expect(await checkTreeJudges({ 'tree-judges': true }, { tr })).toEqual({ treeJudges: true });
+    expect(around).not.toHaveBeenCalled();
+  });
+  test('a refusal on a tr that holds no copy does not call around (it would re-print the skip notices)', async () => {
+    const around = jest.fn(async (fn) => fn());
+    const bad = await checkTreeJudges({ 'tree-judges': true, 'no-tree-judges': true }, { tr: { tree: null, skipped: { reason: 'r' }, around } });
+    expect(bad.error.message).toBe(`Error: ${text.TREE_JUDGES_CONFLICT}`);
     expect(around).not.toHaveBeenCalled();
   });
 });

@@ -87,7 +87,7 @@ function buildCouncilAgents({ tools = [], judgeTools = null, env = process.env }
     // reddens tests/council/council-agents.test.js "the judge gets exactly the judge tools, not the seat tools".
     agents['council-judge'] = toolAgent({
       tools: judgeTools, env,
-      description: `Council stage-2 judge: reads a copy of the repository with ${judgeTools.join(', ')}; nothing else.`,
+      description: `Council stage-2 judge and debate leg: reads a copy of the repository with ${judgeTools.join(', ')}; nothing else.`,
     });
   }
   return agents;

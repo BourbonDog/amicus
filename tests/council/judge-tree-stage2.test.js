@@ -243,11 +243,11 @@ describe('judge-tree.js helpers', () => {
     const n = judgeTreeLostNote({ typed: false, stage: 'the debate round' });
     expect(n).toEqual({ kind: 'info', channel: 'judge-tree-lost', what: 'judges could not read the copy',
       why: 'the copy of the project was no longer in its temporary folder when the debate round started',
-      effect: 'judges saw the reviews and the briefing material only; a raiser\'s unchecked mark is lifted only if the whole material was shown',
+      effect: "from the debate round on, judge and debate legs had no read tools and saw the reviews and the briefing material only; a raiser's unchecked mark is lifted only if the whole material was shown",
       remedy: 'run again; if a cleaner removes temporary files during long runs, exclude the amicus copy folder' });
     const t = judgeTreeLostNote({ typed: true, stage: 'judging' });
     expect(t.kind).toBe('degrade');
-    expect(t.effect).toBe('judges saw the reviews and the briefing material only; a raiser\'s unchecked mark is lifted only if the whole material was shown; will exit degraded (2)');
+    expect(t.effect).toBe("from judging on, judge and debate legs had no read tools and saw the reviews and the briefing material only; a raiser's unchecked mark is lifted only if the whole material was shown; will exit degraded (2)");
   });
 
   test('judgeTree not true: false, no note, nothing written', () => {

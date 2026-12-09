@@ -1,9 +1,9 @@
 // tests/council/judges-read-chain.test.js
 'use strict';
-// #307 step 4, Task 7: the judgesRead flag crosses every hop the judgeMaterial flag crosses, through the REAL
-// functions: buildTallyInput -> tally (provisional) -> applyDebate (spreads the tally input) -> run-finish's
-// meta spread -> tally (final) -> writeTallyFiles (tally.json). RED at HEAD: buildTallyInput drops the key.
-// Named mutant "DEBATEDROPSREAD" (not applied; the hop is a spread): applyDebate would rebuild meta without the key.
+// #307 step 4, Task 7: the judgesRead flag crosses every hop the judgeMaterial flag crosses: buildTallyInput -> tally
+// (provisional) -> applyDebate (spreads the tally input) -> run-finish's meta spread -> tally (final) -> writeTallyFiles
+// (tally.json). All hops call the real functions except run-finish's meta spread, which is an inline expression in
+// finishRun (not exported) and is MIRRORED here by a line copied from it. RED at HEAD: buildTallyInput drops the key.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -20,7 +20,7 @@ const inputFor = (extra) => buildTallyInput({
   judgeResults: ['b', 'c'].map((judge) => ({ ok: true, judge, order: ['a'], adjudications: [{ id: 'F1', verdict: 'agree' }] })),
 });
 
-test('judgesRead survives buildTallyInput, tally, the debate reassembly, the run-finish meta spread and tally.json, and lifts the mark at the end', () => {
+test('judgesRead survives buildTallyInput, tally, the debate reassembly, a mirrored copy of the run-finish meta spread and tally.json, and lifts the mark at the end', () => {
   const cut = 'x'.repeat(JUDGE_MATERIAL_CAP_CHARS + 1);
   expect(judgesSawMaterial({ briefing: cut })).toBe(false);          // the material was cut: judgeMaterial stays out
   const input = inputFor({ judgeMaterial: judgesSawMaterial({ briefing: cut }), judgesRead: true });
@@ -29,7 +29,7 @@ test('judgesRead survives buildTallyInput, tally, the debate reassembly, the run
   expect(tally(input).findings[0].tier).toBe('Confirmed');           // the provisional tally already lifts
   const { input: debated } = applyDebate({ tallyInput: input, defenseByRaiser: {}, revoteByJudge: {} });
   expect(debated.meta.judgesRead).toBe(true);
-  const finalInput = { ...debated, meta: { ...debated.meta, chair: 'z' } };   // run-finish.js :: finishRun
+  const finalInput = { ...debated, meta: { ...debated.meta, chair: 'z' } };   // MIRRORS run-finish.js :: finishRun (line 39), which is not callable on its own
   const record = tally(finalInput);
   expect(record.meta.judgesRead).toBe(true);
   expect(record.findings[0].tier).toBe('Confirmed');

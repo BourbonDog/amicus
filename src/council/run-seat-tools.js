@@ -166,7 +166,7 @@ function preflightSeatTools(o) {
  *    never injected, so verification always runs and a missing list always
  *    refuses. When verifiable, every directory in run-seat-tools-verify.js ::
  *    verificationDirectories (ruling P2-R39 adds `_scratch`) is checked
- *    against council-seat/council-support's rendered rules
+ *    against council-seat/council-support's (and council-judge's) rules
  *    (run-seat-tools-verify.js :: verifyAgentRendering). Named mutant
  *    TRIPWIREOFF: skipping this whole block leaves a widened agent undetected.
  * @param {object} o intent/tools/seatTools/seatToolsLocal/councilAgents/runDir/project

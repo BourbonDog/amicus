@@ -36,7 +36,7 @@ function noCopyReason({ args, intent, agent, tools, tr }) {
  */
 async function checkTreeJudges(args, ctx) {
   const result = judgesAsked(args, ctx);
-  if (result.error && ctx.tr && typeof ctx.tr.around === 'function') { await ctx.tr.around(async () => null); }
+  if (result.error && ctx.tr && ctx.tr.tree && typeof ctx.tr.around === 'function') { await ctx.tr.around(async () => null); }
   return result;
 }
 

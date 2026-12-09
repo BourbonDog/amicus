@@ -12,8 +12,9 @@
  * `directoryForRole(opts, agent)` is the gate on the engine's tool-exec folder (spec §6 judge
  * isolation, P2-R11 review). Every launch is scoped to `opts.project`; the only exceptions are a
  * stage-1 seat launch and a judge launch that really runs as council-judge, and only when they pass
- * `opts.directory`. Debate and chair legs (and a judge that fell back to an agent with no tools, or
- * runs under an `--agent` override) never get the redirect, so `_scratch` cannot be escaped.
+ * `opts.directory`. Chair legs, repairs, and any judge or debate leg not running as `council-judge` (the agent
+ * is not registered, or an `--agent` override is in force) stay scoped to `opts.project`; a judge or debate
+ * launch that does run as `council-judge` is redirected only to `opts.directory`, which the caller sets to the copy.
  */
 
 'use strict';

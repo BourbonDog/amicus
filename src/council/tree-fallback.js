@@ -68,7 +68,6 @@ async function seatToolsGate(o, deps, degrade) {
   const judgeWish = jt.judgeTreeWanted(o, dflt);
   const judgeFallsBack = judgeWish.wanted && !judgeWish.typed && !!o.tree;
   let skipReason; // set once the default copy is dropped: the reason a typed-on judge run then names
-  let judgeRecorded = false; // treeJudgesSkipped was checkpointed to run.json
   const seen = new Set(); // route notices print once even when the server starts twice
   // Review M2: on a default tree the first attempt's degrades (a failed engine start) are held, and recorded only if that
   // attempt is the one that stands; a restart drops them, so only the surviving attempt's outcome is recorded and printed.
@@ -102,7 +101,7 @@ async function seatToolsGate(o, deps, degrade) {
     gate = await prepare();
     if (!gate.error) {
       say(require('./tree-text').TREE_JUDGES_SKIPPED(reason));
-      try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: o.treeJudgesSkipped }); judgeRecorded = true; } catch { /* best effort, like the notice */ }
+      try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: o.treeJudgesSkipped }); } catch { /* best effort, like the notice */ }
     }
   }
   // Fix round 1 (Important 2): a refusal of the judge agent when judges were TYPED on is the run's error as it is; it
@@ -120,10 +119,7 @@ async function seatToolsGate(o, deps, degrade) {
     await releaseAttempt(gate);
     dropDefaultTree(o);
     // Fix round 1 (minor 1): the run ends with no copy, and the copy-skipped record says why; a judge drop is moot.
-    if (o.treeJudgesSkipped) {
-      delete o.treeJudgesSkipped;
-      if (judgeRecorded) { try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: undefined }); } catch { /* best effort */ } }
-    }
+    delete o.treeJudgesSkipped; // in memory only: a judge drop is never in run.json when this branch runs
     skipReason = reason; // a typed-on judge run now refuses for want of a copy, naming this
     sink = degrade;
     gate = await prepare();

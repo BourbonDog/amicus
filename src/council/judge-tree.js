@@ -11,9 +11,9 @@
  * a typed-on run is then refused (TREE_JUDGES_NO_COPY), an untyped one goes on with judges that do not read.
  * A judge agent the launch check refuses is dropped only when nobody typed the setting (tree-fallback.js); the drop
  * is kept on `o.treeJudgesSkipped`, which also keeps every later settle of the same run off.
- * Task 6: `judgesReadNow` is asked when a judge wave is about to launch; a copy gone by then (a temp cleaner) is
- * announced on `judge-tree-lost`, recorded in run.json, and the run goes on with judges that do not read. It is the
- * only function here that writes (run.json) or notes; everything else is pure.
+ * Task 6: `judgesReadNow` is asked before every fresh judge or debate launch and every promoted relaunch; a copy gone by
+ * then (a temp cleaner) is announced on `judge-tree-lost`, recorded in run.json, and the run goes on with judges that do
+ * not read. It is the only function here that writes run.json or notes; the others at most set fields on `o`.
  */
 
 const { TREE_TOOL_IDS, usableTreeDir } = require('./seat-dir');
@@ -74,7 +74,7 @@ function judgeTreeLostNote({ typed, stage }) {
   return { kind: typed ? 'degrade' : 'info', channel: 'judge-tree-lost',
     what: 'judges could not read the copy',
     why: 'the copy of the project was no longer in its temporary folder when ' + stage + ' started',
-    effect: 'judges saw the reviews and the briefing material only; a raiser\'s unchecked mark is lifted only if the whole material was shown'
+    effect: `from ${stage} on, judge and debate legs had no read tools and saw the reviews and the briefing material only; a raiser's unchecked mark is lifted only if the whole material was shown`
       + (typed ? '; will exit degraded (2)' : ''),
     remedy: 'run again; if a cleaner removes temporary files during long runs, exclude the amicus copy folder' };
 }

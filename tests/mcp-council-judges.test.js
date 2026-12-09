@@ -141,6 +141,22 @@ describe('the child\'s refusal reaches amicus_status reworded', () => {
   });
 });
 
+describe('a recorded judge drop reaches amicus_status reworded', () => {
+  test('tree.judgesSkipped says treeJudges: true where the record says --tree-judges', async () => {
+    jest.resetModules();
+    const runState = require('../src/council/run-state');
+    const runDir = path.join(tmp, 'council-abc123');
+    runState.initRun(runDir, { schemaVersion: 2, type: 'council-run', runId: 'abc123', status: 'complete', stages: [], bench: ['gemini', 'gpt'], chair: 'deepseek',
+      options: { outDir: runDir }, usage: null, createdAt: new Date().toISOString(),
+      tree: { source: 'working', files: 3, bytes: 30 }, treeJudgesSkipped: { reason: 'pass --tree-judges to make it a requirement' } });
+    runState.writePointer(tmp, 'abc123', runDir);
+    const { handlers } = require('../src/mcp-server');
+    const body = JSON.parse((await handlers.amicus_status({ taskId: 'abc123' }, tmp)).content[0].text);
+    expect(body.tree.state).toBe('copied');
+    expect(body.tree.judgesSkipped).toBe('pass treeJudges: true to make it a requirement');
+  });
+});
+
 describe('treeStatusOf: judges and judgesSkipped', () => {
   const copy = { source: 'working', files: 3, bytes: 30 };
   const COPIED = { state: 'copied', source: 'working', files: 3, bytes: 30 };

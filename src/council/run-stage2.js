@@ -4,7 +4,7 @@
 /**
  * @module council/run-stage2
  * Stage-2 (anonymized cross-review) loop for the headless council engine —
- * shared bundle, judge wave in _scratch, parse + bounded repair. Lifted
+ * shared bundle, judge wave (sessions in _scratch), parse + bounded repair. Lifted
  * verbatim out of ./run-stages.js for the 300-line gate (v4.4.1 Task 2),
  * mirroring the briefings.js → briefings-stage2.js split. Stage 1 and the
  * shared helpers (slug, roleFor) stay in ./run-stages.js, which re-exports
@@ -92,7 +92,7 @@ function bindStage2Seats(ctx, { reviews, judges, s2Legs, runId }) {
 }
 
 /**
- * Stage 2: shared anonymized bundle → judge wave in _scratch → parse + repair.
+ * Stage 2: shared anonymized bundle → judge wave (sessions in _scratch) → parse + repair.
  * @param {object} ctx
  * @param {{reviews: Array, labels: {entries, labelMap}, globalFindings: Array,
  *   extraLabeled?: Array<{label: string, text: string}>}} args

@@ -197,6 +197,7 @@ describe('every fresh debate launch checks the copy at its own launch', () => {
 
   test('the copy present throughout: every fresh launch reads (judgesReadNow consulted once per fresh launch, counted through o.tree reads); judgesRead kept', async () => {
     const { ctx, o, solos, waves, notes } = makeRun({ onSolo: (opts) => mkLeg(opts.model, opts.model === 'gemini' ? GOOD_A : GOOD_B, opts.waveId) });
+    // Counted through o.tree: run-debate, run-debate-revote and debate-relaunch destructure judgesReadNow at require time, so a jest.spyOn on the module export sees no calls (measured: 0). This count breaks if judge-tree.js reads o.tree a different number of times per ask (usableTreeDir, then judgeLaunchOpt's folder).
     const tree = o.tree; let reads = 0;
     Object.defineProperty(o, 'tree', { get() { reads += 1; return tree; }, configurable: true });
     const res = await go(ctx, inputOf({ second: true }));
@@ -220,12 +221,33 @@ describe('every fresh debate launch checks the copy at its own launch', () => {
     expect(res.debatedInput.meta.judgesRead).toBe(true);
   });
 
-  test('a non-reading run returns the very same input object', async () => {
-    const { ctx } = makeRun({ reading: false });
+  test('forInput keeps the input as it is, judgesRead the only possible difference', () => {
+    const { debateRound } = require('../../src/council/debate-relaunch');
+    // a blind round on an input that says judgesRead: only that key goes; meta's other keys, findings and adjudications are the input's own
+    const blind = makeRun({});
+    const round = debateRound(blind.ctx);
+    blind.gone();
+    expect(round.ask('the debate round')).toBe(false);
+    const input = inputOf();
+    const out = round.forInput(input);
+    const { judgesRead, ...rest } = input.meta; // eslint-disable-line no-unused-vars
+    expect(out.meta).toEqual(rest);
+    expect(out.findings).toBe(input.findings);
+    expect(out.adjudications).toBe(input.adjudications);
+    expect(input.meta.judgesRead).toBe(true); // the caller's input is not mutated
+    // an input with no judgesRead key: the result has none either, and meta equals the input's own
+    const bare = inputOf({ judgesRead: false });
+    const outBare = round.forInput(bare);
+    expect(outBare.meta).not.toHaveProperty('judgesRead');
+    expect(outBare.meta).toEqual(bare.meta);
+    expect(outBare.findings).toBe(bare.findings);
+    expect(outBare.adjudications).toBe(bare.adjudications);
+  });
+
+  test("a non-reading run: the debated input carries no judgesRead and every other meta key is the input's own", async () => {
     const input = inputOf({ judgesRead: false });
-    const res = await go(ctx, input);
+    const res = await go(makeRun({ reading: false }).ctx, input);
     expect(res.debatedInput.meta).not.toHaveProperty('judgesRead');
-    const again = await go(makeRun({ reading: false }).ctx, input);
-    expect(again.debatedInput).toEqual(res.debatedInput);
+    expect(res.debatedInput.meta).toEqual(input.meta);
   });
 });

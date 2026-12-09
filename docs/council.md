@@ -1438,7 +1438,7 @@ finding is tiered by the ordinary rules, as if it had not been marked, and keeps
 under its tier as `Raiser's note (could not check at the time): <text>`, while under Unchecked it reads
 `Could not check: <text>`. One agreeing peer does not lift a mark, and neither does a
 hand-assembled tally input (CLI `council tally`, MCP `amicus_council_tally`) that omits
-`meta.judgeMaterial` (a hand-assembled input sets it true only if every judge was given the whole material): there a marked finding with two agrees and no dispute is Unchecked. A run with no
+both `meta.judgeMaterial` and `meta.judgesRead` (a hand-assembled input sets the first true only if every judge was given the whole material, the second only if every voting judge had read tools on the copy): there a marked finding with two agrees and no dispute is Unchecked. A run with no
 mark and no `unverifiable` vote gets exactly the tiers the first, third, fourth and fifth rows give. Review judges are
 shown the material the seats reviewed (the run's briefing, fenced as reference text, at the end of the
 bundle) and are told to check each finding against it before voting; they vote `unverifiable` only

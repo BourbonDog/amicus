@@ -7,7 +7,7 @@
  * (spec §5.3). Adapted from skills/second-opinion/SEAT-BRIEFS.md § Rebuttal-round
  * templates, hardened from the line-based contract to the v4.0 Stage-2
  * trailing-JSON style (prose first, one fenced ```json block last, nothing
- * after it). Every brief opens with the no-tools preamble and the date stamp
+ * after it). Every brief opens with the no-tools preamble (the tree preamble when `tree` is true) and the date stamp
  * (spec §4.3). No IO, no model calls.
  *
  * v4.9 W7 (ruling V2) — the TASK twins live IN THIS FILE rather than in a
@@ -150,7 +150,7 @@ const TASK_REVOTE_FRAME =
   'when the defense is convincing is good judging, not weakness; so is holding ' +
   'your dispute when it isn\'t.';
 
-/** One defense solo per raiser (spec §5.3a). `intent`: 'task' | absent (review). `tree` is passed only by a review run whose judges read the copy; a task run never has a copy. */
+/** One defense solo per raiser (spec §5.3a). `intent`: 'task' | absent (review). `tree` is `true` only on a review run whose judges read the copy (a no-read launch passes false or omits it); a task run never has a copy. */
 function buildDefenseBrief({ findings, date, intent, tree }) {
   const parts = [tree === true ? DEBATE_TREE_PREAMBLE : DEBATE_NO_TOOLS_PREAMBLE]; // #307 step 4 Task 8: `tree` = the judges read the copy (Named mutant "TREETRUTHY": `tree ?` for `tree === true ?`; reddens tests/council/briefings-debate.test.js "tree absent, false or not exactly true is today's output")
   if (date) { parts.push(dateLine(date)); }
@@ -162,7 +162,7 @@ function buildDefenseBrief({ findings, date, intent, tree }) {
   return parts.join('\n\n');
 }
 
-/** One shared re-vote bundle, fanned out to disputing judges (spec §5.3b). `tree` is passed only by a review run whose judges read the copy; a task run never has a copy. */
+/** One shared re-vote bundle, fanned out to disputing judges (spec §5.3b). `tree` is `true` only on a review run whose judges read the copy (a no-read launch passes false or omits it); a task run never has a copy. */
 function buildRevoteBundle({ findings, date, intent, tree }) {
   const parts = [tree === true ? DEBATE_TREE_PREAMBLE : DEBATE_NO_TOOLS_PREAMBLE];
   if (date) { parts.push(dateLine(date)); }
