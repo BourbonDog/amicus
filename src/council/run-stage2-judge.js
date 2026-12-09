@@ -47,6 +47,7 @@ const { artifactName } = require('./seats');
 // third judge arm needed; `promoted` has ONE vocabulary, ./promoted (a leaf).
 const { judgeDeadNote, promotedJudgeNote } = require('./run-stage2-notes');
 const { isPromotedLeg } = require('./promoted');
+const { judgeLaunchOpt } = require('./judge-tree');
 
 /**
  * Adjudicate ONE judge leg: artifact, parse, bounded repair/relaunch, note, and
@@ -57,7 +58,7 @@ const { isPromotedLeg } = require('./promoted');
  * @param {object} leg one leg of the `-s2` wave
  * @param {{bundle: string, judges: Array<string>, labels: object, parseCtx: object,
  *   judgeSeatOf: Map<object, object>, judgeResults: Array, extraRows: Array,
- *   repairSeq: number}} env everything the body used to read from `runStage2`'s
+ *   repairSeq: number, reads?: boolean}} env everything the body used to read from `runStage2`'s
  *   scope. `repairSeq` is MUTATED here: the `-q<N>` ids are sequential across
  *   the whole wave, not per judge, exactly as they were inline.
  * @returns {Promise<{aborted: number, judgeResults: Array, extraRows: Array}|null>}
@@ -144,6 +145,9 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
       councilRunId: o.runId, councilName: o.councilName,
       tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
       fallback: o.fallback, catalog: o.catalog,
+      // #307 step 4: the relaunch is a fresh ask with the whole bundle, so it reads when the wave read; a repair
+      // corrects text already written and never reads.
+      ...(isPromotedLeg(leg) && attempts === 1 ? judgeLaunchOpt(ctx, env.reads) : {}),
     });
     ctx.addWave(solo.wave);
     if (isAbortExit(solo.exitCode)) {

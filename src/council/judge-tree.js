@@ -11,10 +11,12 @@
  * a typed-on run is then refused (TREE_JUDGES_NO_COPY), an untyped one goes on with judges that do not read.
  * A judge agent the launch check refuses is dropped only when nobody typed the setting (tree-fallback.js); the drop
  * is kept on `o.treeJudgesSkipped`, which also keeps every later settle of the same run off.
- * Pure: nothing here talks to the engine or writes a file.
+ * Task 6: `judgesReadNow` is asked when a judge wave is about to launch; a copy gone by then (a temp cleaner) is
+ * announced on `judge-tree-lost`, recorded in run.json, and the run goes on with judges that do not read. It is the
+ * only function here that writes (run.json) or notes; everything else is pure.
  */
 
-const { TREE_TOOL_IDS } = require('./seat-dir');
+const { TREE_TOOL_IDS, usableTreeDir } = require('./seat-dir');
 const { TREE_JUDGES_NO_COPY } = require('./tree-text');
 
 /** The shipped default for a run that did not type --tree-judges / --no-tree-judges. */
@@ -62,4 +64,54 @@ function dropJudgeTree(o, reason) {
   o.treeJudgesSkipped = { reason };
 }
 
-module.exports = { TREE_JUDGES_DEFAULT, judgeTreeWanted, settleJudgeTree, judgeToolIds, dropJudgeTree };
+/**
+ * The note for a copy that was gone when a judge launch needed it. Typed on (--tree-judges), the run promised reading
+ * judges and did not deliver them, so it degrades; otherwise the default was in play and it is a note.
+ * @param {{typed: boolean, stage: string}} args `stage` is the words for what was starting ('judging', ...)
+ * @returns {object} a degrade input for `ctx.degrade.note`
+ */
+function judgeTreeLostNote({ typed, stage }) {
+  return { kind: typed ? 'degrade' : 'info', channel: 'judge-tree-lost',
+    what: 'judges could not read the copy',
+    why: 'the copy of the project was no longer in its temporary folder when ' + stage + ' started',
+    effect: 'judges saw the reviews and the briefing material only; a raiser\'s unchecked mark is lifted only if the whole material was shown'
+      + (typed ? '; will exit degraded (2)' : ''),
+    remedy: 'run again; if a cleaner removes temporary files during long runs, exclude the amicus copy folder' };
+}
+
+/**
+ * Do the judges about to launch read the copy? True only when the launch gate settled so (`o.judgeTree === true`)
+ * AND the copy is still a usable folder (seat-dir.js :: usableTreeDir: absolute, existing, not a link). A copy gone
+ * by now drops reading for the rest of the run, once: the note, `o.judgeTree = false`, `o.treeJudgesSkipped`,
+ * the coverage record's judge tools emptied, and run.json told the same. A later call sees `judgeTree` false and
+ * says nothing.
+ * @param {{o: object, degrade: {note: Function}}} ctx @param {string} [stage] what is starting, for the note's why
+ * @returns {boolean}
+ */
+function judgesReadNow(ctx, stage = 'judging') {
+  const o = ctx.o;
+  if (o.judgeTree !== true) { return false; }
+  if (usableTreeDir(o.tree)) { return true; }
+  const typed = judgeTreeWanted(o).typed && o.treeJudges === true;
+  dropJudgeTree(o, 'the copy was gone when ' + stage + ' started');
+  if (o.coverage && o.coverage.tools) { o.coverage.tools.judges = []; }
+  try {
+    require('./run-state').checkpoint(o.runDir,
+      { treeJudges: undefined, treeJudgesSkipped: o.treeJudgesSkipped, ...(o.coverage ? { coverage: o.coverage } : {}) });
+  } catch { /* best effort, like tree-fallback.js: the note below still says it */ }
+  ctx.degrade.note(judgeTreeLostNote({ typed, stage }));
+  return false;
+}
+
+/**
+ * The launch options a judge launch adds when it reads: the judge role (launch-role.js runs it as council-judge)
+ * and the copy as its tool folder. Nothing at all when it does not read, so that launch is today's.
+ * @param {{o: {tree?: {dir: string}}}} ctx @param {boolean} reads from `judgesReadNow`
+ * @returns {{role: string, directory: string}|{}}
+ */
+function judgeLaunchOpt(ctx, reads) {
+  return reads ? { role: 'judge', directory: ctx.o.tree.dir } : {};
+}
+
+module.exports = { TREE_JUDGES_DEFAULT, judgeTreeWanted, settleJudgeTree, judgeToolIds, dropJudgeTree,
+  judgesReadNow, judgeLaunchOpt, judgeTreeLostNote };

@@ -25,6 +25,7 @@ src/
 │   ├── briefings-chair-task.js
 │   ├── briefings-chair.js
 │   ├── briefings-debate.js
+│   ├── briefings-judge-tree.js  # #307 step 4, Task 6: the first part of the Stage-2 review bundle when the judges read the copy.
 │   ├── briefings-stage2-task.js
 │   ├── briefings-stage2.js
 │   ├── briefings-task.js
@@ -683,6 +684,7 @@ evals/
 | `council/briefings-chair-task.js` |  | `CHAIR_ANSWER_VALUES`, `ANSWER_SCALE_ADDENDUM`, `TASK_CHAIR_SYNTHESIS`, `TASK_CHAIR_SYNTHESIS_NO_CLAIMS`, `TASK_CONCURRENCE_CAVEAT` |
 | `council/briefings-chair.js` |  | `dateLine()`, `CHAIR_NO_TOOLS_LEAD`, `CHAIR_NO_TOOLS_PREAMBLE`, `chairRepairPromptFor()`, `CHAIR_VERDICT_VALUES` |
 | `council/briefings-debate.js` |  | `DEBATE_NO_TOOLS_PREAMBLE`, `DEFENSE_CONTRACT`, `REVOTE_CONTRACT`, `buildDefenseBrief()`, `buildRevoteBundle()` |
+| `council/briefings-judge-tree.js` | #307 step 4, Task 6: the first part of the Stage-2 review bundle when the judges read the copy. | `JUDGE_TREE_PREAMBLE` |
 | `council/briefings-stage2-task.js` |  | `TASK_JUDGE_FRAME`, `TASK_JUDGE_A`, `TASK_JUDGE_B`, `TASK_JUDGE_B_NO_CLAIMS`, `NO_CLAIMS_INDEX` |
 | `council/briefings-stage2.js` |  | `JUDGE_NO_TOOLS_PREAMBLE`, `CHAIR_NO_TOOLS_PREAMBLE`, `CHAIR_VERDICT_VALUES`, `JUDGE_OUTPUT_CONTRACT()`, `VERDICT_SCALE_ADDENDUM` |
 | `council/briefings-task.js` |  | `TASK_ANTI_SYCOPHANCY_CLAUSE`, `TASK_FINDINGS_JSON_SHAPE`, `TASK_FINDINGS_CONTRACT`, `buildTaskSeatBriefing()`, `buildTaskCriticBriefing()` |

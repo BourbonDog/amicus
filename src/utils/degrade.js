@@ -72,6 +72,10 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   // the judges still judged, so nothing is lost and the exit code does not move. Named mutant "CUTCHANNELUNREG"
   // (tests/council/judge-material.test.js): remove it from this set.
   'judge-material-cut',
+  // #307 step 4, Task 6: judges were to read the run's copy, but the copy was gone when their launch came
+  // (council/judge-tree.js :: judgeTreeLostNote). kind 'info' when the run took the default, 'degrade' (exit 2) when
+  // --tree-judges was typed: the judges still judged, without read tools.
+  'judge-tree-lost',
   'internal',
   // doctor channels
   'doctor-check-failed', 'doctor-fix',
