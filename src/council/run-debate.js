@@ -79,7 +79,7 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, reads) {
     const repairId = `${waveId}r`;
     runState.appendStageWave(ctx.o.runDir, 'debate-defense', repairId);
     const res2 = await ctx.launchers.launchSolo({
-      ...legOpts(ctx, repairId), model: raiserAlias, ...(isPromotedLeg(leg) ? judgeLaunchOpt(ctx, reads) : {}), // a RELAUNCH reads like the first leg; a repair never does (named mutant "DEFENSEREPAIRREADS")
+      ...legOpts(ctx, repairId), model: raiserAlias, ...(isPromotedLeg(leg) ? judgeLaunchOpt(ctx, reads) : {}), // a RELAUNCH reads like the first leg; a repair never does (Named mutant "DEFENSEREPAIRREADS": the bare `...judgeLaunchOpt(ctx, reads)` for the `isPromotedLeg(leg) ? ... : {}` spread; reddens tests/council/judge-tree-debate.test.js "a defence REPAIR (real prose that did not parse) carries neither the role nor the folder")
       // ⚠️ LC-12: a repair solo is a fresh session — the defense that failed rides along.
       // #257 R-X33 (owner A′): a promoted defence is RELAUNCHED with its ORIGINAL brief — a repair prompt never carries its deliberation (named mutant "DEFENSERELAUNCHISREPAIR", tests/council/run-debate.test.js).
       prompt: isPromotedLeg(leg) ? brief : dbrief.buildDefenseRepairPrompt({ errors: parsed.errors, defense: leg.summary }),

@@ -152,7 +152,7 @@ const TASK_REVOTE_FRAME =
 
 /** One defense solo per raiser (spec §5.3a). `intent`: 'task' | absent (review). */
 function buildDefenseBrief({ findings, date, intent, tree }) {
-  const parts = [tree === true ? DEBATE_TREE_PREAMBLE : DEBATE_NO_TOOLS_PREAMBLE]; // #307 step 4 Task 8: `tree` = the judges read the copy
+  const parts = [tree === true ? DEBATE_TREE_PREAMBLE : DEBATE_NO_TOOLS_PREAMBLE]; // #307 step 4 Task 8: `tree` = the judges read the copy (Named mutant "TREETRUTHY": `tree ?` for `tree === true ?`; reddens tests/council/briefings-debate.test.js "tree absent, false or not exactly true is today's output")
   if (date) { parts.push(dateLine(date)); }
   parts.push(
     intent === 'task' ? TASK_DEFENSE_FRAME : DEFENSE_FRAME,

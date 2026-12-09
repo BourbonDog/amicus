@@ -164,7 +164,7 @@ async function repairRevoteLeg(ctx, { waveId, key, judge, leg, parsed, expectedI
   // three directory levels — and is a no-op for every plain alias.
   const repairId = `${waveId}-${sanitizeName(key)}r`;
   runState.appendStageWave(ctx.o.runDir, 'debate-revote', repairId);
-  const r2 = await ctx.launchers.launchSolo({ ...legOpts(ctx, repairId), model: judge, ...(isPromotedLeg(leg) ? judgeLaunchOpt(ctx, reads) : {}), // a RELAUNCH reads like the wave; a repair never does (named mutant "REVOTEREPAIRREADS")
+  const r2 = await ctx.launchers.launchSolo({ ...legOpts(ctx, repairId), model: judge, ...(isPromotedLeg(leg) ? judgeLaunchOpt(ctx, reads) : {}), // a RELAUNCH reads like the wave; a repair never does (Named mutant "REVOTEREPAIRREADS": the bare `...judgeLaunchOpt(ctx, reads)` for the `isPromotedLeg(leg) ? ... : {}` spread; reddens tests/council/judge-tree-debate.test.js "a re-vote REPAIR carries neither the role nor the folder")
     // ⚠️ LC-12: the re-vote output being repaired rides with its errors. #257 R-X33 (owner A′): a PROMOTED re-vote is instead RELAUNCHED with the shared re-vote bundle — a repair prompt never carries its deliberation (named mutant "REVOTERELAUNCHISREPAIR", tests/council/run-debate.test.js).
     prompt: isPromotedLeg(leg) ? bundle : dbrief.buildRevoteRepairPrompt({ errors: parsed.errors, revote: leg.summary }) });
   ctx.addWave(r2.wave);
