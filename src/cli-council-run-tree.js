@@ -293,4 +293,4 @@ async function checkCouncilRunTree(ctx, deps = {}) {
   }
 }
 
-module.exports = { checkCouncilRunTree };
+module.exports = { checkCouncilRunTree, treeFlag };

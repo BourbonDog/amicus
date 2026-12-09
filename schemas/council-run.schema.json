@@ -44,6 +44,8 @@
     },
     "treeSkipped": { "type": "object", "required": ["reason"], "description": "#307 step 3b, optional, emit-when-skipped: a review run that was to get the working-tree copy by default and went ahead without it. `reason` is the one line the stderr notice gives, at most 400 characters; it may name the temp folder or a repository folder, never the copy's own folder.", "properties": { "reason": { "type": "string", "maxLength": 400 } } },
     "tree": { "type": "object", "required": ["source", "files", "bytes"], "description": "#307 step 3a, optional, emit-when-present: the copy of the repository the seats read, with no path (the same record as coverage.tree).", "properties": { "source": { "enum": ["working-tree", "ref", "folder"] }, "ref": { "type": "string", "maxLength": 200 }, "commit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$" }, "files": { "type": "integer", "minimum": 0 }, "bytes": { "type": "integer", "minimum": 0 }, "scope": { "enum": ["tracked", "all"] }, "missing": { "type": "integer", "minimum": 1 }, "notRegular": { "type": "integer", "minimum": 1 } } },
+    "treeJudges": { "type": "boolean", "description": "Judges and debate legs of this run could open files in the copy the seats read." },
+    "treeJudgesSkipped": { "type": "object", "required": ["reason"], "description": "Judge read access was wanted by default and skipped; the seats kept the copy.", "properties": { "reason": { "type": "string" } } },
     "labelMap": { "type": ["object", "null"], "additionalProperties": { "type": "string" } },
     "seats": {
       "description": "v4.8: derived seat table, one entry per bench position. Bench-only — the synthesized 'claude' review is never a seat.",

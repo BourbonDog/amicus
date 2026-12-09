@@ -94,6 +94,18 @@ function treeNotice(tree, typedDir) {
   return `Notice: seats can read a copy of ${source} (${tree.files} files, ${tree.bytes} bytes; ${withheld}) with read, glob and grep; it is removed when the run ends.`;
 }
 
+const TREE_JUDGES_CONFLICT = '--tree-judges and --no-tree-judges contradict each other; give one';
+const TREE_JUDGES_ON_OFF = '--tree-judges was given both on and off; give it once';
+const TREE_JUDGES_BAD_VALUE = '--tree-judges takes no value (or true, false): use --no-tree-judges to turn it off';
+const TREE_JUDGES_SPACED_VALUE = '--tree-judges does not take a separate value: write --tree-judges=false or --no-tree-judges to turn it off';
+/** The reasons a typed-on --tree-judges run makes no copy, for TREE_JUDGES_NO_COPY. */
+const TREE_JUDGES_WHY = {
+  noTree: '--no-tree was given',
+  task: 'a task run makes no copy',
+  agent: "--agent runs every leg on the engine's own agent, not on a copy",
+  local: (ids) => `a local tool (${ids.join(',')}) reads the live folder, not a copy`,
+};
+
 module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
   TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution,
-  TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED };
+  TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED, TREE_JUDGES_CONFLICT, TREE_JUDGES_ON_OFF, TREE_JUDGES_BAD_VALUE, TREE_JUDGES_SPACED_VALUE, TREE_JUDGES_WHY };

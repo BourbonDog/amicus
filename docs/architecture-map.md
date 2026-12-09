@@ -425,6 +425,7 @@ src/
 ├── abort-process.js  # The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js)
 ├── cli-abort-wave.js  # `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's
 ├── cli-council-run-bench.js  # Bench and input resolution for the council run command.
+├── cli-council-run-judges.js  # `--tree-judges` / `--no-tree-judges` for `council run` (#307 step 4): what the flags ask, refused before any
 ├── cli-council-run-render.js
 ├── cli-council-run-tools.js  # `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`.
 ├── cli-council-run-tree.js  # `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad
@@ -616,9 +617,10 @@ evals/
 | `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `MAX_LISTED`, `plansFor()`, `processesField()`, `noticeField()`, `stopSentence()` |
 | `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
+| `cli-council-run-judges.js` | `--tree-judges` / `--no-tree-judges` for `council run` (#307 step 4): what the flags ask, refused before any | `checkTreeJudges()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
 | `cli-council-run-tools.js` | `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`. | `checkCouncilRunTools()` |
-| `cli-council-run-tree.js` | `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad | `checkCouncilRunTree()` |
+| `cli-council-run-tree.js` | `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad | `checkCouncilRunTree()`, `treeFlag()` |
 | `cli-handlers-abort.js` | CLI Abort Handler (B21-rest extraction) | `handleAbort()` |
 | `cli-handlers-council-run.js` |  | `handleCouncilRun()`, `renderRunHuman()`, `CHAIR_DEFAULT` |
 | `cli-handlers-council.js` |  | `handleCouncil()` |
