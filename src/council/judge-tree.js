@@ -90,9 +90,11 @@ function judgeTreeLostNote({ typed, stage }) {
  */
 function judgesReadNow(ctx, stage = 'judging') {
   const o = ctx.o;
+  // Named mutant "TASKGUARDDROPPED": `if (false && o.intent === 'task')`; reddens tests/council/judge-tree-relaunch.test.js "judgeTree true, intent task, a usable folder: judgesReadNow is false with no note, and the wave launches without a role".
+  if (o.intent === 'task') { return false; }   // a task run holds no copy and its bundle ignores `tree`: guard the invariant
   if (o.judgeTree !== true) { return false; }
   if (usableTreeDir(o.tree)) { return true; }
-  const typed = judgeTreeWanted(o).typed && o.treeJudges === true;
+  const typed = o.treeJudges === true;
   dropJudgeTree(o, 'the copy was gone when ' + stage + ' started');
   if (o.coverage && o.coverage.tools) { o.coverage.tools.judges = []; }
   try {

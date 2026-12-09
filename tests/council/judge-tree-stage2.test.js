@@ -317,6 +317,5 @@ describe('a reading launch versus a non-reading one (recorded for the report)', 
     expect(directory).toBe(a.o.tree.dir);
     expect(rest).toStrictEqual(blindOpts);
     expect(a.calls[0].prompt.slice(JUDGE_TREE_PREAMBLE.length)).toBe(b.calls[0].prompt.slice(stage2.JUDGE_NO_TOOLS_PREAMBLE.length));
-    if (process.env.JUDGE_TREE_PRINT_OPTS === '1') { console.log(JSON.stringify({ readingOpts, blindOpts }, null, 2)); } // eslint-disable-line no-console
   });
 });

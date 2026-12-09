@@ -124,8 +124,8 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   // dispatchers compose from — so the text is never re-read off disk.
   // #307 step 4: do the judges read the copy? Asked once, before the bundle; a copy gone by now is announced there.
   const reads = judgesReadNow(ctx);
-  const bundle = stage2.judgeBundleFor(o.intent,
-    { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing, tree: reads });
+  const bundleArgs = { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing };
+  const bundle = stage2.judgeBundleFor(o.intent, { ...bundleArgs, tree: reads });
   // Owner ruling 2026-12-06: a review bundle caps the material (briefing-fence.js :: judgeMaterial, the same decision
   // the bundle was built from); say so once. Task mode's bundle carries the briefing whole, so it has nothing to say.
   const material = judgeMaterial(o.briefing);
@@ -178,7 +178,9 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   // because the `-q<N>` ids are sequential across the WHOLE wave rather than per
   // judge, and the helper advances the counter it finds there.
   const env = { bundle, judges, labels, parseCtx, judgeSeatOf, judgeResults,
-    extraRows, repairSeq: 0, reads };
+    extraRows, repairSeq: 0, reads,
+    // #307 step 4 fix 1: the no-tools bundle, built only for a relaunch that finds the copy gone (run-stage2-judge.js).
+    blindBundle: () => stage2.judgeBundleFor(o.intent, { ...bundleArgs, tree: false }) };
   for (const leg of (wave && wave.legs) || []) {
     // The abort return is the helper's own, already in this function's shape
     // (`{ aborted, judgeResults, extraRows }`) — returned as it stands.
