@@ -15,7 +15,8 @@ const dbrief = require('./briefings-debate');
 const { parseDebateDefense } = require('./parse-stage2');
 // #257 R-X23: the parse gate for a leg that answered only in its reasoning channel.
 // ./promoted is a LEAF (require-free by its own docblock and pin), so this adds no cycle risk.
-const { isPromotedLeg } = require('./promoted'); const { judgesReadNow, judgeLaunchOpt } = require('./judge-tree'); // #307 step 4 Task 8: the debate legs read the copy when the judges do
+const { isPromotedLeg } = require('./promoted');
+const { debateRound, retryLaunch } = require('./debate-relaunch'); // #307 step 4 Task 8
 const { applyDebate, debateRunStatsRows, PAST_TENSE,
   allNoResponse, nothingToDebate, disputingJudges, debateTargets, bundleFor } = require('./debate');
 const { materializeDebate } = require('./run-launch');
@@ -28,29 +29,26 @@ const { legOpts, legRow, runRevoteWave } = require('./run-debate-revote');
 /**
  * One raiser's defense solo.
  *
- * v4.8 PR3 Task 6 — the raiser boundary. `raiserKey` is a SEAT key (debateTargets
- * keys byRaiser on `f.raiserSeat || f.raiser`), so it is projected ONCE, here, to
- * the routable bench alias. ⚠️ `aliasOf` is a `const` local to `runDebate`; this
- * is a module-scope function, so under 'use strict' a bare `aliasOf(...)` would
- * be a ReferenceError on the first defense solo of every debate run — it is
- * threaded explicitly instead.
+ * v4.8 PR3 Task 6 — the raiser boundary. `raiserKey` is a SEAT key (debateTargets keys byRaiser on `f.raiserSeat ||
+ * f.raiser`), so it is projected ONCE, here, to the routable bench alias. ⚠️ `aliasOf` is a `const` local to
+ * `runDebate`; this is a module-scope function, so under 'use strict' a bare `aliasOf(...)` would be a ReferenceError
+ * on the first defense solo of every debate run — it is threaded explicitly instead.
  *
- * `raiserKey` survives in exactly two places here: the returned `{raiser}` (which
- * becomes defenseByRaiser's key — §3.3: that MUST stay seat-keyed, because
- * re-keying it to the alias is last-wins and silently drops one twin's entire
- * debate row plus its amended claim) and the `seat` runDefenseWave derives from it.
- * Everything else — both launch sites, both legRow calls, the stub and the
- * returned leg's `model` — is `raiserAlias`.
+ * `raiserKey` survives in exactly two places here: the returned `{raiser}` (which becomes defenseByRaiser's key —
+ * §3.3: that MUST stay seat-keyed, because re-keying it to the alias is last-wins and silently drops one twin's
+ * entire debate row plus its amended claim) and the `seat` runDefenseWave derives from it. Everything else — both
+ * launch sites, both legRow calls, the stub and the returned leg's `model` — is `raiserAlias`.
  *
  * @param {object} ctx
  * @param {string} raiserKey seat key of the raiser
  * @param {Array<object>} findings that raiser's contested/disputed findings
  * @param {number} idx defense-wave position (names the waveId)
- * @param {function(string): string} aliasOf seat key → bench alias; the last argument `reads` is judgesReadNow's answer, asked ONCE per round by runDebate (a fresh brief and a promoted relaunch read the copy, a repair never does)
+ * @param {function(string): string} aliasOf seat key → bench alias
+ * @param {object} round runDebate's debateRound(ctx): `round.reads()` says whether this leg reads the copy (a fresh brief and a promoted relaunch do, a repair never does)
  */
-async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, reads) {
+async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, round) {
   const raiserAlias = aliasOf(raiserKey);
-  const brief = dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent, tree: reads });
+  const brief = dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent, tree: round.reads() });
   const waveId = `${ctx.o.runId}-d${idx + 1}`;
   const expectedIds = findings.map(f => f.id);
   // Record the sub-wave BEFORE launching: `amicus abort` cascades over stages[].waveIds
@@ -58,7 +56,7 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, reads) {
   // launch leaves an in-flight leg reachable only by the pid kill. The v4.0.1
   // abort-cascade fix must hold for debate stages too.
   runState.appendStageWave(ctx.o.runDir, 'debate-defense', waveId);
-  const res = await ctx.launchers.launchSolo({ ...legOpts(ctx, waveId), ...judgeLaunchOpt(ctx, reads), model: raiserAlias, prompt: brief });
+  const res = await ctx.launchers.launchSolo({ ...legOpts(ctx, waveId), ...round.launchOpt(), model: raiserAlias, prompt: brief });
   ctx.addWave(res.wave);
   if (isAbortExit(res.exitCode)) { return { raiser: raiserKey, aborted: res.exitCode }; }
   let leg = res.leg && res.leg.status === 'complete' ? res.leg : null;
@@ -79,10 +77,12 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, reads) {
     const repairId = `${waveId}r`;
     runState.appendStageWave(ctx.o.runDir, 'debate-defense', repairId);
     const res2 = await ctx.launchers.launchSolo({
-      ...legOpts(ctx, repairId), model: raiserAlias, ...(isPromotedLeg(leg) ? judgeLaunchOpt(ctx, reads) : {}), // a RELAUNCH reads like the first leg; a repair never does (Named mutant "DEFENSEREPAIRREADS": the bare `...judgeLaunchOpt(ctx, reads)` for the `isPromotedLeg(leg) ? ... : {}` spread; reddens tests/council/judge-tree-debate.test.js "a defence REPAIR (real prose that did not parse) carries neither the role nor the folder")
+      ...legOpts(ctx, repairId), model: raiserAlias,
       // ⚠️ LC-12: a repair solo is a fresh session — the defense that failed rides along.
-      // #257 R-X33 (owner A′): a promoted defence is RELAUNCHED with its ORIGINAL brief — a repair prompt never carries its deliberation (named mutant "DEFENSERELAUNCHISREPAIR", tests/council/run-debate.test.js).
-      prompt: isPromotedLeg(leg) ? brief : dbrief.buildDefenseRepairPrompt({ errors: parsed.errors, defense: leg.summary }),
+      // #257 R-X33 (owner A′): a promoted defence is RELAUNCHED with its ORIGINAL brief — a repair prompt never carries its deliberation (Named mutant "DEFENSERELAUNCHISREPAIR": `promoted: false` for `promoted: isPromotedLeg(leg)` below; reddens tests/council/run-debate.test.js "#257 R-X33: a promoted defence's one repair is a RELAUNCH — its prompt is byte-identical to the -d1 brief").
+      ...retryLaunch(ctx, { promoted: isPromotedLeg(leg), reads: round.reads(), round, fresh: brief,
+        blind: () => dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent }),
+        repair: () => dbrief.buildDefenseRepairPrompt({ errors: parsed.errors, defense: leg.summary }) }),
     });
     ctx.addWave(res2.wave);
     if (isAbortExit(res2.exitCode)) { return { raiser: raiserKey, aborted: res2.exitCode }; }
@@ -119,14 +119,14 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, reads) {
  * (the same "originals stand" outcome as a no-response).
  *
  * @param {object} ctx run.js's {o, launchers, addWave, overBudget, scratchDir}
- * @param {{byRaiser: object, aliasOf: function(string): string, seatById: Map<string, object>}} args
+ * @param {{byRaiser: object, aliasOf: function(string): string, seatById: Map<string, object>, round: object}} args `round` is runDebate's debateRound(ctx)
  * @returns {Promise<{aborted: (number|null), defenseResults: Array<object>, defenseByRaiser: (object|null)}>}
  *   `aborted` is an abort exit code (defenseByRaiser is null then) or null on a full wave.
  */
-async function runDefenseWave(ctx, { byRaiser, aliasOf, seatById, reads }) {
+async function runDefenseWave(ctx, { byRaiser, aliasOf, seatById, round }) {
   const raisers = Object.keys(byRaiser).filter(m => m !== 'claude');
   const defenseResults = await Promise.all(
-    raisers.map((raiserKey, i) => runDefenseSolo(ctx, raiserKey, byRaiser[raiserKey], i, aliasOf, reads)));
+    raisers.map((raiserKey, i) => runDefenseSolo(ctx, raiserKey, byRaiser[raiserKey], i, aliasOf, round)));
   // A signal during the defense wave aborts the whole finalization (spec §5.7): return the
   // abort code — runDebate maps it onto its own abort return — so run.js finalizes
   // 'aborted' with NO tally-final / NO ledger.
@@ -162,21 +162,16 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
   const { byRaiser, previousTier } = debateTargets(provisionalRecord, tallyInput);
   const contested = provisionalRecord.findings.filter(f => f.tier === 'Contested').length;
   const disputed = provisionalRecord.findings.filter(f => f.tier === 'Disputed').length;
-  // v4.8 PR3 Task 6 (spec §4.5): ONE seat→alias projection for the whole round —
-  // both debate waves, both repair solos, applyDebate's fail-open push and every
-  // artifact literal read it, so there is exactly one shape and one name.
-  // ⚠️ The table is RE-DERIVED when `o.seats` is absent, mirroring
-  // run-stage1-launch.js:20-22 verbatim. Falling back to an EMPTY map instead
-  // was the PR2b failure shape, not a safe default: that same Stage-1 fallback
-  // means a direct-require caller's findings/adjudications carry composed seat
-  // ids (`deepseek#1`) while `o.seats` is falsy, so `aliasOf` would be the
-  // identity over them and send a NON-ROUTABLE model name to three launchers
-  // (measured: r-d1 model="deepseek#1", r-d2 "deepseek#2", r-rv models
-  // ["gpt","deepseek#2","deepseek#1"]). buildSeats is pure and total, so the
-  // reconstruction is the same table Stage 1 bound against (spec §4.3).
-  // `aliasOf` is the identity only for a key that is no seat id at all: the
-  // reserved 'claude' key, and — because `s.alias === s.id` there — every bench
-  // without a repeated alias, i.e. every bench that has ever run.
+  // v4.8 PR3 Task 6 (spec §4.5): ONE seat→alias projection for the whole round — both debate waves, both repair
+  // solos, applyDebate's fail-open push and every artifact literal read it, so there is exactly one shape and one
+  // name. ⚠️ The table is RE-DERIVED when `o.seats` is absent, mirroring run-stage1-launch.js:20-22 verbatim. Falling
+  // back to an EMPTY map instead was the PR2b failure shape, not a safe default: that same Stage-1 fallback means a
+  // direct-require caller's findings/adjudications carry composed seat ids (`deepseek#1`) while `o.seats` is falsy,
+  // so `aliasOf` would be the identity over them and send a NON-ROUTABLE model name to three launchers (measured:
+  // r-d1 model="deepseek#1", r-d2 "deepseek#2", r-rv models ["gpt","deepseek#2","deepseek#1"]). buildSeats is pure
+  // and total, so the reconstruction is the same table Stage 1 bound against (spec §4.3). `aliasOf` is the identity
+  // only for a key that is no seat id at all: the reserved 'claude' key, and — because `s.alias === s.id` there —
+  // every bench without a repeated alias, i.e. every bench that has ever run.
   const seatTable = Array.isArray(ctx.o.seats) && ctx.o.seats.length > 0
     ? ctx.o.seats
     : buildSeats(ctx.o.models, ctx.o.critic, ctx.o.lenses);
@@ -184,8 +179,9 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
   const aliasOf = (key) => { const s = seatById.get(key); return s ? s.alias : key; };
 
   // ---- Defense mini-wave (runDefenseWave): abort short-circuits the round (spec §5.7) ----
-  const reads = judgesReadNow(ctx, 'the debate round'); // ONCE per round, after run-debate-stage.js settled that something is debated within budget: a copy lost since Stage 2 raises its one note here
-  const dw = await runDefenseWave(ctx, { byRaiser, aliasOf, seatById, reads });
+  // The round's reading state (debate-relaunch.js): judgesReadNow is asked when the first leg is about to launch, never for a round that launches nothing.
+  const round = debateRound(ctx);
+  const dw = await runDefenseWave(ctx, { byRaiser, aliasOf, seatById, round });
   if (dw.aborted) { return { aborted: dw.aborted, contested, disputed }; }
   const { defenseResults, defenseByRaiser } = dw;
   // Stamp previousTier onto the tally input: applyDebate reads it off tallyInput.findings[]
@@ -210,7 +206,7 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
   // was defended/amended, or the cost ceiling skipped it (spec §5.7).
   const revoteLaunched = wouldRevote && !costCeiling;
   if (revoteLaunched) {
-    const rv = await runRevoteWave(ctx, judgeKeys, defendedOrAmended, judgeSeats, aliasOf, reads);
+    const rv = await runRevoteWave(ctx, judgeKeys, defendedOrAmended, judgeSeats, aliasOf, round);
     if (rv.aborted) { return { aborted: rv.aborted, contested, disputed }; }
     revoteByJudge = rv.byJudge;
     revoteLegs = rv.legs;
@@ -227,8 +223,9 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
   // peer-split.js :: peersOf's `v.judge !== f.raiser` (measured: basis {a:1,d:0} →
   // tier Confirmed where the alias spelling gives Singleton) and, as an
   // out-of-contract `judge`, report.js :: columnFor's vote→column join.
-  const { input: debatedInput, debateFindings } = applyDebate({
+  const { input: applied, debateFindings } = applyDebate({
     tallyInput: stampedInput, provisionalRecord, defenseByRaiser, revoteByJudge, aliasOf });
+  const debatedInput = round.forInput(applied); // a round that did not read throughout drops meta.judgesRead
   debatedInput.runStats = [...(debatedInput.runStats || []),
     ...debateRunStatsRows({ defenseLegs: defenseResults.map(d => d.leg), revoteLegs,
       // v4.7 D2/E4: the retained loser legs from every raiser's defense repair

@@ -150,7 +150,7 @@ const TASK_REVOTE_FRAME =
   'when the defense is convincing is good judging, not weakness; so is holding ' +
   'your dispute when it isn\'t.';
 
-/** One defense solo per raiser (spec §5.3a). `intent`: 'task' | absent (review). */
+/** One defense solo per raiser (spec §5.3a). `intent`: 'task' | absent (review). `tree` is passed only by a review run whose judges read the copy; a task run never has a copy. */
 function buildDefenseBrief({ findings, date, intent, tree }) {
   const parts = [tree === true ? DEBATE_TREE_PREAMBLE : DEBATE_NO_TOOLS_PREAMBLE]; // #307 step 4 Task 8: `tree` = the judges read the copy (Named mutant "TREETRUTHY": `tree ?` for `tree === true ?`; reddens tests/council/briefings-debate.test.js "tree absent, false or not exactly true is today's output")
   if (date) { parts.push(dateLine(date)); }
@@ -162,7 +162,7 @@ function buildDefenseBrief({ findings, date, intent, tree }) {
   return parts.join('\n\n');
 }
 
-/** One shared re-vote bundle, fanned out to disputing judges (spec §5.3b). */
+/** One shared re-vote bundle, fanned out to disputing judges (spec §5.3b). `tree` is passed only by a review run whose judges read the copy; a task run never has a copy. */
 function buildRevoteBundle({ findings, date, intent, tree }) {
   const parts = [tree === true ? DEBATE_TREE_PREAMBLE : DEBATE_NO_TOOLS_PREAMBLE];
   if (date) { parts.push(dateLine(date)); }
