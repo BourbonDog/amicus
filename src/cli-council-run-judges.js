@@ -44,6 +44,7 @@ function judgesAsked(args, ctx) {
   const typedOn = args['tree-judges'] !== undefined && args['tree-judges'] !== null;
   const noFlag = args['no-tree-judges'] !== undefined && args['no-tree-judges'] !== null && args['no-tree-judges'] !== false;
   if (typedOn && noFlag) { return refuse(text.TREE_JUDGES_CONFLICT); }
+  // Named mutant "NOTYPEDOFF": return {} here; reddens tests/cli-council-run-judges.test.js "--no-tree-judges is forwarded as treeJudges: false".
   if (noFlag) { return { treeJudges: false }; }
   if (!typedOn) { return {}; }
   // Reuse --tree's reading of an inline value: the same parse, this flag's own sentences.

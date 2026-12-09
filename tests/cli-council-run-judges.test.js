@@ -10,7 +10,6 @@ jest.setTimeout(30000);
  *
  * Named mutant NOTYPEDOFF: in cli-council-run-judges.js make `--no-tree-judges` fall through to `{}` instead of
  * `{ treeJudges: false }`; reddens "--no-tree-judges is forwarded as treeJudges: false".
- * Named mutant WHYORDER: check `tr.skipped` before `--no-tree` in noCopyReason; reddens "typed on with --no-tree".
  */
 
 const fs = require('fs');
