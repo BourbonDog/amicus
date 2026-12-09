@@ -53,7 +53,7 @@ function treeSourceLabel(t) {
 
 /**
  * The seats clause of the coverage line for a tree record. `tools`: the seats' tools as the record lists them
- * (glob, grep, read plus any remote tool the run opted in), already joined (m8).
+ * (glob, grep, read plus any other tool the run opted in), already joined (m8).
  * @param {object} t a sanitized tree @param {(n: number) => string} num @param {string} tools @returns {string}
  */
 function treeSeatsClause(t, num, tools) {

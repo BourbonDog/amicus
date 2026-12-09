@@ -820,7 +820,7 @@ what it cannot see, and the run records what the seats could read.
   a folder the MCP door reads, takes `tree` and `treeRef`, and `amicus_status` and `amicus_wait` say
   what the seats could read and why a copy was skipped. *(M)*
 - **★ No council agent can read the engine's tool-output folder** — and the launch check refuses an
-  `external_directory` allow that an engine configuration gives a council agent. *(S)*
+  `external_directory` entry that allows or asks, when an engine configuration gives one to a council agent. *(S)*
 - **The disclosure travels with the default** — the second-opinion skill says what is sent before a
   review and reports a skipped copy after it; `PRIVACY.md` and the site's privacy page describe the
   copy. *(S)*

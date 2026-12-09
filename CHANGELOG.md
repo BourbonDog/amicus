@@ -17,7 +17,8 @@ briefing alone. The copy leaves out secret and credential files by name, instruc
 configuration files, the `.git` folder and amicus's own records; judges do not read it yet (#307
 step 4). Two Security changes apply to every run that uses amicus's council agents, `--no-tree` and
 task runs included: no council agent can read the engine's tool-output folder, and a run stops before
-launch when an engine configuration it loads gives a council agent an `external_directory` allow.
+launch when an engine configuration it loads gives a council agent an `external_directory` entry
+that allows or asks.
 
 ### Changed
 
@@ -80,9 +81,10 @@ launch when an engine configuration it loads gives a council agent an `external_
   Before it launches a review inside a git repository, the skill tells you the seats will read a copy
   of the tracked files, that the files they open go to their providers, and that the run takes about
   11 to 20 minutes instead of about 7, and offers a briefing-only run (`--no-tree`, `tree: "none"`).
-  After an MCP launch it reads the `tree` field: a `skipped` copy is reported with its reason before
-  any finding, and file-dependent findings are then treated as unchecked; a tree `error` is met with
-  the offer of a briefing-only run.
+  A run with `--agent` or a local `--tools` id, and the 1-model path, are described as reading the
+  live project folder. After an MCP launch it reads the `tree` field: a `skipped` copy is reported
+  with its reason before any finding, and findings that rest on a file the briefing does not include
+  are then treated as unchecked; a tree `error` is met with the offer of a briefing-only run.
 - **`PRIVACY.md` and the site's privacy page describe the repository copy.** Which files a seat may
   send to which providers, what the copy leaves out, where it is kept, and how to turn it off. The
   policy's effective date is this release's.
@@ -152,9 +154,9 @@ launch when an engine configuration it loads gives a council agent an `external_
   partial clone is refused as a git source (it could fetch from its remote and run the repository's
   transport commands); use `--tree-from`. The configuration git uses for the repository is read as a
   whole, and a value in any scope counts (the repository's own config, files it includes, and your
-  global or system config); only a set value counts
-  (`extensions.partialClone` empty or `false`, or `remote.<name>.promisor=false`, is not a partial
-  clone). With git 2.45 or later a `--tree-ref` copy of a partial clone that lacks some files'
+  global or system config); only a set value counts. `extensions.partialClone` names a remote, so any
+  value but an empty one counts, `false` included; `remote.<name>.promisor=false` is not a partial
+  clone. With git 2.45 or later a `--tree-ref` copy of a partial clone that lacks some files'
   content goes ahead without those files, and counts them as `missing` in its Notice, its record and
   the coverage line. A `--tree-from` folder is checked again just before each of its folders is read,
   and one found swapped for a link is not followed; a copied file is whole or absent (a write that
@@ -218,7 +220,7 @@ launch when an engine configuration it loads gives a council agent an `external_
   measurement.
 - **The launch check no longer exempts any `external_directory` allow.** If an allow for the
   tool-output folder comes back, or a trusted project's `opencode.json` adds an `external_directory`
-  entry that allows a folder, the run is refused before any seat starts. The refusal for the
+  entry that allows or asks for a folder, the run is refused before any seat starts. The refusal for the
   tool-output folder names both folder patterns.
 
   **Upgrade note:** a council run now stops before launch when an engine configuration it loads gives
@@ -245,7 +247,12 @@ launch when an engine configuration it loads gives a council agent an `external_
 - **Races are not caught.** A `.git` created above the copy after the launch check, a change to the
   repository between the check and the copy, or a file swapped for a link between its check and its
   read.
-- **Detection is by name and shape.** Secrets inside ordinary files are copied. On a case-sensitive
+- **A seat with a web tool can send what it read to the web.** A review run that opts into
+  `webfetch` or `websearch` also gets the read tools on the copy, so such a seat can put what it
+  read into a web address or a search query, which then reaches that web host or search provider.
+  Before this release such a run had no read tool.
+- **Detection is by name and shape.** Secrets inside ordinary files are copied, and so is a private
+  key saved under a name of your own (`id_rsa_github`, `deploy_key`). On a case-sensitive
   filesystem, a record file with unusual capitalisation that git ignores, or that sits above the
   source, is not detected. Over MCP a `treeRef` copy is not checked for git object files that are
   hard links to another repository's.
@@ -311,7 +318,7 @@ tally now makes the run exit 2.
 - **Three MCP tool inputs change (#307).** `amicus_verdict` gains an optional `coverage` object, which
   is carried into the rebuilt verdict; `amicus_council_tally` accepts an optional `unchecked` string
   on each finding; and its adjudication `verdict` enum gains `unverifiable`. Calls that use none of
-  them are unchanged. `amicus_council_run` also gains `coverage`, and `tree` and `treeRef`, all described above.
+  them are unchanged. `amicus_council_run` also gains `coverage`, described above.
 
 ### Changed
 

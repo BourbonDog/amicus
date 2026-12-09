@@ -434,7 +434,7 @@ and so does a file you name with `--mcp-config <path>`.
   (or trust the project) if you relied on that.
 - Council seats: a trusted project's `opencode.json` can add `external_directory` entries to a
   council seat's agent (measured: a later entry that allows a folder widens the seat). Any entry
-  that allows a folder makes `council run`'s launch check refuse the run before any seat starts.
+  that allows or asks for a folder makes `council run`'s launch check refuse the run before any seat starts.
   A seat tree copy (`council run --tree`) holds no engine configuration at all: `opencode.json`,
   `opencode.jsonc` and `.opencode` are left out of it.
 - To trust a project, use one of these (the first one that is set decides):
