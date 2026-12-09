@@ -111,8 +111,8 @@ describe('a partial clone on git older than 2.45', () => {
 });
 
 describe('council round 2 C4: only a set value that applies to this repository is a partial clone', () => {
-  test.each(SOURCES)('%s: extensions.partialClone empty or false, and remote.origin.promisor=false, proceed', async (name, opts) => {
-    const cases = [{ partial: true, partialValue: '' }, { partial: true, partialValue: 'false' }, { remote: 'remote.origin.promisor false\n' },
+  test.each(SOURCES)('%s: extensions.partialClone empty, and remote.origin.promisor=false, proceed', async (name, opts) => {
+    const cases = [{ partial: true, partialValue: '' }, { remote: 'remote.origin.promisor false\n' },
       { remote: 'remote.origin.promisor off\nremote.up.promisor 0\n' }];
     for (const [i, cfg] of cases.entries()) {
       for (const version of ['git version 2.44.0', 'git version 2.25.1']) { // two old gits (round 3 read them differently)
@@ -137,6 +137,25 @@ describe('council round 2 C4: only a set value that applies to this repository i
           expect(r.message).toContain('--tree-from <dir>');
           expect(touchedRepo(calls)).toEqual([]);
         }
+      }
+    }
+  });
+});
+
+// 4.19.0 release council round 1 C1: git reads extensions.partialClone as the NAME of the promisor remote, not as a
+// yes/no value, so a remote named `false`, `off`, `no` or `0` is a partial clone git fetches from (measured on git 2.56
+// with lazy fetch on, as git older than 2.45 always behaves). Any non-empty value counts; an empty one names no remote
+// (git's fetch from "" fails, measured). Named mutant PARTIALCLONEFALSEWORD (tree-git-version.js :: hasPromisor: read
+// extensions.partialClone through the yes/no test again, as remote.<name>.promisor is): every row below reddens.
+describe('4.19.0 release round 1 C1: extensions.partialClone names a remote, so a false-looking name still counts', () => {
+  test.each(SOURCES)('%s: extensions.partialClone set to false, off, no, 0 or FALSE is refused on an old git', async (name, opts) => {
+    for (const partialValue of ['false', 'off', 'no', '0', 'FALSE']) {
+      for (const version of ['git version 2.44.0', 'git version 2.25.1']) {
+        const { deps, calls } = fakeGit({ version, partial: true, partialValue });
+        const r = await build({ ...opts, runId: `${opts.runId}${partialValue}${version.length}` }, deps);
+        expect(r.ok).toBe(false);
+        expect(r.message).toContain('--tree-from <dir>');
+        expect(touchedRepo(calls)).toEqual([]);
       }
     }
   });
