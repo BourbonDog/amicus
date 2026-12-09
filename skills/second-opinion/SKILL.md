@@ -57,7 +57,7 @@ Operating lessons from each run fold back into `MODEL-NOTES.md` (with approval),
 
 **Before launching any model, READ `MODEL-NOTES.md`** (next to this file). It holds the operating rules and per-model quirks that decide whether a run succeeds or silently fails. These were learned the hard way; skipping them wastes runs and produces empty results that look like answers.
 
-**Transport rule — CLI not on PATH:** every command below assumes the `amicus` CLI. If `amicus` is not on PATH (typical for **plugin-only installs**), run the identical commands as `npx -y amicus@latest <args>` (e.g. `npx -y amicus@latest council run --prompt-file <path> --models "m1,m2,m3" --json`), or use the equivalent MCP tools (`amicus_council_run`, `amicus_wait`, `amicus_status`, `amicus_verdict`, `amicus_council_stats`, plus `amicus_fanout` / `amicus_start` / `amicus_read` for the manual fallback) — council briefings are always self-contained, so either path can run a council. A review inside a git repository makes the same copy on both transports by default: the files git tracks, read-only for the seats (`--no-tree` on the CLI and `tree: "none"` over MCP turn it off; the default copy sends more of the repository to the model providers than the briefing alone). The two differ in two ways. Over MCP the copy is made only when the repository's top folder is at or below a folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the system temp folder. The project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the folder the server was started in. None of the folders named here counts when it is or holds your home folder. A `treeRef` copy is made only from an ordinary repository, one whose `.git` is a real folder at its top with no shared, redirected or linked git data: a linked worktree, a submodule checkout and a clone that shares another repository's objects are refused (use `tree: "working"` there). So when the project is a subfolder of the repository, an MCP-started review gets no copy unless the repository's top folder is itself opened in the client or listed in `AMICUS_PROJECT_ROOTS`: the default copy is skipped, the run goes ahead on the briefing alone and the `tree` field of `amicus_status` and `amicus_wait` reads `skipped` with the reason and its remedy (the CLI from the same folder does make the copy). A typed `tree: "working"` or `treeRef` ends the run with status `error` instead. A run with `agent` is started with no copy, and its `tree` field reads `none`. And a prepared folder (`--tree-from`) is CLI-only.
+**Transport rule — CLI not on PATH:** every command below assumes the `amicus` CLI. If `amicus` is not on PATH (typical for **plugin-only installs**), run the identical commands as `npx -y amicus@latest <args>` (e.g. `npx -y amicus@latest council run --prompt-file <path> --models "m1,m2,m3" --json`), or use the equivalent MCP tools (`amicus_council_run`, `amicus_wait`, `amicus_status`, `amicus_verdict`, `amicus_council_stats`, plus `amicus_fanout` / `amicus_start` / `amicus_read` for the manual fallback) — council briefings are always self-contained, so MCP transport is equivalent.
 
 ## When to use
 
@@ -109,19 +109,15 @@ absolute path in all path arguments.
 **Prepare material for council models:**
 - Large, linked, or heavily marked-up sources → extract clean text to a small, clearly-named file
   in the run folder (briefing hygiene: token cost and model focus), then put what the council
-  needs to see into the briefing itself. A review seat cannot open a file the briefing only names,
-  unless the run gives it a copy of the repository (next).
+  needs to see into the briefing itself. By default a review seat cannot open a file the briefing
+  only names.
 - Small, clean text → feed inline in the briefing.
 
 **Author ONE briefing file: `<run-folder>/briefing.md`.** This is the only briefing Claude
 writes, and it carries only the *request* — the review request, or in task mode the work request:
 
 - the material — **inline in the briefing**. A review seat sees the briefing and nothing else
-  unless the run grants tools (`--tools`, `--agent`, or a run started with `--tree`, which gives
-  seats a read-only copy of the repository; a review inside a git repository does this by
-  default with the files git tracks only, whether the CLI or the MCP tool starts it, unless the copy
-  is skipped (see the Transport rule)), so a path to a file is not
-  material, and a file the user has not `git add`ed is not in a default copy. When
+  unless the run grants tools (`--tools`, or `--agent`), so a path to a file is not material. When
   a claim must rest on something the briefing does not include, seats are asked to mark that
   finding `unchecked`, and it lands in the Unchecked tier instead of being confirmed;
 - the analysis request (task mode: the brief — what to produce, and in what form);
@@ -219,7 +215,7 @@ relaunch. See §5.4.
 **Disclose the run shape up front**, naming the intent and any enabled elements and their cost
 impact — e.g.:
 
-> This run uses 3 council models across 2 engine waves + 1 chair call (~7 model runs), ~7 min briefing-only (11 to 20 min when the seats read a repository copy, measured once).
+> This run uses 3 council models across 2 engine waves + 1 chair call (~7 model runs), ~10 min.
 
 or, in task mode:
 
@@ -229,23 +225,6 @@ or, in task mode:
 or, with elements enabled:
 
 > This run uses 3 council models across 2 engine waves + 1 chair call, with **critic seat + debate mode ON** (~7 base runs + up to 6 rebuttal calls), ~15 min.
-
-**Say what the seats can read, and what it costs in time.** Inside a git repository a review run
-gives its seats a read-only copy of the files git tracks in the repository by default, whether the
-CLI or the MCP tool starts it (new files not yet added to git are not in it; `--tree` on the CLI and
-`tree: "working"` over MCP add them). Run `git rev-parse --show-toplevel` from the folder you will launch in.
-If it succeeds and the run is a review, tell the user before launch: "In a git repository the run
-gives each seat a temporary read-only copy of the files git tracks in the repository (`<top folder>`;
-files not yet added to git are not in it, and secret and common credential files are left out), so the files the seats open are sent to the seat models' providers,
-and the reviews that quote them go to the judges and the chair. It takes about 11 to 20 minutes
-instead of about 7 (measured once). Reply 'briefing only' to turn that off." If the user answers
-briefing only, add `--no-tree` to the launch command, or pass `tree: "none"` to `amicus_council_run`.
-Over MCP you cannot know before launch whether the folder rule (see the Transport rule) allows the
-copy: say the copy is made if the folder rule allows it, and that you will report what the `tree`
-field says after launch. If you have no shell to run `git rev-parse`, give this disclosure whenever
-the project may be a git repository.
-If the run is outside a repository, say "seats see the briefing only". The launch confirmation must name which of the two
-applies. Never launch a review in a repository without having said this.
 
 Then **wait for confirmation**. Never launch without it.
 
@@ -297,21 +276,15 @@ so a single invocation replaces the old per-call pass-through footgun entirely.
 
 **Cowork / no-Bash environments:** use the MCP tools instead. `amicus_council_run`
 `{briefingFile, models|council, chair, intent?, critic?, lenses?, debate?, claudeReviewFile?, outDir,
-maxCost?|noCostGate?, timeoutMinutes?, gateway?, tree?, treeRef?}` returns `{runId, runDir}` immediately.
+maxCost?|noCostGate?, timeoutMinutes?, gateway?}` returns `{runId, runDir}` immediately.
 `intent: 'task'` is the MCP twin of `--intent task`; omit it for a review run — absence IS review,
 and passing `'review'` explicitly is accepted but never stored.
 Preferred: call `amicus_wait` with the runId — one blocking call; re-call it while it returns
 `timedOut: true`. Fallback: poll `amicus_status`, which shows stage progression. Then read the
 run-folder artifacts with the host's file tools. Council JSON returned by the MCP tools arrives
 wrapped in the `<untrusted_sidecar_output>` fence — parse the JSON from inside the fence; CLI
-`--json` output remains unfenced.
-
-**After launch over MCP, read what the seats could read.** `amicus_status` and `amicus_wait` return a
-`tree` field: `copied`, `skipped` (with a `reason`), `none` or `pending`. If it is `skipped`, tell the
-user the reason before presenting any finding: the seats saw the briefing alone, so a finding that
-rests on a file should be treated as unchecked. If the run ended `error` with a tree reason (a `tree: "working"` or
-`treeRef` copy that could not be made; the run's `reason` names why, and `tree` reads `none`), say so and offer the briefing-only run (`tree: "none"`). On
-the CLI a skipped copy is printed as a Notice on stderr; read it the same way.
+`--json` output remains unfenced. The council's briefings are always self-contained, so MCP
+transport is equivalent.
 
 **When the run returns, read `run.json` and the exit code — never present a degraded run as
 clean.** The engine owns degradation; you own disclosure and the user's choice:

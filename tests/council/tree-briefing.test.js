@@ -20,7 +20,7 @@ const TAIL = ' Before you rate a finding major or blocker, open the code it depe
 const LEAVES = 'secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links';
 const NOT_THERE = "; so if something you need is not there, say you could not see it; do not conclude it does not exist.";
 const WORKING = `Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
-const REF = `Your working folder is a copy of the files git stores at the ref under review, made for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
+const REF = `Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const TRACKED = `Your working folder is a copy of the files the project's git repository tracks, made for this review (their current content, uncommitted edits included); you can read it with read, glob and grep. It leaves out files git does not track (new files not yet added to git, and files git ignores such as build output and installed dependencies), ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const FOLDER = `Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out ${LEAVES}, and the records amicus keeps of this and earlier reviews${NOT_THERE}${TAIL}`;
 const SENTENCE = WORKING;
@@ -46,10 +46,6 @@ describe('the tree sentence', () => {
   test('an unknown or missing source gets the neutral sentence: no commit claim, no ignore claim, still tells the seat what it could not see', () => {
     for (const bad of [undefined, '', 'nowhere', 5, null, '__proto__', 'constructor']) { expect(treeSeatSentence(bad)).toBe(TREE_SEAT_SENTENCE_NEUTRAL); }
     expect(TREE_SEAT_SENTENCE_NEUTRAL).not.toContain('committed files only');
-    // Issue 327: the neutral sentence is derived from the ref one; a reworded ref sentence must not leave it equal to it.
-    expect(TREE_SEAT_SENTENCE_NEUTRAL).not.toBe(REF);
-    expect(TREE_SEAT_SENTENCE_NEUTRAL).not.toContain('ref under review');
-    expect(TREE_SEAT_SENTENCE_NEUTRAL.startsWith('Your working folder is a copy of the project, made for this review;')).toBe(true);
     expect(TREE_SEAT_SENTENCE_NEUTRAL).not.toContain('git ignores');
     expect(TREE_SEAT_SENTENCE_NEUTRAL).toContain('do not conclude it does not exist');
     expect(TREE_SEAT_SENTENCE_NEUTRAL).toContain('leaves out secret files such as .env files');
@@ -57,8 +53,6 @@ describe('the tree sentence', () => {
   test('only a working-tree copy says git-ignored files are left out; every sentence tells the seat to report what it could not see', () => {
     expect(WORKING).toContain('untracked files that git ignores');
     expect(REF).not.toContain('git ignores');
-    // Issue 327: a ref can be a stash entry (stash^3 holds untracked, `stash -a` ignored files), so no "committed" claim.
-    expect(REF).not.toMatch(/committed/i);
     expect(FOLDER).not.toContain('git ignores');
     for (const t of [WORKING, REF, FOLDER]) { expect(t).toContain('do not conclude it does not exist'); }
   });

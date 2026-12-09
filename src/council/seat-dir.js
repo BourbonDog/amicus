@@ -27,22 +27,18 @@ const TREE_SOURCES = Object.freeze(['working-tree', 'ref', 'folder']);
 /**
  * What a tree run's Stage-1 seats are told about their copy (never its path: the seat's folder IS the copy).
  * Worded per source from what each snapshot really leaves out (tree-snapshot*.js): only a working-tree copy
- * leaves out git-ignored files; a ref copy holds the files git stores at the ref (for a stash entry such as
- * stash^3 those can be untracked or ignored files, issue 327: never "committed files only"); a prepared folder is
- * copied as it is.
+ * leaves out git-ignored files; a ref copy holds committed files only; a prepared folder is copied as it is.
  */
-/** What a ref copy holds, as a seat is told it. One constant, so the neutral sentence below cannot miss it. */
-const REF_COPY_OF = 'the files git stores at the ref under review';
 const TREE_SEAT_SENTENCES = Object.freeze({
   'working-tree': 'Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
-  ref: `Your working folder is a copy of ${REF_COPY_OF}, made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`,
+  ref: 'Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
   // The untyped default (scope 'tracked', owner ruling 2026-12-07): files git does not track are not in the copy.
   'working-tree-tracked': 'Your working folder is a copy of the files the project\'s git repository tracks, made for this review (their current content, uncommitted edits included); you can read it with read, glob and grep. It leaves out files git does not track (new files not yet added to git, and files git ignores such as build output and installed dependencies), secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
   folder: 'Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.',
 });
 
-/** The sentence for a source we cannot name: the ref wording with "the project" for what it copies, so it claims neither a ref nor ignore behaviour. */
-const TREE_SEAT_SENTENCE_NEUTRAL = TREE_SEAT_SENTENCES.ref.replace(REF_COPY_OF, 'the project');
+/** The sentence for a source we cannot name: the ref wording without "(committed files only)", so it claims neither commit nor ignore behaviour. */
+const TREE_SEAT_SENTENCE_NEUTRAL = TREE_SEAT_SENTENCES.ref.replace('the commit under review (committed files only)', 'the project');
 
 /** The seat sentence for a tree source; an unknown or missing one gets the neutral wording. @param {*} source @returns {string} */
 function treeSeatSentence(source) { return Object.prototype.hasOwnProperty.call(TREE_SEAT_SENTENCES, source) ? TREE_SEAT_SENTENCES[source] : TREE_SEAT_SENTENCE_NEUTRAL; }
