@@ -39,6 +39,7 @@ src/
 │   ├── findings-repair-engine.js
 │   ├── findings.js
 │   ├── judge-material-note.js
+│   ├── judge-tree.js
 │   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
 │   ├── launch-role.js  # One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3).
 │   ├── ledger-join.js
@@ -694,6 +695,7 @@ evals/
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
+| `council/judge-tree.js` |  | `TREE_JUDGES_DEFAULT`, `judgeTreeWanted()`, `settleJudgeTree()`, `judgeToolIds()`, `dropJudgeTree()` |
 | `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
 | `council/launch-role.js` | One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3). | `agentForRole()`, `directoryForRole()` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |

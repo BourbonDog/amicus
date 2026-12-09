@@ -14,6 +14,13 @@
  *
  * Council round 2 A2/C3: the copy's own notices (the CLI puts them on `tree.announce`) print only here, once the engine
  * door has accepted the tree; a fallback prints only the skipped notice, a refusal only the refusal.
+ *
+ * #307 step 4 (judge-tree.js): every attempt first settles whether the judges read the copy (`o.judgeTree`); a typed-on
+ * run with no copy is refused there. When the launch check refuses the judge agent itself (`error.agent ===
+ * 'council-judge'`) and nobody typed --tree-judges / --no-tree-judges, the server is released exactly as the default-copy
+ * fallback releases it, judge reading is dropped (the copy stays for the seats) and the gate runs once more; on success
+ * the TREE_JUDGES_SKIPPED notice prints and run.json records `treeJudgesSkipped`. That branch runs before the
+ * default-copy one, which can still apply to the attempt it leaves (each branch at most once per run).
  */
 'use strict';
 
@@ -54,14 +61,21 @@ function dropDefaultTree(o) {
 async function seatToolsGate(o, deps, degrade) {
   const rst = require('./run-seat-tools');
   const server = require('./run-server');
+  const jt = require('./judge-tree');
   const defaulted = fallsBack(o);
+  const dflt = typeof deps.treeJudgesDefault === 'boolean' ? deps.treeJudgesDefault : jt.TREE_JUDGES_DEFAULT; // test seam only
+  const judgeWish = jt.judgeTreeWanted(o, dflt);
+  const judgeFallsBack = judgeWish.wanted && !judgeWish.typed && !!o.tree;
+  let skipReason; // set once the default copy is dropped: the reason a typed-on judge run then names
   const seen = new Set(); // route notices print once even when the server starts twice
   // Review M2: on a default tree the first attempt's degrades (a failed engine start) are held, and recorded only if that
   // attempt is the one that stands; a restart drops them, so only the surviving attempt's outcome is recorded and printed.
   // Named mutant STALEDEGRADE: make `sink` below always `degrade`.
   const held = [];
-  let sink = defaulted ? { note: (r) => { held.push(r); } } : degrade;
+  let sink = defaulted || judgeFallsBack ? { note: (r) => { held.push(r); } } : degrade;
   const prepare = async () => {
+    const no = jt.settleJudgeTree(o, dflt, skipReason);
+    if (no) { return { error: { code: 'BAD_ARGS', message: `Error: ${no.sentence}`, reason: no.reason }, sharedServer: null, acquired: false }; }
     const st = rst.preflightSeatTools(o);
     if (st.error) { return { error: st.error, sharedServer: null, acquired: false }; }
     Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents });
@@ -70,22 +84,40 @@ async function seatToolsGate(o, deps, degrade) {
     return { error: ev.error || null, toolsUnlisted: ev.toolsUnlisted === true, sharedServer: shared, acquired: !deps.launchers };
   };
   let gate = await prepare();
+  const say = deps.treeNotice || ((s) => process.stderr.write(`${s}\n`));
+  /** Close the refused attempt's server and drop its run.json record (both restarts below). */
+  const releaseAttempt = async (g) => {
+    await server.releaseRunServer(g.sharedServer);
+    if (g.acquired) { try { require('./run-state').checkpoint(o.runDir, { sharedServer: undefined, sharedServerUnavailable: undefined }); } catch { /* best effort */ } }
+    held.length = 0; // the refused attempt's degrades go with it
+  };
+  // #307 step 4: the judge agent alone was refused and nobody typed the setting: judges stop reading, the copy stays.
+  // Named mutant "JUDGEDROPSCOPY": make the next condition `false` (the judge refusal falls through to dropDefaultTree); reddens tests/council/judge-tree-gate.test.js "4. a default tree, judges wanted by default, council-judge not registered: judges drop reading, the copy stays"
+  if (gate.error && gate.error.agent === 'council-judge' && judgeFallsBack) {
+    const reason = refusalReason(gate);
+    await releaseAttempt(gate);
+    jt.dropJudgeTree(o, reason);
+    gate = await prepare();
+    if (!gate.error) {
+      say(require('./tree-text').TREE_JUDGES_SKIPPED(reason));
+      try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: o.treeJudgesSkipped }); } catch { /* best effort, like the notice */ }
+    }
+  }
   // Named mutants: DEFAULTRENDERABORTS (add `&& gate.toolsUnlisted` to the condition: only the old reasons fall back),
   // FALLBACKLOOPS (make this `if` a `while`: a refusal that persists without the tree would restart again and again).
   if (gate.error && defaulted) {
     const reason = refusalReason(gate);
-    // A server started with the tree's council agents is closed before the no-tree start. This is the one pre-launch close
-    // site besides run.js's finalize (no leg exists yet). Named mutant RESTARTLEAKSSERVER: delete the next line.
-    await server.releaseRunServer(gate.sharedServer);
-    // The second start's record replaces the first's (never a closed goPid beside a later failure). checkpoint writes JSON,
-    // which drops a key whose value is undefined (run-state.js :: writeRun), so both keys leave run.json here.
-    if (gate.acquired) { try { require('./run-state').checkpoint(o.runDir, { sharedServer: undefined, sharedServerUnavailable: undefined }); } catch { /* best effort */ } }
+    // A server started with the tree's council agents is closed before the no-tree start. These restarts are the only
+    // pre-launch close sites besides run.js's finalize (no leg exists yet). Named mutant RESTARTLEAKSSERVER: delete the
+    // releaseRunServer line in releaseAttempt. The second start's record replaces the first's (never a closed goPid beside
+    // a later failure). checkpoint writes JSON, which drops a key whose value is undefined (run-state.js :: writeRun), so
+    // both keys leave run.json there.
+    await releaseAttempt(gate);
     dropDefaultTree(o);
-    held.length = 0; // the first attempt's degrades go with it
+    skipReason = reason; // a typed-on judge run now refuses for want of a copy, naming this
     sink = degrade;
     gate = await prepare();
     if (!gate.error) {
-      const say = deps.treeNotice || ((s) => process.stderr.write(`${s}\n`));
       say(require('./tree-default-text').treeDefaultSkipped(reason));
       // #307 step 3b: the run.json twin of that notice (the reason as it is worded, one line). Named mutant FALLBACKUNRECORDED: delete the next two lines.
       o.treeSkipped = require('./tree-outcome').skipRecord(reason);

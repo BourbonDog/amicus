@@ -42,6 +42,10 @@ const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so 
 const NOT_A_REPO_REASON = 'this folder is not a git repository';
 const TREE_NOT_A_REPO = `Notice: ${NOT_A_REPO_REASON}, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.`;
 const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be removed for review runs once judges can read a tree.';
+/** #307 step 4: judges were typed on (--tree-judges) but the run has no copy for them to read. No leading `Error: `. */
+const TREE_JUDGES_NO_COPY = (reason) => `--tree-judges lets judges read the copy the seats read, but this run has no copy (${reason}); nothing was launched`;
+/** #307 step 4: judges wanted by default could not be given the copy; the run goes ahead with judges that do not read. */
+const TREE_JUDGES_SKIPPED = (reason) => `Notice: judges could not be given read access to the copy (${reason}), so this run they see the reviews and the briefing material only; the seats still read the copy. Pass --tree-judges to make judge read access a hard requirement, or --no-tree-judges to silence this notice.`;
 /** Aliases (or ids) that did poorly as a tool-using seat when measured; the run goes ahead. */
 // D5 (council round 1): a boundary after the name too, so `kimiko` is not matched. Named mutant KIMIPREFIX: drop the `(?![a-z0-9])`.
 const TOOL_SEAT_CAUTION = [/(^|[/-])kimi(?![a-z0-9])/i];
@@ -91,4 +95,5 @@ function treeNotice(tree, typedDir) {
 }
 
 module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
-  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution };
+  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution,
+  TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED };
