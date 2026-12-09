@@ -63,7 +63,8 @@ const PROMISOR_KEYS = '^(extensions\\.partialclone|remote\\..*\\.promisor)$';
  * Named mutants: PROMISORVALUEBLIND (make `set` below return true for any value), INCLUDEDPROMISORMISSED (put `--local`
  * back into the read below: a marker in an included file is then missed), GLOBALPROMISORSKIPPED (read with
  * `--show-scope` on git 2.26 or later and skip the entries whose scope is `global` or `system`, as round 3 did),
- * PARTIALCLONEFALSEWORD (read extensions.partialClone through `set` again: a remote named `false` then passes).
+ * PARTIALCLONEFALSEWORD (read extensions.partialClone through `set` again: a remote named `false` then passes),
+ * PARTIALCLONETRIMMED (trim that value before the empty test: a quoted blank name then passes).
  * @param {string} root @param {object} deps
  * @returns {boolean}
  */
@@ -78,8 +79,10 @@ function hasPromisor(root, deps) {
     if (nl < 0) { return true; } // a bare key (no value) means true
     const value = entry.slice(nl + 1);
     // 4.19.0 release round 1 C1: extensions.partialClone names a remote (git lower-cases the key it prints), so any
-    // non-empty name counts, `false` included; only remote.<name>.promisor is a yes/no value.
-    if (entry.slice(0, nl).toLowerCase() === 'extensions.partialclone' ? value.trim() !== '' : set(value)) { return true; }
+    // non-empty name counts, `false` included; only remote.<name>.promisor is a yes/no value. The value is not trimmed
+    // (fix round B1): git has already trimmed an unquoted value, and a quoted blank (" ") is a name git would fetch from.
+    const partialClone = entry.slice(0, nl).toLowerCase() === 'extensions.partialclone';
+    if (partialClone ? value !== '' : set(value)) { return true; }
   }
   return false;
 }

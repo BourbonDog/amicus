@@ -148,11 +148,13 @@ describe('council round 2 C4: only a set value that applies to this repository i
 // (git's fetch from "" fails, measured). Named mutant PARTIALCLONEFALSEWORD (tree-git-version.js :: hasPromisor: read
 // extensions.partialClone through the yes/no test again, as remote.<name>.promisor is): every row below reddens.
 describe('4.19.0 release round 1 C1: extensions.partialClone names a remote, so a false-looking name still counts', () => {
-  test.each(SOURCES)('%s: extensions.partialClone set to false, off, no, 0 or FALSE is refused on an old git', async (name, opts) => {
-    for (const partialValue of ['false', 'off', 'no', '0', 'FALSE']) {
-      for (const version of ['git version 2.44.0', 'git version 2.25.1']) {
+  // Fix round B1: a quoted blank (" ") is a value git keeps as it is and fetches from, so it counts too (named mutant
+  // PARTIALCLONETRIMMED: trim the value before the empty test again; the " " row reddens).
+  test.each(SOURCES)('%s: extensions.partialClone set to false, off, no, 0, FALSE or a quoted blank is refused on an old git', async (name, opts) => {
+    for (const [i, partialValue] of ['false', 'off', 'no', '0', 'FALSE', ' '].entries()) {
+      for (const [j, version] of ['git version 2.44.0', 'git version 2.25.1'].entries()) {
         const { deps, calls } = fakeGit({ version, partial: true, partialValue });
-        const r = await build({ ...opts, runId: `${opts.runId}${partialValue}${version.length}` }, deps);
+        const r = await build({ ...opts, runId: `${opts.runId}p${i}v${j}` }, deps);
         expect(r.ok).toBe(false);
         expect(r.message).toContain('--tree-from <dir>');
         expect(touchedRepo(calls)).toEqual([]);
