@@ -504,6 +504,12 @@ peer-consensus≠evidence rule upstreamed)._
   reasoning channel (40,332 reasoning / 1 output tokens) — the #257 case, which 4.14.0 retries
   instead of adjudicating. Pinning it to one upstream (`reka`) served the model and did not remove
   the first-token tail (3 of 5 pinned legs failed).
+- **On a very large briefing the CI seat can spend its whole output budget thinking** (2026-12-07,
+  `qwen3.8-27b`): on two review rounds of one pull request, with a briefing of about 245 KB, it
+  wrote no review either time. One leg used 62,981 reasoning tokens for 1 output token, and its
+  retry 37,318 for 0; the next round's leg stopped for length at 64,004 reasoning and 0 output
+  tokens against a 64,000-token output budget. Keep it off briefings that size. The CI bench
+  replaced it with Gemini 4 Hydrogen (below).
 
 ### minimax  (`--model minimax` → `minimax-m3` via OpenRouter as of v4.16.0; earlier notes are from m2.7)
 - Fast (~2 min review legs), cheap, `clean` findings-JSON conformance on debut.
@@ -561,6 +567,13 @@ peer-consensus≠evidence rule upstreamed)._
   platform facts independently (see the platform-facts rule).
 - Same family as the `gpt` seat — disclose that when both are seated.
 
+### Gemini 4 Hydrogen  (`openrouter/google/gemini-4-hydrogen`; `gemini-hydrogen` is an alias in amicus's own CI alias map, not a shipped alias)
+- On amicus's CI review bench since 2026-12-07, in the seat qwen held. Two review rounds so far,
+  each on a briefing of about 240 KB: every seat reviewed and none was lost. That is two rounds:
+  an observation, not yet a recommendation.
+- The costliest seat of that bench in its first round; its catalog price is several times qwen's.
+- Same vendor as the `gemini-pro` chair: disclose that when both are on one council.
+
 ### (others — add as used)
 - Opus / o-series etc. are reachable via amicus **if their API keys are configured**. Add notes
   here the first time each is used.
@@ -608,6 +621,11 @@ This section keeps only per-model **qualitative quirks** and **structural-confor
   council or the author. This class of claim is cheap to verify mechanically and expensive to get
   wrong in a document going to a human — don't re-reason it a second time; compute it.
 - Prefer models from **different families** for genuinely independent opinions.
+- **In task mode, Confirmed means the bench agreed with the brief, not that the brief was
+  complete.** On the first task-mode council in these notes, a finding that the answer held no
+  duplicates was Confirmed while the answer re-proposed a feature that already existed and that the
+  brief had not listed. When a task asks for new ideas or options, list the existing surface in
+  full in the brief.
 
 ## Lessons changelog
 - **2026-06-03** — Seeded from the study-guide review (Gemini + DeepSeek). Found the (since-fixed)
@@ -691,3 +709,9 @@ This section keeps only per-model **qualitative quirks** and **structural-confor
   kimi is a bad choice for a tool-using seat (timeouts, a lost seat, cost); glm-5.3 held up. gpt
   and deepseek delivered every tool-using leg in both arms. No run identifiers, project material
   or dollar figures carried in.
+- **2026-12-09 (v4.19.0; fold-back, both directions)** — Folded in from the field ledger: the
+  task-mode Confirmed lesson (General), qwen's two no-review rounds on a briefing of about 245 KB
+  (Qwen), and a Gemini 4 Hydrogen section for the CI bench seat that replaced it. Adopted back into
+  the local ledger: the tree-review scope of the tool-call stall note, the solo reasoning `Note:`,
+  the `OUTPUT_LENGTH` retry at double the budget and the DeepSeek large-briefing line. No run
+  identifiers, project material or dollar figures carried in.
