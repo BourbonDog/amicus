@@ -99,6 +99,7 @@ function judgesReadNow(ctx, stage = 'judging') {
     require('./run-state').checkpoint(o.runDir,
       { treeJudges: undefined, treeJudgesSkipped: o.treeJudgesSkipped, ...(o.coverage ? { coverage: o.coverage } : {}) });
   } catch { /* best effort, like tree-fallback.js: the note below still says it */ }
+  // Named mutant "LOSTSILENT": delete the `ctx.degrade.note(...)` line below; reddens tests/council/judge-tree-stage2.test.js "not typed: one info note, no-tools preamble, no role, judgesRead unset, coverage judges emptied, run not degraded".
   ctx.degrade.note(judgeTreeLostNote({ typed, stage }));
   return false;
 }
@@ -110,6 +111,7 @@ function judgesReadNow(ctx, stage = 'judging') {
  * @returns {{role: string, directory: string}|{}}
  */
 function judgeLaunchOpt(ctx, reads) {
+  // Named mutant "READSALWAYS": `: { role: 'judge' }` for `: {}`; reddens tests/council/judge-tree-stage2.test.js "judgeTree unset: the launch options and prompt are today's exactly".
   return reads ? { role: 'judge', directory: ctx.o.tree.dir } : {};
 }
 

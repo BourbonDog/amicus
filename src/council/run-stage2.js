@@ -151,6 +151,7 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   });
   ctx.addWave(wave);
   if (isAbortExit(exitCode)) { return { aborted: exitCode, judgeResults: [], extraRows: [] }; }
+  // Named mutant "READSWITHOUTWAVE": `if (reads) {` (drop `&& wave`); reddens tests/council/judge-tree-stage2.test.js "the wave comes back null (a budget refusal): judgesRead is not set".
   if (reads && wave) { o.judgesRead = true; }
 
   // Seat binding (v4.8 PR3 Task 4) lives in bindStage2Seats above (v4.9 W2).

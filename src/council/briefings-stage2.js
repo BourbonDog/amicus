@@ -161,6 +161,7 @@ function buildJudgeBundle({ reviews, findings, date, briefing, tree }) {
     .join('\n\n');
   const shownMaterial = judgeMaterial(briefing);   // owner ruling 2026-12-06: capped; the cut is the last line inside the fence
   const material = shownMaterial.text;
+  // Named mutant "TREEALWAYS": `tree !== false ?` for `tree === true ?`; reddens tests/council/briefings-judge-tree.test.js "tree absent is byte-equal to tree: false, and a truthy non-true tree reads nothing".
   const parts = [tree === true ? JUDGE_TREE_PREAMBLE : JUDGE_NO_TOOLS_PREAMBLE];   // #307 step 4: `tree` only when the judges read the copy
   if (date) { parts.push(dateLine(date)); }
   const taskB = raised.length && material ? `${JUDGE_TASK_B} ${JUDGE_TASK_B_MATERIAL}` : JUDGE_TASK_B;
@@ -252,6 +253,7 @@ function buildJudgeRepairPrompt(args) {
  * ask (spec §5.4), the review bundle (since #307) as the material under review.
  */
 function judgeBundleFor(intent, args) {
+  // Named mutant "TASKREADS": `intent === 'task' && args.tree !== true ?`; reddens tests/council/briefings-judge-tree.test.js "the task-mode bundle ignores tree: byte-equal to tree absent".
   return intent === 'task' ? require('./briefings-stage2-task').buildTaskJudgeBundle(args) : buildJudgeBundle(args);
 }
 

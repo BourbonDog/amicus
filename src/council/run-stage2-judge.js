@@ -146,7 +146,8 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
       tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
       fallback: o.fallback, catalog: o.catalog,
       // #307 step 4: the relaunch is a fresh ask with the whole bundle, so it reads when the wave read; a repair
-      // corrects text already written and never reads.
+      // corrects text already written and never reads. Named mutant "JUDGEREPAIRREADS": `...judgeLaunchOpt(ctx, env.reads),` (drop the
+      // relaunch condition); reddens tests/council/judge-tree-stage2.test.js "a promoted judge's relaunch carries role judge and the same bundle; its repair and an ordinary judge's repair carry neither role nor directory".
       ...(isPromotedLeg(leg) && attempts === 1 ? judgeLaunchOpt(ctx, env.reads) : {}),
     });
     ctx.addWave(solo.wave);
