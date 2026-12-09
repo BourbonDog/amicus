@@ -219,7 +219,7 @@ relaunch. See §5.4.
 **Disclose the run shape up front**, naming the intent and any enabled elements and their cost
 impact — e.g.:
 
-> This run uses 3 council models across 2 engine waves + 1 chair call (~7 model runs), ~10 min briefing-only (11 to 20 min when the seats read a repository copy, measured once).
+> This run uses 3 council models across 2 engine waves + 1 chair call (~7 model runs), ~7 min briefing-only (11 to 20 min when the seats read a repository copy, measured once).
 
 or, in task mode:
 

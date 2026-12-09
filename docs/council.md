@@ -166,7 +166,7 @@ Key semantics:
   never claims the live folder was read. The Council Review workflow's PR comment footer does not
   print this line: it prints a shorter `coverage:` text built from the briefing numbers only
   (`coverage: <n> of <m> bytes, <n> of <m> files`, or `coverage: briefing only, totals not
-  declared`) and does not mention a copy; the workflow makes no copy in this release. The MCP tool `amicus_council_run` takes the same four numbers as a
+  declared`) and does not mention a copy; the workflow makes no copy (as of 4.19.0). The MCP tool `amicus_council_run` takes the same four numbers as a
   `coverage` object.
 - `--timeout` is the **per-leg** timeout (existing fanout semantics); there is no run-level
   watchdog in v4.0 — bound the aggregate with your CI job timeout.
@@ -527,7 +527,7 @@ configuration; a tree copy never holds one) altered them — naming those two pl
 `--no-trust-project-config` for the project's file, and `--agent` as the knowingly-unprotected
 alternative (ruling P2-R33). No `external_directory`
 allow after the wildcard deny is exempt: any one reads as a widened agent and refuses the run
-(ruling P2-R40). Before this release the engine's own tool-output cache was exempt (ruling
+(ruling P2-R40). Before 4.19.0 the engine's own tool-output cache was exempt (ruling
 P2-R42); it is not any more. Each council agent now also denies, by name, the folder pattern
 the engine uses for that cache (`<data>/opencode/tool-output/*`, where `<data>` is
 `$XDG_DATA_HOME` when set, else `<home>/.local/share`, spelled exactly as the engine spells it),
@@ -633,7 +633,7 @@ the files git **tracks**, with their working-tree content (uncommitted edits inc
 file deleted from disk is skipped and counted. Files git does not track, ignored or not, are not in
 it. The cost: **a new file you have not `git add`ed is invisible to the seats on a default run**;
 type `--tree` to include untracked files git does not ignore, or `git add` the file first. This is
-a behaviour change in this release: before it, such a run gave seats no tools. It does not apply to:
+a behaviour change in 4.19.0: before it, such a run gave seats no tools. It does not apply to:
 
 - task runs (`--intent task`);
 - runs outside a git repository, or where git cannot be run or refuses the folder (one Notice,
@@ -646,7 +646,7 @@ a behaviour change in this release: before it, such a run gave seats no tools. I
   the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence
   this notice.` (naming the run's own `--tools` ids, or `--agent <name>`);
 - the Council Review GitHub Action. It runs without a checkout, so its working folder is not a git
-  repository: it stays briefing-only in this release, and one extra Notice appears in its log.
+  repository: it stays briefing-only (as of 4.19.0), and one extra Notice appears in its log.
 
 A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it gains `read`,
 `glob` and `grep` on the copy as well.
@@ -931,7 +931,7 @@ objects, so an LFS file is its pointer text; a working-tree copy holds whatever 
 **Confinement, and what was measured.** On a tree run the seats read the copy and nothing else.
 The engine refuses a seat's `read`, `glob` and `grep` aimed outside the copy (an absolute path, a
 `..` path, a sibling folder, a file under your home folder, a skill folder). One engine folder was
-an exception before this release: the engine's own tool-output folder
+an exception before 4.19.0: the engine's own tool-output folder
 (`<data>/opencode/tool-output`, where it keeps cut-off tool results of your other sessions) stayed
 readable because the engine adds an allow for it after the seat's deny. Every council seat now
 denies that folder by name (see Engine-rendered verification above), so a seat can no longer read
