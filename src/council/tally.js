@@ -121,6 +121,7 @@ function tally(input) {
       if (key !== undefined) { basis[key] = (basis[key] || 0) + 1; } // `u` is absent until counted (#307)
     }
     // Named mutant "MARKIGNORED": the last argument is `false`; reddens tests/council/tally.test.js "an input finding unchecked text is normalized, emitted after claim, and makes the tier Unchecked".
+    // Named mutant "LIFTWITHOUTREAD": the last argument is `true` (`liftable` is always true); reddens tests/council/tally.test.js "marked, two agrees, %s is %s" (row neither flag).
     const { tier, confidence } = assignTier(basis.a, basis.d, basis.u || 0, unchecked !== null, !!meta && (meta.judgeMaterial === true || meta.judgesRead === true)); // #307: each flag is the run's own statement: the whole material was given to its judges, or they were launched with read tools on the copy
     // v4.8 PR4c §3.3 (R8): `peers` has already excluded the raiser BY SEAT, so a
     // surviving peer whose ALIAS equals the raiser's is a different seat of the
