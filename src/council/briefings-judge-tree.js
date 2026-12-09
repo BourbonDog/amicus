@@ -13,4 +13,7 @@
 
 const JUDGE_TREE_PREAMBLE = 'Your working folder is a copy of the project under review. You may open files in it with read, glob and grep to check a claim, and you have no other tools. Before you agree with a finding rated major or blocker, open the code it depends on. If you cannot check a claim, because the file is not in the copy or you could not open it, vote unverifiable; a file missing from the copy is not proof that it does not exist. When you have finished checking, write your answer, beginning with A1:';
 
-module.exports = { JUDGE_TREE_PREAMBLE };
+/** Task 8: the debate legs' version. A defence or re-vote leg reads the same copy; its answer is the JSON block the contract names. */
+const DEBATE_TREE_PREAMBLE = 'Your working folder is a copy of the project under review. You may open files in it with read, glob and grep to check a claim, and you have no other tools. If you cannot check a claim, say so in your reason; a file missing from the copy is not proof that it does not exist. When you have finished checking, answer with the JSON block.';
+
+module.exports = { JUDGE_TREE_PREAMBLE, DEBATE_TREE_PREAMBLE };

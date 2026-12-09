@@ -15,7 +15,7 @@ const dbrief = require('./briefings-debate');
 const { parseDebateDefense } = require('./parse-stage2');
 // #257 R-X23: the parse gate for a leg that answered only in its reasoning channel.
 // ./promoted is a LEAF (require-free by its own docblock and pin), so this adds no cycle risk.
-const { isPromotedLeg } = require('./promoted');
+const { isPromotedLeg } = require('./promoted'); const { judgesReadNow, judgeLaunchOpt } = require('./judge-tree'); // #307 step 4 Task 8: the debate legs read the copy when the judges do
 const { applyDebate, debateRunStatsRows, PAST_TENSE,
   allNoResponse, nothingToDebate, disputingJudges, debateTargets, bundleFor } = require('./debate');
 const { materializeDebate } = require('./run-launch');
@@ -46,11 +46,11 @@ const { legOpts, legRow, runRevoteWave } = require('./run-debate-revote');
  * @param {string} raiserKey seat key of the raiser
  * @param {Array<object>} findings that raiser's contested/disputed findings
  * @param {number} idx defense-wave position (names the waveId)
- * @param {function(string): string} aliasOf seat key → bench alias
+ * @param {function(string): string} aliasOf seat key → bench alias; the last argument `reads` is judgesReadNow's answer, asked ONCE per round by runDebate (a fresh brief and a promoted relaunch read the copy, a repair never does)
  */
-async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf) {
+async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, reads) {
   const raiserAlias = aliasOf(raiserKey);
-  const brief = dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent });
+  const brief = dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent, tree: reads });
   const waveId = `${ctx.o.runId}-d${idx + 1}`;
   const expectedIds = findings.map(f => f.id);
   // Record the sub-wave BEFORE launching: `amicus abort` cascades over stages[].waveIds
@@ -58,7 +58,7 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf) {
   // launch leaves an in-flight leg reachable only by the pid kill. The v4.0.1
   // abort-cascade fix must hold for debate stages too.
   runState.appendStageWave(ctx.o.runDir, 'debate-defense', waveId);
-  const res = await ctx.launchers.launchSolo({ ...legOpts(ctx, waveId), model: raiserAlias, prompt: brief });
+  const res = await ctx.launchers.launchSolo({ ...legOpts(ctx, waveId), ...judgeLaunchOpt(ctx, reads), model: raiserAlias, prompt: brief });
   ctx.addWave(res.wave);
   if (isAbortExit(res.exitCode)) { return { raiser: raiserKey, aborted: res.exitCode }; }
   let leg = res.leg && res.leg.status === 'complete' ? res.leg : null;
@@ -79,7 +79,7 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf) {
     const repairId = `${waveId}r`;
     runState.appendStageWave(ctx.o.runDir, 'debate-defense', repairId);
     const res2 = await ctx.launchers.launchSolo({
-      ...legOpts(ctx, repairId), model: raiserAlias,
+      ...legOpts(ctx, repairId), model: raiserAlias, ...(isPromotedLeg(leg) ? judgeLaunchOpt(ctx, reads) : {}), // a RELAUNCH reads like the first leg; a repair never does (named mutant "DEFENSEREPAIRREADS")
       // ⚠️ LC-12: a repair solo is a fresh session — the defense that failed rides along.
       // #257 R-X33 (owner A′): a promoted defence is RELAUNCHED with its ORIGINAL brief — a repair prompt never carries its deliberation (named mutant "DEFENSERELAUNCHISREPAIR", tests/council/run-debate.test.js).
       prompt: isPromotedLeg(leg) ? brief : dbrief.buildDefenseRepairPrompt({ errors: parsed.errors, defense: leg.summary }),
@@ -123,10 +123,10 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf) {
  * @returns {Promise<{aborted: (number|null), defenseResults: Array<object>, defenseByRaiser: (object|null)}>}
  *   `aborted` is an abort exit code (defenseByRaiser is null then) or null on a full wave.
  */
-async function runDefenseWave(ctx, { byRaiser, aliasOf, seatById }) {
+async function runDefenseWave(ctx, { byRaiser, aliasOf, seatById, reads }) {
   const raisers = Object.keys(byRaiser).filter(m => m !== 'claude');
   const defenseResults = await Promise.all(
-    raisers.map((raiserKey, i) => runDefenseSolo(ctx, raiserKey, byRaiser[raiserKey], i, aliasOf)));
+    raisers.map((raiserKey, i) => runDefenseSolo(ctx, raiserKey, byRaiser[raiserKey], i, aliasOf, reads)));
   // A signal during the defense wave aborts the whole finalization (spec §5.7): return the
   // abort code — runDebate maps it onto its own abort return — so run.js finalizes
   // 'aborted' with NO tally-final / NO ledger.
@@ -184,7 +184,8 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
   const aliasOf = (key) => { const s = seatById.get(key); return s ? s.alias : key; };
 
   // ---- Defense mini-wave (runDefenseWave): abort short-circuits the round (spec §5.7) ----
-  const dw = await runDefenseWave(ctx, { byRaiser, aliasOf, seatById });
+  const reads = judgesReadNow(ctx, 'the debate round'); // ONCE per round, after run-debate-stage.js settled that something is debated within budget: a copy lost since Stage 2 raises its one note here
+  const dw = await runDefenseWave(ctx, { byRaiser, aliasOf, seatById, reads });
   if (dw.aborted) { return { aborted: dw.aborted, contested, disputed }; }
   const { defenseResults, defenseByRaiser } = dw;
   // Stamp previousTier onto the tally input: applyDebate reads it off tallyInput.findings[]
@@ -200,9 +201,8 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
   // the same table `aliasOf` reads, padded inside runRevoteWave per §3.4.
   const judgeKeys = disputingJudges(provisionalRecord, defendedOrAmended.map(f => f.id));
   const judgeSeats = judgeKeys.map(k => seatById.get(k) || null);
-  // A re-vote is warranted only when something was defended/amended AND ≥1 judge disputed it.
-  // Skipping THAT case because the whole-run budget is spent is the 'skipped-cost-ceiling'
-  // degradation branch (spec §5.7); skipping because there is simply nothing to re-vote is NOT.
+  // A re-vote is warranted only when something was defended/amended AND ≥1 judge disputed it. Skipping THAT case
+  // because the whole-run budget is spent is the 'skipped-cost-ceiling' degradation branch (spec §5.7); nothing to re-vote is NOT.
   const wouldRevote = defendedOrAmended.length > 0 && judgeKeys.length > 0;
   const costCeiling = ctx.overBudget() && wouldRevote;
   // run.js needs to know whether the wave actually launched so it can
@@ -210,7 +210,7 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
   // was defended/amended, or the cost ceiling skipped it (spec §5.7).
   const revoteLaunched = wouldRevote && !costCeiling;
   if (revoteLaunched) {
-    const rv = await runRevoteWave(ctx, judgeKeys, defendedOrAmended, judgeSeats, aliasOf);
+    const rv = await runRevoteWave(ctx, judgeKeys, defendedOrAmended, judgeSeats, aliasOf, reads);
     if (rv.aborted) { return { aborted: rv.aborted, contested, disputed }; }
     revoteByJudge = rv.byJudge;
     revoteLegs = rv.legs;

@@ -29,6 +29,7 @@
  */
 
 const { dateLine } = require('./briefings-stage2');
+const { DEBATE_TREE_PREAMBLE } = require('./briefings-judge-tree'); // a leaf: no requires
 const { UNVERIFIABLE, uncheckedIndexSuffix, JUDGE_UNVERIFIABLE_RULE } = require('./unchecked');
 
 const DEBATE_NO_TOOLS_PREAMBLE =
@@ -150,8 +151,8 @@ const TASK_REVOTE_FRAME =
   'your dispute when it isn\'t.';
 
 /** One defense solo per raiser (spec §5.3a). `intent`: 'task' | absent (review). */
-function buildDefenseBrief({ findings, date, intent }) {
-  const parts = [DEBATE_NO_TOOLS_PREAMBLE];
+function buildDefenseBrief({ findings, date, intent, tree }) {
+  const parts = [tree === true ? DEBATE_TREE_PREAMBLE : DEBATE_NO_TOOLS_PREAMBLE]; // #307 step 4 Task 8: `tree` = the judges read the copy
   if (date) { parts.push(dateLine(date)); }
   parts.push(
     intent === 'task' ? TASK_DEFENSE_FRAME : DEFENSE_FRAME,
@@ -162,8 +163,8 @@ function buildDefenseBrief({ findings, date, intent }) {
 }
 
 /** One shared re-vote bundle, fanned out to disputing judges (spec §5.3b). */
-function buildRevoteBundle({ findings, date, intent }) {
-  const parts = [DEBATE_NO_TOOLS_PREAMBLE];
+function buildRevoteBundle({ findings, date, intent, tree }) {
+  const parts = [tree === true ? DEBATE_TREE_PREAMBLE : DEBATE_NO_TOOLS_PREAMBLE];
   if (date) { parts.push(dateLine(date)); }
   parts.push(
     intent === 'task' ? TASK_REVOTE_FRAME : REVOTE_FRAME,
