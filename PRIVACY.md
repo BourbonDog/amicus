@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date: July 1, 2026**
+**Effective date: December 9, 2026**
 
 Amicus is an open-source, local-first developer tool — a CLI, an MCP server, and
 a Claude Code plugin — that runs entirely on your own machine. This policy
@@ -13,8 +13,9 @@ explains what happens to your data when you use it.
   any kind.
 - Everything Amicus stores stays **on your machine**.
 - When you run a council or fork a conversation, Amicus sends your prompts and
-  context to the **third-party AI model providers you choose**, using **your own
-  API keys**. That data is then handled under *those providers'* privacy
+  context (and, for a council review inside a git repository, the repository
+  files a review seat opens) to the **third-party AI model providers you
+  choose**, using **your own API keys**. That data is then handled under *those providers'* privacy
   policies — not this one.
 
 ## Who operates Amicus
@@ -43,6 +44,11 @@ transmitted to the author.
   a `.env` file or your local config) and are used only to authenticate your
   requests to the providers you selected. They are never sent anywhere except
   the corresponding provider's own API.
+- **A temporary copy of your repository** — for a council review whose seats read
+  a copy (by default, a review inside a git repository), the files they may read, kept in your system
+  temporary folder with a small `amicus-tree-<id>.owner.json` file beside it,
+  and deleted when the run ends (see "Council reviews can read a copy of your
+  repository" below).
 
 You can delete this data at any time by removing the relevant files.
 
@@ -51,8 +57,11 @@ You can delete this data at any time by removing the relevant files.
 Amicus's core purpose is to route your prompts and context to AI models. When
 you run a council, a fork, or a fan-out, the content you provide — which may
 include prompts, source code, documents, and prior conversation — is sent, using
-**your** API keys, to whichever providers you have configured. That content is
-then subject to each provider's own privacy policy and data-usage terms.
+**your** API keys, to whichever providers you have configured. A council review
+inside a git repository also sends the repository files its review seats choose
+to open (see "Council reviews can read a copy of your repository" below). That
+content is then subject to each provider's own privacy policy and data-usage
+terms.
 
 Common providers and their policies:
 
@@ -63,7 +72,7 @@ Common providers and their policies:
 - **OpenRouter** (gateway to many models) — <https://openrouter.ai/privacy>
 - **Any other provider you configure** — refer to that provider's policy.
 
-**Council reviews can read a copy of your repository.** From the release after 4.18.0, an
+**Council reviews can read a copy of your repository.** From 4.19.0, an
 `amicus council run` review started from the command line, or through the MCP server (`amicus_council_run`), inside a git repository lets each review
 seat read a temporary copy of the files git tracks in the repository (their working-tree content,
 uncommitted edits included; files git does not track are not in it) with `read`, `glob` and `grep`
