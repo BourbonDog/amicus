@@ -11,7 +11,8 @@
  * a typed-on run is then refused (TREE_JUDGES_NO_COPY), an untyped one goes on with judges that do not read.
  * A judge agent the launch check refuses is dropped only when nobody typed the setting (tree-fallback.js); the drop
  * is kept on `o.treeJudgesSkipped`, which also keeps every later settle of the same run off.
- * Task 6: `judgesReadNow` is asked before every fresh judge or debate launch and every promoted relaunch; a copy gone by
+ * `judgesReadNow` is asked once before the judge wave, once before each fresh debate launch, and again before a promoted
+ * relaunch whose first launch read; a copy gone by
  * then (a temp cleaner) is announced on `judge-tree-lost`, recorded in run.json, and the run goes on with judges that do
  * not read. It is the only function here that writes run.json or notes; the others at most set fields on `o`.
  */
