@@ -17,9 +17,11 @@ const { collapseExcerpt } = require('../utils/text-sanitize');
  *    a closing parenthesis, bracket or angle bracket, a comma or semicolon followed by a space or the end, a line break,
  *    or the end of the string. A space does not end it, so a file name holding a space goes whole. A space BEFORE the
  *    name does end the part before it: the start of the temp root may stay, and it is not the copy.
- * 2. Any other word holding the name (prose, no separator before it): that word alone, up to whitespace.
+ * 2. Any other word holding the name (prose, no separator before it): that word alone, up to whitespace, a quote, a
+ *    backtick, a parenthesis, a bracket or an angle bracket (so `[name]` keeps both brackets; 4.19.0 release round 2 B1).
  * The temp root and a repository folder alone may be named. Named mutants: COPYPATHRECORDED (return `s` unchanged);
- * PATHENDSATSPACE (end rule 1's path at whitespace, as before this rule: a file name fragment then survives).
+ * PATHENDSATSPACE (end rule 1's path at whitespace, as before this rule: a file name fragment then survives);
+ * TAILEATSBRACKET (drop the backtick and the brackets from rule 2's tail class: a closing one is eaten).
  * @param {string} s @returns {string}
  */
 function withoutCopyFolder(s) {
@@ -27,7 +29,7 @@ function withoutCopyFolder(s) {
   const lead = '[^\\s"\'`()<>\\[\\]]*';
   const pathEnd = '[^\\r\\n]*?(?=["\'`)\\]>]|[,;](?:\\s|$)|[\\r\\n]|$)';
   return s.replace(new RegExp(`${lead}[\\\\/]${name}${pathEnd}`, 'g'), "the copy's folder")
-    .replace(new RegExp(`${lead}${name}[^\\s"'()<>]*`, 'g'), "the copy's folder");
+    .replace(new RegExp(`${lead}${name}[^\\s"'\`()<>\\[\\]]*`, 'g'), "the copy's folder");
 }
 
 /**
