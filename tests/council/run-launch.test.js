@@ -236,6 +236,37 @@ describe('launchWave (DI over runFanout)', () => {
     await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, directory: '/elsewhere', waveId: 'r-s1', role: 'seat' });
     expect(seen[0].directory).toBe('/elsewhere');
   });
+
+  // #307 step 4 Task 3. GREEN-at-HEAD for the fallback and override cases (they already ran as
+  // council-support / the override in project); RED-at-HEAD for the registered council-judge case.
+  describe('a judge-role launch (#307 step 4)', () => {
+    const run = async (agents, extra = {}, deps = {}) => {
+      const seen = [];
+      const fanoutFn = async (opts) => { seen.push(opts); return { wave: { waveId: opts.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+      const { launchWave } = createLaunchers({ fanoutFn, councilAgents: () => agents, ...deps });
+      await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, directory: '/copy', waveId: 'r-j1', role: 'judge', ...extra });
+      return seen[0];
+    };
+    const base = { mode: 'primary', tools: { '*': false } };
+
+    test('with council-judge registered it runs as council-judge in opts.directory', async () => {
+      const o = await run({ 'council-seat': base, 'council-support': base, 'council-judge': base });
+      expect(o.agent).toBe('council-judge');
+      expect(o.directory).toBe('/copy');
+    });
+
+    test('with only two agents registered it runs as council-support in opts.project', async () => {
+      const o = await run({ 'council-seat': base, 'council-support': base });
+      expect(o.agent).toBe('council-support');
+      expect(o.directory).toBe(tmp);
+    });
+
+    test('under an --agent override it keeps the override agent and opts.project', async () => {
+      const o = await run({ 'council-seat': base, 'council-support': base, 'council-judge': base }, {}, { agentOverride: () => 'Build' });
+      expect(o.agent).toBe('Build');
+      expect(o.directory).toBe(tmp);
+    });
+  });
 });
 
 describe('launchSolo (single-leg wave)', () => {
