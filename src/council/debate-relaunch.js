@@ -67,8 +67,7 @@ function debateRound(ctx) {
 function retryLaunch(ctx, { promoted, reads, round, fresh, blind, repair }) {
   // Named mutant "REPAIRREADS": `{ prompt: repair(), ...judgeLaunchOpt(ctx, reads) }` for `{ prompt: repair() }`; reddens tests/council/judge-tree-debate.test.js "a defence REPAIR (real prose that did not parse) carries neither the role nor the folder" and "a re-vote REPAIR carries neither the role nor the folder".
   if (!promoted) { return { prompt: repair() }; } // a repair corrects text already written and never reads
-  // Named mutant "FELLBACKIGNORED": `if (false) {` for `if (round.fellBack) {`; reddens tests/council/judge-tree-debate-relaunch.test.js "two promoted legs, the copy removed before the first relaunch: the second relaunch is no-tools too; one note in all".
-  if (round.fellBack) { return { prompt: blind() }; } // a relaunch before this one found the copy gone: `fresh` still carries the tree wording
+  // (No `round.fellBack` shortcut here: once one relaunch found the copy gone, `judgesReadNow` answers false to every later ask, so a later relaunch falls through to the blind path below. Round 1's FELLBACKIGNORED mutant no longer has a line to edit: the per-launch ask made that guard redundant, and the "two promoted legs" test keeps the behaviour.)
   if (reads !== true) { return { prompt: fresh }; }
   // Named mutant "DEBATERELAUNCHSTALEREADS": `if (true) {` for `if (judgesReadNow(ctx, 'a debate relaunch')) {`; reddens tests/council/judge-tree-debate-relaunch.test.js "the copy removed before a promoted defence relaunch: no role, no folder, the no-tools brief, one note".
   if (judgesReadNow(ctx, 'a debate relaunch')) { return { prompt: fresh, ...judgeLaunchOpt(ctx, true) }; }
