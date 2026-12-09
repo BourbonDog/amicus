@@ -86,8 +86,8 @@ function preflightSeatTools(o) {
   if (require('./seat-dir').seatsReadLive({ seatToolsLocal: seatPolicy.local, tree: o.tree })) { // #307: a tree run's placement rule is seat-dir.js :: treeRefusal
     // Defensive refusal: with a local tool and a falsy o.project,
     // isPathInside(runDir, undefined) is false, so the placement rule below
-    // would PASS, and run-launch.js's directory fallback
-    // (`(opts.role === 'seat' && opts.directory) || opts.project`) resolves to
+    // would PASS, and launch-role.js's directory fallback
+    // (`directoryForRole`: `opts.directory`, else `opts.project`) resolves to
     // the run dir itself — a direct caller (bypassing the CLI's required
     // --project) could scope a seat to the very dir holding its own sibling
     // sessions, exactly what the placement rule below exists to prevent.

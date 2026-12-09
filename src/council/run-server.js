@@ -22,8 +22,8 @@
  *      `createOpencodeServer`. The server is directory-agnostic.
  *   2. Scoping is PER CALL: run-launch.js sets `directory: opts.project` on
  *      every launch except a stage-1 seat launch (`opts.role === 'seat'`,
- *      P2-R11) that passes `opts.directory` — never a judge/debate/chair
- *      leg's. fanout threads it to each leg, and runHeadless turns it into
+ *      P2-R11) or a judge launch running as council-judge (launch-role.js)
+ *      that passes `opts.directory` — never a debate/chair leg's. fanout threads it to each leg, and runHeadless turns it into
  *      `query.directory` on create/prompt/messages/status/abort (dirArgs,
  *      headless.js). A judge's calls carry `_scratch`; a Stage-1 leg's carry
  *      the run dir. One server answers both, scoped per request.
