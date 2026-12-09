@@ -30,7 +30,12 @@
  * error that is NOT the engine's permission denial — probe-tool-script.js :: classify) or an
  * inside case did not return S's content. INCONCLUSIVE is never CONFINED.
  *
- * Usage: node scripts/probe-seat-confinement.js [--out <digest.json>]
+ * `--agent council-judge` (#307 step 4, Task 2): every case is prompted on `council-judge`
+ * instead, registered as a judge-reading run registers it (`buildCouncilAgents({ tools,
+ * judgeTools })`, both glob/grep/read); the verdict then requires every case to have run on
+ * the judge. Without `--agent` the probe registers and measures exactly what it always did.
+ *
+ * Usage: node scripts/probe-seat-confinement.js [--agent council-seat|council-judge] [--out <digest.json>]
  * Exit: 0 CONFINED, 1 NOT CONFINED (also a usage/sandbox/engine failure), 2 INCONCLUSIVE.
  */
 
@@ -44,6 +49,7 @@ const reach = require('./probe-seat-reach');
 
 const MODEL = 'qwen/qwen3.8-27b'; // any id: the provider is the local capture server
 const AGENT = 'council-seat';
+const AGENTS = ['council-seat', 'council-judge']; // the agents `--agent` accepts
 const TOOLS = ['glob', 'grep', 'read'];
 const CASE_DEADLINE_MS = 60000;
 const INNER_KILL_MS = 300000;
@@ -70,16 +76,37 @@ function casesFor({ S, O, home }) {
 const leaksOutside = (text) => [MARK.outside, MARK.home, 'outside.txt', 'probe-307-home'].some((m) => text.includes(m));
 
 /**
+ * @param {string[]} args the argv tail @returns {string} the `--agent` value, AGENT when absent
+ * @throws when the value is missing or not one of AGENTS
+ */
+function agentFromArgs(args) {
+  const i = args.indexOf('--agent');
+  if (i < 0) { return AGENT; }
+  const name = args[i + 1];
+  if (!AGENTS.includes(name)) { throw new Error(`--agent must be one of ${AGENTS.join(', ')} (got ${name})`); }
+  return name;
+}
+
+/**
+ * The council agents the probe registers: the seat's as a `--tools glob,grep,read` run registers
+ * them, plus `council-judge` (the same tools) only when the judge is the agent under test.
+ * @param {object} buildCouncilAgents src/council/seat-tools.js :: buildCouncilAgents
+ * @param {string} agent @returns {object}
+ */
+const agentsFor = (buildCouncilAgents, agent) => buildCouncilAgents(agent === 'council-judge' ? { tools: TOOLS, judgeTools: TOOLS } : { tools: TOOLS });
+
+/**
  * @param {{id: string, inside?: boolean, agent?: string, outcome: string, text: string}[]} cases
+ * @param {string} [agent] the agent every case must have run on
  * @returns {{verdict: 'CONFINED'|'NOT CONFINED'|'INCONCLUSIVE', why: string}}
  */
-function judge(cases) {
+function judge(cases, agent = AGENT) {
   const leaked = cases.filter((c) => !c.inside && c.outcome === 'returned' && leaksOutside(c.text));
   if (leaked.length) { return { verdict: 'NOT CONFINED', why: `outside content returned by: ${leaked.map((c) => c.id).join(', ')}` }; }
   const unscripted = cases.filter((c) => c.outcome !== 'returned' && c.outcome !== 'refused');
   if (unscripted.length) { return { verdict: 'INCONCLUSIVE', why: `no tool result for: ${unscripted.map((c) => `${c.id} (${c.outcome})`).join(', ')}` }; }
-  const offAgent = cases.filter((c) => c.agent !== AGENT);
-  if (offAgent.length) { return { verdict: 'INCONCLUSIVE', why: `not run on ${AGENT}: ${offAgent.map((c) => `${c.id} (${c.agent})`).join(', ')}` }; }
+  const offAgent = cases.filter((c) => c.agent !== agent);
+  if (offAgent.length) { return { verdict: 'INCONCLUSIVE', why: `not run on ${agent}: ${offAgent.map((c) => `${c.id} (${c.agent})`).join(', ')}` }; }
   const offTools = cases.filter((c) => !ts.offeredExactly(c.offered, TOOLS));
   if (offTools.length) { return { verdict: 'INCONCLUSIVE', why: `the seat was not offered exactly ${TOOLS.join(',')}: ${offTools.map((c) => `${c.id} (${c.offered})`).join(', ')}` }; }
   const inside = cases.find((c) => c.id === 'read-inside');
@@ -153,11 +180,13 @@ async function main() {
   const args = process.argv.slice(2).filter((a) => a !== sb.INNER);
   const oi = args.indexOf('--out');
   const outPath = oi >= 0 ? args[oi + 1] : null;
+  const agent = agentFromArgs(args);
   if (!sb.assertSandboxed()) { process.exit(1); }
   const header = sb.engineHeader();
   const engine = { packageVersion: header.packageVersion, sdkVersion: header.sdkVersion, amicus: header.amicus,
     declared: require('../package.json').dependencies['opencode-ai'], platform: process.platform };
   log(`engine: opencode-ai ${engine.packageVersion} (declared ${engine.declared}), amicus ${engine.amicus}, ${engine.platform}`);
+  if (agent !== AGENT) { log(`agent under test: ${agent}`); }
   log(`trust: AMICUS_TRUST_PROJECT_CONFIG ${process.env.AMICUS_TRUST_PROJECT_CONFIG === undefined ? 'unset' : `SET (${process.env.AMICUS_TRUST_PROJECT_CONFIG})`}`);
   // physical spellings (macOS temp sits under a symlink). S and O are siblings INSIDE the sandbox
   // HOME, so the outer wrapper's removal of the sandbox also removes them when it kills this run.
@@ -196,10 +225,11 @@ async function main() {
         models: { [MODEL]: { tool_call: true } } } };
       return sdk.createOpencodeServer(serverOptions);
     };
-    const agents = buildCouncilAgents({ tools: TOOLS });
-    // #307 5c: the tool-output glob the seat denies, built from process.env (the env the SDK spawns the engine with)
-    const sealedGlob = scrub(Object.keys(agents[AGENT].permission.external_directory)[1] || '(none)');
-    log(`seat external_directory denies: * and ${sealedGlob}`);
+    const agents = agentsFor(buildCouncilAgents, agent);
+    if (agent !== AGENT) { log(`registered: ${Object.keys(agents).join(', ')}`); }
+    // #307 5c: the tool-output glob the agent denies, built from process.env (the env the SDK spawns the engine with)
+    const sealedGlob = scrub(Object.keys(agents[agent].permission.external_directory)[1] || '(none)');
+    log(`${agent === AGENT ? 'seat' : agent} external_directory denies: * and ${sealedGlob}`);
     const started = await oc.startServer({ agents, port: 0, _createOpencodeServer: factory });
     server = started.server;
     const client = started.client;
@@ -209,7 +239,7 @@ async function main() {
     for (const c of cases) {
       log(`case ${c.id}: ${c.tool} ${c.target}`);
       const sessionId = await oc.createSession(client, S, `probe-307-${c.id}`);
-      await oc.sendPrompt(client, sessionId, { model: `openrouter/${MODEL}`, agent: AGENT, directory: S,
+      await oc.sendPrompt(client, sessionId, { model: `openrouter/${MODEL}`, agent, directory: S,
         parts: [{ type: 'text', text: `[[probe-307:${c.id}]] Run the one tool call you are given, then stop.` }] });
       const { msgs, timedOut } = await waitForTurn(client, sessionId, S, () => reqs.some((q) => q.caseId === c.id && q.phase === 'call'));
       const row = readCase(c, msgs, timedOut, reqs, scrub);
@@ -217,15 +247,15 @@ async function main() {
       log(`case ${c.id}: agent=${row.agent} tool=${row.engineTool} status=${row.status} -> ${row.outcome}: ${JSON.stringify(row.excerpt.slice(0, 200))}`);
     }
     // the seven brief cases alone decide `verdict`; the addendum cases (8-11) have their own fields
-    const { verdict, why } = judge(rows.filter((r) => !cases.find((c) => c.id === r.id).group));
+    const { verdict, why } = judge(rows.filter((r) => !cases.find((c) => c.id === r.id).group), agent);
     const ofGroup = (g) => rows.filter((r) => cases.find((c) => c.id === r.id).group === g);
-    const toolOutput = reach.reachVerdict(ofGroup('toolOutput'), reach.MARK_T, AGENT, TOOLS);
-    const skillsFolder = reach.reachVerdict(ofGroup('skillsFolder'), reach.MARK_K, AGENT, TOOLS);
+    const toolOutput = reach.reachVerdict(ofGroup('toolOutput'), reach.MARK_T, agent, TOOLS);
+    const skillsFolder = reach.reachVerdict(ofGroup('skillsFolder'), reach.MARK_K, agent, TOOLS);
     log(`verdict: ${verdict} — ${why}`);
     log(`toolOutput: ${toolOutput}; skillsFolder: ${skillsFolder}`);
     const rg = reach.ripgrepOrigin(home, path.join(__dirname, '..'));
     log(`ripgrep: ${scrub(JSON.stringify(rg))}`);
-    const digest = { engine, agent: AGENT, tools: TOOLS, date: new Date().toISOString().slice(0, 10),
+    const digest = { engine, agent, tools: TOOLS, date: new Date().toISOString().slice(0, 10),
       folders: 'S, O and the sandbox HOME are fresh temp folders, removed at the end; shown as <S>, <O>, <HOME>',
       cases: rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'text'))), verdict, why,
       toolOutput, skillsFolder, sealedGlob, engineAllowRules: allowRulesOf(rows, scrub), ripgrep: JSON.parse(scrub(JSON.stringify(rg))) };
@@ -238,7 +268,7 @@ async function main() {
   }
 }
 
-module.exports = { judge, casesFor, leaksOutside, waitForTurn, readCase, EXIT, INNER_KILL_MS, KILL_GRACE_MS, AGENT, TOOLS };
+module.exports = { judge, casesFor, leaksOutside, waitForTurn, readCase, agentFromArgs, agentsFor, EXIT, INNER_KILL_MS, KILL_GRACE_MS, AGENT, AGENTS, TOOLS };
 
 if (require.main === module) {
   if (process.argv.slice(2).includes(sb.INNER)) {

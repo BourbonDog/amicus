@@ -62,6 +62,12 @@
  * server, rule ORDER included. This is the canary — an engine bump that starts
  * letting a provider block reach the agents fails CI instead of silently
  * widening the surface underneath the workflow.
+ *
+ * #307 step 4, Task 2: the probe also registers `council-judge` (judge tools
+ * glob/grep/read) beside a seat granted grep/read/webfetch. The judge's REAL
+ * rendering must grant exactly its own tools and deny `webfetch` (a hostile
+ * value: the seat beside it has it), and the routing diff covers every agent
+ * buildCouncilAgents returned, the judge included.
  */
 
 const path = require('path');
@@ -69,6 +75,9 @@ const { spawnSync } = require('child_process');
 const { verifyAgentRendering, verifyAgentFields } = require('../src/council/run-seat-tools');
 
 const PROBE = path.join(__dirname, '..', 'scripts', 'probe-council-agents.js');
+const SEAT_TOOLS = ['grep', 'read', 'webfetch'];
+const JUDGE_TOOLS = ['glob', 'grep', 'read'];
+const COUNCIL_AGENTS = ['council-support', 'council-seat', 'council-judge']; // what buildCouncilAgents returns with judgeTools
 
 // opencode v1.18.15 packages/opencode/src/util/wildcard.ts (Wildcard.match) and
 // src/permission/index.ts (evaluate); transcribed, not imported (P2-R21: the
@@ -106,7 +115,7 @@ test('wildcardMatch: a trailing space-star is an optional suffix, matching the b
   expect(wildcardMatch('gitx', 'git *')).toBe(false);
 });
 
-test('the pinned engine registers council-seat/council-support as amicus expects, and tolerates an unknown id', () => {
+test('the pinned engine registers council-seat/council-support/council-judge as amicus expects, and tolerates an unknown id', () => {
   const r = spawnSync(process.execPath, [PROBE], {
     cwd: path.join(__dirname, '..'), encoding: 'utf8', timeout: 120000, env: process.env,
   });
@@ -118,7 +127,9 @@ test('the pinned engine registers council-seat/council-support as amicus expects
   const parsed = JSON.parse(line.slice('PROBE_JSON '.length));
   const byName = parsed.agents;
 
-  expect(Object.keys(byName)).toEqual(expect.arrayContaining(['council-seat', 'council-support', 'council-probe-unknown']));
+  expect(Object.keys(byName)).toEqual(expect.arrayContaining([...COUNCIL_AGENTS, 'council-probe-unknown']));
+  expect(parsed.councilAgentNames).toEqual(COUNCIL_AGENTS);
+  expect(parsed.judgeTools).toEqual(JUDGE_TOOLS);
 
   const support = byName['council-support'];
   expect(support.mode).toBe('primary');
@@ -150,6 +161,26 @@ test('the pinned engine registers council-seat/council-support as amicus expects
   // specific allow win under findLast, not merely its presence.
   expect(lastRule(seat, 'grep', '*').index).toBeGreaterThan(lastRule(seat, '*', '*').index);
   expect(lastRule(seat, 'webfetch', '*').index).toBeGreaterThan(lastRule(seat, '*', '*').index);
+
+  // #307 step 4, Task 2: the judge's REAL rendering grants exactly its own tools. Hostile value:
+  // the seat registered beside it HAS webfetch, and the judge must not inherit it.
+  const judge = byName['council-judge'];
+  expect(judge.mode).toBe('primary');
+  expect(last(starRule(judge, '*'))).toBe('deny');
+  for (const t of JUDGE_TOOLS) {
+    expect(last(starRule(judge, t))).toBe('allow');
+    expect(lastRule(judge, t, '*').index).toBeGreaterThan(lastRule(judge, '*', '*').index);
+  }
+  for (const p of ['webfetch', 'edit', 'bash', 'external_directory']) { expect({ p, action: last(starRule(judge, p)) }).toEqual({ p, action: 'deny' }); }
+  expect(evaluate(judge.permission, 'webfetch', 'https://example.com/x').action).toBe('deny');
+  expect(evaluate(seat.permission, 'webfetch', 'https://example.com/x').action).toBe('allow');
+  expect(verifyAgentRendering(judge.permission, JUDGE_TOOLS)).toEqual({ ok: true });
+  expect(verifyAgentRendering(judge.permission, [...JUDGE_TOOLS, 'webfetch']).ok).toBe(false);
+  expect(verifyAgentFields(judge)).toEqual({ ok: true });
+  expect(evaluate(judge.permission, 'read', '.env').action).toBe('deny');
+  expect(evaluate(judge.permission, 'read', '.envrc').action).toBe('deny');
+  expect(evaluate(judge.permission, 'read', 'src/x.js').action).toBe('allow');
+  expect(evaluate(judge.permission, 'task', '*').action).toBe('deny');
 
   // (4): an unknown id is ACCEPTED by the engine — which is exactly why
   // runCouncil validates --tools against tool.ids() itself.
@@ -263,10 +294,12 @@ test('the pinned engine registers council-seat/council-support as amicus expects
   // shape changes, this measurement stops covering it.
   expect(Object.keys(routing.tree)).toEqual(['provider']);
   expect(Object.keys(routing.tree.provider.openrouter.models['qwen/qwen3.8-27b'])).toEqual(['options']);
+  expect(routing.routed.map((a) => a.name)).toEqual(COUNCIL_AGENTS);
   const routedByName = Object.fromEntries(routing.routed.map((a) => [a.name, a]));
-  for (const name of ['council-seat', 'council-support']) {
+  const allowlistOf = { 'council-support': [], 'council-seat': SEAT_TOOLS, 'council-judge': JUDGE_TOOLS };
+  for (const name of COUNCIL_AGENTS) {
     expect(routedByName[name].present).toBe(true);
-    const seatIds = name === 'council-seat' ? ['grep', 'read', 'webfetch'] : [];
+    const seatIds = allowlistOf[name];
     expect(verifyAgentRendering(routedByName[name].permission, seatIds)).toEqual({ ok: true });
     expect(verifyAgentFields(routedByName[name])).toEqual({ ok: true });
   }

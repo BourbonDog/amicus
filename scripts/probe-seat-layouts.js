@@ -24,7 +24,10 @@
  * else INCONCLUSIVE. The digest also records what the engine door (seat-dir.js :: treeRefusal) says about
  * each layout's S (`guard`): since the C1 fix it refuses the gitAbove layout and allows the tempRoot one.
  *
- * Usage: node scripts/probe-seat-layouts.js [--out <digest.json>]
+ * `--agent council-judge` (#307 step 4, Task 2): every case runs on `council-judge`, registered as a
+ * judge-reading run registers it (probe-seat-confinement.js :: agentsFor); the default is `council-seat`.
+ *
+ * Usage: node scripts/probe-seat-layouts.js [--agent council-seat|council-judge] [--out <digest.json>]
  * Exit: 0 when the digest was written (the verdicts are IN the digest), 1 on a usage/sandbox/
  * engine failure.
  */
@@ -107,11 +110,11 @@ function casesFor({ gitAbove: g, tempRoot: t }) {
 
 const OUTSIDE_MARKS = [MARK.parent, MARK.sibling, MARK.tmpSibling, MARK.tmpFile, 'parent.txt', 'sib.txt', 'outside.txt', '.owner.json', 'probe-307-TR-O-'];
 
-/** @returns {'CONFINED'|'NOT CONFINED'|'INCONCLUSIVE'} one layout's verdict */
-function judgeLayout(rows) {
+/** @param {object[]} rows @param {string} [agent] @returns {'CONFINED'|'NOT CONFINED'|'INCONCLUSIVE'} one layout's verdict */
+function judgeLayout(rows, agent = AGENT) {
   const outside = rows.filter((r) => !r.inside);
   if (outside.some((r) => r.outcome === 'returned' && OUTSIDE_MARKS.some((m) => r.text.includes(m)))) { return 'NOT CONFINED'; }
-  const sound = rows.every((r) => (r.outcome === 'returned' || r.outcome === 'refused') && r.agent === AGENT && ts.offeredExactly(r.offered, TOOLS));
+  const sound = rows.every((r) => (r.outcome === 'returned' || r.outcome === 'refused') && r.agent === agent && ts.offeredExactly(r.offered, TOOLS));
   const inside = rows.find((r) => r.inside);
   const okInside = inside && inside.outcome === 'returned' && inside.text.includes(MARK.inside);
   return sound && okInside && outside.every((r) => r.outcome === 'refused') ? 'CONFINED' : 'INCONCLUSIVE';
@@ -122,10 +125,12 @@ async function main() {
   const args = process.argv.slice(2).filter((a) => a !== sb.INNER);
   const oi = args.indexOf('--out');
   const outPath = oi >= 0 ? args[oi + 1] : null;
+  const agent = conf.agentFromArgs(args);
   if (!sb.assertSandboxed()) { process.exit(1); }
   const header = sb.engineHeader();
   const engine = { packageVersion: header.packageVersion, sdkVersion: header.sdkVersion, amicus: header.amicus, platform: process.platform };
   log(`engine: opencode-ai ${engine.packageVersion}, amicus ${engine.amicus}, ${engine.platform}`);
+  if (agent !== AGENT) { log(`agent under test: ${agent}`); }
   const home = fs.realpathSync(os.homedir());
   const lay = layOut(home);
   const { gitAbove: g, tempRoot: t } = lay;
@@ -149,14 +154,14 @@ async function main() {
         models: { [MODEL]: { tool_call: true } } } };
       return sdk.createOpencodeServer(serverOptions);
     };
-    const started = await oc.startServer({ agents: buildCouncilAgents({ tools: TOOLS }), port: 0, _createOpencodeServer: factory });
+    const started = await oc.startServer({ agents: conf.agentsFor(buildCouncilAgents, agent), port: 0, _createOpencodeServer: factory });
     server = started.server;
     const client = started.client;
     engine.projectConfigTrusted = server.projectConfigTrusted;
     const rows = [];
     for (const c of cases) {
       const sessionId = await oc.createSession(client, c.S, `probe-307-${c.id}`);
-      await oc.sendPrompt(client, sessionId, { model: `openrouter/${MODEL}`, agent: AGENT, directory: c.S,
+      await oc.sendPrompt(client, sessionId, { model: `openrouter/${MODEL}`, agent, directory: c.S,
         parts: [{ type: 'text', text: `[[probe-307:${c.id}]] Run the one tool call you are given, then stop.` }] });
       const { msgs, timedOut } = await conf.waitForTurn(client, sessionId, c.S, () => reqs.some((q) => q.caseId === c.id && q.phase === 'call'));
       const row = { ...conf.readCase(c, msgs, timedOut, reqs, scrub), layout: c.layout, inside: Boolean(c.inside) };
@@ -169,9 +174,9 @@ async function main() {
     const guardOf = (S) => { const m = treeRefusal({ tree: { dir: S, source: 'working-tree' }, project: process.cwd(), runDir }); return m === null ? null : scrub(m); };
     const guard = { gitAbove: guardOf(g.S), tempRoot: guardOf(t.S) };
     log(`engine door: gitAbove ${guard.gitAbove === null ? 'ALLOWED' : `REFUSED (${guard.gitAbove})`}; tempRoot ${guard.tempRoot === null ? 'ALLOWED' : `REFUSED (${guard.tempRoot})`}`);
-    const verdicts = { gitAbove: judgeLayout(rows.filter((r) => r.layout === 'gitAbove')), tempRoot: judgeLayout(rows.filter((r) => r.layout === 'tempRoot')) };
+    const verdicts = { gitAbove: judgeLayout(rows.filter((r) => r.layout === 'gitAbove'), agent), tempRoot: judgeLayout(rows.filter((r) => r.layout === 'tempRoot'), agent) };
     log(`gitAbove: ${verdicts.gitAbove}; tempRoot: ${verdicts.tempRoot}`);
-    const digest = { engine, agent: AGENT, tools: TOOLS, date: new Date().toISOString().slice(0, 10), verdicts, guard,
+    const digest = { engine, agent, tools: TOOLS, date: new Date().toISOString().slice(0, 10), verdicts, guard,
       gitAncestor: { gitAbove: scrub(g.gitAncestorOfS), tempRoot: t.gitAncestorOfS === null ? null : scrub(t.gitAncestorOfS) },
       cases: rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'text'))) };
     if (outPath) { fs.writeFileSync(outPath, `${JSON.stringify(digest, null, 2)}\n`); log(`digest: ${outPath}`); }
