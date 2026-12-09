@@ -1057,7 +1057,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 
 **`amicus_council_tally`** — deterministic tiers + street-cred from an assembled council record.
 
-- `meta` — run metadata; `meta.models` lists every reviewed model, `meta.intent` marks a task run, and `meta.judgeMaterial: true` says the run gave its judges the whole material (not a cut one; set it true only if every judge was given all of it), so a raiser's `unchecked` mark is lifted when two peers agree (without it a marked finding with two agrees and no dispute is Unchecked).
+- `meta` — run metadata; `meta.models` lists every reviewed model, `meta.intent` marks a task run, and `meta.judgeMaterial: true` says the run gave its judges the whole material (not a cut one; set it true only if every judge was given all of it), so a raiser's `unchecked` mark is lifted when two peers agree; `meta.judgesRead: true` says the judge wave was launched with read tools on the copy the seats read, which lifts a mark the same way (set it true only then; with neither flag a marked finding with two agrees and no dispute is Unchecked).
 - `findings` — the run-global findings, ids already `A1`/`B2`/`C3`-prefixed.
 - `adjudications` — one row per (judge × finding): `judge`, `findingId`, `verdict`.
 - `rankings` — each judge's preference order over the reviews; ties are a nested array.

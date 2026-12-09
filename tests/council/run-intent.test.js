@@ -152,6 +152,20 @@ describe("v4.9 W5.3: a task run stamps intent:'task' on meta, run.json and the v
   });
 });
 
+describe('#307 step 4: meta.judgesRead sits directly after judgeMaterial in the tally input', () => {
+  const { buildTallyInput } = require('../../src/council/run-assemble');
+  const args = { runId: 'r', date: 'd', bench: ['a', 'b', 'c'], chair: 'z', reviews: [], judgeResults: [], chairStats: null };
+  test('emit-when-true, after judgeMaterial, before intent', () => {
+    expect(Object.keys(buildTallyInput({ ...args, judgeMaterial: true, judgesRead: true }).meta)).toEqual(
+      ['runId', 'date', 'runType', 'models', 'chair', 'claudeInCouncil', 'judgeMaterial', 'judgesRead']);
+    expect(Object.keys(buildTallyInput({ ...args, judgesRead: true }).meta)).toEqual(
+      ['runId', 'date', 'runType', 'models', 'chair', 'claudeInCouncil', 'judgesRead']);
+  });
+  test.each([[undefined], [false], ['yes'], [1]])('judgesRead %j leaves the key out', (v) => {
+    expect('judgesRead' in buildTallyInput({ ...args, judgesRead: v }).meta).toBe(false);
+  });
+});
+
 describe('v4.9 W5.3: a review run carries NO intent key ANYWHERE (byte-identity absence pins)', () => {
   test("absent option → no 'intent' key in any artifact, and no such byte sequence at all", async () => {
     const { exitCode } = await runCouncil(baseOptions(tmp), deps(scriptedLaunchers(happyScript())));

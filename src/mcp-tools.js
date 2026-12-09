@@ -452,6 +452,8 @@ function getTools() {
         intent: z.enum(['review', 'task']).optional(),
         // #307: declared or zod strips it. `true` says every judge was given the WHOLE material (not a cut one), so two agreeing peers lift a raiser's mark; set it only then.
         judgeMaterial: z.boolean().optional(),
+        // #307 step 4: declared or zod strips it. `true` says the run's judge wave was launched with read tools on the copy the seats read, so two agreeing peers lift a raiser's mark.
+        judgesRead: z.boolean().optional(),
       }).describe('Run metadata; meta.models lists every reviewed model.'),
       findings: z.array(z.object({
         id: z.string(), raiser: z.string(), severity: z.string(), claim: z.string().optional(),

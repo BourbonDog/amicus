@@ -969,6 +969,12 @@ describe('intent on the council MCP schemas (v4.9 W5.2)', () => {
     expect(out.intent).toBe('task');
   });
 
+  test('amicus_council_tally meta.judgesRead survives the MCP parse (and stays absent when omitted)', () => {
+    const schema = byName().amicus_council_tally.inputSchema;
+    expect(schema.meta.parse({ runId: 'r', models: ['a', 'b'], judgesRead: true }).judgesRead).toBe(true);
+    expect('judgesRead' in schema.meta.parse({ runId: 'r', models: ['a', 'b'] })).toBe(false);
+  });
+
   test('amicus_council_tally meta.intent stays absent when omitted', () => {
     const schema = byName().amicus_council_tally.inputSchema;
     const out = schema.meta.parse({ runId: 'r', models: ['a', 'b'] });

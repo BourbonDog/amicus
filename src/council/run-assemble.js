@@ -132,7 +132,7 @@ function claudeRunStatsRow() {
  *   `seats` (v4.8 PR4c §3.2) is run.json's seat table; see meta.seats below.
  */
 function buildTallyInput({ runId, date, bench, chair, reviews, judgeResults, chairStats,
-  claudeReview, extraRows, seats, judgeMaterial }) {
+  claudeReview, extraRows, seats, judgeMaterial, judgesRead }) {
   const meta = {
     runId, date, runType: 'headless',
     models: bench.slice(),          // bench seats exactly: critic included, chair excluded
@@ -164,6 +164,7 @@ function buildTallyInput({ runId, date, bench, chair, reviews, judgeResults, cha
     // so no test can distinguish the copy from the reference.
     ...(Array.isArray(seats) && seats.some(s => s.id !== s.alias) ? { seats: seats.slice() } : {}),
     ...(judgeMaterial === true ? { judgeMaterial: true } : {}),   // #307, emit-when-true: the run gave its judges the WHOLE material, so two agreeing peers lift a raiser's mark (tally.js :: assignTier). A CUT material omits the key (coverage.js :: judgesSawMaterial); coverage discloses the cut
+    ...(judgesRead === true ? { judgesRead: true } : {}),   // #307 step 4, emit-when-true: the judge wave had read tools on the copy (tally.js)
   };
   const findings = reviews.flatMap(r => r.globalFindings);
   const okJudges = judgeResults.filter(j => j.ok);

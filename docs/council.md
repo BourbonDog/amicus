@@ -1433,7 +1433,7 @@ that would be Unchecked but for a dispute is capped at Contested (the cascade do
 one more dispute never moves a finding up): one dispute with no agree is Contested, so the debate round can reopen it. A raiser's mark is
 **lifted** when at least two peers agree (`a >= 2`) and the judges were given the whole material
 (`liftable`, which the engine takes from `meta.judgeMaterial`, set only when the judge bundle carried the whole non-empty briefing:
-a briefing cut at the cap omits the key, so its marks stay, and the cut is disclosed separately). A lifted
+a briefing cut at the cap omits the key, so its marks stay, and the cut is disclosed separately), or when the judge wave was launched with read tools on the copy the seats read (`meta.judgesRead`, which also lifts). A lifted
 finding is tiered by the ordinary rules, as if it had not been marked, and keeps its `unchecked` string in `tally.json` and `verdict.json`; the reports print it
 under its tier as `Raiser's note (could not check at the time): <text>`, while under Unchecked it reads
 `Could not check: <text>`. One agreeing peer does not lift a mark, and neither does a

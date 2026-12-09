@@ -1035,6 +1035,40 @@ describe('tally() — the unverifiable vote and the raiser mark (#307)', () => {
     expect(runWith({ judgeMaterial: true }, { unchecked: 'n' }, [['B', 'agree']]).findings[0].tier).toBe('Unchecked');
   });
 
+  // #307 step 4: meta.judgesRead is the second way a mark becomes liftable. Named mutant "LIFTWITHOUTREAD" (tally.js): `liftable` is always true; reddens the neither-flag row below.
+  describe('meta.judgesRead lifts a mark like meta.judgeMaterial (judges read the copy)', () => {
+    const two = [['B', 'agree'], ['C', 'agree']];
+    const one = [['B', 'agree']];
+    test.each([
+      ['neither flag', 'Unchecked', {}],
+      ['judgesRead alone', 'Confirmed', { judgesRead: true }],
+      ['judgeMaterial alone', 'Confirmed', { judgeMaterial: true }],
+      ['both flags', 'Confirmed', { judgeMaterial: true, judgesRead: true }],
+      ['judgesRead false', 'Unchecked', { judgesRead: false }],
+      ['judgesRead "yes"', 'Unchecked', { judgesRead: 'yes' }],
+    ])('marked, two agrees, %s is %s', (_n, tier, extra) => {
+      const f = runWith(extra, { unchecked: 'the callee in x.js' }, two).findings[0];
+      expect(f.tier).toBe(tier);
+      expect(f.unchecked).toBe('the callee in x.js');
+    });
+    test.each([[{}], [{ judgesRead: true }], [{ judgeMaterial: true }], [{ judgeMaterial: true, judgesRead: true }]])(
+      'marked, one agree stays Unchecked under %j', (extra) => {
+        expect(runWith(extra, { unchecked: 'n' }, one).findings[0].tier).toBe('Unchecked');
+      });
+    test('judgesRead is carried on the tally record meta', () => {
+      expect(runWith({ judgesRead: true }, { unchecked: 'n' }, two).meta.judgesRead).toBe(true);
+    });
+    test.each([
+      [{ judgesRead: true }, [['B', 'dispute'], ['C', 'agree']]],
+      [{ judgesRead: true }, [['B', 'dispute'], ['C', 'dispute']]],
+    ])('a dispute row is unchanged by judgesRead (%j)', (extra, votes) => {
+      const a = runWith({}, { unchecked: 'n' }, votes).findings[0];
+      const b = runWith(extra, { unchecked: 'n' }, votes).findings[0];
+      expect(b.tier).toBe(a.tier);
+      expect(b.basis).toEqual(a.basis);
+    });
+  });
+
   test('a finding with one dispute and one unverifiable peer vote is Contested with basis {a:0,d:1,n:0,u:1}', () => {
     const f = run({}, [['B', 'dispute'], ['C', 'unverifiable']]).findings[0];
     expect(f.tier).toBe('Contested');

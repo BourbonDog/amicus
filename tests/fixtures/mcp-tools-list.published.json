@@ -328,6 +328,9 @@
               },
               "judgeMaterial": {
                 "type": "boolean"
+              },
+              "judgesRead": {
+                "type": "boolean"
               }
             },
             "required": [
