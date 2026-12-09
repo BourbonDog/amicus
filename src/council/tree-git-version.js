@@ -53,7 +53,8 @@ const PROMISOR_KEYS = '^(extensions\\.partialclone|remote\\..*\\.promisor)$';
 
 /**
  * Does the configuration git will use for this repository declare a promisor remote (`extensions.partialClone` set to a
- * non-empty value that is not a false word, or a `remote.<name>.promisor` that is true)? Council round 3 A1: the
+ * non-empty value, a remote's name, so `false` counts too (4.19.0 release round 1 C1), or a `remote.<name>.promisor`
+ * that is true)? Council round 3 A1: the
  * EFFECTIVE value is read (no `--local`, which does not follow `include.path` / `includeIf`). Council round 4 C1/D3
  * (ruling, reverses round 3's scope filter): a marker in ANY scope counts (local, worktree, global, system, command, an
  * included file), because git can use a globally configured promisor remote for this repository; fail closed (the
@@ -61,7 +62,9 @@ const PROMISOR_KEYS = '^(extensions\\.partialclone|remote\\..*\\.promisor)$';
  * marker: fail closed.
  * Named mutants: PROMISORVALUEBLIND (make `set` below return true for any value), INCLUDEDPROMISORMISSED (put `--local`
  * back into the read below: a marker in an included file is then missed), GLOBALPROMISORSKIPPED (read with
- * `--show-scope` on git 2.26 or later and skip the entries whose scope is `global` or `system`, as round 3 did).
+ * `--show-scope` on git 2.26 or later and skip the entries whose scope is `global` or `system`, as round 3 did),
+ * PARTIALCLONEFALSEWORD (read extensions.partialClone through `set` again: a remote named `false` then passes),
+ * PARTIALCLONETRIMMED (trim that value before the empty test: a quoted blank name then passes).
  * @param {string} root @param {object} deps
  * @returns {boolean}
  */
@@ -73,7 +76,13 @@ function hasPromisor(root, deps) {
   if (tokens[tokens.length - 1] === '') { tokens.pop(); }
   for (const entry of tokens) {
     const nl = entry.indexOf('\n');
-    if (nl < 0 || set(entry.slice(nl + 1))) { return true; } // a bare key (no value) means true
+    if (nl < 0) { return true; } // a bare key (no value) means true
+    const value = entry.slice(nl + 1);
+    // 4.19.0 release round 1 C1: extensions.partialClone names a remote (git lower-cases the key it prints), so any
+    // non-empty name counts, `false` included; only remote.<name>.promisor is a yes/no value. The value is not trimmed
+    // (fix round B1): git has already trimmed an unquoted value, and a quoted blank (" ") is a name git would fetch from.
+    const partialClone = entry.slice(0, nl).toLowerCase() === 'extensions.partialclone';
+    if (partialClone ? value !== '' : set(value)) { return true; }
   }
   return false;
 }

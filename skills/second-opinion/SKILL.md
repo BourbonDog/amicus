@@ -219,7 +219,7 @@ relaunch. See §5.4.
 **Disclose the run shape up front**, naming the intent and any enabled elements and their cost
 impact — e.g.:
 
-> This run uses 3 council models across 2 engine waves + 1 chair call (~7 model runs), ~10 min briefing-only (11 to 20 min when the seats read a repository copy, measured once).
+> This run uses 3 council models across 2 engine waves + 1 chair call (~7 model runs), ~7 min briefing-only (11 to 20 min when the seats read a repository copy, measured once).
 
 or, in task mode:
 
@@ -238,14 +238,18 @@ If it succeeds and the run is a review, tell the user before launch: "In a git r
 gives each seat a temporary read-only copy of the files git tracks in the repository (`<top folder>`;
 files not yet added to git are not in it, and secret and common credential files are left out), so the files the seats open are sent to the seat models' providers,
 and the reviews that quote them go to the judges and the chair. It takes about 11 to 20 minutes
-instead of about 7 (measured once). Reply 'briefing only' to turn that off." If the user answers
+instead of about 7 (measured once). Reply 'briefing only' to turn that off." If the run opts into
+`webfetch` or `websearch`, add: "a seat can also put what it read into a web address or a search
+query, which then reaches that web host or search provider." If the user answers
 briefing only, add `--no-tree` to the launch command, or pass `tree: "none"` to `amicus_council_run`.
 Over MCP you cannot know before launch whether the folder rule (see the Transport rule) allows the
 copy: say the copy is made if the folder rule allows it, and that you will report what the `tree`
 field says after launch. If you have no shell to run `git rev-parse`, give this disclosure whenever
 the project may be a git repository.
-If the run is outside a repository, say "seats see the briefing only". The launch confirmation must name which of the two
-applies. Never launch a review in a repository without having said this.
+If the run is outside a repository, say "seats see the briefing only". A run with `--agent` (`agent` over MCP) or a
+local `--tools` id (`read`, `grep`, `glob`, `bash`) gets no copy: its seats read the live project folder itself, so say
+that instead; the 1-model path below (`--agent Plan`) reads the live folder the same way. The launch confirmation must
+name which of these applies. Never launch a review in a repository without having said this.
 
 Then **wait for confirmation**. Never launch without it.
 
@@ -307,11 +311,13 @@ wrapped in the `<untrusted_sidecar_output>` fence — parse the JSON from inside
 `--json` output remains unfenced.
 
 **After launch over MCP, read what the seats could read.** `amicus_status` and `amicus_wait` return a
-`tree` field: `copied`, `skipped` (with a `reason`), `none` or `pending`. If it is `skipped`, tell the
+`tree` field whose `state` is `copied`, `skipped` (with a `reason`), `none` or `pending`. If it is `skipped`, tell the
 user the reason before presenting any finding: the seats saw the briefing alone, so a finding that
-rests on a file should be treated as unchecked. If the run ended `error` with a tree reason (a `tree: "working"` or
-`treeRef` copy that could not be made; the run's `reason` names why, and `tree` reads `none`), say so and offer the briefing-only run (`tree: "none"`). On
-the CLI a skipped copy is printed as a Notice on stderr; read it the same way.
+rests on a file the briefing does not include should be treated as unchecked. If the run ended `error` with a tree reason (a `tree: "working"` or
+`treeRef` copy that could not be made; the run's `reason` names why, and the `tree` field's `state` reads `none`), say so and offer the briefing-only run (`tree: "none"`). On
+the CLI a skipped copy is printed as a Notice on stderr; read it the same way, except that a Notice saying the seats use
+local tools on the live project folder (`--agent` or a local `--tools` id) means they read the live folder, not the
+briefing alone.
 
 **When the run returns, read `run.json` and the exit code — never present a degraded run as
 clean.** The engine owns degradation; you own disclosure and the user's choice:

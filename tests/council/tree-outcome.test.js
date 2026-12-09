@@ -138,6 +138,10 @@ describe('the copy folder is replaced through the end of its path', () => {
     ['a line break ends a path', 'at /t/amicus-tree-a1/a b.js\nthen stopped', "at the copy's folder then stopped"],
     ['a folder named in prose, with no separator before it: only that word', 'a folder named amicus-tree-demo was found in the repository',
       "a folder named the copy's folder was found in the repository"],
+    // 4.19.0 release council round 2 B1/D6. Named mutant TAILEATSBRACKET (tree-outcome.js :: withoutCopyFolder: drop the
+    // backtick and the brackets from rule 2's tail class again): the closing bracket or backtick is eaten and these redden.
+    ['a bracketed folder name in prose: both brackets stay', 'the folder [amicus-tree-demo] is unusable', "the folder [the copy's folder] is unusable"],
+    ['a backticked folder name in prose: both backticks stay', 'the folder `amicus-tree-demo` is unusable', "the folder `the copy's folder` is unusable"],
   ])('%s', (_n, said, want) => {
     const got = skipRecord(said).reason;
     expect(got).toBe(want);

@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.18.0** (2026-12-06). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.19.0** (2026-12-09). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1 and v4.16.2) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window) it did so to
@@ -29,9 +29,11 @@ longer overwrite the file it failed to read), and v4.17.0 changed what amicus ac
 project tree, an MCP call and its own records (a path is checked before it is used, a project's
 engine configuration loads only when trusted, an abort signals only a process amicus recorded),
 and v4.18.0 changed what a council may call Confirmed (a claim no judge could check is labelled
-Unchecked, and judges are shown the material the seats reviewed), so each gets a section. See `CHANGELOG.md` for what each one contained.
+Unchecked, and judges are shown the material the seats reviewed), and v4.19.0 changed what a
+review seat may read (a review inside a git repository gives its seats a copy of the files git
+tracks, by default, from the CLI and over MCP), so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.18.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
+**Status:** v4.0 through **v4.19.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -801,6 +803,33 @@ the briefing lets them check is checked.
 > briefing-only council honest about its limits first, so the later steps can be measured against
 > a labelled baseline. The PR diff a CI judge now sees is text its author wrote, behind a fence
 > only; that exposure is stated in the CHANGELOG and is not closed here.
+
+## v4.19 — "A review seat can open the code" *(review seats read a copy of the repository — #307 step 3, from the CLI and over MCP)* — ✅ SHIPPED v4.19.0, 2026-12-09
+**Benefit:** a review seat no longer has to take the briefing's word for code it was not shown. A
+review run inside a git repository gives each seat a temporary, read-only copy of the files git
+tracks, so a finding can be checked against the code it depends on. Secret, credential,
+instruction and engine-configuration files and amicus's own records are left out, the seat is told
+what it cannot see, and the run records what the seats could read.
+
+- **★ A copy of the repository for review seats** — `--tree`, `--tree-ref`, `--tree-from` and
+  `--no-tree` on `council run`; by default a review inside a git repository copies the files git
+  tracks. Seats are confined to the copy, told what it leaves out, and told to open the code before
+  rating a finding major or blocker. A default copy that cannot be made is skipped with a Notice; a
+  typed one is refused. *(L)*
+- **★ The same over MCP** — `amicus_council_run` makes the default copy when the repository lies in
+  a folder the MCP door reads, takes `tree` and `treeRef`, and `amicus_status` and `amicus_wait` say
+  what the seats could read and why a copy was skipped. *(M)*
+- **★ No council agent can read the engine's tool-output folder** — and the launch check refuses an
+  `external_directory` entry that allows or asks, when an engine configuration gives one to a council agent. *(S)*
+- **The disclosure travels with the default** — the second-opinion skill says what is sent before a
+  review and reports a skipped copy after it; `PRIVACY.md` and the site's privacy page describe the
+  copy. *(S)*
+> Why here: the 4.18 probe found blind seats wrong on about four claims in ten and seats with read
+> tools on about one in fifty, and 4.18 made a briefing-only council say what it could not check.
+> This release gives seats the reading itself, by default, because the probe's gain came from
+> reading. It changes what leaves the machine, so the copy is limited to tracked files, the
+> withheld list is by name, and the change is disclosed where users look. Judges reading the copy
+> (#307 step 4) and the CI workflow (step 5) come next, each measured on its own.
 
 ## Backlog (tracked, not scheduled)
 

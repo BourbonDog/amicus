@@ -161,12 +161,12 @@ Key semantics:
   were not declared. The line says "plus web tools" only when seats had `webfetch` or `websearch`; any other tool
   (`todowrite`, say) is listed after `seats:` and the line keeps its briefing-only wording. A run that
   gave seats a copy prints `Coverage: seats could read a copy of the repository (<source>, <n> files, <n> bytes) with <tools>; briefing …`,
-  where `<tools>` is the seats' tools (`glob, grep, read`, plus any web tool the run opted in) and `<source>` is `working tree`, `ref <ref>` or `prepared folder`; a `tree` record that does not
+  where `<tools>` is the seats' tools (`glob, grep, read`, plus any other tool the run opted in: `webfetch`, `websearch`, `todowrite`) and `<source>` is `working tree, tracked files only`, `working tree, untracked files included` (plain `working tree` for a record that names no scope), `ref <ref>` or `prepared folder`; a `tree` record that does not
   validate when read back prints `(details unavailable)` in place of that parenthesis, and the line
   never claims the live folder was read. The Council Review workflow's PR comment footer does not
   print this line: it prints a shorter `coverage:` text built from the briefing numbers only
   (`coverage: <n> of <m> bytes, <n> of <m> files`, or `coverage: briefing only, totals not
-  declared`) and does not mention a copy; the workflow makes no copy in this release. The MCP tool `amicus_council_run` takes the same four numbers as a
+  declared`) and does not mention a copy; the workflow makes no copy (as of 4.19.0). The MCP tool `amicus_council_run` takes the same four numbers as a
   `coverage` object.
 - `--timeout` is the **per-leg** timeout (existing fanout semantics); there is no run-level
   watchdog in v4.0 — bound the aggregate with your CI job timeout.
@@ -527,7 +527,7 @@ configuration; a tree copy never holds one) altered them — naming those two pl
 `--no-trust-project-config` for the project's file, and `--agent` as the knowingly-unprotected
 alternative (ruling P2-R33). No `external_directory`
 allow after the wildcard deny is exempt: any one reads as a widened agent and refuses the run
-(ruling P2-R40). Before this release the engine's own tool-output cache was exempt (ruling
+(ruling P2-R40). Before 4.19.0 the engine's own tool-output cache was exempt (ruling
 P2-R42); it is not any more. Each council agent now also denies, by name, the folder pattern
 the engine uses for that cache (`<data>/opencode/tool-output/*`, where `<data>` is
 `$XDG_DATA_HOME` when set, else `<home>/.local/share`, spelled exactly as the engine spells it),
@@ -575,7 +575,7 @@ tree run it is told what its copy is and what the copy leaves out, in one of fou
 source (the sentence never gives the copy's path, because the seat's working folder is the copy):
 - The default copy (tracked files only): `Your working folder is a copy of the files the project's git repository tracks, made for this review (their current content, uncommitted edits included); you can read it with read, glob and grep. It leaves out files git does not track (new files not yet added to git, and files git ignores such as build output and installed dependencies), secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
 - Working tree (a typed `--tree`): `Your working folder is a copy of the project made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, untracked files that git ignores (build output, installed dependencies), and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
-- Ref: `Your working folder is a copy of the commit under review (committed files only), made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
+- Ref: `Your working folder is a copy of the files git stores at the ref under review, made for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
 - Folder: `Your working folder is a copy of a folder the user prepared for this review; you can read it with read, glob and grep. It leaves out secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
 
 
@@ -633,7 +633,7 @@ the files git **tracks**, with their working-tree content (uncommitted edits inc
 file deleted from disk is skipped and counted. Files git does not track, ignored or not, are not in
 it. The cost: **a new file you have not `git add`ed is invisible to the seats on a default run**;
 type `--tree` to include untracked files git does not ignore, or `git add` the file first. This is
-a behaviour change in this release: before it, such a run gave seats no tools. It does not apply to:
+a behaviour change in 4.19.0: before it, such a run gave seats no tools. It does not apply to:
 
 - task runs (`--intent task`);
 - runs outside a git repository, or where git cannot be run or refuses the folder (one Notice,
@@ -646,7 +646,7 @@ a behaviour change in this release: before it, such a run gave seats no tools. I
   the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence
   this notice.` (naming the run's own `--tools` ids, or `--agent <name>`);
 - the Council Review GitHub Action. It runs without a checkout, so its working folder is not a git
-  repository: it stays briefing-only in this release, and one extra Notice appears in its log.
+  repository: it stays briefing-only (as of 4.19.0), and one extra Notice appears in its log.
 
 A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it gains `read`,
 `glob` and `grep` on the copy as well.
@@ -695,14 +695,14 @@ judges and the chair.
   files at a git ref (the CLI's `--tree-ref`). `tree` and `treeRef` are typed: the run fails if
   the copy cannot be made, and they are not accepted together. There is no prepared folder over MCP
   (no `--tree-from`). Task runs never get a copy. A run with `agent` is started with no copy (its
-  seats use the engine's own agent on the live project folder), and its `tree` field reads `none`.
+  seats use the engine's own agent on the live project folder), and its `tree` field's `state` reads `none`.
 - **Where the caller sees the outcome.** `amicus_status` and `amicus_wait` return a `tree`
-  field: `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`; and `notRegular`, a count,
+  field whose `state` is `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`; and `notRegular`, a count,
   when files were left out as not regular files, for example a link, a tracked file deleted from disk
   or, over MCP, a hard-linked file), `skipped` (with
   `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"`, a task run or a run with `agent`) or `pending` (the run has not decided yet). A
   refusal ends the run with status `error`; its reason names why (a folder-rule refusal is the sentence
-  above), and the `tree` field reads `none`.
+  above), and the `tree` field's `state` reads `none`.
 - **Measured.** The copy on an MCP-started run was measured on Windows by hand. A keyless canary
   repeats the measurement in CI on ubuntu. macOS and the environment a real desktop client gives
   the MCP server (its working folder and temp folder) are not measured.
@@ -906,7 +906,7 @@ models; the time to build the copy is not in them. A seat whose alias or model i
 - `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
 - `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
 - a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
-- git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the configuration git uses for this repository sets `extensions.partialClone` to a value that is not empty and not a false word, or sets a `remote.<name>.promisor` to true. amicus reads that configuration as a whole, and a value in any scope counts: the repository's own config, a file it includes (`include.path`, `includeIf`), and your global or system config, because git can use a promisor remote configured there for this repository. So on such a git a repository is refused when your global config alone sets one; `--tree-from`, or git 2.45 or later, is the way through. A config read that fails counts as one;
+- git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the configuration git uses for this repository sets `extensions.partialClone` to any value but an empty one (the value names a remote, so `false` counts too), or sets a `remote.<name>.promisor` to true. amicus reads that configuration as a whole, and a value in any scope counts: the repository's own config, a file it includes (`include.path`, `includeIf`), and your global or system config, because git can use a promisor remote configured there for this repository. So on such a git a repository is refused when your global config alone sets one; `--tree-from`, or git 2.45 or later, is the way through. A config read that fails counts as one;
 - a copy over the caps, or that would hold no files (`... would give the seats a copy with no files to read; name a source that holds files`), or whose source is held by one of this run's own record paths;
 - a source that is or lies inside a folder the copy leaves out whole (`the source folder ... a folder amicus leaves out of every copy, so it will not copy from inside it; ...`, above).
 
@@ -931,7 +931,7 @@ objects, so an LFS file is its pointer text; a working-tree copy holds whatever 
 **Confinement, and what was measured.** On a tree run the seats read the copy and nothing else.
 The engine refuses a seat's `read`, `glob` and `grep` aimed outside the copy (an absolute path, a
 `..` path, a sibling folder, a file under your home folder, a skill folder). One engine folder was
-an exception before this release: the engine's own tool-output folder
+an exception before 4.19.0: the engine's own tool-output folder
 (`<data>/opencode/tool-output`, where it keeps cut-off tool results of your other sessions) stayed
 readable because the engine adds an allow for it after the seat's deny. Every council seat now
 denies that folder by name (see Engine-rendered verification above), so a seat can no longer read
