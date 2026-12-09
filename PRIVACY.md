@@ -108,8 +108,8 @@ folder is at or below a folder the MCP client opened, a folder
 counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the folder the server
 was started in. None of the folders named here counts when it is or holds your home folder.
 Otherwise it sends the briefing alone. Task
-runs, runs outside a git repository, and runs with `--agent` or a local `--tools` id (`read`,
-`grep`, `glob`, `bash`) do not make the copy by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
+runs and runs with `--agent` or a local `--tools` id (`read`, `grep`, `glob`, `bash`) never make
+the copy, and runs outside a git repository do not make it by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 
 If you use a **local** model provider (for example, Ollama), the content sent to
 that provider stays on your own machine and is not transmitted to any third

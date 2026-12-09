@@ -238,7 +238,9 @@ If it succeeds and the run is a review, tell the user before launch: "In a git r
 gives each seat a temporary read-only copy of the files git tracks in the repository (`<top folder>`;
 files not yet added to git are not in it, and secret and common credential files are left out), so the files the seats open are sent to the seat models' providers,
 and the reviews that quote them go to the judges and the chair. It takes about 11 to 20 minutes
-instead of about 7 (measured once). Reply 'briefing only' to turn that off." If the user answers
+instead of about 7 (measured once). Reply 'briefing only' to turn that off." If the run opts into
+`webfetch` or `websearch`, add: "a seat can also put what it read into a web address or a search
+query, which then reaches that web host or search provider." If the user answers
 briefing only, add `--no-tree` to the launch command, or pass `tree: "none"` to `amicus_council_run`.
 Over MCP you cannot know before launch whether the folder rule (see the Transport rule) allows the
 copy: say the copy is made if the folder rule allows it, and that you will report what the `tree`

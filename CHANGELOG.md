@@ -82,7 +82,8 @@ that allows or asks.
   of the tracked files, that the files they open go to their providers, and that the run takes about
   11 to 20 minutes instead of about 7, and offers a briefing-only run (`--no-tree`, `tree: "none"`).
   A run with `--agent` or a local `--tools` id, and the 1-model path, are described as reading the
-  live project folder. After an MCP launch it reads the `tree` field: a `skipped` copy is reported
+  live project folder, and a run that opts into `webfetch` or `websearch` as able to send what a
+  seat read to a web host or search provider. After an MCP launch it reads the `tree` field: a `skipped` copy is reported
   with its reason before any finding, and findings that rest on a file the briefing does not include
   are then treated as unchecked; a tree `error` is met with the offer of a briefing-only run.
 - **`PRIVACY.md` and the site's privacy page describe the repository copy.** Which files a seat may
