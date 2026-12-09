@@ -196,6 +196,9 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_./@^~{}+][A-Za-z0-9_./@^~{}+-]{0,199}$"
           },
+          "treeJudges": {
+            "type": "boolean"
+          },
           "agent": {
             "type": "string",
             "enum": [

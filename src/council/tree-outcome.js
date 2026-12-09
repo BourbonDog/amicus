@@ -81,8 +81,11 @@ function treeStatusOf(run) {
   // A recorded copy always names its source (seat-dir.js :: treeRecord). Named mutant COPIEDWITHOUTSOURCE: drop the
   // `typeof t.source` test (any object at `tree` then reads as copied, with no counts).
   if (t && typeof t === 'object' && typeof t.source === 'string') {
+    const skip = r.treeJudgesSkipped && typeof r.treeJudgesSkipped.reason === 'string' ? r.treeJudgesSkipped.reason : null;
     return { state: 'copied', source: t.source, files: t.files, bytes: t.bytes, ...(t.scope ? { scope: t.scope } : {}), ...(t.ref ? { ref: t.ref } : {}),
-      ...(Number.isSafeInteger(t.notRegular) && t.notRegular > 0 ? { notRegular: t.notRegular } : {}) }; // D4; named mutant NOTREGULARUNSAID: drop this line
+      ...(Number.isSafeInteger(t.notRegular) && t.notRegular > 0 ? { notRegular: t.notRegular } : {}), // D4; named mutant NOTREGULARUNSAID: drop this line
+      // #307 step 4: a skip is the later fact, so it hides `judges`. Neither key otherwise.
+      ...(skip !== null ? { judgesSkipped: skip } : r.treeJudges === true ? { judges: true } : {}) };
   }
   if (Array.isArray(r.seats) || r.status !== 'running') { return { state: 'none' }; }
   return { state: 'pending' };

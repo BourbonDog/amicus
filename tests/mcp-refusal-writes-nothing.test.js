@@ -111,6 +111,9 @@ test.each([
   [{ tree: 'working', intent: 'task' }],
   [{ treeRef: 'main', agent: 'Build' }],
   [{ tree: 'all' }],
+  [{ treeJudges: true, tree: 'none' }], // #307 step 4
+  [{ treeJudges: true, agent: 'Build' }],
+  [{ treeJudges: true, intent: 'task' }],
 ])('amicus_council_run: a tree conflict %j writes nothing, in the project or the config dir', async (extra) => {
   const before = both();
   const res = await handlers.amicus_council_run({ briefingFile: path.join(tmp, 'briefing.md'), models: ['a/b', 'c/d', 'e/f'], ...extra }, tmp, null);

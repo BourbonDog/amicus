@@ -262,7 +262,7 @@ async function handleCouncilRunTool(input, project, helpers) {
       'call replaces polling; re-call it while it returns timedOut: true. Fallback: poll ' +
       'amicus_status with the runId. Artifacts land in runDir (verdict.json, report.html).' +
       (tr.requested === 'none' ? '' : ' What the seats could read (a copy of the repository, or the briefing only and why) is in the tree field of amicus_status and amicus_wait.'),
-    tree: { requested: tr.requested }, // Named mutant TREESENTENCEALWAYS: add the sentence above when requested is 'none' too.
+    tree: { requested: tr.requested, ...(tr.treeJudges === undefined ? {} : { treeJudges: tr.treeJudges }) }, // Named mutant TREESENTENCEALWAYS: add the sentence above when requested is 'none' too.
     workspaceOpened,
     ...(workspaceOpenReason ? { workspaceOpenReason } : {}),
     // v4.5 Wave 2: otherwise invisible here short of separately reading run.json.
