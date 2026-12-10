@@ -1113,9 +1113,11 @@ figures from one measurement, not a promise for your repository or models.
 **What reading does not do.** A judge that can open the code is not a check that a finding is true.
 In that measurement a judge opened the file a false claim rested on and still agreed with it, and one
 model opened no files when the briefing already carried the source it needed. The judge agent's
-confinement to the copy rests on the same engine behaviour as the seat agent's: the CI canary
-(`tests/seat-confinement-canary.integration.test.js`) runs its probes for both agents on Linux, and
-two paid runs measured it on Windows; macOS is not measured.
+confinement to the copy rests on the same engine behaviour as the seat agent's. On Windows it was
+measured by zero-spend probes (24 of 24 cases gave the same outcome for the judge agent as for the
+seat agent) and two paid end-to-end runs on 2026-12-10; on Linux, the keyless canaries in CI
+(`tests/seat-confinement-canary.integration.test.js`) run the judge agent through the same probes
+as the seat agent; macOS runs the unit suite only.
 
 ### Debate mode
 
