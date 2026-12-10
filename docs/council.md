@@ -719,8 +719,9 @@ judges and the chair.
   when files were left out as not regular files, for example a link, a tracked file deleted from disk
   or, over MCP, a hard-linked file), `skipped` (with
   `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"` or a task run) or `pending` (the run has not decided yet). A
-  `copied` field also carries `judges: true` when the judges were given the copy, or `judgesSkipped`
-  (the reason) when they were meant to read it and did not, or lost it during the run. A
+  `copied` field also carries `judges: true` when the judges were given the copy, and `judgesSkipped`
+  (the reason) when they were meant to read it and did not, or lost it during the run; a run whose
+  judges read and then lost the copy carries both. A
   refusal ends the run with status `error`; its reason names why (a folder-rule refusal is the sentence
   above), and the `tree` field's `state` reads `none`.
 - **Measured.** The copy on an MCP-started run was measured on Windows by hand. A keyless canary
@@ -1049,8 +1050,10 @@ or report.
   with the launch check's refusal, before anything is launched.
 - **The copy is gone when a judge or debate leg starts** (a temporary-file cleaner removed it, for
   example). Judging, a judge relaunch and each debate launch check first. From that point the judge
-  and debate legs run with no tools and the no-tools wording, `run.json` drops `treeJudges` and
-  records `treeJudgesSkipped`, the coverage record's judge tools are emptied, and one line on the
+  and debate legs run with no tools and the no-tools wording, and `run.json` records
+  `treeJudgesSkipped`. If no judge wave was launched with read tools before the copy went, `run.json`
+  drops `treeJudges` and the coverage record's judge tools are emptied; if one was, both stay as they
+  were, because what those judges opened has already gone to their providers. One line on the
   `judge-tree-lost` channel says so, starting `judges could not read the copy —` and naming the stage,
   with `Try: run again; if a cleaner removes temporary files during long runs, exclude the amicus copy
   folder.` On a run that took the default it is a `Note:` (`kind: "info"`) and the exit code does not
@@ -1058,16 +1061,15 @@ or report.
 
 **Where the outcome is recorded.** `run.json` carries `treeJudges: true` when the judges were given
 the copy, and `treeJudgesSkipped` with a `reason` when they were meant to read it and were not, or
-lost it. The `tree` field of `amicus_status` and `amicus_wait` carries the same as `judges: true` or
-`judgesSkipped`. In the `Coverage:` line the judges' part reads `judges: glob, grep, read` in place of `judges: no tools`.
-The tally input carries `meta.judgesRead: true` when the judge wave was launched with read tools on
-the copy; with two agreeing peers that lifts a raiser's `unchecked` mark (see the tier cascade under
-[`amicus council tally`](#amicus-council-tally)). A debate round in which any leg could not read
-drops it, so a re-vote made without the copy cannot lift a mark.
+lost it. A run whose judge wave read the copy and then lost it carries both. The `tree` field of
+`amicus_status` and `amicus_wait` carries the same as `judges: true`, `judgesSkipped`, or both. In
+the `Coverage:` line the judges' part reads `judges: glob, grep, read` in place of `judges: no tools`.
 
 **Unchecked can appear more often.** A reading judge is told to vote `unverifiable` when it cannot
 check a claim in the copy, for example one that rests on third-party code, facts outside the code or
-runtime behaviour, so such runs can put more findings in the Unchecked tier.
+runtime behaviour, so such runs can put more findings in the Unchecked tier. Reading does not lift a
+raiser's `unchecked` mark: two agreeing peers lift it only when the judges were given the whole
+material (see the tier cascade under [`amicus council tally`](#amicus-council-tally)).
 
 **Run time and cost.** Reading judges and debate legs take longer and cost more. Measured on one
 repository on Windows on 2026-12-10: a reading judge leg cost about $0.15 and took about 5 minutes
@@ -1114,8 +1116,8 @@ final tally counts it as `basis.u`.
 
 **On a run whose judges read the copy**, the defence leg and the re-vote legs read it too, with the
 same three tools (see [Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy));
-a debate repair has no tools. If any leg of the round could not read, the debated tally input drops
-`meta.judgesRead`, so a raiser's mark is lifted only if the whole material was shown.
+a debate repair has no tools. Whether the round read or not, a raiser's mark is lifted only if the
+whole material was shown.
 
 **Where it shows up:**
 - `run.json`'s `debate` object summarizes the round: `{enabled, outcome, contested, disputed,
@@ -1547,12 +1549,12 @@ that would be Unchecked but for a dispute is capped at Contested (the cascade do
 one more dispute never moves a finding up): one dispute with no agree is Contested, so the debate round can reopen it. A raiser's mark is
 **lifted** when at least two peers agree (`a >= 2`) and the judges were given the whole material
 (`liftable`, which the engine takes from `meta.judgeMaterial`, set only when the judge bundle carried the whole non-empty briefing:
-a briefing cut at the cap omits the key, so its marks stay, and the cut is disclosed separately), or when the judge wave was launched with read tools on the copy the seats read (`meta.judgesRead`, which also lifts). A lifted
+a briefing cut at the cap omits the key, so its marks stay, and the cut is disclosed separately). Judges that read the copy the seats read do not lift a mark. A lifted
 finding is tiered by the ordinary rules, as if it had not been marked, and keeps its `unchecked` string in `tally.json` and `verdict.json`; the reports print it
 under its tier as `Raiser's note (could not check at the time): <text>`, while under Unchecked it reads
 `Could not check: <text>`. One agreeing peer does not lift a mark, and neither does a
 hand-assembled tally input (CLI `council tally`, MCP `amicus_council_tally`) that omits
-both `meta.judgeMaterial` and `meta.judgesRead` (a hand-assembled input sets the first true only if every judge was given the whole material, the second only if every voting judge had read tools on the copy): there a marked finding with two agrees and no dispute is Unchecked. A run with no
+`meta.judgeMaterial` (a hand-assembled input sets it true only if every judge was given the whole material): there a marked finding with two agrees and no dispute is Unchecked. A run with no
 mark and no `unverifiable` vote gets exactly the tiers the first, third, fourth and fifth rows give. Review judges are
 shown the material the seats reviewed (the run's briefing, fenced as reference text, at the end of the
 bundle) and are told to check each finding against it before voting; they vote `unverifiable` only

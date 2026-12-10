@@ -42,6 +42,8 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   - **A run with no copy is unchanged**, as is a run with `--no-tree-judges`.
   - **More findings can land in Unchecked.** A reading judge votes `unverifiable` when it cannot
     check a claim in the copy, for example one that rests on third-party code or runtime behaviour.
+    Reading does not lift a raiser's `unchecked` mark: as in 4.19.0, two agreeing peers lift it only
+    when the judges were given the whole material.
 - **Upgrade note (breaking): `--agent` is refused on a review run (#307).** 4.19.0 printed a
   deprecation Notice for it. Now `amicus council run` with `--agent` and without `--intent task`
   stops before anything is launched or spent, with `Error: --agent is not available on a review
@@ -60,17 +62,16 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 - **`--tree-judges` and `--no-tree-judges` on `council run`, and `treeJudges` on
   `amicus_council_run` (#307, step 4).** `run.json` records `treeJudges: true` on a run whose judges
   were given the copy, and `treeJudgesSkipped` with a `reason` when they were wanted and not given
-  it, or lost it during the run. The `tree` field of `amicus_status` and `amicus_wait` gains
-  `judges: true` or `judgesSkipped` (the reason) on a run that made a copy.
+  it, or lost it during the run; a run whose judges read and then lost the copy records both. The
+  `tree` field of `amicus_status` and `amicus_wait` gains `judges: true`, `judgesSkipped` (the
+  reason), or both, on a run that made a copy.
 - **A copy lost during judging is announced on the `judge-tree-lost` channel.** If the copy is gone
   from its temporary folder when judging, a judge relaunch or a debate leg starts (a temporary-file
   cleaner, for example), the judge and debate legs from then on run with no tools, `run.json`
   records it, and one line says so: a `Note:` on a run that took the default (the exit code does not
-  move), a `Notice:` and exit 2 on a run with a typed `--tree-judges`.
-- **Two agreeing peers lift a raiser's `unchecked` mark when the judges read the copy.** Before, a
-  mark was liftable only when the judges were given the whole material. The tally input now also
-  carries `meta.judgesRead: true` when the judge wave was launched with read tools on the copy, and
-  that lifts a mark the same way. A debate round in which any leg could not read drops it.
+  move), a `Notice:` and exit 2 on a run with a typed `--tree-judges`. If an earlier judge wave was
+  launched with read tools, the record keeps them: `run.json` keeps `treeJudges: true` and
+  `coverage.tools.judges` keeps the three tools, beside `treeJudgesSkipped`.
 
 ### Fixed
 
@@ -90,6 +91,8 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 - **A judge that can read is not a check that a finding is true.** In the measurement above, a
   judge opened the file a false claim rested on and still agreed with it, and one model opened no
   files when the briefing already carried the source it needed.
+- **A judge that read the copy does not lift a raiser's `unchecked` mark.** Only judges given the
+  whole material do.
 - **Where judge confinement has been measured.** Windows, by zero-spend probes (24 of 24 cases
   gave the same outcome for the judge agent as for the seat agent) and two paid end-to-end runs on
   2026-12-10. Linux: the keyless canaries in CI run the judge agent through the same confinement
