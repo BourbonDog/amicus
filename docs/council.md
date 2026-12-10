@@ -1023,8 +1023,9 @@ reach the chair as verdicts and rankings only, with no reasons. A
 judge or debate leg never has `webfetch` or `websearch`, whatever the seats were given. With
 fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whose model fails on a
 rate limit or an overload can be replaced by another model from its fallback chain. That model may
-run on a provider no seat used, its route is resolved under the run's `--gateway` setting, and it
-opens the copy as the judge it replaces would have. Debate legs are not substituted. To keep judges
+run on a provider no seat used, its route is resolved under the run's `--gateway` setting (a chain
+entry that cannot be routed under it is skipped for the next one, and the run's
+`fallback-not-routed` note names it), and it opens the copy as the judge it replaces would have. Debate legs are not substituted. To keep judges
 and debate legs off the copy, pass `--no-tree-judges`. See [PRIVACY.md](../PRIVACY.md).
 
 **What a reading leg is told.** A reading judge's bundle opens with `Your working folder is a copy of

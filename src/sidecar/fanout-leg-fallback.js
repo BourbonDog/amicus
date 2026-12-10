@@ -200,9 +200,9 @@ async function runLegWithFallback(args, deps = {}) {
   let currentGateway = leg.gateway;
   let reasonClass = null;
   let attempt = 0;    // count of actual runs beyond the primary (bounded by maxSubstitutions)
-  let chainIdx = 0;    // chain cursor: candidates tried OR skipped-for-budget, monotonic
+  let chainIdx = 0;    // chain cursor: candidates tried OR skipped (budget, or unroutable under a gateway setting), monotonic
   let last;
-  let notRouted = null;
+  const notRouted = []; // #307 council r3 item 1: every candidate skipped as unroutable under the gateway setting
   const typedGateway = args.gatewayMode && args.gatewayMode !== 'auto' ? args.gatewayMode : undefined;
 
   for (;;) {
@@ -234,8 +234,9 @@ async function runLegWithFallback(args, deps = {}) {
     if (!fallback.enabled || !isRetryable(cls) || attempt >= fallback.maxSubstitutions || chainIdx >= chain.length) { break; }
 
     // Walk the chain forward from chainIdx: an over-cap candidate is skipped
-    // (spec §6.2 per-$/Mtok guard) and the walk tries the NEXT entry; a
-    // route-resolution failure stops the whole loop outright (spec 8).
+    // (spec §6.2 per-$/Mtok guard) and the walk tries the NEXT entry; so is one
+    // that cannot be routed under a gateway setting (#307 council r3 item 1). On an
+    // automatic run a route-resolution failure stops the whole loop outright (spec 8).
     let substituteId = null;
     let acceptedGateway = null;
     let routeFailed = false;
@@ -250,9 +251,10 @@ async function runLegWithFallback(args, deps = {}) {
       catch { route = { kind: 'error' }; }
       // RouteResult is keyed by `.kind` ('resolved'|'selection_required'|'error') — no `.ok` field.
       if (!route || route.kind !== 'resolved') {
-        routeFailed = true;
-        if (typedGateway) { notRouted = notRoutedRecord({ next, legId, from: currentModel, cls, gateway: typedGateway, ran: attempt, why: route && route.reason }); }
-        break;
+        // Named mutant "NOTROUTEDSTOPS" (tests/sidecar/runleg-fallback.test.js): `if (true) {` for `if (!typedGateway) {`.
+        if (!typedGateway) { routeFailed = true; break; }
+        notRouted.push({ model: next, reason: route && route.reason, from: currentModel, cls });
+        continue;
       }
       const candidateId = route.executableId || route.model || next;
       if (isOverBudgetSubstitute(candidateId, args.maxCostPerMtok)) {
@@ -276,24 +278,11 @@ async function runLegWithFallback(args, deps = {}) {
   const finalUsage = sumAttemptUsage(attempts);
   const doc = { ...last, legId, model: currentModel, modelInput: leg.modelInput, usage: finalUsage, attempts };
   if (attempt > 0) { doc.fallback = { from: leg.model, reason: reasonClass, attempts: attempt }; }
-  if (notRouted) { doc.fallbackNotRouted = notRouted; }
+  if (notRouted.length) { // the record and its notice: src/sidecar/fallback-not-routed.js
+    doc.fallbackNotRouted = require('./fallback-not-routed').notRoutedRecord({ skipped: notRouted, legId,
+      gateway: typedGateway, ran: attempts.slice(1).map((a) => a.model) });
+  }
   return doc;
-}
-
-/**
- * The record of a substitute the loop did not launch because it could not be routed under the
- * run's gateway setting (#307 council r2, owner decision 13). It rides the leg doc
- * (`fallbackNotRouted`, which wave.json keeps), and its `notice` reaches the user: a fan-out
- * wave merges it into `wave.notices` (fanout.js), which the text output prints as a `Notice:`
- * line; a council raises its own note from it (council/fallback-not-routed-note.js), so this module
- * prints nothing. `reason`: the router's own (a chains typo is `invalid_descriptor`), else null.
- */
-function notRoutedRecord({ next, legId, from, cls, gateway, ran, why }) {
-  const reason = typeof why === 'string' && why ? why : null;
-  const notice = `the fallback substitute ${next} for leg ${legId} (${from}, failed on ${cls}) was not used: ` +
-    `it could not be routed under the run's gateway setting (${gateway})${reason ? ` (the router's reason: ${reason})` : ''}, ` +
-    `so no ${ran > 0 ? 'further ' : ''}substitute ran for this leg`;
-  return { model: next, gateway, reason, notice };
 }
 
 module.exports = { runLegWithFallback, recordAttemptSpend, sumAttemptUsage };

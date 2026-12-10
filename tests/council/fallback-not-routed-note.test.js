@@ -18,7 +18,7 @@ let tmp;
 beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-not-routed-')); });
 afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
-const RECORD = (model, reason) => ({ model, gateway: 'direct', reason,
+const RECORD = (model, reason, more = []) => ({ gateway: 'direct', candidates: [{ model, reason }, ...more],
   notice: `the fallback substitute ${model} for leg x was not used: it could not be routed under the run's gateway setting (direct)` });
 const notesOf = (runDir) => (runState.readRun(runDir).degrades || []).filter((d) => d.channel === 'fallback-not-routed');
 const deps = (launchers) => ({ launchers, appendRunFn: jest.fn(), statsFn: () => [], installSignalAbortFn: () => () => {} });
@@ -41,7 +41,7 @@ describe('a substitute not routed under the run\'s gateway is a council degrade 
       what: 'a fallback substitute for gpt was not used',
       why: "openai/gpt-cheap could not be routed under the run's gateway setting (direct) (the router's reason: no_key_for_vendor)",
       effect: 'no substitute ran for the leg, so it kept its own failure, which the run reports on its own line' });
-    expect(notes[0].data).toMatchObject({ model: 'openai/gpt-cheap', gateway: 'direct', reason: 'no_key_for_vendor', waveId: 'abc123-s2' });
+    expect(notes[0].data).toMatchObject({ gateway: 'direct', candidates: [{ model: 'openai/gpt-cheap', reason: 'no_key_for_vendor' }], waveId: 'abc123-s2' });
     // The judge's own death keeps its own note and severity.
     expect((run.degrades || runState.readRun(o.runDir).degrades).some((d) => d.channel === 'stage2-judge')).toBe(true);
   });
@@ -65,7 +65,26 @@ describe('a substitute not routed under the run\'s gateway is a council degrade 
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ kind: 'info', what: 'a fallback substitute for qwen was not used',
       why: "qwen/qwen-cheap could not be routed under the run's gateway setting (direct)" });
-    expect(notes[0].data).toMatchObject({ waveId: 'abc123-s1', reason: null });
+    expect(notes[0].data).toMatchObject({ waveId: 'abc123-s1', candidates: [{ model: 'qwen/qwen-cheap', reason: null }] });
+  });
+
+  // #307 council r3 item 1: an unroutable candidate no longer ends the chain under a gateway setting, so one leg can
+  // carry several skipped candidates, and a later one may have run. Still one note per leg.
+  test('a seat with two skipped candidates whose next chain entry completed: one note naming both, saying the leg completed', async () => {
+    const script = fakes.happyScript('abc123');
+    script['abc123-s1'] = (opts) => fakes.okWave(opts.models.map((m) => (m === 'qwen'
+      ? { ...fakes.mkLeg('qwen/qwen-c', fakes.review(m)), modelInput: 'qwen', fallback: { from: 'qwen', reason: 'rate-limit', attempts: 1 },
+        fallbackNotRouted: RECORD('qwen/qwen-a', 'no_key_for_vendor', [{ model: 'qwen/qwen-b', reason: null }]) }
+      : fakes.mkLeg(m, fakes.review(m)))));
+    const o = fakes.baseOptions(tmp, { gateway: 'direct' });
+    const { exitCode } = await runCouncil(o, deps(fakes.scriptedLaunchers(script)));
+    expect(exitCode).toBe(0);
+    const notes = notesOf(o.runDir);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ kind: 'info', what: '2 fallback substitutes for qwen were not used',
+      why: "qwen/qwen-a, qwen/qwen-b could not be routed under the run's gateway setting (direct) (the router's reasons: qwen/qwen-a: no_key_for_vendor)",
+      effect: 'a later chain entry ran in its place, and the leg completed on qwen/qwen-c' });
+    expect(notes[0].data.candidates).toEqual([{ model: 'qwen/qwen-a', reason: 'no_key_for_vendor' }, { model: 'qwen/qwen-b', reason: null }]);
   });
 
   test('a seat the Stage-1 retry heals: the note is kept, and the run still exits 0 (the note is info)', async () => {

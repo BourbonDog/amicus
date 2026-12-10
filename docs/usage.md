@@ -972,12 +972,18 @@ run. Substitution is per-leg, capped (2 attempts by default), and never silent: 
 array, and the final doc gains a `fallback: {from, reason, attempts}` block.
 A substitute is routed under the run's gateway setting (`--gateway`, else
 `routing.prefer`), the one its chain was registered under. One that cannot be
-routed under a `direct` or `openrouter` setting is not launched: the leg keeps
-its failure, its doc gains `fallbackNotRouted: {model, gateway, reason, notice}`
-(`reason` is the router's own, or null), and the notice joins the wave's
-`notices`. On a council run (CLI or MCP) the same outcome is a `Note:` on the
+routed under a `direct` or `openrouter` setting is not launched, and the next
+chain entry is tried in its place (a skipped entry does not count against the
+substitution cap); if none routes, the leg keeps its failure. Every skipped
+entry is recorded: the leg's doc gains
+`fallbackNotRouted: {gateway, candidates: [{model, reason}], notice}` (`reason`
+is the router's own, or null), and its one notice, which names each skipped
+entry and the substitute that ran if one did, joins the wave's `notices`. On a
+council run (CLI or MCP) the same outcome is one `Note:` per leg on the
 `fallback-not-routed` channel, kept in `run.json` with the run's other notes;
 it is `kind: "info"`, since the leg's own loss is reported on its own line.
+With neither setting, a substitute that cannot be routed still ends the leg's
+substitutions, as before.
 
 ### See where every dollar went
 
