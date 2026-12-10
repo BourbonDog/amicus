@@ -16,7 +16,7 @@ const { runCouncil } = require('../../src/council/run');
 const { handleCouncilRun } = require('../../src/cli-handlers-council-run');
 const { handleCouncilRunTool } = require('../../src/mcp-council-run');
 const { renderMismatchMessage } = require('../../src/council/launch-check-text');
-const { validateSeatToolsAgainstEngine } = require('../../src/council/run-seat-tools');
+const { validateSeatToolsAgainstEngine, preflightSeatTools } = require('../../src/council/run-seat-tools');
 
 const CLI_MESSAGE = 'Error: --agent is not available on a review run';
 const CLI_HINT = "Review runs use the council agents. To let seats use more tools, pass --tools; judges read the copy by default (--no-tree-judges turns that off); for a run on the engine's own agent, use task mode (--intent task).";
@@ -191,5 +191,44 @@ describe('the two messages that offered --agent', () => {
     expect(review).not.toContain('--agent');
     expect(review.startsWith(head)).toBe(true);
     expect(await run('review')).toBe(review);
+  });
+});
+
+// Fix round 1: the permanently-refused tool ids (edit, write, task, ...) used to point at `--agent Build` on every run.
+describe('the tools refusal', () => {
+  const OLD = (id, why) => `--tools: ${id} (${why}) — refused for council seats; --agent Build runs every leg on the engine's full Build agent instead`;
+  const { REFUSED_TOOL_IDS } = require('../../src/council/seat-tools');
+  const cliMessage = (tools, intent) => preflightSeatTools({ tools, intent, runDir: os.tmpdir(), project: os.tmpdir() }).error.message;
+
+  test.each([['edit'], ['task']])('CLI door, %s: a review run does not offer --agent Build as a way out and names task mode; a task run is byte-identical', (id) => {
+    const task = cliMessage([id], 'task');
+    expect(task).toBe('Error: ' + OLD(id, REFUSED_TOOL_IDS[id]));
+    for (const intent of [undefined, 'review']) {
+      const review = cliMessage([id], intent);
+      expect(review).toContain('use a task run (--intent task, with --agent Build)');
+      expect(review).not.toContain('runs every leg');
+      expect(review.startsWith('Error: --tools: ' + id)).toBe(true);
+    }
+  });
+
+  describe('MCP door', () => {
+    let tmp;
+    beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-review-tools-')); fs.writeFileSync(path.join(tmp, 'briefing.md'), 'Review this.'); });
+    afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+    const textOf = async (tools, extra) => {
+      const calls = [];
+      const res = await handleCouncilRunTool({ briefingFile: path.join(tmp, 'briefing.md'), models: ['gemini', 'gpt', 'qwen'], tools, ...extra }, tmp, { spawnFn: (a) => { calls.push(a); }, clientName: 'cowork' });
+      expect(res.isError).toBe(true);
+      expect(calls).toHaveLength(0);
+      return res.content[0].text;
+    };
+    test.each([['edit'], ['write']])('%s: review run names task mode in MCP wording, no agent offer; task run unchanged', async (id) => {
+      const review = await textOf([id]);
+      expect(review).toContain('use a task run (intent: "task", with agent: "Build")');
+      expect(review).not.toContain('--');
+      expect(review).not.toContain('runs every leg');
+      const task = await textOf([id], { intent: 'task' });
+      expect(task).toBe(`tools: ${id} (${REFUSED_TOOL_IDS[id]}) — refused for council seats; agent: "Build" runs every leg on the engine's full Build agent instead`);
+    });
   });
 });

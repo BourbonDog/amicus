@@ -117,15 +117,19 @@ function parseToolsFlag(value) {
  * as a placement (local-vs-remote) problem the way an ordinary local tool is.
  * `ids` must already be normalized (lowercase/trimmed) — every caller here
  * goes through normalizeIds or parseToolsFlag first.
- * @param {string[]} ids @returns {{ok: false, code: 'BAD_ARGS', message: string}|null}
+ * @param {string[]} ids
+ * @param {'task'|undefined} [intent] a review run (anything but 'task') is not offered `--agent Build` (#307 step 4 part 2)
+ * @returns {{ok: false, code: 'BAD_ARGS', message: string}|null}
  */
-function refusalFor(ids) {
+function refusalFor(ids, intent) {
   const refused = ids.filter((id) => Object.prototype.hasOwnProperty.call(REFUSED_TOOL_IDS, id));
   if (!refused.length) { return null; }
   return {
     ok: false, code: 'BAD_ARGS',
     message: `--tools: ${refused.map((id) => `${id} (${REFUSED_TOOL_IDS[id]})`).join('; ')} — refused for council seats; ` +
-      `${ESCAPE_HATCH} runs every leg on the engine's full Build agent instead`,
+      // Named mutant "REFUSALINTENTIGNORED": replace `intent === 'task'` with `true`; reddens tests/council/agent-review-refusal.test.js "the tools refusal › CLI door, edit: a review run does not offer --agent Build as a way out and names task mode; a task run is byte-identical".
+      (intent === 'task' ? `${ESCAPE_HATCH} runs every leg on the engine's full Build agent instead`
+        : `to run on the engine's own agent, use a task run (--intent task, with ${ESCAPE_HATCH})`),
   };
 }
 
@@ -151,13 +155,14 @@ function refusalFor(ids) {
  * ever having typed a flag at all.
  * @param {string[]|string} input MCP `tools` input: an array (the declared
  *   schema shape) or a string (defense-in-depth for a caller that bypasses it).
+ * @param {'task'|undefined} [intent] the run's intent, for the refusal's wording
  * @returns {{ok: true, ids: string[]}|{ok: false, message: string}}
  */
-function resolveRemoteOnlyTools(input) {
+function resolveRemoteOnlyTools(input, intent) {
   if (Array.isArray(input) && !input.length) { return { ok: true, ids: [] }; }
   const parsed = parseToolsFlag(Array.isArray(input) ? input.join(',') : String(input));
   if (!parsed.ok) { return { ok: false, message: parsed.message }; }
-  const refusal = refusalFor(parsed.ids);
+  const refusal = refusalFor(parsed.ids, intent);
   if (refusal) { return { ok: false, message: refusal.message }; }
   // Named mutant MCPLOCALLEAK: dropping this filter/refusal lets a local id
   // (e.g. `read`) ride through as `ok: true`, reaching the spawned CLI child
@@ -198,7 +203,7 @@ function resolveSeatTools({ intent, optIn = [], declaredIds = null } = {}) {
   const shapeError = shapeErrorFor(normalizedOptIn);
   if (shapeError) { return { ok: false, code: 'BAD_ARGS', message: shapeError }; }
   const requested = [...new Set([...defaultToolsFor(intent), ...normalizedOptIn])];
-  const refusal = refusalFor(requested);
+  const refusal = refusalFor(requested, intent);
   if (refusal) { return refusal; }
   if (Array.isArray(declaredIds)) {
     const unknown = requested.filter((id) => !declaredIds.includes(id));
