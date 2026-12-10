@@ -449,6 +449,7 @@ src/
 ├── cli-handlers-template.js
 ├── cli-handlers-watch.js
 ├── cli-handlers.js  # CLI Command Handlers
+├── cli-negated-flag.js  # A negated boolean flag (`--no-tree`, `--no-tree-judges`) that parseArgs hands over with its inline value
 ├── cli-template-args.js
 ├── cli.js  # CLI Argument Parser
 ├── conflict.js  # File Conflict Detection Module
@@ -641,6 +642,7 @@ evals/
 | `cli-handlers-template.js` |  | `handleTemplate()` |
 | `cli-handlers-watch.js` |  | `handleWatch()`, `resolveWatchTarget()` |
 | `cli-handlers.js` | CLI Command Handlers | `handleSetup()`, `handleAbort()`, `handleUpdate()`, `handleMcp()`, `handleKey()` |
+| `cli-negated-flag.js` | A negated boolean flag (`--no-tree`, `--no-tree-judges`) that parseArgs hands over with its inline value | `negatedFlag()`, `TRUE_WORD`, `FALSE_WORD` |
 | `cli-template-args.js` |  | `applyTemplateForArgs()`, `NEEDS_TEMPLATE_MSG` |
 | `cli.js` | CLI Argument Parser | `parseArgs()`, `validateStartArgs()`, `getUsage()`, `getCommandNames()`, `getBooleanFlags()` |
 | `conflict.js` | File Conflict Detection Module | `detectConflicts()`, `formatConflictWarning()` |

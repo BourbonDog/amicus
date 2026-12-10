@@ -640,11 +640,14 @@ working folder is that copy and nothing else; they never read the live project f
 | `--tree` | The working tree: tracked files, plus untracked files that git does not ignore. Files are read from disk as they are. (The untyped default copies tracked files only; see below.) |
 | `--tree-ref <ref>` | The files of a git ref (branch, tag or commit). git objects are read; nothing is checked out. The commit id is recorded. |
 | `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. Each folder is checked again just before it is read; one swapped for a link during the copy is not followed (counted as `not regular files`). A folder the copy leaves out whole (`.git`, `.opencode`, `.ssh`, `.gnupg`, `.config/gcloud`, a record folder) is not entered and is counted once, so one that cannot be read does not stop the copy; any other folder that cannot be read stops it (`Error: --tree-from cannot read <folder> (<code>).`). |
-| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. |
+| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. `--no-tree` takes no value but a true word; `--no-tree=false` is refused (write `--tree` to require the copy, or drop `--no-tree`). |
 
 Give at most one of the three source flags. `--tree` takes no value: `--tree main` and
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
-`--tree-from` need one.
+`--tree-from` need one. `--no-tree` takes no value either: `--no-tree=<true word>` is
+`--no-tree`, a false word is refused (`--no-tree does not take a false value (--no-tree=false):
+write --tree to require the copy, or drop --no-tree for the default`), and any other value or a
+value after a space is refused.
 
 **The default.** A **review** run started **from the CLI or the MCP server** inside a git repository gets a copy of
 the files git **tracks**, with their working-tree content (uncommitted edits included); a tracked
@@ -1010,16 +1013,18 @@ reviews may quote what a seat opened.
 | `--no-tree-judges` (or `--no-tree-judges=<true word>`, `--tree-judges=<false word>`; MCP `treeJudges: false`) | Judges and debate legs get no tools, as before #307 step 4. Never refused for want of a copy. |
 | `--tree-judges` (MCP `treeJudges: true`) | Judge reading is a requirement. Refused before anything is launched or spent when the run has no copy: `Error: --tree-judges lets judges read the copy the seats read, but this run has no copy (<reason>); nothing was launched`, where `<reason>` is `--no-tree was given` (or `--tree=false was given`, naming the value typed), `a task run makes no copy`, `a local tool (<ids>) reads the live folder, not a copy`, or the reason the default copy was skipped. |
 
-Both flags together are refused: `--tree-judges and --no-tree-judges contradict each other; give one`.
-Both flags read an inline value the same way, in any case: a true word is `true`, `1`, `yes`, `on`
-or `y`; a false word is `false`, `0`, `no`, `off` or `n`. `--tree-judges=<true word>` is
-`--tree-judges` and `--tree-judges=<false word>` is `--no-tree-judges`; `--no-tree-judges=<true
-word>` is `--no-tree-judges` and `--no-tree-judges=<false word>` asks what `--tree-judges` asks (a
-requirement). Any other value is refused before anything is launched; for `--no-tree-judges`:
-`--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading`; a
-value written with a space, `--no-tree-judges does not take a separate value: write
---no-tree-judges alone, or --no-tree-judges=false`; a true word and a false word together,
-`--no-tree-judges was given both true and false; give it once`.
+`--tree-judges` with `--no-tree-judges` is refused: `--tree-judges and --no-tree-judges contradict
+each other; give one`, or, when `--tree-judges` was given a false word, `--tree-judges=<value> and
+--no-tree-judges both turn judge reading off; give one of them`. Both flags read an inline value in
+any case: a true word is `true`, `1`, `yes`, `on` or `y`; a false word is `false`, `0`, `no`, `off`
+or `n`. `--tree-judges=<true word>` is `--tree-judges` and `--tree-judges=<false word>` is
+`--no-tree-judges`. `--no-tree-judges=<true word>` is `--no-tree-judges`; a false word is refused:
+`--no-tree-judges does not take a false value (--no-tree-judges=false): write --tree-judges to
+require judge reading, or drop --no-tree-judges for the default`. Any other value is refused before
+anything is launched (`--no-tree-judges takes no value (or true): write --no-tree-judges alone to
+turn judge reading off, or --tree-judges to require it`), and so is a value written with a space
+(`--no-tree-judges does not take a separate value: write --no-tree-judges alone to turn judge
+reading off, or --tree-judges to require it`).
 A saved pack cannot carry either flag, so a run from a pack reads by default.
 
 **What is sent to the model providers.** The judges are the models that reviewed as seats, and a

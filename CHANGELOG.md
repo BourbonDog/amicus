@@ -59,6 +59,14 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 - **The judges' part of the `Coverage:` line names their tools.** On a run whose judges read the
   copy it reads `judges: glob, grep, read` in place of `judges: no tools`, and `coverage.tools.judges`
   lists the three tools. A run whose copy was gone before judging records no judge tools.
+- **`--no-tree` and `--no-tree-judges` refuse a false word (#307).** `--no-tree=false` used to run
+  briefing-only without a word, and `--no-tree-judges=false` (new in this release cycle) asked for
+  judge reading. Both negated flags now take no value or a true word (`true`, `1`, `yes`, `on`,
+  `y`), which means what the bare flag means; a false word is refused before anything starts,
+  pointing to `--tree` or `--tree-judges`, or to dropping the flag; any other value, and a value
+  after a space, is refused too. `--tree-judges=false --no-tree-judges`, already refused as a
+  contradiction, is now refused with its own sentence: `--tree-judges=false and --no-tree-judges
+  both turn judge reading off; give one of them`.
 
 ### Added
 

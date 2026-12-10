@@ -97,10 +97,15 @@ const TREE_JUDGES_CONFLICT = '--tree-judges and --no-tree-judges contradict each
 const TREE_JUDGES_ON_OFF = '--tree-judges was given both on and off; give it once';
 const TREE_JUDGES_BAD_VALUE = '--tree-judges takes no value (or true, false): use --no-tree-judges to turn it off';
 const TREE_JUDGES_SPACED_VALUE = '--tree-judges does not take a separate value: write --tree-judges=false or --no-tree-judges to turn it off';
-// #307 council r3 item 3: --no-tree-judges reads an inline value the same way (`=false` asks what --tree-judges asks).
-const NO_TREE_JUDGES_ON_OFF = '--no-tree-judges was given both true and false; give it once';
-const NO_TREE_JUDGES_BAD_VALUE = '--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading';
-const NO_TREE_JUDGES_SPACED_VALUE = '--no-tree-judges does not take a separate value: write --no-tree-judges alone, or --no-tree-judges=false';
+const TREE_JUDGES_BOTH_OFF = (value) => `--tree-judges=${typedText(value)} and --no-tree-judges both turn judge reading off; give one of them`;
+// The negated flags take no value or a true word; a false word is refused (cli-negated-flag.js).
+const NO_TREE_BAD_VALUE = '--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to require the copy';
+const NO_TREE_SPACED_VALUE = '--no-tree does not take a separate value: write --no-tree alone for a briefing-only run, or --tree to require the copy';
+const NO_TREE_FALSE_VALUE = (value) => `--no-tree does not take a false value (--no-tree=${typedText(value)}): write --tree to require the copy, or drop --no-tree for the default`;
+const NO_TREE_SENTENCES = { bad: NO_TREE_BAD_VALUE, spaced: NO_TREE_SPACED_VALUE, falseValue: NO_TREE_FALSE_VALUE };
+const NO_TREE_JUDGES_BAD_VALUE = '--no-tree-judges takes no value (or true): write --no-tree-judges alone to turn judge reading off, or --tree-judges to require it';
+const NO_TREE_JUDGES_SPACED_VALUE = '--no-tree-judges does not take a separate value: write --no-tree-judges alone to turn judge reading off, or --tree-judges to require it';
+const NO_TREE_JUDGES_FALSE_VALUE = (value) => `--no-tree-judges does not take a false value (--no-tree-judges=${typedText(value)}): write --tree-judges to require judge reading, or drop --no-tree-judges for the default`;
 /** The reasons a typed-on --tree-judges run makes no copy, for TREE_JUDGES_NO_COPY. */
 const TREE_JUDGES_WHY = {
   noTree: '--no-tree was given',
@@ -127,5 +132,6 @@ const MCP_AGENT_REVIEW_REFUSAL = 'agent is not available on a review run. '
 module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
   TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, TOOL_SEAT_CAUTION, toolSeatCaution,
   TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED, TREE_JUDGES_CONFLICT, TREE_JUDGES_ON_OFF, TREE_JUDGES_BAD_VALUE, TREE_JUDGES_SPACED_VALUE, TREE_JUDGES_WHY,
-  NO_TREE_JUDGES_ON_OFF, NO_TREE_JUDGES_BAD_VALUE, NO_TREE_JUDGES_SPACED_VALUE,
+  TREE_JUDGES_BOTH_OFF, NO_TREE_BAD_VALUE, NO_TREE_SPACED_VALUE, NO_TREE_FALSE_VALUE, NO_TREE_SENTENCES,
+  NO_TREE_JUDGES_BAD_VALUE, NO_TREE_JUDGES_SPACED_VALUE, NO_TREE_JUDGES_FALSE_VALUE,
   agentOnReview, CLI_AGENT_REVIEW_REFUSAL, CLI_AGENT_REVIEW_HINT, MCP_AGENT_REVIEW_REFUSAL };

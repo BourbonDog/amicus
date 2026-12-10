@@ -182,7 +182,7 @@ const BOOLEAN_FLAGS = [
      'trust-project-config', // start/continue/resume/fanout/council run/models --check --live: load project-level engine configuration (src/utils/project-config-trust-cli.js)
      'no-trust-project-config', // the same commands: an explicit no, which overrides the env var and the config key
      'tree',                 // council run: seats read a copy of the working tree (#307; --tree-ref/--tree-from take a value)
-     'no-tree',              // council run: briefing only, no copy of the working tree (the default inside a git repository)
+     'no-tree',              // council run: briefing only, no copy of the working tree (the default inside a git repository); takes no value but a true word (cli-negated-flag.js)
      'tree-judges',          // council run: judges and debate legs may read the copy the seats read (#307 step 4)
      'no-tree-judges',       // council run: judges do not read the copy
 ];
@@ -193,7 +193,7 @@ const BOOLEAN_FLAGS = [
  * anything else or a conflict
  * (utils/project-config-trust-cli.js :: trustFlagUsageError).
  */
-const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config', 'tree', 'tree-judges', 'no-tree-judges'];
+const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config', 'tree', 'no-tree', 'tree-judges', 'no-tree-judges'];
 
 /**
  * Check if a flag is boolean (doesn't take a value)
