@@ -80,6 +80,10 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   one judge aimed 51 calls there, all refused. They are now told `Project: the folder you are
   working in (a copy of the project under review)`. The copy's path is not put in any prompt or
   report. Every other leg's Project line is unchanged.
+- **`fanout --retry-failed` refuses a council wave (#307).** Its legs were relaunched with no
+  council agent and no folder, so they ran on the engine's own Build agent in the run folder,
+  outside the council agents' tool allowlist. It now stops before launching anything and points
+  to `amicus council run`, which retries a failed Stage-1 seat once on its own during the run.
 
 ### Known limits of this release
 

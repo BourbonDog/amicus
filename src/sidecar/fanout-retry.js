@@ -19,6 +19,10 @@ const path = require('path');
 /** Terminal, non-complete leg statuses eligible for --retry-failed. */
 const ELIGIBLE_RETRY = new Set(['error', 'timeout', 'crashed', 'aborted', 'idle-timeout']);
 
+/** The refusal of a council wave, and its hint (#307; council/run-retry.js retries a failed Stage-1 seat once during the run). */
+const COUNCIL_WAVE_REFUSED = 'Error: --retry-failed cannot relaunch a council wave: its legs would run without the council agents';
+const COUNCIL_WAVE_HINT = 'Run the council again with amicus council run; during a run, a failed Stage-1 seat is retried once on its own.';
+
 /**
  * Parse an initial_context.md written by saveInitialContext (session-utils.js:69):
  *   `# System Prompt\n\n<sys>\n\n# User Message (Task)\n\n<user>`
@@ -50,6 +54,10 @@ function buildRetryPlan(origWaveId, project, { models } = {}) {
   try { waveMeta = JSON.parse(require('../utils/run-file-read').readSessionFile(path.join(waveDir, 'metadata.json'))); }
   catch { return { eligible: [], error: `wave ${origWaveId} not found` }; }
   if (waveMeta.type !== 'wave') { return { eligible: [], error: `${origWaveId} is not a fan-out wave` }; }
+  // #307: a council wave (run-launch.js marks every one, since the engine's first commit) is refused: its legs, relaunched
+  // here, get no council agent and no folder, so they ran on the engine's Build agent in the run folder.
+  // Named mutant "COUNCILWAVERETRIED": `if (false && ` for `if (`; reddens tests/sidecar/retry-failed.test.js "buildRetryPlan refuses a council wave with the message and hint, and plans no leg".
+  if (waveMeta.promptMeta && waveMeta.promptMeta.source === 'council-engine') { return { eligible: [], error: COUNCIL_WAVE_REFUSED, hint: COUNCIL_WAVE_HINT }; }
   if (waveMeta.status === 'running') { return { eligible: [], error: `wave ${origWaveId} is still running — wait for it to finish before retrying` }; }
 
   const wanted = models && models.length ? new Set(models) : null;
@@ -116,8 +124,10 @@ async function retryFailedWave(origWaveId, project, opts = {}) {
     // allowlist (unlike fanout.js) — write directly, matching failJson's
     // established process.stdout/stderr.write pattern for JSON/human output.
     if (!opts.quiet) { process.stderr.write(plan.error + '\n'); }
+    // Only the council refusal carries a hint, printed in failJson's arrow style (error-doc.js); every other plan error prints as before.
+    if (!opts.quiet && plan.hint) { process.stderr.write(`  → ${plan.hint}\n`); }
     const { buildErrorDoc } = require('../utils/error-doc');
-    return { wave: null, errorDoc: buildErrorDoc({ code: 'BAD_ARGS', message: plan.error }), exitCode: 1 };
+    return { wave: null, errorDoc: buildErrorDoc({ code: 'BAD_ARGS', message: plan.error, hint: plan.hint }), exitCode: 1 };
   }
   if (plan.eligible.length === 0) {
     if (!opts.quiet) {
