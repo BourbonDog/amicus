@@ -78,13 +78,11 @@ describe('treeJudges: true refused on the server, before anything is written', (
     expect(resolveMcpTree({ treeJudges: true, tree: 'none' }, ctx)).toEqual({ error: wording(text.TREE_JUDGES_WHY.noTree) });
     expect(resolveMcpTree({ treeJudges: true, tree: 'none' }, ctx).error)
       .toBe('treeJudges: true lets judges read the copy the seats read, but this run has no copy (tree: "none" was given); nothing was launched');
-        expect(resolveMcpTree({ treeJudges: true, agent: 'Build' }, ctx).error)
-      .toBe("treeJudges: true lets judges read the copy the seats read, but this run has no copy (agent runs every leg on the engine's own agent, not on a copy); nothing was launched");
     expect(resolveMcpTree({ treeJudges: true, intent: 'task' }, ctx)).toEqual({ error: wording(text.TREE_JUDGES_WHY.task) });
   });
 
   test('none of the sentences names a CLI flag', () => {
-    for (const extra of [{ tree: 'none' }, { agent: 'Plan' }, { intent: 'task' }]) {
+    for (const extra of [{ tree: 'none' }, { intent: 'task' }]) {
       expect(resolveMcpTree({ treeJudges: true, ...extra }, ctx).error).not.toMatch(/--/);
     }
   });

@@ -1006,7 +1006,7 @@ reviews may quote what a seat opened.
 |---|---|
 | none | Judges and debate legs read the copy when the run has one. A run with no copy is unchanged. |
 | `--no-tree-judges` (or `--tree-judges=false`; MCP `treeJudges: false`) | Judges and debate legs get no tools, as before #307 step 4. Never refused. |
-| `--tree-judges` (MCP `treeJudges: true`) | Judge reading is a requirement. Refused before anything is launched or spent when the run has no copy: `Error: --tree-judges lets judges read the copy the seats read, but this run has no copy (<reason>); nothing was launched`, where `<reason>` is `--no-tree was given`, `a task run makes no copy`, `a local tool (<ids>) reads the live folder, not a copy`, or the reason the default copy was skipped. |
+| `--tree-judges` (MCP `treeJudges: true`) | Judge reading is a requirement. Refused before anything is launched or spent when the run has no copy: `Error: --tree-judges lets judges read the copy the seats read, but this run has no copy (<reason>); nothing was launched`, where `<reason>` is `--no-tree was given` (or `--tree=false was given`, naming the value typed), `a task run makes no copy`, `a local tool (<ids>) reads the live folder, not a copy`, or the reason the default copy was skipped. |
 
 Both flags together are refused: `--tree-judges and --no-tree-judges contradict each other; give one`.
 A saved pack cannot carry either flag, so a run from a pack reads by default.

@@ -15,15 +15,16 @@ const text = require('./council/tree-text');
 const refuse = (message) => ({ error: { code: ERROR_CODES.BAD_ARGS, message: `Error: ${message}` } });
 
 /**
- * The reason a typed-on run makes no copy, or null when the run has (or may get) one.
+ * The reason a typed-on run makes no copy, or null when the run has (or may get) one. No `--agent` reason: a review run
+ * with `--agent` is refused before this runs (cli-council-run-tools.js), and a task run is answered by the task reason.
  * @returns {string|null}
  */
-function noCopyReason({ args, intent, agent, tools, tr }) {
+function noCopyReason({ args, intent, tools, tr }) {
   const local = (tools || []).filter((id) => isLocal([id]));
-  const noTree = args['no-tree'] === true || (args.tree !== undefined && treeFlag(args).off === true);
-  if (noTree) { return text.TREE_JUDGES_WHY.noTree; }
+  if (args['no-tree'] === true) { return text.TREE_JUDGES_WHY.noTree; }
+  // Named mutant "TREEOFFNAMEDNOTREE": return `text.TREE_JUDGES_WHY.noTree` here; reddens tests/cli-council-run-judges.test.js "typed on with --tree=false".
+  if (args.tree !== undefined && treeFlag(args).off === true) { return text.TREE_JUDGES_WHY.treeOff([].concat(args.tree)[0]); }
   if (intent === 'task') { return text.TREE_JUDGES_WHY.task; }
-  if (agent) { return text.TREE_JUDGES_WHY.agent; }
   if (local.length) { return text.TREE_JUDGES_WHY.local(local); }
   if (tr && tr.skipped && typeof tr.skipped.reason === 'string') { return tr.skipped.reason; }
   return null;
@@ -31,7 +32,7 @@ function noCopyReason({ args, intent, agent, tools, tr }) {
 
 /**
  * @param {object} args parsed arguments
- * @param {{intent?: string, agent?: string, tools?: string[], tr?: object}} ctx `tr` is checkCouncilRunTree's result
+ * @param {{intent?: string, tools?: string[], tr?: object}} ctx `tr` is checkCouncilRunTree's result
  * @returns {Promise<{treeJudges?: boolean, error?: {code: string, message: string}}>} a refusal first releases a copy `tr` holds
  */
 async function checkTreeJudges(args, ctx) {

@@ -60,7 +60,7 @@ function resolveTreeOnly(input, ctx) {
 
 /**
  * resolveTreeOnly's answer plus the `treeJudges` input (#307 step 4): true asks `--tree-judges`, refused here, with the CLI's
- * sentence in MCP wording, where the run makes no copy (tree "none", a task run, agent; checked in the CLI's order); false asks
+ * sentence in MCP wording, where the run makes no copy (tree "none", a task run; checked in the CLI's order); false asks
  * `--no-tree-judges` and is never refused; anything else asks nothing. The conflicts of resolveTreeOnly come first.
  * Named mutant "JUDGESFALSEREFUSED": replace the condition of the `input.treeJudges === false` early return with `false`; reddens tests/mcp-council-judges.test.js "treeJudges: false is never refused (no copy, agent, task, local)".
  * @param {object} input @param {{project: string, clientRoots: string[]}} ctx
@@ -70,9 +70,10 @@ function resolveMcpTree(input, ctx) {
   const r = resolveTreeOnly(input, ctx);
   if (r.error || (input.treeJudges !== true && input.treeJudges !== false)) { return r; }
   if (input.treeJudges === false) { return { args: [...r.args, '--no-tree-judges'], requested: r.requested, treeJudges: false }; }
-  const why = input.tree === 'none' ? text.TREE_JUDGES_WHY.noTree : input.intent === 'task' ? text.TREE_JUDGES_WHY.task : input.agent ? text.TREE_JUDGES_WHY.agent : null;
-  // The agent reason names the CLI's --agent; MCP says agent.
-  if (why) { return { error: mcpTreeWording(text.TREE_JUDGES_NO_COPY(why)).replace(/--agent(?![\w-])/g, 'agent') }; }
+  // No `agent` reason: a review run with `agent` is refused before this runs (mcp-council-run.js :: agentOnReview), and a
+  // task run is answered by the task reason.
+  const why = input.tree === 'none' ? text.TREE_JUDGES_WHY.noTree : input.intent === 'task' ? text.TREE_JUDGES_WHY.task : null;
+  if (why) { return { error: mcpTreeWording(text.TREE_JUDGES_NO_COPY(why)) }; }
   return { args: [...r.args, '--tree-judges'], requested: r.requested, treeJudges: true };
 }
 

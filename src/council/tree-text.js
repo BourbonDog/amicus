@@ -100,8 +100,9 @@ const TREE_JUDGES_SPACED_VALUE = '--tree-judges does not take a separate value: 
 /** The reasons a typed-on --tree-judges run makes no copy, for TREE_JUDGES_NO_COPY. */
 const TREE_JUDGES_WHY = {
   noTree: '--no-tree was given',
+  /** The same reason when the copy was turned off with a value on --tree, named as typed (`--tree=false`, ...). */
+  treeOff: (value) => `--tree=${value} was given`,
   task: 'a task run makes no copy',
-  agent: "--agent runs every leg on the engine's own agent, not on a copy",
   local: (ids) => `a local tool (${ids.join(',')}) reads the live folder, not a copy`,
 };
 

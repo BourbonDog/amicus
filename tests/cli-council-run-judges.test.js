@@ -111,7 +111,8 @@ describe('validated before the engine starts', () => {
     ['a bad value', ['--tree-judges=banana'], {}, text.TREE_JUDGES_BAD_VALUE],
     ['a spaced value', ['--tree-judges', 'false'], {}, text.TREE_JUDGES_SPACED_VALUE],
     ['typed on with --no-tree', ['--tree-judges', '--no-tree'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
-    ['typed on with --tree=false', ['--tree-judges', '--tree=false'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
+    ['typed on with --tree=false', ['--tree-judges', '--tree=false'], {}, text.TREE_JUDGES_NO_COPY('--tree=false was given')],
+    ['typed on with --tree=no', ['--tree-judges', '--tree=no'], {}, text.TREE_JUDGES_NO_COPY('--tree=no was given')],
     ['typed on with a task run', ['--tree-judges'], { intent: 'task' }, text.TREE_JUDGES_NO_COPY('a task run makes no copy')],
     ['typed on with a local tool', ['--tree-judges'], { tools: 'read,webfetch' }, text.TREE_JUDGES_NO_COPY('a local tool (read) reads the live folder, not a copy')],
   ];
