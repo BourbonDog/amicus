@@ -391,8 +391,9 @@ jobs:
           // not bind it cold: measured 2026-12-10 (opencode-ai 1.18.15, bare {},
           // 6 of 6 reads cold), the flag at 100000 arrived as max_tokens 100000 in
           // every read; its warm state was not observed. gemini-hydrogen is not
-          // measured, and the models.dev catalogue a warm engine reads lists it at
-          // output 65536 (a catalogue read): do not raise this because the chair moved.
+          // measured on the wire, and the models.dev catalogue a warm engine reads
+          // lists it at output 65536 (a catalogue read): do not raise this because
+          // the chair moved.
           // A static bound on purpose: a runner has no model-catalog.json, so a
           // check that consulted one would test something CI never sees.
           const COLD_CEILING = 65536;
@@ -458,7 +459,7 @@ jobs:
           } else if (budget > COLD_CEILING) {
             console.error('::error::outputBudget ' + budget + ' is above ' + COLD_CEILING
               + ', the lowest COLD engine ceiling measured on this bench (measured on the chair'
-              + ' google/gemini-3.1-pro-preview; gemini-hydrogen is not measured) — the chair, and any seat'
+              + ' google/gemini-3.1-pro-preview; gemini-hydrogen is not measured on the wire) — the chair, and any seat'
               + ' whose ceiling is lower, would be silently clamped');
             problems++;
           } else if (budget !== declared) {

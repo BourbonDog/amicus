@@ -49,7 +49,7 @@
     "(6 of 6 cold reads, 2026-12-10; its warm state was not observed; below). So a budget above 65536 is",
     "silently clamped on the chair, and on any seat whose ceiling is lower than that budget: gemini-hydrogen",
     "(google/gemini-4-hydrogen, on the default bench) is not measured on the wire at all, and the models.dev",
-    "catalogue a warm engine reads lists its openrouter row at output 65536 (a CATALOGUE READ, from a local cache",
+    "catalogue a warm engine reads lists its row at output 65536 (a CATALOGUE READ, from a local cache",
     "dated 2026-12-09, not a measurement). The run then stops reserving one number. Raising past 65536 needs a",
     "fresh measurement of the chair's row AND of every seat not yet measured, cold and warm (gemini-hydrogen;",
     "the deepseek seat warm).",
