@@ -646,8 +646,10 @@ Give at most one of the three source flags. `--tree` takes no value: `--tree mai
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
 `--tree-from` need one. `--no-tree` takes no value either: `--no-tree=<true word>` is
 `--no-tree`, a false word is refused (`--no-tree does not take a false value (--no-tree=false):
-write --tree to require the copy, or drop --no-tree for the default`), and any other value or a
-value after a space is refused.
+write --tree to require the copy, or drop --no-tree for the default`), and any other inline value,
+or a true or false word written after a space (`--no-tree false`), is refused. Any other word after
+`--no-tree` (`--no-tree main`) is not read as its value: it is left as a stray word, and the run
+goes ahead briefing-only, as the bare flag says.
 
 **The default.** A **review** run started **from the CLI or the MCP server** inside a git repository gets a copy of
 the files git **tracks**, with their working-tree content (uncommitted edits included); a tracked
@@ -931,6 +933,7 @@ models; the time to build the copy is not in them. A seat whose alias or model i
 - a tree flag with a local `--tools` id: `a tree run already gives seats read, glob and grep on the copy, so --tools <ids> would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
 - a tree flag with `--intent task`: `--tree, --tree-ref or --tree-from apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
 - `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
+- `--no-tree` given a value: a false word gives `--no-tree does not take a false value (--no-tree=<value>): write --tree to require the copy, or drop --no-tree for the default`; any other inline value but a true word gives `--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to require the copy`; a true or false word after it (`--no-tree false`) gives `--no-tree does not take a separate value: write --no-tree alone for a briefing-only run, or --tree to require the copy` (any other word after it is left as a stray word, and the run goes ahead briefing-only);
 - `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
 - a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
 - git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the configuration git uses for this repository sets `extensions.partialClone` to any value but an empty one (the value names a remote, so `false` counts too), or sets a `remote.<name>.promisor` to true. amicus reads that configuration as a whole, and a value in any scope counts: the repository's own config, a file it includes (`include.path`, `includeIf`), and your global or system config, because git can use a promisor remote configured there for this repository. So on such a git a repository is refused when your global config alone sets one; `--tree-from`, or git 2.45 or later, is the way through. A config read that fails counts as one;
@@ -995,8 +998,10 @@ opened must be the one checked (the same identity on disk). A file swapped for a
 file between that check and the read is left out and counted as `not regular files`, and so is a file
 whose identity the file system reports as 0. The check rests on the file id the file system reports: on
 a file system that gives distinct files the same non-zero id it cannot tell a swap; which file systems
-do so was not measured (NTFS gave 50 of 50 swapped files a new id). A folder above it swapped for a link between amicus's check of that folder and its check of the file is still followed:
-someone who can write to the source folder while the copy is made could put another file's content
+do so was not measured (on NTFS, on Windows 11 on 2026-12-10, 50 of 50 replaced files got a different
+id, which the check refuses). A folder above it swapped for a link between amicus's check of that
+folder and its check of the file is still followed: someone who can write to the source folder while
+the copy is made could put another file's content
 into it. A home folder that is itself a git repository (a dotfiles repository) is the common case,
 since the temporary folder often sits under it.
 
@@ -1027,9 +1032,10 @@ or `n`. `--tree-judges=<true word>` is `--tree-judges` and `--tree-judges=<false
 `--no-tree-judges does not take a false value (--no-tree-judges=false): write --tree-judges to
 require judge reading, or drop --no-tree-judges for the default`. Any other value is refused before
 anything is launched (`--no-tree-judges takes no value (or true): write --no-tree-judges alone to
-turn judge reading off, or --tree-judges to require it`), and so is a value written with a space
-(`--no-tree-judges does not take a separate value: write --no-tree-judges alone to turn judge
-reading off, or --tree-judges to require it`).
+turn judge reading off, or --tree-judges to require it`), and so is a true or false word written
+after a space (`--no-tree-judges does not take a separate value: write --no-tree-judges alone to
+turn judge reading off, or --tree-judges to require it`); any other word after it is left as a
+stray word, and judge reading is off, as the bare flag says.
 A saved pack cannot carry either flag, so a run from a pack reads by default.
 
 **What is sent to the model providers.** The judges are the models that reviewed as seats, and a

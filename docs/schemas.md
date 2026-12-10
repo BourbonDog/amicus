@@ -38,7 +38,7 @@ Schemas leave `additionalProperties` open for exactly this reason — a doc with
 | [`council-verdict.schema.json`](../schemas/council-verdict.schema.json) | `council verdict --json`; `amicus_verdict`; `verdict.json` |
 | [`council-stats.schema.json`](../schemas/council-stats.schema.json) | `council stats --json`; `amicus_council_stats` |
 | [`council-validate.schema.json`](../schemas/council-validate.schema.json) | `council validate --json` |
-| [`council-run.schema.json`](../schemas/council-run.schema.json) | the headless engine's `run.json` manifest (`amicus council run` — lands after the trust-foundation phase; the schema is published ahead as the contract) |
+| [`council-run.schema.json`](../schemas/council-run.schema.json) | the headless council engine's `run.json` manifest, written by `amicus council run` and `amicus_council_run` (open at its top level to fields it does not name) |
 | [`event.schema.json`](../schemas/event.schema.json) | `events.jsonl` lines — one append-only file per wave dir / council-run dir, milestone events appended by fan-out waves and council runs (wave/leg/run/stage lifecycle) |
 | [`progress.schema.json`](../schemas/progress.schema.json) | `progress.json` — a leg/solo session's lifecycle stage + raw per-leg usage snapshot |
 | [`wave-live.schema.json`](../schemas/wave-live.schema.json) | `amicus_status` on a running wave — the composed doc, `view:'live'` + per-leg read-time usage |

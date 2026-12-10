@@ -971,14 +971,16 @@ run. Substitution is per-leg, capped (2 attempts by default), and never silent: 
 `leg-fallback` event lands in `events.jsonl`, the leg's doc gains an `attempts[]`
 array, and the final doc gains a `fallback: {from, reason, attempts}` block.
 A substitute priced over the run's per-$/Mtok cap (`maxCostPerMtok` in your
-configuration, $60 per million tokens when unset) is skipped for the next chain
-entry; `--no-cost-gate` lifts that cap for substitutes as it does for the run.
-A substitute is routed under the run's gateway setting (`--gateway`, else
-`routing.prefer`), the one its chain was registered under. One that cannot be
-routed under a `direct` or `openrouter` setting is not launched, and the next
-chain entry is tried in its place (a skipped entry does not count against the
-substitution cap); with neither setting (automatic routing), one that cannot be
-routed ends the leg's substitutions, as before. Every skipped entry is recorded:
+configuration, $60 per million tokens when it is unset or not a positive number)
+is skipped for the next chain entry; `--no-cost-gate` lifts that cap for
+substitutes as it does for the run. A substitute is routed under the run's
+gateway setting: `--gateway direct` or `--gateway openrouter`, else
+`routing.prefer: "openrouter"` in your configuration (`routing.prefer: "direct"`,
+the default, is automatic routing). One that cannot be
+routed under a gateway setting is not launched, and the next chain entry is
+tried in its place (a skipped entry does not count against the substitution
+cap); with automatic routing, one that cannot be routed ends the leg's
+substitutions, as before. Every skipped entry is recorded:
 the leg's doc gains
 `fallbackSkipped: {gateway, candidates: [{model, skip, reason}], cap, notice}`
 (`gateway` is `auto` under automatic routing; `skip` is `not-routed` or
