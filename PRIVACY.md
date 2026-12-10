@@ -14,7 +14,7 @@ explains what happens to your data when you use it.
 - Everything Amicus stores stays **on your machine**.
 - When you run a council or fork a conversation, Amicus sends your prompts and
   context (and, for a council review inside a git repository, the repository
-  files a review seat opens) to the **third-party AI model providers you
+  files a review seat, judge or debate leg opens) to the **third-party AI model providers you
   choose**, using **your own API keys**. That data is then handled under *those providers'* privacy
   policies — not this one.
 
@@ -58,8 +58,9 @@ Amicus's core purpose is to route your prompts and context to AI models. When
 you run a council, a fork, or a fan-out, the content you provide — which may
 include prompts, source code, documents, and prior conversation — is sent, using
 **your** API keys, to whichever providers you have configured. A council review
-inside a git repository also sends the repository files its review seats choose
-to open (see "Council reviews can read a copy of your repository" below). That
+inside a git repository also sends the repository files its review seats, judges
+and debate legs choose to open (see "Council reviews can read a copy of your
+repository" below). That
 content is then subject to each provider's own privacy policy and data-usage
 terms.
 
@@ -81,8 +82,16 @@ file names and file contents its tools return are sent to the provider that seat
 addition to the briefing. A seat's review may quote what it opened, and the reviews go to the judges
 and the chair, so quoted text and file names can reach their providers too. A seat that also has
 `webfetch` or `websearch` (when the run opts in) can put what it read into a web address or a search
-query, which then reaches that web host or search provider. Judges and the chair
-cannot open the copy themselves. The copy leaves out `*.env`, `*.env.*` and `*.envrc` files, common
+query, which then reaches that web host or search provider. On such a run the judges and the
+debate legs can also open files in the copy, with `read`, `glob` and `grep` and no other tools: a
+judge or debate leg never has `webfetch` or `websearch`. The judges are the models that reviewed as
+seats, and a judge may open files it did not open as a seat. The file names and file contents
+their tools return are sent to the provider each judge or debate leg runs on. With fallback on (`--fallback`, or
+`fallbacks.enabled` in your configuration; off by default), a judge whose model fails on a rate
+limit or an overload can be replaced by another model, which may run on a provider no seat used,
+is routed without regard to the run's `--gateway` setting, and can open the copy too. To keep the
+judges and debate legs off the copy, pass `--no-tree-judges` (over MCP: `treeJudges: false`). The
+chair cannot open the copy. The copy leaves out `*.env`, `*.env.*` and `*.envrc` files, common
 credential files (`.npmrc`, `.netrc`, `.pypirc`, `.git-credentials`, `.gitcookies`, `.dockercfg`,
 `.htpasswd`, `.yarnrc`/`.yarnrc.yml`, `secrets.yml`/`.yaml`/`.json`, `credentials.json`, Terraform variable and state
 files, SSH private keys under their standard names (`id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`
@@ -108,8 +117,8 @@ folder is at or below a folder the MCP client opened, a folder
 counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the folder the server
 was started in. None of the folders named here counts when it is or holds your home folder.
 Otherwise it sends the briefing alone. Task
-runs and runs with `--agent` or a local `--tools` id (`read`, `grep`, `glob`, `bash`) never make
-the copy, and runs outside a git repository do not make it by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
+runs and runs with a local `--tools` id (`read`, `grep`, `glob`, `bash`) never make the copy (a
+review run with `--agent` is refused), and runs outside a git repository do not make it by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 
 If you use a **local** model provider (for example, Ollama), the content sent to
 that provider stays on your own machine and is not transmitted to any third

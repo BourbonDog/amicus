@@ -5,6 +5,92 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+A council release about what judges can read. On a review run that gives its seats a copy of the
+repository, the Stage-2 judges and the debate legs can now open files in the same copy with `read`,
+`glob` and `grep`, so a judge can open the code a finding depends on instead of taking the review's
+word for it. This changes what leaves your machine: every file a judge or debate leg opens goes to
+that leg's model provider. It is on by default whenever the run has a copy, from the command line
+and over MCP; `--no-tree-judges` (over MCP, `treeJudges: false`) turns it off. The chair still has
+no tools. `--agent` is no longer accepted on a review run; task runs keep it.
+
+### Changed
+
+- **Upgrade note: judges and debate legs read the copy by default (#307).** Before this release the
+  judges, the debate legs and the chair of every review run had no tools: they saw the reviews and
+  the briefing material only. Now, on a review run that gives its seats a copy (the default inside a
+  git repository, or a typed `--tree`, `--tree-ref` or `--tree-from`), each Stage-2 judge and each
+  debate defence and re-vote leg works in that copy with `read`, `glob` and `grep` and no other
+  tool, whatever the seats were given: a judge never has `webfetch` or `websearch`. **More of the
+  repository leaves your machine:** the file names and contents those tools return go to the
+  provider each judge or debate leg runs on. The judges are the models that reviewed as seats, and
+  a judge may open files it did not open as a seat. With fallback on (`--fallback`, or
+  `fallbacks.enabled`; off by default), a judge replaced after a rate-limit or overload failure may
+  run on a provider no seat used, is routed without regard to the run's `--gateway`, and can open the
+  copy too. The chair, repair legs and debate repairs still have no tools. **Runs take longer and
+  cost more:** measured on one repository on Windows on 2026-12-10, a reading judge leg cost about
+  $0.15 and took about 5 minutes with about 30 tool calls, a debate defence or re-vote leg about
+  $0.04 and 80 to 95 seconds, and two whole runs with debate cost $1.04 and $1.44 and took 20 to 25
+  minutes. Pass `--no-tree-judges` (over MCP, `treeJudges: false`) to keep judges and debate legs on
+  the reviews and the briefing material. A saved pack cannot carry this setting, so a run from a
+  pack reads by default too.
+  - **`--tree-judges` (over MCP, `treeJudges: true`) makes it a requirement.** It is refused before
+    anything is launched or spent when the run has no copy: with `--no-tree`, on a task run, with a
+    local `--tools` id, or when the default copy was skipped (the refusal names the reason).
+  - **When the launch check cannot confirm the judge agent** and the run did not type either flag,
+    the seats keep their copy, the judges run with no tools, and one Notice says so; a typed
+    `--tree-judges` is refused instead.
+  - **A run with no copy is unchanged**, as is a run with `--no-tree-judges`.
+  - **More findings can land in Unchecked.** A reading judge votes `unverifiable` when it cannot
+    check a claim in the copy, for example one that rests on third-party code or runtime behaviour.
+- **Upgrade note (breaking): `--agent` is refused on a review run (#307).** 4.19.0 printed a
+  deprecation Notice for it. Now `amicus council run` with `--agent` and without `--intent task`
+  stops before anything is launched or spent, with `Error: --agent is not available on a review
+  run` (exit 1, `BAD_ARGS`) and a hint naming `--tools`, `--no-tree-judges` and task mode.
+  `amicus_council_run` refuses `agent` on a review run the same way, naming `tools`,
+  `treeJudges: false` and `intent: "task"`. Task runs (`--intent task`, `intent: "task"`) keep
+  `--agent`. The launch check's refusal when the engine rendered the council agents differently, and
+  the refusal when the engine cannot list its agents, no longer offer `--agent Plan` on a review run;
+  on a task run they read as before.
+- **The judges' part of the `Coverage:` line names their tools.** On a run whose judges read the
+  copy it reads `judges: glob, grep, read` in place of `judges: no tools`, and `coverage.tools.judges`
+  lists the three tools. A run whose copy was gone before judging records no judge tools.
+
+### Added
+
+- **`--tree-judges` and `--no-tree-judges` on `council run`, and `treeJudges` on
+  `amicus_council_run` (#307, step 4).** `run.json` records `treeJudges: true` on a run whose judges
+  were given the copy, and `treeJudgesSkipped` with a `reason` when they were wanted and not given
+  it, or lost it during the run. The `tree` field of `amicus_status` and `amicus_wait` gains
+  `judges: true` or `judgesSkipped` (the reason) on a run that made a copy.
+- **A copy lost during judging is announced on the `judge-tree-lost` channel.** If the copy is gone
+  from its temporary folder when judging, a judge relaunch or a debate leg starts (a temporary-file
+  cleaner, for example), the judge and debate legs from then on run with no tools, `run.json`
+  records it, and one line says so: a `Note:` on a run that took the default (the exit code does not
+  move), a `Notice:` and exit 2 on a run with a typed `--tree-judges`.
+- **Two agreeing peers lift a raiser's `unchecked` mark when the judges read the copy.** Before, a
+  mark was liftable only when the judges were given the whole material. The tally input now also
+  carries `meta.judgesRead: true` when the judge wave was launched with read tools on the copy, and
+  that lifts a mark the same way. A debate round in which any leg could not read drops it.
+
+### Fixed
+
+- **A leg that works in the copy is told so on its Project line (#307).** Seats, their retries,
+  reading judges and debate legs on a run with a copy were told the run folder (for judges, its
+  `_scratch` folder) as their project, a folder their tools may not open; in the measurement above,
+  one judge aimed 51 calls there, all refused. They are now told `Project: the folder you are
+  working in (a copy of the project under review)`. The copy's path is not put in any prompt or
+  report. Every other leg's Project line is unchanged.
+
+### Known limits of this release
+
+- **A judge that can read is not a check that a finding is true.** In the measurement above, a
+  judge opened the file a false claim rested on and still agreed with it, and one model opened no
+  files when the briefing already carried the source it needed.
+- **Where judge confinement has been measured.** Windows, by two paid end-to-end runs on
+  2026-12-10. Linux, by the keyless canaries in CI, which run the judge agent through the same
+  confinement probes as the seat agent. macOS runs the unit suite only.
+- **The Council Review GitHub Action still makes no copy** (#307 step 5), so its judges do not read.
+
 ## [4.19.0] - 2026-12-09
 
 A council release about what review seats can read. A review run inside a git repository, started
