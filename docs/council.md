@@ -1014,6 +1014,10 @@ A saved pack cannot carry either flag, so a run from a pack reads by default.
 **What is sent to the model providers.** The judges are the models that reviewed as seats, and a
 judge may open files it did not open as a seat. The file names and file contents its tools return
 go to the provider that judge runs on; a debate leg's go to the provider of the model it runs on. A
+debate defence leg's written argument, which may quote a file it opened, goes to the judges that
+re-vote on its finding (in `revote-bundle.md`), and a claim it amends also goes to the chair (in the
+chair packet's debate outcomes), so that text can reach their providers too. A judge's own votes
+reach the chair as verdicts and rankings only, with no reasons. A
 judge or debate leg never has `webfetch` or `websearch`, whatever the seats were given. With
 fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whose model fails on a
 rate limit or an overload can be replaced by another model from its fallback chain. That model may
@@ -1055,7 +1059,7 @@ or report.
 **Where the outcome is recorded.** `run.json` carries `treeJudges: true` when the judges were given
 the copy, and `treeJudgesSkipped` with a `reason` when they were meant to read it and were not, or
 lost it. The `tree` field of `amicus_status` and `amicus_wait` carries the same as `judges: true` or
-`judgesSkipped`. The `Coverage:` line ends `judges: glob, grep, read` in place of `judges: no tools`.
+`judgesSkipped`. In the `Coverage:` line the judges' part reads `judges: glob, grep, read` in place of `judges: no tools`.
 The tally input carries `meta.judgesRead: true` when the judge wave was launched with read tools on
 the copy; with two agreeing peers that lifts a raiser's `unchecked` mark (see the tier cascade under
 [`amicus council tally`](#amicus-council-tally)). A debate round in which any leg could not read

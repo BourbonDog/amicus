@@ -86,9 +86,10 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 - **A judge that can read is not a check that a finding is true.** In the measurement above, a
   judge opened the file a false claim rested on and still agreed with it, and one model opened no
   files when the briefing already carried the source it needed.
-- **Where judge confinement has been measured.** Windows, by two paid end-to-end runs on
-  2026-12-10. Linux, by the keyless canaries in CI, which run the judge agent through the same
-  confinement probes as the seat agent. macOS runs the unit suite only.
+- **Where judge confinement has been measured.** Windows, by zero-spend probes (24 of 24 cases
+  gave the same outcome for the judge agent as for the seat agent) and two paid end-to-end runs on
+  2026-12-10. Linux: the keyless canaries in CI run the judge agent through the same confinement
+  probes as the seat agent. macOS runs the unit suite only.
 - **The Council Review GitHub Action still makes no copy** (#307 step 5), so its judges do not read.
 
 ## [4.19.0] - 2026-12-09

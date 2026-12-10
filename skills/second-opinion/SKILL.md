@@ -238,11 +238,12 @@ If it succeeds and the run is a review, tell the user before launch: "In a git r
 gives each seat a temporary read-only copy of the files git tracks in the repository (`<top folder>`;
 files not yet added to git are not in it, and secret and common credential files are left out), so the files the seats open are sent to the seat models' providers,
 and the reviews that quote them go to the judges and the chair. The judges (the same models) and
-the debate legs can also open files in the copy, and what they open goes to their providers; the
-chair cannot. It takes longer than a briefing-only run (about 7 minutes when measured): seats that
-read took about 11 to 20 minutes in one measurement, and two runs with debate whose judges also
-read took 20 to 25 minutes. Reply 'briefing only' to turn the copy off, or 'judges without the
-copy' to keep it for the seats only." If the run opts into
+the debate legs can also open files in the copy, with `read`, `glob` and `grep` only (never
+`webfetch` or `websearch`), including files they did not open as seats, and what they open goes to
+their providers; the chair cannot. It takes longer than a briefing-only run of about 7 minutes:
+measured on one repository on Windows on 2026-12-10, two runs with debate whose judges read took 20
+to 25 minutes. Reply 'briefing only' to turn the copy off, or 'judges without the copy' to keep it
+for the seats only." If the run opts into
 `webfetch` or `websearch`, add: "a seat can also put what it read into a web address or a search
 query, which then reaches that web host or search provider." If the run has fallback on
 (`--fallback`, or `fallbacks.enabled` in the user's amicus configuration), add: "a judge replaced

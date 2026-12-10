@@ -82,11 +82,14 @@ file names and file contents its tools return are sent to the provider that seat
 addition to the briefing. A seat's review may quote what it opened, and the reviews go to the judges
 and the chair, so quoted text and file names can reach their providers too. A seat that also has
 `webfetch` or `websearch` (when the run opts in) can put what it read into a web address or a search
-query, which then reaches that web host or search provider. On such a run the judges and the
-debate legs can also open files in the copy, with `read`, `glob` and `grep` and no other tools: a
+query, which then reaches that web host or search provider. By default, on a review run with a copy, the judges and
+the debate legs can also open files in the copy, with `read`, `glob` and `grep` and no other tools: a
 judge or debate leg never has `webfetch` or `websearch`. The judges are the models that reviewed as
 seats, and a judge may open files it did not open as a seat. The file names and file contents
-their tools return are sent to the provider each judge or debate leg runs on. With fallback on (`--fallback`, or
+their tools return are sent to the provider each judge or debate leg runs on. A debate defence
+leg's written argument, which may quote a file it opened, goes to the judges that re-vote on its
+finding, and a claim it amends also goes to the chair, so that text can reach their providers too.
+With fallback on (`--fallback`, or
 `fallbacks.enabled` in your configuration; off by default), a judge whose model fails on a rate
 limit or an overload can be replaced by another model, which may run on a provider no seat used,
 is routed without regard to the run's `--gateway` setting, and can open the copy too. To keep the
