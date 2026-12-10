@@ -64,7 +64,7 @@ async function seatToolsGate(o, deps, degrade) {
   const server = require('./run-server');
   const jt = require('./judge-tree');
   const defaulted = fallsBack(o);
-  const dflt = typeof deps.treeJudgesDefault === 'boolean' ? deps.treeJudgesDefault : jt.TREE_JUDGES_DEFAULT; // test seam only
+  const dflt = jt.TREE_JUDGES_DEFAULT;
   const judgeWish = jt.judgeTreeWanted(o, dflt);
   const judgeFallsBack = judgeWish.wanted && !judgeWish.typed && !!o.tree;
   let skipReason; // set once the default copy is dropped: the reason a typed-on judge run then names

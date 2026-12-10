@@ -83,16 +83,14 @@ describe('inside a git repository', () => {
     expect(await handleCouncilRun(argsBase({ intent: 'task' }))).toBe(0);
     expect('tree' in opts()).toBe(false);
     expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
-    expect(stderr()).not.toContain(text.AGENT_REVIEW_DEPRECATED);
   });
 
-  test('--agent Build on a task run prints nothing new', async () => {
+  test('--agent Build on a task run is accepted', async () => {
     expect(await handleCouncilRun(argsBase({ intent: 'task', agent: 'Build' }))).toBe(0);
-    expect(stderr()).not.toContain(text.AGENT_REVIEW_DEPRECATED);
   });
 
-  // Council round 4 D4. Named mutant LOCALTOOLSSILENT (cli-council-run-tree.js: return noTreeResult(agentNotice) for a
-  // local --tools / --agent run again, with no notice): reddens. Which runs get a tree is unchanged: none here.
+  // Council round 4 D4. Named mutant LOCALTOOLSSILENT (cli-council-run-tree.js: return noTreeResult([]) for a
+  // local --tools run again, with no notice): reddens. Which runs get a tree is unchanged: none here.
   test('--tools read with an --out-dir outside the project builds none and says once, on stderr, why no copy was made', async () => {
     expect(await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': path.join(outside, 'run') }))).toBe(0);
     expect('tree' in opts()).toBe(false);
@@ -275,10 +273,12 @@ describe('a skipped default copy is carried as skipped.reason, the same words as
       expect(stderr()).toContain(r.skipped.reason);
     });
 
-    test('--agent: the reason names the flag', async () => {
-      const r = await skip({}, {}, { agentOverride: 'Build' });
-      expect(r.skipped.reason).toContain('(--agent Build)');
-      expect(stderr()).toContain(r.skipped.reason);
+    // No door reaches this: a review run with --agent is refused first (cli-council-run-tools.js), so the old skip for
+    // --agent is gone. A direct caller is refused with TREE_WITH_AGENT and given no copy.
+    test('--agent on a review run, called directly: refused, no copy', async () => {
+      const r = await checkCouncilRunTree({ args: {}, project: tmp, intent: 'review', toolIds: [], runId: 'x', agentOverride: 'Build' }, { tmpRoot: outside, homedir: () => outside });
+      expect(r.error.message).toContain(text.TREE_WITH_AGENT);
+      expect(r.tree).toBeUndefined();
     });
 
     test('a copy that is made, --no-tree and a task run carry skipped: null', async () => {

@@ -41,7 +41,6 @@ const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so 
 /** The reason clause of TREE_NOT_A_REPO, which run.json records as `treeSkipped.reason` (one source: council round 1 A3 on PR 326). */
 const NOT_A_REPO_REASON = 'this folder is not a git repository';
 const TREE_NOT_A_REPO = `Notice: ${NOT_A_REPO_REASON}, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.`;
-const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be removed for review runs once judges can read a tree.';
 /** #307 step 4: judges were typed on (--tree-judges) but the run has no copy for them to read. No leading `Error: `. */
 const TREE_JUDGES_NO_COPY = (reason) => `--tree-judges lets judges read the copy the seats read, but this run has no copy (${reason}); nothing was launched`;
 /** #307 step 4: judges wanted by default could not be given the copy; the run goes ahead with judges that do not read. */
@@ -121,6 +120,6 @@ const MCP_AGENT_REVIEW_REFUSAL = 'agent is not available on a review run. '
   + 'Review runs use the council agents. To let seats use more tools, pass tools; judges read the copy by default (treeJudges: false turns that off); for a run on the engine\'s own agent, use task mode (intent: "task").';
 
 module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
-  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution,
+  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, TOOL_SEAT_CAUTION, toolSeatCaution,
   TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED, TREE_JUDGES_CONFLICT, TREE_JUDGES_ON_OFF, TREE_JUDGES_BAD_VALUE, TREE_JUDGES_SPACED_VALUE, TREE_JUDGES_WHY,
   agentOnReview, CLI_AGENT_REVIEW_REFUSAL, CLI_AGENT_REVIEW_HINT, MCP_AGENT_REVIEW_REFUSAL };
