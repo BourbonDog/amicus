@@ -119,7 +119,7 @@ function createLaunchers(deps = {}) {
     // Agent pick: an explicit agent / --agent override wins, then the role mapping (launch-role.js), else 'Plan'.
     const agent = opts.agent || agentOverride()
       || (agents ? agentForRole(opts.role, agents) : 'Plan');
-    // #307 Task 13: a leg in the copy is told the copy on its Project line; any other leg's call carries no such key.
+    // #307 Task 13: a leg in the copy gets COPY_PROJECT_TEXT (no path) on its Project line; any other leg's call carries no such key.
     const promptProject = projectTextForRole(opts, agent, treeDir());
     const { wave, exitCode, errorDoc } = await fanoutFn({
       ...(promptProject !== opts.project ? { promptProject } : {}), // Named mutant "PROMPTKEYALWAYS": `promptProject,` unguarded; reddens tests/council/run-launch.test.js "launchers built without a treeDir getter never send promptProject"

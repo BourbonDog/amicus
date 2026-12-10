@@ -27,7 +27,7 @@ const { deriveLegIds } = require('./leg-ids');
 
 /**
  * Run a fan-out wave. Spec §4.3.
- * @param {object} options - models, prompt, promptMeta, waveId?, project, promptProject? (#307: the Project line's folder only; absent -> project), agent?,
+ * @param {object} options - models, prompt, promptMeta, waveId?, project, promptProject? (#307: the Project line's text only; absent -> project), agent?,
  *   thinking?, timeout? (minutes), summaryLength?, includeContext?, sessionId?,
  *   coworkProcess? (#10: Cowork parent-session pin, forwarded to buildContext),
  *   contextTurns?, contextSince?, contextMaxTokens?, mcp?, mcpConfig?, noMcp?,
@@ -61,7 +61,7 @@ async function runFanout(options) {
   const { getSessionDir } = require('../session-manager');
   const { emitWaveStarted } = require('../observe/events'); // wave-terminal is emitted by finishWave
 
-  const project = options.project || process.cwd(); // Named mutant "PROMPTPROJECTISPROJECT": `options.promptProject || options.project || process.cwd()`; reddens tests/sidecar/fanout.test.js "names promptProject on the Project line and keeps project for sessions and records (RED at HEAD)"
+  const project = options.project || process.cwd(); // Named mutant "PROMPTPROJECTISPROJECT": `options.promptProject || options.project || process.cwd()`; reddens tests/sidecar/fanout.test.js "names promptProject on the Project line and keeps project for sessions and records"
   const createdAt = new Date().toISOString();
   // v4.3 Task 13: live stderr mirror of this wave's own events, in-process
   // (no tail). Off by default; every emit* call below threads it through.
@@ -188,7 +188,7 @@ async function runFanout(options) {
   // (built once, above), so every leg's model is instructed with the same
   // nonce, and runLeg threads it to each leg's own runHeadless detector.
   const foldNonce = generateFoldNonce();
-  const { system: systemPrompt, userMessage } = buildPrompts( // Named mutant "PROMPTPROJECTDROPPED": `project` for `options.promptProject || project` below; reddens tests/sidecar/fanout.test.js "names promptProject on the Project line and keeps project for sessions and records (RED at HEAD)"
+  const { system: systemPrompt, userMessage } = buildPrompts( // Named mutant "PROMPTPROJECTDROPPED": `project` for `options.promptProject || project` below; reddens tests/sidecar/fanout.test.js "names promptProject on the Project line and keeps project for sessions and records"
     options.prompt, context, options.promptProject || project, true, options.agent || 'build', options.summaryLength, options.client, foldNonce
   );
 

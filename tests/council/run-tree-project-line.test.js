@@ -6,8 +6,9 @@
  * createLaunchers (no injected `launchers`), so the run.js -> run-launch.js -> runFanout threading is what is tested;
  * only the transport (runFanout), the server start and the two engine listings are faked (as run-single-server).
  *
- * On a copy run the seats and the reading judges send `promptProject: <copy>`; the chair never does; every leg's
- * `project` (session folders, wave records) is what it was. A run with no copy sends `promptProject` on no leg.
+ * On a copy run the seats and the reading judges send `promptProject: COPY_PROJECT_TEXT` (never the copy's path, which
+ * is never put in a prompt: spec 2026-12-05, step 3a builder call); the chair never does; every leg's `project` (session
+ * folders, wave records) is what it was. A run with no copy sends `promptProject` on no leg.
  */
 const mockRunFanout = jest.fn();
 jest.mock('../../src/sidecar/fanout', () => ({
@@ -27,6 +28,7 @@ const os = require('os');
 const path = require('path');
 const { runCouncil } = require('../../src/council/run');
 const fakes = require('./helpers/fake-launchers');
+const { COPY_PROJECT_TEXT } = require('../../src/council/launch-role');
 
 let tmp; let project; let runDir; let snap; let errs;
 beforeEach(() => {
@@ -79,24 +81,26 @@ const call = (waveId) => mockRunFanout.mock.calls.map((c) => c[0]).find((o) => o
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 describe('the Project line on a copy run (#307 step 4 Task 13)', () => {
-  test('seats and reading judges are told the copy; the chair is not; project is unchanged for every leg (RED at HEAD)', async () => {
+  test('seats and reading judges are told COPY_PROJECT_TEXT, never the copy path; the chair is not; project is unchanged for every leg', async () => {
     const { exitCode } = await runCouncil(base({ tree: copy() }), deps(true));
     expect(exitCode).toBe(0);
     const seats = call('r1-s1'); const judges = call('r1-s2'); const chair = call('r1-ch1');
-    expect(seats.promptProject).toBe(snap);
+    for (const leg of [seats, judges]) {
+      expect(leg.promptProject).toBe(COPY_PROJECT_TEXT);
+      expect(leg.promptProject).not.toContain(snap);
+      expect(leg.prompt).not.toContain(snap); // nor is the path in the briefing itself
+      expect(leg.directory).toBe(snap);
+    }
     expect(seats.project).toBe(runDir);
-    expect(seats.directory).toBe(snap);
     expect(judges.agent).toBe('council-judge');
-    expect(judges.promptProject).toBe(snap);
     expect(judges.project).toBe(path.join(runDir, '_scratch'));
-    expect(judges.directory).toBe(snap);
     expect(has(chair, 'promptProject')).toBe(false);
     expect(chair.project).toBe(runDir);
   });
 
-  test('judges typed off on a copy run: the seats are told the copy, the (no-tools) judges are not', async () => {
+  test('judges typed off on a copy run: the seats are told COPY_PROJECT_TEXT, the (no-tools) judges are not', async () => {
     await runCouncil(base({ tree: copy(), treeJudges: false }), deps(true));
-    expect(call('r1-s1').promptProject).toBe(snap);
+    expect(call('r1-s1').promptProject).toBe(COPY_PROJECT_TEXT);
     expect(has(call('r1-s2'), 'promptProject')).toBe(false);
     expect(call('r1-s2').agent).toBe('council-support');
   });

@@ -43,21 +43,31 @@ function directoryForRole(opts, agent) {
 }
 
 /**
- * The folder a leg's system text names on its Project line (#307 step 4 Task 13). A leg the engine runs in the
- * copy (directoryForRole gave it `treeDir`: a seat on a tree run, or a judge or debate leg running as council-judge)
- * is told the copy, so it does not aim its tools at a folder it may not read. Every other leg is told `opts.project`
- * as before: a no-tools judge, a repair, the chair, and every leg of a run with no copy (a `--tools` seat in the
- * live project included). Only the text changes; `opts.project` still scopes sessions and records.
+ * What a leg in the copy is told on its Project line: its working folder, by description, never by path (spec
+ * 2026-12-05, step 3a builder call: the snapshot's absolute path is never put in a prompt or a report). The one
+ * place this wording lives; no site builds its own.
+ */
+const COPY_PROJECT_TEXT = 'the folder you are working in (a copy of the project under review)';
+
+/**
+ * What a leg's system text names on its Project line (#307 step 4 Task 13). A leg the engine runs in the copy
+ * (directoryForRole gave it `treeDir`: a seat or seat retry on a tree run, or a judge or debate leg running as
+ * council-judge) is told COPY_PROJECT_TEXT, so it does not aim its tools at the run folder it may not read, and the
+ * copy's path stays out of the prompt (and so out of initial_context.md and the conversation log). Every other leg is
+ * told `opts.project` as before: a no-tools judge, a repair, the chair, and every leg of a run with no copy (a
+ * `--tools` seat in the live project included). Only the text changes; `opts.project` still scopes sessions and records.
  * @param {{role?: string, directory?: string, project: string}} opts the launchWave options
  * @param {string} agent the agent just chosen for this launch
  * @param {string|null|undefined} treeDir the run's copy folder, when it has one
- * @returns {string} the folder to name on the Project line
+ * @returns {string} the text to put after `Project: `
  */
 function projectTextForRole(opts, agent, treeDir) {
   const dir = directoryForRole(opts, agent);
-  // Named mutant "PROJECTALWAYSCOPY": `return treeDir || opts.project;` (every leg of a copy run told the copy); reddens
-  // tests/council/launch-role.test.js "a no-tools judge (fell back to council-support) keeps opts.project".
-  return (typeof treeDir === 'string' && treeDir && dir === treeDir) ? dir : opts.project;
+  // Named mutant "PROJECTALWAYSCOPY": `return treeDir ? COPY_PROJECT_TEXT : opts.project;` (every leg of a copy run told
+  // the copy); reddens tests/council/launch-role.test.js "a no-tools judge (fell back to council-support) keeps opts.project".
+  // Named mutant "COPYPATHINPROMPT": `? dir :` for `? COPY_PROJECT_TEXT :` (the tree dir in the prompt); reddens
+  // tests/council/launch-role.test.js "a seat launch in the copy is told COPY_PROJECT_TEXT, never the copy path".
+  return (typeof treeDir === 'string' && treeDir && dir === treeDir) ? COPY_PROJECT_TEXT : opts.project;
 }
 
-module.exports = { agentForRole, directoryForRole, projectTextForRole };
+module.exports = { agentForRole, directoryForRole, projectTextForRole, COPY_PROJECT_TEXT };

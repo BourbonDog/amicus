@@ -383,20 +383,30 @@ describe('runFanout orchestrator', () => {
   });
 
   // #307 step 4 Task 13: `promptProject` changes only the system text's Project line. The session project
-  // (runHeadless's 5th argument, the session folders, the wave record) stays `project`.
-  it('names promptProject on the Project line and keeps project for sessions and records (RED at HEAD)', async () => {
+  // (runHeadless's 5th argument, the session folders, the wave record) stays `project`. A council leg in the copy
+  // sends COPY_PROJECT_TEXT (never the copy's path: spec 2026-12-05, step 3a builder call), so neither the system
+  // text nor the saved initial_context.md holds that path.
+  it('names promptProject on the Project line and keeps project for sessions and records', async () => {
+    const { COPY_PROJECT_TEXT } = jest.requireActual('../../src/council/launch-role');
     const copy = pathReal.join(project, 'copy'); // inside the test's own folder, so a mutant's stray sessions are removed with it
-    const { wave } = await runFanout({ ...baseOpts(), promptProject: copy, directory: copy });
+    const { wave } = await runFanout({ ...baseOpts(), promptProject: COPY_PROJECT_TEXT, directory: copy });
     expect(mockRunHeadless).toHaveBeenCalledTimes(2);
     for (const call of mockRunHeadless.mock.calls) {
       const lines = call[1].split(String.fromCharCode(10));
-      expect(lines).toContain(`Project: ${copy}`);
+      expect(lines).toContain(`Project: ${COPY_PROJECT_TEXT}`);
       expect(lines).not.toContain(`Project: ${project}`);
+      expect(call[1]).not.toContain(copy);
       expect(call[4]).toBe(project);
     }
     const { getSessionDir } = jest.requireActual('../../src/session-manager');
+    const { SessionPaths } = jest.requireActual('../../src/sidecar/session-utils');
     const waveDir = getSessionDir(project, wave.waveId);
     expect(JSON.parse(fsReal.readFileSync(pathReal.join(waveDir, 'metadata.json'), 'utf8')).project).toBe(project);
+    for (const n of [1, 2]) {
+      const saved = fsReal.readFileSync(SessionPaths.contextFile(getSessionDir(project, `${wave.waveId}-${n}`)), 'utf8');
+      expect(saved).toContain(`Project: ${COPY_PROJECT_TEXT}`);
+      expect(saved).not.toContain(copy);
+    }
   });
 
   it('without promptProject the Project line names project, as before', async () => {

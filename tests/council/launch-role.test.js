@@ -55,18 +55,27 @@ describe('directoryForRole', () => {
   });
 });
 
-// #307 step 4 Task 13: the folder a leg's system text names on its Project line. A leg the engine runs in the
-// copy is told the copy; every other leg is told `opts.project`, exactly as before.
+// #307 step 4 Task 13: what a leg's system text names on its Project line. A leg the engine runs in the copy is
+// told COPY_PROJECT_TEXT, which never contains the copy's path (spec 2026-12-05, step 3a builder call: the
+// snapshot's absolute path is never put in a prompt); every other leg is told `opts.project`, exactly as before.
 describe('projectTextForRole', () => {
-  const { projectTextForRole } = require('../../src/council/launch-role');
+  const { projectTextForRole, COPY_PROJECT_TEXT } = require('../../src/council/launch-role');
   const base = { project: 'P', directory: 'COPY' };
 
-  test('a seat launch in the copy is told the copy (RED at HEAD: no such export)', () => {
-    expect(projectTextForRole({ ...base, role: 'seat' }, 'council-seat', 'COPY')).toBe('COPY');
+  test('COPY_PROJECT_TEXT is the fixed wording, with no path in it', () => {
+    expect(COPY_PROJECT_TEXT).toBe('the folder you are working in (a copy of the project under review)');
   });
 
-  test('a judge or debate launch running as council-judge in the copy is told the copy', () => {
-    expect(projectTextForRole({ ...base, role: 'judge' }, 'council-judge', 'COPY')).toBe('COPY');
+  test('a seat launch in the copy is told COPY_PROJECT_TEXT, never the copy path', () => {
+    const text = projectTextForRole({ ...base, role: 'seat' }, 'council-seat', 'COPY');
+    expect(text).toBe(COPY_PROJECT_TEXT);
+    expect(text).not.toContain('COPY');
+  });
+
+  test('a judge or debate launch running as council-judge in the copy is told COPY_PROJECT_TEXT, never the copy path', () => {
+    const text = projectTextForRole({ ...base, role: 'judge' }, 'council-judge', 'COPY');
+    expect(text).toBe(COPY_PROJECT_TEXT);
+    expect(text).not.toContain('COPY');
   });
 
   test('a no-tools judge (fell back to council-support) keeps opts.project', () => {

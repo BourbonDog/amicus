@@ -522,10 +522,11 @@ describe('noOutputBackstopMs passthrough (Task 5, #129)', () => {
 });
 
 // #307 step 4 Task 13: the prompt's Project line names the folder a leg works in. A leg the engine runs in the copy
-// (a seat, or a judge or debate leg running as council-judge) sends `promptProject: <copy>` to the transport, while its
-// `project` (session folders, wave records) and `directory` stay exactly as before. Every other leg's transport call
-// carries no `promptProject` key at all, so its system text and records are byte-identical.
+// (a seat, or a judge or debate leg running as council-judge) sends `promptProject: COPY_PROJECT_TEXT` to the transport,
+// never the copy's path, while its `project` (session folders, wave records) and `directory` stay exactly as before.
+// Every other leg's transport call carries no `promptProject` key at all, so its system text and records are byte-identical.
 describe('the Project line of a leg in the copy (#307 step 4 Task 13)', () => {
+  const { COPY_PROJECT_TEXT } = require('../../src/council/launch-role');
   const three = { 'council-seat': {}, 'council-support': {}, 'council-judge': {} };
   const two = { 'council-seat': {}, 'council-support': {} };
   const launch = async (opts, deps = {}) => {
@@ -536,16 +537,18 @@ describe('the Project line of a leg in the copy (#307 step 4 Task 13)', () => {
     return seen[0];
   };
 
-  test('a reading judge is told the copy; its project and folder are unchanged (RED at HEAD)', async () => {
+  test('a reading judge is told COPY_PROJECT_TEXT, never the copy path; its project and folder are unchanged', async () => {
     const o = await launch({ role: 'judge', directory: '/copy' });
-    expect(o.promptProject).toBe('/copy');
+    expect(o.promptProject).toBe(COPY_PROJECT_TEXT);
+    expect(o.promptProject).not.toContain('/copy');
     expect(o.project).toBe(tmp);
     expect(o.directory).toBe('/copy');
   });
 
-  test('a seat on a copy run is told the copy (RED at HEAD)', async () => {
+  test('a seat on a copy run is told COPY_PROJECT_TEXT, never the copy path', async () => {
     const o = await launch({ role: 'seat', directory: '/copy' });
-    expect(o.promptProject).toBe('/copy');
+    expect(o.promptProject).toBe(COPY_PROJECT_TEXT);
+    expect(o.promptProject).not.toContain('/copy');
     expect(o.project).toBe(tmp);
   });
 
