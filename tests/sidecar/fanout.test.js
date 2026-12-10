@@ -385,12 +385,13 @@ describe('runFanout orchestrator', () => {
   // #307 step 4 Task 13: `promptProject` changes only the system text's Project line. The session project
   // (runHeadless's 5th argument, the session folders, the wave record) stays `project`.
   it('names promptProject on the Project line and keeps project for sessions and records (RED at HEAD)', async () => {
-    const copy = pathReal.join(os.tmpdir(), 'amicus-tree-copy');
+    const copy = pathReal.join(project, 'copy'); // inside the test's own folder, so a mutant's stray sessions are removed with it
     const { wave } = await runFanout({ ...baseOpts(), promptProject: copy, directory: copy });
     expect(mockRunHeadless).toHaveBeenCalledTimes(2);
     for (const call of mockRunHeadless.mock.calls) {
-      expect(call[1].split(String.fromCharCode(10))).toContain(`Project: ${copy}`);
-      expect(call[1]).not.toContain(`Project: ${project}`);
+      const lines = call[1].split(String.fromCharCode(10));
+      expect(lines).toContain(`Project: ${copy}`);
+      expect(lines).not.toContain(`Project: ${project}`);
       expect(call[4]).toBe(project);
     }
     const { getSessionDir } = jest.requireActual('../../src/session-manager');

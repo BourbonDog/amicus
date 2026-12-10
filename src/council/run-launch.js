@@ -122,7 +122,7 @@ function createLaunchers(deps = {}) {
     // #307 Task 13: a leg in the copy is told the copy on its Project line; any other leg's call carries no such key.
     const promptProject = projectTextForRole(opts, agent, treeDir());
     const { wave, exitCode, errorDoc } = await fanoutFn({
-      ...(promptProject !== opts.project ? { promptProject } : {}),
+      ...(promptProject !== opts.project ? { promptProject } : {}), // Named mutant "PROMPTKEYALWAYS": `promptProject,` unguarded; reddens tests/council/run-launch.test.js "launchers built without a treeDir getter never send promptProject"
       ...(typeof remaining === 'number' ? { maxCost: remaining } : {}),
       ...(shared ? { serverClient: shared.serverClient, server: shared.server } : {}),
       // v4.4 cost-council finding 1: `maxCost` above is a READ taken before the

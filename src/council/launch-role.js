@@ -55,6 +55,8 @@ function directoryForRole(opts, agent) {
  */
 function projectTextForRole(opts, agent, treeDir) {
   const dir = directoryForRole(opts, agent);
+  // Named mutant "PROJECTALWAYSCOPY": `return treeDir || opts.project;` (every leg of a copy run told the copy); reddens
+  // tests/council/launch-role.test.js "a no-tools judge (fell back to council-support) keeps opts.project".
   return (typeof treeDir === 'string' && treeDir && dir === treeDir) ? dir : opts.project;
 }
 
