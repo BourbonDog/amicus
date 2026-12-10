@@ -80,6 +80,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 
 ### Fixed
 
+- **`council run` help and its missing-briefing error name `--prompt-file`.** The help header showed `council run <briefing.md>`, a form the command never read, and a run with no briefing file was told `--prompt or --prompt-file is required`, naming an option `council run` refuses. The header now reads `council run --prompt-file <briefing.md> ...`, and the error is `Error: council run needs a briefing file: pass --prompt-file <briefing.md>`.
 - **A leg that works in the copy is told so on its Project line (#307).** Seats, their retries,
   reading judges and debate legs on a run with a copy were told the run folder (for judges, its
   `_scratch` folder) as their project, a folder their tools may not open; in the measurement above,

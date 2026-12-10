@@ -422,7 +422,7 @@ Commands:
   read        Output session summary/conversation
   models      List/search the model catalog, refresh it, audit aliases
   aliases     Your model aliases — following / pinned (--review walks the proposals)
-  council run <briefing.md> (--models a,b,c | --council <name>)   Headless council: reviews → cross-review → tally → chair → verdict
+  council run --prompt-file <briefing.md> (--models a,b,c | --council <name>)   Headless council: reviews → cross-review → tally → chair → verdict
   council tally <input.json> [--json]   Tally council findings → tiers/street-cred
   council stats [--json]                Reviewer-reliability from the ledger
   council report <verdict.json> [--wave <wave.json>] [--md|--html]   Disagreement+verdict report

@@ -1037,6 +1037,14 @@ describe('CLI Argument Parser', () => {
     });
   });
 
+  describe('council run help line', () => {
+    test('the help header shows council run with --prompt-file, never a positional briefing', () => {
+      const { getUsage } = require('../src/cli');
+      expect(getUsage()).toContain('council run --prompt-file <briefing.md> (--models a,b,c | --council <name>)');
+      expect(getUsage()).not.toMatch(/council run <briefing\.md>/);
+    });
+  });
+
   describe('abort command', () => {
     test('parseArgs recognizes abort as a command', () => {
       const args = parseArgs(['abort', 'task123']);
@@ -1302,8 +1310,9 @@ describe('CLI Argument Parser', () => {
       expect(usage).toContain("Options for 'continue':");
       expect(usage).toContain('--prompt');
       // continue does NOT support --prompt-file (handleContinue reads only
-      // args.prompt/args.briefing); the block must not advertise it.
-      expect(usage).not.toContain('--prompt-file');
+      // args.prompt/args.briefing); the block must not advertise it. The shared
+      // header lists `council run --prompt-file`, so only the block is checked.
+      expect(usage.split("Options for 'continue':")[1]).not.toContain('--prompt-file');
       expect(usage).not.toContain("Options for 'start':");
       expect(usage).not.toContain("Options for 'fanout':");
     });

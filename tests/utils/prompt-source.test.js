@@ -21,6 +21,13 @@ describe('resolvePromptSource', () => {
     expect(r.error).toMatch(/--prompt or --prompt-file is required/);
   });
 
+  it("fileOnly: no --prompt-file names council run's own flag, never --prompt", () => {
+    const msg = 'Error: council run needs a briefing file: pass --prompt-file <briefing.md>';
+    expect(resolvePromptSource({}, { fileOnly: true })).toEqual({ error: msg });
+    expect(resolvePromptSource({ 'prompt-file': true }, { fileOnly: true })).toEqual({ error: msg });
+    expect(resolvePromptSource({})).toEqual({ error: 'Error: --prompt or --prompt-file is required' }); // other callers unchanged
+  });
+
   it('errors when --prompt is a bare flag with no value', () => {
     const r = resolvePromptSource({ prompt: true });
     expect(r.error).toMatch(/requires a value/);

@@ -100,7 +100,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
   // absent (mirrors handleFanout's guard); byte-identical without --template.
   let promptRes;
   if (args.prompt !== undefined || args['prompt-file'] !== undefined || args.template === undefined) {
-    promptRes = resolvePromptSource(args);
+    promptRes = resolvePromptSource(args, { fileOnly: true });
     if (promptRes.error) { return failJson(useJson, { code: ERROR_CODES.MISSING_PROMPT, message: promptRes.error }); }
   } else {
     promptRes = { prompt: undefined, promptMeta: null };

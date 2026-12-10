@@ -57,6 +57,8 @@ describe('pre-flight validation (error envelope, exit 1, before any spend)', () 
     const code = await handleCouncilRun(args);
     expect(code).toBe(1);
     expect(lastJson().error.code).toBe('MISSING_PROMPT');
+    expect(lastJson().error.message).toBe('Error: council run needs a briefing file: pass --prompt-file <briefing.md>');
+    expect(lastJson().error.message).not.toContain('--prompt ');
   });
 
   test('chair-in-bench failure carries an actionable hint', async () => {
