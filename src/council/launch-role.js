@@ -42,4 +42,20 @@ function directoryForRole(opts, agent) {
   return (mayRedirect && typeof opts.directory === 'string' && opts.directory) || opts.project;
 }
 
-module.exports = { agentForRole, directoryForRole };
+/**
+ * The folder a leg's system text names on its Project line (#307 step 4 Task 13). A leg the engine runs in the
+ * copy (directoryForRole gave it `treeDir`: a seat on a tree run, or a judge or debate leg running as council-judge)
+ * is told the copy, so it does not aim its tools at a folder it may not read. Every other leg is told `opts.project`
+ * as before: a no-tools judge, a repair, the chair, and every leg of a run with no copy (a `--tools` seat in the
+ * live project included). Only the text changes; `opts.project` still scopes sessions and records.
+ * @param {{role?: string, directory?: string, project: string}} opts the launchWave options
+ * @param {string} agent the agent just chosen for this launch
+ * @param {string|null|undefined} treeDir the run's copy folder, when it has one
+ * @returns {string} the folder to name on the Project line
+ */
+function projectTextForRole(opts, agent, treeDir) {
+  const dir = directoryForRole(opts, agent);
+  return (typeof treeDir === 'string' && treeDir && dir === treeDir) ? dir : opts.project;
+}
+
+module.exports = { agentForRole, directoryForRole, projectTextForRole };

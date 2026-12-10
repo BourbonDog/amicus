@@ -21,7 +21,7 @@ const path = require('path');
 // import it from here.
 const { sanitizeName, artifactName } = require('./seats');
 const { isPromotedLeg } = require('./promoted');
-const { agentForRole, directoryForRole } = require('./launch-role');
+const { agentForRole, directoryForRole, projectTextForRole } = require('./launch-role');
 
 /**
  * Did a launch exit because a SIGNAL killed it (130 = SIGINT, 143 = SIGTERM)
@@ -69,6 +69,7 @@ function createLaunchers(deps = {}) {
   // before it has decided the seat policy.
   const councilAgents = deps.councilAgents || (() => null);
   const agentOverride = deps.agentOverride || (() => undefined);
+  const treeDir = deps.treeDir || (() => null); // #307 Task 13: a getter for the run's copy folder, like the two above
 
   /**
    * @param {{models: string[], prompt: string, project: string, waveId: string,
@@ -118,7 +119,10 @@ function createLaunchers(deps = {}) {
     // Agent pick: an explicit agent / --agent override wins, then the role mapping (launch-role.js), else 'Plan'.
     const agent = opts.agent || agentOverride()
       || (agents ? agentForRole(opts.role, agents) : 'Plan');
+    // #307 Task 13: a leg in the copy is told the copy on its Project line; any other leg's call carries no such key.
+    const promptProject = projectTextForRole(opts, agent, treeDir());
     const { wave, exitCode, errorDoc } = await fanoutFn({
+      ...(promptProject !== opts.project ? { promptProject } : {}),
       ...(typeof remaining === 'number' ? { maxCost: remaining } : {}),
       ...(shared ? { serverClient: shared.serverClient, server: shared.server } : {}),
       // v4.4 cost-council finding 1: `maxCost` above is a READ taken before the

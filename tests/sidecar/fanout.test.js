@@ -382,6 +382,29 @@ describe('runFanout orchestrator', () => {
     }
   });
 
+  // #307 step 4 Task 13: `promptProject` changes only the system text's Project line. The session project
+  // (runHeadless's 5th argument, the session folders, the wave record) stays `project`.
+  it('names promptProject on the Project line and keeps project for sessions and records (RED at HEAD)', async () => {
+    const copy = pathReal.join(os.tmpdir(), 'amicus-tree-copy');
+    const { wave } = await runFanout({ ...baseOpts(), promptProject: copy, directory: copy });
+    expect(mockRunHeadless).toHaveBeenCalledTimes(2);
+    for (const call of mockRunHeadless.mock.calls) {
+      expect(call[1].split(String.fromCharCode(10))).toContain(`Project: ${copy}`);
+      expect(call[1]).not.toContain(`Project: ${project}`);
+      expect(call[4]).toBe(project);
+    }
+    const { getSessionDir } = jest.requireActual('../../src/session-manager');
+    const waveDir = getSessionDir(project, wave.waveId);
+    expect(JSON.parse(fsReal.readFileSync(pathReal.join(waveDir, 'metadata.json'), 'utf8')).project).toBe(project);
+  });
+
+  it('without promptProject the Project line names project, as before', async () => {
+    await runFanout(baseOpts());
+    for (const call of mockRunHeadless.mock.calls) {
+      expect(call[1].split(String.fromCharCode(10))).toContain(`Project: ${project}`);
+    }
+  });
+
   it('forwards --thinking to every leg\'s runHeadless call as `variant` (#218 PR 4 whole-branch review, TM-1)', async () => {
     // Named mutant "FANOUTVARIANTDROPPED": drop `variant` from fanout.js's runLeg args.
     await runFanout({ ...baseOpts(), thinking: 'high' });
