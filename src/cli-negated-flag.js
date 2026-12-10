@@ -2,8 +2,9 @@
  * @module cli-negated-flag
  * A negated boolean flag (`--no-tree`, `--no-tree-judges`) that parseArgs hands over with its inline value
  * (cli.js INLINE_VALUE_BOOLEANS): bare or a true word is the flag; a false word is refused (a negated flag turned
- * off by a value reads as a double negative, so the caller names the positive flag instead); any other value, and a
- * value written after a space, is refused too. The words are the ones `--tree` reads (cli-council-run-tree.js).
+ * off by a value reads as a double negative, so the caller names the positive flag instead); any other inline value,
+ * and a true or false word written after a space, is refused too (any other word after a space is not the flag's: it
+ * stays a stray word). The words are the ones `--tree` reads (cli-council-run-tree.js).
  */
 
 'use strict';

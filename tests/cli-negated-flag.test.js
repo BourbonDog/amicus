@@ -3,7 +3,8 @@
 
 /**
  * #307 follow-up: a negated flag (`--no-tree`, `--no-tree-judges`) takes no value or a true word; a false word, any other
- * value and a value after a space are refused, each with its own sentence.
+ * inline value and a true or false word after a space (the parser marks it in `__spacedValues`, cli.js) are refused,
+ * each with its own sentence.
  *
  * Named mutant NEGFALSEACCEPTED (src/cli-negated-flag.js): drop the false-word branch; reddens the false-word rows here.
  */

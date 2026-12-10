@@ -8,7 +8,8 @@
  *
  * On a copy run the seats and the reading judges send `promptProject: COPY_PROJECT_TEXT` (never the copy's path, which
  * is never put in a prompt: spec 2026-12-05, step 3a builder call); the chair never does; every leg's `project` (session
- * folders, wave records) is what it was. A run with no copy sends `promptProject` on no leg.
+ * folders, wave records) is what it was. A run with no copy and no local `--tools` id sends `promptProject` on no leg;
+ * a run with a local `--tools` id and no copy sends `promptProject: LIVE_PROJECT_TEXT` on its seats and on no other leg.
  */
 const mockRunFanout = jest.fn();
 jest.mock('../../src/sidecar/fanout', () => ({

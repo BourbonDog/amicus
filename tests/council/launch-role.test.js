@@ -57,7 +57,9 @@ describe('directoryForRole', () => {
 
 // #307 step 4 Task 13: what a leg's system text names on its Project line. A leg the engine runs in the copy is
 // told COPY_PROJECT_TEXT, which never contains the copy's path (spec 2026-12-05, step 3a builder call: the
-// snapshot's absolute path is never put in a prompt); every other leg is told `opts.project`, exactly as before.
+// snapshot's absolute path is never put in a prompt). On a run with no copy, a seat working in a folder other than
+// `opts.project` (the live project, for a local `--tools` id) is told LIVE_PROJECT_TEXT, also with no path; every
+// other leg is told `opts.project`, exactly as before.
 describe('projectTextForRole', () => {
   const { projectTextForRole, COPY_PROJECT_TEXT, LIVE_PROJECT_TEXT } = require('../../src/council/launch-role');
   const base = { project: 'P', directory: 'COPY' };
