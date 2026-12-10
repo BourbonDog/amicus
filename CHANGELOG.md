@@ -40,8 +40,9 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
     the seats keep their copy, the judges run with no tools, and one Notice says so; a typed
     `--tree-judges` is refused instead.
   - **A run with no copy is unchanged**, as is a run with `--no-tree-judges`.
-  - **More findings can land in Unchecked.** A reading judge votes `unverifiable` when it cannot
-    check a claim in the copy, for example one that rests on third-party code or runtime behaviour.
+  - **More findings can land in Unchecked.** A reading judge votes `unverifiable` when it can check
+    a claim neither from the material it was given nor in the copy, for example one that rests on
+    third-party code or runtime behaviour; a claim the material already settles needs no file.
     Reading does not lift a raiser's `unchecked` mark: as in 4.19.0, two agreeing peers lift it only
     when the judges were given the whole material.
 - **Upgrade note (breaking): `--agent` is refused on a review run (#307).** 4.19.0 printed a

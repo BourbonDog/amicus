@@ -342,7 +342,7 @@ describe('date-stamp on Stage-2 / chair briefings (spec §4.3)', () => {
 // DEBATE_TREE_PREAMBLE in place of the no-tools preamble and are otherwise the same bytes; `tree` absent or not
 // exactly true is today's output. The preamble text is a LITERAL (a pin that imports the constant cannot see it change).
 describe('buildDefenseBrief / buildRevoteBundle `tree` (#307 step 4 Task 8)', () => {
-  const TREE_PREAMBLE = 'Your working folder is a copy of the project under review. You may open files in it with read, glob and grep to check a claim, and you have no other tools. If you cannot check a claim, say so in your reason; a file missing from the copy is not proof that it does not exist. When you have finished checking, answer with the JSON block.';
+  const TREE_PREAMBLE = 'Your working folder is a copy of the project under review. You may open files in it with read, glob and grep to check a claim, and you have no other tools. A claim you can check from this message alone needs no file. If you can check a claim neither from this message nor in the copy, say so in your reason; a file missing from the copy is not proof that it does not exist. When you have finished checking, answer with the JSON block.';
   const DF = [{ id: 'A1', claim: 'The retry loop is infinite.', severity: 'major', peerVerdicts: ['dispute'], disputeReasons: ['caps at 5'] }];
   const RF = [{ id: 'A1', claim: 'Corrected claim.', severity: 'major', argument: 'narrowed', action: 'amend', amended: true }];
   const swapped = (text) => TREE_PREAMBLE + text.slice(d.DEBATE_NO_TOOLS_PREAMBLE.length);

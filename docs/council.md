@@ -1030,13 +1030,16 @@ and debate legs off the copy, pass `--no-tree-judges`. See [PRIVACY.md](../PRIVA
 **What a reading leg is told.** A reading judge's bundle opens with `Your working folder is a copy of
 the project under review. You may open files in it with read, glob and grep to check a claim, and
 you have no other tools. Before you agree with a finding rated major or blocker, open the code it
-depends on. If you cannot check a claim, because the file is not in the copy or you could not open
-it, vote unverifiable; a file missing from the copy is not proof that it does not exist. When you
-have finished checking, write your answer, beginning with A1:` in place of the no-tools preamble;
-the rest of the bundle, the capped briefing material included, is unchanged. A reading debate leg
-gets the same first two sentences, then `If you cannot check a claim, say so in your reason; a file
-missing from the copy is not proof that it does not exist. When you have finished checking, answer
-with the JSON block.` Every leg that works in the copy, seats included, is told `Project: the folder
+depends on. A claim you can check from the material the reviewers were given, when it is included
+at the end (a diff that shows the change, for example), needs no file. If you can check a claim
+neither from that material nor in the copy, because the file is not in the copy or you could not
+open it, vote unverifiable; a file missing from the copy is not proof that it does not exist. When
+you have finished checking, write your answer, beginning with A1:` in place of the no-tools
+preamble; the rest of the bundle, the capped briefing material included, is unchanged. A reading
+debate leg gets the same first two sentences, then `A claim you can check from this message alone
+needs no file. If you can check a claim neither from this message nor in the copy, say so in your
+reason; a file missing from the copy is not proof that it does not exist. When you have finished
+checking, answer with the JSON block.` Every leg that works in the copy, seats included, is told `Project: the folder
 you are working in (a copy of the project under review)`; the copy's path is not put in any prompt
 or report.
 
@@ -1072,9 +1075,9 @@ lost it. A run whose judge wave read the copy and then lost it carries both. The
 `amicus_status` and `amicus_wait` carries the same as `judges: true`, `judgesSkipped`, or both. In
 the `Coverage:` line the judges' part reads `judges: glob, grep, read` in place of `judges: no tools`.
 
-**Unchecked can appear more often.** A reading judge is told to vote `unverifiable` when it cannot
-check a claim in the copy, for example one that rests on third-party code, facts outside the code or
-runtime behaviour, so such runs can put more findings in the Unchecked tier. Reading does not lift a
+**Unchecked can appear more often.** A reading judge is told to vote `unverifiable` when it can
+check a claim neither from the material it was given nor in the copy, for example one that rests on
+third-party code, facts outside the code or runtime behaviour, so such runs can put more findings in the Unchecked tier. Reading does not lift a
 raiser's `unchecked` mark: two agreeing peers lift it only when the judges were given the whole
 material (see the tier cascade under [`amicus council tally`](#amicus-council-tally)).
 
@@ -1566,8 +1569,8 @@ mark and no `unverifiable` vote gets exactly the tiers the first, third, fourth 
 shown the material the seats reviewed (the run's briefing, fenced as reference text, at the end of the
 bundle) and are told to check each finding against it before voting; they vote `unverifiable` only
 when a claim depends on something outside what they were shown. On a run whose judges read the copy
-the seats read, they may also open files in it, and vote `unverifiable` when they cannot check a
-claim there, so such runs can show more Unchecked findings (see
+the seats read, they may also open files in it, and vote `unverifiable` when they can check a
+claim neither there nor from the material, so such runs can show more Unchecked findings (see
 [Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy)). A run whose seats saw only the
 briefing may still show fewer Confirmed findings than before, for claims that rest on code outside
 the briefing. The material is capped at 300,000 characters (`JUDGE_MATERIAL_CAP_CHARS`): a longer

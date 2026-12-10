@@ -22,7 +22,9 @@ const ARGS = { reviews: REVIEWS, findings: FINDINGS, date: '2026-12-09', briefin
 
 describe('JUDGE_TREE_PREAMBLE', () => {
   test('is the fixed sentence, word for word', () => {
-    expect(JUDGE_TREE_PREAMBLE).toBe('Your working folder is a copy of the project under review. You may open files in it with read, glob and grep to check a claim, and you have no other tools. Before you agree with a finding rated major or blocker, open the code it depends on. If you cannot check a claim, because the file is not in the copy or you could not open it, vote unverifiable; a file missing from the copy is not proof that it does not exist. When you have finished checking, write your answer, beginning with A1:');
+    // #307 council r2 item 3: a claim the material already proves (a diff that shows deleted code) needs no file; only
+    // a claim checkable from neither the material nor the copy is unverifiable.
+    expect(JUDGE_TREE_PREAMBLE).toBe('Your working folder is a copy of the project under review. You may open files in it with read, glob and grep to check a claim, and you have no other tools. Before you agree with a finding rated major or blocker, open the code it depends on. A claim you can check from the material the reviewers were given, when it is included at the end (a diff that shows the change, for example), needs no file. If you can check a claim neither from that material nor in the copy, because the file is not in the copy or you could not open it, vote unverifiable; a file missing from the copy is not proof that it does not exist. When you have finished checking, write your answer, beginning with A1:');
   });
 });
 
