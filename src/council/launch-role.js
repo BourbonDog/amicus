@@ -49,13 +49,18 @@ function directoryForRole(opts, agent) {
  */
 const COPY_PROJECT_TEXT = 'the folder you are working in (a copy of the project under review)';
 
+/** What a seat working in the live project (no copy) is told on its Project line: by description, never by path. */
+const LIVE_PROJECT_TEXT = 'the folder you are working in (the project itself, not a copy)';
+
 /**
  * What a leg's system text names on its Project line (#307 step 4 Task 13). A leg the engine runs in the copy
  * (directoryForRole gave it `treeDir`: a seat or seat retry on a tree run, or a judge or debate leg running as
  * council-judge) is told COPY_PROJECT_TEXT, so it does not aim its tools at the run folder it may not read, and the
- * copy's path stays out of the prompt (and so out of initial_context.md and the conversation log). Every other leg is
- * told `opts.project` as before: a no-tools judge, a repair, the chair, and every leg of a run with no copy (a
- * `--tools` seat in the live project included). Only the text changes; `opts.project` still scopes sessions and records.
+ * copy's path stays out of the prompt (and so out of initial_context.md and the conversation log). On a run with no
+ * copy, a seat the engine runs in a folder other than `opts.project` is told LIVE_PROJECT_TEXT: the only source of that
+ * folder is seat-dir.js :: seatDirectory, where `o.seatToolsLocal` (a local `--tools` id, review or task run) gives
+ * `o.project`, the live project. Every other leg is told `opts.project` as before: a no-tools judge, a repair, the
+ * chair, and every non-seat leg of a run with no copy. Only the text changes; `opts.project` still scopes sessions and records.
  * @param {{role?: string, directory?: string, project: string}} opts the launchWave options
  * @param {string} agent the agent just chosen for this launch
  * @param {string|null|undefined} treeDir the run's copy folder, when it has one
@@ -67,7 +72,13 @@ function projectTextForRole(opts, agent, treeDir) {
   // the copy); reddens tests/council/launch-role.test.js "a no-tools judge (fell back to council-support) keeps opts.project".
   // Named mutant "COPYPATHINPROMPT": `? dir :` for `? COPY_PROJECT_TEXT :` (the tree dir in the prompt); reddens
   // tests/council/launch-role.test.js "a seat launch in the copy is told COPY_PROJECT_TEXT, never the copy path".
-  return (typeof treeDir === 'string' && treeDir && dir === treeDir) ? COPY_PROJECT_TEXT : opts.project;
+  if (typeof treeDir === 'string' && treeDir) { return dir === treeDir ? COPY_PROJECT_TEXT : opts.project; }
+  // Named mutant "LIVEPATHINPROMPT": `? dir :` for `? LIVE_PROJECT_TEXT :` (the live path in the prompt); reddens
+  // tests/council/launch-role.test.js "with no copy (%p) a seat in the live folder is told LIVE_PROJECT_TEXT, never the path".
+  // Named mutant "LIVEEVERYLEG": drop the `opts.role === 'seat'` conjunct; reddens tests/council/launch-role.test.js
+  // "with no copy, a judge, the chair, a repair and a seat with no folder keep opts.project".
+  return (opts.role === 'seat' && typeof opts.directory === 'string' && opts.directory && dir !== opts.project)
+    ? LIVE_PROJECT_TEXT : opts.project;
 }
 
-module.exports = { agentForRole, directoryForRole, projectTextForRole, COPY_PROJECT_TEXT };
+module.exports = { agentForRole, directoryForRole, projectTextForRole, COPY_PROJECT_TEXT, LIVE_PROJECT_TEXT };

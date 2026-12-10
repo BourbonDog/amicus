@@ -526,7 +526,7 @@ describe('noOutputBackstopMs passthrough (Task 5, #129)', () => {
 // never the copy's path, while its `project` (session folders, wave records) and `directory` stay exactly as before.
 // Every other leg's transport call carries no `promptProject` key at all, so its system text and records are byte-identical.
 describe('the Project line of a leg in the copy (#307 step 4 Task 13)', () => {
-  const { COPY_PROJECT_TEXT } = require('../../src/council/launch-role');
+  const { COPY_PROJECT_TEXT, LIVE_PROJECT_TEXT } = require('../../src/council/launch-role');
   const three = { 'council-seat': {}, 'council-support': {}, 'council-judge': {} };
   const two = { 'council-seat': {}, 'council-support': {} };
   const launch = async (opts, deps = {}) => {
@@ -563,10 +563,12 @@ describe('the Project line of a leg in the copy (#307 step 4 Task 13)', () => {
     }
   });
 
-  test('a run with no copy: a --tools seat in the live project carries no promptProject', async () => {
+  test('a run with no copy: a --tools seat in the live project is told LIVE_PROJECT_TEXT', async () => {
     const o = await launch({ role: 'seat', directory: '/live' }, { treeDir: () => null });
-    expect(Object.prototype.hasOwnProperty.call(o, 'promptProject')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(o, 'promptProject')).toBe(true);
+    expect(o.promptProject).toBe(LIVE_PROJECT_TEXT);
     expect(o.directory).toBe('/live');
+    expect(o.project).toBe(tmp);
   });
 
   test('launchers built without a treeDir getter never send promptProject', async () => {
