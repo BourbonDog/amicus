@@ -61,6 +61,7 @@ async function run(args, widenAt) {
   const result = await r.around(() => runCouncil({
     tree, briefing: 'Review this.', models: ['gemini', 'gpt', 'qwen'], chair: 'deepseek', project, runId: 'r1', runDir,
     timeout: 1, maxCost: null, gateway: 'auto', noValidateModel: true, date: '2026-12-07', json: true,
+    treeJudges: false, // this file pins the seats' copy notices; the judge-reading notices are judge-tree-gate.test.js's
   }, deps));
   return result;
 }

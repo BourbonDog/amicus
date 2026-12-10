@@ -644,7 +644,9 @@ Subcommands for 'council':
                                 lets seats read a copy of that tree with read, glob, grep;
                                 inside a git repository a review run does so by default
                                 (the working tree), --no-tree makes it briefing-only.
-                                --tree-judges    Judges and debate legs can open files in the copy the seats read (off unless given).
+                                --tree-judges    require judge reading; refused if the run has no copy.
+                                --no-tree-judges judges and debate legs get no tools.
+                                Judges and debate legs read the copy by default when the run has one.
                                 --coverage <file.json> declares what the council was
                                 shown ({"bytesShown","bytesTotal","filesShown",
                                 "filesTotal"}); reports print it.

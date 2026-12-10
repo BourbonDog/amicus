@@ -20,8 +20,8 @@
 const { TREE_TOOL_IDS, usableTreeDir } = require('./seat-dir');
 const { TREE_JUDGES_NO_COPY } = require('./tree-text');
 
-/** The shipped default for a run that did not type --tree-judges / --no-tree-judges. */
-const TREE_JUDGES_DEFAULT = false;
+/** The shipped default for a run that did not type --tree-judges / --no-tree-judges: on, whenever the run holds a copy (#307 step 4; the owner's decision). */
+const TREE_JUDGES_DEFAULT = true;
 
 /** The phrase named when a typed-on run has no copy and nothing recorded why. */
 const NO_COPY_REASON = 'the run was given no copy';

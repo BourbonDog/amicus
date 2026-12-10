@@ -6,7 +6,7 @@
  * no such key otherwise; the schema allows both fields. Same harness as run-tree.test.js (scripted launchers, no engine).
  *
  * Named mutant JUDGETREEALWAYS: write `treeJudges: !!o.judgeTree` on the checkpoint line in run.js (the key is then
- * present as false on an ordinary run); reddens "an untyped tree run has no treeJudges key".
+ * present as false on an ordinary run); reddens "a run with no copy has no treeJudges key, typed or not".
  */
 const fs = require('fs');
 const os = require('os');
@@ -61,8 +61,13 @@ describe('run.json treeJudges', () => {
     expect(validate({ ...run, treeJudgesSkipped: {} })).toBe(false);
   });
 
-  test('an untyped tree run has no treeJudges key', async () => {
+  test('an untyped tree run records treeJudges: true (the shipped default is on)', async () => {
     await go({});
+    expect(runState.readRun(runDir).treeJudges).toBe(true);
+  });
+
+  test('a run with no copy has no treeJudges key, typed or not', async () => {
+    await go({ tree: undefined });
     expect(runState.readRun(runDir)).not.toHaveProperty('treeJudges');
   });
 

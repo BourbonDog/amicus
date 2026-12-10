@@ -63,7 +63,9 @@ describe('accepted by the parser', () => {
   test('the usage text names the flag pair and its sentence', () => {
     const usage = getUsage();
     expect(usage).toContain('[--tree-judges | --no-tree-judges]');
-    expect(usage).toContain('Judges and debate legs can open files in the copy the seats read (off unless given).');
+    expect(usage).toContain('--tree-judges    require judge reading; refused if the run has no copy.');
+    expect(usage).toContain('--no-tree-judges judges and debate legs get no tools.');
+    expect(usage).not.toContain('off unless given');
   });
 });
 

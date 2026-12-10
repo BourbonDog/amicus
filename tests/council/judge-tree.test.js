@@ -10,7 +10,7 @@ const jt = require('../../src/council/judge-tree');
 const { TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED } = require('../../src/council/tree-text');
 
 describe('judgeTreeWanted', () => {
-  test('the shipped default is off', () => { expect(jt.TREE_JUDGES_DEFAULT).toBe(false); });
+  test('the shipped default is on', () => { expect(jt.TREE_JUDGES_DEFAULT).toBe(true); });
   test.each([
     [true, false, { wanted: true, typed: true }],
     [true, true, { wanted: true, typed: true }],

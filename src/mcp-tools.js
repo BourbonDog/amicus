@@ -683,7 +683,7 @@ function getTools() {
       ),
       // #307 step 4: src/mcp-council-tree.js :: resolveMcpTree turns it into --tree-judges / --no-tree-judges.
       treeJudges: z.boolean().optional().describe(
-        'Let judges and debate legs open files in the copy the seats read (read, glob, grep). Off unless true. Needs a copy: refused with tree "none", with agent, and on a task run.'
+        'Judges and debate legs can open files in the copy the seats read (read, glob, grep). On by default when the run has a copy; false turns it off. true is refused when the run has no copy: with tree "none", with agent, and on a task run.'
       ),
       agent: z.enum(['Plan', 'Build']).optional().describe(
         'Escape hatch: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). ' +

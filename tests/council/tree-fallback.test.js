@@ -109,7 +109,8 @@ describe('an untyped default tree refused at the engine door falls back to no tr
     const tree = treeOf(snap);
     tree.defaulted = true;
     const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
-    const { exitCode } = await runCouncil(base(tree), deps(launchers, { listEngineAgentsFn: agentsFor(['glob', 'grep', 'read']) }));
+    // Judges typed off: the point here is that the seats' default copy stands; a default-on judge run would also notice the missing council-judge.
+    const { exitCode } = await runCouncil(base(tree, { treeJudges: false }), deps(launchers, { listEngineAgentsFn: agentsFor(['glob', 'grep', 'read']) }));
     expect(exitCode).toBe(0);
     expect(runState.readRun(runDir).tree).toEqual({ source: 'working-tree', files: 4, bytes: 99, scope: 'tracked' }); // `defaulted` is not recorded
     expect(notices).toEqual([]);

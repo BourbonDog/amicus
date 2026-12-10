@@ -44,7 +44,8 @@ function harness() {
   };
   const tree = { dir: snap, source: 'working-tree', scope: 'tracked', files: 1, bytes: 1, withheld: {}, defaulted: true, released: 0 };
   tree.release = () => { tree.released += 1; };
-  const o = { runId: 'r1', runDir, project, models: ['gemini', 'gpt'], chair: 'deepseek', tree };
+  // Judges typed off: this file is about the seats' copy fallback; judge reading (on by default) is judge-tree-gate.test.js's.
+  const o = { runId: 'r1', runDir, project, models: ['gemini', 'gpt'], chair: 'deepseek', tree, treeJudges: false };
   const deps = {
     startOpenCodeServerFn,
     resolveRouteFn: async ({ model }) => ({ kind: 'resolved', executableId: `openrouter/x/${model}`, ...(model === 'gemini' ? { notice: ROUTE_NOTICE } : {}) }),

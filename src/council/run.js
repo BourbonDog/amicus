@@ -136,7 +136,7 @@ async function runCouncil(options, deps = {}) {
     if (seatPre.error) { return finalize(1, seatPre.error); }
     o.seats = seatPre.seats;
     o.criticSeat = seatPre.criticSeat;
-    // Named mutant "JUDGETREEALWAYS": write `treeJudges: !!o.judgeTree` in the checkpoint below; reddens tests/council/run-tree-judges-record.test.js "an untyped tree run has no treeJudges key".
+    // Named mutant "JUDGETREEALWAYS": write `treeJudges: !!o.judgeTree` in the checkpoint below; reddens tests/council/run-tree-judges-record.test.js "a run with no copy has no treeJudges key, typed or not".
     runState.checkpoint(o.runDir, { seats: o.seats, criticSeat: o.criticSeat,
       ...(o.intent === 'task' ? { intent: 'task' } : {}),   // v4.9 W5.3: emit-when-'task', never 'review'
       // spec §4: seatTools emit-when-non-empty, agentOverride emit-when-set.

@@ -101,13 +101,55 @@ test('1. no tree, judges not wanted: two agents registered and asked about, as b
   expect(notices).toEqual([]);
 });
 
-test('1b. a tree run that does not want judges registers the two agents it always did', async () => {
-  const { servers, o, deps } = harness();
+test('1b. a tree run whose judges are typed off registers the two agents it always did', async () => {
+  const { servers, o, deps } = harness({ extra: { treeJudges: false } });
   const gate = await seatToolsGate(o, deps, { note: () => {} });
   expect(gate.error).toBeNull();
   expect(o.judgeTree).toBe(false);
   expect(Object.keys(servers[0].agents).sort()).toEqual(['council-seat', 'council-support']);
   expect(o.councilAgents).toEqual(buildCouncilAgents({ tools: ['glob', 'grep', 'read'] }));
+});
+
+describe('7. the shipped default (no seam, nothing typed)', () => {
+  test('a copy run registers council-judge, settles judgeTree true, no notice', async () => {
+    const { servers, o, tree, deps } = harness();
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error).toBeNull();
+    expect(o.judgeTree).toBe(true);
+    expect(Object.keys(o.councilAgents).sort()).toEqual(['council-judge', 'council-seat', 'council-support']);
+    expect(Object.keys(servers[0].agents).sort()).toEqual(['council-judge', 'council-seat', 'council-support']);
+    expect(servers).toHaveLength(1);
+    expect(tree.released).toBe(0);
+    expect(notices).toEqual([]);
+  });
+
+  // Review Focus 1: no copy for any reason, nothing typed: the run is today's, with no extra notice.
+  test.each([
+    ['--no-tree (no reason recorded)', undefined],
+    ['not a git repository', { reason: 'this folder is not a git repository' }],
+    ['copy skipped', { reason: 'the copy could not be made' }],
+  ])('no copy (%s): two agents, judgeTree false, no notice, no judge record', async (_n, treeSkipped) => {
+    const { servers, o, deps } = harness({ tree: false, extra: treeSkipped ? { treeSkipped } : {} });
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error).toBeNull();
+    expect(o.judgeTree).toBe(false);
+    expect(o.councilAgents).toEqual(buildCouncilAgents({ tools: [] }));
+    expect(Object.keys(servers[0].agents).sort()).toEqual(['council-seat', 'council-support']);
+    expect(o).not.toHaveProperty('treeJudgesSkipped');
+    expect(run()).not.toHaveProperty('treeJudgesSkipped');
+    expect(notices).toEqual([]);
+  });
+
+  // Review Focus 2: typed off on a copy run registers no council-judge.
+  test('--no-tree-judges on a copy run: no council-judge registered, the two agents it always had', async () => {
+    const { servers, o, deps } = harness({ extra: { treeJudges: false } });
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error).toBeNull();
+    expect(o.judgeTree).toBe(false);
+    expect(o.councilAgents).toEqual(buildCouncilAgents({ tools: ['glob', 'grep', 'read'] }));
+    expect(Object.keys(servers[0].agents)).not.toContain('council-judge');
+    expect(notices).toEqual([]);
+  });
 });
 
 describe('2. a tree, judges typed on, all three agents well formed', () => {
@@ -186,7 +228,6 @@ describe('a default copy, judges typed on, the judge agent refused', () => {
 test('judge dropped, then the default copy dropped: the run ends with no copy and no judge record', async () => {
   const { createDegradeSink } = require('../../src/council/run-degrade');
   const { servers, o, tree, deps } = harness({ defaulted: true });
-  deps.treeJudgesDefault = true;
   let starts = 0;
   const start = deps.startOpenCodeServerFn;
   deps.startOpenCodeServerFn = async (...a) => { starts += 1; if (starts === 3) { throw new Error('third start failed'); } return start(...a); };
@@ -244,7 +285,6 @@ describe('no judge reading: refusals keep code, message and reason only', () => 
 
 test('4. a default tree, judges wanted by default, council-judge not registered: judges drop reading, the copy stays', async () => {
   const { servers, o, tree, deps } = harness({ defaulted: true });
-  deps.treeJudgesDefault = true;
   deps.listEngineAgentsFn = renderLister(omitJudge);
   const gate = await seatToolsGate(o, deps, { note: () => {} });
   expect(gate.error).toBeNull();
@@ -290,7 +330,6 @@ describe('a refusal that is not about the judge agent, on a default tree', () =>
 
   test('6. judges wanted by default: the copy is dropped as today, one notice (the skipped copy), judges off', async () => {
     const { servers, o, tree, deps } = harness({ defaulted: true });
-    deps.treeJudgesDefault = true;
     deps.listEngineAgentsFn = renderLister(seatWidenAtCopy);
     const gate = await seatToolsGate(o, deps, { note: () => {} });
     expect(gate.error).toBeNull();
@@ -321,7 +360,6 @@ describe('hostile value: the engine renders council-judge with webfetch allowed 
 
   test('wanted by default: judges drop reading; the surviving server has no judge agent', async () => {
     const { servers, o, deps } = harness();
-    deps.treeJudgesDefault = true;
     deps.listEngineAgentsFn = renderLister(judgeWebfetch);
     const gate = await seatToolsGate(o, deps, { note: () => {} });
     expect(gate.error).toBeNull();
