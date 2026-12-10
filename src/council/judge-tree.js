@@ -49,6 +49,7 @@ function settleJudgeTree(o, dflt, skipReason) {
     const why = skipReason || (o.treeSkipped && typeof o.treeSkipped.reason === 'string' && o.treeSkipped.reason) || NO_COPY_REASON;
     return { sentence: TREE_JUDGES_NO_COPY(why), reason: 'judges were asked to read a copy, but the run has no copy' };
   }
+  // Named mutant "NOCOPYJUDGES": drop `!!o.tree &&` below; reddens tests/council/judge-tree-default-on.test.js "a run with no copy is today's, whatever the reason, with no extra notice" (all three rows).
   o.judgeTree = wanted && !!o.tree && !o.treeJudgesSkipped;
   return null;
 }
