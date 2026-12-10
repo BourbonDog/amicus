@@ -1057,8 +1057,9 @@ your reason; a file missing from the copy is not proof that it does not exist. W
 checking, answer with the JSON block.` A debate leg's message carries no material, only the claim,
 the dispute reasons and the raiser's response, so it has no exemption: a raiser's quoted code is not
 a check. Every leg that works in the copy, seats included, is told `Project: the folder
-you are working in (a copy of the project under review)`; the copy's path is not put in any prompt
-or report.
+you are working in (a copy of the project under review)`; a seat that works in the live project (a
+run with a local `--tools` id and no copy, review or task) is told `Project: the folder you are working
+in (the project itself, not a copy)`; the copy's path is not put in any prompt or report.
 
 **When the judges cannot read.**
 

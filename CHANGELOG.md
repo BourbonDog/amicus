@@ -95,7 +95,9 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   `_scratch` folder) as their project, a folder their tools may not open; in the measurement above,
   one judge aimed 51 calls there, all refused. They are now told `Project: the folder you are
   working in (a copy of the project under review)`. The copy's path is not put in any prompt or
-  report. Every other leg's Project line is unchanged.
+  report. A seat that works in the live project (a run with a local `--tools` id and no copy) was
+  told the run folder too, which its tools do not open; it is now told `Project: the folder you are
+  working in (the project itself, not a copy)`. Every other leg's Project line is unchanged.
 - **`fanout --retry-failed` refuses a council wave (#307).** Its legs were relaunched with no
   council agent and no folder, so they ran on the engine's own Build agent in the run folder,
   outside the council agents' tool allowlist. It now stops before launching anything and points
