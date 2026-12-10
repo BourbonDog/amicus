@@ -15,6 +15,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 
 ### Changed
 
+- **The repository's own CI council seats deepseek v4.1 flash** (`openrouter/deepseek/deepseek-v4.1-flash-1017`, in place of `deepseek-v4-flash-0731`). Measured with the keyless probe on 2026-12-10 before the switch: in 6 reads (6 of them cold; opencode-ai 1.18.15, the bare `{}` descriptor CI registers, on Windows 11) this row never reached the wire below 65536 (the flag at 100000 arrived as `max_tokens` 100000 every time), so it does not bind the bound: the chair alone does, at 65536, and outputBudget 64000 reached this row unclamped in 3 of 3 reads.
 - **Upgrade note: judges and debate legs read the copy by default (#307).** Before this release the
   judges, the debate legs and the chair of every review run had no tools: they saw the reviews and
   the briefing material only. Now, on a review run that gives its seats a copy (the default inside a
@@ -89,6 +90,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 
 ### Fixed
 
+- **The reusable council workflow's `models` and `allow_shipped_aliases` descriptions, and README, say that the default bench includes `gemini-hydrogen`**, which amicus does not ship, so a caller that keeps the default bench needs an alias map that binds it; `allow_shipped_aliases: true` alone still fails the pre-flight.
 - **`schemas/council-run.schema.json` declares `error`** (an object with `code` and `message`, or null) and the other keys `run.json` carries (`pid`, `createdAt`, `completedAt`, `intent`, `seatTools`, `agentOverride`, a stage's `deadWaves`), and `schemas/council-run-live.schema.json` declares the `reason` and `tree` fields `amicus_status` returns. Both schemas stay open to fields they do not name.
 - **`council run` help and its missing-briefing error name `--prompt-file`.** The help header showed `council run <briefing.md>`, a form the command never read, and a run with no briefing file was told `--prompt or --prompt-file is required`, naming an option `council run` refuses. The header now reads `council run --prompt-file <briefing.md> ...`, and the error is `Error: council run needs a briefing file: pass --prompt-file <briefing.md>`.
 - **A leg that works in the copy is told so on its Project line (#307).** Seats, their retries,

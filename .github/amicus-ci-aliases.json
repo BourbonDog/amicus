@@ -42,15 +42,12 @@
     "64000 was MEASURED on the wire to land unclamped on all four seats AND the",
     "chair in BOTH states -- it is the largest round value that does.",
     "",
-    "THE BINDING CEILING IS 65536, AND COLD IT IS SHARED BY TWO ROWS: the chair",
-    "(google/gemini-3.1-pro-preview) and deepseek/deepseek-v4-flash-0731 -- not by",
-    "the chair alone. MEASURED, not inferred: the flag at 100000 reaches the wire as",
-    "max_tokens 65536 on the chair (4 of 4 reads) and on deepseek on every COLD read",
-    "(4 of 5; the one warm read passed 100000). So a budget above 65536 is silently",
-    "clamped on those two while landing in full on glm/qwen/gpt, and the run stops",
-    "reserving one number. Raising past 65536 needs a fresh measurement of BOTH",
-    "rows, not a reading of the warm deepseek ceiling. tests/ci-council-bench-config.test.js",
-    "pins the bound; council-review.yml's pre-flight step fails the run before any",
+    "THE BINDING CEILING IS 65536, THE CHAIR'S ROW (google/gemini-3.1-pro-preview): the flag at 100000",
+    "reaches the wire as max_tokens 65536 on the chair (4 of 4 reads, 2026-09-09). Until 2026-12-10 the deepseek",
+    "seat (deepseek/deepseek-v4-flash-0731) shared it cold (4 of 5 reads); its successor does not (below). So a",
+    "budget above 65536 is silently clamped on the chair while landing in full on the seats, and the run stops",
+    "reserving one number. Raising past 65536 needs a fresh measurement of the chair's row.",
+    "tests/ci-council-bench-config.test.js pins the bound; council-review.yml's pre-flight step fails the run before any",
     "spend on a budget above it, or on one amicus would reject outright (a string, a",
     "zero, a non-number) and silently replace with the 32000 default.",
     "",
@@ -83,7 +80,15 @@
     "The chair (gemini-pro, google/gemini-3.1-pro-preview) and this seat are different",
     "models from the same vendor. The two rows that actually BIND 64000 -- the chair and",
     "deepseek/deepseek-v4-flash-0731 at 65536 -- are untouched here, so the bound and the",
-    "budget both still hold."
+    "budget both still hold.",
+    "",
+    "2026-12-10: the deepseek seat moved deepseek-v4-flash-0731 -> deepseek-v4.1-flash-1017 (owner decision).",
+    "Measured with scripts/probe-max-tokens.js rows D41 and D41B (opencode-ai 1.18.15, the bare {} descriptor CI",
+    "registers, one case per process, keyless, on Windows 11 on 2026-12-10): the flag at 100000 reached the wire as max_tokens",
+    "100000, 100000, 100000, 100000, 100000, 100000 in 6 reads, whose /config/providers rows read limit.output 0, 0, 0, 0, 0, 0 at dump time (0 is an unknown row, the cold state);",
+    "the flag at 64000 reached it as 64000 in 3 of 3 reads. In 6 reads (6 of them cold) this row never reached the wire below 65536, so it does not bind the bound: the chair alone does, at 65536; outputBudget 64000 reached this row unclamped in 3 of 3 reads.",
+    "OpenRouter catalogue row, read 2026-12-10 (a CATALOGUE READ): context 1,048,576, max output 384,000; the old id had",
+    "the same catalogue max output and a measured cold engine ceiling of 65536, so the catalogue says nothing about it."
   ],
   "outputBudget": 64000,
   "aliases": {
@@ -92,7 +97,7 @@
     "gemini-hydrogen": "openrouter/google/gemini-4-hydrogen",
     "gpt": "openrouter/openai/gpt-6.1-terra",
     "kimi": "openrouter/moonshotai/kimi-k3",
-    "deepseek": "openrouter/deepseek/deepseek-v4-flash-0731",
+    "deepseek": "openrouter/deepseek/deepseek-v4.1-flash-1017",
     "gemini-pro": "openrouter/google/gemini-3.1-pro-preview"
   }
 }
