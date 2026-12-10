@@ -71,7 +71,9 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   records it, and one line says so: a `Note:` on a run that took the default (the exit code does not
   move), a `Notice:` and exit 2 on a run with a typed `--tree-judges`. If an earlier judge wave was
   launched with read tools, the record keeps them: `run.json` keeps `treeJudges: true` and
-  `coverage.tools.judges` keeps the three tools, beside `treeJudgesSkipped`.
+  `coverage.tools.judges` keeps the three tools, beside `treeJudgesSkipped`. The copy is checked
+  again after the judge wave, a judge relaunch or a debate round that read has returned: found gone
+  then, the same line says so, and that some legs in that wave may not have been able to open files.
 
 ### Fixed
 

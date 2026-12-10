@@ -293,7 +293,7 @@ Key semantics:
 | Cost ceiling hit before the tally | stop; error doc `COST_EXCEEDED` | 1 |
 | Cost ceiling refused a wave at pre-flight | partial bench; `Notice:` + `run.json` `budgetRefusals[]` | 2 |
 | A Stage-1 seat's findings repairs all failed or were skipped (#309) | its review still judged, none of its findings tallied; `Notice: seat <seat>'s findings did not reach the tally — …` on the `findings-lost` channel | 2 |
-| `--tree-judges` typed, and the copy was gone when a judge or debate leg started (#307) | the run goes on; from then on judge and debate legs have no tools; `Notice: judges could not read the copy — …` on the `judge-tree-lost` channel; `run.json` `treeJudgesSkipped`. Without `--tree-judges` the same line is a `Note:` and the exit code does not move | 2 |
+| `--tree-judges` typed, and the copy was gone when a judge or debate leg started, or when a wave that read returned (#307) | the run goes on; from then on judge and debate legs have no tools; `Notice: judges could not read the copy — …` on the `judge-tree-lost` channel; `run.json` `treeJudgesSkipped`. Without `--tree-judges` the same line is a `Note:` and the exit code does not move | 2 |
 | `--max-cost` set and `usage.costExact:false` | stages/verdict/usage untouched; `run.json` `status` becomes `partial` — the total is a floor, so it is not reported as clean | 2 |
 | Aborted | `run.json` status `aborted` | 130/143 |
 
@@ -1059,6 +1059,12 @@ or report.
   with `Try: run again; if a cleaner removes temporary files during long runs, exclude the amicus copy
   folder.` On a run that took the default it is a `Note:` (`kind: "info"`) and the exit code does not
   move; with a typed `--tree-judges` it is a `Notice:` and the run exits 2.
+- **The copy is gone when a wave that read returns.** The run checks again after the judge wave,
+  after a judge relaunch that read and after a debate round that read, before the run removes the
+  copy itself at its end. Found gone, it is the same path with the reading kept on the record
+  (`treeJudges` and the coverage record's judge tools stay, beside `treeJudgesSkipped`), and the line
+  says the copy was gone when that wave ended and that some legs in it may not have been able to
+  open files. Legs after it run with no tools.
 
 **Where the outcome is recorded.** `run.json` carries `treeJudges: true` when the judges were given
 the copy, and `treeJudgesSkipped` with a `reason` when they were meant to read it and were not, or

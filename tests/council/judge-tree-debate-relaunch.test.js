@@ -203,6 +203,63 @@ describe('a copy lost at the round keeps an earlier judge wave\'s reading on the
   });
 });
 
+// #307 council r2, item 2: a round that read checks the copy once more after its last wave has returned. Before,
+// nothing asked after the re-vote wave (or after the defence solos of a round with no re-vote), so a copy removed
+// while that wave ran went unsaid.
+describe('the copy is checked again when the round\'s last wave returns', () => {
+  const readRun = () => JSON.parse(fs.readFileSync(path.join(tmp, 'run.json'), 'utf8'));
+  const WHY = 'the copy of the project was no longer in its temporary folder when the debate round ended';
+
+  test('the copy gone when the round\'s last wave returns: one Note, the record kept', async () => {
+    const { ctx, o, waves, notes } = makeRun({ s2Read: true, rmAfter: 'r-rv' });
+    await go(ctx, inputOf());
+    expect(waves[0].role).toBe('judge');   // the re-vote wave read
+    expect(lost(notes)).toHaveLength(1);
+    expect(lost(notes)[0].kind).toBe('info');
+    expect(lost(notes)[0].why).toBe(WHY);
+    expect(lost(notes)[0].effect).toMatch(/^some legs in the debate round may not have been able to open files; /);
+    expect(o.judgeTree).toBe(false);
+    expect(o.coverage.tools.judges).toEqual(TREE_TOOLS);
+    const run = readRun();
+    expect(run.treeJudges).toBe(true);
+    expect(run.treeJudgesSkipped).toEqual({ reason: 'the copy was gone when the debate round ended' });
+    expect(run.coverage.tools.judges).toEqual(TREE_TOOLS);
+  });
+
+  test('typed --tree-judges: the round-end note is a degrade', async () => {
+    const { ctx, o, notes } = makeRun({ s2Read: true, rmAfter: 'r-rv' });
+    o.treeJudges = true;
+    await go(ctx, inputOf());
+    expect(lost(notes)).toHaveLength(1);
+    expect(lost(notes)[0].kind).toBe('degrade');
+    expect(lost(notes)[0].why).toBe(WHY);
+  });
+
+  test('a round with no re-vote: the copy gone when the defence solo returns is found at the round\'s end', async () => {
+    const { ctx, solos, waves, notes } = makeRun({ s2Read: true, rmAfter: 'r-d1',
+      onSolo: (opts) => mkLeg('gemini', defenseOut([{ id: 'A1', action: 'withdraw' }]), opts.waveId) });
+    await go(ctx, inputOf());
+    expect(solos[0].role).toBe('judge');
+    expect(waves).toHaveLength(0);
+    expect(lost(notes).map((n) => n.why)).toEqual([WHY]);
+  });
+
+  test('the copy present when the round ends, then removed by the run\'s own cleanup: no line', async () => {
+    const { ctx, o, notes, gone } = makeRun({ s2Read: true });
+    await go(ctx, inputOf());
+    gone();   // what the CLI's tree.release() does once runCouncil has returned
+    expect(notes).toHaveLength(0);
+    expect(o.judgeTree).toBe(true);
+    expect(readRun().treeJudgesSkipped).toBeUndefined();
+  });
+
+  test('a round that did not read (reading off) says nothing at its end, copy or no copy', async () => {
+    const { ctx, notes } = makeRun({ reading: false, rmAfter: 'r-rv' });
+    await go(ctx, inputOf());
+    expect(notes).toHaveLength(0);
+  });
+});
+
 describe('a round that launches nothing never asks about the copy', () => {
   test('every raiser is the file-sourced claude review and no re-vote follows: a gone copy raises no note', async () => {
     const { ctx, solos, waves, notes, gone } = makeRun({});
@@ -248,11 +305,15 @@ describe('every fresh debate launch checks the copy at its own launch', () => {
     for (const opts of [...solos, ...waves]) { expect(opts.role).toBe('judge'); }
     expect(solos).toHaveLength(2);
     expect(waves).toHaveLength(1);
-    expect(reads).toBe(2 * (solos.length + waves.length)); // two reads of o.tree per fresh launch: usableTreeDir's check, then the folder for the options; a retry would add more
+    // two reads of o.tree per fresh launch: usableTreeDir's check, then the folder for the options; a retry would add
+    // more. Plus one: the round-end check (judge-tree.js :: judgesReadAfter, #307 council r2) once the last wave returned.
+    expect(reads).toBe(2 * (solos.length + waves.length) + 1);
     expect(lost(notes)).toHaveLength(0);
   });
 
-  test('a repair retry after the copy was removed: no role and no note (a repair never asks about the copy)', async () => {
+  // A repair never asks about the copy at its launch: the only note is the round-end check's (#307 council r2), which
+  // finds the copy gone after the round's last wave; a launch-time ask would have said "started".
+  test('a repair retry after the copy was removed: no role, and no launch-time note (a repair never asks about the copy)', async () => {
     const { ctx, solos, notes } = makeRun({ rmAfter: 'r-d1',
       onSolo: (opts) => mkLeg('gemini', opts.waveId === 'r-d1' ? 'prose with no JSON block at all' : defenseOut([{ id: 'A1', action: 'withdraw' }]), opts.waveId),
       onWave: () => { throw new Error('no re-vote wave expected: the repair withdrew, so nothing is re-voted'); } });
@@ -260,7 +321,7 @@ describe('every fresh debate launch checks the copy at its own launch', () => {
     expect(solos.map(s => s.waveId)).toEqual(['r-d1', 'r-d1r']);
     expect(solos[0].role).toBe('judge');
     noTools(solos[1]);
-    expect(notes).toHaveLength(0);
+    expect(notes.map((n) => n.why)).toEqual(['the copy of the project was no longer in its temporary folder when the debate round ended']);
   });
 
   test("a non-reading run: every meta key of the debated input is the input's own", async () => {

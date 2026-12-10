@@ -97,15 +97,24 @@ function expectBlindRelaunch(s) {
   expect(s.prompt).not.toContain(JUDGE_TREE_PREAMBLE);
 }
 
+/**
+ * Run `fn` once, after the judge wave has returned and been checked (judge-tree.js :: judgesReadAfter, #307 council
+ * r2) and before the first relaunch: the relaunch loop's budget check (run-stage2-judge.js) is the first call into
+ * `ctx.overBudget` in Stage 2. A copy removed inside `onWave` would be found by the after-wave check instead
+ * (tests/council/judge-tree-after-wave.test.js).
+ */
+function beforeFirstRelaunch(ctx, fn) {
+  let done = false;
+  ctx.overBudget = () => { if (!done) { done = true; fn(); } return false; };
+}
+
 describe('a promoted judge\'s relaunch re-checks the copy', () => {
   test('the copy removed before a promoted judge\'s relaunch: the relaunch is no-tools, one note, the earlier reading kept on the record', async () => {
     const { ctx, o, calls, solos } = makeRun({
-      onWave: (opts) => {
-        fs.rmSync(o.tree.dir, { recursive: true, force: true });   // the copy goes after the wave, before -q1
-        return okWave([mkLeg('gemini', 'deliberating only', opts.waveId, 1, { promoted: true }), mkLeg('gpt', GOOD_B, opts.waveId, 2)]);
-      },
+      onWave: (opts) => okWave([mkLeg('gemini', 'deliberating only', opts.waveId, 1, { promoted: true }), mkLeg('gpt', GOOD_B, opts.waveId, 2)]),
       onSolo: solo,
     });
+    beforeFirstRelaunch(ctx, () => fs.rmSync(o.tree.dir, { recursive: true, force: true }));   // the copy goes after the wave, before -q1
     await runStage2(ctx, stage2Args());
     expect(calls[0].role).toBe('judge');   // the wave itself read
     expect(solos.map(s => s.waveId)).toEqual(['r1-q1']);
@@ -129,14 +138,14 @@ describe('a promoted judge\'s relaunch re-checks the copy', () => {
 
   (canSymlink ? test : test.skip)('the copy replaced by a link before the relaunch counts as gone (skipped where the OS refuses link creation)', async () => {
     const { ctx, o, solos } = makeRun({
-      onWave: (opts) => {
-        const elsewhere = path.join(tmp, 'elsewhere');
-        fs.mkdirSync(elsewhere);
-        fs.rmSync(o.tree.dir, { recursive: true, force: true });
-        fs.symlinkSync(elsewhere, o.tree.dir, LINK_TYPE);
-        return okWave([mkLeg('gemini', 'deliberating only', opts.waveId, 1, { promoted: true }), mkLeg('gpt', GOOD_B, opts.waveId, 2)]);
-      },
+      onWave: (opts) => okWave([mkLeg('gemini', 'deliberating only', opts.waveId, 1, { promoted: true }), mkLeg('gpt', GOOD_B, opts.waveId, 2)]),
       onSolo: solo,
+    });
+    beforeFirstRelaunch(ctx, () => {
+      const elsewhere = path.join(tmp, 'elsewhere');
+      fs.mkdirSync(elsewhere);
+      fs.rmSync(o.tree.dir, { recursive: true, force: true });
+      fs.symlinkSync(elsewhere, o.tree.dir, LINK_TYPE);
     });
     await runStage2(ctx, stage2Args());
     expectBlindRelaunch(solos[0]);
@@ -147,12 +156,10 @@ describe('a promoted judge\'s relaunch re-checks the copy', () => {
 
   test('two promoted judges, the copy removed before the first relaunch: both relaunches are no-tools, still one note', async () => {
     const { ctx, o, solos } = makeRun({
-      onWave: (opts) => {
-        fs.rmSync(o.tree.dir, { recursive: true, force: true });
-        return okWave([mkLeg('gemini', 'deliberating', opts.waveId, 1, { promoted: true }), mkLeg('gpt', 'deliberating', opts.waveId, 2, { promoted: true })]);
-      },
+      onWave: (opts) => okWave([mkLeg('gemini', 'deliberating', opts.waveId, 1, { promoted: true }), mkLeg('gpt', 'deliberating', opts.waveId, 2, { promoted: true })]),
       onSolo: solo,
     });
+    beforeFirstRelaunch(ctx, () => fs.rmSync(o.tree.dir, { recursive: true, force: true }));
     await runStage2(ctx, stage2Args());
     expect(solos.map(s => s.waveId)).toEqual(['r1-q1', 'r1-q2']);
     for (const s of solos) { expectBlindRelaunch(s); }

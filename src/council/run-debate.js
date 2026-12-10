@@ -217,6 +217,7 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
     // (spec §5.1 'raw outputs revote-<model>.md').
     materializeDebate(ctx.o.runDir, revoteLegs, 'revote');
   }
+  round.end(); // #307 council r2: the round's last wave has returned; a round that read checks the copy again
 
   // ---- Pure reassembly ----
   // ⚠️ `aliasOf` MUST ride along: without it applyDebate's fail-open push writes a

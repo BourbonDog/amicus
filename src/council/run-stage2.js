@@ -32,7 +32,7 @@ const runState = require('./run-state');
 const { orphanLegNote, bindPaddedWave } = require('./stage1-bind');
 // #257 R-X37: the leg loop's BODY, moved out whole for the 300-line gate.
 const { adjudicateJudgeLeg } = require('./run-stage2-judge');
-const { judgesReadNow, judgeLaunchOpt } = require('./judge-tree');
+const { judgesReadNow, judgesReadAfter, judgeLaunchOpt } = require('./judge-tree');
 
 /**
  * Bind the -s2 wave's legs to the seats `reviews[]` holds and note the two
@@ -152,7 +152,7 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   ctx.addWave(wave);
   if (isAbortExit(exitCode)) { return { aborted: exitCode, judgeResults: [], extraRows: [] }; }
   // Named mutant "READSWITHOUTWAVE": `if (reads) {` (drop `&& wave`); reddens tests/council/judge-tree-stage2.test.js "the wave comes back null (a budget refusal): judgesRead is not set".
-  if (reads && wave) { o.judgesRead = true; }
+  if (reads && wave) { o.judgesRead = true; judgesReadAfter(ctx, 'the judge wave'); } // #307 r2: a copy gone while the wave read is said (judge-tree.js)
 
   // Seat binding (v4.8 PR3 Task 4) lives in bindStage2Seats above (v4.9 W2).
   // review F(critical): `wave` is legitimately null — a budget/args refusal
