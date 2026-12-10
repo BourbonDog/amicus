@@ -1007,15 +1007,19 @@ reviews may quote what a seat opened.
 | Flag | Effect |
 |---|---|
 | none | Judges and debate legs read the copy when the run has one. A run with no copy is unchanged. |
-| `--no-tree-judges` (or `--no-tree-judges=true`, `--tree-judges=false`; MCP `treeJudges: false`) | Judges and debate legs get no tools, as before #307 step 4. Never refused for want of a copy. |
+| `--no-tree-judges` (or `--no-tree-judges=<true word>`, `--tree-judges=<false word>`; MCP `treeJudges: false`) | Judges and debate legs get no tools, as before #307 step 4. Never refused for want of a copy. |
 | `--tree-judges` (MCP `treeJudges: true`) | Judge reading is a requirement. Refused before anything is launched or spent when the run has no copy: `Error: --tree-judges lets judges read the copy the seats read, but this run has no copy (<reason>); nothing was launched`, where `<reason>` is `--no-tree was given` (or `--tree=false was given`, naming the value typed), `a task run makes no copy`, `a local tool (<ids>) reads the live folder, not a copy`, or the reason the default copy was skipped. |
 
 Both flags together are refused: `--tree-judges and --no-tree-judges contradict each other; give one`.
-`--no-tree-judges=false` asks what `--tree-judges` asks. Any other value of `--no-tree-judges` is
-refused before anything is launched: `--no-tree-judges takes no value (or true, false): use
---tree-judges to require judge reading`; a value written with a space, `--no-tree-judges does not
-take a separate value: write --no-tree-judges alone, or --no-tree-judges=false`; true and false
-together, `--no-tree-judges was given both true and false; give it once`.
+Both flags read an inline value the same way, in any case: a true word is `true`, `1`, `yes`, `on`
+or `y`; a false word is `false`, `0`, `no`, `off` or `n`. `--tree-judges=<true word>` is
+`--tree-judges` and `--tree-judges=<false word>` is `--no-tree-judges`; `--no-tree-judges=<true
+word>` is `--no-tree-judges` and `--no-tree-judges=<false word>` asks what `--tree-judges` asks (a
+requirement). Any other value is refused before anything is launched; for `--no-tree-judges`:
+`--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading`; a
+value written with a space, `--no-tree-judges does not take a separate value: write
+--no-tree-judges alone, or --no-tree-judges=false`; a true word and a false word together,
+`--no-tree-judges was given both true and false; give it once`.
 A saved pack cannot carry either flag, so a run from a pack reads by default.
 
 **What is sent to the model providers.** The judges are the models that reviewed as seats, and a
@@ -1030,8 +1034,9 @@ fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whos
 rate limit or an overload can be replaced by another model from its fallback chain. That model may
 run on a provider no seat used, its route is resolved under the run's `--gateway` setting (a chain
 entry that cannot be routed under it is skipped for the next one, and the run's
-`fallback-not-routed` note names it), and it opens the copy as the judge it replaces would have. Debate legs are not substituted. To keep judges
-and debate legs off the copy, pass `--no-tree-judges`. See [PRIVACY.md](../PRIVACY.md).
+`fallback-not-routed` note names it), and it opens the copy as the judge it replaces would have.
+Debate legs are not substituted. To keep judges and debate legs off the copy, pass
+`--no-tree-judges`. See [PRIVACY.md](../PRIVACY.md).
 
 **What a reading leg is told.** A reading judge's bundle opens with `Your working folder is a copy of
 the project under review. You may open files in it with read, glob and grep to check a claim, and

@@ -29,18 +29,21 @@ function reasonsClause(candidates) {
 
 /**
  * @param {{skipped: Array<{model: string, reason?: string|null, from: string, cls: string}>, legId: string,
- *   gateway: string, ran: string[]}} args `skipped` in chain order (`from`/`cls`: the model that had failed, and how,
- *   when the first was skipped); `ran`: the substitutes the leg did launch
+ *   gateway: string, ran: string[], status: string}} args `skipped` in chain order (`from`/`cls`: the model that had
+ *   failed, and how, when that one was skipped); `ran`: the substitutes the leg did launch; `status`: the leg's final status
  * @returns {{gateway: string, candidates: Array<{model: string, reason: string|null}>, notice: string}}
  */
-function notRoutedRecord({ skipped, legId, gateway, ran }) {
+function notRoutedRecord({ skipped, legId, gateway, ran, status }) {
   const candidates = skipped.map((s) => ({ model: s.model, reason: typeof s.reason === 'string' && s.reason ? s.reason : null }));
   const one = candidates.length === 1;
   const first = skipped[0];
+  // Fix round 1 (M3): the failure is named only when every skip followed the same one (skips can span two walks of the chain).
+  const after = skipped.every((s) => s.from === first.from && s.cls === first.cls) ? ` (${first.from}, failed on ${first.cls})` : '';
+  const done = status === 'complete' ? 'completed' : `did not complete either (${status})`;
   const tail = ran.length === 0 ? ', so no substitute ran for this leg'
-    : `; the substitute${ran.length > 1 ? 's' : ''} that ran for this leg: ${ran.join(', ')}`;
-  const notice = `the fallback substitute${one ? '' : 's'} ${candidates.map((c) => c.model).join(', ')} for leg ${legId} ` +
-    `(${first.from}, failed on ${first.cls}) ${one ? 'was' : 'were'} not used: ${one ? 'it' : 'they'} could not be routed ` +
+    : `; the substitute${ran.length > 1 ? 's' : ''} that ran for this leg: ${ran.join(', ')}, ${ran.length > 1 ? 'the last of ' : ''}which ${done}`;
+  const notice = `the fallback substitute${one ? '' : 's'} ${candidates.map((c) => c.model).join(', ')} for leg ${legId}` +
+    `${after} ${one ? 'was' : 'were'} not used: ${one ? 'it' : 'they'} could not be routed ` +
     `under the run's gateway setting (${gateway})${reasonsClause(candidates)}${tail}`;
   return { gateway, candidates, notice };
 }

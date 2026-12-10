@@ -280,7 +280,7 @@ async function runLegWithFallback(args, deps = {}) {
   if (attempt > 0) { doc.fallback = { from: leg.model, reason: reasonClass, attempts: attempt }; }
   if (notRouted.length) { // the record and its notice: src/sidecar/fallback-not-routed.js
     doc.fallbackNotRouted = require('./fallback-not-routed').notRoutedRecord({ skipped: notRouted, legId,
-      gateway: typedGateway, ran: attempts.slice(1).map((a) => a.model) });
+      gateway: typedGateway, ran: attempts.slice(1).map((a) => a.model), status: last.status });
   }
   return doc;
 }
