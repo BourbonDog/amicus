@@ -152,17 +152,12 @@ describe("v4.9 W5.3: a task run stamps intent:'task' on meta, run.json and the v
   });
 });
 
-describe('#307 step 4: meta.judgesRead sits directly after judgeMaterial in the tally input', () => {
+describe('#307 step 4 (owner decision 12): the tally input carries no judgesRead key', () => {
   const { buildTallyInput } = require('../../src/council/run-assemble');
   const args = { runId: 'r', date: 'd', bench: ['a', 'b', 'c'], chair: 'z', reviews: [], judgeResults: [], chairStats: null };
-  test('emit-when-true, after judgeMaterial, before intent', () => {
-    expect(Object.keys(buildTallyInput({ ...args, judgeMaterial: true, judgesRead: true }).meta)).toEqual(
-      ['runId', 'date', 'runType', 'models', 'chair', 'claudeInCouncil', 'judgeMaterial', 'judgesRead']);
-    expect(Object.keys(buildTallyInput({ ...args, judgesRead: true }).meta)).toEqual(
-      ['runId', 'date', 'runType', 'models', 'chair', 'claudeInCouncil', 'judgesRead']);
-  });
-  test.each([[undefined], [false], ['yes'], [1]])('judgesRead %j leaves the key out', (v) => {
-    expect('judgesRead' in buildTallyInput({ ...args, judgesRead: v }).meta).toBe(false);
+  test.each([[undefined], [false], [true]])('judgesRead %j passed in: the meta keys are the shipped ones', (v) => {
+    expect(Object.keys(buildTallyInput({ ...args, judgeMaterial: true, judgesRead: v }).meta)).toEqual(
+      ['runId', 'date', 'runType', 'models', 'chair', 'claudeInCouncil', 'judgeMaterial']);
   });
 });
 

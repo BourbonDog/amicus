@@ -1,9 +1,10 @@
 // tests/council/judges-read-chain.test.js
 'use strict';
-// #307 step 4, Task 7: the judgesRead flag crosses every hop the judgeMaterial flag crosses: buildTallyInput -> tally
-// (provisional) -> applyDebate (spreads the tally input) -> run-finish's meta spread -> tally (final) -> writeTallyFiles
-// (tally.json). All hops call the real functions except run-finish's meta spread, which is an inline expression in
-// finishRun (not exported) and is MIRRORED here by a line copied from it. RED at HEAD: buildTallyInput drops the key.
+// #307 step 4 (owner decision 12): judges that read the copy do not lift a raiser's `unchecked` mark; only judges given
+// the whole material do. Followed through every hop the tally input crosses: buildTallyInput -> tally (provisional) ->
+// applyDebate (spreads the tally input) -> run-finish's meta spread -> tally (final) -> writeTallyFiles (tally.json).
+// All hops call the real functions except run-finish's meta spread, which is an inline expression in finishRun (not
+// exported) and is MIRRORED here by a line copied from it.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -20,32 +21,33 @@ const inputFor = (extra) => buildTallyInput({
   judgeResults: ['b', 'c'].map((judge) => ({ ok: true, judge, order: ['a'], adjudications: [{ id: 'F1', verdict: 'agree' }] })),
 });
 
-test('judgesRead survives buildTallyInput, tally, the debate reassembly, a mirrored copy of the run-finish meta spread and tally.json, and lifts the mark at the end', () => {
+test('a run whose judges read the copy, with the material cut: no judgesRead key anywhere, and the two-agree finding stays Unchecked at every hop', () => {
   const cut = 'x'.repeat(JUDGE_MATERIAL_CAP_CHARS + 1);
   expect(judgesSawMaterial({ briefing: cut })).toBe(false);          // the material was cut: judgeMaterial stays out
+  // `judgesRead: true` is what an unreleased build of this branch passed here; buildTallyInput takes no such argument now.
   const input = inputFor({ judgeMaterial: judgesSawMaterial({ briefing: cut }), judgesRead: true });
-  expect(input.meta.judgesRead).toBe(true);
+  expect('judgesRead' in input.meta).toBe(false);
   expect('judgeMaterial' in input.meta).toBe(false);
-  expect(tally(input).findings[0].tier).toBe('Confirmed');           // the provisional tally already lifts
+  expect(tally(input).findings[0].tier).toBe('Unchecked');
   const { input: debated } = applyDebate({ tallyInput: input, defenseByRaiser: {}, revoteByJudge: {} });
-  expect(debated.meta.judgesRead).toBe(true);
-  const finalInput = { ...debated, meta: { ...debated.meta, chair: 'z' } };   // MIRRORS run-finish.js :: finishRun (line 39), which is not callable on its own
+  const finalInput = { ...debated, meta: { ...debated.meta, chair: 'z' } };   // MIRRORS run-finish.js :: finishRun, which is not callable on its own
   const record = tally(finalInput);
-  expect(record.meta.judgesRead).toBe(true);
-  expect(record.findings[0].tier).toBe('Confirmed');
+  expect('judgesRead' in record.meta).toBe(false);
+  expect(record.findings[0].tier).toBe('Unchecked');
+  expect(record.findings[0].unchecked).toBe('the callee in x.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jr-chain-'));
   try {
     writeTallyFiles({ runDir: dir, tallyInput: finalInput, record });
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'tally.json'), 'utf8')).meta.judgesRead).toBe(true);
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'tally-input.json'), 'utf8')).meta.judgesRead).toBe(true);
+    expect('judgesRead' in JSON.parse(fs.readFileSync(path.join(dir, 'tally.json'), 'utf8')).meta).toBe(false);
+    expect('judgesRead' in JSON.parse(fs.readFileSync(path.join(dir, 'tally-input.json'), 'utf8')).meta).toBe(false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('without the flag the same chain leaves the mark Unchecked and writes no judgesRead key', () => {
-  const input = inputFor({});
-  expect('judgesRead' in input.meta).toBe(false);
+test('the whole material given: the same chain lifts the mark (judgeMaterial is the one lift)', () => {
+  const input = inputFor({ judgeMaterial: judgesSawMaterial({ briefing: 'Review this.' }) });
+  expect(input.meta.judgeMaterial).toBe(true);
   const { input: debated } = applyDebate({ tallyInput: input, defenseByRaiser: {}, revoteByJudge: {} });
   const record = tally({ ...debated, meta: { ...debated.meta, chair: 'z' } });
-  expect('judgesRead' in record.meta).toBe(false);
-  expect(record.findings[0].tier).toBe('Unchecked');
+  expect(record.findings[0].tier).toBe('Confirmed');
+  expect(record.findings[0].unchecked).toBe('the callee in x.js');
 });

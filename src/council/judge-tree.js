@@ -14,7 +14,9 @@
  * `judgesReadNow` is asked once before the judge wave, once before each fresh debate launch, and again before a promoted
  * relaunch whose first launch read; a copy gone by
  * then (a temp cleaner) is announced on `judge-tree-lost`, recorded in run.json, and the run goes on with judges that do
- * not read. It is the only function here that writes run.json or notes; the others at most set fields on `o`.
+ * not read; a judge wave that already read stays on the record. It is the only function here that writes run.json or
+ * notes; the others at most set fields on `o`. `o.judgesRead` (set by run-stage2.js) means exactly: a judge wave was
+ * launched with read tools on the copy. It is run state only and never reaches the tally input.
  */
 
 const { TREE_TOOL_IDS, usableTreeDir } = require('./seat-dir');
@@ -84,9 +86,11 @@ function judgeTreeLostNote({ typed, stage }) {
 /**
  * Do the judges about to launch read the copy? True only when the launch gate settled so (`o.judgeTree === true`)
  * AND the copy is still a usable folder (seat-dir.js :: usableTreeDir: absolute, existing, not a link). A copy gone
- * by now drops reading for the rest of the run, once: the note, `o.judgeTree = false`, `o.treeJudgesSkipped`,
- * the coverage record's judge tools emptied, and run.json told the same. A later call sees `judgeTree` false and
- * says nothing.
+ * by now drops reading for the rest of the run, once: the note, `o.judgeTree = false` and `o.treeJudgesSkipped`,
+ * with run.json told the same. What earlier legs already did stays on the record: when no judge wave was launched
+ * with read tools yet (`o.judgesRead` unset), the coverage record's judge tools are emptied and run.json drops
+ * `treeJudges`; after one was (`o.judgesRead === true`), both are kept beside `treeJudgesSkipped`, because what those
+ * judges opened has already gone to their providers. A later call sees `judgeTree` false and says nothing.
  * @param {{o: object, degrade: {note: Function}}} ctx @param {string} [stage] what is starting, for the note's why
  * @returns {boolean}
  */
@@ -98,10 +102,12 @@ function judgesReadNow(ctx, stage = 'judging') {
   if (usableTreeDir(o.tree)) { return true; }
   const typed = o.treeJudges === true;
   dropJudgeTree(o, 'the copy was gone when ' + stage + ' started');
-  if (o.coverage && o.coverage.tools) { o.coverage.tools.judges = []; }
+  // Named mutant "LOSSERASESREAD": `const read = false;`; reddens tests/council/judge-tree-relaunch.test.js "the copy removed before a promoted judge's relaunch: the relaunch is no-tools, one note, the earlier reading kept on the record".
+  const read = o.judgesRead === true;   // a judge wave was launched with read tools on the copy (run-stage2.js)
+  if (!read && o.coverage && o.coverage.tools) { o.coverage.tools.judges = []; }
   try {
     require('./run-state').checkpoint(o.runDir,
-      { treeJudges: undefined, treeJudgesSkipped: o.treeJudgesSkipped, ...(o.coverage ? { coverage: o.coverage } : {}) });
+      { ...(read ? {} : { treeJudges: undefined }), treeJudgesSkipped: o.treeJudgesSkipped, ...(o.coverage ? { coverage: o.coverage } : {}) });
   } catch { /* best effort, like tree-fallback.js: the note below still says it */ }
   // Named mutant "LOSTSILENT": delete the `ctx.degrade.note(...)` line below; reddens tests/council/judge-tree-stage2.test.js "not typed: one info note, no-tools preamble, no role, judgesRead unset, coverage judges emptied, run not degraded".
   ctx.degrade.note(judgeTreeLostNote({ typed, stage }));

@@ -146,11 +146,11 @@ function reVoteUnboundNote(waveId, judge, key, leg) {
  * caller to push — AND `promotedRetry` (#257 R-X48), which rides BOTH arms precisely because it is not a row: it is the round note's record that this RETRY answered only in its reasoning channel, and the commonest such retry (a promoted relaunch that COMPLETES) supersedes and leaves no `repairRow`. A user abort returns `{ aborted: <exitCode> }` alone, propagated.
  *
  * @param {object} ctx
- * @param {{waveId: string, key: string, judge: string, leg: object, parsed: object, expectedIds: string[], bundle: string, blind: function(): string, round: object, reads: boolean}} args
+ * @param {{waveId: string, key: string, judge: string, leg: object, parsed: object, expectedIds: string[], bundle: string, blind: function(): string, reads: boolean}} args
  * @param {function(): string} args.blind the shared bundle rebuilt without the tree wording: a relaunch whose copy is gone is asked with it
- * @param {object} args.round runDebate's debateRound(ctx); `args.reads` is the wave's own answer: a promoted relaunch asks again only when the wave read
+ * @param {boolean} args.reads the wave's own answer: a promoted relaunch asks again only when the wave read
  */
-async function repairRevoteLeg(ctx, { waveId, key, judge, leg, parsed, expectedIds, bundle, blind, round, reads }) {
+async function repairRevoteLeg(ctx, { waveId, key, judge, leg, parsed, expectedIds, bundle, blind, reads }) {
   // One repair, solo, to that judge. The id is built from the SEAT key so
   // two twins never share one repair id (and one never overwrites the
   // other's run-state entry). ⚠️ The trailing `r` is load-bearing: it is what
@@ -163,7 +163,7 @@ async function repairRevoteLeg(ctx, { waveId, key, judge, leg, parsed, expectedI
   runState.appendStageWave(ctx.o.runDir, 'debate-revote', repairId);
   const r2 = await ctx.launchers.launchSolo({ ...legOpts(ctx, repairId), model: judge,
     // ⚠️ LC-12: the re-vote output being repaired rides with its errors. #257 R-X33 (owner A′): a PROMOTED re-vote is instead RELAUNCHED with the shared re-vote bundle — a repair prompt never carries its deliberation (Named mutant "REVOTERELAUNCHISREPAIR": `promoted: false` for `promoted: isPromotedLeg(leg)` below; reddens tests/council/run-debate.test.js "#257 R-X33: a promoted re-vote's one repair is a RELAUNCH — its prompt is byte-identical to the re-vote bundle").
-    ...retryLaunch(ctx, { promoted: isPromotedLeg(leg), reads, round, fresh: bundle, blind,
+    ...retryLaunch(ctx, { promoted: isPromotedLeg(leg), reads, fresh: bundle, blind,
       repair: () => dbrief.buildRevoteRepairPrompt({ errors: parsed.errors, revote: leg.summary }) }) });
   ctx.addWave(r2.wave);
   if (isAbortExit(r2.exitCode)) { return { aborted: r2.exitCode }; }
@@ -243,7 +243,7 @@ async function runRevoteWave(ctx, judgeKeys, bundleFindings, judgeSeats, aliasOf
       : { ok: false, byId: {}, errors: [{ code: alive ? 'REASONING_ONLY' : 'DEAD_LEG', detail: alive ? 'answered only in its reasoning channel' : 'no summary' }] }; // #257 R-X23 (named mutant "REVOTEPROMOTEDUSED")
     let conformance = alive && !isPromotedLeg(leg) ? 'clean' : 'unstructured';
     if (alive && !parsed.ok) {
-      const rep = await repairRevoteLeg(ctx, { waveId, key, judge, leg, parsed, expectedIds, bundle, blind: () => build(false), round, reads });
+      const rep = await repairRevoteLeg(ctx, { waveId, key, judge, leg, parsed, expectedIds, bundle, blind: () => build(false), reads });
       if (rep.aborted) { return { aborted: rep.aborted }; }
       ({ parsed, conformance, outLeg } = rep);
       if (rep.supersededRow) { supersededLegs.push(rep.supersededRow); }

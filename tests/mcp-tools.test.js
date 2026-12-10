@@ -969,10 +969,10 @@ describe('intent on the council MCP schemas (v4.9 W5.2)', () => {
     expect(out.intent).toBe('task');
   });
 
-  test('amicus_council_tally meta.judgesRead survives the MCP parse (and stays absent when omitted)', () => {
+  // #307 step 4 (owner decision 12): reading judges lift no mark, so meta takes no judgesRead key and zod strips one.
+  test('amicus_council_tally meta.judgesRead is not declared: the MCP parse strips it', () => {
     const schema = byName().amicus_council_tally.inputSchema;
-    expect(schema.meta.parse({ runId: 'r', models: ['a', 'b'], judgesRead: true }).judgesRead).toBe(true);
-    expect('judgesRead' in schema.meta.parse({ runId: 'r', models: ['a', 'b'] })).toBe(false);
+    expect('judgesRead' in schema.meta.parse({ runId: 'r', models: ['a', 'b'], judgesRead: true })).toBe(false);
   });
 
   test('amicus_council_tally meta.intent stays absent when omitted', () => {

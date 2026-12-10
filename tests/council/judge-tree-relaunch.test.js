@@ -1,8 +1,10 @@
 // tests/council/judge-tree-relaunch.test.js
 'use strict';
 // #307 step 4, Task 6 fix round 1: a promoted judge's relaunch asks again whether the copy is there at the moment it
-// launches. Gone: the lost-copy path runs once, the relaunch is a no-tools ask (no role, no folder, the no-tools
-// bundle), and the run no longer says its judges read. A task run never reads, whatever o.judgeTree says.
+// launches. Gone: the lost-copy path runs once and the relaunch is a no-tools ask (no role, no folder, the no-tools
+// bundle). The wave that already read stays on the record: `o.judgesRead`, run.json's `treeJudges: true` and the
+// coverage record's judge tools are kept beside `treeJudgesSkipped` (council round 1, item 2). A task run never reads,
+// whatever o.judgeTree says.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -96,7 +98,7 @@ function expectBlindRelaunch(s) {
 }
 
 describe('a promoted judge\'s relaunch re-checks the copy', () => {
-  test('the copy removed before a promoted judge\'s relaunch: the relaunch is no-tools, one note, judgesRead dropped', async () => {
+  test('the copy removed before a promoted judge\'s relaunch: the relaunch is no-tools, one note, the earlier reading kept on the record', async () => {
     const { ctx, o, calls, solos } = makeRun({
       onWave: (opts) => {
         fs.rmSync(o.tree.dir, { recursive: true, force: true });   // the copy goes after the wave, before -q1
@@ -112,8 +114,17 @@ describe('a promoted judge\'s relaunch re-checks the copy', () => {
     const notes = lostNotes(ctx);
     expect(notes).toHaveLength(1);
     expect(notes[0].why).toBe('the copy of the project was no longer in its temporary folder when a judge relaunch started');
-    expect(o.judgesRead).toBeUndefined();
-    expect(o.coverage.tools.judges).toEqual([]);
+    // The wave already sent what it opened to the judges' providers: that stays on the record (council round 1, item 2).
+    expect(o.judgesRead).toBe(true);
+    expect(o.judgeTree).toBe(false);
+    expect(o.coverage.tools.judges).toEqual(TREE_TOOLS);
+    const run = runState.readRun(o.runDir);
+    expect(run.treeJudges).toBe(true);
+    expect(run.treeJudgesSkipped).toEqual({ reason: 'the copy was gone when a judge relaunch started' });
+    expect(run.coverage.tools.judges).toEqual(TREE_TOOLS);
+    expect(require('../../src/council/tree-outcome').treeStatusOf({ ...run, tree: { source: 'git', files: 1, bytes: 1 } }))
+      .toMatchObject({ judges: true, judgesSkipped: 'the copy was gone when a judge relaunch started' });
+    expect(require('../../src/council/coverage').coverageLine({ ...run.coverage, parts: [{ briefingBytes: 8 }] })).toContain('judges: glob, grep, read');
   });
 
   (canSymlink ? test : test.skip)('the copy replaced by a link before the relaunch counts as gone (skipped where the OS refuses link creation)', async () => {
@@ -130,7 +141,8 @@ describe('a promoted judge\'s relaunch re-checks the copy', () => {
     await runStage2(ctx, stage2Args());
     expectBlindRelaunch(solos[0]);
     expect(lostNotes(ctx)).toHaveLength(1);
-    expect(o.judgesRead).toBeUndefined();
+    expect(o.judgesRead).toBe(true);
+    expect(o.coverage.tools.judges).toEqual(TREE_TOOLS);
   });
 
   test('two promoted judges, the copy removed before the first relaunch: both relaunches are no-tools, still one note', async () => {
@@ -145,7 +157,8 @@ describe('a promoted judge\'s relaunch re-checks the copy', () => {
     expect(solos.map(s => s.waveId)).toEqual(['r1-q1', 'r1-q2']);
     for (const s of solos) { expectBlindRelaunch(s); }
     expect(lostNotes(ctx)).toHaveLength(1);
-    expect(o.judgesRead).toBeUndefined();
+    expect(o.judgesRead).toBe(true);
+    expect(runState.readRun(o.runDir).treeJudges).toBe(true);
   });
 });
 

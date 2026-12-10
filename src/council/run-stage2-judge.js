@@ -131,11 +131,11 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
     const waveId = `${o.runId}-q${env.repairSeq}`;
     runState.appendStageWave(o.runDir, 'stage2', waveId);
     // #307 step 4 fix 1: a reading run's relaunch asks again whether the copy is still there (minutes may have passed).
-    // Gone: the lost-copy path runs once, the relaunch gets the no-tools bundle and no role, and "the judges read" is
-    // no longer true of the run. null = not a reading relaunch. Named mutant "RELAUNCHSTALEREADS": `? env.reads : null`
-    // for `? judgesReadNow(ctx, 'a judge relaunch') : null`; reddens tests/council/judge-tree-relaunch.test.js "the copy removed before a promoted judge's relaunch: the relaunch is no-tools, one note, judgesRead dropped".
+    // Gone: the lost-copy path runs once and the relaunch gets the no-tools bundle and no role; `o.judgesRead` stays,
+    // because the wave already read (judge-tree.js keeps that on the record). null = not a reading relaunch. Named mutant
+    // "RELAUNCHSTALEREADS": `? env.reads : null` for `? judgesReadNow(ctx, 'a judge relaunch') : null`; reddens
+    // tests/council/judge-tree-relaunch.test.js "the copy removed before a promoted judge's relaunch: the relaunch is no-tools, one note, the earlier reading kept on the record".
     const fresh = isPromotedLeg(leg) && attempts === 1 && env.reads === true ? judgesReadNow(ctx, 'a judge relaunch') : null;
-    if (fresh === false) { delete o.judgesRead; }
     const solo = await ctx.launchers.launchSolo({
       model: judge,
       // v4.9 W7 fix round (F1): the SAME intent channel the bundle dispatch

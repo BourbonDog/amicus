@@ -26,10 +26,6 @@
           "type": "boolean",
           "description": "#307, optional, emit-when-true. The run gave its judges the whole material under review (the briefing), not a cut one: a raiser's mark that two peers agree with is then lifted, and the finding is tiered by the ordinary rules rather than held in Unchecked. A cut material omits the key (the cut is disclosed on the `judge-material-cut` note and in the coverage record). Hand-assembled input: set it true only if every judge was given the whole material; without it every mark stays un-liftable."
         },
-        "judgesRead": {
-          "type": "boolean",
-          "description": "The run's judge wave was launched with read tools on the copy the seats read, so two agreeing peers lift a raiser's unchecked mark. Hand-assembled input: set it true only if every voting judge had read tools on the copy for the whole of judging and any debate."
-        },
         "intent": {
           "enum": ["review", "task"],
           "description": "v4.9, optional. The run's intent. The engine emits it only when 'task' — a review run's meta never materializes the key, keeping every review artifact byte-identical — but an explicit 'review' from hand-assembled input is accepted."

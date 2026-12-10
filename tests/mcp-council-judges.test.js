@@ -8,7 +8,7 @@
  * `tree` field of amicus_status / amicus_wait (council/tree-outcome.js :: treeStatusOf).
  *
  * Named mutants: see the comments beside the guarded lines in src/mcp-council-tree.js (JUDGESFALSEREFUSED, JUDGESOFFUNREWRITTEN)
- * and src/council/tree-outcome.js (SKIPHIDESNOTJUDGES).
+ * and src/council/tree-outcome.js (SKIPHIDESJUDGES).
  */
 const fs = require('fs');
 const os = require('os');
@@ -155,6 +155,20 @@ describe('a recorded judge drop reaches amicus_status reworded', () => {
     expect(body.tree.state).toBe('copied');
     expect(body.tree.judgesSkipped).toBe('pass treeJudges: true to make it a requirement');
   });
+
+  test('a run whose judges read and then lost the copy reports both judges: true and judgesSkipped', async () => {
+    jest.resetModules();
+    const runState = require('../src/council/run-state');
+    const runDir = path.join(tmp, 'council-abc123');
+    runState.initRun(runDir, { schemaVersion: 2, type: 'council-run', runId: 'abc123', status: 'complete', stages: [], bench: ['gemini', 'gpt'], chair: 'deepseek',
+      options: { outDir: runDir }, usage: null, createdAt: new Date().toISOString(),
+      tree: { source: 'working', files: 3, bytes: 30 }, treeJudges: true, treeJudgesSkipped: { reason: 'the copy was gone when the debate round started' } });
+    runState.writePointer(tmp, 'abc123', runDir);
+    const { handlers } = require('../src/mcp-server');
+    const body = JSON.parse((await handlers.amicus_status({ taskId: 'abc123' }, tmp)).content[0].text);
+    expect(body.tree.judges).toBe(true);
+    expect(body.tree.judgesSkipped).toBe('the copy was gone when the debate round started');
+  });
 });
 
 describe('treeStatusOf: judges and judgesSkipped', () => {
@@ -173,8 +187,9 @@ describe('treeStatusOf: judges and judgesSkipped', () => {
   test('treeJudgesSkipped adds judgesSkipped: <reason>', () => {
     expect(treeStatusOf({ tree: copy, treeJudgesSkipped: { reason: 'it went away' } })).toStrictEqual({ ...COPIED, judgesSkipped: 'it went away' });
   });
-  test('both recorded: judgesSkipped only', () => {
-    expect(treeStatusOf({ tree: copy, treeJudges: true, treeJudgesSkipped: { reason: 'gone' } })).toStrictEqual({ ...COPIED, judgesSkipped: 'gone' });
+  // Council round 1, item 2: both are recorded when a judge wave read the copy and the copy was lost later; both are true.
+  test('both recorded: judges: true and judgesSkipped, both reported', () => {
+    expect(treeStatusOf({ tree: copy, treeJudges: true, treeJudgesSkipped: { reason: 'gone' } })).toStrictEqual({ ...COPIED, judges: true, judgesSkipped: 'gone' });
   });
   test('a malformed skip is ignored; treeJudges other than true is ignored', () => {
     expect(treeStatusOf({ tree: copy, treeJudgesSkipped: { reason: 5 } })).toStrictEqual(COPIED);

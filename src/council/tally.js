@@ -34,8 +34,7 @@ const { UNCHECKED_TIER, normalizeUnchecked } = require('./unchecked'); // #307
  * is capped at Contested (never promoted to Confirmed by the cascade below),
  * so the debate round can reopen it and one more dispute never moves a finding
  * up. And a raiser's mark is lifted when at least two peers agree AND the run
- * gave the judges the whole material or launched them with read tools on the copy
- * (`liftable`, from `meta.judgeMaterial` or `meta.judgesRead`); a lifted
+ * gave the judges the whole material (`liftable`, from `meta.judgeMaterial`); a lifted
  * finding is tiered by the ordinary rules, as if it had not been marked. One agreeing peer
  * does not lift a mark. With u = 0 and marked = false this is the cascade
  * above, unchanged.
@@ -43,7 +42,7 @@ const { UNCHECKED_TIER, normalizeUnchecked } = require('./unchecked'); // #307
  * @param {number} d - peer dispute count
  * @param {number} [u] - peer unverifiable count
  * @param {boolean} [marked] - the raiser marked the finding unchecked
- * @param {boolean} [liftable] - the judges were given the whole material or read the copy, so two agreeing peers lift the mark
+ * @param {boolean} [liftable] - the judges were given the whole material, so two agreeing peers lift the mark
  * @returns {{tier:string, confidence:'thin'|'solid'}}
  */
 function assignTier(a, d, u = 0, marked = false, liftable = false) {
@@ -121,8 +120,8 @@ function tally(input) {
       if (key !== undefined) { basis[key] = (basis[key] || 0) + 1; } // `u` is absent until counted (#307)
     }
     // Named mutant "MARKIGNORED": the last argument is `false`; reddens tests/council/tally.test.js "an input finding unchecked text is normalized, emitted after claim, and makes the tier Unchecked".
-    // Named mutant "LIFTWITHOUTREAD": the last argument is `true` (`liftable` is always true); reddens tests/council/tally.test.js "marked, two agrees, %s is %s" (row neither flag).
-    const { tier, confidence } = assignTier(basis.a, basis.d, basis.u || 0, unchecked !== null, !!meta && (meta.judgeMaterial === true || meta.judgesRead === true)); // #307: each flag is the run's own statement: the whole material was given to its judges, or they were launched with read tools on the copy
+    // Named mutant "LIFTONREAD": `(meta.judgeMaterial === true || meta.judgesRead === true)` for the last argument; reddens tests/council/tally.test.js "marked, two agrees, %s is %s" (row judgesRead alone). Judges that read the copy do not lift a mark (#307 step 4, owner decision 12).
+    const { tier, confidence } = assignTier(basis.a, basis.d, basis.u || 0, unchecked !== null, !!meta && meta.judgeMaterial === true); // #307: the flag is the run's own statement that the whole material was given to its judges
     // v4.8 PR4c §3.3 (R8): `peers` has already excluded the raiser BY SEAT, so a
     // surviving peer whose ALIAS equals the raiser's is a different seat of the
     // same model — corroboration that is not independent. Emitted only when TRUE

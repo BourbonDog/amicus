@@ -81,7 +81,7 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, round) {
       ...legOpts(ctx, repairId), model: raiserAlias,
       // ⚠️ LC-12: a repair solo is a fresh session — the defense that failed rides along.
       // #257 R-X33 (owner A′): a promoted defence is RELAUNCHED with its ORIGINAL brief — a repair prompt never carries its deliberation (Named mutant "DEFENSERELAUNCHISREPAIR": `promoted: false` for `promoted: isPromotedLeg(leg)` below; reddens tests/council/run-debate.test.js "#257 R-X33: a promoted defence's one repair is a RELAUNCH — its prompt is byte-identical to the -d1 brief").
-      ...retryLaunch(ctx, { promoted: isPromotedLeg(leg), reads, round, fresh: brief,
+      ...retryLaunch(ctx, { promoted: isPromotedLeg(leg), reads, fresh: brief,
         blind: () => dbrief.buildDefenseBrief({ findings, date: ctx.o.date, intent: ctx.o.intent }),
         repair: () => dbrief.buildDefenseRepairPrompt({ errors: parsed.errors, defense: leg.summary }) }),
     });
@@ -224,9 +224,8 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
   // peer-split.js :: peersOf's `v.judge !== f.raiser` (measured: basis {a:1,d:0} →
   // tier Confirmed where the alias spelling gives Singleton) and, as an
   // out-of-contract `judge`, report.js :: columnFor's vote→column join.
-  const { input: applied, debateFindings } = applyDebate({
+  const { input: debatedInput, debateFindings } = applyDebate({
     tallyInput: stampedInput, provisionalRecord, defenseByRaiser, revoteByJudge, aliasOf });
-  const debatedInput = round.forInput(applied); // a round that did not read throughout drops meta.judgesRead
   debatedInput.runStats = [...(debatedInput.runStats || []),
     ...debateRunStatsRows({ defenseLegs: defenseResults.map(d => d.leg), revoteLegs,
       // v4.7 D2/E4: the retained loser legs from every raiser's defense repair

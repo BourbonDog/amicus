@@ -75,4 +75,14 @@ describe('run.json treeJudges', () => {
     await go({ treeJudges: false });
     expect(runState.readRun(runDir)).not.toHaveProperty('treeJudges');
   });
+
+  // Owner decision 12: reading judges lift no mark, so the tally input says nothing about reading.
+  test('a run whose judges read writes no judgesRead key into tally-input.json or tally.json', async () => {
+    const { exitCode } = await go({ treeJudges: true });
+    expect(exitCode).toBe(0);
+    for (const f of ['tally-input.json', 'tally.json']) {
+      const doc = JSON.parse(fs.readFileSync(path.join(runDir, f), 'utf8'));
+      expect(doc.meta).not.toHaveProperty('judgesRead');
+    }
+  });
 });

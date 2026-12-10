@@ -260,7 +260,7 @@ async function runCouncil(options, deps = {}) {
         // the single seam meta.seats enters through. The final input is derived by
         // SPREAD (run-finish.js:36), not rebuilt, so both the provisional and the
         // debated input inherit it from here.
-        seats: o.seats, judgeMaterial: require('./coverage').judgesSawMaterial(o), judgesRead: o.judgesRead === true, // #307: emit-when-true; run-assemble.js :: buildTallyInput
+        seats: o.seats, judgeMaterial: require('./coverage').judgesSawMaterial(o), // #307: emit-when-true; run-assemble.js :: buildTallyInput
       });
       // v4.9 W5.3: emit-when-'task' as a pure meta TAIL; review meta stays untouched.
       if (o.intent === 'task') { input.meta = { ...input.meta, intent: 'task' }; }
