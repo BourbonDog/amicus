@@ -156,7 +156,7 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
       // relaunch condition); reddens tests/council/judge-tree-stage2.test.js "a promoted judge's relaunch carries role judge and the same bundle; its repair and an ordinary judge's repair carry neither role nor directory".
       ...(isPromotedLeg(leg) && attempts === 1 ? judgeLaunchOpt(ctx, fresh === true) : {}),
     });
-    ctx.addWave(solo.wave); if (fresh === true) { judgesReadAfter(ctx, 'a judge relaunch'); } // #307 r2: the relaunch read; is the copy still there?
+    ctx.addWave(solo.wave); if (fresh === true && solo.wave) { judgesReadAfter(ctx, 'a judge relaunch'); } // #307 r2: the relaunch read (and launched); is the copy still there?
     if (isAbortExit(solo.exitCode)) {
       // Abort paths add no rows (aborted runs never reach tally) — extraRows
       // is returned only for shape consistency, never read past this point.

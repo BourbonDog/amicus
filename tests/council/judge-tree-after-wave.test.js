@@ -6,7 +6,9 @@
 // lost-copy path with the record kept (that wave read): `coverage.tools.judges` and `treeJudges: true` stay,
 // `treeJudgesSkipped` is recorded, one line on `judge-tree-lost` (a Note on a default run, a Notice and exit 2 on a
 // typed one) says the copy was found gone after the wave, and later legs run with no tools. The run's own cleanup of
-// the copy comes after the engine returns and is never reported. The debate round's case is in
+// the copy is never reported because every check runs inside runCouncil and the CLI releases the copy only after
+// runCouncil returns; that release point is pinned by tests/cli-council-run-tree.test.js ("--tree-from a folder:
+// runCouncil gets a live tree, ... the copy is released after"). The debate round's case is in
 // tests/council/judge-tree-debate-relaunch.test.js.
 const fs = require('fs');
 const os = require('os');
@@ -147,13 +149,18 @@ describe('the copy is checked again after the judge wave returns', () => {
     expect(runState.readRun(o.runDir).treeJudgesSkipped).toBeUndefined();
   });
 
-  test('the run\'s own cleanup after the engine returns is never reported', async () => {
-    const { ctx, o, treeDir } = makeRun({ onWave: (opts) => okWave([mkLeg('gemini', GOOD_A, opts.waveId, 1), mkLeg('gpt', GOOD_B, opts.waveId, 2)]) });
+
+  // Fix round 1 (B-M4): a relaunch that launched nothing (a budget refusal returns `wave: null`) had no legs that
+  // could have failed to open files, so the after-check does not run for it, as run-stage2.js guards the judge wave.
+  test('a reading relaunch that launched nothing (wave null): no after-check, no line', async () => {
+    const { ctx, o, solos } = makeRun({
+      onWave: (opts) => okWave([mkLeg('gemini', 'deliberating only', opts.waveId, 1, { promoted: true }), mkLeg('gpt', GOOD_B, opts.waveId, 2)]),
+      onSolo: (opts, treeDir) => { gone(treeDir); return { wave: null, exitCode: 1 }; },
+    });
     await runStage2(ctx, stage2Args());
-    gone(treeDir);   // what the CLI's tree.release() does once runCouncil has returned (cli-council-run-tree.js)
+    expect(solos[0].role).toBe('judge');
     expect(lostNotes(ctx)).toHaveLength(0);
     expect(o.judgeTree).toBe(true);
-    expect(runState.readRun(o.runDir).treeJudgesSkipped).toBeUndefined();
   });
 
   test('the copy gone when a reading relaunch returns: one Note naming the relaunch', async () => {

@@ -244,15 +244,6 @@ describe('the copy is checked again when the round\'s last wave returns', () => 
     expect(lost(notes).map((n) => n.why)).toEqual([WHY]);
   });
 
-  test('the copy present when the round ends, then removed by the run\'s own cleanup: no line', async () => {
-    const { ctx, o, notes, gone } = makeRun({ s2Read: true });
-    await go(ctx, inputOf());
-    gone();   // what the CLI's tree.release() does once runCouncil has returned
-    expect(notes).toHaveLength(0);
-    expect(o.judgeTree).toBe(true);
-    expect(readRun().treeJudgesSkipped).toBeUndefined();
-  });
-
   test('a round that did not read (reading off) says nothing at its end, copy or no copy', async () => {
     const { ctx, notes } = makeRun({ reading: false, rmAfter: 'r-rv' });
     await go(ctx, inputOf());
