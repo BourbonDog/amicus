@@ -157,8 +157,9 @@ Key semantics:
   `; judges: no tools, material prepared for judges in full`, or `; judges: no tools, material prepared for judges: <shown> of <total> characters`
   when the material was cut to fit the judge bundle's cap. On a run whose judges read the copy (see
   [Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy)), `no tools` reads
-  `glob, grep, read`, the judge tools `tools.judges` lists; a run whose copy was gone when a judge
-  or debate leg needed it lists none. A record read back from disk is dropped
+  `glob, grep, read`, the judge tools `tools.judges` lists. A run whose copy was gone before any
+  judge wave was launched with read tools lists none; a run whose copy went after one was keeps the
+  three tools, with `treeJudgesSkipped` beside them in `run.json`. A record read back from disk is dropped
   (and prints no line) when its `shown` exceeds its `total`, when only one of the two is present, or when
   `judgeMaterial` is not two whole numbers with `shown <= total`. The report header
   and the Workspace print it as one `Coverage: …` line; without the flag the line says the totals

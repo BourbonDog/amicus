@@ -131,12 +131,19 @@ describe('a promoted relaunch re-checks the copy', () => {
 describe('a reading round lifts no mark (owner decision 12)', () => {
   const unchecked = (input) => tally(input).findings.find(f => f.id === 'C1').tier;
 
-  test('the round read throughout: the marked two-agree finding is Unchecked before and after, and the debated input is a non-reading run\'s', async () => {
+  // The input carries the `judgesRead: true` key an unreleased build of this branch wrote, so the round reads and the
+  // input says so: the mark still stands at both tallies. Reddens under tally.js's named mutant LIFTONREAD.
+  test('the round read throughout on an input carrying judgesRead: true: the marked two-agree finding is Unchecked before and after the round', async () => {
     const input = inputOf();
+    input.meta = { ...input.meta, judgesRead: true };
     expect(unchecked(input)).toBe('Unchecked');
     const reading = await go(makeRun({ s2Read: true }).ctx, input);
+    expect(reading.debatedInput.meta.judgesRead).toBe(true);   // the round neither adds nor drops meta keys
     expect(unchecked(reading.debatedInput)).toBe('Unchecked');
-    expect(reading.debatedInput.meta).toEqual(input.meta);
+  });
+
+  test("the round read throughout: the debated input is the same as a non-reading run's", async () => {
+    const reading = await go(makeRun({ s2Read: true }).ctx, inputOf());
     const plain = await go(makeRun({ reading: false }).ctx, inputOf());
     expect(reading.debatedInput).toEqual(plain.debatedInput);
   });

@@ -586,7 +586,7 @@ function getTools() {
       'anonymized peer cross-review → deterministic tally → non-bench chair ' +
       'synthesis → verdict.json + report.html, without any orchestrating agent. ' +
       'A review run whose project is inside a git repository gives its seats a read-only copy of the repository by ' +
-      'default, and the files they open are sent to the seat models\' providers (see tree). Judges and debate legs can open files in the same copy by default; what they open goes to the provider each judge or debate leg runs on (see treeJudges).' +
+      'default, and the files they open are sent to the seat models\' providers (see tree). Judges and debate legs can open files in the same copy by default; what they open goes to the provider each judge or debate leg runs on (see treeJudges). ' +
       'Returns {runId, runDir} immediately (async). Preferred: call amicus_wait ' +
       'with the runId; re-call while it returns timedOut: true. Artifacts land ' +
       'in runDir. Exit semantics: run.json status complete (full run), partial ' +
@@ -682,7 +682,7 @@ function getTools() {
       ),
       // #307 step 4: src/mcp-council-tree.js :: resolveMcpTree turns it into --tree-judges / --no-tree-judges.
       treeJudges: z.boolean().optional().describe(
-        'Judges and debate legs open files in the copy the seats read with read, glob and grep (never webfetch or websearch); what those tools return goes to the provider each judge or debate leg runs on.Judges are the seat models and may open files they did not open as seats; the chair cannot open the copy. On by default when the run has a copy; false turns it off. true makes it a requirement and is refused when the run has no copy (tree "none", a task run, or a default copy that was skipped).'
+        'Judges and debate legs open files in the copy the seats read with read, glob and grep (never webfetch or websearch); what those tools return goes to the provider each judge or debate leg runs on. Judges are the seat models and may open files they did not open as seats; the chair cannot open the copy. On by default when the run has a copy; false turns it off. true makes it a requirement and is refused when the run has no copy (tree "none", a task run, or a default copy that was skipped).'
       ),
       agent: z.enum(['Plan', 'Build']).optional().describe(
         'Task runs only: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). Refused on a review run.'

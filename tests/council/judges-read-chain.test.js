@@ -21,7 +21,10 @@ const inputFor = (extra) => buildTallyInput({
   judgeResults: ['b', 'c'].map((judge) => ({ ok: true, judge, order: ['a'], adjudications: [{ id: 'F1', verdict: 'agree' }] })),
 });
 
-test('a run whose judges read the copy, with the material cut: no judgesRead key anywhere, and the two-agree finding stays Unchecked at every hop', () => {
+// What this test proves: buildTallyInput drops a judgesRead argument, so no hop carries the key, and with the material
+// cut the two-agree finding stays Unchecked. The input never carries judgesRead, so tally.js's LIFTONREAD mutant does not
+// redden it; the guard for that is tests/council/tally.test.js "marked, two agrees, judgesRead alone is Unchecked".
+test('a judgesRead argument is dropped by buildTallyInput; with the material cut no hop carries the key and the two-agree finding stays Unchecked', () => {
   const cut = 'x'.repeat(JUDGE_MATERIAL_CAP_CHARS + 1);
   expect(judgesSawMaterial({ briefing: cut })).toBe(false);          // the material was cut: judgeMaterial stays out
   // `judgesRead: true` is what an unreleased build of this branch passed here; buildTallyInput takes no such argument now.
