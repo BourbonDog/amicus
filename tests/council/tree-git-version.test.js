@@ -108,6 +108,22 @@ describe('a partial clone on git older than 2.45', () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain('older than 2.45');
   });
+
+  // #307 follow-ups Task 7: the refusal in the brackets already names --tree-from and 2.45, so only r.remedy and the
+  // notice's ending tell the two notices apart.
+  test('a default copy refused for old git carries a remedy that does not say --tree', async () => {
+    const { OLD_GIT_REMEDY, treeDefaultSkipped } = require('../../src/council/tree-default-text');
+    const r = await build({ ...SOURCES[0][1], defaulted: true }, fakeGit({ version: 'git version 2.44.0', partial: true }).deps);
+    expect(r.ok).toBe(false);
+    expect(typeof OLD_GIT_REMEDY).toBe('string');
+    expect(r.remedy).toBe(OLD_GIT_REMEDY);
+    const notice = treeDefaultSkipped(r.message, r.remedy);
+    expect(notice).not.toContain('pass --tree to');
+    expect(notice.endsWith(`; ${OLD_GIT_REMEDY}, or pass --no-tree to silence this notice.`)).toBe(true);
+    const typed = await build({ ...SOURCES[0][1], runId: 'v1t' }, fakeGit({ version: 'git version 2.44.0', partial: true }).deps);
+    expect(typed.ok).toBe(false);
+    expect('remedy' in typed).toBe(false);
+  });
 });
 
 describe('council round 2 C4: only a set value that applies to this repository is a partial clone', () => {

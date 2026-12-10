@@ -282,7 +282,7 @@ describe('I1: a default tree that cannot be built is skipped, a typed one is ref
     const d = await checkCouncilRunTree({ args: {}, project: tmp, runId: 'x' }, { buildTreeSnapshot: async () => { throw new Error('kaput'); } });
     expect(d.error).toBeNull();
     await d.around(async () => 0);
-    expect(stderr()).toMatch(/was skipped \(the copy failed \(kaput\)\)/);
+    expect(stderr()).toMatch(/was skipped \(the copy failed \(Error\)\)/);
   });
 });
 

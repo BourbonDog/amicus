@@ -48,6 +48,9 @@ function localToolsReason(what) {
   return `this run's seats use local tools on the live project folder (${text.typedText(what)}), and the two cannot be combined`;
 }
 
+/** #307 follow-ups: the closing remedy of a default copy skipped on git older than 2.45 (--tree is refused the same way). */
+const OLD_GIT_REMEDY = 'to give the seats a copy, pass --tree-from <dir> on a prepared folder or upgrade git to 2.45 or later';
+
 const EMPTY_REASON = 'the copy would hold no files';
 /** @param {string} own the flag (or 'the run folder') that holds the source @returns {string} */
 const collision = (own) => `${own} holds the whole folder the seats would read`;
@@ -56,4 +59,4 @@ const collisionRefusal = (own, src) => `${own} names a folder that holds all of 
 /** @returns {string} */
 const emptyRefusal = (src) => `${src} would give the seats a copy with no files to read; name a source that holds files`;
 
-module.exports = { treeDefaultOn, treeDefaultSkipped, localToolsSkipped, localToolsReason, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, collision, collisionRefusal, emptyRefusal };
+module.exports = { treeDefaultOn, treeDefaultSkipped, localToolsSkipped, localToolsReason, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, OLD_GIT_REMEDY, collision, collisionRefusal, emptyRefusal };

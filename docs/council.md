@@ -764,7 +764,7 @@ tells the seat to report what it could not see.
 refuses a run that worked before. The run proceeds briefing-only and prints one Notice,
 `the working-tree copy a review run makes by default was skipped (<reason>), so the seats have no read access this run and see the briefing only; pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`
 The reasons include: the copy is over the caps (below); git is older than 2.45 and the repository
-is a partial clone; git failed or timed out (60 seconds per git call); no temporary folder could be
+is a partial clone (that notice ends `to give the seats a copy, pass --tree-from <dir> on a prepared folder or upgrade git to 2.45 or later, or pass --no-tree to silence this notice.`, because `--tree` would be refused for the same reason); git failed or timed out (60 seconds per git call); no temporary folder could be
 made; the copy would hold no files; one of this run's own record paths (`--out-dir`,
 `--claude-review`, `--coverage`) holds the whole repository; the source lies inside a folder the copy
 leaves out whole (below); any other failure to build the copy

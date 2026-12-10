@@ -86,7 +86,9 @@ async function snapshotFromGit(opts, deps) {
   const inside = require('./tree-source-root').protectedRootRefusal(root, { defaulted: opts.defaulted === true }); // council round 2 B1: before any other git read
   if (inside) { return inside.remedy ? { ...bad(`Error: ${inside.sentence}`), remedy: inside.remedy } : bad(`Error: ${inside.sentence}.`); } // a default's reason sits in the notice's brackets
   const oldGit = oldGitPartialCloneRefusal(root, deps); // before any other git read here; nothing is created yet
-  if (oldGit) { return bad(oldGit); }
+  // A default's notice closes with OLD_GIT_REMEDY, not the generic --tree tip (--tree is refused the same way). Named mutant
+  // "OLDGITNOREMEDY": `if (oldGit) { return bad(oldGit); }`; reddens tests/council/tree-git-version.test.js "a default copy refused for old git carries a remedy that does not say --tree".
+  if (oldGit) { return opts.defaulted === true ? { ...bad(oldGit), remedy: require('./tree-default-text').OLD_GIT_REMEDY } : bad(oldGit); }
   let commit = null;
   if (opts.source === 'ref') {
     const r = git.resolveRef(root, opts.ref, deps);

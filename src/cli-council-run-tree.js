@@ -15,7 +15,7 @@ const { isLocal } = require('./council/seat-tools');
 const { collapseExcerpt } = require('./utils/text-sanitize');
 const text = require('./council/tree-text');
 const dflt = require('./council/tree-default-text');
-const { skipRecord } = require('./council/tree-outcome');
+const { skipRecord, errorTypeAndCode } = require('./council/tree-outcome');
 const { negatedFlag, TRUE_WORD, FALSE_WORD } = require('./cli-negated-flag');
 
 const refuse = (message, hint) => ({ error: { code: ERROR_CODES.BAD_ARGS, message: `Error: ${message}`, ...(hint ? { hint } : {}) } });
@@ -237,7 +237,7 @@ async function decideTree({ args, project, intent, toolIds, agentOverride, runId
   const cautioned = cautionedSeats([...(bench || []), critic]);
   let built;
   try { built = await (deps.buildTreeSnapshot || require('./council/tree-snapshot').buildTreeSnapshot)(opts, deps); } catch (err) {
-    built = { ok: false, code: ERROR_CODES.BAD_ARGS, message: `Error: the copy failed (${err && err.message})` };
+    built = { ok: false, code: ERROR_CODES.BAD_ARGS, message: `Error: the copy failed (${errorTypeAndCode(err)})` };
   }
   if (!built.ok) {
     // A default nobody typed never refuses a run that worked before: it goes ahead without a tree and says so.

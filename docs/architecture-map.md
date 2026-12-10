@@ -774,7 +774,7 @@ evals/
 | `council/tree-git-above.js` | #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository. | `gitAncestorCheck()`, `gitAncestorOf()`, `gitAboveReason()`, `GIT_ABOVE_HINT` |
 | `council/tree-git-version.js` | #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from | `oldGitPartialCloneRefusal()`, `parseGitVersion()` |
 | `council/tree-git.js` | #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's | `runGit()`, `gitTopLevel()`, `listWorkingTree()`, `resolveRef()`, `listRef()` |
-| `council/tree-outcome.js` | #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped | `skipRecord()`, `recordTreeRefusal()`, `treeStatusOf()`, `checkFailedReason()` |
+| `council/tree-outcome.js` | #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped | `skipRecord()`, `recordTreeRefusal()`, `treeStatusOf()`, `checkFailedReason()`, `errorTypeAndCode()` |
 | `council/tree-plain-repo.js` | #307 step 3b, wave 2 (owner ruling "B", 2026-12-08). Over MCP (`--tree-roots` given) a `--tree-ref` copy reads git | `plainRepoRefusal()`, `PLAIN_REPO_REASON` |
 | `council/tree-records-git.js` | #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule). | `findRecords()` |
 | `council/tree-records.js` | #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by | `UNDECIDABLE`, `decideContent()`, `listFolderFiles()`, `diskReader()`, `detectRecords()` |

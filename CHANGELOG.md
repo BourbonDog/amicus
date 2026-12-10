@@ -122,6 +122,8 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   check that skips a substitute priced over the per-$/Mtok cap always used the built-in $60 per
   million tokens: your `maxCostPerMtok` was ignored, and `--no-cost-gate` did not lift it. It now
   uses the cap the run uses, on the command line, over MCP and in every council wave.
+- **A tree step that fails unexpectedly no longer records the error's message.** The recorded reason (`run.json` `treeSkipped.reason`, the refusal of a typed tree flag, and the MCP status) gave the error's code, or its message when it had none, and a message can hold a path in your repository. It now names the error's type and code only, for example `the check before the copy failed (Error, code EACCES)` or `(TypeError)`. A copy that fails while it is made says `the copy failed (<type>, code <code>)` the same way.
+- **On git older than 2.45, the notice for a skipped default copy of a partial clone no longer suggests `--tree`**, which is refused for the same reason. It now ends `to give the seats a copy, pass --tree-from <dir> on a prepared folder or upgrade git to 2.45 or later, or pass --no-tree to silence this notice.`
 
 ### Known limits of this release
 

@@ -101,12 +101,17 @@ test('treeStatusOf: notRegular is said when non-zero, and only then', () => {
 });
 
 // Council round 1 D1 on PR 326.
-test('checkFailedReason names a code, else one line of the message', () => {
-  const eacces = Object.assign(new Error('EACCES: permission denied, scandir /a'), { code: 'EACCES' });
-  expect(checkFailedReason(eacces)).toBe('the check before the copy failed (EACCES)');
-  expect(checkFailedReason(new Error('first\nsecond'))).toBe('the check before the copy failed (first second)');
-  expect(checkFailedReason(Object.assign(new Error('odd'), { code: 'not a code' }))).toBe('the check before the copy failed (odd)');
+test("checkFailedReason names the error's type and code, never its message", () => {
+  const eacces = Object.assign(new Error("EACCES: permission denied, scandir '/repo/secret'"), { code: 'EACCES' });
+  expect(checkFailedReason(eacces)).toBe('the check before the copy failed (Error, code EACCES)');
+  expect(checkFailedReason(eacces)).not.toContain('/repo');
+  expect(checkFailedReason(new Error('first\nsecond'))).toBe('the check before the copy failed (Error)');
+  expect(checkFailedReason(Object.assign(new Error('odd'), { code: 'not a code' }))).toBe('the check before the copy failed (Error)');
   expect(checkFailedReason(undefined)).toBe('the check before the copy failed (unknown error)');
+  expect(checkFailedReason(Object.assign(new TypeError('x'), { code: 'ERR_INVALID_ARG_TYPE' }))).toBe('the check before the copy failed (TypeError, code ERR_INVALID_ARG_TYPE)');
+  expect(checkFailedReason('boom')).toBe('the check before the copy failed (a thrown string)');
+  expect(checkFailedReason({ code: 'EPERM' })).toBe('the check before the copy failed (unnamed error, code EPERM)');
+  expect(checkFailedReason(Object.assign(new Error('x'), { name: 'bad name /p' }))).toBe('the check before the copy failed (unnamed error)');
 });
 
 test('skipRecord drops the copy folder, either separator, and keeps a temp root or repository folder', () => {

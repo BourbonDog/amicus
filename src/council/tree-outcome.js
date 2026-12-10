@@ -33,16 +33,29 @@ function withoutCopyFolder(s) {
 }
 
 /**
- * Why the tree step stopped on an unexpected throw (council round 1 D1 on PR 326): the error's code when it has one
- * (EACCES, ELOOP), else its message on one line of at most 200 characters. The callers record it through skipRecord
- * or recordTreeRefusal, which drop the copy's folder.
+ * An unexpected error named by its type and code (`Error, code EACCES`, `TypeError`), never its message: a message can
+ * hold a path in the repository, and the reason it goes into reaches run.json and the MCP status (#307 follow-ups).
+ * A name or code that does not look like one is not said; a primitive is named by its type.
+ * @param {unknown} err @returns {string}
+ */
+function errorTypeAndCode(err) {
+  if (err === null || err === undefined) { return 'unknown error'; }
+  if (typeof err !== 'object' && typeof err !== 'function') { return `a thrown ${typeof err}`; }
+  // Named mutant "MESSAGESAID": `const type = String(err.message)`; reddens tests/council/tree-outcome.test.js "checkFailedReason names the error's type and code, never its message".
+  const type = typeof err.name === 'string' && /^[A-Z][A-Za-z0-9]{0,39}$/.test(err.name) ? err.name : 'unnamed error';
+  // Named mutant ANYCODE: drop the pattern test (any `code` text is then said); reddens tests/council/tree-outcome.test.js "checkFailedReason names the error's type and code, never its message".
+  const code = typeof err.code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(err.code) ? err.code : null;
+  return code ? `${type}, code ${code}` : type;
+}
+
+/**
+ * Why the tree step stopped on an unexpected throw (council round 1 D1 on PR 326): the error's type and code, never
+ * its message (a message can hold a path in the repository, which would reach run.json and the MCP status). The
+ * callers record it through skipRecord or recordTreeRefusal, which drop the copy's folder.
  * @param {unknown} err @returns {string}
  */
 function checkFailedReason(err) {
-  // Named mutant ANYCODE: drop the pattern test (any `code` text is then said in place of the message).
-  const code = err && typeof err.code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(err.code) ? err.code : null;
-  const said = code || collapseExcerpt(String((err && err.message) || err || 'unknown error'), 200);
-  return `the check before the copy failed (${said})`;
+  return `the check before the copy failed (${errorTypeAndCode(err)})`;
 }
 
 /** @param {string} reason a skip reason, as the notice names it @returns {{reason: string}} one line, <= 400 characters, no `Error: ` lead, no copy folder */
@@ -93,4 +106,4 @@ function treeStatusOf(run) {
   return { state: 'pending' };
 }
 
-module.exports = { skipRecord, recordTreeRefusal, treeStatusOf, checkFailedReason };
+module.exports = { skipRecord, recordTreeRefusal, treeStatusOf, checkFailedReason, errorTypeAndCode };
