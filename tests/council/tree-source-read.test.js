@@ -10,7 +10,7 @@
  * Named mutants (each restored by editing):
  * - IDENTITYSKIPPED: drop the dev/ino comparison: "a file replaced by another between lstat and open ..." reddens.
  * - IDENTITYASNUMBER: compare with Number() in place of BigInt(): "an fstat that agrees only as a double is not-file" reddens.
- * - READBYPATH: fs.readFileSync(file) for fs.readFileSync(fd): "a file replaced after the fstat is read from the
+ * - READBYPATH: read by the name (fs.readFileSync(file)) in place of the descriptor: "a file replaced after the fstat is read from the
  *   descriptor ..." reddens.
  * - READUNBOUNDED: replace the chunked read with fs.readFileSync(fd): "a file that grows after the lstat is too-big, and no
  *   more than maxBytes plus one chunk is requested" reddens.

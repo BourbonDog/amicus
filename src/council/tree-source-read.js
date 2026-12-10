@@ -82,7 +82,7 @@ function readSourceFile(file, maxBytes, deps = {}) {
     // Named mutant "READBYPATH": read by the name (fs.readFileSync(file)) in place of the descriptor; reddens tests/council/tree-source-read.test.js "a file replaced after the fstat is read from the descriptor: the copy holds the original bytes".
     // Named mutant "READUNBOUNDED": replace the next line's readBounded(io, fd, maxBytes) with fs.readFileSync(fd); reddens tests/council/tree-source-read.test.js "a file that grows after the lstat is too-big, and no more than maxBytes plus one chunk is requested".
     const data = deps.readFile ? deps.readFile(file, fd) : readBounded(io, fd, maxBytes);
-    return data && data.length <= maxBytes ? { ok: true, data } : no('too-big'); // grew after the lstat: refused, and the chunked read stopped at the cap
+    return data && data.length <= maxBytes ? { ok: true, data } : no('too-big'); // grew after the lstat: refused (the chunked read stopped at the cap; a `readFile` seam's result is checked here)
   } catch (err) {
     return no(err && err.code === 'ERR_FS_FILE_TOO_LARGE' ? 'too-big' : 'unreadable');
   } finally { closeQuietly(io, fd); }
