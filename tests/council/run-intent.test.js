@@ -149,6 +149,25 @@ describe('#339 follow-up: intent, then agent, refused before any engine server s
     expect(c.n).toBe(0);
   });
 
+  // Council r1 C2: an intent that cannot be turned into text is refused like any unknown one, never thrown.
+  // Named mutant "INTENTCOERCED": restore the bare `${o.intent}` interpolation in run-early-refusal.js; reddens "an intent that cannot be turned into text ...".
+  test('an intent that cannot be turned into text is a BAD_ARGS refusal, not a throw', async () => {
+    const { earlyRefusal } = require('../../src/council/run-early-refusal');
+    expect(earlyRefusal({ intent: 'bogus' }).message).toBe("Error: intent must be 'task' or 'review' (omitted means review); got 'bogus'");
+    const bad = { toString() { throw new Error('no'); } };
+    for (const intent of [Symbol('x'), bad, null, 7]) {
+      let r;
+      expect(() => { r = earlyRefusal({ intent }); }).not.toThrow();
+      expect(r.code).toBe('BAD_ARGS');
+      expect(r.message).toMatch(new RegExp(`; got a ${typeof intent} value$`));
+    }
+    const c = { n: 0 };
+    const { exitCode, run } = await runCouncil({ ...baseOptions(tmp), intent: Symbol('x') }, deps(countingLaunchers(c)));
+    expect(exitCode).toBe(1);
+    expect(run.error.code).toBe('BAD_ARGS');
+    expect(c.n).toBe(0);
+  });
+
   test('an unknown intent is refused before any engine server starts', async () => {
     const d = engineDeps();
     const { exitCode } = await runCouncil({ ...baseOptions(tmp), intent: 'bogus' }, d);
