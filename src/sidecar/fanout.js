@@ -285,7 +285,7 @@ async function runFanout(options) {
   const signalled = waveAbort.signal();
   const wave = buildWaveResult({
     waveId, legs: legDocs, promptMeta: options.promptMeta || null, pack: options.pack || metaPack, tag: options.tag || metaTag, createdAt, completedAt,
-    status: signalled ? 'aborted' : null, notices: [...notices, ...legDocs.map(d => d && d.fallbackNotRouted && d.fallbackNotRouted.notice)], // #307 r2: mergeNotices keeps the strings
+    status: signalled ? 'aborted' : null, notices: [...notices, ...legDocs.map(d => d && d.fallbackSkipped && d.fallbackSkipped.notice)], // #307 r2: mergeNotices keeps the strings
   });
   const exitCode = signalled
     ? (signalled === 'SIGINT' ? 130 : 143)

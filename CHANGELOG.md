@@ -108,12 +108,14 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   configuration), the setting its seats were routed under. A substitute that cannot be routed under
   it is not launched, and the next entry of the chain is tried instead (a skipped entry does not
   count against `maxSubstitutions`); when none routes, the leg keeps its failure. The leg records
-  every skipped entry in `fallbackNotRouted.candidates` (each with the router's own reason when it
-  gave one, so a typo in `fallbacks.chains` is not mistaken for a gateway problem). A fan-out puts
-  one `Notice:` per leg in the wave's `notices`. A council run, from the command line or over MCP,
-  records one `Note:` per leg on the `fallback-not-routed` channel (`kind: "info"`: the leg's own
-  loss keeps its own note and exit code) in `run.json` and wherever the run's notes are shown. A
-  run with neither setting routes substitutes as before.
+  every skipped entry in `fallbackSkipped.candidates`, with why it was skipped (`not-routed`, with
+  the router's own reason when it gave one, so a typo in `fallbacks.chains` is not mistaken for a
+  gateway problem; or `over-cap`, with the cap that applied). A substitute that cannot be routed on
+  a run with neither setting is recorded the same way and still ends the leg's substitutions. A
+  fan-out puts one `Notice:` per leg in the wave's `notices`. A council run, from the command line
+  or over MCP, records one `Note:` per leg on the `fallback-skipped` channel (`kind: "info"`: the
+  leg's own loss keeps its own note and exit code) in `run.json` and wherever the run's notes are
+  shown.
 - **A fallback substitute is held to your price cap, and `--no-cost-gate` lifts it (#307).** The
   check that skips a substitute priced over the per-$/Mtok cap always used the built-in $60 per
   million tokens: your `maxCostPerMtok` was ignored, and `--no-cost-gate` did not lift it. It now

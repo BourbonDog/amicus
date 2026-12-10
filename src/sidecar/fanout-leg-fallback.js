@@ -12,7 +12,6 @@
  */
 
 const fs = require('fs');
-const { logger } = require('../utils/logger');
 const { isCount } = require('../utils/pricing');
 const { classifyLegError, isRetryable } = require('../utils/error-classify');
 const { deriveChain } = require('./fallback-chains');
@@ -201,7 +200,7 @@ async function runLegWithFallback(args, deps = {}) {
   let attempt = 0;    // count of actual runs beyond the primary (bounded by maxSubstitutions)
   let chainIdx = 0;    // chain cursor: candidates tried OR skipped (budget, or unroutable under a gateway setting), monotonic
   let last;
-  const notRouted = []; // #307 council r3 item 1: every candidate skipped as unroutable under the gateway setting
+  const skipped = []; // #307 council r3 item 1, #339 follow-up: every candidate skipped (unroutable, or over the cap)
   const typedGateway = args.gatewayMode && args.gatewayMode !== 'auto' ? args.gatewayMode : undefined;
   const costCap = require('./budget').substituteCostCap(args); // #339 follow-up: the run's cap, none under --no-cost-gate
 
@@ -233,10 +232,10 @@ async function runLegWithFallback(args, deps = {}) {
     const cls = classifyLegError(last.reason || last.error);
     if (!fallback.enabled || !isRetryable(cls) || attempt >= fallback.maxSubstitutions || chainIdx >= chain.length) { break; }
 
-    // Walk the chain forward from chainIdx: an over-cap candidate is skipped
-    // (spec §6.2 per-$/Mtok guard) and the walk tries the NEXT entry; so is one
-    // that cannot be routed under a gateway setting (#307 council r3 item 1). On an
-    // automatic run a route-resolution failure stops the whole loop outright (spec 8).
+    // Walk the chain forward from chainIdx: an over-cap candidate (spec §6.2 per-$/Mtok
+    // guard) and one that cannot be routed under a gateway setting (#307 council r3
+    // item 1) are recorded and skipped, and the walk tries the NEXT entry. On an automatic
+    // run a route failure is recorded and stops the whole loop outright (spec 8).
     let substituteId = null;
     let acceptedGateway = null;
     let routeFailed = false;
@@ -251,14 +250,16 @@ async function runLegWithFallback(args, deps = {}) {
       catch { route = { kind: 'error' }; }
       // RouteResult is keyed by `.kind` ('resolved'|'selection_required'|'error') — no `.ok` field.
       if (!route || route.kind !== 'resolved') {
+        // Named mutant "AUTOUNRECORDED" (tests/sidecar/runleg-fallback.test.js): move this push after the break below.
+        skipped.push({ model: next, skip: 'not-routed', reason: route && route.reason, from: currentModel, cls });
         // Named mutant "NOTROUTEDSTOPS" (tests/sidecar/runleg-fallback.test.js): `if (true) {` for `if (!typedGateway) {`.
         if (!typedGateway) { routeFailed = true; break; }
-        notRouted.push({ model: next, reason: route && route.reason, from: currentModel, cls });
         continue;
       }
       const candidateId = route.executableId || route.model || next;
       if (isOverBudgetSubstitute(candidateId, costCap)) {
-        logger.warn('Fallback substitute over the per-$/Mtok cap — trying the next chain entry', { legId, candidate: candidateId });
+        // Named mutant "OVERCAPUNRECORDED" (tests/sidecar/runleg-fallback.test.js): delete this push.
+        skipped.push({ model: next, skip: 'over-cap', reason: null, from: currentModel, cls });
         continue;
       }
       substituteId = candidateId;
@@ -278,9 +279,9 @@ async function runLegWithFallback(args, deps = {}) {
   const finalUsage = sumAttemptUsage(attempts);
   const doc = { ...last, legId, model: currentModel, modelInput: leg.modelInput, usage: finalUsage, attempts };
   if (attempt > 0) { doc.fallback = { from: leg.model, reason: reasonClass, attempts: attempt }; }
-  if (notRouted.length) { // the record and its notice: src/sidecar/fallback-not-routed.js
-    doc.fallbackNotRouted = require('./fallback-not-routed').notRoutedRecord({ skipped: notRouted, legId,
-      gateway: typedGateway, ran: attempts.slice(1).map((a) => a.model), status: last.status });
+  if (skipped.length) { // the record and its notice: src/sidecar/fallback-skipped.js
+    doc.fallbackSkipped = require('./fallback-skipped').skippedRecord({ skipped, legId, gateway: typedGateway || 'auto',
+      cap: costCap, ran: attempts.slice(1).map((a) => a.model), status: last.status });
   }
   return doc;
 }

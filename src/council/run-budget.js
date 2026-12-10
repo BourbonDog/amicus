@@ -132,9 +132,9 @@ function createBudget({ allLegs, maxCost, runDir, degrade, write }) {
     if (!wave) { return; }
     if (wave.waveId) { releaseBudget(wave.waveId); }
     if (Array.isArray(wave.legs)) { legs.push(...wave.legs); }
-    // #307 council r2 fix round 1 (B-I2): a substitute the fan-out could not route under the run's gateway is a note. Named
-    // mutant "NOTROUTEDUNNOTED" (tests/council/fallback-not-routed-note.test.js): delete the next line.
-    if (degrade) { for (const n of require('./fallback-not-routed-note').fallbackNotRoutedNotes(wave)) { degrade.note(n); } }
+    // #307 council r2 fix round 1 (B-I2): a substitute the fan-out skipped (unroutable, or over the cap) is a note. Named
+    // mutant "NOTROUTEDUNNOTED" (tests/council/fallback-skipped-note.test.js): delete the next line.
+    if (degrade) { for (const n of require('./fallback-skipped-note').fallbackSkippedNotes(wave)) { degrade.note(n); } }
   };
 
   /**

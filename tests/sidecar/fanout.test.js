@@ -1170,13 +1170,13 @@ describe('runFanout orchestrator', () => {
       const loop = mockResolveRouteForLaunch.mock.calls.filter(loopCall);
       expect(loop).toHaveLength(1);
       expect(loop[0][0]).toMatchObject({ model: 'openrouter/a/cheap', gatewayMode: 'openrouter' });
-      expect(wave.legs[0].fallbackNotRouted).toMatchObject({ gateway: 'openrouter', candidates: [{ model: 'openrouter/a/cheap', reason: 'no_key_for_vendor' }] });
-      // #307 council r3 A2/D3 (verify only): the second leg carries no `fallbackNotRouted`, and its `undefined` entry never
+      expect(wave.legs[0].fallbackSkipped).toMatchObject({ gateway: 'openrouter', candidates: [{ model: 'openrouter/a/cheap', skip: 'not-routed', reason: 'no_key_for_vendor' }] });
+      // #307 council r3 A2/D3 (verify only): the second leg carries no `fallbackSkipped`, and its `undefined` entry never
       // reaches the wave (result-schema.js :: buildWaveResult keeps only non-empty strings, process-notices.js :: mergeNotices).
-      expect('fallbackNotRouted' in wave.legs[1]).toBe(false);
-      expect(wave.notices).toEqual([wave.legs[0].fallbackNotRouted.notice]);
+      expect('fallbackSkipped' in wave.legs[1]).toBe(false);
+      expect(wave.notices).toEqual([wave.legs[0].fallbackSkipped.notice]);
       const onDisk = JSON.parse(fsReal.readFileSync(pathReal.join(project, '.claude', 'amicus_sessions', 'gwwave1', 'wave.json'), 'utf-8'));
-      expect(onDisk.notices).toEqual([wave.legs[0].fallbackNotRouted.notice]);
+      expect(onDisk.notices).toEqual([wave.legs[0].fallbackSkipped.notice]);
     } finally {
       mockResolveRouteForLaunch.mockImplementation(async ({ model }) => ({
         kind: 'resolved', executableId: model,

@@ -37,7 +37,7 @@ src/
 │   ├── debate-relaunch.js  # Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8).
 │   ├── debate.js
 │   ├── doctor-seat-promotion.js
-│   ├── fallback-not-routed-note.js  # #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch because
+│   ├── fallback-skipped-note.js  # #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch: one
 │   ├── findings-lost-note.js
 │   ├── findings-repair-engine.js
 │   ├── findings.js
@@ -189,7 +189,7 @@ src/
 │   ├── electron-state.js  # Electron install-state probes (#76).
 │   ├── electron-trust.js  # Electron artifact TRUST core — the digest anchor and the gate. (The third
 │   ├── fallback-chains.js
-│   ├── fallback-not-routed.js
+│   ├── fallback-skipped.js
 │   ├── fanout-budget.js
 │   ├── fanout-leg-fallback.js
 │   ├── fanout-leg-meta.js  # A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate;
@@ -702,7 +702,7 @@ evals/
 | `council/debate-relaunch.js` | Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8). | `legOpts()`, `debateRound()`, `retryLaunch()` |
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
 | `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
-| `council/fallback-not-routed-note.js` | #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch because | `fallbackNotRoutedNotes()` |
+| `council/fallback-skipped-note.js` | #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch: one | `fallbackSkippedNotes()` |
 | `council/findings-lost-note.js` |  | `findingsLostNote()`, `noteFindingsLost()` |
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
@@ -838,7 +838,7 @@ evals/
 | `sidecar/electron-state.js` | Electron install-state probes (#76). | `electronDirFor()`, `probeElectronState()` |
 | `sidecar/electron-trust.js` | Electron artifact TRUST core — the digest anchor and the gate. (The third | `electronTrustPolicy()`, `resolveAnchor()`, `expectedDigest()`, `verifyArtifactBytes()`, `sha256Bytes()` |
 | `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
-| `sidecar/fallback-not-routed.js` |  | `notRoutedRecord()`, `reasonsClause()` |
+| `sidecar/fallback-skipped.js` |  | `skippedRecord()`, `reasonsClause()`, `skipsClause()` |
 | `sidecar/fanout-budget.js` |  | `preflightBudget()` |
 | `sidecar/fanout-leg-fallback.js` |  | `runLegWithFallback()`, `recordAttemptSpend()`, `sumAttemptUsage()` |
 | `sidecar/fanout-leg-meta.js` | A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate; | `writeLegPatch()`, `clearAttemptFields()` |
