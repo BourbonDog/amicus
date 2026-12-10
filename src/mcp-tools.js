@@ -588,7 +588,7 @@ function getTools() {
       'anonymized peer cross-review → deterministic tally → non-bench chair ' +
       'synthesis → verdict.json + report.html, without any orchestrating agent. ' +
       'A review run whose project is inside a git repository gives its seats a read-only copy of the repository by ' +
-      'default, and the files they open are sent to the seat models\' providers (see tree). ' +
+      'default, and the files they open are sent to the seat models\' providers (see tree). Judges and debate legs can open files in the same copy by default; what they open goes to each judge\'s provider (see treeJudges). ' +
       'Returns {runId, runDir} immediately (async). Preferred: call amicus_wait ' +
       'with the runId; re-call while it returns timedOut: true. Artifacts land ' +
       'in runDir. Exit semantics: run.json status complete (full run), partial ' +
@@ -665,7 +665,8 @@ function getTools() {
         'repository gives each seat a temporary read-only copy of the files git tracks in that repository\'s top folder ' +
         '(current content, uncommitted edits included). Left out of the copy: secret and common credential files by name, ' +
         'instruction files, engine configuration, the .git folder, links, and amicus\'s own records. The files a seat opens ' +
-        'are sent to that seat\'s model provider, and the reviews that quote them go to the judges and the chair. The copy is ' +
+        'are sent to that seat\'s model provider, and the reviews that quote them go to the judges and the chair. ' +
+        'By default the judges and debate legs can also open files in the copy (see treeJudges); the chair cannot. The copy is ' +
         'made only when the repository\'s top folder is at or below a folder the MCP client opened, a folder ' +
         'AMICUS_PROJECT_ROOTS lists, the project folder, or the system temp folder. The project folder counts ' +
         'only when it lies at or below one of those, AMICUS_PROJECT_DIR or the folder the server was started in. ' +
@@ -683,7 +684,7 @@ function getTools() {
       ),
       // #307 step 4: src/mcp-council-tree.js :: resolveMcpTree turns it into --tree-judges / --no-tree-judges.
       treeJudges: z.boolean().optional().describe(
-        'Judges and debate legs can open files in the copy the seats read (read, glob, grep). On by default when the run has a copy; false turns it off. true is refused when the run has no copy: with tree "none", with agent, and on a task run.'
+        'Judges and debate legs open files in the copy the seats read with read, glob and grep (never webfetch or websearch); what those tools return goes to the provider each judge runs on. Judges are the seat models and may open files they did not open as seats; the chair cannot open the copy. On by default when the run has a copy; false turns it off. true makes it a requirement and is refused when the run has no copy (tree "none", a task run, or a default copy that was skipped).'
       ),
       agent: z.enum(['Plan', 'Build']).optional().describe(
         'Task runs only: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). Refused on a review run.'
