@@ -625,8 +625,12 @@ describe('runLegWithFallback routes a substitute under the run\'s gateway settin
       fallback: { enabled: true, maxSubstitutions: 2, chains: {}, ...(extra.fallback || {}) },
       catalog: [{ id: OPUS }, { id: SONNET }],
       ...(extra.gatewayMode !== undefined ? { gatewayMode: extra.gatewayMode } : {}),
+      ...(extra.args || {}),
     }, { runOnce, resolveRoute, spendDir: project }).then((doc) => ({ doc, project }));
   };
+  const A = 'anthropic/claude-a-unroutable';
+  const B = 'anthropic/claude-b-routable';
+  const byModel = (table) => jest.fn(async (r) => table[r.model]);
   const resolved = (gateway) => jest.fn(async (r) => ({ kind: 'resolved', executableId: r.model, gateway }));
   const unroutable = () => jest.fn(async () => ({ kind: 'error', reason: 'no_key_for_vendor' }));
 
@@ -698,10 +702,7 @@ describe('runLegWithFallback routes a substitute under the run\'s gateway settin
   // Named mutant "NOTROUTEDSTOPS" (src/sidecar/fanout-leg-fallback.js): `if (true) {` for `if (!typedGateway) {` in the
   // walk, so a route failure ends the chain under a gateway setting too.
   describe('an unroutable candidate under a gateway setting is skipped, not the end of the chain', () => {
-    const A = 'anthropic/claude-a-unroutable';
-    const B = 'anthropic/claude-b-routable';
     const chainAB = { chains: { [OPUS]: [A, B] } };
-    const byModel = (table) => jest.fn(async (r) => table[r.model]);
 
     test('chain [unroutable, routable]: the second launches, the first is recorded, the skip uses no substitution', async () => {
       const runOnce = jest.fn(failFirst);
@@ -752,7 +753,7 @@ describe('runLegWithFallback routes a substitute under the run\'s gateway settin
         const runOnce = jest.fn(failFirst);
         const resolveRoute = byModel({ [X]: { kind: 'resolved', executableId: X, gateway: 'direct' },
           [A]: { kind: 'error', reason: 'no_key_for_vendor' }, [B]: { kind: 'resolved', executableId: B, gateway: 'direct' } });
-        const { doc } = await run({ gatewayMode: 'direct', fallback: { chains: { [OPUS]: [X, A, B] }, maxSubstitutions: 1 } }, resolveRoute, runOnce);
+        const { doc } = await run({ gatewayMode: 'direct', fallback: { chains: { [OPUS]: [X, A, B] }, maxSubstitutions: 1 }, args: { maxCostPerMtok: 60 } }, resolveRoute, runOnce);
         expect(runOnce.mock.calls.map((c) => c[0].model)).toEqual([OPUS, B]);
         expect(doc.status).toBe('complete');
         expect(doc.fallback).toMatchObject({ attempts: 1 });
@@ -769,6 +770,48 @@ describe('runLegWithFallback routes a substitute under the run\'s gateway settin
       expect(runOnce).toHaveBeenCalledTimes(1);
       expect(doc.status).toBe('error');
       expect('fallbackNotRouted' in doc).toBe(false);
+    });
+  });
+
+  // #339 follow-up (#307): the substitute's per-$/Mtok cap is the run's (budget.js :: substituteCostCap), not the
+  // built-in $60 alone: the caller's maxCostPerMtok, else the config's, and none under --no-cost-gate.
+  // Named mutants "CAPIGNORESCONFIG" and "NOCOSTGATEIGNORED" (src/sidecar/budget.js).
+  describe('the substitute price cap is the run\'s own', () => {
+    const X = 'anthropic/claude-x-twenty'; // $20/Mtok
+    const Y = 'anthropic/claude-y-hundred'; // $100/Mtok
+    const priced = () => jest.spyOn(require('../../src/utils/model-catalog'), 'readCache').mockReturnValue({ models: [
+      { id: X, pricing: { prompt: '0.00002', completion: '0.00002' } },
+      { id: Y, pricing: { prompt: '0.0001', completion: '0.0001' } }] });
+    const routeAll = () => byModel({ [X]: { kind: 'resolved', executableId: X, gateway: 'direct' },
+      [Y]: { kind: 'resolved', executableId: Y, gateway: 'direct' }, [B]: { kind: 'resolved', executableId: B, gateway: 'direct' } });
+
+    test('a configured cap of 10 skips a $20/Mtok substitute and runs the next', async () => {
+      const spy = priced();
+      try {
+        const runOnce = jest.fn(failFirst);
+        await run({ gatewayMode: 'direct', fallback: { chains: { [OPUS]: [X, B] } }, args: { maxCostPerMtok: 10 } }, routeAll(), runOnce);
+        expect(runOnce.mock.calls.map((c) => c[0].model)).toEqual([OPUS, B]);
+      } finally { spy.mockRestore(); }
+    });
+
+    test('--no-cost-gate launches a substitute over the default $60 cap', async () => {
+      const spy = priced();
+      try {
+        const runOnce = jest.fn(failFirst);
+        const { doc } = await run({ gatewayMode: 'direct', fallback: { chains: { [OPUS]: [Y] } }, args: { noCostGate: true } }, routeAll(), runOnce);
+        expect(runOnce.mock.calls.map((c) => c[0].model)).toEqual([OPUS, Y]);
+        expect(doc.status).toBe('complete');
+      } finally { spy.mockRestore(); }
+    });
+
+    test('with no cap given, the config\'s maxCostPerMtok applies', async () => {
+      const spy = priced();
+      const cfgSpy = jest.spyOn(require('../../src/utils/config'), 'loadConfig').mockReturnValue({ maxCostPerMtok: 10 });
+      try {
+        const runOnce = jest.fn(failFirst);
+        await run({ gatewayMode: 'direct', fallback: { chains: { [OPUS]: [X, B] } } }, routeAll(), runOnce);
+        expect(runOnce.mock.calls.map((c) => c[0].model)).toEqual([OPUS, B]);
+      } finally { cfgSpy.mockRestore(); spy.mockRestore(); }
     });
   });
 });

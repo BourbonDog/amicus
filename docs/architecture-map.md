@@ -814,7 +814,7 @@ evals/
 | `sidecar/aliases-ui.js` | `amicus aliases --ui` (#238 D4): the Electron setup window opened on the Routing step. | `handleAliasesUi()` |
 | `sidecar/aliases-unpin.js` | `amicus aliases --unpin <name>` (#238 F6, R1) — moved verbatim out of | `handleUnpin()` |
 | `sidecar/aliases.js` | `amicus aliases` (#238 D4) — the user's alias map as a standing command. | `handleAliases()`, `collectAliasView()`, `renderAliasList()`, `buildAliasesDoc()`, `loadDeps()` |
-| `sidecar/budget.js` |  | `checkBudget()`, `formatBudgetError()`, `DEFAULT_MAX_COST_PER_MTOK`, `ASSUMED_OUTPUT_TOKENS` |
+| `sidecar/budget.js` |  | `checkBudget()`, `formatBudgetError()`, `substituteCostCap()`, `DEFAULT_MAX_COST_PER_MTOK`, `ASSUMED_OUTPUT_TOKENS` |
 | `sidecar/child-sessions.js` |  | `collectSubtreeUsage()`, `subtreeIsUnknown()`, `SUBTREE_MAX_DEPTH`, `SUBTREE_MAX_SESSIONS` |
 | `sidecar/context-builder.js` | Context Builder Module | `buildContext()`, `parseDuration()`, `resolveSessionFile()`, `applyContextFilters()`, `findCoworkSession()` |
 | `sidecar/continue.js` | Sidecar Continue Operations - Handles continuing from previous sessions | `loadPreviousSession()`, `buildContinuationContext()`, `createContinueSessionMetadata()`, `continueSidecar()` |

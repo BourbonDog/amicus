@@ -1186,6 +1186,33 @@ describe('runFanout orchestrator', () => {
     }
   });
 
+  // #339 follow-up (#307): runFanout threads its maxCostPerMtok and noCostGate into the substitution loop, so a
+  // substitute is held to the run's cap, and --no-cost-gate lifts it. Only the substitute is priced: a priced primary
+  // would be refused by the wave's own pre-flight (fanout-budget.js) at a cap of 10 before any leg ran.
+  // Named mutant "COSTCAPUNTHREADED" (src/sidecar/fanout.js): drop the two keys from the runLeg args.
+  it("runFanout holds a substitute to the run's maxCostPerMtok and lifts it under noCostGate", async () => {
+    const CHEAP = 'openrouter/a/cheap';
+    mockLookupPricing.mockImplementation((id) => (id === CHEAP ? { prompt: 0.00002, completion: 0.00002 } : null)); // $20/Mtok
+    mockRunHeadless.mockImplementation(async (m, _s, _u, taskId) => (taskId.endsWith('-1') && !String(m).includes('cheap')
+      ? { summary: '', completed: false, timedOut: false, aborted: false, taskId, toolCalls: [], error: 'HTTP 429 Too Many Requests' }
+      : legOk(taskId)));
+    const fallback = { enabled: true, maxSubstitutions: 1, chains: { 'openrouter/a/b': [CHEAP] } };
+    const ranCheap = () => mockRunHeadless.mock.calls.filter((c) => String(c[0]).includes('cheap')).length;
+    try {
+      const held = await runFanout({ ...baseOpts(), waveId: 'capwave1', fallback, maxCostPerMtok: 10 });
+      expect(held.wave.legs[0].status).toBe('error');
+      expect(held.wave.legs[0].fallback).toBeUndefined();
+      expect(ranCheap()).toBe(0);
+
+      const lifted = await runFanout({ ...baseOpts(), waveId: 'capwave2', fallback, maxCostPerMtok: 10, noCostGate: true });
+      expect(ranCheap()).toBe(1);
+      expect(lifted.wave.legs[0].status).toBe('complete');
+      expect(lifted.wave.legs[0].fallback).toMatchObject({ from: 'openrouter/a/b' });
+    } finally {
+      mockLookupPricing.mockReturnValue(null);
+    }
+  });
+
   it('validation failure returns error-doc (not a wave), leaves no wave directory behind', async () => {
     // Pre-creation pre-flight errors (invalid models list) emit an error-doc, not a wave-doc.
     // Source: WS-2 coupling change — failPre returns { wave: null, errorDoc, exitCode: 1 }.

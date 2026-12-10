@@ -114,6 +114,10 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   records one `Note:` per leg on the `fallback-not-routed` channel (`kind: "info"`: the leg's own
   loss keeps its own note and exit code) in `run.json` and wherever the run's notes are shown. A
   run with neither setting routes substitutes as before.
+- **A fallback substitute is held to your price cap, and `--no-cost-gate` lifts it (#307).** The
+  check that skips a substitute priced over the per-$/Mtok cap always used the built-in $60 per
+  million tokens: your `maxCostPerMtok` was ignored, and `--no-cost-gate` did not lift it. It now
+  uses the cap the run uses, on the command line, over MCP and in every council wave.
 
 ### Known limits of this release
 

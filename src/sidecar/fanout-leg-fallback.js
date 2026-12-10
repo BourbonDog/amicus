@@ -159,16 +159,15 @@ function sumAttemptUsage(attempts) {
 /**
  * Per-$/Mtok hard-cap check for ONE fallback substitute candidate (spec
  * §6.2). Minimal inline version of budget.js's checkBudget threshold, applied
- * to a single model instead of a leg list. Unpriced (direct-provider,
- * pricing:null) candidates are never treated as over-cap — unknown cost is
- * not exceeded cost.
+ * to a single model instead of a leg list. `cap` is the run's own
+ * (budget.js :: substituteCostCap); `null`, under --no-cost-gate, is no cap.
+ * Unpriced (direct-provider, pricing:null) candidates are never treated as
+ * over-cap — unknown cost is not exceeded cost.
  */
-function isOverBudgetSubstitute(modelId, maxCostPerMtok) {
-  const { lookupPricing } = require('../utils/pricing');
-  const { DEFAULT_MAX_COST_PER_MTOK } = require('./budget');
-  const pricing = lookupPricing(modelId);
+function isOverBudgetSubstitute(modelId, cap) {
+  if (cap === null) { return false; }
+  const pricing = require('../utils/pricing').lookupPricing(modelId);
   if (!pricing) { return false; }
-  const cap = (typeof maxCostPerMtok === 'number' && maxCostPerMtok > 0) ? maxCostPerMtok : DEFAULT_MAX_COST_PER_MTOK;
   return Math.max(pricing.prompt * 1e6, pricing.completion * 1e6) > cap;
 }
 
@@ -204,6 +203,7 @@ async function runLegWithFallback(args, deps = {}) {
   let last;
   const notRouted = []; // #307 council r3 item 1: every candidate skipped as unroutable under the gateway setting
   const typedGateway = args.gatewayMode && args.gatewayMode !== 'auto' ? args.gatewayMode : undefined;
+  const costCap = require('./budget').substituteCostCap(args); // #339 follow-up: the run's cap, none under --no-cost-gate
 
   for (;;) {
     const startedAt = new Date().toISOString();
@@ -257,7 +257,7 @@ async function runLegWithFallback(args, deps = {}) {
         continue;
       }
       const candidateId = route.executableId || route.model || next;
-      if (isOverBudgetSubstitute(candidateId, args.maxCostPerMtok)) {
+      if (isOverBudgetSubstitute(candidateId, costCap)) {
         logger.warn('Fallback substitute over the per-$/Mtok cap — trying the next chain entry', { legId, candidate: candidateId });
         continue;
       }

@@ -269,7 +269,7 @@ async function runFanout(options) {
         timeoutMs, agent: options.agent, client, server,
         summaryLength: options.summaryLength, variant, quiet: options.quiet,
         foldNonce, directory: options.directory, follow,
-        fallback: options.fallback, catalog: options.catalog, noOutputBackstopMs: options.noOutputBackstopMs, gatewayMode: options.gatewayMode, // #307 r2: a substitute routes under it
+        fallback: options.fallback, catalog: options.catalog, noOutputBackstopMs: options.noOutputBackstopMs, gatewayMode: options.gatewayMode, maxCostPerMtok: options.maxCostPerMtok, noCostGate: options.noCostGate, // #307 r2: a substitute routes under it; #339 follow-up: the substitute price cap (named mutant "COSTCAPUNTHREADED": drop these two keys)
       });
     }));
   } finally {
