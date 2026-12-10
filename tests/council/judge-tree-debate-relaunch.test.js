@@ -50,7 +50,7 @@ const TREE_TOOLS = ['glob', 'grep', 'read'];
  * `s2Read`: the Stage-2 judge wave was launched with read tools (`o.judgesRead`); a reading run's run.json and coverage
  * record are seeded as run.js and coverage.js leave them before Stage 2.
  */
-function makeRun({ reading = true, onSolo, onWave, rmAfter, s2Read = false } = {}) {
+function makeRun({ reading = true, onSolo, onWave, rmAfter, s2Read = false, refused } = {}) {
   const treeDir = path.join(tmp, 'copy');
   fs.mkdirSync(treeDir, { recursive: true });
   const notes = [], solos = [], waves = [];
@@ -65,6 +65,8 @@ function makeRun({ reading = true, onSolo, onWave, rmAfter, s2Read = false } = {
     launchers: {
       launchSolo: async (opts) => {
         solos.push(opts);
+        // `refused`: this launch comes back as a budget refusal does (run-launch.js: `wave: null`, exit 1), after `rmAfter`.
+        if (refused === opts.waveId) { if (rmAfter === opts.waveId) { gone(); } return { wave: null, leg: null, exitCode: 1 }; }
         const l = (onSolo || (() => mkLeg('gemini', GOOD_A, opts.waveId)))(opts);
         if (rmAfter === opts.waveId) { gone(); }
         return { wave: { status: 'complete', legs: l ? [l] : [] }, leg: l, exitCode: 0 };
@@ -242,6 +244,21 @@ describe('the copy is checked again when the round\'s last wave returns', () => 
     expect(solos[0].role).toBe('judge');
     expect(waves).toHaveLength(0);
     expect(lost(notes).map((n) => n.why)).toEqual([WHY]);
+  });
+
+  // #307 council r3 item 2: `ask` answering true is not a launch that read. A round whose only reading launch came back
+  // with no wave (a budget refusal) ran no leg that could have lost the copy, so its end says nothing.
+  // Named mutant "ROUNDREADWITHOUTWAVE" (src/council/debate-relaunch.js): `if (reads === true) {` for
+  // `if (reads === true && wave) {` in `ran`.
+  test('the round\'s only reading launch came back with no wave, copy gone: no line, treeJudgesSkipped unset', async () => {
+    const { ctx, o, solos, waves, notes } = makeRun({ s2Read: true, rmAfter: 'r-d1', refused: 'r-d1' });
+    await go(ctx, inputOf());
+    expect(solos.map((s) => s.waveId)).toEqual(['r-d1']);
+    expect(solos[0].role).toBe('judge');  // it was asked for as a reading launch
+    expect(waves).toHaveLength(0);
+    expect(lost(notes)).toHaveLength(0);
+    expect(o.treeJudgesSkipped).toBeUndefined();
+    expect(readRun().treeJudgesSkipped).toBeUndefined();
   });
 
   test('a round that did not read (reading off) says nothing at its end, copy or no copy', async () => {

@@ -58,7 +58,7 @@ async function runDefenseSolo(ctx, raiserKey, findings, idx, aliasOf, round) {
   // abort-cascade fix must hold for debate stages too.
   runState.appendStageWave(ctx.o.runDir, 'debate-defense', waveId);
   const res = await ctx.launchers.launchSolo({ ...legOpts(ctx, waveId), ...round.launchOpt(reads), model: raiserAlias, prompt: brief });
-  ctx.addWave(res.wave);
+  ctx.addWave(round.ran(reads, res.wave)); // #307 council r3 item 2: the round reads only once a reading launch returned a wave
   if (isAbortExit(res.exitCode)) { return { raiser: raiserKey, aborted: res.exitCode }; }
   let leg = res.leg && res.leg.status === 'complete' ? res.leg : null;
   // A dead leg gets the SAME spec §5.7 fallback the parser applies to a block-level

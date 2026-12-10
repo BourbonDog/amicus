@@ -218,7 +218,7 @@ async function runRevoteWave(ctx, judgeKeys, bundleFindings, judgeSeats, aliasOf
   // on a real paid wave, not a test failure.
   const res = await ctx.launchers.launchWave({
     ...legOpts(ctx, waveId), ...round.launchOpt(reads), models: judgeKeys.map(aliasOf), prompt: bundle });
-  ctx.addWave(res.wave);
+  ctx.addWave(round.ran(reads, res.wave)); // #307 council r3 item 2 (debate-relaunch.js :: debateRound)
   if (isAbortExit(res.exitCode)) { return { aborted: res.exitCode }; }
   const byJudge = {}, legs = [];
   // v4.7 D2/E4: mirrors runDefenseSolo's supersededLeg/repairLeg — one list each,

@@ -25,21 +25,24 @@ function legOpts(ctx, waveId) {
 /**
  * The debate round's reading state.
  * @param {{o: object, degrade: {note: Function}}} ctx
- * @returns {{ask: function(string): boolean, launchOpt: function(boolean): object, end: function(): void}}
+ * @returns {{ask: function(string): boolean, launchOpt: function(boolean): object, ran: function(boolean, object|null): (object|null), end: function(): void}}
  *   `ask(stage)` is called once by each fresh launch, into a local that launch uses for its text and its options: true
  *   while the copy is usable (a `true` is never cached; a lost copy stays lost because `judgesReadNow` turned `o.judgeTree` off).
- *   `launchOpt(reads)` is the judge role and the copy for a reading launch, nothing otherwise.
+ *   `launchOpt(reads)` is the judge role and the copy for a reading launch, nothing otherwise. `ran(reads, wave)` is
+ *   called with each fresh launch's answer and returned wave, and returns that wave.
  */
 function debateRound(ctx) {
-  let read = false;   // some launch of this round was given read tools (a relaunch reads only after its first launch did)
+  let read = false;   // some launch of this round read and came back with a wave (a relaunch reads only after its first launch did)
   return {
     ask(stage) {
       // Named mutant "ROUNDMEMOISED": `ask` caches a true answer for the round (`if (this.cached) { return true; }` before the call, `this.cached = true` on a true); reddens tests/council/judge-tree-debate-relaunch.test.js "the copy removed after the defence solo and before the re-vote wave: the wave is no-tools, one note".
-      const reads = judgesReadNow(ctx, stage);
-      if (reads) { read = true; }
-      return reads;
+      return judgesReadNow(ctx, stage);
     },
     launchOpt(reads) { return judgeLaunchOpt(ctx, reads); },
+    // #307 council r3 item 2: a reading launch that came back with no wave (a budget refusal) ran no leg, as run-stage2.js's
+    // `if (reads && wave)`. Named mutant "ROUNDREADWITHOUTWAVE": `if (reads === true) {`; reddens
+    // tests/council/judge-tree-debate-relaunch.test.js "the round's only reading launch came back with no wave, copy gone: no line, treeJudgesSkipped unset".
+    ran(reads, wave) { if (reads === true && wave) { read = true; } return wave; },
     // #307 council r2 item 2: once the round's last wave has returned, a round that read checks the copy again
     // (judge-tree.js :: judgesReadAfter). Named mutant "ROUNDENDSILENT": make `end` a no-op; reddens
     // tests/council/judge-tree-debate-relaunch.test.js "the copy gone when the round's last wave returns: one Note, the record kept".
