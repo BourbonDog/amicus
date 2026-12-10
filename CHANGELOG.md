@@ -12,8 +12,8 @@ word for it. This changes what leaves your machine: every file a judge or debate
 that leg's model provider. It is on by default whenever the run has a copy, from the command line
 and over MCP; `--no-tree-judges` (over MCP, `treeJudges: false`) turns it off. The chair still has
 no tools. Two flags now refuse what 4.19.0 accepted: `--agent` is no longer accepted on a review
-run (task runs keep it), and `--no-tree` refuses a false or unknown value it used to ignore, such
-as `--no-tree=false` (write `--tree`, or drop the flag). With fallback on, a substitute is now held
+run (task runs keep it), and `--no-tree` refuses a value it used to ignore, unless it is a true
+word written with `=`: `--no-tree=false`, for one (write `--tree`, or drop the flag). With fallback on, a substitute is now held
 to your `maxCostPerMtok` (`--no-cost-gate` lifts that cap), which can change what a run spends in
 either direction, and is routed under the run's gateway setting. The upgrade notes under Changed
 cover the judges, the two refused flags and the price cap.
@@ -62,17 +62,20 @@ cover the judges, the two refused flags and the price cap.
   when the engine rendered the council agents differently, and the refusal when the engine cannot
   list its agents, no longer offer `--agent Plan` on a review run; on a task run they read as
   before.
-- **Upgrade note (breaking): `--no-tree` refuses a value other than a true word (#307).** In
+- **Upgrade note (breaking): `--no-tree` takes no value but an inline true word (#307).** In
   4.19.0 `--no-tree` ignored any value given with it: `--no-tree=false`, like any other
-  `--no-tree=<value>`, ran briefing-only without a word, as the bare flag does. Now `--no-tree` takes no value or a true word (`true`,
-  `1`, `yes`, `on`, `y`, in any case), which means what the bare flag means, and anything else
-  stops `council run` before anything is launched (exit 1, `BAD_ARGS`). A false word (`false`,
-  `0`, `no`, `off`, `n`) gives `--no-tree does not take a false value (--no-tree=false): write
+  `--no-tree=<value>`, ran briefing-only without a word, as the bare flag does. Now `--no-tree`
+  takes no value, or a true word written with `=` (`true`, `1`, `yes`, `on`, `y`, in any case),
+  which means what the bare flag means, and any other value written with `=` stops `council run`
+  before anything is launched (exit 1, `BAD_ARGS`). A false word (`false`, `0`, `no`, `off`,
+  `n`) gives `--no-tree does not take a false value (--no-tree=<word>): write
   --tree to require the copy, or drop --no-tree for the default`; any other inline value gives
   `--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to
   require the copy`; a true or false word written after a space (`--no-tree false`) gives `--no-tree
   does not take a separate value: ...`. Any other word after a space is not read as the flag's
   value: it is left as a stray word and the run goes ahead briefing-only, as the bare flag says.
+  With a typed `--tree` on the same command line, any word left over is refused instead, with
+  `--tree`'s own sentence.
   The new `--no-tree-judges` (Added) reads a value the same way, with its own sentences: a false
   word is refused with a pointer to `--tree-judges`, and `--tree-judges=false --no-tree-judges` is
   refused with `--tree-judges=false and --no-tree-judges both turn judge reading off; give one of

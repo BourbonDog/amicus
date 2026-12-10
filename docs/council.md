@@ -645,7 +645,7 @@ working folder is that copy and nothing else; they never read the live project f
 Give at most one of the three source flags. `--tree` takes no value: `--tree main` and
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
 `--tree-from` need one. `--no-tree` takes no value either: `--no-tree=<true word>` is
-`--no-tree`, a false word is refused (`--no-tree does not take a false value (--no-tree=false):
+`--no-tree`, a false word is refused (`--no-tree does not take a false value (--no-tree=<word>):
 write --tree to require the copy, or drop --no-tree for the default`), and any other inline value,
 or a true or false word written after a space (`--no-tree false`), is refused. Any other word after
 `--no-tree` (`--no-tree main`) is not read as its value: it is left as a stray word, and the run
@@ -1029,13 +1029,15 @@ each other; give one`, or, when `--tree-judges` was given a false word, `--tree-
 any case: a true word is `true`, `1`, `yes`, `on` or `y`; a false word is `false`, `0`, `no`, `off`
 or `n`. `--tree-judges=<true word>` is `--tree-judges` and `--tree-judges=<false word>` is
 `--no-tree-judges`. `--no-tree-judges=<true word>` is `--no-tree-judges`; a false word is refused:
-`--no-tree-judges does not take a false value (--no-tree-judges=false): write --tree-judges to
+`--no-tree-judges does not take a false value (--no-tree-judges=<word>): write --tree-judges to
 require judge reading, or drop --no-tree-judges for the default`. Any other value is refused before
 anything is launched (`--no-tree-judges takes no value (or true): write --no-tree-judges alone to
 turn judge reading off, or --tree-judges to require it`), and so is a true or false word written
 after a space (`--no-tree-judges does not take a separate value: write --no-tree-judges alone to
 turn judge reading off, or --tree-judges to require it`); any other word after it is left as a
-stray word, and judge reading is off, as the bare flag says.
+stray word, and judge reading is off, as the bare flag says. With a typed `--tree` on the same
+command line, any word left over is refused instead, with `--tree`'s own sentence (`--tree takes
+no value, but '<word>' follows it: ...`).
 A saved pack cannot carry either flag, so a run from a pack reads by default.
 
 **What is sent to the model providers.** The judges are the models that reviewed as seats, and a
@@ -1048,9 +1050,11 @@ reach the chair as verdicts and rankings only, with no reasons. A
 judge or debate leg never has `webfetch` or `websearch`, whatever the seats were given. With
 fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whose model fails on a
 rate limit or an overload can be replaced by another model from its fallback chain. That model may
-run on a provider no seat used, its route is resolved under the run's `--gateway` setting (a chain
-entry that cannot be routed under it is skipped for the next one, and the run's
-`fallback-skipped` note names it), and it opens the copy as the judge it replaces would have.
+run on a provider no seat used, and its route is resolved under the run's gateway setting
+(`--gateway direct` or `--gateway openrouter`, else `routing.prefer: "openrouter"`): under such a
+setting a chain entry that cannot be routed is skipped for the next one, and with automatic
+routing one that cannot be routed ends that judge's substitutions; either way the run's
+`fallback-skipped` note names it. It opens the copy as the judge it replaces would have.
 Debate legs are not substituted. To keep judges and debate legs off the copy, pass
 `--no-tree-judges`. See [PRIVACY.md](../PRIVACY.md).
 
