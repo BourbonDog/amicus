@@ -249,6 +249,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
             code: 'BAD_ARGS',
             message: 'Error: the council agents could not be verified against the run\'s engine '
               + `(${sharedServer ? 'the shared server answered without an agent list' : 'no shared server was available to answer the agent list'}); `
+              // Named mutant "UNVERIFIEDAGENTALWAYS": replace `o.intent === 'task'` below with `true`; reddens tests/council/agent-review-refusal.test.js "the unverifiable-agent-list message: review drops --agent, task is byte-identical".
               + (o.intent === 'task' // #307 step 4 part 2: only a task run still has --agent as a way out
                 ? 'nothing was launched; --agent Plan runs every leg on the engine\'s own Plan agent as v4.9.7 did '
                   + '(reads, searches and shell allowed; edits denied), knowingly and without the allowlist'

@@ -32,6 +32,7 @@ function renderMismatchMessage(reason, dir, agent, checked, intent) {
       + `and amicus refused the run. Such a file is ${WHERE}. Remove that entry, or run with --no-trust-project-config `
       + 'when it is the project\'s file. Nothing was launched.';
   }
+  // Named mutant "MISMATCHAGENTALWAYS": replace `intent === 'task'` in the closing sentence with `true`; reddens tests/council/agent-review-refusal.test.js "the render-mismatch message: a review run stops offering --agent, a task run is unchanged".
   return 'Error: the engine rendered the council agents differently from what this run registered '
     + `(${runText(reason)}, directory ${runText(dir)}) — an opencode.json or .opencode/agent file the engine loads for `
     + `that directory (${WHERE}) defines council-seat/council-support${(checked || agent) === 'council-judge' ? '/council-judge' : ''} and alters them; remove those entries, or run with `
