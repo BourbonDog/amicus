@@ -91,14 +91,6 @@ describe('inside a git repository', () => {
     expect(stderr()).not.toContain(text.AGENT_REVIEW_DEPRECATED);
   });
 
-  test('--agent Build on a review run builds none and prints the deprecation, then why no copy was made', async () => {
-    expect(await handleCouncilRun(argsBase({ agent: 'Build' }))).toBe(0);
-    expect('tree' in opts()).toBe(false);
-    expect(stderr()).toContain(`${text.AGENT_REVIEW_DEPRECATED}\n${LOCAL_NOTICE('--agent Build')}\n`);
-    expect(stderr().split(LOCAL_NOTICE('--agent Build')).length - 1).toBe(1);
-    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
-  });
-
   // Council round 4 D4. Named mutant LOCALTOOLSSILENT (cli-council-run-tree.js: return noTreeResult(agentNotice) for a
   // local --tools / --agent run again, with no notice): reddens. Which runs get a tree is unchanged: none here.
   test('--tools read with an --out-dir outside the project builds none and says once, on stderr, why no copy was made', async () => {
@@ -298,8 +290,8 @@ describe('a skipped default copy is carried as skipped.reason, the same words as
     });
 
     test('the handler hands runCouncil treeSkipped, and nothing when the copy is made', async () => {
-      expect(await handleCouncilRun(argsBase({ agent: 'Build' }))).toBe(0);
-      expect(opts().treeSkipped.reason).toContain('(--agent Build)');
+      expect(await handleCouncilRun(argsBase({ tools: 'read', 'out-dir': path.join(outside, 'run') }))).toBe(0);
+      expect(opts().treeSkipped.reason).toContain('(--tools read)');
       runCouncil.mockClear();
       expect(await handleCouncilRun(argsBase())).toBe(0);
       expect('treeSkipped' in opts()).toBe(false);

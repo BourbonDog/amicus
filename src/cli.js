@@ -692,8 +692,9 @@ Subcommands for 'council':
                                 does not hold under it) — the CLI warns when
                                 you opt any of them in. --tools and --agent
                                 cannot be combined.
-                                --agent Plan|Build runs every leg on the
-                                engine's own agent instead (the escape hatch; no
+                                --agent Plan|Build (task mode only; refused on
+                                a review run) runs every leg on the engine's
+                                own agent instead (the escape hatch; no
                                 council agents, no allowlist). Plan's legs,
                                 judges and chair included, can read, search and
                                 run commands (edits denied); Build's can also

@@ -94,10 +94,9 @@ describe('forwarded to runCouncil', () => {
 describe('typed off is never a refusal', () => {
   test.each([
     ['--no-tree', ['--no-tree', '--no-tree-judges'], {}],
-    ['--agent', ['--no-tree-judges'], { agent: 'Plan' }],
     ['a task run', ['--no-tree-judges'], { intent: 'task' }],
     ['a local tool', ['--no-tree-judges'], { tools: 'read' }],
-    ['--tree-judges=false', ['--tree-judges=false'], { agent: 'Plan' }],
+    ['--tree-judges=false', ['--tree-judges=false'], { tools: 'read' }],
   ])('with %s the run goes ahead with treeJudges: false', async (_n, argv, extra) => {
     expect(await run(argv, extra)).toBe(0);
     expect(forwarded().treeJudges).toBe(false);
@@ -114,7 +113,6 @@ describe('validated before the engine starts', () => {
     ['typed on with --no-tree', ['--tree-judges', '--no-tree'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
     ['typed on with --tree=false', ['--tree-judges', '--tree=false'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
     ['typed on with a task run', ['--tree-judges'], { intent: 'task' }, text.TREE_JUDGES_NO_COPY('a task run makes no copy')],
-    ['typed on with --agent', ['--tree-judges'], { agent: 'Plan' }, text.TREE_JUDGES_NO_COPY("--agent runs every leg on the engine's own agent, not on a copy")],
     ['typed on with a local tool', ['--tree-judges'], { tools: 'read,webfetch' }, text.TREE_JUDGES_NO_COPY('a local tool (read) reads the live folder, not a copy')],
   ];
   test.each(refusals)('%s: BAD_ARGS, exact sentence, runCouncil never called', async (_n, argv, extra, sentence) => {

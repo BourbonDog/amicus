@@ -334,9 +334,9 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
     const { args } = spawnCalls[0];
     expect(args[args.indexOf('--tools') + 1]).toBe('todowrite');
   });
-  test('forwards agent as --agent on the child argv (no tools)', async () => {
+  test('forwards agent as --agent on the child argv of a task run (no tools)', async () => {
     const spawnCalls = [];
-    const res = await handleCouncilRunTool(input({ agent: 'Plan' }), tmp, helpers(spawnCalls));
+    const res = await handleCouncilRunTool(input({ agent: 'Plan', intent: 'task' }), tmp, helpers(spawnCalls));
     expect(res.isError).toBeFalsy();
     const { args } = spawnCalls[0];
     expect(args[args.indexOf('--agent') + 1]).toBe('Plan');
@@ -397,27 +397,6 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
       expect(count(argv, isRoots)).toBe(0);
       expect(body.tree).toEqual({ requested: 'none' });
     });
-    // Final wave F4: an agent run's seats use the engine's own agent on the live project folder, never a copy; it is
-    // started with --no-tree as before this step, and the child then says only what it said before (the deprecation).
-    test('agent with nothing typed: --no-tree once, no --tree-roots, requested none, no tree-field sentence', async () => {
-      const { argv, body } = await launch({ agent: 'Plan' });
-      expect(count(argv, (a) => a === '--no-tree')).toBe(1);
-      expect(count(argv, isRoots)).toBe(0);
-      expect(body.tree).toEqual({ requested: 'none' });
-      expect(body.message).not.toContain('tree field');
-      const { parseArgs } = require('../src/cli');
-      const { checkCouncilRunTree } = require('../src/cli-council-run-tree');
-      const said = [];
-      const err = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { said.push(String(s)); return true; });
-      try {
-        const args = parseArgs(argv);
-        const r = await checkCouncilRunTree({ args, project: tmp, intent: 'review', toolIds: [], agentOverride: args.agent, runId: 'x' });
-        expect(r.error).toBeNull();
-        expect(r.skipped).toBeNull();
-        await r.around(async () => 0);
-      } finally { err.mockRestore(); }
-      expect(said).toEqual([`${require('../src/council/tree-text').AGENT_REVIEW_DEPRECATED}\n`]);
-    });
     test('tree: "working": a bare --tree and the roots, requested working', async () => {
       const { argv, body } = await launch({ tree: 'working' });
       expect(count(argv, (a) => a === '--tree')).toBe(1);
@@ -433,7 +412,7 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
     test.each([
       [{ tree: 'working', treeRef: 'main' }, 'Give tree or treeRef, not both.'],
       [{ tree: 'working', intent: 'task' }, 'A copy of the repository is for review runs; this is a task run (intent: "task").'],
-      [{ treeRef: 'main', agent: 'Build' }, 'tree and treeRef cannot be combined with agent.'],
+      [{ treeRef: 'main', agent: 'Build' }, require('../src/council/tree-text').MCP_AGENT_REVIEW_REFUSAL], // #307 step 4 part 2: the review-run refusal wins
     ])('a conflict (%j) is refused: nothing spawned, no run folder, no pointer', async (extra, message) => {
       const before = fs.readdirSync(tmp).sort();
       const spawnCalls = [];
@@ -477,7 +456,7 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
   // to it is refused before either is consulted further.
   test('agent + tools IS refused: --tools cannot be combined with --agent (P2-R28)', async () => {
     const spawnCalls = [];
-    const res = await handleCouncilRunTool(input({ agent: 'Build', tools: ['task'] }), tmp, helpers(spawnCalls));
+    const res = await handleCouncilRunTool(input({ agent: 'Build', tools: ['task'], intent: 'task' }), tmp, helpers(spawnCalls));
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain('cannot be combined');
     expect(spawnCalls).toHaveLength(0);
@@ -486,7 +465,7 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
   // should ever see a `--` flag it cannot type.
   test('MCP refusal wording never leaks CLI flag syntax (C6)', async () => {
     const spawnCalls = [];
-    const res = await handleCouncilRunTool(input({ agent: 'Plan', tools: ['webfetch'] }), tmp, helpers(spawnCalls));
+    const res = await handleCouncilRunTool(input({ agent: 'Plan', tools: ['webfetch'], intent: 'task' }), tmp, helpers(spawnCalls));
     expect(res.isError).toBe(true);
     expect(res.content[0].text).not.toContain('--');
     expect(spawnCalls).toHaveLength(0);
@@ -501,7 +480,7 @@ describe('amicus_council_run tools / agent (spec 2026-09-11 §4)', () => {
   test('a string tools value with agent is refused the same as an array (schema-bypass, D8)', async () => {
     const spawnCalls = [];
     const before = fs.readdirSync(tmp);
-    const res = await handleCouncilRunTool(input({ agent: 'Plan', tools: 'webfetch' }), tmp, helpers(spawnCalls));
+    const res = await handleCouncilRunTool(input({ agent: 'Plan', tools: 'webfetch', intent: 'task' }), tmp, helpers(spawnCalls));
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain('cannot be combined');
     expect(spawnCalls).toHaveLength(0);

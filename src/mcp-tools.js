@@ -657,7 +657,7 @@ function getTools() {
         'A review run in a git repository already gives seats read, glob and grep on a copy of the repository (see tree). ' +
         'Over MCP the only tools you can add are ones that never touch local files (webfetch, websearch, todowrite); ' +
         'read, grep, glob and bash on the live project folder are refused here. task, skill, question, invalid, edit, write and ' +
-        'apply_patch are always refused. Cannot be combined with agent.'
+        'apply_patch are always refused. Cannot be combined with agent (task runs only).'
       ),
       // #307 step 3b: src/mcp-council-tree.js :: resolveMcpTree turns these into the child's tree flags.
       tree: z.enum(['working', 'none']).optional().describe(
@@ -671,7 +671,7 @@ function getTools() {
         'only when it lies at or below one of those, AMICUS_PROJECT_DIR or the folder the server was started in. ' +
         'None of the folders named here counts when it is or holds your home folder. Otherwise, and whenever the copy cannot be made, the run goes ahead on the briefing alone ' +
         'and the tree field of amicus_status and amicus_wait says why. "working": also copy untracked files git does not ' +
-        'ignore; the run fails if the copy cannot be made. "none": briefing only. Task runs and runs with agent never get a copy.'
+        'ignore; the run fails if the copy cannot be made. "none": briefing only. Task runs never get a copy.'
       ),
       treeRef: z.string().regex(/^[A-Za-z0-9_./@^~{}+][A-Za-z0-9_./@^~{}+-]{0,199}$/,
         'a git ref: 1-200 characters (letters, digits and _ . / @ ^ ~ { } + -), not starting with -').optional().describe(
@@ -686,8 +686,7 @@ function getTools() {
         'Judges and debate legs can open files in the copy the seats read (read, glob, grep). On by default when the run has a copy; false turns it off. true is refused when the run has no copy: with tree "none", with agent, and on a task run.'
       ),
       agent: z.enum(['Plan', 'Build']).optional().describe(
-        'Escape hatch: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). ' +
-        'Cannot be combined with tools.'
+        'Task runs only: run every leg on the engine\'s own agent instead of the council agents (no tool allowlist). Refused on a review run.'
       ),
       coverage: z.object({
         bytesShown: z.number().int().nonnegative(), bytesTotal: z.number().int().nonnegative(),

@@ -22,9 +22,10 @@ const WHERE = 'the project\'s own engine configuration (loaded only because proj
  * @param {string} dir the directory the engine answered for
  * @param {string} [agent] the council agent whose permissions failed (absent for a fields mismatch)
  * @param {string} [checked] the council agent whose check failed, either kind (#307 step 4: names council-judge below)
+ * @param {string} [intent] 'task' keeps the `--agent Plan` way out; a review run (anything else) no longer has it (#307 step 4 part 2)
  * @returns {string} the refusal, starting `Error: `
  */
-function renderMismatchMessage(reason, dir, agent, checked) {
+function renderMismatchMessage(reason, dir, agent, checked, intent) {
   if (agent && /^external_directory\[/.test(String(reason))) {
     return `Error: an opencode.json the engine loaded gives amicus's ${agent} agent an external_directory entry that `
       + `allows or asks (${runText(reason)}, directory ${runText(dir)}), so that agent would not be confined to its folder, `
@@ -34,8 +35,8 @@ function renderMismatchMessage(reason, dir, agent, checked) {
   return 'Error: the engine rendered the council agents differently from what this run registered '
     + `(${runText(reason)}, directory ${runText(dir)}) — an opencode.json or .opencode/agent file the engine loads for `
     + `that directory (${WHERE}) defines council-seat/council-support${(checked || agent) === 'council-judge' ? '/council-judge' : ''} and alters them; remove those entries, or run with `
-    + '--no-trust-project-config when it is the project\'s file, or with --agent Plan to use the engine\'s own agent '
-    + 'knowingly (v4.9.7 behaviour). Nothing was launched.';
+    + '--no-trust-project-config when it is the project\'s file'
+    + (intent === 'task' ? ', or with --agent Plan to use the engine\'s own agent knowingly (v4.9.7 behaviour). Nothing was launched.' : '. Nothing was launched.');
 }
 
 /**

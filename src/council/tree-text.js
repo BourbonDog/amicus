@@ -106,6 +106,21 @@ const TREE_JUDGES_WHY = {
   local: (ids) => `a local tool (${ids.join(',')}) reads the live folder, not a copy`,
 };
 
+// #307 step 4 part 2, Task 14: `--agent` (MCP `agent`) is not available on a review run; both doors refuse it off this predicate and these sentences.
+/**
+ * @param {object} o `agent` as the door received it, `intent` as the door validated it
+ * @returns {boolean} true when a review run carries any `agent` value (a bad value is refused here too)
+ */
+function agentOnReview(o) {
+  return o.intent !== 'task' && o.agent !== undefined && o.agent !== null;
+}
+
+const CLI_AGENT_REVIEW_REFUSAL = 'Error: --agent is not available on a review run';
+const CLI_AGENT_REVIEW_HINT = 'Review runs use the council agents. To let seats use more tools, pass --tools; judges read the copy by default (--no-tree-judges turns that off); for a run on the engine\'s own agent, use task mode (--intent task).';
+const MCP_AGENT_REVIEW_REFUSAL = 'agent is not available on a review run. '
+  + 'Review runs use the council agents. To let seats use more tools, pass tools; judges read the copy by default (treeJudges: false turns that off); for a run on the engine\'s own agent, use task mode (intent: "task").';
+
 module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
   TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution,
-  TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED, TREE_JUDGES_CONFLICT, TREE_JUDGES_ON_OFF, TREE_JUDGES_BAD_VALUE, TREE_JUDGES_SPACED_VALUE, TREE_JUDGES_WHY };
+  TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED, TREE_JUDGES_CONFLICT, TREE_JUDGES_ON_OFF, TREE_JUDGES_BAD_VALUE, TREE_JUDGES_SPACED_VALUE, TREE_JUDGES_WHY,
+  agentOnReview, CLI_AGENT_REVIEW_REFUSAL, CLI_AGENT_REVIEW_HINT, MCP_AGENT_REVIEW_REFUSAL };

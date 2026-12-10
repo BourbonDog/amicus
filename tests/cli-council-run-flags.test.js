@@ -609,16 +609,16 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
     }
   });
   test('--agent accepts Plan/Build case-insensitively, forwards normalized, and refuses anything else', async () => {
-    let code = await handleCouncilRun(argsBase({ agent: 'build' }));
+    let code = await handleCouncilRun(argsBase({ intent: 'task', agent: 'build' }));
     expect(code).toBe(0);
     expect(runCouncil.mock.calls[0][0].agent).toBe('Build');
     runCouncil.mockClear();
-    code = await handleCouncilRun(argsBase({ agent: 'plan' }));
+    code = await handleCouncilRun(argsBase({ intent: 'task', agent: 'plan' }));
     expect(code).toBe(0);
     expect(runCouncil.mock.calls[0][0].agent).toBe('Plan');
     runCouncil.mockClear();
     out.mockClear();
-    code = await handleCouncilRun(argsBase({ agent: 'Chat' }));
+    code = await handleCouncilRun(argsBase({ intent: 'task', agent: 'Chat' }));
     expect(code).toBe(1);
     expect(runCouncil).not.toHaveBeenCalled();
     expect(JSON.parse(stdout()).error.hint).toBe(
@@ -672,7 +672,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // a headless leg can never answer.
   test('--agent build with an out-of-project --out-dir and no --tools is still fenced (D4)', async () => {
     const outside = tempRoot('council-agent-fence-out-');
-    const code = await handleCouncilRun(argsBase({ agent: 'build', 'out-dir': outside }));
+    const code = await handleCouncilRun(argsBase({ intent: 'task', agent: 'build', 'out-dir': outside }));
     expect(code).toBe(1);
     expect(runCouncil).not.toHaveBeenCalled();
     expect(JSON.parse(stdout()).error.message).toMatch(/--out-dir must stay inside the project/);
@@ -685,7 +685,7 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // fence for in the first place.
   test('--agent combined with --tools is refused: they cannot be combined (A3)', async () => {
     const outside = tempRoot('council-agent-out-');
-    const code = await handleCouncilRun(argsBase({ agent: 'build', tools: 'read', 'out-dir': outside }));
+    const code = await handleCouncilRun(argsBase({ intent: 'task', agent: 'build', tools: 'read', 'out-dir': outside }));
     expect(code).toBe(1);
     expect(runCouncil).not.toHaveBeenCalled();
     expect(JSON.parse(stdout()).error.message).toMatch(/cannot be combined/);
@@ -771,11 +771,11 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // MCP-input style) must render as its JSON, not the bare, unreadable
   // `[object Object]`; a genuine string still renders bare.
   test('P2-R55 C8a: a non-string agent value is JSON-stringified in the refusal; a string still renders bare', async () => {
-    let code = await handleCouncilRun(argsBase({ agent: { x: 1 } }));
+    let code = await handleCouncilRun(argsBase({ intent: 'task', agent: { x: 1 } }));
     expect(code).toBe(1);
     expect(JSON.parse(stdout()).error.message).toContain('{"x":1}');
     out.mockClear();
-    code = await handleCouncilRun(argsBase({ agent: 'Chat' }));
+    code = await handleCouncilRun(argsBase({ intent: 'task', agent: 'Chat' }));
     expect(code).toBe(1);
     expect(JSON.parse(stdout()).error.message).toContain("got 'Chat'");
   });
@@ -830,13 +830,13 @@ describe('council run --tools / --agent (spec 2026-09-11 §4): accepted, validat
   // leg — judges and the chair included — can read, search and run
   // commands), but never Build's, and Build never gets Plan's.
   test("P2-R41b/P2-R50 D3: --agent Build prints its own Notice; --agent Plan prints its own, not Build's", async () => {
-    let code = await handleCouncilRun(argsBase({ agent: 'build' }));
+    let code = await handleCouncilRun(argsBase({ intent: 'task', agent: 'build' }));
     expect(code).toBe(0);
     expect(err.mock.calls.some((c) => c[0].includes('Notice: --agent Build'))).toBe(true);
     expect(err.mock.calls.some((c) => c[0].includes('Notice: --agent Plan'))).toBe(false);
     err.mockClear();
     runCouncil.mockClear();
-    code = await handleCouncilRun(argsBase({ agent: 'plan' }));
+    code = await handleCouncilRun(argsBase({ intent: 'task', agent: 'plan' }));
     expect(code).toBe(0);
     expect(err.mock.calls.some((c) => c[0].includes('Notice: --agent Build'))).toBe(false);
     const planNotice = err.mock.calls.map((c) => c[0]).find((line) => line.includes('Notice: --agent Plan'));
