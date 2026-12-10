@@ -197,7 +197,6 @@ describe('no --tree-from advice in what an MCP caller reads', () => {
     ['src/council/tree-text.js', 'const TREE_STRAY_WORD', 'case'],
     ['src/council/tree-text.js', 'const TREE_NOT_A_REPO', 'case'],
     ['src/cli-council-run-tree.js', "return refuse(`--tree-from '", 'unreachable: the --tree-from value check'],
-    ['src/council/tree-default-text.js', 'const OLD_GIT_REMEDY =', 'unreachable: closes the default notice on stderr only; run.json records the refusal alone (cli-council-run-tree.js :: skipRecord(built.message))'],
     ['src/council/tree-snapshot.js', '} is not a readable folder.', 'unreachable: a folder source'],
     ['src/council/tree-snapshot.js', 'Error: the copy of --tree-from', 'unreachable: a folder source'],
     ['src/council/tree-snapshot.js', 'Error: --tree-from cannot read', 'unreachable: a folder source'],

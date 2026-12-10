@@ -35,17 +35,21 @@ function withoutCopyFolder(s) {
 /**
  * An unexpected error named by its type and code (`Error, code EACCES`, `TypeError`), never its message: a message can
  * hold a path in the repository, and the reason it goes into reaches run.json and the MCP status (#307 follow-ups).
- * A name or code that does not look like one is not said; a primitive is named by its type.
+ * A name or code that does not look like one is not said; a primitive is named by its type. Never throws: it runs inside
+ * catches that must not (a throwing `name` or `code` getter, or a revoked Proxy, gives `unknown error`).
  * @param {unknown} err @returns {string}
  */
 function errorTypeAndCode(err) {
   if (err === null || err === undefined) { return 'unknown error'; }
   if (typeof err !== 'object' && typeof err !== 'function') { return `a thrown ${typeof err}`; }
+  let name; let code;
+  // Named mutant "NAMERTHROWS": drop this try (read err.name and err.code bare); reddens tests/council/tree-outcome.test.js "errorTypeAndCode never throws: a throwing getter or a revoked Proxy is an unknown error".
+  try { name = err.name; code = err.code; } catch { return 'unknown error'; }
   // Named mutant "MESSAGESAID": `const type = String(err.message)`; reddens tests/council/tree-outcome.test.js "checkFailedReason names the error's type and code, never its message".
-  const type = typeof err.name === 'string' && /^[A-Z][A-Za-z0-9]{0,39}$/.test(err.name) ? err.name : 'unnamed error';
-  // Named mutant ANYCODE: drop the pattern test (any `code` text is then said); reddens tests/council/tree-outcome.test.js "checkFailedReason names the error's type and code, never its message".
-  const code = typeof err.code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(err.code) ? err.code : null;
-  return code ? `${type}, code ${code}` : type;
+  const type = typeof name === 'string' && /^[A-Z][A-Za-z0-9]{0,39}$/.test(name) ? name : 'unnamed error';
+  // Named mutant "ANYCODE": drop the pattern test (any `code` text is then said); reddens tests/council/tree-outcome.test.js "checkFailedReason names the error's type and code, never its message".
+  const said = typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? code : null;
+  return said ? `${type}, code ${said}` : type;
 }
 
 /**

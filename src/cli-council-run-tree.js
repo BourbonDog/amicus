@@ -243,9 +243,10 @@ async function decideTree({ args, project, intent, toolIds, agentOverride, runId
     // A default nobody typed never refuses a run that worked before: it goes ahead without a tree and says so.
     // Named mutant DEFAULTFAILREFUSES: replace the next line's condition with `false` and keep the refusal below.
     if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(built.message, built.remedy)], skipRecord(built.message)); }
-    // The message embeds the typed ref, git's own text or the folder path: one line, no escape sequences.
+    // The message embeds the typed ref, git's own text or the folder path: one line, no escape sequences. The flag is
+    // matched whole (`--tree` is not in `--tree-from`). Named mutant "FLAGINSIDEWORD": test `msg.includes(flag)` instead; reddens tests/cli-council-run-tree-records.test.js "a typed --tree refused for old git names --tree, though its advice says --tree-from".
     const msg = collapseExcerpt(built.message, 600);
-    return { error: { code: built.code, message: msg.includes(flag) ? msg : `${msg} (from ${flag})` } };
+    return { error: { code: built.code, message: new RegExp(`${flag}(?![-A-Za-z])`).test(msg) ? msg : `${msg} (from ${flag})` } };
   }
   const { tree } = built;
   // C4: the engine door must know a default from a typed tree (a default it refuses falls back). Not in run.json.

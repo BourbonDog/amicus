@@ -41,7 +41,28 @@ test('m6: a throw after the snapshot folder exists releases it and is reported a
     // createSnapshotDir reads only tmpRoot/now; the first read of `platform` is inside the copy, after the folder exists
     const deps = { tmpRoot, get platform() { throw new RangeError('Maximum call stack size exceeded'); } };
     const r = snapshotFromFolder(scratch, 'x', deps);
-    expect(r).toEqual({ ok: false, code: 'BAD_ARGS', message: expect.stringContaining('failed (Maximum call stack size exceeded)') });
+    expect(r).toEqual({ ok: false, code: 'BAD_ARGS', message: `Error: the copy of --tree-from ${scratch} failed (RangeError).` });
+    expect(fs.readdirSync(tmpRoot)).toEqual([]);
+  } finally { fs.rmSync(tmpRoot, { recursive: true, force: true }); }
+});
+
+// #307 follow-ups Task 7, fix round 1 (I2): an error's message is never said, only its type and code (the folder the
+// user typed and the temp root are named on purpose, outside the brackets). Named mutant "FOLDERMESSAGESAID" in
+// tree-snapshot.js: the copy row reddens.
+test("a throw while a --tree-from copy is made or filled says the error's type and code, never its message", () => {
+  fs.writeFileSync(path.join(scratch, 'a.txt'), 'a');
+  const secret = path.join(os.homedir(), 'private-folder', 'secret.txt');
+  const leak = () => new Error(`EACCES: permission denied, lstat '${secret}'`);
+  const tmpRoot = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tree-folder-guard-tmp-')));
+  try {
+    const copy = snapshotFromFolder(scratch, 'x', { tmpRoot, get platform() { throw Object.assign(leak(), { code: 'EACCES' }); } });
+    expect(copy).toEqual({ ok: false, code: 'BAD_ARGS', message: `Error: the copy of --tree-from ${scratch} failed (Error, code EACCES).` });
+    const made = snapshotFromFolder(scratch, 'x', { tmpRoot, get now() { throw leak(); } });
+    expect(made).toEqual({ ok: false, code: 'BAD_ARGS', message: `Error: cannot create the snapshot folder under ${tmpRoot} (Error).` });
+    for (const r of [copy, made]) {
+      expect(r.message).not.toContain('private-folder');
+      expect(r.message).not.toContain('permission denied');
+    }
     expect(fs.readdirSync(tmpRoot)).toEqual([]);
   } finally { fs.rmSync(tmpRoot, { recursive: true, force: true }); }
 });

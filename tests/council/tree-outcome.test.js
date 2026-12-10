@@ -114,6 +114,19 @@ test("checkFailedReason names the error's type and code, never its message", () 
   expect(checkFailedReason(Object.assign(new Error('x'), { name: 'bad name /p' }))).toBe('the check before the copy failed (unnamed error)');
 });
 
+// #307 follow-ups Task 7, fix round 1 (M5): the namer is called inside catches that must not throw (TREESTEPTHROWS).
+// Named mutant "NAMERTHROWS": drop the try around the reads in errorTypeAndCode; reddens this test.
+test('errorTypeAndCode never throws: a throwing getter or a revoked Proxy is an unknown error', () => {
+  const { errorTypeAndCode } = require('../../src/council/tree-outcome');
+  const boom = () => { throw new Error('/repo/secret'); };
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  for (const odd of [Object.defineProperty(new Error('x'), 'name', { get: boom }), Object.defineProperty(new Error('x'), 'code', { get: boom }), proxy]) {
+    expect(() => errorTypeAndCode(odd)).not.toThrow();
+    expect(errorTypeAndCode(odd)).toBe('unknown error');
+  }
+});
+
 test('skipRecord drops the copy folder, either separator, and keeps a temp root or repository folder', () => {
   for (const copy of ['/tmp/amicus-tree-abc123/src/a.js', ['C:', 'Temp', 'amicus-tree-abc123', 'src', 'a.js'].join(BS)]) {
     const a = skipRecord(`write failed (${copy}) twice`).reason;

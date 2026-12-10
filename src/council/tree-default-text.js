@@ -23,12 +23,14 @@ function treeDefaultOn(top, files) {
 
 /**
  * @param {string} reason one plain reason (a builder refusal is cleaned: its `Error: ` lead and escape sequences go)
- * @param {string} [remedy] what the user can do instead of passing --tree (which would only refuse); replaces that tail
+ * @param {string} [remedy] what the user can do instead of passing --tree (which would only refuse); replaces that tail.
+ *   REMEDY_IN_REASON: the reason already says what to do, so the tail offers --no-tree alone.
  * @returns {string}
  */
 function treeDefaultSkipped(reason, remedy) {
   const why = collapseExcerpt(String(reason).replace(/^Error:\s*/, ''), 400);
   const head = `Notice: the working-tree copy a review run makes by default was skipped (${why}), so the seats have no read access this run and see the briefing only; `;
+  if (remedy === REMEDY_IN_REASON) { return `${head}pass --no-tree to silence this notice.`; }
   if (remedy) { return `${head}${collapseExcerpt(String(remedy), 200)}, or pass --no-tree to silence this notice.`; }
   return `${head}pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`;
 }
@@ -48,8 +50,11 @@ function localToolsReason(what) {
   return `this run's seats use local tools on the live project folder (${text.typedText(what)}), and the two cannot be combined`;
 }
 
-/** #307 follow-ups: the closing remedy of a default copy skipped on git older than 2.45 (--tree is refused the same way). */
-const OLD_GIT_REMEDY = 'to give the seats a copy, pass --tree-from <dir> on a prepared folder or upgrade git to 2.45 or later';
+/**
+ * #307 follow-ups: the remedy of a skipped default whose reason already says what to do (git older than 2.45 on a partial
+ * clone: the refusal names --tree-from and git 2.45, and --tree is refused the same way), so the notice says it once.
+ */
+const REMEDY_IN_REASON = '';
 
 const EMPTY_REASON = 'the copy would hold no files';
 /** @param {string} own the flag (or 'the run folder') that holds the source @returns {string} */
@@ -59,4 +64,4 @@ const collisionRefusal = (own, src) => `${own} names a folder that holds all of 
 /** @returns {string} */
 const emptyRefusal = (src) => `${src} would give the seats a copy with no files to read; name a source that holds files`;
 
-module.exports = { treeDefaultOn, treeDefaultSkipped, localToolsSkipped, localToolsReason, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, OLD_GIT_REMEDY, collision, collisionRefusal, emptyRefusal };
+module.exports = { treeDefaultOn, treeDefaultSkipped, localToolsSkipped, localToolsReason, HOME_REASON, UNKNOWN_HOME_REASON, EMPTY_REASON, REMEDY_IN_REASON, collision, collisionRefusal, emptyRefusal };

@@ -20,6 +20,7 @@ const { withheldReason } = require('./tree-withheld');
 const { makeExcluder, physical } = require('./tree-exclude');
 const { resolveBelow } = require('../utils/fence-resolver');
 const { readSourceFile } = require('./tree-source-read');
+const { errorTypeAndCode } = require('./tree-outcome'); // a throw is said by type and code, never its message (#307 follow-ups)
 const names = require('../utils/fence-names');
 
 const PREFIX = 'amicus-tree-';
@@ -190,14 +191,15 @@ function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
   let made;
   try { made = createSnapshotDir(runId, deps); } catch (err) {
     return { ok: false, code: 'BAD_ARGS',
-      message: `Error: cannot create the snapshot folder under ${deps.tmpRoot || os.tmpdir()} (${err.code || err.message}).` };
+      message: `Error: cannot create the snapshot folder under ${deps.tmpRoot || os.tmpdir()} (${errorTypeAndCode(err)}).` };
   }
   const { dir, release } = made;
   // m6: anything that throws after the folder exists (a very deep tree's RangeError, an fs error) releases it here.
   // Named mutant FOLDERTHROWKEEPS: replace the catch body with `throw err;`.
   try { return fillFromFolder(fromDir, dir, release, deps, exclude); } catch (err) {
     release();
-    return { ok: false, code: 'BAD_ARGS', message: `Error: the copy of --tree-from ${fromDir} failed (${err && err.message}).` };
+    // Named mutant "FOLDERMESSAGESAID": `(${err && err.message})` for `(${errorTypeAndCode(err)})`; reddens tests/council/tree-snapshot-folder-guards.test.js "a throw while a --tree-from copy is made or filled says the error's type and code, never its message".
+    return { ok: false, code: 'BAD_ARGS', message: `Error: the copy of --tree-from ${fromDir} failed (${errorTypeAndCode(err)}).` };
   }
 }
 
