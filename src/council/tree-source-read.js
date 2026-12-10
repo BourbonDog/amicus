@@ -4,8 +4,9 @@
  * detection (tree-records.js :: diskReader), by its identity, so a file swapped between the check and the read is
  * withheld, never followed. One attempt, no retry (a source file is the user's, not a record amicus rewrites by rename):
  * 1. lstat the name (bigint): a link, a folder or anything not a regular file is `not-file`; over `maxBytes`, `too-big`
- *    (judged before the open, so a file over it at the lstat is never opened; one that grows after the lstat is read
- *    in full and then refused as `too-big`: the size is checked before the open and after the read);
+ *    (judged before the open, so a file over it at the lstat is never opened; one that grows after the lstat is
+ *    refused as `too-big` as soon as the read has passed the cap, never buffered whole: step 4 holds at most
+ *    `maxBytes` plus one chunk);
  * 2. open it with openFlags('r') (utils/run-file-write.js): O_NOFOLLOW and O_NONBLOCK where the platform has them,
  *    so a link put there after the lstat is refused (ELOOP); Windows has neither, and step 3 stands there alone;
  * 3. fstat the descriptor (bigint): it must still be a regular file with the device and file id the lstat saw, and
@@ -14,7 +15,8 @@
  *    are compared as BigInt: a plain Stats holds the 64-bit Windows file id as a double, which loses its low bits once
  *    the id passes 2^53 (measured 2026-12-10 on NTFS, Windows 11: 32 of 100 new files had an id past it, 21 lost
  *    low bits as a number), so two files could compare equal;
- * 4. read from the descriptor, never by the name again, and close it (exactly once on every path).
+ * 4. read from the descriptor in chunks, never by the name again, stopping once more than `maxBytes` has been read
+ *    (`too-big`), and close it (exactly once on every path).
  * Leaf module: fs and ../utils/run-file-write.
  */
 'use strict';
@@ -25,11 +27,28 @@ const { openFlags } = require('../utils/run-file-write');
 const no = (reason) => ({ ok: false, reason });
 const closeQuietly = (io, fd) => { try { io.closeSync(fd); } catch { /* a close that throws is not retried */ } };
 
+const CHUNK = 64 * 1024;
+
+/** Reads the descriptor in chunks; returns null as soon as the bytes held pass maxBytes (never more than maxBytes plus one chunk held). */
+function readBounded(io, fd, maxBytes) {
+  const parts = [];
+  let total = 0;
+  for (;;) {
+    const buf = Buffer.allocUnsafe(Math.min(CHUNK, maxBytes - total + 1));
+    const n = io.readSync(fd, buf, 0, buf.length, null);
+    if (n === 0) { break; }
+    total += n;
+    if (total > maxBytes) { return null; }
+    parts.push(n === buf.length ? buf : buf.subarray(0, n));
+  }
+  return Buffer.concat(parts, total);
+}
+
 /**
  * @param {string} file the source file's path
  * @param {number} maxBytes the most bytes it may hold
  * @param {{io?: object, readFile?: function(string, number): Buffer}} [deps] tests only: `io` supplies
- *   {lstatSync, openSync, fstatSync, closeSync}; `readFile` is called with (path, fd)
+ *   {lstatSync, openSync, fstatSync, readSync, closeSync}; `readFile` (replaces the chunked read) is called with (path, fd)
  * @returns {{ok: true, data: Buffer}|{ok: false, reason: 'missing'|'not-file'|'too-big'|'unreadable'}}
  */
 function readSourceFile(file, maxBytes, deps = {}) {
@@ -60,9 +79,10 @@ function readSourceFile(file, maxBytes, deps = {}) {
     return no('not-file'); // replaced or swapped since the lstat: withheld, not read
   }
   try {
-    // Named mutant "READBYPATH": fs.readFileSync(file) for fs.readFileSync(fd); reddens tests/council/tree-source-read.test.js "a file replaced after the fstat is read from the descriptor: the copy holds the original bytes".
-    const data = deps.readFile ? deps.readFile(file, fd) : fs.readFileSync(fd);
-    return data.length > maxBytes ? no('too-big') : { ok: true, data }; // it grew after the lstat: read, then refused
+    // Named mutant "READBYPATH": read by the name (fs.readFileSync(file)) in place of the descriptor; reddens tests/council/tree-source-read.test.js "a file replaced after the fstat is read from the descriptor: the copy holds the original bytes".
+    // Named mutant "READUNBOUNDED": replace the next line's readBounded(io, fd, maxBytes) with fs.readFileSync(fd); reddens tests/council/tree-source-read.test.js "a file that grows after the lstat is too-big, and no more than maxBytes plus one chunk is requested".
+    const data = deps.readFile ? deps.readFile(file, fd) : readBounded(io, fd, maxBytes);
+    return data && data.length <= maxBytes ? { ok: true, data } : no('too-big'); // grew after the lstat: refused, and the chunked read stopped at the cap
   } catch (err) {
     return no(err && err.code === 'ERR_FS_FILE_TOO_LARGE' ? 'too-big' : 'unreadable');
   } finally { closeQuietly(io, fd); }

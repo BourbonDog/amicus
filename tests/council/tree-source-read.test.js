@@ -12,6 +12,8 @@
  * - IDENTITYASNUMBER: compare with Number() in place of BigInt(): "an fstat that agrees only as a double is not-file" reddens.
  * - READBYPATH: fs.readFileSync(file) for fs.readFileSync(fd): "a file replaced after the fstat is read from the
  *   descriptor ..." reddens.
+ * - READUNBOUNDED: replace the chunked read with fs.readFileSync(fd): "a file that grows after the lstat is too-big, and no
+ *   more than maxBytes plus one chunk is requested" reddens.
  * - FDLEAK: delete the closeSync on the identity-mismatch return: "the descriptor is closed once on every path" reddens.
  * - NOTFILEOPEN: delete `now.isFile() && `: "an fstat that is not a regular file is not-file" reddens.
  * - ZEROID: delete `BigInt(st.ino) !== 0n && `: "a file id of 0 is not-file: there is no identity to check" reddens.
@@ -149,6 +151,58 @@ describe('readSourceFile', () => {
   test('a file that grew past maxBytes after the lstat is read, then too-big', () => {
     const readFile = () => Buffer.alloc(100, 'a'); // the lstat saw 14 bytes; the read returns 100
     expect(readSourceFile(file, 50, { readFile })).toEqual({ ok: false, reason: 'too-big' });
+  });
+
+  describe('the read is bounded by maxBytes', () => {
+    const CHUNK = 64 * 1024;
+    const counting = (extra = {}) => {
+      const seen = { requested: 0, closes: 0 };
+      const io = { ...fs,
+        readSync: (fd, buf, off, len, pos) => { seen.requested += len; return fs.readSync(fd, buf, off, len, pos); },
+        ...extra,
+        closeSync: (fd) => { seen.closes += 1; fs.closeSync(fd); } };
+      return { io, seen };
+    };
+
+    test('a file that grows after the lstat is too-big, and no more than maxBytes plus one chunk is requested', () => {
+      fs.writeFileSync(file, Buffer.alloc(CHUNK * 20, 'g')); // on disk 1.25 MiB; the lstat below says 10 bytes
+      // the injected lstat keeps dev and ino, so the identity check passes
+      const { io, seen } = counting({ lstatSync: (p, o) => { const s = fs.lstatSync(p, o); return { isFile: () => true, dev: s.dev, ino: s.ino, size: 10n }; } });
+      expect(readSourceFile(file, 100, { io })).toEqual({ ok: false, reason: 'too-big' });
+      expect(seen.requested).toBeGreaterThan(0); // the read went through io.readSync, in chunks
+      expect(seen.requested).toBeLessThanOrEqual(100 + CHUNK);
+      expect(seen.closes).toBe(1);
+    });
+
+    test('a file of exactly maxBytes is returned whole; one byte more is too-big', () => {
+      const exact = Buffer.from(Array.from({ length: 300 }, (_, i) => i % 251));
+      fs.writeFileSync(file, exact);
+      const r = readSourceFile(file, 300);
+      expect(r.ok).toBe(true);
+      expect(Buffer.compare(r.data, exact)).toBe(0);
+      expect(readSourceFile(file, 299)).toEqual({ ok: false, reason: 'too-big' });
+    });
+
+    test('a zero-byte file is an empty buffer', () => {
+      fs.writeFileSync(file, '');
+      const r = readSourceFile(file, 10);
+      expect(r.ok).toBe(true);
+      expect(r.data.length).toBe(0);
+    });
+
+    test('a file larger than one chunk and under the cap comes back byte-equal', () => {
+      const big = Buffer.from(Array.from({ length: CHUNK * 2 + 123 }, (_, i) => (i * 7) % 256));
+      fs.writeFileSync(file, big);
+      const r = readSourceFile(file, CHUNK * 3);
+      expect(r.ok).toBe(true);
+      expect(Buffer.compare(r.data, big)).toBe(0);
+    });
+
+    test('a readSync that throws is unreadable and the descriptor is closed once', () => {
+      const { io, seen } = counting({ readSync: () => { throw Object.assign(new Error('read'), { code: 'EIO' }); } });
+      expect(readSourceFile(file, 1e6, { io })).toEqual({ ok: false, reason: 'unreadable' });
+      expect(seen.closes).toBe(1);
+    });
   });
 
   test('the descriptor is closed once on every path', () => {
