@@ -89,6 +89,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 
 ### Fixed
 
+- **`schemas/council-run.schema.json` declares `error`** (an object with `code` and `message`, or null) and the other keys `run.json` carries (`pid`, `createdAt`, `completedAt`, `intent`, `seatTools`, `agentOverride`, a stage's `deadWaves`), and `schemas/council-run-live.schema.json` declares the `reason` and `tree` fields `amicus_status` returns. Both schemas stay open to fields they do not name.
 - **`council run` help and its missing-briefing error name `--prompt-file`.** The help header showed `council run <briefing.md>`, a form the command never read, and a run with no briefing file was told `--prompt or --prompt-file is required`, naming an option `council run` refuses. The header now reads `council run --prompt-file <briefing.md> ...`, and the error is `Error: council run needs a briefing file: pass --prompt-file <briefing.md>`.
 - **A leg that works in the copy is told so on its Project line (#307).** Seats, their retries,
   reading judges and debate legs on a run with a copy were told the run folder (for judges, its

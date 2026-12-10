@@ -22,10 +22,18 @@
           "completedAt": { "type": ["string", "null"] },
           "waveId": { "type": "string" },
           "waveIds": { "type": "array", "items": { "type": "string" } },
-          "taskIds": { "type": "array", "items": { "type": "string" } }
+          "taskIds": { "type": "array", "items": { "type": "string" } },
+          "deadWaves": { "type": "array", "description": "Written on stage1 when a wave produced no legs for a seat that was not healed by a retry (src/council/run.js, from src/council/run-stage1-launch.js and src/council/stage1-bind.js :: missingSeatDeadWave). Omitted when empty. Open: a writer may add a field (missingSeatDeadWave adds `partial`).", "items": { "type": "object", "required": ["waveId", "reason"], "properties": { "waveId": { "type": "string" }, "models": { "type": "array", "items": { "type": "string" } }, "seats": { "type": "array" }, "reason": { "type": "string" } } } }
         }
       }
     },
+    "error": { "type": ["object", "null"], "description": "null on a run that finished without an error; else why the run ended in error. Open: a writer may add a field (`hint`, `reason`, `agent`, `tree`). Written by src/council/run-finalize.js :: writeRunTerminal (`error || null`) and src/council/tree-outcome.js :: recordTreeRefusal.", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "reason": { "type": "string" }, "agent": { "type": "string" }, "tree": { "const": true } } },
+    "pid": { "type": "number", "description": "The pid of the process that seeded the record (src/council/run-state.js :: initCouncilRun); absent on an MCP pre-seed." },
+    "createdAt": { "type": "string" },
+    "completedAt": { "type": "string", "description": "Set when the run ends (src/council/run-finalize.js); absent while it runs." },
+    "intent": { "const": "task", "description": "Written only on a task run; a review run has no intent key." },
+    "seatTools": { "type": "array", "items": { "type": "string" }, "description": "Emit-when-non-empty (src/council/run.js)." },
+    "agentOverride": { "type": "string", "description": "Emit-when-set (src/council/run.js)." },
     "bench": { "type": "array", "items": { "type": "string" } },
     "chair": { "type": "string" },
     "critic": { "type": ["string", "null"] },

@@ -272,5 +272,12 @@ describe('council-run-live schema validates real buildCouncilStatusPayload outpu
     expect(doc.legs.find((l) => l.taskId === 'schema-run-s2-2').modelInput).toBeNull();
     expect(doc.legs.find((l) => l.taskId === 'schema-run-s2-2').role).toBeNull();
     expect(validate(doc)).toBe(true);
+    // #307 follow-up (item 12): the `reason` and `tree` fields the payload carries are declared, with their types.
+    expect(doc.tree.state).toBe('pending');
+    expect(validate({ ...doc, reason: 'BAD_ARGS: m', tree: { state: 'skipped', reason: 'r' } })).toBe(true);
+    expect(validate({ ...doc, reason: 5 })).toBe(false);
+    expect(validate({ ...doc, tree: { state: 'gone' } })).toBe(false);
+    expect(validate({ ...doc, tree: { state: 'copied', files: 'many' } })).toBe(false);
+    expect(validate({ ...doc, tree: { reason: 'r' } })).toBe(false);
   });
 });

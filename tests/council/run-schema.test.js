@@ -37,6 +37,35 @@ describe('run.json validates against schemas/council-run.schema.json (Plan A con
     const ok = validate(run);
     if (!ok) { throw new Error('schema errors: ' + JSON.stringify(validate.errors, null, 2)); }
     expect(run.status).toBe('error');
+    expect(run.error).toEqual(expect.objectContaining({ code: expect.any(String), message: expect.any(String) }));
+  });
+
+  // #307 follow-up (item 12): the schema's top is open, so it accepted any `error`; it now says what the writers write.
+  // Named mutant "ERRORUNTYPED": make the `error` property `{}`; reddens this test.
+  test('the error field: an object or null validates; a string, or an object without code and message, does not', async () => {
+    const { run } = await runCouncil(baseOptions(tmp), deps(scriptedLaunchers(happyScript())));
+    expect(validate({ ...run, error: null })).toBe(true);
+    expect(validate({ ...run, error: 'x' })).toBe(false);
+    expect(validate({ ...run, error: { message: 'm' } })).toBe(false);
+    expect(validate({ ...run, error: { code: 'BAD_ARGS', message: 'm', tree: true, extra: 1 } })).toBe(true);
+    expect(validate({ ...run, error: { code: 'BAD_ARGS', message: 'm', tree: false } })).toBe(false);
+  });
+
+  test('the seed and task keys validate, and a wrong type does not', async () => {
+    const { run } = await runCouncil(baseOptions(tmp), deps(scriptedLaunchers(happyScript())));
+    expect(validate(run)).toBe(true);
+    expect(typeof run.pid).toBe('number');
+    expect(typeof run.createdAt).toBe('string');
+    expect(validate({ ...run, pid: 'x' })).toBe(false);
+    expect(validate({ ...run, createdAt: 5 })).toBe(false);
+    expect(validate({ ...run, intent: 'review' })).toBe(false);
+    expect(validate({ ...run, intent: 'task', seatTools: ['webfetch'], agentOverride: 'Plan' })).toBe(true);
+    expect(validate({ ...run, seatTools: 'webfetch' })).toBe(false);
+    expect(validate({ ...run, agentOverride: 5 })).toBe(false);
+    const withWaves = (deadWaves) => ({ ...run, stages: [{ ...run.stages[0], deadWaves }, ...run.stages.slice(1)] });
+    expect(validate(withWaves([{ waveId: 'w-s1', models: ['gpt'], seats: [{ id: 'gpt' }], reason: 'r', partial: true }]))).toBe(true);
+    expect(validate(withWaves('x'))).toBe(false);
+    expect(validate(withWaves([{ models: ['gpt'] }]))).toBe(false);
   });
 
   // v4.5 Wave 2 (post-HOLD chip, task-23-report.md Anomaly 1): a --council
