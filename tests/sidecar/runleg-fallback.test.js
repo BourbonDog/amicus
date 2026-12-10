@@ -656,27 +656,29 @@ describe('runLegWithFallback routes a substitute under the run\'s gateway settin
     expect(doc.status).toBe('error');
     expect(doc.model).toBe(OPUS);
     expect(doc.fallback).toBeUndefined();
-    expect(doc.fallbackNotRouted).toEqual({ model: SONNET, gateway: 'direct', notice:
-      `the fallback substitute ${SONNET} for leg g1-1 (${OPUS}, failed on rate-limit) was not used: it could not be routed under the run's gateway setting (direct), so no substitute ran for this leg` });
+    // Fix round 1 (B-M1): the router's own reason rides the record and the sentence, so a typo in fallbacks.chains
+    // is not described as a gateway problem alone.
+    expect(doc.fallbackNotRouted).toEqual({ model: SONNET, gateway: 'direct', reason: 'no_key_for_vendor', notice:
+      `the fallback substitute ${SONNET} for leg g1-1 (${OPUS}, failed on rate-limit) was not used: it could not be routed under the run's gateway setting (direct) (the router's reason: no_key_for_vendor), so no substitute ran for this leg` });
     const { getSessionDir } = require('../../src/session-manager');
     const evs = createEventTail(path.join(getSessionDir(project, 'g1'), EVENTS_FILE)).poll();
     expect(evs.some((e) => e.event === 'leg-fallback')).toBe(false);
   });
 
-  test('on a council leg the same sentence is written to stderr as a Notice', async () => {
-    const writes = [];
-    const spy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { writes.push(String(s)); return true; });
-    try {
-      const { doc } = await run({ gatewayMode: 'openrouter', leg: { councilRunId: 'r1' } }, unroutable());
-      expect(writes).toEqual([`Notice: ${doc.fallbackNotRouted.notice}\n`]);
-      expect(doc.fallbackNotRouted.notice).toMatch(/under the run's gateway setting \(openrouter\)/);
-    } finally { spy.mockRestore(); }
+  test('a route failure with no reason of its own (the resolver threw): reason null, no reason clause', async () => {
+    const { doc } = await run({ gatewayMode: 'direct' }, jest.fn(async () => { throw new Error('boom'); }));
+    expect(doc.fallbackNotRouted.reason).toBeNull();
+    expect(doc.fallbackNotRouted.notice).toBe(`the fallback substitute ${SONNET} for leg g1-1 (${OPUS}, failed on rate-limit) was not used: it could not be routed under the run's gateway setting (direct), so no substitute ran for this leg`);
   });
 
-  test('a fan-out leg (no council) writes nothing to stderr: the wave doc carries the notice', async () => {
+  // Fix round 1 (B-I2): the fan-out module writes nothing to stderr for this, council leg or not. A fan-out wave
+  // carries the notice in `wave.notices`; a council raises its own degrade note from the leg doc
+  // (src/council/fallback-not-routed-note.js), so the CLI never prints it twice.
+  test.each([[{}], [{ councilRunId: 'r1' }]])('the module writes nothing to stderr (leg %p)', async (legExtra) => {
     const spy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      await run({ gatewayMode: 'direct' }, unroutable());
+      const { doc } = await run({ gatewayMode: 'openrouter', leg: legExtra }, unroutable());
+      expect(doc.fallbackNotRouted.notice).toMatch(/under the run's gateway setting \(openrouter\)/);
       expect(spy).not.toHaveBeenCalled();
     } finally { spy.mockRestore(); }
   });

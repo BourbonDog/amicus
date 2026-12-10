@@ -92,12 +92,16 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   to `amicus council run`, which retries a failed Stage-1 seat once on its own during the run.
 - **Fallback substitutes now honour `--gateway` (#307).** Before this release a substitute chosen
   after a rate-limit or overload failure was routed as if no gateway had been given, on every
-  fan-out and council leg, so a run on `--gateway direct` could send it through OpenRouter and the
-  reverse. It is now routed under the run's gateway setting (`--gateway`, else `routing.prefer:
-  "openrouter"` in your configuration), the setting its seats were routed under. A substitute that
-  cannot be routed under it is not launched: the leg keeps its failure, records
-  `fallbackNotRouted`, and one `Notice:` says so (on a fan-out, in the wave's `notices`; on a
-  council run, on stderr). A run with neither routes substitutes as before.
+  fan-out leg and every council seat and judge leg (the chair and debate legs never substitute), so
+  a run on `--gateway direct` could send it through OpenRouter and the reverse. It is now routed
+  under the run's gateway setting (`--gateway`, else `routing.prefer: "openrouter"` in your
+  configuration), the setting its seats were routed under. A substitute that cannot be routed under
+  it is not launched: the leg keeps its failure and records `fallbackNotRouted` (with the router's
+  own reason when it gave one, so a typo in `fallbacks.chains` is not mistaken for a gateway
+  problem). A fan-out puts one `Notice:` in the wave's `notices`. A council run, from the command
+  line or over MCP, records a `Note:` on the `fallback-not-routed` channel (`kind: "info"`: the
+  leg's own loss keeps its own note and exit code) in `run.json` and wherever the run's notes are
+  shown. A run with neither setting routes substitutes as before.
 
 ### Known limits of this release
 

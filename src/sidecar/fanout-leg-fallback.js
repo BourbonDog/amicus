@@ -251,7 +251,7 @@ async function runLegWithFallback(args, deps = {}) {
       // RouteResult is keyed by `.kind` ('resolved'|'selection_required'|'error') — no `.ok` field.
       if (!route || route.kind !== 'resolved') {
         routeFailed = true;
-        if (typedGateway) { notRouted = notRoutedRecord({ next, legId, from: currentModel, cls, gateway: typedGateway, leg, ran: attempt }); }
+        if (typedGateway) { notRouted = notRoutedRecord({ next, legId, from: currentModel, cls, gateway: typedGateway, ran: attempt, why: route && route.reason }); }
         break;
       }
       const candidateId = route.executableId || route.model || next;
@@ -285,14 +285,15 @@ async function runLegWithFallback(args, deps = {}) {
  * run's gateway setting (#307 council r2, owner decision 13). It rides the leg doc
  * (`fallbackNotRouted`, which wave.json keeps), and its `notice` reaches the user: a fan-out
  * wave merges it into `wave.notices` (fanout.js), which the text output prints as a `Notice:`
- * line; a council wave runs quiet, so a council leg writes it to stderr here, as the council's
- * other notices are written. Only a run with a gateway setting other than automatic records it.
+ * line; a council raises its own note from it (council/fallback-not-routed-note.js), so this module
+ * prints nothing. `reason`: the router's own (a chains typo is `invalid_descriptor`), else null.
  */
-function notRoutedRecord({ next, legId, from, cls, gateway, leg, ran }) {
+function notRoutedRecord({ next, legId, from, cls, gateway, ran, why }) {
+  const reason = typeof why === 'string' && why ? why : null;
   const notice = `the fallback substitute ${next} for leg ${legId} (${from}, failed on ${cls}) was not used: ` +
-    `it could not be routed under the run's gateway setting (${gateway}), so no ${ran > 0 ? 'further ' : ''}substitute ran for this leg`;
-  if (leg && leg.councilRunId) { try { process.stderr.write(`Notice: ${notice}\n`); } catch { /* best-effort */ } }
-  return { model: next, gateway, notice };
+    `it could not be routed under the run's gateway setting (${gateway})${reason ? ` (the router's reason: ${reason})` : ''}, ` +
+    `so no ${ran > 0 ? 'further ' : ''}substitute ran for this leg`;
+  return { model: next, gateway, reason, notice };
 }
 
 module.exports = { runLegWithFallback, recordAttemptSpend, sumAttemptUsage };

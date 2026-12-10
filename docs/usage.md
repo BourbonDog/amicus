@@ -973,8 +973,11 @@ array, and the final doc gains a `fallback: {from, reason, attempts}` block.
 A substitute is routed under the run's gateway setting (`--gateway`, else
 `routing.prefer`), the one its chain was registered under. One that cannot be
 routed under a `direct` or `openrouter` setting is not launched: the leg keeps
-its failure, its doc gains `fallbackNotRouted: {model, gateway, notice}`, and the
-notice joins the wave's `notices`.
+its failure, its doc gains `fallbackNotRouted: {model, gateway, reason, notice}`
+(`reason` is the router's own, or null), and the notice joins the wave's
+`notices`. On a council run (CLI or MCP) the same outcome is a `Note:` on the
+`fallback-not-routed` channel, kept in `run.json` with the run's other notes;
+it is `kind: "info"`, since the leg's own loss is reported on its own line.
 
 ### See where every dollar went
 

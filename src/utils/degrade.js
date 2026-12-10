@@ -76,6 +76,10 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   // (council/judge-tree.js :: judgeTreeLostNote). kind 'info' when the run took the default, 'degrade' (exit 2) when
   // --tree-judges was typed: the judges still judged, without read tools.
   'judge-tree-lost',
+  // #307 council r2 fix round 1 (B-I2): a fallback substitute was not launched because it could not be routed under
+  // the run's gateway setting (council/fallback-not-routed-note.js). kind 'info': the leg's own failure carries the
+  // severity on its own channel (dead-leg, stage2-judge).
+  'fallback-not-routed',
   'internal',
   // doctor channels
   'doctor-check-failed', 'doctor-fix',

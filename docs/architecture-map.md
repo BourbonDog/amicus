@@ -37,6 +37,7 @@ src/
 │   ├── debate-relaunch.js  # Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8).
 │   ├── debate.js
 │   ├── doctor-seat-promotion.js
+│   ├── fallback-not-routed-note.js  # #307 council r2, fix round 1 (B-I2): the council's note for a fallback substitute the fan-out did not launch because
 │   ├── findings-lost-note.js
 │   ├── findings-repair-engine.js
 │   ├── findings.js
@@ -697,6 +698,7 @@ evals/
 | `council/debate-relaunch.js` | Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8). | `legOpts()`, `debateRound()`, `retryLaunch()` |
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
 | `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
+| `council/fallback-not-routed-note.js` | #307 council r2, fix round 1 (B-I2): the council's note for a fallback substitute the fan-out did not launch because | `fallbackNotRoutedNotes()` |
 | `council/findings-lost-note.js` |  | `findingsLostNote()`, `noteFindingsLost()` |
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
