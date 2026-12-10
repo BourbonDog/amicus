@@ -92,6 +92,16 @@
  * them -- the "startup-refresh race" the PR 2/PR 3 records describe is this window. A
  * row's want must pin only what both catalogues agree on (M9: max_tokens; its effort
  * field is `reasoning: 'any'`).
+ * THE D41 ROWS (2026-12-10) measure the CI bench's deepseek seat
+ * (deepseek/deepseek-v4.1-flash-1017) in the shape CI registers it: a bare {}
+ * descriptor on the openrouter route with the flag set. D41 sets the flag at 100000,
+ * so its max_tokens is the engine's own ceiling for the row; D41B sets it at 64000,
+ * the CI outputBudget. Both are `want: 'record'`: the row's dump (taken before the
+ * send) reads limit.output 0 while the engine does not yet know the id (the cold
+ * state) and a number once its catalogue refresh has landed, and the wire can be
+ * served either side of that race, so no number can be pinned. Run them with
+ * `--only`, one case per process, so each read is a fresh engine and a fresh
+ * cold/warm race.
  */
 
 'use strict';
@@ -637,6 +647,10 @@ const CASES = [
     model: AN(HAIKU),
     expect: 'the echo overwrites `limit` and NOTHING else: the engine row keeps its display name, family, release date, prices and variants; the config-only row reads name === id, family "", release_date "", cost 0, variants {} — while carrying capabilities.toolcall true and status "active", the cells that must never be disjuncts',
     want: { dumpRows: { [`anthropic/${HAIKU}`]: 'engine-sourced', [`anthropic/${FICTIONAL}`]: 'config-only' } } },
+  // 2026-12-10 (the CI bench's deepseek seat): both rows record, because cold and warm
+  // race (header, THE D41 ROWS). Run each with --only, one case per process.
+  { id: 'D41', title: 'env 100000 + bare {} (deepseek v4.1 flash 1017, the CI seat)', env: '100000', or: { 'deepseek/deepseek-v4.1-flash-1017': {} }, model: OR('deepseek/deepseek-v4.1-flash-1017'), expect: 'record: max_tokens on the wire, and the row limit.output (0 = an unknown row, the cold state)', want: 'record' },
+  { id: 'D41B', title: 'env 64000 + bare {} (deepseek v4.1 flash 1017): the CI budget', env: '64000', or: { 'deepseek/deepseek-v4.1-flash-1017': {} }, model: OR('deepseek/deepseek-v4.1-flash-1017'), expect: 'record: 64000 if the budget lands unclamped', want: 'record' },
 ];
 
 function wireSummary(wire) {
