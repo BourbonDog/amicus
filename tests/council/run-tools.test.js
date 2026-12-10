@@ -128,9 +128,11 @@ describe('runCouncil seat tools (spec 2026-09-11 §4)', () => {
 
   // A3 (ruling P2-R28, supersedes P2-R25): --tools and --agent are refused
   // together on every door, runCouncil included.
+  // #307 council r2 item 4: a review run with an agent is refused outright now (see the next test), so the conflict is
+  // pinned on a task run, the one intent that still takes an agent.
   test('--agent with a non-empty --tools is BAD_ARGS: they cannot be combined (A3)', async () => {
-    const launchers = launchersFor();
-    const { exitCode, run } = await runCouncil(base({ agent: 'Build', tools: ['task'] }), { launchers });
+    const launchers = taskLaunchersFor();
+    const { exitCode, run } = await runCouncil(base({ agent: 'Build', tools: ['task'], intent: 'task' }), { launchers });
     expect(exitCode).toBe(1);
     expect(run.error.code).toBe('BAD_ARGS');
     expect(run.error.message).toContain('cannot be combined');
@@ -324,11 +326,27 @@ describe('runCouncil seat tools (spec 2026-09-11 §4)', () => {
   // A3 supersedes the old fixture here: --tools + --agent together now refuse
   // (see the "cannot be combined" test above), so this pin drops `tools`
   // entirely — the override still has to work with none.
+  // #307 council r2 item 4: on a task run (a review run refuses an agent, below).
   test('--agent Build skips the council agents and records the override', async () => {
-    const launchers = launchersFor();
-    const { exitCode } = await runCouncil(base({ agent: 'Build' }), { launchers });
+    const launchers = taskLaunchersFor();
+    const { exitCode } = await runCouncil(base({ agent: 'Build', intent: 'task' }), { launchers });
     expect(exitCode).toBe(0); // no refusal: the override is the escape hatch
     expect(runState.readRun(runDir).agentOverride).toBe('Build');
+  });
+
+  // #307 council r2 item 4: the engine refuses `agent` on a review run as the CLI and MCP doors do, before any launch,
+  // so a caller that reaches runCouncil directly cannot run every leg on the engine's agent while the record says the
+  // judges read the copy. Named mutant "ENGINEAGENTREVIEW" (src/council/run-seat-tools.js) reddens it.
+  test.each([[undefined], ['review']])('runCouncil refuses agent on a review run before anything launches (intent %p)', async (intent) => {
+    for (const agent of ['Plan', 'Build']) {
+      const launchers = launchersFor();
+      const { exitCode, run } = await runCouncil(base({ agent, ...(intent ? { intent } : {}) }), { launchers });
+      expect(exitCode).toBe(1);
+      expect(run.error.code).toBe('BAD_ARGS');
+      expect(run.error.message).toBe("Error: agent is not available on a review run; review runs use the council agents (an agent is for a task run, intent 'task')");
+      expect(launchers.calls).toHaveLength(0);
+      expect(runState.readRun(runDir).agentOverride).toBeUndefined();
+    }
   });
 
   // Re-review nit: dropping `tools` from the test above (A3) left
@@ -351,8 +369,8 @@ describe('runCouncil seat tools (spec 2026-09-11 §4)', () => {
   // the seat briefing — live AND the one persisted for auditability — carries
   // the override sentence instead of a tools-based one.
   test('--agent Build: the stage-1 briefing carries the override sentence, persisted too (D1)', async () => {
-    const launchers = launchersFor();
-    await runCouncil(base({ agent: 'Build' }), { launchers });
+    const launchers = taskLaunchersFor();
+    await runCouncil(base({ agent: 'Build', intent: 'task' }), { launchers });
     expect(stage1(launchers.calls).prompt).toContain("You run as the engine's Build agent");
     const persisted = fs.readFileSync(path.join(runDir, 'briefing-stage1.md'), 'utf-8');
     expect(persisted).toContain("You run as the engine's Build agent");

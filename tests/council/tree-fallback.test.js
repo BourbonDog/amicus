@@ -94,15 +94,20 @@ describe('an untyped default tree refused at the engine door falls back to no tr
     expectNoTreeRun(launchers, tree, "the run's engine did not list its tools");
   });
 
-  test('a caller conflict (agent) falls back too: the same run with no tree passes (council round 2 A1 ruling: any reason)', async () => {
+  // #307 council r2 item 4: `agent` on a review run used to be a tree conflict the no-tree run then passed. The engine now
+  // refuses it on any review run, so the no-tree attempt refuses too: that refusal is the run's error, the copy is
+  // released, and no tree notice prints (the module's "it also refuses" branch).
+  test('a caller refusal that is not about the copy (agent on a review run): the no-tree run refuses too, and that is the error', async () => {
     const tree = treeOf(snap);
     tree.defaulted = true;
     const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
-    const { exitCode } = await runCouncil(base(tree, { agent: 'Plan' }), deps(launchers));
-    expect(exitCode).toBe(0);
+    const { exitCode, run } = await runCouncil(base(tree, { agent: 'Plan' }), deps(launchers));
+    expect(exitCode).toBe(1);
+    expect(run.error.code).toBe('BAD_ARGS');
+    expect(run.error.message).toContain('agent is not available on a review run');
     expect(tree.released).toBe(1);
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain("(the run names --agent, which runs every leg on the engine's own agent, not on a copy)");
+    expect(notices).toEqual([]);
+    expect(launchers.calls).toHaveLength(0);
   });
 
   test('a usable default tree is not dropped', async () => {

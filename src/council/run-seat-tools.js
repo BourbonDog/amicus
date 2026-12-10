@@ -48,6 +48,9 @@ function seatIntentOf(o) { return o.intent === 'task' ? 'task' : undefined; }
  */
 function preflightSeatTools(o) {
   const seatTools = require('./seat-tools');
+  // #307 council r2 item 4: the engine refuses `agent` on a review run as both doors do (tree-text.js :: agentOnReview), before any launch.
+  // Named mutant "ENGINEAGENTREVIEW": delete this line; reddens tests/council/run-tools.test.js "runCouncil refuses agent on a review run before anything launches".
+  if (require('./tree-text').agentOnReview(o)) { return { error: { code: 'BAD_ARGS', message: 'Error: agent is not available on a review run; review runs use the council agents (an agent is for a task run, intent \'task\')', reason: 'a review run does not take an agent' } }; }
   // Review r1: not-null-and-not-undefined (not just `!== undefined`), so
   // `agent: null` — the CLI house style for an unset option (run.js's own `o`
   // seed spreads `critic: null, lenses: null, maxCost: null, ...` the same

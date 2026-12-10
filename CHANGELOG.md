@@ -50,7 +50,9 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   stops before anything is launched or spent, with `Error: --agent is not available on a review
   run` (exit 1, `BAD_ARGS`) and a hint naming `--tools`, `--no-tree-judges` and task mode.
   `amicus_council_run` refuses `agent` on a review run the same way, naming `tools`,
-  `treeJudges: false` and `intent: "task"`. Task runs (`--intent task`, `intent: "task"`) keep
+  `treeJudges: false` and `intent: "task"`. The council engine itself refuses `agent` on a review run
+  too, before anything is launched (`BAD_ARGS`), so a caller that reaches it without either door
+  cannot run every leg on the engine's agent. Task runs (`--intent task`, `intent: "task"`) keep
   `--agent`. The launch check's refusal when the engine rendered the council agents differently, and
   the refusal when the engine cannot list its agents, no longer offer `--agent Plan` on a review run;
   on a task run they read as before.

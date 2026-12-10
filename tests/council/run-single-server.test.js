@@ -556,8 +556,11 @@ describe('runCouncil — ONE OpenCode server per run (v4.4.1 Task 0.5)', () => {
     // ACQUISITION failure still is not what decides the exit code for THIS
     // shape of run. `listEngineAgentsFn` is cleared too, proving completion
     // here owes nothing to the outer seam — the run never even asks.
+    // #307 council r2 item 4: on a task run, the one intent that still takes an agent (the engine refuses it on a review
+    // run); a task chair answers with ANSWER:, so its line is swapped in.
     test('an --agent Build run still completes via the per-wave fallback (verification is skipped, not refused)', async () => {
-      const { exitCode } = await run({ agent: 'Build' }, { listEngineAgentsFn: undefined });
+      script['abc123-ch1'] = () => ({ wave: { status: 'complete', legs: [mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged', 'complete', 0.03)] }, exitCode: 0 });
+      const { exitCode } = await run({ agent: 'Build', intent: 'task' }, { listEngineAgentsFn: undefined });
       expect(exitCode).toBe(2);
       expect(exitCode).not.toBe(1);
     });
