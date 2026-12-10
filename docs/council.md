@@ -1030,16 +1030,17 @@ and debate legs off the copy, pass `--no-tree-judges`. See [PRIVACY.md](../PRIVA
 **What a reading leg is told.** A reading judge's bundle opens with `Your working folder is a copy of
 the project under review. You may open files in it with read, glob and grep to check a claim, and
 you have no other tools. Before you agree with a finding rated major or blocker, open the code it
-depends on. A claim you can check from the material the reviewers were given, when it is included
-at the end (a diff that shows the change, for example), needs no file. If you can check a claim
-neither from that material nor in the copy, because the file is not in the copy or you could not
-open it, vote unverifiable; a file missing from the copy is not proof that it does not exist. When
-you have finished checking, write your answer, beginning with A1:` in place of the no-tools
-preamble; the rest of the bundle, the capped briefing material included, is unchanged. A reading
-debate leg gets the same first two sentences, then `A claim you can check from this message alone
-needs no file. If you can check a claim neither from this message nor in the copy, say so in your
-reason; a file missing from the copy is not proof that it does not exist. When you have finished
-checking, answer with the JSON block.` Every leg that works in the copy, seats included, is told `Project: the folder
+depends on, unless the material the reviewers were given, when it is included at the end, settles
+the claim (a diff that shows the change, for example): a claim the material settles needs no file.
+If you can check a claim neither from that material nor in the copy, because the file is not in the
+copy or you could not open it, vote unverifiable; a file missing from the copy is not proof that it
+does not exist. When you have finished checking, write your answer, beginning with A1:` in place of
+the no-tools preamble; the rest of the bundle, the capped briefing material included, is unchanged.
+A reading debate leg gets the same first two sentences, then `If you cannot check a claim, say so in
+your reason; a file missing from the copy is not proof that it does not exist. When you have finished
+checking, answer with the JSON block.` A debate leg's message carries no material, only the claim,
+the dispute reasons and the raiser's response, so it has no exemption: a raiser's quoted code is not
+a check. Every leg that works in the copy, seats included, is told `Project: the folder
 you are working in (a copy of the project under review)`; the copy's path is not put in any prompt
 or report.
 
