@@ -136,8 +136,8 @@ function listFolderFiles(root, rel = '', out = []) {
 /**
  * A reader of candidate record files on disk: the content of a regular file of at most MAX_RECORD_BYTES;
  * null when the file is absent; UNDECIDABLE when it exists as a link or other non-file, is unreadable or is too big.
- * @param {function(string): (string|null)} resolve the absolute path of a relative file, or null (a parent is a link or missing)
  * The file is read by its identity (tree-source-read.js), so one swapped between its check and its read is UNDECIDABLE.
+ * @param {function(string): (string|null)} resolve the absolute path of a relative file, or null (a parent is a link or missing)
  * @param {{readFile?: function, io?: object}} [deps] tests only
  * @returns {function(string): (Buffer|null|symbol)}
  */

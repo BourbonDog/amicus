@@ -4,21 +4,29 @@
 /**
  * #307 item 13: the copy reads each source file by its identity (src/council/tree-source-read.js): lstat, open (no
  * final link followed where the platform can), fstat, compare device and file id exactly (bigint), then read from the
- * descriptor. The real-fs rows run on every OS CI runs; the two that need what a platform may refuse (a symlink, a
- * rename over an open file) return early there, as each row says.
+ * descriptor. Every row runs on every OS CI runs, except the symlink row, which jest reports as skipped where the
+ * platform or the user may not create a symlink (Windows without Developer Mode or the privilege).
  *
  * Named mutants (each restored by editing):
  * - IDENTITYSKIPPED: drop the dev/ino comparison: "a file replaced by another between lstat and open ..." reddens.
  * - IDENTITYASNUMBER: compare with Number() in place of BigInt(): "an fstat that agrees only as a double is not-file" reddens.
  * - READBYPATH: fs.readFileSync(file) for fs.readFileSync(fd): "a file replaced after the fstat is read from the
- *   descriptor ..." reddens (where the platform lets a file be renamed over while it is open; not on win32).
+ *   descriptor ..." reddens.
  * - FDLEAK: delete the closeSync on the identity-mismatch return: "the descriptor is closed once on every path" reddens.
+ * - NOTFILEOPEN: delete `now.isFile() && `: "an fstat that is not a regular file is not-file" reddens.
+ * - ZEROID: delete `BigInt(st.ino) !== 0n && `: "a file id of 0 is not-file: there is no identity to check" reddens.
  */
 const fs = require('fs');
 const path = require('path');
 const { tempRoot } = require('../helpers/temp-root');
 const { readSourceFile } = require('../../src/council/tree-source-read');
 const { snapshotFromFolder } = require('../../src/council/tree-snapshot');
+
+/** Whether this platform and user may create a symlink (probed once, in a folder of its own). */
+const linkable = (() => {
+  const t = tempRoot('tree-src-read-probe-');
+  try { fs.writeFileSync(path.join(t, 'a'), 'x'); fs.symlinkSync(path.join(t, 'a'), path.join(t, 'b')); return true; } catch { return false; } finally { fs.rmSync(t, { recursive: true, force: true }); }
+})();
 
 let scratch;
 let src;
@@ -77,34 +85,26 @@ describe('readSourceFile', () => {
     } finally { r.tree.release(); }
   });
 
-  test('a link swapped in between lstat and open is not followed', () => {
+  // Skipped (reported by jest) where the platform or the user may not create a symlink (Windows without Developer Mode).
+  (linkable ? test : test.skip)('a link swapped in between lstat and open is not followed', () => {
     const target = path.join(scratch, 'target.txt');
     fs.writeFileSync(target, 'TARGET-CONTENT');
-    let linkErr = null;
-    const io = { ...fs, openSync: (p, f) => {
-      fs.unlinkSync(p);
-      try { fs.symlinkSync(target, p); } catch (e) { linkErr = e; fs.writeFileSync(p, 'original-bytes'); }
-      return fs.openSync(p, f);
-    } };
-    const r = readSourceFile(file, 1e6, { io });
-    if (linkErr && linkErr.code === 'EPERM') { return; } // the platform or the user may not create a symlink (Windows without Developer Mode)
-    if (linkErr) { throw linkErr; }
-    expect(r).toEqual({ ok: false, reason: 'not-file' });
+    let swapped = false;
+    const io = { ...fs, openSync: (p, f) => { fs.unlinkSync(p); fs.symlinkSync(target, p); swapped = true; return fs.openSync(p, f); } };
+    expect(readSourceFile(file, 1e6, { io })).toEqual({ ok: false, reason: 'not-file' });
+    expect(swapped).toBe(true);
   });
 
   test('a file replaced after the fstat is read from the descriptor: the copy holds the original bytes', () => {
-    let renameErr = null;
+    // The swap is unlink then rename: Windows refuses a rename OVER a file that is open (measured: EPERM) but allows
+    // both steps apart (measured 2026-12-10, Windows 11, NTFS), and POSIX allows them, so the row runs everywhere.
     const io = { ...fs, fstatSync: (fd, o) => {
       const st = fs.fstatSync(fd, o);
-      try { fs.renameSync(other, file); } catch (e) { renameErr = e; }
+      fs.unlinkSync(file);
+      fs.renameSync(other, file);
       return st;
     } };
     const r = readSourceFile(file, 1e6, { io });
-    if (renameErr) {
-      // Windows refuses a rename over a file that is open (measured: EPERM); the row cannot be staged there.
-      if (process.platform === 'win32' && (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY')) { return; }
-      throw renameErr;
-    }
     expect(r.ok).toBe(true);
     expect(r.data.toString()).toBe('original-bytes');
     expect(r.data.toString()).not.toMatch(/[A-Z]/); // no byte of other's content (all capitals) came through
@@ -122,6 +122,33 @@ describe('readSourceFile', () => {
     expect(Number(2n ** 60n)).toBe(Number(2n ** 60n + 1n)); // the two ids are equal once turned into numbers
     const io = { ...fs, lstatSync: () => fake(2n ** 60n), fstatSync: () => fake(2n ** 60n + 1n) };
     expect(readSourceFile(file, 1e6, { io })).toEqual({ ok: false, reason: 'not-file' });
+  });
+
+  test('an fstat that is not a regular file is not-file', () => {
+    let closes = 0;
+    const io = { ...fs, lstatSync: () => ({ isFile: () => true, dev: 7n, ino: 5n, size: 1n }),
+      fstatSync: () => ({ isFile: () => false, dev: 7n, ino: 5n, size: 1n }), closeSync: (fd) => { closes += 1; fs.closeSync(fd); } };
+    expect(readSourceFile(file, 1e6, { io })).toEqual({ ok: false, reason: 'not-file' });
+    expect(closes).toBe(1);
+  });
+
+  test('a file id of 0 is not-file: there is no identity to check', () => {
+    const zero = () => ({ isFile: () => true, dev: 7n, ino: 0n, size: 1n });
+    const io = { ...fs, lstatSync: zero, fstatSync: zero };
+    expect(readSourceFile(file, 1e6, { io })).toEqual({ ok: false, reason: 'not-file' });
+  });
+
+  test('a comparison that throws is unreadable and the descriptor is closed', () => {
+    let closes = 0;
+    const io = { ...fs, lstatSync: () => ({ isFile: () => true, dev: 7n, ino: 5n, size: 1n }),
+      fstatSync: () => ({ isFile: () => true, dev: undefined, ino: 5n, size: 1n }), closeSync: (fd) => { closes += 1; fs.closeSync(fd); } };
+    expect(readSourceFile(file, 1e6, { io })).toEqual({ ok: false, reason: 'unreadable' });
+    expect(closes).toBe(1);
+  });
+
+  test('a file that grew past maxBytes after the lstat is read, then too-big', () => {
+    const readFile = () => Buffer.alloc(100, 'a'); // the lstat saw 14 bytes; the read returns 100
+    expect(readSourceFile(file, 50, { readFile })).toEqual({ ok: false, reason: 'too-big' });
   });
 
   test('the descriptor is closed once on every path', () => {

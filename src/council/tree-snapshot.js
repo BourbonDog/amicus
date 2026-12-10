@@ -98,7 +98,7 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
   // Named mutant CAPIGNORED: replace the next line's condition with `false`.
   if (counters.files + 1 > caps.files) { return { ok: false, reason: 'cap-files' }; }
   let data = bufferOrSourcePath;
-  if (typeof data === 'string') { // the size is judged before the open, so a huge file is never buffered
+  if (typeof data === 'string') { // the size is checked before the open and after the read (tree-source-read.js)
     const r = readSourceFile(data, caps.bytes - counters.bytes, deps);
     if (!r.ok) { return { ok: false, reason: { 'not-file': 'path', 'too-big': 'cap-bytes' }[r.reason] || 'unreadable' }; }
     data = r.data;

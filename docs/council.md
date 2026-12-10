@@ -992,8 +992,10 @@ named honestly: `the folder for the copy sits under a folder amicus could not ch
 launch; a `.git` created above the copy after that check, while the seats run, is not caught. Likewise
 each source file is checked to be a regular file, not a link, then opened and checked again: the file
 opened must be the one checked (the same identity on disk). A file swapped for a link or for another
-file between that check and the read is left out and counted as `not regular files`. A folder above it
-swapped for a link between amicus's check of that folder and its check of the file is still followed:
+file between that check and the read is left out and counted as `not regular files`, and so is a file
+whose identity the file system reports as 0. The check rests on the file id the file system reports: on
+a file system that gives distinct files the same non-zero id it cannot tell a swap; which file systems
+do so was not measured (NTFS gave 50 of 50 swapped files a new id). A folder above it swapped for a link between amicus's check of that folder and its check of the file is still followed:
 someone who can write to the source folder while the copy is made could put another file's content
 into it. A home folder that is itself a git repository (a dotfiles repository) is the common case,
 since the temporary folder often sits under it.

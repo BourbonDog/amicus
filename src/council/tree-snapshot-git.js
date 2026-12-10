@@ -29,7 +29,8 @@ function unsafePath(rel) {
  * The physical path of the working-tree file `rel` below the physical root `rootPhys`, reached through
  * resolveBelow (no link followed) and, for every remembered parent, an lstat before each use; null when
  * a parent is missing or a link or the path escapes. `cache` is per build: parent rel -> physical.
- * Residual: a parent or file swapped for a link between its lstat and the later read is followed.
+ * Residual: a parent swapped for a link between its lstat and the later read is followed; a file swapped
+ * there is withheld (tree-source-read.js).
  * @param {string} rootPhys
  * @param {string} rel posix path from git
  * @param {Map<string, string>} cache
