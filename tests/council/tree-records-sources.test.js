@@ -21,7 +21,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { tempRoot } = require('../helpers/temp-root');
 const { buildTreeSnapshot } = require('../../src/council/tree-snapshot');
-const { MAX_RECORD_BYTES } = require('../../src/council/tree-records');
+const { MAX_RECORD_BYTES, diskReader, UNDECIDABLE } = require('../../src/council/tree-records');
 
 const RUN = JSON.stringify({ schemaVersion: 2, type: 'council-run', runId: 'abc', status: 'complete', stages: [] });
 const VERDICT = JSON.stringify({ schemaVersion: 2, type: 'council-verdict', overallVerdict: 'accept' });
@@ -134,6 +134,14 @@ describe('candidates that cannot be judged are treated as records', () => {
       const r = await snap(source, {}, { readFile });
       expect(r.files).toEqual(['src/a.js']);
     }
+  });
+
+  test('a record candidate replaced between lstat and open is undecidable', () => {
+    const f = put('rec/run.json', 'not a record');
+    const other = path.join(spare, 'run.json'); fs.writeFileSync(other, RUN); // outside the source
+    const io = { ...fs, openSync: (p, fl) => { if (p === f) { fs.renameSync(other, p); } return fs.openSync(p, fl); } };
+    const read = diskReader((rel) => path.join(tmp, ...rel.split('/')), { io });
+    expect(read('rec/run.json')).toBe(UNDECIDABLE);
   });
 
   const linkable = (() => {

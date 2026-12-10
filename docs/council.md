@@ -990,9 +990,12 @@ A folder amicus cannot read to check (a permissions error) counts as holding a `
 named honestly: `the folder for the copy sits under a folder amicus could not check for a .git
 (<folder>), so it cannot show that the seats would be confined to the copy`. The engine side checks the copy's folder again before seats
 launch; a `.git` created above the copy after that check, while the seats run, is not caught. Likewise
-each source file is checked to be a regular file, not a link, just before it is copied, but a file
-swapped for a link between that check and the read is followed: someone who can write to the source
-folder while the copy is made could put another file's content into it. A home folder that is itself a git repository (a dotfiles repository) is the common case,
+each source file is checked to be a regular file, not a link, then opened and checked again: the file
+opened must be the one checked (the same identity on disk). A file swapped for a link or for another
+file between that check and the read is left out and counted as `not regular files`. A folder above it
+swapped for a link between amicus's check of that folder and its check of the file is still followed:
+someone who can write to the source folder while the copy is made could put another file's content
+into it. A home folder that is itself a git repository (a dotfiles repository) is the common case,
 since the temporary folder often sits under it.
 
 ### Judges and debate legs read the copy

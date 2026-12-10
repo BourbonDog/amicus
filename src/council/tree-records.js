@@ -27,6 +27,7 @@ const MAX_RECORD_BYTES = 8 * 1024 * 1024;
 const MANUAL_FOLDER = /-council(-\d+)?$/;
 const REVIEW_FILE = /^review-.*\.md$/;
 const { RUN_FOLDER } = require('./tree-withheld');
+const { readSourceFile } = require('./tree-source-read');
 
 /**
  * @param {string} name the file's own name, lower-case
@@ -136,18 +137,18 @@ function listFolderFiles(root, rel = '', out = []) {
  * A reader of candidate record files on disk: the content of a regular file of at most MAX_RECORD_BYTES;
  * null when the file is absent; UNDECIDABLE when it exists as a link or other non-file, is unreadable or is too big.
  * @param {function(string): (string|null)} resolve the absolute path of a relative file, or null (a parent is a link or missing)
- * @param {{readFile?: function}} [deps] tests only
+ * The file is read by its identity (tree-source-read.js), so one swapped between its check and its read is UNDECIDABLE.
+ * @param {{readFile?: function, io?: object}} [deps] tests only
  * @returns {function(string): (Buffer|null|symbol)}
  */
 function diskReader(resolve, deps = {}) {
   return (rel) => {
-    try {
-      const abs = resolve(rel);
-      if (abs === null) { return UNDECIDABLE; }
-      const st = fs.lstatSync(abs);
-      if (!st.isFile() || st.size > MAX_RECORD_BYTES) { return UNDECIDABLE; }
-      return deps.readFile ? deps.readFile(abs) : fs.readFileSync(abs);
-    } catch (err) { return err && err.code === 'ENOENT' ? null : UNDECIDABLE; }
+    let abs;
+    try { abs = resolve(rel); } catch (err) { return err && err.code === 'ENOENT' ? null : UNDECIDABLE; }
+    if (abs === null) { return UNDECIDABLE; }
+    const r = readSourceFile(abs, MAX_RECORD_BYTES, deps);
+    if (r.ok) { return r.data; }
+    return r.reason === 'missing' ? null : UNDECIDABLE;
   };
 }
 

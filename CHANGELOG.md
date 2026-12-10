@@ -124,6 +124,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   uses the cap the run uses, on the command line, over MCP and in every council wave.
 - **A tree step that fails unexpectedly no longer records the error's message.** The recorded reason (`run.json` `treeSkipped.reason`, the refusal of a typed tree flag, and the MCP status) gave the error's code, or its message when it had none, and a message can hold a path in your repository. It now names the error's type and code only, for example `the check before the copy failed (Error, code EACCES)` or `(TypeError)`. A copy that fails while it is made says `the copy failed (<type>, code <code>)` the same way.
 - **On git older than 2.45, the notice for a skipped default copy of a partial clone no longer suggests `--tree`**, which is refused for the same reason. It now ends `to give the seats a copy, pass --tree-from <dir> on a prepared folder or upgrade git to 2.45 or later, or pass --no-tree to silence this notice.`
+- **A source file swapped while the copy is made is left out, not followed.** Each file is now opened and checked to be the same regular file amicus checked a moment before (its identity on disk); one swapped for a link or for another file in between is left out and counted as `not regular files`. Before, it was read by name, so a link put there in that moment was followed. Measured on Windows 11 (NTFS).
 
 ### Known limits of this release
 
@@ -137,6 +138,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   2026-12-10. Linux: the keyless canaries in CI run the judge agent through the same confinement
   probes as the seat agent. macOS runs the unit suite only.
 - **The Council Review GitHub Action still makes no copy** (#307 step 5), so its judges do not read.
+- **Races the copy still does not catch.** A folder above a file swapped for a link between amicus's check of that folder and its check of the file; a `.git` created above the copy after the launch check; a change to the repository between the check and the copy; and, on a run started over MCP, a second name given to a file after its first check (the hard-link test is made once, before the read). On Windows the identity check rests on the file id the file system reports, compared exactly (bigint), measured on NTFS; other file systems are not measured. The session-file reader (`src/utils/run-file-read.js`) and `src/utils/process-record-io.js` make the same identity check on plain numbers, which can lose the low bits of a Windows file id; moving them to bigint is a follow-up.
 
 ## [4.19.0] - 2026-12-09
 

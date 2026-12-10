@@ -116,6 +116,7 @@ src/
 │   ├── tree-roots.js  # #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent
 │   ├── tree-snapshot-git.js  # #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js).
 │   ├── tree-snapshot.js  # #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
+│   ├── tree-source-read.js  # #307 item 13: the read of one SOURCE file for the copy (tree-snapshot.js :: writeSnapshotFile) and for record
 │   ├── tree-source-root.js  # #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so
 │   ├── tree-sweep.js  # #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of
 │   ├── tree-text.js  # The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals
@@ -781,6 +782,7 @@ evals/
 | `council/tree-roots.js` | #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent | `parseTreeRoots()`, `outsideRoots()`, `rootsVerdict()`, `OUTSIDE_ROOTS_REASON()`, `OUTSIDE_ROOTS_REMEDY` |
 | `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |
 | `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `PREFIX`, `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()` |
+| `council/tree-source-read.js` | #307 item 13: the read of one SOURCE file for the copy (tree-snapshot.js :: writeSnapshotFile) and for record | `readSourceFile()` |
 | `council/tree-source-root.js` | #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so | `protectedRootReason()`, `protectedRootRefusal()`, `rootNameOf()` |
 | `council/tree-sweep.js` | #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of | `sweepOld()`, `writeMarker()`, `readMarker()`, `markerOf()`, `removeQuietly()` |
 | `council/tree-text.js` | The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals | `TREE_SOURCE_UNKNOWN`, `TREE_ONE_SOURCE`, `TREE_WITH_AGENT`, `TREE_WITH_LOCAL_TOOL()`, `TREE_NEEDS_REVIEW` |
