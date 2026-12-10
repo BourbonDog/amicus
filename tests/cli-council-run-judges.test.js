@@ -10,6 +10,9 @@ jest.setTimeout(30000);
  *
  * Named mutant NOTYPEDOFF: in cli-council-run-judges.js make `--no-tree-judges` fall through to `{}` instead of
  * `{ treeJudges: false }`; reddens "--no-tree-judges is forwarded as treeJudges: false".
+ * Named mutant NOFLAGVALUEDROPPED (#307 council r3 item 3): drop 'no-tree-judges' from cli.js INLINE_VALUE_BOOLEANS (its
+ * inline value discarded again); reddens "--no-tree-judges with a bad value" and "--no-tree-judges=false asks what
+ * --tree-judges asks: typed on".
  */
 
 const fs = require('fs');
@@ -56,6 +59,12 @@ describe('accepted by the parser', () => {
     expect(parseArgs(['council', 'run', '--tree-judges=false'])['tree-judges']).toBe('false');
     expect(parseArgs(['council', 'run', '--tree-judges', '--tree-judges'])['tree-judges']).toEqual([true, true]);
   });
+  // #307 council r3 item 3: before, parseArgs dropped an inline value of --no-tree-judges, so `=false` and `=banana`
+  // both turned judge reading off without a word.
+  test('--no-tree-judges=false keeps its value; a repeat is kept as an array', () => {
+    expect(parseArgs(['council', 'run', '--no-tree-judges=false'])['no-tree-judges']).toBe('false');
+    expect(parseArgs(['council', 'run', '--no-tree-judges', '--no-tree-judges'])['no-tree-judges']).toEqual([true, true]);
+  });
   test('the unknown-flag gate knows both flags and still rejects --tree-judgez', () => {
     expect(unknownFlags(parseArgs(['council', 'run', '--tree-judges', '--no-tree-judges']), 'council run')).toEqual([]);
     expect(unknownFlags(parseArgs(['council', 'run', '--tree-judgez']), 'council run')).toEqual(['tree-judgez']);
@@ -74,7 +83,7 @@ describe('forwarded to runCouncil', () => {
     expect(await run(['--tree-judges'], { 'tree-from': 'prepared' })).toBe(0);
     expect(forwarded().treeJudges).toBe(true);
   });
-  test.each([['--tree-judges=false'], ['--tree-judges=0'], ['--no-tree-judges']])('%s is forwarded as treeJudges: false', async (flag) => {
+  test.each([['--tree-judges=false'], ['--tree-judges=0'], ['--no-tree-judges'], ['--no-tree-judges=true']])('%s is forwarded as treeJudges: false', async (flag) => {
     expect(await run([flag])).toBe(0);
     expect(forwarded().treeJudges).toBe(false);
   });
@@ -83,6 +92,10 @@ describe('forwarded to runCouncil', () => {
     expect(forwarded().treeJudges).toBe(true);
     runCouncil.mockClear();
     expect(await run(['--tree-judges', '--tree-judges'], { 'tree-from': 'prepared' })).toBe(0);
+    expect(forwarded().treeJudges).toBe(true);
+  });
+  test('--no-tree-judges=false asks what --tree-judges asks: typed on', async () => {
+    expect(await run(['--no-tree-judges=false'], { 'tree-from': 'prepared' })).toBe(0);
     expect(forwarded().treeJudges).toBe(true);
   });
   test('neither flag typed: the key is absent', async () => {
@@ -110,6 +123,11 @@ describe('validated before the engine starts', () => {
     ['on and off by value', ['--tree-judges', '--tree-judges=false'], {}, text.TREE_JUDGES_ON_OFF],
     ['a bad value', ['--tree-judges=banana'], {}, text.TREE_JUDGES_BAD_VALUE],
     ['a spaced value', ['--tree-judges', 'false'], {}, text.TREE_JUDGES_SPACED_VALUE],
+    ['--no-tree-judges with a bad value', ['--no-tree-judges=banana'], {}, text.NO_TREE_JUDGES_BAD_VALUE],
+    ['--no-tree-judges with a spaced value', ['--no-tree-judges', 'false'], {}, text.NO_TREE_JUDGES_SPACED_VALUE],
+    ['--no-tree-judges on and off by value', ['--no-tree-judges', '--no-tree-judges=false'], {}, text.NO_TREE_JUDGES_ON_OFF],
+    ['--no-tree-judges=false with --no-tree', ['--no-tree-judges=false', '--no-tree'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
+    ['--no-tree-judges=false with --tree-judges', ['--tree-judges', '--no-tree-judges=false'], {}, text.TREE_JUDGES_CONFLICT],
     ['typed on with --no-tree', ['--tree-judges', '--no-tree'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
     ['typed on with --tree=false', ['--tree-judges', '--tree=false'], {}, text.TREE_JUDGES_NO_COPY('--tree=false was given')],
     ['typed on with --tree=no', ['--tree-judges', '--tree=no'], {}, text.TREE_JUDGES_NO_COPY('--tree=no was given')],
@@ -128,6 +146,9 @@ describe('validated before the engine starts', () => {
   test('the sentences read as the brief says', () => {
     expect(text.TREE_JUDGES_CONFLICT).toBe('--tree-judges and --no-tree-judges contradict each other; give one');
     expect(text.TREE_JUDGES_NO_COPY('x')).toContain('(x)');
+    expect(text.NO_TREE_JUDGES_BAD_VALUE).toBe('--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading');
+    expect(text.NO_TREE_JUDGES_SPACED_VALUE).toBe('--no-tree-judges does not take a separate value: write --no-tree-judges alone, or --no-tree-judges=false');
+    expect(text.NO_TREE_JUDGES_ON_OFF).toBe('--no-tree-judges was given both true and false; give it once');
   });
 
   test('a refusal over a prepared copy launches nothing and reports the conflict', async () => {

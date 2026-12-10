@@ -97,6 +97,10 @@ const TREE_JUDGES_CONFLICT = '--tree-judges and --no-tree-judges contradict each
 const TREE_JUDGES_ON_OFF = '--tree-judges was given both on and off; give it once';
 const TREE_JUDGES_BAD_VALUE = '--tree-judges takes no value (or true, false): use --no-tree-judges to turn it off';
 const TREE_JUDGES_SPACED_VALUE = '--tree-judges does not take a separate value: write --tree-judges=false or --no-tree-judges to turn it off';
+// #307 council r3 item 3: --no-tree-judges reads an inline value the same way (`=false` asks what --tree-judges asks).
+const NO_TREE_JUDGES_ON_OFF = '--no-tree-judges was given both true and false; give it once';
+const NO_TREE_JUDGES_BAD_VALUE = '--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading';
+const NO_TREE_JUDGES_SPACED_VALUE = '--no-tree-judges does not take a separate value: write --no-tree-judges alone, or --no-tree-judges=false';
 /** The reasons a typed-on --tree-judges run makes no copy, for TREE_JUDGES_NO_COPY. */
 const TREE_JUDGES_WHY = {
   noTree: '--no-tree was given',
@@ -123,4 +127,5 @@ const MCP_AGENT_REVIEW_REFUSAL = 'agent is not available on a review run. '
 module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
   TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, TOOL_SEAT_CAUTION, toolSeatCaution,
   TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED, TREE_JUDGES_CONFLICT, TREE_JUDGES_ON_OFF, TREE_JUDGES_BAD_VALUE, TREE_JUDGES_SPACED_VALUE, TREE_JUDGES_WHY,
+  NO_TREE_JUDGES_ON_OFF, NO_TREE_JUDGES_BAD_VALUE, NO_TREE_JUDGES_SPACED_VALUE,
   agentOnReview, CLI_AGENT_REVIEW_REFUSAL, CLI_AGENT_REVIEW_HINT, MCP_AGENT_REVIEW_REFUSAL };

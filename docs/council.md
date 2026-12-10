@@ -1007,10 +1007,15 @@ reviews may quote what a seat opened.
 | Flag | Effect |
 |---|---|
 | none | Judges and debate legs read the copy when the run has one. A run with no copy is unchanged. |
-| `--no-tree-judges` (or `--tree-judges=false`; MCP `treeJudges: false`) | Judges and debate legs get no tools, as before #307 step 4. Never refused. |
+| `--no-tree-judges` (or `--no-tree-judges=true`, `--tree-judges=false`; MCP `treeJudges: false`) | Judges and debate legs get no tools, as before #307 step 4. Never refused for want of a copy. |
 | `--tree-judges` (MCP `treeJudges: true`) | Judge reading is a requirement. Refused before anything is launched or spent when the run has no copy: `Error: --tree-judges lets judges read the copy the seats read, but this run has no copy (<reason>); nothing was launched`, where `<reason>` is `--no-tree was given` (or `--tree=false was given`, naming the value typed), `a task run makes no copy`, `a local tool (<ids>) reads the live folder, not a copy`, or the reason the default copy was skipped. |
 
 Both flags together are refused: `--tree-judges and --no-tree-judges contradict each other; give one`.
+`--no-tree-judges=false` asks what `--tree-judges` asks. Any other value of `--no-tree-judges` is
+refused before anything is launched: `--no-tree-judges takes no value (or true, false): use
+--tree-judges to require judge reading`; a value written with a space, `--no-tree-judges does not
+take a separate value: write --no-tree-judges alone, or --no-tree-judges=false`; true and false
+together, `--no-tree-judges was given both true and false; give it once`.
 A saved pack cannot carry either flag, so a run from a pack reads by default.
 
 **What is sent to the model providers.** The judges are the models that reviewed as seats, and a
