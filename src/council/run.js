@@ -69,9 +69,11 @@ async function runCouncil(options, deps = {}) {
   // the why and the evidence that `_scratch` judge isolation survives it. Acquired
   // below (a getter, because the launchers are built first); null = as before.
   let sharedServer = null;
+  // Spec 2026-09-11 §4: getters, decided below. #307 Task 13: treeDir lets a leg in the copy be told COPY_PROJECT_TEXT (never the path) on its Project line.
+  // Named mutant "TREEDIRUNWIRED": drop the `treeDir` getter; reddens tests/council/run-tree-project-line.test.js "judges typed off on a copy run: the seats are told COPY_PROJECT_TEXT, the (no-tools) judges are not".
   const launchers = deps.launchers
     || createLaunchers({ remainingBudget, reserveBudget, onBudgetRefusal: noteBudgetRefusal, sharedServer: () => sharedServer,
-      councilAgents: () => o.councilAgents || null, agentOverride: () => o.agent, treeDir: () => (o.tree && o.tree.dir) || null }); // spec 2026-09-11 §4: getters, decided below; #307 Task 13: treeDir lets a leg in the copy be told COPY_PROJECT_TEXT (never the path) on its Project line. Named mutant "TREEDIRUNWIRED": drop the `treeDir` getter; reddens tests/council/run-tree-project-line.test.js "judges typed off on a copy run: the seats are told COPY_PROJECT_TEXT, the (no-tools) judges are not".
+      councilAgents: () => o.councilAgents || null, agentOverride: () => o.agent, treeDir: () => (o.tree && o.tree.dir) || null });
 
   runState.initCouncilRun(o); // run.json seed + sessions-dir pointer (run-state.js)
 

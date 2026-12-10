@@ -129,7 +129,10 @@ async function handleCouncilRunTool(input, project, helpers) {
   const badCoverage = input.coverage === undefined ? null : require('./council/coverage').checkDeclared(input.coverage);
   if (badCoverage) { return textResult(badCoverage, true); }
   // Spec 2026-09-11 §4 (P2-R28 supersedes P2-R25): --tools/--agent are refused together, before either is consulted, on every door. Tools that never touch the tree (webfetch, websearch, todowrite) ride through; local tools are refused naming the CLI.
-  if (require('./council/tree-text').agentOnReview(input)) { return textResult(require('./council/tree-text').MCP_AGENT_REVIEW_REFUSAL, true); } // #307 step 4 part 2: before the conflict check below. Named mutant "MCPAGENTREVIEWOFF": make this condition `false`; reddens tests/council/agent-review-refusal.test.js "a review run with agent is refused with the exact text, nothing spawned or written".
+  // #307 step 4 part 2: before the conflict check below. Named mutant "MCPAGENTREVIEWOFF": make this condition `false`; reddens tests/council/agent-review-refusal.test.js "a review run with agent is refused with the exact text, nothing spawned or written".
+  if (require('./council/tree-text').agentOnReview(input)) {
+    return textResult(require('./council/tree-text').MCP_AGENT_REVIEW_REFUSAL, true);
+  }
   const toolsIn = (input.tools === undefined || input.tools === null) ? undefined : (Array.isArray(input.tools) ? input.tools : [String(input.tools)]);
   const mcpWording = (m) => m.replace(/^--tools:/, 'tools:').replace(/--agent Build/g, 'agent: "Build"').replace(/--intent task/g, 'intent: "task"').replace(/(?<!run )--tools/g, 'tools').replace(/--agent/g, 'agent'); // C6 (P2-R35): rewrites flag wording EXCEPT inside an actual `council run --tools ...` CLI suggestion (resolveRemoteOnlyTools's local-tool message), which stays literal.
   const conflict = require('./council/seat-tools').agentToolsConflict(input.agent, toolsIn);

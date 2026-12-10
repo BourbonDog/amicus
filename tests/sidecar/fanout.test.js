@@ -388,8 +388,14 @@ describe('runFanout orchestrator', () => {
   // text nor the saved initial_context.md holds that path.
   it('names promptProject on the Project line and keeps project for sessions and records', async () => {
     const { COPY_PROJECT_TEXT } = jest.requireActual('../../src/council/launch-role');
-    const copy = pathReal.join(project, 'copy'); // inside the test's own folder, so a mutant's stray sessions are removed with it
-    const { wave } = await runFanout({ ...baseOpts(), promptProject: COPY_PROJECT_TEXT, directory: copy });
+    const copy = pathReal.join(project, 'copy');
+    // The PROMPTPROJECTISPROJECT mutant (fanout.js) makes COPY_PROJECT_TEXT, a relative path, the session project, which
+    // resolves against the working folder: the test works in its own folder for the call, so its stray sessions are
+    // removed with it. (A jest.spyOn(process, 'cwd') is not enough: the file writes resolve against the real one.)
+    const prevCwd = process.cwd();
+    process.chdir(project);
+    let wave;
+    try { ({ wave } = await runFanout({ ...baseOpts(), promptProject: COPY_PROJECT_TEXT, directory: copy })); } finally { process.chdir(prevCwd); }
     expect(mockRunHeadless).toHaveBeenCalledTimes(2);
     for (const call of mockRunHeadless.mock.calls) {
       const lines = call[1].split(String.fromCharCode(10));
