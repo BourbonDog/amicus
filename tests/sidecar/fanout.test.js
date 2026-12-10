@@ -382,6 +382,46 @@ describe('runFanout orchestrator', () => {
     }
   });
 
+  // #307 step 4 Task 13: `promptProject` changes only the system text's Project line. The session project
+  // (runHeadless's 5th argument, the session folders, the wave record) stays `project`. A council leg in the copy
+  // sends COPY_PROJECT_TEXT (never the copy's path: spec 2026-12-05, step 3a builder call), so neither the system
+  // text nor the saved initial_context.md holds that path.
+  it('names promptProject on the Project line and keeps project for sessions and records', async () => {
+    const { COPY_PROJECT_TEXT } = jest.requireActual('../../src/council/launch-role');
+    const copy = pathReal.join(project, 'copy');
+    // The PROMPTPROJECTISPROJECT mutant (fanout.js) makes COPY_PROJECT_TEXT, a relative path, the session project, which
+    // resolves against the working folder: the test works in its own folder for the call, so its stray sessions are
+    // removed with it. (A jest.spyOn(process, 'cwd') is not enough: the file writes resolve against the real one.)
+    const prevCwd = process.cwd();
+    process.chdir(project);
+    let wave;
+    try { ({ wave } = await runFanout({ ...baseOpts(), promptProject: COPY_PROJECT_TEXT, directory: copy })); } finally { process.chdir(prevCwd); }
+    expect(mockRunHeadless).toHaveBeenCalledTimes(2);
+    for (const call of mockRunHeadless.mock.calls) {
+      const lines = call[1].split(String.fromCharCode(10));
+      expect(lines).toContain(`Project: ${COPY_PROJECT_TEXT}`);
+      expect(lines).not.toContain(`Project: ${project}`);
+      expect(call[1]).not.toContain(copy);
+      expect(call[4]).toBe(project);
+    }
+    const { getSessionDir } = jest.requireActual('../../src/session-manager');
+    const { SessionPaths } = jest.requireActual('../../src/sidecar/session-utils');
+    const waveDir = getSessionDir(project, wave.waveId);
+    expect(JSON.parse(fsReal.readFileSync(pathReal.join(waveDir, 'metadata.json'), 'utf8')).project).toBe(project);
+    for (const n of [1, 2]) {
+      const saved = fsReal.readFileSync(SessionPaths.contextFile(getSessionDir(project, `${wave.waveId}-${n}`)), 'utf8');
+      expect(saved).toContain(`Project: ${COPY_PROJECT_TEXT}`);
+      expect(saved).not.toContain(copy);
+    }
+  });
+
+  it('without promptProject the Project line names project, as before', async () => {
+    await runFanout(baseOpts());
+    for (const call of mockRunHeadless.mock.calls) {
+      expect(call[1].split(String.fromCharCode(10))).toContain(`Project: ${project}`);
+    }
+  });
+
   it('forwards --thinking to every leg\'s runHeadless call as `variant` (#218 PR 4 whole-branch review, TM-1)', async () => {
     // Named mutant "FANOUTVARIANTDROPPED": drop `variant` from fanout.js's runLeg args.
     await runFanout({ ...baseOpts(), thinking: 'high' });
@@ -1109,6 +1149,41 @@ describe('runFanout orchestrator', () => {
     expect(legMeta.status).toBe('aborted');       // disk: abort preserved
     expect(wave.legs[0].status).toBe('aborted');  // doc agrees with disk
     expect(wave.legs[1].status).toBe('complete');
+  });
+
+  // #307 council r2 (owner decision 13): runFanout threads its gateway setting into the
+  // substitution loop, and a substitute that could not be routed under it is named on
+  // wave.notices (the channel the fan-out text output prints as `Notice:` lines).
+  it('a fallback substitute is resolved under the wave\'s gateway, and one it could not route is a wave notice', async () => {
+    mockRunHeadless.mockImplementation(async (_m, _s, _u, taskId) => (taskId.endsWith('-1')
+      ? { summary: '', completed: false, timedOut: false, aborted: false, taskId, toolCalls: [], error: 'HTTP 429 Too Many Requests' }
+      : legOk(taskId)));
+    const loopCall = (c) => c[0].source === 'fallback' && c[0].validateModel === false;
+    mockResolveRouteForLaunch.mockImplementation(async (r) => (loopCall([r])
+      ? { kind: 'error', reason: 'no_key_for_vendor' }
+      : { kind: 'resolved', executableId: r.model, gateway: 'openrouter', provenance: {} }));
+    try {
+      // noValidateModel false: the registration pass then resolves with validateModel true, so
+      // `loopCall` (validateModel false) picks out the substitution loop's call alone.
+      const { wave } = await runFanout({ ...baseOpts(), noValidateModel: false, waveId: 'gwwave1', gatewayMode: 'openrouter',
+        fallback: { enabled: true, maxSubstitutions: 1, chains: { 'openrouter/a/b': ['openrouter/a/cheap'] } } });
+      const loop = mockResolveRouteForLaunch.mock.calls.filter(loopCall);
+      expect(loop).toHaveLength(1);
+      expect(loop[0][0]).toMatchObject({ model: 'openrouter/a/cheap', gatewayMode: 'openrouter' });
+      expect(wave.legs[0].fallbackNotRouted).toMatchObject({ gateway: 'openrouter', candidates: [{ model: 'openrouter/a/cheap', reason: 'no_key_for_vendor' }] });
+      // #307 council r3 A2/D3 (verify only): the second leg carries no `fallbackNotRouted`, and its `undefined` entry never
+      // reaches the wave (result-schema.js :: buildWaveResult keeps only non-empty strings, process-notices.js :: mergeNotices).
+      expect('fallbackNotRouted' in wave.legs[1]).toBe(false);
+      expect(wave.notices).toEqual([wave.legs[0].fallbackNotRouted.notice]);
+      const onDisk = JSON.parse(fsReal.readFileSync(pathReal.join(project, '.claude', 'amicus_sessions', 'gwwave1', 'wave.json'), 'utf-8'));
+      expect(onDisk.notices).toEqual([wave.legs[0].fallbackNotRouted.notice]);
+    } finally {
+      mockResolveRouteForLaunch.mockImplementation(async ({ model }) => ({
+        kind: 'resolved', executableId: model,
+        gateway: model.startsWith('openrouter/') ? 'openrouter' : model.startsWith('ollama/') ? 'local' : 'direct',
+        provenance: {},
+      }));
+    }
   });
 
   it('validation failure returns error-doc (not a wave), leaves no wave directory behind', async () => {

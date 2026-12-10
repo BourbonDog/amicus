@@ -97,7 +97,7 @@ const COMMANDS = Object.freeze({
     client: CLIENT, critic: MODEL, lenses: LENSES, timeout: AMOUNT, 'max-cost': AMOUNT, gateway: GATEWAY,
     'council-name': REF, 'dropped-members': JSON_ARRAY, debate: BOOL, 'claude-review': PATH,
     'no-cost-gate': BOOL, tag: ID, intent: INTENT, tools: TOOLS, agent: AGENT, coverage: PATH, 'no-tree': BOOL,
-    tree: BOOL, 'tree-ref': TREE_REF, 'tree-roots': ROOTS } },
+    tree: BOOL, 'tree-ref': TREE_REF, 'tree-roots': ROOTS, 'tree-judges': BOOL, 'no-tree-judges': BOOL } },
   setup: { positionals: 0, flags: {} },
 });
 
@@ -140,7 +140,8 @@ const MCP_ARG_ROUTES = Object.freeze({
     gateway: '--gateway', debate: '--debate', claudeReviewFile: '--claude-review', noCostGate: '--no-cost-gate',
     onComplete: IN, pack: IN, tag: '--tag', intent: '--intent', tools: '--tools', agent: '--agent', coverage: '--coverage', ui: IN, project: IN,
     // tree: "none" travels as --no-tree (mcp-council-tree.js); --tree-roots is filled by the server, not by a tool argument.
-    tree: '--tree', treeRef: '--tree-ref' },
+    // treeJudges: true travels as --tree-judges, false as --no-tree-judges (the same shape as tree).
+    tree: '--tree', treeRef: '--tree-ref', treeJudges: '--tree-judges' },
   amicus_spend: { since: IN, wave: IN, council: IN, filterProject: IN, model: IN, op: IN, failed: IN, groupBy: IN, rows: IN },
   amicus_guide: {},
 });

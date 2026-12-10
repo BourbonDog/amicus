@@ -12,6 +12,7 @@
 
 const os = require('os');
 const { mcpReadRoots, holdsHome } = require('./mcp-path-door');
+const text = require('./council/tree-text');
 
 const given = (v) => v !== undefined && v !== null; // null is the MCP house style for an unset input
 
@@ -32,7 +33,7 @@ function treeRoots(ctx) {
  * @param {{project: string, clientRoots: string[]}} ctx
  * @returns {{error: string}|{args: string[], requested: 'default'|'working'|'ref'|'none'}}
  */
-function resolveMcpTree(input, ctx) {
+function resolveTreeOnly(input, ctx) {
   const tree = given(input.tree) ? input.tree : undefined;
   const ref = given(input.treeRef) ? input.treeRef : undefined;
   // The schema refuses any other value; a direct caller of the handler is refused the same way, never the value.
@@ -55,6 +56,25 @@ function resolveMcpTree(input, ctx) {
   if (tree === 'working') { return { args: ['--tree', ...roots], requested: 'working' }; }
   if (ref !== undefined) { return { args: ['--tree-ref', ref, ...roots], requested: 'ref' }; }
   return { args: roots, requested: 'default' };
+}
+
+/**
+ * resolveTreeOnly's answer plus the `treeJudges` input (#307 step 4): true asks `--tree-judges`, refused here, with the CLI's
+ * sentence in MCP wording, where the run makes no copy (tree "none", a task run; checked in the CLI's order); false asks
+ * `--no-tree-judges` and is never refused; anything else asks nothing. The conflicts of resolveTreeOnly come first.
+ * Named mutant "JUDGESFALSEREFUSED": replace the condition of the `input.treeJudges === false` early return with `false`; reddens tests/mcp-council-judges.test.js "treeJudges: false is never refused (no copy, agent, task, local)".
+ * @param {object} input @param {{project: string, clientRoots: string[]}} ctx
+ * @returns {{error: string}|{args: string[], requested: string, treeJudges?: boolean}}
+ */
+function resolveMcpTree(input, ctx) {
+  const r = resolveTreeOnly(input, ctx);
+  if (r.error || (input.treeJudges !== true && input.treeJudges !== false)) { return r; }
+  if (input.treeJudges === false) { return { args: [...r.args, '--no-tree-judges'], requested: r.requested, treeJudges: false }; }
+  // No `agent` reason: a review run with `agent` is refused before this runs (mcp-council-run.js :: agentOnReview), and a
+  // task run is answered by the task reason.
+  const why = input.tree === 'none' ? text.TREE_JUDGES_WHY.noTree : input.intent === 'task' ? text.TREE_JUDGES_WHY.task : null;
+  if (why) { return { error: mcpTreeWording(text.TREE_JUDGES_NO_COPY(why)) }; }
+  return { args: [...r.args, '--tree-judges'], requested: r.requested, treeJudges: true };
 }
 
 /**
@@ -100,13 +120,15 @@ const BEFORE = '(?<![\\w/\\\\])';
 const AFTER = "(?=$|[\\s=.,;:!?)\\]'\"`])";
 const AFTER_BARE = "(?=$|[\\s.,;:!?)\\]'\"`])"; // AFTER without `=`
 const flag = (name, after) => new RegExp(`${BEFORE}${name}${after}`, 'g');
+const JUDGES_OFF = flag('--no-tree-judges', AFTER_BARE);
+const JUDGES_ON = flag('--tree-judges', AFTER_BARE);
 const TREE_REF = flag('--tree-ref', AFTER);
 const NO_TREE = flag('--no-tree', AFTER);
 const BARE_TREE = flag('--tree', AFTER_BARE);
 
 /**
  * A child's sentence about the copy, as an MCP caller types it: every clause offering `--tree-from` dropped, then
- * `--tree-ref` as treeRef, `--no-tree` as tree: "none", and a bare `--tree` as tree: "working" (`--tree-roots` and
+ * `--tree-ref` as treeRef, `--no-tree` as tree: "none", `--tree-judges` as treeJudges: true, `--no-tree-judges` as treeJudges: false, and a bare `--tree` as tree: "working" (`--tree-roots` and
  * `--tree=` stay literal). Named mutant TREEWORDINGGREEDY: let the bare `--tree` match before `-` (`--tree-roots` would
  * then read tree: "working"-roots).
  * @param {string} s @returns {string}
@@ -114,7 +136,9 @@ const BARE_TREE = flag('--tree', AFTER_BARE);
 function mcpTreeWording(s) {
   let out = cutRemedy(String(s));
   for (const [re, to] of NO_TREE_FROM) { out = out.replace(re, to); }
-  return out.replace(TREE_REF, 'treeRef').replace(NO_TREE, 'tree: "none"').replace(BARE_TREE, 'tree: "working"');
+  // Named mutant "JUDGESOFFUNREWRITTEN": drop `.replace(JUDGES_OFF, 'treeJudges: false')` below; reddens tests/mcp-council-judges.test.js "each judge flag is its own input name".
+  // The longer names first (`--no-tree-judges`, `--tree-judges`), then the tree names; their lookaheads already stop `--no-tree` and `--tree` short of `-judges`.
+  return out.replace(JUDGES_OFF, 'treeJudges: false').replace(JUDGES_ON, 'treeJudges: true').replace(TREE_REF, 'treeRef').replace(NO_TREE, 'tree: "none"').replace(BARE_TREE, 'tree: "working"');
 }
 
 module.exports = { resolveMcpTree, mcpTreeWording };

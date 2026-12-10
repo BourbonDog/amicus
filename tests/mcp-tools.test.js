@@ -969,6 +969,22 @@ describe('intent on the council MCP schemas (v4.9 W5.2)', () => {
     expect(out.intent).toBe('task');
   });
 
+  // Council round 1 fix review: two string joins lost their space ("(see treeJudges).Returns", "runs on.Judges").
+  test('amicus_council_run and its treeJudges input: no sentence end runs into the next sentence', () => {
+    const tool = byName().amicus_council_run;
+    for (const s of [tool.description, tool.inputSchema.treeJudges.description]) {
+      expect(s).not.toMatch(/[.)][A-Z]/);
+    }
+    expect(tool.description).toContain('runs on (see treeJudges). Returns {runId, runDir}');
+    expect(tool.inputSchema.treeJudges.description).toContain('each judge or debate leg runs on. Judges are the seat models');
+  });
+
+  // #307 step 4 (owner decision 12): reading judges lift no mark, so meta takes no judgesRead key and zod strips one.
+  test('amicus_council_tally meta.judgesRead is not declared: the MCP parse strips it', () => {
+    const schema = byName().amicus_council_tally.inputSchema;
+    expect('judgesRead' in schema.meta.parse({ runId: 'r', models: ['a', 'b'], judgesRead: true })).toBe(false);
+  });
+
   test('amicus_council_tally meta.intent stays absent when omitted', () => {
     const schema = byName().amicus_council_tally.inputSchema;
     const out = schema.meta.parse({ runId: 'r', models: ['a', 'b'] });

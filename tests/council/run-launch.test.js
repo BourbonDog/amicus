@@ -236,6 +236,37 @@ describe('launchWave (DI over runFanout)', () => {
     await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, directory: '/elsewhere', waveId: 'r-s1', role: 'seat' });
     expect(seen[0].directory).toBe('/elsewhere');
   });
+
+  // #307 step 4 Task 3. GREEN-at-HEAD for the fallback and override cases (they already ran as
+  // council-support / the override in project); RED-at-HEAD for the registered council-judge case.
+  describe('a judge-role launch (#307 step 4)', () => {
+    const run = async (agents, extra = {}, deps = {}) => {
+      const seen = [];
+      const fanoutFn = async (opts) => { seen.push(opts); return { wave: { waveId: opts.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+      const { launchWave } = createLaunchers({ fanoutFn, councilAgents: () => agents, ...deps });
+      await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, directory: '/copy', waveId: 'r-j1', role: 'judge', ...extra });
+      return seen[0];
+    };
+    const base = { mode: 'primary', tools: { '*': false } };
+
+    test('with council-judge registered it runs as council-judge in opts.directory', async () => {
+      const o = await run({ 'council-seat': base, 'council-support': base, 'council-judge': base });
+      expect(o.agent).toBe('council-judge');
+      expect(o.directory).toBe('/copy');
+    });
+
+    test('with only two agents registered it runs as council-support in opts.project', async () => {
+      const o = await run({ 'council-seat': base, 'council-support': base });
+      expect(o.agent).toBe('council-support');
+      expect(o.directory).toBe(tmp);
+    });
+
+    test('under an --agent override it keeps the override agent and opts.project', async () => {
+      const o = await run({ 'council-seat': base, 'council-support': base, 'council-judge': base }, {}, { agentOverride: () => 'Build' });
+      expect(o.agent).toBe('Build');
+      expect(o.directory).toBe(tmp);
+    });
+  });
 });
 
 describe('launchSolo (single-leg wave)', () => {
@@ -487,5 +518,62 @@ describe('noOutputBackstopMs passthrough (Task 5, #129)', () => {
     const { launchWave } = createLaunchers({ fanoutFn });
     await launchWave({ models: ['gpt'], prompt: 'p', project: tmp, waveId: 'w' });
     expect('noOutputBackstopMs' in fanoutFn.mock.calls[0][0]).toBe(false);
+  });
+});
+
+// #307 step 4 Task 13: the prompt's Project line names the folder a leg works in. A leg the engine runs in the copy
+// (a seat, or a judge or debate leg running as council-judge) sends `promptProject: COPY_PROJECT_TEXT` to the transport,
+// never the copy's path, while its `project` (session folders, wave records) and `directory` stay exactly as before.
+// Every other leg's transport call carries no `promptProject` key at all, so its system text and records are byte-identical.
+describe('the Project line of a leg in the copy (#307 step 4 Task 13)', () => {
+  const { COPY_PROJECT_TEXT } = require('../../src/council/launch-role');
+  const three = { 'council-seat': {}, 'council-support': {}, 'council-judge': {} };
+  const two = { 'council-seat': {}, 'council-support': {} };
+  const launch = async (opts, deps = {}) => {
+    const seen = [];
+    const fanoutFn = async (o) => { seen.push(o); return { wave: { waveId: o.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+    const { launchWave } = createLaunchers({ fanoutFn, councilAgents: () => three, treeDir: () => '/copy', ...deps });
+    await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, waveId: 'r-x', ...opts });
+    return seen[0];
+  };
+
+  test('a reading judge is told COPY_PROJECT_TEXT, never the copy path; its project and folder are unchanged', async () => {
+    const o = await launch({ role: 'judge', directory: '/copy' });
+    expect(o.promptProject).toBe(COPY_PROJECT_TEXT);
+    expect(o.promptProject).not.toContain('/copy');
+    expect(o.project).toBe(tmp);
+    expect(o.directory).toBe('/copy');
+  });
+
+  test('a seat on a copy run is told COPY_PROJECT_TEXT, never the copy path', async () => {
+    const o = await launch({ role: 'seat', directory: '/copy' });
+    expect(o.promptProject).toBe(COPY_PROJECT_TEXT);
+    expect(o.promptProject).not.toContain('/copy');
+    expect(o.project).toBe(tmp);
+  });
+
+  test('a no-tools judge (council-support), a repair and the chair carry no promptProject on a copy run', async () => {
+    const noTools = await launch({ role: 'judge', directory: '/copy' }, { councilAgents: () => two });
+    const repair = await launch({});
+    const chair = await launch({ directory: '/copy' });
+    for (const o of [noTools, repair, chair]) {
+      expect(Object.prototype.hasOwnProperty.call(o, 'promptProject')).toBe(false);
+      expect(o.project).toBe(tmp);
+      expect(o.directory).toBe(tmp);
+    }
+  });
+
+  test('a run with no copy: a --tools seat in the live project carries no promptProject', async () => {
+    const o = await launch({ role: 'seat', directory: '/live' }, { treeDir: () => null });
+    expect(Object.prototype.hasOwnProperty.call(o, 'promptProject')).toBe(false);
+    expect(o.directory).toBe('/live');
+  });
+
+  test('launchers built without a treeDir getter never send promptProject', async () => {
+    const seen = [];
+    const fanoutFn = async (o) => { seen.push(o); return { wave: { waveId: o.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
+    const { launchWave } = createLaunchers({ fanoutFn, councilAgents: () => three });
+    await launchWave({ models: ['gemini'], prompt: 'p', project: tmp, directory: '/copy', waveId: 'r-x', role: 'judge' });
+    expect(Object.prototype.hasOwnProperty.call(seen[0], 'promptProject')).toBe(false);
   });
 });

@@ -97,7 +97,7 @@ function buildCoverage(o, declared) {
   const material = judgeMaterialOf(o);   // emit-when-shown: a run whose judges saw no material keeps the record it had
   return {
     access: (o.seatToolsLocal || o.agent || o.tree) ? 'tree' : 'briefing-only',
-    tools: { seats: agent || (Array.isArray(o.seatTools) ? o.seatTools.slice() : []), judges: agent ? agent.slice() : [] },
+    tools: { seats: agent || (Array.isArray(o.seatTools) ? o.seatTools.slice() : []), judges: agent ? agent.slice() : (o.judgeTree === true ? [...require('./seat-dir').TREE_TOOL_IDS] : []) },
     parts: [{ briefingBytes: Buffer.byteLength(String(o.briefing || ''), 'utf8'),
       ...(declared ? { shown: { bytes: declared.bytesShown, files: declared.filesShown },
         total: { bytes: declared.bytesTotal, files: declared.filesTotal } } : {}),

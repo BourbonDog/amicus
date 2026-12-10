@@ -48,6 +48,9 @@ function seatIntentOf(o) { return o.intent === 'task' ? 'task' : undefined; }
  */
 function preflightSeatTools(o) {
   const seatTools = require('./seat-tools');
+  // #307 council r2 item 4: the engine refuses `agent` on a review run as both doors do (tree-text.js :: agentOnReview), before any launch.
+  // Named mutant "ENGINEAGENTREVIEW": delete this line; reddens tests/council/run-tools.test.js "runCouncil refuses agent on a review run before anything launches".
+  if (require('./tree-text').agentOnReview(o)) { return { error: { code: 'BAD_ARGS', message: 'Error: agent is not available on a review run; review runs use the council agents (an agent is for a task run, intent \'task\')', reason: 'a review run does not take an agent' } }; }
   // Review r1: not-null-and-not-undefined (not just `!== undefined`), so
   // `agent: null` — the CLI house style for an unset option (run.js's own `o`
   // seed spreads `critic: null, lenses: null, maxCost: null, ...` the same
@@ -86,8 +89,8 @@ function preflightSeatTools(o) {
   if (require('./seat-dir').seatsReadLive({ seatToolsLocal: seatPolicy.local, tree: o.tree })) { // #307: a tree run's placement rule is seat-dir.js :: treeRefusal
     // Defensive refusal: with a local tool and a falsy o.project,
     // isPathInside(runDir, undefined) is false, so the placement rule below
-    // would PASS, and run-launch.js's directory fallback
-    // (`(opts.role === 'seat' && opts.directory) || opts.project`) resolves to
+    // would PASS, and launch-role.js's directory fallback
+    // (`directoryForRole`: `opts.directory`, else `opts.project`) resolves to
     // the run dir itself — a direct caller (bypassing the CLI's required
     // --project) could scope a seat to the very dir holding its own sibling
     // sessions, exactly what the placement rule below exists to prevent.
@@ -130,11 +133,12 @@ function preflightSeatTools(o) {
       };
     }
   }
+  // Named mutant "JUDGEALWAYS": `judgeTools: require('./judge-tree').judgeToolIds()` (drop the o.judgeTree test); reddens tests/council/judge-tree-gate.test.js "1. no tree, judges not wanted: two agents registered and asked about, as before (the byte-identical pin)"
   return {
     error: null,
     seatTools: seatPolicy.tools,
     seatToolsLocal: seatPolicy.local,
-    councilAgents: o.agent ? null : seatTools.buildCouncilAgents({ tools: seatPolicy.tools }),
+    councilAgents: o.agent ? null : seatTools.buildCouncilAgents({ tools: seatPolicy.tools, judgeTools: o.judgeTree ? require('./judge-tree').judgeToolIds() : null }), // #307 step 4
   };
 }
 
@@ -165,7 +169,7 @@ function preflightSeatTools(o) {
  *    never injected, so verification always runs and a missing list always
  *    refuses. When verifiable, every directory in run-seat-tools-verify.js ::
  *    verificationDirectories (ruling P2-R39 adds `_scratch`) is checked
- *    against council-seat/council-support's rendered rules
+ *    against council-seat/council-support's (and council-judge's) rules
  *    (run-seat-tools-verify.js :: verifyAgentRendering). Named mutant
  *    TRIPWIREOFF: skipping this whole block leaves a widened agent undetected.
  * @param {object} o intent/tools/seatTools/seatToolsLocal/councilAgents/runDir/project
@@ -224,11 +228,16 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
     // way — a caller cannot tell which check caught the tree from the message.
     // Council round 2 review I1: the sentences (an external_directory allow/ask has its own) live in launch-check-text.js.
     // `agent` is passed for a permission mismatch only; a fields mismatch keeps the general sentence.
-    const renderMismatch = (reason, dir, agent) => ({
+    // #307 step 4 (fix round 1): `name` is the agent whose check failed; only a council-judge refusal carries it as
+    // `error.agent` (finalize writes the whole error into run.json, so the other two keep code/message/reason only).
+    // Named mutant "AGENTKEYALWAYS": make `tag` return `{ agent: name }` for every agent; reddens tests/council/judge-tree-gate.test.js "no judge reading: refusals keep code, message and reason only"
+    const tag = (name) => (name === 'council-judge' ? { agent: name } : {});
+    const renderMismatch = (reason, dir, agent, name) => ({
       error: {
         code: 'BAD_ARGS',
-        message: require('./launch-check-text').renderMismatchMessage(reason, dir, agent),
+        message: require('./launch-check-text').renderMismatchMessage(reason, dir, agent, name, o.intent),
         reason: require('./launch-check-text').renderMismatchReason(reason, agent),
+        ...tag(name),
       },
     });
     const directories = verificationDirectories(o);
@@ -243,16 +252,21 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
             code: 'BAD_ARGS',
             message: 'Error: the council agents could not be verified against the run\'s engine '
               + `(${sharedServer ? 'the shared server answered without an agent list' : 'no shared server was available to answer the agent list'}); `
-              + 'nothing was launched; --agent Plan runs every leg on the engine\'s own Plan agent as v4.9.7 did '
-              + '(reads, searches and shell allowed; edits denied), knowingly and without the allowlist',
+              // Named mutant "UNVERIFIEDAGENTALWAYS": replace `o.intent === 'task'` below with `true`; reddens tests/council/agent-review-refusal.test.js "the unverifiable-agent-list message: review drops --agent, task is byte-identical".
+              + (o.intent === 'task' // #307 step 4 part 2: only a task run still has --agent as a way out
+                ? 'nothing was launched; --agent Plan runs every leg on the engine\'s own Plan agent as v4.9.7 did '
+                  + '(reads, searches and shell allowed; edits denied), knowingly and without the allowlist'
+                : 'nothing was launched; run it again once the engine answers with its agent list'),
             reason: "the council agents could not be verified against the run's engine",
           },
         };
       }
-      for (const [name, allowlist] of [['council-seat', o.seatTools || []], ['council-support', []]]) {
+      // #307 step 4: the judge is checked like the other two, in every folder, when this run's judges read the copy.
+      // Named mutant "JUDGEUNVERIFIED": drop the `...(o.judgeTree ? ... : [])` entry; reddens tests/council/judge-tree-gate.test.js "3. a tree, judges typed on, the engine did not register council-judge: refused, the copy kept"
+      for (const [name, allowlist] of [['council-seat', o.seatTools || []], ['council-support', []], ...(o.judgeTree ? [['council-judge', require('./judge-tree').judgeToolIds()]] : [])]) {
         const agent = list.find((a) => a.name === name);
         if (!agent) {
-          return { error: { code: 'BAD_ARGS', message: `Error: the engine did not register ${name}`, reason: `the engine did not register ${name}` } };
+          return { error: { code: 'BAD_ARGS', message: `Error: the engine did not register ${name}`, reason: `the engine did not register ${name}`, ...tag(name) } };
         }
         const verified = verifyAgentRendering(Array.isArray(agent.permission) ? agent.permission : [], allowlist);
         // #307 5c fix round 1 (I1): a re-added tool-output allow gets its own refusal, not the config-blaming one.
@@ -260,16 +274,16 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
           const { toolOutputRefusal, toolOutputReason } = require('./run-seat-tools-verify');
           const registered = o.councilAgents[name] && o.councilAgents[name].permission && o.councilAgents[name].permission.external_directory;
           const denied = registered && typeof registered === 'object' ? Object.keys(registered).find((k) => k !== '*') : undefined; // D6: the glob this run registered, by key not position
-          return { error: { code: 'BAD_ARGS', message: toolOutputRefusal({ agent: name, directory: dir, allowed: verified.toolOutputAllowed, denied }), reason: toolOutputReason(name) } };
+          return { error: { code: 'BAD_ARGS', message: toolOutputRefusal({ agent: name, directory: dir, allowed: verified.toolOutputAllowed, denied }), reason: toolOutputReason(name), ...tag(name) } };
         }
-        if (!verified.ok) { return renderMismatch(verified.reason, dir, name); }
+        if (!verified.ok) { return renderMismatch(verified.reason, dir, name, name); }
         // Ruling P2-R53 (B1, round 6): verifyAgentRendering only ever checked
         // `permission` — a tree can ALSO set a council agent's prompt, model,
         // sampling, options and mode (measured 2026-09-13). Named mutant
         // FIELDSBLIND (in verifyAgentFields itself): returning {ok:true}
         // unconditionally there reddens this call site's own coverage too.
         const fieldsVerified = verifyAgentFields(agent);
-        if (!fieldsVerified.ok) { return renderMismatch(fieldsVerified.reason, dir); }
+        if (!fieldsVerified.ok) { return renderMismatch(fieldsVerified.reason, dir, undefined, name); }
       }
     }
   }

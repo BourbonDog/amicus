@@ -397,3 +397,60 @@ describe('Task 8: --retry-failed inherits the original wave tag', () => {
     expect(doc.tag).toBe('demo');
   });
 });
+
+// #307 step 4 final wave (I2): a council wave is refused. Its legs, relaunched here, get no council agent and no
+// folder, so they ran on the engine's Build agent in the run folder with the saved system text.
+describe('--retry-failed refuses a council wave (#307)', () => {
+  const COUNCIL_ERROR = 'Error: --retry-failed cannot relaunch a council wave: its legs would run without the council agents';
+  const COUNCIL_HINT = 'Run the council again with amicus council run; during a run, a failed Stage-1 seat is retried once on its own.';
+  const councilMeta = { promptMeta: { source: 'council-engine', file: null, chars: 8 } };
+
+  test('buildRetryPlan refuses a council wave with the message and hint, and plans no leg', () => {
+    const proj = project();
+    writeWave(proj, 'c1', 'partial', ['c1-1', 'c1-2'], ['gpt', 'qwen'], councilMeta);
+    writeLeg(proj, 'c1-1', { taskId: 'c1-1', model: 'gpt', status: 'complete' }, 'c');
+    writeLeg(proj, 'c1-2', { taskId: 'c1-2', model: 'qwen', status: 'error' }, '# System Prompt\n\nS\n\n# User Message (Task)\n\nU');
+    expect(buildRetryPlan('c1', proj, {})).toEqual({ eligible: [], error: COUNCIL_ERROR, hint: COUNCIL_HINT });
+  });
+
+  test('retryFailedWave on a council wave: nothing is launched, exit 1, the error doc and stderr carry message and hint', async () => {
+    const proj = project();
+    writeWave(proj, 'c2', 'partial', ['c2-1'], ['qwen'], councilMeta);
+    writeLeg(proj, 'c2-1', { taskId: 'c2-1', model: 'qwen', status: 'timeout' }, 'c');
+    const fake = jest.fn();
+    const err = [];
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { err.push(s); return true; });
+    let res;
+    try { res = await retryFailedWave('c2', proj, { runFanout: fake }); } finally { spy.mockRestore(); }
+    expect(fake).not.toHaveBeenCalled();
+    expect(res.wave).toBeNull();
+    expect(res.exitCode).toBe(1);
+    expect(res.errorDoc.error.message).toBe(COUNCIL_ERROR);
+    expect(res.errorDoc.error.hint).toBe(COUNCIL_HINT);
+    expect(err.join('')).toBe(COUNCIL_ERROR + '\n  → ' + COUNCIL_HINT + '\n');
+    const origMeta = JSON.parse(fs.readFileSync(path.join(getSessionDir(proj, 'c2'), 'metadata.json'), 'utf-8'));
+    expect(origMeta).not.toHaveProperty('retriedBy');
+  });
+
+  test('a non-council wave (a template or file prompt, or none) still plans exactly as before', () => {
+    for (const extra of [{}, { promptMeta: null }, { promptMeta: { source: 'file', file: 'b.md', chars: 8 } }]) {
+      const proj = project();
+      writeWave(proj, 'n1', 'partial', ['n1-1', 'n1-2'], ['gpt', 'qwen'], extra);
+      writeLeg(proj, 'n1-1', { taskId: 'n1-1', model: 'gpt', status: 'complete' }, 'c');
+      writeLeg(proj, 'n1-2', { taskId: 'n1-2', model: 'qwen', status: 'error' }, '# System Prompt\n\nS\n\n# User Message (Task)\n\nU');
+      const plan = buildRetryPlan('n1', proj, {});
+      expect(JSON.stringify(plan)).toBe(JSON.stringify({ eligible: [{ legId: 'n1-2', model: 'qwen', systemPrompt: 'S', userMessage: 'U', hadSavedContext: true }], tag: undefined }));
+      expect(Object.keys(plan)).toEqual(['eligible', 'tag']);
+    }
+  });
+
+  test('an error plan that is not a council refusal prints only its message (no hint line)', async () => {
+    const proj = project();
+    const err = [];
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { err.push(s); return true; });
+    let res;
+    try { res = await retryFailedWave('missing', proj, { runFanout: jest.fn() }); } finally { spy.mockRestore(); }
+    expect(err.join('')).toBe('wave missing not found\n');
+    expect(res.errorDoc.error.hint).toBeNull();
+  });
+});

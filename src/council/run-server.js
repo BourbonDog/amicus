@@ -14,7 +14,7 @@
  * to `database is locked` and failed quorum.
  *
  * ⚠️ THE `_scratch/` BOUNDARY IS PRESERVED, and that is not an assumption.
- * Stage 2 runs its judges in `<runDir>/_scratch` so a tool-capable judge cannot
+ * Stage 2 keeps its legs' tool folder at `<runDir>/_scratch` (a reading judge or debate leg's is the copy) so a judge cannot
  * read the de-anonymized `review-<model>.md` files or the plaintext labelMap in
  * the parent run dir. Nothing about that isolation lives in the server process:
  *   1. `startOpenCodeServer` takes no project/cwd — `buildServerOptions`
@@ -22,11 +22,11 @@
  *      `createOpencodeServer`. The server is directory-agnostic.
  *   2. Scoping is PER CALL: run-launch.js sets `directory: opts.project` on
  *      every launch except a stage-1 seat launch (`opts.role === 'seat'`,
- *      P2-R11) that passes `opts.directory` — never a judge/debate/chair
- *      leg's. fanout threads it to each leg, and runHeadless turns it into
+ *      P2-R11) or a judge or debate launch running as council-judge (launch-role.js)
+ *      that passes `opts.directory`. fanout threads it to each leg, and runHeadless turns it into
  *      `query.directory` on create/prompt/messages/status/abort (dirArgs,
- *      headless.js). A judge's calls carry `_scratch`; a Stage-1 leg's carry
- *      the run dir. One server answers both, scoped per request.
+ *      headless.js). A judge or debate leg's calls (repairs included) carry `_scratch`, or the copy when the leg runs as council-judge; a seat
+ *      leg's carry the folder the run points seats at (the copy, or the live project on a local --tools run), else the run dir; chair legs and Stage-1 repairs carry the run dir. One server answers all, scoped per request.
  *   3. The MCP surface is identical for both stages already: every council
  *      launch passes `noMcp: true` and nothing else MCP-related, and fanout's
  *      buildMcpConfig call receives no `projectDir`, so its result is a pure
@@ -260,8 +260,8 @@ async function acquireRunServer(o, deps = {}) {
 }
 
 /**
- * Close the run's server: from run.js's finalize() (every terminal outcome), and ONE pre-launch exception,
- * tree-fallback.js's restart when a default tree is dropped before any leg exists. Any other close site is how
+ * Close the run's server: from run.js's finalize() (every terminal outcome), and TWO pre-launch exceptions,
+ * tree-fallback.js's restarts (judge drop, default-copy drop) before any leg exists. Any other close site is how
  * a mid-run teardown gets introduced.
  * @param {{server: object}|null} shared
  */

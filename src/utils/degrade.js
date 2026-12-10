@@ -72,6 +72,14 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   // the judges still judged, so nothing is lost and the exit code does not move. Named mutant "CUTCHANNELUNREG"
   // (tests/council/judge-material.test.js): remove it from this set.
   'judge-material-cut',
+  // #307 step 4, Task 6: judges were to read the run's copy, but the copy was gone when their launch came
+  // (council/judge-tree.js :: judgeTreeLostNote). kind 'info' when the run took the default, 'degrade' (exit 2) when
+  // --tree-judges was typed: the judges still judged, without read tools.
+  'judge-tree-lost',
+  // #307 council r2 fix round 1 (B-I2): a fallback substitute was not launched because it could not be routed under
+  // the run's gateway setting (council/fallback-not-routed-note.js). kind 'info': the leg's own failure carries the
+  // severity on its own channel (dead-leg, stage2-judge).
+  'fallback-not-routed',
   'internal',
   // doctor channels
   'doctor-check-failed', 'doctor-fix',

@@ -337,3 +337,45 @@ describe('date-stamp on Stage-2 / chair briefings (spec §4.3)', () => {
     expect(packet).toContain("Today's date is 2026-07-19.");
   });
 });
+
+// #307 step 4, Task 8: the `tree` option. With the judges reading the copy, the debate brief and bundle open with
+// DEBATE_TREE_PREAMBLE in place of the no-tools preamble and are otherwise the same bytes; `tree` absent or not
+// exactly true is today's output. The preamble text is a LITERAL (a pin that imports the constant cannot see it change).
+describe('buildDefenseBrief / buildRevoteBundle `tree` (#307 step 4 Task 8)', () => {
+  const TREE_PREAMBLE = 'Your working folder is a copy of the project under review. You may open files in it with read, glob and grep to check a claim, and you have no other tools. If you cannot check a claim, say so in your reason; a file missing from the copy is not proof that it does not exist. When you have finished checking, answer with the JSON block.';
+  const DF = [{ id: 'A1', claim: 'The retry loop is infinite.', severity: 'major', peerVerdicts: ['dispute'], disputeReasons: ['caps at 5'] }];
+  const RF = [{ id: 'A1', claim: 'Corrected claim.', severity: 'major', argument: 'narrowed', action: 'amend', amended: true }];
+  const swapped = (text) => TREE_PREAMBLE + text.slice(d.DEBATE_NO_TOOLS_PREAMBLE.length);
+
+  test('the preamble is one line of plain ASCII, exactly the briefed text', () => {
+    const { DEBATE_TREE_PREAMBLE } = require('../../src/council/briefings-judge-tree');
+    expect(DEBATE_TREE_PREAMBLE).toBe(TREE_PREAMBLE);
+    expect(DEBATE_TREE_PREAMBLE).toMatch(/^[\x20-\x7e]+$/); // eslint-disable-line no-control-regex
+  });
+
+  test.each([undefined, 'task'])('tree: true (intent %s) changes ONLY the first part, on both builders', (intent) => {
+    const base = { date: DATE, intent };
+    const defence = d.buildDefenseBrief({ ...base, findings: DF });
+    const revote = d.buildRevoteBundle({ ...base, findings: RF });
+    expect(d.buildDefenseBrief({ ...base, findings: DF, tree: true })).toBe(swapped(defence));
+    expect(d.buildRevoteBundle({ ...base, findings: RF, tree: true })).toBe(swapped(revote));
+    expect(d.buildDefenseBrief({ ...base, findings: DF, tree: true }).startsWith(TREE_PREAMBLE + '\n\n')).toBe(true);
+  });
+
+  test('tree absent, false or not exactly true is today\'s output', () => {
+    const defence = d.buildDefenseBrief({ date: DATE, findings: DF });
+    const revote = d.buildRevoteBundle({ date: DATE, findings: RF });
+    for (const tree of [undefined, false, null, 0, 1, 'true']) {
+      expect(d.buildDefenseBrief({ date: DATE, findings: DF, tree })).toBe(defence);
+      expect(d.buildRevoteBundle({ date: DATE, findings: RF, tree })).toBe(revote);
+    }
+    expect(defence.startsWith(d.DEBATE_NO_TOOLS_PREAMBLE)).toBe(true);
+  });
+
+  test('the repair builders are unchanged: no-tools text, no tree wording, whatever the run does', () => {
+    const errors = [{ code: 'X', detail: 'y' }];
+    expect(d.buildDefenseRepairPrompt({ errors, defense: 'prior' })).not.toContain('working folder');
+    expect(d.buildRevoteRepairPrompt({ errors, revote: 'prior' })).not.toContain('working folder');
+    expect(d.buildDefenseRepairPrompt({ errors, defense: 'prior' }).startsWith('Do NOT use any tools or read any files')).toBe(true);
+  });
+});

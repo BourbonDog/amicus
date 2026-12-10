@@ -14,7 +14,7 @@ const { runCouncil } = require('../../src/council/run');
 const { verificationDirectories } = require('../../src/council/run-seat-tools-verify');
 const runState = require('../../src/council/run-state');
 const fakes = require('./helpers/fake-launchers');
-const { TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW } = require('../../src/council/tree-text');
+const { TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW } = require('../../src/council/tree-text');
 
 let tmp; let project; let runDir; let snap;
 beforeEach(() => {
@@ -58,7 +58,7 @@ describe('runCouncil on a tree run (#307 Task 5)', () => {
   test('Stage-1 seats are scoped to the copy, metadata stays in the run folder; no other leg gets a folder', async () => {
     const launchers = launchersFor();
     const deps = { launchers, ...seams() };
-    const { exitCode } = await runCouncil(base(), deps);
+    const { exitCode } = await runCouncil(base({ treeJudges: false }), deps); // judges typed off: this test pins that no leg but the seats gets a folder
     expect(exitCode).toBe(0);
     const s1 = stage1(launchers.calls);
     expect(s1.role).toBe('seat');
@@ -120,7 +120,9 @@ describe('runCouncil on a tree run (#307 Task 5)', () => {
       expect(run.error.message).toContain(expected);
       expect(launchers.calls).toHaveLength(0);
     };
-    test('with agent', () => refused({ agent: 'Plan' }, TREE_WITH_AGENT));
+    // #307 council r2 item 4: a tree run is a review run, and the engine now refuses `agent` on any review run before the
+    // tree refusals are reached, so the review-run sentence wins over TREE_WITH_AGENT.
+    test('with agent', () => refused({ agent: 'Plan' }, 'agent is not available on a review run'));
     test('with tools: [read]', () => refused({ tools: ['read'] }, TREE_WITH_LOCAL_TOOL(['read'])));
     test('with a task intent', () => refused({ intent: 'task' }, TREE_NEEDS_REVIEW));
     test('with the run folder inside the copy', () => {

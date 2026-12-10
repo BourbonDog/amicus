@@ -149,19 +149,19 @@ async function decideTree({ args, project, intent, toolIds, agentOverride, runId
   if (noTree && named.length) { return refuse(text.TREE_NO_TREE_CONTRADICTS(named.map((k) => `--${k}`).join(', '))); }
   if (asked.on && Array.isArray(args._) && args._.length > 2) { return refuse(text.TREE_STRAY_WORD(args._[2])); }
   const local = (toolIds || []).filter((id) => isLocal([id]));
-  const agentNotice = intent !== 'task' && agentOverride ? [text.AGENT_REVIEW_DEPRECATED] : [];
   let defaulted = false;
   let defaultTop = '';
   if (!named.length) {
     // No tree flag: the default is the working tree for a review run in a git repository (#307 owner ruling).
-    if (noTree || intent === 'task') { return noTreeResult(agentNotice); }
-    // Council round 4 D4: seats with local tools on the live project (or --agent) get no copy, as before; inside a git
-    // repository that is said once. Named mutant LOCALTOOLSSILENT: return noTreeResult(agentNotice) here with no notice.
-    if (agentOverride || local.length) {
-      const what = agentOverride ? `--agent ${agentOverride}` : `--tools ${local.join(',')}`;
+    if (noTree || intent === 'task') { return noTreeResult([]); }
+    // Council round 4 D4: seats with local tools on the live project get no copy, as before; inside a git repository that
+    // is said once. (A review run with --agent is refused before this; a task run returned above.)
+    // Named mutant LOCALTOOLSSILENT: return noTreeResult([]) here with no notice.
+    if (local.length) {
+      const what = `--tools ${local.join(',')}`;
       const inRepo = require('./council/tree-git').gitTopLevel(project, deps).ok;
       // Named mutant LOCALSKIPOUTSIDEREPO: pass skipRecord(...) whatever inRepo says (a skip nobody was told of is recorded).
-      return noTreeResult([...agentNotice, ...(inRepo ? [dflt.localToolsSkipped(what)] : [])], inRepo ? skipRecord(dflt.localToolsReason(what)) : null);
+      return noTreeResult(inRepo ? [dflt.localToolsSkipped(what)] : [], inRepo ? skipRecord(dflt.localToolsReason(what)) : null);
     }
     const top = require('./council/tree-git').gitTopLevel(project, deps);
     // I2: "not a git repository" only when git said so; no git, a shim, dubious ownership or a timeout is named.
@@ -293,4 +293,4 @@ async function checkCouncilRunTree(ctx, deps = {}) {
   }
 }
 
-module.exports = { checkCouncilRunTree };
+module.exports = { checkCouncilRunTree, treeFlag };

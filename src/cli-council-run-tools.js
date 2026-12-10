@@ -42,6 +42,13 @@ const { parseToolsFlag, isLocal, agentToolsConflict } = require('./council/seat-
 function checkCouncilRunTools({ args, explicitKeys, runDir, project, runId }) {
   // Spec 2026-09-11 §4: shape only (refusals + the engine check live in
   // runCouncil so every door — CLI, MCP, workflow — shares them).
+  // #307 step 4 part 2: `--agent` is not available on a review run; refused first, before --tools is read, before the conflict
+  // check and before the judge-tree refusal, so a user who typed several is told once. Task mode is untouched below.
+  // Named mutant "AGENTREVIEWOFF": make the leading `args.intent !== 'task'` conjunct `false`; reddens tests/council/agent-review-refusal.test.js "a review run with --agent \"Plan\" is refused with the exact message and hint, zero launches".
+  const text = require('./council/tree-text');
+  if (args.intent !== 'task' && args.agent !== null && (explicitKeys.has('agent') || args.agent !== undefined)) {
+    return { error: { code: ERROR_CODES.BAD_ARGS, message: text.CLI_AGENT_REVIEW_REFUSAL, hint: text.CLI_AGENT_REVIEW_HINT } };
+  }
   let toolIds;
   // council #247 round 5 (P2-R51, B3): `tools: null` is the CLI house style
   // for an unset option, exactly as `agent: null` below, and runCouncil's

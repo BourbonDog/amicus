@@ -4,7 +4,7 @@
 /**
  * @module council/run-stage2
  * Stage-2 (anonymized cross-review) loop for the headless council engine —
- * shared bundle, judge wave in _scratch, parse + bounded repair. Lifted
+ * shared bundle, judge wave (sessions in _scratch), parse + bounded repair. Lifted
  * verbatim out of ./run-stages.js for the 300-line gate (v4.4.1 Task 2),
  * mirroring the briefings.js → briefings-stage2.js split. Stage 1 and the
  * shared helpers (slug, roleFor) stay in ./run-stages.js, which re-exports
@@ -32,6 +32,7 @@ const runState = require('./run-state');
 const { orphanLegNote, bindPaddedWave } = require('./stage1-bind');
 // #257 R-X37: the leg loop's BODY, moved out whole for the 300-line gate.
 const { adjudicateJudgeLeg } = require('./run-stage2-judge');
+const { judgesReadNow, judgesReadAfter, judgeLaunchOpt } = require('./judge-tree');
 
 /**
  * Bind the -s2 wave's legs to the seats `reviews[]` holds and note the two
@@ -91,7 +92,7 @@ function bindStage2Seats(ctx, { reviews, judges, s2Legs, runId }) {
 }
 
 /**
- * Stage 2: shared anonymized bundle → judge wave in _scratch → parse + repair.
+ * Stage 2: shared anonymized bundle → judge wave (sessions in _scratch) → parse + repair.
  * @param {object} ctx
  * @param {{reviews: Array, labels: {entries, labelMap}, globalFindings: Array,
  *   extraLabeled?: Array<{label: string, text: string}>}} args
@@ -121,8 +122,10 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   // best does the work the briefing asked for", which is unanswerable without the
   // ask (spec §5.4). It rides `o.briefing` — the same field the Stage-1
   // dispatchers compose from — so the text is never re-read off disk.
-  const bundle = stage2.judgeBundleFor(o.intent,
-    { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing });
+  // #307 step 4: do the judges read the copy? Asked once, before the bundle; a copy gone by now is announced there.
+  const reads = judgesReadNow(ctx);
+  const bundleArgs = { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing };
+  const bundle = stage2.judgeBundleFor(o.intent, { ...bundleArgs, tree: reads });
   // Owner ruling 2026-12-06: a review bundle caps the material (briefing-fence.js :: judgeMaterial, the same decision
   // the bundle was built from); say so once. Task mode's bundle carries the briefing whole, so it has nothing to say.
   const material = judgeMaterial(o.briefing);
@@ -144,9 +147,12 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
     councilRunId: o.runId, councilName: o.councilName,
     tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
     fallback: o.fallback, catalog: o.catalog,
+    ...judgeLaunchOpt(ctx, reads), // #307 step 4: role 'judge' + the copy, only when reading (owner decision 10 pending: option A)
   });
   ctx.addWave(wave);
   if (isAbortExit(exitCode)) { return { aborted: exitCode, judgeResults: [], extraRows: [] }; }
+  // Named mutant "READSWITHOUTWAVE": `if (reads) {` (drop `&& wave`); reddens tests/council/judge-tree-stage2.test.js "the wave comes back null (a budget refusal): judgesRead is not set".
+  if (reads && wave) { o.judgesRead = true; judgesReadAfter(ctx, 'the judge wave'); } // #307 r2: a copy gone while the wave read is said (judge-tree.js)
 
   // Seat binding (v4.8 PR3 Task 4) lives in bindStage2Seats above (v4.9 W2).
   // review F(critical): `wave` is legitimately null — a budget/args refusal
@@ -172,7 +178,9 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   // because the `-q<N>` ids are sequential across the WHOLE wave rather than per
   // judge, and the helper advances the counter it finds there.
   const env = { bundle, judges, labels, parseCtx, judgeSeatOf, judgeResults,
-    extraRows, repairSeq: 0 };
+    extraRows, repairSeq: 0, reads,
+    // #307 step 4 fix 1: the no-tools bundle, built only for a relaunch that finds the copy gone (run-stage2-judge.js).
+    blindBundle: () => stage2.judgeBundleFor(o.intent, { ...bundleArgs, tree: false }) };
   for (const leg of (wave && wave.legs) || []) {
     // The abort return is the helper's own, already in this function's shape
     // (`{ aborted, judgeResults, extraRows }`) — returned as it stands.

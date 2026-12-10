@@ -25,20 +25,26 @@ src/
 │   ├── briefings-chair-task.js
 │   ├── briefings-chair.js
 │   ├── briefings-debate.js
+│   ├── briefings-judge-tree.js  # #307 step 4, Task 6: the first part of the Stage-2 review bundle when the judges read the copy.
 │   ├── briefings-stage2-task.js
 │   ├── briefings-stage2.js
 │   ├── briefings-task.js
 │   ├── briefings.js
 │   ├── chair-fallback.js
+│   ├── council-agents.js
 │   ├── coverage-tree.js
 │   ├── coverage.js
+│   ├── debate-relaunch.js  # Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8).
 │   ├── debate.js
 │   ├── doctor-seat-promotion.js
+│   ├── fallback-not-routed-note.js  # #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch because
 │   ├── findings-lost-note.js
 │   ├── findings-repair-engine.js
 │   ├── findings.js
 │   ├── judge-material-note.js
+│   ├── judge-tree.js
 │   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
+│   ├── launch-role.js  # One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3).
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
 │   ├── ledger.js
@@ -182,6 +188,7 @@ src/
 │   ├── electron-state.js  # Electron install-state probes (#76).
 │   ├── electron-trust.js  # Electron artifact TRUST core — the digest anchor and the gate. (The third
 │   ├── fallback-chains.js
+│   ├── fallback-not-routed.js
 │   ├── fanout-budget.js
 │   ├── fanout-leg-fallback.js
 │   ├── fanout-leg-meta.js  # A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate;
@@ -422,6 +429,7 @@ src/
 ├── abort-process.js  # The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js)
 ├── cli-abort-wave.js  # `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's
 ├── cli-council-run-bench.js  # Bench and input resolution for the council run command.
+├── cli-council-run-judges.js  # `--tree-judges` / `--no-tree-judges` for `council run` (#307 step 4): what the flags ask, refused before any
 ├── cli-council-run-render.js
 ├── cli-council-run-tools.js  # `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`.
 ├── cli-council-run-tree.js  # `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad
@@ -613,9 +621,10 @@ evals/
 | `abort-process.js` | The process step of an abort of a session or a wave, shared by `amicus abort` (cli-handlers-abort.js) | `MAX_LISTED`, `plansFor()`, `processesField()`, `noticeField()`, `stopSentence()` |
 | `cli-abort-wave.js` | `amicus abort <waveId>`: mark every still-running leg of a wave aborted, the leg ids taken from the wave's | `abortWaveLegs()` |
 | `cli-council-run-bench.js` | Bench and input resolution for the council run command. | `resolveBench()`, `resolveChair()`, `resolveCritic()`, `CHAIR_DEFAULT`, `parseList()` |
+| `cli-council-run-judges.js` | `--tree-judges` / `--no-tree-judges` for `council run` (#307 step 4): what the flags ask, refused before any | `checkTreeJudges()` |
 | `cli-council-run-render.js` |  | `renderRunHuman()` |
 | `cli-council-run-tools.js` | `--tools`/`--agent` validation and the two out-dir fences (placement, in use) for `council run`. | `checkCouncilRunTools()` |
-| `cli-council-run-tree.js` | `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad | `checkCouncilRunTree()` |
+| `cli-council-run-tree.js` | `--tree`, `--tree-ref <ref>` and `--tree-from <dir>` for `council run` (#307, step 3a): refuse bad | `checkCouncilRunTree()`, `treeFlag()` |
 | `cli-handlers-abort.js` | CLI Abort Handler (B21-rest extraction) | `handleAbort()` |
 | `cli-handlers-council-run.js` |  | `handleCouncilRun()`, `renderRunHuman()`, `CHAIR_DEFAULT` |
 | `cli-handlers-council.js` |  | `handleCouncil()` |
@@ -678,20 +687,26 @@ evals/
 | `council/briefings-chair-task.js` |  | `CHAIR_ANSWER_VALUES`, `ANSWER_SCALE_ADDENDUM`, `TASK_CHAIR_SYNTHESIS`, `TASK_CHAIR_SYNTHESIS_NO_CLAIMS`, `TASK_CONCURRENCE_CAVEAT` |
 | `council/briefings-chair.js` |  | `dateLine()`, `CHAIR_NO_TOOLS_LEAD`, `CHAIR_NO_TOOLS_PREAMBLE`, `chairRepairPromptFor()`, `CHAIR_VERDICT_VALUES` |
 | `council/briefings-debate.js` |  | `DEBATE_NO_TOOLS_PREAMBLE`, `DEFENSE_CONTRACT`, `REVOTE_CONTRACT`, `buildDefenseBrief()`, `buildRevoteBundle()` |
+| `council/briefings-judge-tree.js` | #307 step 4, Task 6: the first part of the Stage-2 review bundle when the judges read the copy. | `JUDGE_TREE_PREAMBLE`, `DEBATE_TREE_PREAMBLE` |
 | `council/briefings-stage2-task.js` |  | `TASK_JUDGE_FRAME`, `TASK_JUDGE_A`, `TASK_JUDGE_B`, `TASK_JUDGE_B_NO_CLAIMS`, `NO_CLAIMS_INDEX` |
 | `council/briefings-stage2.js` |  | `JUDGE_NO_TOOLS_PREAMBLE`, `CHAIR_NO_TOOLS_PREAMBLE`, `CHAIR_VERDICT_VALUES`, `JUDGE_OUTPUT_CONTRACT()`, `VERDICT_SCALE_ADDENDUM` |
 | `council/briefings-task.js` |  | `TASK_ANTI_SYCOPHANCY_CLAUSE`, `TASK_FINDINGS_JSON_SHAPE`, `TASK_FINDINGS_CONTRACT`, `buildTaskSeatBriefing()`, `buildTaskCriticBriefing()` |
 | `council/briefings.js` |  | `ANTI_SYCOPHANCY_CLAUSE`, `FINDINGS_CONTRACT`, `FINDINGS_JSON_SHAPE`, `FINDINGS_TWO_PART_FRAMING`, `buildSeatBriefing()` |
 | `council/chair-fallback.js` |  | `pickFallbackChair()`, `classifyChairAttempt()` |
+| `council/council-agents.js` |  | `buildCouncilAgents()`, `SEAT_READ_DENY_PATTERNS` |
 | `council/coverage-tree.js` |  | `sanitizeTree()`, `treeSeatsClause()`, `treeUnavailableClause()` |
 | `council/coverage.js` |  | `verdictCoverageOpts()`, `headerField()`, `readCoverageFile()`, `checkDeclared()`, `buildCoverage()` |
+| `council/debate-relaunch.js` | Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8). | `legOpts()`, `debateRound()`, `retryLaunch()` |
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
 | `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
+| `council/fallback-not-routed-note.js` | #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch because | `fallbackNotRoutedNotes()` |
 | `council/findings-lost-note.js` |  | `findingsLostNote()`, `noteFindingsLost()` |
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
+| `council/judge-tree.js` |  | `TREE_JUDGES_DEFAULT`, `judgeTreeWanted()`, `settleJudgeTree()`, `judgeToolIds()`, `dropJudgeTree()` |
 | `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
+| `council/launch-role.js` | One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3). | `agentForRole()`, `directoryForRole()`, `projectTextForRole()`, `COPY_PROJECT_TEXT` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |
@@ -819,6 +834,7 @@ evals/
 | `sidecar/electron-state.js` | Electron install-state probes (#76). | `electronDirFor()`, `probeElectronState()` |
 | `sidecar/electron-trust.js` | Electron artifact TRUST core — the digest anchor and the gate. (The third | `electronTrustPolicy()`, `resolveAnchor()`, `expectedDigest()`, `verifyArtifactBytes()`, `sha256Bytes()` |
 | `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
+| `sidecar/fallback-not-routed.js` |  | `notRoutedRecord()`, `reasonsClause()` |
 | `sidecar/fanout-budget.js` |  | `preflightBudget()` |
 | `sidecar/fanout-leg-fallback.js` |  | `runLegWithFallback()`, `recordAttemptSpend()`, `sumAttemptUsage()` |
 | `sidecar/fanout-leg-meta.js` | A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate; | `writeLegPatch()`, `clearAttemptFields()` |

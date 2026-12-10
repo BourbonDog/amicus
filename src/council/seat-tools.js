@@ -18,7 +18,7 @@
  */
 
 const { CHAIR_NO_TOOLS_LEAD } = require('./briefings-chair');
-const { sealedExternalDirectory } = require('./tool-output-glob');
+const { buildCouncilAgents, SEAT_READ_DENY_PATTERNS } = require('./council-agents'); // moved out: this file is at the size cap
 
 /**
  * Ids a council seat may never opt into. Hand-listed on purpose: each names why.
@@ -36,7 +36,6 @@ const REFUSED_TOOL_IDS = Object.freeze({
 
 /** Ids that never touch the local tree: the remote fetchers, plus the engine's own todo list. */
 const NON_LOCAL_TOOL_IDS = Object.freeze(['webfetch', 'websearch', 'todowrite']);
-const SEAT_READ_DENY_PATTERNS = Object.freeze(['*.env', '*.env.*', '*.envrc']); // measured 2026-09-12: patterns a granted `read` must never cover
 
 /**
  * True if `tools` contains anything outside NON_LOCAL_TOOL_IDS. Single source for the
@@ -118,15 +117,19 @@ function parseToolsFlag(value) {
  * as a placement (local-vs-remote) problem the way an ordinary local tool is.
  * `ids` must already be normalized (lowercase/trimmed) — every caller here
  * goes through normalizeIds or parseToolsFlag first.
- * @param {string[]} ids @returns {{ok: false, code: 'BAD_ARGS', message: string}|null}
+ * @param {string[]} ids
+ * @param {'task'|undefined} [intent] a review run (anything but 'task') is not offered `--agent Build` (#307 step 4 part 2)
+ * @returns {{ok: false, code: 'BAD_ARGS', message: string}|null}
  */
-function refusalFor(ids) {
+function refusalFor(ids, intent) {
   const refused = ids.filter((id) => Object.prototype.hasOwnProperty.call(REFUSED_TOOL_IDS, id));
   if (!refused.length) { return null; }
   return {
     ok: false, code: 'BAD_ARGS',
     message: `--tools: ${refused.map((id) => `${id} (${REFUSED_TOOL_IDS[id]})`).join('; ')} — refused for council seats; ` +
-      `${ESCAPE_HATCH} runs every leg on the engine's full Build agent instead`,
+      // Named mutant "REFUSALINTENTIGNORED": replace `intent === 'task'` with `true`; reddens tests/council/agent-review-refusal.test.js "the tools refusal › CLI door, edit: a review run does not offer --agent Build as a way out and names task mode; a task run is byte-identical".
+      (intent === 'task' ? `${ESCAPE_HATCH} runs every leg on the engine's full Build agent instead`
+        : `to run on the engine's own agent, use a task run (--intent task, with ${ESCAPE_HATCH})`),
   };
 }
 
@@ -152,13 +155,14 @@ function refusalFor(ids) {
  * ever having typed a flag at all.
  * @param {string[]|string} input MCP `tools` input: an array (the declared
  *   schema shape) or a string (defense-in-depth for a caller that bypasses it).
+ * @param {'task'|undefined} [intent] the run's intent, for the refusal's wording
  * @returns {{ok: true, ids: string[]}|{ok: false, message: string}}
  */
-function resolveRemoteOnlyTools(input) {
+function resolveRemoteOnlyTools(input, intent) {
   if (Array.isArray(input) && !input.length) { return { ok: true, ids: [] }; }
   const parsed = parseToolsFlag(Array.isArray(input) ? input.join(',') : String(input));
   if (!parsed.ok) { return { ok: false, message: parsed.message }; }
-  const refusal = refusalFor(parsed.ids);
+  const refusal = refusalFor(parsed.ids, intent);
   if (refusal) { return { ok: false, message: refusal.message }; }
   // Named mutant MCPLOCALLEAK: dropping this filter/refusal lets a local id
   // (e.g. `read`) ride through as `ok: true`, reaching the spawned CLI child
@@ -199,7 +203,7 @@ function resolveSeatTools({ intent, optIn = [], declaredIds = null } = {}) {
   const shapeError = shapeErrorFor(normalizedOptIn);
   if (shapeError) { return { ok: false, code: 'BAD_ARGS', message: shapeError }; }
   const requested = [...new Set([...defaultToolsFor(intent), ...normalizedOptIn])];
-  const refusal = refusalFor(requested);
+  const refusal = refusalFor(requested, intent);
   if (refusal) { return refusal; }
   if (Array.isArray(declaredIds)) {
     const unknown = requested.filter((id) => !declaredIds.includes(id));
@@ -213,63 +217,6 @@ function resolveSeatTools({ intent, optIn = [], declaredIds = null } = {}) {
   }
   const tools = requested.slice().sort();
   return { ok: true, tools, local: isLocal(tools) };
-}
-
-/**
- * The two agents the run's server registers (spec §4). `'*': false` is the
- * engine's wildcard (measured 2026-09-12: renders a `*=deny` rule, and each
- * `true` renders `<id>=allow` after it). The `webfetch` permission key below
- * follows the `tools` map by construction, not by separate measurement — the
- * 2026-09-12 pass measured `edit`/`bash`/`external_directory`, not `webfetch`;
- * Task 7's engine probe is what asserts the map and the permission stay in
- * agreement on the pinned engine.
- *
- * `.env` files (review r1 P2-R9, superseding the brief's "read[*.env]=ask → B53
- * stall" sentence): the engine evaluates permission with `findLast` over the
- * merged rule list (opencode v1.18.15, packages/opencode/src/permission/index.ts),
- * and its own `read[*.env]=ask` default rule renders BEFORE the seat's tools-map
- * `read=allow` — so a bare `tools.includes('read')` would let a seat granted
- * `read` read `.env` outright, not stall; that is a secrets exposure, not a
- * documented limitation. Measured fix: a nested `permission.read` object renders
- * AFTER the tools map and wins under `findLast`. `read: { '*': 'allow', '*.env':
- * 'deny', '*.env.*': 'deny' }` is measured to deny `.env`/`.env.*` and allow
- * everything else; the `'*': 'allow'` entry is REQUIRED — measured without it,
- * the object REPLACES rather than refines the tools-derived allow and ordinary
- * reads fall through to `*=deny`. `grep` and `bash` have no such fence: opting
- * either in trusts the seat with the tree's contents, `.env` included. Never
- * emits `chat`. `env` (#307 5c): the env the engine is spawned with (tool-output-glob.js).
- * @param {{tools: string[], env?: object}} args
- * @returns {{'council-seat': object, 'council-support': object}}
- */
-function buildCouncilAgents({ tools = [], env = process.env } = {}) {
-  const allow = Object.fromEntries(tools.map((id) => [id, true]));
-  return {
-    'council-support': {
-      description: 'Council support role (repair, judge, debate, chair): no tools — the material is in the briefing.',
-      mode: 'primary',
-      tools: { '*': false },
-      permission: { edit: 'deny', bash: 'deny', webfetch: 'deny', external_directory: sealedExternalDirectory(env) },
-    },
-    'council-seat': {
-      description: `Council stage-1 seat: tools ${tools.length ? tools.join(', ') : 'none'}.`,
-      mode: 'primary',
-      tools: { '*': false, ...allow },
-      permission: {
-        edit: 'deny',
-        bash: tools.includes('bash') ? 'allow' : 'deny',
-        webfetch: tools.includes('webfetch') ? 'allow' : 'deny',
-        // Always denied, webfetch-only seats too (2026-09-12); #307 5c: '*' then the engine's tool-output glob, by name.
-        external_directory: sealedExternalDirectory(env),
-        // The '*': 'allow' entry is load-bearing, not decorative (measured 2026-09-12):
-        // a nested `read` object REPLACES, rather than refines, the tools-map's
-        // read=allow under the engine's findLast evaluation. Dropping it is a named
-        // mutant: ENVALLOWDROP — every ordinary read would then fall through to the
-        // wildcard *=deny; reddens 'a read seat gets a nested .env-denying read
-        // permission' in seat-tools.test.js.
-        ...(tools.includes('read') ? { read: { '*': 'allow', ...Object.fromEntries(SEAT_READ_DENY_PATTERNS.map((p) => [p, 'deny'])) } } : {}),
-      },
-    },
-  };
 }
 
 /**

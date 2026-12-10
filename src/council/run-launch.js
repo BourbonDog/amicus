@@ -21,6 +21,7 @@ const path = require('path');
 // import it from here.
 const { sanitizeName, artifactName } = require('./seats');
 const { isPromotedLeg } = require('./promoted');
+const { agentForRole, directoryForRole, projectTextForRole } = require('./launch-role');
 
 /**
  * Did a launch exit because a SIGNAL killed it (130 = SIGINT, 143 = SIGTERM)
@@ -68,12 +69,13 @@ function createLaunchers(deps = {}) {
   // before it has decided the seat policy.
   const councilAgents = deps.councilAgents || (() => null);
   const agentOverride = deps.agentOverride || (() => undefined);
+  const treeDir = deps.treeDir || (() => null); // #307 Task 13: a getter for the run's copy folder, like the two above
 
   /**
    * @param {{models: string[], prompt: string, project: string, waveId: string,
    *   timeout?: number, gateway?: string, noValidateModel?: boolean, agent?: string,
    *   councilRunId?: string, councilName?: string, tag?: string, seats?: Array<object>,
-   *   fallback?: object, catalog?: Array, noOutputBackstopMs?: number, role?: 'seat', directory?: string, outputBudget?: number, engine?: {serverClient: object, server: object}, onBudgetRefusal?: Function}} opts (#309: `engine` is the length pass's verified engine, injected in place of the shared one; B-CL-22: `onBudgetRefusal` replaces the run's for this launch)
+   *   fallback?: object, catalog?: Array, noOutputBackstopMs?: number, role?: 'seat' | 'judge', directory?: string, outputBudget?: number, engine?: {serverClient: object, server: object}, onBudgetRefusal?: Function}} opts (#309: `engine` is the length pass's verified engine, injected in place of the shared one; B-CL-22: `onBudgetRefusal` replaces the run's for this launch)
    *   councilRunId/councilName (v4.3 Task 3, spec §7.2) are additive attribution
    *   ids forwarded verbatim into the runFanout call so it can stamp them onto
    *   every leg. tag (v4.7 F8 D16) rides the same forward — every call site
@@ -92,9 +94,9 @@ function createLaunchers(deps = {}) {
    *   value run-stages.js's `roleFor()` returns — every stage-1 leg (seat,
    *   critic, and lens alike) launches with the literal `role: 'seat'` to get
    *   the tool-capable agent; a caller must pass that literal, never a leg's
-   *   own `seat.role`. It also gates `directory` (see the comment above that
-   *   option below): only a `role: 'seat'` launch may point tool-exec cwd
-   *   anywhere but `opts.project`.
+   *   own `seat.role`. It also gates `directory` (launch-role.js): only a
+   *   `role: 'seat'` launch, or a `role: 'judge'` one running as council-judge,
+   *   may point tool-exec cwd anywhere but `opts.project`.
    * @returns {Promise<{wave: object|null, exitCode: number}>}
    */
   async function launchWave(opts) {
@@ -114,13 +116,13 @@ function createLaunchers(deps = {}) {
     // starts and closes its own server, exactly as before.
     const shared = opts.engine || ((sharedServer && !opts.outputBudget) ? sharedServer() : null); // #309 SHAREDWITHBUDGET: a budgeted launch with no `opts.engine` owns its engine; ENGINEIGNORED: drop `opts.engine ||` (the length pass's verified engine, run-retry-length-engine.js, rides as the shared one would)
     const agents = councilAgents();
-    // Spec 2026-09-11 §4: stage-1 seats and their retries run as council-seat,
-    // every other role as council-support; an explicit agent (the --agent
-    // escape hatch) wins. Without council agents (non-council DI, older
-    // callers) the pre-§4 default 'Plan' stands.
+    // Agent pick: an explicit agent / --agent override wins, then the role mapping (launch-role.js), else 'Plan'.
     const agent = opts.agent || agentOverride()
-      || (agents ? (opts.role === 'seat' ? 'council-seat' : 'council-support') : 'Plan');
+      || (agents ? agentForRole(opts.role, agents) : 'Plan');
+    // #307 Task 13: a leg in the copy gets COPY_PROJECT_TEXT (no path) on its Project line; any other leg's call carries no such key.
+    const promptProject = projectTextForRole(opts, agent, treeDir());
     const { wave, exitCode, errorDoc } = await fanoutFn({
+      ...(promptProject !== opts.project ? { promptProject } : {}), // Named mutant "PROMPTKEYALWAYS": `promptProject,` unguarded; reddens tests/council/run-launch.test.js "launchers built without a treeDir getter never send promptProject"
       ...(typeof remaining === 'number' ? { maxCost: remaining } : {}),
       ...(shared ? { serverClient: shared.serverClient, server: shared.server } : {}),
       // v4.4 cost-council finding 1: `maxCost` above is a READ taken before the
@@ -178,22 +180,8 @@ function createLaunchers(deps = {}) {
       noCostGate: !!opts.noCostGate,
       json: false,
       quiet: true,
-      // Spec §6 judge isolation: pin every leg's OpenCode tool-exec cwd to its
-      // own session dir (judges' `project` is `<runDir>/_scratch`, so this
-      // scopes them there) and strip inherited MCP servers, so a tool-capable
-      // judge can't read the de-anonymized review-*.md files or the plaintext
-      // labelMap in run.json sitting in the parent run dir. Every launch is
-      // scoped to `opts.project` — the ONLY exception is a stage-1 seat launch
-      // (`opts.role === 'seat'`) that also passes `opts.directory`: a later
-      // task uses that to point a local-tools seat at the real project tree
-      // while the run's own metadata stays in `opts.project` (P2-R11 review).
-      // Judge, debate, and chair legs never set `role: 'seat'`, so `_scratch`
-      // isolation cannot be escaped through this option.
-      // Named mutant DIRGATEDROP: dropping the `opts.role === 'seat' &&`
-      // conjunct below lets ANY caller redirect tool-exec cwd via
-      // `opts.directory` — reddens "a non-seat launch ignores opts.directory"
-      // (tests/council/run-launch.test.js).
-      directory: (opts.role === 'seat' && opts.directory) || opts.project,
+      // Spec §6 judge isolation: every launch is scoped to `opts.project` unless launch-role.js allows `opts.directory`.
+      directory: directoryForRole(opts, agent),
       noMcp: true,
     });
     // A ceiling refusal returns `wave: null`, which the council driver's

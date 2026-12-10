@@ -115,9 +115,10 @@ amicus council run --prompt-file <briefing.md>
     [--template <name|path>] [--artifact <file>] [--var k=v]  # v4.5, see docs/usage.md#briefing-templates
     [--pack <name|path>]                                       # v4.5, see docs/usage.md#policy-packs
     [--intent review|task]                                     # v4.9, see Task mode below
-    [--tools <a,b,c>] [--agent Plan|Build]                    # v4.9.8, see Tool access below
+    [--tools <a,b,c>] [--agent Plan|Build]                    # v4.9.8, see Tool access below; --agent: task runs only
     [--coverage <file.json>]                                   # #307, see Key semantics below
     [--tree | --tree-ref <ref> | --tree-from <dir> | --no-tree]  # #307: seats read a copy of a tree (default in a git repository); --no-tree = briefing only
+    [--tree-judges | --no-tree-judges]                         # #307: judges and debate legs read that copy (default when there is one)
 ```
 
 **The headless engine (v4.0).** Everything the `second-opinion` skill orchestrates by hand in
@@ -154,7 +155,11 @@ Key semantics:
   `shown` and `total`, each `{bytes, files}`, when the numbers were declared; and `judgeMaterial`,
   `{shown, total}` in characters, whenever the run prepared a non-empty briefing for its judges: it records what was prepared at preflight, so a run that stops before cross-review still carries it). The line then ends with
   `; judges: no tools, material prepared for judges in full`, or `; judges: no tools, material prepared for judges: <shown> of <total> characters`
-  when the material was cut to fit the judge bundle's cap. A record read back from disk is dropped
+  when the material was cut to fit the judge bundle's cap. On a run whose judges read the copy (see
+  [Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy)), `no tools` reads
+  `glob, grep, read`, the judge tools `tools.judges` lists. A run whose copy was gone before any
+  judge wave was launched with read tools lists none; a run whose copy went after one was keeps the
+  three tools, with `treeJudgesSkipped` beside them in `run.json`. A record read back from disk is dropped
   (and prints no line) when its `shown` exceeds its `total`, when only one of the two is present, or when
   `judgeMaterial` is not two whole numbers with `shown <= total`. The report header
   and the Workspace print it as one `Coverage: …` line; without the flag the line says the totals
@@ -288,6 +293,7 @@ Key semantics:
 | Cost ceiling hit before the tally | stop; error doc `COST_EXCEEDED` | 1 |
 | Cost ceiling refused a wave at pre-flight | partial bench; `Notice:` + `run.json` `budgetRefusals[]` | 2 |
 | A Stage-1 seat's findings repairs all failed or were skipped (#309) | its review still judged, none of its findings tallied; `Notice: seat <seat>'s findings did not reach the tally — …` on the `findings-lost` channel | 2 |
+| `--tree-judges` typed, and the copy was gone when a judge or debate leg started, or when a wave that read returned (#307) | the run goes on; from then on judge and debate legs have no tools; `Notice: judges could not read the copy — …` on the `judge-tree-lost` channel; `run.json` `treeJudgesSkipped`. Without `--tree-judges` the same line is a `Note:` and the exit code does not move | 2 |
 | `--max-cost` set and `usage.costExact:false` | stages/verdict/usage untouched; `run.json` `status` becomes `partial` — the total is a floor, so it is not reported as clean | 2 |
 | Aborted | `run.json` status `aborted` | 130/143 |
 
@@ -473,7 +479,8 @@ empty-section wordings — is used verbatim in both intents. One vocabulary, two
 
 Tool access is a property of the **run**, set by the caller according to whether the seats
 must go and get their material — not a property of the mode (spec 2026-09-11 §2). Every
-council leg runs as one of two agents the run's own OpenCode server registers:
+council leg runs as one of three agents the run's own OpenCode server registers (the third only
+on a run whose judges read a copy):
 
 - **`council-seat`** — stage-1 seats (the bench wave, the critic, the lenses) and their retries.
   Its tools are the intent's default ∪ `--tools`: **task mode** defaults to `webfetch` (the
@@ -484,8 +491,15 @@ council leg runs as one of two agents the run's own OpenCode server registers:
   artifact under review arrives in the briefing — `--artifact`, `--pack`, or pasted.
   `--tools read,grep,glob,bash` opts local tools in on the **live** project folder, even for
   task mode — opt-in is deliberate.
-- **`council-support`** — repair re-prompts, the Stage-2 judges, debate legs and the chair.
-  No tools, ever: their briefings already say so, and the agent now enforces it.
+- **`council-judge`** — the Stage-2 judges and the debate defence and re-vote legs (a relaunch of
+  one of them included), on a run whose judges read the copy the seats read (the default whenever the run has a
+  copy; see [Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy)). Its
+  tools are exactly `read`, `glob` and `grep` on that copy, whatever the seats were given, with the
+  same `.env` read denials and the same sealed `external_directory` as the seat agent. It is
+  registered only on such a run, so a run without it registers the same two agents as before.
+- **`council-support`** — repair re-prompts (judge and debate repairs included), the chair, and the
+  Stage-2 judges and debate legs of a run whose judges do not read a copy. No tools, ever: their
+  briefings already say so, and the agent enforces it.
   The wildcard deny also covers the engine's own doom-loop and question prompts, so the engine
   never blocks a headless leg on a tool-level prompt; a model that asks its question in prose
   simply ends its turn (what a leg does after a refusal is the §7 live check).
@@ -495,12 +509,15 @@ where a seat starts reading the harness instead of the brief), as are `edit`, `w
 `apply_patch` (a seat never modifies the tree), `question` (a headless leg has no human) and
 `invalid`. Every seat tool — the intent's default included — is validated against the engine's
 declared list when the engine lists its tools; an unknown id is `BAD_ARGS` naming what the engine
-declares. `--agent Plan|Build` is the escape hatch: every leg runs on the engine's own agent, no
-council agents, no allowlist; it cannot be combined with `--tools` or with a tree flag. On a review
-run it is deprecated: the CLI prints a Notice (`--agent on a review run is deprecated; inside a git
-repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be
-removed for review runs once judges can read a tree.`); the Notice announces that intent, and no
-release date is set. A task run keeps `--agent`. Its legs run with the run
+declares. `--agent Plan|Build` is the escape hatch for **task runs** (`--intent task`): every leg
+runs on the engine's own agent, no council agents, no allowlist; it cannot be combined with
+`--tools` or with a tree flag. **A review run refuses it** before anything is launched or spent:
+`Error: --agent is not available on a review run`, with the hint `Review runs use the council
+agents. To let seats use more tools, pass --tools; judges read the copy by default (--no-tree-judges
+turns that off); for a run on the engine's own agent, use task mode (--intent task).` (exit 1,
+`BAD_ARGS`). Over MCP, `agent` on a review run is refused with the same sentences naming `tools`,
+`treeJudges: false` and `intent: "task"`. 4.19.0 printed a deprecation Notice instead. On a task
+run, its legs run with the run
 directory (inside the project) as their working directory, so a seat can read the run's own
 records, the label map included — use it only where that is acceptable.
 `Build` is edit-capable: unlike the council agents' fenced allowlist, it can edit files and run
@@ -518,14 +535,14 @@ start at all is now caught by the engine-rendered verification below regardless 
 P2-R38).
 
 **Engine-rendered verification.** After registration, the run reads back what the engine actually
-rendered for `council-seat`/`council-support` — the run directory, its `_scratch` support-leg
+rendered for `council-seat`/`council-support` (and `council-judge`, on a run that registers it) — the run directory, its `_scratch` support-leg
 directory, and the seat's own folder when it has one (the copy on a tree run; the live project
 tree when a local tool is opted in with `--tools`, ruling P2-R39) — and refuses
 before any launch if an `opencode.json` or `.opencode/agent` file the engine loads for that
 directory (the project's own, loaded only when project configuration is trusted, or your global engine
 configuration; a tree copy never holds one) altered them — naming those two places as the cause,
-`--no-trust-project-config` for the project's file, and `--agent` as the knowingly-unprotected
-alternative (ruling P2-R33). No `external_directory`
+`--no-trust-project-config` for the project's file, and, on a task run only, `--agent` as the
+knowingly-unprotected alternative (ruling P2-R33). No `external_directory`
 allow after the wildcard deny is exempt: any one reads as a widened agent and refuses the run
 (ruling P2-R40). Before 4.19.0 the engine's own tool-output cache was exempt (ruling
 P2-R42); it is not any more. Each council agent now also denies, by name, the folder pattern
@@ -550,8 +567,9 @@ engine at all (test-only — production always VERIFIES and refuses when it has 
 When the run's own shared OpenCode server fails to start, that IS "no server to ask": a default
 (non-`--agent`) run now refuses before any launch rather than falling back — the per-wave
 fallback servers that used to absorb a shared-server failure for every run now serve only an
-`--agent` run, whose verification is skipped by design and so never has to ask at all (ruling
-P2-R43). `--agent Plan` restores v4.9.7's per-wave behaviour exactly.
+`--agent` run (a task run; a review run refuses `--agent`), whose verification is skipped by design
+and so never has to ask at all (ruling P2-R43). On a task run, `--agent Plan` restores v4.9.7's
+per-wave behaviour exactly.
 
 **Run-directory placement when seats read the live folder.** This rule applies only when a seat
 can read the **live** project folder, that is, when a local tool is opted in with `--tools`. Such
@@ -570,7 +588,7 @@ read it there either.
 
 **What the seat is told.** With no tools it gets the same no-tools sentence as the chair
 (`Do NOT use any tools or read any files; …`), with `--tools` one line naming exactly them, and
-under `--agent` a line saying it runs as the engine's named agent with its own tool set. On a
+under `--agent` (task runs only) a line saying it runs as the engine's named agent with its own tool set. On a
 tree run it is told what its copy is and what the copy leaves out, in one of four sentences by
 source (the sentence never gives the copy's path, because the seat's working folder is the copy):
 - The default copy (tracked files only): `Your working folder is a copy of the files the project's git repository tracks, made for this review (their current content, uncommitted edits included); you can read it with read, glob and grep. It leaves out files git does not track (new files not yet added to git, and files git ignores such as build output and installed dependencies), secret files such as .env files, engine configuration files, instruction files (AGENTS.md, CLAUDE.md, CONTEXT.md), the .git folder, links, and the records amicus keeps of this and earlier reviews; so if something you need is not there, say you could not see it; do not conclude it does not exist. Before you rate a finding major or blocker, open the code it depends on; if you cannot open it, add the "unchecked" note naming what you could not open.`
@@ -639,12 +657,13 @@ a behaviour change in 4.19.0: before it, such a run gave seats no tools. It does
 - runs outside a git repository, or where git cannot be run or refuses the folder (one Notice,
   which says `not a git repository` in either case: `this folder is not a git repository, so seats see
   the briefing only; pass --tree-from <dir> to give them a folder to read.`);
-- runs with `--agent` or with a local `--tools` id (`read`, `grep`, `glob`, `bash`, ...), which
+- runs with a local `--tools` id (`read`, `grep`, `glob`, `bash`, ...), which
   keep what they had: their seats use local tools on the live project folder, and a copy cannot be
   combined with that. Inside a git repository such a run says so once, on stderr: `Notice: no
   read-only copy of this git repository was made for the seats: this run's seats use local tools on
   the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence
-  this notice.` (naming the run's own `--tools` ids, or `--agent <name>`);
+  this notice.` (naming the run's own `--tools` ids). A review run with `--agent` is refused before
+  this point (see [Tool access](#tool-access-per-usage---tools));
 - the Council Review GitHub Action. It runs without a checkout, so its working folder is not a git
   repository: it stays briefing-only (as of 4.19.0), and one extra Notice appears in its log.
 
@@ -694,13 +713,16 @@ judges and the chair.
   `tree: "none"` sends the briefing alone (the CLI's `--no-tree`). `treeRef: "<ref>"` copies the
   files at a git ref (the CLI's `--tree-ref`). `tree` and `treeRef` are typed: the run fails if
   the copy cannot be made, and they are not accepted together. There is no prepared folder over MCP
-  (no `--tree-from`). Task runs never get a copy. A run with `agent` is started with no copy (its
-  seats use the engine's own agent on the live project folder), and its `tree` field's `state` reads `none`.
+  (no `--tree-from`). Task runs never get a copy. A review run with `agent` is refused before
+  anything is started (see [Tool access](#tool-access-per-usage---tools)).
 - **Where the caller sees the outcome.** `amicus_status` and `amicus_wait` return a `tree`
   field whose `state` is `copied` (with `source`, `files`, `bytes`, and `scope` or `ref`; and `notRegular`, a count,
   when files were left out as not regular files, for example a link, a tracked file deleted from disk
   or, over MCP, a hard-linked file), `skipped` (with
-  `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"`, a task run or a run with `agent`) or `pending` (the run has not decided yet). A
+  `reason`), `none` (no copy was made and no skip was recorded, as with `tree: "none"` or a task run) or `pending` (the run has not decided yet). A
+  `copied` field also carries `judges: true` when the judges were given the copy, and `judgesSkipped`
+  (the reason) when they were meant to read it and did not, or lost it during the run; a run whose
+  judges read and then lost the copy carries both. A
   refusal ends the run with status `error`; its reason names why (a folder-rule refusal is the sentence
   above), and the `tree` field's `state` reads `none`.
 - **Measured.** The copy on an MCP-started run was measured on Windows by hand. A keyless canary
@@ -881,9 +903,11 @@ which files to open. The file names and file contents its `read`, `glob` and `gr
 are sent to the provider that seat's model runs on, under that provider's privacy policy (a local
 model provider keeps them on your machine). A seat's review may quote what it opened, and the
 reviews go to the judges and the chair, so quoted excerpts and file names can reach their
-providers too, which can be other providers than the seat's. Secret-named files are left out, but
-a secret inside any other file is not. To send the briefing alone, pass `--no-tree`. See
-[PRIVACY.md](../PRIVACY.md).
+providers too, which can be other providers than the seat's. By default the judges and debate legs
+also open files in the copy themselves, and what they open goes to their own providers (see
+[Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy)). Secret-named files
+are left out, but a secret inside any other file is not. To send the briefing alone, pass
+`--no-tree`. See [PRIVACY.md](../PRIVACY.md).
 
 **Run time and cost.** Seats that read take longer. In one pre-release probe, with seats reading
 a clone through `--tools` before the snapshot existed, a run with a glm seat took 11 to 20
@@ -900,7 +924,7 @@ models; the time to build the copy is not in them. A seat whose alias or model i
 
 - more than one of `--tree`, `--tree-ref`, `--tree-from`: `--tree, --tree-ref or --tree-from name one source for the seats to read; give at most one of them`;
 - a tree flag with `--no-tree` or `--tree=false`: `--no-tree (or --tree=false) turns the copy off while <flags> asks for one: the two contradict; give one of them`;
-- a tree flag with `--agent`: `--tree, --tree-ref or --tree-from cannot be combined with --agent: the override runs every leg on the engine's own agent with that agent's own tool set, not on the copy; drop one of them`;
+- a tree flag with `--agent` (only a task run gets this far; a review run with `--agent` is refused first): `--tree, --tree-ref or --tree-from cannot be combined with --agent: the override runs every leg on the engine's own agent with that agent's own tool set, not on the copy; drop one of them`;
 - a tree flag with a local `--tools` id: `a tree run already gives seats read, glob and grep on the copy, so --tools <ids> would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
 - a tree flag with `--intent task`: `--tree, --tree-ref or --tree-from apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
 - `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
@@ -968,10 +992,119 @@ swapped for a link between that check and the read is followed: someone who can 
 folder while the copy is made could put another file's content into it. A home folder that is itself a git repository (a dotfiles repository) is the common case,
 since the temporary folder often sits under it.
 
-**What judges see.** The only source material the Stage-2 judges, the debate legs and the chair
-can read is the briefing: they have no tools and cannot open the copy. Giving judges read access
-is a later release. They do read the seats' reviews, which may quote what a seat opened, so a
-finding that rests on a file the seat read is judged from the seat's text.
+### Judges and debate legs read the copy
+
+On a review run that gives its seats a copy, the Stage-2 judges and the debate defence and re-vote
+legs work in the same copy with `read`, `glob` and `grep` (the `council-judge` agent, see
+[Tool access](#tool-access-per-usage---tools)), so a judge can open the code a finding depends on
+instead of taking the review's word for it. This is the default whenever the run has a copy, from
+the CLI and over MCP. The chair, the repair legs (judge and debate repairs included) and every leg
+of a run with no copy have no tools: they see the reviews and the briefing material only. The
+reviews may quote what a seat opened.
+
+**The flags.**
+
+| Flag | Effect |
+|---|---|
+| none | Judges and debate legs read the copy when the run has one. A run with no copy is unchanged. |
+| `--no-tree-judges` (or `--no-tree-judges=<true word>`, `--tree-judges=<false word>`; MCP `treeJudges: false`) | Judges and debate legs get no tools, as before #307 step 4. Never refused for want of a copy. |
+| `--tree-judges` (MCP `treeJudges: true`) | Judge reading is a requirement. Refused before anything is launched or spent when the run has no copy: `Error: --tree-judges lets judges read the copy the seats read, but this run has no copy (<reason>); nothing was launched`, where `<reason>` is `--no-tree was given` (or `--tree=false was given`, naming the value typed), `a task run makes no copy`, `a local tool (<ids>) reads the live folder, not a copy`, or the reason the default copy was skipped. |
+
+Both flags together are refused: `--tree-judges and --no-tree-judges contradict each other; give one`.
+Both flags read an inline value the same way, in any case: a true word is `true`, `1`, `yes`, `on`
+or `y`; a false word is `false`, `0`, `no`, `off` or `n`. `--tree-judges=<true word>` is
+`--tree-judges` and `--tree-judges=<false word>` is `--no-tree-judges`; `--no-tree-judges=<true
+word>` is `--no-tree-judges` and `--no-tree-judges=<false word>` asks what `--tree-judges` asks (a
+requirement). Any other value is refused before anything is launched; for `--no-tree-judges`:
+`--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading`; a
+value written with a space, `--no-tree-judges does not take a separate value: write
+--no-tree-judges alone, or --no-tree-judges=false`; a true word and a false word together,
+`--no-tree-judges was given both true and false; give it once`.
+A saved pack cannot carry either flag, so a run from a pack reads by default.
+
+**What is sent to the model providers.** The judges are the models that reviewed as seats, and a
+judge may open files it did not open as a seat. The file names and file contents its tools return
+go to the provider that judge runs on; a debate leg's go to the provider of the model it runs on. A
+debate defence leg's written argument, which may quote a file it opened, goes to the judges that
+re-vote on its finding (in `revote-bundle.md`), and a claim it amends also goes to the chair (in the
+chair packet's debate outcomes), so that text can reach their providers too. A judge's own votes
+reach the chair as verdicts and rankings only, with no reasons. A
+judge or debate leg never has `webfetch` or `websearch`, whatever the seats were given. With
+fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whose model fails on a
+rate limit or an overload can be replaced by another model from its fallback chain. That model may
+run on a provider no seat used, its route is resolved under the run's `--gateway` setting (a chain
+entry that cannot be routed under it is skipped for the next one, and the run's
+`fallback-not-routed` note names it), and it opens the copy as the judge it replaces would have.
+Debate legs are not substituted. To keep judges and debate legs off the copy, pass
+`--no-tree-judges`. See [PRIVACY.md](../PRIVACY.md).
+
+**What a reading leg is told.** A reading judge's bundle opens with `Your working folder is a copy of
+the project under review. You may open files in it with read, glob and grep to check a claim, and
+you have no other tools. Before you agree with a finding rated major or blocker, open the code it
+depends on, unless the material the reviewers were given, when it is included at the end, settles
+the claim (a diff that shows the change, for example): a claim the material settles needs no file.
+If you can check a claim neither from that material nor in the copy, because the file is not in the
+copy or you could not open it, vote unverifiable; a file missing from the copy is not proof that it
+does not exist. When you have finished checking, write your answer, beginning with A1:` in place of
+the no-tools preamble; the rest of the bundle, the capped briefing material included, is unchanged.
+A reading debate leg gets the same first two sentences, then `If you cannot check a claim, say so in
+your reason; a file missing from the copy is not proof that it does not exist. When you have finished
+checking, answer with the JSON block.` A debate leg's message carries no material, only the claim,
+the dispute reasons and the raiser's response, so it has no exemption: a raiser's quoted code is not
+a check. Every leg that works in the copy, seats included, is told `Project: the folder
+you are working in (a copy of the project under review)`; the copy's path is not put in any prompt
+or report.
+
+**When the judges cannot read.**
+
+- **The launch check cannot confirm the judge agent** (the engine did not register it, or rendered it
+  differently). A run that typed neither flag keeps the seats' copy, runs its judges and debate legs
+  with no tools, records `treeJudgesSkipped` in `run.json`, and prints one Notice: `Notice: judges
+  could not be given read access to the copy (<reason>), so this run they see the reviews and the
+  briefing material only; the seats still read the copy. Pass --tree-judges to make judge read access
+  a hard requirement, or --no-tree-judges to silence this notice.` A typed `--tree-judges` is refused
+  with the launch check's refusal, before anything is launched.
+- **The copy is gone when a judge or debate leg starts** (a temporary-file cleaner removed it, for
+  example). Judging, a judge relaunch and each debate launch check first. From that point the judge
+  and debate legs run with no tools and the no-tools wording, and `run.json` records
+  `treeJudgesSkipped`. If no judge wave was launched with read tools before the copy went, `run.json`
+  drops `treeJudges` and the coverage record's judge tools are emptied; if one was, both stay as they
+  were, because what those judges opened has already gone to their providers. One line on the
+  `judge-tree-lost` channel says so, starting `judges could not read the copy —` and naming the stage,
+  with `Try: run again; if a cleaner removes temporary files during long runs, exclude the amicus copy
+  folder.` On a run that took the default it is a `Note:` (`kind: "info"`) and the exit code does not
+  move; with a typed `--tree-judges` it is a `Notice:` and the run exits 2.
+- **The copy is gone when a wave that read returns.** The run checks again after the judge wave,
+  after a judge relaunch that read and after a debate round that read, before the run removes the
+  copy itself at its end. Found gone, it is the same path with the reading kept on the record
+  (`treeJudges` and the coverage record's judge tools stay, beside `treeJudgesSkipped`), and the line
+  says the copy was gone when that wave ended and that some legs in it may not have been able to
+  open files. Legs after it run with no tools.
+
+**Where the outcome is recorded.** `run.json` carries `treeJudges: true` when the judges were given
+the copy, and `treeJudgesSkipped` with a `reason` when they were meant to read it and were not, or
+lost it. A run whose judge wave read the copy and then lost it carries both. The `tree` field of
+`amicus_status` and `amicus_wait` carries the same as `judges: true`, `judgesSkipped`, or both. In
+the `Coverage:` line the judges' part reads `judges: glob, grep, read` in place of `judges: no tools`.
+
+**Unchecked can appear more often.** A reading judge is told to vote `unverifiable` when it can
+check a claim neither from the material it was given nor in the copy, for example one that rests on
+third-party code, facts outside the code or runtime behaviour, so such runs can put more findings in the Unchecked tier. Reading does not lift a
+raiser's `unchecked` mark: two agreeing peers lift it only when the judges were given the whole
+material (see the tier cascade under [`amicus council tally`](#amicus-council-tally)).
+
+**Run time and cost.** Reading judges and debate legs take longer and cost more. Measured on one
+repository on Windows on 2026-12-10: a reading judge leg cost about $0.15 and took about 5 minutes
+with about 30 tool calls; a debate defence or re-vote leg cost about $0.04 and took 80 to 95
+seconds; two whole runs with debate cost $1.04 and $1.44 and took 20 to 25 minutes. These are
+figures from one measurement, not a promise for your repository or models.
+
+**What reading does not do.** A judge that can open the code is not a check that a finding is true.
+In that measurement a judge opened the file a false claim rested on and still agreed with it, and one
+model opened no files when the briefing already carried the source it needed. The judge agent's
+confinement to the copy rests on the same engine behaviour as the seat agent's: the CI canary
+(`tests/seat-confinement-canary.integration.test.js`) runs its probes for both agents on Linux, and
+two paid runs measured it on Windows; macOS is not measured.
 
 ### Debate mode
 
@@ -1002,6 +1135,11 @@ after the re-vote keeps its final tier. **Unchecked findings are not reopened** 
 and Disputed findings go back for defense. A dispute always keeps a finding out of Unchecked, so a
 finding with one dispute, no agree and an `unverifiable` vote is Contested and is reopened. A re-vote line may still say `unverifiable`, and the
 final tally counts it as `basis.u`.
+
+**On a run whose judges read the copy**, the defence leg and the re-vote legs read it too, with the
+same three tools (see [Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy));
+a debate repair has no tools. Whether the round read or not, a raiser's mark is lifted only if the
+whole material was shown.
 
 **Where it shows up:**
 - `run.json`'s `debate` object summarizes the round: `{enabled, outcome, contested, disputed,
@@ -1433,7 +1571,7 @@ that would be Unchecked but for a dispute is capped at Contested (the cascade do
 one more dispute never moves a finding up): one dispute with no agree is Contested, so the debate round can reopen it. A raiser's mark is
 **lifted** when at least two peers agree (`a >= 2`) and the judges were given the whole material
 (`liftable`, which the engine takes from `meta.judgeMaterial`, set only when the judge bundle carried the whole non-empty briefing:
-a briefing cut at the cap omits the key, so its marks stay, and the cut is disclosed separately). A lifted
+a briefing cut at the cap omits the key, so its marks stay, and the cut is disclosed separately). Judges that read the copy the seats read do not lift a mark. A lifted
 finding is tiered by the ordinary rules, as if it had not been marked, and keeps its `unchecked` string in `tally.json` and `verdict.json`; the reports print it
 under its tier as `Raiser's note (could not check at the time): <text>`, while under Unchecked it reads
 `Could not check: <text>`. One agreeing peer does not lift a mark, and neither does a
@@ -1442,7 +1580,10 @@ hand-assembled tally input (CLI `council tally`, MCP `amicus_council_tally`) tha
 mark and no `unverifiable` vote gets exactly the tiers the first, third, fourth and fifth rows give. Review judges are
 shown the material the seats reviewed (the run's briefing, fenced as reference text, at the end of the
 bundle) and are told to check each finding against it before voting; they vote `unverifiable` only
-when a claim depends on something outside what they were shown. A run whose seats saw only the
+when a claim depends on something outside what they were shown. On a run whose judges read the copy
+the seats read, they may also open files in it, and vote `unverifiable` when they can check a
+claim neither there nor from the material, so such runs can show more Unchecked findings (see
+[Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy)). A run whose seats saw only the
 briefing may still show fewer Confirmed findings than before, for claims that rest on code outside
 the briefing. The material is capped at 300,000 characters (`JUDGE_MATERIAL_CAP_CHARS`): a longer
 briefing is cut at the last line break within 2,000 characters before the cap (else exactly at the cap, never inside a

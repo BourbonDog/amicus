@@ -57,7 +57,7 @@ Operating lessons from each run fold back into `MODEL-NOTES.md` (with approval),
 
 **Before launching any model, READ `MODEL-NOTES.md`** (next to this file). It holds the operating rules and per-model quirks that decide whether a run succeeds or silently fails. These were learned the hard way; skipping them wastes runs and produces empty results that look like answers.
 
-**Transport rule — CLI not on PATH:** every command below assumes the `amicus` CLI. If `amicus` is not on PATH (typical for **plugin-only installs**), run the identical commands as `npx -y amicus@latest <args>` (e.g. `npx -y amicus@latest council run --prompt-file <path> --models "m1,m2,m3" --json`), or use the equivalent MCP tools (`amicus_council_run`, `amicus_wait`, `amicus_status`, `amicus_verdict`, `amicus_council_stats`, plus `amicus_fanout` / `amicus_start` / `amicus_read` for the manual fallback) — council briefings are always self-contained, so either path can run a council. A review inside a git repository makes the same copy on both transports by default: the files git tracks, read-only for the seats (`--no-tree` on the CLI and `tree: "none"` over MCP turn it off; the default copy sends more of the repository to the model providers than the briefing alone). The two differ in two ways. Over MCP the copy is made only when the repository's top folder is at or below a folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the system temp folder. The project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the folder the server was started in. None of the folders named here counts when it is or holds your home folder. A `treeRef` copy is made only from an ordinary repository, one whose `.git` is a real folder at its top with no shared, redirected or linked git data: a linked worktree, a submodule checkout and a clone that shares another repository's objects are refused (use `tree: "working"` there). So when the project is a subfolder of the repository, an MCP-started review gets no copy unless the repository's top folder is itself opened in the client or listed in `AMICUS_PROJECT_ROOTS`: the default copy is skipped, the run goes ahead on the briefing alone and the `tree` field of `amicus_status` and `amicus_wait` reads `skipped` with the reason and its remedy (the CLI from the same folder does make the copy). A typed `tree: "working"` or `treeRef` ends the run with status `error` instead. A run with `agent` is started with no copy, and its `tree` field reads `none`. And a prepared folder (`--tree-from`) is CLI-only.
+**Transport rule — CLI not on PATH:** every command below assumes the `amicus` CLI. If `amicus` is not on PATH (typical for **plugin-only installs**), run the identical commands as `npx -y amicus@latest <args>` (e.g. `npx -y amicus@latest council run --prompt-file <path> --models "m1,m2,m3" --json`), or use the equivalent MCP tools (`amicus_council_run`, `amicus_wait`, `amicus_status`, `amicus_verdict`, `amicus_council_stats`, plus `amicus_fanout` / `amicus_start` / `amicus_read` for the manual fallback) — council briefings are always self-contained, so either path can run a council. A review inside a git repository makes the same copy on both transports by default: the files git tracks, read-only for the seats (`--no-tree` on the CLI and `tree: "none"` over MCP turn it off; the default copy sends more of the repository to the model providers than the briefing alone). The two differ in two ways. Over MCP the copy is made only when the repository's top folder is at or below a folder the MCP client opened, a folder `AMICUS_PROJECT_ROOTS` lists, the project folder, or the system temp folder. The project folder counts only when it lies at or below one of those, `AMICUS_PROJECT_DIR` or the folder the server was started in. None of the folders named here counts when it is or holds your home folder. A `treeRef` copy is made only from an ordinary repository, one whose `.git` is a real folder at its top with no shared, redirected or linked git data: a linked worktree, a submodule checkout and a clone that shares another repository's objects are refused (use `tree: "working"` there). So when the project is a subfolder of the repository, an MCP-started review gets no copy unless the repository's top folder is itself opened in the client or listed in `AMICUS_PROJECT_ROOTS`: the default copy is skipped, the run goes ahead on the briefing alone and the `tree` field of `amicus_status` and `amicus_wait` reads `skipped` with the reason and its remedy (the CLI from the same folder does make the copy). A typed `tree: "working"` or `treeRef` ends the run with status `error` instead. `agent` is refused on a review run (task runs only). And a prepared folder (`--tree-from`) is CLI-only.
 
 ## When to use
 
@@ -117,7 +117,7 @@ absolute path in all path arguments.
 writes, and it carries only the *request* — the review request, or in task mode the work request:
 
 - the material — **inline in the briefing**. A review seat sees the briefing and nothing else
-  unless the run grants tools (`--tools`, `--agent`, or a run started with `--tree`, which gives
+  unless the run grants tools (`--tools`, or a run started with `--tree`, which gives
   seats a read-only copy of the repository; a review inside a git repository does this by
   default with the files git tracks only, whether the CLI or the MCP tool starts it, unless the copy
   is skipped (see the Transport rule)), so a path to a file is not
@@ -237,18 +237,28 @@ CLI or the MCP tool starts it (new files not yet added to git are not in it; `--
 If it succeeds and the run is a review, tell the user before launch: "In a git repository the run
 gives each seat a temporary read-only copy of the files git tracks in the repository (`<top folder>`;
 files not yet added to git are not in it, and secret and common credential files are left out), so the files the seats open are sent to the seat models' providers,
-and the reviews that quote them go to the judges and the chair. It takes about 11 to 20 minutes
-instead of about 7 (measured once). Reply 'briefing only' to turn that off." If the run opts into
+and the reviews that quote them go to the judges and the chair. The judges (the same models) and
+the debate legs can also open files in the copy, with `read`, `glob` and `grep` only (never
+`webfetch` or `websearch`), including files they did not open as seats, and what they open goes to
+their providers; the chair cannot. It takes longer than a briefing-only run of about 7 minutes:
+measured on one repository on Windows on 2026-12-10, two runs with debate whose judges read took 20
+to 25 minutes. Reply 'briefing only' to turn the copy off, or 'judges without the copy' to keep it
+for the seats only." If the run opts into
 `webfetch` or `websearch`, add: "a seat can also put what it read into a web address or a search
-query, which then reaches that web host or search provider." If the user answers
+query, which then reaches that web host or search provider." If the run has fallback on
+(`--fallback`, or `fallbacks.enabled` in the user's amicus configuration), add: "a judge replaced
+after a rate-limit or overload failure may run on a provider no seat used, and it can open the copy
+too." If the user answers
 briefing only, add `--no-tree` to the launch command, or pass `tree: "none"` to `amicus_council_run`.
+If the user answers judges without the copy, add `--no-tree-judges`, or pass `treeJudges: false`.
 Over MCP you cannot know before launch whether the folder rule (see the Transport rule) allows the
 copy: say the copy is made if the folder rule allows it, and that you will report what the `tree`
 field says after launch. If you have no shell to run `git rev-parse`, give this disclosure whenever
 the project may be a git repository.
-If the run is outside a repository, say "seats see the briefing only". A run with `--agent` (`agent` over MCP) or a
+If the run is outside a repository, say "seats see the briefing only". A run with a
 local `--tools` id (`read`, `grep`, `glob`, `bash`) gets no copy: its seats read the live project folder itself, so say
-that instead; the 1-model path below (`--agent Plan`) reads the live folder the same way. The launch confirmation must
+that instead; the 1-model path below (`--agent Plan`) reads the live folder the same way. Never add `--agent` (`agent`
+over MCP) to a review run: it is refused. The launch confirmation must
 name which of these applies. Never launch a review in a repository without having said this.
 
 Then **wait for confirmation**. Never launch without it.
@@ -316,8 +326,10 @@ user the reason before presenting any finding: the seats saw the briefing alone,
 rests on a file the briefing does not include should be treated as unchecked. If the run ended `error` with a tree reason (a `tree: "working"` or
 `treeRef` copy that could not be made; the run's `reason` names why, and the `tree` field's `state` reads `none`), say so and offer the briefing-only run (`tree: "none"`). On
 the CLI a skipped copy is printed as a Notice on stderr; read it the same way, except that a Notice saying the seats use
-local tools on the live project folder (`--agent` or a local `--tools` id) means they read the live folder, not the
-briefing alone.
+local tools on the live project folder (a local `--tools` id) means they read the live folder, not the
+briefing alone. If a `copied` `tree` field carries `judgesSkipped`, or the CLI printed `Notice: judges could not be given
+read access to the copy` or a `judges could not read the copy` line, tell the user the judges did not read the copy
+(for part or all of the run) and why, before presenting any finding.
 
 **When the run returns, read `run.json` and the exit code — never present a degraded run as
 clean.** The engine owns degradation; you own disclosure and the user's choice:
@@ -359,9 +371,9 @@ agreements, agrees dominate — or a lone corroborating peer with zero disputes)
 least one live dispute), **Singleton** (no peer engagement at all — zero agreements, zero
 disputes). A fifth tier, **Unchecked**, holds findings the council could not check, and never one anybody disputed:
 the raiser marked the finding `unchecked` (one sentence naming the thing it was not shown that would make the claim false if it turned out differently) and the mark was not lifted, or at
-least one judge voted `unverifiable` and unverifiable votes are at least as many as agrees. A mark is lifted when at least two peers agree and the judges were given the whole material, not a cut one (`meta.judgeMaterial`); the finding is then tiered by the ordinary rules, as if it had not been marked, and the note stays on it as the raiser's.
+least one judge voted `unverifiable` and unverifiable votes are at least as many as agrees. A mark is lifted when at least two peers agree and the judges were given the whole material, not a cut one (`meta.judgeMaterial`); judges that read the copy of the repository do not lift it. A lifted finding is tiered by the ordinary rules, as if it had not been marked, and the note stays on it as the raiser's.
 Disputed is decided first, so a marked finding that two peers dispute is still Disputed. A finding that would be Unchecked but for a dispute is Contested, never Confirmed.
-Review judges are shown the material the seats reviewed (fenced, at the end of the bundle) and are told to check each finding against it; they vote `unverifiable` only when a claim depends on something they were not shown. A run whose seats saw only the
+Review judges are shown the material the seats reviewed (fenced, at the end of the bundle) and are told to check each finding against it; they vote `unverifiable` only when a claim depends on something they were not shown. On a run with a copy of the repository they can also open files in it (unless the run passed `--no-tree-judges`), and they vote `unverifiable` when they can check a claim neither there nor from the material, so such a run can show more Unchecked findings. A run whose seats saw only the
 briefing may show fewer Confirmed findings than before, for claims that rest on code outside it. The run's
 `coverage` record (access, tools, bytes shown) says what the council was shown; `--coverage <file>`
 declares the size of the whole material.

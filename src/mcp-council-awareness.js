@@ -175,7 +175,8 @@ function statusPayload(project, taskId) {
   // #307 step 3b: what the seats could read (council/tree-outcome.js), and every reason in the CLI's tree flags said as MCP inputs.
   const { mcpTreeWording } = require('./mcp-council-tree');
   const tree = require('./council/tree-outcome').treeStatusOf(run);
-  payload.tree = tree.reason === undefined ? tree : { ...tree, reason: mcpTreeWording(tree.reason) };
+  payload.tree = { ...tree, ...(tree.reason === undefined ? {} : { reason: mcpTreeWording(tree.reason) }), ...(tree.judgesSkipped === undefined ? {} : { judgesSkipped: mcpTreeWording(tree.judgesSkipped) }) };
+  // Named mutant "JUDGESSKIPPEDRAW": `judgesSkipped: tree.judgesSkipped` for `judgesSkipped: mcpTreeWording(tree.judgesSkipped)` above; reddens tests/mcp-council-judges.test.js "tree.judgesSkipped says treeJudges: true where the record says --tree-judges".
   // Named mutant REASONCLIWORDING: drop mcpTreeWording here (tests/mcp-council-status.test.js reddens). Only an error the tree
   // step recorded (tree-outcome.js :: recordTreeRefusal, `error.tree`) is reworded (council round 1 D3 on PR 326). Named
   // mutant REWORDEVERYERROR: drop the `run.error.tree === true` test.

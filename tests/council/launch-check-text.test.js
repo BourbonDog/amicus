@@ -67,3 +67,25 @@ test('any other mismatch keeps the general sentence, with the two places named a
   expect(m).toContain('--no-trust-project-config');
   expect(m).not.toContain("tree's");
 });
+
+// #307 step 4, Task 4: a mismatch of the judge agent names council-judge among the agents a configuration may alter;
+// the other two agents' sentences stay as they were (the rows above pin them byte for byte).
+describe('the judge agent', () => {
+  test('a permission mismatch of council-judge names it in the general sentence', () => {
+    const m = renderMismatchMessage('webfetch[*]=allow is allowed after the wildcard deny', '/r', 'council-judge');
+    expect(m).toContain('defines council-seat/council-support/council-judge and alters them');
+  });
+  test('a fields mismatch of council-judge names it too', () => {
+    const m = renderMismatchMessage('model is set', '/r', undefined, 'council-judge');
+    expect(m).toContain('defines council-seat/council-support/council-judge and alters them');
+  });
+  test.each([['council-seat'], ['council-support'], [undefined]])('%p keeps the two-agent sentence', (agent) => {
+    const m = renderMismatchMessage('no wildcard deny', '/r', agent, agent);
+    expect(m).toContain('defines council-seat/council-support and alters them');
+    expect(m).not.toContain('council-judge');
+  });
+  test('an external_directory mismatch of council-judge names the judge as the agent', () => {
+    const m = renderMismatchMessage('external_directory[/x/*]=allow is allowed after the wildcard deny', '/r', 'council-judge');
+    expect(m.startsWith("Error: an opencode.json the engine loaded gives amicus's council-judge agent")).toBe(true);
+  });
+});

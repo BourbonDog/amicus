@@ -183,6 +183,8 @@ const BOOLEAN_FLAGS = [
      'no-trust-project-config', // the same commands: an explicit no, which overrides the env var and the config key
      'tree',                 // council run: seats read a copy of the working tree (#307; --tree-ref/--tree-from take a value)
      'no-tree',              // council run: briefing only, no copy of the working tree (the default inside a git repository)
+     'tree-judges',          // council run: judges and debate legs may read the copy the seats read (#307 step 4)
+     'no-tree-judges',       // council run: judges do not read the copy
 ];
 
 /**
@@ -191,7 +193,7 @@ const BOOLEAN_FLAGS = [
  * anything else or a conflict
  * (utils/project-config-trust-cli.js :: trustFlagUsageError).
  */
-const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config', 'tree'];
+const INLINE_VALUE_BOOLEANS = ['trust-project-config', 'no-trust-project-config', 'tree', 'tree-judges', 'no-tree-judges'];
 
 /**
  * Check if a flag is boolean (doesn't take a value)
@@ -633,6 +635,7 @@ Subcommands for 'council':
       [--pack <name|path>] [--tag <t>] [--intent review|task]
       [--tools <a,b,c>] [--agent Plan|Build] [--coverage <file.json>]
       [--tree | --tree-ref <ref> | --tree-from <dir> | --no-tree]
+      [--tree-judges | --no-tree-judges]
                                 Run the full headless council engine (v4.0).
                                 Chair default: deepseek (must NOT be a bench seat).
                                 --critic and --lenses are mutually exclusive.
@@ -641,6 +644,9 @@ Subcommands for 'council':
                                 lets seats read a copy of that tree with read, glob, grep;
                                 inside a git repository a review run does so by default
                                 (the working tree), --no-tree makes it briefing-only.
+                                --tree-judges    require judge reading; refused if the run has no copy.
+                                --no-tree-judges judges and debate legs get no tools.
+                                Judges and debate legs read the copy by default when the run has one.
                                 --coverage <file.json> declares what the council was
                                 shown ({"bytesShown","bytesTotal","filesShown",
                                 "filesTotal"}); reports print it.
@@ -686,8 +692,9 @@ Subcommands for 'council':
                                 does not hold under it) — the CLI warns when
                                 you opt any of them in. --tools and --agent
                                 cannot be combined.
-                                --agent Plan|Build runs every leg on the
-                                engine's own agent instead (the escape hatch; no
+                                --agent Plan|Build (task mode only; refused on
+                                a review run) runs every leg on the engine's
+                                own agent instead (the escape hatch; no
                                 council agents, no allowlist). Plan's legs,
                                 judges and chair included, can read, search and
                                 run commands (edits denied); Build's can also

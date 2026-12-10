@@ -826,9 +826,10 @@ describe('runDebate — a promoted defense is unparseable (#257 R-X23)', () => {
    * repair AGAINST, so it is simply ASKED AGAIN — the original -d1 brief, byte
    * for byte. The briefing arm R-X29 added is withdrawn (R-X34).
    *
-   * NAMED MUTANT — DEFENSERELAUNCHISREPAIR: drop the `isPromotedLeg(leg) ?
-   * brief :` ternary at run-debate.js's repair launch so the repair prompt is
-   * always built. Reds this test.
+   * NAMED MUTANT — DEFENSERELAUNCHISREPAIR: `promoted: false` for
+   * `promoted: isPromotedLeg(leg)` in the retryLaunch call at run-debate.js's
+   * repair launch (debate-relaunch.js :: retryLaunch decides the prompt), so the
+   * repair prompt is always built. Reds this test.
    */
   test('#257 R-X33: a promoted defence\'s one repair is a RELAUNCH — its prompt is byte-identical to the -d1 brief', async () => {
     const tmp = mkTmp('run-debate-promoted-defense-prompt-');
@@ -1103,9 +1104,9 @@ describe('runDebate — a promoted re-vote is unparseable (#257 R-X23)', () => {
    * because two of the three agreeing would not prove the third is the briefing
    * the round actually ran on.
    *
-   * NAMED MUTANT — REVOTERELAUNCHISREPAIR: drop the `isPromotedLeg(leg) ?
-   * bundle :` ternary at run-debate-revote.js's repairRevoteLeg launch so the
-   * repair prompt is always built. Reds this test.
+   * NAMED MUTANT — REVOTERELAUNCHISREPAIR: `promoted: false` for
+   * `promoted: isPromotedLeg(leg)` in the retryLaunch call at run-debate-revote.js's
+   * repairRevoteLeg launch, so the repair prompt is always built. Reds this test.
    */
   test("#257 R-X33: a promoted re-vote's one repair is a RELAUNCH — its prompt is byte-identical to the re-vote bundle", async () => {
     const tmp = mkTmp('run-debate-promoted-revote-relaunch-');

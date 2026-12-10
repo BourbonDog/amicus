@@ -89,6 +89,11 @@
  * rule, which sits after the reordered run. The evidence is in
  * probe-council-agents-canon.js's canonicaliseRules docblock; read it before
  * concluding anything here is order-flaky.
+ *
+ * #307 step 4, Task 2: the server also registers `council-judge` (JUDGE_TOOLS),
+ * so PROBE_JSON carries the judge's rendering beside a seat that HAS webfetch,
+ * and the routing diff covers every agent buildCouncilAgents returned
+ * (PROBE_JSON `councilAgentNames`), not a hard-coded pair.
  */
 
 'use strict';
@@ -102,10 +107,14 @@ require('../src/utils/path-setup').ensureNodeModulesBinInPath();
 
 const { canonicaliseRules, extAllowRunShape } = require('./probe-council-agents-canon');
 
+const JUDGE_TOOLS = ['glob', 'grep', 'read'];
+
 async function main() {
   const sdk = await import('@opencode-ai/sdk');
+  const councilAgents = buildCouncilAgents({ tools: ['grep', 'read', 'webfetch'], judgeTools: JUDGE_TOOLS, local: true });
+  const councilAgentNames = Object.keys(councilAgents);
   const agents = {
-    ...buildCouncilAgents({ tools: ['grep', 'read', 'webfetch'], local: true }),
+    ...councilAgents,
     'council-probe-unknown': { mode: 'primary', tools: { '*': false, bogus_tool: true } },
   };
   const factory = async (serverOptions) => {
@@ -137,7 +146,7 @@ async function main() {
       if (a.name.startsWith('council-')) { byName[a.name] = { mode: a.mode, permission: a.permission }; }
     }
     const ids = await client.tool.ids({ query: { directory: process.cwd() } });
-    process.stdout.write(`PROBE_JSON ${JSON.stringify({ agents: byName, toolIds: ids.data })}\n`);
+    process.stdout.write(`PROBE_JSON ${JSON.stringify({ agents: byName, toolIds: ids.data, councilAgentNames, judgeTools: JUDGE_TOOLS })}\n`);
 
     // Ruling P2-R33: a reviewed tree's own opencode.json, queried on the SAME
     // running server — proves the merge-by-key-order attack against the real
@@ -251,7 +260,8 @@ async function main() {
     const ROUTING_TREE = { provider: { openrouter: { models: { 'qwen/qwen3.8-27b': { options: { provider: { only: ['reka'] } } } } } } };
     const ROUTING_FIELDS = ['mode', 'native', 'model', 'prompt', 'temperature', 'topP',
       'variant', 'steps', 'hidden', 'color', 'options', 'permission'];
-    const projectAgents = (rendered) => ['council-seat', 'council-support'].map((name) => {
+    // #307 step 4: every agent buildCouncilAgents returned, the judge included (not a hard-coded pair)
+    const projectAgents = (rendered) => councilAgentNames.map((name) => {
       const agent = rendered[name];
       const row = { name, present: Boolean(agent) };
       for (const f of ROUTING_FIELDS) { row[f] = (agent && agent[f] !== undefined) ? agent[f] : null; }

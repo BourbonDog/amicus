@@ -83,6 +83,13 @@ describe('buildCoverage', () => {
     expect(buildCoverage({ ...base, seatTools: ['webfetch'] }, null)).toMatchObject({
       access: 'briefing-only', tools: { seats: ['webfetch'], judges: [] } });
   });
+  test('judgeTree: judges list the three tree tools; --agent wins; no judgeTree keeps none', () => {
+    expect(buildCoverage({ ...base, judgeTree: true }, null).tools.judges).toEqual(['glob', 'grep', 'read']);
+    expect(buildCoverage({ ...base, judgeTree: true, agent: 'Plan' }, null).tools.judges).toEqual(['agent:Plan']);
+    expect(buildCoverage({ ...base, judgeTree: false }, null).tools.judges).toEqual([]);
+    expect(coverageLine(buildCoverage({ ...base, judgeTree: true, seatToolsLocal: true, seatTools: ['read', 'glob', 'grep'] }, GOOD)))
+      .toContain('judges: glob, grep, read');
+  });
   test('--agent: tree, and both lists name the agent', () => {
     expect(buildCoverage({ ...base, agent: 'Plan' }, null)).toMatchObject({
       access: 'tree', tools: { seats: ['agent:Plan'], judges: ['agent:Plan'] } });

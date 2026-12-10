@@ -152,6 +152,15 @@ describe("v4.9 W5.3: a task run stamps intent:'task' on meta, run.json and the v
   });
 });
 
+describe('#307 step 4 (owner decision 12): the tally input carries no judgesRead key', () => {
+  const { buildTallyInput } = require('../../src/council/run-assemble');
+  const args = { runId: 'r', date: 'd', bench: ['a', 'b', 'c'], chair: 'z', reviews: [], judgeResults: [], chairStats: null };
+  test.each([[undefined], [false], [true]])('judgesRead %j passed in: the meta keys are the shipped ones', (v) => {
+    expect(Object.keys(buildTallyInput({ ...args, judgeMaterial: true, judgesRead: v }).meta)).toEqual(
+      ['runId', 'date', 'runType', 'models', 'chair', 'claudeInCouncil', 'judgeMaterial']);
+  });
+});
+
 describe('v4.9 W5.3: a review run carries NO intent key ANYWHERE (byte-identity absence pins)', () => {
   test("absent option → no 'intent' key in any artifact, and no such byte sequence at all", async () => {
     const { exitCode } = await runCouncil(baseOptions(tmp), deps(scriptedLaunchers(happyScript())));

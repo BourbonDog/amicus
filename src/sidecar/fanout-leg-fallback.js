@@ -200,8 +200,10 @@ async function runLegWithFallback(args, deps = {}) {
   let currentGateway = leg.gateway;
   let reasonClass = null;
   let attempt = 0;    // count of actual runs beyond the primary (bounded by maxSubstitutions)
-  let chainIdx = 0;    // chain cursor: candidates tried OR skipped-for-budget, monotonic
+  let chainIdx = 0;    // chain cursor: candidates tried OR skipped (budget, or unroutable under a gateway setting), monotonic
   let last;
+  const notRouted = []; // #307 council r3 item 1: every candidate skipped as unroutable under the gateway setting
+  const typedGateway = args.gatewayMode && args.gatewayMode !== 'auto' ? args.gatewayMode : undefined;
 
   for (;;) {
     const startedAt = new Date().toISOString();
@@ -232,8 +234,9 @@ async function runLegWithFallback(args, deps = {}) {
     if (!fallback.enabled || !isRetryable(cls) || attempt >= fallback.maxSubstitutions || chainIdx >= chain.length) { break; }
 
     // Walk the chain forward from chainIdx: an over-cap candidate is skipped
-    // (spec §6.2 per-$/Mtok guard) and the walk tries the NEXT entry; a
-    // route-resolution failure stops the whole loop outright (spec 8).
+    // (spec §6.2 per-$/Mtok guard) and the walk tries the NEXT entry; so is one
+    // that cannot be routed under a gateway setting (#307 council r3 item 1). On an
+    // automatic run a route-resolution failure stops the whole loop outright (spec 8).
     let substituteId = null;
     let acceptedGateway = null;
     let routeFailed = false;
@@ -241,10 +244,18 @@ async function runLegWithFallback(args, deps = {}) {
       const next = chain[chainIdx];
       chainIdx += 1;
       let route;
-      try { route = await resolveRoute({ model: next, gatewayMode: undefined, source: 'fallback', allowSelection: false, validateModel: false }); }
+      // #307 council r2 (owner decision 13): the run's gateway setting, the value fanout-validate.js
+      // registered the candidates under; automatic stays `undefined`, as before. Named mutant
+      // "FALLBACKGATEWAYDROPPED" (tests/sidecar/runleg-fallback.test.js): pass `gatewayMode: undefined`.
+      try { route = await resolveRoute({ model: next, gatewayMode: typedGateway, source: 'fallback', allowSelection: false, validateModel: false }); }
       catch { route = { kind: 'error' }; }
       // RouteResult is keyed by `.kind` ('resolved'|'selection_required'|'error') — no `.ok` field.
-      if (!route || route.kind !== 'resolved') { routeFailed = true; break; }
+      if (!route || route.kind !== 'resolved') {
+        // Named mutant "NOTROUTEDSTOPS" (tests/sidecar/runleg-fallback.test.js): `if (true) {` for `if (!typedGateway) {`.
+        if (!typedGateway) { routeFailed = true; break; }
+        notRouted.push({ model: next, reason: route && route.reason, from: currentModel, cls });
+        continue;
+      }
       const candidateId = route.executableId || route.model || next;
       if (isOverBudgetSubstitute(candidateId, args.maxCostPerMtok)) {
         logger.warn('Fallback substitute over the per-$/Mtok cap — trying the next chain entry', { legId, candidate: candidateId });
@@ -267,6 +278,10 @@ async function runLegWithFallback(args, deps = {}) {
   const finalUsage = sumAttemptUsage(attempts);
   const doc = { ...last, legId, model: currentModel, modelInput: leg.modelInput, usage: finalUsage, attempts };
   if (attempt > 0) { doc.fallback = { from: leg.model, reason: reasonClass, attempts: attempt }; }
+  if (notRouted.length) { // the record and its notice: src/sidecar/fallback-not-routed.js
+    doc.fallbackNotRouted = require('./fallback-not-routed').notRoutedRecord({ skipped: notRouted, legId,
+      gateway: typedGateway, ran: attempts.slice(1).map((a) => a.model), status: last.status });
+  }
   return doc;
 }
 

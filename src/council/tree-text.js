@@ -41,7 +41,10 @@ const TREE_DEFAULT_ON = 'Notice: this review run is inside a git repository, so 
 /** The reason clause of TREE_NOT_A_REPO, which run.json records as `treeSkipped.reason` (one source: council round 1 A3 on PR 326). */
 const NOT_A_REPO_REASON = 'this folder is not a git repository';
 const TREE_NOT_A_REPO = `Notice: ${NOT_A_REPO_REASON}, so seats see the briefing only; pass --tree-from <dir> to give them a folder to read.`;
-const AGENT_REVIEW_DEPRECATED = 'Notice: --agent on a review run is deprecated; inside a git repository seats get a read-only copy of the files git tracks by default (--tree adds untracked ones). --agent will be removed for review runs once judges can read a tree.';
+/** #307 step 4: judges were typed on (--tree-judges) but the run has no copy for them to read. No leading `Error: `. */
+const TREE_JUDGES_NO_COPY = (reason) => `--tree-judges lets judges read the copy the seats read, but this run has no copy (${reason}); nothing was launched`;
+/** #307 step 4: judges wanted by default could not be given the copy; the run goes ahead with judges that do not read. */
+const TREE_JUDGES_SKIPPED = (reason) => `Notice: judges could not be given read access to the copy (${reason}), so this run they see the reviews and the briefing material only; the seats still read the copy. Pass --tree-judges to make judge read access a hard requirement, or --no-tree-judges to silence this notice.`;
 /** Aliases (or ids) that did poorly as a tool-using seat when measured; the run goes ahead. */
 // D5 (council round 1): a boundary after the name too, so `kimiko` is not matched. Named mutant KIMIPREFIX: drop the `(?![a-z0-9])`.
 const TOOL_SEAT_CAUTION = [/(^|[/-])kimi(?![a-z0-9])/i];
@@ -90,5 +93,39 @@ function treeNotice(tree, typedDir) {
   return `Notice: seats can read a copy of ${source} (${tree.files} files, ${tree.bytes} bytes; ${withheld}) with read, glob and grep; it is removed when the run ends.`;
 }
 
+const TREE_JUDGES_CONFLICT = '--tree-judges and --no-tree-judges contradict each other; give one';
+const TREE_JUDGES_ON_OFF = '--tree-judges was given both on and off; give it once';
+const TREE_JUDGES_BAD_VALUE = '--tree-judges takes no value (or true, false): use --no-tree-judges to turn it off';
+const TREE_JUDGES_SPACED_VALUE = '--tree-judges does not take a separate value: write --tree-judges=false or --no-tree-judges to turn it off';
+// #307 council r3 item 3: --no-tree-judges reads an inline value the same way (`=false` asks what --tree-judges asks).
+const NO_TREE_JUDGES_ON_OFF = '--no-tree-judges was given both true and false; give it once';
+const NO_TREE_JUDGES_BAD_VALUE = '--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading';
+const NO_TREE_JUDGES_SPACED_VALUE = '--no-tree-judges does not take a separate value: write --no-tree-judges alone, or --no-tree-judges=false';
+/** The reasons a typed-on --tree-judges run makes no copy, for TREE_JUDGES_NO_COPY. */
+const TREE_JUDGES_WHY = {
+  noTree: '--no-tree was given',
+  /** The same reason when the copy was turned off with a value on --tree, named as typed (`--tree=false`, ...). */
+  treeOff: (value) => `--tree=${value} was given`,
+  task: 'a task run makes no copy',
+  local: (ids) => `a local tool (${ids.join(',')}) reads the live folder, not a copy`,
+};
+
+// #307 step 4 part 2, Task 14: `--agent` (MCP `agent`) is not available on a review run; both doors refuse it off this predicate and these sentences.
+/**
+ * @param {object} o `agent` as the door received it, `intent` as the door validated it
+ * @returns {boolean} true when a review run carries any `agent` value (a bad value is refused here too)
+ */
+function agentOnReview(o) {
+  return o.intent !== 'task' && o.agent !== undefined && o.agent !== null;
+}
+
+const CLI_AGENT_REVIEW_REFUSAL = 'Error: --agent is not available on a review run';
+const CLI_AGENT_REVIEW_HINT = 'Review runs use the council agents. To let seats use more tools, pass --tools; judges read the copy by default (--no-tree-judges turns that off); for a run on the engine\'s own agent, use task mode (--intent task).';
+const MCP_AGENT_REVIEW_REFUSAL = 'agent is not available on a review run. '
+  + 'Review runs use the council agents. To let seats use more tools, pass tools; judges read the copy by default (treeJudges: false turns that off); for a run on the engine\'s own agent, use task mode (intent: "task").';
+
 module.exports = { TREE_SOURCE_UNKNOWN, TREE_ONE_SOURCE, TREE_WITH_AGENT, TREE_WITH_LOCAL_TOOL, TREE_NEEDS_REVIEW, TREE_BAD_VALUE, TREE_SPACED_VALUE, TREE_CONFLICT, treeOldGitPartialClone, treeNotice, typedText,
-  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, AGENT_REVIEW_DEPRECATED, TOOL_SEAT_CAUTION, toolSeatCaution };
+  TREE_NO_TREE_CONTRADICTS, TREE_STRAY_WORD, TREE_DEFAULT_ON, TREE_NOT_A_REPO, NOT_A_REPO_REASON, TOOL_SEAT_CAUTION, toolSeatCaution,
+  TREE_JUDGES_NO_COPY, TREE_JUDGES_SKIPPED, TREE_JUDGES_CONFLICT, TREE_JUDGES_ON_OFF, TREE_JUDGES_BAD_VALUE, TREE_JUDGES_SPACED_VALUE, TREE_JUDGES_WHY,
+  NO_TREE_JUDGES_ON_OFF, NO_TREE_JUDGES_BAD_VALUE, NO_TREE_JUDGES_SPACED_VALUE,
+  agentOnReview, CLI_AGENT_REVIEW_REFUSAL, CLI_AGENT_REVIEW_HINT, MCP_AGENT_REVIEW_REFUSAL };

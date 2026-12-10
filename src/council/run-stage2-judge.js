@@ -47,6 +47,7 @@ const { artifactName } = require('./seats');
 // third judge arm needed; `promoted` has ONE vocabulary, ./promoted (a leaf).
 const { judgeDeadNote, promotedJudgeNote } = require('./run-stage2-notes');
 const { isPromotedLeg } = require('./promoted');
+const { judgeLaunchOpt, judgesReadNow, judgesReadAfter } = require('./judge-tree');
 
 /**
  * Adjudicate ONE judge leg: artifact, parse, bounded repair/relaunch, note, and
@@ -57,7 +58,7 @@ const { isPromotedLeg } = require('./promoted');
  * @param {object} leg one leg of the `-s2` wave
  * @param {{bundle: string, judges: Array<string>, labels: object, parseCtx: object,
  *   judgeSeatOf: Map<object, object>, judgeResults: Array, extraRows: Array,
- *   repairSeq: number}} env everything the body used to read from `runStage2`'s
+ *   repairSeq: number, reads?: boolean, blindBundle?: function(): string}} env everything the body used to read from `runStage2`'s
  *   scope. `repairSeq` is MUTATED here: the `-q<N>` ids are sequential across
  *   the whole wave, not per judge, exactly as they were inline.
  * @returns {Promise<{aborted: number, judgeResults: Array, extraRows: Array}|null>}
@@ -129,6 +130,12 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
     env.repairSeq += 1;
     const waveId = `${o.runId}-q${env.repairSeq}`;
     runState.appendStageWave(o.runDir, 'stage2', waveId);
+    // #307 step 4 fix 1: a reading run's relaunch asks again whether the copy is still there (minutes may have passed).
+    // Gone: the lost-copy path runs once and the relaunch gets the no-tools bundle and no role; `o.judgesRead` stays,
+    // because the wave already read (judge-tree.js keeps that on the record). null = not a reading relaunch. Named mutant
+    // "RELAUNCHSTALEREADS": `? env.reads : null` for `? judgesReadNow(ctx, 'a judge relaunch') : null`; reddens
+    // tests/council/judge-tree-relaunch.test.js "the copy removed before a promoted judge's relaunch: the relaunch is no-tools, one note, the earlier reading kept on the record".
+    const fresh = isPromotedLeg(leg) && attempts === 1 && env.reads === true ? judgesReadNow(ctx, 'a judge relaunch') : null;
     const solo = await ctx.launchers.launchSolo({
       model: judge,
       // v4.9 W7 fix round (F1): the SAME intent channel the bundle dispatch
@@ -137,15 +144,19 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
       // contract embedded here is the only output shape it ever sees.
       // #257 R-X32: attempt 1 of a promoted judge is a RELAUNCH with the original bundle (named mutant "RELAUNCHISREPAIR");
       // attempt 2, if any, is the LC-12 repair of the relaunch's real text — the verbatim arm.
-      prompt: isPromotedLeg(leg) && attempts === 1 ? bundle
+      prompt: isPromotedLeg(leg) && attempts === 1 ? (fresh === false ? env.blindBundle() : bundle)
         : stage2.judgeRepairPromptFor(o.intent, { errors: parsed.errors, judgement: judging }),
       project: ctx.scratchDir, waveId, timeout: o.timeout,
       gateway: o.gateway, noValidateModel: o.noValidateModel, noCostGate: o.noCostGate,
       councilRunId: o.runId, councilName: o.councilName,
       tag: o.tag, // v4.7 F8 D16: rides the same forward as councilRunId/councilName.
       fallback: o.fallback, catalog: o.catalog,
+      // #307 step 4: the relaunch is a fresh ask with the whole bundle, so it reads when the copy is still there; a repair
+      // corrects text already written and never reads. Named mutant "JUDGEREPAIRREADS": `...judgeLaunchOpt(ctx, env.reads),` (drop the
+      // relaunch condition); reddens tests/council/judge-tree-stage2.test.js "a promoted judge's relaunch carries role judge and the same bundle; its repair and an ordinary judge's repair carry neither role nor directory".
+      ...(isPromotedLeg(leg) && attempts === 1 ? judgeLaunchOpt(ctx, fresh === true) : {}),
     });
-    ctx.addWave(solo.wave);
+    ctx.addWave(solo.wave); if (fresh === true && solo.wave) { judgesReadAfter(ctx, 'a judge relaunch'); } // #307 r2: the relaunch read (and launched); is the copy still there?
     if (isAbortExit(solo.exitCode)) {
       // Abort paths add no rows (aborted runs never reach tally) — extraRows
       // is returned only for shape consistency, never read past this point.

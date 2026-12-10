@@ -27,7 +27,7 @@ const { deriveLegIds } = require('./leg-ids');
 
 /**
  * Run a fan-out wave. Spec §4.3.
- * @param {object} options - models, prompt, promptMeta, waveId?, project, agent?,
+ * @param {object} options - models, prompt, promptMeta, waveId?, project, promptProject? (#307: the Project line's text only; absent -> project), agent?,
  *   thinking?, timeout? (minutes), summaryLength?, includeContext?, sessionId?,
  *   coworkProcess? (#10: Cowork parent-session pin, forwarded to buildContext),
  *   contextTurns?, contextSince?, contextMaxTokens?, mcp?, mcpConfig?, noMcp?,
@@ -61,7 +61,7 @@ async function runFanout(options) {
   const { getSessionDir } = require('../session-manager');
   const { emitWaveStarted } = require('../observe/events'); // wave-terminal is emitted by finishWave
 
-  const project = options.project || process.cwd();
+  const project = options.project || process.cwd(); // Named mutant "PROMPTPROJECTISPROJECT": `options.promptProject || options.project || process.cwd()`; reddens tests/sidecar/fanout.test.js "names promptProject on the Project line and keeps project for sessions and records"
   const createdAt = new Date().toISOString();
   // v4.3 Task 13: live stderr mirror of this wave's own events, in-process
   // (no tail). Off by default; every emit* call below threads it through.
@@ -188,8 +188,8 @@ async function runFanout(options) {
   // (built once, above), so every leg's model is instructed with the same
   // nonce, and runLeg threads it to each leg's own runHeadless detector.
   const foldNonce = generateFoldNonce();
-  const { system: systemPrompt, userMessage } = buildPrompts(
-    options.prompt, context, project, true, options.agent || 'build', options.summaryLength, options.client, foldNonce
+  const { system: systemPrompt, userMessage } = buildPrompts( // Named mutant "PROMPTPROJECTDROPPED": `project` for `options.promptProject || project` below; reddens tests/sidecar/fanout.test.js "names promptProject on the Project line and keeps project for sessions and records"
+    options.prompt, context, options.promptProject || project, true, options.agent || 'build', options.summaryLength, options.client, foldNonce
   );
 
   // 4. One shared OpenCode server. Sole-input invariant (#61 Task 4.6/7.3):
@@ -269,7 +269,7 @@ async function runFanout(options) {
         timeoutMs, agent: options.agent, client, server,
         summaryLength: options.summaryLength, variant, quiet: options.quiet,
         foldNonce, directory: options.directory, follow,
-        fallback: options.fallback, catalog: options.catalog, noOutputBackstopMs: options.noOutputBackstopMs,
+        fallback: options.fallback, catalog: options.catalog, noOutputBackstopMs: options.noOutputBackstopMs, gatewayMode: options.gatewayMode, // #307 r2: a substitute routes under it
       });
     }));
   } finally {
@@ -285,7 +285,7 @@ async function runFanout(options) {
   const signalled = waveAbort.signal();
   const wave = buildWaveResult({
     waveId, legs: legDocs, promptMeta: options.promptMeta || null, pack: options.pack || metaPack, tag: options.tag || metaTag, createdAt, completedAt,
-    status: signalled ? 'aborted' : null, notices,
+    status: signalled ? 'aborted' : null, notices: [...notices, ...legDocs.map(d => d && d.fallbackNotRouted && d.fallbackNotRouted.notice)], // #307 r2: mergeNotices keeps the strings
   });
   const exitCode = signalled
     ? (signalled === 'SIGINT' ? 130 : 143)

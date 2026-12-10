@@ -77,7 +77,7 @@ describe('refused before anything is written', () => {
     ['--tree-from with no value (true)', { 'tree-from': true }, /--tree-from requires a value/],
     ['--tree-ref typed twice (array)', { 'tree-ref': ['a', 'b'] }, /--tree-ref requires a value/],
     ['--tree-ref empty', { 'tree-ref': '' }, /--tree-ref requires a value/],
-    ['--tree with --agent Build', { tree: true, agent: 'Build' }, /cannot be combined with --agent/],
+    ['--tree with --agent Build', { tree: true, agent: 'Build' }, /^Error: --agent is not available on a review run$/], // #307 step 4 part 2: the review-run refusal wins
     ['--tree with --tools read', { tree: true, tools: 'read' }, /--tools read/],
     ['--tree with --tools webfetch,grep', { tree: true, tools: 'webfetch,grep' }, /--tools grep/],
     ['--tree with --intent task', { tree: true, intent: 'task' }, /review only/],
@@ -133,7 +133,7 @@ describe('refusals judged by the flag itself', () => {
     }
   });
   test('--tree=false still meets the other conflicts as no tree at all (no refusal)', async () => {
-    expect(await run(['--tree=false', '--agent', 'Build'])).toBe(0);
+    expect(await run(['--tree=false', '--agent', 'Build', '--intent', 'task'])).toBe(0);
   });
   test('--tree=true --tree=false is refused as a conflict', async () => {
     expect(await run(['--tree=true', '--tree=false'])).toBe(1);
