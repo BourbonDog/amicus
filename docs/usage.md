@@ -958,7 +958,9 @@ replaying each failed leg's own saved initial context for a byte-identical retry
 The original `wave.json` is never touched — linkage lives in `metadata.json`
 (`retryOf` on the new wave, `retriedBy` on the original). It refuses while the
 original wave is still running; `--models` filters which failed legs get retried.
-It also refuses a council wave (a wave `amicus council run` launched), whose legs would run without the council agents; run the council again instead.
+It also refuses a council wave (a wave a council run launched, from the command line,
+over MCP or in the workflow), whose legs would run without the council agents; run the
+council again instead.
 
 `--fallback` substitutes the next-cheaper model in the chain, but **only when a
 leg fails on a capacity signal — rate-limit or overload — never on timeout or auth

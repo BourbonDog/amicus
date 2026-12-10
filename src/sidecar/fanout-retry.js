@@ -44,7 +44,7 @@ function parseInitialContext(ctx) {
  * wave + leg metadata, selects terminal non-complete legs (optionally filtered
  * by --models), and loads each leg's saved initial context for a byte-identical
  * retry. Refuses while the original wave is still running.
- * @returns {{eligible: Array<{legId, model, systemPrompt, userMessage, hadSavedContext}>, error?: string}}
+ * @returns {{eligible: Array<{legId, model, systemPrompt, userMessage, hadSavedContext}>, error?: string, hint?: string}}
  */
 function buildRetryPlan(origWaveId, project, { models } = {}) {
   const { getSessionDir } = require('../session-manager');
