@@ -970,6 +970,11 @@ covers it; auth/validation failures never substitute). Off by default;
 run. Substitution is per-leg, capped (2 attempts by default), and never silent: a
 `leg-fallback` event lands in `events.jsonl`, the leg's doc gains an `attempts[]`
 array, and the final doc gains a `fallback: {from, reason, attempts}` block.
+A substitute is routed under the run's gateway setting (`--gateway`, else
+`routing.prefer`), the one its chain was registered under. One that cannot be
+routed under a `direct` or `openrouter` setting is not launched: the leg keeps
+its failure, its doc gains `fallbackNotRouted: {model, gateway, notice}`, and the
+notice joins the wave's `notices`.
 
 ### See where every dollar went
 

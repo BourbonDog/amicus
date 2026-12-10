@@ -92,7 +92,7 @@ finding, and a claim it amends also goes to the chair, so that text can reach th
 With fallback on (`--fallback`, or
 `fallbacks.enabled` in your configuration; off by default), a judge whose model fails on a rate
 limit or an overload can be replaced by another model, which may run on a provider no seat used,
-is routed without regard to the run's `--gateway` setting, and can open the copy too. To keep the
+is routed under the run's `--gateway` setting, and can open the copy too. To keep the
 judges and debate legs off the copy, pass `--no-tree-judges` (over MCP: `treeJudges: false`). The
 chair cannot open the copy. The copy leaves out `*.env`, `*.env.*` and `*.envrc` files, common
 credential files (`.npmrc`, `.netrc`, `.pypirc`, `.git-credentials`, `.gitcookies`, `.dockercfg`,

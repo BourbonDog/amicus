@@ -25,7 +25,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   provider each judge or debate leg runs on. The judges are the models that reviewed as seats, and
   a judge may open files it did not open as a seat. With fallback on (`--fallback`, or
   `fallbacks.enabled`; off by default), a judge replaced after a rate-limit or overload failure may
-  run on a provider no seat used, is routed without regard to the run's `--gateway`, and can open the
+  run on a provider no seat used, is routed under the run's `--gateway`, and can open the
   copy too. The chair, repair legs and debate repairs still have no tools. **Runs take longer and
   cost more:** measured on one repository on Windows on 2026-12-10, a reading judge leg cost about
   $0.15 and took about 5 minutes with about 30 tool calls, a debate defence or re-vote leg about
@@ -85,6 +85,14 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   council agent and no folder, so they ran on the engine's own Build agent in the run folder,
   outside the council agents' tool allowlist. It now stops before launching anything and points
   to `amicus council run`, which retries a failed Stage-1 seat once on its own during the run.
+- **Fallback substitutes now honour `--gateway` (#307).** Before this release a substitute chosen
+  after a rate-limit or overload failure was routed as if no gateway had been given, on every
+  fan-out and council leg, so a run on `--gateway direct` could send it through OpenRouter and the
+  reverse. It is now routed under the run's gateway setting (`--gateway`, else `routing.prefer:
+  "openrouter"` in your configuration), the setting its seats were routed under. A substitute that
+  cannot be routed under it is not launched: the leg keeps its failure, records
+  `fallbackNotRouted`, and one `Notice:` says so (on a fan-out, in the wave's `notices`; on a
+  council run, on stderr). A run with neither routes substitutes as before.
 
 ### Known limits of this release
 
