@@ -605,6 +605,94 @@ describe('runSingleAttempt (the real, non-injected setup->runHeadless->finalize 
 });
 
 /**
+ * #307 council r2, owner decision 13: a substitute is routed under the run's gateway setting,
+ * the same value fanout-validate.js registered the chain candidates under. Before, the loop
+ * resolved every substitute with `gatewayMode: undefined` (automatic), so a run on
+ * `--gateway direct` could put a substitute on OpenRouter and the reverse.
+ * Named mutant "FALLBACKGATEWAYDROPPED" (src/sidecar/fanout-leg-fallback.js): resolve the
+ * substitute with `gatewayMode: undefined` again.
+ */
+describe('runLegWithFallback routes a substitute under the run\'s gateway setting', () => {
+  const OPUS = 'anthropic/claude-opus-5';
+  const SONNET = 'anthropic/claude-sonnet-5';
+  const failFirst = async ({ model }) => (model === OPUS
+    ? { legId: 'g1-1', status: 'error', model, reason: 'HTTP 429 Too Many Requests' }
+    : { legId: 'g1-1', status: 'complete', model });
+  const run = (extra, resolveRoute, runOnce = failFirst) => {
+    const project = tmp();
+    return runLegWithFallback({
+      leg: { model: OPUS, modelInput: 'opus', ...(extra.leg || {}) }, legId: 'g1-1', waveId: 'g1', project,
+      fallback: { enabled: true, maxSubstitutions: 2, chains: {} },
+      catalog: [{ id: OPUS }, { id: SONNET }],
+      ...(extra.gatewayMode !== undefined ? { gatewayMode: extra.gatewayMode } : {}),
+    }, { runOnce, resolveRoute, spendDir: project }).then((doc) => ({ doc, project }));
+  };
+  const resolved = (gateway) => jest.fn(async (r) => ({ kind: 'resolved', executableId: r.model, gateway }));
+  const unroutable = () => jest.fn(async () => ({ kind: 'error', reason: 'no_key_for_vendor' }));
+
+  test.each(['direct', 'openrouter'])('a run on gateway %s resolves the substitute under it', async (mode) => {
+    const resolveRoute = resolved(mode);
+    const { doc } = await run({ gatewayMode: mode }, resolveRoute);
+    expect(resolveRoute).toHaveBeenCalledTimes(1);
+    expect(resolveRoute.mock.calls[0][0]).toMatchObject({ model: SONNET, gatewayMode: mode, source: 'fallback' });
+    expect(doc.status).toBe('complete');
+    expect(doc.model).toBe(SONNET);
+    expect('fallbackNotRouted' in doc).toBe(false);
+  });
+
+  test.each([[undefined], ['auto']])('an automatic run (gatewayMode %s) resolves the substitute exactly as before', async (mode) => {
+    const resolveRoute = resolved('direct');
+    const { doc } = await run({ gatewayMode: mode }, resolveRoute);
+    expect(resolveRoute.mock.calls[0][0]).toEqual({ model: SONNET, gatewayMode: undefined, source: 'fallback',
+      allowSelection: false, validateModel: false });
+    expect(doc.model).toBe(SONNET);
+    expect('fallbackNotRouted' in doc).toBe(false);
+  });
+
+  test('a candidate that cannot be routed under the run\'s gateway is not launched, and the leg says so', async () => {
+    const runOnce = jest.fn(failFirst);
+    const { doc, project } = await run({ gatewayMode: 'direct' }, unroutable(), runOnce);
+    expect(runOnce).toHaveBeenCalledTimes(1); // the primary only
+    expect(doc.status).toBe('error');
+    expect(doc.model).toBe(OPUS);
+    expect(doc.fallback).toBeUndefined();
+    expect(doc.fallbackNotRouted).toEqual({ model: SONNET, gateway: 'direct', notice:
+      `the fallback substitute ${SONNET} for leg g1-1 (${OPUS}, failed on rate-limit) was not used: it could not be routed under the run's gateway setting (direct), so no substitute ran for this leg` });
+    const { getSessionDir } = require('../../src/session-manager');
+    const evs = createEventTail(path.join(getSessionDir(project, 'g1'), EVENTS_FILE)).poll();
+    expect(evs.some((e) => e.event === 'leg-fallback')).toBe(false);
+  });
+
+  test('on a council leg the same sentence is written to stderr as a Notice', async () => {
+    const writes = [];
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { writes.push(String(s)); return true; });
+    try {
+      const { doc } = await run({ gatewayMode: 'openrouter', leg: { councilRunId: 'r1' } }, unroutable());
+      expect(writes).toEqual([`Notice: ${doc.fallbackNotRouted.notice}\n`]);
+      expect(doc.fallbackNotRouted.notice).toMatch(/under the run's gateway setting \(openrouter\)/);
+    } finally { spy.mockRestore(); }
+  });
+
+  test('a fan-out leg (no council) writes nothing to stderr: the wave doc carries the notice', async () => {
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      await run({ gatewayMode: 'direct' }, unroutable());
+      expect(spy).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+  });
+
+  test('an automatic run that cannot route a candidate stops as before, with no record and no notice', async () => {
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const { doc } = await run({ gatewayMode: 'auto', leg: { councilRunId: 'r1' } }, unroutable());
+      expect(doc.status).toBe('error');
+      expect('fallbackNotRouted' in doc).toBe(false);
+      expect(spy).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+  });
+});
+
+/**
  * v4.4.1 A1 — the multi-attempt fold used to `return { tokens, cost }`, throwing
  * away every other key resolveUsage puts on a usage block. `subtreeUnknown` was
  * the casualty: a leg that fell back to a substitute AND left an unattributable

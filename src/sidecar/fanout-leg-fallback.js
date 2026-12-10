@@ -202,6 +202,8 @@ async function runLegWithFallback(args, deps = {}) {
   let attempt = 0;    // count of actual runs beyond the primary (bounded by maxSubstitutions)
   let chainIdx = 0;    // chain cursor: candidates tried OR skipped-for-budget, monotonic
   let last;
+  let notRouted = null;
+  const typedGateway = args.gatewayMode && args.gatewayMode !== 'auto' ? args.gatewayMode : undefined;
 
   for (;;) {
     const startedAt = new Date().toISOString();
@@ -241,10 +243,17 @@ async function runLegWithFallback(args, deps = {}) {
       const next = chain[chainIdx];
       chainIdx += 1;
       let route;
-      try { route = await resolveRoute({ model: next, gatewayMode: undefined, source: 'fallback', allowSelection: false, validateModel: false }); }
+      // #307 council r2 (owner decision 13): the run's gateway setting, the value fanout-validate.js
+      // registered the candidates under; automatic stays `undefined`, as before. Named mutant
+      // "FALLBACKGATEWAYDROPPED" (tests/sidecar/runleg-fallback.test.js): pass `gatewayMode: undefined`.
+      try { route = await resolveRoute({ model: next, gatewayMode: typedGateway, source: 'fallback', allowSelection: false, validateModel: false }); }
       catch { route = { kind: 'error' }; }
       // RouteResult is keyed by `.kind` ('resolved'|'selection_required'|'error') — no `.ok` field.
-      if (!route || route.kind !== 'resolved') { routeFailed = true; break; }
+      if (!route || route.kind !== 'resolved') {
+        routeFailed = true;
+        if (typedGateway) { notRouted = notRoutedRecord({ next, legId, from: currentModel, cls, gateway: typedGateway, leg, ran: attempt }); }
+        break;
+      }
       const candidateId = route.executableId || route.model || next;
       if (isOverBudgetSubstitute(candidateId, args.maxCostPerMtok)) {
         logger.warn('Fallback substitute over the per-$/Mtok cap — trying the next chain entry', { legId, candidate: candidateId });
@@ -267,7 +276,23 @@ async function runLegWithFallback(args, deps = {}) {
   const finalUsage = sumAttemptUsage(attempts);
   const doc = { ...last, legId, model: currentModel, modelInput: leg.modelInput, usage: finalUsage, attempts };
   if (attempt > 0) { doc.fallback = { from: leg.model, reason: reasonClass, attempts: attempt }; }
+  if (notRouted) { doc.fallbackNotRouted = notRouted; }
   return doc;
+}
+
+/**
+ * The record of a substitute the loop did not launch because it could not be routed under the
+ * run's gateway setting (#307 council r2, owner decision 13). It rides the leg doc
+ * (`fallbackNotRouted`, which wave.json keeps), and its `notice` reaches the user: a fan-out
+ * wave merges it into `wave.notices` (fanout.js), which the text output prints as a `Notice:`
+ * line; a council wave runs quiet, so a council leg writes it to stderr here, as the council's
+ * other notices are written. Only a run with a gateway setting other than automatic records it.
+ */
+function notRoutedRecord({ next, legId, from, cls, gateway, leg, ran }) {
+  const notice = `the fallback substitute ${next} for leg ${legId} (${from}, failed on ${cls}) was not used: ` +
+    `it could not be routed under the run's gateway setting (${gateway}), so no ${ran > 0 ? 'further ' : ''}substitute ran for this leg`;
+  if (leg && leg.councilRunId) { try { process.stderr.write(`Notice: ${notice}\n`); } catch { /* best-effort */ } }
+  return { model: next, gateway, notice };
 }
 
 module.exports = { runLegWithFallback, recordAttemptSpend, sumAttemptUsage };

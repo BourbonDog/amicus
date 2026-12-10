@@ -1151,6 +1151,36 @@ describe('runFanout orchestrator', () => {
     expect(wave.legs[1].status).toBe('complete');
   });
 
+  // #307 council r2 (owner decision 13): runFanout threads its gateway setting into the
+  // substitution loop, and a substitute that could not be routed under it is named on
+  // wave.notices (the channel the fan-out text output prints as `Notice:` lines).
+  it('a fallback substitute is resolved under the wave\'s gateway, and one it could not route is a wave notice', async () => {
+    mockRunHeadless.mockImplementation(async (_m, _s, _u, taskId) => (taskId.endsWith('-1')
+      ? { summary: '', completed: false, timedOut: false, aborted: false, taskId, toolCalls: [], error: 'HTTP 429 Too Many Requests' }
+      : legOk(taskId)));
+    const loopCall = (c) => c[0].source === 'fallback' && c[0].validateModel === false;
+    mockResolveRouteForLaunch.mockImplementation(async (r) => (loopCall([r])
+      ? { kind: 'error', reason: 'no_key_for_vendor' }
+      : { kind: 'resolved', executableId: r.model, gateway: 'openrouter', provenance: {} }));
+    try {
+      // noValidateModel false: the registration pass then resolves with validateModel true, so
+      // `loopCall` (validateModel false) picks out the substitution loop's call alone.
+      const { wave } = await runFanout({ ...baseOpts(), noValidateModel: false, waveId: 'gwwave1', gatewayMode: 'openrouter',
+        fallback: { enabled: true, maxSubstitutions: 1, chains: { 'openrouter/a/b': ['openrouter/a/cheap'] } } });
+      const loop = mockResolveRouteForLaunch.mock.calls.filter(loopCall);
+      expect(loop).toHaveLength(1);
+      expect(loop[0][0]).toMatchObject({ model: 'openrouter/a/cheap', gatewayMode: 'openrouter' });
+      expect(wave.legs[0].fallbackNotRouted).toMatchObject({ model: 'openrouter/a/cheap', gateway: 'openrouter' });
+      expect(wave.notices).toEqual([wave.legs[0].fallbackNotRouted.notice]);
+    } finally {
+      mockResolveRouteForLaunch.mockImplementation(async ({ model }) => ({
+        kind: 'resolved', executableId: model,
+        gateway: model.startsWith('openrouter/') ? 'openrouter' : model.startsWith('ollama/') ? 'local' : 'direct',
+        provenance: {},
+      }));
+    }
+  });
+
   it('validation failure returns error-doc (not a wave), leaves no wave directory behind', async () => {
     // Pre-creation pre-flight errors (invalid models list) emit an error-doc, not a wave-doc.
     // Source: WS-2 coupling change — failPre returns { wave: null, errorDoc, exitCode: 1 }.
