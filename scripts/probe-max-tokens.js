@@ -95,7 +95,8 @@
  * THE D41 ROWS (2026-12-10) measure the CI bench's deepseek seat
  * (deepseek/deepseek-v4.1-flash-1017) in the shape CI registers it: a bare {}
  * descriptor on the openrouter route with the flag set. D41 sets the flag at 100000,
- * so its max_tokens is the engine's own ceiling for the row; D41B sets it at 64000,
+ * so its max_tokens is min(flag, the engine's ceiling for the row), or the flag
+ * itself while the engine knows no ceiling (limit.output 0, the cold state); D41B sets it at 64000,
  * the CI outputBudget. Both are `want: 'record'`: the row's dump (taken before the
  * send) reads limit.output 0 while the engine does not yet know the id (the cold
  * state) and a number once its catalogue refresh has landed, and the wire can be

@@ -2709,7 +2709,8 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
       };
 
       /**
-       * The bench and chair of the real CI map. Priced so the four gate figures
+       * A fixed bench and chair shaped like the CI map as of 2026-09 (a self-contained
+       * fixture with synthetic prices, not read from the map). Priced so the four gate figures
        * are all distinct: qwen $0.0128 (cheapest), gpt $0.96 (dearest), the four
        * bench rows $1.02 together, and the chair $0.64 apart.
        */

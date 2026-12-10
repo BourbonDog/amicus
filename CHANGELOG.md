@@ -15,7 +15,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 
 ### Changed
 
-- **The repository's own CI council seats deepseek v4.1 flash** (`openrouter/deepseek/deepseek-v4.1-flash-1017`, in place of `deepseek-v4-flash-0731`). Measured with the keyless probe on 2026-12-10 before the switch: in 6 reads (6 of them cold; opencode-ai 1.18.15, the bare `{}` descriptor CI registers, on Windows 11) this row never reached the wire below 65536 (the flag at 100000 arrived as `max_tokens` 100000 every time), so it does not bind the bound: the chair alone does, at 65536, and outputBudget 64000 reached this row unclamped in 3 of 3 reads.
+- **The repository's own CI council seats deepseek v4.1 flash** (`openrouter/deepseek/deepseek-v4.1-flash-1017`, in place of `deepseek-v4-flash-0731`). Measured with the keyless probe on 2026-12-10 before the switch: in 6 reads (6 of them cold; opencode-ai 1.18.15, the bare `{}` descriptor CI registers, on Windows 11) this row never reached the wire below 65536 (the flag at 100000 arrived as `max_tokens` 100000 every time), so cold it does not bind the bound (the warm state was not observed); the bound stays 65536, measured on the chair, and outputBudget 64000 reached this row unclamped in 3 of 3 cold reads.
 - **Upgrade note: judges and debate legs read the copy by default (#307).** Before this release the
   judges, the debate legs and the chair of every review run had no tools: they saw the reviews and
   the briefing material only. Now, on a review run that gives its seats a copy (the default inside a

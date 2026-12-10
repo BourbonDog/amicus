@@ -384,12 +384,15 @@ jobs:
           const path = require('path');
           const root = execSync('npm root -g', { encoding: 'utf8' }).trim();
           const cfg = require(path.join(root, 'amicus', 'src', 'utils', 'config.js'));
-          // The LOWEST COLD engine ceiling on this bench is the chair's row
-          // (google/gemini-3.1-pro-preview): the flag at 100000 arrives there as
-          // max_tokens 65536 (opencode-ai 1.18.15, bare {} descriptors, 2026-09-09).
-          // The deepseek seat (deepseek/deepseek-v4.1-flash-1017) does not bind it:
-          // measured 2026-12-10, the flag at 100000 arrived as max_tokens
-          // 100000, 100000, 100000, 100000, 100000, 100000 in 6 reads.
+          // The lowest COLD engine ceiling MEASURED on this bench, measured on the
+          // chair's row (google/gemini-3.1-pro-preview): the flag at 100000 arrives
+          // there as max_tokens 65536 (opencode-ai 1.18.15, bare {} descriptors,
+          // 2026-09-09). The deepseek seat (deepseek/deepseek-v4.1-flash-1017) does
+          // not bind it cold: measured 2026-12-10 (opencode-ai 1.18.15, bare {},
+          // 6 of 6 reads cold), the flag at 100000 arrived as max_tokens 100000 in
+          // every read; its warm state was not observed. gemini-hydrogen is not
+          // measured, and the models.dev catalogue a warm engine reads lists it at
+          // output 65536 (a catalogue read): do not raise this because the chair moved.
           // A static bound on purpose: a runner has no model-catalog.json, so a
           // check that consulted one would test something CI never sees.
           const COLD_CEILING = 65536;
@@ -454,8 +457,9 @@ jobs:
             problems++;
           } else if (budget > COLD_CEILING) {
             console.error('::error::outputBudget ' + budget + ' is above ' + COLD_CEILING
-              + ', the lowest COLD engine ceiling on this bench (the chair'
-              + ' google/gemini-3.1-pro-preview) — that row would be silently clamped while the others reserve in full');
+              + ', the lowest COLD engine ceiling measured on this bench (measured on the chair'
+              + ' google/gemini-3.1-pro-preview; gemini-hydrogen is not measured) — the chair, and any seat'
+              + ' whose ceiling is lower, would be silently clamped');
             problems++;
           } else if (budget !== declared) {
             // normalizeOutputBudget FLOORS a fractional number, so the declared
