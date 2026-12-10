@@ -88,8 +88,8 @@ const toolOutputReason = (agent) => `the engine re-added access to its tool-outp
 
 /**
  * 5c fix round 1 (review I1): the refusal for a re-added tool-output allow, separate from the
- * generic render-mismatch text — that one blames an opencode.json and offers `--agent`, and
- * neither fits here. Names both folder patterns (each through run-text.js :: runText) and the
+ * generic render-mismatch text — that one blames an opencode.json and, on a task run, offers
+ * `--agent Plan`; neither fits here. Names both folder patterns (each through run-text.js :: runText) and the
  * real causes. Named mutant TOOLOUTPUTGENERICMSG: run-seat-tools.js routing this case back to
  * the generic message.
  * @param {{agent: string, directory: string, allowed: string, denied?: string}} o

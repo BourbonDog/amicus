@@ -115,7 +115,7 @@ const TREE_JUDGES_WHY = {
   local: (ids) => `a local tool (${ids.join(',')}) reads the live folder, not a copy`,
 };
 
-// #307 step 4 part 2, Task 14: `--agent` (MCP `agent`) is not available on a review run; both doors refuse it off this predicate and these sentences.
+// #307 step 4 part 2, Task 14: `--agent` (MCP `agent`) is not available on a review run. The CLI (cli-council-run-tools.js), the MCP door (mcp-council-run.js) and the engine (council/run-early-refusal.js) all refuse it off this one predicate; the two doors say these sentences.
 /**
  * @param {object} o `agent` as the door received it, `intent` as the door validated it
  * @returns {boolean} true when a review run carries any `agent` value (a bad value is refused here too)

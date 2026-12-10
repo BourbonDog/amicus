@@ -336,7 +336,7 @@ describe('runCouncil seat tools (spec 2026-09-11 §4)', () => {
 
   // #307 council r2 item 4: the engine refuses `agent` on a review run as the CLI and MCP doors do, before any launch,
   // so a caller that reaches runCouncil directly cannot run every leg on the engine's agent while the record says the
-  // judges read the copy. Named mutant "ENGINEAGENTREVIEW" (src/council/run-seat-tools.js) reddens it.
+  // judges read the copy. Named mutant "ENGINEAGENTREVIEW" (src/council/run-early-refusal.js) reddens it.
   test.each([[undefined], ['review']])('runCouncil refuses agent on a review run before anything launches (intent %p)', async (intent) => {
     for (const agent of ['Plan', 'Build']) {
       const launchers = launchersFor();

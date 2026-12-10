@@ -94,10 +94,8 @@ describe('an untyped default tree refused at the engine door falls back to no tr
     expectNoTreeRun(launchers, tree, "the run's engine did not list its tools");
   });
 
-  // #307 council r2 item 4: `agent` on a review run used to be a tree conflict the no-tree run then passed. The engine now
-  // refuses it on any review run, so the no-tree attempt refuses too: that refusal is the run's error, the copy is
-  // released, and no tree notice prints (the module's "it also refuses" branch).
-  test('a caller refusal that is not about the copy (agent on a review run): the no-tree run refuses too, and that is the error', async () => {
+  // #307 council r2 item 4, #339 follow-up: the engine refuses `agent` on a review run before the seat-tools gate (council/run-early-refusal.js), so no no-tree attempt is made: that refusal is the run's error, the copy is not released by the engine (its caller releases it), and no tree notice prints.
+  test('a caller refusal that is not about the copy (agent on a review run): refused before the gate, and the copy is left to its caller', async () => {
     const tree = treeOf(snap);
     tree.defaulted = true;
     const launchers = fakes.scriptedLaunchers(fakes.happyScript('r1'));
@@ -105,7 +103,7 @@ describe('an untyped default tree refused at the engine door falls back to no tr
     expect(exitCode).toBe(1);
     expect(run.error.code).toBe('BAD_ARGS');
     expect(run.error.message).toContain('agent is not available on a review run');
-    expect(tree.released).toBe(1);
+    expect(tree.released).toBe(0);
     expect(notices).toEqual([]);
     expect(launchers.calls).toHaveLength(0);
   });
