@@ -163,6 +163,11 @@ cover the judges, the two refused flags and the price cap.
   this release (2026-12-10, one repository), a
   judge opened the file a false claim rested on and still agreed with it, and one model opened no
   files when the briefing already carried the source it needed.
+- **Text inside a file a judge opens reaches that judge as written.** A file in the repository can
+  hold text meant to steer a model, and a judge or debate leg that opens it reads that text. The
+  instruction files the engine would load (`AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`) are left out of
+  the copy; nothing checks other files for such text, and no test has measured whether a judge
+  follows it. Seats have had the same exposure since 4.19.0. The chair opens no files.
 - **A judge that read the copy does not lift a raiser's `unchecked` mark.** Only judges given the
   whole material do.
 - **Where judge confinement has been measured.** Windows, by zero-spend probes (24 of 24 cases

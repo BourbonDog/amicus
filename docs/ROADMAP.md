@@ -843,7 +843,8 @@ whenever the run has a copy, and the run records whether the judges read.
   `council run`, `treeJudges` over MCP. The chair and every repair leg keep no tools. If the
   copy is gone when judging starts, the judges run without tools and the run says so. *(L)*
 - **★ `--agent` is refused on a review run** — after one release of a deprecation Notice; task runs
-  keep it. `--no-tree` and `--no-tree-judges` refuse a false word instead of ignoring it. *(S)*
+  keep it. `--no-tree` refuses a false word instead of ignoring it, and the new `--no-tree-judges`
+  refuses one too. *(S)*
 - **★ A fallback substitute is held to a cost cap** — and one that cannot be routed, or is over the
   cap, is skipped with a record of why. *(M)*
 - **The copy's source read is checked and bounded** — each file is opened, checked to be the same
@@ -853,9 +854,9 @@ whenever the run has a copy, and the run records whether the judges read.
   to that leg's model provider, and how to turn it off. *(S)*
 > Why here: 4.19 let seats read, and the judges were still voting on claims about code they had
 > not seen. The probe before this release re-judged saved reviews with reading judges: 47 of 48
-> judge legs and 18 of 18 debate legs delivered, no false claim from reading seats was Confirmed,
-> and on blind-seat reviews the false share of Confirmed fell from 34.0% to 20.5%, short of the
-> 17.0% the bar asked for. The owner chose on by default with that miss stated. A reading judge is
+> judge legs and 18 of 18 debate legs delivered, no false claim in the reviews written by reading
+> seats was Confirmed, and on the reviews written by blind seats the false share of Confirmed fell
+> from 34.0% to 20.5%, short of the 17.0% the bar asked for. The owner chose on by default with that miss stated. A reading judge is
 > not proof a finding is true: one opened the file a false claim rested on and still agreed. The
 > Council Review GitHub Action still makes no copy; that is #307 step 5.
 
