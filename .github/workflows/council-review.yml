@@ -42,7 +42,7 @@ on:
       max_cost:
         description: Whole-run cost ceiling in USD (advisory on cold runners)
         type: string
-        # Provisional 4.00 (#307 step 5, section 16 ruling 4). It was 2.00 before step 5: seats and judges that
+        # 4.00 (#307 step 5; settled by the owner on 2026-12-11). It was 2.00 before step 5: seats and judges that
         # read the copy cost more. Three reading rounds on PR 343 cost $2.87, $2.47 and $2.75.
         default: '4.00'
       diff_cap_bytes:
@@ -130,7 +130,7 @@ jobs:
       # "Fix these first" and "Ship it". A null chair verdict (parse failure)
       # maps to `neutral` below, not `failure` — a dead chair never hard-fails.
       FAIL_ON: ${{ inputs.fail_on || 'rethink' }}
-      # Provisional 4.00 (#307 step 5, section 16 ruling 4; 2.00 before step 5; reading rounds on PR 343 cost $2.87, $2.47 and $2.75). Keep in sync with the input default.
+      # 4.00 (#307 step 5; settled by the owner on 2026-12-11; 2.00 before step 5; reading rounds on PR 343 cost $2.87, $2.47 and $2.75). Keep in sync with the input default.
       MAX_COST: ${{ inputs.max_cost || '4.00' }}
       # ⚠️ THIS is the load-bearing default, not the `default:` under workflow_call.inputs.
       # A `pull_request` trigger supplies no `inputs`, so every automatic council review on a
