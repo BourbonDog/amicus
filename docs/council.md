@@ -1180,8 +1180,16 @@ cap; it could not be read or unpacked; the pull request's head changed after thi
 head the job fetched is not the commit the check is published on, because the pull request was
 pushed in between); the installed amicus has no `--tree-from`; or amicus refused
 the first launch, for any reason, before starting anything, in which case the run is launched once
-more with `--no-tree`, and the evidence artifact keeps the refused launch's output in
-`refused-first-launch/cli-stdout.json`.
+more without the copy, and the evidence artifact keeps the refused launch's output in
+`refused-first-launch/cli-stdout.json` (if that file cannot be written, a notice on the workflow run
+says so and the second launch goes ahead). The second launch passes `--no-tree` when the installed
+amicus's help names that flag, and no tree flag otherwise; the job's folder is not a git
+repository, so it makes no copy either way. The second launch happens only when the workflow can
+confirm that nothing was dispatched or spent: both spend ledgers (the job's amicus configuration
+folder's and the run folder's) are absent or empty, and the run record, if one was written, shows
+status `error`, no stage and no cost. When a run record was written, it also needs that `run.json`
+(and `events.jsonl`, if present) moved aside into `refused-first-launch/`. When any of that fails,
+there is no second launch and the job fails with the first launch's refusal.
 
 **The coverage line.** The PR comment's footer and the check summary carry one line saying what the
 council could read. It is composed from the `coverage` record in `verdict.json` and from what the

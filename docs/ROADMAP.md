@@ -871,15 +871,16 @@ in one line what the council could read.
 
 - **★ The workflow unpacks the PR head and passes it with `--tree-from`** — `git archive` from the
   objects the job already fetched, with the pull request's own export attributes overridden, its
-  placement checked before anything is written, and caps of 20,000 files and 200 MB. A `tree` input
-  (default `true`) turns it off. *(L)*
+  placement checked before anything is written, and caps of 20,000 files and 200 MB. The copy is on
+  by default; a caller that passes `tree: false` turns it off. *(L)*
 - **★ One coverage line says what the council could read** — in the PR comment footer and the check
   summary: a copy (files, size, and whether the judges read it) or the briefing only, with how much
   of the diff was shown. *(S)*
 - **★ A copy that cannot be made falls back to briefing only, and says why** — a warning on the
   workflow run, the cause in the coverage line, `tree-fallback.json` in the evidence artifact; a
-  first launch amicus refuses is launched once more with `--no-tree`, and the refused launch's
-  output is kept. *(M)*
+  first launch amicus refuses before starting anything is launched once more without the copy, when
+  the workflow can confirm nothing was spent, and the refused launch's output is kept when it can be
+  written. *(M)*
 - **The briefing lists every changed file** — with its status, up to 300 entries or 20,000 bytes,
   so a reviewer knows which files exist when the diff was cut to fit. *(S)*
 - **The default cost ceiling is $4.00, up from $2.00** — the three reading rounds on the pull
