@@ -5,6 +5,20 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.21.0] - 2026-12-11
+
+A council release about what the Council Review GitHub Action can read. Its seats, judges and
+debate legs now get a copy of the pull request's head, by default: the workflow writes the head
+commit's files out from the git objects the job has already fetched, checks nothing out, runs
+nothing from the pull request, and passes the copy to `amicus council run` with `--tree-from`. This
+changes what leaves the runner: every file a seat, judge or debate leg opens goes to that leg's
+model provider. A caller that passes `tree: false` keeps the briefing-only review. The workflow's
+default cost ceiling rises from $2.00 to $4.00, because a council that reads costs more. No code
+under `bin/`, `src/`, `schemas/`, `electron/`, `skills/` or `commands/` changed since 4.20.0: the
+command line and the MCP server behave as they did, and this release changes the workflow and the
+documentation that ships with the package. The upgrade notes under Changed cover the copy and the
+ceiling.
+
 ### Changed
 
 - **Upgrade note: the Council Review GitHub Action gives its seats and judges a copy of the pull
@@ -51,6 +65,12 @@ All notable changes to Amicus are documented here. Format follows
 
 - **The cause of a fallback is not in `verdict.json`.** The released package has no field for it,
   so the workflow records it in `tree-fallback.json` beside `verdict.json` and in the coverage line.
+- **The launch-once-more path has not yet run on a GitHub runner.** When amicus refuses the first
+  launch with the copy, the workflow launches once more with `--no-tree`. Tests cover that path; no
+  council run on a runner has taken it so far.
+- **The three `cross-spawn` 7.0.6 advisories stated for 4.18.0 are still open** in the locked
+  production tree: no dependency changed in this release, and the engine SDK still pins that version
+  (BACKLOG B-ENG-7).
 
 ## [4.20.0] - 2026-12-10
 

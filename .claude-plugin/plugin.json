@@ -1,6 +1,6 @@
 {
   "name": "amicus",
-  "version": "4.20.0",
+  "version": "4.21.0",
   "description": "Multi-model council for Claude: models from different families review your work or do a task, judge each other blind, and a chair writes the verdict. Or fork a conversation to any model and fold it back.",
   "author": {
     "name": "Christian Wagner"
