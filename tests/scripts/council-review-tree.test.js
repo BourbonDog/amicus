@@ -489,6 +489,18 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     expect(b).not.toMatch(/\btar\b[^\n]*-f "/);
   });
 
+  test('static: after the head comparison the step reads the verified commit, never the ref, for the listing and the archive', () => {
+    const b = runBlock();
+    const cmp = b.indexOf('if [ "$TREE_COMMIT" != "$HEAD_SHA" ]; then');
+    const lsAt = b.indexOf('git -C "$DIFF_GIT" ls-tree -r -l "$TREE_COMMIT" > "$TREE_LIST"');
+    const arAt = b.indexOf('git -C "$DIFF_GIT" archive --format=tar -o "$TREE_TAR" "$TREE_COMMIT"');
+    for (const i of [cmp, lsAt, arAt]) { expect(i).toBeGreaterThan(-1); }
+    expect(lsAt).toBeGreaterThan(cmp);
+    expect(arAt).toBeGreaterThan(lsAt);
+    const after = b.slice(cmp).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    expect(after).not.toContain('refs/council/head');
+  });
+
   test('static: links are removed between the tar extraction and the tree-ready write', () => {
     const b = runBlock();
     const tarAt = b.search(/\btar -x\b/);
@@ -611,7 +623,7 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     if (!m) { throw new Error('the run step sets no trust variable behind .routing-pin-written'); }
     return m[1];
   }
-  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true, refusedAsFile = false, emptyLedgers = false, ledgerAsDir = false }) {
+  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true, refusedAsFile = false, emptyLedgers = false, ledgerAsDir = false, ledgerUnreadable = false }) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-runstep-'));
     const stubDir = path.join(root, 'stub');
     const bin = path.join(root, 'bin');
@@ -628,6 +640,8 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     if (emptyLedgers) { for (const d of [cfg, path.join(work, 'council-run')]) { fs.writeFileSync(path.join(d, 'spend-ledger.jsonl'), ''); } }
     // The run folder's ledger path taken by an (empty) folder: not a file that can be shown empty.
     if (ledgerAsDir) { fs.mkdirSync(path.join(work, 'council-run', 'spend-ledger.jsonl')); }
+    // The config folder's ledger present, empty, and not readable by this user.
+    if (ledgerUnreadable) { const f = path.join(cfg, 'spend-ledger.jsonl'); fs.writeFileSync(f, ''); fs.chmodSync(f, 0); }
     if (fallbackTxt !== null) { fs.writeFileSync(path.join(work, 'tree-fallback.txt'), fallbackTxt); }
     for (const [i, body] of Object.entries(outs)) { fs.writeFileSync(path.join(stubDir, `out-${i}.txt`), body(rt)); }
     for (const [i, body] of Object.entries(runs)) { fs.writeFileSync(path.join(stubDir, `run-${i}.json`), body(rt)); }
@@ -1005,6 +1019,23 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
   });
 
+  // Whether a mode-0 file is unreadable to this bash: true for a non-root user on Linux or macOS; false in Git Bash
+  // (measured 2026-12-11: `chmod 000` and fs.chmodSync(f, 0) both left `[ -r f ]` true) and for root.
+  const modeBitsBite = (() => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-mode-'));
+    try {
+      const f = path.join(d, 'f'); fs.writeFileSync(f, ''); fs.chmodSync(f, 0);
+      return spawnSync(BASH, ['-c', '[ ! -r "$1" ]', '_', bashPath(f)]).status === 0;
+    } catch { return false; } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  })();
+  (hasBashNode && bash4 && modeBitsBite ? test : test.skip)(`no run.json and an empty spend ledger this user cannot read: one call (the check fails closed)${modeBitsBite ? '' : ' (SKIPPED here: this bash reads a mode-0 file, as Git Bash and root do)'}`, () => {
+    const x = runStep({ ledgerUnreadable: true, calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(1);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
   exec('exit 2 with run.json and verdict.json: one call, the step exits 0', () => {
     const x = runStep({ calls: [{ run: true, verdict: true, ec: 2 }] });
     try {
@@ -1028,6 +1059,8 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
       'nothing_spent() { [ -n "${AMICUS_CONFIG_DIR:-}" ] && ledger_empty "$AMICUS_CONFIG_DIR/spend-ledger.jsonl" && ledger_empty "$RUN_DIR/spend-ledger.jsonl"; }',
     ]);
     expect(code.filter((l) => /\bnothing_spent\b/.test(l))).toHaveLength(2);
+    // A present ledger counts as empty only when it is a plain file, readable, with no byte; absent is empty.
+    expect(code).toContain('ledger_empty() { [ ! -L "$1" ] && { [ ! -e "$1" ] || { [ -f "$1" ] && [ -r "$1" ] && [ ! -s "$1" ]; }; }; }');
     expect(code).toContain('if [ "$EC" -eq 1 ] && [ -n "${TREE_ARGS[*]}" ] && nothing_spent; then');
   });
 
