@@ -168,11 +168,10 @@ Key semantics:
   gave seats a copy prints `Coverage: seats could read a copy of the repository (<source>, <n> files, <n> bytes) with <tools>; briefing …`,
   where `<tools>` is the seats' tools (`glob, grep, read`, plus any other tool the run opted in: `webfetch`, `websearch`, `todowrite`) and `<source>` is `working tree, tracked files only`, `working tree, untracked files included` (plain `working tree` for a record that names no scope), `ref <ref>` or `prepared folder`; a `tree` record that does not
   validate when read back prints `(details unavailable)` in place of that parenthesis, and the line
-  never claims the live folder was read. The Council Review workflow's PR comment footer does not
-  print this line: it prints a shorter `coverage:` text built from the briefing numbers only
-  (`coverage: <n> of <m> bytes, <n> of <m> files`, or `coverage: briefing only, totals not
-  declared`) and does not mention a copy; the workflow makes no copy (as of 4.20.0). The MCP tool `amicus_council_run` takes the same four numbers as a
-  `coverage` object.
+  never claims the live folder was read. The Council Review workflow's PR comment footer and check
+  summary do not print this line: they print a shorter `coverage:` line of their own (see
+  [The Council Review GitHub Action reads a copy of the PR head](#the-council-review-github-action-reads-a-copy-of-the-pr-head)).
+  The MCP tool `amicus_council_run` takes the same four numbers as a `coverage` object.
 - `--timeout` is the **per-leg** timeout (existing fanout semantics); there is no run-level
   watchdog in v4.0 — bound the aggregate with your CI job timeout.
 - `--max-cost` is a **whole-run** ceiling checked before each paid stage launch (Stage-1 wave,
@@ -366,7 +365,9 @@ verdict`](#amicus-council-verdict)). Example excerpt:
 }
 ```
 
-One-shot CI-shaped example (this is exactly what the Council Review GitHub Action runs):
+One-shot CI-shaped example (the Council Review GitHub Action runs a command of this shape with its
+own values and more flags, `--tree-from <folder>` among them when it made a copy; see
+[The Council Review GitHub Action reads a copy of the PR head](#the-council-review-github-action-reads-a-copy-of-the-pr-head)):
 
 ```bash
 $ amicus council run --models gemini,glm --chair deepseek \
@@ -669,8 +670,9 @@ a behaviour change in 4.19.0: before it, such a run gave seats no tools. It does
   the live project folder (--tools read), and the two cannot be combined; pass --no-tree to silence
   this notice.` (naming the run's own `--tools` ids). A review run with `--agent` is refused before
   this point (see [Tool access](#tool-access-per-usage---tools));
-- the Council Review GitHub Action. It runs without a checkout, so its working folder is not a git
-  repository: it stays briefing-only (as of 4.20.0), and one extra Notice appears in its log.
+- the Council Review GitHub Action. Its working folder is not a git repository, so the default copy
+  is not made there; the workflow writes the PR head to a folder and passes `--tree-from` instead,
+  unless its caller passes `tree: false` or the copy cannot be made (see [The Council Review GitHub Action reads a copy of the PR head](#the-council-review-github-action-reads-a-copy-of-the-pr-head)).
 
 A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it gains `read`,
 `glob` and `grep` on the copy as well.
@@ -1128,6 +1130,81 @@ measured by zero-spend probes (24 of 24 cases gave the same outcome for the judg
 seat agent) and two paid end-to-end runs on 2026-12-10; on Linux, the keyless canaries in CI
 (`tests/seat-confinement-canary.integration.test.js`) run the judge agent through the same probes
 as the seat agent; macOS runs the unit suite only.
+
+### The Council Review GitHub Action reads a copy of the PR head
+
+The Council Review workflow (`.github/workflows/council-review.yml`) gives its seats a copy of the
+repository at the pull request's head commit, by default. Seats open files in it with `read`, `glob`
+and `grep`, and the judges and debate legs read it too, as on any run with a copy (see
+[Seats read a copy of the repository](#seats-read-a-copy-of-the-repository) and
+[Judges and debate legs read the copy](#judges-and-debate-legs-read-the-copy)). The chair opens no
+files.
+
+**How the copy is made.**
+
+- The job checks out nothing and runs nothing from the pull request. The briefing step fetches the
+  base branch and the PR head into a bare git repository under the runner's temp folder. The next
+  step writes the head commit out as plain files with `git archive`, from those git objects, into a
+  fresh folder under the runner's temp folder, and the run step passes that folder to
+  `amicus council run` with `--tree-from`. No PR file is written to the run folder, and none is
+  executed.
+- The pull request's own `.gitattributes` cannot hide, rewrite or re-encode a file in the copy: the
+  step turns `export-ignore`, `export-subst`, `ident`, `text`, `filter` and `working-tree-encoding`
+  off for every file before it writes the copy.
+- Links are deleted after the files are written. A submodule is an empty folder. A Git LFS file is
+  its pointer text.
+- The size is checked from git's file listing before anything is written: a head of more than 20,000
+  files or 200 MB is not written out.
+- amicus then makes its own copy from that folder, as for any `--tree-from`, and leaves out what it
+  leaves out of every copy: see the table under "What the copy leaves out, and why" in
+  [Seats read a copy of the repository](#seats-read-a-copy-of-the-repository).
+
+**What is sent to the model providers.** The file names and file contents a seat's, judge's or
+debate leg's tools return go to the provider that model runs on, in addition to the briefing. See
+[PRIVACY.md](../PRIVACY.md).
+
+**Turning it off.** `tree` is a `workflow_call` input, default `true`. A caller that passes
+`tree: false` gets the briefing-only review: no copy is made, and the council reads the briefing
+(the pull request's title and description, its list of changed files, its diff, and context the
+workflow adds: the env blocks of changed workflow files and, on a release pull request, recent
+commit subjects). A caller that does not pass `tree` gets the copy once it runs a version of the
+workflow that has it. This repository's own pull requests run the workflow through its
+`pull_request` trigger, which passes no inputs, so the copy is always asked for; such a run is
+briefing only when the copy cannot be made or is refused.
+
+**When the copy cannot be made or used.** The run goes ahead briefing only and says so in three
+places: a warning on the workflow run that names the cause, the coverage line (below), and
+`tree-fallback.json` (`{"cause": "<the cause>"}`) in the run folder, which the evidence artifact
+holds. The causes: the unpack folder is not outside the run's folders; the head is over the size
+cap; it could not be read or unpacked; the pull request's head changed after this run started (the
+head the job fetched is not the commit the check is published on, because the pull request was
+pushed in between); the installed amicus has no `--tree-from`; or amicus refused
+the first launch, for any reason, before starting anything, in which case the run is launched once
+more with `--no-tree`.
+
+**The coverage line.** The PR comment's footer and the check summary carry one line saying what the
+council could read. It is composed from the `coverage` record in `verdict.json` and from what the
+unpack and run steps recorded:
+
+- `coverage: seats and judges could read a copy of the repository at the PR head (<n> files, <n> MB)
+  with glob, grep and read` when the judges were given the copy and the verdict's `runStats` shows at
+  least one judge that completed; `coverage: seats could read ...; no judge completed` when the
+  judges were given the copy but no judge completed; `coverage: seats could read ...; judges had no
+  tools` when the judges were not given the copy;
+- `coverage: briefing only`, followed by `: the copy could not be made, <cause>` when the run fell
+  back;
+- `coverage not known` when the record does not show either, or when the judges were given the copy
+  and the verdict has no `runStats` list to say whether any of them completed.
+
+When the verdict carries a `coverage` record, the first two forms end with how much of the diff was
+shown (`· diff shown: <n> of <m> bytes, <n> of <m> files`, or `, diff totals not declared`). When
+the judges' material was cut, the line also keeps the existing judge-material clause
+(`, judge material: <n> of <m> characters`). A verdict with no `coverage` record, on a run that did
+not fall back, adds no line.
+
+**The changed-file list.** The briefing lists every file the pull request changes, with its status,
+up to 300 entries or 20,000 bytes, and says how many more were left out. A reviewer then knows which
+files exist even when the diff was cut to fit. The list is in the briefing with or without the copy.
 
 ### Debate mode
 
@@ -1615,8 +1692,11 @@ characters shown; the rest was not shown to you]`. A cut also raises one `Note:`
 exit code does not move) and the coverage line says how much the judges were shown. Below the cap the bundle carries the whole briefing, so a briefing near the cap still enlarges every
 judge prompt by about its size; the `--max-cost` estimate is computed from the length of the prompt being launched, so it counts that.
 
-**What the material exposes.** The material is the briefing, which in the review workflow is the pull
-request's diff, written by the PR's author. It is shown to judges inside a fence with a lead-in saying it is
+**What the material exposes.** The material is the briefing, which in the review workflow holds the pull
+request's title and description, its list of changed files, its diff, and context the workflow adds (the env
+blocks of changed workflow files and, on a release pull request, recent commit subjects), much of it written by
+the PR's author. On a run with a copy, seats and judges can also open files at the PR head, so the author-written
+text a judge may meet is wider than the diff. The material is shown to judges inside a fence with a lead-in saying it is
 reference material, but text inside it can still try to steer a judge's votes or imitate the bundle's own headings, and
 nothing but the fence and the lead-in stops that. Seats and task-mode judges have the same exposure to
 the briefing they are given.

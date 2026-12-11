@@ -5,6 +5,50 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Upgrade note: the Council Review GitHub Action gives its seats and judges a copy of the pull
+  request's head, by default (#307 step 5).** Before this change its council read the briefing
+  only. Now the workflow writes the files of the head commit out with `git archive`, from the git
+  objects the job has already fetched, into a folder under the runner's temp folder, and passes
+  that folder to `amicus council run` with `--tree-from`. Nothing is checked out, nothing from the
+  pull request is run, and no PR file is written to the run folder. Seats, judges and debate legs
+  open files in the copy with `read`, `glob` and `grep`; the chair opens none. **More of the
+  repository goes to the model providers:** the file names and file contents those tools return go
+  to the provider each model runs on. The pull request's own `.gitattributes` cannot hide, rewrite
+  or re-encode a file in the copy; links are removed, a submodule is an empty folder, and a Git LFS
+  file is its pointer text; amicus then leaves out what it leaves out of every copy (see
+  [docs/council.md](./docs/council.md#the-council-review-github-action-reads-a-copy-of-the-pr-head)).
+  A caller that does not pass the new `tree` input gets the copy when it runs this version of the
+  workflow; `tree: false` restores the briefing-only review. This repository's own pull requests
+  always ask for the copy.
+- **The Council Review workflow's default cost ceiling is $4.00, up from $2.00 (#307 step 5).**
+  Seats and judges that read the copy take longer and cost more. A caller that passes `max_cost`
+  keeps its own ceiling.
+
+### Added
+
+- **The `tree` input on the Council Review workflow** (`workflow_call`, default `true`). `false`
+  gives the council the briefing alone.
+- **A coverage line in the Council Review PR comment footer and check summary.** One line says what
+  the council could read: a copy of the repository at the PR head (files, size, and whether the
+  judges read it too), or the briefing only, with how much of the diff was shown.
+- **When the copy cannot be made, the run says so.** An unpack folder that is not outside the run's
+  folders, a head over the cap of 20,000 files or 200 MB, a head that cannot be read or unpacked, a
+  pull request whose head changed after the run started (the copy would not be the commit the check
+  is published on), an installed amicus with no `--tree-from`, or a first launch amicus refuses, for any reason, before
+  starting anything (the run is then launched once more with `--no-tree`): the run goes ahead
+  briefing only, with a warning on the workflow run naming the cause, the cause in the
+  coverage line, and `tree-fallback.json` in the evidence artifact.
+- **The Council Review briefing lists every file the pull request changes,** with its status, up
+  to 300 entries or 20,000 bytes, and says how many more were left out, so a reviewer knows which
+  files exist when the diff was cut to fit.
+
+### Known limits of this release
+
+- **The cause of a fallback is not in `verdict.json`.** The released package has no field for it,
+  so the workflow records it in `tree-fallback.json` beside `verdict.json` and in the coverage line.
+
 ## [4.20.0] - 2026-12-10
 
 A council release about what judges can read. On a review run that gives its seats a copy of the

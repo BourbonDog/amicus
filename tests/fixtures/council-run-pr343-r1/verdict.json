@@ -1,0 +1,691 @@
+{
+  "schemaVersion": 2,
+  "type": "council-verdict",
+  "runId": "f5a90ad1",
+  "runType": "headless",
+  "date": "2026-12-11",
+  "chair": "gemini-pro",
+  "council": [
+    "glm",
+    "gemini-hydrogen",
+    "gpt",
+    "deepseek"
+  ],
+  "claudeInCouncil": false,
+  "overallVerdict": "Fix these first",
+  "findings": [
+    {
+      "id": "A1",
+      "raiser": "glm",
+      "severity": "major",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "A2",
+      "raiser": "glm",
+      "severity": "minor",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 2,
+        "d": 1,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "dispute"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "B1",
+      "raiser": "gemini-hydrogen",
+      "severity": "minor",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "C1",
+      "raiser": "gpt",
+      "severity": "major",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "C2",
+      "raiser": "gpt",
+      "severity": "minor",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "C3",
+      "raiser": "gpt",
+      "severity": "minor",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "D1",
+      "raiser": "deepseek",
+      "severity": "minor",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false,
+      "unchecked": "I read this branch's src/council/run.js and tree-fallback.js but not the installed amicus 4.20.0 package; if 4.20.0 writes run.json at a different point, the claim could change."
+    },
+    {
+      "id": "D2",
+      "raiser": "deepseek",
+      "severity": "minor",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "D3",
+      "raiser": "deepseek",
+      "severity": "minor",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "D4",
+      "raiser": "deepseek",
+      "severity": "nit",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 3,
+        "d": 0,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "agree"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    },
+    {
+      "id": "D5",
+      "raiser": "deepseek",
+      "severity": "nit",
+      "tier": "Confirmed",
+      "basis": {
+        "a": 2,
+        "d": 1,
+        "n": 0
+      },
+      "confidence": "solid",
+      "tierOverride": null,
+      "duplicateOf": null,
+      "adjudications": [
+        {
+          "judge": "glm",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gemini-hydrogen",
+          "verdict": "agree"
+        },
+        {
+          "judge": "gpt",
+          "verdict": "dispute"
+        },
+        {
+          "judge": "deepseek",
+          "verdict": "agree"
+        }
+      ],
+      "decision": null,
+      "applied": false
+    }
+  ],
+  "streetCred": [
+    {
+      "model": "glm",
+      "withSelf": 1.75,
+      "peersOnly": 2
+    },
+    {
+      "model": "gemini-hydrogen",
+      "withSelf": 4,
+      "peersOnly": 4
+    },
+    {
+      "model": "gpt",
+      "withSelf": 1.75,
+      "peersOnly": 2
+    },
+    {
+      "model": "deepseek",
+      "withSelf": 2.5,
+      "peersOnly": 2.3333333333333335
+    }
+  ],
+  "runStats": [
+    {
+      "model": "glm",
+      "role": "seat",
+      "wasChair": false,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-s1",
+      "resolvedModel": "openrouter/z-ai/glm-5.3",
+      "status": "complete",
+      "durationMs": 831792,
+      "ttftMs": 384529,
+      "usage": {
+        "tokens": {
+          "input": 256142,
+          "output": 5062,
+          "reasoning": 84844,
+          "cacheRead": 8150912,
+          "cacheWrite": 0
+        },
+        "cost": {
+          "amount": 0.7053193342,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    },
+    {
+      "model": "gemini-hydrogen",
+      "role": "seat",
+      "wasChair": false,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-s1",
+      "resolvedModel": "openrouter/google/gemini-4-hydrogen",
+      "status": "complete",
+      "durationMs": 442775,
+      "ttftMs": 148154,
+      "usage": {
+        "tokens": {
+          "input": 293424,
+          "output": 4064,
+          "reasoning": 39035,
+          "cacheRead": 2314921,
+          "cacheWrite": 0
+        },
+        "cost": {
+          "amount": 0.9369975749999999,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    },
+    {
+      "model": "gpt",
+      "role": "seat",
+      "wasChair": false,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-s1",
+      "resolvedModel": "openrouter/openai/gpt-6.1-terra",
+      "status": "complete",
+      "durationMs": 212557,
+      "ttftMs": 5105,
+      "usage": {
+        "tokens": {
+          "input": 24,
+          "output": 2046,
+          "reasoning": 1950,
+          "cacheRead": 669878,
+          "cacheWrite": 141660
+        },
+        "cost": {
+          "amount": 0.23057289999999997,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    },
+    {
+      "model": "deepseek",
+      "role": "seat",
+      "wasChair": false,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-s1",
+      "resolvedModel": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "status": "complete",
+      "durationMs": 718027,
+      "ttftMs": 5119,
+      "usage": {
+        "tokens": {
+          "input": 341910,
+          "output": 7229,
+          "reasoning": 102309,
+          "cacheRead": 9169152,
+          "cacheWrite": 0
+        },
+        "cost": {
+          "amount": 0.06569333000000001,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    },
+    {
+      "model": "glm",
+      "role": "judge",
+      "wasChair": false,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-s2",
+      "resolvedModel": "openrouter/z-ai/glm-5.3",
+      "status": "complete",
+      "durationMs": 172833,
+      "ttftMs": 6098,
+      "usage": {
+        "tokens": {
+          "input": 116210,
+          "output": 2748,
+          "reasoning": 23729,
+          "cacheRead": 1558336,
+          "cacheWrite": 0
+        },
+        "cost": {
+          "amount": 0.1525369874,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    },
+    {
+      "model": "gemini-hydrogen",
+      "role": "judge",
+      "wasChair": false,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-s2",
+      "resolvedModel": "openrouter/google/gemini-4-hydrogen",
+      "status": "complete",
+      "durationMs": 147508,
+      "ttftMs": 4146,
+      "usage": {
+        "tokens": {
+          "input": 211262,
+          "output": 3691,
+          "reasoning": 15850,
+          "cacheRead": 911090,
+          "cacheWrite": 0
+        },
+        "cost": {
+          "amount": 0.5317822499999999,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    },
+    {
+      "model": "gpt",
+      "role": "judge",
+      "wasChair": false,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-s2",
+      "resolvedModel": "openrouter/openai/gpt-6.1-terra",
+      "status": "complete",
+      "durationMs": 53310,
+      "ttftMs": 6154,
+      "usage": {
+        "tokens": {
+          "input": 12,
+          "output": 2030,
+          "reasoning": 867,
+          "cacheRead": 224665,
+          "cacheWrite": 100568
+        },
+        "cost": {
+          "amount": 0.15144025,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    },
+    {
+      "model": "deepseek",
+      "role": "judge",
+      "wasChair": false,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-s2",
+      "resolvedModel": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "status": "complete",
+      "durationMs": 194204,
+      "ttftMs": 22508,
+      "usage": {
+        "tokens": {
+          "input": 177763,
+          "output": 4168,
+          "reasoning": 44288,
+          "cacheRead": 2876160,
+          "cacheWrite": 0
+        },
+        "cost": {
+          "amount": 0.027303734999999996,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    },
+    {
+      "model": "gemini-pro",
+      "role": "chair",
+      "wasChair": true,
+      "conformance": "clean",
+      "waveId": "f5a90ad1-ch1",
+      "resolvedModel": "openrouter/google/gemini-3.1-pro-preview",
+      "status": "complete",
+      "durationMs": 44741,
+      "ttftMs": 28638,
+      "usage": {
+        "tokens": {
+          "input": 13920,
+          "output": 1085,
+          "reasoning": 2006,
+          "cacheRead": 0,
+          "cacheWrite": 0
+        },
+        "cost": {
+          "amount": 0.064932,
+          "currency": "USD",
+          "source": "reported"
+        }
+      }
+    }
+  ],
+  "tierCounts": {
+    "Confirmed": 11,
+    "Contested": 0,
+    "Singleton": 0,
+    "Disputed": 0
+  },
+  "seatsReviewed": {
+    "reviewed": 4,
+    "unverified": 0,
+    "refused": 0,
+    "of": 4
+  },
+  "coverage": {
+    "access": "tree",
+    "tools": {
+      "seats": [
+        "glob",
+        "grep",
+        "read"
+      ],
+      "judges": [
+        "glob",
+        "grep",
+        "read"
+      ]
+    },
+    "parts": [
+      {
+        "briefingBytes": 166663,
+        "shown": {
+          "bytes": 160677,
+          "files": 8
+        },
+        "total": {
+          "bytes": 160677,
+          "files": 8
+        },
+        "judgeMaterial": {
+          "shown": 166514,
+          "total": 166514
+        }
+      }
+    ],
+    "tree": {
+      "source": "folder",
+      "files": 1763,
+      "bytes": 22961000
+    }
+  }
+}
