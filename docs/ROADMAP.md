@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.20.0** (2026-12-10). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.21.0** (2026-12-11). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1 and v4.16.2) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window) it did so to
@@ -32,9 +32,11 @@ and v4.18.0 changed what a council may call Confirmed (a claim no judge could ch
 Unchecked, and judges are shown the material the seats reviewed), and v4.19.0 changed what a
 review seat may read (a review inside a git repository gives its seats a copy of the files git
 tracks, by default, from the CLI and over MCP), and v4.20.0 changed what a judge may read (on a
-run with a copy, the judges and the debate legs can open files in it too, by default), so each gets a section. See `CHANGELOG.md` for what each one contained.
+run with a copy, the judges and the debate legs can open files in it too, by default), and v4.21.0
+changed what the CI council may read (the Council Review GitHub Action gives its seats and judges a
+copy of the pull request's head, by default), so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.20.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
+**Status:** v4.0 through **v4.21.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -859,6 +861,34 @@ whenever the run has a copy, and the run records whether the judges read.
 > from 34.0% to 20.5%, short of the 17.0% the bar asked for. The owner chose on by default with that miss stated. A reading judge is
 > not proof a finding is true: one opened the file a false claim rested on and still agreed. The
 > Council Review GitHub Action still makes no copy; that is #307 step 5.
+
+## v4.21 — "The CI council can open the code" *(the Council Review GitHub Action reads a copy of the PR head — #307 step 5)* — ✅ SHIPPED v4.21.0, 2026-12-11
+**Benefit:** a pull request reviewed by the Council Review GitHub Action is reviewed the way a local
+review is: its seats, judges and debate legs can open the pull request's files with `read`, `glob`
+and `grep`, instead of working from a briefing whose diff may have been cut to fit. The workflow
+makes the copy without checking anything out or running anything from the pull request, and says
+in one line what the council could read.
+
+- **★ The workflow unpacks the PR head and passes it with `--tree-from`** — `git archive` from the
+  objects the job already fetched, with the pull request's own export attributes overridden, its
+  placement checked before anything is written, and caps of 20,000 files and 200 MB. The copy is on
+  by default; a caller that passes `tree: false` turns it off. *(L)*
+- **★ One coverage line says what the council could read** — in the PR comment footer and the check
+  summary: a copy (files, size, and whether the judges read it) or the briefing only, with how much
+  of the diff was shown. *(S)*
+- **★ A copy that cannot be made falls back to briefing only, and says why** — a warning on the
+  workflow run, the cause in the coverage line, `tree-fallback.json` in the evidence artifact; a
+  first launch amicus refuses before starting anything is launched once more without the copy, when
+  the workflow can confirm nothing was spent, and the refused launch's output is kept when it can be
+  written. *(M)*
+- **The briefing lists every changed file** — with its status, up to 300 entries or 20,000 bytes,
+  so a reviewer knows which files exist when the diff was cut to fit. *(S)*
+- **The default cost ceiling is $4.00, up from $2.00** — the three reading rounds on the pull
+  request that built this cost $2.87, $2.47 and $2.75. *(S)*
+> Why here: 4.19 and 4.20 let seats and judges read on a run started from the command line or over
+> MCP, while the CI council, the one that reviews this repository's own pull requests, still read a
+> briefing alone. No code in the npm package changed in this release; the workflow and the
+> documentation did.
 
 ## Backlog (tracked, not scheduled)
 

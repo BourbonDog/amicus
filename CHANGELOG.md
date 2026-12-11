@@ -5,6 +5,20 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.21.0] - 2026-12-11
+
+A council release about what the Council Review GitHub Action can read. Its seats, judges and
+debate legs now get a copy of the pull request's head, by default: the workflow writes the head
+commit's files out from the git objects the job has already fetched, checks nothing out, runs
+nothing from the pull request, and passes the copy to `amicus council run` with `--tree-from`. This
+changes what leaves the runner: every file a seat, judge or debate leg opens goes to that leg's
+model provider. A caller that passes `tree: false` keeps the briefing-only review. The workflow's
+default cost ceiling rises from $2.00 to $4.00, because a council that reads costs more. No code
+under `bin/`, `src/`, `schemas/`, `electron/`, `skills/` or `commands/` changed since 4.20.0: the
+command line and the MCP server behave as they did, and this release changes the workflow and the
+documentation that ships with the package. The upgrade notes under Changed cover the copy and the
+ceiling.
+
 ### Changed
 
 - **Upgrade note: the Council Review GitHub Action gives its seats and judges a copy of the pull
@@ -37,12 +51,19 @@ All notable changes to Amicus are documented here. Format follows
   folders, a head over the cap of 20,000 files or 200 MB, a head that cannot be read or unpacked, a
   pull request whose head changed after the run started (the copy would not be the commit the check
   is published on), an installed amicus with no `--tree-from`, or a first launch amicus refuses, for any reason, before
-  starting anything (the run is then launched once more with `--no-tree`): the run goes ahead
+  starting anything (the run is then launched once more without the copy): the run goes ahead
   briefing only, with a warning on the workflow run naming the cause, the cause in the
-  coverage line, and `tree-fallback.json` in the evidence artifact.
+  coverage line, and `tree-fallback.json` in the evidence artifact. The second launch passes
+  `--no-tree` when the installed amicus has that flag, and no tree flag otherwise; this job's folder
+  is not a git repository, so that launch makes no copy either way. It happens only when the
+  workflow can confirm that nothing was dispatched or spent (both spend ledgers are absent or empty,
+  and the run record, if there is one, shows no stage and no cost) and, when there is a run record,
+  can move the first launch's records aside in the run folder. Otherwise there is no second launch, and the job fails with the first
+  launch's refusal.
 - **The evidence artifact keeps a refused first launch's output.** When that first launch is
   refused and the run is launched once more, the refusal's output (its JSON error document) is kept in
-  `refused-first-launch/cli-stdout.json` instead of being overwritten by the second launch's.
+  `refused-first-launch/cli-stdout.json` instead of being overwritten by the second launch's. If it
+  cannot be written there, a notice on the workflow run says so, and the second launch goes ahead.
 - **The Council Review briefing lists every file the pull request changes,** with its status, up
   to 300 entries or 20,000 bytes, and says how many more were left out, so a reviewer knows which
   files exist when the diff was cut to fit.
@@ -51,6 +72,13 @@ All notable changes to Amicus are documented here. Format follows
 
 - **The cause of a fallback is not in `verdict.json`.** The released package has no field for it,
   so the workflow records it in `tree-fallback.json` beside `verdict.json` and in the coverage line.
+- **The launch-once-more path has not yet run on a GitHub runner.** When amicus refuses the first
+  launch with the copy before starting anything, the workflow launches once more without it, under
+  the conditions in the entry above. Tests cover that path; no council run on a runner has taken it
+  so far.
+- **The three `cross-spawn` 7.0.6 advisories stated for 4.18.0 are still open** in the locked
+  production tree: no dependency changed in this release, and the engine SDK still pins that version
+  (BACKLOG B-ENG-7).
 
 ## [4.20.0] - 2026-12-10
 
