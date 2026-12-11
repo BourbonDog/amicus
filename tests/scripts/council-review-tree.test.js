@@ -149,7 +149,7 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     return { root, temp, work, tree: path.join(temp, 'council-tree') };
   }
   /** Run the harvested block under `bash -e`, cwd the fixture's work folder; `env` overrides the defaults. */
-  function run(fx, env = {}) {
+  function run(fx, env = {}, prelude = '') {
     const e = { ...process.env };
     delete e.AMICUS_TREE_MAX_FILES; delete e.AMICUS_TREE_MAX_MB; // the machine's own caps must not leak in
     // A runner has no user or system git config; this machine's (Git for Windows sets core.autocrlf=true)
@@ -158,7 +158,7 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     fs.writeFileSync(noConfig, '');
     Object.assign(e, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: noConfig });
     Object.assign(e, { RUNNER_TEMP: bashPath(fx.temp), RUN_DIR: 'council-run', TREE: 'true' }, env);
-    return spawnSync(BASH, ['-e', '-c', runBlock()], { cwd: fx.work, encoding: 'utf8', env: e });
+    return spawnSync(BASH, ['-e', '-c', `${prelude}${runBlock()}`], { cwd: fx.work, encoding: 'utf8', env: e });
   }
   const at = (...p) => fs.existsSync(path.join(...p));
   const exec = hasTools && bash4 ? test : test.skip;
@@ -216,24 +216,24 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
   exec('a tar that cannot be extracted: the folder is removed, the unpack cause, exit 0', () => {
     const fx = fixture({ small: true });
     try {
-      const realGit = spawnSync(BASH, ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
-      expect(realGit).not.toBe('');
-      const bin = path.join(fx.root, 'bin');
-      fs.mkdirSync(bin);
-      fs.writeFileSync(path.join(bin, 'git'), [
-        '#!/usr/bin/env bash',
-        'for a in "$@"; do',
-        '  if [ "$a" = archive ]; then',
-        '    out=; prev=',
-        '    for b in "$@"; do if [ "$prev" = -o ]; then out="$b"; fi; prev="$b"; done',
-        '    printf \'%s\\n\' \'this is not a tar archive\' > "$out"',
-        '    exit 0',
-        '  fi',
-        'done',
-        `exec '${realGit}' "$@"`,
+      // A shell function, not a stub on PATH: Git for Windows' bin/bash.exe puts its own git ahead of any PATH entry
+      // (windows-latest ran the real git and the test saw a good unpack). A function wins over PATH on every platform.
+      const prelude = [
+        'git() {',
+        '  local a b out prev',
+        '  for a in "$@"; do',
+        '    if [ "$a" = archive ]; then',
+        '      out=; prev=',
+        '      for b in "$@"; do if [ "$prev" = -o ]; then out="$b"; fi; prev="$b"; done',
+        '      printf \'%s\\n\' \'this is not a tar archive\' > "$out"',
+        '      return 0',
+        '    fi',
+        '  done',
+        '  command git "$@"',
+        '}',
         '',
-      ].join('\n'), { mode: 0o755 });
-      const r = run(fx, { PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+      ].join('\n');
+      const r = run(fx, {}, prelude);
       expect(r.status).toBe(0);
       expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe('the PR head could not be unpacked\n');
       expect(at(fx.tree)).toBe(false);
