@@ -1807,9 +1807,11 @@ jobs:
           # The ONE rerun, and only when the package refused the first launch before dispatching anything:
           # exit 1, the copy was asked for, and either no run.json exists (a --tree-from the CLI refuses
           # writes nothing to the out-dir; RUN_DIR itself already exists, so its run.json is the test) or
-          # the run.json there proves nothing was dispatched. amicus writes run.json BEFORE its own checks,
-          # so a copy its seat-tools gate refuses leaves one (measured on 4.20.0: status "error", exit code
-          # 1, no stage at all, every leg count 0, cost null). The node check reads it and FAILS CLOSED: a
+          # the run.json there proves nothing was dispatched. The CLI's own doors (the out-dir, --tree-from,
+          # the judges setting) run before run.json exists; the checks inside the run (the engine gate among
+          # them) run after it is written and before anything is dispatched, so a copy the seat-tools gate
+          # refuses leaves one (measured on 4.20.0: status "error", exit code 1, no stage at all, every leg
+          # count 0, cost null). The node check reads it and FAILS CLOSED: a
           # file it cannot read or parse, a field missing or of another type, any stage at all, any leg
           # counted, a cost that is neither null nor 0, an unset config folder, or a spend ledger holding
           # anything (the config folder's, where amicus writes it, or the run folder's), and there is no

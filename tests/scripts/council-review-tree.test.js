@@ -512,7 +512,7 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     if (!m) { throw new Error('the run step sets no trust variable behind .routing-pin-written'); }
     return m[1];
   }
-  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true }) {
+  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true, refusedAsFile = false }) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-runstep-'));
     const stubDir = path.join(root, 'stub');
     const bin = path.join(root, 'bin');
@@ -523,6 +523,8 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     const rt = bashPath(temp);
     if (treeReady) { fs.writeFileSync(path.join(work, 'tree-ready'), ''); }
     if (routingPin) { fs.writeFileSync(path.join(work, 'council-run', '.routing-pin-written'), 'abc\n'); }
+    // A FILE where the step makes its refused-first-launch folder, so that mkdir fails (no permissions needed).
+    if (refusedAsFile) { fs.writeFileSync(path.join(work, 'council-run', 'refused-first-launch'), 'in the way\n'); }
     if (fallbackTxt !== null) { fs.writeFileSync(path.join(work, 'tree-fallback.txt'), fallbackTxt); }
     for (const [i, body] of Object.entries(outs)) { fs.writeFileSync(path.join(stubDir, `out-${i}.txt`), body(rt)); }
     for (const [i, body] of Object.entries(runs)) { fs.writeFileSync(path.join(stubDir, `run-${i}.json`), body(rt)); }
@@ -784,6 +786,20 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
       expect(x.log).toHaveLength(2);
       expect(x.log[1]).toContain('--no-tree');
       expect(JSON.parse(read(x.work, 'council-run', 'refused-first-launch', 'run.json'))).toEqual(MEASURED_REFUSAL_RUN);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('the measured refusal run.json but the move aside fails: one call, the step exits 1, the warning, the record left in place', () => {
+    const x = runStep({ refusedAsFile: true, calls: [{ ec: 1 }, OK], outs: { 1: MEASURED_REFUSAL_OUT }, runs: { 1: json(MEASURED_REFUSAL_RUN) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(1);
+      expect(x.log[0]).toContain('--tree-from');
+      expect(x.log.filter((l) => l.includes('--no-tree'))).toEqual([]);
+      expect(x.r.stdout).toMatch(/^::warning::the refused first launch's records could not be moved aside in the run folder, so the run is not launched again$/m);
+      expect(JSON.parse(read(x.work, 'council-run', 'run.json'))).toEqual(MEASURED_REFUSAL_RUN);
+      expect(read(x.work, 'council-run', 'refused-first-launch')).toBe('in the way\n');
+      expect(has(x.work, 'tree-fallback.txt')).toBe(false);
     } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
   });
 
