@@ -439,13 +439,50 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
   const HELP_OLD = 'council run <briefing.md> [--critic <m>] [--debate]';
   const MEASURED = (msg) => JSON.stringify({ schemaVersion: 2, type: 'error', ok: false, error: { code: 'BAD_ARGS', message: msg, hint: null, command: null } }, null, 2);
   const CAP_MSG = 'Error: the tree holds more than 1 files (2 found so far). Raise the cap with AMICUS_TREE_MAX_FILES or AMICUS_TREE_MAX_MB, or choose a smaller tree. (from --tree-from)';
-  /** What a call does: print `out`, write run.json and/or verdict.json, then exit `ec`. */
-  const act = ({ out = '', run = false, verdict = false, ec = 0 }) => [
+  /**
+   * What a call does: print `out`, write run.json (empty, or `runBody`'s bytes), events.jsonl and/or verdict.json,
+   * append one line to the spend ledger named by `ledger` ('config': $AMICUS_CONFIG_DIR, 'run': the run folder), exit `ec`.
+   */
+  const act = ({ out = '', run = false, runBody = false, events = false, ledger = null, verdict = false, ec = 0 }) => [
     out ? `cat "$STUB_DIR/out-$n.txt"` : ':',
     run ? ': > "$RUN_DIR/run.json"' : ':',
+    runBody ? 'cp "$STUB_DIR/run-$n.json" "$RUN_DIR/run.json"' : ':',
+    events ? 'printf \'%s\\n\' "events of call $n" > "$RUN_DIR/events.jsonl"' : ':',
+    ledger === 'config' ? 'printf \'%s\\n\' \'{"model":"x","cost":{"amount":0.01}}\' >> "$AMICUS_CONFIG_DIR/spend-ledger.jsonl"' : ':',
+    ledger === 'run' ? 'printf \'%s\\n\' \'{"model":"x","cost":{"amount":0.01}}\' >> "$RUN_DIR/spend-ledger.jsonl"' : ':',
     verdict ? ': > "$RUN_DIR/verdict.json"' : ':',
     `exit ${ec}`,
   ].join('\n');
+  /**
+   * The run.json a typed --tree-from refused at the seat-tools gate leaves, MEASURED 2026-12-11 at zero spend (no
+   * provider key, HOME and the config folders pointed at an empty folder): the CLI's own doors (checkCouncilRunTools,
+   * checkCouncilRunTree, checkTreeJudges) and runCouncil driven as cli-handlers-council-run.js drives them, injected
+   * launchers that throw on any launch (none was made), the engine listing no tools. Verbatim but for options.outDir
+   * (a local temp path, replaced by the runner's). The CLI exited 1 and printed the usual JSON error document.
+   */
+  const MEASURED_REFUSAL_RUN = {
+    schemaVersion: 2, type: 'council-run', runId: 'aaaa1111', status: 'error', stages: [],
+    bench: ['gemini', 'gpt', 'qwen'], chair: 'deepseek', critic: null, lenses: null, labelMap: null, seats: null, criticSeat: null,
+    options: { timeout: 16, maxCost: 4, gateway: 'auto', outDir: '/home/runner/work/amicus/amicus/council-run' },
+    usage: {
+      cost: { amount: null, currency: 'USD', source: 'unknown', reportedLegs: 0, estimatedLegs: 0, unpricedLegs: 0, subtreeUnknownLegs: 0, subtreeCost: 0, subtreeSessions: 0 },
+      unknownLegs: 0, subtreeUnknownLegs: 0, costExact: true,
+    },
+    pid: 8984, createdAt: '2026-12-11T17:42:45.762Z', exitCode: 1,
+    error: {
+      code: 'BAD_ARGS',
+      message: "Error: a tree run gives its seats read, glob and grep on the copy, but the run's engine did not list its tools (no shared server, or the tool-ids endpoint failed), so that access could not be confirmed; nothing was launched",
+      reason: "the run's engine did not list its tools, so the seats' read access to the copy could not be confirmed",
+    },
+    completedAt: '2026-12-11T17:42:45.772Z',
+  };
+  /** The measured record with Stage 1 started, as run.js records a start (the evidence run's stage1 entry, still running). */
+  const STARTED_RUN = {
+    ...MEASURED_REFUSAL_RUN,
+    stages: [{ name: 'stage1', status: 'running', startedAt: '2026-12-11T17:10:29.415Z', project: '/home/runner/work/amicus/amicus/council-run', waveId: 'f5a90ad1-s1' }],
+  };
+  const MEASURED_REFUSAL_OUT = () => MEASURED(MEASURED_REFUSAL_RUN.error.message);
+  const json = (o) => () => `${JSON.stringify(o, null, 2)}\n`;
 
   /**
    * Run the harvested block. `calls[i]` is what call i+1 does; `help` is the stub's help text;
@@ -460,19 +497,21 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     if (!m) { throw new Error('the run step sets no trust variable behind .routing-pin-written'); }
     return m[1];
   }
-  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, routingPin = false }) {
+  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true }) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-runstep-'));
     const stubDir = path.join(root, 'stub');
     const bin = path.join(root, 'bin');
     const work = path.join(root, 'work');
     const temp = path.join(root, 'runner-temp');
-    for (const d of [stubDir, bin, work, temp, path.join(work, 'council-run')]) { fs.mkdirSync(d, { recursive: true }); }
+    const cfg = path.join(root, 'amicus-cfg');
+    for (const d of [stubDir, bin, work, temp, cfg, path.join(work, 'council-run')]) { fs.mkdirSync(d, { recursive: true }); }
     const rt = bashPath(temp);
     if (treeReady) { fs.writeFileSync(path.join(work, 'tree-ready'), ''); }
     if (routingPin) { fs.writeFileSync(path.join(work, 'council-run', '.routing-pin-written'), 'abc\n'); }
     if (fallbackTxt !== null) { fs.writeFileSync(path.join(work, 'tree-fallback.txt'), fallbackTxt); }
     for (const [i, body] of Object.entries(outs)) { fs.writeFileSync(path.join(stubDir, `out-${i}.txt`), body(rt)); }
-    const cases = calls.map((c, i) => `  ${i + 1}) ${act({ ...c, out: outs[i + 1] ? 'x' : '' }).split('\n').join('\n     ')} ;;`).join('\n');
+    for (const [i, body] of Object.entries(runs)) { fs.writeFileSync(path.join(stubDir, `run-${i}.json`), body(rt)); }
+    const cases = calls.map((c, i) => `  ${i + 1}) ${act({ ...c, out: outs[i + 1] ? 'x' : '', runBody: !!runs[i + 1] }).split('\n').join('\n     ')} ;;`).join('\n');
     const stub = [
       '#!/usr/bin/env bash',
       `if [ "$3" = "--help" ]; then printf '%s\\n' '${help}'; exit 0; fi`,
@@ -491,6 +530,8 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     const script = `ARGS=(--models a,b --chair c)\n${harvest()}\n`;
     const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_DIR: bashPath(stubDir), RUNNER_TEMP: rt, RUN_DIR: 'council-run' };
     delete env.AMICUS_TRUST_PROJECT_CONFIG;
+    // The job env names the config folder (the spend ledger's home); `configDir: false` runs with it unset.
+    if (configDir) { env.AMICUS_CONFIG_DIR = bashPath(cfg); } else { delete env.AMICUS_CONFIG_DIR; }
     const r = spawnSync(BASH, ['-e', '-c', script], { cwd: work, encoding: 'utf8', env });
     const lines = (f) => (fs.existsSync(path.join(stubDir, f)) ? fs.readFileSync(path.join(stubDir, f), 'utf8').split('\n').filter(Boolean) : []);
     return { r, log: lines('calls.log'), trust: lines('trust.log'), root, work, rt };
@@ -679,13 +720,106 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
   });
 
-  exec('exit 1 after run.json was written: one call, the step exits 1 (never a second paid launch)', () => {
-    const x = runStep({ calls: [{ ec: 1, run: true }], outs: { 1: () => MEASURED(CAP_MSG) } });
+  exec('exit 1 after a run.json with a started stage: one call, the step exits 1 (never a second paid launch)', () => {
+    const x = runStep({ calls: [{ ec: 1 }], outs: { 1: MEASURED_REFUSAL_OUT }, runs: { 1: json(STARTED_RUN) } });
     try {
       expect(x.r.status).toBe(1);
       expect(x.log).toHaveLength(1);
       expect(x.log[0]).toContain('--tree-from');
       expect(has(x.work, 'tree-fallback.txt')).toBe(false);
+      expect(has(x.work, 'council-run', 'refused-first-launch')).toBe(false);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  // #307 step 5, council round 1 (all four seats): the package seeds run.json BEFORE its seat-tools gate, so a typed
+  // copy refused there exits 1 with run.json present. The measured record proves nothing was dispatched.
+  exec('exit 1 after the MEASURED gate-refusal run.json: two calls, the second --no-tree, the cause recorded, the refused record kept in the run folder', () => {
+    const x = runStep({
+      calls: [{ ec: 1, events: true }, { ...OK, events: true }],
+      outs: { 1: MEASURED_REFUSAL_OUT, 2: () => '{"call":2}\n' },
+      runs: { 1: json(MEASURED_REFUSAL_RUN) },
+    });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual([
+        `council run --models a,b --chair c --tree-from ${x.rt}/council-tree`,
+        'council run --models a,b --chair c --no-tree',
+      ]);
+      // The measured message is 216 characters after "Error: ": one_line cuts it at 200 (no colon, backtick or % in it).
+      const cause = MEASURED_REFUSAL_RUN.error.message.slice('Error: '.length).slice(0, 200);
+      expect(cause).toHaveLength(200);
+      expect(read(x.work, 'tree-fallback.txt')).toBe(`${cause}\n`);
+      expect(JSON.parse(read(x.work, 'council-run', 'tree-fallback.json'))).toEqual({ cause });
+      expect(read(x.work, 'council-cli.json')).toBe('{"call":2}\n');
+      // The refusal is evidence: its run.json and events.jsonl moved aside, byte for byte; the run folder's own are the second call's.
+      expect(JSON.parse(read(x.work, 'council-run', 'refused-first-launch', 'run.json'))).toEqual(MEASURED_REFUSAL_RUN);
+      expect(read(x.work, 'council-run', 'refused-first-launch', 'events.jsonl')).toBe('events of call 1\n');
+      expect(read(x.work, 'council-run', 'run.json')).toBe('');
+      expect(read(x.work, 'council-run', 'events.jsonl')).toBe('events of call 2\n');
+      expect(x.r.stdout.split('\n').filter((l) => l.startsWith('::warning::'))).toEqual([
+        `::warning::the first launch was refused before anything ran: ${cause}. Running once more, briefing only.`,
+      ]);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('the measured refusal run.json, the second launch refused too: two calls, the step exits 1, the refused record still kept', () => {
+    const x = runStep({ calls: [{ ec: 1 }, { ec: 1 }], outs: { 1: MEASURED_REFUSAL_OUT, 2: () => '{"call":2}\n' }, runs: { 1: json(MEASURED_REFUSAL_RUN) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(2);
+      expect(x.log[1]).toContain('--no-tree');
+      expect(JSON.parse(read(x.work, 'council-run', 'refused-first-launch', 'run.json'))).toEqual(MEASURED_REFUSAL_RUN);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('the measured refusal run.json plus one spend-ledger line (the config folder\'s, or the run folder\'s): one call each', () => {
+    for (const ledger of ['config', 'run']) {
+      const x = runStep({ calls: [{ ec: 1, ledger }], outs: { 1: MEASURED_REFUSAL_OUT }, runs: { 1: json(MEASURED_REFUSAL_RUN) } });
+      try {
+        expect(x.r.status).toBe(1);
+        expect(x.log).toHaveLength(1);
+        expect(has(x.work, 'tree-fallback.txt')).toBe(false);
+      } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+    }
+  });
+
+  exec('a run.json that is not JSON, or is {}: one call each (the check fails closed)', () => {
+    for (const body of ['{"status": "error", "stages": [', '{}\n']) {
+      const x = runStep({ calls: [{ ec: 1 }], outs: { 1: MEASURED_REFUSAL_OUT }, runs: { 1: () => body } });
+      try {
+        expect(x.r.status).toBe(1);
+        expect(x.log).toHaveLength(1);
+      } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+    }
+  });
+
+  exec('the measured record with a field missing, of the wrong type, or a cost above zero: one call each', () => {
+    const variants = [
+      { ...MEASURED_REFUSAL_RUN, status: 'complete' },
+      { ...MEASURED_REFUSAL_RUN, stages: undefined },
+      { ...MEASURED_REFUSAL_RUN, stages: {} },
+      { ...MEASURED_REFUSAL_RUN, usage: undefined },
+      { ...MEASURED_REFUSAL_RUN, usage: { ...MEASURED_REFUSAL_RUN.usage, cost: { ...MEASURED_REFUSAL_RUN.usage.cost, amount: 0.01 } } },
+      { ...MEASURED_REFUSAL_RUN, usage: { ...MEASURED_REFUSAL_RUN.usage, cost: { ...MEASURED_REFUSAL_RUN.usage.cost, amount: '0' } } },
+      { ...MEASURED_REFUSAL_RUN, usage: { ...MEASURED_REFUSAL_RUN.usage, cost: { ...MEASURED_REFUSAL_RUN.usage.cost, reportedLegs: 1 } } },
+      { ...MEASURED_REFUSAL_RUN, usage: { ...MEASURED_REFUSAL_RUN.usage, cost: { ...MEASURED_REFUSAL_RUN.usage.cost, estimatedLegs: undefined } } },
+      { ...MEASURED_REFUSAL_RUN, error: null },
+      [MEASURED_REFUSAL_RUN],
+    ];
+    for (const v of variants) {
+      const x = runStep({ calls: [{ ec: 1 }], outs: { 1: MEASURED_REFUSAL_OUT }, runs: { 1: json(v) } });
+      try {
+        expect(x.log).toHaveLength(1);
+        expect(x.r.status).toBe(1);
+      } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+    }
+  });
+
+  exec('the measured refusal run.json with AMICUS_CONFIG_DIR unset: one call (the ledger cannot be checked, so no rerun)', () => {
+    const x = runStep({ configDir: false, calls: [{ ec: 1 }], outs: { 1: MEASURED_REFUSAL_OUT }, runs: { 1: json(MEASURED_REFUSAL_RUN) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(1);
     } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
   });
 

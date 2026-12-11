@@ -1791,7 +1791,7 @@ jobs:
           fi
           # Project-level engine configuration is loaded only when trusted. When the routing
           # experiment's document was written, trust is turned on for every launch in this step (one,
-          # or two after a refusal before launch): every folder its engine serves and their parents
+          # or two after a first launch refused before it dispatched anything): every folder its engine serves and their parents
           # (the run folder, the working folder, and the copy the package makes of the PR's files
           # under the system temp folder), not only the run folder. That stays acceptable because the copy never holds engine
           # configuration (the package withholds it at every depth), and the unpacked PR files sit
@@ -1801,12 +1801,39 @@ jobs:
           amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json
           EC=$?
           set -e
-          # The ONE rerun, and only when the package refused the copy before launching anything: exit 1,
-          # the copy was asked for, and no run.json exists (a refused --tree-from writes nothing to the
-          # out-dir; RUN_DIR itself already exists, so its run.json is the test). BAD_ARGS alone would not
-          # do: every argument refusal carries it. The rerun is briefing only, and from here on everything
-          # judges the rerun: its exit code and its stdout replace the first launch's.
-          if [ "$EC" -eq 1 ] && [ -n "${TREE_ARGS[*]}" ] && [ ! -f "$RUN_DIR/run.json" ]; then
+          # The ONE rerun, and only when the package refused the first launch before dispatching anything:
+          # exit 1, the copy was asked for, and either no run.json exists (a --tree-from the CLI refuses
+          # writes nothing to the out-dir; RUN_DIR itself already exists, so its run.json is the test) or
+          # the run.json there proves nothing was dispatched. amicus writes run.json BEFORE its own checks,
+          # so a copy its seat-tools gate refuses leaves one (measured on 4.20.0: status "error", exit code
+          # 1, no stage at all, every leg count 0, cost null). The node check reads it and FAILS CLOSED: a
+          # file it cannot read or parse, a field missing or of another type, any stage at all, any leg
+          # counted, a cost that is neither null nor 0, an unset config folder, or a spend ledger holding
+          # anything (the config folder's, where amicus writes it, or the run folder's), and there is no
+          # rerun. BAD_ARGS alone would not do: every argument refusal carries it. The rerun is briefing
+          # only, and from here on everything judges the rerun: its exit code and its stdout replace the
+          # first launch's.
+          RERUN=0
+          if [ "$EC" -eq 1 ] && [ -n "${TREE_ARGS[*]}" ]; then
+            if [ ! -f "$RUN_DIR/run.json" ]; then
+              RERUN=1
+            elif node -e 'const fs = require("fs"); const path = require("path"); const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v); const empty = (p) => !fs.existsSync(p) || fs.readFileSync(p).length === 0; let ok = false; try { const r = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const u = isObj(r) && isObj(r.usage) ? r.usage : null; const c = u !== null && isObj(u.cost) ? u.cost : null; const cfg = process.argv[3]; ok = isObj(r) && r.status === "error" && r.exitCode === 1 && isObj(r.error) && typeof r.error.code === "string" && Array.isArray(r.stages) && r.stages.length === 0 && c !== null && (c.amount === null || c.amount === 0) && [c.reportedLegs, c.estimatedLegs, c.unpricedLegs, u.unknownLegs].every((n) => n === 0) && typeof cfg === "string" && cfg !== "" && empty(process.argv[2]) && empty(path.join(cfg, "spend-ledger.jsonl")); } catch (e) { ok = false; } process.exit(ok ? 0 : 1);' "$RUN_DIR/run.json" "$RUN_DIR/spend-ledger.jsonl" "${AMICUS_CONFIG_DIR:-}"; then
+              RERUN=1
+            fi
+          fi
+          # The second launch would refuse an out-dir holding another run's run.json (measured: "already holds
+          # run <id>'s run.json"), so the refused attempt's run.json and events.jsonl are moved, never deleted,
+          # into refused-first-launch/ inside the run folder, which the evidence artifact uploads whole. If
+          # that move fails there is no rerun.
+          if [ "$RERUN" = "1" ] && [ -f "$RUN_DIR/run.json" ]; then
+            if ! (umask 077; mkdir "$RUN_DIR/refused-first-launch") \
+               || ! mv "$RUN_DIR/run.json" "$RUN_DIR/refused-first-launch/run.json" \
+               || { [ -f "$RUN_DIR/events.jsonl" ] && ! mv "$RUN_DIR/events.jsonl" "$RUN_DIR/refused-first-launch/events.jsonl"; }; then
+              RERUN=0
+              echo "::warning::the refused first launch's records could not be moved aside in the run folder, so the run is not launched again"
+            fi
+          fi
+          if [ "$RERUN" = "1" ]; then
             if ! TREE_MSG=$(node -e 'let m = ""; try { const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (j && j.error && typeof j.error.message === "string") { m = j.error.message; } } catch (e) { m = ""; } process.stdout.write(m);' council-cli.json); then
               TREE_MSG=''
             fi
@@ -1817,8 +1844,8 @@ jobs:
             fi
             if [ -z "$TREE_CAUSE" ]; then TREE_CAUSE='the package refused the copy'; fi
             printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt || true
-            # Neutral on purpose: any refusal before launch reruns once while the copy was passed, so the
-            # warning names the refusal, not the copy. One trailing period is dropped before ours is added.
+            # Neutral on purpose: any refusal before anything was dispatched reruns once while the copy was
+            # passed, so the warning names the refusal, not the copy. One trailing period is dropped before ours is added.
             echo "::warning::the first launch was refused before anything ran: ${TREE_CAUSE%.}. Running once more, briefing only."
             set +e
             amicus council run "${ARGS[@]}" --no-tree > council-cli.json
