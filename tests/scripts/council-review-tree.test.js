@@ -457,8 +457,18 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     expect(out.toString('utf8')).toBe(`${'x'.repeat(200)}\n`);
   });
 
+  // Tidy-up after #307 step 5: one_line maps the C0 controls tr can address (TAB, ESC and the rest, CR and LF being
+  // deleted first) and DEL to ?, one for one, as the coverage step's JS does. The characters are built here, never typed.
+  exec('one_line: a TAB, an ESC and a DEL each become ?', () => {
+    const input = `a${String.fromCharCode(9)}b${String.fromCharCode(27)}c${String.fromCharCode(127)}d`;
+    const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\nprintf '%s' "$IN" | one_line`], { encoding: 'utf8', env: { ...process.env, IN: input } });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('a?b?c?d\n');
+    expect(r.stdout.split('?')).toHaveLength(4);
+  });
+
   test('static: one_line cuts with ${s:0:200}, never cut -c', () => {
-    expect(oneLineDef()).toBe('one_line() { local s; s=$(tr -d \'\\r\\n`%\' | tr -s \':\'); printf \'%s\\n\' "${s:0:200}"; }');
+    expect(oneLineDef()).toBe('one_line() { local s; s=$(tr -d \'\\r\\n`%\' | tr -s \':\' | tr \'\\001-\\011\\013-\\037\\177\' \'[?*]\'); printf \'%s\\n\' "${s:0:200}"; }');
     expect(fs.readFileSync(WF, 'utf-8')).not.toMatch(/\bcut -c/);
   });
 
@@ -554,12 +564,13 @@ const hasBashNode = (() => {
 
 describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasBashNode && bash4 ? '' : `: SKIPPED here, found bash ${BASH_MAJOR}, node ${hasBashNode}`})`, () => {
   /** The run step's block from the COUNCIL_HELP line to the line before `cp council-cli.json`. */
-  function harvest() {
+  function harvest(throughCp = false) {
     const lines = runBlockOf(RUN_STEP).split('\n');
     const from = lines.findIndex((l) => l.startsWith('COUNCIL_HELP='));
     const to = lines.findIndex((l) => l.startsWith('cp council-cli.json'));
     if (from < 0 || to < from) { throw new Error('the run step has no COUNCIL_HELP line before its cp council-cli.json'); }
-    return lines.slice(from, to).join('\n');
+    // `throughCp`: the step's last line too, which copies the surviving stdout to the run folder's cli-stdout.json.
+    return lines.slice(from, throughCp ? to + 1 : to).join('\n');
   }
   const HELP_TREE = 'council run <briefing.md> [--tree] [--tree-from <dir>] [--no-tree]';
   const HELP_OLD = 'council run <briefing.md> [--critic <m>] [--debate]';
@@ -623,7 +634,7 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     if (!m) { throw new Error('the run step sets no trust variable behind .routing-pin-written'); }
     return m[1];
   }
-  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true, refusedAsFile = false, emptyLedgers = false, ledgerAsDir = false, ledgerUnreadable = false }) {
+  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true, refusedAsFile = false, emptyLedgers = false, ledgerAsDir = false, ledgerUnreadable = false, throughCp = false }) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-runstep-'));
     const stubDir = path.join(root, 'stub');
     const bin = path.join(root, 'bin');
@@ -661,7 +672,7 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
       '',
     ].join('\n');
     fs.writeFileSync(path.join(bin, 'amicus'), stub, { mode: 0o755 });
-    const script = `ARGS=(--models a,b --chair c)\n${harvest()}\n`;
+    const script = `ARGS=(--models a,b --chair c)\n${harvest(throughCp)}\n`;
     const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_DIR: bashPath(stubDir), RUNNER_TEMP: rt, RUN_DIR: 'council-run' };
     delete env.AMICUS_TRUST_PROJECT_CONFIG;
     // The job env names the config folder (the spend ledger's home); `configDir: false` runs with it unset.
@@ -1045,6 +1056,71 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
   });
 
+  // Tidy-up after #307 step 5, item 1: the second launch overwrites council-cli.json, so the first launch's stdout (the
+  // refusal's whole error document) is kept in refused-first-launch/cli-stdout.json first. Evidence only.
+  exec('kept output, run.json absent: refused-first-launch/cli-stdout.json is the first call\'s stdout byte for byte, the top-level cli-stdout.json the second\'s', () => {
+    const first = MEASURED(CAP_MSG);
+    const x = runStep({ throughCp: true, calls: [{ ec: 1 }, OK], outs: { 1: () => first, 2: () => '{"call":2}\n' } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toHaveLength(2);
+      expect(fs.readFileSync(path.join(x.work, 'council-run', 'refused-first-launch', 'cli-stdout.json'))).toEqual(Buffer.from(first, 'utf8'));
+      expect(read(x.work, 'council-run', 'cli-stdout.json')).toBe('{"call":2}\n');
+      expect(has(x.work, 'council-run', 'refused-first-launch', 'run.json')).toBe(false);
+      expect(x.r.stdout).not.toContain('::notice::');
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('kept output, the MEASURED zero-dispatch run.json: the refusal\'s stdout sits beside its moved run.json, the top-level cli-stdout.json is the second\'s', () => {
+    const x = runStep({ throughCp: true, calls: [{ ec: 1 }, OK], outs: { 1: MEASURED_REFUSAL_OUT, 2: () => '{"call":2}\n' }, runs: { 1: json(MEASURED_REFUSAL_RUN) } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toHaveLength(2);
+      expect(fs.readFileSync(path.join(x.work, 'council-run', 'refused-first-launch', 'cli-stdout.json'))).toEqual(Buffer.from(MEASURED_REFUSAL_OUT(), 'utf8'));
+      expect(JSON.parse(read(x.work, 'council-run', 'refused-first-launch', 'run.json'))).toEqual(MEASURED_REFUSAL_RUN);
+      expect(read(x.work, 'council-run', 'cli-stdout.json')).toBe('{"call":2}\n');
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('kept output cannot be written (refused-first-launch is a FILE), run.json absent: the rerun still happens and the step ends as the second call ends', () => {
+    for (const [second, status] of [[OK, 0], [{ ec: 1 }, 1]]) {
+      const x = runStep({ refusedAsFile: true, calls: [{ ec: 1 }, second], outs: { 1: () => MEASURED(CAP_MSG), 2: () => '{"call":2}\n' } });
+      try {
+        expect(x.log).toEqual([
+          `council run --models a,b --chair c --tree-from ${x.rt}/council-tree`,
+          'council run --models a,b --chair c --no-tree',
+        ]);
+        expect(x.r.status).toBe(status);
+        expect(read(x.work, 'council-run', 'refused-first-launch')).toBe('in the way\n');
+        expect(read(x.work, 'council-cli.json')).toBe('{"call":2}\n');
+        expect(x.r.stdout).toMatch(/^::notice::the refused first launch's output could not be kept/m);
+      } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+    }
+  });
+
+  // Tidy-up after #307 step 5, item 3: --no-tree on the rerun only when the installed help names it.
+  exec('help names --no-tree: the second call has it, and no notice about it', () => {
+    const x = runStep({ calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log[1]).toBe('council run --models a,b --chair c --no-tree');
+      expect(x.r.stdout).not.toMatch(/::notice::.*--no-tree/);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('help names only --no-tree-judges and --tree-from: the second call has no tree flag at all, and one notice says so', () => {
+    const x = runStep({ help: 'council run <b> [--no-tree-judges] [--tree-from <dir>]', calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual([
+        `council run --models a,b --chair c --tree-from ${x.rt}/council-tree`,
+        'council run --models a,b --chair c',
+      ]);
+      const notices = x.r.stdout.split('\n').filter((l) => l.startsWith('::notice::') && l.includes('--no-tree'));
+      expect(notices).toEqual(["::notice::the installed amicus has no --no-tree flag, so the second launch passes no tree flag: this job's folder is not a git repository, so that launch is briefing only either way"]);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
   test('static: one_line is defined exactly twice in the workflow (unpack and run steps), byte for byte the same', () => {
     const defs = fs.readFileSync(WF, 'utf-8').split('\n').filter((l) => /^\s*one_line\(\) \{/.test(l));
     expect(defs).toHaveLength(2);
@@ -1071,11 +1147,13 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     expect(runBlockOf(RUN_STEP).split('\n')).toContain(line);
   });
 
-  test('static: the copy is passed by the same --tree-from predicate shape as --coverage, and the rerun names --no-tree once', () => {
+  test('static: the copy and the rerun\'s --no-tree are passed by the same predicate shape as --coverage', () => {
     const b = runBlockOf(RUN_STEP);
     expect(b).toContain(`*"--tree-from "*|*"--tree-from="*|*"--tree-from]"*|*"--tree-from<"*|*"--tree-from"$'\\n'*)`);
-    expect(b.split('amicus council run "${ARGS[@]}" --no-tree > council-cli.json').length - 1).toBe(1);
+    expect(b).toContain(`*"--no-tree "*|*"--no-tree="*|*"--no-tree]"*|*"--no-tree<"*|*"--no-tree"$'\\n'*) RERUN_ARGS=(--no-tree) ;;`);
+    expect(b.split('amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" > council-cli.json').length - 1).toBe(1);
     expect(b.split('amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json').length - 1).toBe(1);
+    expect(b).not.toContain('amicus council run "${ARGS[@]}" --no-tree');
   });
 });
 
@@ -1377,18 +1455,20 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(r.line).not.toMatch(/ · $/);
   });
 
-  // The cause is cleaned in JS the way one_line cleans it in bash. Run both on the same hostile texts, which hold
-  // no control or format character after CR and LF are removed: the JS side additionally turns those into ?,
-  // which bash's tr cannot express, so the parity is claimed only for what both do. Both cut at 200 characters
+  // The cause is cleaned in JS the way one_line cleans it in bash. Run both on the same hostile texts. Both turn a
+  // TAB, an ESC and a DEL (the C0 controls and DEL, which tr can address byte by byte) into ?; one row holds those
+  // three. No row holds a C1 control or a format character: only the JS side turns those into ?, since bash's tr
+  // works on bytes and cannot address a multi-byte character, so parity is claimed only for what both do. Both cut at 200 characters
   // (code points): bash under a UTF-8 locale, as on the runner (set here), and Array.from in JS. One text is ASCII,
   // one is cut among two-byte characters and, off Windows, one among four-byte characters (Git Bash counts a four-byte
   // character as two: see the one_line tests in the unpack step's suite).
   const PARITY_RUNS = hasBashNode && bash4 && hasUtf8;
-  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, for what both do (the JS side additionally neutralises control and format characters)${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
+  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, for what both do, a TAB, an ESC and a DEL included (the JS side additionally neutralises C1 controls and format characters)${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
     const oneLine = fs.readFileSync(WF, 'utf-8').split('\n').find((l) => /^\s*one_line\(\) \{/.test(l)).trim();
     const texts = [
       `::error::x \` %0A\r\n::warning::y :%: ::::z ${'q'.repeat(300)}\n`,
       `::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(300)}\n`,
+      `::error::x${String.fromCharCode(9)}y${String.fromCharCode(27)}[31mz${String.fromCharCode(127)} :%: ${'q'.repeat(300)}\n`,
       ...(process.platform === 'win32' ? [] : [`::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(150)}${'😀'.repeat(150)}\n`]),
     ];
     for (const hostile of texts) {
@@ -1849,6 +1929,40 @@ describe(`#307 step 5: the changed-file list (the executed bash tests need ${BAS
       expect(b).toContain('echo "(${MORE} more files not listed)"');
       expect(text).not.toMatch(/\b(cop(y|ies|ied)|open\w*|read\w*)\b/i);
     });
+  });
+});
+
+// Tidy-up after #307 step 5, item 4: in YAML, an unquoted value ends at " #" (the rest is a comment), so a step named
+// "Warn when a pinned model's leg died (the #202 ...)" was parsed as "... leg died (the". Read line by line, no library.
+describe('#307 step 5 tidy-up: no step name or description is cut short by a " #"', () => {
+  const HEALTH_NAME = "Warn when a pinned model's leg died (the #202 Lever 2 experiment may be why)";
+  const lines = () => fs.readFileSync(WF, 'utf-8').split('\n');
+  /** The plain (unquoted, not a block scalar) value of a `name:` or `description:` line, or null. */
+  const plainValue = (l) => {
+    const m = /^\s*(?:- )?(?:name|description):[ \t]+(.*)$/.exec(l);
+    if (!m || /^["'|>]/.test(m[1])) { return null; }
+    return m[1];
+  };
+
+  test('every step name line that holds " #" is quoted, and so is every description line', () => {
+    const stepNames = lines().filter((l) => /^ {6}- name: /.test(l));
+    expect(stepNames.length).toBeGreaterThan(10);
+    expect(stepNames.filter((l) => / #/.test(l) && plainValue(l) !== null)).toEqual([]);
+    expect(lines().filter((l) => /^\s*(?:- )?(?:name|description):/.test(l) && plainValue(l) !== null && / #/.test(plainValue(l)))).toEqual([]);
+  });
+
+  test('the health step\'s line holds the full sentence inside double quotes', () => {
+    expect(lines()).toContain(`      - name: "${HEALTH_NAME}"`);
+    expect(lines().filter((l) => l.includes("Warn when a pinned model's leg died ("))).toEqual([`      - name: "${HEALTH_NAME}"`]);
+  });
+
+  // The repository has the `yaml` devDependency, so the parsed name is checked too.
+  test('parsed as YAML, the health step\'s name is the full sentence', () => {
+    const YAML = require('yaml');
+    const doc = YAML.parse(fs.readFileSync(WF, 'utf-8'));
+    const names = Object.values(doc.jobs).flatMap((j) => (j.steps || []).map((s) => s.name)).filter((n) => typeof n === 'string');
+    expect(names).toContain(HEALTH_NAME);
+    expect(names.filter((n) => n.startsWith("Warn when a pinned model's leg died"))).toEqual([HEALTH_NAME]);
   });
 });
 

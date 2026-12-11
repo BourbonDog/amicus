@@ -42,7 +42,7 @@ on:
       max_cost:
         description: Whole-run cost ceiling in USD (advisory on cold runners)
         type: string
-        # Provisional 4.00 (#307 step 5, section 16 ruling 4). It was 2.00 before step 5: seats and judges that
+        # 4.00 (#307 step 5; settled by the owner on 2026-12-11). It was 2.00 before step 5: seats and judges that
         # read the copy cost more. Three reading rounds on PR 343 cost $2.87, $2.47 and $2.75.
         default: '4.00'
       diff_cap_bytes:
@@ -130,7 +130,7 @@ jobs:
       # "Fix these first" and "Ship it". A null chair verdict (parse failure)
       # maps to `neutral` below, not `failure` — a dead chair never hard-fails.
       FAIL_ON: ${{ inputs.fail_on || 'rethink' }}
-      # Provisional 4.00 (#307 step 5, section 16 ruling 4; 2.00 before step 5; reading rounds on PR 343 cost $2.87, $2.47 and $2.75). Keep in sync with the input default.
+      # 4.00 (#307 step 5; settled by the owner on 2026-12-11; 2.00 before step 5; reading rounds on PR 343 cost $2.87, $2.47 and $2.75). Keep in sync with the input default.
       MAX_COST: ${{ inputs.max_cost || '4.00' }}
       # ⚠️ THIS is the load-bearing default, not the `default:` under workflow_call.inputs.
       # A `pull_request` trigger supplies no `inputs`, so every automatic council review on a
@@ -1141,12 +1141,15 @@ jobs:
           # are only written as plain files, and the package later withholds the engine's config files.
           # This step NEVER fails the job. Every failure writes one sanitized line to tree-fallback.txt and
           # a warning, and the run is briefing only; success writes the empty marker tree-ready. Never both.
-          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), capped
-          # at 200: by characters under a UTF-8 locale (no character is split), and by bytes under the C
-          # locale, as the old cut was. The run step carries its own copy (separate shells).
+          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), then every
+          # other C0 control (TAB, ESC and the rest) and DEL turned into ?, one for one, capped at 200: by
+          # characters under a UTF-8 locale (no character is split), and by bytes under the C locale, as the
+          # old cut was. tr works on single bytes, so C1 controls and format characters (U+202E and the
+          # like) pass through here; only the coverage step's JS turns those into ?. The run step carries
+          # its own copy (separate shells).
           # Owner-only for everything this step writes (the archive, the copy, the markers), set before the first write.
           umask 077
-          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':'); printf '%s\n' "${s:0:200}"; }
+          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':' | tr '\001-\011\013-\037\177' '[?*]'); printf '%s\n' "${s:0:200}"; }
           # The cause is written FIRST on every failure path; any cleanup after it is `|| true`, so no
           # cleanup can end the step under `bash -e` before the cause is recorded.
           tree_fallback() {
@@ -1798,9 +1801,11 @@ jobs:
           # #307 step 5: the council reads the copy the unpack step left, but only through an amicus whose
           # help names --tree-from (same predicate shape as --coverage). Any reason the copy is not used is
           # one sanitized line in tree-fallback.txt, recorded in the run folder whether or not the run succeeds.
-          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), capped
-          # at 200: by characters under a UTF-8 locale, by bytes under the C locale. A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
-          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':'); printf '%s\n' "${s:0:200}"; }
+          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), then every
+          # other C0 control and DEL turned into ?, capped at 200: by characters under a UTF-8 locale, by bytes
+          # under the C locale. tr works on single bytes, so C1 controls and format characters (U+202E and the
+          # like) pass through here; only the coverage step's JS turns those into ?. A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
+          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':' | tr '\001-\011\013-\037\177' '[?*]'); printf '%s\n' "${s:0:200}"; }
           TREE_DIR="$RUNNER_TEMP/council-tree"
           TREE_ARGS=()
           if [ -f tree-ready ]; then
@@ -1880,8 +1885,24 @@ jobs:
             # Neutral on purpose: any refusal before anything was dispatched reruns once while the copy was
             # passed, so the warning names the refusal, not the copy. One trailing period is dropped before ours is added.
             echo "::warning::the first launch was refused before anything ran: ${TREE_CAUSE%.}. Running once more, briefing only."
+            # Evidence only: the second launch overwrites council-cli.json, so the first launch's stdout (the
+            # refusal's whole error document) is kept as refused-first-launch/cli-stdout.json first. The folder
+            # exists when run.json was moved into it above, and is made here when there was no run.json. A
+            # failure here is a notice: it never stops the second launch and never ends the step.
+            if ! { [ -d "$RUN_DIR/refused-first-launch" ] || (umask 077; mkdir "$RUN_DIR/refused-first-launch"); } \
+               || ! cp council-cli.json "$RUN_DIR/refused-first-launch/cli-stdout.json"; then
+              echo "::notice::the refused first launch's output could not be kept in the run folder; the run is launched once more all the same"
+            fi
+            # --no-tree only to an amicus whose help names it (the same predicate shape as --tree-from; a longer
+            # flag such as --no-tree-judges does not match). Without it the second launch passes no tree flag at
+            # all: this job's folder is not a git repository, so that launch is briefing only either way.
+            RERUN_ARGS=()
+            case "$COUNCIL_HELP"$'\n' in
+              *"--no-tree "*|*"--no-tree="*|*"--no-tree]"*|*"--no-tree<"*|*"--no-tree"$'\n'*) RERUN_ARGS=(--no-tree) ;;
+              *) echo "::notice::the installed amicus has no --no-tree flag, so the second launch passes no tree flag: this job's folder is not a git repository, so that launch is briefing only either way" ;;
+            esac
             set +e
-            amicus council run "${ARGS[@]}" --no-tree > council-cli.json
+            amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" > council-cli.json
             EC=$?
             set -e
           fi
@@ -2001,7 +2022,7 @@ jobs:
           path: council-run/
           if-no-files-found: warn
 
-      - name: Warn when a pinned model's leg died (the #202 Lever 2 experiment may be why)
+      - name: "Warn when a pinned model's leg died (the #202 Lever 2 experiment may be why)"
         # Council #266 r1, A4. `only: ["<one-slug>"]` deliberately removes every
         # fallback, so a pinned upstream that is down, rate-limiting, or has
         # dropped the model takes that seat out of a MERGE-GATING round — and it
@@ -2148,8 +2169,8 @@ jobs:
         #     status complete, "seats ...; no judge completed" when it holds none, coverage not known when runStats
         #     is not an array)
         #   anything else                                           -> coverage not known
-        # The cause is cleaned again in the program as one_line cleans it (and its control and format characters
-        # become ?), then printed as a Markdown code
+        # The cause is cleaned again in the program as one_line cleans it (and its C1 control and format characters,
+        # which one_line cannot address, become ? too), then printed as a Markdown code
         # span (one_line removes every backtick, so nothing inside can close the span; _ < [ @ * | stay inert). Numbers are formatted by
         # hand, never by the runner's locale. The step never fails: the program's whole body is in a try, and
         # if node itself fails the line is "coverage not known".
@@ -2164,10 +2185,11 @@ jobs:
           const TOOLS = ['glob', 'grep', 'read'];
           const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
           const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-          // one_line in bash: tr -d '\r\n`%' | tr -s ':', then the first 200 characters (same order: delete, squeeze, cut;
-          // bash counts characters under a UTF-8 locale, as Array.from counts code points here). Then,
-          // beyond what bash's tr can express, every control, format, line- or paragraph-separator character
-          // (Unicode classes Cc, Cf, Zl, Zp) becomes ?, one for one, so the length does not grow.
+          // one_line in bash: tr -d '\r\n`%' | tr -s ':', then C0 controls and DEL to ?, then the first 200 characters
+          // (delete, squeeze, cut; bash counts characters under a UTF-8 locale, as Array.from counts code points here).
+          // Then every control, format, line- or paragraph-separator character (Unicode classes Cc, Cf, Zl, Zp)
+          // becomes ?, one for one, so the length does not grow: the same as bash for C0 controls and DEL, and
+          // beyond what bash's byte-wise tr can express for the rest (C1 controls, U+202E and the like).
           const oneLine = (s) => Array.from(String(s).replace(/[\r\n`%]/g, '').replace(/:+/g, ':')).slice(0, 200).join('').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
           // 1234567 -> 1,234,567, written by hand so no locale can change it.
           const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');

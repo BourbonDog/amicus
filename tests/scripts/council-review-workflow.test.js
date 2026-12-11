@@ -1131,7 +1131,8 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     const HEALTH_STEP = "Warn when a pinned model's leg died";
     const healthStep = () => {
       const y = yml();
-      return y.slice(y.indexOf(`- name: ${HEALTH_STEP}`), y.indexOf('- name: Publish the Council Review check run'));
+      // The step's name is double-quoted in the workflow (unquoted, YAML cut it at " #202").
+      return y.slice(y.indexOf(`- name: "${HEALTH_STEP}`), y.indexOf('- name: Publish the Council Review check run'));
     };
     /**
      * The routing step with its COMMENT lines removed — i.e. what the runner
@@ -1585,7 +1586,7 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
 
     test('A4 — a dead pinned leg is warned about, after the run, without ever failing the job', () => {
       const y = yml();
-      const idx = y.indexOf(`- name: ${HEALTH_STEP}`);
+      const idx = y.indexOf(`- name: "${HEALTH_STEP}`);
       expect(`the health step exists: ${idx > -1}`).toBe('the health step exists: true');
       // AFTER the council step (it reads the run it produced) and after the
       // evidence upload, so it cannot take the cancellation grace window the
