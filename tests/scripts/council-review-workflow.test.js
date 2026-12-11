@@ -3419,10 +3419,12 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         const reading = { access: 'tree', tools: { seats: ['glob', 'grep', 'read'], judges: ['glob', 'grep', 'read'] },
           parts: [{ briefingBytes: 3, shown: { bytes: 235008, files: 68 }, total: { bytes: 259403, files: 70 } }],
           tree: { source: 'folder', files: 1412, bytes: 10276045 } };
+        // The line says judges could read only when the verdict's runStats holds a judge row that completed (council round 1 on PR 343).
+        const ran = { runStats: [{ role: 'judge', status: 'complete' }] };
         const line = 'seats and judges could read a copy of the repository at the PR head (1,412 files, 9.8 MB) with glob, grep and read · diff shown: 235008 of 259403 bytes, 68 of 70 files';
-        expect(sticky(currentVerdict({ coverage: reading }), { treeReady: true }).trimEnd().split('\n').pop()).toContain(`(1 unverified) · coverage: ${line} · chair: gemini · `);
-        expect(check(currentVerdict({ coverage: reading }), { treeReady: true }).summary).toContain(`\n\nCoverage: ${line}\n\nFull evidence (reviews,`);
-        expect(sticky(currentVerdict({ coverage: reading })).trimEnd().split('\n').pop()).toContain('(1 unverified) · coverage not known · chair: gemini · ');
+        expect(sticky(currentVerdict({ coverage: reading, ...ran }), { treeReady: true }).trimEnd().split('\n').pop()).toContain(`(1 unverified) · coverage: ${line} · chair: gemini · `);
+        expect(check(currentVerdict({ coverage: reading, ...ran }), { treeReady: true }).summary).toContain(`\n\nCoverage: ${line}\n\nFull evidence (reviews,`);
+        expect(sticky(currentVerdict({ coverage: reading, ...ran })).trimEnd().split('\n').pop()).toContain('(1 unverified) · coverage not known · chair: gemini · ');
         const refused = { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 3 }] };
         expect(sticky(currentVerdict({ coverage: refused }), { treeReady: true, fallback: 'bad `x` ::error::y\n' }).trimEnd().split('\n').pop())
           .toContain('· coverage: briefing only: the copy could not be made, `bad x :error:y`, diff totals not declared · chair: gemini · ');
