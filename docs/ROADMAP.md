@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.19.0** (2026-12-09). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.20.0** (2026-12-10). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1 and v4.16.2) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window) it did so to
@@ -31,9 +31,10 @@ engine configuration loads only when trusted, an abort signals only a process am
 and v4.18.0 changed what a council may call Confirmed (a claim no judge could check is labelled
 Unchecked, and judges are shown the material the seats reviewed), and v4.19.0 changed what a
 review seat may read (a review inside a git repository gives its seats a copy of the files git
-tracks, by default, from the CLI and over MCP), so each gets a section. See `CHANGELOG.md` for what each one contained.
+tracks, by default, from the CLI and over MCP), and v4.20.0 changed what a judge may read (on a
+run with a copy, the judges and the debate legs can open files in it too, by default), so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.19.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
+**Status:** v4.0 through **v4.20.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -830,6 +831,34 @@ what it cannot see, and the run records what the seats could read.
 > reading. It changes what leaves the machine, so the copy is limited to tracked files, the
 > withheld list is by name, and the change is disclosed where users look. Judges reading the copy
 > (#307 step 4) and the CI workflow (step 5) come next, each measured on its own.
+
+## v4.20 — "A judge can open the code too" *(judges and debate legs read the seats' copy — #307 step 4; with the follow-ups from the judge-reading work)* — ✅ SHIPPED v4.20.0, 2026-12-10
+**Benefit:** a judge no longer has to take a review's word for the code a finding depends on. On a
+review run that gives its seats a copy of the repository, each Stage-2 judge and each debate leg
+can open files in the same copy with `read`, `glob` and `grep` before it votes. It is on by default
+whenever the run has a copy, and the run records whether the judges read.
+
+- **★ Judges and debate legs read the seats' copy** — a third council agent with `read`, `glob`
+  and `grep` only, confined to the copy as the seats are; `--tree-judges` and `--no-tree-judges` on
+  `council run`, `treeJudges` over MCP. The chair and every repair leg keep no tools. If the
+  copy is gone when judging starts, the judges run without tools and the run says so. *(L)*
+- **★ `--agent` is refused on a review run** — after one release of a deprecation Notice; task runs
+  keep it. `--no-tree` refuses a false word instead of ignoring it, and the new `--no-tree-judges`
+  refuses one too. *(S)*
+- **★ A fallback substitute is held to a cost cap** — and one that cannot be routed, or is over the
+  cap, is skipped with a record of why. *(M)*
+- **The copy's source read is checked and bounded** — each file is opened, checked to be the same
+  regular file amicus checked a moment before, and read no further than the byte cap. *(S)*
+- **The disclosure moved with the default** — `PRIVACY.md`, the site's privacy page, the
+  second-opinion skill and `docs/council.md` say that every file a judge or debate leg opens goes
+  to that leg's model provider, and how to turn it off. *(S)*
+> Why here: 4.19 let seats read, and the judges were still voting on claims about code they had
+> not seen. The probe before this release re-judged saved reviews with reading judges: 47 of 48
+> judge legs and 18 of 18 debate legs delivered, no false claim in the reviews written by reading
+> seats was Confirmed, and on the reviews written by blind seats the false share of Confirmed fell
+> from 34.0% to 20.5%, short of the 17.0% the bar asked for. The owner chose on by default with that miss stated. A reading judge is
+> not proof a finding is true: one opened the file a false claim rested on and still agreed. The
+> Council Review GitHub Action still makes no copy; that is #307 step 5.
 
 ## Backlog (tracked, not scheduled)
 

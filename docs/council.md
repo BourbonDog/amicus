@@ -171,7 +171,7 @@ Key semantics:
   never claims the live folder was read. The Council Review workflow's PR comment footer does not
   print this line: it prints a shorter `coverage:` text built from the briefing numbers only
   (`coverage: <n> of <m> bytes, <n> of <m> files`, or `coverage: briefing only, totals not
-  declared`) and does not mention a copy; the workflow makes no copy (as of 4.19.0). The MCP tool `amicus_council_run` takes the same four numbers as a
+  declared`) and does not mention a copy; the workflow makes no copy (as of 4.20.0). The MCP tool `amicus_council_run` takes the same four numbers as a
   `coverage` object.
 - `--timeout` is the **per-leg** timeout (existing fanout semantics); there is no run-level
   watchdog in v4.0 — bound the aggregate with your CI job timeout.
@@ -670,7 +670,7 @@ a behaviour change in 4.19.0: before it, such a run gave seats no tools. It does
   this notice.` (naming the run's own `--tools` ids). A review run with `--agent` is refused before
   this point (see [Tool access](#tool-access-per-usage---tools));
 - the Council Review GitHub Action. It runs without a checkout, so its working folder is not a git
-  repository: it stays briefing-only (as of 4.19.0), and one extra Notice appears in its log.
+  repository: it stays briefing-only (as of 4.20.0), and one extra Notice appears in its log.
 
 A `--tools webfetch`, `websearch` or `todowrite` review run is not exempt: it gains `read`,
 `glob` and `grep` on the copy as well.
