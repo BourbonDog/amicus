@@ -1,17 +1,20 @@
 # Privacy Policy
 
-**Effective date: December 9, 2026**
+**Effective date: December 11, 2026**
 
 Amicus is an open-source, local-first developer tool — a CLI, an MCP server, and
-a Claude Code plugin — that runs entirely on your own machine. This policy
-explains what happens to your data when you use it.
+a Claude Code plugin — that runs on your own machine. Its Council Review GitHub
+Action is the exception: it runs on GitHub's runners and keeps its results on
+GitHub (see "What the Council Review GitHub Action stores on GitHub" below). This
+policy explains what happens to your data when you use it.
 
 ## TL;DR
 
 - Amicus does **not** collect, transmit, or store any of your data on servers
   operated by the author. There is **no telemetry, analytics, or tracking** of
   any kind.
-- Everything Amicus stores stays **on your machine**.
+- Everything Amicus stores when you run it stays **on your machine**. The Council
+  Review GitHub Action runs on GitHub instead, and stores its results there.
 - When you run a council or fork a conversation, Amicus sends your prompts and
   context (and, for a council review inside a git repository or a review by the
   Council Review GitHub Action, the repository files a review seat, judge or debate
@@ -51,7 +54,9 @@ transmitted to the author.
   and deleted when the run ends (see "Council reviews can read a copy of your
   repository" below).
 
-You can delete this data at any time by removing the relevant files.
+You can delete this data at any time by removing the relevant files. The Council
+Review GitHub Action writes none of this to your machine: see "What the Council
+Review GitHub Action stores on GitHub" below.
 
 ## Third-party AI providers (where your content goes)
 
@@ -126,23 +131,42 @@ runs and runs with a local `--tools` id (`read`, `grep`, `glob`, `bash`) never m
 review run with `--agent` is refused), and runs outside a git repository do not make it by default. Details: [docs/council.md](./docs/council.md#seats-read-a-copy-of-the-repository).
 
 **The Council Review GitHub Action reads a copy of the pull request.** By default, the Council
-Review workflow (`.github/workflows/council-review.yml`) writes the files of the pull request's
-head commit to a folder on the GitHub Actions runner, and its review seats, judges and debate legs
-can open them with `read`, `glob` and `grep`. The chair cannot. Reviews that quote those files go
+Review workflow (`.github/workflows/council-review.yml`) writes every file git tracks at the pull
+request's head commit to a folder on the GitHub Actions runner. amicus then makes its own copy from
+that folder, and its review seats, judges and debate legs can open the files in that copy with
+`read`, `glob` and `grep`. The chair cannot. Reviews that quote those files go
 to the judges and the chair too. The copy is made from the git
 objects the job has already fetched: nothing is checked out, and nothing from the pull request is
 run. The file names and file contents those tools return are sent to the provider each model runs
 on, using the `OPENROUTER_API_KEY` secret the workflow is given, in addition to the briefing (the
 pull request's title and description, its list of changed files, its diff, and context the workflow
 adds: the env blocks of changed workflow files and, on a release pull request, recent commit
-subjects). The copy leaves out what
-every copy leaves out (listed above); in addition, links are removed, a submodule is an empty
-folder, and a Git LFS file is copied as its pointer text. A repository that calls the workflow gets
+subjects). amicus's copy leaves out what every copy leaves out (listed above), so a tracked file
+such as a `.env` file is written to the runner's folder but is not in the copy the models can open.
+In the runner's folder, links are removed, a submodule is an empty folder, and a Git LFS file is
+its pointer text. That folder is private to the job and sits in the runner's temporary folder,
+which GitHub empties when the job ends; the git objects the job fetched for the briefing hold the
+same files. A repository that calls the workflow gets
 the copy unless it passes `tree: false`, which sends the briefing alone. This repository's own pull
 requests always ask for the copy. When the copy cannot be made, the review uses the briefing alone and says
 so in a warning on the workflow run, in the coverage line of the pull request comment and the check
 summary, and in a `tree-fallback.json` file in the run's evidence artifact. Details:
 [docs/council.md](./docs/council.md#the-council-review-github-action-reads-a-copy-of-the-pr-head).
+
+**What the Council Review GitHub Action stores on GitHub.** The workflow runs on a GitHub-hosted
+runner, not on your machine, and leaves its results in the repository that runs it:
+
+- a check run and a comment on the pull request, with the verdict and the findings, which may quote
+  files the models opened;
+- an evidence artifact named `council-run` holding the whole run folder: the briefing (the pull
+  request's title, description, list of changed files and diff), every review and judge output
+  (which may quote files the models opened), the verdict, the run record and the spend ledger;
+- on a cancelled run, the spend ledger alone, as an artifact named `spend-ledger`.
+
+The copy of the pull request's files is not uploaded. GitHub keeps artifacts for the repository's
+artifact retention period (90 days unless the repository or its organization sets another), and
+anyone signed in to GitHub who can read the repository can download them: for a public repository,
+any signed-in GitHub user. Nothing goes to the author.
 
 If you use a **local** model provider (for example, Ollama), the content sent to
 that provider stays on your own machine and is not transmitted to any third
