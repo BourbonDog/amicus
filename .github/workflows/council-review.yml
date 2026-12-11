@@ -1672,16 +1672,55 @@ jobs:
           case "$COUNCIL_HELP"$'\n' in
             *"--coverage "*|*"--coverage="*|*"--coverage]"*|*"--coverage<"*|*"--coverage"$'\n'*) if [ -f coverage.json ]; then ARGS+=(--coverage coverage.json); fi ;;
           esac
+          # #307 step 5: the council reads the copy the unpack step left, but only through an amicus whose
+          # help names --tree-from (same predicate shape as --coverage). Any reason the copy is not used is
+          # one sanitized line in tree-fallback.txt, recorded in the run folder after a successful run.
+          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), capped
+          # at 200. A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
+          one_line() { tr -d '\r\n`%' | tr -s ':' | cut -c1-200; }
+          TREE_DIR="$RUNNER_TEMP/council-tree"
+          TREE_ARGS=()
+          if [ -f tree-ready ]; then
+            case "$COUNCIL_HELP"$'\n' in
+              *"--tree-from "*|*"--tree-from="*|*"--tree-from]"*|*"--tree-from<"*|*"--tree-from"$'\n'*) TREE_ARGS=(--tree-from "$TREE_DIR") ;;
+              *)
+                printf '%s\n' 'the installed amicus has no --tree-from flag' > tree-fallback.txt || true
+                echo "::warning::the council's copy is not used: the installed amicus has no --tree-from flag. This run is briefing only."
+                ;;
+            esac
+          fi
           # Project-level engine configuration is loaded only when trusted. When the routing
           # experiment's document was written, trust is turned on for this whole council run
-          # process: every directory its engine serves (the run folder, the workspace and their
-          # parents), not only the run folder. That is acceptable here only because this job checks
-          # out no pull-request code, so those directories hold only what the steps above wrote.
+          # process: every folder its engine serves and their parents (the run folder, the working
+          # folder, and the copy the package makes of the PR's files under the system temp folder),
+          # not only the run folder. That stays acceptable because the copy never holds engine
+          # configuration (the package withholds it at every depth), and the unpacked PR files sit
+          # in a folder that is a parent of none of those, which the unpack step checks.
           if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi
           set +e
-          amicus council run "${ARGS[@]}" > council-cli.json
+          amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json
           EC=$?
           set -e
+          # The ONE rerun, and only when the package refused the copy before launching anything: exit 1,
+          # the copy was asked for, and no run.json exists (a refused --tree-from writes nothing to the
+          # out-dir; RUN_DIR itself already exists, so its run.json is the test). BAD_ARGS alone would not
+          # do: every argument refusal carries it. The rerun is briefing only, and from here on everything
+          # judges the rerun: its exit code and its stdout replace the first launch's.
+          if [ "$EC" -eq 1 ] && [ -n "${TREE_ARGS[*]}" ] && [ ! -f "$RUN_DIR/run.json" ]; then
+            if ! TREE_MSG=$(node -e 'let m = ""; try { const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (j && j.error && typeof j.error.message === "string") { m = j.error.message; } } catch (e) { m = ""; } process.stdout.write(m);' council-cli.json); then
+              TREE_MSG=''
+            fi
+            if ! TREE_CAUSE=$(printf '%s' "${TREE_MSG//"$TREE_DIR"/the unpacked folder}" | one_line); then
+              TREE_CAUSE=''
+            fi
+            if [ -z "$TREE_CAUSE" ]; then TREE_CAUSE='the package refused the copy'; fi
+            printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt || true
+            echo "::warning::the council's copy was refused before launch: ${TREE_CAUSE}. Running once more, briefing only."
+            set +e
+            amicus council run "${ARGS[@]}" --no-tree > council-cli.json
+            EC=$?
+            set -e
+          fi
           # 0 = full run; 2 = degraded but reportable (fewer than 2 judges,
           # chair failure with overallVerdict null, or the cost ceiling hit
           # after the tally existed). Anything else fails the job.
@@ -1692,6 +1731,13 @@ jobs:
             echo "::error::council run exited $EC but the run dir is missing verdict.json/run.json"
             cat council-cli.json
             exit 1
+          fi
+          # Why this run had no copy, as {"cause": "<the line>"}: written by node, never spliced. The run
+          # already succeeded, so a failure here is a warning, not a failed job.
+          if [ -f tree-fallback.txt ]; then
+            if ! node -e 'const fs = require("fs"); const cause = fs.readFileSync(process.argv[1], "utf8").split("\n")[0]; fs.writeFileSync(process.argv[2], JSON.stringify({ cause }) + "\n");' tree-fallback.txt "$RUN_DIR/tree-fallback.json"; then
+              echo "::warning::the cause of this briefing-only run could not be recorded in the run folder"
+            fi
           fi
           cp council-cli.json "$RUN_DIR/cli-stdout.json"
 

@@ -53,25 +53,28 @@ const hasTools = (() => {
 })();
 /** A path as bash takes it: forward slashes, so `C:\x` is not read as escapes. */
 const bashPath = (p) => (process.platform === 'win32' ? p.replace(/\\/g, '/') : p);
+/** A run block's lines with the 10-space YAML indentation removed. */
+const dedentRun = (s) => s.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+/** The whole step named `name`, from its `- name:` line to the next step. */
+function stepTextOf(name) {
+  const y = fs.readFileSync(WF, 'utf-8');
+  const at = y.indexOf(`      - name: ${name}\n`);
+  if (at < 0) { throw new Error(`the step "${name}" is not in council-review.yml`); }
+  const end = y.indexOf('\n      - name: ', at + 1);
+  return y.slice(at, end < 0 ? y.length : end);
+}
+/** The `run:` block of the step named `name`, dedented. */
+function runBlockOf(name) {
+  const s = stepTextOf(name);
+  const at = s.indexOf('        run: |\n');
+  if (at < 0) { throw new Error(`the step "${name}" has no run block`); }
+  return dedentRun(s.slice(at + '        run: |\n'.length));
+}
 
 describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU tar${hasTools ? '' : ': SKIPPED here, not found'})`, () => {
   const yml = () => fs.readFileSync(WF, 'utf-8');
-  const dedentRun = (s) => s.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
-  /** The whole step, from its `- name:` line to the next step. */
-  function stepText() {
-    const y = yml();
-    const at = y.indexOf(`      - name: ${UNPACK_STEP}\n`);
-    if (at < 0) { throw new Error('the unpack step is not in council-review.yml'); }
-    const end = y.indexOf('\n      - name: ', at + 1);
-    return y.slice(at, end < 0 ? y.length : end);
-  }
-  /** The step's `run:` block, dedented. */
-  function runBlock() {
-    const s = stepText();
-    const at = s.indexOf('        run: |\n');
-    if (at < 0) { throw new Error('the unpack step has no run block'); }
-    return dedentRun(s.slice(at + '        run: |\n'.length));
-  }
+  const stepText = () => stepTextOf(UNPACK_STEP);
+  const runBlock = () => runBlockOf(UNPACK_STEP);
   /** The `one_line` function definition alone, as the step has it. */
   function oneLineDef() {
     const line = runBlock().split('\n').find((l) => l.startsWith('one_line() {'));
@@ -351,5 +354,217 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
     const b = runBlock();
     expect(b).toContain('${AMICUS_TREE_MAX_FILES:-20000}');
     expect(b).toContain('${AMICUS_TREE_MAX_MB:-200}');
+  });
+});
+
+// The paid step. Its block is harvested from the COUNCIL_HELP line to the line before `cp council-cli.json`
+// and executed under `bash -e` with a stub `amicus` first on the PATH: the stub prints a help text for
+// `--help`, and on every other call bumps a counter, appends its arguments to calls.log (one call per line)
+// and does what that call's number asks. Nothing real is launched and nothing is spent.
+const RUN_STEP = 'Run the adjudicated council (amicus council run, headless)';
+/** bash and node as this process finds them: the run step's block needs nothing else. */
+const hasBashNode = (() => {
+  try { return spawnSync(BASH, ['-c', 'command -v node'], { encoding: 'utf8' }).status === 0; } catch { return false; }
+})();
+
+describe(`#307 step 5: the run step (executed tests need bash and node${hasBashNode ? '' : ': SKIPPED here, not found'})`, () => {
+  /** The run step's block from the COUNCIL_HELP line to the line before `cp council-cli.json`. */
+  function harvest() {
+    const lines = runBlockOf(RUN_STEP).split('\n');
+    const from = lines.findIndex((l) => l.startsWith('COUNCIL_HELP='));
+    const to = lines.findIndex((l) => l.startsWith('cp council-cli.json'));
+    if (from < 0 || to < from) { throw new Error('the run step has no COUNCIL_HELP line before its cp council-cli.json'); }
+    return lines.slice(from, to).join('\n');
+  }
+  const HELP_TREE = 'council run <briefing.md> [--tree] [--tree-from <dir>] [--no-tree]';
+  const HELP_OLD = 'council run <briefing.md> [--critic <m>] [--debate]';
+  const MEASURED = (msg) => JSON.stringify({ schemaVersion: 2, type: 'error', ok: false, error: { code: 'BAD_ARGS', message: msg, hint: null, command: null } }, null, 2);
+  const CAP_MSG = 'Error: the tree holds more than 1 files (2 found so far). Raise the cap with AMICUS_TREE_MAX_FILES or AMICUS_TREE_MAX_MB, or choose a smaller tree. (from --tree-from)';
+  /** What a call does: print `out`, write run.json and/or verdict.json, then exit `ec`. */
+  const act = ({ out = '', run = false, verdict = false, ec = 0 }) => [
+    out ? `cat "$STUB_DIR/out-$n.txt"` : ':',
+    run ? ': > "$RUN_DIR/run.json"' : ':',
+    verdict ? ': > "$RUN_DIR/verdict.json"' : ':',
+    `exit ${ec}`,
+  ].join('\n');
+
+  /**
+   * Run the harvested block. `calls[i]` is what call i+1 does; `help` is the stub's help text;
+   * `treeReady` leaves the unpack step's marker. Returns the step's result, the logged calls and the fixture.
+   */
+  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {} }) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-runstep-'));
+    const stubDir = path.join(root, 'stub');
+    const bin = path.join(root, 'bin');
+    const work = path.join(root, 'work');
+    const temp = path.join(root, 'runner-temp');
+    for (const d of [stubDir, bin, work, temp, path.join(work, 'council-run')]) { fs.mkdirSync(d, { recursive: true }); }
+    const rt = bashPath(temp);
+    if (treeReady) { fs.writeFileSync(path.join(work, 'tree-ready'), ''); }
+    if (fallbackTxt !== null) { fs.writeFileSync(path.join(work, 'tree-fallback.txt'), fallbackTxt); }
+    for (const [i, body] of Object.entries(outs)) { fs.writeFileSync(path.join(stubDir, `out-${i}.txt`), body(rt)); }
+    const cases = calls.map((c, i) => `  ${i + 1}) ${act({ ...c, out: outs[i + 1] ? 'x' : '' }).split('\n').join('\n     ')} ;;`).join('\n');
+    const stub = [
+      '#!/usr/bin/env bash',
+      `if [ "$3" = "--help" ]; then printf '%s\\n' '${help}'; exit 0; fi`,
+      'n=$(( $(cat "$STUB_DIR/count" 2>/dev/null || echo 0) + 1 ))',
+      'echo "$n" > "$STUB_DIR/count"',
+      'printf \'%s\\n\' "$*" >> "$STUB_DIR/calls.log"',
+      'case "$n" in',
+      cases,
+      '  *) exit 99 ;;',
+      'esac',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(bin, 'amicus'), stub, { mode: 0o755 });
+    const script = `ARGS=(--models a,b --chair c)\n${harvest()}\n`;
+    const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, STUB_DIR: bashPath(stubDir), RUNNER_TEMP: rt, RUN_DIR: 'council-run' };
+    delete env.AMICUS_TRUST_PROJECT_CONFIG;
+    const r = spawnSync(BASH, ['-e', '-c', script], { cwd: work, encoding: 'utf8', env });
+    const log = fs.existsSync(path.join(stubDir, 'calls.log')) ? fs.readFileSync(path.join(stubDir, 'calls.log'), 'utf8').split('\n').filter(Boolean) : [];
+    return { r, log, root, work, rt };
+  }
+  const read = (...p) => fs.readFileSync(path.join(...p), 'utf8');
+  const has = (...p) => fs.existsSync(path.join(...p));
+  const exec = hasBashNode ? test : test.skip;
+  const OK = { run: true, verdict: true, ec: 0 };
+
+  exec('help names --tree-from and tree-ready is present: one call, with --tree-from <RUNNER_TEMP>/council-tree', () => {
+    const x = runStep({ calls: [OK] });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual([`council run --models a,b --chair c --tree-from ${x.rt}/council-tree`]);
+      expect(has(x.work, 'tree-fallback.txt')).toBe(false);
+      expect(has(x.work, 'council-run', 'tree-fallback.json')).toBe(false);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('tree-ready absent: one call, with neither --tree-from nor --no-tree', () => {
+    const x = runStep({ treeReady: false, calls: [OK] });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual(['council run --models a,b --chair c']);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('the unpack step\'s cause is carried into tree-fallback.json after a successful run', () => {
+    const x = runStep({ treeReady: false, fallbackTxt: 'the PR head could not be read\n', calls: [OK] });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual(['council run --models a,b --chair c']);
+      expect(JSON.parse(read(x.work, 'council-run', 'tree-fallback.json'))).toEqual({ cause: 'the PR head could not be read' });
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('help does not name --tree-from, tree-ready present: one call without it, and the cause says why', () => {
+    const x = runStep({ help: HELP_OLD, calls: [OK] });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual(['council run --models a,b --chair c']);
+      expect(read(x.work, 'tree-fallback.txt')).toBe('the installed amicus has no --tree-from flag\n');
+      expect(x.r.stdout).toMatch(/^::warning::.*the installed amicus has no --tree-from flag/m);
+      expect(JSON.parse(read(x.work, 'council-run', 'tree-fallback.json'))).toEqual({ cause: 'the installed amicus has no --tree-from flag' });
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('help names --tree-from only inside a longer flag: not passed', () => {
+    const x = runStep({ help: 'council run <b> [--tree-from-x <d>] [--tree-fromage]', calls: [OK] });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual(['council run --models a,b --chair c']);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('refused before launch, then a good run: two calls, the second --no-tree, the cause on one line without the unpack path', () => {
+    const x = runStep({
+      calls: [{ ec: 1 }, OK],
+      outs: { 1: (rt) => MEASURED(`Error: --tree-from '${rt}/council-tree' is not a folder that can be read`), 2: () => '{"call":2}\n' },
+    });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual([
+        `council run --models a,b --chair c --tree-from ${x.rt}/council-tree`,
+        'council run --models a,b --chair c --no-tree',
+      ]);
+      const txt = read(x.work, 'tree-fallback.txt');
+      expect(txt).toBe("Error: --tree-from 'the unpacked folder' is not a folder that can be read\n");
+      expect(txt).not.toContain(x.rt);
+      expect(JSON.parse(read(x.work, 'council-run', 'tree-fallback.json'))).toEqual({ cause: txt.slice(0, -1) });
+      expect(read(x.work, 'council-cli.json')).toBe('{"call":2}\n');
+      expect(x.r.stdout.split('\n').filter((l) => l.startsWith('::warning::'))).toHaveLength(1);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('the measured cap refusal: its message is the cause, whole and on one line', () => {
+    const x = runStep({ calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toHaveLength(2);
+      expect(read(x.work, 'tree-fallback.txt')).toBe(`${CAP_MSG}\n`);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('a refusal whose stdout is not that JSON: the cause is the generic sentence', () => {
+    const x = runStep({ calls: [{ ec: 1 }, OK], outs: { 1: () => 'not json at all\n' } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toHaveLength(2);
+      expect(read(x.work, 'tree-fallback.txt')).toBe('the package refused the copy\n');
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('refused both times: two calls, the step exits 1, and its output is the second call\'s', () => {
+    const x = runStep({ calls: [{ ec: 1 }, { ec: 1 }], outs: { 1: () => MEASURED(CAP_MSG), 2: () => '{"call":2}\n' } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(2);
+      expect(x.log[1]).toContain('--no-tree');
+      expect(read(x.work, 'council-cli.json')).toBe('{"call":2}\n');
+      expect(x.r.stdout).toMatch(/^::error::council run failed\n\{"call":2\}$/m);
+      expect(has(x.work, 'council-run', 'tree-fallback.json')).toBe(false);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('exit 1 on a run with no --tree-from: one call, the step exits 1', () => {
+    const x = runStep({ treeReady: false, calls: [{ ec: 1 }], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toEqual(['council run --models a,b --chair c']);
+      expect(has(x.work, 'tree-fallback.txt')).toBe(false);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('exit 1 after run.json was written: one call, the step exits 1 (never a second paid launch)', () => {
+    const x = runStep({ calls: [{ ec: 1, run: true }], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(1);
+      expect(x.log[0]).toContain('--tree-from');
+      expect(has(x.work, 'tree-fallback.txt')).toBe(false);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('exit 2 with run.json and verdict.json: one call, the step exits 0', () => {
+    const x = runStep({ calls: [{ run: true, verdict: true, ec: 2 }] });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toHaveLength(1);
+      expect(x.log[0]).toContain('--tree-from');
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  test('static: one_line is defined exactly twice in the workflow (unpack and run steps), byte for byte the same', () => {
+    const defs = fs.readFileSync(WF, 'utf-8').split('\n').filter((l) => /^\s*one_line\(\) \{/.test(l));
+    expect(defs).toHaveLength(2);
+    expect(defs[0]).toBe(defs[1]);
+    expect(runBlockOf(UNPACK_STEP).split('\n')).toContain(defs[0].replace(/^ {10}/, ''));
+    expect(runBlockOf(RUN_STEP).split('\n')).toContain(defs[1].replace(/^ {10}/, ''));
+  });
+
+  test('static: the copy is passed by the same --tree-from predicate shape as --coverage, and the rerun names --no-tree once', () => {
+    const b = runBlockOf(RUN_STEP);
+    expect(b).toContain(`*"--tree-from "*|*"--tree-from="*|*"--tree-from]"*|*"--tree-from<"*|*"--tree-from"$'\\n'*)`);
+    expect(b.split('amicus council run "${ARGS[@]}" --no-tree > council-cli.json').length - 1).toBe(1);
+    expect(b.split('amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json').length - 1).toBe(1);
   });
 });
