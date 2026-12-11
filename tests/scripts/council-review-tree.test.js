@@ -26,12 +26,14 @@ describe('#307 step 5: inputs', () => {
     expect(yml().split("TREE: ${{").length - 1).toBe(1);
   });
 
-  test('the cost ceiling default is 3.00 in both spellings, never 2.00', () => {
+  test('the cost ceiling default is 4.00 in both spellings, never 2.00 or 3.00', () => {
     const y = yml();
-    expect(y).toMatch(/^ {6}max_cost:\n(?: {8}.*\n)*? {8}default: '3\.00'$/m);
-    expect(y).toMatch(/^ {6}MAX_COST: \$\{\{ inputs\.max_cost \|\| '3\.00' \}\}$/m);
-    expect(y).not.toContain("default: '2.00'");
-    expect(y).not.toContain("inputs.max_cost || '2.00'");
+    expect(y).toMatch(/^ {6}max_cost:\n(?: {8}.*\n)*? {8}default: '4\.00'$/m);
+    expect(y).toMatch(/^ {6}MAX_COST: \$\{\{ inputs\.max_cost \|\| '4\.00' \}\}$/m);
+    for (const old of ['2.00', '3.00']) {
+      expect(y).not.toContain(`default: '${old}'`);
+      expect(y).not.toContain(`inputs.max_cost || '${old}'`);
+    }
   });
 });
 
@@ -396,6 +398,19 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     expect(tarAt).toBeGreaterThan(-1);
     expect(findAt).toBeGreaterThan(tarAt);
     expect(readyAt).toBeGreaterThan(findAt);
+  });
+
+  // #307 step 5, council round 1 (deepseek D4): the temporary archive and every other file the step writes is owner-only.
+  test('static: `umask 077` is the run block\'s first command, once, before anything is written; the folder\'s own umask and chmod stay', () => {
+    const lines = runBlock().split('\n');
+    const code = lines.filter((l) => l.trim() !== '' && !/^\s*#/.test(l));
+    expect(code[0]).toBe('umask 077');
+    expect(lines.filter((l) => /^\s*umask 077\s*$/.test(l))).toHaveLength(1);
+    const umaskAt = lines.indexOf('umask 077');
+    const firstWrite = lines.findIndex((l) => !/^\s*#/.test(l) && /(^|[^0-9&])>|\bmkdir\b|\brm\b|\bprintf\b|\bgit\b|\btar\b/.test(l));
+    expect(firstWrite).toBeGreaterThan(umaskAt);
+    expect(runBlock()).toContain('(umask 077; mkdir "$TREE_DIR")');
+    expect(runBlock()).toContain('chmod 700 "$TREE_DIR"');
   });
 
   test('static: the run block names no checkout, worktree, switch or restore, and never exits 1', () => {
@@ -901,7 +916,10 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     o.seatTools = seatOptIn(o, undefined);
     return buildCoverage(o, declared);
   }
-  const verdictWith = (coverage) => ({ overallVerdict: 'Ship it', ...(coverage === undefined ? {} : { coverage }) });
+  /** runStats rows as verdict.json writes them (the PR 343 round-1 evidence: `role` and `status` per leg). */
+  const stat = (model, role, status = 'complete') => ({ model, role, wasChair: false, status });
+  const STATS = [stat('gemini', 'seat'), stat('gpt', 'seat'), stat('gemini', 'judge'), stat('gpt', 'judge'), stat('deepseek', 'chair')];
+  const verdictWith = (coverage, runStats = STATS) => ({ overallVerdict: 'Ship it', ...(coverage === undefined ? {} : { coverage }), runStats });
   const DIFF = ' · diff shown: 235008 of 259403 bytes, 68 of 70 files';
   const READERS = 'coverage: seats and judges could read a copy of the repository at the PR head (1,412 files, 9.8 MB) with glob, grep and read';
 
@@ -927,6 +945,38 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     const extra = pkgCoverage();
     extra.tools.seats = ['glob', 'grep', 'read', 'webfetch'];
     expect(compose({ verdict: verdictWith(extra), treeReady: true }).line).toBe(`${READERS}${DIFF}`);
+  });
+
+  // #307 step 5, council round 1 (gpt C2): coverage.tools.judges is written before launch, so "seats and judges could
+  // read" needs a judge that completed in this run's own runStats.
+  test('judges holding the tools but no judge row completed: the "; no judge completed" form', () => {
+    const SEATS_ONLY = `coverage: seats could read a copy of the repository at the PR head (1,412 files, 9.8 MB) with glob, grep and read; no judge completed${DIFF}`;
+    for (const runStats of [
+      [],
+      [stat('gemini', 'seat'), stat('deepseek', 'chair')],
+      [stat('gemini', 'judge', 'error'), stat('gpt', 'judge', 'timeout')],
+      [stat('gemini', 'seat'), { role: 'judge' }, null, 'judge', { status: 'complete' }],
+    ]) {
+      expect(compose({ verdict: verdictWith(pkgCoverage(), runStats), treeReady: true }).line).toBe(SEATS_ONLY);
+    }
+  });
+
+  test('judges holding the tools and runStats not an array: coverage not known', () => {
+    // undefined: the key is absent (JSON.stringify drops it); verdictWith's default would supply STATS instead.
+    for (const runStats of [undefined, null, {}, 'judge', 3]) {
+      expect(compose({ verdict: { ...verdictWith(pkgCoverage()), runStats }, treeReady: true }).line).toBe('coverage not known');
+    }
+  });
+
+  test('one completed judge among failed ones is enough for "seats and judges could read"', () => {
+    const runStats = [stat('gemini', 'seat'), stat('gemini', 'judge', 'error'), stat('gpt', 'judge')];
+    expect(compose({ verdict: verdictWith(pkgCoverage(), runStats), treeReady: true }).line).toBe(`${READERS}${DIFF}`);
+  });
+
+  test('the PR 343 round-1 verdict.json (a real run that read the copy) still prints the seats-and-judges line', () => {
+    const r = compose({ verdictPath: path.join(REPO_ROOT, 'tests', 'fixtures', 'council-run-pr343-r1', 'verdict.json'), treeReady: true });
+    expect(r.status).toBe(0);
+    expect(r.line).toBe('coverage: seats and judges could read a copy of the repository at the PR head (1,763 files, 21.9 MB) with glob, grep and read · diff shown: 160677 of 160677 bytes, 8 of 8 files');
   });
 
   test('judges with no tools: the "; judges had no tools" form', () => {
@@ -1536,6 +1586,23 @@ describe(`#307 step 5: the changed-file list (the executed bash tests need ${BAS
         '  fi',
         '  ',
       ].join('\n'));
+    });
+    // #307 step 5, council round 1 (gpt C3): a reviewer that can open files the diff cut must not be told to cite only
+    // files shown in the diff. The briefing is written before the copy is known to exist, so it names no copy.
+    test('the framing asks for a concrete file, not one shown in the diff, and names no copy', () => {
+      const b = runBlockOf(BRIEF_STEP);
+      const open = b.lastIndexOf('\n{\n', b.indexOf('} > briefing.md'));
+      const pr = b.indexOf('echo "## PR: ${PR_TITLE}"', open);
+      expect(open).toBeGreaterThanOrEqual(0);
+      expect(pr).toBeGreaterThan(open);
+      const framing = b.slice(open, pr).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+      expect(framing).toContain([
+        '  echo "Cite every finding against a concrete file, and use a"',
+        '  echo "path/to/file.ext:line location whenever you can identify the line."',
+        '  echo "If you find nothing substantive, say so plainly."',
+      ].join('\n'));
+      expect(framing).not.toContain('shown in the diff');
+      expect(framing).not.toMatch(/\bcop(y|ies)\b/i);
     });
     test('the section text does not say the council can copy, open or read anything', () => {
       const b = runBlockOf(BRIEF_STEP);

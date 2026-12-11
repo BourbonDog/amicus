@@ -22,7 +22,7 @@ All notable changes to Amicus are documented here. Format follows
   A caller that does not pass the new `tree` input gets the copy when it runs this version of the
   workflow; `tree: false` restores the briefing-only review. This repository's own pull requests
   always ask for the copy.
-- **The Council Review workflow's default cost ceiling is $3.00, up from $2.00 (#307 step 5).**
+- **The Council Review workflow's default cost ceiling is $4.00, up from $2.00 (#307 step 5).**
   Seats and judges that read the copy take longer and cost more. A caller that passes `max_cost`
   keeps its own ceiling.
 

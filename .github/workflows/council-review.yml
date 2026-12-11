@@ -42,8 +42,9 @@ on:
       max_cost:
         description: Whole-run cost ceiling in USD (advisory on cold runners)
         type: string
-        # Provisional 3.00 (#307 step 5, section 16 ruling 4); the tree adds reading.
-        default: '3.00'
+        # Provisional 4.00 (#307 step 5, section 16 ruling 4; raised from 3.00 by the owner on 2026-12-11 after
+        # council round 1 on PR 343 measured $2.87): the tree adds reading.
+        default: '4.00'
       diff_cap_bytes:
         description: Max bytes of PR diff fed to the council
         type: string
@@ -129,8 +130,8 @@ jobs:
       # "Fix these first" and "Ship it". A null chair verdict (parse failure)
       # maps to `neutral` below, not `failure` — a dead chair never hard-fails.
       FAIL_ON: ${{ inputs.fail_on || 'rethink' }}
-      # Provisional 3.00 (#307 step 5, section 16 ruling 4). Keep in sync with the input default.
-      MAX_COST: ${{ inputs.max_cost || '3.00' }}
+      # Provisional 4.00 (#307 step 5, section 16 ruling 4; round 1 on PR 343 measured $2.87). Keep in sync with the input default.
+      MAX_COST: ${{ inputs.max_cost || '4.00' }}
       # ⚠️ THIS is the load-bearing default, not the `default:` under workflow_call.inputs.
       # A `pull_request` trigger supplies no `inputs`, so every automatic council review on a
       # PR takes this `||` branch — editing only the input default would have left the real
@@ -1087,9 +1088,9 @@ jobs:
           {
             echo "Review the following pull request diff for correctness bugs, security"
             echo "issues, and risky design choices. Do NOT nitpick style or formatting."
-            echo "Cite every finding against a concrete file shown in the diff, and use a"
-            echo "path/to/file.ext:line location whenever the hunk makes the line"
-            echo "identifiable. If you find nothing substantive, say so plainly."
+            echo "Cite every finding against a concrete file, and use a"
+            echo "path/to/file.ext:line location whenever you can identify the line."
+            echo "If you find nothing substantive, say so plainly."
             echo
             echo "## PR: ${PR_TITLE}"
             echo "${PR_BODY}"
@@ -1142,6 +1143,8 @@ jobs:
           # a warning, and the run is briefing only; success writes the empty marker tree-ready. Never both.
           # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), capped
           # at 200. The run step carries its own copy (separate shells).
+          # Owner-only for everything this step writes (the archive, the copy, the markers), set before the first write.
+          umask 077
           one_line() { tr -d '\r\n`%' | tr -s ':' | cut -c1-200; }
           # The cause is written FIRST on every failure path; any cleanup after it is `|| true`, so no
           # cleanup can end the step under `bash -e` before the cause is recorded.
@@ -2111,6 +2114,9 @@ jobs:
         #   access briefing-only                                    -> briefing only (+ that cause) + the diff clause
         #   access tree, a folder record with whole counts, tree-ready, seats holding glob, grep and read
         #                                                           -> what seats (and judges) could read + the diff clause
+        #     (judges holding those three: "seats and judges" only when verdict.json's runStats holds a judge row with
+        #     status complete, "seats ...; no judge completed" when it holds none, coverage not known when runStats
+        #     is not an array)
         #   anything else                                           -> coverage not known
         # The cause is cleaned again in the program as one_line cleans it (and its control and format characters
         # become ?), then printed as a Markdown code
@@ -2170,7 +2176,13 @@ jobs:
             if (cov.access === 'tree' && isObj(t) && t.source === 'folder' && isCount(t.files) && isCount(t.bytes)
               && fs.existsSync('tree-ready') && holdsTree(tools.seats)) {
               const what = 'a copy of the repository at the PR head (' + thousands(t.files) + (t.files === 1 ? ' file, ' : ' files, ') + megabytes(t.bytes) + ') with glob, grep and read';
-              if (holdsTree(tools.judges)) { return 'coverage: seats and judges could read ' + what + diffClause(p); }
+              // tools.judges is written before launch: judges count as readers only when this run's runStats shows one
+              // that completed (role "judge", status "complete"); no runStats array means the record cannot say.
+              if (holdsTree(tools.judges)) {
+                if (!Array.isArray(verdict.runStats)) { return NOT_KNOWN; }
+                if (verdict.runStats.some((r) => isObj(r) && r.role === 'judge' && r.status === 'complete')) { return 'coverage: seats and judges could read ' + what + diffClause(p); }
+                return 'coverage: seats could read ' + what + '; no judge completed' + diffClause(p);
+              }
               if (Array.isArray(tools.judges) && tools.judges.length === 0) { return 'coverage: seats could read ' + what + '; judges had no tools' + diffClause(p); }
             }
             return NOT_KNOWN;

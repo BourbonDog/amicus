@@ -236,7 +236,7 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     expect(y).toContain("CHAIR: ${{ inputs.chair || 'gemini-pro' }}");
     expect(y).toContain("CRITIC: ${{ inputs.critic || '' }}");
     expect(y).toContain("FAIL_ON: ${{ inputs.fail_on || 'rethink' }}");
-    expect(y).toContain("MAX_COST: ${{ inputs.max_cost || '3.00' }}");
+    expect(y).toContain("MAX_COST: ${{ inputs.max_cost || '4.00' }}");
     expect(y).not.toContain("'1.00'");
     // fail_on is validated to the enum before any paid step
     expect(y).toContain('none|fix|rethink');

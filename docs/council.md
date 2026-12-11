@@ -1185,11 +1185,14 @@ council could read. It is composed from the `coverage` record in `verdict.json` 
 unpack and run steps recorded:
 
 - `coverage: seats and judges could read a copy of the repository at the PR head (<n> files, <n> MB)
-  with glob, grep and read`, or `coverage: seats could read ...; judges had no tools` when the
-  judges were not given the copy;
+  with glob, grep and read` when the judges were given the copy and the verdict's `runStats` shows at
+  least one judge that completed; `coverage: seats could read ...; no judge completed` when the
+  judges were given the copy but no judge completed; `coverage: seats could read ...; judges had no
+  tools` when the judges were not given the copy;
 - `coverage: briefing only`, followed by `: the copy could not be made, <cause>` when the run fell
   back;
-- `coverage not known` when the record does not show either.
+- `coverage not known` when the record does not show either, or when the judges were given the copy
+  and the verdict has no `runStats` list to say whether any of them completed.
 
 When the verdict carries a `coverage` record, the first two forms end with how much of the diff was
 shown (`· diff shown: <n> of <m> bytes, <n> of <m> files`, or `, diff totals not declared`). When
