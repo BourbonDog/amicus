@@ -84,6 +84,8 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
     if (r.status !== 0) { throw new Error(`git ${a.join(' ')}: ${r.stderr}`); }
     return r.stdout;
   };
+  /** Files a PR's own attributes could re-encode or rewrite in the copy; each must come out as written. */
+  const REWRITABLE = { 'enc.js': 'line one\nneedle here\n', 'id.txt': '$Id$\n', 'eol.txt': 'a\nb\n' };
   /** A temp root holding `runner-temp/council-diff.git` (refs/council/head unless `noHead`) and a `work` cwd. */
   function fixture({ noHead = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-unpack-'));
@@ -96,7 +98,12 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
     fs.writeFileSync(path.join(src, 'subst.txt'), '$Format:%H$\n');
     fs.writeFileSync(path.join(src, 'sub', 'opencode.json'), '{}\n');
     fs.writeFileSync(path.join(src, '.gitattributes'), 'src/hide.js export-ignore\nsubst.txt export-subst\n');
-    git(src, 'add', '-A'); git(src, 'commit', '-q', '-m', 'head');
+    for (const [f, body] of Object.entries(REWRITABLE)) { fs.writeFileSync(path.join(src, f), body); }
+    git(src, 'add', '-A'); git(src, 'commit', '-q', '-m', 'files');
+    // The attributes for these three come in a SECOND commit: git refuses to add a file that is not
+    // UTF-16 under working-tree-encoding=UTF-16LE. refs/council/head points at this commit.
+    fs.appendFileSync(path.join(src, '.gitattributes'), 'enc.js working-tree-encoding=UTF-16LE\nid.txt ident\neol.txt text eol=crlf\n');
+    git(src, 'add', '.gitattributes'); git(src, 'commit', '-q', '-m', 'head');
     git(src, 'branch', '-M', 'main');
     const temp = path.join(root, 'runner-temp');
     fs.mkdirSync(temp);
@@ -121,12 +128,8 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
   }
   const at = (...p) => fs.existsSync(path.join(...p));
   const exec = hasTools ? test : test.skip;
-  // Git Bash's mkdir cannot apply `-m 700` on NTFS ("cannot change permissions", exit 1, measured 2026-12-11),
-  // so on Windows the step takes its fallback before it unpacks. The workflow runs on ubuntu-latest only;
-  // these two run on the Linux CI legs and skip on Windows.
-  const execPosix = hasTools && process.platform !== 'win32' ? test : test.skip;
 
-  execPosix('happy path (skipped on Windows: mkdir -m 700 fails there): a faithful copy with the PR\'s export attributes overridden, the marker and no tar left', () => {
+  exec('happy path: a faithful copy with the PR\'s own attributes overridden, the marker and no tar left', () => {
     const fx = fixture();
     try {
       const r = run(fx);
@@ -138,8 +141,13 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
       expect(at(fx.tree, 'src', 'hide.js')).toBe(true); // export-ignore did not apply
       expect(fs.readFileSync(path.join(fx.tree, 'subst.txt'), 'utf8')).toBe('$Format:%H$\n'); // export-subst did not apply
       expect(at(fx.tree, 'sub', 'opencode.json')).toBe(true); // the package withholds it later
+      // Not re-encoded (working-tree-encoding), not expanded (ident), no CRLF (text eol=crlf): the committed bytes.
+      const got = {};
+      const want = {};
+      for (const [f, body] of Object.entries(REWRITABLE)) { got[f] = fs.readFileSync(path.join(fx.tree, f)); want[f] = Buffer.from(body, 'utf8'); }
+      expect(got).toEqual(want);
       expect(at(fx.temp, 'council-tree.tar')).toBe(false);
-      expect(r.stdout).toMatch(/^::notice::.*\b5 files\b/m);
+      expect(r.stdout).toMatch(/^::notice::.*\b8 files\b/m);
       expect(r.stdout).not.toContain('::warning::');
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
@@ -180,7 +188,7 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
-  execPosix('placement (skipped on Windows: mkdir -m 700 fails there): a run folder below the unpack folder removes it and falls back', () => {
+  exec('placement: a run folder below the unpack folder removes it and falls back', () => {
     const fx = fixture();
     try {
       const r = run(fx, { RUN_DIR: `${bashPath(fx.tree)}/run` });
@@ -219,7 +227,7 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
 
   test('static: the attributes line is written before the archive, and the tar reads from stdin', () => {
     const b = runBlock();
-    const attrs = b.indexOf("'* -export-ignore -export-subst'");
+    const attrs = b.indexOf("'* -export-ignore -export-subst -ident -text -filter -working-tree-encoding'");
     expect(attrs).toBeGreaterThan(-1);
     expect(b.slice(Math.max(0, b.lastIndexOf('\n', attrs)), b.indexOf('\n', attrs))).toMatch(/(printf|echo)[^\n]*> "\$DIFF_GIT\/info\/attributes"/);
     const archive = b.indexOf('git -C "$DIFF_GIT" archive --format=tar');

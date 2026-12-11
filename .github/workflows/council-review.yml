@@ -1087,13 +1087,16 @@ jobs:
             tree_fallback "the PR head is over the copy's cap (${TREE_FILES} files, ${TREE_MB} MB)"
             exit 0
           fi
-          # The PR's own .gitattributes must not shape the copy: export-ignore would hide a file from the
-          # council and export-subst would rewrite one. The repository's info/attributes outranks the tree's.
-          if ! mkdir -p "$DIFF_GIT/info" || ! printf '%s\n' '* -export-ignore -export-subst' > "$DIFF_GIT/info/attributes"; then
+          # A PR's own .gitattributes must not hide, rewrite or re-encode a file in the copy, and the
+          # repository's info/attributes outranks the tree's. export-ignore would hide a file from the council;
+          # export-subst and ident would rewrite text ($Format:..$, $Id$); text/eol and filter would change
+          # line endings or run a driver; working-tree-encoding would re-encode a file (UTF-16 defeats grep).
+          if ! mkdir -p "$DIFF_GIT/info" || ! printf '%s\n' '* -export-ignore -export-subst -ident -text -filter -working-tree-encoding' > "$DIFF_GIT/info/attributes"; then
             tree_fallback "the PR head could not be unpacked"
             exit 0
           fi
-          if ! rm -rf "$TREE_DIR" || ! mkdir -m 700 "$TREE_DIR"; then
+          # `umask 077` for the create and `chmod 700` after it, as for the run folder.
+          if ! rm -rf "$TREE_DIR" || ! (umask 077; mkdir "$TREE_DIR") || ! chmod 700 "$TREE_DIR"; then
             tree_fallback "the PR head could not be unpacked"
             exit 0
           fi
