@@ -5,6 +5,8 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.20.0] - 2026-12-10
+
 A council release about what judges can read. On a review run that gives its seats a copy of the
 repository, the Stage-2 judges and the debate legs can now open files in the same copy with `read`,
 `glob` and `grep`, so a judge can open the code a finding depends on instead of taking the review's
@@ -12,8 +14,8 @@ word for it. This changes what leaves your machine: every file a judge or debate
 that leg's model provider. It is on by default whenever the run has a copy, from the command line
 and over MCP; `--no-tree-judges` (over MCP, `treeJudges: false`) turns it off. The chair still has
 no tools. Two flags now refuse what 4.19.0 accepted: `--agent` is no longer accepted on a review
-run (task runs keep it), and `--no-tree` refuses a value it used to ignore, unless it is a true
-word written with `=`: `--no-tree=false`, for one (write `--tree`, or drop the flag). With fallback on, a substitute is now held
+run (task runs keep it), and `--no-tree` refuses a value it used to ignore: `--no-tree=false`, for
+one, is now refused (write `--tree`, or drop the flag). Only a true word written with `=` is still accepted. With fallback on, a substitute is now held
 to your `maxCostPerMtok` (`--no-cost-gate` lifts that cap), which can change what a run spends in
 either direction, and is routed under the run's gateway setting. The upgrade notes under Changed
 cover the judges, the two refused flags and the price cap.
@@ -61,7 +63,9 @@ cover the judges, the two refused flags and the price cap.
   agent. Task runs (`--intent task`, `intent: "task"`) keep `--agent`. The launch check's refusal
   when the engine rendered the council agents differently, and the refusal when the engine cannot
   list its agents, no longer offer `--agent Plan` on a review run; on a task run they read as
-  before.
+  before. The refusal of a `--tools` id a seat may not be given (`bash`, for one) no longer offers
+  `--agent Build` on a review run either, from the command line or over MCP: it points to a task
+  run.
 - **Upgrade note (breaking): `--no-tree` takes no value but an inline true word (#307).** In
   4.19.0 `--no-tree` ignored any value given with it: `--no-tree=false`, like any other
   `--no-tree=<value>`, ran briefing-only without a word, as the bare flag does. Now `--no-tree`
@@ -155,7 +159,8 @@ cover the judges, the two refused flags and the price cap.
 
 ### Known limits of this release
 
-- **A judge that can read is not a check that a finding is true.** In the measurement above, a
+- **A judge that can read is not a check that a finding is true.** In the probe run before
+  this release (2026-12-10, one repository), a
   judge opened the file a false claim rested on and still agreed with it, and one model opened no
   files when the briefing already carried the source it needed.
 - **A judge that read the copy does not lift a raiser's `unchecked` mark.** Only judges given the
