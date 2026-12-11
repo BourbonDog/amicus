@@ -39,7 +39,8 @@ on:
       max_cost:
         description: Whole-run cost ceiling in USD (advisory on cold runners)
         type: string
-        default: '2.00'
+        # Provisional 3.00 (#307 step 5, section 16 ruling 4); the tree adds reading.
+        default: '3.00'
       diff_cap_bytes:
         description: Max bytes of PR diff fed to the council
         type: string
@@ -51,6 +52,10 @@ on:
         # exactly like findings about visible code in the verdict table, which is the real cost.
         # ⚠️ BOTH this and the `||` fallback below must move together — see the note there.
         default: '240000'
+      tree:
+        description: Give the council a read-only copy of the PR's files to read alongside the diff. Pass false for the diff-only review.
+        type: boolean
+        default: true
       require_label:
         description: Require the council-review label on the PR
         type: boolean
@@ -121,12 +126,17 @@ jobs:
       # "Fix these first" and "Ship it". A null chair verdict (parse failure)
       # maps to `neutral` below, not `failure` — a dead chair never hard-fails.
       FAIL_ON: ${{ inputs.fail_on || 'rethink' }}
-      MAX_COST: ${{ inputs.max_cost || '2.00' }}
+      # Provisional 3.00 (#307 step 5, section 16 ruling 4). Keep in sync with the input default.
+      MAX_COST: ${{ inputs.max_cost || '3.00' }}
       # ⚠️ THIS is the load-bearing default, not the `default:` under workflow_call.inputs.
       # A `pull_request` trigger supplies no `inputs`, so every automatic council review on a
       # PR takes this `||` branch — editing only the input default would have left the real
       # path at 120000 and looked like a fix that changed nothing.
       DIFF_CAP: ${{ inputs.diff_cap_bytes || '240000' }}
+      # STRING-SAFE like require_label: `inputs.tree || true` would turn an explicit
+      # false into true. format() gives 'true', 'false', or '' on a pull_request
+      # event; later steps treat anything but the exact string 'false' as on.
+      TREE: ${{ format('{0}', inputs.tree) }}
       RUN_DIR: council-run
       # ⚠️ INFRASTRUCTURE ON, NO PIN IN FORCE (#202, Lever 2). This value ships
       # BLANK: the machinery below runs on every gated council, but it writes
