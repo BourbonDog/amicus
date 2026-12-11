@@ -1180,7 +1180,8 @@ cap; it could not be read or unpacked; the pull request's head changed after thi
 head the job fetched is not the commit the check is published on, because the pull request was
 pushed in between); the installed amicus has no `--tree-from`; or amicus refused
 the first launch, for any reason, before starting anything, in which case the run is launched once
-more with `--no-tree`.
+more with `--no-tree`, and the evidence artifact keeps the refused launch's output in
+`refused-first-launch/cli-stdout.json`.
 
 **The coverage line.** The PR comment's footer and the check summary carry one line saying what the
 council could read. It is composed from the `coverage` record in `verdict.json` and from what the
