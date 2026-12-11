@@ -881,34 +881,45 @@ jobs:
           # ---- changed-file list: begin ----
           # #307 step 5: the briefing lists EVERY file the PR changes, so a reviewer knows which files exist even
           # when the diff above was cut to fit. File names are written by the PR author and go into a prompt, so
-          # each is hostile: one line, backticks removed, control characters replaced by ?, cut at 300 characters;
-          # at most 300 entries and 20,000 bytes. -z: NUL-separated fields, so no name can fake a record break.
-          # Supplementary context: any failure is a notice and an empty changed-files.md (no section), never a failed step.
+          # each is hostile: one line, backticks removed, control, bidirectional and invisible characters replaced
+          # by ?, each path cut (a rename's two at 145 characters each, so a long source cannot hide the
+          # destination; any other at 298, so the line is at most 300); at most 300 entries and 20,000 bytes.
+          # -z: NUL-separated fields, so no name can fake a record break. `%` and `::` are KEPT: the names are
+          # fenced briefing data, never echoed to this step's stdout, and stripping them would name files that
+          # do not exist. Supplementary context: any failure is a notice and an empty changed-files.md (no
+          # section), never a failed step.
           : > changed-files.md || true
+          rm -f changed-more.txt || true
           cat > changed-files.js <<'CHANGED_EOF' || true
           'use strict';
           const fs = require('fs');
           const MAX_ENTRIES = 300;
           const MAX_BYTES = 20000;
-          const MAX_LINE = 300;
-          // Backticks removed (so no name can close the fence); C0, DEL, C1, U+2028 and U+2029 become '?'.
-          const clean = (s) => s.replace(/`/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '?');
-          // Cut by code point, never inside a character.
-          const cut = (s) => Array.from(s).slice(0, MAX_LINE).join('');
+          const MAX_PATH = 298;
+          const MAX_RENAME_PATH = 145;
+          // Backticks removed (so no name can close the fence). '?' replaces: C0, DEL, C1, zero-width and
+          // directional marks (U+200B-U+200F), embeddings and overrides (U+202A-U+202E), isolates
+          // (U+2066-U+2069), the byte-order mark (U+FEFF), and the line and paragraph separators (U+2028, U+2029).
+          const clean = (s) => s.replace(/`/g, '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/g, '?');
+          // Cut by code point, never inside a character; a cut path ends with an ellipsis, counted in the limit.
+          const cut = (s, max) => {
+            const cps = Array.from(clean(s));
+            return cps.length > max ? cps.slice(0, max - 1).join('') + '\u2026' : cps.join('');
+          };
           const fields = fs.readFileSync(process.argv[2]).toString('utf8').split('\0');
           if (fields.length && fields[fields.length - 1] === '') { fields.pop(); }
           const entries = [];
           for (let i = 0; i < fields.length;) {
             const status = fields[i++];
             if (status === '') { continue; }
-            const letter = status.charAt(0);
+            const letter = clean(status.charAt(0));
             // A rename (and a copy, which -M alone never reports) carries two paths; the score is dropped.
             if (letter === 'R' || letter === 'C') {
               const from = fields[i++] || '';
               const to = fields[i++] || '';
-              entries.push(cut(clean(letter + ' ' + from + ' -> ' + to)));
+              entries.push(letter + ' ' + cut(from, MAX_RENAME_PATH) + ' -> ' + cut(to, MAX_RENAME_PATH));
             } else {
-              entries.push(cut(clean(letter + ' ' + (fields[i++] || ''))));
+              entries.push(letter + ' ' + cut(fields[i++] || '', MAX_PATH));
             }
           }
           let out = '';
@@ -922,16 +933,19 @@ jobs:
             bytes += size;
             listed++;
           }
-          if (listed < entries.length) { out += '(' + (entries.length - listed) + ' more files not listed)\n'; }
           process.stdout.write(out);
+          // The count of names left out, a bare integer: the briefing prints its own sentence after the fence.
+          if (listed < entries.length) { fs.writeFileSync('changed-more.txt', String(entries.length - listed)); }
           CHANGED_EOF
           if git -C "$DIFF_GIT" -c core.quotepath=false diff --no-color --no-ext-diff --name-status -M -z refs/council/base...refs/council/head > changed-raw.txt; then
             if ! node changed-files.js changed-raw.txt > changed-files.md; then
               : > changed-files.md || true
+              rm -f changed-more.txt || true
               echo "::notice::the changed-file list could not be built; the briefing has no Changed files section"
             fi
           else
             : > changed-files.md || true
+            rm -f changed-more.txt || true
             echo "::notice::the changed files could not be listed from git; the briefing has no Changed files section"
           fi
           # ---- changed-file list: end ----
@@ -1079,6 +1093,9 @@ jobs:
               echo '```text'
               cat changed-files.md
               echo '```'
+              # Outside the fence: the workflow's own sentence, printed only for a bare integer.
+              MORE=$(cat changed-more.txt 2>/dev/null || true)
+              case "$MORE" in ''|*[!0-9]*) ;; *) echo "(${MORE} more files not listed)" ;; esac
               echo
             fi
             echo "## Diff"
