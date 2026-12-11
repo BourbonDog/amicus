@@ -128,15 +128,18 @@ review run with `--agent` is refused), and runs outside a git repository do not 
 **The Council Review GitHub Action reads a copy of the pull request.** By default, the Council
 Review workflow (`.github/workflows/council-review.yml`) writes the files of the pull request's
 head commit to a folder on the GitHub Actions runner, and its review seats, judges and debate legs
-can open them with `read`, `glob` and `grep`. The chair cannot. The copy is made from the git
+can open them with `read`, `glob` and `grep`. The chair cannot. Reviews that quote those files go
+to the judges and the chair too. The copy is made from the git
 objects the job has already fetched: nothing is checked out, and nothing from the pull request is
 run. The file names and file contents those tools return are sent to the provider each model runs
 on, using the `OPENROUTER_API_KEY` secret the workflow is given, in addition to the briefing (the
-pull request's description, its list of changed files and its diff). The copy leaves out what
+pull request's title and description, its list of changed files, its diff, and context the workflow
+adds: the env blocks of changed workflow files and, on a release pull request, recent commit
+subjects). The copy leaves out what
 every copy leaves out (listed above); in addition, links are removed, a submodule is an empty
 folder, and a Git LFS file is copied as its pointer text. A repository that calls the workflow gets
-the copy unless it passes `tree: false`, which sends the briefing alone; this repository's own pull
-requests always get it. When the copy cannot be made, the review uses the briefing alone and says
+the copy unless it passes `tree: false`, which sends the briefing alone. This repository's own pull
+requests always ask for the copy. When the copy cannot be made, the review uses the briefing alone and says
 so in a warning on the workflow run, in the coverage line of the pull request comment and the check
 summary, and in a `tree-fallback.json` file in the run's evidence artifact. Details:
 [docs/council.md](./docs/council.md#the-council-review-github-action-reads-a-copy-of-the-pr-head).
