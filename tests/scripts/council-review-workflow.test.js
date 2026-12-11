@@ -3144,6 +3144,9 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
   const checkAt = (y) => y.indexOf('- name: Publish the Council Review check run');
   const stickyScript = (y) => dedentRun(between(y, '          MARKER="<!-- council-review-sticky -->"', '\n          EXISTING=$(gh api', stickyAt(y)));
   const checkScript = (y) => `${dedentRun(between(y, '          # Model review text is UNTRUSTED', '          jq -n --arg sha', checkAt(y)))}\nprintf '%s' "$TITLE" > title.txt\n`;
+  // #307 step 5: the "Compose the coverage line" step's node program (its quoted heredoc body). Both scripts above
+  // now read the coverage-line.txt it writes, so the executed tests run it first, in the same folder, as CI does.
+  const coverageProgram = (y) => dedentRun(between(y, "          cat > coverage-line.js <<'COVLINE_EOF'", '\n          COVLINE_EOF\n', y.indexOf('- name: Compose the coverage line'))).replace(/^[^\n]*\n/, '');
 
   // Runs everywhere: the harvest itself is what rots first.
   describe('harvest and structure (no jq needed)', () => {
@@ -3153,6 +3156,11 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
       expect(stickyScript(y)).not.toContain('gh api');
       expect(checkScript(y)).toContain('TITLE=$(jq');
       expect(checkScript(y)).not.toContain('gh api');
+      // #307 step 5: both harvested scripts read the composed line, and the program is harvested too.
+      expect(stickyScript(y)).toContain('[ -s coverage-line.txt ]');
+      expect(checkScript(y)).toContain('[ -s coverage-line.txt ]');
+      expect(coverageProgram(y)).toContain("'coverage not known'");
+      expect(coverageProgram(y).startsWith("'use strict';")).toBe(true);
     });
     test('the Unchecked section sits after Contested and before Disputed, in a <details>', () => {
       const s = stickyScript(y);
@@ -3246,7 +3254,9 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
     });
 
     /** Runs a step script in a fresh run folder; returns the files it wrote. */
-    function runStep(script, verdict, { tallyInput } = {}) {
+    // `compose`: first run the coverage step's program in the same folder (the new workflow's order); the baseline
+    // runs never do, and its steps never read coverage-line.txt. `treeReady` / `fallback`: the two markers.
+    function runStep(script, verdict, { tallyInput, compose = false, treeReady = false, fallback = null } = {}) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-b5-'));
       try {
         const runDir = path.join(dir, 'run');
@@ -3254,6 +3264,13 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         fs.writeFileSync(path.join(runDir, 'verdict.json'), JSON.stringify(verdict));
         fs.writeFileSync(path.join(runDir, 'tally-input.json'), JSON.stringify(tallyInput || { findings: verdict.findings.map((f) => ({ id: f.id, claim: f.claim, location: 'none' })) }));
         fs.writeFileSync(path.join(runDir, 'run.json'), JSON.stringify({ status: 'complete', stages: [{ name: 'stage1', status: 'complete' }], usage: { cost: { amount: 0.1234, source: 'openrouter' } }, degrades: [] }));
+        if (treeReady) { fs.writeFileSync(path.join(dir, 'tree-ready'), ''); }
+        if (fallback !== null) { fs.writeFileSync(path.join(dir, 'tree-fallback.txt'), fallback); }
+        if (compose) {
+          fs.writeFileSync(path.join(dir, 'coverage-line.js'), coverageProgram(now));
+          const c = spawnSync(process.execPath, ['coverage-line.js', path.join(runDir, 'verdict.json')], { cwd: dir, encoding: 'utf8' });
+          if (c.status !== 0 || !fs.existsSync(path.join(dir, 'coverage-line.txt'))) { throw new Error(`coverage-line.js failed (exit ${c.status}): ${c.stderr}`); }
+        }
         const r = spawnSync('bash', ['-e', '-c', script], {
           cwd: dir, encoding: 'utf8',
           env: { ...process.env, RUN_DIR: runDir, MODELS: 'glm,qwen', CHAIR: 'gemini', FAIL_ON: 'rethink', RUN_URL: 'https://example.invalid/run/1', GH_REPO: 'o/r', PR_NUMBER: '1', HEAD_SHA: 'abc' },
@@ -3264,8 +3281,8 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
       } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     }
     const now = fs.readFileSync(WF, 'utf-8');
-    const sticky = (v, o) => runStep(stickyScript(now), v, o).comment;
-    const check = (v, o) => runStep(checkScript(now), v, o);
+    const sticky = (v, o) => runStep(stickyScript(now), v, { ...o, compose: true }).comment;
+    const check = (v, o) => runStep(checkScript(now), v, { ...o, compose: true });
 
     describe('a verdict from the released amicus (none of the new keys): byte-identical to the baseline', () => {
       const variants = {
@@ -3347,7 +3364,10 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         expect(b).toContain('| Confirmed | Contested | Disputed | Singleton | Unchecked |\n|---|---|---|---|---|\n| 1 | 1 | 0 | 1 | 1 |\n');
       });
       test('the footer carries the coverage segment before the chair, in the SEATS_LINE pattern', () => {
-        expect(body().trimEnd().split('\n').pop()).toContain('seats reviewed: 3 of 4 (1 unverified) · coverage: 239995 of 2853750 bytes, 60 of 521 files · chair: gemini · ');
+        expect(body().trimEnd().split('\n').pop()).toContain('seats reviewed: 3 of 4 (1 unverified) · coverage: briefing only · diff shown: 239995 of 2853750 bytes, 60 of 521 files · chair: gemini · ');
+      });
+      test('#307 step 5: the check summary carries the same line, capitalised, as its own paragraph directly above "Full evidence"', () => {
+        expect(check(uncheckedVerdict()).summary).toContain('\n\nCoverage: briefing only · diff shown: 239995 of 2853750 bytes, 60 of 521 files\n\nFull evidence (reviews,');
       });
       test('annotations stay Confirmed-only: the Unchecked finding is not annotated', () => {
         const c = check(uncheckedVerdict());
@@ -3356,22 +3376,43 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
     });
 
     describe('coverage without totals, and an Unchecked finding without a count', () => {
-      test('a coverage record with no shown/total: "briefing only, totals not declared"', () => {
+      test('a coverage record with no shown/total: "briefing only, diff totals not declared"', () => {
         const v = currentVerdict({ coverage: { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 5000 }] } });
-        expect(sticky(v).trimEnd().split('\n').pop()).toContain('seats reviewed: 3 of 4 (1 unverified) · coverage: briefing only, totals not declared · chair: gemini · ');
+        expect(sticky(v).trimEnd().split('\n').pop()).toContain('seats reviewed: 3 of 4 (1 unverified) · coverage: briefing only, diff totals not declared · chair: gemini · ');
       });
       test('a cut judge material adds "judge material: N of M characters" to the footer; uncut, non-numeric or missing adds nothing', () => {
         const part = (jm) => ({ briefingBytes: 5000, shown: { bytes: 10, files: 1 }, total: { bytes: 20, files: 2 }, ...(jm === undefined ? {} : { judgeMaterial: jm }) });
         const last = (jm) => sticky(currentVerdict({ coverage: { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [part(jm)] } })).trimEnd().split('\n').pop();
-        expect(last({ shown: 299000, total: 1234567 })).toContain('coverage: 10 of 20 bytes, 1 of 2 files, judge material: 299000 of 1234567 characters · chair: gemini · ');
+        expect(last({ shown: 299000, total: 1234567 })).toContain('coverage: briefing only · diff shown: 10 of 20 bytes, 1 of 2 files, judge material: 299000 of 1234567 characters · chair: gemini · ');
         for (const jm of [{ shown: 5, total: 5 }, { shown: 'a', total: 9 }, { shown: 1 }, null, undefined]) {
-          expect(last(jm)).toContain('coverage: 10 of 20 bytes, 1 of 2 files · chair: gemini · ');
+          expect(last(jm)).toContain('coverage: briefing only · diff shown: 10 of 20 bytes, 1 of 2 files · chair: gemini · ');
         }
       });
       test('a malformed coverage block does not end the step', () => {
-        for (const coverage of [{ parts: 'x' }, { parts: [{ shown: 'many', total: { bytes: 1, files: 1 } }] }, { parts: [] }]) {
-          expect(sticky(currentVerdict({ coverage })).trimEnd().split('\n').pop()).toContain('coverage: briefing only, totals not declared · chair: gemini');
+        // #307 step 5: a record with no access value says nothing about what was read, so "coverage not known";
+        // with access briefing-only, malformed parts read as "diff totals not declared".
+        for (const parts of ['x', [{ shown: 'many', total: { bytes: 1, files: 1 } }], []]) {
+          expect(sticky(currentVerdict({ coverage: { parts } })).trimEnd().split('\n').pop()).toContain('coverage not known · chair: gemini');
+          expect(sticky(currentVerdict({ coverage: { access: 'briefing-only', parts } })).trimEnd().split('\n').pop()).toContain('coverage: briefing only, diff totals not declared · chair: gemini');
         }
+      });
+      test('#307 step 5: a reading run and a refused copy, end to end through both consumers', () => {
+        const reading = { access: 'tree', tools: { seats: ['glob', 'grep', 'read'], judges: ['glob', 'grep', 'read'] },
+          parts: [{ briefingBytes: 3, shown: { bytes: 235008, files: 68 }, total: { bytes: 259403, files: 70 } }],
+          tree: { source: 'folder', files: 1412, bytes: 10276045 } };
+        const line = 'seats and judges could read a copy of the repository at the PR head (1,412 files, 9.8 MB) with glob, grep and read · diff shown: 235008 of 259403 bytes, 68 of 70 files';
+        expect(sticky(currentVerdict({ coverage: reading }), { treeReady: true }).trimEnd().split('\n').pop()).toContain(`(1 unverified) · coverage: ${line} · chair: gemini · `);
+        expect(check(currentVerdict({ coverage: reading }), { treeReady: true }).summary).toContain(`\n\nCoverage: ${line}\n\nFull evidence (reviews,`);
+        expect(sticky(currentVerdict({ coverage: reading })).trimEnd().split('\n').pop()).toContain('(1 unverified) · coverage not known · chair: gemini · ');
+        const refused = { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 3 }] };
+        expect(sticky(currentVerdict({ coverage: refused }), { treeReady: true, fallback: 'bad `x` ::error::y\n' }).trimEnd().split('\n').pop())
+          .toContain('· coverage: briefing only: the copy could not be made, bad x :error:y, diff totals not declared · chair: gemini · ');
+      });
+      test('#307 step 5: no coverage record but a tree-fallback.txt: the footer and the summary say the copy could not be made', () => {
+        const v = currentVerdict();
+        const o = { fallback: 'the installed amicus has no --tree-from flag\n' };
+        expect(sticky(v, o).trimEnd().split('\n').pop()).toContain('· coverage: briefing only: the copy could not be made, the installed amicus has no --tree-from flag · chair: gemini · ');
+        expect(check(v, o).summary).toContain('\n\nCoverage: briefing only: the copy could not be made, the installed amicus has no --tree-from flag\n\nFull evidence');
       });
       test('no coverage key: no coverage segment at all', () => {
         expect(sticky(currentVerdict()).trimEnd().split('\n').pop()).not.toContain('coverage');

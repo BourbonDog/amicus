@@ -614,3 +614,300 @@ describe(`#307 step 5: the run step (executed tests need bash and node${hasBashN
     expect(b.split('amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json').length - 1).toBe(1);
   });
 });
+
+// #307 step 5, Task 4: one line saying what the council could read, in the comment footer and the check summary.
+// The step writes its program as a quoted heredoc and runs it with node; here the program is harvested and run
+// with this process's own node in a temp folder (no bash, no jq), so these tests run on every platform.
+const COVERAGE_STEP = 'Compose the coverage line';
+const COVERAGE_OPEN = "cat > coverage-line.js <<'COVLINE_EOF'";
+
+describe('#307 step 5: the coverage line', () => {
+  const { buildCoverage } = require('../../src/council/coverage');
+  const { seatOptIn, TREE_TOOL_IDS } = require('../../src/council/seat-dir');
+  const REPO_ROOT = path.join(__dirname, '..', '..');
+  /** The heredoc body as the runner writes it to coverage-line.js. */
+  function program() {
+    const b = runBlockOf(COVERAGE_STEP);
+    const at = b.indexOf(COVERAGE_OPEN);
+    if (at < 0) { throw new Error('the coverage step does not write coverage-line.js from a quoted heredoc'); }
+    const start = b.indexOf('\n', at) + 1;
+    const end = b.indexOf('\nCOVLINE_EOF\n', start);
+    if (end < 0) { throw new Error('the coverage-line.js heredoc has no COVLINE_EOF line'); }
+    return b.slice(start, end + 1);
+  }
+  /**
+   * Run the program in a fresh work folder. `verdict`: an object (written as JSON) or a string (written as is);
+   * undefined writes no verdict.json. `verdictPath` overrides the path passed. Returns status, stderr and the line.
+   */
+  function compose({ verdict, treeReady = false, fallback = null, verdictPath } = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-covline-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'council-run'));
+      if (verdict !== undefined) {
+        fs.writeFileSync(path.join(dir, 'council-run', 'verdict.json'), typeof verdict === 'string' ? verdict : JSON.stringify(verdict));
+      }
+      if (treeReady) { fs.writeFileSync(path.join(dir, 'tree-ready'), ''); }
+      if (fallback !== null) { fs.writeFileSync(path.join(dir, 'tree-fallback.txt'), fallback); }
+      fs.writeFileSync(path.join(dir, 'coverage-line.js'), program());
+      const r = spawnSync(process.execPath, ['coverage-line.js', verdictPath || 'council-run/verdict.json'], { cwd: dir, encoding: 'utf8' });
+      const out = path.join(dir, 'coverage-line.txt');
+      return { status: r.status, stderr: r.stderr, line: fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null };
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  /** A coverage record exactly as the package builds one (src/council/coverage.js :: buildCoverage). */
+  const DECLARED = { bytesShown: 235008, bytesTotal: 259403, filesShown: 68, filesTotal: 70 };
+  function pkgCoverage({ tree = true, judgeTree = true, declared = DECLARED, briefing = 'abc' } = {}) {
+    const o = { briefing, judgeTree, ...(tree ? { tree: { source: 'folder', dir: '/runner/council-tree', files: 1412, bytes: 10276045 } } : {}) };
+    o.seatTools = seatOptIn(o, undefined);
+    return buildCoverage(o, declared);
+  }
+  const verdictWith = (coverage) => ({ overallVerdict: 'Ship it', ...(coverage === undefined ? {} : { coverage }) });
+  const DIFF = ' · diff shown: 235008 of 259403 bytes, 68 of 70 files';
+  const READERS = 'coverage: seats and judges could read a copy of the repository at the PR head (1,412 files, 9.8 MB) with glob, grep and read';
+
+  test('the fixtures are the package\'s own shape: a reading run\'s seats and judges hold TREE_TOOL_IDS', () => {
+    const c = pkgCoverage();
+    expect(c.access).toBe('tree');
+    expect(c.tree).toEqual({ source: 'folder', files: 1412, bytes: 10276045 });
+    expect([...c.tools.seats].sort()).toEqual([...TREE_TOOL_IDS].sort());
+    expect([...c.tools.judges].sort()).toEqual([...TREE_TOOL_IDS].sort());
+  });
+
+  test('a copy run, judges reading: the readers clause and the diff clause', () => {
+    const r = compose({ verdict: verdictWith(pkgCoverage()), treeReady: true });
+    expect(r.status).toBe(0);
+    expect(r.line).toBe(`${READERS}${DIFF}`);
+  });
+
+  test('the tools are judged as a set: order does not matter, and the printed words stay "glob, grep and read"', () => {
+    const c = pkgCoverage();
+    c.tools.seats = ['read', 'grep', 'glob'];
+    c.tools.judges = ['grep', 'read', 'glob'];
+    expect(compose({ verdict: verdictWith(c), treeReady: true }).line).toBe(`${READERS}${DIFF}`);
+    const extra = pkgCoverage();
+    extra.tools.seats = ['glob', 'grep', 'read', 'webfetch'];
+    expect(compose({ verdict: verdictWith(extra), treeReady: true }).line).toBe(`${READERS}${DIFF}`);
+  });
+
+  test('judges with no tools: the "; judges had no tools" form', () => {
+    const r = compose({ verdict: verdictWith(pkgCoverage({ judgeTree: false })), treeReady: true });
+    expect(pkgCoverage({ judgeTree: false }).tools.judges).toEqual([]);
+    expect(r.line).toBe(`coverage: seats could read a copy of the repository at the PR head (1,412 files, 9.8 MB) with glob, grep and read; judges had no tools${DIFF}`);
+  });
+
+  test('judges with some other tools value: coverage not known', () => {
+    for (const judges of [['agent:Plan'], ['glob', 'grep'], 'glob,grep,read', null, undefined, [1, 2, 3]]) {
+      const c = pkgCoverage();
+      c.tools.judges = judges;
+      expect(compose({ verdict: verdictWith(c), treeReady: true }).line).toBe('coverage not known');
+    }
+  });
+
+  test('access "tree", seats ["agent:Plan"], no tree record: coverage not known', () => {
+    const c = { access: 'tree', tools: { seats: ['agent:Plan'], judges: ['agent:Plan'] }, parts: [{ briefingBytes: 3 }] };
+    expect(compose({ verdict: verdictWith(c), treeReady: true }).line).toBe('coverage not known');
+  });
+
+  test('access "tree" with a valid tree whose source is "ref": coverage not known', () => {
+    const c = pkgCoverage();
+    c.tree = { source: 'ref', ref: 'HEAD', files: 1412, bytes: 10276045 };
+    expect(compose({ verdict: verdictWith(c), treeReady: true }).line).toBe('coverage not known');
+  });
+
+  test('access "tree", a valid folder record, but no tree-ready marker: coverage not known', () => {
+    expect(compose({ verdict: verdictWith(pkgCoverage()), treeReady: false }).line).toBe('coverage not known');
+  });
+
+  test('access "tree", seats missing one of the three, or a tree with counts that are not whole numbers: coverage not known', () => {
+    const noGrep = pkgCoverage(); noGrep.tools.seats = ['glob', 'read'];
+    const frac = pkgCoverage(); frac.tree.files = 1.5;
+    const neg = pkgCoverage(); neg.tree.bytes = -1;
+    const str = pkgCoverage(); str.tree.bytes = '10276045';
+    for (const c of [noGrep, frac, neg, str]) {
+      expect(compose({ verdict: verdictWith(c), treeReady: true }).line).toBe('coverage not known');
+    }
+  });
+
+  test('an access value that is neither: coverage not known', () => {
+    for (const access of ['live', undefined, null, 7]) {
+      const c = pkgCoverage(); c.access = access;
+      expect(compose({ verdict: verdictWith(c), treeReady: true }).line).toBe('coverage not known');
+    }
+  });
+
+  test('briefing only, with totals: "coverage: briefing only" and the diff clause', () => {
+    const c = pkgCoverage({ tree: false, judgeTree: false });
+    expect(c.access).toBe('briefing-only');
+    expect(compose({ verdict: verdictWith(c) }).line).toBe(`coverage: briefing only${DIFF}`);
+  });
+
+  test('briefing only, the copy refused: the cause from tree-fallback.txt', () => {
+    const c = pkgCoverage({ tree: false, judgeTree: false });
+    const r = compose({ verdict: verdictWith(c), fallback: "the PR head is over the copy's cap (20001 files, 12 MB)\n" });
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, the PR head is over the copy's cap (20001 files, 12 MB)${DIFF}`);
+  });
+
+  test('tree-ready AND tree-fallback.txt (a refused launch, then the briefing-only rerun): the "could not be made" line', () => {
+    const c = pkgCoverage({ tree: false, judgeTree: false });
+    const r = compose({ verdict: verdictWith(c), treeReady: true, fallback: 'Error: refused here.\n' });
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, Error: refused here.${DIFF}`);
+  });
+
+  test('briefing only with no totals: ", diff totals not declared"', () => {
+    const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
+    expect(compose({ verdict: verdictWith(c) }).line).toBe('coverage: briefing only, diff totals not declared');
+    for (const parts of ['x', [], [{ shown: 'many', total: { bytes: 1, files: 1 } }], [{ shown: { bytes: 1.5, files: 1 }, total: { bytes: 2, files: 1 } }], null]) {
+      expect(compose({ verdict: verdictWith({ access: 'briefing-only', tools: { seats: [], judges: [] }, parts }) }).line)
+        .toBe('coverage: briefing only, diff totals not declared');
+    }
+  });
+
+  test('a cut judge material adds the existing clause, unchanged in wording; uncut, non-numeric or missing adds nothing', () => {
+    const part = (jm) => ({ briefingBytes: 5000, shown: { bytes: 10, files: 1 }, total: { bytes: 20, files: 2 }, ...(jm === undefined ? {} : { judgeMaterial: jm }) });
+    const line = (jm) => compose({ verdict: verdictWith({ access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [part(jm)] }) }).line;
+    expect(line({ shown: 299000, total: 1234567 })).toBe('coverage: briefing only · diff shown: 10 of 20 bytes, 1 of 2 files, judge material: 299000 of 1234567 characters');
+    for (const jm of [{ shown: 5, total: 5 }, { shown: 'a', total: 9 }, { shown: 1 }, null, undefined]) {
+      expect(line(jm)).toBe('coverage: briefing only · diff shown: 10 of 20 bytes, 1 of 2 files');
+    }
+    const noTotals = compose({ verdict: verdictWith({ access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 9, judgeMaterial: { shown: 1, total: 9 } }] }) }).line;
+    expect(noTotals).toBe('coverage: briefing only, diff totals not declared, judge material: 1 of 9 characters');
+    const reading = pkgCoverage({ briefing: 'x'.repeat(10) });
+    reading.parts[0].judgeMaterial = { shown: 4, total: 10 };
+    expect(compose({ verdict: verdictWith(reading), treeReady: true }).line).toBe(`${READERS}${DIFF}, judge material: 4 of 10 characters`);
+  });
+
+  test('no coverage key: empty output; with tree-fallback.txt, the "could not be made" line alone', () => {
+    const r = compose({ verdict: verdictWith(undefined) });
+    expect(r.status).toBe(0);
+    expect(r.line).toBe('');
+    expect(compose({ verdict: verdictWith(undefined), fallback: 'the installed amicus has no --tree-from flag\n' }).line)
+      .toBe('coverage: briefing only: the copy could not be made, the installed amicus has no --tree-from flag');
+    for (const coverage of [null, 'tree', [1], 3]) {
+      expect(compose({ verdict: verdictWith(coverage) }).line).toBe('');
+    }
+  });
+
+  test('verdict.json is not JSON, or is missing: empty output, exit 0', () => {
+    for (const v of ['{not json', '', 'null', '[]']) {
+      const r = compose({ verdict: v });
+      expect(r.status).toBe(0);
+      expect(r.line).toBe('');
+    }
+    const missing = compose({});
+    expect(missing.status).toBe(0);
+    expect(missing.line).toBe('');
+  });
+
+  test('a fallback file holding a backtick, "::error::", "%" and two lines: none of them in the output, one line', () => {
+    const c = pkgCoverage({ tree: false, judgeTree: false });
+    const r = compose({ verdict: verdictWith(c), fallback: 'bad `x` ::error::forged %0A here\r\n::warning::second line\n' });
+    expect(r.status).toBe(0);
+    expect(r.line).not.toMatch(/[`%\r\n]/);
+    expect(r.line).not.toContain('::');
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, bad x :error:forged 0A here:warning:second line${DIFF}`);
+  });
+
+  test('a long cause is cut at 200 characters', () => {
+    const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
+    const r = compose({ verdict: verdictWith(c), fallback: `${'a'.repeat(300)}\n` });
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, ${'a'.repeat(200)}, diff totals not declared`);
+  });
+
+  test('an empty fallback file: the "could not be made" line with no dangling comma', () => {
+    const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
+    expect(compose({ verdict: verdictWith(c), fallback: '' }).line).toBe('coverage: briefing only: the copy could not be made, diff totals not declared');
+  });
+
+  test('sizes and counts: thousands separators and one-decimal megabytes written by hand, never the locale', () => {
+    const line = (files, bytes) => {
+      const c = pkgCoverage({ declared: null });
+      c.tree.files = files; c.tree.bytes = bytes;
+      return compose({ verdict: verdictWith(c), treeReady: true }).line;
+    };
+    const head = (f, s) => `coverage: seats and judges could read a copy of the repository at the PR head (${f} files, ${s}) with glob, grep and read, diff totals not declared`;
+    expect(line(0, 0)).toBe(head('0', 'under 0.1 MB'));
+    expect(line(999, 52428)).toBe(head('999', 'under 0.1 MB')); // 0.04999 MB rounds to 0.0
+    expect(line(1000, 52429)).toBe(head('1,000', '0.1 MB')); // 0.05000 MB rounds to 0.1
+    expect(line(20000, 200 * 1024 * 1024)).toBe(head('20,000', '200.0 MB'));
+    expect(line(1234567, 1500 * 1024 * 1024)).toBe(head('1,234,567', '1,500.0 MB'));
+    expect(program()).not.toContain('toLocaleString');
+    expect(program()).not.toContain('Intl');
+  });
+
+  test('the three fixture run folders each give a line or nothing, without throwing', () => {
+    for (const name of ['council-run-complete', 'council-run-degraded', 'council-run-live']) {
+      const r = compose({ verdictPath: path.join(REPO_ROOT, 'tests', 'fixtures', name, 'verdict.json') });
+      expect(r.status).toBe(0);
+      expect(r.stderr).toBe('');
+      expect(typeof r.line).toBe('string');
+      expect(r.line).not.toContain('\n');
+    }
+  });
+
+  test('the output is one line with no trailing separator or newline', () => {
+    const r = compose({ verdict: verdictWith(pkgCoverage()), treeReady: true });
+    expect(r.line).not.toMatch(/\n$/);
+    expect(r.line).not.toMatch(/ · $/);
+  });
+
+  // The cause is cleaned in JS the way one_line cleans it in bash. Run both on the same hostile text.
+  (hasBashNode ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text${hasBashNode ? '' : ' (SKIPPED here: no bash)'}`, () => {
+    const oneLine = fs.readFileSync(WF, 'utf-8').split('\n').find((l) => /^\s*one_line\(\) \{/.test(l)).trim();
+    const hostile = `::error::x \` %0A\r\n::warning::y :%: ::::z ${'q'.repeat(300)}\n`;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-oneline-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'in.txt'), hostile);
+      const b = spawnSync(BASH, ['-e', '-c', `${oneLine}\none_line < in.txt`], { cwd: dir, encoding: 'utf8' });
+      expect(b.status).toBe(0);
+      const bashCause = b.stdout.replace(/\n$/, '');
+      const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
+      const r = compose({ verdict: verdictWith(c), fallback: hostile });
+      const prefix = 'coverage: briefing only: the copy could not be made, ';
+      const suffix = ', diff totals not declared';
+      expect(r.line.startsWith(prefix)).toBe(true);
+      expect(r.line.endsWith(suffix)).toBe(true);
+      expect(r.line.slice(prefix.length, -suffix.length)).toBe(bashCause);
+      expect(bashCause.length).toBe(200);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  describe('static', () => {
+    const y = () => fs.readFileSync(WF, 'utf-8');
+    test('the new step sits after the spend receipt and before the check step, with the check step\'s if: and no continue-on-error', () => {
+      const t = y();
+      const at = t.indexOf(`      - name: ${COVERAGE_STEP}\n`);
+      expect(at).toBeGreaterThan(t.indexOf('      - name: Collect the spend receipt'));
+      expect(at).toBeLessThan(t.indexOf('      - name: Publish the Council Review check run'));
+      const s = stepTextOf(COVERAGE_STEP);
+      const checkIf = /^ {8}if: (.*)$/m.exec(stepTextOf('Publish the Council Review check run'))[1];
+      expect(/^ {8}if: (.*)$/m.exec(s)[1]).toBe(checkIf);
+      expect(s).not.toContain('continue-on-error');
+    });
+    test('the program is a quoted heredoc, compiles as the runner sees it, and its whole body is in a try', () => {
+      const b = runBlockOf(COVERAGE_STEP);
+      expect(b).toContain(COVERAGE_OPEN);
+      const vm = require('vm');
+      expect(() => new vm.Script(program())).not.toThrow();
+      expect(program()).toContain("'coverage not known'");
+      expect(program()).not.toContain('${{');
+      expect(b).toContain('node coverage-line.js "$RUN_DIR/verdict.json"');
+    });
+    test('a node failure still leaves "coverage not known", never a failed step', () => {
+      const b = runBlockOf(COVERAGE_STEP);
+      expect(b).toMatch(/if ! node coverage-line\.js "\$RUN_DIR\/verdict\.json"; then\n[\s\S]*?printf '%s' 'coverage not known' > coverage-line\.txt \|\| true\n/);
+    });
+    test('the comment step and the check step both read coverage-line.txt, and the old jq expression is gone', () => {
+      const sticky = runBlockOf('Post sticky PR comment');
+      const check = runBlockOf('Publish the Council Review check run');
+      expect(sticky).toContain('[ -s coverage-line.txt ]');
+      expect(check).toContain('[ -s coverage-line.txt ]');
+      expect(y()).not.toContain('COVERAGE_LINE=$(jq');
+      expect(y()).not.toContain('(.coverage | type) == "object"');
+      expect(sticky).toContain('${SEATS_LINE}${COVERAGE_LINE}chair:');
+    });
+    test('in the check summary the line is its own capitalised paragraph directly above "Full evidence"', () => {
+      const check = runBlockOf('Publish the Council Review check run');
+      expect(check).toContain('    echo "${COV^}"\n    echo\n  fi\n  echo "Full evidence');
+    });
+  });
+});
