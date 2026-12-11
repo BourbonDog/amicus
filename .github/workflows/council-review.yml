@@ -1690,10 +1690,10 @@ jobs:
             esac
           fi
           # Project-level engine configuration is loaded only when trusted. When the routing
-          # experiment's document was written, trust is turned on for this whole council run
-          # process: every folder its engine serves and their parents (the run folder, the working
-          # folder, and the copy the package makes of the PR's files under the system temp folder),
-          # not only the run folder. That stays acceptable because the copy never holds engine
+          # experiment's document was written, trust is turned on for every launch in this step (one,
+          # or two after a refusal before launch): every folder its engine serves and their parents
+          # (the run folder, the working folder, and the copy the package makes of the PR's files
+          # under the system temp folder), not only the run folder. That stays acceptable because the copy never holds engine
           # configuration (the package withholds it at every depth), and the unpacked PR files sit
           # in a folder that is a parent of none of those, which the unpack step checks.
           if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi
@@ -1715,7 +1715,9 @@ jobs:
             fi
             if [ -z "$TREE_CAUSE" ]; then TREE_CAUSE='the package refused the copy'; fi
             printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt || true
-            echo "::warning::the council's copy was refused before launch: ${TREE_CAUSE}. Running once more, briefing only."
+            # Neutral on purpose: any refusal before launch reruns once while the copy was passed, so the
+            # warning names the refusal, not the copy. One trailing period is dropped before ours is added.
+            echo "::warning::the first launch was refused before anything ran: ${TREE_CAUSE%.}. Running once more, briefing only."
             set +e
             amicus council run "${ARGS[@]}" --no-tree > council-cli.json
             EC=$?

@@ -491,7 +491,53 @@ describe(`#307 step 5: the run step (executed tests need bash and node${hasBashN
       expect(txt).not.toContain(x.rt);
       expect(JSON.parse(read(x.work, 'council-run', 'tree-fallback.json'))).toEqual({ cause: txt.slice(0, -1) });
       expect(read(x.work, 'council-cli.json')).toBe('{"call":2}\n');
-      expect(x.r.stdout.split('\n').filter((l) => l.startsWith('::warning::'))).toHaveLength(1);
+      expect(x.r.stdout.split('\n').filter((l) => l.startsWith('::warning::'))).toEqual([
+        "::warning::the first launch was refused before anything ran: Error: --tree-from 'the unpacked folder' is not a folder that can be read. Running once more, briefing only.",
+      ]);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('a cause that ends in a period gets one period in the warning, not two', () => {
+    const x = runStep({ calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED('Error: refused here.') } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(read(x.work, 'tree-fallback.txt')).toBe('Error: refused here.\n');
+      expect(x.r.stdout).toMatch(/^::warning::the first launch was refused before anything ran: Error: refused here\. Running once more, briefing only\.$/m);
+      expect(x.r.stdout).not.toContain('..');
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('hostile refusal text: one warning line, nothing that can act, the cause one line of at most 200', () => {
+    const hostile = `::error::x \` %0A${'\n'}::warning::y ${'z'.repeat(300)}`;
+    const x = runStep({ calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED(hostile) } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toHaveLength(2);
+      const warnings = x.r.stdout.split('\n').filter((l) => l.startsWith('::warning::'));
+      expect(warnings).toHaveLength(1);
+      expect(x.r.stdout.split('\n').filter((l) => l.includes('::error::'))).toEqual([]);
+      const txt = read(x.work, 'tree-fallback.txt');
+      expect(txt.endsWith('\n')).toBe(true);
+      const line = txt.slice(0, -1);
+      expect(line).not.toMatch(/[\r\n`%]/);
+      expect(line).not.toContain('::');
+      expect(line.length).toBeLessThanOrEqual(200);
+      expect(line.startsWith(':error:x  0A:warning:y z')).toBe(true);
+      const rest = warnings[0].slice('::warning::'.length);
+      expect(rest).not.toMatch(/[`%]/);
+      expect(rest).not.toContain('::');
+      expect(JSON.parse(read(x.work, 'council-run', 'tree-fallback.json'))).toEqual({ cause: line });
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('exit 2 with no run.json while --tree-from was passed: one call, the step exits 1, no cause written', () => {
+    const x = runStep({ calls: [{ ec: 2 }], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(1);
+      expect(x.log[0]).toContain('--tree-from');
+      expect(has(x.work, 'tree-fallback.txt')).toBe(false);
+      expect(x.r.stdout).toContain('::error::council run exited 2 but the run dir is missing verdict.json/run.json');
     } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
   });
 
