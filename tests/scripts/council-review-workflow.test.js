@@ -3313,6 +3313,25 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
       });
     });
 
+    // #307 step 5: coverage-line.txt ABSENT, not merely empty (`compose` left false, so nothing writes it, as when
+    // the compose step did not run): each consumer adds nothing and does not fail. Unproven on Windows (jq-gated).
+    describe('coverage-line.txt absent (not merely empty)', () => {
+      test('the comment footer script runs and its body is the baseline\'s', () => {
+        const v = currentVerdict();
+        const after = runStep(stickyScript(now), v).comment;
+        expect(after).toBe(runStep(stickyScript(baselineYml), v).comment);
+        expect(after).not.toMatch(/coverage:/i);
+      });
+      test('the check summary script runs and its title and summary are the baseline\'s', () => {
+        const v = currentVerdict();
+        const before = runStep(checkScript(baselineYml), v);
+        const after = runStep(checkScript(now), v);
+        expect(after.title).toBe(before.title);
+        expect(after.summary).toBe(before.summary);
+        expect(after.summary).not.toMatch(/coverage:/i);
+      });
+    });
+
     describe('a verdict with an Unchecked finding, basis.u, tierCounts.Unchecked and a coverage block', () => {
       const body = () => sticky(uncheckedVerdict());
       test('the Unchecked section is a <details> between Contested and Disputed, with the note and /u', () => {
