@@ -21,15 +21,229 @@ describe('#307 step 5: inputs', () => {
   });
 
   test('the job env formats the tree input as a string', () => {
-    expect(yml()).toContain("TREE: ${{ format('{0}', inputs.tree) }}");
+    expect(yml()).toMatch(/^ {6}TREE: \$\{\{ format\('\{0\}', inputs\.tree\) \}\}$/m);
     expect(yml().split("TREE: ${{").length - 1).toBe(1);
   });
 
   test('the cost ceiling default is 3.00 in both spellings, never 2.00', () => {
     const y = yml();
     expect(y).toMatch(/^ {6}max_cost:\n(?: {8}.*\n)*? {8}default: '3\.00'$/m);
-    expect(y).toContain("MAX_COST: ${{ inputs.max_cost || '3.00' }}");
+    expect(y).toMatch(/^ {6}MAX_COST: \$\{\{ inputs\.max_cost \|\| '3\.00' \}\}$/m);
     expect(y).not.toContain("default: '2.00'");
     expect(y).not.toContain("inputs.max_cost || '2.00'");
+  });
+});
+
+// The step that unpacks the PR head into a plain folder (no checkout). Its run block is harvested by the
+// step's name and executed under `bash -e` against a throwaway bare repository built here, with no network.
+const { spawnSync } = require('child_process');
+const os = require('os');
+
+const UNPACK_STEP = "Unpack the PR head for the council's copy (no checkout; nothing from it runs)";
+/** The first bash on the PATH this process runs under, as spawnSync('bash') would find it. */
+const BASH = (() => {
+  for (const d of (process.env.PATH || '').split(path.delimiter)) {
+    for (const n of ['bash', 'bash.exe']) { const f = path.join(d, n); if (d && fs.existsSync(f)) { return f; } }
+  }
+  return 'bash';
+})();
+/** git, GNU tar and realpath as that bash finds them (on Windows: Git Bash's own, not System32's tar). */
+const hasTools = (() => {
+  try { return spawnSync(BASH, ['-c', 'command -v git && tar --version | grep -q GNU && command -v realpath'], { encoding: 'utf8' }).status === 0; } catch { return false; }
+})();
+/** A path as bash takes it: forward slashes, so `C:\x` is not read as escapes. */
+const bashPath = (p) => (process.platform === 'win32' ? p.replace(/\\/g, '/') : p);
+
+describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU tar${hasTools ? '' : ': SKIPPED here, not found'})`, () => {
+  const yml = () => fs.readFileSync(WF, 'utf-8');
+  const dedentRun = (s) => s.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
+  /** The whole step, from its `- name:` line to the next step. */
+  function stepText() {
+    const y = yml();
+    const at = y.indexOf(`      - name: ${UNPACK_STEP}\n`);
+    if (at < 0) { throw new Error('the unpack step is not in council-review.yml'); }
+    const end = y.indexOf('\n      - name: ', at + 1);
+    return y.slice(at, end < 0 ? y.length : end);
+  }
+  /** The step's `run:` block, dedented. */
+  function runBlock() {
+    const s = stepText();
+    const at = s.indexOf('        run: |\n');
+    if (at < 0) { throw new Error('the unpack step has no run block'); }
+    return dedentRun(s.slice(at + '        run: |\n'.length));
+  }
+  /** The `one_line` function definition alone, as the step has it. */
+  function oneLineDef() {
+    const line = runBlock().split('\n').find((l) => l.startsWith('one_line() {'));
+    if (!line) { throw new Error('the unpack step defines no one_line'); }
+    return line;
+  }
+
+  const git = (cwd, ...a) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' });
+    if (r.status !== 0) { throw new Error(`git ${a.join(' ')}: ${r.stderr}`); }
+    return r.stdout;
+  };
+  /** A temp root holding `runner-temp/council-diff.git` (refs/council/head unless `noHead`) and a `work` cwd. */
+  function fixture({ noHead = false } = {}) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-unpack-'));
+    const src = path.join(root, 'src-repo');
+    fs.mkdirSync(path.join(src, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(src, 'sub'));
+    git(src, 'init', '-q');
+    fs.writeFileSync(path.join(src, 'a.txt'), 'a\n');
+    fs.writeFileSync(path.join(src, 'src', 'hide.js'), 'hidden\n');
+    fs.writeFileSync(path.join(src, 'subst.txt'), '$Format:%H$\n');
+    fs.writeFileSync(path.join(src, 'sub', 'opencode.json'), '{}\n');
+    fs.writeFileSync(path.join(src, '.gitattributes'), 'src/hide.js export-ignore\nsubst.txt export-subst\n');
+    git(src, 'add', '-A'); git(src, 'commit', '-q', '-m', 'head');
+    git(src, 'branch', '-M', 'main');
+    const temp = path.join(root, 'runner-temp');
+    fs.mkdirSync(temp);
+    const bare = path.join(temp, 'council-diff.git');
+    git(root, 'init', '-q', '--bare', bare);
+    git(bare, 'fetch', '-q', '--no-tags', src, `+refs/heads/main:${noHead ? 'refs/council/base' : 'refs/council/head'}`);
+    const work = path.join(root, 'work');
+    fs.mkdirSync(work);
+    return { root, temp, work, tree: path.join(temp, 'council-tree') };
+  }
+  /** Run the harvested block under `bash -e`, cwd the fixture's work folder; `env` overrides the defaults. */
+  function run(fx, env = {}) {
+    const e = { ...process.env };
+    delete e.AMICUS_TREE_MAX_FILES; delete e.AMICUS_TREE_MAX_MB; // the machine's own caps must not leak in
+    // A runner has no user or system git config; this machine's (Git for Windows sets core.autocrlf=true)
+    // would make `git archive` rewrite line endings in the copy.
+    const noConfig = path.join(fx.root, 'empty.gitconfig');
+    fs.writeFileSync(noConfig, '');
+    Object.assign(e, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: noConfig });
+    Object.assign(e, { RUNNER_TEMP: bashPath(fx.temp), RUN_DIR: 'council-run', TREE: 'true' }, env);
+    return spawnSync(BASH, ['-e', '-c', runBlock()], { cwd: fx.work, encoding: 'utf8', env: e });
+  }
+  const at = (...p) => fs.existsSync(path.join(...p));
+  const exec = hasTools ? test : test.skip;
+  // Git Bash's mkdir cannot apply `-m 700` on NTFS ("cannot change permissions", exit 1, measured 2026-12-11),
+  // so on Windows the step takes its fallback before it unpacks. The workflow runs on ubuntu-latest only;
+  // these two run on the Linux CI legs and skip on Windows.
+  const execPosix = hasTools && process.platform !== 'win32' ? test : test.skip;
+
+  execPosix('happy path (skipped on Windows: mkdir -m 700 fails there): a faithful copy with the PR\'s export attributes overridden, the marker and no tar left', () => {
+    const fx = fixture();
+    try {
+      const r = run(fx);
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+      expect(at(fx.work, 'tree-ready')).toBe(true);
+      expect(at(fx.work, 'tree-fallback.txt')).toBe(false);
+      expect(fs.readFileSync(path.join(fx.tree, 'a.txt'), 'utf8')).toBe('a\n');
+      expect(at(fx.tree, 'src', 'hide.js')).toBe(true); // export-ignore did not apply
+      expect(fs.readFileSync(path.join(fx.tree, 'subst.txt'), 'utf8')).toBe('$Format:%H$\n'); // export-subst did not apply
+      expect(at(fx.tree, 'sub', 'opencode.json')).toBe(true); // the package withholds it later
+      expect(at(fx.temp, 'council-tree.tar')).toBe(false);
+      expect(r.stdout).toMatch(/^::notice::.*\b5 files\b/m);
+      expect(r.stdout).not.toContain('::warning::');
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('TREE=false: no folder, no marker, no fallback file', () => {
+    const fx = fixture();
+    try {
+      const r = run(fx, { TREE: 'false' });
+      expect(r.status).toBe(0);
+      expect(at(fx.tree)).toBe(false);
+      expect(at(fx.work, 'tree-ready')).toBe(false);
+      expect(at(fx.work, 'tree-fallback.txt')).toBe(false);
+      expect(r.stdout).not.toContain('::warning::');
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('over the file cap: no folder, the cause in tree-fallback.txt, one warning line', () => {
+    const fx = fixture();
+    try {
+      const r = run(fx, { AMICUS_TREE_MAX_FILES: '1' });
+      expect(r.status).toBe(0);
+      expect(at(fx.tree)).toBe(false);
+      expect(at(fx.work, 'tree-ready')).toBe(false);
+      expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toMatch(/over the copy's cap \(\d+ files, \d+ MB\)/);
+      expect(r.stdout.split('\n').filter((l) => l.includes('::warning::'))).toHaveLength(1);
+      expect(r.stdout).toMatch(/^::warning::the council's copy could not be made: .*over the copy's cap.*\. This run is briefing only\.$/m);
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('refs/council/head missing: the fallback file, no folder, no marker', () => {
+    const fx = fixture({ noHead: true });
+    try {
+      const r = run(fx);
+      expect(r.status).toBe(0);
+      expect(at(fx.work, 'tree-fallback.txt')).toBe(true);
+      expect(at(fx.tree)).toBe(false);
+      expect(at(fx.work, 'tree-ready')).toBe(false);
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  execPosix('placement (skipped on Windows: mkdir -m 700 fails there): a run folder below the unpack folder removes it and falls back', () => {
+    const fx = fixture();
+    try {
+      const r = run(fx, { RUN_DIR: `${bashPath(fx.tree)}/run` });
+      expect(r.status).toBe(0);
+      expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toContain("the unpack folder is not outside the run's folders");
+      expect(at(fx.tree)).toBe(false);
+      expect(at(fx.work, 'tree-ready')).toBe(false);
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('one_line: one line of at most 200 characters, no backtick, %, newline or ::', () => {
+    const input = `a\`b%\n::warning::x${'y'.repeat(300)}`;
+    const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\nprintf '%s' "$IN" | one_line`], { encoding: 'utf8', env: { ...process.env, IN: input } });
+    expect(r.status).toBe(0);
+    expect(r.stdout.endsWith('\n')).toBe(true);
+    const out = r.stdout.slice(0, -1);
+    expect(out).not.toMatch(/[`%\r\n]/);
+    expect(out).not.toContain('::');
+    expect(out.length).toBeLessThanOrEqual(200);
+    expect(out.startsWith('ab:warning:xy')).toBe(true);
+  });
+
+  test('static: the step has the briefing step\'s condition and no env of its own', () => {
+    const s = stepText();
+    expect(s).toMatch(/^ {8}if: steps\.gate\.outputs\.available == 'true'$/m);
+    expect(s).not.toMatch(/^ {8}env:/m);
+    expect(s).not.toMatch(/secrets\.|github\.token|GH_TOKEN/);
+  });
+
+  test('static: the step directly follows the briefing step', () => {
+    const y = yml();
+    const brief = y.indexOf('      - name: Build council briefing from the PR diff\n');
+    const next = y.indexOf('\n      - name: ', brief + 1);
+    expect(y.slice(next + 1)).toMatch(new RegExp(`^ {6}- name: ${UNPACK_STEP.replace(/[()]/g, '\\$&')}\n`));
+  });
+
+  test('static: the attributes line is written before the archive, and the tar reads from stdin', () => {
+    const b = runBlock();
+    const attrs = b.indexOf("'* -export-ignore -export-subst'");
+    expect(attrs).toBeGreaterThan(-1);
+    expect(b.slice(Math.max(0, b.lastIndexOf('\n', attrs)), b.indexOf('\n', attrs))).toMatch(/(printf|echo)[^\n]*> "\$DIFF_GIT\/info\/attributes"/);
+    const archive = b.indexOf('git -C "$DIFF_GIT" archive --format=tar');
+    expect(archive).toBeGreaterThan(attrs);
+    const tarLine = b.split('\n').find((l) => /\btar -x\b/.test(l));
+    expect(tarLine).toMatch(/--no-same-owner --no-same-permissions/);
+    expect(tarLine).toMatch(/-f - [^\n]*< "\$TREE_TAR"/);
+    expect(b).not.toMatch(/\btar\b[^\n]*-f "/);
+  });
+
+  test('static: the run block names no checkout, worktree, switch or restore, and never exits 1', () => {
+    const b = runBlock();
+    expect(b).not.toMatch(/\b(checkout|worktree|switch|restore)\b/);
+    expect(b).not.toMatch(/\bexit 1\b/);
+    expect(b).not.toMatch(/actions\/checkout/);
+  });
+
+  test('static: the default caps are the package\'s (src/council/tree-snapshot.js)', () => {
+    const { resolveCaps } = require('../../src/council/tree-snapshot');
+    const caps = resolveCaps({});
+    expect(caps.files).toBe(20000);
+    expect(caps.bytes).toBe(200 * 1024 * 1024);
+    const b = runBlock();
+    expect(b).toContain('${AMICUS_TREE_MAX_FILES:-20000}');
+    expect(b).toContain('${AMICUS_TREE_MAX_MB:-200}');
   });
 });
