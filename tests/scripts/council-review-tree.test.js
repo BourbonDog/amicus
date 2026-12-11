@@ -744,13 +744,13 @@ describe('#307 step 5: the coverage line', () => {
   test('briefing only, the copy refused: the cause from tree-fallback.txt', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false });
     const r = compose({ verdict: verdictWith(c), fallback: "the PR head is over the copy's cap (20001 files, 12 MB)\n" });
-    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, the PR head is over the copy's cap (20001 files, 12 MB)${DIFF}`);
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`the PR head is over the copy's cap (20001 files, 12 MB)\`${DIFF}`);
   });
 
   test('tree-ready AND tree-fallback.txt (a refused launch, then the briefing-only rerun): the "could not be made" line', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false });
     const r = compose({ verdict: verdictWith(c), treeReady: true, fallback: 'Error: refused here.\n' });
-    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, Error: refused here.${DIFF}`);
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`Error: refused here.\`${DIFF}`);
   });
 
   test('briefing only with no totals: ", diff totals not declared"', () => {
@@ -781,7 +781,7 @@ describe('#307 step 5: the coverage line', () => {
     expect(r.status).toBe(0);
     expect(r.line).toBe('');
     expect(compose({ verdict: verdictWith(undefined), fallback: 'the installed amicus has no --tree-from flag\n' }).line)
-      .toBe('coverage: briefing only: the copy could not be made, the installed amicus has no --tree-from flag');
+      .toBe('coverage: briefing only: the copy could not be made, `the installed amicus has no --tree-from flag`');
     for (const coverage of [null, 'tree', [1], 3]) {
       expect(compose({ verdict: verdictWith(coverage) }).line).toBe('');
     }
@@ -802,15 +802,35 @@ describe('#307 step 5: the coverage line', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false });
     const r = compose({ verdict: verdictWith(c), fallback: 'bad `x` ::error::forged %0A here\r\n::warning::second line\n' });
     expect(r.status).toBe(0);
-    expect(r.line).not.toMatch(/[`%\r\n]/);
+    expect(r.line).not.toMatch(/[%\r\n]/);
     expect(r.line).not.toContain('::');
-    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, bad x :error:forged 0A here:warning:second line${DIFF}`);
+    expect(r.line.split('`')).toHaveLength(3); // exactly one code span: the two backticks the line adds, none from the cause
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`bad x :error:forged 0A here:warning:second line\`${DIFF}`);
   });
 
   test('a long cause is cut at 200 characters', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
     const r = compose({ verdict: verdictWith(c), fallback: `${'a'.repeat(300)}\n` });
-    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, ${'a'.repeat(200)}, diff totals not declared`);
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`${'a'.repeat(200)}\`, diff totals not declared`);
+  });
+
+  test('a cause with Markdown and HTML in it: inside one code span, those characters unchanged, no backtick inside', () => {
+    const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
+    const r = compose({ verdict: verdictWith(c), fallback: '_x_ <details> [a](b) @someone *y* |\n' });
+    expect(r.line).toBe('coverage: briefing only: the copy could not be made, `_x_ <details> [a](b) @someone *y* |`, diff totals not declared');
+    const span = /, `([^`]*)`, diff totals not declared$/.exec(r.line);
+    expect(span).not.toBeNull();
+    expect(span[1]).toBe('_x_ <details> [a](b) @someone *y* |');
+    expect(r.line.split('`')).toHaveLength(3);
+    const ticked = compose({ verdict: verdictWith(c), fallback: 'a `b` c\n' }).line;
+    expect(ticked).toBe('coverage: briefing only: the copy could not be made, `a b c`, diff totals not declared');
+  });
+
+  test('a copy of exactly one file says "1 file"; the diff clause keeps its wording', () => {
+    const c = pkgCoverage({ declared: { bytesShown: 1, bytesTotal: 1, filesShown: 1, filesTotal: 1 } });
+    c.tree.files = 1; c.tree.bytes = 5;
+    expect(compose({ verdict: verdictWith(c), treeReady: true }).line)
+      .toBe('coverage: seats and judges could read a copy of the repository at the PR head (1 file, under 0.1 MB) with glob, grep and read · diff shown: 1 of 1 bytes, 1 of 1 files');
   });
 
   test('an empty fallback file: the "could not be made" line with no dangling comma', () => {
@@ -862,8 +882,8 @@ describe('#307 step 5: the coverage line', () => {
       const bashCause = b.stdout.replace(/\n$/, '');
       const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
       const r = compose({ verdict: verdictWith(c), fallback: hostile });
-      const prefix = 'coverage: briefing only: the copy could not be made, ';
-      const suffix = ', diff totals not declared';
+      const prefix = 'coverage: briefing only: the copy could not be made, `';
+      const suffix = '`, diff totals not declared';
       expect(r.line.startsWith(prefix)).toBe(true);
       expect(r.line.endsWith(suffix)).toBe(true);
       expect(r.line.slice(prefix.length, -suffix.length)).toBe(bashCause);

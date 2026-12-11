@@ -1977,12 +1977,13 @@ jobs:
         # leave in this folder (tree-ready: the PR head was unpacked and checked; tree-fallback.txt: one
         # sanitized line saying why the copy was not used). First match wins:
         #   no readable coverage record, no tree-fallback.txt       -> empty (the footer is then unchanged)
-        #   no readable coverage record, tree-fallback.txt present  -> briefing only: the copy could not be made, <cause>
+        #   no readable coverage record, tree-fallback.txt present  -> briefing only: the copy could not be made, `<cause>`
         #   access briefing-only                                    -> briefing only (+ that cause) + the diff clause
         #   access tree, a folder record with whole counts, tree-ready, seats holding glob, grep and read
         #                                                           -> what seats (and judges) could read + the diff clause
         #   anything else                                           -> coverage not known
-        # The cause is cleaned again in the program exactly as one_line cleans it. Numbers are formatted by
+        # The cause is cleaned again in the program exactly as one_line cleans it, then printed as a Markdown code
+        # span (one_line removes every backtick, so nothing inside can close the span; _ < [ @ * | stay inert). Numbers are formatted by
         # hand, never by the runner's locale. The step never fails: the program's whole body is in a try, and
         # if node itself fails the line is "coverage not known".
         if: steps.gate.outputs.available == 'true'
@@ -2027,7 +2028,7 @@ jobs:
             const cov = isObj(verdict) ? verdict.coverage : undefined;
             const fellBack = fs.existsSync('tree-fallback.txt');
             const cause = fellBack ? oneLine(fs.readFileSync('tree-fallback.txt', 'utf8')) : '';
-            const couldNot = ': the copy could not be made' + (cause ? ', ' + cause : '');
+            const couldNot = ': the copy could not be made' + (cause ? ', `' + cause + '`' : '');
             if (!isObj(cov)) { return fellBack ? 'coverage: briefing only' + couldNot : ''; }
             const p = Array.isArray(cov.parts) ? cov.parts[0] : undefined;
             if (cov.access === 'briefing-only') { return 'coverage: briefing only' + (fellBack ? couldNot : '') + diffClause(p); }
@@ -2035,7 +2036,7 @@ jobs:
             const t = cov.tree;
             if (cov.access === 'tree' && isObj(t) && t.source === 'folder' && isCount(t.files) && isCount(t.bytes)
               && fs.existsSync('tree-ready') && holdsTree(tools.seats)) {
-              const what = 'a copy of the repository at the PR head (' + thousands(t.files) + ' files, ' + megabytes(t.bytes) + ') with glob, grep and read';
+              const what = 'a copy of the repository at the PR head (' + thousands(t.files) + (t.files === 1 ? ' file, ' : ' files, ') + megabytes(t.bytes) + ') with glob, grep and read';
               if (holdsTree(tools.judges)) { return 'coverage: seats and judges could read ' + what + diffClause(p); }
               if (Array.isArray(tools.judges) && tools.judges.length === 0) { return 'coverage: seats could read ' + what + '; judges had no tools' + diffClause(p); }
             }

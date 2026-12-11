@@ -3406,13 +3406,13 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         expect(sticky(currentVerdict({ coverage: reading })).trimEnd().split('\n').pop()).toContain('(1 unverified) · coverage not known · chair: gemini · ');
         const refused = { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 3 }] };
         expect(sticky(currentVerdict({ coverage: refused }), { treeReady: true, fallback: 'bad `x` ::error::y\n' }).trimEnd().split('\n').pop())
-          .toContain('· coverage: briefing only: the copy could not be made, bad x :error:y, diff totals not declared · chair: gemini · ');
+          .toContain('· coverage: briefing only: the copy could not be made, `bad x :error:y`, diff totals not declared · chair: gemini · ');
       });
       test('#307 step 5: no coverage record but a tree-fallback.txt: the footer and the summary say the copy could not be made', () => {
         const v = currentVerdict();
         const o = { fallback: 'the installed amicus has no --tree-from flag\n' };
-        expect(sticky(v, o).trimEnd().split('\n').pop()).toContain('· coverage: briefing only: the copy could not be made, the installed amicus has no --tree-from flag · chair: gemini · ');
-        expect(check(v, o).summary).toContain('\n\nCoverage: briefing only: the copy could not be made, the installed amicus has no --tree-from flag\n\nFull evidence');
+        expect(sticky(v, o).trimEnd().split('\n').pop()).toContain('· coverage: briefing only: the copy could not be made, `the installed amicus has no --tree-from flag` · chair: gemini · ');
+        expect(check(v, o).summary).toContain('\n\nCoverage: briefing only: the copy could not be made, `the installed amicus has no --tree-from flag`\n\nFull evidence');
       });
       test('no coverage key: no coverage segment at all', () => {
         expect(sticky(currentVerdict()).trimEnd().split('\n').pop()).not.toContain('coverage');
