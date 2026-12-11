@@ -1044,14 +1044,16 @@ jobs:
           # This step NEVER fails the job. Every failure writes one sanitized line to tree-fallback.txt and
           # a warning, and the run is briefing only; success writes the empty marker tree-ready. Never both.
           # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), capped
-          # at 200. Defined byte-identically in the run step.
+          # at 200. The run step carries its own copy (separate shells).
           one_line() { tr -d '\r\n`%' | tr -s ':' | cut -c1-200; }
+          # The cause is written FIRST on every failure path; any cleanup after it is `|| true`, so no
+          # cleanup can end the step under `bash -e` before the cause is recorded.
           tree_fallback() {
             TREE_CAUSE=$(printf '%s' "$1" | one_line)
-            printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt
+            printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt || true
             echo "::warning::the council's copy could not be made: ${TREE_CAUSE}. This run is briefing only."
           }
-          rm -f tree-ready tree-fallback.txt
+          rm -f tree-ready tree-fallback.txt || true
           # TREE is the string-safe job env: only the exact string 'false' turns the copy off.
           if [ "$TREE" = "false" ]; then
             echo "::notice::tree is false: the council reviews the diff only, with no copy of the PR's files."
@@ -1065,20 +1067,42 @@ jobs:
           # not a positive integer is ignored.
           MAX_FILES="${AMICUS_TREE_MAX_FILES:-20000}"
           MAX_MB="${AMICUS_TREE_MAX_MB:-200}"
-          case "$MAX_FILES" in ''|0*|*[!0-9]*) MAX_FILES=20000 ;; esac
-          case "$MAX_MB" in ''|0*|*[!0-9]*) MAX_MB=200 ;; esac
+          # Over 9 digits also takes the default, so neither the comparison nor MB * 1024 * 1024 can overflow.
+          case "$MAX_FILES" in ''|0*|*[!0-9]*|??????????*) MAX_FILES=20000 ;; esac
+          case "$MAX_MB" in ''|0*|*[!0-9]*|??????????*) MAX_MB=200 ;; esac
+          # Placement, BEFORE anything is removed or written (realpath -m takes paths that do not exist
+          # yet). The working folder, the run folder and the temp root must not be the unpack folder or lie
+          # below it, or the rm -rf below would delete them; and the unpack folder must not be the working
+          # folder or the run folder or lie below either, or the PR's files would be uploaded with the run
+          # folder. The unpack folder may sit below the temp root, so that direction is not checked.
+          TREE_PLACED=1
+          if ! TREE_REAL=$(realpath -m "$TREE_DIR") || ! WORK_REAL=$(realpath -m "$PWD") \
+             || ! RUN_REAL=$(realpath -m "$RUN_DIR") || ! TMP_REAL=$(realpath -m "${TMPDIR:-/tmp}"); then
+            TREE_PLACED=0
+          else
+            for p in "$WORK_REAL" "$RUN_REAL" "$TMP_REAL"; do
+              case "$p/" in "$TREE_REAL/"*) TREE_PLACED=0 ;; esac
+            done
+            for p in "$WORK_REAL" "$RUN_REAL"; do
+              case "$TREE_REAL/" in "$p/"*) TREE_PLACED=0 ;; esac
+            done
+          fi
+          if [ "$TREE_PLACED" != "1" ]; then
+            tree_fallback "the unpack folder is not outside the run's folders"
+            exit 0
+          fi
           # Size first, from the tree listing, so an oversized head is never written out at all.
           if ! git -C "$DIFF_GIT" ls-tree -r -l refs/council/head > "$TREE_LIST" 2>/dev/null; then
-            rm -f "$TREE_LIST"
             tree_fallback "the PR head could not be read"
+            rm -f "$TREE_LIST" || true
             exit 0
           fi
           if ! TREE_SIZE=$(awk '$2 == "blob" { n++; b += $4 } END { printf "%d %d %d\n", n, b, int((b + 1048575) / 1048576) }' "$TREE_LIST"); then
-            rm -f "$TREE_LIST"
             tree_fallback "the PR head could not be read"
+            rm -f "$TREE_LIST" || true
             exit 0
           fi
-          rm -f "$TREE_LIST"
+          rm -f "$TREE_LIST" || true
           if ! read -r TREE_FILES TREE_BYTES TREE_MB <<< "$TREE_SIZE"; then
             tree_fallback "the PR head could not be read"
             exit 0
@@ -1095,38 +1119,35 @@ jobs:
             tree_fallback "the PR head could not be unpacked"
             exit 0
           fi
-          # `umask 077` for the create and `chmod 700` after it, as for the run folder.
+          # `umask 077` for the create and `chmod 700` after it, as for the run folder. A failure after the
+          # create removes the folder, so no empty folder is left without tree-ready.
           if ! rm -rf "$TREE_DIR" || ! (umask 077; mkdir "$TREE_DIR") || ! chmod 700 "$TREE_DIR"; then
             tree_fallback "the PR head could not be unpacked"
+            rm -rf "$TREE_DIR" || true
             exit 0
           fi
           # tar reads the archive from stdin: GNU tar takes a `C:` file name as a remote host. Owner and
           # permission bits are not taken from the archive; GNU tar refuses members naming `..`.
           if ! git -C "$DIFF_GIT" archive --format=tar -o "$TREE_TAR" refs/council/head \
              || ! tar -x --no-same-owner --no-same-permissions -C "$TREE_DIR" -f - < "$TREE_TAR"; then
-            rm -rf "$TREE_DIR"
-            rm -f "$TREE_TAR"
             tree_fallback "the PR head could not be unpacked"
+            rm -rf "$TREE_DIR" || true
+            rm -f "$TREE_TAR" || true
             exit 0
           fi
-          rm -f "$TREE_TAR"
-          # Placement: the working folder, the run folder and the temp root must each lie outside the
-          # unpack folder, so no PR file can sit inside a folder the run uploads or the engine reads.
-          TREE_PLACED=1
-          if ! TREE_REAL=$(realpath -m "$TREE_DIR") || ! WORK_REAL=$(realpath -m "$PWD") \
-             || ! RUN_REAL=$(realpath -m "$RUN_DIR") || ! TMP_REAL=$(realpath -m "${TMPDIR:-/tmp}"); then
-            TREE_PLACED=0
-          else
-            for p in "$WORK_REAL" "$RUN_REAL" "$TMP_REAL"; do
-              case "$p/" in "$TREE_REAL/"*) TREE_PLACED=0 ;; esac
-            done
-          fi
-          if [ "$TREE_PLACED" != "1" ]; then
-            rm -rf "$TREE_DIR"
-            tree_fallback "the unpack folder is not outside the run's folders"
+          rm -f "$TREE_TAR" || true
+          # The package never follows or copies a link, so the folder holds regular files and folders only:
+          # nothing else on the runner can follow a PR's link either.
+          if ! find "$TREE_DIR" -type l -delete; then
+            tree_fallback "the PR head could not be unpacked"
+            rm -rf "$TREE_DIR" || true
             exit 0
           fi
-          : > tree-ready
+          if ! : > tree-ready; then
+            tree_fallback "the PR head could not be unpacked"
+            rm -rf "$TREE_DIR" || true
+            exit 0
+          fi
           echo "::notice::the council's copy of the PR head is ready: ${TREE_FILES} files."
 
       - name: Write the provider-routing experiment into the run directory

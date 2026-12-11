@@ -86,14 +86,30 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
   };
   /** Files a PR's own attributes could re-encode or rewrite in the copy; each must come out as written. */
   const REWRITABLE = { 'enc.js': 'line one\nneedle here\n', 'id.txt': '$Id$\n', 'eol.txt': 'a\nb\n' };
-  /** A temp root holding `runner-temp/council-diff.git` (refs/council/head unless `noHead`) and a `work` cwd. */
-  function fixture({ noHead = false } = {}) {
+  /**
+   * A temp root holding `runner-temp/council-diff.git` (refs/council/head unless `noHead`) and a `work` cwd.
+   * `small`: a head of two plain files only. `links`: that head plus two link entries.
+   */
+  function fixture({ noHead = false, small = false, links = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-unpack-'));
     const src = path.join(root, 'src-repo');
     fs.mkdirSync(path.join(src, 'src'), { recursive: true });
     fs.mkdirSync(path.join(src, 'sub'));
     git(src, 'init', '-q');
     fs.writeFileSync(path.join(src, 'a.txt'), 'a\n');
+    if (small || links) {
+      fs.writeFileSync(path.join(src, 'b.txt'), 'b\n');
+      git(src, 'add', '-A');
+      if (links) {
+        // Link entries made in the index only (no filesystem link support needed): one out of the tree,
+        // one to a file in it.
+        for (const [name, target] of [['link-out', '/etc/passwd'], ['link-in', 'a.txt']]) {
+          const blob = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd: src, input: target, encoding: 'utf8' }).stdout.trim();
+          git(src, 'update-index', '--add', '--cacheinfo', `120000,${blob},${name}`);
+        }
+      }
+      git(src, 'commit', '-q', '-m', 'head');
+    } else {
     fs.writeFileSync(path.join(src, 'src', 'hide.js'), 'hidden\n');
     fs.writeFileSync(path.join(src, 'subst.txt'), '$Format:%H$\n');
     fs.writeFileSync(path.join(src, 'sub', 'opencode.json'), '{}\n');
@@ -104,6 +120,7 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
     // UTF-16 under working-tree-encoding=UTF-16LE. refs/council/head points at this commit.
     fs.appendFileSync(path.join(src, '.gitattributes'), 'enc.js working-tree-encoding=UTF-16LE\nid.txt ident\neol.txt text eol=crlf\n');
     git(src, 'add', '.gitattributes'); git(src, 'commit', '-q', '-m', 'head');
+    }
     git(src, 'branch', '-M', 'main');
     const temp = path.join(root, 'runner-temp');
     fs.mkdirSync(temp);
@@ -182,20 +199,91 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
     try {
       const r = run(fx);
       expect(r.status).toBe(0);
-      expect(at(fx.work, 'tree-fallback.txt')).toBe(true);
+      expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe('the PR head could not be read\n');
       expect(at(fx.tree)).toBe(false);
       expect(at(fx.work, 'tree-ready')).toBe(false);
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
-  exec('placement: a run folder below the unpack folder removes it and falls back', () => {
+  const PLACEMENT = "the unpack folder is not outside the run's folders\n";
+  /** Expect the placement fallback: the cause, no marker, nothing unpacked. */
+  function expectPlacementFallback(fx, r) {
+    expect(r.status).toBe(0);
+    expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe(PLACEMENT);
+    expect(at(fx.work, 'tree-ready')).toBe(false);
+    expect(at(fx.tree, 'a.txt')).toBe(false);
+  }
+
+  exec('placement: a run folder below the unpack folder falls back before anything is deleted or written', () => {
     const fx = fixture();
     try {
+      const runDir = path.join(fx.tree, 'run');
+      fs.mkdirSync(runDir, { recursive: true });
+      fs.writeFileSync(path.join(runDir, 'keep.txt'), 'keep\n');
       const r = run(fx, { RUN_DIR: `${bashPath(fx.tree)}/run` });
+      expectPlacementFallback(fx, r);
+      expect(fs.readFileSync(path.join(runDir, 'keep.txt'), 'utf8')).toBe('keep\n'); // the check ran before any rm
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('placement: a run folder equal to the unpack folder falls back', () => {
+    const fx = fixture();
+    try {
+      expectPlacementFallback(fx, run(fx, { RUN_DIR: bashPath(fx.tree) }));
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('placement (reverse): an unpack folder below the run folder falls back', () => {
+    const fx = fixture();
+    try {
+      expectPlacementFallback(fx, run(fx, { RUN_DIR: bashPath(fx.temp) }));
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('placement: a sibling run folder whose name extends the unpack folder\'s is not below it, and the copy is made', () => {
+    const fx = fixture();
+    try {
+      const r = run(fx, { RUN_DIR: `${bashPath(fx.temp)}/council-tree2` });
       expect(r.status).toBe(0);
-      expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toContain("the unpack folder is not outside the run's folders");
-      expect(at(fx.tree)).toBe(false);
-      expect(at(fx.work, 'tree-ready')).toBe(false);
+      expect(at(fx.work, 'tree-fallback.txt')).toBe(false);
+      expect(at(fx.work, 'tree-ready')).toBe(true);
+      expect(fs.readFileSync(path.join(fx.tree, 'a.txt'), 'utf8')).toBe('a\n');
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('a cap override of 20 digits is ignored and the default applies', () => {
+    const fx = fixture({ small: true });
+    try {
+      const r = run(fx, { AMICUS_TREE_MAX_FILES: '9'.repeat(20), AMICUS_TREE_MAX_MB: '9'.repeat(20) });
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+      expect(at(fx.work, 'tree-fallback.txt')).toBe(false);
+      expect(at(fx.work, 'tree-ready')).toBe(true);
+      expect(at(fx.tree, 'b.txt')).toBe(true);
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  // Measured 2026-12-11: Git Bash's GNU tar 1.35 cannot create a link ("Cannot create symlink to ...") and
+  // exits 2, so on Windows the step falls back. The workflow runs on ubuntu-latest; this runs on Linux legs.
+  (hasTools && process.platform !== 'win32' ? test : test.skip)('links are removed after the unpack (skipped on Windows: Git Bash tar 1.35 cannot create a link and exits 2)', () => {
+    const fx = fixture({ links: true });
+    try {
+      const r = run(fx);
+      expect(r.status).toBe(0);
+      expect(at(fx.work, 'tree-fallback.txt')).toBe(false);
+      expect(at(fx.work, 'tree-ready')).toBe(true);
+      expect(fs.readFileSync(path.join(fx.tree, 'a.txt'), 'utf8')).toBe('a\n');
+      expect(fs.readFileSync(path.join(fx.tree, 'b.txt'), 'utf8')).toBe('b\n');
+      const links = [];
+      const walk = (d) => {
+        for (const n of fs.readdirSync(d)) {
+          const p = path.join(d, n);
+          const st = fs.lstatSync(p);
+          if (st.isSymbolicLink()) { links.push(p); } else if (st.isDirectory()) { walk(p); }
+        }
+      };
+      walk(fx.tree);
+      expect(links).toEqual([]);
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
@@ -236,6 +324,16 @@ describe(`#307 step 5: the unpack step (executed tests need bash, git and GNU ta
     expect(tarLine).toMatch(/--no-same-owner --no-same-permissions/);
     expect(tarLine).toMatch(/-f - [^\n]*< "\$TREE_TAR"/);
     expect(b).not.toMatch(/\btar\b[^\n]*-f "/);
+  });
+
+  test('static: links are removed between the tar extraction and the tree-ready write', () => {
+    const b = runBlock();
+    const tarAt = b.search(/\btar -x\b/);
+    const findAt = b.indexOf('find "$TREE_DIR" -type l -delete');
+    const readyAt = b.indexOf(': > tree-ready');
+    expect(tarAt).toBeGreaterThan(-1);
+    expect(findAt).toBeGreaterThan(tarAt);
+    expect(readyAt).toBeGreaterThan(findAt);
   });
 
   test('static: the run block names no checkout, worktree, switch or restore, and never exits 1', () => {
