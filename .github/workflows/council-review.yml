@@ -1113,8 +1113,8 @@ jobs:
             echo "## Diff"
             if [ -s diff-notes.txt ]; then
               echo
-              echo "> **Not shown.** The diff below is filtered, not the whole PR. Review only what is"
-              echo "> shown and do not guess about anything omitted:"
+              echo "> **Not shown.** The diff below is filtered, not the whole PR. Do not guess about"
+              echo "> anything it leaves out; say what you could not see:"
               while IFS= read -r line || [ -n "$line" ]; do echo "> - ${line}"; done < diff-notes.txt
               echo
             fi
@@ -1142,10 +1142,11 @@ jobs:
           # This step NEVER fails the job. Every failure writes one sanitized line to tree-fallback.txt and
           # a warning, and the run is briefing only; success writes the empty marker tree-ready. Never both.
           # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), capped
-          # at 200. The run step carries its own copy (separate shells).
+          # at 200 characters (bash counts characters, not bytes, under the runner's UTF-8 locale, so no
+          # character is split). The run step carries its own copy (separate shells).
           # Owner-only for everything this step writes (the archive, the copy, the markers), set before the first write.
           umask 077
-          one_line() { tr -d '\r\n`%' | tr -s ':' | cut -c1-200; }
+          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':'); printf '%s\n' "${s:0:200}"; }
           # The cause is written FIRST on every failure path; any cleanup after it is `|| true`, so no
           # cleanup can end the step under `bash -e` before the cause is recorded.
           tree_fallback() {
@@ -1174,10 +1175,11 @@ jobs:
           # yet). The working folder, the run folder and the temp root must not be the unpack folder or lie
           # below it, or the rm -rf below would delete them; and the unpack folder must not be the working
           # folder or the run folder or lie below either, or the PR's files would be uploaded with the run
-          # folder. The unpack folder may sit below the temp root, so that direction is not checked.
+          # folder. The unpack folder may sit below the temp root, so that direction is not checked. The temp
+          # root is the one node's os.tmpdir() picks on Linux: TMPDIR, then TMP, then TEMP, then /tmp.
           TREE_PLACED=1
           if ! TREE_REAL=$(realpath -m "$TREE_DIR") || ! WORK_REAL=$(realpath -m "$PWD") \
-             || ! RUN_REAL=$(realpath -m "$RUN_DIR") || ! TMP_REAL=$(realpath -m "${TMPDIR:-/tmp}"); then
+             || ! RUN_REAL=$(realpath -m "$RUN_DIR") || ! TMP_REAL=$(realpath -m "${TMPDIR:-${TMP:-${TEMP:-/tmp}}}"); then
             TREE_PLACED=0
           else
             for p in "$WORK_REAL" "$RUN_REAL" "$TMP_REAL"; do
@@ -1189,6 +1191,23 @@ jobs:
           fi
           if [ "$TREE_PLACED" != "1" ]; then
             tree_fallback "the unpack folder is not outside the run's folders"
+            exit 0
+          fi
+          # The copy must be the commit the check run is published on and the coverage line names: HEAD_SHA,
+          # the event's head (40 or 64 lowercase hex characters). refs/council/head is whatever the PR's head
+          # was when the briefing step fetched; if the PR was pushed in between, the two differ and the run
+          # is briefing only. A value that is malformed or missing, or a ref that does not resolve, is "could
+          # not be read".
+          if ! [[ "${HEAD_SHA:-}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            tree_fallback "the PR head could not be read"
+            exit 0
+          fi
+          if ! TREE_COMMIT=$(git -C "$DIFF_GIT" rev-parse --verify --quiet "refs/council/head^{commit}" 2>/dev/null) || [ -z "$TREE_COMMIT" ]; then
+            tree_fallback "the PR head could not be read"
+            exit 0
+          fi
+          if [ "$TREE_COMMIT" != "$HEAD_SHA" ]; then
+            tree_fallback "the pull request's head changed after this run started"
             exit 0
           fi
           # Size first, from the tree listing, so an oversized head is never written out at all.
@@ -1779,8 +1798,8 @@ jobs:
           # help names --tree-from (same predicate shape as --coverage). Any reason the copy is not used is
           # one sanitized line in tree-fallback.txt, recorded in the run folder whether or not the run succeeds.
           # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), capped
-          # at 200. A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
-          one_line() { tr -d '\r\n`%' | tr -s ':' | cut -c1-200; }
+          # at 200 characters under a UTF-8 locale. A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
+          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':'); printf '%s\n' "${s:0:200}"; }
           TREE_DIR="$RUNNER_TEMP/council-tree"
           TREE_ARGS=()
           if [ -f tree-ready ]; then
@@ -2144,7 +2163,8 @@ jobs:
           const TOOLS = ['glob', 'grep', 'read'];
           const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
           const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-          // one_line in bash: tr -d '\r\n`%' | tr -s ':' | cut -c1-200 (same order: delete, squeeze, cut). Then,
+          // one_line in bash: tr -d '\r\n`%' | tr -s ':', then the first 200 characters (same order: delete, squeeze, cut;
+          // bash counts characters under a UTF-8 locale, as Array.from counts code points here). Then,
           // beyond what bash's tr can express, every control, format, line- or paragraph-separator character
           // (Unicode classes Cc, Cf, Zl, Zp) becomes ?, one for one, so the length does not grow.
           const oneLine = (s) => Array.from(String(s).replace(/[\r\n`%]/g, '').replace(/:+/g, ':')).slice(0, 200).join('').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');

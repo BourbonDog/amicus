@@ -34,8 +34,9 @@ All notable changes to Amicus are documented here. Format follows
   the council could read: a copy of the repository at the PR head (files, size, and whether the
   judges read it too), or the briefing only, with how much of the diff was shown.
 - **When the copy cannot be made, the run says so.** An unpack folder that is not outside the run's
-  folders, a head over the cap of 20,000 files or 200 MB, a head that cannot be read or unpacked, an
-  installed amicus with no `--tree-from`, or a first launch amicus refuses, for any reason, before
+  folders, a head over the cap of 20,000 files or 200 MB, a head that cannot be read or unpacked, a
+  pull request whose head changed after the run started (the copy would not be the commit the check
+  is published on), an installed amicus with no `--tree-from`, or a first launch amicus refuses, for any reason, before
   starting anything (the run is then launched once more with `--no-tree`): the run goes ahead
   briefing only, with a warning on the workflow run naming the cause, the cause in the
   coverage line, and `tree-fallback.json` in the evidence artifact.

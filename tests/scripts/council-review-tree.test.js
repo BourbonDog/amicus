@@ -63,6 +63,13 @@ const BASH_MAJOR = (() => {
 })();
 const bash4 = BASH_MAJOR >= 4;
 const BASH4 = 'bash 4 or later, as on the ubuntu runner (macOS /bin/bash is 3.2)';
+/** Whether that bash counts characters under LC_ALL=C.UTF-8 (the locale exists, and one 2-byte character has length 1). */
+const hasUtf8 = (() => {
+  try {
+    const r = spawnSync(BASH, ['-c', 'x="$1"; echo ${#x}', '_', 'é'], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C.UTF-8' } });
+    return r.status === 0 && r.stdout.trim() === '1' && r.stderr === '';
+  } catch { return false; }
+})();
 /** git, GNU tar and realpath as that bash finds them (on Windows: Git Bash's own, not System32's tar). */
 const hasTools = (() => {
   try { return spawnSync(BASH, ['-c', 'command -v git && tar --version | grep -q GNU && command -v realpath'], { encoding: 'utf8' }).status === 0; } catch { return false; }
@@ -148,7 +155,9 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     git(bare, 'fetch', '-q', '--no-tags', src, `+refs/heads/main:${noHead ? 'refs/council/base' : 'refs/council/head'}`);
     const work = path.join(root, 'work');
     fs.mkdirSync(work);
-    return { root, temp, work, tree: path.join(temp, 'council-tree') };
+    // The event's head commit (the job's HEAD_SHA): the commit fetched, even when it was fetched under another ref.
+    const head = git(src, 'rev-parse', 'main').trim();
+    return { root, temp, work, head, tree: path.join(temp, 'council-tree') };
   }
   /** Run the harvested block under `bash -e`, cwd the fixture's work folder; `env` overrides the defaults. */
   function run(fx, env = {}, prelude = '') {
@@ -159,7 +168,9 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     const noConfig = path.join(fx.root, 'empty.gitconfig');
     fs.writeFileSync(noConfig, '');
     Object.assign(e, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: noConfig });
-    Object.assign(e, { RUNNER_TEMP: bashPath(fx.temp), RUN_DIR: 'council-run', TREE: 'true' }, env);
+    Object.assign(e, { RUNNER_TEMP: bashPath(fx.temp), RUN_DIR: 'council-run', TREE: 'true', HEAD_SHA: fx.head }, env);
+    // A key given as undefined is unset for the step.
+    for (const k of Object.keys(e)) { if (e[k] === undefined) { delete e[k]; } }
     // From a file, as the runner runs a step (a long `-c` argument reaches Git Bash cut short on Windows).
     const scriptFile = path.join(fx.root, 'step.sh');
     fs.writeFileSync(scriptFile, `${prelude}${runBlock()}`);
@@ -272,6 +283,34 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
+  // #307 step 5, council round 2 (gpt C1): the copy is the commit the check run is published on.
+  exec('HEAD_SHA a different commit (the PR was pushed after the fetch): the head-changed cause, no folder, exit 0', () => {
+    const fx = fixture({ small: true });
+    try {
+      const other = fx.head === 'a'.repeat(40) ? 'b'.repeat(40) : 'a'.repeat(40);
+      const r = run(fx, { HEAD_SHA: other });
+      expect(r.status).toBe(0);
+      expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe("the pull request's head changed after this run started\n");
+      expect(at(fx.tree)).toBe(false);
+      expect(at(fx.work, 'tree-ready')).toBe(false);
+      expect(r.stdout).toMatch(/^::warning::the council's copy could not be made: the pull request's head changed after this run started\. This run is briefing only\.$/m);
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  exec('HEAD_SHA malformed (abc, a ;, upper case, 41 characters), empty or unset: "the PR head could not be read", no folder', () => {
+    const fx = fixture({ small: true });
+    try {
+      for (const bad of ['abc', `${fx.head.slice(0, 39)};`, `${fx.head}; touch pwned`, fx.head.toUpperCase(), `${fx.head}0`, '', undefined]) {
+        const r = run(fx, { HEAD_SHA: bad });
+        expect(r.status).toBe(0);
+        expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe('the PR head could not be read\n');
+        expect(at(fx.tree)).toBe(false);
+        expect(at(fx.work, 'tree-ready')).toBe(false);
+        expect(at(fx.work, 'pwned')).toBe(false);
+      }
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
   const PLACEMENT = "the unpack folder is not outside the run's folders\n";
   /** Expect the placement fallback: the cause, no marker, nothing unpacked. */
   function expectPlacementFallback(fx, r) {
@@ -304,6 +343,20 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     const fx = fixture();
     try {
       expectPlacementFallback(fx, run(fx, { RUN_DIR: bashPath(fx.temp) }));
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  // #307 step 5, council round 2 (gemini B2): the temp root is found as node's os.tmpdir() finds it on Linux.
+  // Skipped on Windows: Git Bash rewrites TMP and TEMP to its own /tmp form at startup (measured 2026-12-11: TMP set to
+  // C:/.../council-tree/tmp arrived as /tmp/.../council-tree/tmp, and TEMP, unset, arrived as /tmp), so neither can name
+  // a folder in the C:/ form the other paths here take. The workflow runs on ubuntu, where this runs.
+  (hasTools && bash4 && process.platform !== 'win32' ? test : test.skip)('placement: TMPDIR unset and TMP (then TEMP) below the unpack folder falls back (skipped on Windows: Git Bash rewrites TMP and TEMP)', () => {
+    const fx = fixture();
+    try {
+      const below = `${bashPath(fx.tree)}/tmp`;
+      expectPlacementFallback(fx, run(fx, { TMPDIR: undefined, TMP: below, TEMP: undefined }));
+      fs.rmSync(path.join(fx.work, 'tree-fallback.txt'));
+      expectPlacementFallback(fx, run(fx, { TMPDIR: undefined, TMP: undefined, TEMP: below }));
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
@@ -364,6 +417,49 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     expect(out).not.toContain('::');
     expect(out.length).toBeLessThanOrEqual(200);
     expect(out.startsWith('ab:warning:xy')).toBe(true);
+  });
+
+  // #307 step 5, council round 2 (gemini B1): the cap counts characters, not bytes (GNU cut -c counts bytes). Measured
+  // on Git Bash 5.3.20 (2026-12-11): under C.UTF-8, "a" + 201 two-byte characters came out as 200 whole characters
+  // (399 bytes); under C bash counts bytes and that input came out as 200 bytes ending in half a character, while
+  // ASCII came out as 200 characters, valid. The runner's locale is UTF-8; LC_ALL is set here so the test does not
+  // depend on the machine's. A four-byte character is one character to bash on Linux (glibc's wchar_t is 32 bits) but
+  // two to Git Bash on Windows (Cygwin's wchar_t is UTF-16; measured: "${x:0:1}" of three emoji printed f0 9f 98, half
+  // a character), so the four-byte rows run off Windows only. The workflow runs on ubuntu.
+  const CHARS = process.platform === 'win32' ? ['é'] : ['é', '😀'];
+  const UTF8_SKIP = hasUtf8 ? '' : ' (SKIPPED here: this bash has no C.UTF-8 locale)';
+  /** one_line as the step defines it, run under `locale` on `input`; the raw stdout bytes. */
+  function oneLineUnder(locale, input) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-oneline-loc-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'in.txt'), input);
+      const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\none_line < in.txt`], { cwd: dir, env: { ...process.env, LC_ALL: locale } });
+      expect(r.status).toBe(0);
+      return r.stdout;
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  const validUtf8 = (buf) => Buffer.from(buf.toString('utf8'), 'utf8').equals(buf);
+
+  (bash4 && hasUtf8 ? test : test.skip)(`one_line under C.UTF-8: 201 two-byte (and, off Windows, four-byte) characters come out as 200 whole characters${UTF8_SKIP}`, () => {
+    for (const ch of CHARS) {
+      const out = oneLineUnder('C.UTF-8', ch.repeat(201));
+      expect(validUtf8(out)).toBe(true);
+      expect(out.toString('utf8')).toBe(`${ch.repeat(200)}\n`);
+      const mixed = oneLineUnder('C.UTF-8', `a${ch.repeat(201)}`);
+      expect(validUtf8(mixed)).toBe(true);
+      expect(mixed.toString('utf8')).toBe(`a${ch.repeat(199)}\n`);
+    }
+  });
+
+  exec('one_line under LC_ALL=C: ASCII is cut at 200 characters and stays valid UTF-8', () => {
+    const out = oneLineUnder('C', `${'x'.repeat(300)}`);
+    expect(validUtf8(out)).toBe(true);
+    expect(out.toString('utf8')).toBe(`${'x'.repeat(200)}\n`);
+  });
+
+  test('static: one_line cuts with ${s:0:200}, never cut -c', () => {
+    expect(oneLineDef()).toBe('one_line() { local s; s=$(tr -d \'\\r\\n`%\' | tr -s \':\'); printf \'%s\\n\' "${s:0:200}"; }');
+    expect(fs.readFileSync(WF, 'utf-8')).not.toMatch(/\bcut -c/);
   });
 
   test('static: the step has the briefing step\'s condition and no env of its own', () => {
@@ -1248,27 +1344,38 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(r.line).not.toMatch(/ · $/);
   });
 
-  // The cause is cleaned in JS the way one_line cleans it in bash. Run both on the same hostile text, which holds
+  // The cause is cleaned in JS the way one_line cleans it in bash. Run both on the same hostile texts, which hold
   // no control or format character after CR and LF are removed: the JS side additionally turns those into ?,
-  // which bash's tr cannot express, so the parity is claimed only for what both do.
-  (hasBashNode && bash4 ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, for what both do (the JS side additionally neutralises control and format characters)${hasBashNode && bash4 ? '' : ` (SKIPPED here: needs ${BASH4})`}`, () => {
+  // which bash's tr cannot express, so the parity is claimed only for what both do. Both cut at 200 characters
+  // (code points): bash under a UTF-8 locale, as on the runner (set here), and Array.from in JS. One text is ASCII,
+  // one is cut among two-byte characters and, off Windows, one among four-byte characters (Git Bash counts a four-byte
+  // character as two: see the one_line tests in the unpack step's suite).
+  const PARITY_RUNS = hasBashNode && bash4 && hasUtf8;
+  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, for what both do (the JS side additionally neutralises control and format characters)${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
     const oneLine = fs.readFileSync(WF, 'utf-8').split('\n').find((l) => /^\s*one_line\(\) \{/.test(l)).trim();
-    const hostile = `::error::x \` %0A\r\n::warning::y :%: ::::z ${'q'.repeat(300)}\n`;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-oneline-'));
-    try {
-      fs.writeFileSync(path.join(dir, 'in.txt'), hostile);
-      const b = spawnSync(BASH, ['-e', '-c', `${oneLine}\none_line < in.txt`], { cwd: dir, encoding: 'utf8' });
-      expect(b.status).toBe(0);
-      const bashCause = b.stdout.replace(/\n$/, '');
-      const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
-      const r = compose({ verdict: verdictWith(c), fallback: hostile });
-      const prefix = 'coverage: briefing only: the copy could not be made, `';
-      const suffix = '`, diff totals not declared';
-      expect(r.line.startsWith(prefix)).toBe(true);
-      expect(r.line.endsWith(suffix)).toBe(true);
-      expect(r.line.slice(prefix.length, -suffix.length)).toBe(bashCause);
-      expect(bashCause.length).toBe(200);
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    const texts = [
+      `::error::x \` %0A\r\n::warning::y :%: ::::z ${'q'.repeat(300)}\n`,
+      `::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(300)}\n`,
+      ...(process.platform === 'win32' ? [] : [`::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(150)}${'😀'.repeat(150)}\n`]),
+    ];
+    for (const hostile of texts) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-oneline-'));
+      try {
+        fs.writeFileSync(path.join(dir, 'in.txt'), hostile);
+        const b = spawnSync(BASH, ['-e', '-c', `${oneLine}\none_line < in.txt`], { cwd: dir, encoding: 'utf8', env: { ...process.env, LC_ALL: 'C.UTF-8' } });
+        expect(b.status).toBe(0);
+        const bashCause = b.stdout.replace(/\n$/, '');
+        const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
+        const r = compose({ verdict: verdictWith(c), fallback: hostile });
+        const prefix = 'coverage: briefing only: the copy could not be made, `';
+        const suffix = '`, diff totals not declared';
+        expect(r.line.startsWith(prefix)).toBe(true);
+        expect(r.line.endsWith(suffix)).toBe(true);
+        expect(r.line.slice(prefix.length, -suffix.length)).toBe(bashCause);
+        expect(Array.from(bashCause)).toHaveLength(200);
+        expect(bashCause).not.toContain('\ufffd');
+      } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    }
   });
 
   describe('static', () => {
@@ -1684,6 +1791,20 @@ describe(`#307 step 5: the changed-file list (the executed bash tests need ${BAS
       expect(framing).not.toContain('shown in the diff');
       expect(framing).not.toMatch(/\bcop(y|ies)\b/i);
     });
+    // #307 step 5, council round 2 (gpt C2): a reviewer that can open files the diff cut must not be told to review only
+    // what is shown. The note names no copy (the briefing is written before the copy is known to exist).
+    test('the "Not shown" note asks for no guessing and for what could not be seen, not for reviewing only what is shown', () => {
+      const b = runBlockOf(BRIEF_STEP);
+      const at = b.indexOf('echo "> **Not shown.**');
+      expect(at).toBeGreaterThanOrEqual(0);
+      const note = b.slice(at, b.indexOf('\n', b.indexOf('\n', at) + 1));
+      expect(note).toBe([
+        'echo "> **Not shown.** The diff below is filtered, not the whole PR. Do not guess about"',
+        '    echo "> anything it leaves out; say what you could not see:"',
+      ].join('\n'));
+      expect(b).not.toMatch(/review only what is/i);
+      expect(note).not.toMatch(/\bcop(y|ies)\b/i);
+    });
     test('the section text does not say the council can copy, open or read anything', () => {
       const b = runBlockOf(BRIEF_STEP);
       const head = b.indexOf('echo "## Changed files"');
@@ -1703,7 +1824,7 @@ describe(`#307 step 5: the changed-file list (the executed bash tests need ${BAS
 // council-review-workflow.test.js guard themselves the same way). Elsewhere the skips stay, named in the titles.
 test('a Linux CI leg runs every executed test in this file: none of their guards may skip', () => {
   const ci = !!process.env.CI && process.env.CI !== 'false' && process.env.CI !== '0';
-  if (ci && process.platform === 'linux' && !(hasTools && hasBashNode && bash4)) {
-    throw new Error(`CI on linux but bash major: ${BASH_MAJOR}, bash/git/GNU tar/realpath: ${hasTools}, bash and node: ${hasBashNode}. The executed #307 step 5 tests would be skipped; fix this leg instead of letting them skip.`);
+  if (ci && process.platform === 'linux' && !(hasTools && hasBashNode && bash4 && hasUtf8)) {
+    throw new Error(`CI on linux but bash major: ${BASH_MAJOR}, bash/git/GNU tar/realpath: ${hasTools}, bash and node: ${hasBashNode}, C.UTF-8: ${hasUtf8}. The executed #307 step 5 tests would be skipped; fix this leg instead of letting them skip.`);
   }
 });

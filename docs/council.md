@@ -1176,7 +1176,9 @@ briefing only when the copy cannot be made or is refused.
 places: a warning on the workflow run that names the cause, the coverage line (below), and
 `tree-fallback.json` (`{"cause": "<the cause>"}`) in the run folder, which the evidence artifact
 holds. The causes: the unpack folder is not outside the run's folders; the head is over the size
-cap; it could not be read or unpacked; the installed amicus has no `--tree-from`; or amicus refused
+cap; it could not be read or unpacked; the pull request's head changed after this run started (the
+head the job fetched is not the commit the check is published on, because the pull request was
+pushed in between); the installed amicus has no `--tree-from`; or amicus refused
 the first launch, for any reason, before starting anything, in which case the run is launched once
 more with `--no-tree`.
 
