@@ -10,6 +10,9 @@ name: Council Review
 # setting: the check fails ONLY when the chair returns "Fundamental
 # rethink". "Fix these first" still passes. Pass fail_on: fix to fail on
 # anything short of "Ship it", or fail_on: none for report-only.
+# By default (#307 step 5) seats and judges also read a copy of the PR head, written out as plain
+# files from git objects the job already fetched; nothing from the PR is checked out or run, and
+# what a model opens goes to its provider. Pass tree: false for the briefing-only review.
 
 on:
   pull_request:
