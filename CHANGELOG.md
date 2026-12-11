@@ -41,7 +41,7 @@ All notable changes to Amicus are documented here. Format follows
   briefing only, with a warning on the workflow run naming the cause, the cause in the
   coverage line, and `tree-fallback.json` in the evidence artifact.
 - **The evidence artifact keeps a refused first launch's output.** When that first launch is
-  refused and the run is launched once more, the refusal's full output is kept in
+  refused and the run is launched once more, the refusal's output (its JSON error document) is kept in
   `refused-first-launch/cli-stdout.json` instead of being overwritten by the second launch's.
 - **The Council Review briefing lists every file the pull request changes,** with its status, up
   to 300 entries or 20,000 bytes, and says how many more were left out, so a reviewer knows which
