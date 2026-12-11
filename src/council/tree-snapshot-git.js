@@ -16,6 +16,9 @@ const { makeExcluder } = require('./tree-exclude');
 const names = require('../utils/fence-names');
 const { createSnapshotDir, writeSnapshotFile, resolveCaps, capMessage } = require('./tree-snapshot');
 const { resolveBelow } = require('../utils/fence-resolver');
+// An fs error's message holds a path in the repository, and a reason here reaches run.json and the MCP status: the
+// catches below say its type and code only (#307 follow-ups). git's own stderr (the listing) is said as git wrote it.
+const { errorTypeAndCode } = require('./tree-outcome');
 
 /** A git path is posix: is any segment one the platform cannot hold as a plain name (backslash, colon, NUL, bad UTF-8)? */
 function unsafePath(rel) {
@@ -26,7 +29,8 @@ function unsafePath(rel) {
  * The physical path of the working-tree file `rel` below the physical root `rootPhys`, reached through
  * resolveBelow (no link followed) and, for every remembered parent, an lstat before each use; null when
  * a parent is missing or a link or the path escapes. `cache` is per build: parent rel -> physical.
- * Residual: a parent or file swapped for a link between its lstat and the later read is followed.
+ * Residual: a parent swapped for a link between its lstat and the later read is followed; a file swapped
+ * there is withheld (tree-source-read.js).
  * @param {string} rootPhys
  * @param {string} rel posix path from git
  * @param {Map<string, string>} cache
@@ -86,7 +90,10 @@ async function snapshotFromGit(opts, deps) {
   const inside = require('./tree-source-root').protectedRootRefusal(root, { defaulted: opts.defaulted === true }); // council round 2 B1: before any other git read
   if (inside) { return inside.remedy ? { ...bad(`Error: ${inside.sentence}`), remedy: inside.remedy } : bad(`Error: ${inside.sentence}.`); } // a default's reason sits in the notice's brackets
   const oldGit = oldGitPartialCloneRefusal(root, deps); // before any other git read here; nothing is created yet
-  if (oldGit) { return bad(oldGit); }
+  // The refusal already says what to do (--tree-from, or git 2.45), so a default's notice closes with --no-tree alone, not
+  // the generic --tree tip (--tree is refused the same way). Named mutant "OLDGITNOREMEDY": `if (oldGit) { return bad(oldGit); }`;
+  // reddens tests/council/tree-git-version.test.js "a default copy refused for old git carries a remedy that does not say --tree".
+  if (oldGit) { return opts.defaulted === true ? { ...bad(oldGit), remedy: require('./tree-default-text').REMEDY_IN_REASON } : bad(oldGit); }
   let commit = null;
   if (opts.source === 'ref') {
     const r = git.resolveRef(root, opts.ref, deps);
@@ -122,14 +129,15 @@ async function snapshotFromGit(opts, deps) {
       if (!why) { why = withheldReason(e.path, recordCtx); }
       if (why) { count(why); } else { wanted.push(e); }
     }
-  } catch (err) { return bad(err.userMessage || `Error: the snapshot failed (${err.message}).`); }
+  // Named mutant "SNAPSHOTMESSAGESAID": `(${err.message})` for `(${errorTypeAndCode(err)})` here and in the copy step's catch; reddens tests/council/tree-git.test.js "the listing step (an uncoded throw before any folder is made)" and "the copy step (a coded and an uncoded throw while the files are read)".
+  } catch (err) { return bad(err.userMessage || `Error: the snapshot failed (${errorTypeAndCode(err)}).`); }
   // I1: a listing over a cap is refused BEFORE any folder is made or any file copied (counts for a ref; counts and
   // lstat sizes for the working tree). Named mutant CAPAFTERCOPY: make the `if (over)` below `if (false)`.
   const over = overCapListing(wanted, commit, rootPhys, parents);
   if (over) { return bad(over); }
   let made;
   try { made = createSnapshotDir(opts.runId, deps); } catch (err) {
-    return bad(`Error: cannot create the snapshot folder (${err.code || err.message}).`);
+    return bad(`Error: cannot create the snapshot folder (${errorTypeAndCode(err)}).`);
   }
   const { dir, release } = made;
   let problem = null;
@@ -160,7 +168,7 @@ async function snapshotFromGit(opts, deps) {
         if (problem) { break; }
       }
     }
-  } catch (err) { problem = err.userMessage || `Error: the snapshot failed (${err.message}).`; }
+  } catch (err) { problem = err.userMessage || `Error: the snapshot failed (${errorTypeAndCode(err)}).`; }
   if (problem) { release(); return bad(problem); }
   const tree = { dir, source: opts.source, files: counters.files, bytes: counters.bytes, withheld, release };
   if (commit) { tree.ref = opts.ref; tree.commit = commit; }

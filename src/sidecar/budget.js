@@ -21,6 +21,23 @@
 // Setting 60 blocks o3-pro (80) while allowing the normal council bench.
 const DEFAULT_MAX_COST_PER_MTOK = 60;
 
+/**
+ * The per-$/Mtok cap a fallback substitute is held to: the run's own, by the rule
+ * fanout-budget.js :: preflightBudget applies to the wave. `null` (no cap) under
+ * --no-cost-gate; else the caller's maxCostPerMtok, else the config's, and the
+ * built-in default when that is not a positive number.
+ * @param {{noCostGate?:boolean, maxCostPerMtok?:number}} opts
+ * @param {() => object|null} [load] the config reader (tests inject one)
+ * @returns {number|null}
+ */
+function substituteCostCap(opts, load = () => require('../utils/config').loadConfig()) {
+  // Named mutant "NOCOSTGATEIGNORED": drop this line; reddens tests/sidecar/runleg-fallback.test.js "--no-cost-gate launches a substitute over the default $60 cap".
+  if (opts.noCostGate) { return null; }
+  // Named mutant "CAPIGNORESCONFIG": `return DEFAULT_MAX_COST_PER_MTOK;` here; reddens tests/sidecar/runleg-fallback.test.js "a configured cap of 10 skips a $20/Mtok substitute and runs the next".
+  const m = opts.maxCostPerMtok !== undefined ? opts.maxCostPerMtok : ((load() || {}).maxCostPerMtok);
+  return (typeof m === 'number' && m > 0) ? m : DEFAULT_MAX_COST_PER_MTOK;
+}
+
 // Rough output budget for the soft ceiling estimate (output length is unknown
 // pre-flight). Deliberately conservative; the ceiling is labeled "estimate".
 const ASSUMED_OUTPUT_TOKENS = 4000;
@@ -114,4 +131,4 @@ function formatBudgetError(result, surface = { kind: 'cli' }) {
   return lines.join('\n');
 }
 
-module.exports = { checkBudget, formatBudgetError, DEFAULT_MAX_COST_PER_MTOK, ASSUMED_OUTPUT_TOKENS };
+module.exports = { checkBudget, formatBudgetError, substituteCostCap, DEFAULT_MAX_COST_PER_MTOK, ASSUMED_OUTPUT_TOKENS };

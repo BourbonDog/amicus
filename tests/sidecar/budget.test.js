@@ -162,3 +162,16 @@ describe('threshold calibration (observed pricing 2026-06-23)', () => {
     expect(checkBudget([at(0.87)], {}).ok).toBe(true);
   });
 });
+
+// #339 follow-up (#307): the fallback substitute's price cap is the run's own, by the rule the wave's pre-flight
+// (fanout-budget.js :: preflightBudget) applies.
+describe('substituteCostCap', () => {
+  const { substituteCostCap } = require('../../src/sidecar/budget');
+  it("substituteCostCap: none under --no-cost-gate; the caller's value, else the config's, else $60", () => {
+    expect(substituteCostCap({ noCostGate: true }, () => ({ maxCostPerMtok: 5 }))).toBeNull();
+    expect(substituteCostCap({ maxCostPerMtok: 10 }, () => ({ maxCostPerMtok: 5 }))).toBe(10);
+    expect(substituteCostCap({}, () => ({ maxCostPerMtok: 5 }))).toBe(5);
+    expect(substituteCostCap({}, () => ({}))).toBe(60);
+    expect(substituteCostCap({ maxCostPerMtok: 0 }, () => ({}))).toBe(60);
+  });
+});

@@ -8,7 +8,8 @@
  *
  * On a copy run the seats and the reading judges send `promptProject: COPY_PROJECT_TEXT` (never the copy's path, which
  * is never put in a prompt: spec 2026-12-05, step 3a builder call); the chair never does; every leg's `project` (session
- * folders, wave records) is what it was. A run with no copy sends `promptProject` on no leg.
+ * folders, wave records) is what it was. A run with no copy and no local `--tools` id sends `promptProject` on no leg;
+ * a run with a local `--tools` id and no copy sends `promptProject: LIVE_PROJECT_TEXT` on its seats and on no other leg.
  */
 const mockRunFanout = jest.fn();
 jest.mock('../../src/sidecar/fanout', () => ({
@@ -28,7 +29,7 @@ const os = require('os');
 const path = require('path');
 const { runCouncil } = require('../../src/council/run');
 const fakes = require('./helpers/fake-launchers');
-const { COPY_PROJECT_TEXT } = require('../../src/council/launch-role');
+const { COPY_PROJECT_TEXT, LIVE_PROJECT_TEXT } = require('../../src/council/launch-role');
 
 let tmp; let project; let runDir; let snap; let errs;
 beforeEach(() => {
@@ -110,5 +111,34 @@ describe('the Project line on a copy run (#307 step 4 Task 13)', () => {
     expect(exitCode).toBe(0);
     expect(mockRunFanout.mock.calls.length).toBeGreaterThanOrEqual(3);
     for (const [o] of mockRunFanout.mock.calls) { expect(has(o, 'promptProject')).toBe(false); }
+  });
+});
+
+describe('a --tools read run with no copy', () => {
+  // The run folder sits outside the project (a --tools seat reads the live project); council-seat holds `read`.
+  const readDeps = () => ({
+    ...deps(false),
+    listEngineAgentsFn: jest.fn(async () => [
+      { name: 'council-seat', mode: 'primary', permission: grant(['read']) },
+      { name: 'council-support', mode: 'primary', permission: [deny] },
+    ]),
+  });
+
+  test('the seats are told LIVE_PROJECT_TEXT and no other leg carries promptProject', async () => {
+    const outDir = path.join(tmp, 'out', 'council-r1');
+    fs.mkdirSync(outDir, { recursive: true });
+    const { exitCode } = await runCouncil(base({ runDir: outDir, tools: ['read'] }), readDeps());
+    expect(exitCode).toBe(0);
+    const calls = mockRunFanout.mock.calls.map((c) => c[0]);
+    const seatCalls = calls.filter((o) => o.waveId === 'r1-s1' || o.retryOfWaveId === 'r1-s1');
+    expect(seatCalls.length).toBeGreaterThanOrEqual(1);
+    for (const o of seatCalls) {
+      expect(has(o, 'promptProject')).toBe(true);
+      expect(o.promptProject).toBe(LIVE_PROJECT_TEXT);
+      expect(o.directory).toBe(project);
+    }
+    const others = calls.filter((o) => !seatCalls.includes(o));
+    expect(others.length).toBeGreaterThanOrEqual(2);
+    for (const o of others) { expect(has(o, 'promptProject')).toBe(false); }
   });
 });

@@ -108,6 +108,36 @@ describe('a partial clone on git older than 2.45', () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain('older than 2.45');
   });
+
+  // #307 follow-ups Task 7 (fix round 1, M1): the refusal in the brackets already says what to do (--tree-from, or git
+  // 2.45), so the notice says it once there and closes with --no-tree alone, never the generic --tree tip.
+  test('a default copy refused for old git carries a remedy that does not say --tree', async () => {
+    const { REMEDY_IN_REASON, treeDefaultSkipped } = require('../../src/council/tree-default-text');
+    const text = require('../../src/council/tree-text');
+    const r = await build({ ...SOURCES[0][1], defaulted: true }, fakeGit({ version: 'git version 2.44.0', partial: true }).deps);
+    expect(r.ok).toBe(false);
+    expect(REMEDY_IN_REASON).toBe('');
+    expect(r.remedy).toBe(REMEDY_IN_REASON);
+    const notice = treeDefaultSkipped(r.message, r.remedy);
+    expect(notice).toBe(`Notice: the working-tree copy a review run makes by default was skipped (${text.treeOldGitPartialClone()}), so the seats have no read access this run and see the briefing only; pass --no-tree to silence this notice.`);
+    expect(notice.split('--tree-from').length - 1).toBe(1);
+    expect(notice.split('upgrade git to 2.45 or later').length - 1).toBe(1);
+    const typed = await build({ ...SOURCES[0][1], runId: 'v1t' }, fakeGit({ version: 'git version 2.44.0', partial: true }).deps);
+    expect(typed.ok).toBe(false);
+    expect('remedy' in typed).toBe(false);
+  });
+
+  // M1's other half: an MCP caller reads the recorded reason (run.json treeSkipped, through treeStatusOf and
+  // mcpTreeWording, as amicus_status and amicus_wait do). It still ends with advice an MCP caller can act on, and names
+  // no CLI flag.
+  test('a default copy skipped for old git reads over MCP as a reason ending "upgrade git to 2.45 or later"', async () => {
+    const { skipRecord, treeStatusOf } = require('../../src/council/tree-outcome');
+    const { mcpTreeWording } = require('../../src/mcp-council-tree');
+    const r = await build({ ...SOURCES[0][1], defaulted: true }, fakeGit({ version: 'git version 2.44.0', partial: true }).deps);
+    const reason = mcpTreeWording(treeStatusOf({ treeSkipped: skipRecord(r.message) }).reason);
+    expect(reason).toBe("this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); upgrade git to 2.45 or later");
+    expect(reason).not.toMatch(/--[a-z]/);
+  });
 });
 
 describe('council round 2 C4: only a set value that applies to this repository is a partial clone', () => {

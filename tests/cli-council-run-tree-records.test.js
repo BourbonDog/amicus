@@ -265,6 +265,14 @@ describe('I1: a default tree that cannot be built is skipped, a typed one is ref
     expect(t.error.message).toMatch(re);
   });
 
+  // #307 follow-ups Task 7, fix round 1 (M2): the refusal's own `--tree-from` advice is not the typed flag, so the
+  // refusal still names --tree. Named mutant "FLAGINSIDEWORD": test `msg.includes(flag)` again; reddens this test.
+  test('a typed --tree refused for old git names --tree, though its advice says --tree-from', async () => {
+    const deps = { buildTreeSnapshot: async () => ({ ok: false, code: 'BAD_ARGS', message: `Error: ${text.treeOldGitPartialClone()}` }) };
+    const t = await checkCouncilRunTree({ args: { tree: true }, project: tmp, runId: 'x' }, deps);
+    expect(t.error).toEqual({ code: 'BAD_ARGS', message: "Error: this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later (from --tree)" });
+  });
+
   test('through the handler: the cap on a default run reaches runCouncil with no tree and exit 0', async () => {
     process.env.AMICUS_TREE_MAX_FILES = '1'; put('a.txt'); put('b.txt');
     expect(await handleCouncilRun(argsBase())).toBe(0);
@@ -282,7 +290,7 @@ describe('I1: a default tree that cannot be built is skipped, a typed one is ref
     const d = await checkCouncilRunTree({ args: {}, project: tmp, runId: 'x' }, { buildTreeSnapshot: async () => { throw new Error('kaput'); } });
     expect(d.error).toBeNull();
     await d.around(async () => 0);
-    expect(stderr()).toMatch(/was skipped \(the copy failed \(kaput\)\)/);
+    expect(stderr()).toMatch(/was skipped \(the copy failed \(Error\)\)/);
   });
 });
 

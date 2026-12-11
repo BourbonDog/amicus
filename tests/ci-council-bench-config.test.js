@@ -22,16 +22,21 @@
  * an engine of its own that asks for DOUBLE the number), and 4 of the 6 seats lost across the FIVE paid v4.9.6 council runs died
  * against it with `finish: 'length'` and 0–651 usable output tokens.
  *
- * ⚠️ THE BOUND IS NOT "THE CHAIR'S ROW". 65536 is the lowest COLD engine ceiling on
- * this bench, and cold it is shared by TWO rows: the chair
- * `google/gemini-3.1-pro-preview` AND `deepseek/deepseek-v4-flash-0731`. Measured
- * on the wire against opencode-ai 1.18.15 with the bare `{}` descriptors CI
- * registers (one probe case per process, so each read is served by a fresh
- * engine): the flag at 100000 arrives as `max_tokens 65536` on the chair (4 of 4
- * reads) and on deepseek on every COLD read (4 of 5 — the one warm read served the
- * live row, 943718, and passed 100000 through). Attributing the bound to the chair
- * alone invites "the chair moved, so the bound can move", and that reading would
- * silently clamp deepseek.
+ * ⚠️ THE BOUND IS MEASURED ON THE CHAIR'S ROW — NOT PROVEN TO BE THE CHAIR'S ALONE.
+ * 65536 is the lowest COLD engine ceiling MEASURED on this bench, measured on the
+ * chair's row (`google/gemini-3.1-pro-preview`): the flag at 100000 arrives there as
+ * `max_tokens 65536` (opencode-ai 1.18.15, bare `{}` descriptors, 2026-09-09; 4 of 4
+ * reads, one probe case per process). The deepseek seat
+ * (`deepseek/deepseek-v4.1-flash-1017`) does not bind it cold: measured 2026-12-10
+ * (opencode-ai 1.18.15, bare `{}`, 6 of 6 reads cold), the flag at 100000 arrived as
+ * `max_tokens` 100000 in every read; its warm state was not observed. Until 2026-12-10
+ * the deepseek seat (`deepseek/deepseek-v4-flash-0731`) bound it too: it shared 65536
+ * with the chair on every COLD read (4 of 5, 2026-09-09). gemini-hydrogen
+ * (`google/gemini-4-hydrogen`, on the default bench) is not measured on the wire; the
+ * models.dev catalogue a warm engine reads lists it at output 65536 (a catalogue read,
+ * local cache dated 2026-12-09), so do not raise the bound because the chair moved.
+ * Raising past 65536 needs a fresh measurement of the chair's row AND of every seat
+ * not yet measured, cold and warm (gemini-hydrogen; the deepseek seat warm).
  *
  * A STATIC bound on purpose: a runner never writes `model-catalog.json`, so a test
  * that consulted a catalog would prove something CI never sees.
@@ -44,8 +49,8 @@ const MAP_PATH = path.join(__dirname, '..', '.github', 'amicus-ci-aliases.json')
 const WF_PATH = path.join(__dirname, '..', '.github', 'workflows', 'council-review.yml');
 
 /**
- * The lowest COLD engine ceiling on the CI bench, shared by two rows (see the
- * file docblock). Written here as a literal rather than derived, because the
+ * The lowest COLD engine ceiling MEASURED on the CI bench, measured on the chair's
+ * row (see the file docblock). Written here as a literal rather than derived, because the
  * thing being pinned is a MEASUREMENT, not a computation.
  */
 const COLD_CEILING = 65536;
@@ -82,11 +87,9 @@ describe('CI council bench config (.github/amicus-ci-aliases.json)', () => {
   });
 
   test('the budget is at or under the lowest COLD engine ceiling on the bench', () => {
-    // MUTANT "CHAIRCLAMP" / "DEEPSEEKCLAMP": raise the map to 100000. glm, qwen and
-    // gpt reserve 100000 while the chair AND deepseek are silently clamped to
-    // 65536 — measured on the wire, both rows — and a run stops reserving one
-    // number. The reason is "the lowest COLD engine ceiling on the bench, shared
-    // by two rows", NOT "the chair's row".
+    // MUTANT "CHAIRCLAMP": raise the map to 100000. The chair is silently clamped
+    // to 65536 (measured on the wire), and so is any seat whose ceiling is lower
+    // (gemini-hydrogen is unmeasured), and a run stops reserving one number.
     expect(map().outputBudget).toBeLessThanOrEqual(COLD_CEILING);
   });
 

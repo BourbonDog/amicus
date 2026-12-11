@@ -109,6 +109,8 @@ async function runCouncil(options, deps = {}) {
   // Spec 2026-09-11 §4 (PR 2): seat tools decided + refused pre-spend, checked below.
   // Then the shared server (injected launchers bring their own transport; never throws, degrades to null), then the
   // engine check; #307: an untyped default tree refused for any reason falls back when the no-tree gate passes (tree-fallback.js).
+  // #339: intent, then agent, refused before any engine starts; the copy stays the caller's. Named mutant "EARLYAFTERGATE": move the next line after seatToolsGate; reddens tests/council/run-intent.test.js "an unknown intent is refused before any engine server starts".
+  const early = require('./run-early-refusal').earlyRefusal(o); if (early) { return finalize(1, early); }
   const gate = await require('./tree-fallback').seatToolsGate(o, deps, degrade);
   sharedServer = gate.sharedServer;
   if (gate.error) { return finalize(1, gate.error); }
@@ -116,11 +118,7 @@ async function runCouncil(options, deps = {}) {
   const ctx = { o, launchers, addWave, overBudget, degrade, scratchDir: path.join(o.runDir, '_scratch'), engineServer: () => (sharedServer ? sharedServer.server : null), lengthEngine: deps.launchers ? null : require('./run-retry-length-engine').makeLengthEngine(o, deps) }; // #309: the handle the length pass reads its budget off; its ONE verified engine (owner ruling 2026-12-05), only when the run owns its transport (P2-R38: injected launchers bring their own)
 
   try {
-    // v4.9 W5.3: o.intent is 'task' or ABSENT. ⚠️ PR #200 A3 (round-3 ruling): 'review' — the default spelled out loud, which both transports already strip (cli-handlers-council-run.js, mcp-council-run.js) — NORMALIZES to absent here rather than being refused, because runCouncil is a public door too and one input must not mean two things at two doors. `delete`, never `= undefined` (a present-but-undefined key still changes JSON output paths — the T10 lesson). Only a genuinely unknown value is BAD_ARGS. Pinned: tests/council/run-intent.test.js. ⚠️ Round-4 C2 (that this normalization runs AFTER the seed and so materializes intent:'review' on run.json) is REFUTED BY MEASUREMENT, not by argument: the ordering is real — `runState.initCouncilRun` runs ~50 lines above — but that seed literal (`run-state.js :: initCouncilRun`) has no `intent` key to copy, and BOTH run.json writers of it (the checkpoint below, and `cli-handlers-council-run.js`'s) are `=== 'task'` spreads that 'review' cannot pass. Mutant SEEDCOPY (a `...(o.intent ? {intent:o.intent} : {})` added to that seed) reddens exactly the pin, so no reordering is needed here.
-    if (o.intent === 'review') { delete o.intent; } else if (o.intent !== undefined && o.intent !== 'task') {
-      return finalize(1, { code: 'BAD_ARGS',
-        message: `Error: intent must be 'task' or 'review' (omitted means review); got '${o.intent}'` });
-    }
+    // v4.9 W5.3: o.intent is 'task' or ABSENT here (normalized and validated above, council/run-early-refusal.js).
     if (o.intent === 'task' && o.claudeReviewFile) {   // V12: a file review is REVIEW machinery
       return finalize(1, { code: 'BAD_ARGS', message:
         '--claude-review enters a REVIEW as review N+1 and has no task-mode meaning; drop it for a task run' });

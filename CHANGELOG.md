@@ -11,7 +11,12 @@ repository, the Stage-2 judges and the debate legs can now open files in the sam
 word for it. This changes what leaves your machine: every file a judge or debate leg opens goes to
 that leg's model provider. It is on by default whenever the run has a copy, from the command line
 and over MCP; `--no-tree-judges` (over MCP, `treeJudges: false`) turns it off. The chair still has
-no tools. `--agent` is no longer accepted on a review run; task runs keep it.
+no tools. Two flags now refuse what 4.19.0 accepted: `--agent` is no longer accepted on a review
+run (task runs keep it), and `--no-tree` refuses a value it used to ignore, unless it is a true
+word written with `=`: `--no-tree=false`, for one (write `--tree`, or drop the flag). With fallback on, a substitute is now held
+to your `maxCostPerMtok` (`--no-cost-gate` lifts that cap), which can change what a run spends in
+either direction, and is routed under the run's gateway setting. The upgrade notes under Changed
+cover the judges, the two refused flags and the price cap.
 
 ### Changed
 
@@ -50,15 +55,46 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   stops before anything is launched or spent, with `Error: --agent is not available on a review
   run` (exit 1, `BAD_ARGS`) and a hint naming `--tools`, `--no-tree-judges` and task mode.
   `amicus_council_run` refuses `agent` on a review run the same way, naming `tools`,
-  `treeJudges: false` and `intent: "task"`. The council engine itself refuses `agent` on a review run
-  too, before anything is launched (`BAD_ARGS`), so a caller that reaches it without either door
-  cannot run every leg on the engine's agent. Task runs (`--intent task`, `intent: "task"`) keep
-  `--agent`. The launch check's refusal when the engine rendered the council agents differently, and
-  the refusal when the engine cannot list its agents, no longer offer `--agent Plan` on a review run;
-  on a task run they read as before.
+  `treeJudges: false` and `intent: "task"`. The council engine itself refuses `agent` on a review
+  run too (`BAD_ARGS`), after an unknown `intent` and before any engine server starts or any copy
+  is touched, so a caller that reaches it without either door cannot run every leg on the engine's
+  agent. Task runs (`--intent task`, `intent: "task"`) keep `--agent`. The launch check's refusal
+  when the engine rendered the council agents differently, and the refusal when the engine cannot
+  list its agents, no longer offer `--agent Plan` on a review run; on a task run they read as
+  before.
+- **Upgrade note (breaking): `--no-tree` takes no value but an inline true word (#307).** In
+  4.19.0 `--no-tree` ignored any value given with it: `--no-tree=false`, like any other
+  `--no-tree=<value>`, ran briefing-only without a word, as the bare flag does. Now `--no-tree`
+  takes no value, or a true word written with `=` (`true`, `1`, `yes`, `on`, `y`, in any case),
+  which means what the bare flag means, and any other value written with `=` stops `council run`
+  before anything is launched (exit 1, `BAD_ARGS`). A false word (`false`, `0`, `no`, `off`,
+  `n`) gives `--no-tree does not take a false value (--no-tree=<word>): write
+  --tree to require the copy, or drop --no-tree for the default`; any other inline value gives
+  `--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to
+  require the copy`; a true or false word written after a space (`--no-tree false`) gives `--no-tree
+  does not take a separate value: ...`. Any other word after a space is not read as the flag's
+  value: it is left as a stray word and the run goes ahead briefing-only, as the bare flag says.
+  With a typed `--tree` on the same command line, any word left over is refused instead, with
+  `--tree`'s own sentence.
+  The new `--no-tree-judges` (Added) reads a value the same way, with its own sentences: a false
+  word is refused with a pointer to `--tree-judges`, and `--tree-judges=false --no-tree-judges` is
+  refused with `--tree-judges=false and --no-tree-judges both turn judge reading off; give one of
+  them`.
+- **Upgrade note: a fallback substitute is held to your price cap, and `--no-cost-gate` lifts it
+  (#307).** The check that skips a substitute priced over the per-$/Mtok cap always used the
+  built-in $60 per million tokens: your `maxCostPerMtok` was ignored, and `--no-cost-gate` did not
+  lift it. It now uses the cap the run uses, on the command line, over MCP and in every council
+  wave. **This changes what a run with fallback on can spend, in both directions.** With
+  `--no-cost-gate`, or a `maxCostPerMtok` above 60, a substitute priced over $60 per million tokens
+  that was always skipped before can now run and bill. With a positive `maxCostPerMtok` below 60, a
+  substitute priced between your cap and $60 that used to run is now skipped, so a leg it used to
+  rescue can stay failed when no cheaper chain entry is left; the skip is recorded (in
+  `fallbackSkipped`, as `over-cap`, with the cap). Fallback is off by default (`--fallback`, or
+  `fallbacks.enabled`).
 - **The judges' part of the `Coverage:` line names their tools.** On a run whose judges read the
   copy it reads `judges: glob, grep, read` in place of `judges: no tools`, and `coverage.tools.judges`
   lists the three tools. A run whose copy was gone before judging records no judge tools.
+- **The repository's own CI council seats deepseek v4.1 flash** (`openrouter/deepseek/deepseek-v4.1-flash-1017`, in place of `deepseek-v4-flash-0731`). Measured with the keyless probe on 2026-12-10 before the switch: in 6 reads (6 of them cold; opencode-ai 1.18.15, the bare `{}` descriptor CI registers, on Windows 11) this row never reached the wire below 65536 (the flag at 100000 arrived as `max_tokens` 100000 every time), so cold it does not bind the bound (the warm state was not observed); the bound stays 65536, measured on the chair, and outputBudget 64000 reached this row unclamped in 3 of 3 cold reads.
 
 ### Added
 
@@ -80,12 +116,18 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
 
 ### Fixed
 
-- **A leg that works in the copy is told so on its Project line (#307).** Seats, their retries,
-  reading judges and debate legs on a run with a copy were told the run folder (for judges, its
-  `_scratch` folder) as their project, a folder their tools may not open; in the measurement above,
-  one judge aimed 51 calls there, all refused. They are now told `Project: the folder you are
-  working in (a copy of the project under review)`. The copy's path is not put in any prompt or
-  report. Every other leg's Project line is unchanged.
+- **The reusable council workflow's `models` and `allow_shipped_aliases` descriptions, and README, say that the default bench includes `gemini-hydrogen`**, which amicus does not ship, so a caller that keeps the default bench needs an alias map that binds it; `allow_shipped_aliases: true` alone still fails the pre-flight.
+- **`schemas/council-run.schema.json` declares `error`** (an object with `code` and `message`, or null) and the other keys `run.json` carries (`pid`, `createdAt`, `completedAt`, `intent`, `seatTools`, `agentOverride`, a stage's `deadWaves`), and `schemas/council-run-live.schema.json` declares the `reason` and `tree` fields `amicus_status` returns. Both schemas stay open to fields they do not name.
+- **`council run` help and its missing-briefing error name `--prompt-file`.** The help header showed `council run <briefing.md>`, a form the command never read, and a run with no briefing file was told `--prompt or --prompt-file is required`, naming an option `council run` refuses. The header now reads `council run --prompt-file <briefing.md> ...`, and the error is `Error: council run needs a briefing file: pass --prompt-file <briefing.md>`.
+- **A leg that works in the copy, or a seat that works in the live project, is told so on its
+  Project line (#307).** Seats, their retries, reading judges and debate legs on a run with a
+  copy were told the run folder (for judges, its `_scratch` folder) as their project, a folder
+  their tools may not open; in the measurement above, one judge aimed 51 calls there, all
+  refused. They are now told `Project: the folder you are working in (a copy of the project under
+  review)`. The copy's path is not put in any prompt or report. A seat that works in the live
+  project (a run with a local `--tools` id and no copy) was told the run folder too, which its
+  `read`, `glob` and `grep` tools may not open; it is now told `Project: the folder you are working
+  in (the project itself, not a copy)`. Every other leg's Project line is unchanged.
 - **`fanout --retry-failed` refuses a council wave (#307).** Its legs were relaunched with no
   council agent and no folder, so they ran on the engine's own Build agent in the run folder,
   outside the council agents' tool allowlist. It now stops before launching anything and points
@@ -94,16 +136,22 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   after a rate-limit or overload failure was routed as if no gateway had been given, on every
   fan-out leg and every council seat and judge leg (the chair and debate legs never substitute), so
   a run on `--gateway direct` could send it through OpenRouter and the reverse. It is now routed
-  under the run's gateway setting (`--gateway`, else `routing.prefer: "openrouter"` in your
-  configuration), the setting its seats were routed under. A substitute that cannot be routed under
-  it is not launched, and the next entry of the chain is tried instead (a skipped entry does not
-  count against `maxSubstitutions`); when none routes, the leg keeps its failure. The leg records
-  every skipped entry in `fallbackNotRouted.candidates` (each with the router's own reason when it
-  gave one, so a typo in `fallbacks.chains` is not mistaken for a gateway problem). A fan-out puts
-  one `Notice:` per leg in the wave's `notices`. A council run, from the command line or over MCP,
-  records one `Note:` per leg on the `fallback-not-routed` channel (`kind: "info"`: the leg's own
-  loss keeps its own note and exit code) in `run.json` and wherever the run's notes are shown. A
-  run with neither setting routes substitutes as before.
+  under the run's gateway setting (`--gateway direct` or `--gateway openrouter`, else
+  `routing.prefer: "openrouter"` in your configuration), the setting its seats were routed under.
+  A substitute that cannot be routed under it is not launched, and the next entry of the chain is
+  tried instead (a skipped entry does not count against `maxSubstitutions`); when none routes, the
+  leg keeps its failure. The leg records
+  every skipped entry in `fallbackSkipped.candidates`, with why it was skipped (`not-routed`, with
+  the router's own reason when it gave one, so a typo in `fallbacks.chains` is not mistaken for a
+  gateway problem; or `over-cap`, with the cap that applied). A substitute that cannot be routed on
+  a run with neither setting is recorded the same way and still ends the leg's substitutions. A
+  fan-out puts one `Notice:` per leg in the wave's `notices`. A council run, from the command line
+  or over MCP, records one `Note:` per leg on the `fallback-skipped` channel (`kind: "info"`: the
+  leg's own loss keeps its own note and exit code) in `run.json` and wherever the run's notes are
+  shown.
+- **A copy step that fails on an unexpected error no longer records the error's message.** The recorded reason (`run.json` `treeSkipped.reason`, the refusal of a typed tree flag, and the MCP status) gave the error's message, or for some steps its code, and a file system error's message holds a path in your repository. These failures now name the error's type and code only, for example `(Error, code EACCES)` or `(TypeError)`: the check before the copy (`the check before the copy failed (...)`), a throw from the copy builder (`the copy failed (...)`), reading or copying the files of a git source (`the snapshot failed (...)`), making the copy's folder (`cannot create the snapshot folder (...)`, or for `--tree-from` `cannot create the snapshot folder under <temp folder> (...)`; both said the bare code before, for example `(ENOENT)`), and for `--tree-from` the copy itself (`the copy of --tree-from <dir> failed (...)`). Two kinds of reason still carry text that is not amicus's own: git's own error output (for example `git could not list the files (<git's message>)`, which can quote a path), and a failure to start git (the system's error text, which can name the git program's path). Some reasons still name a folder, as before: a reason that the project folder is not inside a git repository, or that git could not read it, names that folder; the `--tree-from` reasons name the prepared folder you typed, by its full path (`--tree-from <dir> is not a readable folder`, `the copy of --tree-from <dir> failed (...)`), and `--tree-from cannot read <folder> (<code>)` names a folder inside it; and a failure to make the copy's folder for `--tree-from` names the temporary folder.
+- **On git older than 2.45, the notice for a skipped default copy of a partial clone no longer suggests `--tree`**, which is refused for the same reason. The reason in its brackets already says what to do (`use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`), and the notice now ends `; pass --no-tree to silence this notice.` A typed `--tree` refused for this reason now names `--tree` too (`... (from --tree)`), as other refusals of a typed flag do: the advice's own `--tree-from` had hidden it.
+- **A source file swapped while the copy is made is left out, not followed.** Each file is now opened and checked to be the same regular file amicus checked a moment before (its identity on disk); one swapped for a link or for another file in between is left out and counted as `not regular files`. Before, it was read by name, so a link put there in that moment was followed. The swap for another file was measured on Windows 11 (NTFS, 2026-12-10): 50 of 50 replaced files had a different file id, which this check refuses. The swap for a link is exercised by a test that runs where a symlink can be created; on that Windows machine none could be, so it was not measured there. The read stops once a file passes the size cap, so a file growing during the copy cannot be buffered whole.
 
 ### Known limits of this release
 
@@ -117,6 +165,7 @@ no tools. `--agent` is no longer accepted on a review run; task runs keep it.
   2026-12-10. Linux: the keyless canaries in CI run the judge agent through the same confinement
   probes as the seat agent. macOS runs the unit suite only.
 - **The Council Review GitHub Action still makes no copy** (#307 step 5), so its judges do not read.
+- **Races the copy still does not catch.** A folder above a file swapped for a link between amicus's check of that folder and its check of the file; a `.git` created above the copy after the launch check; a change to the repository between the check and the copy; and, on a run started over MCP, a second name given to a file after its first check (the hard-link test is made once, before the read). On every platform the identity check rests on the file id the file system reports, compared exactly (bigint): a file whose id is 0 is left out, but on a file system that gives distinct files the same non-zero id the check cannot tell a swap; which file systems do so was not measured (NTFS was measured, on Windows 11 on 2026-12-10: 50 of 50 replaced files got a different id). The session-file reader (`src/utils/run-file-read.js`) and `src/utils/process-record-io.js` make the same identity check on plain numbers, which can lose the low bits of a Windows file id; moving them to bigint is a follow-up.
 
 ## [4.19.0] - 2026-12-09
 

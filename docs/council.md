@@ -640,11 +640,16 @@ working folder is that copy and nothing else; they never read the live project f
 | `--tree` | The working tree: tracked files, plus untracked files that git does not ignore. Files are read from disk as they are. (The untyped default copies tracked files only; see below.) |
 | `--tree-ref <ref>` | The files of a git ref (branch, tag or commit). git objects are read; nothing is checked out. The commit id is recorded. |
 | `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. Each folder is checked again just before it is read; one swapped for a link during the copy is not followed (counted as `not regular files`). A folder the copy leaves out whole (`.git`, `.opencode`, `.ssh`, `.gnupg`, `.config/gcloud`, a record folder) is not entered and is counted once, so one that cannot be read does not stop the copy; any other folder that cannot be read stops it (`Error: --tree-from cannot read <folder> (<code>).`). |
-| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. |
+| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. `--no-tree` takes no value but a true word; `--no-tree=false` is refused (write `--tree` to require the copy, or drop `--no-tree`). |
 
 Give at most one of the three source flags. `--tree` takes no value: `--tree main` and
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
-`--tree-from` need one.
+`--tree-from` need one. `--no-tree` takes no value either: `--no-tree=<true word>` is
+`--no-tree`, a false word is refused (`--no-tree does not take a false value (--no-tree=<word>):
+write --tree to require the copy, or drop --no-tree for the default`), and any other inline value,
+or a true or false word written after a space (`--no-tree false`), is refused. Any other word after
+`--no-tree` (`--no-tree main`) is not read as its value: it is left as a stray word, and the run
+goes ahead briefing-only, as the bare flag says.
 
 **The default.** A **review** run started **from the CLI or the MCP server** inside a git repository gets a copy of
 the files git **tracks**, with their working-tree content (uncommitted edits included); a tracked
@@ -761,7 +766,7 @@ tells the seat to report what it could not see.
 refuses a run that worked before. The run proceeds briefing-only and prints one Notice,
 `the working-tree copy a review run makes by default was skipped (<reason>), so the seats have no read access this run and see the briefing only; pass --tree to make the copy a hard requirement, or --no-tree to silence this notice.`
 The reasons include: the copy is over the caps (below); git is older than 2.45 and the repository
-is a partial clone; git failed or timed out (60 seconds per git call); no temporary folder could be
+is a partial clone (that notice ends `; pass --no-tree to silence this notice.` with no `--tree` advice, because `--tree` would be refused for the same reason: the reason in its brackets already ends `use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`); git failed or timed out (60 seconds per git call); no temporary folder could be
 made; the copy would hold no files; one of this run's own record paths (`--out-dir`,
 `--claude-review`, `--coverage`) holds the whole repository; the source lies inside a folder the copy
 leaves out whole (below); any other failure to build the copy
@@ -928,6 +933,7 @@ models; the time to build the copy is not in them. A seat whose alias or model i
 - a tree flag with a local `--tools` id: `a tree run already gives seats read, glob and grep on the copy, so --tools <ids> would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
 - a tree flag with `--intent task`: `--tree, --tree-ref or --tree-from apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
 - `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
+- `--no-tree` given a value: a false word gives `--no-tree does not take a false value (--no-tree=<value>): write --tree to require the copy, or drop --no-tree for the default`; any other inline value but a true word gives `--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to require the copy`; a true or false word after it (`--no-tree false`) gives `--no-tree does not take a separate value: write --no-tree alone for a briefing-only run, or --tree to require the copy` (any other word after it is left as a stray word, and the run goes ahead briefing-only);
 - `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
 - a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
 - git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the configuration git uses for this repository sets `extensions.partialClone` to any value but an empty one (the value names a remote, so `false` counts too), or sets a `remote.<name>.promisor` to true. amicus reads that configuration as a whole, and a value in any scope counts: the repository's own config, a file it includes (`include.path`, `includeIf`), and your global or system config, because git can use a promisor remote configured there for this repository. So on such a git a repository is refused when your global config alone sets one; `--tree-from`, or git 2.45 or later, is the way through. A config read that fails counts as one;
@@ -987,9 +993,16 @@ A folder amicus cannot read to check (a permissions error) counts as holding a `
 named honestly: `the folder for the copy sits under a folder amicus could not check for a .git
 (<folder>), so it cannot show that the seats would be confined to the copy`. The engine side checks the copy's folder again before seats
 launch; a `.git` created above the copy after that check, while the seats run, is not caught. Likewise
-each source file is checked to be a regular file, not a link, just before it is copied, but a file
-swapped for a link between that check and the read is followed: someone who can write to the source
-folder while the copy is made could put another file's content into it. A home folder that is itself a git repository (a dotfiles repository) is the common case,
+each source file is checked to be a regular file, not a link, then opened and checked again: the file
+opened must be the one checked (the same identity on disk). A file swapped for a link or for another
+file between that check and the read is left out and counted as `not regular files`, and so is a file
+whose identity the file system reports as 0. The check rests on the file id the file system reports: on
+a file system that gives distinct files the same non-zero id it cannot tell a swap; which file systems
+do so was not measured (on NTFS, on Windows 11 on 2026-12-10, 50 of 50 replaced files got a different
+id, which the check refuses). A folder above it swapped for a link between amicus's check of that
+folder and its check of the file is still followed: someone who can write to the source folder while
+the copy is made could put another file's content
+into it. A home folder that is itself a git repository (a dotfiles repository) is the common case,
 since the temporary folder often sits under it.
 
 ### Judges and debate legs read the copy
@@ -1010,16 +1023,21 @@ reviews may quote what a seat opened.
 | `--no-tree-judges` (or `--no-tree-judges=<true word>`, `--tree-judges=<false word>`; MCP `treeJudges: false`) | Judges and debate legs get no tools, as before #307 step 4. Never refused for want of a copy. |
 | `--tree-judges` (MCP `treeJudges: true`) | Judge reading is a requirement. Refused before anything is launched or spent when the run has no copy: `Error: --tree-judges lets judges read the copy the seats read, but this run has no copy (<reason>); nothing was launched`, where `<reason>` is `--no-tree was given` (or `--tree=false was given`, naming the value typed), `a task run makes no copy`, `a local tool (<ids>) reads the live folder, not a copy`, or the reason the default copy was skipped. |
 
-Both flags together are refused: `--tree-judges and --no-tree-judges contradict each other; give one`.
-Both flags read an inline value the same way, in any case: a true word is `true`, `1`, `yes`, `on`
-or `y`; a false word is `false`, `0`, `no`, `off` or `n`. `--tree-judges=<true word>` is
-`--tree-judges` and `--tree-judges=<false word>` is `--no-tree-judges`; `--no-tree-judges=<true
-word>` is `--no-tree-judges` and `--no-tree-judges=<false word>` asks what `--tree-judges` asks (a
-requirement). Any other value is refused before anything is launched; for `--no-tree-judges`:
-`--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading`; a
-value written with a space, `--no-tree-judges does not take a separate value: write
---no-tree-judges alone, or --no-tree-judges=false`; a true word and a false word together,
-`--no-tree-judges was given both true and false; give it once`.
+`--tree-judges` with `--no-tree-judges` is refused: `--tree-judges and --no-tree-judges contradict
+each other; give one`, or, when `--tree-judges` was given a false word, `--tree-judges=<value> and
+--no-tree-judges both turn judge reading off; give one of them`. Both flags read an inline value in
+any case: a true word is `true`, `1`, `yes`, `on` or `y`; a false word is `false`, `0`, `no`, `off`
+or `n`. `--tree-judges=<true word>` is `--tree-judges` and `--tree-judges=<false word>` is
+`--no-tree-judges`. `--no-tree-judges=<true word>` is `--no-tree-judges`; a false word is refused:
+`--no-tree-judges does not take a false value (--no-tree-judges=<word>): write --tree-judges to
+require judge reading, or drop --no-tree-judges for the default`. Any other value is refused before
+anything is launched (`--no-tree-judges takes no value (or true): write --no-tree-judges alone to
+turn judge reading off, or --tree-judges to require it`), and so is a true or false word written
+after a space (`--no-tree-judges does not take a separate value: write --no-tree-judges alone to
+turn judge reading off, or --tree-judges to require it`); any other word after it is left as a
+stray word, and judge reading is off, as the bare flag says. With a typed `--tree` on the same
+command line, any word left over is refused instead, with `--tree`'s own sentence (`--tree takes
+no value, but '<word>' follows it: ...`).
 A saved pack cannot carry either flag, so a run from a pack reads by default.
 
 **What is sent to the model providers.** The judges are the models that reviewed as seats, and a
@@ -1032,9 +1050,11 @@ reach the chair as verdicts and rankings only, with no reasons. A
 judge or debate leg never has `webfetch` or `websearch`, whatever the seats were given. With
 fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whose model fails on a
 rate limit or an overload can be replaced by another model from its fallback chain. That model may
-run on a provider no seat used, its route is resolved under the run's `--gateway` setting (a chain
-entry that cannot be routed under it is skipped for the next one, and the run's
-`fallback-not-routed` note names it), and it opens the copy as the judge it replaces would have.
+run on a provider no seat used, and its route is resolved under the run's gateway setting
+(`--gateway direct` or `--gateway openrouter`, else `routing.prefer: "openrouter"`): under such a
+setting a chain entry that cannot be routed is skipped for the next one, and with automatic
+routing one that cannot be routed ends that judge's substitutions; either way the run's
+`fallback-skipped` note names it. It opens the copy as the judge it replaces would have.
 Debate legs are not substituted. To keep judges and debate legs off the copy, pass
 `--no-tree-judges`. See [PRIVACY.md](../PRIVACY.md).
 
@@ -1052,8 +1072,9 @@ your reason; a file missing from the copy is not proof that it does not exist. W
 checking, answer with the JSON block.` A debate leg's message carries no material, only the claim,
 the dispute reasons and the raiser's response, so it has no exemption: a raiser's quoted code is not
 a check. Every leg that works in the copy, seats included, is told `Project: the folder
-you are working in (a copy of the project under review)`; the copy's path is not put in any prompt
-or report.
+you are working in (a copy of the project under review)`; a seat that works in the live project (a
+run with a local `--tools` id and no copy, review or task) is told `Project: the folder you are working
+in (the project itself, not a copy)`; the copy's path is not put in any prompt or report.
 
 **When the judges cannot read.**
 
@@ -1102,9 +1123,11 @@ figures from one measurement, not a promise for your repository or models.
 **What reading does not do.** A judge that can open the code is not a check that a finding is true.
 In that measurement a judge opened the file a false claim rested on and still agreed with it, and one
 model opened no files when the briefing already carried the source it needed. The judge agent's
-confinement to the copy rests on the same engine behaviour as the seat agent's: the CI canary
-(`tests/seat-confinement-canary.integration.test.js`) runs its probes for both agents on Linux, and
-two paid runs measured it on Windows; macOS is not measured.
+confinement to the copy rests on the same engine behaviour as the seat agent's. On Windows it was
+measured by zero-spend probes (24 of 24 cases gave the same outcome for the judge agent as for the
+seat agent) and two paid end-to-end runs on 2026-12-10; on Linux, the keyless canaries in CI
+(`tests/seat-confinement-canary.integration.test.js`) run the judge agent through the same probes
+as the seat agent; macOS runs the unit suite only.
 
 ### Debate mode
 

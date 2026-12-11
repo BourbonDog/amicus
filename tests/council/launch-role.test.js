@@ -57,9 +57,11 @@ describe('directoryForRole', () => {
 
 // #307 step 4 Task 13: what a leg's system text names on its Project line. A leg the engine runs in the copy is
 // told COPY_PROJECT_TEXT, which never contains the copy's path (spec 2026-12-05, step 3a builder call: the
-// snapshot's absolute path is never put in a prompt); every other leg is told `opts.project`, exactly as before.
+// snapshot's absolute path is never put in a prompt). On a run with no copy, a seat working in a folder other than
+// `opts.project` (the live project, for a local `--tools` id) is told LIVE_PROJECT_TEXT, also with no path; every
+// other leg is told `opts.project`, exactly as before.
 describe('projectTextForRole', () => {
-  const { projectTextForRole, COPY_PROJECT_TEXT } = require('../../src/council/launch-role');
+  const { projectTextForRole, COPY_PROJECT_TEXT, LIVE_PROJECT_TEXT } = require('../../src/council/launch-role');
   const base = { project: 'P', directory: 'COPY' };
 
   test('COPY_PROJECT_TEXT is the fixed wording, with no path in it', () => {
@@ -87,8 +89,18 @@ describe('projectTextForRole', () => {
     expect(projectTextForRole({ project: 'P', role }, 'council-support', 'COPY')).toBe('P');
   });
 
-  test.each([[null], [undefined], ['']])('with no copy (%p) a seat in a folder keeps opts.project (a --tools run)', (tree) => {
-    expect(projectTextForRole({ project: 'P', directory: 'LIVE', role: 'seat' }, 'council-seat', tree)).toBe('P');
+  test.each([[null], [undefined], ['']])('with no copy (%p) a seat in the live folder is told LIVE_PROJECT_TEXT, never the path', (tree) => {
+    const text = projectTextForRole({ project: 'P', directory: 'LIVE', role: 'seat' }, 'council-seat', tree);
+    expect(text).toBe(LIVE_PROJECT_TEXT);
+    expect(text).not.toContain('LIVE');
+  });
+
+  test('with no copy, a judge, the chair, a repair and a seat with no folder keep opts.project', () => {
+    // council-judge with a directory: directoryForRole redirects this judge, so only the seat conjunct keeps it on P.
+    expect(projectTextForRole({ project: 'P', directory: 'LIVE', role: 'judge' }, 'council-judge', null)).toBe('P');
+    expect(projectTextForRole({ project: 'P', directory: 'LIVE', role: 'chair' }, 'council-support', null)).toBe('P');
+    expect(projectTextForRole({ project: 'P', directory: 'LIVE', role: 'repair' }, 'council-support', null)).toBe('P');
+    expect(projectTextForRole({ project: 'P', role: 'seat' }, 'council-seat', null)).toBe('P');
   });
 
   test('a seat whose folder is not the copy keeps opts.project', () => {

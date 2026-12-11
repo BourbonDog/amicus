@@ -269,7 +269,7 @@ async function runFanout(options) {
         timeoutMs, agent: options.agent, client, server,
         summaryLength: options.summaryLength, variant, quiet: options.quiet,
         foldNonce, directory: options.directory, follow,
-        fallback: options.fallback, catalog: options.catalog, noOutputBackstopMs: options.noOutputBackstopMs, gatewayMode: options.gatewayMode, // #307 r2: a substitute routes under it
+        fallback: options.fallback, catalog: options.catalog, noOutputBackstopMs: options.noOutputBackstopMs, gatewayMode: options.gatewayMode, maxCostPerMtok: options.maxCostPerMtok, noCostGate: options.noCostGate, // #307 r2: a substitute routes under it; #339 follow-up: the substitute price cap (named mutant "COSTCAPUNTHREADED": drop these two keys)
       });
     }));
   } finally {
@@ -285,7 +285,7 @@ async function runFanout(options) {
   const signalled = waveAbort.signal();
   const wave = buildWaveResult({
     waveId, legs: legDocs, promptMeta: options.promptMeta || null, pack: options.pack || metaPack, tag: options.tag || metaTag, createdAt, completedAt,
-    status: signalled ? 'aborted' : null, notices: [...notices, ...legDocs.map(d => d && d.fallbackNotRouted && d.fallbackNotRouted.notice)], // #307 r2: mergeNotices keeps the strings
+    status: signalled ? 'aborted' : null, notices: [...notices, ...legDocs.map(d => d && d.fallbackSkipped && d.fallbackSkipped.notice)], // #307 r2: mergeNotices keeps the strings
   });
   const exitCode = signalled
     ? (signalled === 'SIGINT' ? 130 : 143)

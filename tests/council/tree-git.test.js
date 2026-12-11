@@ -413,3 +413,43 @@ describe('how git is started and what a listing may hold', () => {
     } finally { fs.rmSync(fake, { recursive: true, force: true }); }
   });
 });
+
+// #307 follow-ups Task 7, fix round 1 (I2): a catch in the copy of a git source names the error's type and code, never
+// its message, which can hold the repository's path and would reach run.json and the MCP status. Strings are compared
+// raw (JSON would double a Windows backslash). Named mutant "SNAPSHOTMESSAGESAID" in tree-snapshot-git.js: the rows
+// "the listing step" and "the copy step" redden.
+d('a failure while a git source is copied records no part of the error message', () => {
+  const leak = () => new Error(`EACCES: permission denied, lstat '${path.join(repo, 'secret.txt')}'`);
+  const clean = (message) => {
+    expect(message).not.toContain(repo);
+    expect(message).not.toContain(path.basename(scratch));
+    expect(message).not.toContain('permission denied');
+  };
+
+  test('the listing step (an uncoded throw before any folder is made)', async () => {
+    write('a.txt', 'a');
+    const exclude = { filter: () => { throw leak(); } }; // read first inside the listing step's try (makeExcluder)
+    const r = await buildTreeSnapshot({ source: 'working-tree', project: repo, runId: 'm1', exclude }, deps);
+    expect(r).toEqual({ ok: false, code: 'BAD_ARGS', message: 'Error: the snapshot failed (Error).' });
+    clean(r.message);
+  });
+
+  test('the snapshot folder (an uncoded throw while it is made)', async () => {
+    write('a.txt', 'a');
+    const r = await buildTreeSnapshot({ source: 'working-tree', project: repo, runId: 'm2' }, { ...deps, get now() { throw leak(); } });
+    expect(r).toEqual({ ok: false, code: 'BAD_ARGS', message: 'Error: cannot create the snapshot folder (Error).' });
+    clean(r.message);
+  });
+
+  test('the copy step (a coded and an uncoded throw while the files are read)', async () => {
+    write('a.txt', 'a');
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'one']);
+    for (const [err, said] of [[leak(), 'Error'], [Object.assign(leak(), { code: 'EACCES' }), 'Error, code EACCES']]) {
+      const r = await buildTreeSnapshot({ source: 'ref', project: repo, ref: 'HEAD', runId: 'm3' }, { ...deps, readBlobs: async () => { throw err; } });
+      expect(r).toEqual({ ok: false, code: 'BAD_ARGS', message: `Error: the snapshot failed (${said}).` });
+      clean(r.message);
+      expect(fs.readdirSync(deps.tmpRoot).filter((n) => n.startsWith('amicus-tree-'))).toEqual([]);
+    }
+  });
+});

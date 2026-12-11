@@ -164,6 +164,18 @@ describe('--no-tree against the explicit flags', () => {
     expect(a['no-tree']).toBe(true);
     expect(a._).toContain('extra');
   });
+
+  test('--no-tree keeps an inline value for its handler', () => {
+    expect(parseArgs(['council', 'run', '--no-tree=on'])['no-tree']).toBe('on');
+  });
+
+  test('--no-tree=yes builds none, as the bare flag does', async () => {
+    git('add', 'briefing.md');
+    expect(await typed(['--no-tree=yes'])).toBe(0);
+    expect('tree' in opts()).toBe(false);
+    expect(stderr()).not.toContain(text.TREE_DEFAULT_ON);
+    expect(stderr()).not.toMatch(COPY);
+  });
 });
 
 describe('not inside a git repository', () => {

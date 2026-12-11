@@ -15,7 +15,8 @@ const { isLocal } = require('./council/seat-tools');
 const { collapseExcerpt } = require('./utils/text-sanitize');
 const text = require('./council/tree-text');
 const dflt = require('./council/tree-default-text');
-const { skipRecord } = require('./council/tree-outcome');
+const { skipRecord, errorTypeAndCode } = require('./council/tree-outcome');
+const { negatedFlag, TRUE_WORD, FALSE_WORD } = require('./cli-negated-flag');
 
 const refuse = (message, hint) => ({ error: { code: ERROR_CODES.BAD_ARGS, message: `Error: ${message}`, ...(hint ? { hint } : {}) } });
 
@@ -27,9 +28,6 @@ const refuse = (message, hint) => ({ error: { code: ERROR_CODES.BAD_ARGS, messag
 function valueOf(raw) {
   return typeof raw === 'string' && raw !== '' ? raw : null;
 }
-
-const TRUE_WORD = /^(true|1|yes|on|y)$/i;
-const FALSE_WORD = /^(false|0|no|off|n)$/i;
 
 /**
  * What the `--tree` flag asks. parseArgs keeps an inline `--tree=<v>` verbatim and every repeat in an array
@@ -145,7 +143,10 @@ async function decideTree({ args, project, intent, toolIds, agentOverride, runId
   if (asked.refusal) { return refuse(asked.refusal); }
   const has = (k) => args[k] !== undefined && args[k] !== null && args[k] !== false;
   const named = [...(asked.on ? ['tree'] : []), ...['tree-ref', 'tree-from'].filter(has)];
-  const noTree = has('no-tree') || asked.off;
+  const noTreeFlag = negatedFlag(args, 'no-tree', text.NO_TREE_SENTENCES);
+  // Named mutant "NOTREEUNPARSED": delete the next line; reddens tests/cli-council-run-judges.test.js "--no-tree=false: BAD_ARGS, exact sentence, runCouncil never called" and "a false word on a negated flag is refused and runCouncil never runs".
+  if (noTreeFlag.refusal) { return refuse(noTreeFlag.refusal); }
+  const noTree = noTreeFlag.on || asked.off;
   if (noTree && named.length) { return refuse(text.TREE_NO_TREE_CONTRADICTS(named.map((k) => `--${k}`).join(', '))); }
   if (asked.on && Array.isArray(args._) && args._.length > 2) { return refuse(text.TREE_STRAY_WORD(args._[2])); }
   const local = (toolIds || []).filter((id) => isLocal([id]));
@@ -236,15 +237,16 @@ async function decideTree({ args, project, intent, toolIds, agentOverride, runId
   const cautioned = cautionedSeats([...(bench || []), critic]);
   let built;
   try { built = await (deps.buildTreeSnapshot || require('./council/tree-snapshot').buildTreeSnapshot)(opts, deps); } catch (err) {
-    built = { ok: false, code: ERROR_CODES.BAD_ARGS, message: `Error: the copy failed (${err && err.message})` };
+    built = { ok: false, code: ERROR_CODES.BAD_ARGS, message: `Error: the copy failed (${errorTypeAndCode(err)})` };
   }
   if (!built.ok) {
     // A default nobody typed never refuses a run that worked before: it goes ahead without a tree and says so.
     // Named mutant DEFAULTFAILREFUSES: replace the next line's condition with `false` and keep the refusal below.
     if (defaulted) { return noTreeResult([dflt.treeDefaultSkipped(built.message, built.remedy)], skipRecord(built.message)); }
-    // The message embeds the typed ref, git's own text or the folder path: one line, no escape sequences.
+    // The message embeds the typed ref, git's own text or the folder path: one line, no escape sequences. The flag is
+    // matched whole (`--tree` is not in `--tree-from`). Named mutant "FLAGINSIDEWORD": test `msg.includes(flag)` instead; reddens tests/cli-council-run-tree-records.test.js "a typed --tree refused for old git names --tree, though its advice says --tree-from".
     const msg = collapseExcerpt(built.message, 600);
-    return { error: { code: built.code, message: msg.includes(flag) ? msg : `${msg} (from ${flag})` } };
+    return { error: { code: built.code, message: new RegExp(`${flag}(?![-A-Za-z])`).test(msg) ? msg : `${msg} (from ${flag})` } };
   }
   const { tree } = built;
   // C4: the engine door must know a default from a typed tree (a default it refuses falls back). Not in run.json.

@@ -17,7 +17,7 @@ on:
   workflow_call:
     inputs:
       models:
-        description: Comma-separated amicus model aliases (or full model ids). Every alias must be bound in .github/amicus-ci-aliases.json on the base ref; the pre-flight step fails the run before any spend if one is not. With no map at all it also fails, unless allow_shipped_aliases is true, which accepts the table the installed amicus ships (src/utils/curated-models.js).
+        description: Comma-separated amicus model aliases (or full model ids). Every alias must be bound in .github/amicus-ci-aliases.json on the base ref; the pre-flight step fails the run before any spend if one is not. With no map at all it also fails, unless allow_shipped_aliases is true and every alias is one the installed amicus ships (src/utils/curated-models.js). The default bench includes gemini-hydrogen, which amicus does not ship, so a caller that keeps the default bench needs a map that binds it; allow_shipped_aliases does not cover it.
         type: string
         default: 'glm,gemini-hydrogen,gpt,deepseek'
       chair:
@@ -56,7 +56,7 @@ on:
         type: boolean
         default: true
       allow_shipped_aliases:
-        description: With no .github/amicus-ci-aliases.json on the base ref, accept the alias pins the installed amicus ships. Default false — the pre-flight then fails before any spend, because each alias seat would otherwise review as whatever model the released amicus happens to pin.
+        description: With no .github/amicus-ci-aliases.json on the base ref, accept the alias pins the installed amicus ships. Default false — the pre-flight then fails before any spend, because each alias seat would otherwise review as whatever model the released amicus happens to pin. An alias amicus does not ship, such as gemini-hydrogen on the default bench, still fails the pre-flight, so with the default bench this input alone is not enough.
         type: boolean
         default: false
     secrets:
@@ -384,11 +384,16 @@ jobs:
           const path = require('path');
           const root = execSync('npm root -g', { encoding: 'utf8' }).trim();
           const cfg = require(path.join(root, 'amicus', 'src', 'utils', 'config.js'));
-          // The LOWEST COLD engine ceiling on this bench, and cold it is shared by
-          // TWO rows — the chair (google/gemini-3.1-pro-preview) and
-          // deepseek/deepseek-v4-flash-0731 — not by the chair alone. MEASURED on
-          // the wire against opencode-ai 1.18.15 with the bare {} descriptors CI
-          // registers: the flag at 100000 arrives as max_tokens 65536 on both.
+          // The lowest COLD engine ceiling MEASURED on this bench, measured on the
+          // chair's row (google/gemini-3.1-pro-preview): the flag at 100000 arrives
+          // there as max_tokens 65536 (opencode-ai 1.18.15, bare {} descriptors,
+          // 2026-09-09). The deepseek seat (deepseek/deepseek-v4.1-flash-1017) does
+          // not bind it cold: measured 2026-12-10 (opencode-ai 1.18.15, bare {},
+          // 6 of 6 reads cold), the flag at 100000 arrived as max_tokens 100000 in
+          // every read; its warm state was not observed. gemini-hydrogen is not
+          // measured on the wire, and the models.dev catalogue a warm engine reads
+          // lists it at output 65536 (a catalogue read): do not raise this because
+          // the chair moved.
           // A static bound on purpose: a runner has no model-catalog.json, so a
           // check that consulted one would test something CI never sees.
           const COLD_CEILING = 65536;
@@ -453,9 +458,9 @@ jobs:
             problems++;
           } else if (budget > COLD_CEILING) {
             console.error('::error::outputBudget ' + budget + ' is above ' + COLD_CEILING
-              + ', the lowest COLD engine ceiling on this bench (shared by the chair'
-              + ' google/gemini-3.1-pro-preview and deepseek/deepseek-v4-flash-0731) — those'
-              + ' rows would be silently clamped while the others reserve in full');
+              + ', the lowest COLD engine ceiling measured on this bench (measured on the chair'
+              + ' google/gemini-3.1-pro-preview; gemini-hydrogen is not measured on the wire) — the chair, and any seat'
+              + ' whose ceiling is lower, would be silently clamped');
             problems++;
           } else if (budget !== declared) {
             // normalizeOutputBudget FLOORS a fractional number, so the declared

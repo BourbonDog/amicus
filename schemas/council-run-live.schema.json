@@ -52,7 +52,25 @@
       }
     },
     "stalled": { "type": "boolean" },
-    "stalledForSeconds": { "type": "number" }
+    "stalledForSeconds": { "type": "number" },
+    "reason": { "type": "string", "description": "When run.json records an error: \"<code>: <message>\" (src/mcp-council-awareness.js)." },
+    "tree": {
+      "type": "object",
+      "description": "What the seats could read of the repository (src/council/tree-outcome.js :: treeStatusOf, reworded for MCP in src/mcp-council-awareness.js). Always present.",
+      "required": ["state"],
+      "properties": {
+        "state": { "enum": ["skipped", "copied", "none", "pending"] },
+        "reason": { "type": "string" },
+        "source": { "type": "string" },
+        "files": { "type": "integer" },
+        "bytes": { "type": "integer" },
+        "scope": { "type": "string" },
+        "ref": { "type": "string" },
+        "notRegular": { "type": "integer" },
+        "judges": { "const": true },
+        "judgesSkipped": { "type": "string" }
+      }
+    }
   },
   "additionalProperties": true
 }

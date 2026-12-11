@@ -19,6 +19,8 @@ const path = require('path');
 const { withheldReason } = require('./tree-withheld');
 const { makeExcluder, physical } = require('./tree-exclude');
 const { resolveBelow } = require('../utils/fence-resolver');
+const { readSourceFile } = require('./tree-source-read');
+const { errorTypeAndCode } = require('./tree-outcome'); // a throw is said by type and code, never its message (#307 follow-ups)
 const names = require('../utils/fence-names');
 
 const PREFIX = 'amicus-tree-';
@@ -78,12 +80,15 @@ function createSnapshotDir(runId, deps = {}) {
  * write lands outside `dir` or through a link that is in place at that lstat. Not guaranteed: a swap
  * between that lstat and the open of the file (a race against a local process with access to the temp folder:
  * your own account's, or anyone's when the temp folder is shared; see the module docblock).
+ * The source is read by its identity (council/tree-source-read.js): it is lstat'ed, opened without following a final
+ * link where the platform can, and fstat'ed; a source that is no longer the same regular file at the fstat is not read
+ * and counts as 'path'.
  *
  * @param {string} dir the snapshot folder from createSnapshotDir
  * @param {string} relPath posix-separated, relative to `dir`
  * @param {Buffer|string} bufferOrSourcePath the bytes, or the path of a regular file to read
  * @param {{files: number, bytes: number}} counters running totals, updated on success
- * @param {{readFile?: function, writeSync?: function}} [deps] tests only: the read and write seams
+ * @param {{readFile?: function, writeSync?: function, io?: object}} [deps] tests only: the read and write seams
  * @returns {{ok: true}|{ok: false, reason: 'cap-files'|'cap-bytes'|'path'|'unreadable'}} `unreadable`: a regular
  *   source file that could not be read, or a copy whose write failed after the file was created (it is removed)
  */
@@ -93,17 +98,10 @@ function writeSnapshotFile(dir, relPath, bufferOrSourcePath, counters, deps = {}
   // Named mutant CAPIGNORED: replace the next line's condition with `false`.
   if (counters.files + 1 > caps.files) { return { ok: false, reason: 'cap-files' }; }
   let data = bufferOrSourcePath;
-  if (typeof data === 'string') {
-    try {
-      const st = fs.lstatSync(data);
-      if (!st.isFile()) { return { ok: false, reason: 'path' }; }
-      // The size is judged BEFORE the read, so a huge file is never buffered (and one over 2 GB, which
-      // readFileSync refuses, still reads as a cap, not as a path).
-      if (counters.bytes + st.size > caps.bytes) { return { ok: false, reason: 'cap-bytes' }; }
-      data = deps.readFile ? deps.readFile(data) : fs.readFileSync(data);
-    } catch (err) {
-      return { ok: false, reason: err && err.code === 'ERR_FS_FILE_TOO_LARGE' ? 'cap-bytes' : 'unreadable' };
-    }
+  if (typeof data === 'string') { // the size is checked before the open and after the read (tree-source-read.js)
+    const r = readSourceFile(data, caps.bytes - counters.bytes, deps);
+    if (!r.ok) { return { ok: false, reason: { 'not-file': 'path', 'too-big': 'cap-bytes' }[r.reason] || 'unreadable' }; }
+    data = r.data;
   }
   // Named mutant CAPIGNORED applies to this check too (a Buffer has no lstat size).
   if (counters.bytes + data.length > caps.bytes) { return { ok: false, reason: 'cap-bytes' }; }
@@ -193,14 +191,15 @@ function snapshotFromFolder(fromDir, runId, deps = {}, exclude = []) {
   let made;
   try { made = createSnapshotDir(runId, deps); } catch (err) {
     return { ok: false, code: 'BAD_ARGS',
-      message: `Error: cannot create the snapshot folder under ${deps.tmpRoot || os.tmpdir()} (${err.code || err.message}).` };
+      message: `Error: cannot create the snapshot folder under ${deps.tmpRoot || os.tmpdir()} (${errorTypeAndCode(err)}).` };
   }
   const { dir, release } = made;
   // m6: anything that throws after the folder exists (a very deep tree's RangeError, an fs error) releases it here.
   // Named mutant FOLDERTHROWKEEPS: replace the catch body with `throw err;`.
   try { return fillFromFolder(fromDir, dir, release, deps, exclude); } catch (err) {
     release();
-    return { ok: false, code: 'BAD_ARGS', message: `Error: the copy of --tree-from ${fromDir} failed (${err && err.message}).` };
+    // Named mutant "FOLDERMESSAGESAID": `(${err && err.message})` for `(${errorTypeAndCode(err)})`; reddens tests/council/tree-snapshot-folder-guards.test.js "a throw while a --tree-from copy is made or filled says the error's type and code, never its message".
+    return { ok: false, code: 'BAD_ARGS', message: `Error: the copy of --tree-from ${fromDir} failed (${errorTypeAndCode(err)}).` };
   }
 }
 

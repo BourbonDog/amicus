@@ -133,6 +133,59 @@ describe('v4.9 W5.3: runCouncil intent validation — BAD_ARGS pre-spend', () =>
   });
 });
 
+// #339 follow-up (items 7, 9a): the engine refuses an unknown intent, then `agent` on a review run, before any engine
+// server starts (src/council/run-early-refusal.js). Named mutants INTENTAFTERAGENT and EARLYAFTERGATE redden these.
+describe('#339 follow-up: intent, then agent, refused before any engine server starts', () => {
+  const AGENT_MSG = "Error: agent is not available on a review run; review runs use the council agents (an agent is for a task run, intent 'task')";
+  const engineDeps = () => ({
+    appendRunFn: jest.fn(), statsFn: () => [], installSignalAbortFn: () => () => {},
+    startOpenCodeServerFn: jest.fn(), listEngineToolIdsFn: jest.fn(),
+  });
+
+  test('an unknown intent wins over an agent: the intent error is reported', async () => {
+    const c = { n: 0 };
+    const { run } = await runCouncil({ ...baseOptions(tmp), intent: 'bogus', agent: 'Plan' }, deps(countingLaunchers(c)));
+    expect(run.error.message).toBe("Error: intent must be 'task' or 'review' (omitted means review); got 'bogus'");
+    expect(c.n).toBe(0);
+  });
+
+  // Council r1 C2: an intent that cannot be turned into text is refused like any unknown one, never thrown.
+  // Named mutant "INTENTCOERCED": restore the bare `${o.intent}` interpolation in run-early-refusal.js; reddens "an intent that cannot be turned into text ...".
+  test('an intent that cannot be turned into text is a BAD_ARGS refusal, not a throw', async () => {
+    const { earlyRefusal } = require('../../src/council/run-early-refusal');
+    expect(earlyRefusal({ intent: 'bogus' }).message).toBe("Error: intent must be 'task' or 'review' (omitted means review); got 'bogus'");
+    const bad = { toString() { throw new Error('no'); } };
+    for (const intent of [Symbol('x'), bad, null, 7]) {
+      let r;
+      expect(() => { r = earlyRefusal({ intent }); }).not.toThrow();
+      expect(r.code).toBe('BAD_ARGS');
+      expect(r.message).toMatch(new RegExp(`; got a ${typeof intent} value$`));
+    }
+    const c = { n: 0 };
+    const { exitCode, run } = await runCouncil({ ...baseOptions(tmp), intent: Symbol('x') }, deps(countingLaunchers(c)));
+    expect(exitCode).toBe(1);
+    expect(run.error.code).toBe('BAD_ARGS');
+    expect(c.n).toBe(0);
+  });
+
+  test('an unknown intent is refused before any engine server starts', async () => {
+    const d = engineDeps();
+    const { exitCode } = await runCouncil({ ...baseOptions(tmp), intent: 'bogus' }, d);
+    expect(exitCode).toBe(1);
+    expect(d.startOpenCodeServerFn).not.toHaveBeenCalled();
+  });
+
+  test('an agent on a review run with judges typed on and a default copy: the agent error, not the judge no-copy sentence, and the copy is left to its caller', async () => {
+    const d = engineDeps();
+    const tree = { dir: tmp, source: 'working-tree', scope: 'tracked', files: 1, bytes: 1, withheld: {}, defaulted: true, release: jest.fn() };
+    const { run } = await runCouncil({ ...baseOptions(tmp), agent: 'Plan', treeJudges: true, tree }, d);
+    expect(run.error.message).toBe(AGENT_MSG);
+    expect(run.error.message).not.toContain('has no copy');
+    expect(tree.release).not.toHaveBeenCalled();
+    expect(d.startOpenCodeServerFn).not.toHaveBeenCalled();
+  });
+});
+
 describe("v4.9 W5.3: a task run stamps intent:'task' on meta, run.json and the verdict", () => {
   test('emit-when-task, all four artifacts', async () => {
     const { exitCode } = await runCouncil(

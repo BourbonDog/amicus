@@ -524,9 +524,10 @@ describe('noOutputBackstopMs passthrough (Task 5, #129)', () => {
 // #307 step 4 Task 13: the prompt's Project line names the folder a leg works in. A leg the engine runs in the copy
 // (a seat, or a judge or debate leg running as council-judge) sends `promptProject: COPY_PROJECT_TEXT` to the transport,
 // never the copy's path, while its `project` (session folders, wave records) and `directory` stay exactly as before.
+// On a run with no copy, a seat working in the live project (a local `--tools` id) sends `promptProject: LIVE_PROJECT_TEXT`.
 // Every other leg's transport call carries no `promptProject` key at all, so its system text and records are byte-identical.
 describe('the Project line of a leg in the copy (#307 step 4 Task 13)', () => {
-  const { COPY_PROJECT_TEXT } = require('../../src/council/launch-role');
+  const { COPY_PROJECT_TEXT, LIVE_PROJECT_TEXT } = require('../../src/council/launch-role');
   const three = { 'council-seat': {}, 'council-support': {}, 'council-judge': {} };
   const two = { 'council-seat': {}, 'council-support': {} };
   const launch = async (opts, deps = {}) => {
@@ -563,13 +564,15 @@ describe('the Project line of a leg in the copy (#307 step 4 Task 13)', () => {
     }
   });
 
-  test('a run with no copy: a --tools seat in the live project carries no promptProject', async () => {
+  test('a run with no copy: a --tools seat in the live project is told LIVE_PROJECT_TEXT', async () => {
     const o = await launch({ role: 'seat', directory: '/live' }, { treeDir: () => null });
-    expect(Object.prototype.hasOwnProperty.call(o, 'promptProject')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(o, 'promptProject')).toBe(true);
+    expect(o.promptProject).toBe(LIVE_PROJECT_TEXT);
     expect(o.directory).toBe('/live');
+    expect(o.project).toBe(tmp);
   });
 
-  test('launchers built without a treeDir getter never send promptProject', async () => {
+  test('launchers built without a treeDir getter send no promptProject for a judge', async () => {
     const seen = [];
     const fanoutFn = async (o) => { seen.push(o); return { wave: { waveId: o.waveId, status: 'complete', legs: [] }, exitCode: 0 }; };
     const { launchWave } = createLaunchers({ fanoutFn, councilAgents: () => three });

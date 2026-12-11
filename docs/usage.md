@@ -204,7 +204,7 @@ amicus council run --prompt-file briefing.md --models gemini,glm --chair deepsee
 | `--tree` | A **tree run** is a run whose seats read a copy. Seats read a copy of the repository's working tree (tracked files and untracked files git does not ignore) with `read`, `glob` and `grep`; the copy is removed when the run ends. The copy is of the repository's **top** folder, wherever the run starts. Review mode only; at most one of the three tree flags; cannot be combined with a local `--tools` id (`--agent` is refused on any review run). **A review run started from the CLI or the MCP server inside a git repository makes a copy by default** (a change in 4.19.0), but of the files git **tracks** only (their working-tree content, uncommitted edits included): a new file you have not `git add`ed is invisible to the seats on a default run; type `--tree` to include untracked files. Left out of the copy: secret files (`*.env`, `*.env.*`, `*.envrc`), engine configuration, `AGENTS.md`/`CLAUDE.md`/`CONTEXT.md`, `.git`, links, git-ignored files and amicus's own records. More of the repository is sent to the model providers than a briefing alone sends. By default the judges and debate legs can open files in the same copy too (see `--tree-judges`); the chair cannot. Full reference: [docs/council.md § Seats read a copy of the repository](./council.md#seats-read-a-copy-of-the-repository). |
 | `--tree-ref <ref>` | The same, from the files of a git ref (branch, tag or commit): git objects are read and nothing is checked out. On git older than 2.45 a partial clone is refused. |
 | `--tree-from <dir>` | The same, from a prepared folder, copied as it is; no git is needed. A relative `<dir>` is resolved against the project folder (`--cwd`, else the current directory), while `--claude-review` and `--coverage` are resolved against the current directory, as the run itself resolves them. A folder that is or lies inside one the copy leaves out whole (`.ssh`, `.gnupg`, `.git`, `.opencode`, `.config/gcloud`, `.claude/amicus_sessions`, a council record folder), or that lies below a folder of any name holding an amicus `run.json` or `verdict.json`, is refused; so is the default copy of a repository whose top lies there (skipped, with a Notice). |
-| `--no-tree` (or `--tree=false`) | Briefing only: no copy. Turns the default off. Refused together with any tree flag. Runs outside a git repository, task runs, and runs with a local `--tools` id (inside a git repository these say so in one Notice) get no copy by default. A review started through the MCP server makes the default copy under the folder rule in [docs/council.md § Seats read a copy of the repository](./council.md#seats-read-a-copy-of-the-repository); its `tree: "none"` input is this flag. The Council Review GitHub Action runs without a checkout, so it stays briefing-only. Where the default copy cannot be built (over the caps of 20,000 files or 200 MB, set with `AMICUS_TREE_MAX_FILES` and `AMICUS_TREE_MAX_MB`; a partial clone on old git; a git error; an empty copy), the run goes ahead without it and prints one Notice; a typed tree flag refuses instead. A default copy the engine refuses before launch, for any reason (for example when the engine cannot list its tools, or renders the council agents differently from what the run registered), also falls back to a briefing-only run with that Notice when the same run with no copy passes the engine's launch checks; if it does not, the run stops with that no-copy refusal. The default is also skipped, with a Notice, when the repository's top folder is or contains your home folder, or when amicus cannot determine your home folder; a typed `--tree` copies it. |
+| `--no-tree` (or `--tree=false`) | Briefing only: no copy. Takes no value but a true word; `--no-tree=false` is refused. Turns the default off. Refused together with any tree flag. Runs outside a git repository, task runs, and runs with a local `--tools` id (inside a git repository these say so in one Notice) get no copy by default. A review started through the MCP server makes the default copy under the folder rule in [docs/council.md § Seats read a copy of the repository](./council.md#seats-read-a-copy-of-the-repository); its `tree: "none"` input is this flag. The Council Review GitHub Action runs without a checkout, so it stays briefing-only. Where the default copy cannot be built (over the caps of 20,000 files or 200 MB, set with `AMICUS_TREE_MAX_FILES` and `AMICUS_TREE_MAX_MB`; a partial clone on old git; a git error; an empty copy), the run goes ahead without it and prints one Notice; a typed tree flag refuses instead. A default copy the engine refuses before launch, for any reason (for example when the engine cannot list its tools, or renders the council agents differently from what the run registered), also falls back to a briefing-only run with that Notice when the same run with no copy passes the engine's launch checks; if it does not, the run stops with that no-copy refusal. The default is also skipped, with a Notice, when the repository's top folder is or contains your home folder, or when amicus cannot determine your home folder; a typed `--tree` copies it. |
 | `--tree-judges` / `--no-tree-judges` | On a run with a copy, the Stage-2 judges and the debate defence and re-vote legs open files in that copy with `read`, `glob` and `grep` and no other tool (never `webfetch` or `websearch`), by default. What their tools return goes to the provider each judge or debate leg runs on; the judges are the models that reviewed as seats, and, with fallback on, a substituted judge may run on a provider no seat used. The chair and repair legs have no tools. `--no-tree-judges` (or `--tree-judges=false`) gives judges and debate legs no tools, as before. `--tree-judges` makes judge reading a requirement: refused before anything is launched when the run has no copy (`--no-tree`, a task run, a local `--tools` id, or a skipped default copy, named in the refusal). A run with no copy is unchanged. Over MCP: the `treeJudges` param. See [docs/council.md § Judges and debate legs read the copy](./council.md#judges-and-debate-legs-read-the-copy). |
 | `--no-cost-gate` | Disable the per-leg price gate for the whole run (repairs + chair). |
 | `--pack <name\|path>` | Load a saved [policy pack](#policy-packs) — its bench/chair/critic/lenses/options/template fill in for anything you didn't type explicitly. |
@@ -970,20 +970,27 @@ covers it; auth/validation failures never substitute). Off by default;
 run. Substitution is per-leg, capped (2 attempts by default), and never silent: a
 `leg-fallback` event lands in `events.jsonl`, the leg's doc gains an `attempts[]`
 array, and the final doc gains a `fallback: {from, reason, attempts}` block.
-A substitute is routed under the run's gateway setting (`--gateway`, else
-`routing.prefer`), the one its chain was registered under. One that cannot be
-routed under a `direct` or `openrouter` setting is not launched, and the next
-chain entry is tried in its place (a skipped entry does not count against the
-substitution cap); if none routes, the leg keeps its failure. Every skipped
-entry is recorded: the leg's doc gains
-`fallbackNotRouted: {gateway, candidates: [{model, reason}], notice}` (`reason`
-is the router's own, or null), and its one notice, which names each skipped
-entry and the substitute that ran if one did, joins the wave's `notices`. On a
-council run (CLI or MCP) the same outcome is one `Note:` per leg on the
-`fallback-not-routed` channel, kept in `run.json` with the run's other notes;
-it is `kind: "info"`, since the leg's own loss is reported on its own line.
-With neither setting, a substitute that cannot be routed still ends the leg's
-substitutions, as before.
+A substitute priced over the run's per-$/Mtok cap (`maxCostPerMtok` in your
+configuration, $60 per million tokens when it is unset or not a positive number)
+is skipped for the next chain entry; `--no-cost-gate` lifts that cap for
+substitutes as it does for the run. A substitute is routed under the run's
+gateway setting: `--gateway direct` or `--gateway openrouter`, else
+`routing.prefer: "openrouter"` in your configuration (`routing.prefer: "direct"`,
+the default, is automatic routing). One that cannot be
+routed under a gateway setting is not launched, and the next chain entry is
+tried in its place (a skipped entry does not count against the substitution
+cap); with automatic routing, one that cannot be routed ends the leg's
+substitutions, as before. Every skipped entry is recorded:
+the leg's doc gains
+`fallbackSkipped: {gateway, candidates: [{model, skip, reason}], cap, notice}`
+(`gateway` is `auto` under automatic routing; `skip` is `not-routed` or
+`over-cap`; `reason` is the router's own, or null; `cap`, present when an entry
+was over it, is the cap in dollars per million tokens), and its one notice,
+which names each skipped entry, why it was skipped and the substitute that ran
+if one did, joins the wave's `notices`. On a council run (CLI or MCP) the same
+outcome is one `Note:` per leg on the `fallback-skipped` channel, kept in
+`run.json` with the run's other notes; it is `kind: "info"`, since the leg's
+own loss is reported on its own line.
 
 ### See where every dollar went
 

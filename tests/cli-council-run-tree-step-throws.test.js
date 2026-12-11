@@ -29,7 +29,7 @@ beforeEach(() => {
   fs.mkdirSync(snapTmp);
   err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   spy = jest.spyOn(roots, 'rootsVerdict').mockImplementation(() => {
-    throw Object.assign(new Error('EACCES: permission denied, realpath'), { code: 'EACCES' });
+    throw Object.assign(new Error(`EACCES: permission denied, realpath '${path.join(allowed, 'r')}'`), { code: 'EACCES' });
   });
 });
 afterEach(() => {
@@ -66,7 +66,7 @@ async function run(args) {
   return r;
 }
 
-const WHY = 'the check before the copy failed (EACCES)';
+const WHY = 'the check before the copy failed (Error, code EACCES)';
 
 test('the default copy: skipped, with the reason recorded and named in the notice', async () => {
   const r = await run({});
@@ -89,4 +89,42 @@ test.each([
   const rec = runState.readRun(runDir);
   expect(rec.status).toBe('error');
   expect(rec.error).toEqual({ code: 'BAD_ARGS', message: `Error: the copy of the repository was refused: ${WHY}`, tree: true });
+});
+
+// Task 7 (#307 follow-ups): the thrown message names the project folder; no recorded reason may carry it (run.json
+// treeSkipped, the MCP status, a typed refusal). Strings are compared raw: JSON escaping would double a Windows backslash.
+// The error without a code is the one the earlier rule recorded by its message, so this test is red without the change.
+test("a thrown error's message, path included, is never recorded", async () => {
+  const project = path.join(allowed, 'r');
+  const seed = (dir) => runState.initRun(dir, { schemaVersion: 2, type: 'council-run', runId: 'abc123', status: 'running', stages: [], bench: ['a'], chair: 'b' });
+  const thrown = [
+    Object.assign(new Error(`EACCES: permission denied, realpath '${project}'`), { code: 'EACCES' }),
+    new Error(`permission denied, realpath '${project}'`),
+  ];
+  for (const [i, e] of thrown.entries()) {
+    spy.mockImplementation(() => { throw e; });
+    fs.rmSync(project, { recursive: true, force: true }); // run() makes the repository each time
+    const r = await run({});
+    expect(r.skipped.reason).not.toContain(project);
+    expect(r.skipped.reason).not.toContain('permission denied');
+    const runDir = path.join(scratch, `council-default-${i}`);
+    seed(runDir);
+    runState.checkpoint(runDir, { treeSkipped: r.skipped });
+    const status = require('../src/council/tree-outcome').treeStatusOf(runState.readRun(runDir));
+    expect(status.state).toBe('skipped');
+    expect(status.reason).not.toContain(project);
+    expect(status.reason).not.toContain('permission denied');
+
+    fs.rmSync(project, { recursive: true, force: true });
+    const typed = await run({ tree: true });
+    expect(typed.error.code).toBe('BAD_ARGS');
+    expect(typed.error.message).not.toContain(project);
+    expect(typed.error.message).not.toContain('permission denied');
+    const typedDir = path.join(scratch, `council-typed-${i}`);
+    seed(typedDir);
+    expect(recordTreeRefusal(typedDir, 'abc123', typed.error)).toBe(true);
+    const rec = runState.readRun(typedDir);
+    expect(rec.error.message).not.toContain(project);
+    expect(rec.error.message).not.toContain('permission denied');
+  }
 });

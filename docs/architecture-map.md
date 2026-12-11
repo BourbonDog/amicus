@@ -37,7 +37,7 @@ src/
 │   ├── debate-relaunch.js  # Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8).
 │   ├── debate.js
 │   ├── doctor-seat-promotion.js
-│   ├── fallback-not-routed-note.js  # #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch because
+│   ├── fallback-skipped-note.js  # #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch: one
 │   ├── findings-lost-note.js
 │   ├── findings-repair-engine.js
 │   ├── findings.js
@@ -67,6 +67,7 @@ src/
 │   ├── run-debate.js
 │   ├── run-degrade.js
 │   ├── run-dir-guard.js  # A council run dir's door for WRITERS (utils/fence-resolver.js: read its contract). Called once by every
+│   ├── run-early-refusal.js
 │   ├── run-finalize.js
 │   ├── run-finish.js
 │   ├── run-launch.js
@@ -115,6 +116,7 @@ src/
 │   ├── tree-roots.js  # #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent
 │   ├── tree-snapshot-git.js  # #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js).
 │   ├── tree-snapshot.js  # #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it.
+│   ├── tree-source-read.js  # #307 item 13: the read of one SOURCE file for the copy (tree-snapshot.js :: writeSnapshotFile) and for record
 │   ├── tree-source-root.js  # #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so
 │   ├── tree-sweep.js  # #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of
 │   ├── tree-text.js  # The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals
@@ -188,7 +190,7 @@ src/
 │   ├── electron-state.js  # Electron install-state probes (#76).
 │   ├── electron-trust.js  # Electron artifact TRUST core — the digest anchor and the gate. (The third
 │   ├── fallback-chains.js
-│   ├── fallback-not-routed.js
+│   ├── fallback-skipped.js
 │   ├── fanout-budget.js
 │   ├── fanout-leg-fallback.js
 │   ├── fanout-leg-meta.js  # A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate;
@@ -449,6 +451,7 @@ src/
 ├── cli-handlers-template.js
 ├── cli-handlers-watch.js
 ├── cli-handlers.js  # CLI Command Handlers
+├── cli-negated-flag.js  # A negated boolean flag (`--no-tree`, `--no-tree-judges`) that parseArgs hands over with its inline value
 ├── cli-template-args.js
 ├── cli.js  # CLI Argument Parser
 ├── conflict.js  # File Conflict Detection Module
@@ -641,6 +644,7 @@ evals/
 | `cli-handlers-template.js` |  | `handleTemplate()` |
 | `cli-handlers-watch.js` |  | `handleWatch()`, `resolveWatchTarget()` |
 | `cli-handlers.js` | CLI Command Handlers | `handleSetup()`, `handleAbort()`, `handleUpdate()`, `handleMcp()`, `handleKey()` |
+| `cli-negated-flag.js` | A negated boolean flag (`--no-tree`, `--no-tree-judges`) that parseArgs hands over with its inline value | `negatedFlag()`, `TRUE_WORD`, `FALSE_WORD` |
 | `cli-template-args.js` |  | `applyTemplateForArgs()`, `NEEDS_TEMPLATE_MSG` |
 | `cli.js` | CLI Argument Parser | `parseArgs()`, `validateStartArgs()`, `getUsage()`, `getCommandNames()`, `getBooleanFlags()` |
 | `conflict.js` | File Conflict Detection Module | `detectConflicts()`, `formatConflictWarning()` |
@@ -699,14 +703,14 @@ evals/
 | `council/debate-relaunch.js` | Which prompt and launch options a debate leg gets when the judges read the copy (#307 step 4, Task 8). | `legOpts()`, `debateRound()`, `retryLaunch()` |
 | `council/debate.js` |  | `applyDebate()`, `decorateRecord()`, `debateRunStatsRows()`, `PAST_TENSE`, `DEBATE_ROLES` |
 | `council/doctor-seat-promotion.js` |  | `evaluateSeatPromotion()`, `PROMOTION_LOSS_THRESHOLD`, `PROMOTION_LOSS_WINDOW` |
-| `council/fallback-not-routed-note.js` | #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch because | `fallbackNotRoutedNotes()` |
+| `council/fallback-skipped-note.js` | #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch: one | `fallbackSkippedNotes()` |
 | `council/findings-lost-note.js` |  | `findingsLostNote()`, `noteFindingsLost()` |
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
 | `council/judge-tree.js` |  | `TREE_JUDGES_DEFAULT`, `judgeTreeWanted()`, `settleJudgeTree()`, `judgeToolIds()`, `dropJudgeTree()` |
 | `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
-| `council/launch-role.js` | One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3). | `agentForRole()`, `directoryForRole()`, `projectTextForRole()`, `COPY_PROJECT_TEXT` |
+| `council/launch-role.js` | One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3). | `agentForRole()`, `directoryForRole()`, `projectTextForRole()`, `COPY_PROJECT_TEXT`, `LIVE_PROJECT_TEXT` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
 | `council/ledger.js` |  | `buildLedgerRows()`, `appendRun()`, `deriveReliability()`, `buildStatsDoc()`, `LEDGER_FILE` |
@@ -729,6 +733,7 @@ evals/
 | `council/run-debate.js` |  | `runDebate()`, `nothingToDebate()`, `disputingJudges()`, `debateTargets()` |
 | `council/run-degrade.js` |  | `createDegradeSink()`, `noteDroppedMembers()` |
 | `council/run-dir-guard.js` | A council run dir's door for WRITERS (utils/fence-resolver.js: read its contract). Called once by every | `guardRunDir()`, `assertRunDirGuarded()`, `assertNoLinkBelowRun()`, `insideProject()`, `WRITTEN` |
+| `council/run-early-refusal.js` |  | `earlyRefusal()` |
 | `council/run-finalize.js` |  | `statusForExit()`, `resolveTerminalExit()`, `writeRunTerminal()`, `SIGNAL_EXIT` |
 | `council/run-finish.js` |  | `finishRun()` |
 | `council/run-launch.js` |  | `createLaunchers()`, `materializeReviews()`, `materializeDebate()`, `sanitizeName()`, `isAbortExit()` |
@@ -770,13 +775,14 @@ evals/
 | `council/tree-git-above.js` | #307 step 3a, final wave (C1): a tree copy must not sit inside a git repository. | `gitAncestorCheck()`, `gitAncestorOf()`, `gitAboveReason()`, `GIT_ABOVE_HINT` |
 | `council/tree-git-version.js` | #307 step 3a: the lazy-fetch guard. GIT_NO_LAZY_FETCH (tree-git.js :: gitEnv) is honoured only from | `oldGitPartialCloneRefusal()`, `parseGitVersion()` |
 | `council/tree-git.js` | #307 step 3a: the git side of a tree snapshot. Reads only: the working tree's file list, a ref's | `runGit()`, `gitTopLevel()`, `listWorkingTree()`, `resolveRef()`, `listRef()` |
-| `council/tree-outcome.js` | #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped | `skipRecord()`, `recordTreeRefusal()`, `treeStatusOf()`, `checkFailedReason()` |
+| `council/tree-outcome.js` | #307 step 3b: what the CLI child records in run.json about the repository copy a review run did not get (a skipped | `skipRecord()`, `recordTreeRefusal()`, `treeStatusOf()`, `checkFailedReason()`, `errorTypeAndCode()` |
 | `council/tree-plain-repo.js` | #307 step 3b, wave 2 (owner ruling "B", 2026-12-08). Over MCP (`--tree-roots` given) a `--tree-ref` copy reads git | `plainRepoRefusal()`, `PLAIN_REPO_REASON` |
 | `council/tree-records-git.js` | #307 step 3a, fix round 3: find amicus's record folders in a git source (tree-records.js has the rule). | `findRecords()` |
 | `council/tree-records.js` | #307 step 3a, fix round 2: which folders of a tree source are amicus's own records of earlier reviews, decided by | `UNDECIDABLE`, `decideContent()`, `listFolderFiles()`, `diskReader()`, `detectRecords()` |
 | `council/tree-roots.js` | #307 step 3b: the internal `--tree-roots <JSON array of absolute paths>` flag of `council run`. Over MCP an agent | `parseTreeRoots()`, `outsideRoots()`, `rootsVerdict()`, `OUTSIDE_ROOTS_REASON()`, `OUTSIDE_ROOTS_REMEDY` |
 | `council/tree-snapshot-git.js` | #307 step 3a: the glue from the git sources (tree-git.js) to the snapshot folder (tree-snapshot.js). | `snapshotFromGit()` |
 | `council/tree-snapshot.js` | #307 step 3a: the temp snapshot folder that review seats read, and the copy of a prepared folder into it. | `PREFIX`, `TREE_CAPS`, `resolveCaps()`, `createSnapshotDir()`, `writeSnapshotFile()` |
+| `council/tree-source-read.js` | #307 item 13: the read of one SOURCE file for the copy (tree-snapshot.js :: writeSnapshotFile) and for record | `readSourceFile()` |
 | `council/tree-source-root.js` | #307 step 3a, council round 2 B1: the withheld rules (tree-withheld.js) judge paths relative to the source root, so | `protectedRootReason()`, `protectedRootRefusal()`, `rootNameOf()` |
 | `council/tree-sweep.js` | #307 step 3a, council round 1 (A4, C1, D3): the owner marker beside each snapshot folder, and the sweep of | `sweepOld()`, `writeMarker()`, `readMarker()`, `markerOf()`, `removeQuietly()` |
 | `council/tree-text.js` | The sentences a tree run (`--tree`, `--tree-ref`, `--tree-from`) says to its caller: the four refusals | `TREE_SOURCE_UNKNOWN`, `TREE_ONE_SOURCE`, `TREE_WITH_AGENT`, `TREE_WITH_LOCAL_TOOL()`, `TREE_NEEDS_REVIEW` |
@@ -810,7 +816,7 @@ evals/
 | `sidecar/aliases-ui.js` | `amicus aliases --ui` (#238 D4): the Electron setup window opened on the Routing step. | `handleAliasesUi()` |
 | `sidecar/aliases-unpin.js` | `amicus aliases --unpin <name>` (#238 F6, R1) — moved verbatim out of | `handleUnpin()` |
 | `sidecar/aliases.js` | `amicus aliases` (#238 D4) — the user's alias map as a standing command. | `handleAliases()`, `collectAliasView()`, `renderAliasList()`, `buildAliasesDoc()`, `loadDeps()` |
-| `sidecar/budget.js` |  | `checkBudget()`, `formatBudgetError()`, `DEFAULT_MAX_COST_PER_MTOK`, `ASSUMED_OUTPUT_TOKENS` |
+| `sidecar/budget.js` |  | `checkBudget()`, `formatBudgetError()`, `substituteCostCap()`, `DEFAULT_MAX_COST_PER_MTOK`, `ASSUMED_OUTPUT_TOKENS` |
 | `sidecar/child-sessions.js` |  | `collectSubtreeUsage()`, `subtreeIsUnknown()`, `SUBTREE_MAX_DEPTH`, `SUBTREE_MAX_SESSIONS` |
 | `sidecar/context-builder.js` | Context Builder Module | `buildContext()`, `parseDuration()`, `resolveSessionFile()`, `applyContextFilters()`, `findCoworkSession()` |
 | `sidecar/continue.js` | Sidecar Continue Operations - Handles continuing from previous sessions | `loadPreviousSession()`, `buildContinuationContext()`, `createContinueSessionMetadata()`, `continueSidecar()` |
@@ -834,7 +840,7 @@ evals/
 | `sidecar/electron-state.js` | Electron install-state probes (#76). | `electronDirFor()`, `probeElectronState()` |
 | `sidecar/electron-trust.js` | Electron artifact TRUST core — the digest anchor and the gate. (The third | `electronTrustPolicy()`, `resolveAnchor()`, `expectedDigest()`, `verifyArtifactBytes()`, `sha256Bytes()` |
 | `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
-| `sidecar/fallback-not-routed.js` |  | `notRoutedRecord()`, `reasonsClause()` |
+| `sidecar/fallback-skipped.js` |  | `skippedRecord()`, `reasonsClause()`, `skipsClause()` |
 | `sidecar/fanout-budget.js` |  | `preflightBudget()` |
 | `sidecar/fanout-leg-fallback.js` |  | `runLegWithFallback()`, `recordAttemptSpend()`, `sumAttemptUsage()` |
 | `sidecar/fanout-leg-meta.js` | A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate; | `writeLegPatch()`, `clearAttemptFields()` |

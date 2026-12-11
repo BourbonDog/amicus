@@ -13,11 +13,17 @@ const path = require('path');
 
 /**
  * @param {object} args - Parsed CLI args (kebab-case keys, as from parseArgs)
+ * @param {{fileOnly?: boolean}} [opts] council run: the briefing comes from --prompt-file only, so the missing-file answers name that flag alone
  * @returns {{prompt: string, promptMeta: {source: 'inline'|'file', file: string|null, chars: number}} | {error: string}}
  */
-function resolvePromptSource(args) {
+function resolvePromptSource(args, opts = {}) {
   const inline = args.prompt;
   const file = args['prompt-file'];
+
+  // Named mutant "FILEONLYIGNORED": make this condition `false`; reddens tests/utils/prompt-source.test.js "fileOnly: no --prompt-file names council run's own flag, never --prompt".
+  if (opts.fileOnly && (file === undefined || file === true)) {
+    return { error: 'Error: council run needs a briefing file: pass --prompt-file <briefing.md>' };
+  }
 
   if (inline !== undefined && file !== undefined) {
     return { error: 'Error: --prompt and --prompt-file are mutually exclusive' };

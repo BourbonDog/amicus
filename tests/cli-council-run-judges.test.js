@@ -11,8 +11,8 @@ jest.setTimeout(30000);
  * Named mutant NOTYPEDOFF: in cli-council-run-judges.js make `--no-tree-judges` fall through to `{}` instead of
  * `{ treeJudges: false }`; reddens "--no-tree-judges is forwarded as treeJudges: false".
  * Named mutant NOFLAGVALUEDROPPED (#307 council r3 item 3): drop 'no-tree-judges' from cli.js INLINE_VALUE_BOOLEANS (its
- * inline value discarded again); reddens "--no-tree-judges with a bad value" and "--no-tree-judges=false asks what
- * --tree-judges asks: typed on".
+ * inline value discarded again); reddens "--no-tree-judges with a bad value" and "--no-tree-judges=false: BAD_ARGS,
+ * exact sentence, runCouncil never called".
  */
 
 const fs = require('fs');
@@ -94,10 +94,6 @@ describe('forwarded to runCouncil', () => {
     expect(await run(['--tree-judges', '--tree-judges'], { 'tree-from': 'prepared' })).toBe(0);
     expect(forwarded().treeJudges).toBe(true);
   });
-  test('--no-tree-judges=false asks what --tree-judges asks: typed on', async () => {
-    expect(await run(['--no-tree-judges=false'], { 'tree-from': 'prepared' })).toBe(0);
-    expect(forwarded().treeJudges).toBe(true);
-  });
   test('neither flag typed: the key is absent', async () => {
     await run([]);
     expect('treeJudges' in forwarded()).toBe(false);
@@ -110,6 +106,7 @@ describe('typed off is never a refusal', () => {
     ['a task run', ['--no-tree-judges'], { intent: 'task' }],
     ['a local tool', ['--no-tree-judges'], { tools: 'read' }],
     ['--tree-judges=false', ['--tree-judges=false'], { tools: 'read' }],
+    ['--no-tree-judges=yes', ['--no-tree-judges=yes'], {}],
   ])('with %s the run goes ahead with treeJudges: false', async (_n, argv, extra) => {
     expect(await run(argv, extra)).toBe(0);
     expect(forwarded().treeJudges).toBe(false);
@@ -119,15 +116,20 @@ describe('typed off is never a refusal', () => {
 describe('validated before the engine starts', () => {
   const refusals = [
     ['both flags', ['--tree-judges', '--no-tree-judges'], {}, text.TREE_JUDGES_CONFLICT],
-    ['both flags, typed off by value', ['--tree-judges=false', '--no-tree-judges'], {}, text.TREE_JUDGES_CONFLICT],
+    ['both flags, typed off by value', ['--tree-judges=false', '--no-tree-judges'], {}, text.TREE_JUDGES_BOTH_OFF('false')],
     ['on and off by value', ['--tree-judges', '--tree-judges=false'], {}, text.TREE_JUDGES_ON_OFF],
     ['a bad value', ['--tree-judges=banana'], {}, text.TREE_JUDGES_BAD_VALUE],
     ['a spaced value', ['--tree-judges', 'false'], {}, text.TREE_JUDGES_SPACED_VALUE],
     ['--no-tree-judges with a bad value', ['--no-tree-judges=banana'], {}, text.NO_TREE_JUDGES_BAD_VALUE],
     ['--no-tree-judges with a spaced value', ['--no-tree-judges', 'false'], {}, text.NO_TREE_JUDGES_SPACED_VALUE],
-    ['--no-tree-judges on and off by value', ['--no-tree-judges', '--no-tree-judges=false'], {}, text.NO_TREE_JUDGES_ON_OFF],
-    ['--no-tree-judges=false with --no-tree', ['--no-tree-judges=false', '--no-tree'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
-    ['--no-tree-judges=false with --tree-judges', ['--tree-judges', '--no-tree-judges=false'], {}, text.TREE_JUDGES_CONFLICT],
+    ['--no-tree-judges=false', ['--no-tree-judges=false'], {}, text.NO_TREE_JUDGES_FALSE_VALUE('false')],
+    ['--no-tree-judges on and off by value', ['--no-tree-judges', '--no-tree-judges=false'], {}, text.NO_TREE_JUDGES_FALSE_VALUE('false')],
+    ['--no-tree-judges=false with --no-tree', ['--no-tree-judges=false', '--no-tree'], {}, text.NO_TREE_JUDGES_FALSE_VALUE('false')],
+    ['--no-tree-judges=false with --tree-judges', ['--tree-judges', '--no-tree-judges=false'], {}, text.NO_TREE_JUDGES_FALSE_VALUE('false')],
+    ['--no-tree=false', ['--no-tree=false'], {}, text.NO_TREE_FALSE_VALUE('false')],
+    ['--no-tree=banana', ['--no-tree=banana'], {}, text.NO_TREE_BAD_VALUE],
+    ['--no-tree with a spaced value', ['--no-tree', 'off'], {}, text.NO_TREE_SPACED_VALUE],
+    ['typed on with --no-tree=yes', ['--tree-judges', '--no-tree=yes'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
     ['typed on with --no-tree', ['--tree-judges', '--no-tree'], {}, text.TREE_JUDGES_NO_COPY('--no-tree was given')],
     ['typed on with --tree=false', ['--tree-judges', '--tree=false'], {}, text.TREE_JUDGES_NO_COPY('--tree=false was given')],
     ['typed on with --tree=no', ['--tree-judges', '--tree=no'], {}, text.TREE_JUDGES_NO_COPY('--tree=no was given')],
@@ -146,9 +148,23 @@ describe('validated before the engine starts', () => {
   test('the sentences read as the brief says', () => {
     expect(text.TREE_JUDGES_CONFLICT).toBe('--tree-judges and --no-tree-judges contradict each other; give one');
     expect(text.TREE_JUDGES_NO_COPY('x')).toContain('(x)');
-    expect(text.NO_TREE_JUDGES_BAD_VALUE).toBe('--no-tree-judges takes no value (or true, false): use --tree-judges to require judge reading');
-    expect(text.NO_TREE_JUDGES_SPACED_VALUE).toBe('--no-tree-judges does not take a separate value: write --no-tree-judges alone, or --no-tree-judges=false');
-    expect(text.NO_TREE_JUDGES_ON_OFF).toBe('--no-tree-judges was given both true and false; give it once');
+    expect(text.NO_TREE_JUDGES_BAD_VALUE).toBe('--no-tree-judges takes no value (or true): write --no-tree-judges alone to turn judge reading off, or --tree-judges to require it');
+    expect(text.NO_TREE_JUDGES_SPACED_VALUE).toBe('--no-tree-judges does not take a separate value: write --no-tree-judges alone to turn judge reading off, or --tree-judges to require it');
+    expect(text.NO_TREE_JUDGES_SPACED_VALUE).not.toContain('=false');
+  });
+
+  // Review Focus 3: the negated flags refuse a false word end to end, before anything is launched.
+  test('a false word on a negated flag is refused and runCouncil never runs', async () => {
+    for (const argv of [['--no-tree=false'], ['--no-tree-judges=0']]) {
+      out.mockClear();
+      runCouncil.mockClear();
+      const code = await run(argv);
+      expect(code).toBe(1);
+      expect(runCouncil).not.toHaveBeenCalled();
+      const message = JSON.parse(stdout()).error.message;
+      expect(message.startsWith('Error: --no-tree')).toBe(true);
+      expect(message).toContain('does not take a false value');
+    }
   });
 
   test('a refusal over a prepared copy launches nothing and reports the conflict', async () => {
