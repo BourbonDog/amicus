@@ -160,7 +160,10 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     fs.writeFileSync(noConfig, '');
     Object.assign(e, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: noConfig });
     Object.assign(e, { RUNNER_TEMP: bashPath(fx.temp), RUN_DIR: 'council-run', TREE: 'true' }, env);
-    return spawnSync(BASH, ['-e', '-c', `${prelude}${runBlock()}`], { cwd: fx.work, encoding: 'utf8', env: e });
+    // From a file, as the runner runs a step (a long `-c` argument reaches Git Bash cut short on Windows).
+    const scriptFile = path.join(fx.root, 'step.sh');
+    fs.writeFileSync(scriptFile, `${prelude}${runBlock()}`);
+    return spawnSync(BASH, ['-e', bashPath(scriptFile)], { cwd: fx.work, encoding: 'utf8', env: e });
   }
   const at = (...p) => fs.existsSync(path.join(...p));
   const exec = hasTools && bash4 ? test : test.skip;
@@ -512,7 +515,7 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     if (!m) { throw new Error('the run step sets no trust variable behind .routing-pin-written'); }
     return m[1];
   }
-  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true, refusedAsFile = false }) {
+  function runStep({ help = HELP_TREE, treeReady = true, calls = [], fallbackTxt = null, outs = {}, runs = {}, routingPin = false, configDir = true, refusedAsFile = false, emptyLedgers = false, ledgerAsDir = false }) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-runstep-'));
     const stubDir = path.join(root, 'stub');
     const bin = path.join(root, 'bin');
@@ -525,6 +528,10 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     if (routingPin) { fs.writeFileSync(path.join(work, 'council-run', '.routing-pin-written'), 'abc\n'); }
     // A FILE where the step makes its refused-first-launch folder, so that mkdir fails (no permissions needed).
     if (refusedAsFile) { fs.writeFileSync(path.join(work, 'council-run', 'refused-first-launch'), 'in the way\n'); }
+    // Both spend ledgers present and empty (a ledger file amicus created and never wrote a line to).
+    if (emptyLedgers) { for (const d of [cfg, path.join(work, 'council-run')]) { fs.writeFileSync(path.join(d, 'spend-ledger.jsonl'), ''); } }
+    // The run folder's ledger path taken by an (empty) folder: not a file that can be shown empty.
+    if (ledgerAsDir) { fs.mkdirSync(path.join(work, 'council-run', 'spend-ledger.jsonl')); }
     if (fallbackTxt !== null) { fs.writeFileSync(path.join(work, 'tree-fallback.txt'), fallbackTxt); }
     for (const [i, body] of Object.entries(outs)) { fs.writeFileSync(path.join(stubDir, `out-${i}.txt`), body(rt)); }
     for (const [i, body] of Object.entries(runs)) { fs.writeFileSync(path.join(stubDir, `run-${i}.json`), body(rt)); }
@@ -549,7 +556,11 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     delete env.AMICUS_TRUST_PROJECT_CONFIG;
     // The job env names the config folder (the spend ledger's home); `configDir: false` runs with it unset.
     if (configDir) { env.AMICUS_CONFIG_DIR = bashPath(cfg); } else { delete env.AMICUS_CONFIG_DIR; }
-    const r = spawnSync(BASH, ['-e', '-c', script], { cwd: work, encoding: 'utf8', env });
+    // From a file, as the runner runs a step: on Windows an argument past about 8,190 characters reaches Git Bash cut
+    // short (measured 2026-12-11: a harvest of 8,212 characters arrived as 8,186), so `-c` would run half a script.
+    const scriptFile = path.join(root, 'step.sh');
+    fs.writeFileSync(scriptFile, script);
+    const r = spawnSync(BASH, ['-e', bashPath(scriptFile)], { cwd: work, encoding: 'utf8', env });
     const lines = (f) => (fs.existsSync(path.join(stubDir, f)) ? fs.readFileSync(path.join(stubDir, f), 'utf8').split('\n').filter(Boolean) : []);
     return { r, log: lines('calls.log'), trust: lines('trust.log'), root, work, rt };
   }
@@ -854,6 +865,50 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
   });
 
+  // #307 step 5, council round 2 (glm A1, gpt C3, deepseek D2): the no-run.json branch is as strict about spend as the
+  // run.json branch. One check serves both.
+  exec('no run.json plus one spend-ledger line (the config folder\'s, or the run folder\'s): one call each, the step exits 1', () => {
+    for (const ledger of ['config', 'run']) {
+      const x = runStep({ calls: [{ ec: 1, ledger }, OK], outs: { 1: () => MEASURED(CAP_MSG) } });
+      try {
+        expect(x.r.status).toBe(1);
+        expect(x.log).toHaveLength(1);
+        expect(x.log[0]).toContain('--tree-from');
+        expect(has(x.work, 'council-run', 'run.json')).toBe(false);
+        expect(has(x.work, 'tree-fallback.txt')).toBe(false);
+      } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+    }
+  });
+
+  exec('no run.json with AMICUS_CONFIG_DIR unset: one call (the ledger cannot be checked, so no rerun)', () => {
+    const x = runStep({ configDir: false, calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(1);
+      expect(has(x.work, 'tree-fallback.txt')).toBe(false);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('no run.json, both spend ledgers present and empty: two calls, the second --no-tree', () => {
+    const x = runStep({ emptyLedgers: true, calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED(CAP_MSG), 2: () => '{"call":2}\n' } });
+    try {
+      expect(x.r.status).toBe(0);
+      expect(x.log).toEqual([
+        `council run --models a,b --chair c --tree-from ${x.rt}/council-tree`,
+        'council run --models a,b --chair c --no-tree',
+      ]);
+      expect(read(x.work, 'council-cli.json')).toBe('{"call":2}\n');
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
+  exec('no run.json and a spend ledger path that is a folder, not a file: one call (the check fails closed)', () => {
+    const x = runStep({ ledgerAsDir: true, calls: [{ ec: 1 }, OK], outs: { 1: () => MEASURED(CAP_MSG) } });
+    try {
+      expect(x.r.status).toBe(1);
+      expect(x.log).toHaveLength(1);
+    } finally { fs.rmSync(x.root, { recursive: true, force: true }); }
+  });
+
   exec('exit 2 with run.json and verdict.json: one call, the step exits 0', () => {
     const x = runStep({ calls: [{ run: true, verdict: true, ec: 2 }] });
     try {
@@ -869,6 +924,15 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     expect(defs[0]).toBe(defs[1]);
     expect(runBlockOf(UNPACK_STEP).split('\n')).toContain(defs[0].replace(/^ {10}/, ''));
     expect(runBlockOf(RUN_STEP).split('\n')).toContain(defs[1].replace(/^ {10}/, ''));
+  });
+
+  test('static: one spend check, nothing_spent, guards both rerun branches; the ledger file is named only inside it', () => {
+    const code = runBlockOf(RUN_STEP).split('\n').filter((l) => !/^\s*#/.test(l));
+    expect(code.filter((l) => l.includes('spend-ledger.jsonl'))).toEqual([
+      'nothing_spent() { [ -n "${AMICUS_CONFIG_DIR:-}" ] && ledger_empty "$AMICUS_CONFIG_DIR/spend-ledger.jsonl" && ledger_empty "$RUN_DIR/spend-ledger.jsonl"; }',
+    ]);
+    expect(code.filter((l) => /\bnothing_spent\b/.test(l))).toHaveLength(2);
+    expect(code).toContain('if [ "$EC" -eq 1 ] && [ -n "${TREE_ARGS[*]}" ] && nothing_spent; then');
   });
 
   test('static: the unpack step and the run step spell the unpack folder identically, once each', () => {

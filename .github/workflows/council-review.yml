@@ -1813,16 +1813,24 @@ jobs:
           # refuses leaves one (measured on 4.20.0: status "error", exit code 1, no stage at all, every leg
           # count 0, cost null). The node check reads it and FAILS CLOSED: a
           # file it cannot read or parse, a field missing or of another type, any stage at all, any leg
-          # counted, a cost that is neither null nor 0, an unset config folder, or a spend ledger holding
-          # anything (the config folder's, where amicus writes it, or the run folder's), and there is no
-          # rerun. BAD_ARGS alone would not do: every argument refusal carries it. The rerun is briefing
-          # only, and from here on everything judges the rerun: its exit code and its stdout replace the
-          # first launch's.
+          # counted, or a cost that is neither null nor 0, and there is no rerun. BAD_ARGS alone would not
+          # do: every argument refusal carries it. BOTH branches (no run.json, or a run.json the node check
+          # accepts) also need nothing_spent below, the one spend check, which fails closed too: an unset
+          # config folder, or a spend ledger (the config folder's, where amicus writes it, or the run
+          # folder's) that holds anything or is a link or anything but a plain file, and there is no rerun. The rerun is
+          # briefing only, and from here on everything judges the rerun: its exit code and its stdout
+          # replace the first launch's.
+          # The rule rests on two properties of runCouncil in the package: run.json is seeded before any check
+          # inside the run can refuse it, a refusal there leaving status "error" and no stage, and the first
+          # stage entry is on disk before the first leg is dispatched; tests/council/run-json-before-dispatch.test.js
+          # pins both, and changing either means changing this rule in the same pull request.
+          ledger_empty() { [ ! -L "$1" ] && { [ ! -e "$1" ] || { [ -f "$1" ] && [ ! -s "$1" ]; }; }; }
+          nothing_spent() { [ -n "${AMICUS_CONFIG_DIR:-}" ] && ledger_empty "$AMICUS_CONFIG_DIR/spend-ledger.jsonl" && ledger_empty "$RUN_DIR/spend-ledger.jsonl"; }
           RERUN=0
-          if [ "$EC" -eq 1 ] && [ -n "${TREE_ARGS[*]}" ]; then
+          if [ "$EC" -eq 1 ] && [ -n "${TREE_ARGS[*]}" ] && nothing_spent; then
             if [ ! -f "$RUN_DIR/run.json" ]; then
               RERUN=1
-            elif node -e 'const fs = require("fs"); const path = require("path"); const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v); const empty = (p) => !fs.existsSync(p) || fs.readFileSync(p).length === 0; let ok = false; try { const r = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const u = isObj(r) && isObj(r.usage) ? r.usage : null; const c = u !== null && isObj(u.cost) ? u.cost : null; const cfg = process.argv[3]; ok = isObj(r) && r.status === "error" && r.exitCode === 1 && isObj(r.error) && typeof r.error.code === "string" && Array.isArray(r.stages) && r.stages.length === 0 && c !== null && (c.amount === null || c.amount === 0) && [c.reportedLegs, c.estimatedLegs, c.unpricedLegs, u.unknownLegs].every((n) => n === 0) && typeof cfg === "string" && cfg !== "" && empty(process.argv[2]) && empty(path.join(cfg, "spend-ledger.jsonl")); } catch (e) { ok = false; } process.exit(ok ? 0 : 1);' "$RUN_DIR/run.json" "$RUN_DIR/spend-ledger.jsonl" "${AMICUS_CONFIG_DIR:-}"; then
+            elif node -e 'const fs = require("fs"); const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v); let ok = false; try { const r = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const u = isObj(r) && isObj(r.usage) ? r.usage : null; const c = u !== null && isObj(u.cost) ? u.cost : null; ok = isObj(r) && r.status === "error" && r.exitCode === 1 && isObj(r.error) && typeof r.error.code === "string" && Array.isArray(r.stages) && r.stages.length === 0 && c !== null && (c.amount === null || c.amount === 0) && [c.reportedLegs, c.estimatedLegs, c.unpricedLegs, u.unknownLegs].every((n) => n === 0); } catch (e) { ok = false; } process.exit(ok ? 0 : 1);' "$RUN_DIR/run.json"; then
               RERUN=1
             fi
           fi
