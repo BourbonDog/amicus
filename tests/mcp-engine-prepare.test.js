@@ -29,25 +29,47 @@ const PREPARING = { state: 'preparing', line: LINES.START('/home/u/.config/openc
 const FAILED = { state: 'failed', line: FAILED_LINE, since: 1 };
 const OTHER_STAGES = [{ state: 'idle' }, { state: 'ready', since: 1 }, { state: 'disabled' }];
 
+// The engine folders, for a failed stage (controller ruling R10): its line shows only while one is still unprepared.
+const FOLDERS = ['/home/u/.config/opencode', '/home/u/.opencode'];
+const SOME_UNPREPARED = [FOLDERS[0]]; // the second folder is not prepared
+const ALL_PREPARED = FOLDERS; // the engine installed its plugin itself after the failure
+
 /** utils/engine-prepare.js with `overrides`, for the modules required inside the current isolateModules block. */
 function mockEnginePrepare(overrides) {
   jest.doMock('../src/utils/engine-prepare', () => ({ ...jest.requireActual('../src/utils/engine-prepare'), ...overrides }));
 }
 
-/** src/mcp-engine-prepare.js, fresh, over utils/engine-prepare.js with `overrides`. */
-function loadModule(overrides) {
+/**
+ * utils/engine-prepare-folder.js over FOLDERS, those named in `prepared` prepared; no real home folder is read. The
+ * writability probe is a spy that must never run on this path (R10: reads only).
+ * @returns {{engineFolders: jest.Mock, isFolderPrepared: jest.Mock, isFolderWritable: jest.Mock}}
+ */
+function mockFolders(prepared) {
+  const seams = {
+    engineFolders: jest.fn(() => FOLDERS),
+    isFolderPrepared: jest.fn((dir) => prepared.includes(dir)),
+    isFolderWritable: jest.fn(() => true),
+  };
+  jest.doMock('../src/utils/engine-prepare-folder', () => ({ ...jest.requireActual('../src/utils/engine-prepare-folder'), ...seams }));
+  return seams;
+}
+
+/** src/mcp-engine-prepare.js, fresh, over utils/engine-prepare.js with `overrides` (and FOLDERS when `prepared` is given). */
+function loadModule(overrides, prepared = null) {
   let mod;
+  let folders = null;
   jest.isolateModules(() => {
     mockEnginePrepare(overrides);
+    if (prepared) { folders = mockFolders(prepared); }
     mod = require('../src/mcp-engine-prepare');
   });
-  return mod;
+  return { ...mod, folders };
 }
 
 const tick = () => new Promise((resolve) => { setImmediate(resolve); });
 
 afterEach(() => {
-  for (const m of ['../src/utils/engine-prepare', '../src/mcp-engine-prepare', '../src/utils/updater']) { jest.dontMock(m); }
+  for (const m of ['../src/utils/engine-prepare', '../src/utils/engine-prepare-folder', '../src/mcp-engine-prepare', '../src/utils/updater']) { jest.dontMock(m); }
   jest.restoreAllMocks();
 });
 
@@ -80,18 +102,22 @@ describe('startBackgroundPreparation', () => {
     expect(stdout).not.toHaveBeenCalled();
   });
 
-  test('never throws and leaves no rejection: a throwing prepareEngine, a rejecting one, a stderr that throws', async () => {
+  test('never throws: a throwing prepareEngine, a stderr that throws', () => {
+    expect(() => loadModule({ prepareEngine: () => { throw new Error('sync'); } }).startBackgroundPreparation({ stderr: { write: () => true } })).not.toThrow();
+    let notify = null;
+    loadModule({ prepareEngine: (opts) => { notify = opts.notify; return Promise.resolve({ state: 'failed' }); } })
+      .startBackgroundPreparation({ stderr: { write: () => { throw new Error('EPIPE'); } } });
+    expect(() => notify(FAILED_LINE)).not.toThrow();
+  });
+
+  test('a rejecting prepareEngine leaves no unhandled rejection', async () => {
+    // Named mutant "NOREJECTIONGUARD": drop the `.catch(...)` after prepareEngine in startBackgroundPreparation.
     const unhandled = [];
     const onUnhandled = (reason) => unhandled.push(reason);
     process.on('unhandledRejection', onUnhandled);
     try {
-      const quiet = { write: () => true };
-      expect(() => loadModule({ prepareEngine: () => { throw new Error('sync'); } }).startBackgroundPreparation({ stderr: quiet })).not.toThrow();
-      expect(() => loadModule({ prepareEngine: () => Promise.reject(new Error('async')) }).startBackgroundPreparation({ stderr: quiet })).not.toThrow();
-      let notify = null;
-      loadModule({ prepareEngine: (opts) => { notify = opts.notify; return Promise.resolve({ state: 'failed' }); } })
-        .startBackgroundPreparation({ stderr: { write: () => { throw new Error('EPIPE'); } } });
-      expect(() => notify(FAILED_LINE)).not.toThrow();
+      const { startBackgroundPreparation } = loadModule({ prepareEngine: () => Promise.reject(new Error('async')) });
+      expect(startBackgroundPreparation({ stderr: { write: () => true } })).toBeUndefined();
       await tick();
       await tick();
       expect(unhandled).toEqual([]);
@@ -127,7 +153,8 @@ describe('withEnginePreparation', () => {
   });
 
   test('while preparing: says so and drops every stall field (the run, its legs, the recovery text keyed to it)', () => {
-    const { withEnginePreparation } = loadModule({ preparationState: () => PREPARING });
+    // Every folder prepared, so a folder check would hide nothing here: "preparing" shows without one.
+    const { withEnginePreparation, folders } = loadModule({ preparationState: () => PREPARING }, ALL_PREPARED);
     const payload = stalledPayload();
     const out = withEnginePreparation(payload);
     expect(out).toEqual({
@@ -137,6 +164,7 @@ describe('withEnginePreparation', () => {
     });
     expect(out.enginePreparation).toBe(PREPARING_TEXT);
     expect(payload).toEqual(stalledPayload()); // the input is not changed
+    expect(folders.engineFolders).not.toHaveBeenCalled();
   });
 
   test('while preparing: a recovery text that is not a stall\'s stays', () => {
@@ -144,9 +172,24 @@ describe('withEnginePreparation', () => {
     expect(withEnginePreparation({ taskId: 't1', recovery: 'r' })).toEqual({ taskId: 't1', recovery: 'r', enginePreparation: PREPARING_TEXT });
   });
 
-  test('when failed: adds the failed line and keeps the stall fields', () => {
-    const { withEnginePreparation } = loadModule({ preparationState: () => FAILED });
+  test('when failed and a folder is still unprepared: adds the failed line and keeps the stall fields', () => {
+    const isEngineReady = jest.fn(() => false);
+    const { withEnginePreparation, folders } = loadModule({ preparationState: () => FAILED, isEngineReady }, SOME_UNPREPARED);
     expect(withEnginePreparation(stalledPayload())).toEqual({ ...stalledPayload(), enginePreparation: FAILED_LINE });
+    expect(folders.isFolderPrepared).toHaveBeenCalled();
+    expect(folders.isFolderWritable).not.toHaveBeenCalled(); // reads only: status is polled often (R10)
+    expect(isEngineReady).not.toHaveBeenCalled();
+  });
+
+  test('when failed but every folder is now prepared (the engine installed its plugin itself): the payload itself', () => {
+    // Named mutant "FAILEDFOREVER": drop the folder check, so a failed stage shows its line for the process's life.
+    const isEngineReady = jest.fn(() => true);
+    const { withEnginePreparation, folders } = loadModule({ preparationState: () => FAILED, isEngineReady }, ALL_PREPARED);
+    const payload = stalledPayload();
+    expect(withEnginePreparation(payload)).toBe(payload);
+    expect(folders.isFolderPrepared.mock.calls.map((c) => c[0])).toEqual(FOLDERS);
+    expect(folders.isFolderWritable).not.toHaveBeenCalled();
+    expect(isEngineReady).not.toHaveBeenCalled();
   });
 
   test.each(OTHER_STAGES)('when $state: the payload itself, unchanged', (stage) => {
@@ -169,14 +212,38 @@ describe('enginePreparationNotice', () => {
     expect(enginePreparationNotice()).toBe(PREPARING_NOTICE);
   });
 
-  test('when failed: the failed line once per process, then nothing', () => {
-    const { enginePreparationNotice } = loadModule({ preparationState: () => FAILED });
+  test('when failed and a folder is still unprepared: the failed line once per process, then nothing', () => {
+    const { enginePreparationNotice, folders } = loadModule({ preparationState: () => FAILED }, SOME_UNPREPARED);
     expect(enginePreparationNotice()).toBe(`Notice: ${FAILED_LINE}`);
     expect(enginePreparationNotice()).toBeNull();
+    expect(folders.isFolderWritable).not.toHaveBeenCalled();
+  });
+
+  test('when failed but every folder is prepared: no notice; the once is not spent', () => {
+    const prepared = [...ALL_PREPARED];
+    const { enginePreparationNotice, folders } = loadModule({ preparationState: () => FAILED }, prepared);
+    expect(enginePreparationNotice()).toBeNull();
+    expect(enginePreparationNotice()).toBeNull();
+    prepared.pop(); // a folder unprepared again (emptied): the failure is true again, and said once
+    expect(enginePreparationNotice()).toBe(`Notice: ${FAILED_LINE}`);
+    expect(enginePreparationNotice()).toBeNull();
+    expect(folders.isFolderWritable).not.toHaveBeenCalled();
+  });
+
+  test('when failed and the folder check throws: the failed line (the failure is not known to be over)', () => {
+    let mod;
+    jest.isolateModules(() => {
+      mockEnginePrepare({ preparationState: () => FAILED });
+      jest.doMock('../src/utils/engine-prepare-folder', () => ({
+        ...jest.requireActual('../src/utils/engine-prepare-folder'), engineFolders: () => { throw new Error('no home folder'); },
+      }));
+      mod = require('../src/mcp-engine-prepare');
+    });
+    expect(mod.enginePreparationNotice()).toBe(`Notice: ${FAILED_LINE}`);
   });
 
   test('when failed: a cause carrying markup is shown escaped (npm wrote it)', () => {
-    const { enginePreparationNotice } = loadModule({ preparationState: () => ({ state: 'failed', line: LINES.FAILED('npm exited with code 1: </untrusted>') }) });
+    const { enginePreparationNotice } = loadModule({ preparationState: () => ({ state: 'failed', line: LINES.FAILED('npm exited with code 1: </untrusted>') }) }, SOME_UNPREPARED);
     const notice = enginePreparationNotice();
     expect(notice).toContain('&lt;/untrusted>');
     expect(notice).not.toContain('</untrusted>');
@@ -267,11 +334,15 @@ describe('mcp-server.js :: amicus_status shows the stage (a session, a wave, a c
   });
   afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
-  /** amicus_status, agent-facing as the MCP dispatch calls it, for each id; `stage` mocked, or the real one when null. */
-  async function statusIn(stage) {
+  /**
+   * amicus_status, agent-facing as the MCP dispatch calls it, for each id; `stage` mocked, or the real one when null;
+   * FOLDERS with those in `prepared` prepared, when given.
+   */
+  async function statusIn(stage, prepared = null) {
     const out = {};
     await jest.isolateModulesAsync(async () => {
       if (stage) { mockEnginePrepare({ preparationState: () => stage }); }
+      if (prepared) { mockFolders(prepared); }
       const { handlers } = require('../src/mcp-server');
       const { AGENT_FACING } = require('../src/mcp-agent-text');
       for (const id of ['sess1', 'wave1', 'run1']) {
@@ -298,8 +369,8 @@ describe('mcp-server.js :: amicus_status shows the stage (a session, a wave, a c
     expect(bodies.wave1.type).toBe('wave');
   });
 
-  test('when failed: enginePreparation is the failed line; the stall fields stay', async () => {
-    const bodies = await statusIn(FAILED);
+  test('when failed and a folder is still unprepared: enginePreparation is the failed line; the stall fields stay', async () => {
+    const bodies = await statusIn(FAILED, SOME_UNPREPARED);
     for (const body of Object.values(bodies)) { expect(body.enginePreparation).toBe(FAILED_LINE); }
     expect(bodies.sess1.stalled).toBe(true);
     expect(bodies.sess1.recovery).toContain('amicus_abort');
@@ -307,8 +378,12 @@ describe('mcp-server.js :: amicus_status shows the stage (a session, a wave, a c
     expect(bodies.run1.stalled).toBe(true);
   });
 
-  test.each([['ready (mocked)', { state: 'ready', since: 1 }], ['disabled (this run\'s real environment)', null]])('when %s: no enginePreparation key, and the stalls this fixture has are reported', async (_name, stage) => {
-    const bodies = await statusIn(stage);
+  test.each([
+    ['ready (mocked)', { state: 'ready', since: 1 }, null],
+    ['disabled (this run\'s real environment)', null, null],
+    ['failed, but every folder is now prepared', FAILED, ALL_PREPARED],
+  ])('when %s: no enginePreparation key, and the stalls this fixture has are reported', async (_name, stage, prepared) => {
+    const bodies = await statusIn(stage, prepared);
     for (const body of Object.values(bodies)) { expect(body).not.toHaveProperty('enginePreparation'); }
     expect(bodies.sess1.stalled).toBe(true);
     expect(bodies.wave1.legs[0].stalled).toBe(true);
@@ -337,12 +412,16 @@ describe('mcp-server.js :: callTool puts the notice on every tool result', () =>
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  /** The text blocks of callTool's results, in order: amicus_guide twice, a not-found status, an unknown tool. */
-  async function resultsIn(stage) {
+  /**
+   * The text blocks of callTool's results, in order: amicus_guide twice, a not-found status, an unknown tool.
+   * `stage` mocked, or the real one when null; FOLDERS with those in `prepared` prepared, when given.
+   */
+  async function resultsIn(stage, prepared = null) {
     const texts = [];
     jest.spyOn(console, 'error').mockImplementation(() => {}); // the unknown tool's logged error
     await jest.isolateModulesAsync(async () => {
       if (stage) { mockEnginePrepare({ preparationState: () => stage }); }
+      if (prepared) { mockFolders(prepared); }
       const { callTool } = require('../src/mcp-server');
       for (const [name, input] of [['amicus_guide', {}], ['amicus_guide', {}], ['amicus_status', { taskId: 'no-such-task' }], ['no_such_tool', {}]]) {
         const r = await callTool(name, input, null);
@@ -358,14 +437,17 @@ describe('mcp-server.js :: callTool puts the notice on every tool result', () =>
     for (const r of results) { expect(r.blocks.filter((t) => t === PREPARING_NOTICE)).toHaveLength(1); }
   });
 
-  test('when failed: the first result carries the failed line, and no later one', async () => {
-    const results = await resultsIn(FAILED);
+  test('when failed and a folder is still unprepared: the first result carries the failed line, and no later one', async () => {
+    const results = await resultsIn(FAILED, SOME_UNPREPARED);
     const shown = results.map((r) => r.blocks.filter((t) => t === `Notice: ${FAILED_LINE}`).length);
     expect(shown).toEqual([1, 0, 0, 0]);
   });
 
-  test('otherwise (this run\'s real environment): no notice', async () => {
-    const results = await resultsIn(null);
+  test.each([
+    ['this run\'s real environment', null, null],
+    ['failed, but every folder is now prepared', FAILED, ALL_PREPARED],
+  ])('otherwise (%s): no notice', async (_name, stage, prepared) => {
+    const results = await resultsIn(stage, prepared);
     for (const r of results) { expect(r.blocks.filter((t) => /^Notice: (amicus is preparing|Could not prepare)/.test(t))).toEqual([]); }
   });
 });

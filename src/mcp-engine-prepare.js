@@ -11,6 +11,8 @@
  * - enginePreparationNotice: the line mcp-server.js :: callTool adds to every tool result while preparing
  *   (through mcp-pending-notices.js :: queueMcpNotice), read when the call ends: a long amicus_wait shows the stage
  *   it ended in, and two calls at once each carry it. A failure is said once per process.
+ * A failure shows (in status and as a notice) only while some engine folder is still unprepared: the engine installs
+ * its plugin itself after one, so the failure ends then (failedLine).
  * The rest of the wiring is in mcp-server.js: amicus_start's in-process branch is taken only when
  * utils/engine-prepare.js :: isEngineReady says so (otherwise its spawn branch returns at once and the child waits
  * on the lock), and SIGTERM/SIGINT call utils/engine-prepare.js :: abortPreparation before the shared engine shuts
@@ -20,6 +22,7 @@
 'use strict';
 
 const ep = require('./utils/engine-prepare');
+const ef = require('./utils/engine-prepare-folder');
 const { agentLine } = require('./mcp-agent-doc');
 
 const PREPARING_NOTICE = 'Notice: amicus is preparing its engine (one time); runs started now begin when it finishes.';
@@ -44,6 +47,22 @@ function startBackgroundPreparation({ stderr = process.stderr } = {}) {
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+/**
+ * The failed stage's line while some engine folder is still unprepared, else null. The stage stays 'failed' for the
+ * process's life, but the engine installs its plugin itself after a failure, so once every folder passes
+ * engine-prepare-folder.js :: isFolderPrepared (over engine-prepare-folder.js :: engineFolders) the failure is over
+ * and says nothing. Reads only: no writability probe and no isEngineReady, because status is polled often. A check
+ * that throws leaves the line shown.
+ * @param {{state: string, line?: string}} stage preparationState()
+ * @returns {string|null}
+ */
+function failedLine(stage) {
+  if (stage.state !== 'failed' || !stage.line) { return null; }
+  let unprepared = true;
+  try { unprepared = ef.engineFolders().some((dir) => !ef.isFolderPrepared(dir)); } catch { /* not known to be over */ }
+  return unprepared ? stage.line : null;
+}
+
 /** A copy of `row` without its stall fields; any other value as it is. */
 function withoutStall(row) {
   if (!isObject(row)) { return row; }
@@ -55,9 +74,9 @@ function withoutStall(row) {
 
 /**
  * amicus_status's payload with the preparation stage. While preparing: a copy with
- * `enginePreparation: PREPARING_TEXT` and no stall fields, on the run or on any of its `legs`. When failed: a copy
- * with `enginePreparation: <the FAILED or SKIPPED line>`. Otherwise, and for a payload that is not an object, the
- * payload itself. The input is not changed.
+ * `enginePreparation: PREPARING_TEXT` and no stall fields, on the run or on any of its `legs`. When failed and a
+ * folder is still unprepared (failedLine): a copy with `enginePreparation: <the FAILED or SKIPPED line>`. Otherwise,
+ * and for a payload that is not an object, the payload itself. The input is not changed.
  * @param {object} payload
  * @returns {object}
  */
@@ -70,23 +89,23 @@ function withEnginePreparation(payload) {
     out.enginePreparation = ep.PREPARING_TEXT;
     return out;
   }
-  if (stage.state === 'failed' && stage.line) { return { ...payload, enginePreparation: stage.line }; }
-  return payload;
+  const line = failedLine(stage);
+  return line ? { ...payload, enginePreparation: line } : payload;
 }
 
 /**
- * The notice for a tool result: PREPARING_NOTICE while preparing; when failed, `Notice: <the failed line>` (its
- * cause is npm's text, so it goes through mcp-agent-doc.js :: agentLine) once per process; otherwise null.
+ * The notice for a tool result: PREPARING_NOTICE while preparing; when failed and a folder is still unprepared
+ * (failedLine), `Notice: <the failed line>` (its cause is npm's text, so it goes through mcp-agent-doc.js ::
+ * agentLine) once per process; otherwise null.
  * @returns {string|null}
  */
 function enginePreparationNotice() {
   const stage = ep.preparationState();
   if (stage.state === 'preparing') { return PREPARING_NOTICE; }
-  if (stage.state === 'failed' && stage.line && !failedNoticeShown) {
-    failedNoticeShown = true;
-    return agentLine('Notice:', stage.line);
-  }
-  return null;
+  const line = failedNoticeShown ? null : failedLine(stage);
+  if (!line) { return null; }
+  failedNoticeShown = true;
+  return agentLine('Notice:', line);
 }
 
 module.exports = { startBackgroundPreparation, withEnginePreparation, enginePreparationNotice };
