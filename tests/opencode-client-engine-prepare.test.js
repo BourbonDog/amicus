@@ -37,9 +37,13 @@ function start(prepare) {
 }
 
 describe('startServer prepares the engine first', () => {
-  it('prints START and DONE in order, before the engine is created', async () => {
+  // The stub yields to the event loop (as npm does) before DONE, so only an AWAITED preparation puts DONE
+  // before `create`: without the `await` in opencode-client.js :: startServer the engine would start while
+  // npm runs, and the two installers would race in one folder (final review I3).
+  it('awaits the preparation: START and DONE in order, both before the engine is created', async () => {
     await start(async ({ notify }) => {
       notify(LINES.START('/x'));
+      await new Promise((r) => { setImmediate(r); });
       notify(LINES.DONE(6));
       return { state: 'prepared' };
     });
@@ -47,8 +51,7 @@ describe('startServer prepares the engine first', () => {
       'Notice: Preparing the engine (one time): installing its plugin package into /x.\n',
       'Notice: Engine prepared in 6 s.\n',
     ]);
-    expect(events[events.length - 1]).toBe('create');
-    expect(events.indexOf('create')).toBe(2);
+    expect(events).toEqual([`stderr:Notice: ${LINES.START('/x')}\n`, `stderr:Notice: ${LINES.DONE(6)}\n`, 'create']);
   });
 
   it('prints nothing when the engine is ready', async () => {
