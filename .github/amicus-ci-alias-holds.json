@@ -1,0 +1,29 @@
+{
+  "$comment": [
+    "CI alias pins kept on purpose, so the weekly pin audit does not fail over a decision already made.",
+    "Read only by scripts/check-ci-alias-pins.js, which alias-pin-drift.yml runs weekly. council-review.yml",
+    "fetches .github/amicus-ci-aliases.json alone, so nothing in this file reaches a council run.",
+    "",
+    "A hold names the alias, the id it stays pinned to (pinned), the one newer sibling it declines",
+    "(declined) and why (reason); decided is optional. A held pin is printed every week as HELD but does",
+    "not fail the run. A hold covers only the sibling it names: a release newer than that is drift again.",
+    "A hold that no longer matches the map or the catalog (the pin moved, or a newer sibling shipped)",
+    "fails the run as UNUSED HOLD until it is removed, so remove the hold when the pin moves.",
+    "",
+    "glm (owner ruling 2026-12-11, issue 318): on OpenRouter glm-5.4 costs $1.40 input and $4.40 output",
+    "per million tokens, against glm-5.3's $0.07 and $1.40. Repriced on glm's own token counts in the last",
+    "four council rounds that read a copy of the repository (runs 48833179485, 48849784343, 48863875114,",
+    "48888401165), glm's cost rises about 4 times, and rounds of $2.47-2.87 become about $3.78-5.57: three",
+    "of the four would pass the $4.00 ceiling. That assumes 5.4 uses as many tokens as 5.3 did, which is",
+    "not measured, and neither is 5.4's review quality."
+  ],
+  "holds": [
+    {
+      "alias": "glm",
+      "pinned": "openrouter/z-ai/glm-5.3",
+      "declined": "openrouter/z-ai/glm-5.4",
+      "decided": "2026-12-11",
+      "reason": "owner ruling on issue 318: 5.4 costs about 4 times as much per council round and would push rounds past the $4.00 ceiling"
+    }
+  ]
+}

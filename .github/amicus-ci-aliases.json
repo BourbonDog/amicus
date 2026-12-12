@@ -11,6 +11,7 @@
     "carry no canonical target, so a floating pin is invisible in both the",
     "pre-flight table and the spend ledger — you could never tell what reviewed.",
     "Exact pins go stale instead, so alias-pin-drift.yml watches them weekly.",
+    "A pin kept on purpose is held in .github/amicus-ci-alias-holds.json, so that audit does not fail on it.",
     "`amicus models --check` does NOT cover these: glm/qwen/kimi are flat CARDLESS",
     "entries with no idPattern, so its audit only asks whether the id still exists.",
     "",
