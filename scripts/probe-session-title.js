@@ -55,7 +55,8 @@
  *          [--run-deadline-ms <ms>]       SHORTEN the run deadline (local experiments; never longer)
  *          [--prepare-engine]             fill the sandbox engine folder with engine-prepare-folder.js ::
  *                                         runNpmInstall instead of the seed marker; the digest then carries
- *                                         engineFolder (tests/engine-prepare-canary.integration.test.js)
+ *                                         engineFolder, with npm's cause when npm failed
+ *                                         (tests/engine-prepare-canary.integration.test.js)
  * Exit: 0 PASS, 1 FAIL (an amicus session sent a hidden request; also a usage error), 2 BLIND, 3 TIMEOUT.
  */
 
@@ -172,7 +173,7 @@ async function main() {
     if (!prepared) { return undefined; }
     let npm = {};
     try { npm = JSON.parse(process.env[sb.PREPARE_ENV] || '{}'); } catch { /* reported as npmOk undefined */ }
-    return { mode: 'prepared', npmOk: npm.npmOk, npmMs: npm.npmMs, preparedBefore: npm.preparedBefore,
+    return { mode: 'prepared', npmOk: npm.npmOk, npmMs: npm.npmMs, preparedBefore: npm.preparedBefore, cause: npm.cause,
       changedByEngine: JSON.stringify(sb.snapshotFolder(folder)) !== JSON.stringify(afterNpm) };
   };
   const arms = [

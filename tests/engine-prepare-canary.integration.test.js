@@ -42,9 +42,11 @@ test('the pinned engine accepts the engine folder amicus prepares, and changes n
       ? `verdict: ${digest.verdict} — ${digest.why}\nengineFolder: ${JSON.stringify(digest.engineFolder)}\n${JSON.stringify(digest, null, 2)}`
       : `no digest (exit ${r.status}, signal ${r.signal}${r.error ? `, ${r.error.message}` : ''}); the probe's output is above in this log`;
     const f = digest && digest.engineFolder;
+    // npm's own cause (engine-prepare-folder.js :: runNpmInstall, carried through the digest) leads the message
+    const npmFailed = f && f.npmOk !== true ? ` — npm failed: ${f.cause || 'no cause recorded'}` : '';
     if (!digest || digest.verdict !== 'PASS' || r.status !== 0 || !f
       || f.npmOk !== true || f.preparedBefore !== true || f.changedByEngine !== false) {
-      throw new Error(`engine-prepare canary did not pass (exit ${r.status}):\n${summary}`);
+      throw new Error(`engine-prepare canary did not pass (exit ${r.status})${npmFailed}:\n${summary}`);
     }
     expect(digest.verdict).toBe('PASS');
     expect(f.mode).toBe('prepared');

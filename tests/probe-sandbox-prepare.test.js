@@ -44,10 +44,12 @@ describe('probe-sandbox --prepare-engine', () => {
     expect(JSON.parse(r.env.AMICUS_PROBE_PREPARE)).toEqual({ npmOk: true, npmMs: 1234, preparedBefore: true });
   });
 
-  it('reports a failed npm and an unprepared folder without throwing', async () => {
-    const d = deps({ runNpmInstall: jest.fn(async () => ({ ok: false, ms: 5, cause: 'offline' })), isFolderPrepared: jest.fn(() => false) });
+  it("reports a failed npm, npm's cause, and an unprepared folder without throwing", async () => {
+    const cause = 'npm exited with code 1: npm ERR! code ECONNRESET';
+    const d = deps({ runNpmInstall: jest.fn(async () => ({ ok: false, ms: 5, cause })), isFolderPrepared: jest.fn(() => false) });
     const r = await prep(['--prepare-engine'], d);
-    expect(JSON.parse(r.env.AMICUS_PROBE_PREPARE)).toEqual({ npmOk: false, npmMs: 5, preparedBefore: false });
+    // final review C1: the cause reaches the inner half (and from there the digest's engineFolder.cause)
+    expect(JSON.parse(r.env.AMICUS_PROBE_PREPARE)).toEqual({ npmOk: false, npmMs: 5, preparedBefore: false, cause });
   });
 
   it('without the flag it seeds as before and runs no npm', async () => {

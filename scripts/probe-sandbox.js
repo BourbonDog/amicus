@@ -79,8 +79,9 @@ function snapshotFolder(dir) {
 
 /**
  * prepareOuter, and with `--prepare-engine` the engine folder is filled by engine-prepare-folder.js ::
- * runNpmInstall (cache: <sandbox>/npm-cache, used by npm only) instead of the seed marker. What npm did
- * reaches the inner half as JSON in env AMICUS_PROBE_PREPARE. Never throws for an npm failure.
+ * runNpmInstall (cache: <sandbox>/npm-cache, used by npm only) instead of the seed marker. What npm did,
+ * with npm's cause when it failed (runNpmInstall's, already cleaned), reaches the inner half as JSON in env
+ * AMICUS_PROBE_PREPARE. Never throws for an npm failure.
  * @param {string[]} args
  * @param {string} defaultOut
  * @param {{seedEngineConfigDir?: Function, runNpmInstall?: Function, isFolderPrepared?: Function, engineVersion?: Function}} [deps]
@@ -96,7 +97,8 @@ async function prepareOuterAsync(args, defaultOut, deps = {}) {
     version, env: { ...process.env, npm_config_cache: path.join(r.sandboxHome, 'npm-cache') },
   });
   const preparedBefore = Boolean((deps.isFolderPrepared || lib.isFolderPrepared)(folder));
-  r.env[PREPARE_ENV] = JSON.stringify({ npmOk: npm.ok === true, npmMs: npm.ms, preparedBefore });
+  const cause = npm.ok === true || typeof npm.cause !== 'string' ? {} : { cause: npm.cause };
+  r.env[PREPARE_ENV] = JSON.stringify({ npmOk: npm.ok === true, npmMs: npm.ms, preparedBefore, ...cause });
   return r;
 }
 
