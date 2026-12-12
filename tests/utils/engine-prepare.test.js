@@ -193,6 +193,40 @@ describe('prepareEngine', () => {
     expect(calls.spawn).toHaveLength(1);
   });
 
+  test('a holder whose npm fails while we wait on its lock: WAIT, then SKIPPED with its failure, and no npm (Review Focus 2, 3)', async () => {
+    const cause = 'npm exited with code 1: npm ERR! network ETIMEDOUT';
+    let tries = 0;
+    const acquire = () => {
+      tries += 1;
+      if (tries === 2) { // the holder fails and records it, then releases
+        fs.mkdirSync(getConfigDir(), { recursive: true });
+        fs.writeFileSync(failureFile(), JSON.stringify({ at: Date.now(), cause, folder: dir }));
+      }
+      if (tries <= 2) { throw eexist(); }
+      return { release: () => {} };
+    };
+    const { deps, calls, notify } = rig({ acquire });
+    const r = await ep.prepareEngine({ notify, env: ON, deps });
+    const rec = ep.readFailureRecord();
+    expect(r).toEqual({ state: 'skipped', cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.SKIPPED(rec.when, cause)]);
+    expect(calls.spawn).toEqual([]);
+    expect(ep.preparationState({ env: ON }).line).toBe(ep.LINES.SKIPPED(rec.when, cause));
+  });
+
+  test('force: a holder that failed while we waited does not stop the retry', async () => {
+    let tries = 0;
+    const acquire = () => {
+      tries += 1;
+      if (tries === 2) { fs.mkdirSync(getConfigDir(), { recursive: true }); fs.writeFileSync(failureFile(), JSON.stringify({ at: Date.now(), cause: 'c', folder: dir })); }
+      if (tries <= 2) { throw eexist(); }
+      return { release: () => {} };
+    };
+    const { deps, calls, notify } = rig({ acquire });
+    expect((await ep.prepareEngine({ notify, env: ON, deps, force: true })).state).toBe('prepared');
+    expect(calls.spawn).toHaveLength(1);
+  });
+
   test('two concurrent calls share one run and one npm', async () => {
     const { deps, calls, notify } = rig();
     const a = ep.prepareEngine({ notify, env: ON, deps });

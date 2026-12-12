@@ -11,8 +11,9 @@
  *   is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped,
  *   as the engine skips it: no line, no npm, no failure record (a debug log only).
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder }). For
- *   24 h after it, runs do not retry unless `force` (doctor --fix): a later process says SKIPPED once; the
- *   process that already said FAILED says nothing more. A success removes the record.
+ *   24 h after it, runs do not retry unless `force` (doctor --fix), and neither does a run that waited on the
+ *   lock of the process that failed: a later process says SKIPPED once; the process that already said
+ *   FAILED says nothing more. A success removes the record.
  * - Single-flight per process; never rejects, never throws. preparationState is the in-process stage the
  *   MCP server shows; abortPreparation stops npm and releases the lock (MCP shutdown).
  * - AMICUS_ENGINE_PREPARE=0 turns it all off (preparationDisabled): nothing read, written or printed, and
@@ -84,16 +85,6 @@ function readFailureRecord({ now = Date.now } = {}) {
   }
 }
 
-/** The installed engine's version (engine-skew.js :: installedEngineVersion), else the declared one, else null. */
-function engineVersion(deps) {
-  const valid = (v) => { try { ef.NPM_ARGS(v); return true; } catch { return false; } };
-  let installed;
-  try { installed = (deps.installedEngineVersion || require('./engine-skew').installedEngineVersion)(); } catch { installed = undefined; }
-  if (valid(installed)) { return installed; }
-  const declared = 'declaredVersion' in deps ? deps.declaredVersion : require('../../package.json').dependencies['opencode-ai'];
-  return valid(declared) ? declared : null;
-}
-
 function folderList(env, deps) {
   return (deps.engineFolders || ef.engineFolders)({ env, homedir: deps.homedir, fs: deps.fs });
 }
@@ -110,11 +101,7 @@ function writableOrSkipped(ctx, folder) {
 
 function onceRelease(lock) {
   let done = false;
-  return () => {
-    if (done) { return; }
-    done = true;
-    try { lock.release(); } catch { /* the lock goes stale on its own */ }
-  };
+  return () => { if (!done) { done = true; try { lock.release(); } catch { /* the lock goes stale on its own */ } } };
 }
 
 /**
@@ -142,7 +129,11 @@ async function takeLock(ctx, folder) {
   }
 }
 
-/** One folder: { installed }, or { error, stopped }. The folder is checked again once the lock is held. */
+/**
+ * One folder: { installed }, { skipped: record }, or { error, stopped }. Once the lock is held the folder is
+ * checked again, and (without `force`) a failure recorded since this run began is a holder that failed while
+ * this one waited: its failure stands, so npm is not run a second time.
+ */
 async function prepareFolder(ctx, folder, version) {
   const lock = await takeLock(ctx, folder);
   if (lock.error) { return lock; }
@@ -150,6 +141,8 @@ async function prepareFolder(ctx, folder, version) {
   ctx.release = lock.release;
   try {
     if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { installed: false }; }
+    const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
+    if (rec && rec.at >= ctx.started) { return { skipped: rec }; }
     ctx.say(LINES.START(folder));
     setState('preparing', LINES.START(folder), ctx.now);
     const opts = { version, timeoutMs: PREPARE_TIMEOUT_MS, env: ctx.env, signal: ctx.controller.signal, deps: ctx.deps };
@@ -182,7 +175,7 @@ function skip(ctx, rec) {
   return { state: 'skipped', cause: rec.cause, folders: ctx.folders };
 }
 
-async function prepare(ctx, force) {
+async function prepare(ctx) {
   ctx.folders = folderList(ctx.env, ctx.deps);
   // Writability is probed only for a folder that is not prepared: a prepared one costs no write.
   const pending = ctx.folders.filter((f) => !ctx.isPrepared(f, { fs: ctx.deps.fs }) && writableOrSkipped(ctx, f));
@@ -190,13 +183,14 @@ async function prepare(ctx, force) {
     setState('ready', null, ctx.now);
     return { state: 'ready', folders: ctx.folders };
   }
-  const rec = force ? null : readFailureRecord({ now: ctx.now });
+  const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
   if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return skip(ctx, rec); }
-  const version = engineVersion(ctx.deps);
+  const version = ef.engineVersion(ctx.deps);
   if (!version) { return fail(ctx, VERSION_UNREAD, pending[0]); }
   let installed = 0;
   for (const folder of pending) {
     const r = await prepareFolder(ctx, folder, version);
+    if (r.skipped) { return skip(ctx, r.skipped); }
     if (r.error) { return fail(ctx, r.error, folder, { stopped: r.stopped }); }
     if (r.installed) { installed += 1; }
   }
@@ -208,11 +202,12 @@ async function prepare(ctx, force) {
   return { state: 'prepared', ms, folders: ctx.folders };
 }
 
-function context(notify, env, deps) {
+function context(notify, env, deps, force) {
   const now = deps.now || Date.now;
   return {
     env,
     deps,
+    force,
     now,
     started: now(),
     folders: [],
@@ -235,9 +230,9 @@ function context(notify, env, deps) {
 function prepareEngine({ notify = () => {}, force = false, env = process.env, deps = {} } = {}) {
   if (preparationDisabled(env)) { return Promise.resolve({ state: 'disabled', folders: [] }); }
   if (running) { return running; }
-  const ctx = context(notify, env, deps);
+  const ctx = context(notify, env, deps, force);
   active = ctx;
-  const run = prepare(ctx, force)
+  const run = prepare(ctx)
     .catch((err) => fail(ctx, collapseExcerpt(`preparation failed: ${(err && err.message) || err}`), ''))
     .finally(() => {
       if (running === run) { running = null; }

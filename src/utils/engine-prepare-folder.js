@@ -104,6 +104,21 @@ function NPM_ARGS(version) {
     '--fetch-timeout=30000', '--fetch-retries=1', `${PLUGIN}@${version}`];
 }
 
+/**
+ * The engine's version, for the plugin npm installs: engine-skew.js :: installedEngineVersion, else the
+ * declared `opencode-ai` version, else null (neither is a version NPM_ARGS accepts). Never throws.
+ * @param {{installedEngineVersion?: () => (string|undefined), declaredVersion?: string}} [deps]
+ * @returns {string|null}
+ */
+function engineVersion(deps = {}) {
+  const valid = (v) => typeof v === 'string' && VERSION.test(v);
+  let installed;
+  try { installed = (deps.installedEngineVersion || require('./engine-skew').installedEngineVersion)(); } catch { installed = undefined; }
+  if (valid(installed)) { return installed; }
+  const declared = 'declaredVersion' in deps ? deps.declaredVersion : require('../../package.json').dependencies['opencode-ai'];
+  return valid(declared) ? declared : null;
+}
+
 /** The last non-empty line of `text`, ANSI and control characters removed, collapsed, at most 200 characters. */
 function lastLine(text) {
   return text.split(/\r\n|\r|\n/).map((l) => collapseExcerpt(l)).filter(Boolean).pop() || '';
@@ -227,4 +242,4 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   return new Promise((resolve) => superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, resolve));
 }
 
-module.exports = { engineFolders, isFolderPrepared, isFolderWritable, NPM_ARGS, runNpmInstall, killTree };
+module.exports = { engineFolders, isFolderPrepared, isFolderWritable, NPM_ARGS, runNpmInstall, killTree, engineVersion };
