@@ -187,8 +187,9 @@ environment variable `NO_UPDATE_NOTIFIER=1`.
 The first time the OpenCode engine starts, it installs one package, `@opencode-ai/plugin`, into
 its configuration folders. Amicus does this install itself, once, before the engine starts: it runs
 `npm install` for that package, at the engine's own version, into each engine configuration folder
-that lacks it. That request goes to the public **npm registry** — not to the author — and is the
-request npm makes for any package install. It does not include your prompts, keys or
+that lacks it. That request goes to the **npm registry your npm is configured to use** (the public
+one by default; a company mirror, for example, when your npm config names one) — not to the author —
+and is the request npm makes for any package install. It does not include your prompts, keys or
 personal data. Without it the engine makes the same request itself on its first start. You can
 turn off amicus's own install by setting the environment variable `AMICUS_ENGINE_PREPARE=0`; the
 engine then installs the package itself.

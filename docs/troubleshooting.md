@@ -56,11 +56,16 @@ Your keys and past sessions are not deleted by this swap, but v2.0.0 no longer r
 
 ## Preparing the engine
 
-On its first start the OpenCode engine installs one package, `@opencode-ai/plugin`, into its configuration folders, with npm running inside the engine. A session that starts then waits on it, and the engine says nothing (measured: about 51 s). Amicus now does that install itself, once, before the engine starts, and says so. The install runs `npm install` for that package at the engine's own version, with `--ignore-scripts`, into each engine folder that lacks it. A folder counts as prepared when it holds `node_modules` and a `package-lock.json` that lists the package.
+On its first start the OpenCode engine installs one package, `@opencode-ai/plugin`, into its configuration folders, with npm running inside the engine. A session that starts then waits on it, and the engine says nothing (measured: about 51 s). Amicus now does that install itself, once, before the engine starts, and says so. The install runs `npm install` for that package at the engine's own version, with `--ignore-scripts`, into each engine folder that lacks it. A folder counts as prepared, as the engine itself counts it, when it holds `node_modules` and a `package-lock.json` whose root entry lists, by name, the package and every dependency the folder's `package.json` names. So a dependency you add to that `package.json` yourself (a plugin of your own, for example) without running `npm install` in the folder makes it unprepared: `amicus doctor` warns, and the next preparation runs npm there.
 
-The folders are `$XDG_CONFIG_HOME/opencode` (`~/.config/opencode` when that is unset), `~/.opencode` when it exists, and `$OPENCODE_CONFIG_DIR` when it is set. A folder amicus cannot write to is skipped without a word, as the engine skips it.
+The folders are `$XDG_CONFIG_HOME/opencode` (`~/.config/opencode` when that is unset), `~/.opencode` when it exists, and `$OPENCODE_CONFIG_DIR` when it is set. A folder amicus cannot write to is skipped, as the engine skips it: no line is printed for it, and `amicus doctor` names it as skipped instead of warning.
 
-**The lines.** On the command line each is written to stderr as `Notice: <line>`. Under MCP they go to the server's stderr (the client's MCP log) the same way.
+**The lines.** Each is printed as `Notice: <line>`; where it goes depends on what prepares:
+
+- An engine start (any command that starts the engine): stderr.
+- `amicus doctor --fix`: stderr, while it prepares; stdout keeps the report, or the JSON with `--json`.
+- `amicus init`: stdout, indented (`  Notice: <line>`), before the step list. With `--json` they are not printed: stdout is the JSON, and the `engine` step carries the result.
+- The MCP server: the server's stderr (the client's MCP log).
 
 - Start of the install, once per folder:
   `Preparing the engine (one time): installing its plugin package into <folder>.`
@@ -77,9 +82,9 @@ A failed install never stops the run. The engine then installs the package itsel
 
 **Check or retry.**
 
-- `amicus doctor` has an "Engine prepared" row. It is `warn` when a folder is unprepared, with the last failure and the hint to run `amicus doctor --fix`.
-- `amicus doctor --fix` prepares at once, even inside the 24 hours.
-- `amicus init` has an `engine` step: `already prepared`, `prepared in <N> s`, `turned off` or `failed: <cause>`. Within 24 hours of a failure it reports `failed: <cause>` and does not retry. It never changes whether `init` succeeded.
+- `amicus doctor` has an "Engine prepared" row. It is `warn` when a folder amicus can write is unprepared, with the last failure and the hint to run `amicus doctor --fix`. A folder amicus cannot write is never a warning: the row is `ok` and says `skipped: amicus cannot write <folder> (the engine skips it too)`.
+- `amicus doctor --fix` prepares at once, even inside the 24 hours, and prints the lines above while it does.
+- `amicus init` has an `engine` step: `already prepared`, `prepared in <N> s`, `turned off` or `failed: <cause>`. When a folder was skipped because amicus cannot write it, the step names it in the doctor row's words: in place of `already prepared`, or after `prepared in <N> s`. Within 24 hours of a failure it reports `failed: <cause>` and does not retry. It never changes whether `init` succeeded.
 
 **Turn it off.** `AMICUS_ENGINE_PREPARE=0` turns all of it off: nothing is checked, written or printed, and the engine installs the package itself on its first request. See [Configuration](./configuration.md).
 
