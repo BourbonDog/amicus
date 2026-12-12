@@ -475,6 +475,7 @@ src/
 ├── mcp-council-tree.js  # #307 step 3b: amicus_council_run's `tree` and `treeRef` inputs. resolveMcpTree turns them (with `intent` and
 ├── mcp-debug-log.js  # The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to
 ├── mcp-default-project.js  # The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir,
+├── mcp-engine-prepare.js  # The MCP server's side of engine preparation (BACKLOG B-CL-32 (a)): the server prepares the engine in the
 ├── mcp-index-door.js
 ├── mcp-launch-record.js  # The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue,
 ├── mcp-not-found.js
@@ -668,6 +669,7 @@ evals/
 | `mcp-council-tree.js` | #307 step 3b: amicus_council_run's `tree` and `treeRef` inputs. resolveMcpTree turns them (with `intent` and | `resolveMcpTree()`, `mcpTreeWording()` |
 | `mcp-debug-log.js` | The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to | `openDebugLog()`, `logNoticeBlocks()` |
 | `mcp-default-project.js` | The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir, | `defaultProjectDir()`, `envProject()`, `NO_PROJECT` |
+| `mcp-engine-prepare.js` | The MCP server's side of engine preparation (BACKLOG B-CL-32 (a)): the server prepares the engine in the | `startBackgroundPreparation()`, `withEnginePreparation()`, `enginePreparationNotice()` |
 | `mcp-index-door.js` |  | `installIndexDoor()`, `clearIndexDoor()`, `admitIndexedProject()`, `MCP_MARKER` |
 | `mcp-launch-record.js` | The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue, | `recordLaunch()` |
 | `mcp-not-found.js` |  | `notFoundResult()` |

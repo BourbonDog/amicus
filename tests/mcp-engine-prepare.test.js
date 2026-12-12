@@ -1,0 +1,373 @@
+'use strict';
+
+/**
+ * The MCP server's side of engine preparation (BACKLOG B-CL-32 (a)): src/mcp-engine-prepare.js and its call sites in
+ * src/mcp-server.js (startMcpServer, the SIGTERM/SIGINT handlers, amicus_status, callTool). amicus_start's branch
+ * choice is pinned in tests/mcp-server-wait-wiring.test.js, whose harness drives the real shared path.
+ *
+ * Unit runs set AMICUS_ENGINE_PREPARE=0 (tests/setup/global-setup.js), so the real preparationState() is
+ * 'disabled'. The preparing and failed stages are injected by mocking utils/engine-prepare.js, never by unsetting
+ * the variable.
+ */
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { PREPARING_TEXT, LINES } = require('../src/utils/engine-prepare');
+const { VOCAB } = require('../src/mcp-agent-doc');
+
+// jest.mock factories may only reference out-of-scope vars named mock* (the SDK pattern of
+// tests/mcp-server-update-notice.test.js).
+jest.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+  McpServer: jest.fn(() => ({ registerTool: () => {}, connect: jest.fn().mockResolvedValue(undefined) })),
+}));
+jest.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({ StdioServerTransport: jest.fn(() => ({})) }));
+
+const PREPARING_NOTICE = 'Notice: amicus is preparing its engine (one time); runs started now begin when it finishes.';
+const FAILED_LINE = LINES.FAILED('npm exited with code 1: network timeout');
+const PREPARING = { state: 'preparing', line: LINES.START('/home/u/.config/opencode'), since: 1 };
+const FAILED = { state: 'failed', line: FAILED_LINE, since: 1 };
+const OTHER_STAGES = [{ state: 'idle' }, { state: 'ready', since: 1 }, { state: 'disabled' }];
+
+/** utils/engine-prepare.js with `overrides`, for the modules required inside the current isolateModules block. */
+function mockEnginePrepare(overrides) {
+  jest.doMock('../src/utils/engine-prepare', () => ({ ...jest.requireActual('../src/utils/engine-prepare'), ...overrides }));
+}
+
+/** src/mcp-engine-prepare.js, fresh, over utils/engine-prepare.js with `overrides`. */
+function loadModule(overrides) {
+  let mod;
+  jest.isolateModules(() => {
+    mockEnginePrepare(overrides);
+    mod = require('../src/mcp-engine-prepare');
+  });
+  return mod;
+}
+
+const tick = () => new Promise((resolve) => { setImmediate(resolve); });
+
+afterEach(() => {
+  for (const m of ['../src/utils/engine-prepare', '../src/mcp-engine-prepare', '../src/utils/updater']) { jest.dontMock(m); }
+  jest.restoreAllMocks();
+});
+
+describe('startBackgroundPreparation', () => {
+  test('starts prepareEngine once and returns at once; each line goes to stderr as a Notice, nothing to stdout', () => {
+    let notify = null;
+    const prepareEngine = jest.fn((opts) => { notify = opts.notify; return new Promise(() => {}); }); // never settles
+    const { startBackgroundPreparation } = loadModule({ prepareEngine });
+    const stderr = { write: jest.fn() };
+    const stdout = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    expect(startBackgroundPreparation({ stderr })).toBeUndefined();
+    expect(prepareEngine).toHaveBeenCalledTimes(1);
+    notify(LINES.START('/home/u/.config/opencode'));
+    notify(LINES.DONE(6));
+    expect(stderr.write.mock.calls).toEqual([
+      ['Notice: Preparing the engine (one time): installing its plugin package into /home/u/.config/opencode.\n'],
+      ['Notice: Engine prepared in 6 s.\n'],
+    ]);
+    expect(stdout).not.toHaveBeenCalled();
+  });
+
+  test('by default the lines go to process.stderr, never process.stdout (under MCP stdout is the protocol)', () => {
+    let notify = null;
+    const { startBackgroundPreparation } = loadModule({ prepareEngine: (opts) => { notify = opts.notify; return Promise.resolve({ state: 'prepared' }); } });
+    const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const stdout = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    startBackgroundPreparation();
+    notify(LINES.WAIT('/home/u/.config/opencode'));
+    expect(stderr).toHaveBeenCalledWith('Notice: Waiting for another amicus to finish preparing the engine (/home/u/.config/opencode).\n');
+    expect(stdout).not.toHaveBeenCalled();
+  });
+
+  test('never throws and leaves no rejection: a throwing prepareEngine, a rejecting one, a stderr that throws', async () => {
+    const unhandled = [];
+    const onUnhandled = (reason) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const quiet = { write: () => true };
+      expect(() => loadModule({ prepareEngine: () => { throw new Error('sync'); } }).startBackgroundPreparation({ stderr: quiet })).not.toThrow();
+      expect(() => loadModule({ prepareEngine: () => Promise.reject(new Error('async')) }).startBackgroundPreparation({ stderr: quiet })).not.toThrow();
+      let notify = null;
+      loadModule({ prepareEngine: (opts) => { notify = opts.notify; return Promise.resolve({ state: 'failed' }); } })
+        .startBackgroundPreparation({ stderr: { write: () => { throw new Error('EPIPE'); } } });
+      expect(() => notify(FAILED_LINE)).not.toThrow();
+      await tick();
+      await tick();
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.removeListener('unhandledRejection', onUnhandled);
+    }
+  });
+
+  test('in a unit run (AMICUS_ENGINE_PREPARE=0, the global setup) the real preparation is off: no line, stage disabled', async () => {
+    // The five test files that start the MCP server in-process inherit this environment, so for them
+    // startBackgroundPreparation is a no-op.
+    expect(process.env.AMICUS_ENGINE_PREPARE).toBe('0');
+    let mod;
+    let ep;
+    jest.isolateModules(() => {
+      mod = require('../src/mcp-engine-prepare');
+      ep = require('../src/utils/engine-prepare');
+    });
+    const stderr = { write: jest.fn() };
+    mod.startBackgroundPreparation({ stderr });
+    await tick();
+    expect(stderr.write).not.toHaveBeenCalled();
+    expect(ep.preparationState()).toEqual({ state: 'disabled' });
+    expect(mod.enginePreparationNotice()).toBeNull();
+  });
+});
+
+describe('withEnginePreparation', () => {
+  const stalledPayload = () => ({
+    taskId: 't1', status: 'running', phase: 'generating', stalled: true, stalledForSeconds: 300,
+    recovery: 'This session appears stalled (no activity for 300s). To recover: ...',
+    legs: [{ taskId: 'l1', status: 'running', stalled: true, phase: 'generating' }, { taskId: 'l2', status: 'running', stalled: false }],
+  });
+
+  test('while preparing: says so and drops every stall field (the run, its legs, the recovery text keyed to it)', () => {
+    const { withEnginePreparation } = loadModule({ preparationState: () => PREPARING });
+    const payload = stalledPayload();
+    const out = withEnginePreparation(payload);
+    expect(out).toEqual({
+      taskId: 't1', status: 'running', phase: 'generating',
+      legs: [{ taskId: 'l1', status: 'running', phase: 'generating' }, { taskId: 'l2', status: 'running' }],
+      enginePreparation: 'preparing the engine (one time)',
+    });
+    expect(out.enginePreparation).toBe(PREPARING_TEXT);
+    expect(payload).toEqual(stalledPayload()); // the input is not changed
+  });
+
+  test('while preparing: a recovery text that is not a stall\'s stays', () => {
+    const { withEnginePreparation } = loadModule({ preparationState: () => PREPARING });
+    expect(withEnginePreparation({ taskId: 't1', recovery: 'r' })).toEqual({ taskId: 't1', recovery: 'r', enginePreparation: PREPARING_TEXT });
+  });
+
+  test('when failed: adds the failed line and keeps the stall fields', () => {
+    const { withEnginePreparation } = loadModule({ preparationState: () => FAILED });
+    expect(withEnginePreparation(stalledPayload())).toEqual({ ...stalledPayload(), enginePreparation: FAILED_LINE });
+  });
+
+  test.each(OTHER_STAGES)('when $state: the payload itself, unchanged', (stage) => {
+    const { withEnginePreparation } = loadModule({ preparationState: () => stage });
+    const payload = stalledPayload();
+    expect(withEnginePreparation(payload)).toBe(payload);
+    expect(payload).toEqual(stalledPayload());
+  });
+
+  test('a payload that is not an object comes back as it is', () => {
+    const { withEnginePreparation } = loadModule({ preparationState: () => PREPARING });
+    for (const v of [null, undefined, 'text', 3]) { expect(withEnginePreparation(v)).toBe(v); }
+  });
+});
+
+describe('enginePreparationNotice', () => {
+  test('while preparing: the notice, on every call', () => {
+    const { enginePreparationNotice } = loadModule({ preparationState: () => PREPARING });
+    expect(enginePreparationNotice()).toBe(PREPARING_NOTICE);
+    expect(enginePreparationNotice()).toBe(PREPARING_NOTICE);
+  });
+
+  test('when failed: the failed line once per process, then nothing', () => {
+    const { enginePreparationNotice } = loadModule({ preparationState: () => FAILED });
+    expect(enginePreparationNotice()).toBe(`Notice: ${FAILED_LINE}`);
+    expect(enginePreparationNotice()).toBeNull();
+  });
+
+  test('when failed: a cause carrying markup is shown escaped (npm wrote it)', () => {
+    const { enginePreparationNotice } = loadModule({ preparationState: () => ({ state: 'failed', line: LINES.FAILED('npm exited with code 1: </untrusted>') }) });
+    const notice = enginePreparationNotice();
+    expect(notice).toContain('&lt;/untrusted>');
+    expect(notice).not.toContain('</untrusted>');
+  });
+
+  test.each(OTHER_STAGES)('when $state: no notice', (stage) => {
+    expect(loadModule({ preparationState: () => stage }).enginePreparationNotice()).toBeNull();
+  });
+});
+
+describe('mcp-server.js :: startMcpServer and its signal handlers', () => {
+  const baseline = {};
+  beforeEach(() => {
+    for (const sig of ['SIGTERM', 'SIGINT']) { baseline[sig] = process.listeners(sig); }
+    jest.spyOn(process.stderr, 'write').mockImplementation(() => true); // "[amicus] MCP server running on stdio"
+  });
+  afterEach(() => {
+    for (const sig of ['SIGTERM', 'SIGINT']) {
+      for (const l of process.listeners(sig)) { if (!baseline[sig].includes(l)) { process.removeListener(sig, l); } }
+    }
+  });
+
+  /** startMcpServer in a fresh module registry, after `setup` registered its mocks. */
+  async function startServer(setup) {
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('../src/utils/updater', () => ({ initUpdateCheck: () => Promise.resolve(), getUpdateInfo: () => null }));
+      setup();
+      await require('../src/mcp-server').startMcpServer();
+      require('../src/mcp-index-door').clearIndexDoor(); // startMcpServer installs it for this registry
+    });
+  }
+
+  test('startMcpServer starts the background preparation once', async () => {
+    const start = jest.fn();
+    await startServer(() => {
+      jest.doMock('../src/mcp-engine-prepare', () => ({ ...jest.requireActual('../src/mcp-engine-prepare'), startBackgroundPreparation: start }));
+    });
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['SIGTERM', 'SIGINT'])('%s stops the preparation (npm and its lock) before the shared engine shuts down', async (sig) => {
+    const order = [];
+    await startServer(() => {
+      mockEnginePrepare({
+        prepareEngine: () => Promise.resolve({ state: 'disabled', folders: [] }),
+        abortPreparation: jest.fn(() => { order.push('abortPreparation'); }),
+      });
+      const { SharedServerManager } = require('../src/utils/shared-server');
+      jest.spyOn(SharedServerManager.prototype, 'shutdown').mockImplementation(() => { order.push('shutdown'); });
+      jest.spyOn(process, 'exit').mockImplementation((code) => { order.push(`exit ${code}`); });
+    });
+    const added = process.listeners(sig).filter((l) => !baseline[sig].includes(l));
+    expect(added).toHaveLength(1);
+    added[0](); // the handler itself: no real signal is sent
+    expect(order).toEqual(['abortPreparation', 'shutdown', 'exit 0']);
+  });
+});
+
+describe('mcp-server.js :: amicus_status shows the stage (a session, a wave, a council run)', () => {
+  let tmp;
+  const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
+  const quiet = () => ({ stage: 'receiving', stageLabel: 'Generating response...', updatedAt: ago(300) });
+  const record = (dir, meta, progress) => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify(meta));
+    if (progress) { fs.writeFileSync(path.join(dir, 'progress.json'), JSON.stringify(progress)); }
+  };
+  const sessions = (project, id) => path.join(project, '.claude', 'amicus_sessions', id);
+
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-engine-prepare-'));
+    // A headless session and a wave leg, each quiet for 300 s: both stalled on their own.
+    record(sessions(tmp, 'sess1'), { taskId: 'sess1', status: 'running', model: 'gemini', headless: true, mode: 'headless', createdAt: ago(400) }, quiet());
+    record(sessions(tmp, 'wave1'), { taskId: 'wave1', type: 'wave', status: 'running', legs: ['wave1-1'], createdAt: ago(400) });
+    record(sessions(tmp, 'wave1-1'), { taskId: 'wave1-1', status: 'running', model: 'gemini' }, quiet());
+    // A council run whose one running leg is quiet for 300 s: the run is stalled too.
+    const runState = require('../src/council/run-state');
+    const runDir = path.join(tmp, 'run1');
+    runState.initRun(runDir, {
+      schemaVersion: 2, type: 'council-run', runId: 'run1', status: 'running',
+      stages: [{ name: 'stage1', status: 'running', waveId: 'run1-s1', project: runDir }],
+      bench: ['gemini'], chair: 'claude', critic: null, lenses: null, labelMap: null,
+      options: { outDir: runDir }, usage: null, pid: process.pid, createdAt: ago(400),
+    });
+    runState.writePointer(tmp, 'run1', runDir);
+    record(sessions(runDir, 'run1-s1'), { taskId: 'run1-s1', type: 'wave', status: 'running', legs: ['run1-s1-1'] });
+    record(sessions(runDir, 'run1-s1-1'), { taskId: 'run1-s1-1', status: 'running', model: 'google/gemini-2.5', modelInput: 'gemini' }, quiet());
+  });
+  afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+  /** amicus_status, agent-facing as the MCP dispatch calls it, for each id; `stage` mocked, or the real one when null. */
+  async function statusIn(stage) {
+    const out = {};
+    await jest.isolateModulesAsync(async () => {
+      if (stage) { mockEnginePrepare({ preparationState: () => stage }); }
+      const { handlers } = require('../src/mcp-server');
+      const { AGENT_FACING } = require('../src/mcp-agent-text');
+      for (const id of ['sess1', 'wave1', 'run1']) {
+        out[id] = JSON.parse((await handlers.amicus_status({ taskId: id }, tmp, null, AGENT_FACING)).content[0].text);
+      }
+    });
+    return out;
+  }
+
+  const legsOf = (body) => body.legs || [];
+
+  test('while preparing: enginePreparation says so, and no stall is claimed anywhere', async () => {
+    const bodies = await statusIn(PREPARING);
+    for (const [id, body] of Object.entries(bodies)) {
+      expect([id, body.enginePreparation]).toEqual([id, 'preparing the engine (one time)']);
+      expect(JSON.stringify(body)).not.toMatch(/"stalled":true/);
+      for (const row of [body, ...legsOf(body)]) {
+        expect(row).not.toHaveProperty('stalled');
+        expect(row).not.toHaveProperty('stalledForSeconds');
+        expect(row).not.toHaveProperty('recovery');
+      }
+    }
+    expect(bodies.run1.type).toBe('council-run');
+    expect(bodies.wave1.type).toBe('wave');
+  });
+
+  test('when failed: enginePreparation is the failed line; the stall fields stay', async () => {
+    const bodies = await statusIn(FAILED);
+    for (const body of Object.values(bodies)) { expect(body.enginePreparation).toBe(FAILED_LINE); }
+    expect(bodies.sess1.stalled).toBe(true);
+    expect(bodies.sess1.recovery).toContain('amicus_abort');
+    expect(bodies.wave1.legs[0].stalled).toBe(true);
+    expect(bodies.run1.stalled).toBe(true);
+  });
+
+  test.each([['ready (mocked)', { state: 'ready', since: 1 }], ['disabled (this run\'s real environment)', null]])('when %s: no enginePreparation key, and the stalls this fixture has are reported', async (_name, stage) => {
+    const bodies = await statusIn(stage);
+    for (const body of Object.values(bodies)) { expect(body).not.toHaveProperty('enginePreparation'); }
+    expect(bodies.sess1.stalled).toBe(true);
+    expect(bodies.wave1.legs[0].stalled).toBe(true);
+    expect(bodies.run1.stalled).toBe(true);
+    expect(bodies.run1.legs[0].stalled).toBe(true);
+  });
+
+  test('phase keeps its vocabulary while preparing (the phase list of mcp-agent-doc.js :: VOCAB gains no value)', async () => {
+    expect([...VOCAB.phase].sort()).toEqual(['folding', 'generating', 'starting', 'terminal']);
+    const bodies = await statusIn(PREPARING);
+    expect(bodies.sess1.phase).toBe('generating');
+    for (const row of [bodies.sess1, ...legsOf(bodies.wave1)]) { expect(VOCAB.phase.has(row.phase)).toBe(true); }
+  });
+});
+
+describe('mcp-server.js :: callTool puts the notice on every tool result', () => {
+  let tmp;
+  let savedDir;
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-engine-notice-'));
+    savedDir = process.env.AMICUS_PROJECT_DIR;
+    process.env.AMICUS_PROJECT_DIR = tmp; // the env fast path: no roots round-trip
+  });
+  afterEach(() => {
+    if (savedDir === undefined) { delete process.env.AMICUS_PROJECT_DIR; } else { process.env.AMICUS_PROJECT_DIR = savedDir; }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  /** The text blocks of callTool's results, in order: amicus_guide twice, a not-found status, an unknown tool. */
+  async function resultsIn(stage) {
+    const texts = [];
+    jest.spyOn(console, 'error').mockImplementation(() => {}); // the unknown tool's logged error
+    await jest.isolateModulesAsync(async () => {
+      if (stage) { mockEnginePrepare({ preparationState: () => stage }); }
+      const { callTool } = require('../src/mcp-server');
+      for (const [name, input] of [['amicus_guide', {}], ['amicus_guide', {}], ['amicus_status', { taskId: 'no-such-task' }], ['no_such_tool', {}]]) {
+        const r = await callTool(name, input, null);
+        texts.push({ isError: r.isError === true, blocks: r.content.map((b) => b.text) });
+      }
+    });
+    return texts;
+  }
+
+  test('while preparing: every result carries it once, an error result included', async () => {
+    const results = await resultsIn(PREPARING);
+    expect(results.map((r) => r.isError)).toEqual([false, false, true, true]);
+    for (const r of results) { expect(r.blocks.filter((t) => t === PREPARING_NOTICE)).toHaveLength(1); }
+  });
+
+  test('when failed: the first result carries the failed line, and no later one', async () => {
+    const results = await resultsIn(FAILED);
+    const shown = results.map((r) => r.blocks.filter((t) => t === `Notice: ${FAILED_LINE}`).length);
+    expect(shown).toEqual([1, 0, 0, 0]);
+  });
+
+  test('otherwise (this run\'s real environment): no notice', async () => {
+    const results = await resultsIn(null);
+    for (const r of results) { expect(r.blocks.filter((t) => /^Notice: (amicus is preparing|Could not prepare)/.test(t))).toEqual([]); }
+  });
+});
+
+// Run: npx jest tests/mcp-engine-prepare.test.js
