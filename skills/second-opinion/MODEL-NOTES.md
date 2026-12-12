@@ -512,6 +512,8 @@ peer-consensus≠evidence rule upstreamed)._
   replaced it with Gemini 4 Hydrogen (below).
 
 ### minimax  (`--model minimax` → `minimax-m3` via OpenRouter as of v4.16.0; earlier notes are from m2.7)
+- After v4.21.0 the shipped `minimax` alias follows `minimax-m4` (owner ruling 2026-12-11). The notes below
+  are from m3 and m2.7; m4 is not yet observed on a council.
 - Fast (~2 min review legs), cheap, `clean` findings-JSON conformance on debut.
 - Took the **critic seat** brief exceptionally well: unanimously ranked #1 by its bench, full
   coverage on a ground-truth test, zero padded findings under the anti-padding rule. A strong
@@ -540,6 +542,9 @@ peer-consensus≠evidence rule upstreamed)._
   re-confirm before leaning on it.
 
 ### Gemini 3.1 Pro  (`openrouter/google/gemini-3.1-pro-preview` — the PRO tier; the bare `gemini` alias resolves to flash)
+- After v4.21.0 the shipped `gemini-pro` alias follows Gemini 4 Neon and `gemini` follows Gemini 4 Hydrogen
+  (owner ruling 2026-12-11, issue 323). The notes in this section are about 3.1 Pro, now reached only by its
+  full id; Neon is not yet observed on a council.
 - Debut (one paid ideation run): `clean` conformance, mid-bench peer standing.
   No narration or stall — but the material was INLINED, not an agentic read (where gemini-flash
   historically stalls); don't extend the result to agentic reads untested.

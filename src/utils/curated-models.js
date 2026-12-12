@@ -34,13 +34,14 @@ const { loadCuratedPins } = require('./curated-pins');
  * see the tier-semantics comment on the entry below.
  */
 const FAMILIES = [
+  // Gemini 4 tiers: gemini -> hydrogen, gemini-pro -> neon (owner ruling 2026-12-11; see the pins' ruling text).
   { alias: 'gemini', label: 'Gemini Flash-class', blurb: 'fast, large context',
     vendorPath: 'google',
-    idPattern: /^gemini-[\d.]+-flash(-preview|-exp|-latest)?$/,
+    idPattern: /^gemini-[\d.]+-(flash(-preview|-exp|-latest)?|hydrogen)$/,
     directProviders: ['google'] },
   { alias: 'gemini-pro', label: 'Gemini Pro-class', blurb: 'advanced reasoning',
     vendorPath: 'google',
-    idPattern: /^gemini-[\d.]+-pro(-preview|-exp|-latest)?$/,
+    idPattern: /^gemini-[\d.]+-(pro(-preview|-exp|-latest)?|neon)$/,
     directProviders: ['google'] },
   // 5.6 split the flagship into tiers: sol (premium, $5/$30), terra (mid,
   // $1/$6), luna (economy, $0.10/$0.60), each with a -pro sibling, plus the

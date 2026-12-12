@@ -31,7 +31,7 @@ describe('curated-models v2 (families)', () => {
     // Direct-capable vendors (Task 8.1a) resolve to the BARE canonical id so
     // the gateway router can route direct-first; gateway-only vendors keep
     // their openrouter/ prefix since OpenRouter is their only route.
-    expect(defaults.gemini).toBe('google/gemini-3.8-flash');
+    expect(defaults.gemini).toBe('google/gemini-4-hydrogen');
     expect(defaults.opus).toBe('anthropic/claude-opus-5-5');
     expect(defaults.deepseek).toBe('deepseek/deepseek-v4-pro');
     expect(defaults.qwen).toBe('openrouter/qwen/qwen3.8-max-0902');
@@ -49,8 +49,8 @@ describe('curated-models v2 (families)', () => {
     // openrouter id, never a derived direct form (fixed 2026-12-03).
     expect(defaults['gpt-pro']).toBe('openrouter/openai/gpt-6.1-sol-pro');
     expect(defaults.codex).toBe('openai/gpt-5.3-codex');
-    expect(defaults.gemini).toBe('google/gemini-3.8-flash');
-    expect(defaults['gemini-pro']).toBe('google/gemini-3.1-pro-preview');
+    expect(defaults.gemini).toBe('google/gemini-4-hydrogen');
+    expect(defaults['gemini-pro']).toBe('google/gemini-4-neon');
     expect(defaults.deepseek).toBe('deepseek/deepseek-v4-pro');
     // Anthropic is a DIVERGENT vendor: its direct-API ids differ from
     // OpenRouter's, so the pinned default is the authored `anthropic:` route
@@ -73,7 +73,7 @@ describe('curated-models v2 (families)', () => {
     // devstral: dropped 2026-08-04 (owner ruling) — OpenRouter delisted the
     // devstral family entirely, and the alias had no other route.
     expect(defaults.devstral).toBeUndefined();
-    expect(defaults.minimax).toBe('openrouter/minimax/minimax-m3');
+    expect(defaults.minimax).toBe('openrouter/minimax/minimax-m4');
     expect(defaults.kimi).toBe('openrouter/moonshotai/kimi-k3');
     expect(defaults.seed).toBe('openrouter/bytedance-seed/seed-2.0-lite');
   });
@@ -83,7 +83,7 @@ describe('curated-models v2 (families)', () => {
     expect(routes).toContainEqual(
       { alias: 'deepseek', provider: 'deepseek', model: 'deepseek/deepseek-v4-pro' });
     expect(routes).toContainEqual(
-      { alias: 'gemini', provider: 'openrouter', model: 'openrouter/google/gemini-3.8-flash' });
+      { alias: 'gemini', provider: 'openrouter', model: 'openrouter/google/gemini-4-hydrogen' });
   });
 
   test('family openrouter fallbacks match their own idPattern (self-consistency)', () => {
