@@ -53,6 +53,9 @@
  * Usage: node scripts/probe-session-title.js [--out docs/probes/267/session-title-digest.json] [--n 4]
  *          [--delay-leg <arm>-<i>:<ms>]   hold that session's leg request back <ms> (a slow leg)
  *          [--run-deadline-ms <ms>]       SHORTEN the run deadline (local experiments; never longer)
+ *          [--prepare-engine]             fill the sandbox engine folder with engine-prepare-folder.js ::
+ *                                         runNpmInstall instead of the seed marker; the digest then carries
+ *                                         engineFolder (tests/engine-prepare-canary.integration.test.js)
  * Exit: 0 PASS, 1 FAIL (an amicus session sent a hidden request; also a usage error), 2 BLIND, 3 TIMEOUT.
  */
 
@@ -87,7 +90,7 @@ const CLOSE_CAP_MS = 3000;
 const RESOURCE_EVERY_MS = 10000;
 const REPO = path.join(__dirname, '..');
 const DEFAULT_OUT = path.resolve('docs', 'probes', '267', 'session-title-digest.json');
-const USAGE = 'usage: probe-session-title.js [--out <path>] [--n <count>] [--delay-leg <arm>-<i>:<ms>] [--run-deadline-ms <ms>]';
+const USAGE = 'usage: probe-session-title.js [--out <path>] [--n <count>] [--delay-leg <arm>-<i>:<ms>] [--run-deadline-ms <ms>] [--prepare-engine]';
 const t0 = Date.now();
 const secs = (at) => Number(((at - t0) / 1000).toFixed(1));
 const log = (line) => process.stdout.write(`[${secs(Date.now()).toFixed(1).padStart(6)}s] ${line}\n`);
@@ -141,7 +144,8 @@ async function runSession(ctx, key, create, directory) {
 
 async function main() {
   require('../src/utils/path-setup').ensureNodeModulesBinInPath();
-  const args = process.argv.slice(2).filter((a) => a !== sb.INNER);
+  const args = process.argv.slice(2).filter((a) => a !== sb.INNER && a !== sb.PREPARE_FLAG);
+  const prepared = process.argv.includes(sb.PREPARE_FLAG);
   const val = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : null; };
   const outPath = val('--out');
   const n = Number(val('--n') || 4);
@@ -161,6 +165,16 @@ async function main() {
   };
   log(`engine: opencode-ai ${engine.packageVersion} (declared ${engine.declared}, sdk ${engine.sdkVersion}), amicus ${engine.amicus}, ${engine.platform}`);
   const dir = process.cwd();
+  // --prepare-engine: what npm did (the outer's JSON), and whether the engine then changed the folder
+  const folder = prepared ? sb.engineFolderOf(process.env) : null;
+  const afterNpm = prepared ? sb.snapshotFolder(folder) : null;
+  const engineFolder = () => {
+    if (!prepared) { return undefined; }
+    let npm = {};
+    try { npm = JSON.parse(process.env[sb.PREPARE_ENV] || '{}'); } catch { /* reported as npmOk undefined */ }
+    return { mode: 'prepared', npmOk: npm.npmOk, npmMs: npm.npmMs, preparedBefore: npm.preparedBefore,
+      changedByEngine: JSON.stringify(sb.snapshotFolder(folder)) !== JSON.stringify(afterNpm) };
+  };
   const arms = [
     ['amicus', (i) => createSession(ctx.client, dir, `probe-267-${i}`), dir],
     ['amicus-unscoped', (i) => createSession(ctx.client, undefined, `probe-267-u${i}`), undefined],
@@ -209,7 +223,7 @@ async function main() {
       settle: { sessionMs: SESSION_SETTLE_MS, phaseMs: PHASE_SETTLE_MS, deadlineMs: SESSION_DEADLINE_MS, runDeadlineMs: runMs },
       attribution: 'a request belongs to the session whose marker (probe-267-<arm>-<i>) its user messages carry; '
         + 'one with no known marker falls back to the session whose window it arrived in (by: "window"), else owner null',
-      engineStart, delayLeg: delay, elapsedS: secs(Date.now()), ...rest,
+      engineStart, engineFolder: engineFolder(), delayLeg: delay, elapsedS: secs(Date.now()), ...rest,
       phaseA: phaseA.map((q) => ({ ...q, at: secs(q.at) })), sessions: sessions.map(toDigest),
     }, null, 2) + '\n');
     log(`digest: ${outPath}`);
