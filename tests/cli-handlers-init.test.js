@@ -184,4 +184,51 @@ describe('handleInit', () => {
     const { handleInit } = require('../src/cli-handlers-init');
     expect(typeof handleInit).toBe('function');
   });
+
+  describe('engine step', () => {
+    const run = async (args, prepareEngine) => {
+      jest.resetModules();
+      jest.doMock('../src/utils/claude-register', () => ({
+        installSkill: () => {}, installCouncilSkill: () => {}, registerClaudeCode: () => 'added',
+        registerClaudeDesktop: () => 'added', migrateLegacyMcp: () => {}, MCP_CONFIG: {},
+      }));
+      jest.doMock('../src/cli-handlers-doctor', () => ({ runDoctorChecks: async () => [] }));
+      jest.doMock('../src/utils/doctor-summary', () => ({ summarizeDoctor: () => '' }));
+      const out = []; const printed = [];
+      const { handleInit } = require('../src/cli-handlers-init');
+      const code = await handleInit({ _: ['init'], ...args }, { emitJson: (o) => out.push(o), print: (l) => printed.push(l), prepareEngine });
+      return { code, out, printed };
+    };
+
+    test.each([
+      [{ state: 'ready', folders: [] }, 'already prepared'],
+      [{ state: 'prepared', ms: 6200, folders: [] }, 'prepared in 6 s'],
+      [{ state: 'failed', cause: 'offline', folders: [] }, 'failed: offline'],
+      [{ state: 'skipped', cause: 'offline', folders: [] }, 'failed: offline'],
+      [{ state: 'disabled', folders: [] }, 'turned off'],
+    ])('%j -> steps.engine %s, exit code 0', async (result, expected) => {
+      const { code, out } = await run({ json: true }, async () => result);
+      expect(out[0].steps.engine).toBe(expected);
+      expect(out[0].ok).toBe(true);
+      expect(code).toBe(0);
+    });
+
+    test('a throwing prepareEngine is a failed step, still exit 0', async () => {
+      const { code, out } = await run({ json: true }, async () => { throw new Error('boom'); });
+      expect(out[0].steps.engine).toBe('failed: boom');
+      expect(code).toBe(0);
+    });
+
+    test('notices are printed as "  Notice: <line>" in text mode', async () => {
+      const { printed } = await run({}, async ({ notify }) => { notify('Preparing the engine.'); return { state: 'prepared', ms: 1000, folders: [] }; });
+      expect(printed).toContain('  Notice: Preparing the engine.');
+      expect(printed).toContain('  engine: prepared in 1 s');
+    });
+
+    test('--json prints no notices (stdout is the JSON)', async () => {
+      const { printed, out } = await run({ json: true }, async ({ notify }) => { notify('Preparing the engine.'); return { state: 'prepared', ms: 1000, folders: [] }; });
+      expect(printed).toEqual([]);
+      expect(out).toHaveLength(1);
+    });
+  });
 });
