@@ -5,6 +5,23 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`gemini` now follows Gemini 4 Hydrogen, and `gemini-pro` follows Gemini 4 Neon** (#323). Gemini 4
+  names its tiers after elements, not Flash and Pro, so neither alias's name pattern matched any
+  Gemini 4 model, and both stayed on Gemini 3.8 Flash and 3.1 Pro Preview. Each pattern now also
+  matches its tier: Hydrogen is Google's fast, cost-efficient Gemini 4 model and Neon sits between
+  Hydrogen and Carbon. Carbon, Google's strongest reasoning model, and the deprecated Argon are left
+  out on purpose. On OpenRouter, Hydrogen costs $1.50 / $7.50 per million input / output tokens
+  (3.8 Flash: $0.83 / $4.13) and Neon $3 / $15 (3.1 Pro Preview: $2 / $12). `gemini-pro` is a seat
+  of the built-in `frontier` council, so that council costs more.
+- **`minimax` now follows MiniMax M4**, listed on OpenRouter on 2026-12-03, at $0.80 / $3.10 per
+  million input / output tokens (M3: $0.30 / $1.20). `minimax` is a seat of the built-in `budget`
+  council, so that council costs more; at this price minimax is no longer among the cheapest shipped
+  aliases, and the budget council's seats were not re-picked.
+- An alias you pinned yourself keeps your model. An alias that was following the shipped choice moves
+  with it; `amicus aliases` shows which of yours are following and which are pinned.
+
 ## [4.21.0] - 2026-12-11
 
 A council release about what the Council Review GitHub Action can read. Its seats, judges and

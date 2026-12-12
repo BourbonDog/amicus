@@ -331,7 +331,7 @@
       "label": "Gemini Flash-class",
       "blurb": "fast, large context",
       "vendorPath": "google",
-      "idPattern": "/^gemini-[\\d.]+-flash(-preview|-exp|-latest)?$/",
+      "idPattern": "/^gemini-[\\d.]+-(flash(-preview|-exp|-latest)?|hydrogen)$/",
       "directProviders": [
         "google"
       ],
@@ -345,7 +345,7 @@
       "label": "Gemini Pro-class",
       "blurb": "advanced reasoning",
       "vendorPath": "google",
-      "idPattern": "/^gemini-[\\d.]+-pro(-preview|-exp|-latest)?$/",
+      "idPattern": "/^gemini-[\\d.]+-(pro(-preview|-exp|-latest)?|neon)$/",
       "directProviders": [
         "google"
       ],

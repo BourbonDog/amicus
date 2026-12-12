@@ -211,7 +211,7 @@ describe('setup-ui-aliases', () => {
       // Task 8.1a: gemini/gpt are direct-capable default aliases, so their
       // stored model string is now the bare canonical id, not openrouter/...
       expect(html).toContain('class="alias-model"');
-      expect(html).toContain('google/gemini-3.8-flash');
+      expect(html).toContain('google/gemini-4-hydrogen');
       expect(html).toContain('openai/gpt-6.1-terra');
       // gpt-pro pin, retargeted to the 5.6 premium tier (owner ruling 2026-08-04);
       // gatewayOnly, so its default is the openrouter id itself (2026-12-03)

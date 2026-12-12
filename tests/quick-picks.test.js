@@ -123,6 +123,46 @@ describe('gpt quick-pick resolves to the terra tier (5.6 rename)', () => {
   });
 });
 
+// Issue 323. Gemini 4 drops the Flash/Pro words and names its tiers after
+// elements: Hydrogen (fast, cost-efficient), Neon (between Hydrogen and
+// Carbon), Carbon (Google's strongest reasoning model) and Argon (deprecated).
+// Owner ruling 2026-12-11: `gemini` follows Hydrogen and `gemini-pro` follows
+// Neon. Carbon and Argon are left out on purpose.
+describe('gemini quick-picks follow the Gemini 4 element tiers (issue 323)', () => {
+  const GEMINI_4 = [
+    row('openrouter/google/gemini-3.8-flash'),
+    row('openrouter/google/gemini-3.1-pro-preview'),
+    row('openrouter/google/gemini-4-hydrogen'),
+    row('openrouter/google/gemini-4-hydrogen:batch'),
+    row('openrouter/google/gemini-4-neon'),
+    row('openrouter/google/gemini-4-carbon'),
+    row('openrouter/google/gemini-4-argon'),
+    row('google/gemini-4-hydrogen'),
+    row('google/gemini-4-neon'),
+  ];
+
+  test('gemini resolves to Hydrogen, not to Neon, Carbon, Argon or a :batch variant', () => {
+    const gemini = resolveQuickPicks(GEMINI_4).find(r => r.alias === 'gemini');
+    expect(gemini.source).toBe('live');
+    expect(gemini.routes.openrouter).toBe('openrouter/google/gemini-4-hydrogen');
+    expect(gemini.routes.google).toBe('google/gemini-4-hydrogen');
+  });
+
+  test('gemini-pro resolves to Neon, not to Carbon or Argon', () => {
+    const pro = resolveQuickPicks(GEMINI_4).find(r => r.alias === 'gemini-pro');
+    expect(pro.source).toBe('live');
+    expect(pro.routes.openrouter).toBe('openrouter/google/gemini-4-neon');
+    expect(pro.routes.google).toBe('google/gemini-4-neon');
+  });
+
+  test('without a Gemini 4 tier listed, the Flash and Pro lines still resolve', () => {
+    const older = [row('openrouter/google/gemini-3.8-flash'), row('openrouter/google/gemini-3.1-pro-preview')];
+    const picks = resolveQuickPicks(older);
+    expect(picks.find(r => r.alias === 'gemini').routes.openrouter).toBe('openrouter/google/gemini-3.8-flash');
+    expect(picks.find(r => r.alias === 'gemini-pro').routes.openrouter).toBe('openrouter/google/gemini-3.1-pro-preview');
+  });
+});
+
 // v4.1.2. For a DIVERGENT vendor (anthropic) the direct id and the OpenRouter
 // id are different strings, not differently prefixed, so stripping
 // `openrouter/` fabricates an id the direct API rejects. A seeded config

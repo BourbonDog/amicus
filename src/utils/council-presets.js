@@ -36,6 +36,9 @@ const { suggestFreeCouncil, PINNED_FREE_MODELS } = require('./free-models');
  * DEFAULT_ALIASES, and each is a distinct vendor family (MiniMax / Qwen /
  * DeepSeek) — the qwen-flash entry (also cheap) was skipped to keep vendor
  * diversity across the bench.
+ * Since 2026-12-11 `minimax` follows minimax-m4 (owner ruling, $0.80 / $3.10
+ * per Mtok on OpenRouter). At that price it is no longer among the cheapest
+ * defaults: 8th of 21 by total price on 2026-12-11. The bench was not re-picked.
  */
 const BUDGET_ALIASES = ['minimax', 'qwen-coder', 'deepseek'];
 
@@ -44,9 +47,12 @@ const BUDGET_ALIASES = ['minimax', 'qwen-coder', 'deepseek'];
  * vendor family, verified against the same catalog snapshot:
  *   gpt-pro     openrouter/openai/gpt-6.1-sol-pro      $0.000002 / $0.00001
  *   opus        openrouter/anthropic/claude-opus-5.5   $0.000004 / $0.00002
- *   gemini-pro  openrouter/google/gemini-3.1-pro-preview  $0.000002 / $0.000012
+ *   gemini-pro  openrouter/google/gemini-4-neon         $0.000003 / $0.000015  (since 2026-12-11)
  * Rule (owner ruling 2026-11-11): each vendor's FLAGSHIP GENERAL model, one
- * per vendor family (OpenAI / Anthropic / Google). Price is not the rule:
+ * per vendor family (OpenAI / Anthropic / Google). One exception by owner
+ * ruling 2026-12-11 (issue 323): `gemini-pro` follows Gemini 4 Neon, the tier
+ * Google places between Hydrogen and Carbon, not Carbon, Google's strongest
+ * reasoning model ($4 / $20 per Mtok). Price is not the rule:
  * - `codex` (gpt-5.3-codex, $1.75 / $14 per Mtok) out-prices gpt-pro on
  *   output, but it is a coding model, not OpenAI's general flagship.
  * - `fable` (claude-fable-5.2, $8 / $40) out-prices opus; the bench keeps
