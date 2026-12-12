@@ -14,6 +14,7 @@ const os = require('os');
 const path = require('path');
 const ep = require('../../src/utils/engine-prepare');
 const { getConfigDir } = require('../../src/utils/config');
+const { logger } = require('../../src/utils/logger');
 
 const V = '1.18.15';
 const ON = Object.freeze({}); // preparation on (no AMICUS_ENGINE_PREPARE)
@@ -270,6 +271,69 @@ describe('prepareEngine', () => {
     const broken = rig();
     broken.deps.engineFolders = () => { throw new Error('no home'); };
     await expect(ep.prepareEngine({ notify: broken.notify, env: ON, deps: broken.deps })).resolves.toMatchObject({ state: 'failed' });
+  });
+});
+
+describe('a folder amicus cannot write is skipped, as the engine skips it (R8)', () => {
+  /** A folder that cannot be created on any platform: its parent is a file. */
+  const uncreatable = (name) => {
+    const file = path.join(tmp, `${name}-is-a-file`);
+    fs.writeFileSync(file, '');
+    return path.join(file, 'opencode');
+  };
+
+  test('one unwritable folder among two: START and DONE for the writable one only, state prepared, no record; a debug log only', async () => {
+    const ro = uncreatable('ro');
+    const debug = jest.spyOn(logger, 'debug').mockImplementation(() => {});
+    const { deps, calls, notify } = rig();
+    deps.engineFolders = () => [ro, dir];
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'prepared', ms: expect.any(Number), folders: [ro, dir] });
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+    expect(calls.spawn.map((s) => s.opts.cwd)).toEqual([dir]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+    expect(debug).toHaveBeenCalledWith(expect.any(String), { folder: ro });
+    expect(ep.isEngineReady({ env: ON, deps })).toBe(true);
+  });
+
+  test('every folder unwritable: state ready, no notice, no npm, no record, even with a fresh failure record', async () => {
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify({ at: Date.now(), cause: 'offline', folder: 'x' }));
+    const { deps, calls, notify } = rig();
+    const folders = [uncreatable('a'), uncreatable('b')];
+    deps.engineFolders = () => folders;
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders });
+    expect(calls.notify).toEqual([]);
+    expect(calls.spawn).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8')).cause).toBe('offline'); // untouched
+  });
+
+  test('isEngineReady is true when the only unprepared folder is unwritable, false when it is writable', () => {
+    writePrepared(dir);
+    const ro = uncreatable('ro');
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir, ro] } })).toBe(true);
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [ro] } })).toBe(true);
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir, path.join(tmp, 'writable')] } })).toBe(false);
+  });
+
+  test('a prepared folder costs no write probe', async () => {
+    writePrepared(dir);
+    const writes = ['writeFileSync', 'mkdirSync'].map((m) => jest.spyOn(fs, m));
+    const { deps, notify } = rig();
+    expect(ep.isEngineReady({ env: ON, deps })).toBe(true);
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('ready');
+    for (const w of writes) { expect(w).not.toHaveBeenCalled(); }
+  });
+
+  test('the check is the injected one when given (deps.isFolderWritable), for prepareEngine and isEngineReady alike', async () => {
+    const other = path.join(tmp, 'other');
+    const isFolderWritable = jest.fn((f) => f !== other);
+    const { deps, calls, notify } = rig();
+    deps.engineFolders = () => [other, dir];
+    deps.isFolderWritable = isFolderWritable;
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(calls.spawn.map((s) => s.opts.cwd)).toEqual([dir]);
+    expect(ep.isEngineReady({ env: ON, deps })).toBe(true);
+    expect(isFolderWritable).toHaveBeenCalledWith(other, { fs: undefined });
   });
 });
 

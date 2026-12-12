@@ -7,7 +7,9 @@
  *   (engine-prepare-folder.js :: isFolderPrepared). A prepared folder costs a few file reads and prints
  *   nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried every second
  *   while another process holds it), it runs npm (engine-prepare-folder.js :: runNpmInstall) with the
- *   lines in LINES: START per folder installed into, WAIT once while blocked, DONE or FAILED.
+ *   lines in LINES: START per folder installed into, WAIT once while blocked, DONE or FAILED. A folder that
+ *   is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped,
+ *   as the engine skips it: no line, no npm, no failure record (a debug log only).
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder }). For
  *   24 h after it, runs do not retry unless `force` (doctor --fix): a later process says SKIPPED once; the
  *   process that already said FAILED says nothing more. A success removes the record.
@@ -96,6 +98,16 @@ function folderList(env, deps) {
   return (deps.engineFolders || ef.engineFolders)({ env, homedir: deps.homedir, fs: deps.fs });
 }
 
+/**
+ * A folder amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped, as the engine skips
+ * it: no notice, no npm, no failure record; a debug log only.
+ */
+function writableOrSkipped(ctx, folder) {
+  if (ctx.isWritable(folder, { fs: ctx.deps.fs })) { return true; }
+  require('./logger').logger.debug('engine-prepare: skipped a folder amicus cannot write', { folder });
+  return false;
+}
+
 function onceRelease(lock) {
   let done = false;
   return () => {
@@ -172,7 +184,8 @@ function skip(ctx, rec) {
 
 async function prepare(ctx, force) {
   ctx.folders = folderList(ctx.env, ctx.deps);
-  const pending = ctx.folders.filter((f) => !ctx.isPrepared(f, { fs: ctx.deps.fs }));
+  // Writability is probed only for a folder that is not prepared: a prepared one costs no write.
+  const pending = ctx.folders.filter((f) => !ctx.isPrepared(f, { fs: ctx.deps.fs }) && writableOrSkipped(ctx, f));
   if (pending.length === 0) {
     setState('ready', null, ctx.now);
     return { state: 'ready', folders: ctx.folders };
@@ -208,6 +221,7 @@ function context(notify, env, deps) {
     sleep: deps.sleep || ((ms) => new Promise((r) => { setTimeout(r, ms); })),
     acquire: deps.acquireRepairLock || require('./engine-lock').acquireRepairLock,
     isPrepared: deps.isFolderPrepared || ef.isFolderPrepared,
+    isWritable: deps.isFolderWritable || ef.isFolderWritable,
     install: deps.runNpmInstall || ef.runNpmInstall,
     say: (line) => { try { notify(line); } catch { /* a notice sink never stops preparation */ } },
   };
@@ -234,8 +248,10 @@ function prepareEngine({ notify = () => {}, force = false, env = process.env, de
 }
 
 /**
- * Synchronous: true when preparation is off, or when none is running and every engine folder is prepared.
- * @param {{env?: object, deps?: {engineFolders?: Function, isFolderPrepared?: Function, homedir?: Function, fs?: object}}} [opts]
+ * Synchronous: true when preparation is off, or when none is running and every engine folder is prepared
+ * or is one amicus cannot write (skipped, as the engine skips it; probed only when not prepared).
+ * @param {{env?: object, deps?: {engineFolders?: Function, isFolderPrepared?: Function, isFolderWritable?: Function,
+ *   homedir?: Function, fs?: object}}} [opts]
  * @returns {boolean}
  */
 function isEngineReady({ env = process.env, deps = {} } = {}) {
@@ -243,7 +259,8 @@ function isEngineReady({ env = process.env, deps = {} } = {}) {
   if (running) { return false; }
   try {
     const ok = deps.isFolderPrepared || ef.isFolderPrepared;
-    return folderList(env, deps).every((f) => ok(f, { fs: deps.fs }));
+    const writable = deps.isFolderWritable || ef.isFolderWritable;
+    return folderList(env, deps).every((f) => ok(f, { fs: deps.fs }) || !writable(f, { fs: deps.fs }));
   } catch {
     return false;
   }

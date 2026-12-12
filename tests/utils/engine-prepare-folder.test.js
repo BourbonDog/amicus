@@ -8,6 +8,7 @@
  * is never started (commandFor, spawn and killTree are injected; process.kill is mocked).
  */
 const EventEmitter = require('events');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -130,6 +131,62 @@ describe('isFolderPrepared', () => {
     for (const dir of [badPkg, badLock, noLock, path.join(tmp, 'absent')]) {
       expect(() => ef.isFolderPrepared(dir)).not.toThrow();
       expect(ef.isFolderPrepared(dir)).toBe(false);
+    }
+  });
+});
+
+describe('isFolderWritable', () => {
+  const winTest = process.platform === 'win32' ? test : test.skip;
+  const posixNonRootTest = process.platform !== 'win32' && process.getuid && process.getuid() !== 0 ? test : test.skip;
+
+  test('a writable folder: true, and the probe file is gone afterwards', () => {
+    const dir = path.join(tmp, 'oc');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'opencode.json'), '{}');
+    expect(ef.isFolderWritable(dir)).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual(['opencode.json']);
+  });
+
+  test('a missing folder that can be created: true, and it is created (as npm and the engine would)', () => {
+    const dir = path.join(tmp, 'xdg', 'opencode');
+    expect(ef.isFolderWritable(dir)).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test('a missing folder that cannot be created (under a file): false, no throw', () => {
+    const file = path.join(tmp, 'a-file');
+    fs.writeFileSync(file, '');
+    expect(ef.isFolderWritable(path.join(file, 'opencode'))).toBe(false);
+  });
+
+  test('a folder that refuses the probe write is not writable, whatever accessSync says (Windows ACLs)', () => {
+    const dir = path.join(tmp, 'oc');
+    const denied = Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+    const model = { ...fs, accessSync: () => {}, writeFileSync: jest.fn(() => { throw denied; }) };
+    expect(ef.isFolderWritable(dir, { fs: model })).toBe(false);
+    expect(model.writeFileSync).toHaveBeenCalledWith(expect.stringContaining(path.join(dir, '.amicus-write-probe-')), '', { flag: 'wx' });
+  });
+
+  winTest('Windows only: a deny-write ACL, which accessSync(W_OK) does not see, makes it false', () => {
+    const dir = path.join(tmp, 'denied');
+    fs.mkdirSync(dir);
+    const icacls = (args) => execFileSync(system32Exe('icacls'), [dir, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    icacls(['/deny', '*S-1-1-0:(WD,AD)']);
+    try {
+      expect(() => fs.accessSync(dir, fs.constants.W_OK)).not.toThrow();
+      expect(ef.isFolderWritable(dir)).toBe(false);
+    } finally {
+      icacls(['/remove:d', '*S-1-1-0']);
+    }
+  });
+
+  posixNonRootTest('POSIX (not root): a folder without write permission is false', () => {
+    const dir = path.join(tmp, 'ro');
+    fs.mkdirSync(dir, { mode: 0o555 });
+    try {
+      expect(ef.isFolderWritable(dir)).toBe(false);
+    } finally {
+      fs.chmodSync(dir, 0o755);
     }
   });
 });
