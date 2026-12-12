@@ -8,6 +8,10 @@ const runningIntegration = process.argv.some((a) => a.includes('integration.test
 
 module.exports = {
   testEnvironment: 'node',
+  // Every run, unit and integration alike: drop git's own variables (a pre-push hook's GIT_DIR made the
+  // suites write into the real repository) and give the run its own hermetic folder. tests/setup/run-isolation.js.
+  globalSetup: '<rootDir>/tests/setup/global-setup.js',
+  globalTeardown: '<rootDir>/tests/setup/global-teardown.js',
   // Pin config/keys dirs to a per-worker scratch dir so no unit test can touch the real
   // ~/.config/amicus. Unit runs only — see the runningIntegration note above.
   ...(runningIntegration ? {} : { setupFiles: ['<rootDir>/tests/setup/hermetic-config-dir.js'] }),

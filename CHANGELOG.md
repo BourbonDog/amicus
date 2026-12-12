@@ -22,6 +22,16 @@ All notable changes to Amicus are documented here. Format follows
 - An alias you pinned yourself keeps your model. An alias that was following the shipped choice moves
   with it; `amicus aliases` shows which of yours are following and which are pinned.
 
+### Internal
+
+- **The test suite no longer writes into the repository it runs from, or collides with a second run.**
+  The pre-push hook in a linked worktree runs the suite with git's `GIT_DIR` pointing at the shared
+  repository, and suites that ran git inherited it: on 2026-12-11 that set `core.bare = true` (no
+  checkout worked until it was reset), added an `include.path` and created a tag. A jest global setup
+  now deletes every `GIT_` variable before any worker starts. It also gives each run its own
+  hermetic config folder (B-CI-19), so full suites in two checkouts at once no longer empty each
+  other's folders. Details: docs/testing.md, "Run isolation".
+
 ## [4.21.0] - 2026-12-11
 
 A council release about what the Council Review GitHub Action can read. Its seats, judges and
