@@ -1,0 +1,70 @@
+'use strict';
+/**
+ * scripts/probe-sandbox.js :: prepareOuterAsync, the `--prepare-engine` mode (engine first-start prepare).
+ *
+ * With the flag, the probe's engine folder is filled by src/utils/engine-prepare-folder.js ::
+ * runNpmInstall (npm, into a sandbox cache) instead of scripts/seed-engine-config.js, so the
+ * canary proves the engine accepts the folder amicus itself prepares. Everything the mode calls is
+ * injected here: no npm runs and no engine starts.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const sb = require('../scripts/probe-sandbox');
+
+describe('probe-sandbox --prepare-engine', () => {
+  const homes = [];
+  afterEach(() => { for (const h of homes.splice(0)) { fs.rmSync(h, { recursive: true, force: true }); } });
+  const deps = (over = {}) => ({
+    seedEngineConfigDir: jest.fn(() => ({ seeded: true })),
+    runNpmInstall: jest.fn(async () => ({ ok: true, ms: 1234 })),
+    isFolderPrepared: jest.fn(() => true),
+    engineVersion: jest.fn(() => '9.9.9'),
+    ...over,
+  });
+  const prep = async (args, d) => {
+    const r = await sb.prepareOuterAsync(args, path.join(os.tmpdir(), 'x.json'), d);
+    homes.push(r.sandboxHome);
+    return r;
+  };
+
+  it('runs npm into the sandbox engine folder with a sandbox cache, and never seeds', async () => {
+    const d = deps();
+    const r = await prep(['--prepare-engine'], d);
+    const folder = path.join(r.env.XDG_CONFIG_HOME, 'opencode');
+    expect(d.seedEngineConfigDir).not.toHaveBeenCalled();
+    expect(d.runNpmInstall).toHaveBeenCalledTimes(1);
+    const [dir, opts] = d.runNpmInstall.mock.calls[0];
+    expect(dir).toBe(folder);
+    expect(opts.version).toBe('9.9.9');
+    expect(opts.env.npm_config_cache).toBe(path.join(r.sandboxHome, 'npm-cache'));
+    expect(r.env.npm_config_cache).not.toBe(opts.env.npm_config_cache); // the engine's own environment is untouched
+    expect(fs.statSync(folder).isDirectory()).toBe(true);
+    expect(r.innerArgs).toContain('--prepare-engine');
+    expect(JSON.parse(r.env.AMICUS_PROBE_PREPARE)).toEqual({ npmOk: true, npmMs: 1234, preparedBefore: true });
+  });
+
+  it('reports a failed npm and an unprepared folder without throwing', async () => {
+    const d = deps({ runNpmInstall: jest.fn(async () => ({ ok: false, ms: 5, cause: 'offline' })), isFolderPrepared: jest.fn(() => false) });
+    const r = await prep(['--prepare-engine'], d);
+    expect(JSON.parse(r.env.AMICUS_PROBE_PREPARE)).toEqual({ npmOk: false, npmMs: 5, preparedBefore: false });
+  });
+
+  it('without the flag it seeds as before and runs no npm', async () => {
+    const d = deps();
+    const r = await prep([], d);
+    expect(d.seedEngineConfigDir).toHaveBeenCalledWith(r.env.XDG_CONFIG_HOME);
+    expect(d.runNpmInstall).not.toHaveBeenCalled();
+    expect(r.env.AMICUS_PROBE_PREPARE).toBeUndefined();
+  });
+
+  it('snapshotFolder sees a changed or created file, and only those', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snap-'));
+    homes.push(dir);
+    fs.writeFileSync(path.join(dir, 'package.json'), '{}');
+    const a = sb.snapshotFolder(dir);
+    expect(sb.snapshotFolder(dir)).toEqual(a);
+    fs.writeFileSync(path.join(dir, 'package.json'), '{"a":1}');
+    expect(sb.snapshotFolder(dir)).not.toEqual(a);
+  });
+});

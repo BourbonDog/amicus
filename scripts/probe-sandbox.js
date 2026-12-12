@@ -37,8 +37,15 @@ const SANDBOX_PREFIX = 'amicus-probe-home-';
 const FLAG = 'OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** The sandbox + env + argv both outer halves share. @returns {{sandboxHome: string, env: object, projectDir: string, innerArgs: string[]}} */
-function prepareOuter(args, defaultOut) {
+const PREPARE_FLAG = '--prepare-engine';
+const PREPARE_ENV = 'AMICUS_PROBE_PREPARE';
+
+/**
+ * The sandbox + env + argv both outer halves share. With `--prepare-engine` the engine folder is
+ * left empty here (prepareOuterAsync fills it with npm); otherwise it is seeded (`deps.seedEngineConfigDir`).
+ * @returns {{sandboxHome: string, env: object, projectDir: string, innerArgs: string[]}}
+ */
+function prepareOuter(args, defaultOut, deps = {}) {
   const { buildKeylessEnv } = require('./run-integration-keyless');
   const sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
   const env = buildKeylessEnv(process.env, sandboxHome);
@@ -46,7 +53,9 @@ function prepareOuter(args, defaultOut) {
   for (const d of [sandboxHome, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.APPDATA, projectDir]) {
     try { fs.mkdirSync(d, { recursive: true }); } catch { /* best effort */ }
   }
-  require('./seed-engine-config').seedEngineConfigDir(env.XDG_CONFIG_HOME); // B-CL-32: no in-process plugin install on engine start
+  if (!args.includes(PREPARE_FLAG)) {
+    (deps.seedEngineConfigDir || require('./seed-engine-config').seedEngineConfigDir)(env.XDG_CONFIG_HOME); // B-CL-32: no in-process plugin install on engine start
+  }
   delete env[FLAG]; // the inner half sets it per engine, never ambiently
   env.OPENCODE_DISABLE_AUTOUPDATE = '1';
   const innerArgs = [...args];
@@ -54,6 +63,41 @@ function prepareOuter(args, defaultOut) {
   if (outIdx >= 0 && innerArgs[outIdx + 1]) { innerArgs[outIdx + 1] = path.resolve(innerArgs[outIdx + 1]); }
   else { innerArgs.push('--out', path.resolve(defaultOut)); }
   return { sandboxHome, env, projectDir, innerArgs };
+}
+
+/** @returns {string} the engine's config folder inside a sandbox env */
+const engineFolderOf = (env) => path.join(env.XDG_CONFIG_HOME, 'opencode');
+
+/** @returns {object} mtime and size of the three files the engine's installer would touch (null when absent) */
+function snapshotFolder(dir) {
+  const out = {};
+  for (const rel of ['package.json', 'package-lock.json', path.join('node_modules', '.package-lock.json')]) {
+    try { const st = fs.statSync(path.join(dir, rel)); out[rel] = { mtimeMs: st.mtimeMs, size: st.size }; } catch { out[rel] = null; }
+  }
+  return out;
+}
+
+/**
+ * prepareOuter, and with `--prepare-engine` the engine folder is filled by engine-prepare-folder.js ::
+ * runNpmInstall (cache: <sandbox>/npm-cache, used by npm only) instead of the seed marker. What npm did
+ * reaches the inner half as JSON in env AMICUS_PROBE_PREPARE. Never throws for an npm failure.
+ * @param {string[]} args
+ * @param {string} defaultOut
+ * @param {{seedEngineConfigDir?: Function, runNpmInstall?: Function, isFolderPrepared?: Function, engineVersion?: Function}} [deps]
+ */
+async function prepareOuterAsync(args, defaultOut, deps = {}) {
+  const r = prepareOuter(args, defaultOut, deps);
+  if (!args.includes(PREPARE_FLAG)) { return r; }
+  const folder = engineFolderOf(r.env);
+  try { fs.mkdirSync(folder, { recursive: true }); } catch { /* npm reports it */ }
+  const lib = require('../src/utils/engine-prepare-folder');
+  const version = (deps.engineVersion || lib.engineVersion)();
+  const npm = await (deps.runNpmInstall || lib.runNpmInstall)(folder, {
+    version, env: { ...process.env, npm_config_cache: path.join(r.sandboxHome, 'npm-cache') },
+  });
+  const preparedBefore = Boolean((deps.isFolderPrepared || lib.isFolderPrepared)(folder));
+  r.env[PREPARE_ENV] = JSON.stringify({ npmOk: npm.ok === true, npmMs: npm.ms, preparedBefore });
+  return r;
 }
 
 const removeSandbox = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ } };
@@ -89,8 +133,7 @@ function runOuter(file, args, defaultOut) {
  * @returns {Promise<number>} the inner run's exit code; 1 when it was stopped or failed to launch
  */
 function runOuterBounded(file, args, defaultOut, { innerTimeoutMs, graceMs }) {
-  const { sandboxHome, env, projectDir, innerArgs } = prepareOuter(args, defaultOut);
-  return new Promise((resolve) => {
+  return prepareOuterAsync(args, defaultOut).then(({ sandboxHome, env, projectDir, innerArgs }) => new Promise((resolve) => {
     let stopped = null;
     let settled = false;
     const child = spawn(process.execPath, [file, INNER, ...innerArgs], { env, stdio: 'inherit', cwd: projectDir });
@@ -111,7 +154,7 @@ function runOuterBounded(file, args, defaultOut, { innerTimeoutMs, graceMs }) {
     };
     child.once('error', (err) => finish(null, err)); // spawn failures arrive here, not as a throw
     child.once('exit', (code) => finish(code));
-  });
+  }));
 }
 
 /** @returns {boolean} true only when every credential name is gone and HOME is the sandbox. */
@@ -292,7 +335,7 @@ function resourceLine(rootPid = process.pid) {
 }
 
 module.exports = {
-  INNER, FLAG, SANDBOX_PREFIX, DEFAULT_USAGE,
-  sleep, runOuter, runOuterBounded, assertSandboxed, startCapture, sse, startEngine,
+  INNER, FLAG, SANDBOX_PREFIX, DEFAULT_USAGE, PREPARE_FLAG, PREPARE_ENV,
+  sleep, runOuter, prepareOuterAsync, snapshotFolder, engineFolderOf, runOuterBounded, assertSandboxed, startCapture, sse, startEngine,
   resolveEngineBinary, pkgVersion, engineHeader, resourceLine,
 };
