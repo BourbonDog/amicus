@@ -108,6 +108,11 @@ describe('the hermetic config folder is keyed by run (B-CI-19)', () => {
   });
 });
 
+test('a unit run turns engine preparation off, so no CLI child a test starts can prepare a real engine folder', () => {
+  // tests/setup/global-setup.js; the integration canary keeps it on (src/utils/engine-prepare.js :: preparationDisabled).
+  expect(process.env.AMICUS_ENGINE_PREPARE).toBe('0');
+});
+
 test('jest.config.js runs the setup and teardown on unit and integration runs alike', () => {
   const expected = { globalSetup: '<rootDir>/tests/setup/global-setup.js', globalTeardown: '<rootDir>/tests/setup/global-teardown.js' };
   const unit = require('../jest.config.js');

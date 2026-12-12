@@ -1,0 +1,213 @@
+/**
+ * The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)).
+ *
+ * On its first start the engine (opencode-ai) installs its plugin package `@opencode-ai/plugin` into each
+ * config folder it can write to, with npm inside its own process, and a session waits for it (51 s locally,
+ * about 100 s on CI). engine-prepare.js :: prepareEngine installs the package first, with a visible notice;
+ * this module holds what touches one folder:
+ * - engineFolders: the folders the engine installs into that amicus prepares, in the engine's order (the
+ *   global folder, `~/.opencode` when it exists, OPENCODE_CONFIG_DIR). A trusted project's `.opencode/` is
+ *   left to the engine.
+ * - isFolderPrepared: the engine's own skip test. Names only: an older plugin does not make it reinstall.
+ * - runNpmInstall: npm found by program-path.js :: commandFor (its installed location, never the working
+ *   folder), run with THE ENGINE FOLDER AS ITS WORKING FOLDER and `--prefix .`, not from
+ *   neutral-cwd.js :: neutralCwd with `--prefix <folder>`: commandFor takes only fixed words
+ *   (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
+ *   is already a code trust root: the engine loads plugins and tools from it. npm's stdout is never
+ *   inherited or piped: under MCP the parent's stdout is the protocol.
+ * - killTree: stops npm and every process it started, when its time is up or preparation is stopped.
+ */
+'use strict';
+
+const fsDefault = require('fs');
+const os = require('os');
+const path = require('path');
+const { collapseExcerpt } = require('./text-sanitize');
+
+const PLUGIN = '@opencode-ai/plugin';
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
+const NOT_STARTED = 'npm could not be started from its installed location';
+const STOPPED = 'the preparation was stopped';
+const VERSION_UNREAD = 'the engine version could not be read';
+/** How much of npm's stderr is kept: a cause quotes only its last line. */
+const STDERR_TAIL_CHARS = 16384;
+
+/**
+ * The engine's config folders amicus prepares, absolute, in the engine's order, without duplicates (by
+ * resolved path; case-insensitively on win32).
+ * @param {{env?: object, homedir?: () => string, fs?: object}} [opts]
+ * @returns {string[]}
+ */
+function engineFolders({ env = process.env, homedir = os.homedir, fs = fsDefault } = {}) {
+  const home = homedir();
+  const list = [path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode')];
+  const legacy = path.join(home, '.opencode');
+  try { if (fs.statSync(legacy).isDirectory()) { list.push(legacy); } } catch { /* absent: the engine does not use it */ }
+  if (env.OPENCODE_CONFIG_DIR) { list.push(env.OPENCODE_CONFIG_DIR); }
+  const seen = new Set();
+  return list.map((f) => path.resolve(f)).filter((f) => {
+    const key = process.platform === 'win32' ? f.toLowerCase() : f;
+    if (seen.has(key)) { return false; }
+    seen.add(key);
+    return true;
+  });
+}
+
+function readJson(fs, file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+
+/** package.json's dependencies; a folder without package.json counts as `{}` (the engine writes one). */
+function declaredDependencies(fs, dir) {
+  let pkg;
+  try { pkg = readJson(fs, path.join(dir, 'package.json')); } catch (err) {
+    if (err && err.code === 'ENOENT') { return {}; }
+    throw err;
+  }
+  const deps = pkg && pkg.dependencies;
+  return deps && typeof deps === 'object' ? deps : {};
+}
+
+/**
+ * True exactly when the engine would skip its install: `node_modules` is a folder, and the lock's root
+ * entry (`packages[''].dependencies`) lists, by name, every dependency package.json names, the plugin
+ * included. Missing or invalid files give false, never a throw.
+ * @param {string} dir
+ * @param {{fs?: object}} [opts]
+ * @returns {boolean}
+ */
+function isFolderPrepared(dir, { fs = fsDefault } = {}) {
+  try {
+    if (!fs.statSync(path.join(dir, 'node_modules')).isDirectory()) { return false; }
+    const lock = readJson(fs, path.join(dir, 'package-lock.json'));
+    const root = lock && lock.packages && lock.packages[''];
+    const locked = root && root.dependencies;
+    if (!locked || typeof locked !== 'object') { return false; }
+    const names = new Set([...Object.keys(declaredDependencies(fs, dir)), PLUGIN]);
+    return [...names].every((name) => Object.prototype.hasOwnProperty.call(locked, name));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * npm's arguments, exactly, for the plugin at the engine's version. Every word is a fixed word
+ * (program-path.js :: shellLine), so the version must be a plain release or prerelease number.
+ * @param {string} version
+ * @returns {string[]}
+ */
+function NPM_ARGS(version) {
+  if (typeof version !== 'string' || !VERSION.test(version)) {
+    throw new Error(`not an engine version: ${collapseExcerpt(version, 40)}`);
+  }
+  return ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
+    '--fetch-timeout=30000', '--fetch-retries=1', `${PLUGIN}@${version}`];
+}
+
+/** The last non-empty line of `text`, ANSI and control characters removed, collapsed, at most 200 characters. */
+function lastLine(text) {
+  return text.split(/\r\n|\r|\n/).map((l) => collapseExcerpt(l)).filter(Boolean).pop() || '';
+}
+
+/**
+ * Stop npm and every process it started. win32: taskkill /T /F, started from System32 by its absolute
+ * path. Elsewhere npm was started detached, as its own process group: SIGKILL to the group. Only a pid
+ * that may be signalled (abort-coordinator.js :: isSignallablePid); never throws.
+ * @param {number} pid the npm child this process started (its in-memory handle's pid)
+ * @param {{platform?: string, spawn?: Function}} [deps]
+ */
+function killTree(pid, { platform = process.platform, spawn } = {}) {
+  const ac = require('./abort-coordinator');
+  if (!ac.isSignallablePid(pid)) { return; }
+  if (platform !== 'win32') {
+    ac.killPidHard(pid, (p, sig) => process.kill(-p, sig));
+    return;
+  }
+  const exe = require('./program-path').system32Exe('taskkill');
+  if (!exe) { return; }
+  try {
+    const child = (spawn || require('child_process').spawn)(exe, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    if (child && typeof child.on === 'function') { child.on('error', () => {}); }
+  } catch { /* best effort: the time limit has already been reported */ }
+}
+
+/** Make the folder and check it can be written; returns false when it cannot. */
+function writableFolder(fs, dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.accessSync(dir, fsDefault.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The cause for an npm that exited unsuccessfully: its code (or signal) and its last stderr line. */
+function exitCause(code, sig, tail) {
+  const shown = code === null || code === undefined ? sig : code;
+  const line = lastLine(tail);
+  return line ? `npm exited with code ${shown}: ${line}` : `npm exited with code ${shown}`;
+}
+
+/**
+ * Start npm and watch it until it exits, its time is up or `signal` aborts; `done` gets the result once.
+ * The clock is read once a second (at most), so a clock past the time limit stops npm within a second.
+ */
+function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, done) {
+  let child = null;
+  let tail = '';
+  let timer = null;
+  let settled = false;
+  const finish = (result) => {
+    if (settled) { return; }
+    settled = true;
+    if (timer) { clearInterval(timer); }
+    if (signal) { signal.removeEventListener('abort', onAbort); }
+    done({ ...result, ms: now() - start });
+  };
+  const stop = (cause) => {
+    try { (deps.killTree || killTree)(child.pid); } catch { /* best effort */ }
+    finish({ ok: false, cause });
+  };
+  function onAbort() { stop(STOPPED); }
+  try {
+    child = (deps.spawn || require('child_process').spawn)(cmd.command, cmd.args, {
+      cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: cmd.shell, windowsHide: true, detached: process.platform !== 'win32',
+    });
+    child.on('error', () => finish({ ok: false, cause: NOT_STARTED }));
+  } catch {
+    finish({ ok: false, cause: NOT_STARTED });
+    return;
+  }
+  if (child.stderr) {
+    if (typeof child.stderr.setEncoding === 'function') { child.stderr.setEncoding('utf8'); }
+    child.stderr.on('data', (d) => { tail = (tail + String(d)).slice(-STDERR_TAIL_CHARS); });
+  }
+  child.on('close', (code, sig) => finish(code === 0 ? { ok: true } : { ok: false, cause: exitCause(code, sig, tail) }));
+  timer = setInterval(() => { if (now() - start >= timeoutMs) { stop(`npm did not finish within ${timeoutMs / 1000} s`); } },
+    Math.max(1, Math.min(1000, timeoutMs)));
+  if (typeof timer.unref === 'function') { timer.unref(); }
+  if (signal) { signal.addEventListener('abort', onAbort, { once: true }); }
+}
+
+/**
+ * Install the plugin package into `dir` with npm. Never throws.
+ * @param {string} dir the engine folder: npm's working folder, never an argument
+ * @param {{version: string, timeoutMs?: number, env?: object, signal?: AbortSignal,
+ *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object}}} opts
+ *   `env` is npm's environment, passed unchanged; an aborted `signal` stops npm.
+ * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string}>}
+ */
+function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, signal, deps = {} } = {}) {
+  const now = deps.now || Date.now;
+  const start = now();
+  const fail = (cause) => Promise.resolve({ ok: false, ms: now() - start, cause });
+  let args;
+  try { args = NPM_ARGS(version); } catch { return fail(VERSION_UNREAD); }
+  if (!writableFolder(deps.fs || fsDefault, dir)) { return fail(`the folder ${dir} cannot be written`); }
+  let cmd;
+  try { cmd = (deps.commandFor || require('./program-path').commandFor)('npm', args); } catch { cmd = null; }
+  if (!cmd) { return fail(NOT_STARTED); }
+  if (signal && signal.aborted) { return fail(STOPPED); }
+  return new Promise((resolve) => superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, resolve));
+}
+
+module.exports = { engineFolders, isFolderPrepared, NPM_ARGS, runNpmInstall, killTree };

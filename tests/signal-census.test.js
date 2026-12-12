@@ -44,6 +44,8 @@ const PID_SOURCES = {
     'const pid = server.goPid;',
   ],
   'src/utils/server-setup.js': ['const pid = getPortPid(port);'],
+  // killTree's pid is a parameter: its only callers pass the npm child's in-memory handle (child.pid).
+  'src/utils/engine-prepare-folder.js': [],
 };
 
 // Every pinned line, by file, as it reads with comments removed and runs of spaces collapsed.
@@ -111,6 +113,13 @@ const PINS = {
   'src/utils/process-record.js': ['kill: deps.kill || ((p) => process.kill(p, 0)),'],
   // the heartbeat's liveness probe of an engine it owns (signal 0, the recorded pid).
   'src/utils/process-record-own.js': ['const kill = (deps && deps.kill) || ((p) => process.kill(p, 0));'],
+  // the engine-prepare npm child this process started, stopped at its time limit or on abort (its in-memory
+  // handle's pid, checked by isSignallablePid first): SIGKILL to its own process group (it is started detached
+  // there), or System32's taskkill /T /F on win32.
+  'src/utils/engine-prepare-folder.js': [
+    'ac.killPidHard(pid, (p, sig) => process.kill(-p, sig));',
+    "const exe = require('./program-path').system32Exe('taskkill');",
+  ],
   // a list of program names the same-name notice checks; nothing is started from it.
   'src/utils/same-name-notice.js': ["const PROGRAM_NAMES = Object.freeze(['npm', 'claude', 'git', 'powershell', 'taskkill']);"],
 };

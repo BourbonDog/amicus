@@ -1,0 +1,307 @@
+// tests/utils/engine-prepare-folder.test.js
+'use strict';
+
+/**
+ * src/utils/engine-prepare-folder.js: the engine's config folders, the readiness check (the engine's own
+ * skip test), the npm arguments, one npm run and the stop of npm's process tree. No test reads or writes
+ * the real home folder or the real engine folder: env, homedir and every folder are temp folders, and npm
+ * is never started (commandFor, spawn and killTree are injected; process.kill is mocked).
+ */
+const EventEmitter = require('events');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const ef = require('../../src/utils/engine-prepare-folder');
+const { system32Exe } = require('../../src/utils/program-path');
+
+const V = '1.18.15';
+const ARGS = ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
+  '--fetch-timeout=30000', '--fetch-retries=1', '@opencode-ai/plugin@1.18.15'];
+const NOT_STARTED = 'npm could not be started from its installed location';
+/** A character below 0x20, or 0x7f (Review Focus 4). */
+const hasControl = (s) => [...s].some((c) => c.codePointAt(0) < 0x20 || c.codePointAt(0) === 0x7f);
+
+let tmp;
+beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prepare-folder-')); });
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+/** The folder npm leaves (Task 1's measured shape), with overrides for one file at a time. */
+function writeFolder(dir, { pkg, lockDeps, nodeModules = true } = {}) {
+  fs.mkdirSync(dir, { recursive: true });
+  if (nodeModules) { fs.mkdirSync(path.join(dir, 'node_modules')); }
+  if (pkg !== null) {
+    fs.writeFileSync(path.join(dir, 'package.json'), typeof pkg === 'string' ? pkg : JSON.stringify(pkg || { dependencies: { '@opencode-ai/plugin': V } }));
+  }
+  if (lockDeps !== null) {
+    const lock = { name: 'opencode', lockfileVersion: 3, requires: true, packages: { '': { dependencies: lockDeps || { '@opencode-ai/plugin': V } } } };
+    fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify(lock));
+  }
+  return dir;
+}
+
+describe('engineFolders', () => {
+  const homeWith = (legacy) => {
+    const home = path.join(tmp, 'home');
+    fs.mkdirSync(home);
+    if (legacy === 'folder') { fs.mkdirSync(path.join(home, '.opencode')); }
+    if (legacy === 'file') { fs.writeFileSync(path.join(home, '.opencode'), ''); }
+    return home;
+  };
+
+  test('the global folder (XDG_CONFIG_HOME), then ~/.opencode, then OPENCODE_CONFIG_DIR, in that order', () => {
+    const home = homeWith('folder');
+    const xdg = path.join(tmp, 'xdg');
+    const custom = path.join(tmp, 'custom');
+    const env = { XDG_CONFIG_HOME: xdg, OPENCODE_CONFIG_DIR: custom };
+    expect(ef.engineFolders({ env, homedir: () => home })).toEqual([
+      path.join(xdg, 'opencode'), path.join(home, '.opencode'), custom,
+    ]);
+  });
+
+  test('without XDG_CONFIG_HOME the global folder is ~/.config/opencode', () => {
+    const home = homeWith(null);
+    expect(ef.engineFolders({ env: {}, homedir: () => home })).toEqual([path.join(home, '.config', 'opencode')]);
+  });
+
+  test('~/.opencode is listed only when it exists as a folder', () => {
+    const absent = homeWith(null);
+    expect(ef.engineFolders({ env: {}, homedir: () => absent })).not.toContain(path.join(absent, '.opencode'));
+    fs.rmSync(absent, { recursive: true });
+    const file = homeWith('file');
+    expect(ef.engineFolders({ env: {}, homedir: () => file })).toEqual([path.join(file, '.config', 'opencode')]);
+  });
+
+  test('every folder is absolute, and an empty OPENCODE_CONFIG_DIR adds nothing', () => {
+    const home = homeWith(null);
+    const out = ef.engineFolders({ env: { OPENCODE_CONFIG_DIR: '' }, homedir: () => home });
+    expect(out).toHaveLength(1);
+    expect(out.every((f) => path.isAbsolute(f))).toBe(true);
+  });
+
+  test('a duplicate by resolved path is removed (case-insensitively on win32)', () => {
+    const home = homeWith(null);
+    const global = path.join(home, '.config', 'opencode');
+    const same = path.join(home, '.config', 'x', '..', 'opencode');
+    expect(ef.engineFolders({ env: { OPENCODE_CONFIG_DIR: same }, homedir: () => home })).toEqual([global]);
+    const otherCase = global.toUpperCase();
+    const out = ef.engineFolders({ env: { OPENCODE_CONFIG_DIR: otherCase }, homedir: () => home });
+    expect(out).toEqual(process.platform === 'win32' ? [global] : [global, otherCase]);
+  });
+});
+
+describe('isFolderPrepared', () => {
+  test('true for the folder npm leaves (Task 1 shape)', () => {
+    expect(ef.isFolderPrepared(writeFolder(path.join(tmp, 'oc')))).toBe(true);
+  });
+
+  test('false without node_modules', () => {
+    expect(ef.isFolderPrepared(writeFolder(path.join(tmp, 'oc'), { nodeModules: false }))).toBe(false);
+  });
+
+  test("false when package.json names a dependency (a user's my-plugin) that the lock root lacks", () => {
+    const dir = writeFolder(path.join(tmp, 'oc'), { pkg: { dependencies: { '@opencode-ai/plugin': V, 'my-plugin': '1.0.0' } } });
+    expect(ef.isFolderPrepared(dir)).toBe(false);
+  });
+
+  test('true when the lock lists the plugin at a different version (names only)', () => {
+    const dir = writeFolder(path.join(tmp, 'oc'), { lockDeps: { '@opencode-ai/plugin': '1.0.0' } });
+    expect(ef.isFolderPrepared(dir)).toBe(true);
+  });
+
+  test('no package.json counts as {} plus the plugin: the lock must list the plugin', () => {
+    expect(ef.isFolderPrepared(writeFolder(path.join(tmp, 'a'), { pkg: null }))).toBe(true);
+    expect(ef.isFolderPrepared(writeFolder(path.join(tmp, 'b'), { pkg: null, lockDeps: { other: '1.0.0' } }))).toBe(false);
+  });
+
+  test('a package.json without the plugin still needs the plugin in the lock', () => {
+    const dir = writeFolder(path.join(tmp, 'oc'), { pkg: { dependencies: { 'my-plugin': '1.0.0' } }, lockDeps: { 'my-plugin': '1.0.0' } });
+    expect(ef.isFolderPrepared(dir)).toBe(false);
+  });
+
+  test('false, with no throw, for invalid JSON or a missing lock or folder', () => {
+    const badPkg = writeFolder(path.join(tmp, 'p'), { pkg: '{ not json' });
+    const badLock = writeFolder(path.join(tmp, 'l'), { lockDeps: null });
+    fs.writeFileSync(path.join(badLock, 'package-lock.json'), '{"packages":');
+    const noLock = writeFolder(path.join(tmp, 'n'), { lockDeps: null });
+    for (const dir of [badPkg, badLock, noLock, path.join(tmp, 'absent')]) {
+      expect(() => ef.isFolderPrepared(dir)).not.toThrow();
+      expect(ef.isFolderPrepared(dir)).toBe(false);
+    }
+  });
+});
+
+describe('NPM_ARGS', () => {
+  test('is the exact argument list, plugin last at the given version', () => {
+    expect(ef.NPM_ARGS(V)).toEqual(ARGS);
+    expect(ef.NPM_ARGS('1.19.0-beta.2')).toContain('@opencode-ai/plugin@1.19.0-beta.2');
+  });
+
+  test.each(['1.18.15; rm', '1.18', '', 'latest', '1.18.15 --global', undefined])('throws on %j', (v) => {
+    expect(() => ef.NPM_ARGS(v)).toThrow();
+  });
+});
+
+/** A child npm: closes with `code` after writing `stderr` (in chunks), unless `close` is false. */
+function fakeChild({ code = 0, stderr = [], close = true, pid = 4242 } = {}) {
+  const child = new EventEmitter();
+  child.pid = pid;
+  child.stderr = new EventEmitter();
+  if (close) {
+    process.nextTick(() => {
+      for (const chunk of [].concat(stderr)) { child.stderr.emit('data', Buffer.from(chunk)); }
+      child.emit('close', code, null);
+    });
+  }
+  return child;
+}
+
+function rig(child, over = {}) {
+  const calls = [];
+  const deps = {
+    commandFor: jest.fn((_name, args) => ({ command: '/opt/node/bin/npm', args, shell: false })),
+    spawn: jest.fn((cmd, args, opts) => { calls.push({ cmd, args, opts }); return child; }),
+    killTree: jest.fn(),
+    ...over,
+  };
+  return { deps, calls };
+}
+
+describe('runNpmInstall', () => {
+  test('spawns the command program-path builds, with the engine folder as cwd, npm stdout never piped, and the given env', async () => {
+    const dir = path.join(tmp, 'opencode');
+    const env = { PATH: '/opt/node/bin', npm_config_cache: path.join(tmp, 'cache') };
+    const { deps, calls } = rig(fakeChild());
+    const r = await ef.runNpmInstall(dir, { version: V, env, deps });
+    expect(r.ok).toBe(true);
+    expect(typeof r.ms).toBe('number');
+    expect(deps.commandFor).toHaveBeenCalledWith('npm', ARGS);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].cmd).toBe('/opt/node/bin/npm');
+    expect(calls[0].args).toEqual(ARGS);
+    expect(calls[0].opts).toEqual({
+      cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: false, windowsHide: true, detached: process.platform !== 'win32',
+    });
+    expect(calls[0].opts.env).toBe(env);
+    expect(fs.statSync(dir).isDirectory()).toBe(true); // made before npm starts
+  });
+
+  test('commandFor returning null: the exact "could not be started" cause, and nothing spawned', async () => {
+    const { deps } = rig(fakeChild(), { commandFor: jest.fn(() => null) });
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: NOT_STARTED });
+    expect(deps.spawn).not.toHaveBeenCalled();
+  });
+
+  test('a spawn that throws or emits error: the same cause, never a throw', async () => {
+    const thrower = rig(null, { spawn: jest.fn(() => { throw Object.assign(new Error('EINVAL'), { code: 'EINVAL' }); }) });
+    expect((await ef.runNpmInstall(path.join(tmp, 'a'), { version: V, deps: thrower.deps })).cause).toBe(NOT_STARTED);
+    const child = new EventEmitter();
+    child.stderr = new EventEmitter();
+    process.nextTick(() => child.emit('error', Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })));
+    expect((await ef.runNpmInstall(path.join(tmp, 'b'), { version: V, deps: rig(child).deps })).cause).toBe(NOT_STARTED);
+  });
+
+  test('exit code 1 with ANSI and control characters on stderr: one clean line', async () => {
+    const { deps } = rig(fakeChild({ code: 1, stderr: '\u001b[31mnpm ERR! network\u0007 ETIMEDOUT\n' }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: 'npm exited with code 1: npm ERR! network ETIMEDOUT' });
+  });
+
+  test('the cause quotes the LAST non-empty stderr line', async () => {
+    const { deps } = rig(fakeChild({ code: 1, stderr: ['npm ERR! code E404\nnpm ERR! 404 Not', ' Found\n\n\u001b[0m\n'] }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r.cause).toBe('npm exited with code 1: npm ERR! 404 Not Found');
+  });
+
+  test('a 5 MB stderr gives a cause of at most 230 characters, with no control character', async () => {
+    const mb = `npm ERR! ${'x\u0001\u007f'.repeat(349525)}`;
+    const { deps } = rig(fakeChild({ code: 1, stderr: [mb, mb, mb, mb, mb] }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r.cause.startsWith('npm exited with code 1: ')).toBe(true);
+    expect(r.cause.length).toBeLessThanOrEqual(230);
+    expect(hasControl(r.cause)).toBe(false);
+    expect(hasControl('a\u0007b')).toBe(true); // the check itself sees one
+  });
+
+  test('a clock past timeoutMs stops npm and its children and gives the "did not finish" cause', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    let t = 1000;
+    const child = fakeChild({ close: false, pid: 777 });
+    const { deps } = rig(child, { now: () => t });
+    const pending = ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    t += 299999;
+    jest.advanceTimersByTime(1000);
+    expect(deps.killTree).not.toHaveBeenCalled();
+    t += 2;
+    jest.advanceTimersByTime(1000);
+    const r = await pending;
+    expect(deps.killTree).toHaveBeenCalledWith(777);
+    expect(r).toEqual({ ok: false, ms: 300001, cause: 'npm did not finish within 300 s' });
+  });
+
+  test('an aborted signal stops npm and its children', async () => {
+    const child = fakeChild({ close: false, pid: 778 });
+    const { deps } = rig(child);
+    const ac = new AbortController();
+    const pending = ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, signal: ac.signal, deps });
+    ac.abort();
+    const r = await pending;
+    expect(deps.killTree).toHaveBeenCalledWith(778);
+    expect(r.ok).toBe(false);
+    expect(r.cause).toBe('the preparation was stopped');
+  });
+
+  test('a folder named "with space é" is the working folder and never an argument (Review Focus 1)', async () => {
+    const dir = path.join(tmp, 'with space é');
+    const { deps, calls } = rig(fakeChild());
+    const r = await ef.runNpmInstall(dir, { version: V, deps });
+    expect(r.ok).toBe(true);
+    expect(calls[0].opts.cwd).toBe(dir);
+    const words = [...deps.commandFor.mock.calls[0][1], ...calls[0].args, calls[0].cmd];
+    expect(words.filter((w) => w.includes('with space') || w.includes(tmp))).toEqual([]);
+  });
+
+  test('a folder that cannot be made or written: the exact cause, and nothing spawned', async () => {
+    const file = path.join(tmp, 'a-file');
+    fs.writeFileSync(file, '');
+    const dir = path.join(file, 'opencode');
+    const { deps } = rig(fakeChild());
+    const r = await ef.runNpmInstall(dir, { version: V, deps });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: `the folder ${dir} cannot be written` });
+    expect(deps.spawn).not.toHaveBeenCalled();
+  });
+
+  test('an invalid version: no npm, no throw', async () => {
+    const { deps } = rig(fakeChild());
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: '1.18.15; rm', deps });
+    expect(r.ok).toBe(false);
+    expect(deps.spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe('killTree', () => {
+  test('win32: taskkill /pid <pid> /T /F, started from System32 by its absolute path', () => {
+    const spawn = jest.fn(() => new EventEmitter());
+    ef.killTree(4242, { platform: 'win32', spawn });
+    expect(spawn).toHaveBeenCalledWith(system32Exe('taskkill'), ['/pid', '4242', '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  });
+
+  test("elsewhere: SIGKILL to npm's process group", () => {
+    const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
+    ef.killTree(4242, { platform: 'linux' });
+    expect(kill).toHaveBeenCalledWith(-4242, 'SIGKILL');
+  });
+
+  test.each([undefined, 0, 1, -7, process.pid])('a pid that may not be signalled (%j): nothing is started or sent', (pid) => {
+    const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
+    const spawn = jest.fn();
+    ef.killTree(pid, { platform: 'win32', spawn });
+    ef.killTree(pid, { platform: 'linux' });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(kill).not.toHaveBeenCalled();
+  });
+});
