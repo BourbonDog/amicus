@@ -54,6 +54,41 @@ Your keys and past sessions are not deleted by this swap, but v2.0.0 no longer r
 
 ---
 
+## Preparing the engine
+
+On its first start the OpenCode engine installs one package, `@opencode-ai/plugin`, into its configuration folders, with npm running inside the engine. A session that starts then waits on it, and the engine says nothing (measured: about 51 s). Amicus now does that install itself, once, before the engine starts, and says so. The install runs `npm install` for that package at the engine's own version, with `--ignore-scripts`, into each engine folder that lacks it. A folder counts as prepared when it holds `node_modules` and a `package-lock.json` that lists the package.
+
+The folders are `$XDG_CONFIG_HOME/opencode` (`~/.config/opencode` when that is unset), `~/.opencode` when it exists, and `$OPENCODE_CONFIG_DIR` when it is set. A folder amicus cannot write to is skipped without a word, as the engine skips it.
+
+**The lines.** On the command line each is written to stderr as `Notice: <line>`. Under MCP they go to the server's stderr (the client's MCP log) the same way.
+
+- Start of the install, once per folder:
+  `Preparing the engine (one time): installing its plugin package into <folder>.`
+- Another amicus is already preparing that folder; this one waits, then goes on:
+  `Waiting for another amicus to finish preparing the engine (<folder>).`
+- The install finished:
+  `Engine prepared in <seconds> s.`
+- The install failed (the cause is the last line of npm's error, cut to 200 characters):
+  `Could not prepare the engine (<cause>). The engine will install its plugin itself, so its first request may wait about a minute.`
+- A failure is on record from the last 24 hours, so nothing is tried (`<when>` is a date such as `2026-12-12 09:30 UTC`):
+  `The engine is not prepared (last attempt failed <when>: <cause>); run amicus doctor --fix to try again.`
+
+A failed install never stops the run. The engine then installs the package itself, as it always did. After a failure amicus does not try again for 24 hours: the failure is recorded in `engine-prepare-failure.json` in the amicus config folder, and each process that meets it says so once. A run that waited on another amicus's install and finds that it failed meanwhile does not retry; it shows the last line once.
+
+**Check or retry.**
+
+- `amicus doctor` has an "Engine prepared" row. It is `warn` when a folder is unprepared, with the last failure and the hint to run `amicus doctor --fix`.
+- `amicus doctor --fix` prepares at once, even inside the 24 hours.
+- `amicus init` has an `engine` step: `already prepared`, `prepared in <N> s`, `turned off` or `failed: <cause>`. Within 24 hours of a failure it reports `failed: <cause>` and does not retry. It never changes whether `init` succeeded.
+
+**Turn it off.** `AMICUS_ENGINE_PREPARE=0` turns all of it off: nothing is checked, written or printed, and the engine installs the package itself on its first request. See [Configuration](./configuration.md).
+
+**Under MCP.** The MCP server prepares in the background when it starts. No tool call waits for it: while the engine is not prepared, `amicus_start` uses its child-process route, which returns at once, and that child waits for the install. `amicus_status` and `amicus_wait` show `enginePreparation` while it runs, and every tool result carries `Notice: amicus is preparing its engine (one time); runs started now begin when it finishes.`. After a failure the failed line shows only while some engine folder is still unprepared; it goes once the engine has installed its plugin itself. A child that prepares by itself, because the folder was emptied after the server started, shows it only in its `debug.log`.
+
+**A trusted project.** Preparation covers the engine's own folders only. A trusted project's `.opencode/` directory (see [Project-level engine configuration](./configuration.md#project-level-engine-configuration)) is still installed into by the engine itself, on the first start that loads it.
+
+---
+
 ## Auth / 401 Errors
 
 **Symptom:** `401 Unauthorized`, `invalid_api_key`, or `OPENROUTER_API_KEY is not set`.

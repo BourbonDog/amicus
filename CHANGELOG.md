@@ -5,6 +5,10 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Amicus now prepares the engine's folder itself, with a visible notice, before the engine's first start** (B-CL-32 (a)). On its first start the engine installs `@opencode-ai/plugin` into its config folder with npm running inside the engine, and a session waits on it without a word (about 51 s measured, up to 139 s on a CI runner). Amicus now runs that install first, out of process, with a one-line notice on stderr; the same install took 5.8 s measured. `amicus doctor` has an "Engine prepared" row and `amicus doctor --fix` prepares at once; `amicus init` has an `engine` step; the MCP server prepares in the background at start and `amicus_status` shows an `enginePreparation` field while it runs, and `amicus_start` never waits for it. A failed preparation is recorded and not retried for 24 hours (`amicus doctor --fix` retries at once); the engine then installs the package itself, as before. `AMICUS_ENGINE_PREPARE=0` turns all of it off. The install goes to the public npm registry (PRIVACY.md, "Engine preparation"). Details: docs/troubleshooting.md, "Preparing the engine".
+
 ### Changed
 
 - **`gemini` now follows Gemini 4 Hydrogen, and `gemini-pro` follows Gemini 4 Neon** (#323). Gemini 4
