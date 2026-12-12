@@ -341,10 +341,18 @@ describe('runNpmInstall', () => {
 });
 
 describe('killTree', () => {
-  test('win32: taskkill /pid <pid> /T /F, started from System32 by its absolute path', () => {
-    const spawn = jest.fn(() => new EventEmitter());
-    ef.killTree(4242, { platform: 'win32', spawn });
-    expect(spawn).toHaveBeenCalledWith(system32Exe('taskkill'), ['/pid', '4242', '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  test('win32: taskkill /pid <pid> /T /F from System32 by its absolute path, run to completion (spawnSync, at most 5 s)', () => {
+    // No real taskkill may start, whatever path the code takes.
+    const cp = require('child_process');
+    const real = [jest.spyOn(cp, 'spawn').mockImplementation(() => new EventEmitter()), jest.spyOn(cp, 'spawnSync').mockImplementation(() => ({}))];
+    const spawnSync = jest.fn(() => ({ status: 0 }));
+    ef.killTree(4242, { platform: 'win32', spawnSync });
+    expect(spawnSync).toHaveBeenCalledWith(system32Exe('taskkill'), ['/pid', '4242', '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
+    for (const r of real) { expect(r).not.toHaveBeenCalled(); }
+  });
+
+  test('win32: a taskkill that cannot be started never throws', () => {
+    expect(() => ef.killTree(4242, { platform: 'win32', spawnSync: () => { throw new Error('ENOENT'); } })).not.toThrow();
   });
 
   test("elsewhere: SIGKILL to npm's process group", () => {
@@ -355,10 +363,10 @@ describe('killTree', () => {
 
   test.each([undefined, 0, 1, -7, process.pid])('a pid that may not be signalled (%j): nothing is started or sent', (pid) => {
     const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
-    const spawn = jest.fn();
-    ef.killTree(pid, { platform: 'win32', spawn });
+    const spawnSync = jest.fn();
+    ef.killTree(pid, { platform: 'win32', spawnSync });
     ef.killTree(pid, { platform: 'linux' });
-    expect(spawn).not.toHaveBeenCalled();
+    expect(spawnSync).not.toHaveBeenCalled();
     expect(kill).not.toHaveBeenCalled();
   });
 });

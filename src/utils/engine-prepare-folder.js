@@ -17,7 +17,8 @@
  *   (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
  *   is already a code trust root: the engine loads plugins and tools from it. npm's stdout is never
  *   inherited or piped: under MCP the parent's stdout is the protocol.
- * - killTree: stops npm and every process it started, when its time is up or preparation is stopped.
+ * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
+ *   is stopped.
  */
 'use strict';
 
@@ -124,14 +125,22 @@ function lastLine(text) {
   return text.split(/\r\n|\r|\n/).map((l) => collapseExcerpt(l)).filter(Boolean).pop() || '';
 }
 
+/** How long the synchronous taskkill may take before it is given up. */
+const TASKKILL_TIMEOUT_MS = 5000;
+
 /**
- * Stop npm and every process it started. win32: taskkill /T /F, started from System32 by its absolute
- * path. Elsewhere npm was started detached, as its own process group: SIGKILL to the group. Only a pid
- * that may be signalled (abort-coordinator.js :: isSignallablePid); never throws.
+ * Stop npm and every process it started, before returning (synchronous), so a caller that releases the lock
+ * or exits right after leaves nothing running. win32: System32's taskkill /T /F by its absolute path, run to
+ * completion (spawnSync, at most TASKKILL_TIMEOUT_MS). npm.cmd runs under cmd.exe, so npm's node is a
+ * grandchild that the exit of this process does not take down (libuv's job object reaches direct children
+ * only); an asynchronous taskkill lost that race to an MCP shutdown's immediate exit (measured 2026-12-12:
+ * the grandchild survived 3/3, and died 3/3 with this). Elsewhere npm was started detached, as its own
+ * process group: SIGKILL to the group. Only a pid that may be signalled (abort-coordinator.js ::
+ * isSignallablePid); never throws.
  * @param {number} pid the npm child this process started (its in-memory handle's pid)
- * @param {{platform?: string, spawn?: Function}} [deps]
+ * @param {{platform?: string, spawnSync?: Function}} [deps]
  */
-function killTree(pid, { platform = process.platform, spawn } = {}) {
+function killTree(pid, { platform = process.platform, spawnSync } = {}) {
   const ac = require('./abort-coordinator');
   if (!ac.isSignallablePid(pid)) { return; }
   if (platform !== 'win32') {
@@ -141,9 +150,8 @@ function killTree(pid, { platform = process.platform, spawn } = {}) {
   const exe = require('./program-path').system32Exe('taskkill');
   if (!exe) { return; }
   try {
-    const child = (spawn || require('child_process').spawn)(exe, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-    if (child && typeof child.on === 'function') { child.on('error', () => {}); }
-  } catch { /* best effort: the time limit has already been reported */ }
+    (spawnSync || require('child_process').spawnSync)(exe, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: TASKKILL_TIMEOUT_MS });
+  } catch { /* best effort: the stop has already been decided and is reported */ }
 }
 
 /**
@@ -194,7 +202,8 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
     done({ ...result, ms: now() - start });
   };
   const stop = (cause) => {
-    try { (deps.killTree || killTree)(child.pid); } catch { /* best effort */ }
+    const kill = deps.killTree || ((pid) => killTree(pid, { platform: deps.platform, spawnSync: deps.spawnSync }));
+    try { kill(child.pid); } catch { /* best effort */ }
     finish({ ok: false, cause });
   };
   function onAbort() { stop(STOPPED); }
@@ -223,7 +232,7 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
  * @param {string} dir the engine folder: npm's working folder, never an argument
  * @param {{version: string, timeoutMs?: number, env?: object, signal?: AbortSignal,
  *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,
- *   isFolderWritable?: Function}}} opts
+ *   isFolderWritable?: Function, platform?: string, spawnSync?: Function}}} opts (platform and spawnSync: killTree's)
  *   `env` is npm's environment, passed unchanged; an aborted `signal` stops npm.
  * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string}>}
  */

@@ -15,6 +15,7 @@ const path = require('path');
 const ep = require('../../src/utils/engine-prepare');
 const { getConfigDir } = require('../../src/utils/config');
 const { logger } = require('../../src/utils/logger');
+const { system32Exe } = require('../../src/utils/program-path');
 
 const V = '1.18.15';
 const ON = Object.freeze({}); // preparation on (no AMICUS_ENGINE_PREPARE)
@@ -278,6 +279,27 @@ describe('prepareEngine', () => {
     expect(calls.notify).toEqual([ep.LINES.START(dir)]);
     expect(fs.existsSync(failureFile())).toBe(false);
     expect(() => ep.abortPreparation()).not.toThrow(); // nothing running
+  });
+
+  test('win32: abortPreparation runs taskkill /T /F on the npm pid to completion before it returns and before the lock is released (Review Focus 5)', async () => {
+    const order = [];
+    const { deps, started, notify } = rig({ close: false, acquire: () => ({ release: () => { order.push('release'); } }) });
+    delete deps.killTree; // the real killTree, through its seams
+    deps.platform = 'win32';
+    deps.spawnSync = jest.fn((exe, args, opts) => { order.push({ exe, args, opts }); return { status: 0 }; });
+    // No real taskkill may start, whatever path the code takes: both child_process forms are blocked and recorded.
+    const cp = require('child_process');
+    jest.spyOn(cp, 'spawn').mockImplementation(() => { order.push('child_process.spawn'); return new EventEmitter(); });
+    jest.spyOn(cp, 'spawnSync').mockImplementation(() => { order.push('child_process.spawnSync'); return { status: 0 }; });
+    const pending = ep.prepareEngine({ notify, env: ON, deps });
+    const child = await started;
+    ep.abortPreparation();
+    expect(order).toEqual([
+      { exe: system32Exe('taskkill'), args: ['/pid', String(child.pid), '/T', '/F'], opts: { stdio: 'ignore', windowsHide: true, timeout: 5000 } },
+      'release',
+    ]);
+    expect((await pending).state).toBe('failed');
+    expect(order).toHaveLength(2); // nothing more: no second taskkill, no second release
   });
 
   test('no readable engine version: FAILED with the exact cause, and no npm', async () => {

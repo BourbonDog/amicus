@@ -115,10 +115,12 @@ const PINS = {
   'src/utils/process-record-own.js': ['const kill = (deps && deps.kill) || ((p) => process.kill(p, 0));'],
   // the engine-prepare npm child this process started, stopped at its time limit or on abort (its in-memory
   // handle's pid, checked by isSignallablePid first): SIGKILL to its own process group (it is started detached
-  // there), or System32's taskkill /T /F on win32.
+  // there), or System32's taskkill /T /F on win32, run to completion (spawnSync) so an exit right after an
+  // abort cannot orphan npm's node under cmd.exe. `kill` is killTree (or the injected deps.killTree).
   'src/utils/engine-prepare-folder.js': [
     'ac.killPidHard(pid, (p, sig) => process.kill(-p, sig));',
     "const exe = require('./program-path').system32Exe('taskkill');",
+    'try { kill(child.pid); } catch { }',
   ],
   // a list of program names the same-name notice checks; nothing is started from it.
   'src/utils/same-name-notice.js': ["const PROGRAM_NAMES = Object.freeze(['npm', 'claude', 'git', 'powershell', 'taskkill']);"],

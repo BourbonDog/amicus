@@ -270,7 +270,10 @@ function preparationState({ env = process.env } = {}) {
   return preparationDisabled(env) ? { state: 'disabled' } : { ...current };
 }
 
-/** Stop a running npm and release the lock (MCP shutdown). Nothing is recorded or printed for it. */
+/**
+ * Stop a running npm, its whole process tree first (engine-prepare-folder.js :: killTree, synchronous), then
+ * release the lock: a caller may exit right after (MCP shutdown). Nothing is recorded or printed for it.
+ */
 function abortPreparation() {
   if (!active) { return; }
   active.controller.abort();
