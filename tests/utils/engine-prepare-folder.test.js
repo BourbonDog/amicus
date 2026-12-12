@@ -242,8 +242,26 @@ describe('runNpmInstall', () => {
     expect(calls[0].opts).toEqual({
       cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: false, windowsHide: true, detached: process.platform !== 'win32',
     });
-    expect(calls[0].opts.env).toBe(env);
+    expect(calls[0].opts.env).not.toBe(env); // a copy (R12): the caller's object is never handed on or changed
     expect(fs.statSync(dir).isDirectory()).toBe(true); // made before npm starts
+  });
+
+  // R12: npm exec / npm run / npx put the user's .npmrc `allow-scripts` into a child's environment as
+  // npm_config_allow_scripts, and npm 11.16 refuses it for a project-scoped install (EALLOWSCRIPTS: measured
+  // exit 1 in 0.85 s under `npm exec`). The MCP server runs under `npx -y amicus@latest`.
+  test('npm_config_allow_scripts in any case or spelling never reaches npm; every other key does; the caller\'s env is untouched', async () => {
+    const env = {
+      PATH: '/opt/node/bin', npm_config_cache: '/c', npm_config_ignore_scripts: 'true', npm_config_allow_scripts_extra: 'kept',
+      npm_config_allow_scripts: 'a', NPM_CONFIG_ALLOW_SCRIPTS: 'b', 'npm_config_allow-scripts': 'c', Npm_Config_Allow_Scripts: 'd',
+    };
+    const before = { ...env };
+    const { deps, calls } = rig(fakeChild());
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, env, deps });
+    expect(r.ok).toBe(true);
+    expect(calls[0].opts.env).toEqual({
+      PATH: '/opt/node/bin', npm_config_cache: '/c', npm_config_ignore_scripts: 'true', npm_config_allow_scripts_extra: 'kept',
+    });
+    expect(env).toEqual(before);
   });
 
   test('commandFor returning null: the exact "could not be started" cause, and nothing spawned', async () => {
@@ -272,6 +290,26 @@ describe('runNpmInstall', () => {
     const { deps } = rig(fakeChild({ code: 1, stderr: ['npm ERR! code E404\nnpm ERR! 404 Not', ' Found\n\n\u001b[0m\n'] }));
     const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
     expect(r.cause).toBe('npm exited with code 1: npm ERR! 404 Not Found');
+  });
+
+  // R12: npm's closing "A complete log of this run can be found in" line names a log file, never the cause.
+  const ALLOW = 'npm error --allow-scripts is not allowed in project-scoped installs. Add the entries to the "allowScripts" field in package.json, or to .npmrc, instead.';
+  test.each([
+    ['npm 10+ (one line)', `npm error code EALLOWSCRIPTS\n${ALLOW}\nnpm error A complete log of this run can be found in: C:\\x\\debug-0.log\n`, ALLOW],
+    ['npm 10+ in colour', `npm error code EALLOWSCRIPTS\n${ALLOW}\n\u001b[31mnpm\u001b[39m \u001b[31merror\u001b[39m A complete log of this run can be found in: C:\\x\\debug-0.log\n`, ALLOW],
+    ['npm 7-9 (two lines)', 'npm ERR! code E404\nnpm ERR! 404 Not Found - GET https://registry.example/x\n\nnpm ERR! A complete log of this run can be found in:\nnpm ERR!     /home/u/.npm/_logs/2020-01-01-debug.log\n',
+      'npm ERR! 404 Not Found - GET https://registry.example/x'],
+  ])("npm's log trailer is skipped: %s", async (_form, stderr, line) => {
+    const { deps } = rig(fakeChild({ code: 1, stderr }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r.cause).toBe(`npm exited with code 1: ${line}`);
+  });
+
+  test('a stderr that is only the trailer still gives it as the cause (never an empty one)', async () => {
+    const trailer = 'npm error A complete log of this run can be found in: C:\\x\\debug-0.log';
+    const { deps } = rig(fakeChild({ code: 1, stderr: `${trailer}\n` }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r.cause).toBe(`npm exited with code 1: ${trailer}`);
   });
 
   test('a 5 MB stderr gives a cause of at most 230 characters, with no control character', async () => {

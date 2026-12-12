@@ -16,7 +16,8 @@
  *   neutral-cwd.js :: neutralCwd with `--prefix <folder>`: commandFor takes only fixed words
  *   (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
  *   is already a code trust root: the engine loads plugins and tools from it. npm's stdout is never
- *   inherited or piped: under MCP the parent's stdout is the protocol. npm run through a shell (npm.cmd on
+ *   inherited or piped: under MCP the parent's stdout is the protocol. npm's environment never carries
+ *   npm_config_allow_scripts (npmEnv: EALLOWSCRIPTS under npx). npm run through a shell (npm.cmd on
  *   Windows) is never started in a network-share folder, which cmd.exe cannot use as its working folder.
  * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
  *   is stopped.
@@ -121,9 +122,35 @@ function engineVersion(deps = {}) {
   return valid(declared) ? declared : null;
 }
 
-/** The last non-empty line of `text`, ANSI and control characters removed, collapsed, at most 200 characters. */
+/** npm's closing line, which names its log file, never the cause (npm 10+ adds the path; npm 7-9 put it on the next line). */
+const LOG_TRAILER = /^npm (?:error|ERR!) A complete log of this run can be found in/i;
+
+/**
+ * The last non-empty line of `text` before npm's log trailer (LOG_TRAILER; the whole text when there is
+ * none, or when the trailer is all there is), ANSI and control characters removed, collapsed, at most 200
+ * characters.
+ */
 function lastLine(text) {
-  return text.split(/\r\n|\r|\n/).map((l) => collapseExcerpt(l)).filter(Boolean).pop() || '';
+  const lines = text.split(/\r\n|\r|\n/).map((l) => collapseExcerpt(l)).filter(Boolean);
+  const trailer = lines.findLastIndex((l) => LOG_TRAILER.test(l));
+  return (trailer > 0 ? lines[trailer - 1] : lines[lines.length - 1]) || '';
+}
+
+/** npm_config_allow_scripts in any case, `-` or `_` (npm reads both). */
+const ALLOW_SCRIPTS_KEY = /^npm_config_allow[-_]scripts$/i;
+
+/**
+ * npm's environment: a copy of `env` without npm_config_allow_scripts, every other key as given. npm exec,
+ * npm run and npx (the MCP server runs under `npx -y amicus@latest`) put the user's .npmrc `allow-scripts`
+ * into a child's environment under that key, and npm 11.16 refuses it for a project-scoped install: exit 1,
+ * `error code EALLOWSCRIPTS`, "--allow-scripts is not allowed in project-scoped installs" (measured
+ * 2026-12-12: 0.85 s under `npm exec`, success in 5.4 s under plain node). `--ignore-scripts` makes the
+ * setting moot here, and npm still reads the user's .npmrc itself.
+ */
+function npmEnv(env) {
+  const out = {};
+  for (const [key, value] of Object.entries(env)) { if (!ALLOW_SCRIPTS_KEY.test(key)) { out[key] = value; } }
+  return out;
 }
 
 /** How long the synchronous taskkill may take before it is given up. */
@@ -234,7 +261,8 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
  * @param {{version: string, timeoutMs?: number, env?: object, signal?: AbortSignal,
  *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,
  *   isFolderWritable?: Function, platform?: string, spawnSync?: Function}}} opts (platform and spawnSync: killTree's)
- *   `env` is npm's environment, passed unchanged; an aborted `signal` stops npm.
+ *   `env` is npm's environment, copied without npm_config_allow_scripts (npmEnv), never changed; an aborted
+ *   `signal` stops npm.
  * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string}>}
  */
 function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, signal, deps = {} } = {}) {
@@ -252,7 +280,7 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   // runs in %SystemRoot% instead, where `--prefix .` would install into C:\Windows. Nothing is started.
   if (cmd.shell && /^[\\/]{2}/.test(dir)) { return fail(`npm cannot run in the network-share folder ${dir} on Windows`); }
   if (signal && signal.aborted) { return fail(STOPPED); }
-  return new Promise((resolve) => superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, resolve));
+  return new Promise((resolve) => superviseNpm({ dir, cmd, env: npmEnv(env), timeoutMs, signal, deps, now, start }, resolve));
 }
 
 module.exports = { engineFolders, isFolderPrepared, isFolderWritable, NPM_ARGS, runNpmInstall, killTree, engineVersion };
