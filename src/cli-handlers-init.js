@@ -58,11 +58,15 @@ function runStep(steps, key, fn) {
  */
 async function prepareEngineStep(d, args) {
   try {
+    const check = require('./utils/doctor-engine-prepare-check');
+    // The doctor row's off switch (preparationOff): the real process.env's AMICUS_ENGINE_PREPARE=0 holds
+    // whatever the deps carry, and nothing is prepared or read.
+    if (check.preparationOff(d)) { return 'turned off'; }
     const notify = args.json ? () => {} : (line) => d.print(`  Notice: ${line}`);
     const r = await d.prepareEngine({ notify });
     if (r.state === 'disabled') { return 'turned off'; }
     if (r.state === 'failed' || r.state === 'skipped') { return `failed: ${r.cause}`; }
-    return require('./utils/doctor-engine-prepare-check').preparedMessage(r, d);
+    return check.preparedMessage(r, d);
   } catch (e) {
     return `failed: ${e.message}`;
   }

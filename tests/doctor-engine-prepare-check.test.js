@@ -2,10 +2,16 @@
 const { evaluateEnginePrepared, preparedMessage } = require('../src/utils/doctor-engine-prepare-check');
 const { collectDoctorDegrades } = require('../src/utils/doctor-degrade');
 const ep = require('../src/utils/engine-prepare');
+const ef = require('../src/utils/engine-prepare-folder');
+const { runDoctorChecks } = require('../src/cli-handlers-doctor');
+const { makeBaseDeps } = require('./helpers/doctor-base-deps');
 
 const ON = {}; // an env without AMICUS_ENGINE_PREPARE: the unit-run global setup turns it off in process.env
 // Every folder seam is injected (writability too): no test here reads, makes or writes a real folder.
+// The enabled row shapes need the off switch switched off through its seam (R13): the real decision also
+// reads process.env, which the unit-run global setup turns off.
 const deps = (over = {}) => ({
+  preparationDisabled: (env) => env.AMICUS_ENGINE_PREPARE === '0',
   env: ON,
   engineFolders: () => ['/a/opencode', '/b/.opencode'],
   isFolderPrepared: () => true,
@@ -17,6 +23,41 @@ const deps = (over = {}) => ({
 });
 
 afterEach(() => { ep._resetForTests(); jest.restoreAllMocks(); });
+
+/**
+ * R13: the global off switch holds even when a doctor caller passes its own env (as the doctor's test deps
+ * do, `env: {}`). The real module functions are spied on and made inert, so a regression fails here and still
+ * never runs npm or touches the real home.
+ */
+describe('the global off switch (R13)', () => {
+  const OFF_ROW = { id: 'engine-prepared', name: 'Engine prepared', status: 'ok', hint: null,
+    message: 'preparation turned off (AMICUS_ENGINE_PREPARE=0)' };
+  let spies;
+  beforeEach(() => {
+    spies = [
+      jest.spyOn(ep, 'prepareEngine').mockResolvedValue({ state: 'ready', folders: [] }),
+      jest.spyOn(ef, 'engineFolders').mockReturnValue([]),
+      jest.spyOn(ef, 'isFolderWritable').mockReturnValue(false),
+      jest.spyOn(ef, 'isFolderPrepared').mockReturnValue(true),
+    ];
+  });
+  const reachedNothing = () => { for (const s of spies) { expect(s).not.toHaveBeenCalled(); } };
+
+  test('this is a unit run: the global setup turned preparation off', () => {
+    expect(process.env.AMICUS_ENGINE_PREPARE).toBe('0');
+  });
+
+  test.each([[false], [true]])('evaluateEnginePrepared with env {} (fix: %s): the turned-off row, and the real path is never reached', async (fix) => {
+    expect(await evaluateEnginePrepared({ env: {}, fix })).toEqual(OFF_ROW);
+    reachedNothing();
+  });
+
+  test('runDoctorChecks --fix with the doctor test deps (env {}): the turned-off row, and the real path is never reached', async () => {
+    const checks = await runDoctorChecks({ ...makeBaseDeps(), repairElectron: jest.fn().mockResolvedValue({ repaired: false }), fix: true });
+    expect(checks.find((c) => c.id === 'engine-prepared')).toEqual(OFF_ROW);
+    reachedNothing();
+  });
+});
 
 describe('evaluateEnginePrepared', () => {
   test('disabled: ok, and no folder is read', async () => {

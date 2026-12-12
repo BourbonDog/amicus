@@ -196,7 +196,10 @@ describe('handleInit', () => {
       jest.doMock('../src/utils/doctor-summary', () => ({ summarizeDoctor: () => '' }));
       const out = []; const printed = [];
       const { handleInit } = require('../src/cli-handlers-init');
-      const code = await handleInit({ _: ['init'], ...args }, { emitJson: (o) => out.push(o), print: (l) => printed.push(l), prepareEngine });
+      // R13: the enabled step shapes switch the off switch off through its seam (the unit-run global setup
+      // turns preparation off in process.env, and init honours that).
+      const code = await handleInit({ _: ['init'], ...args },
+        { emitJson: (o) => out.push(o), print: (l) => printed.push(l), prepareEngine, preparationDisabled: () => false });
       return { code, out, printed };
     };
 
@@ -225,6 +228,37 @@ describe('handleInit', () => {
       expect(printed).toContain('  engine: prepared in 1 s');
     });
 
+    // R13: in a unit run (the global setup turns preparation off) the step is turned off, whatever env the deps
+    // carry. The real preparation and folder functions are spied on and inert: a regression fails here and
+    // still never runs npm or touches the real home.
+    test('in a unit run the step is turned off and never reaches the real preparation, even with deps carrying env {}', async () => {
+      jest.resetModules();
+      jest.doMock('../src/utils/claude-register', () => ({
+        installSkill: () => {}, installCouncilSkill: () => {}, registerClaudeCode: () => 'added',
+        registerClaudeDesktop: () => 'added', migrateLegacyMcp: () => {}, MCP_CONFIG: {},
+      }));
+      jest.doMock('../src/cli-handlers-doctor', () => ({ runDoctorChecks: async () => [] }));
+      jest.doMock('../src/utils/doctor-summary', () => ({ summarizeDoctor: () => '' }));
+      const ep = require('../src/utils/engine-prepare');
+      const ef = require('../src/utils/engine-prepare-folder');
+      const spies = [
+        jest.spyOn(ep, 'prepareEngine').mockResolvedValue({ state: 'ready', folders: [] }),
+        jest.spyOn(ef, 'engineFolders').mockReturnValue([]),
+        jest.spyOn(ef, 'isFolderWritable').mockReturnValue(false),
+        jest.spyOn(ef, 'isFolderPrepared').mockReturnValue(true),
+      ];
+      const out = [];
+      const { handleInit } = require('../src/cli-handlers-init');
+      try {
+        await handleInit({ _: ['init'], json: true }, { emitJson: (o) => out.push(o), print: () => {}, env: {} });
+        expect(process.env.AMICUS_ENGINE_PREPARE).toBe('0');
+        expect(out[0].steps.engine).toBe('turned off');
+        for (const s of spies) { expect(s).not.toHaveBeenCalled(); }
+      } finally {
+        jest.restoreAllMocks();
+      }
+    });
+
     // Final review I1 (R8): one prepared folder plus one that is not prepared and that amicus cannot write.
     // init's step and its own doctor summary agree: the folder is skipped, never "already prepared", never a warning.
     test('a folder amicus cannot write: the step names it skipped, as the doctor row does, and the summary counts no warning', async () => {
@@ -237,7 +271,8 @@ describe('handleInit', () => {
         registerClaudeDesktop: () => 'added', migrateLegacyMcp: () => {}, MCP_CONFIG: {},
       }));
       jest.doMock('../src/cli-handlers-doctor', () => ({
-        runDoctorChecks: async () => [await require('../src/utils/doctor-engine-prepare-check').evaluateEnginePrepared({ env: {}, ...seams })],
+        runDoctorChecks: async () => [await require('../src/utils/doctor-engine-prepare-check')
+          .evaluateEnginePrepared({ env: {}, preparationDisabled: () => false, ...seams })],
       }));
       // the real summary (an earlier test's doMock outlives resetModules)
       jest.doMock('../src/utils/doctor-summary', () => jest.requireActual('../src/utils/doctor-summary'));
@@ -247,8 +282,9 @@ describe('handleInit', () => {
       const out = [];
       const { handleInit } = require('../src/cli-handlers-init');
       try {
-        const code = await handleInit({ _: ['init'], json: true }, { emitJson: (o) => out.push(o), print: () => {}, prepareEngine, ...seams });
-        const row = await require('../src/utils/doctor-engine-prepare-check').evaluateEnginePrepared({ env: {}, ...seams });
+        const code = await handleInit({ _: ['init'], json: true },
+          { emitJson: (o) => out.push(o), print: () => {}, prepareEngine, preparationDisabled: () => false, ...seams });
+        const row = await require('../src/utils/doctor-engine-prepare-check').evaluateEnginePrepared({ env: {}, preparationDisabled: () => false, ...seams });
         expect(code).toBe(0);
         expect(runNpmInstall).not.toHaveBeenCalled();
         expect(out[0].steps.engine).toBe(`plugin package present in ${A}; skipped: amicus cannot write ${B} (the engine skips it too)`);

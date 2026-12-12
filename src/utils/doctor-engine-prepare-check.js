@@ -7,7 +7,7 @@
  * on its first request (engine-prepare.js :: prepareEngine, BACKLOG B-CL-32). `--fix` prepares it now, past
  * the 24 h failure back-off (`force`), with the notices of engine-prepare.js :: LINES on stderr as
  * `Notice: <line>` (stdout stays the report or the JSON). AMICUS_ENGINE_PREPARE=0 is checked first, before
- * any folder is read.
+ * any folder is read, in the doctor's env and in the real process.env alike (preparationOff).
  *
  * A folder that is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable)
  * is skipped, as prepareEngine and the engine skip it: the row names it as skipped and never warns for it,
@@ -22,7 +22,10 @@ function mods(d) {
   const prep = require('./engine-prepare');
   const folder = require('./engine-prepare-folder');
   return {
-    disabled: prep.preparationDisabled,
+    // Off when the env given OR the real process.env says AMICUS_ENGINE_PREPARE=0: a caller's own env (the
+    // doctor's test deps pass `env: {}`) never turns preparation back on where the process turned it off, as
+    // tests/setup/global-setup.js does for every unit run. `d.preparationDisabled` replaces the whole decision.
+    disabled: d.preparationDisabled || ((env) => prep.preparationDisabled(env) || prep.preparationDisabled(process.env)),
     prepareEngine: d.prepareEngine || prep.prepareEngine,
     engineFolders: d.engineFolders || folder.engineFolders,
     isPrepared: d.isFolderPrepared || folder.isFolderPrepared,
@@ -75,8 +78,17 @@ function messageFor(r, m) {
 function preparedMessage(r, d = {}) { return messageFor(r, mods(d)); }
 
 /**
- * @param {{env?: object, fix?: boolean, prepareEngine?: Function, engineFolders?: Function,
- *   isFolderPrepared?: Function, isFolderWritable?: Function, readFailureRecord?: Function,
+ * Is preparation turned off for these deps: `d.env` (else process.env) or the real process.env says
+ * AMICUS_ENGINE_PREPARE=0, or the injected `d.preparationDisabled` says so. The doctor row and `amicus init`'s
+ * engine step decide with it, before any folder is read.
+ * @param {{env?: object, preparationDisabled?: (env: object) => boolean}} [d]
+ * @returns {boolean}
+ */
+function preparationOff(d = {}) { return mods(d).disabled(d.env || process.env); }
+
+/**
+ * @param {{env?: object, fix?: boolean, preparationDisabled?: (env: object) => boolean, prepareEngine?: Function,
+ *   engineFolders?: Function, isFolderPrepared?: Function, isFolderWritable?: Function, readFailureRecord?: Function,
  *   writeStderr?: (text: string) => void}} d doctor deps (every function injectable)
  * @returns {Promise<{id: string, name: string, status: 'ok'|'warn', message: string, hint: string|null, fixed?: boolean}>}
  */
@@ -115,4 +127,4 @@ async function fixIt(m, env) {
   return { ...ROW, status: 'warn', message: `could not prepare: ${cause}`, hint: FIX_HINT };
 }
 
-module.exports = { evaluateEnginePrepared, preparedMessage };
+module.exports = { evaluateEnginePrepared, preparedMessage, preparationOff };
