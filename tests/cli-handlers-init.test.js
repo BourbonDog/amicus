@@ -225,6 +225,42 @@ describe('handleInit', () => {
       expect(printed).toContain('  engine: prepared in 1 s');
     });
 
+    // Final review I1 (R8): one prepared folder plus one that is not prepared and that amicus cannot write.
+    // init's step and its own doctor summary agree: the folder is skipped, never "already prepared", never a warning.
+    test('a folder amicus cannot write: the step names it skipped, as the doctor row does, and the summary counts no warning', async () => {
+      jest.resetModules();
+      const A = '/a/opencode';
+      const B = '/b/.opencode';
+      const seams = { engineFolders: () => [A, B], isFolderPrepared: (f) => f === A, isFolderWritable: (f) => f !== B };
+      jest.doMock('../src/utils/claude-register', () => ({
+        installSkill: () => {}, installCouncilSkill: () => {}, registerClaudeCode: () => 'added',
+        registerClaudeDesktop: () => 'added', migrateLegacyMcp: () => {}, MCP_CONFIG: {},
+      }));
+      jest.doMock('../src/cli-handlers-doctor', () => ({
+        runDoctorChecks: async () => [await require('../src/utils/doctor-engine-prepare-check').evaluateEnginePrepared({ env: {}, ...seams })],
+      }));
+      // the real summary (an earlier test's doMock outlives resetModules)
+      jest.doMock('../src/utils/doctor-summary', () => jest.requireActual('../src/utils/doctor-summary'));
+      const ep = require('../src/utils/engine-prepare');
+      const runNpmInstall = jest.fn();
+      const prepareEngine = (o) => ep.prepareEngine({ ...o, env: {}, deps: { ...seams, runNpmInstall } });
+      const out = [];
+      const { handleInit } = require('../src/cli-handlers-init');
+      try {
+        const code = await handleInit({ _: ['init'], json: true }, { emitJson: (o) => out.push(o), print: () => {}, prepareEngine, ...seams });
+        const row = await require('../src/utils/doctor-engine-prepare-check').evaluateEnginePrepared({ env: {}, ...seams });
+        expect(code).toBe(0);
+        expect(runNpmInstall).not.toHaveBeenCalled();
+        expect(out[0].steps.engine).toBe(`plugin package present in ${A}; skipped: amicus cannot write ${B} (the engine skips it too)`);
+        expect(out[0].steps.engine).toBe(row.message);
+        expect(out[0].steps.engine).not.toMatch(/already prepared/);
+        expect(row.status).toBe('ok');
+        expect(out[0].summary).toBe('doctor: all 1 checks pass');
+      } finally {
+        ep._resetForTests();
+      }
+    });
+
     test('--json prints no notices (stdout is the JSON)', async () => {
       const { printed, out } = await run({ json: true }, async ({ notify }) => { notify('Preparing the engine.'); return { state: 'prepared', ms: 1000, folders: [] }; });
       expect(printed).toEqual([]);

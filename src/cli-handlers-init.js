@@ -50,17 +50,19 @@ function runStep(steps, key, fn) {
 
 /**
  * Prepare the engine's config folders (utils/engine-prepare.js :: prepareEngine). Notices are printed as
- * `  Notice: <line>` unless --json (stdout is the JSON; the step value carries the result). Never throws.
- * @returns {Promise<string>} 'already prepared' | 'prepared in <N> s' | 'failed: <cause>' | 'turned off'
+ * `  Notice: <line>` unless --json (stdout is the JSON; the step value carries the result). A ready or
+ * prepared result is worded by utils/doctor-engine-prepare-check.js :: preparedMessage, as `doctor --fix`
+ * words it: a folder amicus cannot write is named as skipped, never as prepared. Never throws.
+ * @returns {Promise<string>} 'already prepared' | 'prepared in <N> s' (either naming any skipped folder) |
+ *   'failed: <cause>' | 'turned off'
  */
 async function prepareEngineStep(d, args) {
   try {
     const notify = args.json ? () => {} : (line) => d.print(`  Notice: ${line}`);
     const r = await d.prepareEngine({ notify });
     if (r.state === 'disabled') { return 'turned off'; }
-    if (r.state === 'prepared') { return `prepared in ${Math.max(1, Math.round(r.ms / 1000))} s`; }
     if (r.state === 'failed' || r.state === 'skipped') { return `failed: ${r.cause}`; }
-    return 'already prepared';
+    return require('./utils/doctor-engine-prepare-check').preparedMessage(r, d);
   } catch (e) {
     return `failed: ${e.message}`;
   }

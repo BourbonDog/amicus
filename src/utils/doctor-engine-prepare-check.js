@@ -5,7 +5,13 @@
  *
  * It reports whether every engine config folder holds the plugin package the engine would otherwise install
  * on its first request (engine-prepare.js :: prepareEngine, BACKLOG B-CL-32). `--fix` prepares it now, past
- * the 24 h failure back-off (`force`). AMICUS_ENGINE_PREPARE=0 is checked first, before any folder is read.
+ * the 24 h failure back-off (`force`), with the notices of engine-prepare.js :: LINES on stderr as
+ * `Notice: <line>` (stdout stays the report or the JSON). AMICUS_ENGINE_PREPARE=0 is checked first, before
+ * any folder is read.
+ *
+ * A folder that is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable)
+ * is skipped, as prepareEngine and the engine skip it: the row names it as skipped and never warns for it,
+ * and neither `--fix` nor `amicus init` (cli-handlers-init.js, through preparedMessage) calls it prepared.
  */
 'use strict';
 
@@ -20,13 +26,58 @@ function mods(d) {
     prepareEngine: d.prepareEngine || prep.prepareEngine,
     engineFolders: d.engineFolders || folder.engineFolders,
     isPrepared: d.isFolderPrepared || folder.isFolderPrepared,
+    isWritable: d.isFolderWritable || folder.isFolderWritable,
     readFailure: d.readFailureRecord || prep.readFailureRecord,
+    writeStderr: d.writeStderr || ((text) => process.stderr.write(text)),
   };
 }
 
 /**
+ * Each folder as prepareEngine sees it: prepared; skipped (not prepared, and amicus cannot write it,
+ * probed only for a folder that is not prepared); or unprepared (not prepared and writable: the only kind
+ * that warns).
+ */
+function sortFolders(folders, m) {
+  const s = { prepared: [], skipped: [], unprepared: [] };
+  for (const f of folders) {
+    if (m.isPrepared(f)) { s.prepared.push(f); } else if (m.isWritable(f)) { s.unprepared.push(f); } else { s.skipped.push(f); }
+  }
+  return s;
+}
+
+const skippedText = (skipped) => `skipped: amicus cannot write ${skipped.join(', ')} (the engine skips ${skipped.length > 1 ? 'them' : 'it'} too)`;
+
+/** The ok message when no writable folder is left unprepared. */
+function readyText(s) {
+  const parts = [];
+  if (s.prepared.length) { parts.push(`plugin package present in ${s.prepared.join(', ')}`); }
+  if (s.skipped.length) { parts.push(skippedText(s.skipped)); }
+  return parts.join('; ') || 'no engine folder to prepare';
+}
+
+function messageFor(r, m) {
+  const s = sortFolders((r && r.folders) || [], m);
+  if (r.state === 'prepared') {
+    const took = `prepared in ${Math.max(1, Math.round(r.ms / 1000))} s`;
+    return s.skipped.length ? `${took}; ${skippedText(s.skipped)}` : took;
+  }
+  return s.skipped.length ? readyText(s) : 'already prepared';
+}
+
+/**
+ * The words for a preparation that ended 'ready' or 'prepared', shared by `doctor --fix` and `amicus init`'s
+ * engine step so the two never disagree: a skipped folder is named as skipped, never as prepared. Reads only
+ * the folders prepareEngine returned (`r.folders`).
+ * @param {{state: string, ms?: number, folders?: string[]}} r prepareEngine's result
+ * @param {{isFolderPrepared?: Function, isFolderWritable?: Function}} [d] injectable folder checks
+ * @returns {string} 'already prepared' | 'prepared in <N> s', each with the skipped folders when there are any
+ */
+function preparedMessage(r, d = {}) { return messageFor(r, mods(d)); }
+
+/**
  * @param {{env?: object, fix?: boolean, prepareEngine?: Function, engineFolders?: Function,
- *   isFolderPrepared?: Function, readFailureRecord?: Function}} d doctor deps (all four functions injectable)
+ *   isFolderPrepared?: Function, isFolderWritable?: Function, readFailureRecord?: Function,
+ *   writeStderr?: (text: string) => void}} d doctor deps (every function injectable)
  * @returns {Promise<{id: string, name: string, status: 'ok'|'warn', message: string, hint: string|null, fixed?: boolean}>}
  */
 async function evaluateEnginePrepared(d) {
@@ -36,24 +87,32 @@ async function evaluateEnginePrepared(d) {
     return { ...ROW, status: 'ok', message: 'preparation turned off (AMICUS_ENGINE_PREPARE=0)', hint: null };
   }
   if (d.fix) { return fixIt(m, env); }
-  const folders = m.engineFolders({ env });
-  const unprepared = folders.filter((f) => !m.isPrepared(f));
-  if (unprepared.length === 0) {
-    return { ...ROW, status: 'ok', message: `plugin package present in ${folders.join(', ')}`, hint: null };
+  const s = sortFolders(m.engineFolders({ env }), m);
+  if (s.unprepared.length === 0) {
+    return { ...ROW, status: 'ok', message: readyText(s), hint: null };
   }
   const rec = m.readFailure();
   const failed = rec ? `; last attempt failed ${rec.when}: ${rec.cause}` : '';
-  return { ...ROW, status: 'warn', message: `not prepared: ${unprepared[0]}${failed}`, hint: FIX_HINT };
+  return { ...ROW, status: 'warn', message: `not prepared: ${s.unprepared[0]}${failed}`, hint: FIX_HINT };
+}
+
+/** `--fix`'s notice sink: `Notice: <line>` on stderr, each line once; a dead stderr never stops the repair. */
+function noticeSink(m) {
+  const seen = new Set();
+  return (line) => {
+    if (seen.has(line)) { return; }
+    seen.add(line);
+    try { m.writeStderr(`Notice: ${line}\n`); } catch { /* the row still reports the result */ }
+  };
 }
 
 async function fixIt(m, env) {
-  const r = await m.prepareEngine({ force: true, env });
+  const r = await m.prepareEngine({ force: true, env, notify: noticeSink(m) });
   if (r && (r.state === 'ready' || r.state === 'prepared')) {
-    const note = r.state === 'prepared' ? `prepared in ${Math.max(1, Math.round(r.ms / 1000))} s` : 'already prepared';
-    return { ...ROW, status: 'ok', message: note, hint: null, fixed: r.state === 'prepared' };
+    return { ...ROW, status: 'ok', message: messageFor(r, m), hint: null, fixed: r.state === 'prepared' };
   }
   const cause = (r && r.cause) || 'unknown cause';
   return { ...ROW, status: 'warn', message: `could not prepare: ${cause}`, hint: FIX_HINT };
 }
 
-module.exports = { evaluateEnginePrepared };
+module.exports = { evaluateEnginePrepared, preparedMessage };

@@ -1,16 +1,22 @@
 'use strict';
-const { evaluateEnginePrepared } = require('../src/utils/doctor-engine-prepare-check');
+const { evaluateEnginePrepared, preparedMessage } = require('../src/utils/doctor-engine-prepare-check');
 const { collectDoctorDegrades } = require('../src/utils/doctor-degrade');
+const ep = require('../src/utils/engine-prepare');
 
 const ON = {}; // an env without AMICUS_ENGINE_PREPARE: the unit-run global setup turns it off in process.env
+// Every folder seam is injected (writability too): no test here reads, makes or writes a real folder.
 const deps = (over = {}) => ({
   env: ON,
   engineFolders: () => ['/a/opencode', '/b/.opencode'],
   isFolderPrepared: () => true,
+  isFolderWritable: () => true,
   readFailureRecord: () => null,
   prepareEngine: jest.fn(),
+  writeStderr: jest.fn(),
   ...over,
 });
+
+afterEach(() => { ep._resetForTests(); jest.restoreAllMocks(); });
 
 describe('evaluateEnginePrepared', () => {
   test('disabled: ok, and no folder is read', async () => {
@@ -72,6 +78,106 @@ describe('evaluateEnginePrepared', () => {
     const prepareEngine = jest.fn().mockResolvedValue({ state: 'ready', folders: [] });
     const row = await evaluateEnginePrepared(deps({ fix: true, prepareEngine }));
     expect(row.status).toBe('ok');
+    expect(row.message).toBe('already prepared');
     expect(collectDoctorDegrades([row])).toEqual([]);
+  });
+});
+
+/**
+ * R8 (final review I1): a folder that is not prepared and that amicus cannot write is skipped, as the engine
+ * skips it. It is never a warning, and nothing calls it prepared.
+ */
+describe('a folder amicus cannot write (R8)', () => {
+  const A = '/a/opencode';
+  const B = '/b/.opencode'; // not prepared, and amicus cannot write it
+  const SKIPPED_B = `skipped: amicus cannot write ${B} (the engine skips it too)`;
+  const seams = () => ({
+    engineFolders: () => [A, B],
+    isFolderPrepared: jest.fn((f) => f === A),
+    isFolderWritable: jest.fn((f) => f !== B),
+  });
+
+  test('plain doctor: ok, naming the prepared folder and the skipped one; writability probed only when not prepared', async () => {
+    const s = seams();
+    const row = await evaluateEnginePrepared(deps(s));
+    expect(row).toEqual({ id: 'engine-prepared', name: 'Engine prepared', status: 'ok', hint: null,
+      message: `plugin package present in ${A}; ${SKIPPED_B}` });
+    expect(s.isFolderWritable.mock.calls.map((c) => c[0])).toEqual([B]);
+  });
+
+  test('plain doctor: the only folder skipped is ok too', async () => {
+    const row = await evaluateEnginePrepared(deps({ engineFolders: () => [B], isFolderPrepared: () => false, isFolderWritable: () => false }));
+    expect(row).toMatchObject({ status: 'ok', hint: null, message: SKIPPED_B });
+  });
+
+  test('plain doctor: a writable unprepared folder still warns, and it is the one named', async () => {
+    const row = await evaluateEnginePrepared(deps({
+      engineFolders: () => [B, A], isFolderPrepared: () => false, isFolderWritable: (f) => f !== B,
+    }));
+    expect(row).toMatchObject({ status: 'warn', message: `not prepared: ${A}` });
+  });
+
+  test('--fix through the real prepareEngine: ready, the same message as plain doctor, never "already prepared"', async () => {
+    const s = seams();
+    const runNpmInstall = jest.fn();
+    const prepareEngine = (o) => ep.prepareEngine({ ...o, deps: { ...s, runNpmInstall } });
+    const fixed = await evaluateEnginePrepared(deps({ ...s, fix: true, prepareEngine }));
+    const plain = await evaluateEnginePrepared(deps(s));
+    expect(runNpmInstall).not.toHaveBeenCalled();
+    expect(fixed).toEqual({ id: 'engine-prepared', name: 'Engine prepared', status: 'ok', hint: null, fixed: false,
+      message: `plugin package present in ${A}; ${SKIPPED_B}` });
+    expect(fixed.message).toBe(plain.message);
+    expect(fixed.message).not.toMatch(/already prepared/);
+    expect(collectDoctorDegrades([fixed])).toEqual([]);
+  });
+
+  test('--fix that installed into one folder still names the skipped one', async () => {
+    const s = seams();
+    const prepareEngine = jest.fn().mockResolvedValue({ state: 'prepared', ms: 6200, folders: [A, B] });
+    const row = await evaluateEnginePrepared(deps({ ...s, fix: true, prepareEngine }));
+    expect(row).toMatchObject({ status: 'ok', fixed: true, message: `prepared in 6 s; ${SKIPPED_B}` });
+  });
+
+  test('preparedMessage (init shares it): ready with nothing skipped is "already prepared"; it reads only the result\'s folders', () => {
+    const s = seams();
+    expect(preparedMessage({ state: 'ready', folders: [A] }, s)).toBe('already prepared');
+    expect(preparedMessage({ state: 'ready', folders: [] }, s)).toBe('already prepared');
+    expect(preparedMessage({ state: 'ready', folders: [A, B] }, s)).toBe(`plugin package present in ${A}; ${SKIPPED_B}`);
+    expect(preparedMessage({ state: 'prepared', ms: 400, folders: [A] }, s)).toBe('prepared in 1 s');
+  });
+});
+
+/** Final review I2: `doctor --fix` prepares visibly, on stderr; stdout stays the report or the JSON. */
+describe('doctor --fix notices', () => {
+  test('START then DONE go to the injected stderr as "Notice: <line>", each once, and nothing to stdout', async () => {
+    const stdout = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const writeStderr = jest.fn();
+    const prepareEngine = jest.fn(async ({ notify }) => {
+      notify(ep.LINES.START('/a/opencode'));
+      notify(ep.LINES.START('/a/opencode'));
+      await new Promise((r) => { setImmediate(r); });
+      notify(ep.LINES.DONE(6));
+      return { state: 'prepared', ms: 6200, folders: [] };
+    });
+    const row = await evaluateEnginePrepared(deps({ fix: true, prepareEngine, writeStderr }));
+    expect(writeStderr.mock.calls.map((c) => c[0])).toEqual([
+      `Notice: ${ep.LINES.START('/a/opencode')}\n`,
+      `Notice: ${ep.LINES.DONE(6)}\n`,
+    ]);
+    expect(stdout).not.toHaveBeenCalled();
+    expect(row).toMatchObject({ status: 'ok', fixed: true });
+  });
+
+  test('a dead stderr never stops the repair', async () => {
+    const writeStderr = jest.fn(() => { throw new Error('EPIPE'); });
+    const prepareEngine = jest.fn(async ({ notify }) => { notify(ep.LINES.DONE(1)); return { state: 'prepared', ms: 900, folders: [] }; });
+    await expect(evaluateEnginePrepared(deps({ fix: true, prepareEngine, writeStderr }))).resolves.toMatchObject({ status: 'ok' });
+  });
+
+  test('plain doctor prepares nothing and prints nothing', async () => {
+    const d = deps({ isFolderPrepared: () => false });
+    await evaluateEnginePrepared(d);
+    expect(d.prepareEngine).not.toHaveBeenCalled();
+    expect(d.writeStderr).not.toHaveBeenCalled();
   });
 });
