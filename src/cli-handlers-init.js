@@ -21,6 +21,7 @@ function realDeps() {
     summarizeDoctor: (c) => require('./utils/doctor-summary').summarizeDoctor(c),
     print: (l) => process.stdout.write(`${l}\n`),
     emitJson: (o) => process.stdout.write(`${JSON.stringify(o, null, 2)}\n`),
+    prepareEngine: (o) => require('./utils/engine-prepare').prepareEngine(o),
   };
 }
 
@@ -48,6 +49,24 @@ function runStep(steps, key, fn) {
 }
 
 /**
+ * Prepare the engine's config folders (utils/engine-prepare.js :: prepareEngine). Notices are printed as
+ * `  Notice: <line>` unless --json (stdout is the JSON; the step value carries the result). Never throws.
+ * @returns {Promise<string>} 'already prepared' | 'prepared in <N> s' | 'failed: <cause>' | 'turned off'
+ */
+async function prepareEngineStep(d, args) {
+  try {
+    const notify = args.json ? () => {} : (line) => d.print(`  Notice: ${line}`);
+    const r = await d.prepareEngine({ notify });
+    if (r.state === 'disabled') { return 'turned off'; }
+    if (r.state === 'prepared') { return `prepared in ${Math.max(1, Math.round(r.ms / 1000))} s`; }
+    if (r.state === 'failed' || r.state === 'skipped') { return `failed: ${r.cause}`; }
+    return 'already prepared';
+  } catch (e) {
+    return `failed: ${e.message}`;
+  }
+}
+
+/**
  * @param {{_:string[], claude?:boolean, desktop?:boolean, json?:boolean}} args
  * @param {object} [deps] DI overrides (reg/runDoctorChecks/summarizeDoctor/print/emitJson)
  * @returns {Promise<number>} exit code (0 ok, 1 a target genuinely failed)
@@ -63,6 +82,9 @@ async function handleInit(args, deps = {}) {
   if (both || args.claude) { ok = runStep(steps, 'claudeCode', () => d.reg.registerClaudeCode()) && ok; }
   if (both || args.desktop) { ok = runStep(steps, 'claudeDesktop', () => d.reg.registerClaudeDesktop()) && ok; }
   ok = runStep(steps, 'legacyMigration', () => { d.reg.migrateLegacyMcp(); }) && ok;
+
+  // The engine's one-time preparation: never changes `ok` (registration is what init is for).
+  steps.engine = await prepareEngineStep(d, args);
 
   // Guarded polish: a bug in the doctor check / summary formatting must never
   // crash `init` itself — registration already happened above; the summary
