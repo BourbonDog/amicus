@@ -16,7 +16,8 @@
  *   neutral-cwd.js :: neutralCwd with `--prefix <folder>`: commandFor takes only fixed words
  *   (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
  *   is already a code trust root: the engine loads plugins and tools from it. npm's stdout is never
- *   inherited or piped: under MCP the parent's stdout is the protocol.
+ *   inherited or piped: under MCP the parent's stdout is the protocol. npm run through a shell (npm.cmd on
+ *   Windows) is never started in a network-share folder, which cmd.exe cannot use as its working folder.
  * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
  *   is stopped.
  */
@@ -247,6 +248,9 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   let cmd;
   try { cmd = (deps.commandFor || require('./program-path').commandFor)('npm', args); } catch { cmd = null; }
   if (!cmd) { return fail(NOT_STARTED); }
+  // npm.cmd runs under cmd.exe, which cannot use a network share (\\server\share) as its working folder: it
+  // runs in %SystemRoot% instead, where `--prefix .` would install into C:\Windows. Nothing is started.
+  if (cmd.shell && /^[\\/]{2}/.test(dir)) { return fail(`npm cannot run in the network-share folder ${dir} on Windows`); }
   if (signal && signal.aborted) { return fail(STOPPED); }
   return new Promise((resolve) => superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, resolve));
 }

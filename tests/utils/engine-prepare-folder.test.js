@@ -332,6 +332,29 @@ describe('runNpmInstall', () => {
     expect(deps.spawn).not.toHaveBeenCalled();
   });
 
+  // Final review M5: cmd.exe cannot use a \\server\share working folder; it silently runs in %SystemRoot%,
+  // where `--prefix .` would install into C:\Windows. So npm through a shell never starts in one.
+  test.each([
+    '\\\\server\\share\\opencode',
+    '//server/share/opencode',
+  ])('a network-share folder (%s) with npm run through a shell: the exact cause, and nothing spawned', async (dir) => {
+    const { deps } = rig(fakeChild(), {
+      isFolderWritable: jest.fn(() => true),
+      commandFor: jest.fn(() => ({ command: 'C:\\Program Files\\nodejs\\npm.cmd install', args: [], shell: true })),
+    });
+    const r = await ef.runNpmInstall(dir, { version: V, deps });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: `npm cannot run in the network-share folder ${dir} on Windows` });
+    expect(deps.spawn).not.toHaveBeenCalled();
+  });
+
+  test('a network-share folder with npm started directly (no shell) still runs npm', async () => {
+    const dir = '\\\\server\\share\\opencode';
+    const { deps, calls } = rig(fakeChild(), { isFolderWritable: jest.fn(() => true) });
+    const r = await ef.runNpmInstall(dir, { version: V, deps });
+    expect(r.ok).toBe(true);
+    expect(calls[0].opts.cwd).toBe(dir);
+  });
+
   test('an invalid version: no npm, no throw', async () => {
     const { deps } = rig(fakeChild());
     const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: '1.18.15; rm', deps });
