@@ -48,7 +48,7 @@ function writePrepared(folder) {
  * Injected seams. npm is a fake child that closes with `code` (after writing the prepared folder when it
  * succeeds), or never closes when `close` is false; `spawned` resolves when it starts.
  */
-function rig({ code = 0, stderr = '', close = true, acquire } = {}) {
+function rig({ code = 0, sig = null, stderr = '', close = true, acquire } = {}) {
   const calls = { notify: [], spawn: [], killTree: [], release: 0 };
   let spawned;
   const started = new Promise((r) => { spawned = r; });
@@ -68,7 +68,7 @@ function rig({ code = 0, stderr = '', close = true, acquire } = {}) {
         process.nextTick(() => {
           if (stderr) { child.stderr.emit('data', Buffer.from(stderr)); }
           if (code === 0) { writePrepared(opts.cwd); }
-          child.emit('close', code, null);
+          child.emit('close', code, sig);
         });
       }
       spawned(child);
@@ -131,6 +131,44 @@ describe('prepareEngine', () => {
     const stored = JSON.parse(fs.readFileSync(failureFile(), 'utf8'));
     expect(stored).toEqual({ at: expect.any(Number), cause, folder: dir });
     expect(ep.readFailureRecord()).toEqual({ ...stored, when: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/) });
+  });
+
+  // Follow-up G1: a Ctrl+C reaches npm (not detached) while amicus survives it (the council run's SIGINT
+  // handler). npm ended by a signal or a console interrupt is stopped, as an abort is: no record, no FAILED.
+  test.each([
+    ['a signal (POSIX)', null, 'SIGINT'],
+    ['exit 130', 130, null],
+    ['0xC000013A (Windows console Ctrl+C)', 3221225786, null],
+  ])('npm ended by %s: no failure record, no FAILED line, and the next run tries again', async (_what, code, sig) => {
+    const { deps, calls, notify } = rig({ code, sig });
+    const r = await ep.prepareEngine({ notify, env: ON, deps });
+    expect(r.state).toBe('failed');
+    expect(calls.notify).toEqual([ep.LINES.START(dir)]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+    expect(calls.release).toBe(1);
+    const again = rig();
+    expect((await ep.prepareEngine({ notify: again.notify, env: ON, deps: again.deps })).state).toBe('prepared');
+    expect(again.calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+  });
+
+  test('the time limit is our own kill: it still records "did not finish within" and says FAILED', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      let t = 1000;
+      const { deps, calls, started, notify } = rig({ close: false });
+      deps.now = () => t;
+      const pending = ep.prepareEngine({ notify, env: ON, deps });
+      await started;
+      t += ep.PREPARE_TIMEOUT_MS;
+      jest.advanceTimersByTime(1000);
+      const r = await pending;
+      expect(r.cause).toBe('npm did not finish within 300 s');
+      expect(calls.killTree).toHaveLength(1);
+      expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(r.cause)]);
+      expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8')).cause).toBe(r.cause);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   // Council F1: the record is written while the lock is still held. A process that takes the lock the moment it

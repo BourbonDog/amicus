@@ -203,14 +203,14 @@ describe('NPM_ARGS', () => {
 });
 
 /** A child npm: closes with `code` after writing `stderr` (in chunks), unless `close` is false. */
-function fakeChild({ code = 0, stderr = [], close = true, pid = 4242 } = {}) {
+function fakeChild({ code = 0, sig = null, stderr = [], close = true, pid = 4242 } = {}) {
   const child = new EventEmitter();
   child.pid = pid;
   child.stderr = new EventEmitter();
   if (close) {
     process.nextTick(() => {
       for (const chunk of [].concat(stderr)) { child.stderr.emit('data', Buffer.from(chunk)); }
-      child.emit('close', code, null);
+      child.emit('close', code, sig);
     });
   }
   return child;
@@ -271,7 +271,8 @@ describe('runNpmInstall', () => {
     const dir = path.join(tmp, 'oc');
     const { deps } = rig(fakeChild(), { isFolderPrepared: undefined });
     const r = await ef.runNpmInstall(dir, { version: V, deps });
-    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: `npm finished but ${dir} does not hold the plugin package` });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number),
+      cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file)` });
   });
 
   test('exit 0 with the folder prepared: ok (the real check by default), and the check is of that folder', async () => {
@@ -284,6 +285,35 @@ describe('runNpmInstall', () => {
     const injected = rig(fakeChild(), { isFolderPrepared: jest.fn(() => true) });
     await ef.runNpmInstall(dir, { version: V, deps: injected.deps });
     expect(injected.deps.isFolderPrepared).toHaveBeenCalledWith(dir, { fs: undefined });
+  });
+
+  // Follow-up G1: npm ended by a signal or a console interrupt (a terminal's Ctrl+C reaches it now that it is not
+  // detached) is STOPPED, as an abort is: the result says so, and prepareEngine records no failure for it.
+  test.each([
+    ['a signal (POSIX)', null, 'SIGINT'],
+    ['exit 130 (npm caught SIGINT)', 130, null],
+    ['0xC000013A (Windows console Ctrl+C)', 3221225786, null],
+    ['0xC000013A, signed', -1073741510, null],
+  ])('npm ended by %s: stopped, not failed', async (_what, code, sig) => {
+    const { deps } = rig(fakeChild({ code, sig }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r).toEqual({ ok: false, stopped: true, ms: expect.any(Number), cause: `npm was interrupted (${sig || code})` });
+    expect(deps.isFolderPrepared).not.toHaveBeenCalled();
+  });
+
+  test('an ordinary failure, and the time limit (our own kill), are not "stopped"', async () => {
+    const failed = await ef.runNpmInstall(path.join(tmp, 'a'), { version: V, deps: rig(fakeChild({ code: 1 })).deps });
+    expect(failed.stopped).toBeUndefined();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    let t = 1000;
+    const { deps } = rig(fakeChild({ close: false, pid: 779 }), { now: () => t });
+    const pending = ef.runNpmInstall(path.join(tmp, 'b'), { version: V, deps });
+    t += 300001;
+    jest.advanceTimersByTime(1000);
+    const r = await pending;
+    expect(deps.killTree).toHaveBeenCalledWith(779);
+    expect(r).toEqual({ ok: false, ms: 300001, cause: 'npm did not finish within 300 s' });
+    expect(r.stopped).toBeUndefined();
   });
 
   test('a non-zero exit is the exit cause; the folder is not checked', async () => {
@@ -395,6 +425,7 @@ describe('runNpmInstall', () => {
     expect(deps.killTree).toHaveBeenCalledWith(778);
     expect(r.ok).toBe(false);
     expect(r.cause).toBe('the preparation was stopped');
+    expect(r.stopped).toBe(true);
   });
 
   test('a folder named "with space é" is the working folder and never an argument (Review Focus 1)', async () => {

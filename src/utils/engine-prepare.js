@@ -11,7 +11,8 @@
  *   is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped,
  *   as the engine skips it: no line, no npm, no failure record (a debug log only); preparationState lists it.
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder };
- *   engine-prepare-record.js); npm's failure before the folder's lock is released. For
+ *   engine-prepare-record.js); an npm failure is recorded before the folder's lock is released, and an npm
+ *   that was aborted or interrupted (a Ctrl+C) is not recorded at all. For
  *   24 h after it, runs do not retry unless `force` (doctor --fix), and neither does a run that waited on the
  *   lock of the process that failed: a later process says SKIPPED once; the process that already said
  *   FAILED says nothing more. A success removes the record.
@@ -118,9 +119,10 @@ async function prepareFolder(ctx, folder, version) {
     const opts = { version, timeoutMs: PREPARE_TIMEOUT_MS, env: ctx.env, signal: ctx.controller.signal, deps: ctx.deps };
     const r = await ctx.install(folder, opts);
     if (r.ok) { return { installed: true }; }
-    const stopped = ctx.controller.signal.aborted;
-    // Recorded while the lock is still held (`finally` releases it): a process that takes the lock next finds
-    // the record and says SKIPPED; it never starts a second npm that is bound to fail.
+    // Stopped: aborted, or npm ended by an interrupt (a Ctrl+C amicus survived; engine-prepare-folder.js ::
+    // runNpmInstall says `stopped`). Nothing is recorded for it. A failure is recorded while the lock is still
+    // held (`finally` releases it): a process that takes the lock next finds it and says SKIPPED, never a second npm.
+    const stopped = ctx.controller.signal.aborted || r.stopped === true;
     if (!stopped) { writeFailureRecord({ at: ctx.now(), cause: r.cause, folder }); }
     return { error: r.cause, stopped, recorded: !stopped };
   } finally {

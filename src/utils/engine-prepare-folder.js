@@ -213,12 +213,17 @@ function exitCause(code, sig, tail) {
   return line ? `npm exited with code ${shown}: ${line}` : `npm exited with code ${shown}`;
 }
 
+/** npm ended by a signal, by exit 130 (SIGINT caught) or by 0xC000013A (a Windows console Ctrl+C, either sign). */
+const interrupted = (code, sig) => (code === null || code === undefined ? Boolean(sig) : [130, 3221225786, -1073741510].includes(code));
+
 /**
  * Start npm and watch it until it exits, its time is up or `signal` aborts; `done` gets the result once.
  * The clock is read once a second (at most), so a clock past the time limit stops npm within a second.
  * npm is never detached: in a process group of its own (POSIX) a terminal's Ctrl+C would not reach it, and it
- * would go on installing after amicus died while the next run read the lock as stale. Exit 0 counts only when
- * the folder then passes isFolderPrepared: an inherited setting (npm_config_dry_run) exits 0 having written nothing.
+ * would go on installing after amicus died while the next run read the lock as stale. So a Ctrl+C that amicus
+ * survives (a council run's SIGINT handler) ends npm: `interrupted` gives `stopped`, as an abort does, and no
+ * failure is recorded. The time limit's kill is ours and keeps its cause (settled before npm closes). Exit 0
+ * counts only when the folder then passes isFolderPrepared: an inherited npm_config_dry_run exits 0 having written nothing.
  */
 function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, done) {
   let child = null;
@@ -232,12 +237,12 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
     if (signal) { signal.removeEventListener('abort', onAbort); }
     done({ ...result, ms: now() - start });
   };
-  const stop = (cause) => {
+  const stop = (cause, extra) => {
     const kill = deps.killTree || ((pid) => killTree(pid, { platform: deps.platform, spawnSync: deps.spawnSync }));
     try { kill(child.pid); } catch { /* best effort */ }
-    finish({ ok: false, cause });
+    finish({ ok: false, cause, ...extra });
   };
-  function onAbort() { stop(STOPPED); }
+  function onAbort() { stop(STOPPED, { stopped: true }); }
   try {
     child = (deps.spawn || require('child_process').spawn)(cmd.command, cmd.args, {
       cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: cmd.shell, windowsHide: true, detached: false,
@@ -253,8 +258,9 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
   }
   const prepared = () => (deps.isFolderPrepared || isFolderPrepared)(dir, { fs: deps.fs });
   child.on('close', (code, sig) => {
+    if (interrupted(code, sig)) { finish({ ok: false, stopped: true, cause: `npm was interrupted (${sig || code})` }); return; }
     if (code !== 0) { finish({ ok: false, cause: exitCause(code, sig, tail) }); return; }
-    finish(prepared() ? { ok: true } : { ok: false, cause: `npm finished but ${dir} does not hold the plugin package` });
+    finish(prepared() ? { ok: true } : { ok: false, cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file)` });
   });
   timer = setInterval(() => { if (now() - start >= timeoutMs) { stop(`npm did not finish within ${timeoutMs / 1000} s`); } },
     Math.max(1, Math.min(1000, timeoutMs)));
@@ -271,12 +277,12 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
  *   (platform and spawnSync: killTree's)
  *   `env` is npm's environment, copied without npm_config_allow_scripts (npmEnv), never changed; an aborted
  *   `signal` stops npm.
- * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string}>}
+ * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string, stopped?: true}>} stopped: aborted or interrupted
  */
 function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, signal, deps = {} } = {}) {
   const now = deps.now || Date.now;
   const start = now();
-  const fail = (cause) => Promise.resolve({ ok: false, ms: now() - start, cause });
+  const fail = (cause, extra) => Promise.resolve({ ok: false, ms: now() - start, cause, ...extra });
   let args;
   try { args = NPM_ARGS(version); } catch { return fail(VERSION_UNREAD); }
   // Defensive: prepareEngine never chooses a folder this check rejects (engine-prepare.js :: prepare).
@@ -287,7 +293,7 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   // npm.cmd runs under cmd.exe, which cannot use a network share (\\server\share) as its working folder: it
   // runs in %SystemRoot% instead, where `--prefix .` would install into C:\Windows. Nothing is started.
   if (cmd.shell && /^[\\/]{2}/.test(dir)) { return fail(`npm cannot run in the network-share folder ${dir} on Windows`); }
-  if (signal && signal.aborted) { return fail(STOPPED); }
+  if (signal && signal.aborted) { return fail(STOPPED, { stopped: true }); }
   return new Promise((resolve) => superviseNpm({ dir, cmd, env: npmEnv(env), timeoutMs, signal, deps, now, start }, resolve));
 }
 

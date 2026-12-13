@@ -1,10 +1,12 @@
 /**
- * The failure record of engine preparation (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that
- * file under the 300-line gate: `getConfigDir()/engine-prepare-failure.json`, holding { at, cause, folder }.
+ * Engine preparation's failure record (BACKLOG B-CL-32 (a)).
  *
- * engine-prepare.js :: prepareEngine writes it while it still holds the folder's lock, so a process that takes
- * the lock next finds it and does not run npm again. For 24 h after it, runs do not retry unless forced
- * (doctor --fix); a success removes it. Nothing here throws.
+ * The record is `getConfigDir()/engine-prepare-failure.json`, holding { at, cause, folder }. It was split out of
+ * engine-prepare.js to keep that file under the 300-line gate. engine-prepare.js :: prepareFolder writes an npm
+ * failure while it still holds the folder's lock, so a process that takes the lock next finds it and does not
+ * run npm again; the other failures (the lock not taken, the engine version unread, a throw) are written
+ * without a lock held. An aborted or interrupted npm is not recorded. For 24 h after a record, runs do not
+ * retry unless forced (doctor --fix); a success removes it. Nothing here throws.
  */
 'use strict';
 
