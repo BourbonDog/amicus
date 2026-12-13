@@ -384,9 +384,11 @@ describe('runNpmInstall', () => {
     expect(deps.isFolderPrepared).not.toHaveBeenCalled();
   });
 
-  test('an ordinary failure, and the time limit (our own kill), are not "stopped"', async () => {
+  // R6: `timedOut` marks the time limit's kill only, so engine-prepare.js :: prepareFolder can tell it from other failures
+  test('an ordinary failure, and the time limit (our own kill), are not "stopped"; only the time limit is "timedOut"', async () => {
     const failed = await ef.runNpmInstall(path.join(tmp, 'a'), { version: V, deps: rig(fakeChild({ code: 1 })).deps });
     expect(failed.stopped).toBeUndefined();
+    expect(failed.timedOut).toBeUndefined();
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     let t = 1000;
     const { deps } = rig(fakeChild({ close: false, pid: 779 }), { now: () => t });
@@ -395,7 +397,7 @@ describe('runNpmInstall', () => {
     jest.advanceTimersByTime(1000);
     const r = await pending;
     expect(deps.killTree).toHaveBeenCalledWith(779);
-    expect(r).toEqual({ ok: false, ms: 300001, cause: 'npm did not finish within 300 s' });
+    expect(r).toEqual({ ok: false, ms: 300001, cause: 'npm did not finish within 300 s', timedOut: true });
     expect(r.stopped).toBeUndefined();
   });
 
@@ -533,7 +535,7 @@ describe('runNpmInstall', () => {
     jest.advanceTimersByTime(1000);
     const r = await pending;
     expect(deps.killTree).toHaveBeenCalledWith(777);
-    expect(r).toEqual({ ok: false, ms: 300001, cause: 'npm did not finish within 300 s' });
+    expect(r).toEqual({ ok: false, ms: 300001, cause: 'npm did not finish within 300 s', timedOut: true });
   });
 
   test('an aborted signal stops npm and its children', async () => {
@@ -547,6 +549,7 @@ describe('runNpmInstall', () => {
     expect(r.ok).toBe(false);
     expect(r.cause).toBe('the preparation was stopped');
     expect(r.stopped).toBe(true);
+    expect(r.timedOut).toBeUndefined();
   });
 
   test('a folder named "with space é" is the working folder and never an argument (Review Focus 1)', async () => {

@@ -6,11 +6,17 @@
  * - prepareEngine checks each folder of engine-prepare-folder.js :: engineFolders the way the engine does
  *   (engine-prepare-folder.js :: isFolderPrepared) and, for one that passes, whether another amicus is still
  *   installing into it (K1: engine-prepare-lock.js :: isLockLive, read-only). A prepared folder costs a few file
- *   reads and prints nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried every second
- *   while another process holds it), it runs npm (engine-prepare-folder.js :: runNpmInstall) with the
- *   lines in LINES: START per folder installed into, WAIT once while blocked, DONE or FAILED. A folder that
+ *   reads and prints nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried
+ *   every second while another process holds it: engine-prepare-lock.js :: takeLock), it runs npm
+ *   (engine-prepare-folder.js :: runNpmInstall) with the lines in LINES: START per folder installed into, WAIT
+ *   once while blocked, DONE or FAILED. A folder that
  *   is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped,
  *   as the engine skips it: no line, no npm, no failure record (a debug log only); preparationState lists it.
+ * - One deadline, PREPARE_TIMEOUT_MS after the start (context's `deadline`), bounds the whole preparation: every
+ *   folder's lock wait and npm get only the time that remains (npm's in whole seconds, rounded down); with under a
+ *   second left for npm, it is not started (OUT_OF_TIME). Three FAILED results record nothing, as none shows npm
+ *   cannot prepare the folder: a wait on another process's lock that reaches the deadline (ruling R2: the holder
+ *   records its own outcome), OUT_OF_TIME (R3), and an npm timeout on a budget the deadline cut short (R6).
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder };
  *   engine-prepare-record.js); an npm failure is recorded before the folder's lock is released, and an npm
  *   that was aborted or interrupted (a Ctrl+C) is not recorded at all. For
@@ -32,14 +38,13 @@
 const ef = require('./engine-prepare-folder');
 const { FAILURE_FILE, writeFailureRecord, clearFailureRecord, readFailureRecord } = require('./engine-prepare-record');
 const { collapseExcerpt } = require('./text-sanitize');
-const { lockHeld, takeFolderLock, isLockLive, _resetForTests: resetLocks } = require('./engine-prepare-lock');
+const { lockHeld, takeLock, isLockLive, _resetForTests: resetLocks } = require('./engine-prepare-lock');
 
 const PREPARE_TIMEOUT_MS = 300000;
 const FAILURE_BACKOFF_MS = 86400000;
 const PREPARING_TEXT = 'preparing the engine (one time)';
-const LOCK_RETRY_MS = 1000;
 const VERSION_UNREAD = 'the engine version could not be read';
-const STOPPED = 'the preparation was stopped';
+const OUT_OF_TIME = `the preparation did not finish within ${PREPARE_TIMEOUT_MS / 1000} s`;
 
 const LINES = Object.freeze({
   START: (folder) => `Preparing the engine (one time): installing its plugin package into ${folder}.`,
@@ -81,37 +86,18 @@ function writableOrSkipped(ctx, folder) {
 }
 
 /**
- * The folder's lock, retried every second while a live process holds it (WAIT said once). Returns
- * { release }, { prepared: true } when the holder prepared it, or { error } (with `stopped` on abort).
- */
-async function takeLock(ctx, folder) {
-  const begun = ctx.now();
-  let waited = false;
-  for (;;) {
-    if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
-    try { return { release: takeFolderLock(ctx.acquire, folder, ctx.deps.platform) }; } catch (err) {
-      if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
-    }
-    if (!waited) {
-      waited = true;
-      ctx.say(LINES.WAIT(folder));
-      setState('preparing', LINES.WAIT(folder), ctx.now);
-    }
-    if (ctx.now() - begun >= PREPARE_TIMEOUT_MS) {
-      if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { prepared: true }; }
-      return { error: `another amicus was still preparing ${folder} after ${PREPARE_TIMEOUT_MS / 1000} s` };
-    }
-    await ctx.sleep(LOCK_RETRY_MS);
-  }
-}
-
-/**
  * One folder: { installed }, { skipped: record }, or { error, stopped }. Once the lock is held the folder is
  * checked again, and (without `force`) a failure recorded within the last 24 h stands: a holder that failed
  * while this one waited, or the record this run met before it waited on a live holder (H5). npm is not run.
+ * The lock wait (WAIT said once) and npm get the time left to ctx.deadline, npm's in whole seconds rounded down (R6);
+ * under a second left, OUT_OF_TIME, which `noRecord` keeps out of the failure record (ruling R3): no npm ran on this
+ * folder, so there is no evidence npm cannot prepare it. Nor is an npm timeout on a budget the deadline cut short (R6);
+ * one on the full PREPARE_TIMEOUT_MS, and every other npm failure, is recorded.
  */
 async function prepareFolder(ctx, folder, version) {
-  const lock = await takeLock(ctx, folder);
+  if (ctx.now() >= ctx.deadline) { return { error: OUT_OF_TIME, noRecord: true }; } // not attempted: no lock, no npm
+  const wait = LINES.WAIT(folder);
+  const lock = await takeLock(ctx, folder, () => { ctx.say(wait); setState('preparing', wait, ctx.now); });
   if (lock.error) { return lock; }
   if (lock.prepared) { return { installed: false }; }
   ctx.release = lock.release;
@@ -119,27 +105,32 @@ async function prepareFolder(ctx, folder, version) {
     if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { installed: false }; }
     const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
     if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return { skipped: rec }; }
+    // Whole seconds, rounded down, so npm never runs past the deadline (engine-prepare-folder.js :: superviseNpm names
+    // its limit in seconds), and never above PREPARE_TIMEOUT_MS: a wall clock that jumps back does not raise it.
+    const timeoutMs = Math.floor(Math.min(ctx.deadline - ctx.now(), PREPARE_TIMEOUT_MS) / 1000) * 1000;
+    if (timeoutMs < 1000) { return { error: OUT_OF_TIME, noRecord: true }; } // the lock came free at the deadline: as R2
     ctx.say(LINES.START(folder));
     setState('preparing', LINES.START(folder), ctx.now);
-    const opts = { version, timeoutMs: PREPARE_TIMEOUT_MS, env: ctx.env, signal: ctx.controller.signal, deps: ctx.deps };
-    const r = await ctx.install(folder, opts);
+    const r = await ctx.install(folder, { version, timeoutMs, env: ctx.env, signal: ctx.controller.signal, deps: ctx.deps });
     if (r.ok) { return { installed: true }; }
     // Stopped: aborted, or npm ended by an interrupt (a Ctrl+C amicus survived; engine-prepare-folder.js ::
     // runNpmInstall says `stopped`). Nothing is recorded for it. A failure is recorded while the lock is still
     // held (`finally` releases it): a process that takes the lock next finds it and says SKIPPED, never a second npm.
     const stopped = ctx.controller.signal.aborted || r.stopped === true;
-    if (!stopped) { writeFailureRecord({ at: ctx.now(), cause: r.cause, folder }); }
-    return { error: r.cause, stopped, recorded: !stopped };
+    const cutShort = r.timedOut === true && timeoutMs < PREPARE_TIMEOUT_MS; // R6: no evidence npm cannot finish in time
+    if (!stopped && !cutShort) { writeFailureRecord({ at: ctx.now(), cause: r.cause, folder }); }
+    return { error: r.cause, stopped, noRecord: true }; // fail writes none: written above, or none is due
   } finally {
     ctx.release = null;
     lock.release();
   }
 }
 
-function fail(ctx, cause, folder, { stopped = false, recorded = false } = {}) {
+/** FAILED. `noRecord`: write no failure record (written already, or none due: R2, R3); `stopped`: say nothing. */
+function fail(ctx, cause, folder, { stopped = false, noRecord = false } = {}) {
   const line = LINES.FAILED(cause);
   if (!stopped) {
-    if (!recorded) { writeFailureRecord({ at: ctx.now(), cause, folder }); }
+    if (!noRecord) { writeFailureRecord({ at: ctx.now(), cause, folder }); }
     ctx.say(line);
     failedShown = true;
   }
@@ -199,12 +190,14 @@ async function prepare(ctx) {
 
 function context(notify, env, deps, force) {
   const now = deps.now || Date.now;
+  const started = now();
   return {
     env,
     deps,
     force,
     now,
-    started: now(),
+    started,
+    deadline: started + PREPARE_TIMEOUT_MS, // the whole preparation's: every lock wait and npm share it
     folders: [],
     release: null,
     controller: new AbortController(),

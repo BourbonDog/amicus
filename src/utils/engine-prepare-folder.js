@@ -261,7 +261,7 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
     if (code !== 0) { finish({ ok: false, cause: exitCause(code, sig, tail) }); return; }
     finish(prepared() ? { ok: true } : { ok: false, cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)` });
   });
-  timer = setInterval(() => { if (now() - start >= timeoutMs) { stop(`npm did not finish within ${timeoutMs / 1000} s`); } },
+  timer = setInterval(() => { if (now() - start >= timeoutMs) { stop(`npm did not finish within ${timeoutMs / 1000} s`, { timedOut: true }); } },
     Math.max(1, Math.min(1000, timeoutMs)));
   if (typeof timer.unref === 'function') { timer.unref(); }
   if (signal) { signal.addEventListener('abort', onAbort, { once: true }); }
@@ -274,10 +274,10 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
  * @param {{version: string, timeoutMs?: number, env?: object, signal?: AbortSignal,
  *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,
  *   isFolderWritable?: Function, isFolderPrepared?: Function, platform?: string, spawnSync?: Function}}} opts
- *   (platform and spawnSync: killTree's)
- *   `env` is npm's environment, copied without the keys engine-prepare-npm.js :: npmEnv drops, never changed; an aborted
- *   `signal` stops npm.
- * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string, stopped?: true}>} stopped: aborted or interrupted
+ *   (platform and spawnSync: killTree's) `env` is npm's environment, copied without the keys engine-prepare-npm.js ::
+ *   npmEnv drops, never changed; an aborted `signal` stops npm.
+ * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string, stopped?: true, timedOut?: true}>}
+ *   stopped: aborted or interrupted; timedOut: stopped at timeoutMs by superviseNpm (the "did not finish within" cause)
  */
 function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, signal, deps = {} } = {}) {
   const now = deps.now || Date.now;

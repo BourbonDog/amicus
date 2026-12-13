@@ -6,14 +6,21 @@
  *   folder share one lock.
  * - lockHeld: does a live process hold the lock right now? Checked without waiting (H5): a free lock is taken and
  *   released at once.
- * - takeFolderLock: takes the lock for this process; until its release runs, this process holds that folder's lock.
+ * - takeFolderLock: takes the lock for this process; until its release runs, this process holds that folder's lock. A
+ *   lock this process left behind (its pid, not held: L2) is taken over at once.
+ * - takeLock: engine-prepare.js :: prepareFolder's wait for the lock (moved here to keep that file under the gate),
+ *   which ends at the whole preparation's one deadline.
  * - isLockLive (K1): the same question as lockHeld, read-only, asked of a folder that looks prepared, by prepareEngine,
  *   engine-prepare.js :: isEngineReady and the doctor row (doctor-engine-prepare-check.js :: evaluateEnginePrepared).
  */
 'use strict';
 
-/** The lock keys this process holds right now (takeFolderLock, not yet released): isLockLive's own-pid rule (L2). */
+/** The lock keys this process holds right now (takeFolderLock, not yet released): the own-pid rule (L2, leftBehind). */
 const ownKeys = new Set();
+
+/** How often takeLock tries a busy lock again. */
+const LOCK_RETRY_MS = 1000;
+const STOPPED = 'the preparation was stopped';
 
 /**
  * The folder's lock key (H6b): lower-cased on win32, as the file system there ignores case.
@@ -37,14 +44,28 @@ function lockHeld(acquire, folder, platform) {
 /**
  * Take the folder's lock for this process. Throws as `acquire` throws (EEXIST while a live process holds it). Until the
  * returned release runs, this process holds the folder's lock (isLockLive counts a lock file with its pid as live).
+ * R-L2: a lock file that records this process's pid for a folder it does not hold is one it failed to remove
+ * (leftBehind). acquireRepairLock counts it as held, as its pid is alive, so it is removed and the lock taken at once:
+ * this process never waits on itself. A lock this process holds right now, or a foreign live one, still throws. A
+ * leftover that cannot be removed throws ELEFTBEHIND, naming the folder, the lock file and the error (R7.1).
  * @param {(opts: {pkgDir: string}) => {release: () => void}} acquire engine-lock.js :: acquireRepairLock or a seam
  * @param {string} folder
  * @param {string} [platform]
+ * @param {{fs?: object}} [opts] `fs` (default: node's) reads and removes a leftover lock file
  * @returns {() => void} the lock's release, run at most once; a throw is swallowed (the lock goes stale on its own)
  */
-function takeFolderLock(acquire, folder, platform) {
+function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) {
   const key = lockKey(folder, platform);
-  const lock = acquire({ pkgDir: key });
+  let lock;
+  try { lock = acquire({ pkgDir: key }); } catch (err) {
+    const file = require('./engine-lock').lockPathFor(key);
+    if (!err || err.code !== 'EEXIST' || !leftBehind(fs, key, file)) { throw err; }
+    try { fs.rmSync(file, { force: true }); } catch (rmErr) { // R7.1: no acquire to wait on: it would be this process's own
+      const why = (rmErr && rmErr.code) || 'unknown error';
+      throw Object.assign(new Error(`the lock this amicus left behind for ${folder} could not be removed (${file}: ${why})`), { code: 'ELEFTBEHIND' });
+    }
+    lock = acquire({ pkgDir: key });
+  }
   ownKeys.add(key);
   let done = false;
   return () => {
@@ -53,6 +74,50 @@ function takeFolderLock(acquire, folder, platform) {
     ownKeys.delete(key);
     try { lock.release(); } catch { /* the lock goes stale on its own */ }
   };
+}
+
+/**
+ * The folder's lock, tried every LOCK_RETRY_MS while a live process holds it, until ctx.deadline: the whole
+ * preparation's (engine-prepare.js :: context), which every folder's lock wait and npm share, so no folder's wait gets
+ * a fresh limit of its own and the last sleep is cut to the deadline. `onWait` runs once, at the first busy try. R6:
+ * the wait also ends once its sleeps add up to the time left when it began (never above the preparation's limit), so a
+ * wall clock that jumps back does not lengthen it.
+ * @param {{acquire: Function, controller: AbortController, deps: {platform?: string, fs?: object}, now: () => number,
+ *   sleep: (ms: number) => Promise<void>, isPrepared: Function, started: number, deadline: number}} ctx
+ *   engine-prepare.js :: context
+ * @param {string} folder
+ * @param {() => void} onWait
+ * @returns {Promise<{release: () => void}|{prepared: true}|{error: string, stopped?: true, noRecord?: true}>}
+ *   `prepared`: at the deadline the folder was prepared (by the holder); `stopped`: aborted; `noRecord`: the deadline
+ *   came with the folder unprepared, and this waiter, which never ran npm, writes no failure record (ruling R2:
+ *   engine-prepare.js :: fail skips it): the holder records its own outcome. That cause names the preparation's
+ *   limit, not a waited time (ruling R4): with a shared deadline this wait may have been only what was left of it.
+ *   Also `noRecord`, at once and with no WAIT: a leftover lock of this process's own it cannot remove (R7.1).
+ */
+async function takeLock(ctx, folder, onWait) {
+  const limitMs = ctx.deadline - ctx.started; // PREPARE_TIMEOUT_MS
+  const budget = Math.min(ctx.deadline - ctx.now(), limitMs);
+  let slept = 0;
+  let waited = false;
+  for (;;) {
+    if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
+    try { return { release: takeFolderLock(ctx.acquire, folder, ctx.deps.platform, { fs: ctx.deps.fs }) }; } catch (err) {
+      if (err && err.code === 'ELEFTBEHIND') { return { error: err.message, noRecord: true }; } // no WAIT: no other amicus
+      if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
+    }
+    if (!waited) {
+      waited = true;
+      onWait();
+    }
+    const left = Math.min(ctx.deadline - ctx.now(), budget - slept);
+    if (left <= 0) {
+      if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { prepared: true }; }
+      return { error: `another amicus was still preparing ${folder} when this preparation's ${limitMs / 1000} s ran out`, noRecord: true };
+    }
+    const ms = Math.min(LOCK_RETRY_MS, left);
+    await ctx.sleep(ms);
+    slept += ms;
+  }
 }
 
 /** The pid a lock file records, or undefined. Reads only; never throws. */
@@ -64,6 +129,9 @@ function recordedPid(fs, file) {
     return undefined;
   }
 }
+
+/** L2: the lock file records this process's pid, but this process does not hold the key: left behind. Never throws. */
+const leftBehind = (fs, key, file) => !ownKeys.has(key) && recordedPid(fs, file) === process.pid;
 
 /**
  * K1: does a live process hold the folder's preparation lock right now? npm makes node_modules before it finishes, so a
@@ -86,7 +154,7 @@ function isLockLive(folder, { fs = require('fs'), platform } = {}) {
     const key = lockKey(folder, platform);
     const file = lockPathFor(key);
     if (!fs.existsSync(file)) { return false; }
-    if (!ownKeys.has(key) && recordedPid(fs, file) === process.pid) { return false; } // L2: left behind, not held
+    if (leftBehind(fs, key, file)) { return false; } // L2: left behind, not held
     return !isStaleLock(file, fs, Date.now());
   } catch {
     return false;
@@ -96,4 +164,4 @@ function isLockLive(folder, { fs = require('fs'), platform } = {}) {
 /** Test seam: forget which locks this process holds. */
 function _resetForTests() { ownKeys.clear(); }
 
-module.exports = { lockKey, lockHeld, takeFolderLock, isLockLive, _resetForTests };
+module.exports = { lockKey, lockHeld, takeFolderLock, takeLock, isLockLive, _resetForTests };
