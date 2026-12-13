@@ -81,7 +81,9 @@ async function seatToolsGate(o, deps, degrade) {
     if (st.error) { return { error: st.error, sharedServer: null, acquired: false }; }
     Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents });
     const shared = deps.launchers ? null : await server.acquireRunServer({ ...o, degrade: sink }, { ...deps, routeNoticesSeen: seen });
-    const ev = await rst.validateSeatToolsAgainstEngine(o, shared, deps);
+    // #322: a throw from here on leaves the acquired server running; release it and rethrow the original error.
+    let ev;
+    try { ev = await rst.validateSeatToolsAgainstEngine(o, shared, deps); } catch (e) { await server.releaseRunServer(shared).catch(() => {}); throw e; }
     return { error: ev.error || null, toolsUnlisted: ev.toolsUnlisted === true, sharedServer: shared, acquired: !deps.launchers };
   };
   let gate = await prepare();

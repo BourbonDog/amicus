@@ -244,3 +244,44 @@ describe('review M2: the first attempt\'s degrade does not survive a restart', (
     expect(lines).toHaveLength(1);
   });
 });
+
+/** #322: a throw inside the gate after an attempt's engine started must release that attempt's server and rethrow as it is. */
+describe('#322: a throw after the server started releases it', () => {
+  const rst = require('../../src/council/run-seat-tools');
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  test('a throw after the first attempt acquired its server releases it and rethrows the same error', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('validate blew up');
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockRejectedValue(err);
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(1);
+    expect(servers[0].closes).toBe(1);
+  });
+
+  test('a throw in the restart attempt releases that attempt\'s server (the first was already released)', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('second validate blew up');
+    const real = rst.validateSeatToolsAgainstEngine;
+    let n = 0;
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockImplementation(async (...a) => {
+      n += 1;
+      if (n === 2) { throw err; }
+      return real(...a);
+    });
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1); // released once by the restart, never twice
+    expect(servers[1].closes).toBe(1);
+  });
+
+  test('a release that itself throws does not replace the original error', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('validate blew up');
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockRejectedValue(err);
+    const start = deps.startOpenCodeServerFn;
+    deps.startOpenCodeServerFn = async (...a) => { const r = await start(...a); r.server.close = async () => { throw new Error('close failed'); }; return r; };
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(1);
+  });
+});
