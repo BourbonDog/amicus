@@ -303,6 +303,7 @@ src/
 │   ├── engine-path-first.js  # The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH.
 │   ├── engine-prepare-cli.js  # The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits
 │   ├── engine-prepare-folder.js  # The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)).
+│   ├── engine-prepare-record.js  # The failure record of engine preparation (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that
 │   ├── engine-prepare.js  # Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)).
 │   ├── engine-repair.js  # Engine self-heal primitive (report #2): make the opencode engine present ON
 │   ├── engine-skew-records.js  # Server identity and the bounded store of standing engine-skew records.
@@ -956,6 +957,7 @@ evals/
 | `utils/engine-path-first.js` | The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH. | `withEngineFirstOnPath()`, `engineFolderRefusal()`, `refuseEngineFolder()`, `ENGINE_COMMAND`, `ENGINE_FILE_EXCEPTIONS` |
 | `utils/engine-prepare-cli.js` | The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits | `prepareBeforeEngineStart()`, `_resetForTests()` |
 | `utils/engine-prepare-folder.js` | The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)). | `engineFolders()`, `isFolderPrepared()`, `isFolderWritable()`, `NPM_ARGS()`, `runNpmInstall()` |
+| `utils/engine-prepare-record.js` | The failure record of engine preparation (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that | `FAILURE_FILE`, `writeFailureRecord()`, `clearFailureRecord()`, `readFailureRecord()` |
 | `utils/engine-prepare.js` | Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)). | `prepareEngine()`, `isEngineReady()`, `preparationState()`, `abortPreparation()`, `readFailureRecord()` |
 | `utils/engine-repair.js` | Engine self-heal primitive (report #2): make the opencode engine present ON | `repairEngine()`, `findDonor()`, `engineSourceRoot()`, `copyEnginePackages()`, `runningPkgDir()` |
 | `utils/engine-skew-records.js` | Server identity and the bounded store of standing engine-skew records. | `serverKeyForClient()`, `currentEngineSkew()`, `skewForKey()`, `rememberSkew()`, `forgetSkew()` |

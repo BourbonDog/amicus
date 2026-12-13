@@ -118,7 +118,7 @@ describe('prepareEngine', () => {
     expect(calls.spawn[0].opts.cwd).toBe(dir);
     expect(calls.release).toBe(1);
     expect(ep.isEngineReady({ env: ON, deps })).toBe(true);
-    expect(ep.preparationState({ env: ON })).toEqual({ state: 'ready', since: expect.any(Number) });
+    expect(ep.preparationState({ env: ON })).toEqual({ state: 'ready', since: expect.any(Number), unwritable: [] });
   });
 
   test('npm failing: FAILED, the failure record written, and the promise resolves', async () => {
@@ -133,6 +133,38 @@ describe('prepareEngine', () => {
     expect(ep.readFailureRecord()).toEqual({ ...stored, when: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/) });
   });
 
+  // Council F1: the record is written while the lock is still held. A process that takes the lock the moment it
+  // is released (here: a second module instance, started inside release()) finds the record and says SKIPPED;
+  // it never starts a second npm that is bound to fail.
+  test('npm failing: the record exists when the lock is released, and a run starting right then says SKIPPED with no npm', async () => {
+    let other;
+    jest.isolateModules(() => { other = require('../../src/utils/engine-prepare'); }); // another process's state
+    const seen = {};
+    const second = { notify: [], install: jest.fn(async () => ({ ok: false, ms: 1, cause: 'a second npm ran' })) };
+    const { deps, notify } = rig({
+      code: 1,
+      stderr: 'npm ERR! network ETIMEDOUT\n',
+      acquire: () => ({
+        release: () => {
+          seen.recordAtRelease = fs.existsSync(failureFile());
+          seen.waiter = other.prepareEngine({
+            notify: (line) => second.notify.push(line),
+            env: ON,
+            deps: { engineFolders: () => [dir], installedEngineVersion: () => V, isFolderWritable: () => true,
+              acquireRepairLock: () => ({ release: () => {} }), runNpmInstall: second.install },
+          });
+        },
+      }),
+    });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('failed');
+    expect(seen.recordAtRelease).toBe(true);
+    const waited = await seen.waiter;
+    expect(second.install).not.toHaveBeenCalled();
+    expect(waited.state).toBe('skipped');
+    const rec = ep.readFailureRecord();
+    expect(second.notify).toEqual([ep.LINES.SKIPPED(rec.when, rec.cause)]);
+  });
+
   test('within 24 h of a failure in another process: one SKIPPED, no npm; a third call says nothing more; force runs npm', async () => {
     const failing = rig({ code: 1, stderr: 'npm ERR! offline\n' });
     await ep.prepareEngine({ notify: failing.notify, env: ON, deps: failing.deps });
@@ -141,7 +173,7 @@ describe('prepareEngine', () => {
     const { deps, calls, notify } = rig();
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'skipped', cause: rec.cause, folders: [dir] });
     expect(calls.notify).toEqual([ep.LINES.SKIPPED(rec.when, rec.cause)]);
-    expect(ep.preparationState({ env: ON })).toEqual({ state: 'failed', line: ep.LINES.SKIPPED(rec.when, rec.cause), since: expect.any(Number) });
+    expect(ep.preparationState({ env: ON })).toEqual({ state: 'failed', line: ep.LINES.SKIPPED(rec.when, rec.cause), since: expect.any(Number), unwritable: [] });
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('skipped');
     expect(calls.notify).toHaveLength(1);
     expect(calls.spawn).toEqual([]);
@@ -254,15 +286,15 @@ describe('prepareEngine', () => {
 
   test('preparationState: preparing with the START line while npm runs, failed with the FAILED line after', async () => {
     const { deps, calls, started, notify } = rig({ close: false });
-    expect(ep.preparationState({ env: ON })).toEqual({ state: 'idle' });
+    expect(ep.preparationState({ env: ON })).toEqual({ state: 'idle', unwritable: [] });
     const pending = ep.prepareEngine({ notify, env: ON, deps });
     const child = await started;
-    expect(ep.preparationState({ env: ON })).toEqual({ state: 'preparing', line: ep.LINES.START(dir), since: expect.any(Number) });
+    expect(ep.preparationState({ env: ON })).toEqual({ state: 'preparing', line: ep.LINES.START(dir), since: expect.any(Number), unwritable: [] });
     expect(ep.isEngineReady({ env: ON, deps })).toBe(false);
     child.stderr.emit('data', Buffer.from('npm ERR! code E403\n'));
     child.emit('close', 1, null);
     const r = await pending;
-    expect(ep.preparationState({ env: ON })).toEqual({ state: 'failed', line: ep.LINES.FAILED(r.cause), since: expect.any(Number) });
+    expect(ep.preparationState({ env: ON })).toEqual({ state: 'failed', line: ep.LINES.FAILED(r.cause), since: expect.any(Number), unwritable: [] });
     expect(calls.notify[1]).toBe(ep.LINES.FAILED('npm exited with code 1: npm ERR! code E403'));
   });
 
@@ -378,6 +410,31 @@ describe('a folder amicus cannot write is skipped, as the engine skips it (R8)',
     expect(ep.isEngineReady({ env: ON, deps })).toBe(true);
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('ready');
     for (const w of writes) { expect(w).not.toHaveBeenCalled(); }
+  });
+
+  // Council F4: the MCP failed line (mcp-engine-prepare.js :: failedLine) ignores these folders, without a write.
+  test('preparationState().unwritable: the folders this run skipped as unwritable, a copy; [] otherwise', async () => {
+    const other = path.join(tmp, 'other');
+    expect(ep.preparationState({ env: ON }).unwritable).toEqual([]);
+    const { deps, calls, notify } = rig();
+    deps.engineFolders = () => [other, dir];
+    deps.isFolderWritable = (f) => f !== other;
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    const state = ep.preparationState({ env: ON });
+    expect(state.unwritable).toEqual([other]);
+    state.unwritable.push('x');
+    expect(ep.preparationState({ env: ON }).unwritable).toEqual([other]);
+    // a later run that can write it prepares it, and it is no longer listed
+    deps.isFolderWritable = () => true;
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(calls.spawn.map((s) => s.opts.cwd)).toEqual([dir, other]);
+    expect(ep.preparationState({ env: ON }).unwritable).toEqual([]);
+    deps.isFolderWritable = (f) => f !== other;
+    fs.rmSync(other, { recursive: true, force: true });
+    await ep.prepareEngine({ notify, env: ON, deps });
+    expect(ep.preparationState({ env: ON }).unwritable).toEqual([other]);
+    ep._resetForTests();
+    expect(ep.preparationState({ env: ON }).unwritable).toEqual([]);
   });
 
   test('the check is the injected one when given (deps.isFolderWritable), for prepareEngine and isEngineReady alike', async () => {

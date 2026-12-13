@@ -51,15 +51,17 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
  * The failed stage's line while some engine folder is still unprepared, else null. The stage stays 'failed' for the
  * process's life, but the engine installs its plugin itself after a failure, so once every folder passes
  * engine-prepare-folder.js :: isFolderPrepared (over engine-prepare-folder.js :: engineFolders) the failure is over
- * and says nothing. Reads only: no writability probe and no isEngineReady, because status is polled often. A check
- * that throws leaves the line shown.
- * @param {{state: string, line?: string}} stage preparationState()
+ * and says nothing. A folder the preparation skipped because amicus cannot write it (the stage's `unwritable`,
+ * from utils/engine-prepare.js :: preparationState) stays unprepared for good and is left out. Reads only: no
+ * writability probe and no isEngineReady, because status is polled often. A check that throws leaves the line shown.
+ * @param {{state: string, line?: string, unwritable?: string[]}} stage preparationState()
  * @returns {string|null}
  */
 function failedLine(stage) {
   if (stage.state !== 'failed' || !stage.line) { return null; }
+  const skipped = Array.isArray(stage.unwritable) ? stage.unwritable : [];
   let unprepared = true;
-  try { unprepared = ef.engineFolders().some((dir) => !ef.isFolderPrepared(dir)); } catch { /* not known to be over */ }
+  try { unprepared = ef.engineFolders().some((dir) => !skipped.includes(dir) && !ef.isFolderPrepared(dir)); } catch { /* not known to be over */ }
   return unprepared ? stage.line : null;
 }
 

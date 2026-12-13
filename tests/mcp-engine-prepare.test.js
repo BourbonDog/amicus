@@ -192,6 +192,26 @@ describe('withEnginePreparation', () => {
     expect(isEngineReady).not.toHaveBeenCalled();
   });
 
+  // Council F4: a folder preparation skipped because amicus cannot write it (preparationState().unwritable) stays
+  // unprepared for good, and must not keep the failed line up for the server's life. No probe here (R10).
+  test('when failed and the only unprepared folder is one preparation skipped as unwritable: the payload itself', () => {
+    const stage = { ...FAILED, unwritable: [FOLDERS[1]] };
+    const { withEnginePreparation, folders } = loadModule({ preparationState: () => stage }, SOME_UNPREPARED);
+    const payload = stalledPayload();
+    expect(withEnginePreparation(payload)).toBe(payload);
+    expect(folders.isFolderWritable).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['an empty list', []],
+    ['a list naming only a prepared folder', [FOLDERS[0]]],
+  ])('when failed with %s: an unprepared folder not in it still shows the line', (_what, unwritable) => {
+    const stage = { ...FAILED, unwritable };
+    const { withEnginePreparation, folders } = loadModule({ preparationState: () => stage }, SOME_UNPREPARED);
+    expect(withEnginePreparation(stalledPayload())).toEqual({ ...stalledPayload(), enginePreparation: FAILED_LINE });
+    expect(folders.isFolderWritable).not.toHaveBeenCalled();
+  });
+
   test.each(OTHER_STAGES)('when $state: the payload itself, unchanged', (stage) => {
     const { withEnginePreparation } = loadModule({ preparationState: () => stage });
     const payload = stalledPayload();
@@ -214,6 +234,16 @@ describe('enginePreparationNotice', () => {
 
   test('when failed and a folder is still unprepared: the failed line once per process, then nothing', () => {
     const { enginePreparationNotice, folders } = loadModule({ preparationState: () => FAILED }, SOME_UNPREPARED);
+    expect(enginePreparationNotice()).toBe(`Notice: ${FAILED_LINE}`);
+    expect(enginePreparationNotice()).toBeNull();
+    expect(folders.isFolderWritable).not.toHaveBeenCalled();
+  });
+
+  test('when failed and the only unprepared folder was skipped as unwritable (council F4): no notice; the once is not spent', () => {
+    const stage = { ...FAILED, unwritable: [FOLDERS[1]] };
+    const { enginePreparationNotice, folders } = loadModule({ preparationState: () => stage }, SOME_UNPREPARED);
+    expect(enginePreparationNotice()).toBeNull();
+    stage.unwritable = []; // a later run could write it, and it is still unprepared: the failure is true, said once
     expect(enginePreparationNotice()).toBe(`Notice: ${FAILED_LINE}`);
     expect(enginePreparationNotice()).toBeNull();
     expect(folders.isFolderWritable).not.toHaveBeenCalled();
