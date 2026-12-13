@@ -259,6 +259,23 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
+  // B-CI-33 fix round: one_line is a node call, so a node that fails (crash, OOM, missing binary) must not end the step
+  // under `bash -e` before the cause is written. A shell function named node (it wins over PATH) fails every call.
+  exec('node failing inside one_line: the step still writes a fallback cause and exits 0', () => {
+    const fx = fixture({ small: true });
+    try {
+      const prelude = ['node() { return 1; }', 'git() {', '  local a b out prev', '  for a in "$@"; do',
+        '    if [ "$a" = archive ]; then', '      out=; prev=',
+        '      for b in "$@"; do if [ "$prev" = -o ]; then out="$b"; fi; prev="$b"; done',
+        '      printf \'%s\\n\' \'this is not a tar archive\' > "$out"', '      return 0', '    fi', '  done',
+        '  command git "$@"', '}', ''].join('\n');
+      const r = run(fx, {}, prelude);
+      expect(r.status).toBe(0);
+      expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe('the cause could not be recorded\n');
+      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: the cause could not be recorded\. This run is briefing only\.$/m);
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
   exec('over the file cap: no folder, the cause in tree-fallback.txt, one warning line', () => {
     const fx = fixture();
     try {
@@ -482,7 +499,7 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     expect(r.stdout).toBe(`x?y?z${'\u00E9'.repeat(195)}\n`);
   });
 
-  test('static: one_line is one node call, never cut -c', () => {
+  test('static: one_line is a single node call with the Cc/Cf/Zl/Zp class and a 200-character slice, and the workflow never uses cut -c', () => {
     const def = oneLineDef();
     expect(def).toMatch(/^one_line\(\) \{ node -e '.*' ; \}$/);
     expect(def).toContain('\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}');
@@ -1473,19 +1490,19 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(r.line).not.toMatch(/ · $/);
   });
 
-  // The cause is cleaned in JS the way one_line cleans it in bash. Run both on the same hostile texts. Both turn a
-  // TAB, an ESC and a DEL (the C0 controls and DEL, which tr can address byte by byte) into ?; one row holds those
-  // three. No row holds a C1 control or a format character: only the JS side turns those into ?, since bash's tr
-  // works on bytes and cannot address a multi-byte character, so parity is claimed only for what both do. Both cut at 200 characters
+  // The cause is cleaned in JS the way one_line (now one node call with the same cleaning) cleans it in bash. Run both
+  // on the same hostile texts: a TAB, an ESC and a DEL in one row, a C1 control and format characters in another.
+  // Both cut at 200 characters
   // (code points): bash under a UTF-8 locale, as on the runner (set here), and Array.from in JS. One text is ASCII,
   // one is cut among two-byte characters and, off Windows, one among four-byte characters (Git Bash counts a four-byte
   // character as two: see the one_line tests in the unpack step's suite).
   const PARITY_RUNS = hasBashNode && bash4 && hasUtf8;
-  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, for what both do, a TAB, an ESC and a DEL included (the JS side additionally neutralises C1 controls and format characters)${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
+  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, a TAB, an ESC and a DEL included${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
     const oneLine = fs.readFileSync(WF, 'utf-8').split('\n').find((l) => /^\s*one_line\(\) \{/.test(l)).trim();
     const texts = [
       `::error::x \` %0A\r\n::warning::y :%: ::::z ${'q'.repeat(300)}\n`,
       `::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(300)}\n`,
+      `a\u202Eb\u0085c\u200Bd\uFEFFe\u2028f :%: ${'q'.repeat(300)}\n`,
       `::error::x${String.fromCharCode(9)}y${String.fromCharCode(27)}[31mz${String.fromCharCode(127)} :%: ${'q'.repeat(300)}\n`,
       ...(process.platform === 'win32' ? [] : [`::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(150)}${'😀'.repeat(150)}\n`]),
     ];

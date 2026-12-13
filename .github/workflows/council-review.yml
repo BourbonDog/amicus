@@ -1152,7 +1152,8 @@ jobs:
           # The cause is written FIRST on every failure path; any cleanup after it is `|| true`, so no
           # cleanup can end the step under `bash -e` before the cause is recorded.
           tree_fallback() {
-            TREE_CAUSE=$(printf '%s' "$1" | one_line)
+            TREE_CAUSE=$(printf '%s' "$1" | one_line) || TREE_CAUSE='the cause could not be recorded'
+            if [ -z "$TREE_CAUSE" ]; then TREE_CAUSE='the cause could not be recorded'; fi
             printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt || true
             echo "::warning::the council could not run with its copy: ${TREE_CAUSE}. This run is briefing only."
           }
@@ -2181,11 +2182,10 @@ jobs:
           const TOOLS = ['glob', 'grep', 'read'];
           const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
           const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-          // one_line in bash: tr -d '\r\n`%' | tr -s ':', then C0 controls and DEL to ?, then the first 200 characters
-          // (delete, squeeze, cut; bash counts characters under a UTF-8 locale, as Array.from counts code points here).
-          // Then every control, format, line- or paragraph-separator character (Unicode classes Cc, Cf, Zl, Zp)
-          // becomes ?, one for one, so the length does not grow: the same as bash for C0 controls and DEL, and
-          // beyond what bash's byte-wise tr can express for the rest (C1 controls, U+202E and the like).
+          // one_line in bash is one node call with this same cleaning: delete CR, LF, backtick and %, squeeze
+          // colons, take the first 200 characters (code points), then every control, format, line- or
+          // paragraph-separator character (Unicode classes Cc, Cf, Zl, Zp) becomes ?, one for one, so the
+          // length does not grow. A test runs both on the same hostile texts.
           const oneLine = (s) => Array.from(String(s).replace(/[\r\n`%]/g, '').replace(/:+/g, ':')).slice(0, 200).join('').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
           // 1234567 -> 1,234,567, written by hand so no locale can change it.
           const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
