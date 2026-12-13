@@ -46,6 +46,8 @@ const PID_SOURCES = {
   'src/utils/server-setup.js': ['const pid = getPortPid(port);'],
   // killTree's pid is a parameter: its only callers pass the npm child's in-memory handle (child.pid).
   'src/utils/engine-prepare-folder.js': [],
+  // the re-raise signals this process itself (proc.pid, proc being process outside tests): no pid variable.
+  'src/utils/engine-prepare-cli.js': [],
 };
 
 // Every pinned line, by file, as it reads with comments removed and runs of spaces collapsed.
@@ -123,6 +125,10 @@ const PINS = {
     "const exe = require('./program-path').system32Exe('taskkill');",
     'try { kill(child.pid); } catch { }',
   ],
+  // H4: while the engine is being prepared, a SIGTERM/SIGINT/SIGHUP that this process had no other listener for
+  // first stops npm (abortPreparation), then ours are removed and the same signal is raised again at this process's
+  // own pid, so it ends as it would have without us. `proc` is process (an injected emitter in tests).
+  'src/utils/engine-prepare-cli.js': ['if (alone) { remove(); try { proc.kill(proc.pid, sig); } catch { } }'],
   // a list of program names the same-name notice checks; nothing is started from it.
   'src/utils/same-name-notice.js': ["const PROGRAM_NAMES = Object.freeze(['npm', 'claude', 'git', 'powershell', 'taskkill']);"],
 };
