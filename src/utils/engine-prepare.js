@@ -15,7 +15,10 @@
  *   that was aborted or interrupted (a Ctrl+C) is not recorded at all. For
  *   24 h after it, runs do not retry unless `force` (doctor --fix), and neither does a run that waited on the
  *   lock of the process that failed: a later process says SKIPPED once; the process that already said
- *   FAILED says nothing more. A success removes the record.
+ *   FAILED says nothing more. Inside those 24 h a folder whose lock a live process holds (a doctor --fix
+ *   installing) is waited for first, and skipped only if still unprepared then. A success removes the
+ *   record, and so does a run that finds every folder prepared (the engine installed its plugin itself).
+ * - The lock's key is the folder, lower-cased on win32 (lockKey): two spellings of one folder share one lock.
  * - Single-flight per process; never rejects, never throws. preparationState is the in-process stage the
  *   MCP server shows; abortPreparation stops npm and releases the lock (MCP shutdown).
  * - AMICUS_ENGINE_PREPARE=0 turns it all off (preparationDisabled): nothing read, written or printed, and
@@ -70,6 +73,14 @@ function writableOrSkipped(ctx, folder) {
   return false;
 }
 
+/** The folder's lock key (H6b): lower-cased on win32, as the file system there ignores case. */
+const lockKey = (ctx, folder) => ((ctx.deps.platform || process.platform) === 'win32' ? folder.toLowerCase() : folder);
+
+/** H5: does a live process hold the folder's lock right now? Checked without waiting: a free lock is released at once. */
+function lockHeld(ctx, folder) {
+  try { ctx.acquire({ pkgDir: lockKey(ctx, folder) }).release(); return false; } catch (err) { return Boolean(err && err.code === 'EEXIST'); }
+}
+
 function onceRelease(lock) {
   let done = false;
   return () => { if (!done) { done = true; try { lock.release(); } catch { /* the lock goes stale on its own */ } } };
@@ -84,7 +95,7 @@ async function takeLock(ctx, folder) {
   let waited = false;
   for (;;) {
     if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
-    try { return { release: onceRelease(ctx.acquire({ pkgDir: folder })) }; } catch (err) {
+    try { return { release: onceRelease(ctx.acquire({ pkgDir: lockKey(ctx, folder) })) }; } catch (err) {
       if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
     }
     if (!waited) {
@@ -102,8 +113,8 @@ async function takeLock(ctx, folder) {
 
 /**
  * One folder: { installed }, { skipped: record }, or { error, stopped }. Once the lock is held the folder is
- * checked again, and (without `force`) a failure recorded since this run began is a holder that failed while
- * this one waited: its failure stands, so npm is not run a second time.
+ * checked again, and (without `force`) a failure recorded within the last 24 h stands: a holder that failed
+ * while this one waited, or the record this run met before it waited on a live holder (H5). npm is not run.
  */
 async function prepareFolder(ctx, folder, version) {
   const lock = await takeLock(ctx, folder);
@@ -113,7 +124,7 @@ async function prepareFolder(ctx, folder, version) {
   try {
     if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { installed: false }; }
     const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
-    if (rec && rec.at >= ctx.started) { return { skipped: rec }; }
+    if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return { skipped: rec }; }
     ctx.say(LINES.START(folder));
     setState('preparing', LINES.START(folder), ctx.now);
     const opts = { version, timeoutMs: PREPARE_TIMEOUT_MS, env: ctx.env, signal: ctx.controller.signal, deps: ctx.deps };
@@ -152,28 +163,34 @@ function skip(ctx, rec) {
   return { state: 'skipped', cause: rec.cause, folders: ctx.folders };
 }
 
+/** State ready. With no folder skipped as unwritable, every folder is prepared, so a failure record is stale (H6a). */
+function ready(ctx) {
+  setState('ready', null, ctx.now);
+  if (unwritable.length === 0 && readFailureRecord({ now: ctx.now })) { clearFailureRecord(); }
+  return { state: 'ready', folders: ctx.folders };
+}
+
 async function prepare(ctx) {
   ctx.folders = folderList(ctx.env, ctx.deps);
   unwritable = [];
   // Writability is probed only for a folder that is not prepared: a prepared one costs no write.
   const pending = ctx.folders.filter((f) => !ctx.isPrepared(f, { fs: ctx.deps.fs }) && writableOrSkipped(ctx, f));
-  if (pending.length === 0) {
-    setState('ready', null, ctx.now);
-    return { state: 'ready', folders: ctx.folders };
-  }
+  if (pending.length === 0) { return ready(ctx); }
   const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
-  if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return skip(ctx, rec); }
+  // H5: inside the 24 h the folders a live process is preparing are waited for first (prepareFolder skips after).
+  const held = rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS ? pending.filter((f) => lockHeld(ctx, f)) : null;
+  if (held && held.length === 0) { return skip(ctx, rec); }
   const version = ef.engineVersion(ctx.deps);
   if (!version) { return fail(ctx, VERSION_UNREAD, pending[0]); }
   let installed = 0;
-  for (const folder of pending) {
+  for (const folder of held ? [...held, ...pending.filter((f) => !held.includes(f))] : pending) {
     const r = await prepareFolder(ctx, folder, version);
     if (r.skipped) { return skip(ctx, r.skipped); }
     if (r.error) { return fail(ctx, r.error, folder, r); }
     if (r.installed) { installed += 1; }
   }
+  if (installed === 0) { return ready(ctx); }
   setState('ready', null, ctx.now);
-  if (installed === 0) { return { state: 'ready', folders: ctx.folders }; }
   const ms = ctx.now() - ctx.started;
   clearFailureRecord();
   ctx.say(LINES.DONE(Math.max(1, Math.round(ms / 1000))));

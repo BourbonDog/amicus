@@ -80,6 +80,8 @@ function rig({ code = 0, sig = null, stderr = '', close = true, acquire } = {}) 
 }
 
 const eexist = () => Object.assign(new Error('EEXIST: lock held'), { code: 'EEXIST' });
+/** The folder's lock key on this platform (H6b: lower-cased on win32). */
+const lockKeyOf = (f) => (process.platform === 'win32' ? f.toLowerCase() : f);
 
 describe('the notice lines', () => {
   test('are the exact sentences, with no Notice prefix', () => {
@@ -251,7 +253,7 @@ describe('prepareEngine', () => {
     const { deps, calls, notify } = rig({ acquire });
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
     expect(acquire).toHaveBeenCalledTimes(3);
-    expect(acquire).toHaveBeenCalledWith({ pkgDir: dir });
+    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir) });
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
     expect(calls.spawn).toEqual([]);
   });
@@ -284,6 +286,76 @@ describe('prepareEngine', () => {
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.SKIPPED(rec.when, cause)]);
     expect(calls.spawn).toEqual([]);
     expect(ep.preparationState({ env: ON }).line).toBe(ep.LINES.SKIPPED(rec.when, cause));
+  });
+
+  // H5 (council round 2): the 24 h pause never skips past a live holder. `doctor --fix` (force) may be installing into
+  // the folder right now; a run that met the record and skipped would start its engine against a half-installed folder.
+  test('H5: a recent failure record while a live holder has the lock: WAIT, then ready once it prepared the folder; no SKIPPED, no npm', async () => {
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify({ at: Date.now(), cause: 'offline', folder: dir }));
+    let tries = 0;
+    const acquire = jest.fn(() => {
+      tries += 1;
+      if (tries <= 2) { throw eexist(); } // the check without waiting, then the first wait
+      writePrepared(dir); // the holder finished
+      return { release: () => {} };
+    });
+    const { deps, calls, notify } = rig({ acquire });
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
+    expect(calls.spawn).toEqual([]);
+    expect(ep.preparationState({ env: ON }).state).toBe('ready');
+  });
+
+  test('H5: a recent failure record and a free lock: the lock is checked without waiting and released at once, then SKIPPED as before', async () => {
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify({ at: Date.now(), cause: 'offline', folder: dir }));
+    const order = [];
+    const acquire = jest.fn((o) => { order.push(`acquire ${o.pkgDir}`); return { release: () => { order.push('release'); } }; });
+    const { deps, calls, notify } = rig({ acquire });
+    const rec = ep.readFailureRecord();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'skipped', cause: 'offline', folders: [dir] });
+    expect(order).toEqual([`acquire ${lockKeyOf(dir)}`, 'release']);
+    expect(calls.notify).toEqual([ep.LINES.SKIPPED(rec.when, 'offline')]);
+    expect(calls.spawn).toEqual([]);
+  });
+
+  test('H5: a recent failure record, a live holder, and the folder still unprepared when it lets go: SKIPPED after the WAIT, no npm', async () => {
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify({ at: Date.now(), cause: 'offline', folder: dir }));
+    let tries = 0;
+    const acquire = () => { tries += 1; if (tries <= 2) { throw eexist(); } return { release: () => {} }; };
+    const { deps, calls, notify } = rig({ acquire });
+    const rec = ep.readFailureRecord();
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('skipped');
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.SKIPPED(rec.when, 'offline')]);
+    expect(calls.spawn).toEqual([]);
+  });
+
+  // H6a: the engine installs its plugin itself after a failure; once every folder is prepared the record is stale.
+  test('H6a: a failure record on disk and every folder already prepared: ready, and the record is removed', async () => {
+    writePrepared(dir);
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify({ at: Date.now(), cause: 'offline', folder: dir }));
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
+    expect(fs.existsSync(failureFile())).toBe(false);
+    expect(calls.notify).toEqual([]);
+    expect(calls.spawn).toEqual([]);
+  });
+
+  // H6b: on win32 two spellings of one folder share one lock (lockPathFor hashes the key as given).
+  test.each([
+    ['win32', (f) => f.toLowerCase()],
+    ['linux', (f) => f],
+  ])('H6b: on %s the lock is taken under the folder key engine-prepare gives it', async (platform, key) => {
+    const mixed = path.join(tmp, 'Config', 'OpenCode');
+    const acquire = jest.fn(() => ({ release: () => {} }));
+    const { deps, notify } = rig({ acquire });
+    deps.engineFolders = () => [mixed];
+    deps.platform = platform;
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(acquire.mock.calls).toEqual([[{ pkgDir: key(mixed) }]]);
   });
 
   test('force: a holder that failed while we waited does not stop the retry', async () => {
