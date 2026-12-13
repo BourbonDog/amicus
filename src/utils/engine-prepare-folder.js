@@ -11,15 +11,15 @@
  * - isFolderPrepared: the engine's own skip test. Names only: an older plugin does not make it reinstall.
  * - isFolderWritable (isFolderWritableWithoutCreating on the read-only paths, which never makes a folder):
  *   whether amicus can write into a folder (a probe file); a folder it cannot write is skipped, as the engine skips it.
- * - runNpmInstall: npm found by program-path.js :: commandFor (its installed location, never the working
- *   folder), run with THE ENGINE FOLDER AS ITS WORKING FOLDER and `--prefix .`, not from
- *   neutral-cwd.js :: neutralCwd with `--prefix <folder>`: commandFor takes only fixed words
- *   (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
- *   is already a code trust root: the engine loads plugins and tools from it. npm's stdout is never
- *   inherited or piped: under MCP the parent's stdout is the protocol. npm's environment never carries
- *   npm_config_allow_scripts (EALLOWSCRIPTS under npx), a save type or a workspace setting (engine-prepare-npm.js :: npmEnv). npm run through a
- *   shell (npm.cmd on Windows) is never started in a network-share folder, which cmd.exe cannot use as its
- *   working folder. What npm is given and what its exit says live in engine-prepare-npm.js.
+ * - runNpmInstall: npm found by program-path.js :: commandFor (its installed location, never the working folder), run
+ *   with THE ENGINE FOLDER AS ITS WORKING FOLDER and `--prefix .`, not from neutral-cwd.js :: neutralCwd with
+ *   `--prefix <folder>`: commandFor takes only fixed words (program-path.js :: shellLine), and a Windows path or a path
+ *   with a space is not one. The engine folder is already a code trust root: the engine loads plugins and tools from
+ *   it. npm's stdout is never inherited or piped: under MCP the parent's stdout is the protocol. npm's environment
+ *   never carries npm_config_allow_scripts (EALLOWSCRIPTS under npx), a save type or a workspace setting
+ *   (engine-prepare-npm.js :: npmEnv). npm run through a shell (npm.cmd on Windows) is never started in a
+ *   network-share folder, which cmd.exe cannot use as its working folder. What npm is given and what its exit says
+ *   live in engine-prepare-npm.js.
  * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
  *   is stopped.
  */
@@ -94,12 +94,13 @@ function isFolderPrepared(dir, { fs = fsDefault } = {}) {
 }
 
 /**
- * npm's arguments, exactly, for the plugin at the engine's version. Every word is a fixed word
- * (program-path.js :: shellLine), so the version must be a plain release or prerelease number. The words
- * before the package spec pin the install's own semantics on npm's command line, which outranks an inherited
- * npm_config_* setting (dry_run, package_lock_only, package_lock=false, global, location=global, save=false would
- * leave no plugin or put it elsewhere; location=global sets `global` past --no-global, so --location=user too;
- * --save-prod keeps it in `dependencies`, which the readiness check reads: K3).
+ * npm's arguments, exactly, for the plugin at the engine's version. Every word is a fixed word (program-path.js ::
+ * shellLine), so the version must be a plain release or prerelease number. The words before the package spec pin the
+ * install's own semantics on npm's command line, which outranks an inherited npm_config_* setting (dry_run,
+ * package_lock_only, package_lock=false, global, location=global, save=false would leave no plugin or put it elsewhere;
+ * location=global sets `global` past --no-global, so --location=user too; --save-prod keeps it in `dependencies`: K3).
+ * --ignore-scripts is deliberate (K4): the engine's own installer (opencode-ai 1.18.15: npm's Arborist with
+ * `ignoreScripts: true`, measured at design time) skips install scripts too, so amicus installs what the engine would.
  * @param {string} version
  * @returns {string[]}
  */
