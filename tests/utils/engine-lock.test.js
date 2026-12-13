@@ -153,6 +153,23 @@ describe('engine-lock (stale-aware single-flight)', () => {
         expect(m.files.has(lockPath)).toBe(false);
       });
 
+      // J4 (re-review): content that parses to null or any non-object used to throw a TypeError out of
+      // acquireRepairLock (`meta.at`). It is treated exactly as unparseable content: live inside the grace, then stale.
+      it.each(['null', '42', '"text"', 'true', '[]'])('content %s: live (EEXIST, no TypeError) while young, stale after the grace', (text) => {
+        const young = model(T - 1);
+        young.files.set(lockPath, text);
+        expect(isStaleLock(lockPath, young, T)).toBe(false);
+        let err;
+        try { acquireRepairLock({ pkgDir, fs: young, now: () => T }); } catch (e) { err = e; }
+        expect(err && err.code).toBe('EEXIST');
+        expect(young.files.get(lockPath)).toBe(text);
+        const old = model(T - CREATE_GRACE_MS);
+        old.files.set(lockPath, text);
+        expect(isStaleLock(lockPath, old, T)).toBe(true);
+        acquireRepairLock({ pkgDir, fs: old, now: () => T }).release();
+        expect(old.files.has(lockPath)).toBe(false);
+      });
+
       it('a lock that vanishes between the read and the stat is not stale (it is gone)', () => {
         const m = model(T);
         m.statSync.mockImplementation(() => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); });

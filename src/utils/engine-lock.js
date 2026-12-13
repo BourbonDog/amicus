@@ -35,8 +35,8 @@ function lockPathFor(pkgDir) {
 
 /**
  * Is an existing lockfile orphaned? Stale when it predates STALE_MS, its holder
- * process is gone (ESRCH), or it is empty / corrupt AND its mtime is at least
- * CREATE_GRACE_MS old. An empty / corrupt lock younger than that is one being
+ * process is gone (ESRCH), or it is empty / corrupt / not a JSON object AND its
+ * mtime is at least CREATE_GRACE_MS old. Such a lock younger than that is one being
  * created (live), as is a lock held by a live, recent process (real contention).
  * @returns {boolean}
  */
@@ -47,10 +47,9 @@ function isStaleLock(lockPath, fs = fsDefault, now = Date.now()) {
   } catch {
     return false; // already gone — absent, not stale
   }
-  let meta;
-  try {
-    meta = JSON.parse(raw);
-  } catch {
+  let meta = null;
+  try { meta = JSON.parse(raw); } catch { /* empty / corrupt: as a non-object, below */ }
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) { // not a { pid, at } record (null, 42, "x", [])
     try { return now - fs.statSync(lockPath).mtimeMs >= CREATE_GRACE_MS; } catch { return false; } // young: being created; gone: absent
   }
   if (typeof meta.at === 'number' && now - meta.at > STALE_MS) {
