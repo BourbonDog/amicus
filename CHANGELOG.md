@@ -5,6 +5,17 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.22.0] - 2026-12-13
+
+An engine release. Before an engine starts for the first time, amicus now prepares the engine's
+folder itself, out of process and with a one-line notice: the engine used to install its plugin
+package from inside itself on its first start, and the session waited about a minute without a
+word. The `gemini`, `gemini-pro` and `minimax` aliases move to Gemini 4 Hydrogen, Gemini 4 Neon and
+MiniMax M4, which makes the built-in `frontier` and `budget` councils cost more; an alias you pinned
+yourself keeps your model. The rest are smaller council fixes, and the Council Review GitHub Action
+now cleans more of what it prints from a pull request. The upgrade notes under Changed cover the
+aliases.
+
 ### Added
 
 - **Amicus now prepares the engine's folder itself, with a visible notice, before the engine's first start** (B-CL-32 (a)). On its first start the engine installs `@opencode-ai/plugin` into its config folder with npm running inside the engine, and a session waits on it without a word (about 51 s measured locally, about 100 s on a CI runner). Amicus now runs that install first, out of process, with a one-line notice on stderr; the same install took 5.8 s measured. `amicus doctor` has an "Engine prepared" row and `amicus doctor --fix` prepares at once, with the same notices on stderr; a folder amicus cannot write is skipped, as the engine skips it, and the row names it instead of warning; `amicus init` has an `engine` step; the MCP server prepares in the background at start and `amicus_status` shows an `enginePreparation` field while it runs, and `amicus_start` never waits for it. A failed preparation is recorded and not retried for 24 hours (`amicus doctor --fix` retries at once); the engine then installs the package itself, as before. One 300 s limit bounds the whole preparation, every folder's wait and npm together. A wait on another amicus that runs out, a preparation that runs out of time before npm ran, an npm that runs out of time after the preparation first spent part of its 300 s waiting for another amicus or preparing another folder, and a lock this amicus left behind that it cannot remove are not recorded and do not start the 24-hour wait. Any other npm that runs out of time is recorded, with npm's own limit in its cause. `AMICUS_ENGINE_PREPARE=0` turns all of it off. The install goes to the npm registry your npm is configured to use, the public one by default (PRIVACY.md, "Engine preparation"). Details: docs/troubleshooting.md, "Preparing the engine".
@@ -38,11 +49,17 @@ All notable changes to Amicus are documented here. Format follows
   characters) into `?`, as the coverage step already did. A failed council run's own output (`council-cli.json`),
   which the step prints to the log, has the same characters turned into `?` (its newlines and tabs are kept), and no
   line of it can carry a workflow command: `::` at a line's start and `##[` anywhere are broken. A refusal that quotes
-  a hostile file name no longer reaches the runner log in raw form.
+  a hostile file name no longer reaches the runner log in raw form through either of them; the CLI's own stderr is
+  still printed as it is (Known limits, below).
 - **One neutral wording for a briefing-only rerun** (B-CI-34). The warning reads "the council could
   not run with its copy: <cause>. This run is briefing only." and the coverage line reads "coverage:
   briefing only: the council could not run with its copy". It was "the copy could not be made", which
   was false when the copy was made and the run was refused for another reason.
+- **PRIVACY.md says what the Council Review GitHub Action keeps on GitHub.** The workflow runs on a
+  GitHub-hosted runner and leaves a check run, a pull-request comment and a `council-run` evidence
+  artifact (on a cancelled run, a `spend-ledger` artifact) in the repository that runs it; anyone
+  who can read the repository can download the artifacts for the retention period. The copy of the
+  pull request's files is not uploaded. The policy's effective date is December 11, 2026.
 
 ### Fixed
 
@@ -63,6 +80,23 @@ All notable changes to Amicus are documented here. Format follows
 - **The council's bounded file read holds only the bytes it read** (B-OTH-4). `readBounded` copies a
   short read into a buffer of exactly that size, so the rest of its 64 KiB chunk is not kept alive.
   The data and the size cap are unchanged.
+
+### Known limits of this release
+
+- **The CLI's own stderr in the Council Review GitHub Action's log is not cleaned.** The run step
+  cleans its annotation lines and the CLI's JSON output, but what `amicus council run` writes to
+  stderr reaches the log as it is. This release does not establish whether any of it can quote text
+  from a pull request.
+- **Gemini 4 Neon and MiniMax M4 have not yet sat on a council here.** `gemini-pro` and `minimax`
+  follow them from this release; Gemini 4 Hydrogen has sat on this repository's own CI reviews as a
+  seat.
+- **The cause of a fallback is not in `verdict.json`.** As in 4.21.0, the workflow records it in
+  `tree-fallback.json` beside `verdict.json` and in the coverage line.
+- **The briefing-only rerun has still not run on a GitHub runner.** The five council rounds on this
+  repository since 4.21.0 all ran with the copy. Tests cover that path.
+- **The three `cross-spawn` 7.0.6 advisories stated for 4.18.0 are still open** in the locked
+  production tree (npm now rates one critical and two high): no dependency changed in this release,
+  and the engine SDK still pins that version (BACKLOG B-ENG-7).
 
 ## [4.21.0] - 2026-12-11
 
