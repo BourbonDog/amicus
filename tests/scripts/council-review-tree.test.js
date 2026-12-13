@@ -255,7 +255,24 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
       expect(at(fx.tree)).toBe(false);
       expect(at(fx.work, 'tree-ready')).toBe(false);
       expect(at(fx.temp, 'council-tree.tar')).toBe(false);
-      expect(r.stdout).toMatch(/^::warning::the council's copy could not be made: the PR head could not be unpacked\. This run is briefing only\.$/m);
+      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: the PR head could not be unpacked\. This run is briefing only\.$/m);
+    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
+  });
+
+  // B-CI-33 fix round: one_line is a node call, so a node that fails (crash, OOM, missing binary) must not end the step
+  // under `bash -e` before the cause is written. A shell function named node (it wins over PATH) fails every call.
+  exec('node failing inside one_line: the step still writes a fallback cause and exits 0', () => {
+    const fx = fixture({ small: true });
+    try {
+      const prelude = ['node() { return 1; }', 'git() {', '  local a b out prev', '  for a in "$@"; do',
+        '    if [ "$a" = archive ]; then', '      out=; prev=',
+        '      for b in "$@"; do if [ "$prev" = -o ]; then out="$b"; fi; prev="$b"; done',
+        '      printf \'%s\\n\' \'this is not a tar archive\' > "$out"', '      return 0', '    fi', '  done',
+        '  command git "$@"', '}', ''].join('\n');
+      const r = run(fx, {}, prelude);
+      expect(r.status).toBe(0);
+      expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe('the cause could not be recorded\n');
+      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: the cause could not be recorded\. This run is briefing only\.$/m);
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
@@ -268,7 +285,7 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
       expect(at(fx.work, 'tree-ready')).toBe(false);
       expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toMatch(/over the copy's cap \(\d+ files, \d+ MB\)/);
       expect(r.stdout.split('\n').filter((l) => l.includes('::warning::'))).toHaveLength(1);
-      expect(r.stdout).toMatch(/^::warning::the council's copy could not be made: .*over the copy's cap.*\. This run is briefing only\.$/m);
+      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: .*over the copy's cap.*\. This run is briefing only\.$/m);
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
@@ -293,7 +310,7 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
       expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe("the pull request's head changed after this run started\n");
       expect(at(fx.tree)).toBe(false);
       expect(at(fx.work, 'tree-ready')).toBe(false);
-      expect(r.stdout).toMatch(/^::warning::the council's copy could not be made: the pull request's head changed after this run started\. This run is briefing only\.$/m);
+      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: the pull request's head changed after this run started\. This run is briefing only\.$/m);
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
@@ -467,8 +484,26 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     expect(r.stdout.split('?')).toHaveLength(4);
   });
 
-  test('static: one_line cuts with ${s:0:200}, never cut -c', () => {
-    expect(oneLineDef()).toBe('one_line() { local s; s=$(tr -d \'\\r\\n`%\' | tr -s \':\' | tr \'\\001-\\011\\013-\\037\\177\' \'[?*]\'); printf \'%s\\n\' "${s:0:200}"; }');
+  // B-CI-33: one_line is one node call that mirrors the coverage step's JS oneLine, so C1 controls and Unicode format
+  // characters become ? too. Every literal is a JS escape sequence, never a raw character.
+  exec('one_line: U+202E, U+2066, U+200B, U+FEFF and a C1 control (U+0085) each become ?', () => {
+    const input = 'a\u202Eb\u2066c\u200Bd\uFEFFe\u0085f';
+    const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\nprintf '%s' "$IN" | one_line`], { encoding: 'utf8', env: { ...process.env, IN: input } });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('a?b?c?d?e?f\n');
+  });
+
+  exec('one_line: U+2028 and U+2029 become ?, and the cap counts characters, not bytes', () => {
+    const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\nprintf '%s' "$IN" | one_line`], { encoding: 'utf8', env: { ...process.env, IN: `x\u2028y\u2029z${'\u00E9'.repeat(300)}` } });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(`x?y?z${'\u00E9'.repeat(195)}\n`);
+  });
+
+  test('static: one_line is a single node call with the Cc/Cf/Zl/Zp class and a 200-character slice, and the workflow never uses cut -c', () => {
+    const def = oneLineDef();
+    expect(def).toMatch(/^one_line\(\) \{ node -e '.*' ; \}$/);
+    expect(def).toContain('\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}');
+    expect(def).toContain('.slice(0, 200)');
     expect(fs.readFileSync(WF, 'utf-8')).not.toMatch(/\bcut -c/);
   });
 
@@ -1321,13 +1356,13 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
   test('briefing only, the copy refused: the cause from tree-fallback.txt', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false });
     const r = compose({ verdict: verdictWith(c), fallback: "the PR head is over the copy's cap (20001 files, 12 MB)\n" });
-    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`the PR head is over the copy's cap (20001 files, 12 MB)\`${DIFF}`);
+    expect(r.line).toBe(`coverage: briefing only: the council could not run with its copy, \`the PR head is over the copy's cap (20001 files, 12 MB)\`${DIFF}`);
   });
 
-  test('tree-ready AND tree-fallback.txt (a refused launch, then the briefing-only rerun): the "could not be made" line', () => {
+  test('tree-ready AND tree-fallback.txt (a refused launch, then the briefing-only rerun): the "could not run with its copy" line', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false });
     const r = compose({ verdict: verdictWith(c), treeReady: true, fallback: 'Error: refused here.\n' });
-    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`Error: refused here.\`${DIFF}`);
+    expect(r.line).toBe(`coverage: briefing only: the council could not run with its copy, \`Error: refused here.\`${DIFF}`);
   });
 
   test('briefing only with no totals: ", diff totals not declared"', () => {
@@ -1353,12 +1388,12 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(compose({ verdict: verdictWith(reading), treeReady: true }).line).toBe(`${READERS}${DIFF}, judge material: 4 of 10 characters`);
   });
 
-  test('no coverage key: empty output; with tree-fallback.txt, the "could not be made" line alone', () => {
+  test('no coverage key: empty output; with tree-fallback.txt, the "could not run with its copy" line alone', () => {
     const r = compose({ verdict: verdictWith(undefined) });
     expect(r.status).toBe(0);
     expect(r.line).toBe('');
     expect(compose({ verdict: verdictWith(undefined), fallback: 'the installed amicus has no --tree-from flag\n' }).line)
-      .toBe('coverage: briefing only: the copy could not be made, `the installed amicus has no --tree-from flag`');
+      .toBe('coverage: briefing only: the council could not run with its copy, `the installed amicus has no --tree-from flag`');
     for (const coverage of [null, 'tree', [1], 3]) {
       expect(compose({ verdict: verdictWith(coverage) }).line).toBe('');
     }
@@ -1382,33 +1417,33 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(r.line).not.toMatch(/[%\r\n]/);
     expect(r.line).not.toContain('::');
     expect(r.line.split('`')).toHaveLength(3); // exactly one code span: the two backticks the line adds, none from the cause
-    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`bad x :error:forged 0A here:warning:second line\`${DIFF}`);
+    expect(r.line).toBe(`coverage: briefing only: the council could not run with its copy, \`bad x :error:forged 0A here:warning:second line\`${DIFF}`);
   });
 
   test('a cause holding a right-to-left override (U+202E): it becomes ?', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
     const rlo = String.fromCharCode(0x202e);
     const r = compose({ verdict: verdictWith(c), fallback: `ab${rlo}sj.exe\n` });
-    expect(r.line).toBe('coverage: briefing only: the copy could not be made, `ab?sj.exe`, diff totals not declared');
+    expect(r.line).toBe('coverage: briefing only: the council could not run with its copy, `ab?sj.exe`, diff totals not declared');
     expect(r.line).not.toContain(rlo);
   });
 
   test('a long cause is cut at 200 characters', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
     const r = compose({ verdict: verdictWith(c), fallback: `${'a'.repeat(300)}\n` });
-    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`${'a'.repeat(200)}\`, diff totals not declared`);
+    expect(r.line).toBe(`coverage: briefing only: the council could not run with its copy, \`${'a'.repeat(200)}\`, diff totals not declared`);
   });
 
   test('a cause with Markdown and HTML in it: inside one code span, those characters unchanged, no backtick inside', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
     const r = compose({ verdict: verdictWith(c), fallback: '_x_ <details> [a](b) @someone *y* |\n' });
-    expect(r.line).toBe('coverage: briefing only: the copy could not be made, `_x_ <details> [a](b) @someone *y* |`, diff totals not declared');
+    expect(r.line).toBe('coverage: briefing only: the council could not run with its copy, `_x_ <details> [a](b) @someone *y* |`, diff totals not declared');
     const span = /, `([^`]*)`, diff totals not declared$/.exec(r.line);
     expect(span).not.toBeNull();
     expect(span[1]).toBe('_x_ <details> [a](b) @someone *y* |');
     expect(r.line.split('`')).toHaveLength(3);
     const ticked = compose({ verdict: verdictWith(c), fallback: 'a `b` c\n' }).line;
-    expect(ticked).toBe('coverage: briefing only: the copy could not be made, `a b c`, diff totals not declared');
+    expect(ticked).toBe('coverage: briefing only: the council could not run with its copy, `a b c`, diff totals not declared');
   });
 
   test('a copy of exactly one file says "1 file"; the diff clause keeps its wording', () => {
@@ -1418,9 +1453,9 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
       .toBe('coverage: seats and judges could read a copy of the repository at the PR head (1 file, under 0.1 MB) with glob, grep and read · diff shown: 1 of 1 bytes, 1 of 1 files');
   });
 
-  test('an empty fallback file: the "could not be made" line with no dangling comma', () => {
+  test('an empty fallback file: the "could not run with its copy" line with no dangling comma', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
-    expect(compose({ verdict: verdictWith(c), fallback: '' }).line).toBe('coverage: briefing only: the copy could not be made, diff totals not declared');
+    expect(compose({ verdict: verdictWith(c), fallback: '' }).line).toBe('coverage: briefing only: the council could not run with its copy, diff totals not declared');
   });
 
   test('sizes and counts: thousands separators and one-decimal megabytes written by hand, never the locale', () => {
@@ -1455,19 +1490,19 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(r.line).not.toMatch(/ · $/);
   });
 
-  // The cause is cleaned in JS the way one_line cleans it in bash. Run both on the same hostile texts. Both turn a
-  // TAB, an ESC and a DEL (the C0 controls and DEL, which tr can address byte by byte) into ?; one row holds those
-  // three. No row holds a C1 control or a format character: only the JS side turns those into ?, since bash's tr
-  // works on bytes and cannot address a multi-byte character, so parity is claimed only for what both do. Both cut at 200 characters
+  // The cause is cleaned in JS the way one_line (now one node call with the same cleaning) cleans it in bash. Run both
+  // on the same hostile texts: a TAB, an ESC and a DEL in one row, a C1 control and format characters in another.
+  // Both cut at 200 characters
   // (code points): bash under a UTF-8 locale, as on the runner (set here), and Array.from in JS. One text is ASCII,
   // one is cut among two-byte characters and, off Windows, one among four-byte characters (Git Bash counts a four-byte
   // character as two: see the one_line tests in the unpack step's suite).
   const PARITY_RUNS = hasBashNode && bash4 && hasUtf8;
-  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, for what both do, a TAB, an ESC and a DEL included (the JS side additionally neutralises C1 controls and format characters)${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
+  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, a TAB, an ESC and a DEL included${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
     const oneLine = fs.readFileSync(WF, 'utf-8').split('\n').find((l) => /^\s*one_line\(\) \{/.test(l)).trim();
     const texts = [
       `::error::x \` %0A\r\n::warning::y :%: ::::z ${'q'.repeat(300)}\n`,
       `::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(300)}\n`,
+      `a\u202Eb\u0085c\u200Bd\uFEFFe\u2028f :%: ${'q'.repeat(300)}\n`,
       `::error::x${String.fromCharCode(9)}y${String.fromCharCode(27)}[31mz${String.fromCharCode(127)} :%: ${'q'.repeat(300)}\n`,
       ...(process.platform === 'win32' ? [] : [`::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(150)}${'😀'.repeat(150)}\n`]),
     ];
@@ -1480,7 +1515,7 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
         const bashCause = b.stdout.replace(/\n$/, '');
         const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
         const r = compose({ verdict: verdictWith(c), fallback: hostile });
-        const prefix = 'coverage: briefing only: the copy could not be made, `';
+        const prefix = 'coverage: briefing only: the council could not run with its copy, `';
         const suffix = '`, diff totals not declared';
         expect(r.line.startsWith(prefix)).toBe(true);
         expect(r.line.endsWith(suffix)).toBe(true);

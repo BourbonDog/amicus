@@ -1141,21 +1141,21 @@ jobs:
           # are only written as plain files, and the package later withholds the engine's config files.
           # This step NEVER fails the job. Every failure writes one sanitized line to tree-fallback.txt and
           # a warning, and the run is briefing only; success writes the empty marker tree-ready. Never both.
-          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), then every
-          # other C0 control (TAB, ESC and the rest) and DEL turned into ?, one for one, capped at 200: by
-          # characters under a UTF-8 locale (no character is split), and by bytes under the C locale, as the
-          # old cut was. tr works on single bytes, so C1 controls and format characters (U+202E and the
-          # like) pass through here; only the coverage step's JS turns those into ?. The run step carries
-          # its own copy (separate shells).
+          # one_line: one node call (node is on the runner), the same cleaning as the coverage step's JS oneLine:
+          # CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), the first 200
+          # characters (code points, whatever the locale), then every control, format, line- and paragraph-
+          # separator character (C0, DEL, C1, U+202E and the like) turned into ?, one for one. The run step
+          # carries its own copy (separate shells).
           # Owner-only for everything this step writes (the archive, the copy, the markers), set before the first write.
           umask 077
-          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':' | tr '\001-\011\013-\037\177' '[?*]'); printf '%s\n' "${s:0:200}"; }
+          one_line() { node -e 'const fs = require("fs"); process.stdout.write(Array.from(fs.readFileSync(0, "utf8").replace(/[\r\n`%]/g, "").replace(/:+/g, ":")).slice(0, 200).join("").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "\n");' ; }
           # The cause is written FIRST on every failure path; any cleanup after it is `|| true`, so no
           # cleanup can end the step under `bash -e` before the cause is recorded.
           tree_fallback() {
-            TREE_CAUSE=$(printf '%s' "$1" | one_line)
+            TREE_CAUSE=$(printf '%s' "$1" | one_line) || TREE_CAUSE='the cause could not be recorded'
+            if [ -z "$TREE_CAUSE" ]; then TREE_CAUSE='the cause could not be recorded'; fi
             printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt || true
-            echo "::warning::the council's copy could not be made: ${TREE_CAUSE}. This run is briefing only."
+            echo "::warning::the council could not run with its copy: ${TREE_CAUSE}. This run is briefing only."
           }
           rm -f tree-ready tree-fallback.txt || true
           # TREE is the string-safe job env: only the exact string 'false' turns the copy off.
@@ -1801,11 +1801,9 @@ jobs:
           # #307 step 5: the council reads the copy the unpack step left, but only through an amicus whose
           # help names --tree-from (same predicate shape as --coverage). Any reason the copy is not used is
           # one sanitized line in tree-fallback.txt, recorded in the run folder whether or not the run succeeds.
-          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), then every
-          # other C0 control and DEL turned into ?, capped at 200: by characters under a UTF-8 locale, by bytes
-          # under the C locale. tr works on single bytes, so C1 controls and format characters (U+202E and the
-          # like) pass through here; only the coverage step's JS turns those into ?. A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
-          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':' | tr '\001-\011\013-\037\177' '[?*]'); printf '%s\n' "${s:0:200}"; }
+          # one_line: one node call that cleans as the coverage step's JS oneLine does (controls, format and line
+          # separator characters become ?, capped at 200 characters). A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
+          one_line() { node -e 'const fs = require("fs"); process.stdout.write(Array.from(fs.readFileSync(0, "utf8").replace(/[\r\n`%]/g, "").replace(/:+/g, ":")).slice(0, 200).join("").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "\n");' ; }
           TREE_DIR="$RUNNER_TEMP/council-tree"
           TREE_ARGS=()
           if [ -f tree-ready ]; then
@@ -2161,7 +2159,7 @@ jobs:
         # leave in this folder (tree-ready: the PR head was unpacked and checked; tree-fallback.txt: one
         # sanitized line saying why the copy was not used). First match wins:
         #   no readable coverage record, no tree-fallback.txt       -> empty (the footer is then unchanged)
-        #   no readable coverage record, tree-fallback.txt present  -> briefing only: the copy could not be made, `<cause>`
+        #   no readable coverage record, tree-fallback.txt present  -> briefing only: the council could not run with its copy, `<cause>`
         #   access briefing-only                                    -> briefing only (+ that cause) + the diff clause
         #   access tree, a folder record with whole counts, tree-ready, seats holding glob, grep and read
         #                                                           -> what seats (and judges) could read + the diff clause
@@ -2169,8 +2167,7 @@ jobs:
         #     status complete, "seats ...; no judge completed" when it holds none, coverage not known when runStats
         #     is not an array)
         #   anything else                                           -> coverage not known
-        # The cause is cleaned again in the program as one_line cleans it (and its C1 control and format characters,
-        # which one_line cannot address, become ? too), then printed as a Markdown code
+        # The cause is cleaned again in the program as one_line cleans it (the same cleaning, written in JS), then printed as a Markdown code
         # span (one_line removes every backtick, so nothing inside can close the span; _ < [ @ * | stay inert). Numbers are formatted by
         # hand, never by the runner's locale. The step never fails: the program's whole body is in a try, and
         # if node itself fails the line is "coverage not known".
@@ -2185,11 +2182,10 @@ jobs:
           const TOOLS = ['glob', 'grep', 'read'];
           const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
           const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-          // one_line in bash: tr -d '\r\n`%' | tr -s ':', then C0 controls and DEL to ?, then the first 200 characters
-          // (delete, squeeze, cut; bash counts characters under a UTF-8 locale, as Array.from counts code points here).
-          // Then every control, format, line- or paragraph-separator character (Unicode classes Cc, Cf, Zl, Zp)
-          // becomes ?, one for one, so the length does not grow: the same as bash for C0 controls and DEL, and
-          // beyond what bash's byte-wise tr can express for the rest (C1 controls, U+202E and the like).
+          // one_line in bash is one node call with this same cleaning: delete CR, LF, backtick and %, squeeze
+          // colons, take the first 200 characters (code points), then every control, format, line- or
+          // paragraph-separator character (Unicode classes Cc, Cf, Zl, Zp) becomes ?, one for one, so the
+          // length does not grow. A test runs both on the same hostile texts.
           const oneLine = (s) => Array.from(String(s).replace(/[\r\n`%]/g, '').replace(/:+/g, ':')).slice(0, 200).join('').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
           // 1234567 -> 1,234,567, written by hand so no locale can change it.
           const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -2220,7 +2216,7 @@ jobs:
             const cov = isObj(verdict) ? verdict.coverage : undefined;
             const fellBack = fs.existsSync('tree-fallback.txt');
             const cause = fellBack ? oneLine(fs.readFileSync('tree-fallback.txt', 'utf8')) : '';
-            const couldNot = ': the copy could not be made' + (cause ? ', `' + cause + '`' : '');
+            const couldNot = ': the council could not run with its copy' + (cause ? ', `' + cause + '`' : '');
             if (!isObj(cov)) { return fellBack ? 'coverage: briefing only' + couldNot : ''; }
             const p = Array.isArray(cov.parts) ? cov.parts[0] : undefined;
             if (cov.access === 'briefing-only') { return 'coverage: briefing only' + (fellBack ? couldNot : '') + diffClause(p); }
