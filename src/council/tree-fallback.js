@@ -60,6 +60,18 @@ function dropDefaultTree(o) {
  * @returns {Promise<{error: object|null, sharedServer: object|null}>} the caller owns (and releases) `sharedServer`
  */
 async function seatToolsGate(o, deps, degrade) {
+  const held = { cur: null }; // the attempt whose server this gate owns right now (null once released or handed over)
+  try { return await gateBody(o, deps, degrade, held); } catch (e) {
+    // #322: a throw anywhere between the server's start and the gate's return releases the server it holds, then rethrows as it is.
+    const g = held.cur;
+    held.cur = null;
+    if (g) { await require('./run-server').releaseRunServer(g.sharedServer).catch(() => {}); }
+    throw e;
+  }
+}
+
+/** seatToolsGate's body; `own.cur` always names the live attempt (the server a throw must release). */
+async function gateBody(o, deps, degrade, own) {
   const rst = require('./run-seat-tools');
   const server = require('./run-server');
   const jt = require('./judge-tree');
@@ -72,8 +84,8 @@ async function seatToolsGate(o, deps, degrade) {
   // Review M2: on a default tree the first attempt's degrades (a failed engine start) are held, and recorded only if that
   // attempt is the one that stands; a restart drops them, so only the surviving attempt's outcome is recorded and printed.
   // Named mutant STALEDEGRADE: make `sink` below always `degrade`.
-  const held = [];
-  let sink = defaulted || judgeFallsBack ? { note: (r) => { held.push(r); } } : degrade;
+  const heldDegrades = [];
+  let sink = defaulted || judgeFallsBack ? { note: (r) => { heldDegrades.push(r); } } : degrade;
   const prepare = async () => {
     const no = jt.settleJudgeTree(o, dflt, skipReason);
     if (no) { return { error: { code: 'BAD_ARGS', message: `Error: ${no.sentence}`, reason: no.reason }, sharedServer: null, acquired: false }; }
@@ -87,12 +99,14 @@ async function seatToolsGate(o, deps, degrade) {
     return { error: ev.error || null, toolsUnlisted: ev.toolsUnlisted === true, sharedServer: shared, acquired: !deps.launchers };
   };
   let gate = await prepare();
+  own.cur = gate;
   const say = deps.treeNotice || ((s) => process.stderr.write(`${s}\n`));
   /** Close the refused attempt's server and drop its run.json record (both restarts below). */
   const releaseAttempt = async (g) => {
+    if (own.cur === g) { own.cur = null; }
     await server.releaseRunServer(g.sharedServer);
     if (g.acquired) { try { require('./run-state').checkpoint(o.runDir, { sharedServer: undefined, sharedServerUnavailable: undefined }); } catch { /* best effort */ } }
-    held.length = 0; // the refused attempt's degrades go with it
+    heldDegrades.length = 0; // the refused attempt's degrades go with it
   };
   // #307 step 4: the judge agent alone was refused and nobody typed the setting: judges stop reading, the copy stays.
   // Named mutant "JUDGEDROPSCOPY": make the next condition `false` (the judge refusal falls through to dropDefaultTree); reddens tests/council/judge-tree-gate.test.js "4. a default tree, judges wanted by default, council-judge not registered: judges drop reading, the copy stays"
@@ -101,6 +115,7 @@ async function seatToolsGate(o, deps, degrade) {
     await releaseAttempt(gate);
     jt.dropJudgeTree(o, reason);
     gate = await prepare();
+    own.cur = gate;
     if (!gate.error) {
       say(require('./tree-text').TREE_JUDGES_SKIPPED(reason));
       try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: o.treeJudgesSkipped }); } catch { /* best effort, like the notice */ }
@@ -125,6 +140,7 @@ async function seatToolsGate(o, deps, degrade) {
     skipReason = reason; // a typed-on judge run now refuses for want of a copy, naming this
     sink = degrade;
     gate = await prepare();
+    own.cur = gate;
     if (!gate.error) {
       say(require('./tree-default-text').treeDefaultSkipped(reason));
       // #307 step 3b: the run.json twin of that notice (the reason as it is worded, one line). Named mutant FALLBACKUNRECORDED: delete the next two lines.
@@ -133,7 +149,7 @@ async function seatToolsGate(o, deps, degrade) {
     }
   }
   if (gate.error) { o.judgeTree = false; } // fix round 1 (minor 3): a refused run never says its judges read
-  for (const r of held) { degrade.note(r); } // no restart: the first attempt stands, and so do its degrades
+  for (const r of heldDegrades) { degrade.note(r); } // no restart: the first attempt stands, and so do its degrades
   // A2/C3: the copy is announced only now that the engine door has accepted it. Named mutant ANNOUNCEBEFOREDOOR lives in
   // cli-council-run-tree.js (print the notices before fn() again).
   if (!gate.error && o.tree && typeof o.tree.announce === 'function') { o.tree.announce(); }

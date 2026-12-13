@@ -284,4 +284,31 @@ describe('#322: a throw after the server started releases it', () => {
     await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
     expect(servers).toHaveLength(1);
   });
+
+  test('a throwing treeNotice after the restart attempt passed releases the second server once and rethrows', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('notice blew up');
+    deps.treeNotice = () => { throw err; };
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1);
+    expect(servers[1].closes).toBe(1);
+  });
+
+  test('a throwing tree.announce after a first attempt that passed releases its server once and rethrows', async () => {
+    const { servers, o, tree, deps } = harness();
+    const err = new Error('announce blew up');
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    deps.listEngineAgentsFn = jest.fn(async (shared) => {
+      const tools = Object.keys((shared.server.agents['council-seat'] || {}).tools || {}).filter((k) => k !== '*');
+      const deny = { permission: '*', pattern: '*', action: 'deny' };
+      return [{ name: 'council-seat', mode: 'primary', permission: [deny, ...tools.map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+        ...['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' }))] },
+      { name: 'council-support', mode: 'primary', permission: [deny] }];
+    });
+    tree.announce = () => { throw err; };
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(1);
+    expect(servers[0].closes).toBe(1);
+  });
 });
