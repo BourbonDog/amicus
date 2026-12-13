@@ -21,6 +21,12 @@ const os = require('os');
 /** A real engine copy (a few tens of MB) finishes well within this. */
 const STALE_MS = 15 * 60 * 1000;
 
+/**
+ * How long an empty or unparseable lock counts as one being created: acquireRepairLock's exclusive create
+ * makes the file an instant before its JSON is in it, and a contender in that instant must not take it.
+ */
+const CREATE_GRACE_MS = 10 * 1000;
+
 /** Temp-dir lockfile path, keyed by the destination install dir. */
 function lockPathFor(pkgDir) {
   const key = require('crypto').createHash('sha1').update(pkgDir).digest('hex').slice(0, 16);
@@ -29,8 +35,9 @@ function lockPathFor(pkgDir) {
 
 /**
  * Is an existing lockfile orphaned? Stale when it predates STALE_MS, its holder
- * process is gone (ESRCH), or it is empty / corrupt. A lock held by a live,
- * recent process is NOT stale (real contention).
+ * process is gone (ESRCH), or it is empty / corrupt AND its mtime is at least
+ * CREATE_GRACE_MS old. An empty / corrupt lock younger than that is one being
+ * created (live), as is a lock held by a live, recent process (real contention).
  * @returns {boolean}
  */
 function isStaleLock(lockPath, fs = fsDefault, now = Date.now()) {
@@ -44,7 +51,7 @@ function isStaleLock(lockPath, fs = fsDefault, now = Date.now()) {
   try {
     meta = JSON.parse(raw);
   } catch {
-    return true; // empty / corrupt -> orphaned
+    try { return now - fs.statSync(lockPath).mtimeMs >= CREATE_GRACE_MS; } catch { return false; } // young: being created; gone: absent
   }
   if (typeof meta.at === 'number' && now - meta.at > STALE_MS) {
     return true;
@@ -62,24 +69,25 @@ function isStaleLock(lockPath, fs = fsDefault, now = Date.now()) {
 
 /**
  * Acquire the single-flight repair lock. Throws an EEXIST-coded error ONLY when
- * a live, recent process genuinely holds it; otherwise steals an orphaned lock.
- * @param {{pkgDir:string, fs?:object}} opts
+ * a live, recent process genuinely holds it, or another is creating it (an empty
+ * lock inside CREATE_GRACE_MS); otherwise steals an orphaned lock.
+ * @param {{pkgDir:string, fs?:object, now?: () => number}} opts `now`: the clock (tests)
  * @returns {{ release: () => void }}
  */
-function acquireRepairLock({ pkgDir, fs = fsDefault }) {
+function acquireRepairLock({ pkgDir, fs = fsDefault, now = Date.now }) {
   const lockPath = lockPathFor(pkgDir);
 
   function create() {
-    // Atomic exclusive create WITH content: never observable empty. 'wx' throws
-    // EEXIST if held.
-    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, at: Date.now() }), { flag: 'wx' });
+    // Exclusive create WITH content: 'wx' throws EEXIST if held. The file can still be
+    // seen empty for an instant (open, then write), which isStaleLock's grace covers.
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, at: now() }), { flag: 'wx' });
   }
 
   try {
     create();
   } catch (e) {
     if (!e || e.code !== 'EEXIST') { throw e; }
-    if (!isStaleLock(lockPath, fs)) { throw e; } // live holder -> honest contention
+    if (!isStaleLock(lockPath, fs, now())) { throw e; } // live holder (or one creating it) -> honest contention
     try { fs.rmSync(lockPath, { force: true }); } catch { /* ignore */ }
     create();
   }
@@ -91,4 +99,4 @@ function acquireRepairLock({ pkgDir, fs = fsDefault }) {
   };
 }
 
-module.exports = { acquireRepairLock, isStaleLock, lockPathFor, STALE_MS };
+module.exports = { acquireRepairLock, isStaleLock, lockPathFor, STALE_MS, CREATE_GRACE_MS };
