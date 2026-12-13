@@ -197,8 +197,8 @@ function recordServerFate(o, patch, what) {
  * Step 10.5's own text says that inference "should not be the primary
  * diagnostic" — so `sharedServer {acquired, at, goPid, models}` is written on
  * acquisition SUCCESS. A run record now answers the question directly, in the
- * affirmative, and the two keys are mutually exclusive by construction: exactly one of them is present on any
- * run that reached the acquisition, unless its seat-tools gate then threw (tree-fallback.js :: releaseServer, R15).
+ * affirmative. The two keys are mutually exclusive by construction: at most one is present. The seat-tools gate
+ * drops both before a restart, and when a throw closes the server they name (tree-fallback.js :: releaseServer).
  *
  * @param {object} o the council run's resolved options ({models, critic, chair, …})
  * @param {{startOpenCodeServerFn?: Function, resolveRouteFn?: Function,
@@ -260,9 +260,9 @@ async function acquireRunServer(o, deps = {}) {
 }
 
 /**
- * Close the run's server: from run.js's finalize() (every terminal outcome), and TWO pre-launch exceptions,
- * tree-fallback.js's restarts (judge drop, default-copy drop) before any leg exists. Any other close site is how
- * a mid-run teardown gets introduced.
+ * Close the run's server: from run.js's finalize() (every terminal outcome), and the pre-launch exceptions in
+ * tree-fallback.js :: releaseServer, before any leg exists: the gate's restarts (judge drop, default-copy drop) and a
+ * throw before the gate returns (#322). Any other close site is how a mid-run teardown gets introduced.
  * @param {{server: object}|null} shared
  */
 async function releaseRunServer(shared) {

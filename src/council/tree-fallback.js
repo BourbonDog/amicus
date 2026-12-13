@@ -147,10 +147,11 @@ async function gateBody(o, deps, degrade, own) {
   // FALLBACKLOOPS (make this `if` a `while`: a refusal that persists without the tree would restart again and again).
   if (gate.error && defaulted && !judgeTypedRefusal) {
     const reason = refusalReason(gate);
-    // A server started with the tree's council agents is closed before the no-tree start. These restarts are the only
-    // pre-launch close sites besides run.js's finalize (no leg exists yet). Named mutant RESTARTLEAKSSERVER: delete the
-    // releaseRunServer line in releaseServer. The second start's record replaces the first's (never a closed goPid beside
-    // a later failure): releaseServer drops the first's from run.json.
+    // A server started with the tree's council agents is closed before the no-tree start. These restarts and the #322
+    // throw paths, all through releaseServer, are the only pre-launch close sites besides run.js's finalize (no leg
+    // exists yet). Named mutant RESTARTLEAKSSERVER: delete the releaseRunServer line in releaseServer. The second
+    // start's record replaces the first's (never a closed goPid beside a later failure): releaseServer drops the
+    // first's from run.json.
     await releaseAttempt(gate);
     dropDefaultTree(o);
     // Fix round 1 (minor 1): the run ends with no copy, and the copy-skipped record says why; a judge drop is moot.
