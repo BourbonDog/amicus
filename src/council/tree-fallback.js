@@ -77,7 +77,9 @@ async function releaseServer(o, g) {
  * @returns {Promise<{error: object|null, sharedServer: object|null}>} the caller owns (and releases) `sharedServer`
  */
 async function seatToolsGate(o, deps, degrade) {
-  const held = { cur: null }; // the attempt whose server this gate owns right now (null once released or handed over)
+  // The attempt whose server a throw must release: null before the first attempt and once released. A successful return
+  // hands the server to the caller and leaves `cur` as it is, as no catch runs after the return (A6).
+  const held = { cur: null };
   try { return await gateBody(o, deps, degrade, held); } catch (e) {
     // #322: a throw anywhere between the server's start and the gate's return releases the server it holds (and its
     // run.json record, R15), then rethrows as it is.
