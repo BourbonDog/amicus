@@ -625,6 +625,15 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual({ at: T0 + ep.PREPARE_TIMEOUT_MS, cause, folder: second });
   });
 
+  test('a lock that comes free only at the deadline: nothing remains for npm, so no START and no npm, FAILED with the time limit', async () => {
+    const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + ep.PREPARE_TIMEOUT_MS } });
+    const cause = 'the preparation did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(limits()).toEqual([]);
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8')).folder).toBe(dir); // fail's default: recorded
+  });
+
   test('the second folder\'s lock wait gets only what remains: a holder that never lets go ends the preparation at the deadline', async () => {
     const { deps, calls, notify, limits } = timed({ held: { [second]: Infinity }, npm: { [dir]: 150500 } });
     const cause = `another amicus was still preparing ${second} after 300 s`;
