@@ -97,8 +97,8 @@ function isFolderPrepared(dir, { fs = fsDefault } = {}) {
  * npm's arguments, exactly, for the plugin at the engine's version. Every word is a fixed word
  * (program-path.js :: shellLine), so the version must be a plain release or prerelease number. The words
  * before the package spec pin the install's own semantics on npm's command line, which outranks an inherited
- * npm_config_* setting (dry_run, package_lock_only, package_lock=false, global, save=false would leave no plugin
- * or put it elsewhere).
+ * npm_config_* setting (dry_run, package_lock_only, package_lock=false, global, location=global, save=false would
+ * leave no plugin or put it elsewhere; location=global sets `global` past --no-global, so --location=user too).
  * @param {string} version
  * @returns {string[]}
  */
@@ -108,7 +108,7 @@ function NPM_ARGS(version) {
   }
   return ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
     '--fetch-timeout=30000', '--fetch-retries=1',
-    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', `${PLUGIN}@${version}`];
+    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', '--location=user', `${PLUGIN}@${version}`];
 }
 
 /** npm put the plugin's own files in place: `node_modules/@opencode-ai/plugin/package.json` is a file. Never throws. */

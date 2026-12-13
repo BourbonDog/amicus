@@ -20,6 +20,7 @@ const V = '1.18.15';
 const ARGS = ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
   '--fetch-timeout=30000', '--fetch-retries=1',
   '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save',
+  '--location=user', // J3: npm_config_location=global sets `global` itself, past --no-global
   '@opencode-ai/plugin@1.18.15'];
 const STILL_NOT_PREPARED = (dir) => `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)`;
 const NOT_STARTED = 'npm could not be started from its installed location';
