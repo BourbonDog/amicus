@@ -1155,7 +1155,7 @@ jobs:
           tree_fallback() {
             TREE_CAUSE=$(printf '%s' "$1" | one_line)
             printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt || true
-            echo "::warning::the council's copy could not be made: ${TREE_CAUSE}. This run is briefing only."
+            echo "::warning::the council could not run with its copy: ${TREE_CAUSE}. This run is briefing only."
           }
           rm -f tree-ready tree-fallback.txt || true
           # TREE is the string-safe job env: only the exact string 'false' turns the copy off.
@@ -2161,7 +2161,7 @@ jobs:
         # leave in this folder (tree-ready: the PR head was unpacked and checked; tree-fallback.txt: one
         # sanitized line saying why the copy was not used). First match wins:
         #   no readable coverage record, no tree-fallback.txt       -> empty (the footer is then unchanged)
-        #   no readable coverage record, tree-fallback.txt present  -> briefing only: the copy could not be made, `<cause>`
+        #   no readable coverage record, tree-fallback.txt present  -> briefing only: the council could not run with its copy, `<cause>`
         #   access briefing-only                                    -> briefing only (+ that cause) + the diff clause
         #   access tree, a folder record with whole counts, tree-ready, seats holding glob, grep and read
         #                                                           -> what seats (and judges) could read + the diff clause
@@ -2220,7 +2220,7 @@ jobs:
             const cov = isObj(verdict) ? verdict.coverage : undefined;
             const fellBack = fs.existsSync('tree-fallback.txt');
             const cause = fellBack ? oneLine(fs.readFileSync('tree-fallback.txt', 'utf8')) : '';
-            const couldNot = ': the copy could not be made' + (cause ? ', `' + cause + '`' : '');
+            const couldNot = ': the council could not run with its copy' + (cause ? ', `' + cause + '`' : '');
             if (!isObj(cov)) { return fellBack ? 'coverage: briefing only' + couldNot : ''; }
             const p = Array.isArray(cov.parts) ? cov.parts[0] : undefined;
             if (cov.access === 'briefing-only') { return 'coverage: briefing only' + (fellBack ? couldNot : '') + diffClause(p); }

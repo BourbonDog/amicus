@@ -1200,7 +1200,7 @@ unpack and run steps recorded:
   least one judge that completed; `coverage: seats could read ...; no judge completed` when the
   judges were given the copy but no judge completed; `coverage: seats could read ...; judges had no
   tools` when the judges were not given the copy;
-- `coverage: briefing only`, followed by `: the copy could not be made, <cause>` when the run fell
+- `coverage: briefing only`, followed by `: the council could not run with its copy, <cause>` when the run fell
   back;
 - `coverage not known` when the record does not show either, or when the judges were given the copy
   and the verdict has no `runStats` list to say whether any of them completed.
