@@ -36,8 +36,9 @@ All notable changes to Amicus are documented here. Format follows
   one-line cause on a `::warning::` line is now one node call. It drops CR, LF, backtick and `%`, and turns the
   other C0 and C1 controls and the Unicode format characters (a right-to-left override, zero-width
   characters) into `?`, as the coverage step already did. A failed council run's own output (`council-cli.json`),
-  which the step prints to the log, is cleaned the same way (newlines and tabs kept), and none of its lines can start a
-  workflow command. A refusal that quotes a hostile file name no longer reaches the runner log in raw form.
+  which the step prints to the log, has the same characters turned into `?` (its newlines and tabs are kept), and no
+  line of it can carry a workflow command: `::` at a line's start and `##[` anywhere are broken. A refusal that quotes
+  a hostile file name no longer reaches the runner log in raw form.
 - **One neutral wording for a briefing-only rerun** (B-CI-34). The warning reads "the council could
   not run with its copy: <cause>. This run is briefing only." and the coverage line reads "coverage:
   briefing only: the council could not run with its copy". It was "the copy could not be made", which

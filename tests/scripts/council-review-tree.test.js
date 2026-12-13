@@ -2014,7 +2014,8 @@ test('a Linux CI leg runs every executed test in this file: none of their guards
 // Council A2 (PR 355, second run): on a failed council run the step printed council-cli.json raw. The CLI's error
 // document can quote a hostile file name, so the log could show raw direction overrides (B-CI-33 cleaned only the
 // annotation lines). print_cli_json prints it cleaned: controls and format characters become ?, newlines and tabs
-// stay, CR goes, and a line-initial :: (after spaces or tabs) becomes : :, so no line of it can be a workflow command.
+// stay, CR goes, a line-initial :: (after any spaces) becomes : : and ##[ anywhere becomes # #[, so no line of it can
+// be a workflow command.
 describe('council A2: a failed council run prints the CLI\'s JSON cleaned (print_cli_json)', () => {
   /** The print_cli_json definition alone, as the run step has it. */
   function printCliJsonDef() {
@@ -2042,6 +2043,21 @@ describe('council A2: a failed council run prints the CLI\'s JSON cleaned (print
     expect(r.status).toBe(0);
     expect(r.stdout).toBe(': :error::forged\n  : :warning::also\n\t: :notice::tab\nok :: mid\nafter=0\n');
     expect(r.stdout.split('\n').filter((l) => /^\s*::/.test(l))).toEqual([]);
+  });
+
+  // Final review I1: the runner also obeys its older ##[command] form ANYWHERE in a line (actions/runner
+  // ActionCommand.cs :: TryParse finds "##[" by IndexOf), and it trims every Unicode space before a :: command.
+  test('print_cli_json: ##[ anywhere in a line is broken, so the runner\'s older command form cannot fire', () => {
+    const r = printUnder('{"error":{"message":"src/##[error]Forged ##[warning]x"}}\n##[debug]y\n');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('{"error":{"message":"src/# #[error]Forged # #[warning]x"}}\n# #[debug]y\nafter=0\n');
+    expect(r.stdout).not.toContain('##[');
+  });
+
+  test('print_cli_json: :: after a Unicode space (NBSP, U+3000) at a line\'s start is broken too', () => {
+    const r = printUnder('\u00A0::error::nbsp\n\u3000::warning::wide\n');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('\u00A0: :error::nbsp\n\u3000: :warning::wide\nafter=0\n');
   });
 
   test('print_cli_json: node failing, or no council-cli.json, prints one fixed line and returns 0 under bash -e', () => {
