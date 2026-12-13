@@ -80,6 +80,13 @@ The folders are `$XDG_CONFIG_HOME/opencode` (`~/.config/opencode` when that is u
 
 A failed install never stops the run. The engine then installs the package itself, as it always did. After a failure amicus does not try again for 24 hours: the failure is recorded in `engine-prepare-failure.json` in the amicus config folder, and each process that meets it says so once. A run that waited on another amicus's install and finds that it failed meanwhile does not retry; it shows the last line once.
 
+**The time limit.** One limit of 300 s bounds the whole preparation: every folder's wait for another amicus and every folder's npm, together (`src/utils/engine-prepare.js :: context`, its `deadline`). Each wait and each npm gets only the time that is left. A folder reached with no time left is not tried. An npm that runs out of its time is recorded like any other failure, with the cause `npm did not finish within <N> s`.
+
+Two failures are not recorded. Each still prints the `Could not prepare the engine (<cause>)` line, and the next run tries again with a full 300 s:
+
+- The wait for another amicus ran out: `another amicus was still preparing <folder> when this preparation's 300 s ran out`. That amicus records its own outcome (`src/utils/engine-prepare-lock.js :: takeLock`).
+- The time ran out before this amicus ran npm on a folder: `the preparation did not finish within 300 s`. No npm ran there, so nothing shows that npm cannot prepare it (`src/utils/engine-prepare.js :: prepareFolder`).
+
 **Check or retry.**
 
 - `amicus doctor` has an "Engine prepared" row. It is `warn` when a folder amicus can write is unprepared, with the last failure and the hint to run `amicus doctor --fix`; a folder another amicus is installing into right now reads `not prepared: <folder> (another amicus is preparing it now)`. A folder amicus cannot write is never a warning: the row is `ok` and says `skipped: amicus cannot write <folder> (the engine skips it too)`. Plain `amicus doctor` creates no folder: one that does not exist yet counts as a folder amicus can write (so unprepared) unless a file stands in its path.
