@@ -109,15 +109,17 @@ describe('isLockLive (K1)', () => {
 
 /**
  * takeLock (moved here from engine-prepare.js): the wait for a folder's lock ends at the preparation's one deadline
- * (ctx.deadline, engine-prepare.js :: context), never at a fresh limit of its own. Both branches at the deadline: the
- * holder prepared the folder meanwhile, or it did not. The clock and the sleep are injected; the lock is a seam that is
- * always busy, so no lock file is made.
+ * (ctx.deadline, engine-prepare.js :: context), never at a fresh limit of its own. The branches at the deadline: the
+ * holder prepared the folder and let go at the last moment, it still holds the lock over a folder that looks prepared
+ * (R12), or the folder is unprepared. The clock and the sleep are injected; the lock is a seam that is always busy, so
+ * no lock file is made, and whether a live process holds it is the injected ctx.isLockLive.
  */
 describe('takeLock: the wait ends at the preparation\'s deadline', () => {
   const { takeLock } = require('../../src/utils/engine-prepare-lock');
   const T0 = 2000000;
-  /** A wait that begins 100 s into the preparation, so 200 s remain. */
-  function waiting({ prepared }) {
+  const waiterCause = (f) => `another amicus was still preparing ${f} when this preparation's 300 s ran out`;
+  /** A wait that begins 100 s into the preparation, so 200 s remain. `live`: a live process holds the lock at the end. */
+  function waiting({ prepared, live = true }) {
     let t = T0;
     const ctx = {
       started: T0 - 100000,
@@ -128,24 +130,35 @@ describe('takeLock: the wait ends at the preparation\'s deadline', () => {
       acquire: jest.fn(() => { throw Object.assign(new Error('held'), { code: 'EEXIST' }); }),
       deps: {},
       isPrepared: jest.fn(() => prepared),
+      isLockLive: jest.fn(() => live),
     };
     return { ctx, onWait: jest.fn(), clock: () => t };
   }
 
-  test('the deadline reached with the folder prepared meanwhile: prepared', async () => {
-    const { ctx, onWait, clock } = waiting({ prepared: true });
+  // R12 (council finding C1): this changed. The old rule returned `prepared` on isPrepared alone, though the last try
+  // had just met a live holder; a folder can look prepared before that holder's npm finishes (K1), as preparedNow knows.
+  test('the deadline reached with the folder looking prepared while a live process still holds its lock: the waiter\'s cause, not prepared (R12, K1)', async () => {
+    const { ctx, onWait, clock } = waiting({ prepared: true, live: true });
+    expect(await takeLock(ctx, folder, onWait)).toEqual({ error: waiterCause(folder), noRecord: true });
+    expect(clock()).toBe(ctx.deadline);
+    expect(onWait).toHaveBeenCalledTimes(1);
+    expect(ctx.isLockLive.mock.calls).toEqual([[folder]]);
+  });
+
+  test('the deadline reached with the folder prepared and no live holder left (it finished at the last moment): prepared (R12)', async () => {
+    const { ctx, onWait, clock } = waiting({ prepared: true, live: false });
     expect(await takeLock(ctx, folder, onWait)).toEqual({ prepared: true });
     expect(clock()).toBe(ctx.deadline);
     expect(onWait).toHaveBeenCalledTimes(1);
     expect(ctx.isPrepared.mock.calls).toEqual([[folder, { fs: undefined }]]); // asked once, at the deadline
+    expect(ctx.isLockLive.mock.calls).toEqual([[folder]]);
   });
 
   test('the deadline reached with the folder still unprepared: the waiter\'s cause, which names the limit, not a waited time, and is not recorded (R2, R4)', async () => {
     const { ctx, onWait, clock } = waiting({ prepared: false });
     // R4: the wait was only the 200 s left of the preparation's 300 s, so the cause names the limit that ran out.
     // `noRecord`: engine-prepare.js :: fail writes no record for it; the holder records its own outcome (R2).
-    const cause = `another amicus was still preparing ${folder} when this preparation's 300 s ran out`;
-    expect(await takeLock(ctx, folder, onWait)).toEqual({ error: cause, noRecord: true });
+    expect(await takeLock(ctx, folder, onWait)).toEqual({ error: waiterCause(folder), noRecord: true });
     expect(clock()).toBe(ctx.deadline);
     expect(ctx.acquire).toHaveBeenCalledTimes(201); // at the start, then once a second to the deadline
     expect(onWait).toHaveBeenCalledTimes(1);

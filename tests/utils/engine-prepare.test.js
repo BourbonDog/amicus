@@ -1040,6 +1040,26 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     expect(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid).toBe(HOLDER); // the holder's lock, untouched
   });
 
+  // R12 (council finding C1): at the deadline a folder that looks prepared while its live holder still has the lock is
+  // not prepared (K1). The old rule read it ready and cleared the failure record while the holder's npm still ran.
+  test('R12: a live holder past the deadline on a folder that looks prepared: FAILED with the waiter\'s cause, not ready, the record kept', async () => {
+    writePrepared(dir);
+    holdLock();
+    let t = Date.now();
+    const rec = { at: t - 1000, cause: 'offline', folder: dir };
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify(rec));
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = async (ms) => { t += ms; };
+    const cause = `another amicus was still preparing ${dir} when this preparation's 300 s ran out`;
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
+    expect(calls.spawn).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual(rec); // neither cleared nor rewritten
+    expect(ep.preparationState({ env: ON }).state).toBe('failed');
+  });
+
   test('prepareEngine: a holder that leaves the folder unprepared: WAIT, then this run installs it', async () => {
     writePrepared(dir);
     holdLock();

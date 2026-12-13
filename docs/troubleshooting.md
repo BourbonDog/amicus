@@ -84,7 +84,7 @@ A failed install never stops the run. The engine then installs the package itsel
 
 The four failures below write nothing to the record, so they do not start the 24-hour wait. Each still prints the `Could not prepare the engine (<cause>)` line. (An npm that is stopped, because amicus was interrupted or the MCP server is shutting down, prints no line and writes no record.) A failure that is already on record still stands, whether another amicus recorded it or it is an older one from the last 24 hours.
 
-- The wait for another amicus ran out: `another amicus was still preparing <folder> when this preparation's 300 s ran out`. That amicus records its own outcome (`src/utils/engine-prepare-lock.js :: takeLock`).
+- The wait for another amicus ran out: `another amicus was still preparing <folder> when this preparation's 300 s ran out`, also when the folder already looks prepared but that amicus still holds it. That amicus records its own outcome (`src/utils/engine-prepare-lock.js :: takeLock`).
 - The time ran out before this amicus ran npm on a folder: `the preparation did not finish within 300 s`. No npm ran there, so nothing shows that npm cannot prepare it (`src/utils/engine-prepare.js :: prepareFolder`).
 - npm ran out of its time after this preparation had first spent part of its 300 s waiting for another amicus or preparing another folder: `npm did not finish within <N> s`. npm did not have the 300 s to itself, so this shows nothing either (`src/utils/engine-prepare.js :: prepareFolder`).
 - A lock this amicus left behind earlier could not be removed: `the lock this amicus left behind for <folder> could not be removed (<lock file>: <error>)` (`src/utils/engine-prepare-lock.js :: takeFolderLock`).

@@ -84,13 +84,15 @@ function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) 
  * the wait also ends once its sleeps add up to the time left when it began (never above the preparation's limit), so a
  * wall clock that jumps back does not lengthen it.
  * @param {{acquire: Function, controller: AbortController, deps: {platform?: string, fs?: object}, now: () => number,
- *   sleep: (ms: number) => Promise<void>, isPrepared: Function, started: number, deadline: number}} ctx
- *   engine-prepare.js :: context
+ *   sleep: (ms: number) => Promise<void>, isPrepared: Function, isLockLive: (folder: string) => boolean,
+ *   started: number, deadline: number}} ctx engine-prepare.js :: context
  * @param {string} folder
  * @param {() => void} onWait
  * @returns {Promise<{release: () => void}|{prepared: true}|{error: string, stopped?: true, noRecord?: true}>}
- *   `prepared`: at the deadline the folder was prepared (by the holder); `stopped`: aborted; `noRecord`: the deadline
- *   came with the folder unprepared, and this waiter, which never ran npm, writes no failure record (ruling R2:
+ *   `prepared`: at the deadline the folder was prepared (by the holder) AND no live process holds its lock any more
+ *   (R12: the K1 rule of engine-prepare.js :: preparedNow, as a folder can look prepared before its holder's npm
+ *   finishes); `stopped`: aborted; `noRecord`: the deadline came with the folder unprepared, or still held over a folder
+ *   that looks prepared, and this waiter, which never ran npm, writes no failure record (ruling R2:
  *   engine-prepare.js :: fail skips it): the holder records its own outcome. That cause names the preparation's
  *   limit, not a waited time (ruling R4): with a shared deadline this wait may have been only what was left of it.
  *   Also `noRecord`, at once and with no WAIT: a leftover lock of this process's own it cannot remove (R7.1).
@@ -112,7 +114,7 @@ async function takeLock(ctx, folder, onWait) {
     }
     const left = Math.min(ctx.deadline - ctx.now(), budget - slept);
     if (left <= 0) {
-      if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { prepared: true }; }
+      if (ctx.isPrepared(folder, { fs: ctx.deps.fs }) && !ctx.isLockLive(folder)) { return { prepared: true }; } // R12
       return { error: `another amicus was still preparing ${folder} when this preparation's ${limitMs / 1000} s ran out`, noRecord: true };
     }
     const ms = Math.min(LOCK_RETRY_MS, left);
