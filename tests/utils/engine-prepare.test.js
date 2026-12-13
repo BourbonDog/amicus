@@ -687,8 +687,8 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
   beforeEach(() => {
     lockFile = lockPathFor(lockKeyOf(dir));
     jest.spyOn(process, 'kill').mockImplementation((pid, sig) => {
-      if (pid !== HOLDER || sig !== 0) { throw new Error(`unexpected kill ${pid} ${sig}`); }
-      return true; // the holder is alive
+      if (![HOLDER, process.pid].includes(pid) || sig !== 0) { throw new Error(`unexpected kill ${pid} ${sig}`); }
+      return true; // the holder (or this process) is alive
     });
   });
   afterEach(() => { fs.rmSync(lockFile, { force: true }); });
@@ -744,6 +744,38 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     expect(order).toEqual(['acquire 1', 'acquire 2', 'acquire 3', 'release', 'returned ready']);
     expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir) });
     expect(calls.spawn).toEqual([]);
+  });
+
+  // L2 (pre-merge): a lock file with this process's pid that this process does not hold (its release failed to remove
+  // it) is not another amicus preparing the folder; without L2 every engine start would wait up to 300 s on it.
+  test('L2: a lock this process left behind while idle does not block readiness: ready, no WAIT, no npm', async () => {
+    writePrepared(dir);
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
+    expect(calls.notify).toEqual([]);
+    expect(calls.spawn).toEqual([]);
+  });
+
+  test('L2: while this process prepares the folder its own lock is live; the file its release failed to remove is not', async () => {
+    const { isLockLive } = require('../../src/utils/engine-prepare-lock');
+    // acquireRepairLock's stand-in: the real lock file with this pid; its release leaves the file (an rmSync that failed)
+    const acquire = ({ pkgDir }) => {
+      fs.writeFileSync(lockPathFor(pkgDir), JSON.stringify({ pid: process.pid, at: Date.now() }));
+      return { release: () => {} };
+    };
+    const { deps, calls, notify } = rig({ acquire });
+    let during;
+    const spawn = deps.spawn;
+    deps.spawn = (...args) => { during = isLockLive(dir); return spawn(...args); };
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(during).toBe(true);
+    expect(fs.existsSync(lockFile)).toBe(true);
+    expect(isLockLive(dir)).toBe(false);
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
+    expect((await ep.prepareEngine({ notify, env: ON, deps: rig().deps })).state).toBe('ready');
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
   });
 
   test('prepareEngine: a holder that leaves the folder unprepared: WAIT, then this run installs it', async () => {

@@ -32,7 +32,7 @@
 const ef = require('./engine-prepare-folder');
 const { FAILURE_FILE, writeFailureRecord, clearFailureRecord, readFailureRecord } = require('./engine-prepare-record');
 const { collapseExcerpt } = require('./text-sanitize');
-const { lockKey, lockHeld, onceRelease, isLockLive } = require('./engine-prepare-lock');
+const { lockHeld, takeFolderLock, isLockLive, _resetForTests: resetLocks } = require('./engine-prepare-lock');
 
 const PREPARE_TIMEOUT_MS = 300000;
 const FAILURE_BACKOFF_MS = 86400000;
@@ -89,7 +89,7 @@ async function takeLock(ctx, folder) {
   let waited = false;
   for (;;) {
     if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
-    try { return { release: onceRelease(ctx.acquire({ pkgDir: lockKey(folder, ctx.deps.platform) })) }; } catch (err) {
+    try { return { release: takeFolderLock(ctx.acquire, folder, ctx.deps.platform) }; } catch (err) {
       if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
     }
     if (!waited) {
@@ -291,6 +291,7 @@ function _resetForTests() {
   failedShown = false;
   skippedShown = false;
   unwritable = [];
+  resetLocks();
 }
 
 module.exports = {

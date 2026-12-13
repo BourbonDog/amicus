@@ -83,7 +83,8 @@ describe('isLockLive (K1)', () => {
     };
     holder('alive');
     expect(isLockLive(upper, { fs: model, platform: 'win32' })).toBe(true);
-    expect(reads).toEqual([file, file]);
+    expect(reads[0]).toBe(file);
+    expect(new Set(reads)).toEqual(new Set([file])); // every read is that one lock file
     expect(isLockLive(upper, { fs: model, platform: 'linux' })).toBe(false); // POSIX: case is kept, another key
   });
 
@@ -103,5 +104,77 @@ describe('isLockLive (K1)', () => {
   test('never throws: a file system that throws counts as no live holder', () => {
     const model = { existsSync: () => { throw new Error('EIO'); } };
     expect(isLockLive(folder, { fs: model })).toBe(false);
+  });
+});
+
+/**
+ * L2 (pre-merge): this process's own lock never makes a folder look "being prepared" unless this process holds it
+ * right now. A lock file with this process's pid that it does not hold is one it failed to remove (the release
+ * swallows a failed rmSync); isStaleLock alone would call it live for up to STALE_MS, because its pid is alive.
+ * The liveness probe is mocked (signal 0 only, any pid alive): no real signal is sent.
+ */
+describe('isLockLive and this process\'s own lock (L2)', () => {
+  const { takeFolderLock, _resetForTests } = require('../../src/utils/engine-prepare-lock');
+  let probes;
+  beforeEach(() => {
+    probes = [];
+    jest.spyOn(process, 'kill').mockImplementation((pid, sig) => {
+      if (sig !== 0) { throw new Error(`unexpected kill ${pid} ${sig}`); }
+      probes.push(pid);
+      return true;
+    });
+  });
+  afterEach(() => { _resetForTests(); });
+  /** acquireRepairLock's stand-in: writes the lock file with this pid; its release leaves it (an rmSync that failed). */
+  const acquireLeaving = ({ pkgDir }) => {
+    fs.writeFileSync(lockPathFor(pkgDir), JSON.stringify({ pid: process.pid, at: Date.now() }));
+    return { release: () => {} };
+  };
+
+  test('a lock with this process\'s pid that this process does not hold: not live, and no liveness probe', () => {
+    writeLock({ pid: process.pid, at: Date.now() });
+    expect(isLockLive(folder)).toBe(false);
+    expect(probes).toEqual([]);
+  });
+
+  test('while this process holds the folder\'s lock (takeFolderLock) it is live; once released, the file it left is not', () => {
+    const release = takeFolderLock(acquireLeaving, folder);
+    expect(isLockLive(folder)).toBe(true);
+    release();
+    expect(fs.existsSync(lockFile)).toBe(true);
+    expect(isLockLive(folder)).toBe(false);
+  });
+
+  test('holding one folder\'s lock does not make a lock this process left on another folder live', () => {
+    const other = path.join(tmp, 'other');
+    const otherFile = lockPathFor(lockKey(other));
+    try {
+      fs.writeFileSync(otherFile, JSON.stringify({ pid: process.pid, at: Date.now() }));
+      const release = takeFolderLock(acquireLeaving, folder);
+      expect(isLockLive(other)).toBe(false);
+      expect(isLockLive(folder)).toBe(true);
+      release();
+    } finally {
+      fs.rmSync(otherFile, { force: true });
+    }
+  });
+
+  test('a foreign live pid is live, as before, whatever this process holds', () => {
+    writeLock({ pid: HOLDER, at: Date.now() });
+    expect(isLockLive(folder)).toBe(true);
+    expect(probes).toEqual([HOLDER]);
+  });
+
+  test('takeFolderLock: the key is lockKey\'s, an acquire that throws is passed on, and the release runs once and never throws', () => {
+    const acquire = jest.fn(() => ({ release: jest.fn(() => { throw new Error('EPERM'); }) }));
+    const release = takeFolderLock(acquire, 'C:\\Users\\X\\OpenCode', 'win32');
+    expect(acquire).toHaveBeenCalledWith({ pkgDir: 'c:\\users\\x\\opencode' });
+    expect(() => release()).not.toThrow();
+    release();
+    expect(acquire.mock.results[0].value.release).toHaveBeenCalledTimes(1);
+    const busy = () => { throw Object.assign(new Error('held'), { code: 'EEXIST' }); };
+    expect(() => takeFolderLock(busy, folder)).toThrow('held');
+    writeLock({ pid: process.pid, at: Date.now() });
+    expect(isLockLive(folder)).toBe(false); // the failed acquire left nothing counted as held
   });
 });
