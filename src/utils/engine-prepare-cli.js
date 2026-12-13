@@ -18,19 +18,42 @@ const surfaced = new Set();
 /** The signals that end a process and can be caught. SIGKILL cannot be: npm then runs on, and its lock reads stale. */
 const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
+/** The one guard while preparations overlap in this process (J2): { proc, users, remove }, or null. */
+let shared = null;
+
 /**
  * Listen, while a preparation runs, on each of SIGNALS (where the platform has it) and on `exit`; each calls
  * `abort` (engine-prepare.js :: abortPreparation, synchronous: npm's tree is stopped and its lock released
  * before it returns). For a signal the process had NO other listener for when ours was added, ours are then all
  * removed and the signal is raised again (proc.kill(proc.pid, sig)), so the process ends as it would have; when
- * another listener exists (a council run's, the MCP server's) the decision is left to it.
+ * another listener exists (a council run's, the MCP server's) the decision is left to it. Preparations that
+ * overlap (two engine starts at once) share ONE guard, added by the first and removed when the last settles, so
+ * one guard never counts another as "another listener" and swallows the re-raise; the first one's `abort` serves.
  * @param {NodeJS.Process|import('events').EventEmitter & {pid: number, kill: Function}} proc
  * @param {() => void} abort
- * @returns {() => void} removes every listener it added
+ * @returns {() => void} this preparation's release (once); the last one removes every listener
  */
 function guardEndOfProcess(proc, abort) {
+  if (!shared || shared.proc !== proc) { shared = listenFor(proc, abort); }
+  const g = shared;
+  g.users += 1;
+  let released = false;
+  return () => {
+    if (released) { return; }
+    released = true;
+    g.users -= 1;
+    if (g.users === 0) { g.remove(); }
+  };
+}
+
+function listenFor(proc, abort) {
   const added = [];
-  const remove = () => { for (const [event, fn] of added.splice(0)) { proc.removeListener(event, fn); } };
+  const g = { proc, users: 0, remove: null };
+  const remove = () => {
+    for (const [event, fn] of added.splice(0)) { proc.removeListener(event, fn); }
+    if (shared === g) { shared = null; }
+  };
+  g.remove = remove;
   const stop = () => { try { abort(); } catch { /* the process ends anyway */ } };
   const listen = (event, fn) => { try { proc.on(event, fn); added.push([event, fn]); } catch { /* not on this platform */ } };
   for (const sig of SIGNALS) {
@@ -41,7 +64,7 @@ function guardEndOfProcess(proc, abort) {
     });
   }
   listen('exit', stop);
-  return remove;
+  return g;
 }
 
 function report(line) {
@@ -71,7 +94,10 @@ async function prepareBeforeEngineStart({ prepare, proc = process, abort } = {})
   }
 }
 
-/** Test seam: forget which lines this process has printed. */
-function _resetForTests() { surfaced.clear(); }
+/** Test seam: forget which lines this process has printed, and any guard left behind. */
+function _resetForTests() {
+  surfaced.clear();
+  shared = null;
+}
 
 module.exports = { prepareBeforeEngineStart, _resetForTests };

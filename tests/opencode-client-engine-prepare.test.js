@@ -148,6 +148,46 @@ describe('prepareBeforeEngineStart stops npm when the process is told to end (H4
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  // J2 (council round 2 re-review): two engine starts in one process prepare at once. One guard serves both, so
+  // the first's listeners are never "another listener" to the second, and a SIGTERM is re-raised exactly once.
+  it('two overlapping preparations with no other listener: one set of listeners, and a signal is re-raised exactly once', async () => {
+    const proc = fakeProc();
+    const abort = jest.fn();
+    const gates = [];
+    const prepare = () => new Promise((resolve) => { gates.push(resolve); });
+    // The re-raise as the process would see it: a listener still there catches it; with none, the process ends.
+    const ended = [];
+    proc.kill.mockImplementation((pid, sig) => { if (proc.listenerCount(sig) > 0) { proc.emit(sig); } else { ended.push(sig); } });
+    const a = cli.prepareBeforeEngineStart({ proc, abort, prepare });
+    const b = cli.prepareBeforeEngineStart({ proc, abort, prepare });
+    expect(counts(proc)).toEqual([1, 1, 1, 1]);
+    proc.emit('SIGTERM');
+    expect(ended).toEqual(['SIGTERM']); // the process ends as it would have; no guard swallowed the re-raise
+    expect(proc.kill.mock.calls).toEqual([[4321, 'SIGTERM']]);
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(counts(proc)).toEqual([0, 0, 0, 0]);
+    for (const resolve of gates) { resolve({ state: 'failed' }); }
+    await Promise.all([a, b]);
+    expect(counts(proc)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('two overlapping preparations: the listeners stay until the last one settles', async () => {
+    const proc = fakeProc();
+    const gates = [];
+    const prepare = () => new Promise((resolve) => { gates.push(resolve); });
+    const a = cli.prepareBeforeEngineStart({ proc, abort: jest.fn(), prepare });
+    const b = cli.prepareBeforeEngineStart({ proc, abort: jest.fn(), prepare });
+    gates[0]({ state: 'ready' });
+    await a;
+    expect(counts(proc)).toEqual([1, 1, 1, 1]);
+    gates[1]({ state: 'ready' });
+    await b;
+    expect(counts(proc)).toEqual([0, 0, 0, 0]);
+    const c = cli.prepareBeforeEngineStart({ proc, abort: jest.fn(), prepare: async () => { proc.emit('SIGHUP'); return { state: 'ready' }; } });
+    await c; // a later preparation guards afresh: alone again, so it re-raises
+    expect(proc.kill.mock.calls).toEqual([[4321, 'SIGHUP']]);
+  });
+
   it('a platform without one of the signals: the others still listen', async () => {
     const proc = fakeProc();
     const on = proc.on.bind(proc);
