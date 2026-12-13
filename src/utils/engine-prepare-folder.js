@@ -95,7 +95,10 @@ function isFolderPrepared(dir, { fs = fsDefault } = {}) {
 
 /**
  * npm's arguments, exactly, for the plugin at the engine's version. Every word is a fixed word
- * (program-path.js :: shellLine), so the version must be a plain release or prerelease number.
+ * (program-path.js :: shellLine), so the version must be a plain release or prerelease number. The words
+ * before the package spec pin the install's own semantics on npm's command line, which outranks an inherited
+ * npm_config_* setting (dry_run, package_lock_only, package_lock=false, global, save=false would leave no plugin
+ * or put it elsewhere).
  * @param {string} version
  * @returns {string[]}
  */
@@ -104,7 +107,13 @@ function NPM_ARGS(version) {
     throw new Error(`not an engine version: ${collapseExcerpt(version, 40)}`);
   }
   return ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
-    '--fetch-timeout=30000', '--fetch-retries=1', `${PLUGIN}@${version}`];
+    '--fetch-timeout=30000', '--fetch-retries=1',
+    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', `${PLUGIN}@${version}`];
+}
+
+/** npm put the plugin's own files in place: `node_modules/@opencode-ai/plugin/package.json` is a file. Never throws. */
+function pluginInstalled(dir, fs) {
+  try { return fs.statSync(path.join(dir, 'node_modules', PLUGIN, 'package.json')).isFile(); } catch { return false; }
 }
 
 /**
@@ -182,7 +191,8 @@ function isFolderWritable(dir, { fs = fsDefault } = {}) {
  * would go on installing after amicus died while the next run read the lock as stale. So a Ctrl+C that amicus
  * survives (a council run's SIGINT handler) ends npm: engine-prepare-npm.js :: interrupted gives `stopped`, as an abort does, and no
  * failure is recorded. The time limit's kill is ours and keeps its cause (settled before npm closes). Exit 0
- * counts only when the folder then passes isFolderPrepared: an inherited npm_config_dry_run exits 0 having written nothing.
+ * counts only when the folder then passes isFolderPrepared AND holds the plugin's own package.json (pluginInstalled):
+ * a dry run exits 0 having written nothing, and a lock-only run writes a lock that lists the plugin with no plugin files.
  */
 function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, done) {
   let child = null;
@@ -215,11 +225,11 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
     if (typeof child.stderr.setEncoding === 'function') { child.stderr.setEncoding('utf8'); }
     child.stderr.on('data', (d) => { tail = (tail + String(d)).slice(-STDERR_TAIL_CHARS); });
   }
-  const prepared = () => (deps.isFolderPrepared || isFolderPrepared)(dir, { fs: deps.fs });
+  const prepared = () => (deps.isFolderPrepared || isFolderPrepared)(dir, { fs: deps.fs }) && pluginInstalled(dir, deps.fs || fsDefault);
   child.on('close', (code, sig) => {
     if (interrupted(code, sig)) { finish({ ok: false, stopped: true, cause: `npm was interrupted (${sig || code})` }); return; }
     if (code !== 0) { finish({ ok: false, cause: exitCause(code, sig, tail) }); return; }
-    finish(prepared() ? { ok: true } : { ok: false, cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file)` });
+    finish(prepared() ? { ok: true } : { ok: false, cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)` });
   });
   timer = setInterval(() => { if (now() - start >= timeoutMs) { stop(`npm did not finish within ${timeoutMs / 1000} s`); } },
     Math.max(1, Math.min(1000, timeoutMs)));
@@ -228,7 +238,8 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
 }
 
 /**
- * Install the plugin package into `dir` with npm; ok only when npm exits 0 AND `dir` is then prepared. Never throws.
+ * Install the plugin package into `dir` with npm; ok only when npm exits 0 AND `dir` is then prepared, the plugin's
+ * own package.json included. Never throws.
  * @param {string} dir the engine folder: npm's working folder, never an argument
  * @param {{version: string, timeoutMs?: number, env?: object, signal?: AbortSignal,
  *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,

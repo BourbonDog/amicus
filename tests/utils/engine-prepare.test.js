@@ -37,9 +37,10 @@ afterEach(() => {
   fs.rmSync(failureFile(), { force: true });
 });
 
-/** The folder npm leaves (Task 1's measured shape). */
+/** The folder npm leaves (Task 1's measured shape), the plugin's own package.json included (H3). */
 function writePrepared(folder) {
-  fs.mkdirSync(path.join(folder, 'node_modules'), { recursive: true });
+  fs.mkdirSync(path.join(folder, 'node_modules', '@opencode-ai', 'plugin'), { recursive: true });
+  fs.writeFileSync(path.join(folder, 'node_modules', '@opencode-ai', 'plugin', 'package.json'), '{}');
   fs.writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ dependencies: { '@opencode-ai/plugin': V } }));
   fs.writeFileSync(path.join(folder, 'package-lock.json'), JSON.stringify({ packages: { '': { dependencies: { '@opencode-ai/plugin': V } } } }));
 }

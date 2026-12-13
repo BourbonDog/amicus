@@ -25,6 +25,12 @@ const PREPARE = path.join(__dirname, '..', 'src', 'utils', 'engine-prepare-folde
 const PROGRAM_PATH = path.join(__dirname, '..', 'src', 'utils', 'program-path.js');
 const NOT_STARTED = 'npm could not be started from its installed location; run `npm install -g amicus@latest` yourself.';
 
+/** What npm leaves of the plugin itself (H3: exit 0 counts only with it): its own package.json under node_modules. */
+function writePlugin(dir) {
+  fs.mkdirSync(path.join(dir, 'node_modules', '@opencode-ai', 'plugin'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'node_modules', '@opencode-ai', 'plugin', 'package.json'), '{}');
+}
+
 function fakeProc() {
   const proc = new EventEmitter();
   proc.stdout = new EventEmitter();
@@ -176,7 +182,9 @@ describe('runNpmInstall starts npm from its installed location, with the engine 
     const calls = [];
     const spawn = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return fakeProc(); };
     try {
-      // the fake npm writes nothing: the folder check after exit 0 (council F3) is told it is prepared
+      // the fake npm writes nothing: the folder check after exit 0 (council F3) is told it is prepared, and the
+      // plugin's own package.json (H3) is put there first
+      writePlugin(dir);
       const result = await runNpmInstall(dir, { version: '1.18.15', deps: { commandFor, spawn, isFolderPrepared: () => true } });
       expect(result.ok).toBe(true);
       expect(commandFor).toHaveBeenCalledWith('npm', NPM_ARGS('1.18.15'));
@@ -202,7 +210,8 @@ describe('runNpmInstall starts npm from its installed location, with the engine 
       `if (!cmd || !cmd.command.toLowerCase().includes(${JSON.stringify(installed.toLowerCase())})) {`,
       '  process.stdout.write(JSON.stringify({ refused: cmd && cmd.command }));',
       '} else {',
-      // the stand-in npm.cmd writes a marker, not a prepared folder: the check after exit 0 (council F3) is told it is
+      // the stand-in npm.cmd writes a marker, not a prepared folder: the check after exit 0 (council F3) is told it is,
+      // and the caller puts the plugin's own package.json (H3) there first
       "  ef.runNpmInstall(process.argv[1], { version: '1.18.15', timeoutMs: 60000, deps: { commandFor: () => cmd, isFolderPrepared: () => true } })",
       '    .then((r) => process.stdout.write(JSON.stringify({ ...r, command: cmd.command })));',
       '}',
@@ -220,6 +229,7 @@ describe('runNpmInstall starts npm from its installed location, with the engine 
     const d = plantDecoys([['npm', ext]]);
     const installed = plantDecoys([['npm', '.cmd']]);
     try {
+      writePlugin(d.dir);
       const out = prepareFrom(d.dir, installed.dir);
       expect(out).toMatchObject({ ok: true });
       // The lookup spells the extension as PATHEXT does (npm.CMD).

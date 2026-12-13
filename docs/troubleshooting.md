@@ -73,7 +73,7 @@ The folders are `$XDG_CONFIG_HOME/opencode` (`~/.config/opencode` when that is u
   `Waiting for another amicus to finish preparing the engine (<folder>).`
 - The install finished:
   `Engine prepared in <seconds> s.`
-- The install failed (the cause is the last line of npm's error before the line that names npm's log file, cut to 200 characters; when npm reports success but the folder is still not prepared, it is `npm finished but <folder> is still not prepared (the plugin package is not in its lock file)`):
+- The install failed (the cause is the last line of npm's error before the line that names npm's log file, cut to 200 characters; when npm reports success but the folder is still not prepared, or holds no `node_modules/@opencode-ai/plugin/package.json`, it is `npm finished but <folder> is still not prepared (the plugin package is not in its lock file or its node_modules)`):
   `Could not prepare the engine (<cause>). The engine will install its plugin itself, so its first request may wait about a minute.`
 - A failure is on record from the last 24 hours, so nothing is tried (`<when>` is a date such as `2026-12-12 09:30 UTC`):
   `The engine is not prepared (last attempt failed <when>: <cause>); run amicus doctor --fix to try again.`

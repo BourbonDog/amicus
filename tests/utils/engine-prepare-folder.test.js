@@ -13,11 +13,15 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const ef = require('../../src/utils/engine-prepare-folder');
-const { system32Exe } = require('../../src/utils/program-path');
+const { system32Exe, shellLine } = require('../../src/utils/program-path');
 
 const V = '1.18.15';
+// H3 (council round 2): npm's own settings are pinned on its command line, which outranks the environment.
 const ARGS = ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
-  '--fetch-timeout=30000', '--fetch-retries=1', '@opencode-ai/plugin@1.18.15'];
+  '--fetch-timeout=30000', '--fetch-retries=1',
+  '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save',
+  '@opencode-ai/plugin@1.18.15'];
+const STILL_NOT_PREPARED = (dir) => `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)`;
 const NOT_STARTED = 'npm could not be started from its installed location';
 /** A character below 0x20, or 0x7f (Review Focus 4). */
 const hasControl = (s) => [...s].some((c) => c.codePointAt(0) < 0x20 || c.codePointAt(0) === 0x7f);
@@ -30,10 +34,17 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+/** What npm leaves of the plugin itself: its own package.json under node_modules (H3). */
+function writePlugin(dir) {
+  fs.mkdirSync(path.join(dir, 'node_modules', '@opencode-ai', 'plugin'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'node_modules', '@opencode-ai', 'plugin', 'package.json'), JSON.stringify({ name: '@opencode-ai/plugin', version: V }));
+}
+
 /** The folder npm leaves (Task 1's measured shape), with overrides for one file at a time. */
-function writeFolder(dir, { pkg, lockDeps, nodeModules = true } = {}) {
+function writeFolder(dir, { pkg, lockDeps, nodeModules = true, plugin = true } = {}) {
   fs.mkdirSync(dir, { recursive: true });
-  if (nodeModules) { fs.mkdirSync(path.join(dir, 'node_modules')); }
+  if (nodeModules) { fs.mkdirSync(path.join(dir, 'node_modules'), { recursive: true }); }
+  if (nodeModules && plugin) { writePlugin(dir); }
   if (pkg !== null) {
     fs.writeFileSync(path.join(dir, 'package.json'), typeof pkg === 'string' ? pkg : JSON.stringify(pkg || { dependencies: { '@opencode-ai/plugin': V } }));
   }
@@ -197,6 +208,12 @@ describe('NPM_ARGS', () => {
     expect(ef.NPM_ARGS('1.19.0-beta.2')).toContain('@opencode-ai/plugin@1.19.0-beta.2');
   });
 
+  // H3: npm.cmd runs through a shell line, which takes only fixed words (program-path.js :: shellLine).
+  test('every word is a fixed word, so npm.cmd can still be started with them', () => {
+    for (const word of ef.NPM_ARGS(V)) { expect([word, shellLine('C:\\nodejs\\npm.cmd', [word])]).not.toEqual([word, null]); }
+    expect(shellLine('C:\\nodejs\\npm.cmd', ef.NPM_ARGS(V))).not.toBeNull();
+  });
+
   test.each(['1.18.15; rm', '1.18', '', 'latest', '1.18.15 --global', undefined])('throws on %j', (v) => {
     expect(() => ef.NPM_ARGS(v)).toThrow();
   });
@@ -220,7 +237,8 @@ function rig(child, over = {}) {
   const calls = [];
   const deps = {
     commandFor: jest.fn((_name, args) => ({ command: '/opt/node/bin/npm', args, shell: false })),
-    spawn: jest.fn((cmd, args, opts) => { calls.push({ cmd, args, opts }); return child; }),
+    // the fake npm leaves the plugin's own package.json (H3), in a temp folder only
+    spawn: jest.fn((cmd, args, opts) => { calls.push({ cmd, args, opts }); if (opts.cwd.startsWith(tmp)) { writePlugin(opts.cwd); } return child; }),
     killTree: jest.fn(),
     // the fake npm writes nothing: the check after exit 0 (council F3) is told the folder is prepared
     isFolderPrepared: jest.fn(() => true),
@@ -271,8 +289,21 @@ describe('runNpmInstall', () => {
     const dir = path.join(tmp, 'oc');
     const { deps } = rig(fakeChild(), { isFolderPrepared: undefined });
     const r = await ef.runNpmInstall(dir, { version: V, deps });
-    expect(r).toEqual({ ok: false, ms: expect.any(Number),
-      cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file)` });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: STILL_NOT_PREPARED(dir) });
+  });
+
+  // H3: a lock-only run (npm_config_package_lock_only=true, say) writes a lock that lists the plugin, so the folder
+  // passes isFolderPrepared, with no plugin files at all. Exit 0 then also needs the plugin's own package.json.
+  test('exit 0 with the lock listing the plugin but no plugin package.json under node_modules: not ok, the same cause', async () => {
+    const dir = writeFolder(path.join(tmp, 'oc'), { plugin: false });
+    expect(ef.isFolderPrepared(dir)).toBe(true); // the engine's skip test passes: it must not change (H3)
+    const child = fakeChild();
+    const { deps } = rig(child, { isFolderPrepared: undefined, spawn: jest.fn(() => child) }); // this npm leaves nothing
+    expect(await ef.runNpmInstall(dir, { version: V, deps })).toEqual({ ok: false, ms: expect.any(Number), cause: STILL_NOT_PREPARED(dir) });
+    writePlugin(dir);
+    const again = fakeChild();
+    expect(await ef.runNpmInstall(dir, { version: V, deps: rig(again, { isFolderPrepared: undefined, spawn: jest.fn(() => again) }).deps }))
+      .toEqual({ ok: true, ms: expect.any(Number) });
   });
 
   test('exit 0 with the folder prepared: ok (the real check by default), and the check is of that folder', async () => {
@@ -465,7 +496,9 @@ describe('runNpmInstall', () => {
 
   test('a network-share folder with npm started directly (no shell) still runs npm', async () => {
     const dir = '\\\\server\\share\\opencode';
-    const { deps, calls } = rig(fakeChild(), { isFolderWritable: jest.fn(() => true) });
+    const pluginFile = path.join(dir, 'node_modules', '@opencode-ai', 'plugin', 'package.json');
+    const shareFs = { statSync: jest.fn((p) => { if (p === pluginFile) { return { isFile: () => true }; } throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); }) };
+    const { deps, calls } = rig(fakeChild(), { isFolderWritable: jest.fn(() => true), fs: shareFs }); // no real network path is read
     const r = await ef.runNpmInstall(dir, { version: V, deps });
     expect(r.ok).toBe(true);
     expect(calls[0].opts.cwd).toBe(dir);
