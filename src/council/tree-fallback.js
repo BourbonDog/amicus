@@ -54,13 +54,13 @@ function dropDefaultTree(o) {
 }
 
 /**
- * Close an attempt's server and, when the attempt acquired it, drop the run.json record run-server.js ::
- * acquireRunServer wrote (`sharedServer`, and `sharedServerUnavailable`), so run.json never names a closed server.
- * Every release before the gate returns goes through here: the restarts' releaseAttempt (whose next attempt writes its
- * own record) and the #322 throw paths (R15), which call it only for an attempt that holds a server: a start that failed
- * keeps its true `sharedServerUnavailable`, as nothing follows to write another. checkpoint writes JSON, which drops a
- * key whose value is undefined (run-state.js :: writeRun), so both keys leave run.json. Best effort; never throws, so a
- * throw path's original error is the one that propagates.
+ * Close an attempt's server and, when the attempt acquired it, drop the run.json record
+ * run-server.js :: acquireRunServer wrote (`sharedServer`, and `sharedServerUnavailable`), so run.json never names a
+ * closed server. Every release before the gate returns goes through here: the restarts' releaseAttempt (whose next
+ * attempt writes its own record) and the #322 throw paths (R15), which call it only for an attempt that holds a server:
+ * a start that failed keeps its true `sharedServerUnavailable`, as nothing follows to write another. checkpoint writes
+ * JSON, which drops a key whose value is undefined (run-state.js :: writeRun), so both keys leave run.json. Best
+ * effort; never throws, so a throw path's original error is the one that propagates.
  * Named mutant RESTARTLEAKSSERVER: delete the releaseRunServer line.
  * @param {object} o runCouncil's options (`runDir`)
  * @param {{sharedServer: object|null, acquired: boolean}} g the attempt
