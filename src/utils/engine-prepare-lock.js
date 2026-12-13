@@ -7,6 +7,8 @@
  * - lockHeld: does a live process hold the lock right now? Checked without waiting (H5): a free lock is taken and
  *   released at once.
  * - onceRelease: a lock's release that runs at most once and never throws.
+ * - isLockLive (K1): the same question, read-only, asked of a folder that looks prepared, by prepareEngine,
+ *   engine-prepare.js :: isEngineReady and the doctor row (doctor-engine-prepare-check.js :: evaluateEnginePrepared).
  */
 'use strict';
 
@@ -38,4 +40,25 @@ function onceRelease(lock) {
   return () => { if (!done) { done = true; try { lock.release(); } catch { /* the lock goes stale on its own */ } } };
 }
 
-module.exports = { lockKey, lockHeld, onceRelease };
+/**
+ * K1: does a live process hold the folder's preparation lock right now? npm makes node_modules before it finishes, so a
+ * folder whose package-lock.json survived while its node_modules was deleted passes engine-prepare-folder.js ::
+ * isFolderPrepared while another amicus is still installing into it; such a folder is not prepared yet. True when the
+ * lock file for the folder's key (lockKey, engine-lock.js :: lockPathFor) exists and engine-lock.js :: isStaleLock
+ * says it is not stale, so a stale lock never blocks readiness. Read-only: it never creates, writes or removes the
+ * lock (it only checks the file exists and reads it). Never throws: a check that fails counts as no live holder.
+ * @param {string} folder
+ * @param {{fs?: object, platform?: string}} [opts] `fs` (default: node's) is the lock check's; `platform` lockKey's
+ * @returns {boolean}
+ */
+function isLockLive(folder, { fs = require('fs'), platform } = {}) {
+  try {
+    const { lockPathFor, isStaleLock } = require('./engine-lock');
+    const file = lockPathFor(lockKey(folder, platform));
+    return fs.existsSync(file) && !isStaleLock(file, fs, Date.now());
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { lockKey, lockHeld, onceRelease, isLockLive };

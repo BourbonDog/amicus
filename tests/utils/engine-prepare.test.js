@@ -16,6 +16,7 @@ const ep = require('../../src/utils/engine-prepare');
 const { getConfigDir } = require('../../src/utils/config');
 const { logger } = require('../../src/utils/logger');
 const { system32Exe } = require('../../src/utils/program-path');
+const { lockPathFor, STALE_MS } = require('../../src/utils/engine-lock');
 
 const V = '1.18.15';
 const ON = Object.freeze({}); // preparation on (no AMICUS_ENGINE_PREPARE)
@@ -670,6 +671,96 @@ describe('isEngineReady', () => {
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir, other] } })).toBe(false);
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [other], isFolderPrepared: () => true } })).toBe(true);
+  });
+});
+
+/**
+ * K1 (council round 3): npm makes node_modules before it finishes. A folder whose package-lock.json survived while its
+ * node_modules was deleted looks prepared while another amicus is still installing into it, so a folder whose
+ * preparation lock a LIVE process holds counts as not prepared (engine-prepare-lock.js :: isLockLive, read-only). The
+ * lock is a real lock file for this test's temp folder, removed after each test; the holder's liveness probe
+ * (process.kill(pid, 0)) is mocked, so no signal is sent.
+ */
+describe('a folder another amicus is installing into is not prepared (K1)', () => {
+  const HOLDER = 424242;
+  let lockFile;
+  beforeEach(() => {
+    lockFile = lockPathFor(lockKeyOf(dir));
+    jest.spyOn(process, 'kill').mockImplementation((pid, sig) => {
+      if (pid !== HOLDER || sig !== 0) { throw new Error(`unexpected kill ${pid} ${sig}`); }
+      return true; // the holder is alive
+    });
+  });
+  afterEach(() => { fs.rmSync(lockFile, { force: true }); });
+  const holdLock = (at = Date.now()) => fs.writeFileSync(lockFile, JSON.stringify({ pid: HOLDER, at }));
+
+  test('isEngineReady: false while a live holder has the lock, true once it is released', () => {
+    writePrepared(dir);
+    holdLock();
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(false);
+    fs.rmSync(lockFile);
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
+  });
+
+  test('a stale lock does not block readiness (too old, or its holder gone)', async () => {
+    writePrepared(dir);
+    holdLock(Date.now() - STALE_MS - 1000);
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
+    process.kill.mockImplementation(() => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }); });
+    holdLock();
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
+    expect(calls.notify).toEqual([]);
+    expect(fs.existsSync(lockFile)).toBe(true); // read only: the stale lock is left for acquireRepairLock to take over
+  });
+
+  test('isEngineReady never writes: the lock check reads through the injected fs only', () => {
+    writePrepared(dir);
+    holdLock();
+    const model = { ...fs, writeFileSync: jest.fn(), rmSync: jest.fn(), unlinkSync: jest.fn(), mkdirSync: jest.fn(), openSync: jest.fn() };
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir], fs: model, isFolderWritable: () => true } })).toBe(false);
+    for (const m of ['writeFileSync', 'rmSync', 'unlinkSync', 'mkdirSync', 'openSync']) { expect([m, model[m].mock.calls]).toEqual([m, []]); }
+    expect(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid).toBe(HOLDER);
+  });
+
+  test('prepareEngine: WAIT, and not ready until the holder lets go; then the folder is checked again and no npm runs', async () => {
+    writePrepared(dir);
+    holdLock();
+    const order = [];
+    let tries = 0;
+    const acquire = jest.fn(() => {
+      tries += 1;
+      order.push(`acquire ${tries}`);
+      if (tries <= 2) { throw eexist(); }
+      fs.rmSync(lockFile); // the holder released it; this run takes it
+      return { release: () => { order.push('release'); } };
+    });
+    const { deps, calls, notify } = rig({ acquire });
+    const r = await ep.prepareEngine({ notify, env: ON, deps });
+    order.push(`returned ${r.state}`);
+    expect(r).toEqual({ state: 'ready', folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
+    expect(order).toEqual(['acquire 1', 'acquire 2', 'acquire 3', 'release', 'returned ready']);
+    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir) });
+    expect(calls.spawn).toEqual([]);
+  });
+
+  test('prepareEngine: a holder that leaves the folder unprepared: WAIT, then this run installs it', async () => {
+    writePrepared(dir);
+    holdLock();
+    let tries = 0;
+    const acquire = () => {
+      tries += 1;
+      if (tries <= 1) { throw eexist(); }
+      fs.rmSync(path.join(dir, 'node_modules'), { recursive: true, force: true }); // its npm was stopped part-way
+      fs.rmSync(lockFile);
+      return { release: () => {} };
+    };
+    const { deps, calls, notify } = rig({ acquire });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.DONE(1)]);
+    expect(calls.spawn).toHaveLength(1);
   });
 });
 

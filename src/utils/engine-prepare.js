@@ -4,8 +4,9 @@
  * Across processes one npm runs per folder, and after a failure runs do not retry on every start.
  *
  * - prepareEngine checks each folder of engine-prepare-folder.js :: engineFolders the way the engine does
- *   (engine-prepare-folder.js :: isFolderPrepared). A prepared folder costs a few file reads and prints
- *   nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried every second
+ *   (engine-prepare-folder.js :: isFolderPrepared) and, for one that passes, whether another amicus is still
+ *   installing into it (K1: engine-prepare-lock.js :: isLockLive, read-only). A prepared folder costs a few file
+ *   reads and prints nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried every second
  *   while another process holds it), it runs npm (engine-prepare-folder.js :: runNpmInstall) with the
  *   lines in LINES: START per folder installed into, WAIT once while blocked, DONE or FAILED. A folder that
  *   is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped,
@@ -31,7 +32,7 @@
 const ef = require('./engine-prepare-folder');
 const { FAILURE_FILE, writeFailureRecord, clearFailureRecord, readFailureRecord } = require('./engine-prepare-record');
 const { collapseExcerpt } = require('./text-sanitize');
-const { lockKey, lockHeld, onceRelease } = require('./engine-prepare-lock');
+const { lockKey, lockHeld, onceRelease, isLockLive } = require('./engine-prepare-lock');
 
 const PREPARE_TIMEOUT_MS = 300000;
 const FAILURE_BACKOFF_MS = 86400000;
@@ -163,11 +164,17 @@ function ready(ctx) {
   return { state: 'ready', folders: ctx.folders };
 }
 
+/**
+ * K1: prepared, and no live process holds the folder's lock. A folder another amicus is installing into can look
+ * prepared before its npm finishes; it is pending, so the run waits on the lock (WAIT) and checks it again after.
+ */
+const preparedNow = (ctx, f) => ctx.isPrepared(f, { fs: ctx.deps.fs }) && !ctx.isLockLive(f);
+
 async function prepare(ctx) {
   ctx.folders = folderList(ctx.env, ctx.deps);
   unwritable = [];
   // Writability is probed only for a folder that is not prepared: a prepared one costs no write.
-  const pending = ctx.folders.filter((f) => !ctx.isPrepared(f, { fs: ctx.deps.fs }) && writableOrSkipped(ctx, f));
+  const pending = ctx.folders.filter((f) => !preparedNow(ctx, f) && writableOrSkipped(ctx, f));
   if (pending.length === 0) { return ready(ctx); }
   const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
   // H5: inside the 24 h the folders a live process is preparing are waited for first (prepareFolder skips after).
@@ -204,6 +211,7 @@ function context(notify, env, deps, force) {
     sleep: deps.sleep || ((ms) => new Promise((r) => { setTimeout(r, ms); })),
     acquire: deps.acquireRepairLock || require('./engine-lock').acquireRepairLock,
     isPrepared: deps.isFolderPrepared || ef.isFolderPrepared,
+    isLockLive: deps.isLockLive || ((f) => isLockLive(f, { fs: deps.fs, platform: deps.platform })),
     isWritable: deps.isFolderWritable || ef.isFolderWritable,
     install: deps.runNpmInstall || ef.runNpmInstall,
     say: (line) => { try { notify(line); } catch { /* a notice sink never stops preparation */ } },
@@ -231,12 +239,13 @@ function prepareEngine({ notify = () => {}, force = false, env = process.env, de
 }
 
 /**
- * Synchronous: true when preparation is off, or when none is running and every engine folder is prepared
- * or is one amicus cannot write (skipped, as the engine skips it). Read-only: writability is
+ * Synchronous: true when preparation is off, or when none is running and every engine folder is prepared, with no
+ * live process holding its lock (K1: engine-prepare-lock.js :: isLockLive, read-only), or is one amicus cannot write
+ * (skipped, as the engine skips it). Read-only: writability is
  * engine-prepare-folder.js :: isFolderWritableWithoutCreating, so a missing folder is never made (it counts as
  * unprepared and writable) and only an existing unprepared one is probed.
  * @param {{env?: object, deps?: {engineFolders?: Function, isFolderPrepared?: Function, isFolderWritable?: Function,
- *   homedir?: Function, fs?: object}}} [opts]
+ *   isLockLive?: Function, homedir?: Function, fs?: object, platform?: string}}} [opts]
  * @returns {boolean}
  */
 function isEngineReady({ env = process.env, deps = {} } = {}) {
@@ -245,7 +254,8 @@ function isEngineReady({ env = process.env, deps = {} } = {}) {
   try {
     const ok = deps.isFolderPrepared || ef.isFolderPrepared;
     const writable = deps.isFolderWritable || ef.isFolderWritableWithoutCreating;
-    return folderList(env, deps).every((f) => ok(f, { fs: deps.fs }) || !writable(f, { fs: deps.fs }));
+    const live = deps.isLockLive || ((f) => isLockLive(f, { fs: deps.fs, platform: deps.platform }));
+    return folderList(env, deps).every((f) => (ok(f, { fs: deps.fs }) && !live(f)) || !writable(f, { fs: deps.fs }));
   } catch {
     return false;
   }

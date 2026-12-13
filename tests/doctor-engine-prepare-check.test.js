@@ -16,6 +16,7 @@ const deps = (over = {}) => ({
   engineFolders: () => ['/a/opencode', '/b/.opencode'],
   isFolderPrepared: () => true,
   isFolderWritable: () => true,
+  isLockLive: () => false, // K1: no other amicus is installing into a folder
   readFailureRecord: () => null,
   prepareEngine: jest.fn(),
   writeStderr: jest.fn(),
@@ -210,6 +211,43 @@ describe('plain doctor touches no file (H7)', () => {
     expect(row).toMatchObject({ status: 'warn', message: `not prepared: ${missing}`, hint: 'Run `amicus doctor --fix` to prepare it now.' });
     for (const m of ['mkdirSync', 'writeFileSync', 'rmSync']) { expect([m, model[m].mock.calls]).toEqual([m, []]); }
     expect(fs.existsSync(path.join(tmp, 'xdg'))).toBe(false);
+  });
+});
+
+/**
+ * K1 (council round 3): npm makes node_modules before it finishes, so a folder another amicus is installing into can
+ * look prepared too early. Plain doctor counts a folder whose preparation lock a live process holds as not prepared
+ * (engine-prepare-lock.js :: isLockLive, read-only).
+ */
+describe('a folder another amicus is installing into (K1)', () => {
+  const lockMod = require('../src/utils/engine-prepare-lock');
+
+  test('it looks prepared, but its lock is held: warn naming it as being prepared now, with the fix hint', async () => {
+    const isLockLive = jest.fn((f) => f === '/b/.opencode');
+    const row = await evaluateEnginePrepared(deps({ isLockLive }));
+    expect(row).toEqual({ id: 'engine-prepared', name: 'Engine prepared', status: 'warn',
+      message: 'not prepared: /b/.opencode (another amicus is preparing it now)', hint: 'Run `amicus doctor --fix` to prepare it now.' });
+  });
+
+  test('a failure record is still shown after it', async () => {
+    const row = await evaluateEnginePrepared(deps({
+      isLockLive: () => true, readFailureRecord: () => ({ when: '2026-12-12 10:00 UTC', cause: 'offline' }),
+    }));
+    expect(row.message).toBe('not prepared: /a/opencode (another amicus is preparing it now); last attempt failed 2026-12-12 10:00 UTC: offline');
+  });
+
+  test('no live lock: ok as before', async () => {
+    expect((await evaluateEnginePrepared(deps())).status).toBe('ok');
+  });
+
+  test('the default check is engine-prepare-lock.js :: isLockLive, given the doctor\'s fs', async () => {
+    const model = { readFileSync: () => '{}' };
+    const spy = jest.spyOn(lockMod, 'isLockLive').mockImplementation((f) => f === '/a/opencode');
+    const d = deps({ fs: model });
+    delete d.isLockLive;
+    const row = await evaluateEnginePrepared(d);
+    expect(row).toMatchObject({ status: 'warn', message: 'not prepared: /a/opencode (another amicus is preparing it now)' });
+    expect(spy).toHaveBeenCalledWith('/a/opencode', { fs: model });
   });
 });
 
