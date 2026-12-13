@@ -2010,3 +2010,71 @@ test('a Linux CI leg runs every executed test in this file: none of their guards
     throw new Error(`CI on linux but bash major: ${BASH_MAJOR}, bash/git/GNU tar/realpath: ${hasTools}, bash and node: ${hasBashNode}, C.UTF-8: ${hasUtf8}. The executed #307 step 5 tests would be skipped; fix this leg instead of letting them skip.`);
   }
 });
+
+// Council A2 (PR 355, second run): on a failed council run the step printed council-cli.json raw. The CLI's error
+// document can quote a hostile file name, so the log could show raw direction overrides (B-CI-33 cleaned only the
+// annotation lines). print_cli_json prints it cleaned: controls and format characters become ?, newlines and tabs
+// stay, CR goes, a line-initial :: (after any spaces) becomes : : and ##[ anywhere becomes # #[, so no line of it can
+// be a workflow command.
+describe('council A2: a failed council run prints the CLI\'s JSON cleaned (print_cli_json)', () => {
+  /** The print_cli_json definition alone, as the run step has it. */
+  function printCliJsonDef() {
+    const line = runBlockOf(RUN_STEP).split('\n').find((l) => l.startsWith('print_cli_json() {'));
+    if (!line) { throw new Error('the run step defines no print_cli_json'); }
+    return line;
+  }
+  /** print_cli_json run under `bash -e` in a temp folder holding `content` as council-cli.json (none if null). */
+  function printUnder(content, prelude = '') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-print-cli-'));
+    try {
+      if (content !== null) { fs.writeFileSync(path.join(dir, 'council-cli.json'), content); }
+      return spawnSync(BASH, ['-e', '-c', `${prelude}${printCliJsonDef()}\nprint_cli_json\necho "after=$?"`], { cwd: dir, encoding: 'utf8' });
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+
+  test('print_cli_json: U+202E, U+200B, U+2028, a C1 control, BEL and CR become ? or go; newlines and tabs stay', () => {
+    const r = printUnder('a\u202Eb\u200Bc\u0085d\u0007e\u2028f\rg\n\th\n');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('a?b?c?d?e?fg\n\th\nafter=0\n');
+  });
+
+  test('print_cli_json: a line starting with :: (also after spaces or a tab) cannot start a workflow command', () => {
+    const r = printUnder('::error::forged\n  ::warning::also\n\t::notice::tab\nok :: mid\n');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(': :error::forged\n  : :warning::also\n\t: :notice::tab\nok :: mid\nafter=0\n');
+    expect(r.stdout.split('\n').filter((l) => /^\s*::/.test(l))).toEqual([]);
+  });
+
+  // Final review I1: the runner also obeys its older ##[command] form ANYWHERE in a line (actions/runner
+  // ActionCommand.cs :: TryParse finds "##[" by IndexOf), and it trims every Unicode space before a :: command.
+  test('print_cli_json: ##[ anywhere in a line is broken, so the runner\'s older command form cannot fire', () => {
+    const r = printUnder('{"error":{"message":"src/##[error]Forged ##[warning]x"}}\n##[debug]y\n');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('{"error":{"message":"src/# #[error]Forged # #[warning]x"}}\n# #[debug]y\nafter=0\n');
+    expect(r.stdout).not.toContain('##[');
+  });
+
+  test('print_cli_json: :: after a Unicode space (NBSP, U+3000) at a line\'s start is broken too', () => {
+    const r = printUnder('\u00A0::error::nbsp\n\u3000::warning::wide\n');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('\u00A0: :error::nbsp\n\u3000: :warning::wide\nafter=0\n');
+  });
+
+  test('print_cli_json: node failing, or no council-cli.json, prints one fixed line and returns 0 under bash -e', () => {
+    const failing = printUnder('{"ok":true}\n', 'node() { return 1; }\n');
+    expect(failing.status).toBe(0);
+    expect(failing.stdout).toBe('(council-cli.json could not be printed)\nafter=0\n');
+    const missing = printUnder(null);
+    expect(missing.status).toBe(0);
+    expect(missing.stdout).toBe('(council-cli.json could not be printed)\nafter=0\n');
+  });
+
+  test('static: the run step prints council-cli.json only through print_cli_json, on both failure paths; one definition', () => {
+    const y = fs.readFileSync(WF, 'utf-8');
+    expect(y.split('\n').filter((l) => /^\s*print_cli_json\(\) \{/.test(l))).toHaveLength(1);
+    const code = runBlockOf(RUN_STEP).split('\n').filter((l) => !/^\s*#/.test(l));
+    expect(code.filter((l) => /\bcat council-cli\.json\b/.test(l))).toEqual([]);
+    expect(code).toContain(`  echo '::error::council run failed'; print_cli_json; exit "$EC"`);
+    expect(code.filter((l) => /^\s*print_cli_json$/.test(l))).toHaveLength(1);
+  });
+});

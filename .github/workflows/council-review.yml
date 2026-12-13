@@ -1804,6 +1804,13 @@ jobs:
           # one_line: one node call that cleans as the coverage step's JS oneLine does (controls, format and line
           # separator characters become ?, capped at 200 characters). A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
           one_line() { node -e 'const fs = require("fs"); process.stdout.write(Array.from(fs.readFileSync(0, "utf8").replace(/[\r\n`%]/g, "").replace(/:+/g, ":")).slice(0, 200).join("").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "\n");' ; }
+          # print_cli_json (council A2 on PR 355): a failed run prints the CLI's JSON (council-cli.json) for the log,
+          # its control, format and line separator characters turned into ? as one_line does (newlines and tabs stay,
+          # CR goes, nothing is cut). No line of it can carry a workflow command: a line-initial :: (after any spaces, which
+          # the runner trims) becomes : :, and ##[ anywhere (the runner's older form, found mid-line) becomes # #[. If
+          # node fails or the file is missing, one fixed line; it never ends the step under set -e. The JS spells # as
+          # \x23: a test keeps this step's executable lines free of # (they must not look like comments).
+          print_cli_json() { node -e 'const fs = require("fs"); process.stdout.write(fs.readFileSync(process.argv[1], "utf8").replace(/\r/g, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\n" || c === "\t" ? c : "?")).replace(/^([^\S\n]*)::/gm, (m, s) => s + ": :").replace(/\x23\x23\[/g, "\x23 \x23["));' council-cli.json || echo '(council-cli.json could not be printed)'; }
           TREE_DIR="$RUNNER_TEMP/council-tree"
           TREE_ARGS=()
           if [ -f tree-ready ]; then
@@ -1916,11 +1923,11 @@ jobs:
           # chair failure with overallVerdict null, or the cost ceiling hit
           # after the tally existed). Anything else fails the job.
           if [ "$EC" -ne 0 ] && [ "$EC" -ne 2 ]; then
-            echo '::error::council run failed'; cat council-cli.json; exit "$EC"
+            echo '::error::council run failed'; print_cli_json; exit "$EC"
           fi
           if [ ! -f "$RUN_DIR/verdict.json" ] || [ ! -f "$RUN_DIR/run.json" ]; then
             echo "::error::council run exited $EC but the run dir is missing verdict.json/run.json"
-            cat council-cli.json
+            print_cli_json
             exit 1
           fi
           cp council-cli.json "$RUN_DIR/cli-stdout.json"

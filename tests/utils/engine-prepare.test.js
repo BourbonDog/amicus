@@ -845,6 +845,39 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(fs.existsSync(failureFile())).toBe(false); // as R2's lock still held a moment earlier
   });
 
+  // Council C3 (PR 355): out of time, the folder is checked once more. One another amicus prepared meanwhile, with no
+  // live process holding its lock (K1), counts as prepared, not FAILED; one still held is OUT_OF_TIME, unrecorded (R3).
+  test('out of time, but the folder is prepared and no live process holds its lock: it counts as prepared, not FAILED (C3)', async () => {
+    const { deps, calls, notify } = timed({ npm: { [dir]: ep.PREPARE_TIMEOUT_MS } });
+    const install = deps.runNpmInstall;
+    deps.runNpmInstall = jest.fn(async (folder, opts) => {
+      const r = await install(folder, opts);
+      writePrepared(second); // another amicus prepared the second folder while this npm ran
+      return r;
+    });
+    deps.isLockLive = () => false;
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'prepared', ms: ep.PREPARE_TIMEOUT_MS, folders: [dir, second] });
+    expect(deps.runNpmInstall).toHaveBeenCalledTimes(1);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(ep.PREPARE_TIMEOUT_MS / 1000)]);
+    expect(record()).toBeNull();
+  });
+
+  test('out of time, folder prepared but a live process holds its lock: OUT_OF_TIME, not recorded (C3, K1, R3)', async () => {
+    const { deps, calls, notify } = timed({ npm: { [dir]: ep.PREPARE_TIMEOUT_MS } });
+    const install = deps.runNpmInstall;
+    deps.runNpmInstall = jest.fn(async (folder, opts) => {
+      const r = await install(folder, opts);
+      writePrepared(second); // looks prepared, but its holder's npm may still be running
+      return r;
+    });
+    deps.isLockLive = (f) => f === second;
+    const cause = 'the preparation did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(deps.runNpmInstall).toHaveBeenCalledTimes(1);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(record()).toBeNull();
+  });
+
   // R10: "cut short" is what this preparation did before the npm started (a lock wait, or another folder's npm), never
   // the rounded budget. A timeout after either is no evidence npm cannot prepare the folder in its full time.
   test('an npm timeout after a 200 s lock wait: FAILED with npm\'s own cause, and no record (R10)', async () => {

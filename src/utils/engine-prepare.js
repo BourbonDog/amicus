@@ -88,16 +88,16 @@ function writableOrSkipped(ctx, folder) {
 }
 
 /**
- * One folder: { installed }, { skipped: record }, or { error, stopped }. Once the lock is held the folder is
- * checked again, and (without `force`) a failure recorded within the last 24 h stands: a holder that failed
- * while this one waited, or the record this run met before it waited on a live holder (H5). npm is not run.
+ * One folder: { installed }, { skipped: record }, or { error, stopped }. Out of time, a folder another amicus
+ * prepared meanwhile, with no live holder (preparedNow, K1), is { installed: false } (C3). With the lock held it is
+ * checked again; without `force` a failure recorded in 24 h stands, npm not run (H5: a holder's, or one met first).
  * The lock wait (WAIT said once) and npm get the time left to ctx.deadline, npm's in whole seconds rounded down (R6);
  * under a second left, OUT_OF_TIME, which `noRecord` keeps out of the failure record (ruling R3): no npm ran on this
  * folder, so there is no evidence npm cannot prepare it. Nor is an npm timeout once ctx.spent (R10): a lock wait or
  * another folder's npm used part of the time first, whatever npm's rounded budget. Every other npm failure is recorded.
  */
 async function prepareFolder(ctx, folder, version) {
-  if (ctx.now() >= ctx.deadline) { return { error: OUT_OF_TIME, noRecord: true }; } // not attempted: no lock, no npm
+  if (ctx.now() >= ctx.deadline) { return preparedNow(ctx, folder) ? { installed: false } : { error: OUT_OF_TIME, noRecord: true }; } // C3
   const wait = LINES.WAIT(folder);
   const lock = await takeLock(ctx, folder, () => { ctx.spent = true; ctx.say(wait); setState('preparing', wait, ctx.wall); });
   if (lock.error) { return lock; }
