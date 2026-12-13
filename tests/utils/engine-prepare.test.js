@@ -723,6 +723,75 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(rigged.deps.runNpmInstall).toHaveBeenCalledTimes(1);
   });
 
+  /**
+   * R13.1, every wall-clock site (review M1): with no injected clock the wall clock jumps after the preparation began, so
+   * the anchored clock (ctx.now) and the wall clock (ctx.wall) disagree by the jump. Each test reddens when the site it
+   * names goes back to ctx.now. `wall.back` < 0 sets the wall clock forward.
+   */
+  const HOUR = 3600000;
+  const writeRecord = (rec) => {
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify(rec));
+  };
+  const unreadableVersion = (deps) => { deps.installedEngineVersion = () => undefined; deps.declaredVersion = 'latest'; };
+
+  test('R13.1, fail: a record fail() writes is dated by the wall clock, set back an hour before it writes', async () => {
+    const rigged = timed();
+    const wall = productionClock(rigged);
+    unreadableVersion(rigged.deps);
+    rigged.deps.installedEngineVersion = () => { wall.back = HOUR; return undefined; };
+    const cause = 'the engine version could not be read';
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'failed', cause });
+    expect(record()).toEqual({ at: T0 - HOUR, cause, folder: dir }); // ctx.now would date it T0, an hour ahead
+  });
+
+  test('R13.1, prepareFolder\'s read: a record the holder wrote after the wall clock went forward is read once the lock is taken: skipped, no npm', async () => {
+    const rigged = timed();
+    rigged.deps.engineFolders = () => [dir];
+    const wall = productionClock(rigged);
+    let tries = 0;
+    rigged.deps.acquireRepairLock = jest.fn(() => {
+      tries += 1;
+      if (tries === 1) { throw eexist(); }
+      // the holder: the wall clock went forward an hour; its npm failed, it recorded that, then let go
+      wall.back = -HOUR;
+      if (tries === 2) { writeRecord({ at: Date.now(), cause: 'offline', folder: dir }); }
+      return { release: () => {} };
+    });
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'skipped', cause: 'offline' });
+    expect(rigged.deps.runNpmInstall).not.toHaveBeenCalled(); // ctx.now would read the record as future-dated: a second npm
+  });
+
+  test('R13.1, the back-off in prepare and in prepareFolder: a record 25 h old by the wall clock (set forward) is stale, so npm runs', async () => {
+    const rigged = timed();
+    const wall = productionClock(rigged);
+    writeRecord({ at: T0 - 1000, cause: 'offline', folder: dir });
+    rigged.deps.engineFolders = () => { wall.back = -25 * HOUR; return [dir]; };
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'prepared' });
+    expect(rigged.deps.runNpmInstall).toHaveBeenCalledTimes(1); // by ctx.now the record is 1 s old: skipped
+    expect(record()).toBeNull();
+  });
+
+  test('R13.1, prepare\'s read: a record dated after the wall clock went forward is honoured before the engine version is read: skipped', async () => {
+    const rigged = timed();
+    const wall = productionClock(rigged);
+    unreadableVersion(rigged.deps); // reached only if prepare misses the record: then FAILED, not skipped
+    writeRecord({ at: T0 + HOUR - 1000, cause: 'offline', folder: dir });
+    rigged.deps.engineFolders = () => { wall.back = -HOUR; return [dir]; };
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'skipped', cause: 'offline' });
+    expect(rigged.deps.runNpmInstall).not.toHaveBeenCalled();
+  });
+
+  test('R13.1, ready\'s read: every folder prepared clears a record dated after the wall clock went forward', async () => {
+    const rigged = timed();
+    const wall = productionClock(rigged);
+    writePrepared(dir);
+    writeRecord({ at: T0 + HOUR - 1000, cause: 'offline', folder: dir });
+    rigged.deps.engineFolders = () => { wall.back = -HOUR; return [dir]; };
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toEqual({ state: 'ready', folders: [dir] });
+    expect(record()).toBeNull(); // ctx.now would read it as future-dated and keep it
+  });
+
   test('an injected deps.now is the clock ctx.install receives, as it is (R13)', async () => {
     const { deps, notify } = timed({ npm: { [dir]: 1000, [second]: 1000 } });
     await ep.prepareEngine({ notify, env: ON, deps });
