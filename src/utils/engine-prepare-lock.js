@@ -6,7 +6,8 @@
  *   folder share one lock.
  * - lockHeld: does a live process hold the lock right now? Checked without waiting (H5): a free lock is taken and
  *   released at once.
- * - takeFolderLock: takes the lock for this process; until its release runs, this process holds that folder's lock.
+ * - takeFolderLock: takes the lock for this process; until its release runs, this process holds that folder's lock. A
+ *   lock this process left behind (its pid, not held: L2) is taken over at once.
  * - takeLock: engine-prepare.js :: prepareFolder's wait for the lock (moved here to keep that file under the gate),
  *   which ends at the whole preparation's one deadline.
  * - isLockLive (K1): the same question as lockHeld, read-only, asked of a folder that looks prepared, by prepareEngine,
@@ -14,7 +15,7 @@
  */
 'use strict';
 
-/** The lock keys this process holds right now (takeFolderLock, not yet released): isLockLive's own-pid rule (L2). */
+/** The lock keys this process holds right now (takeFolderLock, not yet released): the own-pid rule (L2, leftBehind). */
 const ownKeys = new Set();
 
 /** How often takeLock tries a busy lock again. */
@@ -43,14 +44,24 @@ function lockHeld(acquire, folder, platform) {
 /**
  * Take the folder's lock for this process. Throws as `acquire` throws (EEXIST while a live process holds it). Until the
  * returned release runs, this process holds the folder's lock (isLockLive counts a lock file with its pid as live).
+ * R-L2: a lock file that records this process's pid for a folder it does not hold is one it failed to remove
+ * (leftBehind). acquireRepairLock counts it as held, as its pid is alive, so it is removed and the lock taken at once:
+ * this process never waits on itself. A lock this process holds right now, or a foreign live one, still throws.
  * @param {(opts: {pkgDir: string}) => {release: () => void}} acquire engine-lock.js :: acquireRepairLock or a seam
  * @param {string} folder
  * @param {string} [platform]
+ * @param {{fs?: object}} [opts] `fs` (default: node's) reads and removes a leftover lock file
  * @returns {() => void} the lock's release, run at most once; a throw is swallowed (the lock goes stale on its own)
  */
-function takeFolderLock(acquire, folder, platform) {
+function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) {
   const key = lockKey(folder, platform);
-  const lock = acquire({ pkgDir: key });
+  let lock;
+  try { lock = acquire({ pkgDir: key }); } catch (err) {
+    const file = require('./engine-lock').lockPathFor(key);
+    if (!err || err.code !== 'EEXIST' || !leftBehind(fs, key, file)) { throw err; }
+    try { fs.rmSync(file, { force: true }); } catch { /* still there: the acquire below throws EEXIST */ }
+    lock = acquire({ pkgDir: key });
+  }
   ownKeys.add(key);
   let done = false;
   return () => {
@@ -79,7 +90,7 @@ async function takeLock(ctx, folder, onWait) {
   let waited = false;
   for (;;) {
     if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
-    try { return { release: takeFolderLock(ctx.acquire, folder, ctx.deps.platform) }; } catch (err) {
+    try { return { release: takeFolderLock(ctx.acquire, folder, ctx.deps.platform, { fs: ctx.deps.fs }) }; } catch (err) {
       if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
     }
     if (!waited) {
@@ -105,6 +116,9 @@ function recordedPid(fs, file) {
   }
 }
 
+/** L2: the lock file records this process's pid, but this process does not hold the key: left behind. Never throws. */
+const leftBehind = (fs, key, file) => !ownKeys.has(key) && recordedPid(fs, file) === process.pid;
+
 /**
  * K1: does a live process hold the folder's preparation lock right now? npm makes node_modules before it finishes, so a
  * folder whose package-lock.json survived while its node_modules was deleted passes engine-prepare-folder.js ::
@@ -126,7 +140,7 @@ function isLockLive(folder, { fs = require('fs'), platform } = {}) {
     const key = lockKey(folder, platform);
     const file = lockPathFor(key);
     if (!fs.existsSync(file)) { return false; }
-    if (!ownKeys.has(key) && recordedPid(fs, file) === process.pid) { return false; } // L2: left behind, not held
+    if (leftBehind(fs, key, file)) { return false; } // L2: left behind, not held
     return !isStaleLock(file, fs, Date.now());
   } catch {
     return false;

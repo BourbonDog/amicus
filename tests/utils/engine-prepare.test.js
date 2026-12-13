@@ -848,6 +848,33 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
   });
 
+  // R-L2 follow-up: a lock file with this process's pid on a folder this process does not hold (its release failed to
+  // remove it) is taken over at once by takeFolderLock: without it this run would wait on itself until the deadline.
+  test('L2: a lock this process left behind on an unprepared folder is taken over at once: no WAIT, no sleep, START and DONE', async () => {
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    let t = 1000;
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+    expect(deps.sleep).not.toHaveBeenCalled();
+    expect(calls.spawn).toHaveLength(1);
+    expect(fs.existsSync(lockFile)).toBe(false); // this run's own lock, released
+  });
+
+  test('L2: a foreign live holder is still waited for: WAIT, and npm only once it lets go', async () => {
+    holdLock();
+    let t = 1000;
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; if (t >= 31000) { fs.rmSync(lockFile, { force: true }); } }); // it lets go 30 s later
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.DONE(30)]);
+    expect(deps.sleep).toHaveBeenCalledTimes(30);
+    expect(calls.spawn).toHaveLength(1);
+  });
+
   // R2 (ruling): a process that waited the whole limit on ANOTHER process's lock never ran npm. It says FAILED but writes
   // no 24-hour record: the holder records its own outcome. The real acquireRepairLock meets the holder's real lock file.
   test('R2: a live foreign holder for the whole limit: WAIT, then FAILED with the waiter\'s cause, and no failure record', async () => {

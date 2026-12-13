@@ -11,7 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { isLockLive, lockKey } = require('../../src/utils/engine-prepare-lock');
-const { lockPathFor, STALE_MS, CREATE_GRACE_MS } = require('../../src/utils/engine-lock');
+const { lockPathFor, STALE_MS, CREATE_GRACE_MS, acquireRepairLock } = require('../../src/utils/engine-lock');
 
 const HOLDER = 424242; // never this process: its liveness comes from the process.kill mock only
 let tmp;
@@ -206,6 +206,34 @@ describe('isLockLive and this process\'s own lock (L2)', () => {
     writeLock({ pid: HOLDER, at: Date.now() });
     expect(isLockLive(folder)).toBe(true);
     expect(probes).toEqual([HOLDER]);
+  });
+
+  // R-L2 follow-up: the real acquireRepairLock counts a lock with this process's (live) pid as held, so without a
+  // takeover this process would wait on its own leftover until the preparation's deadline.
+  const codeOf = (fn) => { try { fn(); return 'no throw'; } catch (err) { return err.code; } };
+
+  test('takeFolderLock takes over a lock this process left behind (its pid, not held) at once: a fresh lock, live while held', () => {
+    const at = Date.now() - 60000;
+    writeLock({ pid: process.pid, at });
+    const release = takeFolderLock(acquireRepairLock, folder);
+    const meta = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+    expect(meta.pid).toBe(process.pid);
+    expect(meta.at).toBeGreaterThan(at); // this run's own lock, not the leftover
+    expect(isLockLive(folder)).toBe(true);
+    release();
+    expect(fs.existsSync(lockFile)).toBe(false);
+  });
+
+  test('takeFolderLock never takes over a foreign live holder\'s lock, nor one this process holds right now', () => {
+    writeLock({ pid: HOLDER, at: Date.now() });
+    expect(codeOf(() => takeFolderLock(acquireRepairLock, folder))).toBe('EEXIST');
+    expect(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid).toBe(HOLDER); // untouched
+    fs.rmSync(lockFile);
+    const release = takeFolderLock(acquireRepairLock, folder);
+    const held = fs.readFileSync(lockFile, 'utf8');
+    expect(codeOf(() => takeFolderLock(acquireRepairLock, folder))).toBe('EEXIST');
+    expect(fs.readFileSync(lockFile, 'utf8')).toBe(held); // still the lock this process holds
+    release();
   });
 
   test('takeFolderLock: the key is lockKey\'s, an acquire that throws is passed on, and the release runs once and never throws', () => {
