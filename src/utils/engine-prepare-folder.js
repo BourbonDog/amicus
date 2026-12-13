@@ -14,12 +14,11 @@
  * - runNpmInstall: npm found by program-path.js :: commandFor (its installed location, never the working folder), run
  *   with THE ENGINE FOLDER AS ITS WORKING FOLDER and `--prefix .`, not from neutral-cwd.js :: neutralCwd with
  *   `--prefix <folder>`: commandFor takes only fixed words (program-path.js :: shellLine), and a Windows path or a path
- *   with a space is not one. The engine folder is already a code trust root: the engine loads plugins and tools from
- *   it. npm's stdout is never inherited or piped: under MCP the parent's stdout is the protocol. npm's environment
- *   never carries npm_config_allow_scripts (EALLOWSCRIPTS under npx), a save type or a workspace setting
- *   (engine-prepare-npm.js :: npmEnv). npm run through a shell (npm.cmd on Windows) is never started in a
- *   network-share folder, which cmd.exe cannot use as its working folder. What npm is given and what its exit says
- *   live in engine-prepare-npm.js.
+ *   with a space is not one. The engine folder is already a code trust root: the engine loads plugins and tools from it.
+ *   npm's stdout is never inherited or piped: under MCP the parent's stdout is the protocol. npm's environment drops
+ *   allow_scripts (EALLOWSCRIPTS under npx), the save types and the workspace settings (engine-prepare-npm.js :: npmEnv).
+ *   npm run through a shell (npm.cmd on Windows) is never started in a network-share folder, which cmd.exe cannot use
+ *   as its working folder. What npm is given and what its exit says live in engine-prepare-npm.js.
  * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
  *   is stopped.
  */
@@ -98,7 +97,8 @@ function isFolderPrepared(dir, { fs = fsDefault } = {}) {
  * shellLine), so the version must be a plain release or prerelease number. The words before the package spec pin the
  * install's own semantics on npm's command line, which outranks an inherited npm_config_* setting (dry_run,
  * package_lock_only, package_lock=false, global, location=global, save=false would leave no plugin or put it elsewhere;
- * location=global sets `global` past --no-global, so --location=user too; --save-prod keeps it in `dependencies`: K3).
+ * location=global sets `global` past --no-global, so --location=user too). No save type is pinned (L1): npm refuses any
+ * .npmrc save-dev/-optional/-peer line, even `=false`, beside --save-prod; engine-prepare-npm.js :: npmEnv drops the env's.
  * --ignore-scripts is deliberate (K4): the engine's own installer (opencode-ai 1.18.15: npm's Arborist with
  * `ignoreScripts: true`, measured at design time) skips install scripts too, so amicus installs what the engine would.
  * @param {string} version
@@ -110,7 +110,7 @@ function NPM_ARGS(version) {
   }
   return ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
     '--fetch-timeout=30000', '--fetch-retries=1',
-    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', '--save-prod', '--location=user', `${PLUGIN}@${version}`];
+    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', '--location=user', `${PLUGIN}@${version}`];
 }
 
 /** npm put the plugin's own files in place: `node_modules/@opencode-ai/plugin/package.json` is a file. Never throws. */

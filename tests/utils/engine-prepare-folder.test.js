@@ -20,7 +20,6 @@ const V = '1.18.15';
 const ARGS = ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
   '--fetch-timeout=30000', '--fetch-retries=1',
   '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save',
-  '--save-prod', // K3: npm_config_save_dev / _optional / _peer would save it outside `dependencies`
   '--location=user', // J3: npm_config_location=global sets `global` itself, past --no-global
   '@opencode-ai/plugin@1.18.15'];
 const STILL_NOT_PREPARED = (dir) => `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)`;
@@ -456,11 +455,11 @@ describe('runNpmInstall', () => {
     expect(calls[0].opts.env).toEqual(KEPT);
   });
 
-  test('--save-prod is pinned before the package spec, and passes program-path.js :: FIXED_WORD', () => {
-    const args = ef.NPM_ARGS(V);
-    expect(args.indexOf('--save-prod')).toBeGreaterThan(0);
-    expect(args.indexOf('--save-prod')).toBeLessThan(args.indexOf('@opencode-ai/plugin@1.18.15'));
-    expect(shellLine('C:\\nodejs\\npm.cmd', ['--save-prod'])).not.toBeNull();
+  // L1 (pre-merge): no save-type word is pinned. npm's exclusive-config check ignores the value, so any explicit
+  // save-dev / save-optional / save-peer line in a .npmrc (even `=false`) conflicts with --save-prod and fails the
+  // install (exit 1); the --no-save-X words conflict with each other. npmEnv removes the inherited environment route.
+  test('NPM_ARGS pins no save type (--save-prod, --save-dev, --save-optional, --save-peer, --save-bundle or a --no- form)', () => {
+    expect(ef.NPM_ARGS(V).filter((a) => /^--(?:no-)?save-(?:prod|dev|optional|peer|bundle)\b/.test(a))).toEqual([]);
   });
 
   test('commandFor returning null: the exact "could not be started" cause, and nothing spawned', async () => {

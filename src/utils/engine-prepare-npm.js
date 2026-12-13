@@ -43,7 +43,9 @@ const DROPPED_KEY = /^npm_config_(?:allow[-_]scripts|save[-_](?:dev|optional|pee
  *   EALLOWSCRIPTS`, "--allow-scripts is not allowed in project-scoped installs" (measured 2026-12-12: 0.85 s under
  *   `npm exec`, success in 5.4 s under plain node). `--ignore-scripts` makes the setting moot here.
  * - the save types (K3) put the plugin outside `dependencies`, so the folder still fails the readiness check after
- *   a "successful" npm (NPM_ARGS pins --save-prod as well).
+ *   a "successful" npm. Dropping them is the whole fix: engine-prepare-folder.js :: NPM_ARGS pins no save type (L1),
+ *   because npm's exclusive-config check ignores the value, so any explicit save-dev / save-optional / save-peer line
+ *   in a .npmrc, even `=false`, conflicts with --save-prod (exit 1), and the --no-save-X words conflict with each other.
  * - the workspace settings (K3) make npm fail with ENOWORKSPACES or install somewhere else.
  * npm still reads the user's .npmrc itself.
  * @param {object} env
