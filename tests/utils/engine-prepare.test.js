@@ -16,7 +16,7 @@ const ep = require('../../src/utils/engine-prepare');
 const { getConfigDir } = require('../../src/utils/config');
 const { logger } = require('../../src/utils/logger');
 const { system32Exe } = require('../../src/utils/program-path');
-const { lockPathFor, STALE_MS } = require('../../src/utils/engine-lock');
+const { lockPathFor, STALE_MS, acquireRepairLock } = require('../../src/utils/engine-lock');
 
 const V = '1.18.15';
 const ON = Object.freeze({}); // preparation on (no AMICUS_ENGINE_PREPARE)
@@ -846,6 +846,23 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
     expect((await ep.prepareEngine({ notify, env: ON, deps: rig().deps })).state).toBe('ready');
     expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+  });
+
+  // R2 (ruling): a process that waited the whole limit on ANOTHER process's lock never ran npm. It says FAILED but writes
+  // no 24-hour record: the holder records its own outcome. The real acquireRepairLock meets the holder's real lock file.
+  test('R2: a live foreign holder for the whole limit: WAIT, then FAILED with the waiter\'s cause, and no failure record', async () => {
+    holdLock();
+    let t = 1000;
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = async (ms) => { t += ms; };
+    const cause = `another amicus was still preparing ${dir} after 300 s`;
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+    expect(calls.spawn).toEqual([]);
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'failed', line: ep.LINES.FAILED(cause) });
+    expect(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid).toBe(HOLDER); // the holder's lock, untouched
   });
 
   test('prepareEngine: a holder that leaves the folder unprepared: WAIT, then this run installs it', async () => {

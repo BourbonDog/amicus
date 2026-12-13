@@ -70,8 +70,10 @@ function takeFolderLock(acquire, folder, platform) {
  *   engine-prepare.js :: context
  * @param {string} folder
  * @param {() => void} onWait
- * @returns {Promise<{release: () => void}|{prepared: true}|{error: string, stopped?: true}>} `prepared`: at the
- *   deadline the folder was prepared (by the holder); `stopped`: aborted
+ * @returns {Promise<{release: () => void}|{prepared: true}|{error: string, stopped?: true, recorded?: true}>}
+ *   `prepared`: at the deadline the folder was prepared (by the holder); `stopped`: aborted; `recorded`: the deadline
+ *   came with the folder unprepared, and this waiter, which never ran npm, writes no failure record (ruling R2:
+ *   engine-prepare.js :: fail skips it): the holder records its own outcome
  */
 async function takeLock(ctx, folder, onWait) {
   let waited = false;
@@ -87,7 +89,7 @@ async function takeLock(ctx, folder, onWait) {
     const left = ctx.deadline - ctx.now();
     if (left <= 0) {
       if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { prepared: true }; }
-      return { error: `another amicus was still preparing ${folder} after ${(ctx.deadline - ctx.started) / 1000} s` };
+      return { error: `another amicus was still preparing ${folder} after ${(ctx.deadline - ctx.started) / 1000} s`, recorded: true };
     }
     await ctx.sleep(Math.min(LOCK_RETRY_MS, left));
   }

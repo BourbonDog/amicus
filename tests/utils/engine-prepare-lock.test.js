@@ -140,9 +140,10 @@ describe('takeLock: the wait ends at the preparation\'s deadline', () => {
     expect(ctx.isPrepared.mock.calls).toEqual([[folder, { fs: undefined }]]); // asked once, at the deadline
   });
 
-  test('the deadline reached with the folder still unprepared: the waiter\'s cause', async () => {
+  test('the deadline reached with the folder still unprepared: the waiter\'s cause, which it does not record (R2)', async () => {
     const { ctx, onWait, clock } = waiting({ prepared: false });
-    expect(await takeLock(ctx, folder, onWait)).toMatchObject({ error: `another amicus was still preparing ${folder} after 300 s` });
+    // `recorded`: engine-prepare.js :: fail writes no record for it; the holder records its own outcome
+    expect(await takeLock(ctx, folder, onWait)).toEqual({ error: `another amicus was still preparing ${folder} after 300 s`, recorded: true });
     expect(clock()).toBe(ctx.deadline);
     expect(ctx.acquire).toHaveBeenCalledTimes(201); // at the start, then once a second to the deadline
     expect(onWait).toHaveBeenCalledTimes(1);

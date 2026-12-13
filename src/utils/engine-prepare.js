@@ -13,7 +13,8 @@
  *   as the engine skips it: no line, no npm, no failure record (a debug log only); preparationState lists it.
  * - One deadline, PREPARE_TIMEOUT_MS after the start (context's `deadline`), bounds the whole preparation: every
  *   folder's lock wait and npm get only the time that remains, and a folder reached with none left is not attempted
- *   (OUT_OF_TIME, recorded as any failure is).
+ *   (OUT_OF_TIME, recorded as any failure is). A wait on another process's lock that reaches the deadline says FAILED
+ *   but records nothing (ruling R2: this process never ran npm; the holder records its own outcome).
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder };
  *   engine-prepare-record.js); an npm failure is recorded before the folder's lock is released, and an npm
  *   that was aborted or interrupted (a Ctrl+C) is not recorded at all. For
