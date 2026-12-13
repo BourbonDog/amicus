@@ -33,7 +33,6 @@
  *   MCP server shows; abortPreparation stops npm and releases the lock (MCP shutdown).
  * - AMICUS_ENGINE_PREPARE=0 turns it all off (preparationDisabled): nothing read, written or printed, and
  *   isEngineReady is true. The unit-test global setup sets it (tests/setup/global-setup.js).
- * Lines carry no `Notice: ` prefix: callers add it.
  */
 'use strict';
 
@@ -49,7 +48,7 @@ const PREPARING_TEXT = 'preparing the engine (one time)';
 const VERSION_UNREAD = 'the engine version could not be read';
 const OUT_OF_TIME = `the preparation did not finish within ${PREPARE_TIMEOUT_MS / 1000} s`;
 
-const LINES = Object.freeze({
+const LINES = Object.freeze({ // no `Notice: ` prefix: callers add it
   START: (folder) => `Preparing the engine (one time): installing its plugin package into ${folder}.`,
   WAIT: (folder) => `Waiting for another amicus to finish preparing the engine (${folder}).`,
   DONE: (seconds) => `Engine prepared in ${seconds} s.`,
@@ -108,8 +107,9 @@ async function prepareFolder(ctx, folder, version) {
     if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { installed: false }; }
     const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
     if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return { skipped: rec }; }
-    // Whole seconds, rounded down, so npm never runs past the deadline (engine-prepare-folder.js :: superviseNpm names
-    // its limit in seconds), never above PREPARE_TIMEOUT_MS (R6: an injected clock may jump back; ours never does, R13).
+    // Whole seconds, rounded down, never above PREPARE_TIMEOUT_MS (R6: an injected clock may jump back; ours never does,
+    // R13): engine-prepare-folder.js :: superviseNpm names its limit in seconds. npm's limit ends by the deadline, but
+    // superviseNpm checks it once a second and stopping npm can take seconds more (win32: up to TASKKILL_TIMEOUT_MS).
     const timeoutMs = Math.floor(Math.min(ctx.deadline - ctx.now(), PREPARE_TIMEOUT_MS) / 1000) * 1000;
     if (timeoutMs < 1000) { return { error: OUT_OF_TIME, noRecord: true }; } // the lock came free at the deadline: as R2
     const spent = ctx.spent; // R10: read as this npm starts

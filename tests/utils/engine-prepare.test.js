@@ -632,7 +632,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 150000]]);
   });
 
-  // R6: rounded DOWN, so npm never runs past the deadline; whole seconds, as its "did not finish within N s" cause names them
+  // R6: rounded DOWN, so npm's limit ends by the deadline; whole seconds, as its "did not finish within N s" cause names them
   test('149.5 s left: the second folder\'s npm is given 149 s, the time that remains rounded down to whole seconds (R6)', async () => {
     const { deps, notify, limits } = timed({ npm: { [dir]: 150500 } });
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
