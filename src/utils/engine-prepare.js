@@ -6,9 +6,10 @@
  * - prepareEngine checks each folder of engine-prepare-folder.js :: engineFolders the way the engine does
  *   (engine-prepare-folder.js :: isFolderPrepared) and, for one that passes, whether another amicus is still
  *   installing into it (K1: engine-prepare-lock.js :: isLockLive, read-only). A prepared folder costs a few file
- *   reads and prints nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried every second
- *   while another process holds it: engine-prepare-lock.js :: takeLock), it runs npm (engine-prepare-folder.js :: runNpmInstall) with the
- *   lines in LINES: START per folder installed into, WAIT once while blocked, DONE or FAILED. A folder that
+ *   reads and prints nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried
+ *   every second while another process holds it: engine-prepare-lock.js :: takeLock), it runs npm
+ *   (engine-prepare-folder.js :: runNpmInstall) with the lines in LINES: START per folder installed into, WAIT
+ *   once while blocked, DONE or FAILED. A folder that
  *   is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped,
  *   as the engine skips it: no line, no npm, no failure record (a debug log only); preparationState lists it.
  * - One deadline, PREPARE_TIMEOUT_MS after the start (context's `deadline`), bounds the whole preparation: every
@@ -197,7 +198,6 @@ function context(notify, env, deps, force) {
     now,
     started,
     deadline: started + PREPARE_TIMEOUT_MS, // the whole preparation's: every lock wait and npm share it
-
     folders: [],
     release: null,
     controller: new AbortController(),
