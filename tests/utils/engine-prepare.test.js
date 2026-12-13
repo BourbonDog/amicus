@@ -942,6 +942,22 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     expect(fs.existsSync(lockFile)).toBe(false); // this run's own lock, released
   });
 
+  // R7.1: no WAIT line ("another amicus…" would be false: the lock is this process's own) and no wait on itself.
+  test('L2: a leftover lock this process cannot remove: FAILED at once with a true cause, no WAIT, no sleep, no npm, no record', async () => {
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    let t = 1000;
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; });
+    deps.fs = { ...fs, rmSync: (p, o) => { if (p === lockFile) { throw Object.assign(new Error('busy'), { code: 'EPERM' }); } return fs.rmSync(p, o); } };
+    const cause = `the lock this amicus left behind for ${dir} could not be removed (${lockFile}: EPERM)`;
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: 0, cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.FAILED(cause)]);
+    expect(deps.sleep).not.toHaveBeenCalled();
+    expect(calls.spawn).toEqual([]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+  });
+
   test('L2: a foreign live holder is still waited for: WAIT, and npm only once it lets go', async () => {
     holdLock();
     let t = 1000;

@@ -46,7 +46,8 @@ function lockHeld(acquire, folder, platform) {
  * returned release runs, this process holds the folder's lock (isLockLive counts a lock file with its pid as live).
  * R-L2: a lock file that records this process's pid for a folder it does not hold is one it failed to remove
  * (leftBehind). acquireRepairLock counts it as held, as its pid is alive, so it is removed and the lock taken at once:
- * this process never waits on itself. A lock this process holds right now, or a foreign live one, still throws.
+ * this process never waits on itself. A lock this process holds right now, or a foreign live one, still throws. A
+ * leftover that cannot be removed throws ELEFTBEHIND, naming the folder, the lock file and the error (R7.1).
  * @param {(opts: {pkgDir: string}) => {release: () => void}} acquire engine-lock.js :: acquireRepairLock or a seam
  * @param {string} folder
  * @param {string} [platform]
@@ -59,7 +60,10 @@ function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) 
   try { lock = acquire({ pkgDir: key }); } catch (err) {
     const file = require('./engine-lock').lockPathFor(key);
     if (!err || err.code !== 'EEXIST' || !leftBehind(fs, key, file)) { throw err; }
-    try { fs.rmSync(file, { force: true }); } catch { /* still there: the acquire below throws EEXIST */ }
+    try { fs.rmSync(file, { force: true }); } catch (rmErr) { // R7.1: no acquire to wait on: it would be this process's own
+      const why = (rmErr && rmErr.code) || 'unknown error';
+      throw Object.assign(new Error(`the lock this amicus left behind for ${folder} could not be removed (${file}: ${why})`), { code: 'ELEFTBEHIND' });
+    }
     lock = acquire({ pkgDir: key });
   }
   ownKeys.add(key);
@@ -88,6 +92,7 @@ function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) 
  *   came with the folder unprepared, and this waiter, which never ran npm, writes no failure record (ruling R2:
  *   engine-prepare.js :: fail skips it): the holder records its own outcome. That cause names the preparation's
  *   limit, not a waited time (ruling R4): with a shared deadline this wait may have been only what was left of it.
+ *   Also `noRecord`, at once and with no WAIT: a leftover lock of this process's own it cannot remove (R7.1).
  */
 async function takeLock(ctx, folder, onWait) {
   const limitMs = ctx.deadline - ctx.started; // PREPARE_TIMEOUT_MS
@@ -97,6 +102,7 @@ async function takeLock(ctx, folder, onWait) {
   for (;;) {
     if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
     try { return { release: takeFolderLock(ctx.acquire, folder, ctx.deps.platform, { fs: ctx.deps.fs }) }; } catch (err) {
+      if (err && err.code === 'ELEFTBEHIND') { return { error: err.message, noRecord: true }; } // no WAIT: no other amicus
       if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
     }
     if (!waited) {

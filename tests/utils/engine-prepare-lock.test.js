@@ -238,6 +238,18 @@ describe('isLockLive and this process\'s own lock (L2)', () => {
     expect(fs.existsSync(lockFile)).toBe(false);
   });
 
+  // R7.1: if the leftover cannot be removed, the second acquire would say EEXIST and the caller would wait on itself.
+  test('takeFolderLock: a leftover lock this process cannot remove fails at once, naming the folder, the lock file and the error', () => {
+    writeLock({ pid: process.pid, at: Date.now() });
+    const model = { ...fs, rmSync: (p, o) => { if (p === lockFile) { throw Object.assign(new Error('busy'), { code: 'EPERM' }); } return fs.rmSync(p, o); } };
+    let thrown;
+    try { takeFolderLock(acquireRepairLock, folder, undefined, { fs: model }); } catch (err) { thrown = err; }
+    expect(thrown.code).toBe('ELEFTBEHIND');
+    expect(thrown.message).toBe(`the lock this amicus left behind for ${folder} could not be removed (${lockFile}: EPERM)`);
+    expect(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid).toBe(process.pid); // still there, and not held
+    expect(isLockLive(folder)).toBe(false);
+  });
+
   test('takeFolderLock never takes over a foreign live holder\'s lock, nor one this process holds right now', () => {
     writeLock({ pid: HOLDER, at: Date.now() });
     expect(codeOf(() => takeFolderLock(acquireRepairLock, folder))).toBe('EEXIST');
