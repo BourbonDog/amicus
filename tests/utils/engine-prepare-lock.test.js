@@ -150,6 +150,18 @@ describe('takeLock: the wait ends at the preparation\'s deadline', () => {
     expect(ctx.acquire).toHaveBeenCalledTimes(201); // at the start, then once a second to the deadline
     expect(onWait).toHaveBeenCalledTimes(1);
   });
+
+  test('a wall clock that jumps back an hour during the wait never makes it longer than the time left when it began (R6)', async () => {
+    const { ctx, onWait } = waiting({ prepared: false });
+    const now = ctx.now;
+    let back = 0;
+    ctx.now = () => now() - back;
+    const acquire = ctx.acquire;
+    ctx.acquire = jest.fn((o) => { if (ctx.acquire.mock.calls.length === 2) { back = 3600000; } return acquire(o); });
+    expect(await takeLock(ctx, folder, onWait)).toMatchObject({ error: expect.stringContaining('another amicus was still preparing') });
+    const slept = ctx.sleep.mock.calls.reduce((sum, [ms]) => sum + ms, 0);
+    expect(slept).toBe(200000); // the 200 s left at the start, not 200 s plus the hour the clock went back
+  });
 });
 
 /**

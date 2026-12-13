@@ -75,7 +75,9 @@ function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) 
 /**
  * The folder's lock, tried every LOCK_RETRY_MS while a live process holds it, until ctx.deadline: the whole
  * preparation's (engine-prepare.js :: context), which every folder's lock wait and npm share, so no folder's wait gets
- * a fresh limit of its own and the last sleep is cut to the deadline. `onWait` runs once, at the first busy try.
+ * a fresh limit of its own and the last sleep is cut to the deadline. `onWait` runs once, at the first busy try. R6:
+ * the wait also ends once its sleeps add up to the time left when it began (never above the preparation's limit), so a
+ * wall clock that jumps back does not lengthen it.
  * @param {{acquire: Function, controller: AbortController, deps: {platform?: string, fs?: object}, now: () => number,
  *   sleep: (ms: number) => Promise<void>, isPrepared: Function, started: number, deadline: number}} ctx
  *   engine-prepare.js :: context
@@ -88,6 +90,9 @@ function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) 
  *   limit, not a waited time (ruling R4): with a shared deadline this wait may have been only what was left of it.
  */
 async function takeLock(ctx, folder, onWait) {
+  const limitMs = ctx.deadline - ctx.started; // PREPARE_TIMEOUT_MS
+  const budget = Math.min(ctx.deadline - ctx.now(), limitMs);
+  let slept = 0;
   let waited = false;
   for (;;) {
     if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
@@ -98,13 +103,14 @@ async function takeLock(ctx, folder, onWait) {
       waited = true;
       onWait();
     }
-    const left = ctx.deadline - ctx.now();
+    const left = Math.min(ctx.deadline - ctx.now(), budget - slept);
     if (left <= 0) {
       if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { prepared: true }; }
-      const limit = (ctx.deadline - ctx.started) / 1000; // PREPARE_TIMEOUT_MS in seconds
-      return { error: `another amicus was still preparing ${folder} when this preparation's ${limit} s ran out`, noRecord: true };
+      return { error: `another amicus was still preparing ${folder} when this preparation's ${limitMs / 1000} s ran out`, noRecord: true };
     }
-    await ctx.sleep(Math.min(LOCK_RETRY_MS, left));
+    const ms = Math.min(LOCK_RETRY_MS, left);
+    await ctx.sleep(ms);
+    slept += ms;
   }
 }
 
