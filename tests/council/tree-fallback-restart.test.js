@@ -379,6 +379,21 @@ describe('#322: a throw after the server started releases it', () => {
     expect(run.sharedServerUnavailable.error).toBe('engine would not start');
   });
 
+  // Review M2: the same R15.1 rule in seatToolsGate's own catch, for a throw after prepare returned. A default tree holds
+  // the failed start's degrade; it is noted only after the gate passed, and that note throws.
+  test('R15.1: a throw after an attempt whose start failed passed the gate keeps the true sharedServerUnavailable record', async () => {
+    const { o, deps } = harness();
+    deps.startOpenCodeServerFn = async () => { throw new Error('engine would not start'); };
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockResolvedValue({ error: null });
+    const err = new Error('degrade sink blew up');
+    const degrade = { note: jest.fn(() => { throw err; }) };
+    await expect(seatToolsGate(o, deps, degrade)).rejects.toBe(err);
+    expect(degrade.note).toHaveBeenCalledTimes(1); // the held degrade of the failed start, noted after the gate passed
+    const run = runState.readRun(runDir);
+    expect(run).not.toHaveProperty('sharedServer');
+    expect(run.sharedServerUnavailable.error).toBe('engine would not start');
+  });
+
   test('R15: an attempt that acquired no server (launchers injected) clears no record on a throw', async () => {
     const { o, deps } = harness();
     deps.launchers = {};
