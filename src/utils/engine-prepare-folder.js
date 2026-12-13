@@ -17,7 +17,7 @@
  *   (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
  *   is already a code trust root: the engine loads plugins and tools from it. npm's stdout is never
  *   inherited or piped: under MCP the parent's stdout is the protocol. npm's environment never carries
- *   npm_config_allow_scripts (engine-prepare-npm.js :: npmEnv: EALLOWSCRIPTS under npx). npm run through a
+ *   npm_config_allow_scripts (EALLOWSCRIPTS under npx), a save type or a workspace setting (engine-prepare-npm.js :: npmEnv). npm run through a
  *   shell (npm.cmd on Windows) is never started in a network-share folder, which cmd.exe cannot use as its
  *   working folder. What npm is given and what its exit says live in engine-prepare-npm.js.
  * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
@@ -98,7 +98,8 @@ function isFolderPrepared(dir, { fs = fsDefault } = {}) {
  * (program-path.js :: shellLine), so the version must be a plain release or prerelease number. The words
  * before the package spec pin the install's own semantics on npm's command line, which outranks an inherited
  * npm_config_* setting (dry_run, package_lock_only, package_lock=false, global, location=global, save=false would
- * leave no plugin or put it elsewhere; location=global sets `global` past --no-global, so --location=user too).
+ * leave no plugin or put it elsewhere; location=global sets `global` past --no-global, so --location=user too;
+ * --save-prod keeps it in `dependencies`, which the readiness check reads: K3).
  * @param {string} version
  * @returns {string[]}
  */
@@ -108,7 +109,7 @@ function NPM_ARGS(version) {
   }
   return ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
     '--fetch-timeout=30000', '--fetch-retries=1',
-    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', '--location=user', `${PLUGIN}@${version}`];
+    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', '--save-prod', '--location=user', `${PLUGIN}@${version}`];
 }
 
 /** npm put the plugin's own files in place: `node_modules/@opencode-ai/plugin/package.json` is a file. Never throws. */
@@ -273,7 +274,7 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
  *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,
  *   isFolderWritable?: Function, isFolderPrepared?: Function, platform?: string, spawnSync?: Function}}} opts
  *   (platform and spawnSync: killTree's)
- *   `env` is npm's environment, copied without npm_config_allow_scripts (engine-prepare-npm.js :: npmEnv), never changed; an aborted
+ *   `env` is npm's environment, copied without the keys engine-prepare-npm.js :: npmEnv drops, never changed; an aborted
  *   `signal` stops npm.
  * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string, stopped?: true}>} stopped: aborted or interrupted
  */

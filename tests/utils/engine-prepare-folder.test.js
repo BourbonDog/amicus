@@ -20,6 +20,7 @@ const V = '1.18.15';
 const ARGS = ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
   '--fetch-timeout=30000', '--fetch-retries=1',
   '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save',
+  '--save-prod', // K3: npm_config_save_dev / _optional / _peer would save it outside `dependencies`
   '--location=user', // J3: npm_config_location=global sets `global` itself, past --no-global
   '@opencode-ai/plugin@1.18.15'];
 const STILL_NOT_PREPARED = (dir) => `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)`;
@@ -422,6 +423,44 @@ describe('runNpmInstall', () => {
       PATH: '/opt/node/bin', npm_config_cache: '/c', npm_config_ignore_scripts: 'true', npm_config_allow_scripts_extra: 'kept',
     });
     expect(env).toEqual(before);
+  });
+
+  // K3 (council round 3): inherited save-type settings put the plugin outside `dependencies` (the readiness check then
+  // fails after a "successful" npm), and inherited workspace settings make npm fail (ENOWORKSPACES) or install elsewhere.
+  const DROPPED = ['allow_scripts', 'save_dev', 'save_optional', 'save_peer', 'save_bundle', 'workspace', 'workspaces', 'include_workspace_root'];
+  /** Every spelling npm reads for one setting: any case, `-` or `_` between its words. */
+  const spellings = (name) => {
+    const dashed = name.replace(/_/g, '-');
+    return [`npm_config_${name}`, `NPM_CONFIG_${name.toUpperCase()}`, `npm_config_${dashed}`, `Npm_Config_${dashed.toUpperCase()}`,
+      `npm_config_${name.split('_').map((w, i) => (i % 2 ? w.toUpperCase() : w)).join('-')}`];
+  };
+  const KEPT = {
+    PATH: '/opt/node/bin', npm_config_cache: '/c', npm_config_save: 'true', npm_config_save_exact: 'true', npm_config_save_prod: 'true',
+    npm_config_save_dev_extra: 'kept', npm_config_workspace_root: 'kept', npm_config_include: 'dev', npm_config_workspaces_update: 'kept',
+    npm_config_userconfig: '/u/.npmrc', save_dev: 'kept', NPM_SAVE_DEV: 'kept',
+  };
+
+  test('npmEnv drops every save-type and workspace setting in every spelling, keeps every other key, and never changes its input', () => {
+    const { npmEnv } = require('../../src/utils/engine-prepare-npm');
+    const env = { ...KEPT };
+    for (const name of DROPPED) { for (const key of spellings(name)) { env[key] = 'true'; } }
+    const before = { ...env };
+    expect(npmEnv(env)).toEqual(KEPT);
+    expect(env).toEqual(before);
+  });
+
+  test.each(DROPPED)('npm_config_%s never reaches npm through runNpmInstall', async (name) => {
+    const env = { ...KEPT, ...Object.fromEntries(spellings(name).map((k) => [k, 'foo'])) };
+    const { deps, calls } = rig(fakeChild());
+    expect((await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, env, deps })).ok).toBe(true);
+    expect(calls[0].opts.env).toEqual(KEPT);
+  });
+
+  test('--save-prod is pinned before the package spec, and passes program-path.js :: FIXED_WORD', () => {
+    const args = ef.NPM_ARGS(V);
+    expect(args.indexOf('--save-prod')).toBeGreaterThan(0);
+    expect(args.indexOf('--save-prod')).toBeLessThan(args.indexOf('@opencode-ai/plugin@1.18.15'));
+    expect(shellLine('C:\\nodejs\\npm.cmd', ['--save-prod'])).not.toBeNull();
   });
 
   test('commandFor returning null: the exact "could not be started" cause, and nothing spawned', async () => {

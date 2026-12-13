@@ -2,7 +2,7 @@
  * What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of
  * engine-prepare-folder.js to keep that file under the 300-line gate. engine-prepare-folder.js :: runNpmInstall
  * uses all of it:
- * - npmEnv: npm's environment, without npm_config_allow_scripts.
+ * - npmEnv: npm's environment, without npm_config_allow_scripts and the save-type and workspace settings.
  * - exitCause: the cause for an npm that exited unsuccessfully, from its last stderr line.
  * - interrupted: whether npm was ended by an interrupt (a Ctrl+C), which is a stop, not a failure.
  * Nothing here starts, stops or signals a process, and nothing throws.
@@ -28,22 +28,30 @@ function lastLine(text) {
   return (trailer > 0 ? lines[trailer - 1] : lines[lines.length - 1]) || '';
 }
 
-/** npm_config_allow_scripts in any case, `-` or `_` (npm reads both). */
-const ALLOW_SCRIPTS_KEY = /^npm_config_allow[-_]scripts$/i;
+/**
+ * The npm_config_* keys npm is never given, in any case, `-` or `_` between their words (npm reads both):
+ * allow_scripts, the save types (save_dev, save_optional, save_peer, save_bundle) and the workspace settings
+ * (workspace, workspaces, include_workspace_root).
+ */
+const DROPPED_KEY = /^npm_config_(?:allow[-_]scripts|save[-_](?:dev|optional|peer|bundle)|workspaces?|include[-_]workspace[-_]root)$/i;
 
 /**
- * npm's environment: a copy of `env` without npm_config_allow_scripts, every other key as given. npm exec,
- * npm run and npx (the MCP server runs under `npx -y amicus@latest`) put the user's .npmrc `allow-scripts`
- * into a child's environment under that key, and npm 11.16 refuses it for a project-scoped install: exit 1,
- * `error code EALLOWSCRIPTS`, "--allow-scripts is not allowed in project-scoped installs" (measured
- * 2026-12-12: 0.85 s under `npm exec`, success in 5.4 s under plain node). `--ignore-scripts` makes the
- * setting moot here, and npm still reads the user's .npmrc itself.
+ * npm's environment: a copy of `env` without the keys DROPPED_KEY names, every other key as given; `env` is never
+ * changed. npm exec, npm run and npx (the MCP server runs under `npx -y amicus@latest`) put the user's .npmrc and
+ * the caller's own npm settings into a child's environment as npm_config_* keys:
+ * - npm_config_allow_scripts: npm 11.16 refuses it for a project-scoped install: exit 1, `error code
+ *   EALLOWSCRIPTS`, "--allow-scripts is not allowed in project-scoped installs" (measured 2026-12-12: 0.85 s under
+ *   `npm exec`, success in 5.4 s under plain node). `--ignore-scripts` makes the setting moot here.
+ * - the save types (K3) put the plugin outside `dependencies`, so the folder still fails the readiness check after
+ *   a "successful" npm (NPM_ARGS pins --save-prod as well).
+ * - the workspace settings (K3) make npm fail with ENOWORKSPACES or install somewhere else.
+ * npm still reads the user's .npmrc itself.
  * @param {object} env
  * @returns {object}
  */
 function npmEnv(env) {
   const out = {};
-  for (const [key, value] of Object.entries(env)) { if (!ALLOW_SCRIPTS_KEY.test(key)) { out[key] = value; } }
+  for (const [key, value] of Object.entries(env)) { if (!DROPPED_KEY.test(key)) { out[key] = value; } }
   return out;
 }
 
