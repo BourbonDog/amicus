@@ -16,7 +16,7 @@ const ep = require('../../src/utils/engine-prepare');
 const { getConfigDir } = require('../../src/utils/config');
 const { logger } = require('../../src/utils/logger');
 const { system32Exe } = require('../../src/utils/program-path');
-const { lockPathFor, STALE_MS } = require('../../src/utils/engine-lock');
+const { lockPathFor, STALE_MS, acquireRepairLock } = require('../../src/utils/engine-lock');
 
 const V = '1.18.15';
 const ON = Object.freeze({}); // preparation on (no AMICUS_ENGINE_PREPARE)
@@ -425,6 +425,21 @@ describe('prepareEngine', () => {
     expect(() => ep.abortPreparation()).not.toThrow(); // nothing running
   });
 
+  // R7.4: an abort while waiting on another process's lock (engine-prepare-lock.js :: takeLock's `stopped` branch).
+  test('abortPreparation during the lock wait: the wait ends at its next try, no FAILED line, no record, no npm', async () => {
+    let t = 1000;
+    const acquire = jest.fn(() => { throw eexist(); });
+    const { deps, calls, notify } = rig({ acquire });
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; if (deps.sleep.mock.calls.length === 2) { ep.abortPreparation(); } });
+    const r = await ep.prepareEngine({ notify, env: ON, deps });
+    expect(r).toEqual({ state: 'failed', ms: 2000, cause: 'the preparation was stopped', folders: [dir] });
+    expect(acquire).toHaveBeenCalledTimes(2); // the abort is seen before a third try
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+    expect(calls.spawn).toEqual([]);
+  });
+
   test('win32: abortPreparation runs taskkill /T /F on the npm pid to completion before it returns and before the lock is released (Review Focus 5)', async () => {
     const order = [];
     const { deps, started, notify } = rig({ close: false, acquire: () => ({ release: () => { order.push('release'); } }) });
@@ -563,6 +578,346 @@ describe('since is when the preparation began, not its latest line (J1)', () => 
     expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'preparing', since: T0 + 1000 });
     child.emit('close', 1, null);
     await pending;
+  });
+});
+
+/**
+ * One deadline for the whole preparation (Review Focus 4): started + PREPARE_TIMEOUT_MS. Every folder's lock wait and
+ * npm share it, so two folders with a slow holder still end within PREPARE_TIMEOUT_MS of the start, and a folder reached
+ * with no time left is not attempted. The clock is injected; npm is a fake (deps.runNpmInstall) that takes the time it
+ * is told to and leaves the folder prepared; the lock is a seam held until the clock reaches its holder's release.
+ */
+describe('one deadline for the whole preparation (Review Focus 4)', () => {
+  const T0 = 9000000;
+  let t;
+  let second;
+  beforeEach(() => {
+    t = T0;
+    second = path.join(tmp, 'second');
+  });
+
+  /**
+   * Two pending folders. `held[folder]`: when its holder lets go (Infinity: never); `npm[folder]`: how long npm takes;
+   * `fails[folder]`: the cause of an npm that exits with an error after that time.
+   */
+  function timed({ held = {}, npm = {}, fails = {} } = {}) {
+    const { deps, calls, notify } = rig();
+    deps.engineFolders = () => [dir, second];
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; });
+    deps.acquireRepairLock = jest.fn(({ pkgDir }) => {
+      const folder = [dir, second].find((f) => lockKeyOf(f) === pkgDir);
+      if (t < (held[folder] || 0)) { throw eexist(); }
+      return { release: () => {} };
+    });
+    deps.runNpmInstall = jest.fn(async (folder, { timeoutMs }) => {
+      const takes = npm[folder] || 0;
+      if (takes > timeoutMs) { // stopped at its limit, as engine-prepare-folder.js :: superviseNpm stops it
+        t += timeoutMs;
+        return { ok: false, ms: timeoutMs, cause: `npm did not finish within ${timeoutMs / 1000} s`, timedOut: true };
+      }
+      t += takes;
+      if (fails[folder]) { return { ok: false, ms: takes, cause: fails[folder] }; }
+      writePrepared(folder);
+      return { ok: true, ms: takes };
+    });
+    const limits = () => deps.runNpmInstall.mock.calls.map(([f, o]) => [f, o.timeoutMs]);
+    return { deps, calls, notify, limits };
+  }
+  const record = () => (fs.existsSync(failureFile()) ? JSON.parse(fs.readFileSync(failureFile(), 'utf8')) : null);
+
+  test('npm taking 150 s on the first folder: the second folder\'s npm is given the 150 s that remain', async () => {
+    const { deps, notify, limits } = timed({ npm: { [dir]: 150000, [second]: 10000 } });
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'prepared', ms: 160000, folders: [dir, second] });
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 150000]]);
+  });
+
+  // R6: rounded DOWN, so npm's limit ends by the deadline; whole seconds, as its "did not finish within N s" cause names them
+  test('149.5 s left: the second folder\'s npm is given 149 s, the time that remains rounded down to whole seconds (R6)', async () => {
+    const { deps, notify, limits } = timed({ npm: { [dir]: 150500 } });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 149000]]);
+  });
+
+  test('0.5 s left once the second folder\'s lock is held: OUT_OF_TIME, no START, no npm, no record (R6, R3)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [dir]: 299500 } });
+    const cause = 'the preparation did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: 299500, cause, folders: [dir, second] });
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(record()).toBeNull();
+  });
+
+  // R6 with an INJECTED clock that jumps back. Since R13 the production clock (no deps.now) never goes back: see below.
+  test('a wall clock that jumps back never gives npm more than PREPARE_TIMEOUT_MS (R6)', async () => {
+    const { deps, notify, limits } = timed({ npm: { [dir]: 1000, [second]: 1000 } });
+    const acquire = deps.acquireRepairLock;
+    let jumped = false;
+    deps.acquireRepairLock = jest.fn((o) => {
+      if (!jumped) { jumped = true; t -= 3600000; } // an hour back, after the preparation began
+      return acquire(o);
+    });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, ep.PREPARE_TIMEOUT_MS]]);
+  });
+
+  /**
+   * R13 (council finding C2): with no deps.now the preparation's clock is anchored at its start (monotonic-clock.js ::
+   * anchoredClock). Date.now (the wall clock) and performance.now (the monotonic one) are stubbed: `t` is the time the
+   * fake npm and the sleeps move on, and the wall clock reads `back` ms behind it.
+   */
+  function productionClock(rigged) {
+    delete rigged.deps.now;
+    const wall = { back: 0 };
+    jest.spyOn(Date, 'now').mockImplementation(() => t - wall.back);
+    jest.spyOn(performance, 'now').mockImplementation(() => t - T0);
+    return wall;
+  }
+
+  test('no injected clock: a wall clock set back an hour after the first folder leaves the second folder\'s npm only what is left of the one 300 s (R13)', async () => {
+    const rigged = timed({ npm: { [dir]: 150000, [second]: 1000 } });
+    const wall = productionClock(rigged);
+    const install = rigged.deps.runNpmInstall;
+    rigged.deps.runNpmInstall = jest.fn(async (folder, opts) => {
+      const r = await install(folder, opts);
+      if (folder === dir) { wall.back = 3600000; } // set back an hour once the first folder's npm is done
+      return r;
+    });
+    const r = await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps });
+    expect(rigged.limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 150000]]); // not a fresh 300 s
+    expect(r).toEqual({ state: 'prepared', ms: 151000, folders: [dir, second] });
+  });
+
+  test('no injected clock: ctx.install receives the context\'s clock as deps.now, so npm\'s own limit cannot be lengthened either (R13)', async () => {
+    const rigged = timed({ npm: { [dir]: 1000, [second]: 1000 } });
+    const wall = productionClock(rigged);
+    await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps });
+    const given = rigged.deps.runNpmInstall.mock.calls.map(([, o]) => o.deps);
+    expect(given).toHaveLength(2);
+    expect(typeof given[0].now).toBe('function');
+    expect(given[0].now).toBe(given[1].now); // one clock: the context's
+    const before = given[0].now();
+    wall.back = 3600000;
+    t += 5000;
+    expect(given[0].now()).toBe(before + 5000); // it moves with the monotonic clock, not back with the wall clock
+    expect(given[0].runNpmInstall).toBe(rigged.deps.runNpmInstall); // the rest of deps passes through as it was
+  });
+
+  // R13.1: budgets stay on the anchored clock, dates go on the wall clock. A record dated by the anchored clock after the
+  // wall clock went back would be future-dated: readFailureRecord ignores such a record, so the back-off would not engage.
+  test('no injected clock: a wall clock set back an hour during npm dates the failure record by the wall clock, and the next run honours it (R13.1)', async () => {
+    const rigged = timed({ npm: { [dir]: 400000 } });
+    const wall = productionClock(rigged);
+    const install = rigged.deps.runNpmInstall;
+    rigged.deps.runNpmInstall = jest.fn(async (folder, opts) => { wall.back = 3600000; return install(folder, opts); });
+    const cause = 'npm did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'failed', cause });
+    expect(rigged.limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]); // the budget: anchored, a full 300 s
+    const wallAtWrite = T0 + ep.PREPARE_TIMEOUT_MS - 3600000;
+    expect(Date.now()).toBe(wallAtWrite);
+    expect(record()).toEqual({ at: wallAtWrite, cause, folder: dir }); // not an hour ahead of the wall clock
+    expect(ep.readFailureRecord({ now: () => wallAtWrite })).toMatchObject({ at: wallAtWrite, cause });
+    expect(ep.readFailureRecord()).toMatchObject({ at: wallAtWrite, cause }); // the default reader: Date.now
+    // the next run, at that wall time, is inside the 24 h: skipped, no npm (not a fresh 300 s stall)
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'skipped', cause });
+    expect(rigged.deps.runNpmInstall).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * R13.1, every wall-clock site (review M1): with no injected clock the wall clock jumps after the preparation began, so
+   * the anchored clock (ctx.now) and the wall clock (ctx.wall) disagree by the jump. Each test reddens when the site it
+   * names goes back to ctx.now. `wall.back` < 0 sets the wall clock forward.
+   */
+  const HOUR = 3600000;
+  const writeRecord = (rec) => {
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify(rec));
+  };
+  const unreadableVersion = (deps) => { deps.installedEngineVersion = () => undefined; deps.declaredVersion = 'latest'; };
+
+  test('R13.1, fail: a record fail() writes is dated by the wall clock, set back an hour before it writes', async () => {
+    const rigged = timed();
+    const wall = productionClock(rigged);
+    unreadableVersion(rigged.deps);
+    rigged.deps.installedEngineVersion = () => { wall.back = HOUR; return undefined; };
+    const cause = 'the engine version could not be read';
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'failed', cause });
+    expect(record()).toEqual({ at: T0 - HOUR, cause, folder: dir }); // ctx.now would date it T0, an hour ahead
+  });
+
+  test('R13.1, prepareFolder\'s read: a record the holder wrote after the wall clock went forward is read once the lock is taken: skipped, no npm', async () => {
+    const rigged = timed();
+    rigged.deps.engineFolders = () => [dir];
+    const wall = productionClock(rigged);
+    let tries = 0;
+    rigged.deps.acquireRepairLock = jest.fn(() => {
+      tries += 1;
+      if (tries === 1) { throw eexist(); }
+      // the holder: the wall clock went forward an hour; its npm failed, it recorded that, then let go
+      wall.back = -HOUR;
+      if (tries === 2) { writeRecord({ at: Date.now(), cause: 'offline', folder: dir }); }
+      return { release: () => {} };
+    });
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'skipped', cause: 'offline' });
+    expect(rigged.deps.runNpmInstall).not.toHaveBeenCalled(); // ctx.now would read the record as future-dated: a second npm
+  });
+
+  test('R13.1, the back-off in prepare and in prepareFolder: a record 25 h old by the wall clock (set forward) is stale, so npm runs', async () => {
+    const rigged = timed();
+    const wall = productionClock(rigged);
+    writeRecord({ at: T0 - 1000, cause: 'offline', folder: dir });
+    rigged.deps.engineFolders = () => { wall.back = -25 * HOUR; return [dir]; };
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'prepared' });
+    expect(rigged.deps.runNpmInstall).toHaveBeenCalledTimes(1); // by ctx.now the record is 1 s old: skipped
+    expect(record()).toBeNull();
+  });
+
+  test('R13.1, prepare\'s read: a record dated after the wall clock went forward is honoured before the engine version is read: skipped', async () => {
+    const rigged = timed();
+    const wall = productionClock(rigged);
+    unreadableVersion(rigged.deps); // reached only if prepare misses the record: then FAILED, not skipped
+    writeRecord({ at: T0 + HOUR - 1000, cause: 'offline', folder: dir });
+    rigged.deps.engineFolders = () => { wall.back = -HOUR; return [dir]; };
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'skipped', cause: 'offline' });
+    expect(rigged.deps.runNpmInstall).not.toHaveBeenCalled();
+  });
+
+  test('R13.1, ready\'s read: every folder prepared clears a record dated after the wall clock went forward', async () => {
+    const rigged = timed();
+    const wall = productionClock(rigged);
+    writePrepared(dir);
+    writeRecord({ at: T0 + HOUR - 1000, cause: 'offline', folder: dir });
+    rigged.deps.engineFolders = () => { wall.back = -HOUR; return [dir]; };
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toEqual({ state: 'ready', folders: [dir] });
+    expect(record()).toBeNull(); // ctx.now would read it as future-dated and keep it
+  });
+
+  // R13.2 (review M3): the stage's `since` is a date: mcp-engine-prepare.js :: startedSince compares it with wall-clock
+  // run times. So every stage change reads the wall clock (ctx.wall), not the anchored one.
+  test('R13.2: with no injected clock, `since` is the wall clock at each stage change, set back an hour before START', async () => {
+    const rigged = timed({ npm: { [dir]: 1000 } });
+    rigged.deps.engineFolders = () => [dir];
+    const wall = productionClock(rigged);
+    rigged.deps.installedEngineVersion = () => { wall.back = HOUR; return V; };
+    const install = rigged.deps.runNpmInstall;
+    let during;
+    rigged.deps.runNpmInstall = jest.fn(async (folder, opts) => { during = ep.preparationState({ env: ON }); return install(folder, opts); });
+    expect((await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).state).toBe('prepared');
+    expect(during).toMatchObject({ state: 'preparing', line: ep.LINES.START(dir), since: T0 - HOUR }); // anchored: T0
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'ready', since: T0 + 1000 - HOUR });
+  });
+
+  test('an injected deps.now is the clock ctx.install receives, as it is (R13)', async () => {
+    const { deps, notify } = timed({ npm: { [dir]: 1000, [second]: 1000 } });
+    await ep.prepareEngine({ notify, env: ON, deps });
+    expect(deps.runNpmInstall.mock.calls.map(([, o]) => o.deps.now)).toEqual([deps.now, deps.now]);
+  });
+
+  test('Review Focus 4: two folders whose npm both run to their limits end within PREPARE_TIMEOUT_MS of the start (R6)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [dir]: 150500, [second]: 200000 } });
+    const cause = 'npm did not finish within 149 s';
+    const r = await ep.prepareEngine({ notify, env: ON, deps });
+    expect(r).toEqual({ state: 'failed', ms: 299500, cause, folders: [dir, second] });
+    expect(t).toBeLessThanOrEqual(T0 + ep.PREPARE_TIMEOUT_MS);
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 149000]]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.START(second), ep.LINES.FAILED(cause)]);
+  });
+
+  test('a lock held 200 s on the first folder: its npm is given the 100 s that remain; npm taking them all, the second folder is not attempted and nothing is recorded (R3)', async () => {
+    const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 100000 } });
+    const cause = 'the preparation did not finish within 300 s';
+    expect(cause).toBe(`the preparation did not finish within ${ep.PREPARE_TIMEOUT_MS / 1000} s`);
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(limits()).toEqual([[dir, 100000]]);
+    expect(deps.acquireRepairLock).not.toHaveBeenCalledWith({ pkgDir: lockKeyOf(second) });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    // R3: no npm ran on the second folder, so there is no evidence that npm cannot prepare it: nothing is recorded,
+    // and the next run gives it a full PREPARE_TIMEOUT_MS
+    expect(fs.existsSync(failureFile())).toBe(false);
+  });
+
+  test('a lock that comes free only at the deadline: nothing remains for npm, so no START and no npm, FAILED with the time limit and no record (R3)', async () => {
+    const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + ep.PREPARE_TIMEOUT_MS } });
+    const cause = 'the preparation did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(limits()).toEqual([]);
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
+    expect(fs.existsSync(failureFile())).toBe(false); // as R2's lock still held a moment earlier
+  });
+
+  // R10: "cut short" is what this preparation did before the npm started (a lock wait, or another folder's npm), never
+  // the rounded budget. A timeout after either is no evidence npm cannot prepare the folder in its full time.
+  test('an npm timeout after a 200 s lock wait: FAILED with npm\'s own cause, and no record (R10)', async () => {
+    const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 150000 } });
+    const cause = 'npm did not finish within 100 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(limits()).toEqual([[dir, 100000]]);
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(record()).toBeNull();
+  });
+
+  test('an npm timeout with no lock wait and no npm before it IS recorded (R10)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [dir]: 400000 } });
+    const cause = 'npm did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(record()).toEqual({ at: T0 + ep.PREPARE_TIMEOUT_MS, cause, folder: dir });
+  });
+
+  // C1: on a real clock some milliseconds always pass before the first npm starts, so its budget rounds down to 299 s
+  test('a ticking clock: the first folder\'s npm timeout IS recorded, though its budget rounds down to 299 s (R10)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [dir]: 400000 } });
+    deps.now = () => (t += 7); // every reading of the clock moves it on
+    const cause = 'npm did not finish within 299 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
+    expect(limits()).toEqual([[dir, 299000]]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(record()).toEqual({ at: expect.any(Number), cause, folder: dir });
+  });
+
+  test('after a lock wait, an npm timeout is NOT recorded, even when its budget is still the full 300 s (R10)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [dir]: 400000 } });
+    const acquire = deps.acquireRepairLock;
+    let busy = true; // the first try finds the lock held; the wait's one sleep does not move the clock
+    deps.acquireRepairLock = jest.fn((o) => {
+      if (busy) { busy = false; throw eexist(); }
+      return acquire(o);
+    });
+    deps.sleep = jest.fn(async () => {});
+    const cause = 'npm did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
+    expect(deps.sleep).toHaveBeenCalledTimes(1);
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]);
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(record()).toBeNull();
+  });
+
+  test('after another folder\'s npm, an npm timeout is NOT recorded, even when its budget is still the full 300 s (R10)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [second]: 400000 } }); // the first folder's npm takes no time
+    const cause = 'npm did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, ep.PREPARE_TIMEOUT_MS]]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.START(second), ep.LINES.FAILED(cause)]);
+    expect(record()).toBeNull();
+  });
+
+  test('any other npm failure after a lock wait IS recorded (R10)', async () => {
+    const cause = 'npm exited with code 1: npm ERR! code E404';
+    const { deps, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 5000 }, fails: { [dir]: cause } });
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
+    expect(limits()).toEqual([[dir, 100000]]);
+    expect(record()).toEqual({ at: T0 + 205000, cause, folder: dir });
+  });
+
+  test('the second folder\'s lock wait gets only what remains: a holder that never lets go ends the preparation at the deadline', async () => {
+    const { deps, calls, notify, limits } = timed({ held: { [second]: Infinity }, npm: { [dir]: 150500 } });
+    const cause = `another amicus was still preparing ${second} when this preparation's 300 s ran out`;
+    const r = await ep.prepareEngine({ notify, env: ON, deps });
+    expect(r).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(t).toBe(T0 + ep.PREPARE_TIMEOUT_MS); // the last sleep is cut to the deadline
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.WAIT(second), ep.LINES.FAILED(cause)]);
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]);
   });
 });
 
@@ -776,6 +1131,86 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
     expect((await ep.prepareEngine({ notify, env: ON, deps: rig().deps })).state).toBe('ready');
     expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+  });
+
+  // R-L2 follow-up: a lock file with this process's pid on a folder this process does not hold (its release failed to
+  // remove it) is taken over at once by takeFolderLock: without it this run would wait on itself until the deadline.
+  test('L2: a lock this process left behind on an unprepared folder is taken over at once: no WAIT, no sleep, START and DONE', async () => {
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    let t = 1000;
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+    expect(deps.sleep).not.toHaveBeenCalled();
+    expect(calls.spawn).toHaveLength(1);
+    expect(fs.existsSync(lockFile)).toBe(false); // this run's own lock, released
+  });
+
+  // R7.1: no WAIT line ("another amicus…" would be false: the lock is this process's own) and no wait on itself.
+  test('L2: a leftover lock this process cannot remove: FAILED at once with a true cause, no WAIT, no sleep, no npm, no record', async () => {
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    let t = 1000;
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; });
+    deps.fs = { ...fs, rmSync: (p, o) => { if (p === lockFile) { throw Object.assign(new Error('busy'), { code: 'EPERM' }); } return fs.rmSync(p, o); } };
+    const cause = `the lock this amicus left behind for ${dir} could not be removed (${lockFile}: EPERM)`;
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: 0, cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.FAILED(cause)]);
+    expect(deps.sleep).not.toHaveBeenCalled();
+    expect(calls.spawn).toEqual([]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+  });
+
+  test('L2: a foreign live holder is still waited for: WAIT, and npm only once it lets go', async () => {
+    holdLock();
+    let t = 1000;
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; if (t >= 31000) { fs.rmSync(lockFile, { force: true }); } }); // it lets go 30 s later
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.DONE(30)]);
+    expect(deps.sleep).toHaveBeenCalledTimes(30);
+    expect(calls.spawn).toHaveLength(1);
+  });
+
+  // R2 (ruling): a process that waited the whole limit on ANOTHER process's lock never ran npm. It says FAILED but writes
+  // no 24-hour record: the holder records its own outcome. The real acquireRepairLock meets the holder's real lock file.
+  test('R2: a live foreign holder for the whole limit: WAIT, then FAILED with the waiter\'s cause, and no failure record', async () => {
+    holdLock();
+    let t = 1000;
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = async (ms) => { t += ms; };
+    const cause = `another amicus was still preparing ${dir} when this preparation's 300 s ran out`;
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+    expect(calls.spawn).toEqual([]);
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'failed', line: ep.LINES.FAILED(cause) });
+    expect(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid).toBe(HOLDER); // the holder's lock, untouched
+  });
+
+  // R12 (council finding C1): at the deadline a folder that looks prepared while its live holder still has the lock is
+  // not prepared (K1). The old rule read it ready and cleared the failure record while the holder's npm still ran.
+  test('R12: a live holder past the deadline on a folder that looks prepared: FAILED with the waiter\'s cause, not ready, the record kept', async () => {
+    writePrepared(dir);
+    holdLock();
+    let t = Date.now();
+    const rec = { at: t - 1000, cause: 'offline', folder: dir };
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify(rec));
+    const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
+    deps.now = () => t;
+    deps.sleep = async (ms) => { t += ms; };
+    const cause = `another amicus was still preparing ${dir} when this preparation's 300 s ran out`;
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
+    expect(calls.spawn).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual(rec); // neither cleared nor rewritten
+    expect(ep.preparationState({ env: ON }).state).toBe('failed');
   });
 
   test('prepareEngine: a holder that leaves the folder unprepared: WAIT, then this run installs it', async () => {

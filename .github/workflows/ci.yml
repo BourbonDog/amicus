@@ -282,6 +282,12 @@ jobs:
     # engine accepts the folder amicus prepares and changes nothing in it
     # (B-CL-32 (a)); ~40–80 s locally; same bounds as the session-title canary
     # (spawn 360 s, npm included; jest 420 s).
+    # tests/engine-prepare-npm-exec.integration.test.js — no engine start: it
+    # installs a pinned npm 11.16.0 into its sandbox (Node 22's npm 10.9 does not
+    # refuse the hazard), then, under that npm's `npm exec` with an allow-scripts
+    # .npmrc, proves a raw project-scoped install is refused (EALLOWSCRIPTS) and
+    # that runNpmInstall still installs @opencode-ai/plugin (B-CL-32 (a)); about
+    # 10–20 s, including a pinned npm download (spawns 120 s each, jest 300 s).
     #
     # DO NOT ADD SECRETS TO THIS JOB. Paid suites belong on the human-initiated
     # rail in integration-live.yml. The keyless wrapper would scrub any key
@@ -297,7 +303,8 @@ jobs:
     # Wall clock is dominated by the engine canaries: the engine-flag canary ~25 s
     # (up to a minute on a slow runner), the session-title canary ~40 s on a healthy
     # engine but 125–175 s on runner image 20261129.15.1, and the engine-prepare
-    # canary ~40–80 s (its npm install included).
+    # canary ~40–80 s (its npm install included). The npm-exec guard adds about
+    # 10–20 s (a pinned npm download and one plugin install).
     # The canaries bound themselves (the two probe runs at 360 s each, spawn
     # timeout, npm included), and jest runs the files in parallel workers (3 on
     # this 4-vCPU runner). On the times above, even one after another and with the

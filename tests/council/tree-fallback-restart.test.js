@@ -8,8 +8,8 @@
  * the fallback notice prints once, each route notice prints once, the gate restarts at most once, and run.json's
  * `sharedServer` record is the second start's alone.
  *
- * Named mutant RESTARTLEAKSSERVER (delete `await server.releaseRunServer(g.sharedServer);` in tree-fallback.js's
- * releaseAttempt helper, which both restarts share): the close row reddens.
+ * Named mutant RESTARTLEAKSSERVER (delete the releaseRunServer line in tree-fallback.js :: releaseServer, which both
+ * restarts and the #322 throw paths share): the close row reddens.
  */
 const fs = require('fs');
 const os = require('os');
@@ -242,5 +242,165 @@ describe('review M2: the first attempt\'s degrade does not survive a restart', (
     expect(o.tree).toBeDefined();
     expect(degraded.value).toBe(true);
     expect(lines).toHaveLength(1);
+  });
+});
+
+/** #322: a throw inside the gate after an attempt's engine started must release that attempt's server and rethrow as it is. */
+describe('#322: a throw after the server started releases it', () => {
+  const rst = require('../../src/council/run-seat-tools');
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  test('a throw after the first attempt acquired its server releases it and rethrows the same error', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('validate blew up');
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockRejectedValue(err);
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(1);
+    expect(servers[0].closes).toBe(1);
+  });
+
+  test('a throw in the restart attempt releases that attempt\'s server (the first was already released)', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('second validate blew up');
+    const real = rst.validateSeatToolsAgainstEngine;
+    let n = 0;
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockImplementation(async (...a) => {
+      n += 1;
+      if (n === 2) { throw err; }
+      return real(...a);
+    });
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1); // released once by the restart, never twice
+    expect(servers[1].closes).toBe(1);
+  });
+
+  test('a release that itself throws does not replace the original error', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('validate blew up');
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockRejectedValue(err);
+    const start = deps.startOpenCodeServerFn;
+    deps.startOpenCodeServerFn = async (...a) => { const r = await start(...a); r.server.close = async () => { throw new Error('close failed'); }; return r; };
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(1);
+  });
+
+  test('a throwing treeNotice after the restart attempt passed releases the second server once and rethrows', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('notice blew up');
+    deps.treeNotice = () => { throw err; };
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1);
+    expect(servers[1].closes).toBe(1);
+  });
+
+  test('a throwing tree.announce after a first attempt that passed releases its server once and rethrows', async () => {
+    const { servers, o, tree, deps } = harness();
+    const err = new Error('announce blew up');
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    deps.listEngineAgentsFn = jest.fn(async (shared) => {
+      const tools = Object.keys((shared.server.agents['council-seat'] || {}).tools || {}).filter((k) => k !== '*');
+      const deny = { permission: '*', pattern: '*', action: 'deny' };
+      return [{ name: 'council-seat', mode: 'primary', permission: [deny, ...tools.map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+        ...['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' }))] },
+      { name: 'council-support', mode: 'primary', permission: [deny] }];
+    });
+    tree.announce = () => { throw err; };
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers).toHaveLength(1);
+    expect(servers[0].closes).toBe(1);
+  });
+
+  // R15 (council finding A2): a release on a throw path also drops the run.json record acquireRunServer wrote, as the
+  // restarts' release does, so run.json never names a closed server; the original error still propagates as it is.
+  const SERVER_KEYS = ['sharedServer', 'sharedServerUnavailable'];
+  const recordAtThrow = () => runState.readRun(runDir).sharedServer;
+  const noServerRecord = () => { for (const k of SERVER_KEYS) { expect(runState.readRun(runDir)).not.toHaveProperty(k); } };
+
+  test('R15: a throw from validate after the first attempt acquired its server leaves run.json with no sharedServer record', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('validate blew up');
+    let seen;
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockImplementation(async () => { seen = recordAtThrow(); throw err; });
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(seen.goPid).toBe(servers[0].goPid); // the record was there when validate threw
+    noServerRecord();
+  });
+
+  test('R15: a throw from validate in the restart attempt leaves run.json with no sharedServer record', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('second validate blew up');
+    const real = rst.validateSeatToolsAgainstEngine;
+    let n = 0;
+    let seen;
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockImplementation(async (...a) => {
+      n += 1;
+      if (n === 2) { seen = recordAtThrow(); throw err; }
+      return real(...a);
+    });
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(seen.goPid).toBe(servers[1].goPid);
+    noServerRecord();
+  });
+
+  test('R15: a throw later in the gate (the notice, after the restart attempt passed) leaves run.json with no sharedServer record', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('notice blew up');
+    let seen;
+    deps.treeNotice = () => { seen = recordAtThrow(); throw err; };
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(seen.goPid).toBe(servers[1].goPid);
+    noServerRecord();
+  });
+
+  test('R15: a record that cannot be cleared does not replace the original error, and the server is still closed', async () => {
+    const { servers, o, deps } = harness();
+    const err = new Error('validate blew up');
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockRejectedValue(err);
+    const checkpoint = runState.checkpoint;
+    const spy = jest.spyOn(runState, 'checkpoint').mockImplementation((dir, patch) => {
+      if (Object.prototype.hasOwnProperty.call(patch, 'sharedServer') && patch.sharedServer === undefined) { throw new Error('disk full'); }
+      return checkpoint(dir, patch);
+    });
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(servers[0].closes).toBe(1);
+    expect(spy.mock.calls.some(([, p]) => 'sharedServer' in p && p.sharedServer === undefined)).toBe(true); // it was tried
+  });
+
+  test('R15: a throw after a start that failed keeps the true sharedServerUnavailable record (no server was acquired)', async () => {
+    const { o, deps } = harness();
+    deps.startOpenCodeServerFn = async () => { throw new Error('engine would not start'); };
+    const err = new Error('validate blew up');
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockRejectedValue(err);
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    const run = runState.readRun(runDir);
+    expect(run).not.toHaveProperty('sharedServer');
+    expect(run.sharedServerUnavailable.error).toBe('engine would not start');
+  });
+
+  // Review M2: the same R15.1 rule in seatToolsGate's own catch, for a throw after prepare returned. A default tree holds
+  // the failed start's degrade; it is noted only after the gate passed, and that note throws.
+  test('R15.1: a throw after an attempt whose start failed passed the gate keeps the true sharedServerUnavailable record', async () => {
+    const { o, deps } = harness();
+    deps.startOpenCodeServerFn = async () => { throw new Error('engine would not start'); };
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockResolvedValue({ error: null });
+    const err = new Error('degrade sink blew up');
+    const degrade = { note: jest.fn(() => { throw err; }) };
+    await expect(seatToolsGate(o, deps, degrade)).rejects.toBe(err);
+    expect(degrade.note).toHaveBeenCalledTimes(1); // the held degrade of the failed start, noted after the gate passed
+    const run = runState.readRun(runDir);
+    expect(run).not.toHaveProperty('sharedServer');
+    expect(run.sharedServerUnavailable.error).toBe('engine would not start');
+  });
+
+  test('R15: an attempt that acquired no server (launchers injected) clears no record on a throw', async () => {
+    const { o, deps } = harness();
+    deps.launchers = {};
+    const err = new Error('validate blew up');
+    jest.spyOn(rst, 'validateSeatToolsAgainstEngine').mockRejectedValue(err);
+    const spy = jest.spyOn(runState, 'checkpoint');
+    await expect(seatToolsGate(o, deps, { note: () => {} })).rejects.toBe(err);
+    expect(spy.mock.calls.filter(([, p]) => 'sharedServer' in p)).toEqual([]);
   });
 });

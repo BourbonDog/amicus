@@ -360,6 +360,7 @@ src/
 │   ├── model-shortlist.js  # Vendor model shortlist (#138) -- the family -> model second level.
 │   ├── model-tiers.js  # Per-vendor cost tiers (economy/balanced/frontier) + resolution against the
 │   ├── model-validator.js  # Model Validator
+│   ├── monotonic-clock.js  # A clock that never goes back (ruling R13, BACKLOG B-CL-32 (a)): engine-prepare.js :: context's default `now`, so
 │   ├── neutral-cwd.js  # The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder.
 │   ├── no-output-backstop.js  # v4.6.2 PR2 (spec §5, D4): fail a headless leg fast when the model produces
 │   ├── node-version-guard.js
@@ -959,7 +960,7 @@ evals/
 | `utils/engine-path-first.js` | The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH. | `withEngineFirstOnPath()`, `engineFolderRefusal()`, `refuseEngineFolder()`, `ENGINE_COMMAND`, `ENGINE_FILE_EXCEPTIONS` |
 | `utils/engine-prepare-cli.js` | The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits | `prepareBeforeEngineStart()`, `prepareGuarded()`, `_resetForTests()` |
 | `utils/engine-prepare-folder.js` | The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)). | `engineFolders()`, `isFolderPrepared()`, `isFolderWritable()`, `isFolderWritableWithoutCreating()`, `NPM_ARGS()` |
-| `utils/engine-prepare-lock.js` | One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under | `lockKey()`, `lockHeld()`, `takeFolderLock()`, `isLockLive()`, `_resetForTests()` |
+| `utils/engine-prepare-lock.js` | One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under | `lockKey()`, `lockHeld()`, `takeFolderLock()`, `takeLock()`, `isLockLive()` |
 | `utils/engine-prepare-npm.js` | What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of | `STDERR_TAIL_CHARS`, `npmEnv()`, `exitCause()`, `interrupted()` |
 | `utils/engine-prepare-record.js` | Engine preparation's failure record (BACKLOG B-CL-32 (a)). | `FAILURE_FILE`, `writeFailureRecord()`, `clearFailureRecord()`, `readFailureRecord()` |
 | `utils/engine-prepare.js` | Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)). | `prepareEngine()`, `isEngineReady()`, `preparationState()`, `abortPreparation()`, `readFailureRecord()` |
@@ -1016,6 +1017,7 @@ evals/
 | `utils/model-shortlist.js` | Vendor model shortlist (#138) -- the family -> model second level. | `buildModelShortlist()`, `compareShortlistRows()`, `SHORTLIST_LIMIT` |
 | `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()` |
 | `utils/model-validator.js` | Model Validator | `filterRelevantModels()`, `validateAgainstCatalog()`, `warnIfNotInCatalog()`, `promptRouteSelection()` |
+| `utils/monotonic-clock.js` | A clock that never goes back (ruling R13, BACKLOG B-CL-32 (a)): engine-prepare.js :: context's default `now`, so | `anchoredClock()` |
 | `utils/neutral-cwd.js` | The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder. | `neutralCwd()`, `neutralDir()`, `evaluateNeutralCwd()`, `NEUTRAL_FOLDER_NAME`, `_resetForTests()` |
 | `utils/no-output-backstop.js` | v4.6.2 PR2 (spec §5, D4): fail a headless leg fast when the model produces | `resolveNoOutputBackstopMs()`, `createNoOutputBackstop()`, `extendWindowMs()`, `decideBackstopExtension()`, `undecidedBackstopRecord()` |
 | `utils/node-version-guard.js` |  | `checkNodeVersion()`, `MIN_NODE` |

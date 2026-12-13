@@ -11,7 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { isLockLive, lockKey } = require('../../src/utils/engine-prepare-lock');
-const { lockPathFor, STALE_MS, CREATE_GRACE_MS } = require('../../src/utils/engine-lock');
+const { lockPathFor, STALE_MS, CREATE_GRACE_MS, acquireRepairLock } = require('../../src/utils/engine-lock');
 
 const HOLDER = 424242; // never this process: its liveness comes from the process.kill mock only
 let tmp;
@@ -108,6 +108,77 @@ describe('isLockLive (K1)', () => {
 });
 
 /**
+ * takeLock (moved here from engine-prepare.js): the wait for a folder's lock ends at the preparation's one deadline
+ * (ctx.deadline, engine-prepare.js :: context), never at a fresh limit of its own. The branches at the deadline: the
+ * holder prepared the folder and let go at the last moment, it still holds the lock over a folder that looks prepared
+ * (R12), or the folder is unprepared. The clock and the sleep are injected; the lock is a seam that is always busy, so
+ * no lock file is made, and whether a live process holds it is the injected ctx.isLockLive.
+ */
+describe('takeLock: the wait ends at the preparation\'s deadline', () => {
+  const { takeLock } = require('../../src/utils/engine-prepare-lock');
+  const T0 = 2000000;
+  const waiterCause = (f) => `another amicus was still preparing ${f} when this preparation's 300 s ran out`;
+  /** A wait that begins 100 s into the preparation, so 200 s remain. `live`: a live process holds the lock at the end. */
+  function waiting({ prepared, live = true }) {
+    let t = T0;
+    const ctx = {
+      started: T0 - 100000,
+      deadline: T0 - 100000 + 300000,
+      now: () => t,
+      sleep: jest.fn(async (ms) => { t += ms; }),
+      controller: new AbortController(),
+      acquire: jest.fn(() => { throw Object.assign(new Error('held'), { code: 'EEXIST' }); }),
+      deps: {},
+      isPrepared: jest.fn(() => prepared),
+      isLockLive: jest.fn(() => live),
+    };
+    return { ctx, onWait: jest.fn(), clock: () => t };
+  }
+
+  // R12 (council finding C1): this changed. The old rule returned `prepared` on isPrepared alone, though the last try
+  // had just met a live holder; a folder can look prepared before that holder's npm finishes (K1), as preparedNow knows.
+  test('the deadline reached with the folder looking prepared while a live process still holds its lock: the waiter\'s cause, not prepared (R12, K1)', async () => {
+    const { ctx, onWait, clock } = waiting({ prepared: true, live: true });
+    expect(await takeLock(ctx, folder, onWait)).toEqual({ error: waiterCause(folder), noRecord: true });
+    expect(clock()).toBe(ctx.deadline);
+    expect(onWait).toHaveBeenCalledTimes(1);
+    expect(ctx.isLockLive.mock.calls).toEqual([[folder]]);
+  });
+
+  test('the deadline reached with the folder prepared and no live holder left (it finished at the last moment): prepared (R12)', async () => {
+    const { ctx, onWait, clock } = waiting({ prepared: true, live: false });
+    expect(await takeLock(ctx, folder, onWait)).toEqual({ prepared: true });
+    expect(clock()).toBe(ctx.deadline);
+    expect(onWait).toHaveBeenCalledTimes(1);
+    expect(ctx.isPrepared.mock.calls).toEqual([[folder, { fs: undefined }]]); // asked once, at the deadline
+    expect(ctx.isLockLive.mock.calls).toEqual([[folder]]);
+  });
+
+  test('the deadline reached with the folder still unprepared: the waiter\'s cause, which names the limit, not a waited time, and is not recorded (R2, R4)', async () => {
+    const { ctx, onWait, clock } = waiting({ prepared: false });
+    // R4: the wait was only the 200 s left of the preparation's 300 s, so the cause names the limit that ran out.
+    // `noRecord`: engine-prepare.js :: fail writes no record for it; the holder records its own outcome (R2).
+    expect(await takeLock(ctx, folder, onWait)).toEqual({ error: waiterCause(folder), noRecord: true });
+    expect(clock()).toBe(ctx.deadline);
+    expect(ctx.acquire).toHaveBeenCalledTimes(201); // at the start, then once a second to the deadline
+    expect(onWait).toHaveBeenCalledTimes(1);
+  });
+
+  // R6 with an injected clock; since R13 the production clock (engine-prepare.js :: context) never goes back at all.
+  test('a wall clock that jumps back an hour during the wait never makes it longer than the time left when it began (R6)', async () => {
+    const { ctx, onWait } = waiting({ prepared: false });
+    const now = ctx.now;
+    let back = 0;
+    ctx.now = () => now() - back;
+    const acquire = ctx.acquire;
+    ctx.acquire = jest.fn((o) => { if (ctx.acquire.mock.calls.length === 2) { back = 3600000; } return acquire(o); });
+    expect(await takeLock(ctx, folder, onWait)).toMatchObject({ error: expect.stringContaining('another amicus was still preparing') });
+    const slept = ctx.sleep.mock.calls.reduce((sum, [ms]) => sum + ms, 0);
+    expect(slept).toBe(200000); // the 200 s left at the start, not 200 s plus the hour the clock went back
+  });
+});
+
+/**
  * L2 (pre-merge): this process's own lock never makes a folder look "being prepared" unless this process holds it
  * right now. A lock file with this process's pid that it does not hold is one it failed to remove (the release
  * swallows a failed rmSync); isStaleLock alone would call it live for up to STALE_MS, because its pid is alive.
@@ -163,6 +234,46 @@ describe('isLockLive and this process\'s own lock (L2)', () => {
     writeLock({ pid: HOLDER, at: Date.now() });
     expect(isLockLive(folder)).toBe(true);
     expect(probes).toEqual([HOLDER]);
+  });
+
+  // R-L2 follow-up: the real acquireRepairLock counts a lock with this process's (live) pid as held, so without a
+  // takeover this process would wait on its own leftover until the preparation's deadline.
+  const codeOf = (fn) => { try { fn(); return 'no throw'; } catch (err) { return err.code; } };
+
+  test('takeFolderLock takes over a lock this process left behind (its pid, not held) at once: a fresh lock, live while held', () => {
+    const at = Date.now() - 60000;
+    writeLock({ pid: process.pid, at });
+    const release = takeFolderLock(acquireRepairLock, folder);
+    const meta = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+    expect(meta.pid).toBe(process.pid);
+    expect(meta.at).toBeGreaterThan(at); // this run's own lock, not the leftover
+    expect(isLockLive(folder)).toBe(true);
+    release();
+    expect(fs.existsSync(lockFile)).toBe(false);
+  });
+
+  // R7.1: if the leftover cannot be removed, the second acquire would say EEXIST and the caller would wait on itself.
+  test('takeFolderLock: a leftover lock this process cannot remove fails at once, naming the folder, the lock file and the error', () => {
+    writeLock({ pid: process.pid, at: Date.now() });
+    const model = { ...fs, rmSync: (p, o) => { if (p === lockFile) { throw Object.assign(new Error('busy'), { code: 'EPERM' }); } return fs.rmSync(p, o); } };
+    let thrown;
+    try { takeFolderLock(acquireRepairLock, folder, undefined, { fs: model }); } catch (err) { thrown = err; }
+    expect(thrown.code).toBe('ELEFTBEHIND');
+    expect(thrown.message).toBe(`the lock this amicus left behind for ${folder} could not be removed (${lockFile}: EPERM)`);
+    expect(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid).toBe(process.pid); // still there, and not held
+    expect(isLockLive(folder)).toBe(false);
+  });
+
+  test('takeFolderLock never takes over a foreign live holder\'s lock, nor one this process holds right now', () => {
+    writeLock({ pid: HOLDER, at: Date.now() });
+    expect(codeOf(() => takeFolderLock(acquireRepairLock, folder))).toBe('EEXIST');
+    expect(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid).toBe(HOLDER); // untouched
+    fs.rmSync(lockFile);
+    const release = takeFolderLock(acquireRepairLock, folder);
+    const held = fs.readFileSync(lockFile, 'utf8');
+    expect(codeOf(() => takeFolderLock(acquireRepairLock, folder))).toBe('EEXIST');
+    expect(fs.readFileSync(lockFile, 'utf8')).toBe(held); // still the lock this process holds
+    release();
   });
 
   test('takeFolderLock: the key is lockKey\'s, an acquire that throws is passed on, and the release runs once and never throws', () => {

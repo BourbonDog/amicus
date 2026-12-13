@@ -641,13 +641,13 @@ working folder is that copy and nothing else; they never read the live project f
 | `--tree` | The working tree: tracked files, plus untracked files that git does not ignore. Files are read from disk as they are. (The untyped default copies tracked files only; see below.) |
 | `--tree-ref <ref>` | The files of a git ref (branch, tag or commit). git objects are read; nothing is checked out. The commit id is recorded. |
 | `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. Each folder is checked again just before it is read; one swapped for a link during the copy is not followed (counted as `not regular files`). A folder the copy leaves out whole (`.git`, `.opencode`, `.ssh`, `.gnupg`, `.config/gcloud`, a record folder) is not entered and is counted once, so one that cannot be read does not stop the copy; any other folder that cannot be read stops it (`Error: --tree-from cannot read <folder> (<code>).`). |
-| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. `--no-tree` takes no value but a true word; `--no-tree=false` is refused (write `--tree` to require the copy, or drop `--no-tree`). |
+| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. `--no-tree` takes no value but a true word; `--no-tree=false` is refused (write `--tree` to require the copy, `--no-tree` alone to stay briefing-only, or drop `--no-tree` for the default). |
 
 Give at most one of the three source flags. `--tree` takes no value: `--tree main` and
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
 `--tree-from` need one. `--no-tree` takes no value either: `--no-tree=<true word>` is
 `--no-tree`, a false word is refused (`--no-tree does not take a false value (--no-tree=<word>):
-write --tree to require the copy, or drop --no-tree for the default`), and any other inline value,
+write --tree to require the copy, --no-tree alone to stay briefing-only, or drop --no-tree for the default`), and any other inline value,
 or a true or false word written after a space (`--no-tree false`), is refused. Any other word after
 `--no-tree` (`--no-tree main`) is not read as its value: it is left as a stray word, and the run
 goes ahead briefing-only, as the bare flag says.
@@ -935,7 +935,7 @@ models; the time to build the copy is not in them. A seat whose alias or model i
 - a tree flag with a local `--tools` id: `a tree run already gives seats read, glob and grep on the copy, so --tools <ids> would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
 - a tree flag with `--intent task`: `--tree, --tree-ref or --tree-from apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
 - `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
-- `--no-tree` given a value: a false word gives `--no-tree does not take a false value (--no-tree=<value>): write --tree to require the copy, or drop --no-tree for the default`; any other inline value but a true word gives `--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to require the copy`; a true or false word after it (`--no-tree false`) gives `--no-tree does not take a separate value: write --no-tree alone for a briefing-only run, or --tree to require the copy` (any other word after it is left as a stray word, and the run goes ahead briefing-only);
+- `--no-tree` given a value: a false word gives `--no-tree does not take a false value (--no-tree=<value>): write --tree to require the copy, --no-tree alone to stay briefing-only, or drop --no-tree for the default`; any other inline value but a true word gives `--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to require the copy`; a true or false word after it (`--no-tree false`) gives `--no-tree does not take a separate value: write --no-tree alone for a briefing-only run, or --tree to require the copy` (any other word after it is left as a stray word, and the run goes ahead briefing-only);
 - `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
 - a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
 - git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the configuration git uses for this repository sets `extensions.partialClone` to any value but an empty one (the value names a remote, so `false` counts too), or sets a `remote.<name>.promisor` to true. amicus reads that configuration as a whole, and a value in any scope counts: the repository's own config, a file it includes (`include.path`, `includeIf`), and your global or system config, because git can use a promisor remote configured there for this repository. So on such a git a repository is refused when your global config alone sets one; `--tree-from`, or git 2.45 or later, is the way through. A config read that fails counts as one;
@@ -1200,7 +1200,7 @@ unpack and run steps recorded:
   least one judge that completed; `coverage: seats could read ...; no judge completed` when the
   judges were given the copy but no judge completed; `coverage: seats could read ...; judges had no
   tools` when the judges were not given the copy;
-- `coverage: briefing only`, followed by `: the copy could not be made, <cause>` when the run fell
+- `coverage: briefing only`, followed by `: the council could not run with its copy, <cause>` when the run fell
   back;
 - `coverage not known` when the record does not show either, or when the judges were given the copy
   and the verdict has no `runStats` list to say whether any of them completed.

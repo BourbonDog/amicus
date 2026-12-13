@@ -101,7 +101,7 @@ const TREE_JUDGES_BOTH_OFF = (value) => `--tree-judges=${typedText(value)} and -
 // The negated flags take no value or a true word; a false word is refused (cli-negated-flag.js).
 const NO_TREE_BAD_VALUE = '--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to require the copy';
 const NO_TREE_SPACED_VALUE = '--no-tree does not take a separate value: write --no-tree alone for a briefing-only run, or --tree to require the copy';
-const NO_TREE_FALSE_VALUE = (value) => `--no-tree does not take a false value (--no-tree=${typedText(value)}): write --tree to require the copy, or drop --no-tree for the default`;
+const NO_TREE_FALSE_VALUE = (value) => `--no-tree does not take a false value (--no-tree=${typedText(value)}): write --tree to require the copy, --no-tree alone to stay briefing-only, or drop --no-tree for the default`;
 const NO_TREE_SENTENCES = { bad: NO_TREE_BAD_VALUE, spaced: NO_TREE_SPACED_VALUE, falseValue: NO_TREE_FALSE_VALUE };
 const NO_TREE_JUDGES_BAD_VALUE = '--no-tree-judges takes no value (or true): write --no-tree-judges alone to turn judge reading off, or --tree-judges to require it';
 const NO_TREE_JUDGES_SPACED_VALUE = '--no-tree-judges does not take a separate value: write --no-tree-judges alone to turn judge reading off, or --tree-judges to require it';
