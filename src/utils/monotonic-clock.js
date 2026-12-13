@@ -3,9 +3,10 @@
  * every budget and duration of a preparation (its deadline, each lock wait, npm's own limit in
  * engine-prepare-folder.js :: superviseNpm) is measured on it. A wall clock set back during the preparation no longer
  * gives a later folder fresh time. Its readings are the wall time when it was made plus the monotonic time elapsed
- * since, so they read like wall-clock times (a stage's `since`). Dates compared across processes are not taken from it
- * (R13.1): the failure record's `at` and its 24 h back-off use the wall clock (context's `wall`), as a record dated
- * ahead of a wall clock that was set back would be ignored and the back-off would not engage.
+ * since. Dates are not taken from it: the failure record's `at` and its 24 h back-off (R13.1) and the stage's `since`
+ * (R13.2), which other processes and mcp-engine-prepare.js :: startedSince compare with wall-clock times, use the wall
+ * clock (context's `wall`). A record dated by this clock after the wall clock was set back would be ignored as
+ * future-dated, and the back-off would not engage.
  */
 'use strict';
 

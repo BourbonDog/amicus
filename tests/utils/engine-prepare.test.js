@@ -792,6 +792,21 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(record()).toBeNull(); // ctx.now would read it as future-dated and keep it
   });
 
+  // R13.2 (review M3): the stage's `since` is a date: mcp-engine-prepare.js :: startedSince compares it with wall-clock
+  // run times. So every stage change reads the wall clock (ctx.wall), not the anchored one.
+  test('R13.2: with no injected clock, `since` is the wall clock at each stage change, set back an hour before START', async () => {
+    const rigged = timed({ npm: { [dir]: 1000 } });
+    rigged.deps.engineFolders = () => [dir];
+    const wall = productionClock(rigged);
+    rigged.deps.installedEngineVersion = () => { wall.back = HOUR; return V; };
+    const install = rigged.deps.runNpmInstall;
+    let during;
+    rigged.deps.runNpmInstall = jest.fn(async (folder, opts) => { during = ep.preparationState({ env: ON }); return install(folder, opts); });
+    expect((await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).state).toBe('prepared');
+    expect(during).toMatchObject({ state: 'preparing', line: ep.LINES.START(dir), since: T0 - HOUR }); // anchored: T0
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'ready', since: T0 + 1000 - HOUR });
+  });
+
   test('an injected deps.now is the clock ctx.install receives, as it is (R13)', async () => {
     const { deps, notify } = timed({ npm: { [dir]: 1000, [second]: 1000 } });
     await ep.prepareEngine({ notify, env: ON, deps });

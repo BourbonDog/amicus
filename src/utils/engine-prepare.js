@@ -66,9 +66,9 @@ let unwritable = []; // the folders the latest run skipped as unwritable (prepar
 /** True iff AMICUS_ENGINE_PREPARE is '0'. */
 function preparationDisabled(env = process.env) { return env.AMICUS_ENGINE_PREPARE === '0'; }
 
-/** `since` is when the stage was entered: a WAIT or START line while already preparing keeps it (J1: when it began). */
-function setState(state, line, now) {
-  const since = state === 'preparing' && current.state === 'preparing' ? current.since : now();
+/** `since`, a date (R13.2: the wall clock), is when the stage was entered: WAIT or START while preparing keeps it (J1). */
+function setState(state, line, wall) {
+  const since = state === 'preparing' && current.state === 'preparing' ? current.since : wall();
   current = line ? { state, line, since } : { state, since };
 }
 
@@ -99,7 +99,7 @@ function writableOrSkipped(ctx, folder) {
 async function prepareFolder(ctx, folder, version) {
   if (ctx.now() >= ctx.deadline) { return { error: OUT_OF_TIME, noRecord: true }; } // not attempted: no lock, no npm
   const wait = LINES.WAIT(folder);
-  const lock = await takeLock(ctx, folder, () => { ctx.spent = true; ctx.say(wait); setState('preparing', wait, ctx.now); });
+  const lock = await takeLock(ctx, folder, () => { ctx.spent = true; ctx.say(wait); setState('preparing', wait, ctx.wall); });
   if (lock.error) { return lock; }
   if (lock.prepared) { return { installed: false }; }
   ctx.release = lock.release;
@@ -114,7 +114,7 @@ async function prepareFolder(ctx, folder, version) {
     if (timeoutMs < 1000) { return { error: OUT_OF_TIME, noRecord: true }; } // the lock came free at the deadline: as R2
     const spent = ctx.spent; // R10: read as this npm starts
     ctx.say(LINES.START(folder));
-    setState('preparing', LINES.START(folder), ctx.now);
+    setState('preparing', LINES.START(folder), ctx.wall);
     const r = await ctx.install(folder, { version, timeoutMs, env: ctx.env, signal: ctx.controller.signal, deps: { ...ctx.deps, now: ctx.now } });
     ctx.spent = true; // R10: a later folder's npm timeout is not recorded
     if (r.ok) { return { installed: true }; }
@@ -139,7 +139,7 @@ function fail(ctx, cause, folder, { stopped = false, noRecord = false } = {}) {
     ctx.say(line);
     failedShown = true;
   }
-  setState('failed', line, ctx.now);
+  setState('failed', line, ctx.wall);
   return { state: 'failed', ms: ctx.now() - ctx.started, cause, folders: ctx.folders };
 }
 
@@ -149,13 +149,13 @@ function skip(ctx, rec) {
     skippedShown = true;
     ctx.say(line);
   }
-  if (current.state !== 'failed') { setState('failed', line, ctx.now); }
+  if (current.state !== 'failed') { setState('failed', line, ctx.wall); }
   return { state: 'skipped', cause: rec.cause, folders: ctx.folders };
 }
 
 /** State ready. With no folder skipped as unwritable, every folder is prepared, so a failure record is stale (H6a). */
 function ready(ctx) {
-  setState('ready', null, ctx.now);
+  setState('ready', null, ctx.wall);
   if (unwritable.length === 0 && readFailureRecord({ now: ctx.wall })) { clearFailureRecord(); }
   return { state: 'ready', folders: ctx.folders };
 }
@@ -186,7 +186,7 @@ async function prepare(ctx) {
     if (r.installed) { installed += 1; }
   }
   if (installed === 0) { return ready(ctx); }
-  setState('ready', null, ctx.now);
+  setState('ready', null, ctx.wall);
   const ms = ctx.now() - ctx.started;
   clearFailureRecord();
   ctx.say(LINES.DONE(Math.max(1, Math.round(ms / 1000))));
@@ -201,7 +201,7 @@ function context(notify, env, deps, force) {
     deps,
     force,
     now, // budgets and durations (R13): by default monotonic-clock.js :: anchoredClock, which never goes back
-    wall: deps.now || Date.now, // dates (R13.1): the failure record's `at` and its 24 h back-off; an injected now serves both
+    wall: deps.now || Date.now, // dates (R13.1, R13.2): the record's `at` and back-off, the stage's `since`
     started,
     deadline: started + PREPARE_TIMEOUT_MS, // the whole preparation's: every lock wait and npm share it
     spent: false, // R10: a lock wait (takeLock called onWait) or an npm run has used part of that time
