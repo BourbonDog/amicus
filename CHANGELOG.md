@@ -7,7 +7,7 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Added
 
-- **Amicus now prepares the engine's folder itself, with a visible notice, before the engine's first start** (B-CL-32 (a)). On its first start the engine installs `@opencode-ai/plugin` into its config folder with npm running inside the engine, and a session waits on it without a word (about 51 s measured locally, about 100 s on a CI runner). Amicus now runs that install first, out of process, with a one-line notice on stderr; the same install took 5.8 s measured. `amicus doctor` has an "Engine prepared" row and `amicus doctor --fix` prepares at once, with the same notices on stderr; a folder amicus cannot write is skipped, as the engine skips it, and the row names it instead of warning; `amicus init` has an `engine` step; the MCP server prepares in the background at start and `amicus_status` shows an `enginePreparation` field while it runs, and `amicus_start` never waits for it. A failed preparation is recorded and not retried for 24 hours (`amicus doctor --fix` retries at once); the engine then installs the package itself, as before. `AMICUS_ENGINE_PREPARE=0` turns all of it off. The install goes to the npm registry your npm is configured to use, the public one by default (PRIVACY.md, "Engine preparation"). Details: docs/troubleshooting.md, "Preparing the engine".
+- **Amicus now prepares the engine's folder itself, with a visible notice, before the engine's first start** (B-CL-32 (a)). On its first start the engine installs `@opencode-ai/plugin` into its config folder with npm running inside the engine, and a session waits on it without a word (about 51 s measured locally, about 100 s on a CI runner). Amicus now runs that install first, out of process, with a one-line notice on stderr; the same install took 5.8 s measured. `amicus doctor` has an "Engine prepared" row and `amicus doctor --fix` prepares at once, with the same notices on stderr; a folder amicus cannot write is skipped, as the engine skips it, and the row names it instead of warning; `amicus init` has an `engine` step; the MCP server prepares in the background at start and `amicus_status` shows an `enginePreparation` field while it runs, and `amicus_start` never waits for it. A failed preparation is recorded and not retried for 24 hours (`amicus doctor --fix` retries at once); the engine then installs the package itself, as before. One 300 s limit bounds the whole preparation, every folder's wait and npm together. A wait on another amicus that runs out, or a preparation that runs out of time before npm ran, is not recorded and does not start the 24-hour wait. `AMICUS_ENGINE_PREPARE=0` turns all of it off. The install goes to the npm registry your npm is configured to use, the public one by default (PRIVACY.md, "Engine preparation"). Details: docs/troubleshooting.md, "Preparing the engine".
 
 ### Changed
 
@@ -25,6 +25,29 @@ All notable changes to Amicus are documented here. Format follows
   aliases, and the budget council's seats were not re-picked.
 - An alias you pinned yourself keeps your model. An alias that was following the shipped choice moves
   with it; `amicus aliases` shows which of yours are following and which are pinned.
+- **The intent refusal now says what it got** (B-OTH-5). A `null` intent reads `got null`, and any
+  other value that is not a string reads `got a value of type <typeof>`. It used to read "got a
+  object value", and `null` was called an object.
+- **The `--no-tree=false` refusal now names the briefing-only option** (B-OTH-6). It reads
+  "--no-tree does not take a false value (--no-tree=false): write --tree to require the copy,
+  --no-tree alone to stay briefing-only, or drop --no-tree for the default". Both older options make
+  the copy; `--no-tree` alone keeps the 4.19.0 behaviour. docs/council.md has the same sentence.
+- **The council workflow's annotations no longer pass control or format characters** (B-CI-33). The
+  one-line cause on a `::warning::` line is now one node call that replaces C0 and C1 controls and
+  Unicode format characters (a right-to-left override, zero-width characters) with `?`, as the
+  coverage step already did. A refusal that quotes a hostile file name no longer reaches the runner
+  log in raw form.
+- **One neutral wording for a briefing-only rerun** (B-CI-34). The warning reads "the council could
+  not run with its copy: <cause>. This run is briefing only." and the coverage line reads "coverage:
+  briefing only: the council could not run with its copy". It was "the copy could not be made", which
+  was false when the copy was made and the run was refused for another reason.
+
+### Fixed
+
+- **A throw inside the council's pre-launch gate no longer leaves its engine server running** (#322).
+  `seatToolsGate` starts a server to check the seats' tools. If anything after that threw, such as the
+  notice callback, the server kept running. The gate now releases it once and rethrows the original
+  error unchanged.
 
 ### Internal
 
@@ -35,6 +58,9 @@ All notable changes to Amicus are documented here. Format follows
   now deletes every `GIT_` variable before any worker starts. It also gives each run its own
   hermetic config folder (B-CI-19), so full suites in two checkouts at once no longer empty each
   other's folders. Details: docs/testing.md, "Run isolation".
+- **The council's bounded file read holds only the bytes it read** (B-OTH-4). `readBounded` copies a
+  short read into a buffer of exactly that size, so the rest of its 64 KiB chunk is not kept alive.
+  The data and the size cap are unchanged.
 
 ## [4.21.0] - 2026-12-11
 
