@@ -1808,8 +1808,9 @@ jobs:
           # its control, format and line separator characters turned into ? as one_line does (newlines and tabs stay,
           # CR goes, nothing is cut). No line of it can carry a workflow command: a line-initial :: (after any spaces, which
           # the runner trims) becomes : :, and ##[ anywhere (the runner's older form, found mid-line) becomes # #[. If
-          # node fails or the file is missing, one fixed line; it never ends the step under set -e.
-          print_cli_json() { node -e 'const fs = require("fs"); process.stdout.write(fs.readFileSync(process.argv[1], "utf8").replace(/\r/g, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\n" || c === "\t" ? c : "?")).replace(/^([^\S\n]*)::/gm, (m, s) => s + ": :").replace(/##\[/g, "# #["));' council-cli.json || echo '(council-cli.json could not be printed)'; }
+          # node fails or the file is missing, one fixed line; it never ends the step under set -e. The JS spells # as
+          # \x23: a test keeps this step's executable lines free of # (they must not look like comments).
+          print_cli_json() { node -e 'const fs = require("fs"); process.stdout.write(fs.readFileSync(process.argv[1], "utf8").replace(/\r/g, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\n" || c === "\t" ? c : "?")).replace(/^([^\S\n]*)::/gm, (m, s) => s + ": :").replace(/\x23\x23\[/g, "\x23 \x23["));' council-cli.json || echo '(council-cli.json could not be printed)'; }
           TREE_DIR="$RUNNER_TEMP/council-tree"
           TREE_ARGS=()
           if [ -f tree-ready ]; then
