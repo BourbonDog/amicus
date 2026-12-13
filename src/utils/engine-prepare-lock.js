@@ -82,7 +82,7 @@ function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) 
  * a fresh limit of its own and the last sleep is cut to the deadline. `onWait` runs once, at the first busy try (where
  * engine-prepare.js :: prepareFolder marks part of the time spent, so a later npm timeout is not recorded: R10). R6:
  * the wait also ends once its sleeps add up to the time left when it began (never above the preparation's limit), so a
- * wall clock that jumps back does not lengthen it.
+ * clock that jumps back (an injected ctx.now: the default one never goes back since R13) does not lengthen it.
  * @param {{acquire: Function, controller: AbortController, deps: {platform?: string, fs?: object}, now: () => number,
  *   sleep: (ms: number) => Promise<void>, isPrepared: Function, isLockLive: (folder: string) => boolean,
  *   started: number, deadline: number}} ctx engine-prepare.js :: context

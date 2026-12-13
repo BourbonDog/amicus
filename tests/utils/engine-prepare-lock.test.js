@@ -164,6 +164,7 @@ describe('takeLock: the wait ends at the preparation\'s deadline', () => {
     expect(onWait).toHaveBeenCalledTimes(1);
   });
 
+  // R6 with an injected clock; since R13 the production clock (engine-prepare.js :: context) never goes back at all.
   test('a wall clock that jumps back an hour during the wait never makes it longer than the time left when it began (R6)', async () => {
     const { ctx, onWait } = waiting({ prepared: false });
     const now = ctx.now;

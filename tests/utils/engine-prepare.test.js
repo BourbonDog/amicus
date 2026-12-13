@@ -648,6 +648,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(record()).toBeNull();
   });
 
+  // R6 with an INJECTED clock that jumps back. Since R13 the production clock (no deps.now) never goes back: see below.
   test('a wall clock that jumps back never gives npm more than PREPARE_TIMEOUT_MS (R6)', async () => {
     const { deps, notify, limits } = timed({ npm: { [dir]: 1000, [second]: 1000 } });
     const acquire = deps.acquireRepairLock;
@@ -658,6 +659,54 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     });
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
     expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, ep.PREPARE_TIMEOUT_MS]]);
+  });
+
+  /**
+   * R13 (council finding C2): with no deps.now the preparation's clock is anchored at its start (monotonic-clock.js ::
+   * anchoredClock). Date.now (the wall clock) and performance.now (the monotonic one) are stubbed: `t` is the time the
+   * fake npm and the sleeps move on, and the wall clock reads `back` ms behind it.
+   */
+  function productionClock(rigged) {
+    delete rigged.deps.now;
+    const wall = { back: 0 };
+    jest.spyOn(Date, 'now').mockImplementation(() => t - wall.back);
+    jest.spyOn(performance, 'now').mockImplementation(() => t - T0);
+    return wall;
+  }
+
+  test('no injected clock: a wall clock set back an hour after the first folder leaves the second folder\'s npm only what is left of the one 300 s (R13)', async () => {
+    const rigged = timed({ npm: { [dir]: 150000, [second]: 1000 } });
+    const wall = productionClock(rigged);
+    const install = rigged.deps.runNpmInstall;
+    rigged.deps.runNpmInstall = jest.fn(async (folder, opts) => {
+      const r = await install(folder, opts);
+      if (folder === dir) { wall.back = 3600000; } // set back an hour once the first folder's npm is done
+      return r;
+    });
+    const r = await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps });
+    expect(rigged.limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 150000]]); // not a fresh 300 s
+    expect(r).toEqual({ state: 'prepared', ms: 151000, folders: [dir, second] });
+  });
+
+  test('no injected clock: ctx.install receives the context\'s clock as deps.now, so npm\'s own limit cannot be lengthened either (R13)', async () => {
+    const rigged = timed({ npm: { [dir]: 1000, [second]: 1000 } });
+    const wall = productionClock(rigged);
+    await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps });
+    const given = rigged.deps.runNpmInstall.mock.calls.map(([, o]) => o.deps);
+    expect(given).toHaveLength(2);
+    expect(typeof given[0].now).toBe('function');
+    expect(given[0].now).toBe(given[1].now); // one clock: the context's
+    const before = given[0].now();
+    wall.back = 3600000;
+    t += 5000;
+    expect(given[0].now()).toBe(before + 5000); // it moves with the monotonic clock, not back with the wall clock
+    expect(given[0].runNpmInstall).toBe(rigged.deps.runNpmInstall); // the rest of deps passes through as it was
+  });
+
+  test('an injected deps.now is the clock ctx.install receives, as it is (R13)', async () => {
+    const { deps, notify } = timed({ npm: { [dir]: 1000, [second]: 1000 } });
+    await ep.prepareEngine({ notify, env: ON, deps });
+    expect(deps.runNpmInstall.mock.calls.map(([, o]) => o.deps.now)).toEqual([deps.now, deps.now]);
   });
 
   test('Review Focus 4: two folders whose npm both run to their limits end within PREPARE_TIMEOUT_MS of the start (R6)', async () => {
