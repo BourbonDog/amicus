@@ -6,8 +6,9 @@
  *   once, fire-and-forget, beside the update check. Its lines go to stderr as `Notice: <line>` (the client's MCP
  *   log), never to stdout: under MCP, stdout is the protocol.
  * - withEnginePreparation: amicus_status's payload (a session, a wave, a council run) with the stage. While
- *   preparing it says so and drops the stall fields: a run started now waits on the preparation lock, so its
- *   silence is the preparation, not a stall. amicus_wait polls amicus_status, so it shows the same.
+ *   preparing it says so, and drops the stall fields of a run that started since the preparation began
+ *   (startedSince): such a run waits on the preparation lock, so its silence is the preparation, not a stall. A
+ *   run that started earlier keeps a genuine stall. amicus_wait polls amicus_status, so it shows the same.
  * - enginePreparationNotice: the line mcp-server.js :: callTool adds to every tool result while preparing
  *   (through mcp-pending-notices.js :: queueMcpNotice), read when the call ends: a long amicus_wait shows the stage
  *   it ended in, and two calls at once each carry it. A failure is said once per process.
@@ -65,6 +66,26 @@ function failedLine(stage) {
   return unprepared ? stage.line : null;
 }
 
+/**
+ * The run's age as every amicus_status payload carries it: `elapsed`, `<m>m <s>s`, whole seconds since the run's
+ * createdAt (a session or a wave: mcp-server.js :: elapsedMs over metadata.createdAt; a council run:
+ * mcp-council-awareness.js :: elapsedOf over run.createdAt). No payload carries its start as a time of day.
+ */
+const ELAPSED = /^(\d+)m (\d+)s$/;
+/** The run may have started up to this much earlier than its `elapsed` says: whole seconds, read a moment before. */
+const ELAPSED_SLACK_MS = 2000;
+
+/**
+ * Did the run start at or after `since` (preparationState().since)? Read from the earliest start its `elapsed`
+ * allows, and only while it runs (a finished run's `elapsed` ends at its completion, not now). No `since`, no
+ * readable `elapsed`, or a run that is not running: false, so its stall fields stay (never hidden without evidence).
+ */
+function startedSince(payload, since, now) {
+  const m = payload.status === 'running' && typeof payload.elapsed === 'string' ? ELAPSED.exec(payload.elapsed) : null;
+  if (!m || !Number.isFinite(since)) { return false; }
+  return now - ((Number(m[1]) * 60 + Number(m[2])) * 1000 + ELAPSED_SLACK_MS) >= since;
+}
+
 /** A copy of `row` without its stall fields; any other value as it is. */
 function withoutStall(row) {
   if (!isObject(row)) { return row; }
@@ -76,18 +97,21 @@ function withoutStall(row) {
 
 /**
  * amicus_status's payload with the preparation stage. While preparing: a copy with
- * `enginePreparation: PREPARING_TEXT` and no stall fields, on the run or on any of its `legs`. When failed and a
- * folder is still unprepared (failedLine): a copy with `enginePreparation: <the FAILED or SKIPPED line>`. Otherwise,
- * and for a payload that is not an object, the payload itself. The input is not changed.
+ * `enginePreparation: PREPARING_TEXT`, and, for a run that started since the preparation began (startedSince), no
+ * stall fields, on the run or on any of its `legs`. When failed and a folder is still unprepared (failedLine): a copy
+ * with `enginePreparation: <the FAILED or SKIPPED line>`. Otherwise, and for a payload that is not an object, the
+ * payload itself. The input is not changed.
  * @param {object} payload
+ * @param {{now?: () => number}} [opts] the clock (tests)
  * @returns {object}
  */
-function withEnginePreparation(payload) {
+function withEnginePreparation(payload, { now = Date.now } = {}) {
   if (!isObject(payload)) { return payload; }
   const stage = ep.preparationState();
   if (stage.state === 'preparing') {
-    const out = withoutStall(payload);
-    if (Array.isArray(out.legs)) { out.legs = out.legs.map(withoutStall); }
+    const quiet = startedSince(payload, stage.since, now());
+    const out = quiet ? withoutStall(payload) : { ...payload };
+    if (quiet && Array.isArray(out.legs)) { out.legs = out.legs.map(withoutStall); }
     out.enginePreparation = ep.PREPARING_TEXT;
     return out;
   }

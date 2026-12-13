@@ -146,8 +146,9 @@ describe('startBackgroundPreparation', () => {
 });
 
 describe('withEnginePreparation', () => {
+  // `elapsed` is how every status payload carries its start (H8): this run started 30 s ago, after PREPARING.since.
   const stalledPayload = () => ({
-    taskId: 't1', status: 'running', phase: 'generating', stalled: true, stalledForSeconds: 300,
+    taskId: 't1', status: 'running', phase: 'generating', elapsed: '0m 30s', stalled: true, stalledForSeconds: 300,
     recovery: 'This session appears stalled (no activity for 300s). To recover: ...',
     legs: [{ taskId: 'l1', status: 'running', stalled: true, phase: 'generating' }, { taskId: 'l2', status: 'running', stalled: false }],
   });
@@ -158,13 +159,62 @@ describe('withEnginePreparation', () => {
     const payload = stalledPayload();
     const out = withEnginePreparation(payload);
     expect(out).toEqual({
-      taskId: 't1', status: 'running', phase: 'generating',
+      taskId: 't1', status: 'running', phase: 'generating', elapsed: '0m 30s',
       legs: [{ taskId: 'l1', status: 'running', phase: 'generating' }, { taskId: 'l2', status: 'running' }],
       enginePreparation: 'preparing the engine (one time)',
     });
     expect(out.enginePreparation).toBe(PREPARING_TEXT);
     expect(payload).toEqual(stalledPayload()); // the input is not changed
     expect(folders.engineFolders).not.toHaveBeenCalled();
+  });
+
+  /**
+   * H8 (council round 2): the stall fields go only from a run that started at or after the preparation began
+   * (preparationState().since). An older run, or one whose payload carries no start, keeps a genuine stall. The run's
+   * start is now minus its `elapsed` (whole seconds), less a 2 s margin.
+   */
+  describe('while preparing, only a run started since the preparation began loses its stall fields (H8)', () => {
+    const NOW = 10000000;
+    const since = NOW - 100000; // the preparation began 100 s ago
+    const preparing = { ...PREPARING, since };
+    const stalled = (over) => ({ ...stalledPayload(), ...over });
+
+    test('a run started before it (400 s ago) keeps stalled: true, its legs\' stalls and its recovery text', () => {
+      const { withEnginePreparation } = loadModule({ preparationState: () => preparing });
+      const payload = stalled({ elapsed: '6m 40s' });
+      expect(withEnginePreparation(payload, { now: () => NOW })).toEqual({ ...stalled({ elapsed: '6m 40s' }), enginePreparation: PREPARING_TEXT });
+      expect(payload).toEqual(stalled({ elapsed: '6m 40s' })); // the input is not changed
+    });
+
+    test('a run started after it (60 s ago) does not', () => {
+      const { withEnginePreparation } = loadModule({ preparationState: () => preparing });
+      const out = withEnginePreparation(stalled({ elapsed: '1m 0s' }), { now: () => NOW });
+      expect(out).not.toHaveProperty('stalled');
+      expect(out).not.toHaveProperty('stalledForSeconds');
+      expect(out).not.toHaveProperty('recovery');
+      expect(out.legs.some((l) => 'stalled' in l)).toBe(false);
+      expect(out.enginePreparation).toBe(PREPARING_TEXT);
+    });
+
+    test('the edge: a start that may fall before it (within the 2 s margin) keeps the stall; one clearly after drops it', () => {
+      const { withEnginePreparation } = loadModule({ preparationState: () => preparing });
+      expect(withEnginePreparation(stalled({ elapsed: '1m 39s' }), { now: () => NOW }).stalled).toBe(true); // 99-101 s ago
+      expect(withEnginePreparation(stalled({ elapsed: '1m 38s' }), { now: () => NOW })).not.toHaveProperty('stalled'); // at most 100 s ago
+    });
+
+    test.each([
+      ['no elapsed', { elapsed: undefined }],
+      ['an elapsed it cannot read', { elapsed: 'a while' }],
+      ['a run that is not running (its elapsed ends at its completion)', { status: 'complete', elapsed: '0m 5s' }],
+    ])('%s: the stall fields stay', (_what, over) => {
+      const { withEnginePreparation } = loadModule({ preparationState: () => preparing });
+      expect(withEnginePreparation(stalled(over), { now: () => NOW })).toEqual({ ...stalled(over), enginePreparation: PREPARING_TEXT });
+    });
+
+    test('a stage with no since: the stall fields stay', () => {
+      const { withEnginePreparation } = loadModule({ preparationState: () => ({ state: 'preparing', line: PREPARING.line }) });
+      expect(withEnginePreparation(stalled({}), { now: () => NOW }).stalled).toBe(true);
+    });
   });
 
   test('while preparing: a recovery text that is not a stall\'s stays', () => {
@@ -384,7 +434,7 @@ describe('mcp-server.js :: amicus_status shows the stage (a session, a wave, a c
 
   const legsOf = (body) => body.legs || [];
 
-  test('while preparing: enginePreparation says so, and no stall is claimed anywhere', async () => {
+  test('while preparing, for runs started since it began: enginePreparation says so, and no stall is claimed anywhere', async () => {
     const bodies = await statusIn(PREPARING);
     for (const [id, body] of Object.entries(bodies)) {
       expect([id, body.enginePreparation]).toEqual([id, 'preparing the engine (one time)']);
@@ -397,6 +447,18 @@ describe('mcp-server.js :: amicus_status shows the stage (a session, a wave, a c
     }
     expect(bodies.run1.type).toBe('council-run');
     expect(bodies.wave1.type).toBe('wave');
+  });
+
+  // H8: each kind reads its own `elapsed` (session and wave: mcp-server.js :: elapsedMs; council: mcp-council-awareness.js
+  // :: elapsedOf). These three runs started 400 s ago; a preparation that began 100 s ago hides none of their stalls.
+  test('while preparing, runs that started before the preparation began keep their stall fields (a session, a wave, a council run)', async () => {
+    const bodies = await statusIn({ ...PREPARING, since: Date.now() - 100000 });
+    for (const body of Object.values(bodies)) { expect(body.enginePreparation).toBe('preparing the engine (one time)'); }
+    expect(bodies.sess1.stalled).toBe(true);
+    expect(bodies.sess1.recovery).toContain('amicus_abort');
+    expect(bodies.wave1.legs[0].stalled).toBe(true);
+    expect(bodies.run1.stalled).toBe(true);
+    expect(bodies.run1.legs[0].stalled).toBe(true);
   });
 
   test('when failed and a folder is still unprepared: enginePreparation is the failed line; the stall fields stay', async () => {
