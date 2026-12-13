@@ -14,10 +14,11 @@
  *   as the engine skips it: no line, no npm, no failure record (a debug log only); preparationState lists it.
  * - One deadline, PREPARE_TIMEOUT_MS after the start (context's `deadline`), bounds the whole preparation: every
  *   folder's lock wait and npm get only the time that remains (npm's in whole seconds, rounded down); with under a
- *   second left for npm, it is not started (OUT_OF_TIME). Three FAILED results record nothing, as none shows npm
+ *   second left for npm, it is not started (OUT_OF_TIME). Four FAILED results record nothing, as none shows npm
  *   cannot prepare the folder: a wait on another process's lock that reaches the deadline (ruling R2: the holder
- *   records its own outcome), OUT_OF_TIME (R3), and an npm timeout after this preparation spent part of its time on a
- *   lock wait or another folder's npm (R10: context's `spent`, never npm's rounded budget).
+ *   records its own outcome), OUT_OF_TIME (R3), an npm timeout after this preparation spent part of its time on a
+ *   lock wait or another folder's npm (R10: context's `spent`, never npm's rounded budget), and a lock this process
+ *   left behind that it cannot remove (R7.1: engine-prepare-lock.js :: takeFolderLock, ELEFTBEHIND).
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder };
  *   engine-prepare-record.js); an npm failure is recorded before the folder's lock is released, and an npm
  *   that was aborted or interrupted (a Ctrl+C) is not recorded at all. For
@@ -129,7 +130,7 @@ async function prepareFolder(ctx, folder, version) {
   }
 }
 
-/** FAILED. `noRecord`: write no failure record (written already, or none due: R2, R3); `stopped`: say nothing. */
+/** FAILED. `noRecord`: write no failure record (written already, or none due: R2, R3, R7.1, R10); `stopped`: say nothing. */
 function fail(ctx, cause, folder, { stopped = false, noRecord = false } = {}) {
   const line = LINES.FAILED(cause);
   if (!stopped) {
