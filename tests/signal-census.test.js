@@ -114,11 +114,12 @@ const PINS = {
   // the heartbeat's liveness probe of an engine it owns (signal 0, the recorded pid).
   'src/utils/process-record-own.js': ['const kill = (deps && deps.kill) || ((p) => process.kill(p, 0));'],
   // the engine-prepare npm child this process started, stopped at its time limit or on abort (its in-memory
-  // handle's pid, checked by isSignallablePid first): SIGKILL to its own process group (it is started detached
-  // there), or System32's taskkill /T /F on win32, run to completion (spawnSync) so an exit right after an
-  // abort cannot orphan npm's node under cmd.exe. `kill` is killTree (or the injected deps.killTree).
+  // handle's pid, checked by isSignallablePid first): SIGKILL to that pid (npm is never started detached, so a
+  // terminal's Ctrl+C reaches it too, and under --ignore-scripts it starts no children), or System32's
+  // taskkill /T /F on win32, run to completion (spawnSync) so an exit right after an abort cannot orphan npm's
+  // node under cmd.exe. `kill` is killTree (or the injected deps.killTree).
   'src/utils/engine-prepare-folder.js': [
-    'ac.killPidHard(pid, (p, sig) => process.kill(-p, sig));',
+    'ac.killPidHard(pid);',
     "const exe = require('./program-path').system32Exe('taskkill');",
     'try { kill(child.pid); } catch { }',
   ],

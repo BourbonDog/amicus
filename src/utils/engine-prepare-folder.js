@@ -162,9 +162,9 @@ const TASKKILL_TIMEOUT_MS = 5000;
  * completion (spawnSync, at most TASKKILL_TIMEOUT_MS). npm.cmd runs under cmd.exe, so npm's node is a
  * grandchild that the exit of this process does not take down (libuv's job object reaches direct children
  * only); an asynchronous taskkill lost that race to an MCP shutdown's immediate exit (measured 2026-12-12:
- * the grandchild survived 3/3, and died 3/3 with this). Elsewhere npm was started detached, as its own
- * process group: SIGKILL to the group. Only a pid that may be signalled (abort-coordinator.js ::
- * isSignallablePid); never throws.
+ * the grandchild survived 3/3, and died 3/3 with this). Elsewhere SIGKILL to npm's own pid: it is never
+ * started detached (superviseNpm), so it has no process group of its own, and under --ignore-scripts it
+ * starts no children. Only a pid that may be signalled (abort-coordinator.js :: isSignallablePid); never throws.
  * @param {number} pid the npm child this process started (its in-memory handle's pid)
  * @param {{platform?: string, spawnSync?: Function}} [deps]
  */
@@ -172,7 +172,7 @@ function killTree(pid, { platform = process.platform, spawnSync } = {}) {
   const ac = require('./abort-coordinator');
   if (!ac.isSignallablePid(pid)) { return; }
   if (platform !== 'win32') {
-    ac.killPidHard(pid, (p, sig) => process.kill(-p, sig));
+    ac.killPidHard(pid);
     return;
   }
   const exe = require('./program-path').system32Exe('taskkill');
@@ -216,6 +216,9 @@ function exitCause(code, sig, tail) {
 /**
  * Start npm and watch it until it exits, its time is up or `signal` aborts; `done` gets the result once.
  * The clock is read once a second (at most), so a clock past the time limit stops npm within a second.
+ * npm is never detached: in a process group of its own (POSIX) a terminal's Ctrl+C would not reach it, and it
+ * would go on installing after amicus died while the next run read the lock as stale. Exit 0 counts only when
+ * the folder then passes isFolderPrepared: an inherited setting (npm_config_dry_run) exits 0 having written nothing.
  */
 function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, done) {
   let child = null;
@@ -237,7 +240,7 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
   function onAbort() { stop(STOPPED); }
   try {
     child = (deps.spawn || require('child_process').spawn)(cmd.command, cmd.args, {
-      cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: cmd.shell, windowsHide: true, detached: process.platform !== 'win32',
+      cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: cmd.shell, windowsHide: true, detached: false,
     });
     child.on('error', () => finish({ ok: false, cause: NOT_STARTED }));
   } catch {
@@ -248,7 +251,11 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
     if (typeof child.stderr.setEncoding === 'function') { child.stderr.setEncoding('utf8'); }
     child.stderr.on('data', (d) => { tail = (tail + String(d)).slice(-STDERR_TAIL_CHARS); });
   }
-  child.on('close', (code, sig) => finish(code === 0 ? { ok: true } : { ok: false, cause: exitCause(code, sig, tail) }));
+  const prepared = () => (deps.isFolderPrepared || isFolderPrepared)(dir, { fs: deps.fs });
+  child.on('close', (code, sig) => {
+    if (code !== 0) { finish({ ok: false, cause: exitCause(code, sig, tail) }); return; }
+    finish(prepared() ? { ok: true } : { ok: false, cause: `npm finished but ${dir} does not hold the plugin package` });
+  });
   timer = setInterval(() => { if (now() - start >= timeoutMs) { stop(`npm did not finish within ${timeoutMs / 1000} s`); } },
     Math.max(1, Math.min(1000, timeoutMs)));
   if (typeof timer.unref === 'function') { timer.unref(); }
@@ -256,11 +263,12 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
 }
 
 /**
- * Install the plugin package into `dir` with npm. Never throws.
+ * Install the plugin package into `dir` with npm; ok only when npm exits 0 AND `dir` is then prepared. Never throws.
  * @param {string} dir the engine folder: npm's working folder, never an argument
  * @param {{version: string, timeoutMs?: number, env?: object, signal?: AbortSignal,
  *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,
- *   isFolderWritable?: Function, platform?: string, spawnSync?: Function}}} opts (platform and spawnSync: killTree's)
+ *   isFolderWritable?: Function, isFolderPrepared?: Function, platform?: string, spawnSync?: Function}}} opts
+ *   (platform and spawnSync: killTree's)
  *   `env` is npm's environment, copied without npm_config_allow_scripts (npmEnv), never changed; an aborted
  *   `signal` stops npm.
  * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string}>}

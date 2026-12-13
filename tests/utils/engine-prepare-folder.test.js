@@ -222,9 +222,18 @@ function rig(child, over = {}) {
     commandFor: jest.fn((_name, args) => ({ command: '/opt/node/bin/npm', args, shell: false })),
     spawn: jest.fn((cmd, args, opts) => { calls.push({ cmd, args, opts }); return child; }),
     killTree: jest.fn(),
+    // the fake npm writes nothing: the check after exit 0 (council F3) is told the folder is prepared
+    isFolderPrepared: jest.fn(() => true),
     ...over,
   };
   return { deps, calls };
+}
+
+/** Run `fn` with process.platform reading `platform` (restored before returning). */
+function asPlatform(platform, fn) {
+  const real = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { ...real, value: platform });
+  try { return fn(); } finally { Object.defineProperty(process, 'platform', real); }
 }
 
 describe('runNpmInstall', () => {
@@ -240,10 +249,48 @@ describe('runNpmInstall', () => {
     expect(calls[0].cmd).toBe('/opt/node/bin/npm');
     expect(calls[0].args).toEqual(ARGS);
     expect(calls[0].opts).toEqual({
-      cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: false, windowsHide: true, detached: process.platform !== 'win32',
+      cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: false, windowsHide: true, detached: false,
     });
     expect(calls[0].opts.env).not.toBe(env); // a copy (R12): the caller's object is never handed on or changed
     expect(fs.statSync(dir).isDirectory()).toBe(true); // made before npm starts
+  });
+
+  // Council F2: npm is never started detached, on any platform. In its own process group (POSIX detached) a
+  // terminal's Ctrl+C never reached it: it kept installing after amicus died, and the next run read the lock as
+  // stale and started a second npm in the same folder.
+  test.each(['linux', 'darwin', 'win32'])('npm is started in amicus\'s own process group on %s (detached: false)', async (platform) => {
+    const { deps, calls } = rig(fakeChild());
+    const pending = asPlatform(platform, () => ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps }));
+    expect((await pending).ok).toBe(true);
+    expect(calls[0].opts.detached).toBe(false);
+  });
+
+  // Council F3: exit 0 alone is not trusted. An inherited setting (npm_config_dry_run=true, for one) exits 0
+  // and writes nothing; the folder is checked with the engine's own test.
+  test('exit 0 with the folder still unprepared: not ok, with the exact cause (the real check by default)', async () => {
+    const dir = path.join(tmp, 'oc');
+    const { deps } = rig(fakeChild(), { isFolderPrepared: undefined });
+    const r = await ef.runNpmInstall(dir, { version: V, deps });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: `npm finished but ${dir} does not hold the plugin package` });
+  });
+
+  test('exit 0 with the folder prepared: ok (the real check by default), and the check is of that folder', async () => {
+    const dir = path.join(tmp, 'oc');
+    const child = fakeChild();
+    const { deps } = rig(child, { isFolderPrepared: undefined });
+    const pending = ef.runNpmInstall(dir, { version: V, deps });
+    writeFolder(dir); // what npm leaves, written before the fake npm closes (next tick)
+    expect(await pending).toEqual({ ok: true, ms: expect.any(Number) });
+    const injected = rig(fakeChild(), { isFolderPrepared: jest.fn(() => true) });
+    await ef.runNpmInstall(dir, { version: V, deps: injected.deps });
+    expect(injected.deps.isFolderPrepared).toHaveBeenCalledWith(dir, { fs: undefined });
+  });
+
+  test('a non-zero exit is the exit cause; the folder is not checked', async () => {
+    const { deps } = rig(fakeChild({ code: 1 }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r.cause).toBe('npm exited with code 1');
+    expect(deps.isFolderPrepared).not.toHaveBeenCalled();
   });
 
   // R12: npm exec / npm run / npx put the user's .npmrc `allow-scripts` into a child's environment as
@@ -416,10 +463,14 @@ describe('killTree', () => {
     expect(() => ef.killTree(4242, { platform: 'win32', spawnSync: () => { throw new Error('ENOENT'); } })).not.toThrow();
   });
 
-  test("elsewhere: SIGKILL to npm's process group", () => {
+  // Council F2: npm is not started detached, so it has no process group of its own: SIGKILL goes to its pid.
+  // Under --ignore-scripts npm starts no lifecycle children.
+  test.each(['linux', 'darwin'])("%s: SIGKILL to npm's own pid, never to a group (-pid)", (platform) => {
     const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
-    ef.killTree(4242, { platform: 'linux' });
-    expect(kill).toHaveBeenCalledWith(-4242, 'SIGKILL');
+    ef.killTree(4242, { platform });
+    expect(kill).toHaveBeenCalledWith(4242, 'SIGKILL');
+    expect(kill).not.toHaveBeenCalledWith(-4242, expect.anything());
+    expect(kill).toHaveBeenCalledTimes(1);
   });
 
   test.each([undefined, 0, 1, -7, process.pid])('a pid that may not be signalled (%j): nothing is started or sent', (pid) => {

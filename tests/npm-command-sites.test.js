@@ -176,7 +176,8 @@ describe('runNpmInstall starts npm from its installed location, with the engine 
     const calls = [];
     const spawn = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return fakeProc(); };
     try {
-      const result = await runNpmInstall(dir, { version: '1.18.15', deps: { commandFor, spawn } });
+      // the fake npm writes nothing: the folder check after exit 0 (council F3) is told it is prepared
+      const result = await runNpmInstall(dir, { version: '1.18.15', deps: { commandFor, spawn, isFolderPrepared: () => true } });
       expect(result.ok).toBe(true);
       expect(commandFor).toHaveBeenCalledWith('npm', NPM_ARGS('1.18.15'));
       expect(calls).toHaveLength(1);
@@ -201,7 +202,8 @@ describe('runNpmInstall starts npm from its installed location, with the engine 
       `if (!cmd || !cmd.command.toLowerCase().includes(${JSON.stringify(installed.toLowerCase())})) {`,
       '  process.stdout.write(JSON.stringify({ refused: cmd && cmd.command }));',
       '} else {',
-      "  ef.runNpmInstall(process.argv[1], { version: '1.18.15', timeoutMs: 60000, deps: { commandFor: () => cmd } })",
+      // the stand-in npm.cmd writes a marker, not a prepared folder: the check after exit 0 (council F3) is told it is
+      "  ef.runNpmInstall(process.argv[1], { version: '1.18.15', timeoutMs: 60000, deps: { commandFor: () => cmd, isFolderPrepared: () => true } })",
       '    .then((r) => process.stdout.write(JSON.stringify({ ...r, command: cmd.command })));',
       '}',
     ].join('\n');
