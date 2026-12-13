@@ -197,8 +197,8 @@ function recordServerFate(o, patch, what) {
  * Step 10.5's own text says that inference "should not be the primary
  * diagnostic" — so `sharedServer {acquired, at, goPid, models}` is written on
  * acquisition SUCCESS. A run record now answers the question directly, in the
- * affirmative, and the two keys are mutually exclusive by construction: exactly
- * one of them is present on any run that reached the acquisition.
+ * affirmative, and the two keys are mutually exclusive by construction: exactly one of them is present on any
+ * run that reached the acquisition, unless its seat-tools gate then threw (tree-fallback.js :: releaseServer, R15).
  *
  * @param {object} o the council run's resolved options ({models, critic, chair, …})
  * @param {{startOpenCodeServerFn?: Function, resolveRouteFn?: Function,
