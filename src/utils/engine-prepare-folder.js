@@ -9,8 +9,8 @@
  *   global folder, `~/.opencode` when it exists, OPENCODE_CONFIG_DIR). A trusted project's `.opencode/` is
  *   left to the engine.
  * - isFolderPrepared: the engine's own skip test. Names only: an older plugin does not make it reinstall.
- * - isFolderWritable: whether amicus can write into a folder (a probe file); a folder it cannot write is
- *   skipped, as the engine skips it.
+ * - isFolderWritable (isFolderWritableWithoutCreating on the read-only paths, which never makes a folder):
+ *   whether amicus can write into a folder (a probe file); a folder it cannot write is skipped, as the engine skips it.
  * - runNpmInstall: npm found by program-path.js :: commandFor (its installed location, never the working
  *   folder), run with THE ENGINE FOLDER AS ITS WORKING FOLDER and `--prefix .`, not from
  *   neutral-cwd.js :: neutralCwd with `--prefix <folder>`: commandFor takes only fixed words
@@ -161,9 +161,10 @@ function killTree(pid, { platform = process.platform, spawnSync } = {}) {
 }
 
 /**
- * Can amicus write into `dir`, as npm must? The one writability check: prepareEngine and isEngineReady
- * (engine-prepare.js) skip a folder it rejects, as the engine skips a folder it cannot write, and
- * runNpmInstall refuses one. A missing folder is created (recursively, as npm and the engine would); one
+ * Can amicus write into `dir`, as npm must? The preparation path's writability check: prepareEngine
+ * (engine-prepare.js) skips a folder it rejects, as the engine skips a folder it cannot write, and
+ * runNpmInstall refuses one; the read-only callers use isFolderWritableWithoutCreating, which probes only an
+ * existing folder through this. A missing folder is created (recursively, as npm and the engine would); one
  * that cannot be created is not writable. Then an empty probe file (`.amicus-write-probe-<pid>-<hex>`,
  * exclusive create) is written into the folder and removed at once. A probe, not `fs.accessSync(W_OK)`: on
  * Windows that sees only the read-only attribute, not the folder's permissions (measured 2026-12-12: under a
@@ -182,6 +183,33 @@ function isFolderWritable(dir, { fs = fsDefault } = {}) {
   } catch {
     return false;
   }
+}
+
+/** A path that does not exist: ENOENT, or ENOTDIR (a file is in its way, on POSIX). */
+const absent = (err) => Boolean(err) && (err.code === 'ENOENT' || err.code === 'ENOTDIR');
+
+/**
+ * The read-only form of isFolderWritable, shared by the read-only callers (engine-prepare.js :: isEngineReady,
+ * which every MCP amicus_start calls, and the plain doctor row, doctor-engine-prepare-check.js ::
+ * evaluateEnginePrepared) so they cannot drift. A MISSING folder is never made: it counts as writable when its
+ * nearest existing ancestor is a folder (the engine creates its own folder; prepareEngine makes it before npm
+ * runs), and not writable when that ancestor is a file. Only an EXISTING folder is probed, by isFolderWritable
+ * (whose mkdir is then a no-op). A file at the path, or a path whose state cannot be read, is not writable. Never throws.
+ * @param {string} dir
+ * @param {{fs?: object}} [opts]
+ * @returns {boolean}
+ */
+function isFolderWritableWithoutCreating(dir, { fs = fsDefault } = {}) {
+  try {
+    return fs.statSync(dir).isDirectory() && isFolderWritable(dir, { fs });
+  } catch (err) {
+    if (!absent(err)) { return false; }
+  }
+  for (let p = dir; path.dirname(p) !== p;) {
+    p = path.dirname(p);
+    try { return fs.statSync(p).isDirectory(); } catch (err) { if (!absent(err)) { return false; } }
+  }
+  return false;
 }
 
 /**
@@ -267,4 +295,4 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   return new Promise((resolve) => superviseNpm({ dir, cmd, env: npmEnv(env), timeoutMs, signal, deps, now, start }, resolve));
 }
 
-module.exports = { engineFolders, isFolderPrepared, isFolderWritable, NPM_ARGS, runNpmInstall, killTree, engineVersion };
+module.exports = { engineFolders, isFolderPrepared, isFolderWritable, isFolderWritableWithoutCreating, NPM_ARGS, runNpmInstall, killTree, engineVersion };

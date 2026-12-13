@@ -490,6 +490,16 @@ describe('a folder amicus cannot write is skipped, as the engine skips it (R8)',
 });
 
 describe('isEngineReady', () => {
+  // H7 (council round 2): every MCP amicus_start calls this. A missing folder is not made and nothing is written:
+  // it counts as unprepared and writable (the engine creates its own folder), so the engine is not ready.
+  test('a missing folder: false, and the file system is untouched (no mkdir, no write, through the injected fs)', () => {
+    const missing = path.join(tmp, 'xdg', 'opencode');
+    const model = { ...fs, mkdirSync: jest.fn(), writeFileSync: jest.fn(), rmSync: jest.fn() };
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [missing], fs: model } })).toBe(false);
+    for (const m of ['mkdirSync', 'writeFileSync', 'rmSync']) { expect([m, model[m].mock.calls]).toEqual([m, []]); }
+    expect(fs.existsSync(path.join(tmp, 'xdg'))).toBe(false);
+  });
+
   test('true when every folder is prepared, false when one is not', () => {
     writePrepared(dir);
     const other = path.join(tmp, 'other');

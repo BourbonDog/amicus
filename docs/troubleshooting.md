@@ -82,7 +82,7 @@ A failed install never stops the run. The engine then installs the package itsel
 
 **Check or retry.**
 
-- `amicus doctor` has an "Engine prepared" row. It is `warn` when a folder amicus can write is unprepared, with the last failure and the hint to run `amicus doctor --fix`. A folder amicus cannot write is never a warning: the row is `ok` and says `skipped: amicus cannot write <folder> (the engine skips it too)`.
+- `amicus doctor` has an "Engine prepared" row. It is `warn` when a folder amicus can write is unprepared, with the last failure and the hint to run `amicus doctor --fix`. A folder amicus cannot write is never a warning: the row is `ok` and says `skipped: amicus cannot write <folder> (the engine skips it too)`. Plain `amicus doctor` creates no folder: one that does not exist yet counts as a folder amicus can write (so unprepared) unless a file stands in its path.
 - `amicus doctor --fix` prepares at once, even inside the 24 hours, and prints the lines above while it does.
 - `amicus init` has an `engine` step: `already prepared`, `prepared in <N> s`, `turned off` or `failed: <cause>`. When a folder was skipped because amicus cannot write it, the step names it in the doctor row's words: in place of `already prepared`, or after `prepared in <N> s`. Within 24 hours of a failure it reports `failed: <cause>` and does not retry. It never changes whether `init` succeeded.
 

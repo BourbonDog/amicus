@@ -188,6 +188,31 @@ describe('a folder amicus cannot write (R8)', () => {
   });
 });
 
+/**
+ * H7 (council round 2): plain `amicus doctor` is read-only. A missing engine folder is not made and nothing is
+ * written into it: it counts as unprepared and writable (the engine creates its own folder), so the row warns.
+ * The real readiness and writability checks run, over a temp folder, through the injected fs.
+ */
+describe('plain doctor touches no file (H7)', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  let tmp;
+  beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-engine-prepare-')); });
+  afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+  test('a missing folder: warn naming it, with no mkdir and no write', async () => {
+    const missing = path.join(tmp, 'xdg', 'opencode');
+    const model = { ...fs, mkdirSync: jest.fn(), writeFileSync: jest.fn(), rmSync: jest.fn() };
+    const row = await evaluateEnginePrepared({
+      preparationDisabled: () => false, env: ON, engineFolders: () => [missing], readFailureRecord: () => null, fs: model,
+    });
+    expect(row).toMatchObject({ status: 'warn', message: `not prepared: ${missing}`, hint: 'Run `amicus doctor --fix` to prepare it now.' });
+    for (const m of ['mkdirSync', 'writeFileSync', 'rmSync']) { expect([m, model[m].mock.calls]).toEqual([m, []]); }
+    expect(fs.existsSync(path.join(tmp, 'xdg'))).toBe(false);
+  });
+});
+
 /** Final review I2: `doctor --fix` prepares visibly, on stderr; stdout stays the report or the JSON. */
 describe('doctor --fix notices', () => {
   test('START then DONE go to the injected stderr as "Notice: <line>", each once, and nothing to stdout', async () => {

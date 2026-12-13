@@ -202,6 +202,57 @@ describe('isFolderWritable', () => {
   });
 });
 
+/**
+ * H7 (council round 2): the read-only callers (engine-prepare.js :: isEngineReady, the plain doctor row) never
+ * create a folder. A missing folder counts as writable without being made (the engine creates its own); only an
+ * existing folder is probed. Every write goes through the injected fs, whose writes are spies.
+ */
+describe('isFolderWritableWithoutCreating', () => {
+  const watched = () => ({ ...fs, mkdirSync: jest.fn(), writeFileSync: jest.fn(), rmSync: jest.fn() });
+  const untouched = (model) => { for (const m of ['mkdirSync', 'writeFileSync', 'rmSync']) { expect([m, model[m].mock.calls]).toEqual([m, []]); } };
+
+  test('a missing folder under an existing folder: true, and nothing is made or written', () => {
+    const dir = path.join(tmp, 'xdg', 'opencode');
+    const model = watched();
+    expect(ef.isFolderWritableWithoutCreating(dir, { fs: model })).toBe(true);
+    untouched(model);
+    expect(fs.existsSync(path.join(tmp, 'xdg'))).toBe(false);
+  });
+
+  test('a missing folder that cannot be made (a file is in its path): false, and nothing is made or written', () => {
+    const file = path.join(tmp, 'a-file');
+    fs.writeFileSync(file, '');
+    const model = watched();
+    expect(ef.isFolderWritableWithoutCreating(path.join(file, 'x', 'opencode'), { fs: model })).toBe(false);
+    untouched(model);
+  });
+
+  test('a file where the folder should be: false, with no probe', () => {
+    const file = path.join(tmp, 'opencode');
+    fs.writeFileSync(file, '');
+    const model = watched();
+    expect(ef.isFolderWritableWithoutCreating(file, { fs: model })).toBe(false);
+    untouched(model);
+  });
+
+  test('an existing folder is probed, as isFolderWritable probes it', () => {
+    const dir = path.join(tmp, 'oc');
+    fs.mkdirSync(dir);
+    expect(ef.isFolderWritableWithoutCreating(dir)).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    const denied = Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+    const model = { ...fs, writeFileSync: jest.fn(() => { throw denied; }) };
+    expect(ef.isFolderWritableWithoutCreating(dir, { fs: model })).toBe(false);
+    expect(model.writeFileSync).toHaveBeenCalledWith(expect.stringContaining(path.join(dir, '.amicus-write-probe-')), '', { flag: 'wx' });
+  });
+
+  test('a folder whose state cannot be read (not ENOENT): false, never a throw', () => {
+    const model = { ...watched(), statSync: () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); } };
+    expect(ef.isFolderWritableWithoutCreating(path.join(tmp, 'oc'), { fs: model })).toBe(false);
+    untouched(model);
+  });
+});
+
 describe('NPM_ARGS', () => {
   test('is the exact argument list, plugin last at the given version', () => {
     expect(ef.NPM_ARGS(V)).toEqual(ARGS);

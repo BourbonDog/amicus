@@ -222,7 +222,9 @@ function prepareEngine({ notify = () => {}, force = false, env = process.env, de
 
 /**
  * Synchronous: true when preparation is off, or when none is running and every engine folder is prepared
- * or is one amicus cannot write (skipped, as the engine skips it; probed only when not prepared).
+ * or is one amicus cannot write (skipped, as the engine skips it). Read-only: writability is
+ * engine-prepare-folder.js :: isFolderWritableWithoutCreating, so a missing folder is never made (it counts as
+ * unprepared and writable) and only an existing unprepared one is probed.
  * @param {{env?: object, deps?: {engineFolders?: Function, isFolderPrepared?: Function, isFolderWritable?: Function,
  *   homedir?: Function, fs?: object}}} [opts]
  * @returns {boolean}
@@ -232,7 +234,7 @@ function isEngineReady({ env = process.env, deps = {} } = {}) {
   if (running) { return false; }
   try {
     const ok = deps.isFolderPrepared || ef.isFolderPrepared;
-    const writable = deps.isFolderWritable || ef.isFolderWritable;
+    const writable = deps.isFolderWritable || ef.isFolderWritableWithoutCreating;
     return folderList(env, deps).every((f) => ok(f, { fs: deps.fs }) || !writable(f, { fs: deps.fs }));
   } catch {
     return false;

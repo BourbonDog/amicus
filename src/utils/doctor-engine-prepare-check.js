@@ -12,6 +12,8 @@
  * A folder that is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable)
  * is skipped, as prepareEngine and the engine skip it: the row names it as skipped and never warns for it,
  * and neither `--fix` nor `amicus init` (cli-handlers-init.js, through preparedMessage) calls it prepared.
+ * Plain doctor is read-only: it decides writability with engine-prepare-folder.js ::
+ * isFolderWritableWithoutCreating, so a missing folder is never made (it counts as unprepared and writable).
  */
 'use strict';
 
@@ -28,8 +30,9 @@ function mods(d) {
     disabled: d.preparationDisabled || ((env) => prep.preparationDisabled(env) || prep.preparationDisabled(process.env)),
     prepareEngine: d.prepareEngine || prep.prepareEngine,
     engineFolders: d.engineFolders || folder.engineFolders,
-    isPrepared: d.isFolderPrepared || folder.isFolderPrepared,
-    isWritable: d.isFolderWritable || folder.isFolderWritable,
+    isPrepared: (f) => (d.isFolderPrepared || folder.isFolderPrepared)(f, { fs: d.fs }),
+    isWritable: (f) => (d.isFolderWritable || folder.isFolderWritable)(f, { fs: d.fs }), // after a preparation (--fix, init)
+    mayWrite: (f) => (d.isFolderWritable || folder.isFolderWritableWithoutCreating)(f, { fs: d.fs }), // plain doctor: read-only
     readFailure: d.readFailureRecord || prep.readFailureRecord,
     writeStderr: d.writeStderr || ((text) => process.stderr.write(text)),
   };
@@ -38,12 +41,12 @@ function mods(d) {
 /**
  * Each folder as prepareEngine sees it: prepared; skipped (not prepared, and amicus cannot write it,
  * probed only for a folder that is not prepared); or unprepared (not prepared and writable: the only kind
- * that warns).
+ * that warns). `writable` is m.isWritable after a preparation, m.mayWrite on plain doctor's read-only path.
  */
-function sortFolders(folders, m) {
+function sortFolders(folders, m, writable = m.isWritable) {
   const s = { prepared: [], skipped: [], unprepared: [] };
   for (const f of folders) {
-    if (m.isPrepared(f)) { s.prepared.push(f); } else if (m.isWritable(f)) { s.unprepared.push(f); } else { s.skipped.push(f); }
+    if (m.isPrepared(f)) { s.prepared.push(f); } else if (writable(f)) { s.unprepared.push(f); } else { s.skipped.push(f); }
   }
   return s;
 }
@@ -89,7 +92,7 @@ function preparationOff(d = {}) { return mods(d).disabled(d.env || process.env);
 /**
  * @param {{env?: object, fix?: boolean, preparationDisabled?: (env: object) => boolean, prepareEngine?: Function,
  *   engineFolders?: Function, isFolderPrepared?: Function, isFolderWritable?: Function, readFailureRecord?: Function,
- *   writeStderr?: (text: string) => void}} d doctor deps (every function injectable)
+ *   writeStderr?: (text: string) => void, fs?: object}} d doctor deps (every function injectable; `fs` is the folder checks')
  * @returns {Promise<{id: string, name: string, status: 'ok'|'warn', message: string, hint: string|null, fixed?: boolean}>}
  */
 async function evaluateEnginePrepared(d) {
@@ -99,7 +102,7 @@ async function evaluateEnginePrepared(d) {
     return { ...ROW, status: 'ok', message: 'preparation turned off (AMICUS_ENGINE_PREPARE=0)', hint: null };
   }
   if (d.fix) { return fixIt(m, env); }
-  const s = sortFolders(m.engineFolders({ env }), m);
+  const s = sortFolders(m.engineFolders({ env }), m, m.mayWrite);
   if (s.unprepared.length === 0) {
     return { ...ROW, status: 'ok', message: readyText(s), hint: null };
   }
