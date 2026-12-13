@@ -27,6 +27,8 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { envPathKey, setEnvPath } = require('../src/utils/program-path');
+// The machine's npm-cli.js: npm_execpath, next to node, or the npm on PATH (R14; unit-tested in its own file).
+const { findNpmCli } = require('./helpers/find-npm-cli');
 
 const NPM_PIN = '11.16.0';
 const NPM_INSTALL_TIMEOUT_MS = 120000; // the pinned npm's download and install
@@ -38,22 +40,6 @@ const PLUGIN = '@opencode-ai/plugin';
 const MARK = 'ENGINE_PREPARE_NPM_EXEC_RESULT ';
 /** npm 11.16's refusal of a project-scoped install with allow-scripts set (not npm 10's "being ignored" warning). */
 const REFUSED = /EALLOWSCRIPTS|allow-scripts is not allowed/i;
-
-/** The machine's npm-cli.js: from npm_execpath when it names one, else the npm installed next to the node binary. */
-function findNpmCli() {
-  const candidates = [];
-  const viaEnv = process.env.npm_execpath;
-  if (viaEnv && /npm-cli\.js$/i.test(viaEnv)) { candidates.push(viaEnv); }
-  const nodeDir = path.dirname(process.execPath);
-  candidates.push(process.platform === 'win32'
-    ? path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js')
-    : path.join(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'));
-  const found = candidates.find((p) => fs.existsSync(p));
-  if (!found) {
-    throw new Error(`npm-cli.js not found (looked in: ${candidates.join(', ')}); this guard cannot run without the real npm, and is never skipped`);
-  }
-  return found;
-}
 
 /** The parent's environment without every inherited npm_* setting, so the injection can only come from the sandbox .npmrc. */
 function cleanEnv() {
