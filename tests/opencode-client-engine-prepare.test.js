@@ -198,3 +198,74 @@ describe('prepareBeforeEngineStart stops npm when the process is told to end (H4
     expect(counts(proc)).toEqual([0, 0, 0, 0]);
   });
 });
+
+/**
+ * K2 (council round 3): one guarded entry, engine-prepare-cli.js :: prepareGuarded: prepareEngine(options) under the
+ * same refcounted end-of-process guard. The engine start, `amicus init`, `doctor --fix` and the MCP server's background
+ * preparation all go through it (the last three are pinned in their own test files). `proc` is an injected emitter and
+ * `kill` a spy: no real signal is sent or listened for.
+ */
+describe('prepareGuarded: the one guarded entry (K2)', () => {
+  const EVENTS = ['SIGTERM', 'SIGINT', 'SIGHUP', 'exit'];
+  const fakeProc = () => Object.assign(new EventEmitter(), { pid: 4321, kill: jest.fn() });
+  const counts = (proc) => EVENTS.map((e) => proc.listenerCount(e));
+
+  it('runs prepareEngine\'s options (without the guard\'s seams) under the guard, and returns its result', async () => {
+    const proc = fakeProc();
+    const notify = () => {};
+    let during;
+    const prepare = jest.fn(async () => { during = counts(proc); return { state: 'prepared', ms: 5, folders: [] }; });
+    const r = await cli.prepareGuarded({ proc, abort: jest.fn(), prepare, notify, force: true, env: { A: '1' } });
+    expect(r).toEqual({ state: 'prepared', ms: 5, folders: [] });
+    expect(prepare).toHaveBeenCalledWith({ notify, force: true, env: { A: '1' } });
+    expect(during).toEqual([1, 1, 1, 1]);
+    expect(counts(proc)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('the default preparation is engine-prepare.js :: prepareEngine, and the default abort its abortPreparation', async () => {
+    const ep = require('../src/utils/engine-prepare');
+    const abort = jest.spyOn(ep, 'abortPreparation').mockImplementation(() => {});
+    const proc = fakeProc();
+    proc.on('SIGTERM', () => {}); // another listener: no re-raise
+    const prepare = jest.spyOn(ep, 'prepareEngine').mockImplementation(async () => { proc.emit('SIGTERM'); return { state: 'ready', folders: [] }; });
+    const notify = () => {};
+    expect(await cli.prepareGuarded({ proc, notify })).toEqual({ state: 'ready', folders: [] });
+    expect(prepare).toHaveBeenCalledWith({ notify });
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(proc.kill).not.toHaveBeenCalled();
+  });
+
+  it('a throw from the preparation is passed on, and the listeners are removed', async () => {
+    const proc = fakeProc();
+    await expect(cli.prepareGuarded({ proc, abort: jest.fn(), prepare: () => { throw new Error('sync'); } })).rejects.toThrow('sync');
+    await expect(cli.prepareGuarded({ proc, abort: jest.fn(), prepare: async () => { throw new Error('async'); } })).rejects.toThrow('async');
+    expect(counts(proc)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('it shares one guard with an engine start\'s preparation: a signal is re-raised exactly once', async () => {
+    const proc = fakeProc();
+    const abort = jest.fn();
+    const gates = [];
+    const prepare = () => new Promise((resolve) => { gates.push(resolve); });
+    const ended = [];
+    proc.kill.mockImplementation((pid, sig) => { if (proc.listenerCount(sig) > 0) { proc.emit(sig); } else { ended.push(sig); } });
+    const a = cli.prepareGuarded({ proc, abort, prepare });
+    const b = cli.prepareBeforeEngineStart({ proc, abort, prepare });
+    expect(counts(proc)).toEqual([1, 1, 1, 1]);
+    proc.emit('SIGHUP');
+    expect(ended).toEqual(['SIGHUP']);
+    expect(abort).toHaveBeenCalledTimes(1);
+    for (const resolve of gates) { resolve({ state: 'failed' }); }
+    await Promise.all([a, b]);
+    expect(counts(proc)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('the engine start goes through it (opencode-client.js :: startServer -> prepareBeforeEngineStart)', async () => {
+    const spy = jest.spyOn(cli, 'prepareGuarded');
+    const prepare = async () => ({ state: 'ready' });
+    await start(prepare);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ notify: expect.any(Function), prepare }));
+    expect(events).toEqual(['create']);
+  });
+});

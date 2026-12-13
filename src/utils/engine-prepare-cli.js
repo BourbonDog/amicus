@@ -10,8 +10,14 @@
  *
  * While it prepares, a process told to end stops npm first (guardEndOfProcess): npm is a plain child, and
  * nothing else stops it when this process dies (an MCP amicus_abort signalling a CLI child, a SIGTERM, a SIGHUP).
+ * prepareGuarded is that guard around engine-prepare.js :: prepareEngine, and the one entry every caller that
+ * prepares goes through (K2): this engine start, `amicus init` (cli-handlers-init.js), `doctor --fix`
+ * (doctor-engine-prepare-check.js) and the MCP server's background preparation (mcp-engine-prepare.js ::
+ * startBackgroundPreparation).
  */
 'use strict';
+
+const ep = require('./engine-prepare');
 
 const surfaced = new Set();
 
@@ -77,21 +83,35 @@ function report(line) {
 }
 
 /**
- * @param {{prepare?: (opts: {notify: (line: string) => void}) => Promise<unknown>, proc?: object, abort?: () => void}} [opts]
- *   `prepare` is the test seam (startServer's options._prepareEngine); the default is engine-prepare.js ::
- *   prepareEngine. `proc` (default: process) and `abort` (default: engine-prepare.js :: abortPreparation) are
- *   guardEndOfProcess's seams.
- * @returns {Promise<void>}
+ * prepareEngine(options) under the end-of-process guard (guardEndOfProcess), shared and refcounted with every other
+ * preparation in this process (J2): the one guarded entry (K2). Its result is prepareEngine's, which never rejects; a
+ * throw from the `prepare` seam is passed on, after the guard is removed.
+ * @param {{proc?: object, abort?: () => void, prepare?: (opts: object) => Promise<object>, notify?: Function,
+ *   force?: boolean, env?: object, deps?: object}} [options] prepareEngine's options, plus the guard's seams: `proc`
+ *   (default: process), `abort` (default: engine-prepare.js :: abortPreparation) and `prepare` (default:
+ *   engine-prepare.js :: prepareEngine), none of which reach prepareEngine
+ * @returns {Promise<object>} prepareEngine's result
  */
-async function prepareBeforeEngineStart({ prepare, proc = process, abort } = {}) {
-  let unguard = () => {};
+async function prepareGuarded({ proc = process, abort, prepare, ...options } = {}) {
+  const unguard = guardEndOfProcess(proc, abort || (() => ep.abortPreparation()));
   try {
-    unguard = guardEndOfProcess(proc, abort || (() => require('./engine-prepare').abortPreparation()));
-    const run = prepare || require('./engine-prepare').prepareEngine;
-    await run({ notify: report });
-  } catch { /* an engine start never fails on its preparation */ } finally {
+    return await (prepare || ep.prepareEngine)(options);
+  } finally {
     unguard();
   }
+}
+
+/**
+ * @param {{prepare?: (opts: {notify: (line: string) => void}) => Promise<unknown>, proc?: object, abort?: () => void}} [opts]
+ *   `prepare` is the test seam (startServer's options._prepareEngine); the default is engine-prepare.js ::
+ *   prepareEngine. `proc` and `abort` are prepareGuarded's seams.
+ * @returns {Promise<void>}
+ */
+async function prepareBeforeEngineStart({ prepare, proc, abort } = {}) {
+  try {
+    // Through module.exports, so a test can see that the engine start takes the one guarded entry.
+    await module.exports.prepareGuarded({ notify: report, proc, abort, prepare });
+  } catch { /* an engine start never fails on its preparation */ }
 }
 
 /** Test seam: forget which lines this process has printed, and any guard left behind. */
@@ -100,4 +120,4 @@ function _resetForTests() {
   shared = null;
 }
 
-module.exports = { prepareBeforeEngineStart, _resetForTests };
+module.exports = { prepareBeforeEngineStart, prepareGuarded, _resetForTests };

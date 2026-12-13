@@ -297,6 +297,30 @@ describe('handleInit', () => {
       }
     });
 
+    // K2 (council round 3): init's step prepares through engine-prepare-cli.js :: prepareGuarded, so an init killed
+    // while npm runs stops npm first. The entry point is a spy: nothing is prepared and no listener is added.
+    test('by default the step goes through engine-prepare-cli.js :: prepareGuarded', async () => {
+      jest.resetModules();
+      jest.doMock('../src/utils/claude-register', () => ({
+        installSkill: () => {}, installCouncilSkill: () => {}, registerClaudeCode: () => 'added',
+        registerClaudeDesktop: () => 'added', migrateLegacyMcp: () => {}, MCP_CONFIG: {},
+      }));
+      jest.doMock('../src/cli-handlers-doctor', () => ({ runDoctorChecks: async () => [] }));
+      jest.doMock('../src/utils/doctor-summary', () => ({ summarizeDoctor: () => '' }));
+      const cli = require('../src/utils/engine-prepare-cli');
+      const guarded = jest.spyOn(cli, 'prepareGuarded').mockResolvedValue({ state: 'ready', folders: [] });
+      const out = [];
+      const { handleInit } = require('../src/cli-handlers-init');
+      try {
+        await handleInit({ _: ['init'], json: true }, { emitJson: (o) => out.push(o), print: () => {}, preparationDisabled: () => false });
+        expect(guarded).toHaveBeenCalledTimes(1);
+        expect(guarded).toHaveBeenCalledWith({ notify: expect.any(Function) });
+        expect(out[0].steps.engine).toBe('already prepared');
+      } finally {
+        jest.restoreAllMocks();
+      }
+    });
+
     test('--json prints no notices (stdout is the JSON)', async () => {
       const { printed, out } = await run({ json: true }, async ({ notify }) => { notify('Preparing the engine.'); return { state: 'prepared', ms: 1000, folders: [] }; });
       expect(printed).toEqual([]);

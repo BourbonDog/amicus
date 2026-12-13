@@ -10,6 +10,7 @@
  * the variable.
  */
 
+const EventEmitter = require('events');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -80,7 +81,8 @@ describe('startBackgroundPreparation', () => {
     const { startBackgroundPreparation } = loadModule({ prepareEngine });
     const stderr = { write: jest.fn() };
     const stdout = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    expect(startBackgroundPreparation({ stderr })).toBeUndefined();
+    const proc = Object.assign(new EventEmitter(), { pid: 4321, kill: jest.fn() }); // the guard's: never the real process
+    expect(startBackgroundPreparation({ stderr, proc })).toBeUndefined();
     expect(prepareEngine).toHaveBeenCalledTimes(1);
     notify(LINES.START('/home/u/.config/opencode'));
     notify(LINES.DONE(6));
@@ -142,6 +144,53 @@ describe('startBackgroundPreparation', () => {
     expect(stderr.write).not.toHaveBeenCalled();
     expect(ep.preparationState()).toEqual({ state: 'disabled' });
     expect(mod.enginePreparationNotice()).toBeNull();
+  });
+});
+
+/**
+ * K2 (council round 3): the background preparation goes through engine-prepare-cli.js :: prepareGuarded, so the server
+ * stops npm on SIGHUP and on `exit` too, which its own handlers (SIGTERM, SIGINT) do not cover. With the server's
+ * handlers present the guard only aborts on those two and never re-raises (the existing "other listener" rule). The
+ * process is an injected emitter and its `kill` a spy: no real signal is sent or listened for.
+ */
+describe('startBackgroundPreparation is guarded (K2)', () => {
+  const fakeProc = () => Object.assign(new EventEmitter(), { pid: 4321, kill: jest.fn() });
+
+  test('it calls engine-prepare-cli.js :: prepareGuarded with its notice sink', () => {
+    let cli;
+    let mod;
+    jest.isolateModules(() => {
+      cli = require('../src/utils/engine-prepare-cli');
+      jest.spyOn(cli, 'prepareGuarded').mockResolvedValue({ state: 'ready', folders: [] });
+      mod = require('../src/mcp-engine-prepare');
+    });
+    const proc = fakeProc();
+    mod.startBackgroundPreparation({ stderr: { write: () => true }, proc });
+    expect(cli.prepareGuarded).toHaveBeenCalledTimes(1);
+    expect(cli.prepareGuarded).toHaveBeenCalledWith({ notify: expect.any(Function), proc, abort: undefined });
+  });
+
+  test('with the server\'s SIGTERM/SIGINT handlers present: those abort only, never re-raised; SIGHUP and exit abort too', () => {
+    const abortPreparation = jest.fn();
+    const { startBackgroundPreparation } = loadModule({ prepareEngine: () => new Promise(() => {}), abortPreparation }); // never settles
+    const proc = fakeProc();
+    const server = { SIGTERM: jest.fn(), SIGINT: jest.fn() }; // mcp-server.js :: startMcpServer's handlers, added first
+    proc.on('SIGTERM', server.SIGTERM);
+    proc.on('SIGINT', server.SIGINT);
+    startBackgroundPreparation({ stderr: { write: () => true }, proc });
+    expect(['SIGTERM', 'SIGINT', 'SIGHUP', 'exit'].map((e) => proc.listenerCount(e))).toEqual([2, 2, 1, 1]);
+    proc.emit('SIGTERM');
+    proc.emit('SIGINT');
+    expect(abortPreparation).toHaveBeenCalledTimes(2);
+    expect(proc.kill).not.toHaveBeenCalled();
+    expect([server.SIGTERM.mock.calls.length, server.SIGINT.mock.calls.length]).toEqual([1, 1]);
+    proc.emit('exit', 0);
+    expect(abortPreparation).toHaveBeenCalledTimes(3);
+    expect(proc.kill).not.toHaveBeenCalled();
+    proc.emit('SIGHUP'); // no handler of the server's: aborted, then raised again so the process ends as it would have
+    expect(abortPreparation).toHaveBeenCalledTimes(4);
+    expect(proc.kill.mock.calls).toEqual([[4321, 'SIGHUP']]);
+    expect(proc.listeners('SIGTERM')).toEqual([server.SIGTERM]);
   });
 });
 
@@ -362,6 +411,20 @@ describe('mcp-server.js :: startMcpServer and its signal handlers', () => {
       jest.doMock('../src/mcp-engine-prepare', () => ({ ...jest.requireActual('../src/mcp-engine-prepare'), startBackgroundPreparation: start }));
     });
     expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  // K2: the guard decides at the moment it is added whether a signal has another listener. The server's SIGTERM and
+  // SIGINT handlers are already there when the background preparation starts, so the guard never re-raises those.
+  test('the background preparation starts after the SIGTERM/SIGINT handlers are added', async () => {
+    let seen = null;
+    const start = jest.fn(() => {
+      seen = ['SIGTERM', 'SIGINT'].map((sig) => process.listeners(sig).filter((l) => !baseline[sig].includes(l)).length);
+    });
+    await startServer(() => {
+      jest.doMock('../src/mcp-engine-prepare', () => ({ ...jest.requireActual('../src/mcp-engine-prepare'), startBackgroundPreparation: start }));
+    });
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([1, 1]);
   });
 
   test.each(['SIGTERM', 'SIGINT'])('%s stops the preparation (npm and its lock) before the shared engine shuts down', async (sig) => {

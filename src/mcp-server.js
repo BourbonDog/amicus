@@ -1674,7 +1674,6 @@ async function startMcpServer() {
         `[amicus] update available: v${updateInfo.current} -> v${updateInfo.latest}\n`);
     }
   }).catch(() => { /* advisory only */ });
-  startBackgroundPreparation(); // the engine's plugin package, fire-and-forget: Notice lines on stderr (mcp-engine-prepare.js)
 
   for (const tool of getTools()) {
     const register = (name) => server.registerTool(
@@ -1694,6 +1693,9 @@ async function startMcpServer() {
     sharedServer.shutdown();
     process.exit(0);
   });
+  // The engine's plugin package, fire-and-forget: Notice lines on stderr. After the handlers above, so its guard only
+  // aborts on SIGTERM/SIGINT and never raises them again; it covers SIGHUP and exit (mcp-engine-prepare.js :: startBackgroundPreparation).
+  startBackgroundPreparation();
   const transport = new StdioServerTransport();
   await server.connect(transport);
   process.stderr.write('[amicus] MCP server running on stdio\n');

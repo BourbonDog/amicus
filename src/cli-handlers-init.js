@@ -21,7 +21,8 @@ function realDeps() {
     summarizeDoctor: (c) => require('./utils/doctor-summary').summarizeDoctor(c),
     print: (l) => process.stdout.write(`${l}\n`),
     emitJson: (o) => process.stdout.write(`${JSON.stringify(o, null, 2)}\n`),
-    prepareEngine: (o) => require('./utils/engine-prepare').prepareEngine(o),
+    // K2: through the one guarded entry, so an init killed while npm runs stops npm first.
+    prepareEngine: (o) => require('./utils/engine-prepare-cli').prepareGuarded(o),
   };
 }
 
@@ -49,7 +50,8 @@ function runStep(steps, key, fn) {
 }
 
 /**
- * Prepare the engine's config folders (utils/engine-prepare.js :: prepareEngine). Notices are printed as
+ * Prepare the engine's config folders (utils/engine-prepare.js :: prepareEngine, through the guarded entry
+ * utils/engine-prepare-cli.js :: prepareGuarded). Notices are printed as
  * `  Notice: <line>` unless --json (stdout is the JSON; the step value carries the result). A ready or
  * prepared result is worded by utils/doctor-engine-prepare-check.js :: preparedMessage, as `doctor --fix`
  * words it: a folder amicus cannot write is named as skipped, never as prepared. Never throws.

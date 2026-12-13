@@ -30,7 +30,8 @@ function mods(d) {
     // doctor's test deps pass `env: {}`) never turns preparation back on where the process turned it off, as
     // tests/setup/global-setup.js does for every unit run. `d.preparationDisabled` replaces the whole decision.
     disabled: d.preparationDisabled || ((env) => prep.preparationDisabled(env) || prep.preparationDisabled(process.env)),
-    prepareEngine: d.prepareEngine || prep.prepareEngine,
+    // K2: --fix prepares through the one guarded entry, so a doctor killed while npm runs stops npm first.
+    prepareEngine: d.prepareEngine || ((o) => require('./engine-prepare-cli').prepareGuarded(o)),
     engineFolders: d.engineFolders || folder.engineFolders,
     isPrepared: (f) => (d.isFolderPrepared || folder.isFolderPrepared)(f, { fs: d.fs }),
     isWritable: (f) => (d.isFolderWritable || folder.isFolderWritable)(f, { fs: d.fs }), // after a preparation (--fix, init)

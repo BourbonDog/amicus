@@ -251,6 +251,23 @@ describe('a folder another amicus is installing into (K1)', () => {
   });
 });
 
+/**
+ * K2 (council round 3): `doctor --fix` prepares through engine-prepare-cli.js :: prepareGuarded, so a doctor killed
+ * while npm runs stops npm first. The entry point is a spy: nothing is prepared and no listener is added.
+ */
+describe('doctor --fix goes through the guarded entry (K2)', () => {
+  test('by default --fix calls prepareGuarded with force, the env and the notice sink', async () => {
+    const cli = require('../src/utils/engine-prepare-cli');
+    const guarded = jest.spyOn(cli, 'prepareGuarded').mockResolvedValue({ state: 'prepared', ms: 2000, folders: [] });
+    const d = deps({ fix: true });
+    delete d.prepareEngine;
+    const row = await evaluateEnginePrepared(d);
+    expect(guarded).toHaveBeenCalledTimes(1);
+    expect(guarded).toHaveBeenCalledWith({ force: true, env: ON, notify: expect.any(Function) });
+    expect(row).toMatchObject({ status: 'ok', fixed: true, message: 'prepared in 2 s' });
+  });
+});
+
 /** Final review I2: `doctor --fix` prepares visibly, on stderr; stdout stays the report or the JSON. */
 describe('doctor --fix notices', () => {
   test('START then DONE go to the injected stderr as "Notice: <line>", each once, and nothing to stdout', async () => {

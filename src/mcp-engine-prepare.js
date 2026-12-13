@@ -3,8 +3,10 @@
  * background and shows the stage, and no tool call waits for it.
  *
  * - startBackgroundPreparation: mcp-server.js :: startMcpServer starts utils/engine-prepare.js :: prepareEngine
- *   once, fire-and-forget, beside the update check. Its lines go to stderr as `Notice: <line>` (the client's MCP
- *   log), never to stdout: under MCP, stdout is the protocol.
+ *   once, fire-and-forget, after its SIGTERM/SIGINT handlers, through utils/engine-prepare-cli.js :: prepareGuarded
+ *   (K2): npm is also stopped on SIGHUP and on `exit`, which those handlers do not cover, and since they are there
+ *   first the guard never raises SIGTERM or SIGINT again. Its lines go to stderr as `Notice: <line>` (the client's
+ *   MCP log), never to stdout: under MCP, stdout is the protocol.
  * - withEnginePreparation: amicus_status's payload (a session, a wave, a council run) with the stage. While
  *   preparing it says so, and drops the stall fields of a run that started since the preparation began
  *   (startedSince): such a run waits on the preparation lock, so its silence is the preparation, not a stall. A
@@ -17,12 +19,13 @@
  * The rest of the wiring is in mcp-server.js: amicus_start's in-process branch is taken only when
  * utils/engine-prepare.js :: isEngineReady says so (otherwise its spawn branch returns at once and the child waits
  * on the lock), and SIGTERM/SIGINT call utils/engine-prepare.js :: abortPreparation before the shared engine shuts
- * down. Everything reads the real environment: AMICUS_ENGINE_PREPARE=0 (set for unit runs by
+ * down (the background preparation's guard adds SIGHUP and `exit`). Everything reads the real environment: AMICUS_ENGINE_PREPARE=0 (set for unit runs by
  * tests/setup/global-setup.js) leaves the stage 'disabled', so all of it does nothing.
  */
 'use strict';
 
 const ep = require('./utils/engine-prepare');
+const cli = require('./utils/engine-prepare-cli');
 const ef = require('./utils/engine-prepare-folder');
 const { agentLine } = require('./mcp-agent-doc');
 
@@ -33,16 +36,18 @@ const STALL_KEYS = ['stalled', 'stalledForSeconds'];
 let failedNoticeShown = false; // this process has put the failed line on a tool result
 
 /**
- * Start preparing the engine in the background. Returns at once; never throws, and leaves no rejection.
- * @param {{stderr?: {write: (text: string) => unknown}}} [opts] where each line goes, as `Notice: <line>`
+ * Start preparing the engine in the background, through the guarded entry (utils/engine-prepare-cli.js ::
+ * prepareGuarded). Returns at once; never throws, and leaves no rejection.
+ * @param {{stderr?: {write: (text: string) => unknown}, proc?: object, abort?: () => void}} [opts] `stderr`: where
+ *   each line goes, as `Notice: <line>`; `proc` and `abort`: prepareGuarded's guard seams
  * @returns {void}
  */
-function startBackgroundPreparation({ stderr = process.stderr } = {}) {
+function startBackgroundPreparation({ stderr = process.stderr, proc, abort } = {}) {
   const notify = (line) => {
     try { stderr.write(`Notice: ${line}\n`); } catch { /* a closed stderr never stops preparation */ }
   };
   try {
-    Promise.resolve(ep.prepareEngine({ notify })).catch(() => { /* prepareEngine never rejects; this is a guard */ });
+    Promise.resolve(cli.prepareGuarded({ notify, proc, abort })).catch(() => { /* prepareEngine never rejects; this is a guard */ });
   } catch { /* the server starts whatever preparation does */ }
 }
 
