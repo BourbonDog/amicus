@@ -17,8 +17,9 @@
  *   (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
  *   is already a code trust root: the engine loads plugins and tools from it. npm's stdout is never
  *   inherited or piped: under MCP the parent's stdout is the protocol. npm's environment never carries
- *   npm_config_allow_scripts (npmEnv: EALLOWSCRIPTS under npx). npm run through a shell (npm.cmd on
- *   Windows) is never started in a network-share folder, which cmd.exe cannot use as its working folder.
+ *   npm_config_allow_scripts (engine-prepare-npm.js :: npmEnv: EALLOWSCRIPTS under npx). npm run through a
+ *   shell (npm.cmd on Windows) is never started in a network-share folder, which cmd.exe cannot use as its
+ *   working folder. What npm is given and what its exit says live in engine-prepare-npm.js.
  * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
  *   is stopped.
  */
@@ -28,14 +29,13 @@ const fsDefault = require('fs');
 const os = require('os');
 const path = require('path');
 const { collapseExcerpt } = require('./text-sanitize');
+const { STDERR_TAIL_CHARS, npmEnv, exitCause, interrupted } = require('./engine-prepare-npm');
 
 const PLUGIN = '@opencode-ai/plugin';
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 const NOT_STARTED = 'npm could not be started from its installed location';
 const STOPPED = 'the preparation was stopped';
 const VERSION_UNREAD = 'the engine version could not be read';
-/** How much of npm's stderr is kept: a cause quotes only its last line. */
-const STDERR_TAIL_CHARS = 16384;
 
 /**
  * The engine's config folders amicus prepares, absolute, in the engine's order, without duplicates (by
@@ -122,37 +122,6 @@ function engineVersion(deps = {}) {
   return valid(declared) ? declared : null;
 }
 
-/** npm's closing line, which names its log file, never the cause (npm 10+ adds the path; npm 7-9 put it on the next line). */
-const LOG_TRAILER = /^npm (?:error|ERR!) A complete log of this run can be found in/i;
-
-/**
- * The last non-empty line of `text` before npm's log trailer (LOG_TRAILER; the whole text when there is
- * none, or when the trailer is all there is), ANSI and control characters removed, collapsed, at most 200
- * characters.
- */
-function lastLine(text) {
-  const lines = text.split(/\r\n|\r|\n/).map((l) => collapseExcerpt(l)).filter(Boolean);
-  const trailer = lines.findLastIndex((l) => LOG_TRAILER.test(l));
-  return (trailer > 0 ? lines[trailer - 1] : lines[lines.length - 1]) || '';
-}
-
-/** npm_config_allow_scripts in any case, `-` or `_` (npm reads both). */
-const ALLOW_SCRIPTS_KEY = /^npm_config_allow[-_]scripts$/i;
-
-/**
- * npm's environment: a copy of `env` without npm_config_allow_scripts, every other key as given. npm exec,
- * npm run and npx (the MCP server runs under `npx -y amicus@latest`) put the user's .npmrc `allow-scripts`
- * into a child's environment under that key, and npm 11.16 refuses it for a project-scoped install: exit 1,
- * `error code EALLOWSCRIPTS`, "--allow-scripts is not allowed in project-scoped installs" (measured
- * 2026-12-12: 0.85 s under `npm exec`, success in 5.4 s under plain node). `--ignore-scripts` makes the
- * setting moot here, and npm still reads the user's .npmrc itself.
- */
-function npmEnv(env) {
-  const out = {};
-  for (const [key, value] of Object.entries(env)) { if (!ALLOW_SCRIPTS_KEY.test(key)) { out[key] = value; } }
-  return out;
-}
-
 /** How long the synchronous taskkill may take before it is given up. */
 const TASKKILL_TIMEOUT_MS = 5000;
 
@@ -206,22 +175,12 @@ function isFolderWritable(dir, { fs = fsDefault } = {}) {
   }
 }
 
-/** The cause for an npm that exited unsuccessfully: its code (or signal) and its last stderr line. */
-function exitCause(code, sig, tail) {
-  const shown = code === null || code === undefined ? sig : code;
-  const line = lastLine(tail);
-  return line ? `npm exited with code ${shown}: ${line}` : `npm exited with code ${shown}`;
-}
-
-/** npm ended by a signal, by exit 130 (SIGINT caught) or by 0xC000013A (a Windows console Ctrl+C, either sign). */
-const interrupted = (code, sig) => (code === null || code === undefined ? Boolean(sig) : [130, 3221225786, -1073741510].includes(code));
-
 /**
  * Start npm and watch it until it exits, its time is up or `signal` aborts; `done` gets the result once.
  * The clock is read once a second (at most), so a clock past the time limit stops npm within a second.
  * npm is never detached: in a process group of its own (POSIX) a terminal's Ctrl+C would not reach it, and it
  * would go on installing after amicus died while the next run read the lock as stale. So a Ctrl+C that amicus
- * survives (a council run's SIGINT handler) ends npm: `interrupted` gives `stopped`, as an abort does, and no
+ * survives (a council run's SIGINT handler) ends npm: engine-prepare-npm.js :: interrupted gives `stopped`, as an abort does, and no
  * failure is recorded. The time limit's kill is ours and keeps its cause (settled before npm closes). Exit 0
  * counts only when the folder then passes isFolderPrepared: an inherited npm_config_dry_run exits 0 having written nothing.
  */
@@ -275,7 +234,7 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
  *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,
  *   isFolderWritable?: Function, isFolderPrepared?: Function, platform?: string, spawnSync?: Function}}} opts
  *   (platform and spawnSync: killTree's)
- *   `env` is npm's environment, copied without npm_config_allow_scripts (npmEnv), never changed; an aborted
+ *   `env` is npm's environment, copied without npm_config_allow_scripts (engine-prepare-npm.js :: npmEnv), never changed; an aborted
  *   `signal` stops npm.
  * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string, stopped?: true}>} stopped: aborted or interrupted
  */

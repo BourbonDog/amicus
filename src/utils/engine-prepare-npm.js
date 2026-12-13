@@ -1,0 +1,71 @@
+/**
+ * What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of
+ * engine-prepare-folder.js to keep that file under the 300-line gate. engine-prepare-folder.js :: runNpmInstall
+ * uses all of it:
+ * - npmEnv: npm's environment, without npm_config_allow_scripts.
+ * - exitCause: the cause for an npm that exited unsuccessfully, from its last stderr line.
+ * - interrupted: whether npm was ended by an interrupt (a Ctrl+C), which is a stop, not a failure.
+ * Nothing here starts, stops or signals a process, and nothing throws.
+ */
+'use strict';
+
+const { collapseExcerpt } = require('./text-sanitize');
+
+/** How much of npm's stderr is kept: a cause quotes only its last line. */
+const STDERR_TAIL_CHARS = 16384;
+
+/** npm's closing line, which names its log file, never the cause (npm 10+ adds the path; npm 7-9 put it on the next line). */
+const LOG_TRAILER = /^npm (?:error|ERR!) A complete log of this run can be found in/i;
+
+/**
+ * The last non-empty line of `text` before npm's log trailer (LOG_TRAILER; the whole text when there is
+ * none, or when the trailer is all there is), ANSI and control characters removed, collapsed, at most 200
+ * characters.
+ */
+function lastLine(text) {
+  const lines = text.split(/\r\n|\r|\n/).map((l) => collapseExcerpt(l)).filter(Boolean);
+  const trailer = lines.findLastIndex((l) => LOG_TRAILER.test(l));
+  return (trailer > 0 ? lines[trailer - 1] : lines[lines.length - 1]) || '';
+}
+
+/** npm_config_allow_scripts in any case, `-` or `_` (npm reads both). */
+const ALLOW_SCRIPTS_KEY = /^npm_config_allow[-_]scripts$/i;
+
+/**
+ * npm's environment: a copy of `env` without npm_config_allow_scripts, every other key as given. npm exec,
+ * npm run and npx (the MCP server runs under `npx -y amicus@latest`) put the user's .npmrc `allow-scripts`
+ * into a child's environment under that key, and npm 11.16 refuses it for a project-scoped install: exit 1,
+ * `error code EALLOWSCRIPTS`, "--allow-scripts is not allowed in project-scoped installs" (measured
+ * 2026-12-12: 0.85 s under `npm exec`, success in 5.4 s under plain node). `--ignore-scripts` makes the
+ * setting moot here, and npm still reads the user's .npmrc itself.
+ * @param {object} env
+ * @returns {object}
+ */
+function npmEnv(env) {
+  const out = {};
+  for (const [key, value] of Object.entries(env)) { if (!ALLOW_SCRIPTS_KEY.test(key)) { out[key] = value; } }
+  return out;
+}
+
+/**
+ * The cause for an npm that exited unsuccessfully: its code (or signal) and its last stderr line.
+ * @param {number|null|undefined} code
+ * @param {string|null|undefined} sig
+ * @param {string} tail npm's stderr (its last STDERR_TAIL_CHARS)
+ * @returns {string}
+ */
+function exitCause(code, sig, tail) {
+  const shown = code === null || code === undefined ? sig : code;
+  const line = lastLine(tail);
+  return line ? `npm exited with code ${shown}: ${line}` : `npm exited with code ${shown}`;
+}
+
+/**
+ * npm ended by a signal, by exit 130 (SIGINT caught) or by 0xC000013A (a Windows console Ctrl+C, either sign).
+ * @param {number|null|undefined} code
+ * @param {string|null|undefined} sig
+ * @returns {boolean}
+ */
+const interrupted = (code, sig) => (code === null || code === undefined ? Boolean(sig) : [130, 3221225786, -1073741510].includes(code));
+
+module.exports = { STDERR_TAIL_CHARS, npmEnv, exitCause, interrupted };
