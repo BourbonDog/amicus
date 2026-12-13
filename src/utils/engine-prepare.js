@@ -89,11 +89,11 @@ function writableOrSkipped(ctx, folder) {
  * checked again, and (without `force`) a failure recorded within the last 24 h stands: a holder that failed
  * while this one waited, or the record this run met before it waited on a live holder (H5). npm is not run.
  * The lock wait (WAIT said once) and npm get the time left to ctx.deadline; with none left, OUT_OF_TIME, which
- * `recorded` keeps out of the failure record (ruling R3): no npm ran on this folder, so there is no evidence npm cannot
+ * `noRecord` keeps out of the failure record (ruling R3): no npm ran on this folder, so there is no evidence npm cannot
  * prepare it, and the next run gives it a full PREPARE_TIMEOUT_MS (an npm that runs out of time there IS recorded).
  */
 async function prepareFolder(ctx, folder, version) {
-  if (ctx.now() >= ctx.deadline) { return { error: OUT_OF_TIME, recorded: true }; } // not attempted: no lock, no npm
+  if (ctx.now() >= ctx.deadline) { return { error: OUT_OF_TIME, noRecord: true }; } // not attempted: no lock, no npm
   const wait = LINES.WAIT(folder);
   const lock = await takeLock(ctx, folder, () => { ctx.say(wait); setState('preparing', wait, ctx.now); });
   if (lock.error) { return lock; }
@@ -104,7 +104,7 @@ async function prepareFolder(ctx, folder, version) {
     const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
     if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return { skipped: rec }; }
     const left = ctx.deadline - ctx.now();
-    if (left <= 0) { return { error: OUT_OF_TIME, recorded: true }; } // the lock came free only at the deadline: as R2
+    if (left <= 0) { return { error: OUT_OF_TIME, noRecord: true }; } // the lock came free only at the deadline: as R2
     ctx.say(LINES.START(folder));
     setState('preparing', LINES.START(folder), ctx.now);
     // Whole seconds, rounded up: npm's cause names its limit in seconds (engine-prepare-folder.js :: superviseNpm).
@@ -116,17 +116,18 @@ async function prepareFolder(ctx, folder, version) {
     // held (`finally` releases it): a process that takes the lock next finds it and says SKIPPED, never a second npm.
     const stopped = ctx.controller.signal.aborted || r.stopped === true;
     if (!stopped) { writeFailureRecord({ at: ctx.now(), cause: r.cause, folder }); }
-    return { error: r.cause, stopped, recorded: !stopped };
+    return { error: r.cause, stopped, noRecord: true }; // fail writes none: written above, or none is due
   } finally {
     ctx.release = null;
     lock.release();
   }
 }
 
-function fail(ctx, cause, folder, { stopped = false, recorded = false } = {}) {
+/** FAILED. `noRecord`: write no failure record (written already, or none due: R2, R3); `stopped`: say nothing. */
+function fail(ctx, cause, folder, { stopped = false, noRecord = false } = {}) {
   const line = LINES.FAILED(cause);
   if (!stopped) {
-    if (!recorded) { writeFailureRecord({ at: ctx.now(), cause, folder }); }
+    if (!noRecord) { writeFailureRecord({ at: ctx.now(), cause, folder }); }
     ctx.say(line);
     failedShown = true;
   }

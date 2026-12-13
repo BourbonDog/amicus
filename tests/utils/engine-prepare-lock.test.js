@@ -143,9 +143,9 @@ describe('takeLock: the wait ends at the preparation\'s deadline', () => {
   test('the deadline reached with the folder still unprepared: the waiter\'s cause, which names the limit, not a waited time, and is not recorded (R2, R4)', async () => {
     const { ctx, onWait, clock } = waiting({ prepared: false });
     // R4: the wait was only the 200 s left of the preparation's 300 s, so the cause names the limit that ran out.
-    // `recorded`: engine-prepare.js :: fail writes no record for it; the holder records its own outcome (R2).
+    // `noRecord`: engine-prepare.js :: fail writes no record for it; the holder records its own outcome (R2).
     const cause = `another amicus was still preparing ${folder} when this preparation's 300 s ran out`;
-    expect(await takeLock(ctx, folder, onWait)).toEqual({ error: cause, recorded: true });
+    expect(await takeLock(ctx, folder, onWait)).toEqual({ error: cause, noRecord: true });
     expect(clock()).toBe(ctx.deadline);
     expect(ctx.acquire).toHaveBeenCalledTimes(201); // at the start, then once a second to the deadline
     expect(onWait).toHaveBeenCalledTimes(1);
