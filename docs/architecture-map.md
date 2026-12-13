@@ -303,6 +303,7 @@ src/
 │   ├── engine-path-first.js  # The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH.
 │   ├── engine-prepare-cli.js  # The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits
 │   ├── engine-prepare-folder.js  # The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)).
+│   ├── engine-prepare-lock.js  # One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under
 │   ├── engine-prepare-npm.js  # What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of
 │   ├── engine-prepare-record.js  # Engine preparation's failure record (BACKLOG B-CL-32 (a)).
 │   ├── engine-prepare.js  # Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)).
@@ -958,6 +959,7 @@ evals/
 | `utils/engine-path-first.js` | The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH. | `withEngineFirstOnPath()`, `engineFolderRefusal()`, `refuseEngineFolder()`, `ENGINE_COMMAND`, `ENGINE_FILE_EXCEPTIONS` |
 | `utils/engine-prepare-cli.js` | The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits | `prepareBeforeEngineStart()`, `_resetForTests()` |
 | `utils/engine-prepare-folder.js` | The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)). | `engineFolders()`, `isFolderPrepared()`, `isFolderWritable()`, `isFolderWritableWithoutCreating()`, `NPM_ARGS()` |
+| `utils/engine-prepare-lock.js` | One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under | `lockKey()`, `lockHeld()`, `onceRelease()` |
 | `utils/engine-prepare-npm.js` | What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of | `STDERR_TAIL_CHARS`, `npmEnv()`, `exitCause()`, `interrupted()` |
 | `utils/engine-prepare-record.js` | Engine preparation's failure record (BACKLOG B-CL-32 (a)). | `FAILURE_FILE`, `writeFailureRecord()`, `clearFailureRecord()`, `readFailureRecord()` |
 | `utils/engine-prepare.js` | Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)). | `prepareEngine()`, `isEngineReady()`, `preparationState()`, `abortPreparation()`, `readFailureRecord()` |

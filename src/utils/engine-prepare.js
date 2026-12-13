@@ -18,7 +18,8 @@
  *   FAILED says nothing more. Inside those 24 h a folder whose lock a live process holds (a doctor --fix
  *   installing) is waited for first, and skipped only if still unprepared then. A success removes the
  *   record, and so does a run that finds every folder prepared (the engine installed its plugin itself).
- * - The lock's key is the folder, lower-cased on win32 (lockKey): two spellings of one folder share one lock.
+ * - The lock's key is the folder, lower-cased on win32 (engine-prepare-lock.js :: lockKey): two spellings of one
+ *   folder share one lock.
  * - Single-flight per process; never rejects, never throws. preparationState is the in-process stage the
  *   MCP server shows; abortPreparation stops npm and releases the lock (MCP shutdown).
  * - AMICUS_ENGINE_PREPARE=0 turns it all off (preparationDisabled): nothing read, written or printed, and
@@ -30,6 +31,7 @@
 const ef = require('./engine-prepare-folder');
 const { FAILURE_FILE, writeFailureRecord, clearFailureRecord, readFailureRecord } = require('./engine-prepare-record');
 const { collapseExcerpt } = require('./text-sanitize');
+const { lockKey, lockHeld, onceRelease } = require('./engine-prepare-lock');
 
 const PREPARE_TIMEOUT_MS = 300000;
 const FAILURE_BACKOFF_MS = 86400000;
@@ -77,19 +79,6 @@ function writableOrSkipped(ctx, folder) {
   return false;
 }
 
-/** The folder's lock key (H6b): lower-cased on win32, as the file system there ignores case. */
-const lockKey = (ctx, folder) => ((ctx.deps.platform || process.platform) === 'win32' ? folder.toLowerCase() : folder);
-
-/** H5: does a live process hold the folder's lock right now? Checked without waiting: a free lock is released at once. */
-function lockHeld(ctx, folder) {
-  try { ctx.acquire({ pkgDir: lockKey(ctx, folder) }).release(); return false; } catch (err) { return Boolean(err && err.code === 'EEXIST'); }
-}
-
-function onceRelease(lock) {
-  let done = false;
-  return () => { if (!done) { done = true; try { lock.release(); } catch { /* the lock goes stale on its own */ } } };
-}
-
 /**
  * The folder's lock, retried every second while a live process holds it (WAIT said once). Returns
  * { release }, { prepared: true } when the holder prepared it, or { error } (with `stopped` on abort).
@@ -99,7 +88,7 @@ async function takeLock(ctx, folder) {
   let waited = false;
   for (;;) {
     if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
-    try { return { release: onceRelease(ctx.acquire({ pkgDir: lockKey(ctx, folder) })) }; } catch (err) {
+    try { return { release: onceRelease(ctx.acquire({ pkgDir: lockKey(folder, ctx.deps.platform) })) }; } catch (err) {
       if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
     }
     if (!waited) {
@@ -182,7 +171,7 @@ async function prepare(ctx) {
   if (pending.length === 0) { return ready(ctx); }
   const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
   // H5: inside the 24 h the folders a live process is preparing are waited for first (prepareFolder skips after).
-  const held = rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS ? pending.filter((f) => lockHeld(ctx, f)) : null;
+  const held = rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS ? pending.filter((f) => lockHeld(ctx.acquire, f, ctx.deps.platform)) : null;
   if (held && held.length === 0) { return skip(ctx, rec); }
   const version = ef.engineVersion(ctx.deps);
   if (!version) { return fail(ctx, VERSION_UNREAD, pending[0]); }
