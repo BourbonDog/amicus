@@ -425,6 +425,21 @@ describe('prepareEngine', () => {
     expect(() => ep.abortPreparation()).not.toThrow(); // nothing running
   });
 
+  // R7.4: an abort while waiting on another process's lock (engine-prepare-lock.js :: takeLock's `stopped` branch).
+  test('abortPreparation during the lock wait: the wait ends at its next try, no FAILED line, no record, no npm', async () => {
+    let t = 1000;
+    const acquire = jest.fn(() => { throw eexist(); });
+    const { deps, calls, notify } = rig({ acquire });
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; if (deps.sleep.mock.calls.length === 2) { ep.abortPreparation(); } });
+    const r = await ep.prepareEngine({ notify, env: ON, deps });
+    expect(r).toEqual({ state: 'failed', ms: 2000, cause: 'the preparation was stopped', folders: [dir] });
+    expect(acquire).toHaveBeenCalledTimes(2); // the abort is seen before a third try
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+    expect(calls.spawn).toEqual([]);
+  });
+
   test('win32: abortPreparation runs taskkill /T /F on the npm pid to completion before it returns and before the lock is released (Review Focus 5)', async () => {
     const order = [];
     const { deps, started, notify } = rig({ close: false, acquire: () => ({ release: () => { order.push('release'); } }) });
