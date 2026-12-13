@@ -1804,6 +1804,11 @@ jobs:
           # one_line: one node call that cleans as the coverage step's JS oneLine does (controls, format and line
           # separator characters become ?, capped at 200 characters). A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
           one_line() { node -e 'const fs = require("fs"); process.stdout.write(Array.from(fs.readFileSync(0, "utf8").replace(/[\r\n`%]/g, "").replace(/:+/g, ":")).slice(0, 200).join("").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "\n");' ; }
+          # print_cli_json (council A2 on PR 355): a failed run prints the CLI's JSON (council-cli.json) for the log,
+          # cleaned as one_line cleans a cause (control, format and line separator characters become ?; newlines and
+          # tabs stay; CR goes), and a line-initial :: (after spaces or tabs) becomes : :, so no line of it can start a
+          # workflow command. If node fails or the file is missing, one fixed line; it never ends the step under set -e.
+          print_cli_json() { node -e 'const fs = require("fs"); process.stdout.write(fs.readFileSync(process.argv[1], "utf8").replace(/\r/g, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\n" || c === "\t" ? c : "?")).replace(/^([ \t]*)::/gm, (m, s) => s + ": :"));' council-cli.json || echo '(council-cli.json could not be printed)'; }
           TREE_DIR="$RUNNER_TEMP/council-tree"
           TREE_ARGS=()
           if [ -f tree-ready ]; then
@@ -1916,11 +1921,11 @@ jobs:
           # chair failure with overallVerdict null, or the cost ceiling hit
           # after the tally existed). Anything else fails the job.
           if [ "$EC" -ne 0 ] && [ "$EC" -ne 2 ]; then
-            echo '::error::council run failed'; cat council-cli.json; exit "$EC"
+            echo '::error::council run failed'; print_cli_json; exit "$EC"
           fi
           if [ ! -f "$RUN_DIR/verdict.json" ] || [ ! -f "$RUN_DIR/run.json" ]; then
             echo "::error::council run exited $EC but the run dir is missing verdict.json/run.json"
-            cat council-cli.json
+            print_cli_json
             exit 1
           fi
           cp council-cli.json "$RUN_DIR/cli-stdout.json"
