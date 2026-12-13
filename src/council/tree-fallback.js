@@ -54,6 +54,23 @@ function dropDefaultTree(o) {
 }
 
 /**
+ * Close an attempt's server and, when the attempt acquired it, drop the run.json record run-server.js ::
+ * acquireRunServer wrote (`sharedServer`, and `sharedServerUnavailable`), so run.json never names a closed server.
+ * Every release before the gate returns goes through here: the restarts' releaseAttempt (whose next attempt writes its
+ * own record) and the #322 throw paths (R15), which call it only for an attempt that holds a server: a start that failed
+ * keeps its true `sharedServerUnavailable`, as nothing follows to write another. checkpoint writes JSON, which drops a
+ * key whose value is undefined (run-state.js :: writeRun), so both keys leave run.json. Best effort; never throws, so a
+ * throw path's original error is the one that propagates.
+ * Named mutant RESTARTLEAKSSERVER: delete the releaseRunServer line.
+ * @param {object} o runCouncil's options (`runDir`)
+ * @param {{sharedServer: object|null, acquired: boolean}} g the attempt
+ */
+async function releaseServer(o, g) {
+  await require('./run-server').releaseRunServer(g.sharedServer).catch(() => {});
+  if (g.acquired) { try { require('./run-state').checkpoint(o.runDir, { sharedServer: undefined, sharedServerUnavailable: undefined }); } catch { /* best effort */ } }
+}
+
+/**
  * @param {object} o runCouncil's options (mutated: seatTools, seatToolsLocal, councilAgents; `tree` dropped on a fallback)
  * @param {object} deps runCouncil's deps (launchers, the server and lister seams; treeNotice: tests)
  * @param {object} degrade the run's degrade sink, for acquireRunServer
@@ -62,10 +79,11 @@ function dropDefaultTree(o) {
 async function seatToolsGate(o, deps, degrade) {
   const held = { cur: null }; // the attempt whose server this gate owns right now (null once released or handed over)
   try { return await gateBody(o, deps, degrade, held); } catch (e) {
-    // #322: a throw anywhere between the server's start and the gate's return releases the server it holds, then rethrows as it is.
+    // #322: a throw anywhere between the server's start and the gate's return releases the server it holds (and its
+    // run.json record, R15), then rethrows as it is.
     const g = held.cur;
     held.cur = null;
-    if (g) { await require('./run-server').releaseRunServer(g.sharedServer).catch(() => {}); }
+    if (g && g.sharedServer) { await releaseServer(o, g); }
     throw e;
   }
 }
@@ -93,9 +111,9 @@ async function gateBody(o, deps, degrade, own) {
     if (st.error) { return { error: st.error, sharedServer: null, acquired: false }; }
     Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents });
     const shared = deps.launchers ? null : await server.acquireRunServer({ ...o, degrade: sink }, { ...deps, routeNoticesSeen: seen });
-    // #322: a throw from here on leaves the acquired server running; release it and rethrow the original error.
+    // #322: a throw from here on leaves the acquired server running; release it (and its record, R15) and rethrow as it is.
     let ev;
-    try { ev = await rst.validateSeatToolsAgainstEngine(o, shared, deps); } catch (e) { await server.releaseRunServer(shared).catch(() => {}); throw e; }
+    try { ev = await rst.validateSeatToolsAgainstEngine(o, shared, deps); } catch (e) { if (shared) { await releaseServer(o, { sharedServer: shared, acquired: true }); } throw e; }
     return { error: ev.error || null, toolsUnlisted: ev.toolsUnlisted === true, sharedServer: shared, acquired: !deps.launchers };
   };
   let gate = await prepare();
@@ -104,8 +122,7 @@ async function gateBody(o, deps, degrade, own) {
   /** Close the refused attempt's server and drop its run.json record (both restarts below). */
   const releaseAttempt = async (g) => {
     if (own.cur === g) { own.cur = null; }
-    await server.releaseRunServer(g.sharedServer);
-    if (g.acquired) { try { require('./run-state').checkpoint(o.runDir, { sharedServer: undefined, sharedServerUnavailable: undefined }); } catch { /* best effort */ } }
+    await releaseServer(o, g);
     heldDegrades.length = 0; // the refused attempt's degrades go with it
   };
   // #307 step 4: the judge agent alone was refused and nobody typed the setting: judges stop reading, the copy stays.
@@ -130,9 +147,8 @@ async function gateBody(o, deps, degrade, own) {
     const reason = refusalReason(gate);
     // A server started with the tree's council agents is closed before the no-tree start. These restarts are the only
     // pre-launch close sites besides run.js's finalize (no leg exists yet). Named mutant RESTARTLEAKSSERVER: delete the
-    // releaseRunServer line in releaseAttempt. The second start's record replaces the first's (never a closed goPid beside
-    // a later failure). checkpoint writes JSON, which drops a key whose value is undefined (run-state.js :: writeRun), so
-    // both keys leave run.json there.
+    // releaseRunServer line in releaseServer. The second start's record replaces the first's (never a closed goPid beside
+    // a later failure): releaseServer drops the first's from run.json.
     await releaseAttempt(gate);
     dropDefaultTree(o);
     // Fix round 1 (minor 1): the run ends with no copy, and the copy-skipped record says why; a judge drop is moot.
