@@ -16,7 +16,8 @@
  *    the id passes 2^53 (measured 2026-12-10 on NTFS, Windows 11: 32 of 100 new files had an id past it, 21 lost
  *    low bits as a number), so two files could compare equal;
  * 4. read from the descriptor in chunks, never by the name again, stopping once more than `maxBytes` has been read
- *    (`too-big`); a short chunk is copied to a buffer of exactly the bytes read, and close it (exactly once on every path).
+ *    (`too-big`); a short chunk is copied to a buffer of exactly the bytes read. The descriptor is closed exactly once
+ *    on every path.
  * Leaf module: fs and ../utils/run-file-write.
  */
 'use strict';
