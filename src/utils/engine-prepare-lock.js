@@ -7,6 +7,8 @@
  * - lockHeld: does a live process hold the lock right now? Checked without waiting (H5): a free lock is taken and
  *   released at once.
  * - takeFolderLock: takes the lock for this process; until its release runs, this process holds that folder's lock.
+ * - takeLock: engine-prepare.js :: prepareFolder's wait for the lock (moved here to keep that file under the gate),
+ *   which ends at the whole preparation's one deadline.
  * - isLockLive (K1): the same question as lockHeld, read-only, asked of a folder that looks prepared, by prepareEngine,
  *   engine-prepare.js :: isEngineReady and the doctor row (doctor-engine-prepare-check.js :: evaluateEnginePrepared).
  */
@@ -14,6 +16,10 @@
 
 /** The lock keys this process holds right now (takeFolderLock, not yet released): isLockLive's own-pid rule (L2). */
 const ownKeys = new Set();
+
+/** How often takeLock tries a busy lock again. */
+const LOCK_RETRY_MS = 1000;
+const STOPPED = 'the preparation was stopped';
 
 /**
  * The folder's lock key (H6b): lower-cased on win32, as the file system there ignores case.
@@ -53,6 +59,38 @@ function takeFolderLock(acquire, folder, platform) {
     ownKeys.delete(key);
     try { lock.release(); } catch { /* the lock goes stale on its own */ }
   };
+}
+
+/**
+ * The folder's lock, tried every LOCK_RETRY_MS while a live process holds it, until ctx.deadline: the whole
+ * preparation's (engine-prepare.js :: context), which every folder's lock wait and npm share, so no folder's wait gets
+ * a fresh limit of its own and the last sleep is cut to the deadline. `onWait` runs once, at the first busy try.
+ * @param {{acquire: Function, controller: AbortController, deps: {platform?: string, fs?: object}, now: () => number,
+ *   sleep: (ms: number) => Promise<void>, isPrepared: Function, started: number, deadline: number}} ctx
+ *   engine-prepare.js :: context
+ * @param {string} folder
+ * @param {() => void} onWait
+ * @returns {Promise<{release: () => void}|{prepared: true}|{error: string, stopped?: true}>} `prepared`: at the
+ *   deadline the folder was prepared (by the holder); `stopped`: aborted
+ */
+async function takeLock(ctx, folder, onWait) {
+  let waited = false;
+  for (;;) {
+    if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
+    try { return { release: takeFolderLock(ctx.acquire, folder, ctx.deps.platform) }; } catch (err) {
+      if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
+    }
+    if (!waited) {
+      waited = true;
+      onWait();
+    }
+    const left = ctx.deadline - ctx.now();
+    if (left <= 0) {
+      if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { prepared: true }; }
+      return { error: `another amicus was still preparing ${folder} after ${(ctx.deadline - ctx.started) / 1000} s` };
+    }
+    await ctx.sleep(Math.min(LOCK_RETRY_MS, left));
+  }
 }
 
 /** The pid a lock file records, or undefined. Reads only; never throws. */
@@ -96,4 +134,4 @@ function isLockLive(folder, { fs = require('fs'), platform } = {}) {
 /** Test seam: forget which locks this process holds. */
 function _resetForTests() { ownKeys.clear(); }
 
-module.exports = { lockKey, lockHeld, takeFolderLock, isLockLive, _resetForTests };
+module.exports = { lockKey, lockHeld, takeFolderLock, takeLock, isLockLive, _resetForTests };

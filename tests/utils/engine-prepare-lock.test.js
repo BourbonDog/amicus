@@ -108,6 +108,48 @@ describe('isLockLive (K1)', () => {
 });
 
 /**
+ * takeLock (moved here from engine-prepare.js): the wait for a folder's lock ends at the preparation's one deadline
+ * (ctx.deadline, engine-prepare.js :: context), never at a fresh limit of its own. Both branches at the deadline: the
+ * holder prepared the folder meanwhile, or it did not. The clock and the sleep are injected; the lock is a seam that is
+ * always busy, so no lock file is made.
+ */
+describe('takeLock: the wait ends at the preparation\'s deadline', () => {
+  const { takeLock } = require('../../src/utils/engine-prepare-lock');
+  const T0 = 2000000;
+  /** A wait that begins 100 s into the preparation, so 200 s remain. */
+  function waiting({ prepared }) {
+    let t = T0;
+    const ctx = {
+      started: T0 - 100000,
+      deadline: T0 - 100000 + 300000,
+      now: () => t,
+      sleep: jest.fn(async (ms) => { t += ms; }),
+      controller: new AbortController(),
+      acquire: jest.fn(() => { throw Object.assign(new Error('held'), { code: 'EEXIST' }); }),
+      deps: {},
+      isPrepared: jest.fn(() => prepared),
+    };
+    return { ctx, onWait: jest.fn(), clock: () => t };
+  }
+
+  test('the deadline reached with the folder prepared meanwhile: prepared', async () => {
+    const { ctx, onWait, clock } = waiting({ prepared: true });
+    expect(await takeLock(ctx, folder, onWait)).toEqual({ prepared: true });
+    expect(clock()).toBe(ctx.deadline);
+    expect(onWait).toHaveBeenCalledTimes(1);
+    expect(ctx.isPrepared.mock.calls).toEqual([[folder, { fs: undefined }]]); // asked once, at the deadline
+  });
+
+  test('the deadline reached with the folder still unprepared: the waiter\'s cause', async () => {
+    const { ctx, onWait, clock } = waiting({ prepared: false });
+    expect(await takeLock(ctx, folder, onWait)).toMatchObject({ error: `another amicus was still preparing ${folder} after 300 s` });
+    expect(clock()).toBe(ctx.deadline);
+    expect(ctx.acquire).toHaveBeenCalledTimes(201); // at the start, then once a second to the deadline
+    expect(onWait).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
  * L2 (pre-merge): this process's own lock never makes a folder look "being prepared" unless this process holds it
  * right now. A lock file with this process's pid that it does not hold is one it failed to remove (the release
  * swallows a failed rmSync); isStaleLock alone would call it live for up to STALE_MS, because its pid is alive.

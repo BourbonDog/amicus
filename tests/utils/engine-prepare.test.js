@@ -566,6 +566,76 @@ describe('since is when the preparation began, not its latest line (J1)', () => 
   });
 });
 
+/**
+ * One deadline for the whole preparation (Review Focus 4): started + PREPARE_TIMEOUT_MS. Every folder's lock wait and
+ * npm share it, so two folders with a slow holder still end within PREPARE_TIMEOUT_MS of the start, and a folder reached
+ * with no time left is not attempted. The clock is injected; npm is a fake (deps.runNpmInstall) that takes the time it
+ * is told to and leaves the folder prepared; the lock is a seam held until the clock reaches its holder's release.
+ */
+describe('one deadline for the whole preparation (Review Focus 4)', () => {
+  const T0 = 9000000;
+  let t;
+  let second;
+  beforeEach(() => {
+    t = T0;
+    second = path.join(tmp, 'second');
+  });
+
+  /** Two pending folders. `held[folder]`: when its holder lets go (Infinity: never); `npm[folder]`: how long npm takes. */
+  function timed({ held = {}, npm = {} } = {}) {
+    const { deps, calls, notify } = rig();
+    deps.engineFolders = () => [dir, second];
+    deps.now = () => t;
+    deps.sleep = jest.fn(async (ms) => { t += ms; });
+    deps.acquireRepairLock = jest.fn(({ pkgDir }) => {
+      const folder = [dir, second].find((f) => lockKeyOf(f) === pkgDir);
+      if (t < (held[folder] || 0)) { throw eexist(); }
+      return { release: () => {} };
+    });
+    deps.runNpmInstall = jest.fn(async (folder) => {
+      t += npm[folder] || 0;
+      writePrepared(folder);
+      return { ok: true, ms: npm[folder] || 0 };
+    });
+    const limits = () => deps.runNpmInstall.mock.calls.map(([f, o]) => [f, o.timeoutMs]);
+    return { deps, calls, notify, limits };
+  }
+
+  test('npm taking 150 s on the first folder: the second folder\'s npm is given the 150 s that remain', async () => {
+    const { deps, notify, limits } = timed({ npm: { [dir]: 150000, [second]: 10000 } });
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'prepared', ms: 160000, folders: [dir, second] });
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 150000]]);
+  });
+
+  test('npm\'s limit is the time that remains rounded up to whole seconds, as its "did not finish within N s" cause names them', async () => {
+    const { deps, notify, limits } = timed({ npm: { [dir]: 150500 } });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 150000]]);
+  });
+
+  test('a lock held 200 s on the first folder: its npm is given the 100 s that remain; npm taking them all, the second folder is not attempted', async () => {
+    const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 100000 } });
+    const cause = 'the preparation did not finish within 300 s';
+    expect(cause).toBe(`the preparation did not finish within ${ep.PREPARE_TIMEOUT_MS / 1000} s`);
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(limits()).toEqual([[dir, 100000]]);
+    expect(deps.acquireRepairLock).not.toHaveBeenCalledWith({ pkgDir: lockKeyOf(second) });
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    // fail's default: recorded, as an npm that ran out of time is (engine-prepare.js :: fail)
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual({ at: T0 + ep.PREPARE_TIMEOUT_MS, cause, folder: second });
+  });
+
+  test('the second folder\'s lock wait gets only what remains: a holder that never lets go ends the preparation at the deadline', async () => {
+    const { deps, calls, notify, limits } = timed({ held: { [second]: Infinity }, npm: { [dir]: 150500 } });
+    const cause = `another amicus was still preparing ${second} after 300 s`;
+    const r = await ep.prepareEngine({ notify, env: ON, deps });
+    expect(r).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(t).toBe(T0 + ep.PREPARE_TIMEOUT_MS); // the last sleep is cut to the deadline
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.WAIT(second), ep.LINES.FAILED(cause)]);
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]);
+  });
+});
+
 describe('a folder amicus cannot write is skipped, as the engine skips it (R8)', () => {
   /** A folder that cannot be created on any platform: its parent is a file. */
   const uncreatable = (name) => {
