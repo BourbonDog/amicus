@@ -73,7 +73,7 @@ The folders are `$XDG_CONFIG_HOME/opencode` (`~/.config/opencode` when that is u
   `Waiting for another amicus to finish preparing the engine (<folder>).`
 - The install finished:
   `Engine prepared in <seconds> s.`
-- The install failed (the cause is the last line of npm's error before the line that names npm's log file, cut to 200 characters):
+- The install failed (the cause is the last line of npm's error before the line that names npm's log file, cut to 200 characters; when npm reports success but the folder still lacks the package, it is `npm finished but <folder> does not hold the plugin package`):
   `Could not prepare the engine (<cause>). The engine will install its plugin itself, so its first request may wait about a minute.`
 - A failure is on record from the last 24 hours, so nothing is tried (`<when>` is a date such as `2026-12-12 09:30 UTC`):
   `The engine is not prepared (last attempt failed <when>: <cause>); run amicus doctor --fix to try again.`
@@ -88,7 +88,7 @@ A failed install never stops the run. The engine then installs the package itsel
 
 **Turn it off.** `AMICUS_ENGINE_PREPARE=0` turns all of it off: nothing is checked, written or printed, and the engine installs the package itself on its first request. See [Configuration](./configuration.md).
 
-**Under MCP.** The MCP server prepares in the background when it starts. No tool call waits for it: while the engine is not prepared, `amicus_start` uses its child-process route, which returns at once, and that child waits for the install. `amicus_status` and `amicus_wait` show `enginePreparation` while it runs, and every tool result carries `Notice: amicus is preparing its engine (one time); runs started now begin when it finishes.`. After a failure the failed line shows only while some engine folder is still unprepared; it goes once the engine has installed its plugin itself. A child that prepares by itself, because the folder was emptied after the server started, shows it only in its `debug.log`.
+**Under MCP.** The MCP server prepares in the background when it starts. No tool call waits for it: while the engine is not prepared, `amicus_start` uses its child-process route, which returns at once, and that child waits for the install. `amicus_status` and `amicus_wait` show `enginePreparation` while it runs, and every tool result carries `Notice: amicus is preparing its engine (one time); runs started now begin when it finishes.`. After a failure the failed line shows only while some engine folder amicus can write is still unprepared; it goes once the engine has installed its plugin itself. A child that prepares by itself, because the folder was emptied after the server started, shows it only in its `debug.log`.
 
 **A trusted project.** Preparation covers the engine's own folders only. A trusted project's `.opencode/` directory (see [Project-level engine configuration](./configuration.md#project-level-engine-configuration)) is still installed into by the engine itself, on the first start that loads it.
 
