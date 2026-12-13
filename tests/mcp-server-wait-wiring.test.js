@@ -375,3 +375,65 @@ describe('shared-server amicus_start settle wiring (Minor #4)', () => {
     });
   });
 });
+
+// BACKLOG B-CL-32 (a): amicus_start never waits on engine preparation. Its in-process branch is taken only when
+// utils/engine-prepare.js :: isEngineReady answers true; otherwise the spawn branch returns at once and its child
+// waits on the preparation lock. Unit runs have AMICUS_ENGINE_PREPARE=0 (isEngineReady true), so the answer is
+// injected here.
+describe('shared-server amicus_start: taken only when the engine is prepared (B-CL-32)', () => {
+  let tmpDir;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-prepare-branch-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    jest.dontMock('../src/utils/engine-prepare');
+    jest.dontMock('child_process');
+    jest.restoreAllMocks();
+    jest.resetModules();
+  });
+
+  /** One headless amicus_start with isEngineReady() answering `ready`: the seams it reached and the record it wrote. */
+  async function startWith(ready) {
+    const seen = {};
+    await jest.isolateModulesAsync(async () => {
+      mockCommonSeams({ runHeadlessImpl: async () => ({ completed: true, summary: 'all done' }) });
+      seen.isEngineReady = jest.fn(() => ready);
+      jest.doMock('../src/utils/engine-prepare', () => ({ ...jest.requireActual('../src/utils/engine-prepare'), isEngineReady: seen.isEngineReady }));
+      seen.spawn = jest.fn(() => ({ pid: 12345, unref: jest.fn() }));
+      jest.doMock('child_process', () => ({ ...jest.requireActual('child_process'), spawn: seen.spawn }));
+      const { SharedServerManager } = require('../src/utils/shared-server');
+      seen.ensureServer = jest.spyOn(SharedServerManager.prototype, 'ensureServer');
+      const { handlers } = require('../src/mcp-server');
+      const claudeCode = { server: { getClientVersion: () => ({ name: 'claude-code', version: '1.0.0' }) } }; // a known client: no detection warning
+      const result = await handlers.amicus_start({ prompt: 'p', noUi: true, model: 'google/gemini-test' }, tmpDir, claudeCode);
+      const { taskId, status } = JSON.parse(result.content[0].text);
+      await drain();
+      Object.assign(seen, { status, meta: readMeta(path.join(tmpDir, '.claude', 'amicus_sessions', taskId)), createSession: require('../src/opencode-client').createSession });
+    });
+    return seen;
+  }
+
+  test('engine not prepared: the spawn branch, without sharedServer.ensureServer', async () => {
+    const seen = await startWith(false);
+    expect(seen.isEngineReady).toHaveBeenCalledTimes(1);
+    expect(seen.ensureServer).not.toHaveBeenCalled();
+    expect(seen.createSession).not.toHaveBeenCalled();
+    expect(seen.spawn).toHaveBeenCalledTimes(1);
+    expect(seen.status).toBe('running');
+    expect(seen.meta.pid).toBe(12345); // the spawn branch's record: the child's pid, no engine session
+    expect(seen.meta).not.toHaveProperty('opencodeSessionId');
+  });
+
+  test('engine prepared: the shared branch runs as today', async () => {
+    const seen = await startWith(true);
+    expect(seen.isEngineReady).toHaveBeenCalledTimes(1);
+    expect(seen.ensureServer).toHaveBeenCalledTimes(1);
+    expect(seen.createSession).toHaveBeenCalledTimes(1);
+    expect(seen.spawn).not.toHaveBeenCalled();
+    expect(seen.meta.pid).toBeNull();
+    expect(seen.meta.opencodeSessionId).toBe('opencode-session-1');
+  });
+});

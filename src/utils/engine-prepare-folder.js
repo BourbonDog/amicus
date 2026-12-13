@@ -1,0 +1,300 @@
+/**
+ * The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)).
+ *
+ * On its first start the engine (opencode-ai) installs its plugin package `@opencode-ai/plugin` into each
+ * config folder it can write to, with npm inside its own process, and a session waits for it (51 s locally,
+ * about 100 s on CI). engine-prepare.js :: prepareEngine installs the package first, with a visible notice;
+ * this module holds what touches one folder:
+ * - engineFolders: the folders the engine installs into that amicus prepares, in the engine's order (the
+ *   global folder, `~/.opencode` when it exists, OPENCODE_CONFIG_DIR). A trusted project's `.opencode/` is
+ *   left to the engine.
+ * - isFolderPrepared: the engine's own skip test. Names only: an older plugin does not make it reinstall.
+ * - isFolderWritable (isFolderWritableWithoutCreating on the read-only paths, which never makes a folder):
+ *   whether amicus can write into a folder (a probe file); a folder it cannot write is skipped, as the engine skips it.
+ * - runNpmInstall: npm found by program-path.js :: commandFor (its installed location, never the working folder), run
+ *   with THE ENGINE FOLDER AS ITS WORKING FOLDER and `--prefix .`, not from neutral-cwd.js :: neutralCwd with
+ *   `--prefix <folder>`: commandFor takes only fixed words (program-path.js :: shellLine), and a Windows path or a path
+ *   with a space is not one. The engine folder is already a code trust root: the engine loads plugins and tools from it.
+ *   npm's stdout is never inherited or piped: under MCP the parent's stdout is the protocol. npm's environment drops
+ *   allow_scripts (EALLOWSCRIPTS under npx), the save types and the workspace settings (engine-prepare-npm.js :: npmEnv).
+ *   npm run through a shell (npm.cmd on Windows) is never started in a network-share folder, which cmd.exe cannot use
+ *   as its working folder. What npm is given and what its exit says live in engine-prepare-npm.js.
+ * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
+ *   is stopped.
+ */
+'use strict';
+
+const fsDefault = require('fs');
+const os = require('os');
+const path = require('path');
+const { collapseExcerpt } = require('./text-sanitize');
+const { STDERR_TAIL_CHARS, npmEnv, exitCause, interrupted } = require('./engine-prepare-npm');
+
+const PLUGIN = '@opencode-ai/plugin';
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
+const NOT_STARTED = 'npm could not be started from its installed location';
+const STOPPED = 'the preparation was stopped';
+const VERSION_UNREAD = 'the engine version could not be read';
+
+/**
+ * The engine's config folders amicus prepares, absolute, in the engine's order, without duplicates (by
+ * resolved path; case-insensitively on win32).
+ * @param {{env?: object, homedir?: () => string, fs?: object}} [opts]
+ * @returns {string[]}
+ */
+function engineFolders({ env = process.env, homedir = os.homedir, fs = fsDefault } = {}) {
+  const home = homedir();
+  const list = [path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode')];
+  const legacy = path.join(home, '.opencode');
+  try { if (fs.statSync(legacy).isDirectory()) { list.push(legacy); } } catch { /* absent: the engine does not use it */ }
+  if (env.OPENCODE_CONFIG_DIR) { list.push(env.OPENCODE_CONFIG_DIR); }
+  const seen = new Set();
+  return list.map((f) => path.resolve(f)).filter((f) => {
+    const key = process.platform === 'win32' ? f.toLowerCase() : f;
+    if (seen.has(key)) { return false; }
+    seen.add(key);
+    return true;
+  });
+}
+
+function readJson(fs, file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+
+/** package.json's dependencies; a folder without package.json counts as `{}` (the engine writes one). */
+function declaredDependencies(fs, dir) {
+  let pkg;
+  try { pkg = readJson(fs, path.join(dir, 'package.json')); } catch (err) {
+    if (err && err.code === 'ENOENT') { return {}; }
+    throw err;
+  }
+  const deps = pkg && pkg.dependencies;
+  return deps && typeof deps === 'object' ? deps : {};
+}
+
+/**
+ * True exactly when the engine would skip its install: `node_modules` is a folder, and the lock's root
+ * entry (`packages[''].dependencies`) lists, by name, every dependency package.json names, the plugin
+ * included. Missing or invalid files give false, never a throw.
+ * @param {string} dir
+ * @param {{fs?: object}} [opts]
+ * @returns {boolean}
+ */
+function isFolderPrepared(dir, { fs = fsDefault } = {}) {
+  try {
+    if (!fs.statSync(path.join(dir, 'node_modules')).isDirectory()) { return false; }
+    const lock = readJson(fs, path.join(dir, 'package-lock.json'));
+    const root = lock && lock.packages && lock.packages[''];
+    const locked = root && root.dependencies;
+    if (!locked || typeof locked !== 'object') { return false; }
+    const names = new Set([...Object.keys(declaredDependencies(fs, dir)), PLUGIN]);
+    return [...names].every((name) => Object.prototype.hasOwnProperty.call(locked, name));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * npm's arguments, exactly, for the plugin at the engine's version. Every word is a fixed word (program-path.js ::
+ * shellLine), so the version must be a plain release or prerelease number. The words before the package spec pin the
+ * install's own semantics on npm's command line, which outranks an inherited npm_config_* setting (dry_run,
+ * package_lock_only, package_lock=false, global, location=global, save=false would leave no plugin or put it elsewhere;
+ * location=global sets `global` past --no-global, so --location=user too). No save type is pinned (L1): npm refuses any
+ * .npmrc save-dev/-optional/-peer line, even `=false`, beside --save-prod; engine-prepare-npm.js :: npmEnv drops the env's.
+ * --ignore-scripts is deliberate (K4): the engine's own installer (opencode-ai 1.18.15: npm's Arborist with
+ * `ignoreScripts: true`, measured at design time) skips install scripts too, so amicus installs what the engine would.
+ * @param {string} version
+ * @returns {string[]}
+ */
+function NPM_ARGS(version) {
+  if (typeof version !== 'string' || !VERSION.test(version)) {
+    throw new Error(`not an engine version: ${collapseExcerpt(version, 40)}`);
+  }
+  return ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
+    '--fetch-timeout=30000', '--fetch-retries=1',
+    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', '--location=user', `${PLUGIN}@${version}`];
+}
+
+/** npm put the plugin's own files in place: `node_modules/@opencode-ai/plugin/package.json` is a file. Never throws. */
+function pluginInstalled(dir, fs) {
+  try { return fs.statSync(path.join(dir, 'node_modules', PLUGIN, 'package.json')).isFile(); } catch { return false; }
+}
+
+/**
+ * The engine's version, for the plugin npm installs: engine-skew.js :: installedEngineVersion, else the
+ * declared `opencode-ai` version, else null (neither is a version NPM_ARGS accepts). Never throws.
+ * @param {{installedEngineVersion?: () => (string|undefined), declaredVersion?: string}} [deps]
+ * @returns {string|null}
+ */
+function engineVersion(deps = {}) {
+  const valid = (v) => typeof v === 'string' && VERSION.test(v);
+  let installed;
+  try { installed = (deps.installedEngineVersion || require('./engine-skew').installedEngineVersion)(); } catch { installed = undefined; }
+  if (valid(installed)) { return installed; }
+  const declared = 'declaredVersion' in deps ? deps.declaredVersion : require('../../package.json').dependencies['opencode-ai'];
+  return valid(declared) ? declared : null;
+}
+
+/** How long the synchronous taskkill may take before it is given up. */
+const TASKKILL_TIMEOUT_MS = 5000;
+
+/**
+ * Stop npm and every process it started, before returning (synchronous), so a caller that releases the lock
+ * or exits right after leaves nothing running. win32: System32's taskkill /T /F by its absolute path, run to
+ * completion (spawnSync, at most TASKKILL_TIMEOUT_MS). npm.cmd runs under cmd.exe, so npm's node is a
+ * grandchild that the exit of this process does not take down (libuv's job object reaches direct children
+ * only); an asynchronous taskkill lost that race to an MCP shutdown's immediate exit (measured 2026-12-12:
+ * the grandchild survived 3/3, and died 3/3 with this). Elsewhere SIGKILL to npm's own pid: it is never
+ * started detached (superviseNpm), so it has no process group of its own, and under --ignore-scripts it
+ * starts no children. Only a pid that may be signalled (abort-coordinator.js :: isSignallablePid); never throws.
+ * @param {number} pid the npm child this process started (its in-memory handle's pid)
+ * @param {{platform?: string, spawnSync?: Function}} [deps]
+ */
+function killTree(pid, { platform = process.platform, spawnSync } = {}) {
+  const ac = require('./abort-coordinator');
+  if (!ac.isSignallablePid(pid)) { return; }
+  if (platform !== 'win32') {
+    ac.killPidHard(pid);
+    return;
+  }
+  const exe = require('./program-path').system32Exe('taskkill');
+  if (!exe) { return; }
+  try {
+    (spawnSync || require('child_process').spawnSync)(exe, ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: TASKKILL_TIMEOUT_MS });
+  } catch { /* best effort: the stop has already been decided and is reported */ }
+}
+
+/**
+ * Can amicus write into `dir`, as npm must? The preparation path's writability check: prepareEngine
+ * (engine-prepare.js) skips a folder it rejects, as the engine skips a folder it cannot write, and
+ * runNpmInstall refuses one; the read-only callers use isFolderWritableWithoutCreating, which probes only an
+ * existing folder through this. A missing folder is created (recursively, as npm and the engine would); one
+ * that cannot be created is not writable. Then an empty probe file (`.amicus-write-probe-<pid>-<hex>`,
+ * exclusive create) is written into the folder and removed at once. A probe, not `fs.accessSync(W_OK)`: on
+ * Windows that sees only the read-only attribute, not the folder's permissions (measured 2026-12-12: under a
+ * deny-write ACL it passed while the probe got EPERM). Never throws.
+ * @param {string} dir
+ * @param {{fs?: object}} [opts]
+ * @returns {boolean}
+ */
+function isFolderWritable(dir, { fs = fsDefault } = {}) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, `.amicus-write-probe-${process.pid}-${require('crypto').randomBytes(4).toString('hex')}`);
+    fs.writeFileSync(probe, '', { flag: 'wx' });
+    try { fs.rmSync(probe, { force: true }); } catch { /* the folder took a write: still writable */ }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A path that does not exist: ENOENT, or ENOTDIR (a file is in its way, on POSIX). */
+const absent = (err) => Boolean(err) && (err.code === 'ENOENT' || err.code === 'ENOTDIR');
+
+/**
+ * The read-only form of isFolderWritable, shared by the read-only callers (engine-prepare.js :: isEngineReady,
+ * which every MCP amicus_start calls, and the plain doctor row, doctor-engine-prepare-check.js ::
+ * evaluateEnginePrepared) so they cannot drift. A MISSING folder is never made: it counts as writable when its
+ * nearest existing ancestor is a folder (the engine creates its own folder; prepareEngine makes it before npm
+ * runs), and not writable when that ancestor is a file. Only an EXISTING folder is probed, by isFolderWritable
+ * (whose mkdir is then a no-op). A file at the path, or a path whose state cannot be read, is not writable. Never throws.
+ * @param {string} dir
+ * @param {{fs?: object}} [opts]
+ * @returns {boolean}
+ */
+function isFolderWritableWithoutCreating(dir, { fs = fsDefault } = {}) {
+  try {
+    return fs.statSync(dir).isDirectory() && isFolderWritable(dir, { fs });
+  } catch (err) {
+    if (!absent(err)) { return false; }
+  }
+  for (let p = dir; path.dirname(p) !== p;) {
+    p = path.dirname(p);
+    try { return fs.statSync(p).isDirectory(); } catch (err) { if (!absent(err)) { return false; } }
+  }
+  return false;
+}
+
+/**
+ * Start npm and watch it until it exits, its time is up or `signal` aborts; `done` gets the result once.
+ * The clock is read once a second (at most), so a clock past the time limit stops npm within a second.
+ * npm is never detached: in a process group of its own (POSIX) a terminal's Ctrl+C would not reach it, and it
+ * would go on installing after amicus died while the next run read the lock as stale. So a Ctrl+C that amicus
+ * survives (a council run's SIGINT handler) ends npm: engine-prepare-npm.js :: interrupted gives `stopped`, as an abort does, and no
+ * failure is recorded. The time limit's kill is ours and keeps its cause (settled before npm closes). Exit 0
+ * counts only when the folder then passes isFolderPrepared AND holds the plugin's own package.json (pluginInstalled):
+ * a dry run exits 0 having written nothing, and a lock-only run writes a lock that lists the plugin with no plugin files.
+ */
+function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, done) {
+  let child = null;
+  let tail = '';
+  let timer = null;
+  let settled = false;
+  const finish = (result) => {
+    if (settled) { return; }
+    settled = true;
+    if (timer) { clearInterval(timer); }
+    if (signal) { signal.removeEventListener('abort', onAbort); }
+    done({ ...result, ms: now() - start });
+  };
+  const stop = (cause, extra) => {
+    const kill = deps.killTree || ((pid) => killTree(pid, { platform: deps.platform, spawnSync: deps.spawnSync }));
+    try { kill(child.pid); } catch { /* best effort */ }
+    finish({ ok: false, cause, ...extra });
+  };
+  function onAbort() { stop(STOPPED, { stopped: true }); }
+  try {
+    child = (deps.spawn || require('child_process').spawn)(cmd.command, cmd.args, {
+      cwd: dir, env, stdio: ['ignore', 'ignore', 'pipe'], shell: cmd.shell, windowsHide: true, detached: false,
+    });
+    child.on('error', () => finish({ ok: false, cause: NOT_STARTED }));
+  } catch {
+    finish({ ok: false, cause: NOT_STARTED });
+    return;
+  }
+  if (child.stderr) {
+    if (typeof child.stderr.setEncoding === 'function') { child.stderr.setEncoding('utf8'); }
+    child.stderr.on('data', (d) => { tail = (tail + String(d)).slice(-STDERR_TAIL_CHARS); });
+  }
+  const prepared = () => (deps.isFolderPrepared || isFolderPrepared)(dir, { fs: deps.fs }) && pluginInstalled(dir, deps.fs || fsDefault);
+  child.on('close', (code, sig) => {
+    if (interrupted(code, sig)) { finish({ ok: false, stopped: true, cause: `npm was interrupted (${sig || code})` }); return; }
+    if (code !== 0) { finish({ ok: false, cause: exitCause(code, sig, tail) }); return; }
+    finish(prepared() ? { ok: true } : { ok: false, cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)` });
+  });
+  timer = setInterval(() => { if (now() - start >= timeoutMs) { stop(`npm did not finish within ${timeoutMs / 1000} s`); } },
+    Math.max(1, Math.min(1000, timeoutMs)));
+  if (typeof timer.unref === 'function') { timer.unref(); }
+  if (signal) { signal.addEventListener('abort', onAbort, { once: true }); }
+}
+
+/**
+ * Install the plugin package into `dir` with npm; ok only when npm exits 0 AND `dir` is then prepared, the plugin's
+ * own package.json included. Never throws.
+ * @param {string} dir the engine folder: npm's working folder, never an argument
+ * @param {{version: string, timeoutMs?: number, env?: object, signal?: AbortSignal,
+ *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,
+ *   isFolderWritable?: Function, isFolderPrepared?: Function, platform?: string, spawnSync?: Function}}} opts
+ *   (platform and spawnSync: killTree's)
+ *   `env` is npm's environment, copied without the keys engine-prepare-npm.js :: npmEnv drops, never changed; an aborted
+ *   `signal` stops npm.
+ * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string, stopped?: true}>} stopped: aborted or interrupted
+ */
+function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, signal, deps = {} } = {}) {
+  const now = deps.now || Date.now;
+  const start = now();
+  const fail = (cause, extra) => Promise.resolve({ ok: false, ms: now() - start, cause, ...extra });
+  let args;
+  try { args = NPM_ARGS(version); } catch { return fail(VERSION_UNREAD); }
+  // Defensive: prepareEngine never chooses a folder this check rejects (engine-prepare.js :: prepare).
+  if (!(deps.isFolderWritable || isFolderWritable)(dir, { fs: deps.fs })) { return fail(`the folder ${dir} cannot be written`); }
+  let cmd;
+  try { cmd = (deps.commandFor || require('./program-path').commandFor)('npm', args); } catch { cmd = null; }
+  if (!cmd) { return fail(NOT_STARTED); }
+  // npm.cmd runs under cmd.exe, which cannot use a network share (\\server\share) as its working folder: it
+  // runs in %SystemRoot% instead, where `--prefix .` would install into C:\Windows. Nothing is started.
+  if (cmd.shell && /^[\\/]{2}/.test(dir)) { return fail(`npm cannot run in the network-share folder ${dir} on Windows`); }
+  if (signal && signal.aborted) { return fail(STOPPED, { stopped: true }); }
+  return new Promise((resolve) => superviseNpm({ dir, cmd, env: npmEnv(env), timeoutMs, signal, deps, now, start }, resolve));
+}
+
+module.exports = { engineFolders, isFolderPrepared, isFolderWritable, isFolderWritableWithoutCreating, NPM_ARGS, runNpmInstall, killTree, engineVersion };

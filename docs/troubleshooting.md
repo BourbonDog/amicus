@@ -54,6 +54,46 @@ Your keys and past sessions are not deleted by this swap, but v2.0.0 no longer r
 
 ---
 
+## Preparing the engine
+
+On its first start the OpenCode engine installs one package, `@opencode-ai/plugin`, into its configuration folders, with npm running inside the engine. A session that starts then waits on it, and the engine says nothing (measured: about 51 s). Amicus now does that install itself, once, before the engine starts, and says so. The install runs `npm install` for that package at the engine's own version, with `--ignore-scripts`, into each engine folder that lacks it. `--ignore-scripts` is deliberate: the engine's own installer skips install scripts too, so amicus installs exactly what the engine itself would, and a dependency that needs an install script was never built by the engine either. A folder counts as prepared, as the engine itself counts it, when it holds `node_modules` and a `package-lock.json` whose root entry lists, by name, the package and every dependency the folder's `package.json` names. So a dependency you add to that `package.json` yourself (a plugin of your own, for example) without running `npm install` in the folder makes it unprepared: `amicus doctor` warns, and the next preparation runs npm there. A folder another amicus is installing into right now (a live process holds its preparation lock) is not prepared either, even when it already looks prepared, because npm makes `node_modules` before it finishes: an engine start waits for that install, then checks the folder again.
+
+The folders are `$XDG_CONFIG_HOME/opencode` (`~/.config/opencode` when that is unset), `~/.opencode` when it exists, and `$OPENCODE_CONFIG_DIR` when it is set. A folder amicus cannot write to is skipped, as the engine skips it: no line is printed for it, and `amicus doctor` names it as skipped instead of warning.
+
+**The lines.** Each is printed as `Notice: <line>`; where it goes depends on what prepares:
+
+- An engine start (any command that starts the engine): stderr.
+- `amicus doctor --fix`: stderr, while it prepares; stdout keeps the report, or the JSON with `--json`.
+- `amicus init`: stdout, indented (`  Notice: <line>`), before the step list. With `--json` they are not printed: stdout is the JSON, and the `engine` step carries the result.
+- The MCP server: the server's stderr (the client's MCP log).
+
+- Start of the install, once per folder:
+  `Preparing the engine (one time): installing its plugin package into <folder>.`
+- Another amicus is already preparing that folder; this one waits, then goes on:
+  `Waiting for another amicus to finish preparing the engine (<folder>).`
+- The install finished:
+  `Engine prepared in <seconds> s.`
+- The install failed (the cause is the last line of npm's error before the line that names npm's log file, cut to 200 characters; when npm reports success but the folder is still not prepared, or holds no `node_modules/@opencode-ai/plugin/package.json`, it is `npm finished but <folder> is still not prepared (the plugin package is not in its lock file or its node_modules)`):
+  `Could not prepare the engine (<cause>). The engine will install its plugin itself, so its first request may wait about a minute.`
+- A failure is on record from the last 24 hours, so nothing is tried (`<when>` is a date such as `2026-12-12 09:30 UTC`):
+  `The engine is not prepared (last attempt failed <when>: <cause>); run amicus doctor --fix to try again.`
+
+A failed install never stops the run. The engine then installs the package itself, as it always did. After a failure amicus does not try again for 24 hours: the failure is recorded in `engine-prepare-failure.json` in the amicus config folder, and each process that meets it says so once. A run that waited on another amicus's install and finds that it failed meanwhile does not retry; it shows the last line once.
+
+**Check or retry.**
+
+- `amicus doctor` has an "Engine prepared" row. It is `warn` when a folder amicus can write is unprepared, with the last failure and the hint to run `amicus doctor --fix`; a folder another amicus is installing into right now reads `not prepared: <folder> (another amicus is preparing it now)`. A folder amicus cannot write is never a warning: the row is `ok` and says `skipped: amicus cannot write <folder> (the engine skips it too)`. Plain `amicus doctor` creates no folder: one that does not exist yet counts as a folder amicus can write (so unprepared) unless a file stands in its path.
+- `amicus doctor --fix` prepares at once, even inside the 24 hours, and prints the lines above while it does.
+- `amicus init` has an `engine` step: `already prepared`, `prepared in <N> s`, `turned off` or `failed: <cause>`. When a folder was skipped because amicus cannot write it, the step names it in the doctor row's words: in place of `already prepared`, or after `prepared in <N> s`. Within 24 hours of a failure it reports `failed: <cause>` and does not retry. It never changes whether `init` succeeded.
+
+**Turn it off.** `AMICUS_ENGINE_PREPARE=0` turns all of it off: nothing is checked, written or printed, and the engine installs the package itself on its first request. See [Configuration](./configuration.md).
+
+**Under MCP.** The MCP server prepares in the background when it starts. No tool call waits for it: while the engine is not prepared, `amicus_start` uses its child-process route, which returns at once, and that child waits for the install. `amicus_status` and `amicus_wait` show `enginePreparation` while it runs, and every tool result carries `Notice: amicus is preparing its engine (one time); runs started now begin when it finishes.`. After a failure the failed line shows only while some engine folder amicus can write is still unprepared; it goes once the engine has installed its plugin itself. A child that prepares by itself, because the folder was emptied after the server started, shows it only in its `debug.log`.
+
+**A trusted project.** Preparation covers the engine's own folders only. A trusted project's `.opencode/` directory (see [Project-level engine configuration](./configuration.md#project-level-engine-configuration)) is still installed into by the engine itself, on the first start that loads it.
+
+---
+
 ## Auth / 401 Errors
 
 **Symptom:** `401 Unauthorized`, `invalid_api_key`, or `OPENROUTER_API_KEY is not set`.

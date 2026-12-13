@@ -1,0 +1,99 @@
+/**
+ * One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under
+ * the 300-line gate. The lock itself is engine-lock.js :: acquireRepairLock, keyed by lockKey; engine-prepare.js ::
+ * prepareEngine takes it, waits on it and releases it.
+ * - lockKey: the folder, lower-cased on win32 (H6b), as the file system there ignores case: two spellings of one
+ *   folder share one lock.
+ * - lockHeld: does a live process hold the lock right now? Checked without waiting (H5): a free lock is taken and
+ *   released at once.
+ * - takeFolderLock: takes the lock for this process; until its release runs, this process holds that folder's lock.
+ * - isLockLive (K1): the same question as lockHeld, read-only, asked of a folder that looks prepared, by prepareEngine,
+ *   engine-prepare.js :: isEngineReady and the doctor row (doctor-engine-prepare-check.js :: evaluateEnginePrepared).
+ */
+'use strict';
+
+/** The lock keys this process holds right now (takeFolderLock, not yet released): isLockLive's own-pid rule (L2). */
+const ownKeys = new Set();
+
+/**
+ * The folder's lock key (H6b): lower-cased on win32, as the file system there ignores case.
+ * @param {string} folder
+ * @param {string} [platform] default: process.platform
+ * @returns {string}
+ */
+const lockKey = (folder, platform) => ((platform || process.platform) === 'win32' ? folder.toLowerCase() : folder);
+
+/**
+ * H5: does a live process hold the folder's lock right now? Checked without waiting: a free lock is released at once.
+ * @param {(opts: {pkgDir: string}) => {release: () => void}} acquire engine-lock.js :: acquireRepairLock or a seam
+ * @param {string} folder
+ * @param {string} [platform]
+ * @returns {boolean}
+ */
+function lockHeld(acquire, folder, platform) {
+  try { acquire({ pkgDir: lockKey(folder, platform) }).release(); return false; } catch (err) { return Boolean(err && err.code === 'EEXIST'); }
+}
+
+/**
+ * Take the folder's lock for this process. Throws as `acquire` throws (EEXIST while a live process holds it). Until the
+ * returned release runs, this process holds the folder's lock (isLockLive counts a lock file with its pid as live).
+ * @param {(opts: {pkgDir: string}) => {release: () => void}} acquire engine-lock.js :: acquireRepairLock or a seam
+ * @param {string} folder
+ * @param {string} [platform]
+ * @returns {() => void} the lock's release, run at most once; a throw is swallowed (the lock goes stale on its own)
+ */
+function takeFolderLock(acquire, folder, platform) {
+  const key = lockKey(folder, platform);
+  const lock = acquire({ pkgDir: key });
+  ownKeys.add(key);
+  let done = false;
+  return () => {
+    if (done) { return; }
+    done = true;
+    ownKeys.delete(key);
+    try { lock.release(); } catch { /* the lock goes stale on its own */ }
+  };
+}
+
+/** The pid a lock file records, or undefined. Reads only; never throws. */
+function recordedPid(fs, file) {
+  try {
+    const meta = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    return meta && typeof meta === 'object' ? meta.pid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * K1: does a live process hold the folder's preparation lock right now? npm makes node_modules before it finishes, so a
+ * folder whose package-lock.json survived while its node_modules was deleted passes engine-prepare-folder.js ::
+ * isFolderPrepared while another amicus is still installing into it; such a folder is not prepared yet. True when the
+ * lock file for the folder's key (lockKey, engine-lock.js :: lockPathFor) exists and engine-lock.js :: isStaleLock
+ * says it is not stale, so a stale lock never blocks readiness. L2: a lock that records this process's own pid is live
+ * only while this process holds that folder's lock (takeFolderLock); otherwise it is one this process failed to remove
+ * (engine-lock.js's release swallows a failed rmSync), and isStaleLock alone would call it live for up to STALE_MS. A
+ * pid that another process has reused since the holder died cannot be told apart cheaply: such a lock stays live until
+ * it is STALE_MS old. Read-only: it never creates, writes or removes the lock (it only checks the file exists and
+ * reads it). Never throws: a check that fails counts as no live holder.
+ * @param {string} folder
+ * @param {{fs?: object, platform?: string}} [opts] `fs` (default: node's) is the lock check's; `platform` lockKey's
+ * @returns {boolean}
+ */
+function isLockLive(folder, { fs = require('fs'), platform } = {}) {
+  try {
+    const { lockPathFor, isStaleLock } = require('./engine-lock');
+    const key = lockKey(folder, platform);
+    const file = lockPathFor(key);
+    if (!fs.existsSync(file)) { return false; }
+    if (!ownKeys.has(key) && recordedPid(fs, file) === process.pid) { return false; } // L2: left behind, not held
+    return !isStaleLock(file, fs, Date.now());
+  } catch {
+    return false;
+  }
+}
+
+/** Test seam: forget which locks this process holds. */
+function _resetForTests() { ownKeys.clear(); }
+
+module.exports = { lockKey, lockHeld, takeFolderLock, isLockLive, _resetForTests };

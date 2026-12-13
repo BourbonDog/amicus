@@ -1,0 +1,300 @@
+/**
+ * Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)).
+ *
+ * Across processes one npm runs per folder, and after a failure runs do not retry on every start.
+ *
+ * - prepareEngine checks each folder of engine-prepare-folder.js :: engineFolders the way the engine does
+ *   (engine-prepare-folder.js :: isFolderPrepared) and, for one that passes, whether another amicus is still
+ *   installing into it (K1: engine-prepare-lock.js :: isLockLive, read-only). A prepared folder costs a few file
+ *   reads and prints nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried every second
+ *   while another process holds it), it runs npm (engine-prepare-folder.js :: runNpmInstall) with the
+ *   lines in LINES: START per folder installed into, WAIT once while blocked, DONE or FAILED. A folder that
+ *   is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped,
+ *   as the engine skips it: no line, no npm, no failure record (a debug log only); preparationState lists it.
+ * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder };
+ *   engine-prepare-record.js); an npm failure is recorded before the folder's lock is released, and an npm
+ *   that was aborted or interrupted (a Ctrl+C) is not recorded at all. For
+ *   24 h after it, runs do not retry unless `force` (doctor --fix), and neither does a run that waited on the
+ *   lock of the process that failed: a later process says SKIPPED once; the process that already said
+ *   FAILED says nothing more. Inside those 24 h a folder whose lock a live process holds (a doctor --fix
+ *   installing) is waited for first, and skipped only if still unprepared then. A success removes the
+ *   record, and so does a run that finds every folder prepared (the engine installed its plugin itself).
+ * - The lock's key is the folder, lower-cased on win32 (engine-prepare-lock.js :: lockKey): two spellings of one
+ *   folder share one lock.
+ * - Single-flight per process; never rejects, never throws. preparationState is the in-process stage the
+ *   MCP server shows; abortPreparation stops npm and releases the lock (MCP shutdown).
+ * - AMICUS_ENGINE_PREPARE=0 turns it all off (preparationDisabled): nothing read, written or printed, and
+ *   isEngineReady is true. The unit-test global setup sets it (tests/setup/global-setup.js).
+ * Lines carry no `Notice: ` prefix: callers add it.
+ */
+'use strict';
+
+const ef = require('./engine-prepare-folder');
+const { FAILURE_FILE, writeFailureRecord, clearFailureRecord, readFailureRecord } = require('./engine-prepare-record');
+const { collapseExcerpt } = require('./text-sanitize');
+const { lockHeld, takeFolderLock, isLockLive, _resetForTests: resetLocks } = require('./engine-prepare-lock');
+
+const PREPARE_TIMEOUT_MS = 300000;
+const FAILURE_BACKOFF_MS = 86400000;
+const PREPARING_TEXT = 'preparing the engine (one time)';
+const LOCK_RETRY_MS = 1000;
+const VERSION_UNREAD = 'the engine version could not be read';
+const STOPPED = 'the preparation was stopped';
+
+const LINES = Object.freeze({
+  START: (folder) => `Preparing the engine (one time): installing its plugin package into ${folder}.`,
+  WAIT: (folder) => `Waiting for another amicus to finish preparing the engine (${folder}).`,
+  DONE: (seconds) => `Engine prepared in ${seconds} s.`,
+  FAILED: (cause) => `Could not prepare the engine (${cause}). The engine will install its plugin itself, so its first request may wait about a minute.`,
+  SKIPPED: (when, cause) => `The engine is not prepared (last attempt failed ${when}: ${cause}); run amicus doctor --fix to try again.`,
+});
+
+let running = null; // the single-flight promise
+let active = null; // the running preparation's context: its abort controller and the lock it holds
+let current = { state: 'idle' };
+let failedShown = false; // this process has said FAILED (it then never says SKIPPED)
+let skippedShown = false; // this process has said SKIPPED
+let unwritable = []; // the folders the latest run skipped as unwritable (preparationState().unwritable)
+
+/** True iff AMICUS_ENGINE_PREPARE is '0'. */
+function preparationDisabled(env = process.env) { return env.AMICUS_ENGINE_PREPARE === '0'; }
+
+/** `since` is when the stage was entered: a WAIT or START line while already preparing keeps it (J1: when it began). */
+function setState(state, line, now) {
+  const since = state === 'preparing' && current.state === 'preparing' ? current.since : now();
+  current = line ? { state, line, since } : { state, since };
+}
+
+function folderList(env, deps) {
+  return (deps.engineFolders || ef.engineFolders)({ env, homedir: deps.homedir, fs: deps.fs });
+}
+
+/**
+ * A folder amicus cannot write (engine-prepare-folder.js :: isFolderWritable) is skipped, as the engine skips
+ * it: no notice, no npm, no failure record; a debug log only.
+ */
+function writableOrSkipped(ctx, folder) {
+  if (ctx.isWritable(folder, { fs: ctx.deps.fs })) { return true; }
+  require('./logger').logger.debug('engine-prepare: skipped a folder amicus cannot write', { folder });
+  if (!unwritable.includes(folder)) { unwritable.push(folder); }
+  return false;
+}
+
+/**
+ * The folder's lock, retried every second while a live process holds it (WAIT said once). Returns
+ * { release }, { prepared: true } when the holder prepared it, or { error } (with `stopped` on abort).
+ */
+async function takeLock(ctx, folder) {
+  const begun = ctx.now();
+  let waited = false;
+  for (;;) {
+    if (ctx.controller.signal.aborted) { return { error: STOPPED, stopped: true }; }
+    try { return { release: takeFolderLock(ctx.acquire, folder, ctx.deps.platform) }; } catch (err) {
+      if (!err || err.code !== 'EEXIST') { return { error: `the lock for ${folder} could not be taken (${(err && err.code) || 'unknown error'})` }; }
+    }
+    if (!waited) {
+      waited = true;
+      ctx.say(LINES.WAIT(folder));
+      setState('preparing', LINES.WAIT(folder), ctx.now);
+    }
+    if (ctx.now() - begun >= PREPARE_TIMEOUT_MS) {
+      if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { prepared: true }; }
+      return { error: `another amicus was still preparing ${folder} after ${PREPARE_TIMEOUT_MS / 1000} s` };
+    }
+    await ctx.sleep(LOCK_RETRY_MS);
+  }
+}
+
+/**
+ * One folder: { installed }, { skipped: record }, or { error, stopped }. Once the lock is held the folder is
+ * checked again, and (without `force`) a failure recorded within the last 24 h stands: a holder that failed
+ * while this one waited, or the record this run met before it waited on a live holder (H5). npm is not run.
+ */
+async function prepareFolder(ctx, folder, version) {
+  const lock = await takeLock(ctx, folder);
+  if (lock.error) { return lock; }
+  if (lock.prepared) { return { installed: false }; }
+  ctx.release = lock.release;
+  try {
+    if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { installed: false }; }
+    const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
+    if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return { skipped: rec }; }
+    ctx.say(LINES.START(folder));
+    setState('preparing', LINES.START(folder), ctx.now);
+    const opts = { version, timeoutMs: PREPARE_TIMEOUT_MS, env: ctx.env, signal: ctx.controller.signal, deps: ctx.deps };
+    const r = await ctx.install(folder, opts);
+    if (r.ok) { return { installed: true }; }
+    // Stopped: aborted, or npm ended by an interrupt (a Ctrl+C amicus survived; engine-prepare-folder.js ::
+    // runNpmInstall says `stopped`). Nothing is recorded for it. A failure is recorded while the lock is still
+    // held (`finally` releases it): a process that takes the lock next finds it and says SKIPPED, never a second npm.
+    const stopped = ctx.controller.signal.aborted || r.stopped === true;
+    if (!stopped) { writeFailureRecord({ at: ctx.now(), cause: r.cause, folder }); }
+    return { error: r.cause, stopped, recorded: !stopped };
+  } finally {
+    ctx.release = null;
+    lock.release();
+  }
+}
+
+function fail(ctx, cause, folder, { stopped = false, recorded = false } = {}) {
+  const line = LINES.FAILED(cause);
+  if (!stopped) {
+    if (!recorded) { writeFailureRecord({ at: ctx.now(), cause, folder }); }
+    ctx.say(line);
+    failedShown = true;
+  }
+  setState('failed', line, ctx.now);
+  return { state: 'failed', ms: ctx.now() - ctx.started, cause, folders: ctx.folders };
+}
+
+function skip(ctx, rec) {
+  const line = LINES.SKIPPED(rec.when, rec.cause);
+  if (!failedShown && !skippedShown) {
+    skippedShown = true;
+    ctx.say(line);
+  }
+  if (current.state !== 'failed') { setState('failed', line, ctx.now); }
+  return { state: 'skipped', cause: rec.cause, folders: ctx.folders };
+}
+
+/** State ready. With no folder skipped as unwritable, every folder is prepared, so a failure record is stale (H6a). */
+function ready(ctx) {
+  setState('ready', null, ctx.now);
+  if (unwritable.length === 0 && readFailureRecord({ now: ctx.now })) { clearFailureRecord(); }
+  return { state: 'ready', folders: ctx.folders };
+}
+
+/**
+ * K1: prepared, and no live process holds the folder's lock. A folder another amicus is installing into can look
+ * prepared before its npm finishes; it is pending, so the run waits on the lock (WAIT) and checks it again after.
+ */
+const preparedNow = (ctx, f) => ctx.isPrepared(f, { fs: ctx.deps.fs }) && !ctx.isLockLive(f);
+
+async function prepare(ctx) {
+  ctx.folders = folderList(ctx.env, ctx.deps);
+  unwritable = [];
+  // Writability is probed only for a folder that is not prepared: a prepared one costs no write.
+  const pending = ctx.folders.filter((f) => !preparedNow(ctx, f) && writableOrSkipped(ctx, f));
+  if (pending.length === 0) { return ready(ctx); }
+  const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
+  // H5: inside the 24 h the folders a live process is preparing are waited for first (prepareFolder skips after).
+  const held = rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS ? pending.filter((f) => lockHeld(ctx.acquire, f, ctx.deps.platform)) : null;
+  if (held && held.length === 0) { return skip(ctx, rec); }
+  const version = ef.engineVersion(ctx.deps);
+  if (!version) { return fail(ctx, VERSION_UNREAD, pending[0]); }
+  let installed = 0;
+  for (const folder of held ? [...held, ...pending.filter((f) => !held.includes(f))] : pending) {
+    const r = await prepareFolder(ctx, folder, version);
+    if (r.skipped) { return skip(ctx, r.skipped); }
+    if (r.error) { return fail(ctx, r.error, folder, r); }
+    if (r.installed) { installed += 1; }
+  }
+  if (installed === 0) { return ready(ctx); }
+  setState('ready', null, ctx.now);
+  const ms = ctx.now() - ctx.started;
+  clearFailureRecord();
+  ctx.say(LINES.DONE(Math.max(1, Math.round(ms / 1000))));
+  return { state: 'prepared', ms, folders: ctx.folders };
+}
+
+function context(notify, env, deps, force) {
+  const now = deps.now || Date.now;
+  return {
+    env,
+    deps,
+    force,
+    now,
+    started: now(),
+    folders: [],
+    release: null,
+    controller: new AbortController(),
+    sleep: deps.sleep || ((ms) => new Promise((r) => { setTimeout(r, ms); })),
+    acquire: deps.acquireRepairLock || require('./engine-lock').acquireRepairLock,
+    isPrepared: deps.isFolderPrepared || ef.isFolderPrepared,
+    isLockLive: deps.isLockLive || ((f) => isLockLive(f, { fs: deps.fs, platform: deps.platform })),
+    isWritable: deps.isFolderWritable || ef.isFolderWritable,
+    install: deps.runNpmInstall || ef.runNpmInstall,
+    say: (line) => { try { notify(line); } catch { /* a notice sink never stops preparation */ } },
+  };
+}
+
+/**
+ * Prepare every engine folder that is not prepared. A call while one runs returns the same promise.
+ * @param {{notify?: (line: string) => void, force?: boolean, env?: object, deps?: object}} [opts]
+ * @returns {Promise<{state: 'ready'|'prepared'|'failed'|'skipped'|'disabled', ms?: number, cause?: string, folders: string[]}>}
+ */
+function prepareEngine({ notify = () => {}, force = false, env = process.env, deps = {} } = {}) {
+  if (preparationDisabled(env)) { return Promise.resolve({ state: 'disabled', folders: [] }); }
+  if (running) { return running; }
+  const ctx = context(notify, env, deps, force);
+  active = ctx;
+  const run = prepare(ctx)
+    .catch((err) => fail(ctx, collapseExcerpt(`preparation failed: ${(err && err.message) || err}`), ''))
+    .finally(() => {
+      if (running === run) { running = null; }
+      if (active === ctx) { active = null; }
+    });
+  running = run;
+  return run;
+}
+
+/**
+ * Synchronous: true when preparation is off, or when none is running and every engine folder is prepared, with no
+ * live process holding its lock (K1: engine-prepare-lock.js :: isLockLive, read-only), or is one amicus cannot write
+ * (skipped, as the engine skips it). Read-only: writability is
+ * engine-prepare-folder.js :: isFolderWritableWithoutCreating, so a missing folder is never made (it counts as
+ * unprepared and writable) and only an existing unprepared one is probed.
+ * @param {{env?: object, deps?: {engineFolders?: Function, isFolderPrepared?: Function, isFolderWritable?: Function,
+ *   isLockLive?: Function, homedir?: Function, fs?: object, platform?: string}}} [opts]
+ * @returns {boolean}
+ */
+function isEngineReady({ env = process.env, deps = {} } = {}) {
+  if (preparationDisabled(env)) { return true; }
+  if (running) { return false; }
+  try {
+    const ok = deps.isFolderPrepared || ef.isFolderPrepared;
+    const writable = deps.isFolderWritable || ef.isFolderWritableWithoutCreating;
+    const live = deps.isLockLive || ((f) => isLockLive(f, { fs: deps.fs, platform: deps.platform }));
+    return folderList(env, deps).every((f) => (ok(f, { fs: deps.fs }) && !live(f)) || !writable(f, { fs: deps.fs }));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The in-process stage: `line` is the START/WAIT line while preparing, the FAILED/SKIPPED line when failed; `since`
+ * is when the stage was entered (while preparing: when the preparation began, however many lines it has said);
+ * `unwritable` (a copy) the folders the latest run skipped because amicus cannot write them, so the MCP failed
+ * line (mcp-engine-prepare.js :: failedLine) can leave them out without a write probe of its own.
+ * @param {{env?: object}} [opts]
+ * @returns {{state: 'idle'|'preparing'|'ready'|'failed'|'disabled', line?: string, since?: number, unwritable?: string[]}}
+ */
+function preparationState({ env = process.env } = {}) {
+  return preparationDisabled(env) ? { state: 'disabled' } : { ...current, unwritable: [...unwritable] };
+}
+
+/**
+ * Stop a running npm, its whole process tree first (engine-prepare-folder.js :: killTree, synchronous), then
+ * release the lock: a caller may exit right after (MCP shutdown). Nothing is recorded or printed for it.
+ */
+function abortPreparation() {
+  if (!active) { return; }
+  active.controller.abort();
+  if (active.release) { active.release(); }
+}
+
+/** Test seam: forget this process's run, stage and notices. */
+function _resetForTests() {
+  running = null;
+  active = null;
+  current = { state: 'idle' };
+  failedShown = false;
+  skippedShown = false;
+  unwritable = [];
+  resetLocks();
+}
+
+module.exports = {
+  prepareEngine, isEngineReady, preparationState, abortPreparation, readFailureRecord, preparationDisabled,
+  PREPARE_TIMEOUT_MS, FAILURE_BACKOFF_MS, FAILURE_FILE, PREPARING_TEXT, LINES, _resetForTests,
+};

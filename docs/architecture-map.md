@@ -286,6 +286,7 @@ src/
 │   ├── doctor-degrade.js
 │   ├── doctor-electron-mcp-check.js  # The `electron-mcp` doctor check ("Electron (MCP launch path)"), split out of
 │   ├── doctor-engine-check.js  # The `engine-mcp` doctor check ("OpenCode engine (MCP launch path)"), split out
+│   ├── doctor-engine-prepare-check.js  # The `engine-prepared` doctor row ("Engine prepared"), split out of src/cli-handlers-doctor.js to keep that
 │   ├── doctor-key-auth-check.js  # The `key-auth` doctor row (issue #210), split out of src/cli-handlers-doctor.js
 │   ├── doctor-local-providers-check.js  # The `local-providers` doctor check (v4.2 §4.7 C8), split out of
 │   ├── doctor-mcp-checks.js  # B14/Task 4.3: the two MCP-registration doctor checks ('mcp' and
@@ -300,6 +301,12 @@ src/
 │   ├── engine-log.js  # Resolve the OpenCode engine's own error line for one session.
 │   ├── engine-output-flag.js  # #218 PR 2 — the one engine env flag amicus sets: OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX.
 │   ├── engine-path-first.js  # The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH.
+│   ├── engine-prepare-cli.js  # The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits
+│   ├── engine-prepare-folder.js  # The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)).
+│   ├── engine-prepare-lock.js  # One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under
+│   ├── engine-prepare-npm.js  # What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of
+│   ├── engine-prepare-record.js  # Engine preparation's failure record (BACKLOG B-CL-32 (a)).
+│   ├── engine-prepare.js  # Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)).
 │   ├── engine-repair.js  # Engine self-heal primitive (report #2): make the opencode engine present ON
 │   ├── engine-skew-records.js  # Server identity and the bounded store of standing engine-skew records.
 │   ├── engine-skew.js  # Runtime detection of an opencode ENGINE version skew: server vs installed.
@@ -471,6 +478,7 @@ src/
 ├── mcp-council-tree.js  # #307 step 3b: amicus_council_run's `tree` and `treeRef` inputs. resolveMcpTree turns them (with `intent` and
 ├── mcp-debug-log.js  # The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to
 ├── mcp-default-project.js  # The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir,
+├── mcp-engine-prepare.js  # The MCP server's side of engine preparation (BACKLOG B-CL-32 (a)): the server prepares the engine in the
 ├── mcp-index-door.js
 ├── mcp-launch-record.js  # The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue,
 ├── mcp-not-found.js
@@ -664,6 +672,7 @@ evals/
 | `mcp-council-tree.js` | #307 step 3b: amicus_council_run's `tree` and `treeRef` inputs. resolveMcpTree turns them (with `intent` and | `resolveMcpTree()`, `mcpTreeWording()` |
 | `mcp-debug-log.js` | The MCP server's child log: `<dir>/debug.log`, the descriptor a CLI child's stderr is written to | `openDebugLog()`, `logNoticeBlocks()` |
 | `mcp-default-project.js` | The MCP server's DEFAULT project, for a call with no `project` argument (mcp-server.js :: getProjectDir, | `defaultProjectDir()`, `envProject()`, `NO_PROJECT` |
+| `mcp-engine-prepare.js` | The MCP server's side of engine preparation (BACKLOG B-CL-32 (a)): the server prepares the engine in the | `startBackgroundPreparation()`, `withEnginePreparation()`, `enginePreparationNotice()` |
 | `mcp-index-door.js` |  | `installIndexDoor()`, `clearIndexDoor()`, `admitIndexedProject()`, `MCP_MARKER` |
 | `mcp-launch-record.js` | The launch record the MCP server writes for an amicus CLI child it starts (start, resume, continue, | `recordLaunch()` |
 | `mcp-not-found.js` |  | `notFoundResult()` |
@@ -933,6 +942,7 @@ evals/
 | `utils/doctor-degrade.js` |  | `collectDoctorDegrades()` |
 | `utils/doctor-electron-mcp-check.js` | The `electron-mcp` doctor check ("Electron (MCP launch path)"), split out of | `scanElectronInstalls()`, `evaluateElectronInstalls()`, `evaluateElectronMcp()`, `evaluateElectronInteractive()` |
 | `utils/doctor-engine-check.js` | The `engine-mcp` doctor check ("OpenCode engine (MCP launch path)"), split out | `evaluateEngineInstalls()`, `evaluateEngineMcp()` |
+| `utils/doctor-engine-prepare-check.js` | The `engine-prepared` doctor row ("Engine prepared"), split out of src/cli-handlers-doctor.js to keep that | `evaluateEnginePrepared()`, `preparedMessage()`, `preparationOff()` |
 | `utils/doctor-key-auth-check.js` | The `key-auth` doctor row (issue #210), split out of src/cli-handlers-doctor.js | `evaluateKeyAuth()`, `classifyProbeFailure()`, `probeApiKey()`, `probeOpenRouterCredit()`, `liveProbesDisabled()` |
 | `utils/doctor-local-providers-check.js` | The `local-providers` doctor check (v4.2 §4.7 C8), split out of | `evaluateLocalProviders()` |
 | `utils/doctor-mcp-checks.js` | B14/Task 4.3: the two MCP-registration doctor checks ('mcp' and | `evaluateMcpRegistration()`, `evaluateLegacyMcpEntry()` |
@@ -941,12 +951,18 @@ evals/
 | `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
 | `utils/engine-ensure.js` | ensureEngine() — runtime engine self-heal at server start (report #2). | `ensureEngine()`, `_resetEnsureEngine()` |
 | `utils/engine-install-scan.js` | Discover + probe every amicus install that could serve the MCP (running, | `listAmicusInstalls()`, `scanEngineInstalls()`, `classifyLaunch()`, `resolveNpmRootG()` |
-| `utils/engine-lock.js` | Stale-aware single-flight lock for the engine self-heal (report #2). | `acquireRepairLock()`, `isStaleLock()`, `lockPathFor()`, `STALE_MS` |
+| `utils/engine-lock.js` | Stale-aware single-flight lock for the engine self-heal (report #2). | `acquireRepairLock()`, `isStaleLock()`, `lockPathFor()`, `STALE_MS`, `CREATE_GRACE_MS` |
 | `utils/engine-log-parse.js` | Line-shape parsing for the engine log: level, session, message. | `isErrorLine()`, `extractMessage()`, `collapseExcerpt()`, `mentionsSession()`, `lineIsAboutSession()` |
 | `utils/engine-log-tail.js` | One engine-log FILE: read its tail, find the newest usable excerpt in it. | `newestExcerptInFile()` |
 | `utils/engine-log.js` | Resolve the OpenCode engine's own error line for one session. | `engineErrorForSession()`, `engineLogDirCandidates()`, `isErrorLine()`, `extractMessage()`, `collapseExcerpt()` |
 | `utils/engine-output-flag.js` | #218 PR 2 — the one engine env flag amicus sets: OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX. | `withOutputTokenFlag()`, `outputTokenFlagValue()`, `OUTPUT_TOKEN_FLAG`, `ENGINE_DEFAULT_OUTPUT_TOKENS`, `PLAIN_OUTPUT_TOKEN_FLAG` |
 | `utils/engine-path-first.js` | The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH. | `withEngineFirstOnPath()`, `engineFolderRefusal()`, `refuseEngineFolder()`, `ENGINE_COMMAND`, `ENGINE_FILE_EXCEPTIONS` |
+| `utils/engine-prepare-cli.js` | The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits | `prepareBeforeEngineStart()`, `prepareGuarded()`, `_resetForTests()` |
+| `utils/engine-prepare-folder.js` | The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)). | `engineFolders()`, `isFolderPrepared()`, `isFolderWritable()`, `isFolderWritableWithoutCreating()`, `NPM_ARGS()` |
+| `utils/engine-prepare-lock.js` | One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under | `lockKey()`, `lockHeld()`, `takeFolderLock()`, `isLockLive()`, `_resetForTests()` |
+| `utils/engine-prepare-npm.js` | What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of | `STDERR_TAIL_CHARS`, `npmEnv()`, `exitCause()`, `interrupted()` |
+| `utils/engine-prepare-record.js` | Engine preparation's failure record (BACKLOG B-CL-32 (a)). | `FAILURE_FILE`, `writeFailureRecord()`, `clearFailureRecord()`, `readFailureRecord()` |
+| `utils/engine-prepare.js` | Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)). | `prepareEngine()`, `isEngineReady()`, `preparationState()`, `abortPreparation()`, `readFailureRecord()` |
 | `utils/engine-repair.js` | Engine self-heal primitive (report #2): make the opencode engine present ON | `repairEngine()`, `findDonor()`, `engineSourceRoot()`, `copyEnginePackages()`, `runningPkgDir()` |
 | `utils/engine-skew-records.js` | Server identity and the bounded store of standing engine-skew records. | `serverKeyForClient()`, `currentEngineSkew()`, `skewForKey()`, `rememberSkew()`, `forgetSkew()` |
 | `utils/engine-skew.js` | Runtime detection of an opencode ENGINE version skew: server vs installed. | `noteSessionVersion()`, `currentEngineSkew()`, `serverKeyForClient()`, `formatSkewWarning()`, `formatSkewSuffix()` |

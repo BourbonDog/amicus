@@ -275,6 +275,13 @@ jobs:
     # KILLED) and SIGKILLs it at 340 s; spawn 360 s, jest 420 s; it prints every
     # line live).
     # tests/engine-project-config-canary.integration.test.js — two more engine starts, no session, no prompt: the engine honours OPENCODE_DISABLE_PROJECT_CONFIG.
+    # tests/engine-prepare-canary.integration.test.js — a third full probe run
+    # (scripts/probe-session-title.js --prepare-engine, one engine start, six
+    # sessions) after a REAL npm install of @opencode-ai/plugin from the registry
+    # into an empty sandbox engine folder (empty npm cache), on every push: the
+    # engine accepts the folder amicus prepares and changes nothing in it
+    # (B-CL-32 (a)); ~40–80 s locally; same bounds as the session-title canary
+    # (spawn 360 s, npm included; jest 420 s).
     #
     # DO NOT ADD SECRETS TO THIS JOB. Paid suites belong on the human-initiated
     # rail in integration-live.yml. The keyless wrapper would scrub any key
@@ -289,9 +296,15 @@ jobs:
     # inherits GitHub's 6-hour default and burns a runner for six hours.
     # Wall clock is dominated by the engine canaries: the engine-flag canary ~25 s
     # (up to a minute on a slow runner), the session-title canary ~40 s on a healthy
-    # engine but 125–175 s on runner image 20261129.15.1.
-    # The canaries bound themselves (the session-title one at 300 s per run), so
-    # 15 minutes is headroom, not a tight bound.
+    # engine but 125–175 s on runner image 20261129.15.1, and the engine-prepare
+    # canary ~40–80 s (its npm install included).
+    # The canaries bound themselves (the two probe runs at 360 s each, spawn
+    # timeout, npm included), and jest runs the files in parallel workers (3 on
+    # this 4-vCPU runner). On the times above, even one after another and with the
+    # engine-prepare canary as slow as the session-title canary's 175 s, the
+    # canaries take about 9 min, so 15 minutes is headroom, not a tight bound. Every
+    # canary at its own timeout at once would not fit; that was already so before
+    # the engine-prepare canary.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6

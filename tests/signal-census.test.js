@@ -44,6 +44,10 @@ const PID_SOURCES = {
     'const pid = server.goPid;',
   ],
   'src/utils/server-setup.js': ['const pid = getPortPid(port);'],
+  // killTree's pid is a parameter: its only callers pass the npm child's in-memory handle (child.pid).
+  'src/utils/engine-prepare-folder.js': [],
+  // the re-raise signals this process itself (proc.pid, proc being process outside tests): no pid variable.
+  'src/utils/engine-prepare-cli.js': [],
 };
 
 // Every pinned line, by file, as it reads with comments removed and runs of spaces collapsed.
@@ -111,6 +115,20 @@ const PINS = {
   'src/utils/process-record.js': ['kill: deps.kill || ((p) => process.kill(p, 0)),'],
   // the heartbeat's liveness probe of an engine it owns (signal 0, the recorded pid).
   'src/utils/process-record-own.js': ['const kill = (deps && deps.kill) || ((p) => process.kill(p, 0));'],
+  // the engine-prepare npm child this process started, stopped at its time limit or on abort (its in-memory
+  // handle's pid, checked by isSignallablePid first): SIGKILL to that pid (npm is never started detached, so a
+  // terminal's Ctrl+C reaches it too, and under --ignore-scripts it starts no children), or System32's
+  // taskkill /T /F on win32, run to completion (spawnSync) so an exit right after an abort cannot orphan npm's
+  // node under cmd.exe. `kill` is killTree (or the injected deps.killTree).
+  'src/utils/engine-prepare-folder.js': [
+    'ac.killPidHard(pid);',
+    "const exe = require('./program-path').system32Exe('taskkill');",
+    'try { kill(child.pid); } catch { }',
+  ],
+  // H4: while the engine is being prepared, a SIGTERM/SIGINT/SIGHUP that this process had no other listener for
+  // first stops npm (abortPreparation), then ours are removed and the same signal is raised again at this process's
+  // own pid, so it ends as it would have without us. `proc` is process (an injected emitter in tests).
+  'src/utils/engine-prepare-cli.js': ['if (alone) { remove(); try { proc.kill(proc.pid, sig); } catch { } }'],
   // a list of program names the same-name notice checks; nothing is started from it.
   'src/utils/same-name-notice.js': ["const PROGRAM_NAMES = Object.freeze(['npm', 'claude', 'git', 'powershell', 'taskkill']);"],
 };
