@@ -48,10 +48,19 @@ function pruneStaleRunScratch({ root = os.tmpdir(), now = Date.now(), staleAfter
   }
 }
 
-/** Remove one run's folder; a missing or unset one is fine. */
-function removeRunScratch(dir) {
-  if (!dir) { return; }
-  fs.rmSync(dir, { recursive: true, force: true });
+/**
+ * Remove one run's folder; a missing or unset one is fine. Returns null, or the error's code when the folder
+ * could not be removed (a file a child still holds open on Windows): the teardown reports it instead of failing
+ * a run whose tests all passed, and a later run's setup prunes the folder after a day.
+ */
+function removeRunScratch(dir, { fs: fsImpl = fs } = {}) {
+  if (!dir) { return null; }
+  try {
+    fsImpl.rmSync(dir, { recursive: true, force: true });
+    return null;
+  } catch (err) {
+    return (err && err.code) || 'ERROR';
+  }
 }
 
 module.exports = { RUN_DIR_ENV, RUN_PREFIX, scrubGitEnv, createRunScratch, pruneStaleRunScratch, removeRunScratch };

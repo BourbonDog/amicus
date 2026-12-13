@@ -29,7 +29,9 @@ aliases.
   Hydrogen and Carbon. Carbon, Google's strongest reasoning model, and the deprecated Argon are left
   out on purpose. On OpenRouter, Hydrogen costs $1.50 / $7.50 per million input / output tokens
   (3.8 Flash: $0.83 / $4.13) and Neon $3 / $15 (3.1 Pro Preview: $2 / $12). `gemini-pro` is a seat
-  of the built-in `frontier` council, so that council costs more.
+  of the built-in `frontier` council, so that council costs more. The second-opinion skill's model
+  notes no longer say that the bare `gemini` alias gives Flash or that `gemini-pro` falls back to
+  3.1 Pro.
 - **`minimax` now follows MiniMax M4**, listed on OpenRouter on 2026-12-03, at $0.80 / $3.10 per
   million input / output tokens (M3: $0.30 / $1.20). `minimax` is a seat of the built-in `budget`
   council, so that council costs more; at this price minimax is no longer among the cheapest shipped
@@ -76,7 +78,8 @@ aliases.
   checkout worked until it was reset), added an `include.path` and created a tag. A jest global setup
   now deletes every `GIT_` variable before any worker starts. It also gives each run its own
   hermetic config folder (B-CI-19), so full suites in two checkouts at once no longer empty each
-  other's folders. Details: docs/testing.md, "Run isolation".
+  other's folders. A run folder the teardown cannot remove (a file still open on Windows) is named on
+  stderr, not turned into a failed run. Details: docs/testing.md, "Run isolation".
 - **The council's bounded file read holds only the bytes it read** (B-OTH-4). `readBounded` copies a
   short read into a buffer of exactly that size, so the rest of its 64 KiB chunk is not kept alive.
   The data and the size cap are unchanged.
