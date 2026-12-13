@@ -651,7 +651,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
 
   test('the second folder\'s lock wait gets only what remains: a holder that never lets go ends the preparation at the deadline', async () => {
     const { deps, calls, notify, limits } = timed({ held: { [second]: Infinity }, npm: { [dir]: 150500 } });
-    const cause = `another amicus was still preparing ${second} after 300 s`;
+    const cause = `another amicus was still preparing ${second} when this preparation's 300 s ran out`;
     const r = await ep.prepareEngine({ notify, env: ON, deps });
     expect(r).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
     expect(t).toBe(T0 + ep.PREPARE_TIMEOUT_MS); // the last sleep is cut to the deadline
@@ -907,7 +907,7 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     const { deps, calls, notify } = rig({ acquire: acquireRepairLock });
     deps.now = () => t;
     deps.sleep = async (ms) => { t += ms; };
-    const cause = `another amicus was still preparing ${dir} after 300 s`;
+    const cause = `another amicus was still preparing ${dir} when this preparation's 300 s ran out`;
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir] });
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
     expect(fs.existsSync(failureFile())).toBe(false);

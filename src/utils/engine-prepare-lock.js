@@ -84,7 +84,8 @@ function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) 
  * @returns {Promise<{release: () => void}|{prepared: true}|{error: string, stopped?: true, recorded?: true}>}
  *   `prepared`: at the deadline the folder was prepared (by the holder); `stopped`: aborted; `recorded`: the deadline
  *   came with the folder unprepared, and this waiter, which never ran npm, writes no failure record (ruling R2:
- *   engine-prepare.js :: fail skips it): the holder records its own outcome
+ *   engine-prepare.js :: fail skips it): the holder records its own outcome. That cause names the preparation's
+ *   limit, not a waited time (ruling R4): with a shared deadline this wait may have been only what was left of it.
  */
 async function takeLock(ctx, folder, onWait) {
   let waited = false;
@@ -100,7 +101,8 @@ async function takeLock(ctx, folder, onWait) {
     const left = ctx.deadline - ctx.now();
     if (left <= 0) {
       if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { prepared: true }; }
-      return { error: `another amicus was still preparing ${folder} after ${(ctx.deadline - ctx.started) / 1000} s`, recorded: true };
+      const limit = (ctx.deadline - ctx.started) / 1000; // PREPARE_TIMEOUT_MS in seconds
+      return { error: `another amicus was still preparing ${folder} when this preparation's ${limit} s ran out`, recorded: true };
     }
     await ctx.sleep(Math.min(LOCK_RETRY_MS, left));
   }
