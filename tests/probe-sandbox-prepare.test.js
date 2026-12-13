@@ -44,6 +44,19 @@ describe('probe-sandbox --prepare-engine', () => {
     expect(JSON.parse(r.env.AMICUS_PROBE_PREPARE)).toEqual({ npmOk: true, npmMs: 1234, preparedBefore: true });
   });
 
+  // H6c (council round 2): npm runs in the sandbox's own environment (its HOME, its scrubbed credentials) plus a
+  // sandbox npm cache, never in this process's environment.
+  it("gives npm the sandbox's environment plus the sandbox npm cache, not process.env", async () => {
+    const d = deps();
+    const r = await prep(['--prepare-engine'], d);
+    const [, opts] = d.runNpmInstall.mock.calls[0];
+    const { AMICUS_PROBE_PREPARE: _written, ...sandboxEnv } = r.env; // written after npm ran
+    expect(opts.env).toEqual({ ...sandboxEnv, npm_config_cache: path.join(r.sandboxHome, 'npm-cache') });
+    expect(opts.env.HOME).toBe(r.env.HOME);
+    expect(opts.env.HOME).not.toBe(process.env.HOME);
+    expect(r.env.npm_config_cache).not.toBe(opts.env.npm_config_cache); // a copy: the sandbox env itself is not changed
+  });
+
   it("reports a failed npm, npm's cause, and an unprepared folder without throwing", async () => {
     const cause = 'npm exited with code 1: npm ERR! code ECONNRESET';
     const d = deps({ runNpmInstall: jest.fn(async () => ({ ok: false, ms: 5, cause })), isFolderPrepared: jest.fn(() => false) });
