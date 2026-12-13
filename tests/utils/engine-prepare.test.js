@@ -692,8 +692,9 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(fs.existsSync(failureFile())).toBe(false); // as R2's lock still held a moment earlier
   });
 
-  // R6: a timeout on a budget the shared deadline cut short is no evidence npm cannot prepare the folder in its full time
-  test('an npm timeout on a budget the deadline cut short: FAILED with npm\'s own cause, and no record (R6)', async () => {
+  // R10: "cut short" is what this preparation did before the npm started (a lock wait, or another folder's npm), never
+  // the rounded budget. A timeout after either is no evidence npm cannot prepare the folder in its full time.
+  test('an npm timeout after a 200 s lock wait: FAILED with npm\'s own cause, and no record (R10)', async () => {
     const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 150000 } });
     const cause = 'npm did not finish within 100 s';
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
@@ -702,7 +703,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(record()).toBeNull();
   });
 
-  test('an npm timeout on the full budget IS recorded (R6)', async () => {
+  test('an npm timeout with no lock wait and no npm before it IS recorded (R10)', async () => {
     const { deps, calls, notify, limits } = timed({ npm: { [dir]: 400000 } });
     const cause = 'npm did not finish within 300 s';
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
@@ -711,7 +712,44 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(record()).toEqual({ at: T0 + ep.PREPARE_TIMEOUT_MS, cause, folder: dir });
   });
 
-  test('any other npm failure on a budget the deadline cut short IS recorded (R6)', async () => {
+  // C1: on a real clock some milliseconds always pass before the first npm starts, so its budget rounds down to 299 s
+  test('a ticking clock: the first folder\'s npm timeout IS recorded, though its budget rounds down to 299 s (R10)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [dir]: 400000 } });
+    deps.now = () => (t += 7); // every reading of the clock moves it on
+    const cause = 'npm did not finish within 299 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
+    expect(limits()).toEqual([[dir, 299000]]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(record()).toEqual({ at: expect.any(Number), cause, folder: dir });
+  });
+
+  test('after a lock wait, an npm timeout is NOT recorded, even when its budget is still the full 300 s (R10)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [dir]: 400000 } });
+    const acquire = deps.acquireRepairLock;
+    let busy = true; // the first try finds the lock held; the wait's one sleep does not move the clock
+    deps.acquireRepairLock = jest.fn((o) => {
+      if (busy) { busy = false; throw eexist(); }
+      return acquire(o);
+    });
+    deps.sleep = jest.fn(async () => {});
+    const cause = 'npm did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
+    expect(deps.sleep).toHaveBeenCalledTimes(1);
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]);
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(record()).toBeNull();
+  });
+
+  test('after another folder\'s npm, an npm timeout is NOT recorded, even when its budget is still the full 300 s (R10)', async () => {
+    const { deps, calls, notify, limits } = timed({ npm: { [second]: 400000 } }); // the first folder's npm takes no time
+    const cause = 'npm did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
+    expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, ep.PREPARE_TIMEOUT_MS]]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.START(second), ep.LINES.FAILED(cause)]);
+    expect(record()).toBeNull();
+  });
+
+  test('any other npm failure after a lock wait IS recorded (R10)', async () => {
     const cause = 'npm exited with code 1: npm ERR! code E404';
     const { deps, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 5000 }, fails: { [dir]: cause } });
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });

@@ -16,7 +16,8 @@
  *   folder's lock wait and npm get only the time that remains (npm's in whole seconds, rounded down); with under a
  *   second left for npm, it is not started (OUT_OF_TIME). Three FAILED results record nothing, as none shows npm
  *   cannot prepare the folder: a wait on another process's lock that reaches the deadline (ruling R2: the holder
- *   records its own outcome), OUT_OF_TIME (R3), and an npm timeout on a budget the deadline cut short (R6).
+ *   records its own outcome), OUT_OF_TIME (R3), and an npm timeout after this preparation spent part of its time on a
+ *   lock wait or another folder's npm (R10: context's `spent`, never npm's rounded budget).
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder };
  *   engine-prepare-record.js); an npm failure is recorded before the folder's lock is released, and an npm
  *   that was aborted or interrupted (a Ctrl+C) is not recorded at all. For
@@ -91,13 +92,13 @@ function writableOrSkipped(ctx, folder) {
  * while this one waited, or the record this run met before it waited on a live holder (H5). npm is not run.
  * The lock wait (WAIT said once) and npm get the time left to ctx.deadline, npm's in whole seconds rounded down (R6);
  * under a second left, OUT_OF_TIME, which `noRecord` keeps out of the failure record (ruling R3): no npm ran on this
- * folder, so there is no evidence npm cannot prepare it. Nor is an npm timeout on a budget the deadline cut short (R6);
- * one on the full PREPARE_TIMEOUT_MS, and every other npm failure, is recorded.
+ * folder, so there is no evidence npm cannot prepare it. Nor is an npm timeout once ctx.spent (R10): a lock wait or
+ * another folder's npm used part of the time first, whatever npm's rounded budget. Every other npm failure is recorded.
  */
 async function prepareFolder(ctx, folder, version) {
   if (ctx.now() >= ctx.deadline) { return { error: OUT_OF_TIME, noRecord: true }; } // not attempted: no lock, no npm
   const wait = LINES.WAIT(folder);
-  const lock = await takeLock(ctx, folder, () => { ctx.say(wait); setState('preparing', wait, ctx.now); });
+  const lock = await takeLock(ctx, folder, () => { ctx.spent = true; ctx.say(wait); setState('preparing', wait, ctx.now); });
   if (lock.error) { return lock; }
   if (lock.prepared) { return { installed: false }; }
   ctx.release = lock.release;
@@ -109,15 +110,17 @@ async function prepareFolder(ctx, folder, version) {
     // its limit in seconds), and never above PREPARE_TIMEOUT_MS: a wall clock that jumps back does not raise it.
     const timeoutMs = Math.floor(Math.min(ctx.deadline - ctx.now(), PREPARE_TIMEOUT_MS) / 1000) * 1000;
     if (timeoutMs < 1000) { return { error: OUT_OF_TIME, noRecord: true }; } // the lock came free at the deadline: as R2
+    const spent = ctx.spent; // R10: read as this npm starts
     ctx.say(LINES.START(folder));
     setState('preparing', LINES.START(folder), ctx.now);
     const r = await ctx.install(folder, { version, timeoutMs, env: ctx.env, signal: ctx.controller.signal, deps: ctx.deps });
+    ctx.spent = true; // R10: a later folder's npm timeout is not recorded
     if (r.ok) { return { installed: true }; }
     // Stopped: aborted, or npm ended by an interrupt (a Ctrl+C amicus survived; engine-prepare-folder.js ::
     // runNpmInstall says `stopped`). Nothing is recorded for it. A failure is recorded while the lock is still
     // held (`finally` releases it): a process that takes the lock next finds it and says SKIPPED, never a second npm.
     const stopped = ctx.controller.signal.aborted || r.stopped === true;
-    const cutShort = r.timedOut === true && timeoutMs < PREPARE_TIMEOUT_MS; // R6: no evidence npm cannot finish in time
+    const cutShort = r.timedOut === true && spent; // R10: no evidence npm cannot finish in its full time
     if (!stopped && !cutShort) { writeFailureRecord({ at: ctx.now(), cause: r.cause, folder }); }
     return { error: r.cause, stopped, noRecord: true }; // fail writes none: written above, or none is due
   } finally {
@@ -198,6 +201,7 @@ function context(notify, env, deps, force) {
     now,
     started,
     deadline: started + PREPARE_TIMEOUT_MS, // the whole preparation's: every lock wait and npm share it
+    spent: false, // R10: a lock wait (takeLock called onWait) or an npm run has used part of that time
     folders: [],
     release: null,
     controller: new AbortController(),

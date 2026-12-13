@@ -79,7 +79,8 @@ function takeFolderLock(acquire, folder, platform, { fs = require('fs') } = {}) 
 /**
  * The folder's lock, tried every LOCK_RETRY_MS while a live process holds it, until ctx.deadline: the whole
  * preparation's (engine-prepare.js :: context), which every folder's lock wait and npm share, so no folder's wait gets
- * a fresh limit of its own and the last sleep is cut to the deadline. `onWait` runs once, at the first busy try. R6:
+ * a fresh limit of its own and the last sleep is cut to the deadline. `onWait` runs once, at the first busy try (where
+ * engine-prepare.js :: prepareFolder marks part of the time spent, so a later npm timeout is not recorded: R10). R6:
  * the wait also ends once its sleeps add up to the time left when it began (never above the preparation's limit), so a
  * wall clock that jumps back does not lengthen it.
  * @param {{acquire: Function, controller: AbortController, deps: {platform?: string, fs?: object}, now: () => number,
