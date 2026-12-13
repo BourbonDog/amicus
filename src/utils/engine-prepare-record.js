@@ -4,9 +4,10 @@
  * The record is `getConfigDir()/engine-prepare-failure.json`, holding { at, cause, folder }. It was split out of
  * engine-prepare.js to keep that file under the 300-line gate. engine-prepare.js :: prepareFolder writes an npm
  * failure while it still holds the folder's lock, so a process that takes the lock next finds it and does not
- * run npm again; the other failures (a lock that could not be taken, the engine version unread, no time left, a
- * throw) are written without a lock held. An aborted or interrupted npm is not recorded, nor is a wait on another
- * process's lock that reached the deadline (ruling R2: the holder records its own outcome). For 24 h after a record, runs do not
+ * run npm again; the other failures (a lock that could not be taken, the engine version unread, a throw) are
+ * written without a lock held. Not recorded: an aborted or interrupted npm; a wait on another process's lock that
+ * reached the deadline (ruling R2: the holder records its own outcome); a preparation that ran out of time before
+ * npm ran on a folder (ruling R3: no evidence npm cannot prepare it). For 24 h after a record, runs do not
  * retry unless forced (doctor --fix); a success removes it. Nothing here throws.
  */
 'use strict';

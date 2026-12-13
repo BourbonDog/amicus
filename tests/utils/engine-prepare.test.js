@@ -592,10 +592,15 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
       if (t < (held[folder] || 0)) { throw eexist(); }
       return { release: () => {} };
     });
-    deps.runNpmInstall = jest.fn(async (folder) => {
-      t += npm[folder] || 0;
+    deps.runNpmInstall = jest.fn(async (folder, { timeoutMs }) => {
+      const takes = npm[folder] || 0;
+      if (takes > timeoutMs) { // stopped at its limit, as engine-prepare-folder.js :: superviseNpm stops it
+        t += timeoutMs;
+        return { ok: false, ms: timeoutMs, cause: `npm did not finish within ${timeoutMs / 1000} s` };
+      }
+      t += takes;
       writePrepared(folder);
-      return { ok: true, ms: npm[folder] || 0 };
+      return { ok: true, ms: takes };
     });
     const limits = () => deps.runNpmInstall.mock.calls.map(([f, o]) => [f, o.timeoutMs]);
     return { deps, calls, notify, limits };
@@ -613,7 +618,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS], [second, 150000]]);
   });
 
-  test('a lock held 200 s on the first folder: its npm is given the 100 s that remain; npm taking them all, the second folder is not attempted', async () => {
+  test('a lock held 200 s on the first folder: its npm is given the 100 s that remain; npm taking them all, the second folder is not attempted and nothing is recorded (R3)', async () => {
     const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 100000 } });
     const cause = 'the preparation did not finish within 300 s';
     expect(cause).toBe(`the preparation did not finish within ${ep.PREPARE_TIMEOUT_MS / 1000} s`);
@@ -621,17 +626,27 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(limits()).toEqual([[dir, 100000]]);
     expect(deps.acquireRepairLock).not.toHaveBeenCalledWith({ pkgDir: lockKeyOf(second) });
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
-    // fail's default: recorded, as an npm that ran out of time is (engine-prepare.js :: fail)
-    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual({ at: T0 + ep.PREPARE_TIMEOUT_MS, cause, folder: second });
+    // R3: no npm ran on the second folder, so there is no evidence that npm cannot prepare it: nothing is recorded,
+    // and the next run gives it a full PREPARE_TIMEOUT_MS
+    expect(fs.existsSync(failureFile())).toBe(false);
   });
 
-  test('a lock that comes free only at the deadline: nothing remains for npm, so no START and no npm, FAILED with the time limit', async () => {
+  test('a lock that comes free only at the deadline: nothing remains for npm, so no START and no npm, FAILED with the time limit and no record (R3)', async () => {
     const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + ep.PREPARE_TIMEOUT_MS } });
     const cause = 'the preparation did not finish within 300 s';
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
     expect(limits()).toEqual([]);
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
-    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8')).folder).toBe(dir); // fail's default: recorded
+    expect(fs.existsSync(failureFile())).toBe(false); // as R2's lock still held a moment earlier
+  });
+
+  test('an npm that itself runs out of the time that remains IS recorded: npm ran there and could not prepare it (R3)', async () => {
+    const { deps, calls, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 150000 } });
+    const cause = 'npm did not finish within 100 s';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
+    expect(limits()).toEqual([[dir, 100000]]);
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual({ at: T0 + ep.PREPARE_TIMEOUT_MS, cause, folder: dir });
   });
 
   test('the second folder\'s lock wait gets only what remains: a holder that never lets go ends the preparation at the deadline', async () => {

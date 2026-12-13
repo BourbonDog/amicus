@@ -13,8 +13,9 @@
  *   as the engine skips it: no line, no npm, no failure record (a debug log only); preparationState lists it.
  * - One deadline, PREPARE_TIMEOUT_MS after the start (context's `deadline`), bounds the whole preparation: every
  *   folder's lock wait and npm get only the time that remains, and a folder reached with none left is not attempted
- *   (OUT_OF_TIME, recorded as any failure is). A wait on another process's lock that reaches the deadline says FAILED
- *   but records nothing (ruling R2: this process never ran npm; the holder records its own outcome).
+ *   (OUT_OF_TIME). Two FAILED results record nothing, as this process never ran npm on that folder: a wait on
+ *   another process's lock that reaches the deadline (ruling R2: the holder records its own outcome), and OUT_OF_TIME
+ *   (ruling R3).
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder };
  *   engine-prepare-record.js); an npm failure is recorded before the folder's lock is released, and an npm
  *   that was aborted or interrupted (a Ctrl+C) is not recorded at all. For
@@ -87,10 +88,12 @@ function writableOrSkipped(ctx, folder) {
  * One folder: { installed }, { skipped: record }, or { error, stopped }. Once the lock is held the folder is
  * checked again, and (without `force`) a failure recorded within the last 24 h stands: a holder that failed
  * while this one waited, or the record this run met before it waited on a live holder (H5). npm is not run.
- * The lock wait (WAIT said once) and npm get the time left to ctx.deadline; with none left, OUT_OF_TIME.
+ * The lock wait (WAIT said once) and npm get the time left to ctx.deadline; with none left, OUT_OF_TIME, which
+ * `recorded` keeps out of the failure record (ruling R3): no npm ran on this folder, so there is no evidence npm cannot
+ * prepare it, and the next run gives it a full PREPARE_TIMEOUT_MS (an npm that runs out of time there IS recorded).
  */
 async function prepareFolder(ctx, folder, version) {
-  if (ctx.now() >= ctx.deadline) { return { error: OUT_OF_TIME }; } // not attempted: no lock, no npm
+  if (ctx.now() >= ctx.deadline) { return { error: OUT_OF_TIME, recorded: true }; } // not attempted: no lock, no npm
   const wait = LINES.WAIT(folder);
   const lock = await takeLock(ctx, folder, () => { ctx.say(wait); setState('preparing', wait, ctx.now); });
   if (lock.error) { return lock; }
@@ -101,7 +104,7 @@ async function prepareFolder(ctx, folder, version) {
     const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
     if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return { skipped: rec }; }
     const left = ctx.deadline - ctx.now();
-    if (left <= 0) { return { error: OUT_OF_TIME }; } // the lock came free only at the deadline
+    if (left <= 0) { return { error: OUT_OF_TIME, recorded: true }; } // the lock came free only at the deadline: as R2
     ctx.say(LINES.START(folder));
     setState('preparing', LINES.START(folder), ctx.now);
     // Whole seconds, rounded up: npm's cause names its limit in seconds (engine-prepare-folder.js :: superviseNpm).
