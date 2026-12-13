@@ -473,6 +473,98 @@ describe('prepareEngine', () => {
   });
 });
 
+/**
+ * J1 (council round 2 re-review): preparationState().since is when the preparation BEGAN. Every WAIT and START line
+ * sets the preparing stage again; a second folder's START, or a WAIT that becomes a START, must not move `since`, or a
+ * run started during the first step reads as "started before" and gets a stall (and its amicus_abort recovery) back
+ * while it only waits on the lock (mcp-engine-prepare.js :: withEnginePreparation). Driven through the real
+ * prepareEngine; the clock is injected.
+ */
+describe('since is when the preparation began, not its latest line (J1)', () => {
+  const T0 = 5000000;
+
+  /** mcp-engine-prepare.js, reading THIS module's real stage with preparation on (the unit run turns it off in process.env). */
+  function mcpOverRealStage() {
+    let mep;
+    jest.isolateModules(() => {
+      jest.doMock('../../src/utils/engine-prepare', () => ({ ...jest.requireActual('../../src/utils/engine-prepare'), preparationState: () => ep.preparationState({ env: ON }) }));
+      mep = require('../../src/mcp-engine-prepare');
+    });
+    jest.dontMock('../../src/utils/engine-prepare');
+    return mep;
+  }
+
+  test('two folders: the second START keeps the first transition\'s since, and a run started between the steps shows no stall', async () => {
+    let t = T0;
+    const second = path.join(tmp, 'second');
+    const { deps, notify } = rig({ close: false });
+    deps.engineFolders = () => [dir, second];
+    deps.now = () => t;
+    const children = [];
+    let onSpawn = null;
+    const baseSpawn = deps.spawn;
+    deps.spawn = (cmd, args, opts) => { const child = baseSpawn(cmd, args, opts); child.cwd = opts.cwd; children.push(child); if (onSpawn) { onSpawn(child); } return child; };
+    const nextSpawn = () => new Promise((r) => { onSpawn = r; });
+
+    let spawned = nextSpawn();
+    const pending = ep.prepareEngine({ notify, env: ON, deps });
+    const first = await spawned;
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'preparing', line: ep.LINES.START(dir), since: T0 });
+    t = T0 + 60000; // the first folder's npm takes 60 s
+    spawned = nextSpawn();
+    writePrepared(first.cwd);
+    first.emit('close', 0, null);
+    const next = await spawned;
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'preparing', line: ep.LINES.START(second), since: T0 });
+
+    // A run that started 30 s into the first step, read 150 s after the preparation began: it has waited 120 s.
+    t = T0 + 150000;
+    const stalled = (elapsed) => ({ taskId: 'r', status: 'running', elapsed, stalled: true, stalledForSeconds: 120, legs: [{ taskId: 'r-1', stalled: true }] });
+    const mep = mcpOverRealStage();
+    const out = mep.withEnginePreparation(stalled('2m 0s'), { now: () => t });
+    expect(out.enginePreparation).toBe(ep.PREPARING_TEXT);
+    expect(out).not.toHaveProperty('stalled');
+    expect(out.legs[0]).not.toHaveProperty('stalled');
+    // One that started 10 s before the preparation began keeps its stall.
+    expect(mep.withEnginePreparation(stalled('2m 40s'), { now: () => t }).stalled).toBe(true);
+
+    writePrepared(next.cwd);
+    next.emit('close', 0, null);
+    expect((await pending).state).toBe('prepared');
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'ready', since: T0 + 150000 }); // a new stage stamps its own
+  });
+
+  test('a WAIT that becomes a START keeps the WAIT\'s since', async () => {
+    let t = T0;
+    let tries = 0;
+    const acquire = () => { tries += 1; if (tries === 1) { throw eexist(); } return { release: () => {} }; };
+    const { deps, notify } = rig({ acquire });
+    deps.now = () => t;
+    deps.sleep = async () => { t += 45000; }; // the holder lets go 45 s later, with the folder still empty
+    const seen = [];
+    const baseSpawn = deps.spawn;
+    deps.spawn = (...a) => { seen.push(ep.preparationState({ env: ON })); return baseSpawn(...a); };
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(seen).toEqual([{ state: 'preparing', line: ep.LINES.START(dir), since: T0, unwritable: [] }]);
+  });
+
+  test('a new preparation after one ended stamps its own since', async () => {
+    let t = T0;
+    const { deps, notify } = rig({ code: 1, stderr: 'npm ERR! offline\n' });
+    deps.now = () => t;
+    expect((await ep.prepareEngine({ notify, env: ON, deps, force: true })).state).toBe('failed');
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'failed', since: T0 });
+    t = T0 + 1000;
+    const again = rig({ close: false });
+    again.deps.now = () => t;
+    const pending = ep.prepareEngine({ notify: again.notify, env: ON, deps: again.deps, force: true });
+    const child = await again.started;
+    expect(ep.preparationState({ env: ON })).toMatchObject({ state: 'preparing', since: T0 + 1000 });
+    child.emit('close', 1, null);
+    await pending;
+  });
+});
+
 describe('a folder amicus cannot write is skipped, as the engine skips it (R8)', () => {
   /** A folder that cannot be created on any platform: its parent is a file. */
   const uncreatable = (name) => {

@@ -56,7 +56,11 @@ let unwritable = []; // the folders the latest run skipped as unwritable (prepar
 /** True iff AMICUS_ENGINE_PREPARE is '0'. */
 function preparationDisabled(env = process.env) { return env.AMICUS_ENGINE_PREPARE === '0'; }
 
-function setState(state, line, now) { current = line ? { state, line, since: now() } : { state, since: now() }; }
+/** `since` is when the stage was entered: a WAIT or START line while already preparing keeps it (J1: when it began). */
+function setState(state, line, now) {
+  const since = state === 'preparing' && current.state === 'preparing' ? current.since : now();
+  current = line ? { state, line, since } : { state, since };
+}
 
 function folderList(env, deps) {
   return (deps.engineFolders || ef.engineFolders)({ env, homedir: deps.homedir, fs: deps.fs });
@@ -259,7 +263,8 @@ function isEngineReady({ env = process.env, deps = {} } = {}) {
 }
 
 /**
- * The in-process stage: `line` is the START/WAIT line while preparing, the FAILED/SKIPPED line when failed;
+ * The in-process stage: `line` is the START/WAIT line while preparing, the FAILED/SKIPPED line when failed; `since`
+ * is when the stage was entered (while preparing: when the preparation began, however many lines it has said);
  * `unwritable` (a copy) the folders the latest run skipped because amicus cannot write them, so the MCP failed
  * line (mcp-engine-prepare.js :: failedLine) can leave them out without a write probe of its own.
  * @param {{env?: object}} [opts]
