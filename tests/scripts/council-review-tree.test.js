@@ -467,8 +467,26 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     expect(r.stdout.split('?')).toHaveLength(4);
   });
 
-  test('static: one_line cuts with ${s:0:200}, never cut -c', () => {
-    expect(oneLineDef()).toBe('one_line() { local s; s=$(tr -d \'\\r\\n`%\' | tr -s \':\' | tr \'\\001-\\011\\013-\\037\\177\' \'[?*]\'); printf \'%s\\n\' "${s:0:200}"; }');
+  // B-CI-33: one_line is one node call that mirrors the coverage step's JS oneLine, so C1 controls and Unicode format
+  // characters become ? too. Every literal is a JS escape sequence, never a raw character.
+  exec('one_line: U+202E, U+2066, U+200B, U+FEFF and a C1 control (U+0085) each become ?', () => {
+    const input = 'a\u202Eb\u2066c\u200Bd\uFEFFe\u0085f';
+    const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\nprintf '%s' "$IN" | one_line`], { encoding: 'utf8', env: { ...process.env, IN: input } });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('a?b?c?d?e?f\n');
+  });
+
+  exec('one_line: U+2028 and U+2029 become ?, and the cap counts characters, not bytes', () => {
+    const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\nprintf '%s' "$IN" | one_line`], { encoding: 'utf8', env: { ...process.env, IN: `x\u2028y\u2029z${'\u00E9'.repeat(300)}` } });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(`x?y?z${'\u00E9'.repeat(195)}\n`);
+  });
+
+  test('static: one_line is one node call, never cut -c', () => {
+    const def = oneLineDef();
+    expect(def).toMatch(/^one_line\(\) \{ node -e '.*' ; \}$/);
+    expect(def).toContain('\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}');
+    expect(def).toContain('.slice(0, 200)');
     expect(fs.readFileSync(WF, 'utf-8')).not.toMatch(/\bcut -c/);
   });
 
