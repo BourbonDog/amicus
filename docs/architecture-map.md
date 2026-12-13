@@ -360,7 +360,7 @@ src/
 │   ├── model-shortlist.js  # Vendor model shortlist (#138) -- the family -> model second level.
 │   ├── model-tiers.js  # Per-vendor cost tiers (economy/balanced/frontier) + resolution against the
 │   ├── model-validator.js  # Model Validator
-│   ├── monotonic-clock.js  # A clock that never goes back (ruling R13, BACKLOG B-CL-32 (a)): engine-prepare.js :: context's default clock, so
+│   ├── monotonic-clock.js  # A clock that never goes back (ruling R13, BACKLOG B-CL-32 (a)): engine-prepare.js :: context's default `now`, so
 │   ├── neutral-cwd.js  # The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder.
 │   ├── no-output-backstop.js  # v4.6.2 PR2 (spec §5, D4): fail a headless leg fast when the model produces
 │   ├── node-version-guard.js
@@ -1017,7 +1017,7 @@ evals/
 | `utils/model-shortlist.js` | Vendor model shortlist (#138) -- the family -> model second level. | `buildModelShortlist()`, `compareShortlistRows()`, `SHORTLIST_LIMIT` |
 | `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()` |
 | `utils/model-validator.js` | Model Validator | `filterRelevantModels()`, `validateAgainstCatalog()`, `warnIfNotInCatalog()`, `promptRouteSelection()` |
-| `utils/monotonic-clock.js` | A clock that never goes back (ruling R13, BACKLOG B-CL-32 (a)): engine-prepare.js :: context's default clock, so | `anchoredClock()` |
+| `utils/monotonic-clock.js` | A clock that never goes back (ruling R13, BACKLOG B-CL-32 (a)): engine-prepare.js :: context's default `now`, so | `anchoredClock()` |
 | `utils/neutral-cwd.js` | The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder. | `neutralCwd()`, `neutralDir()`, `evaluateNeutralCwd()`, `NEUTRAL_FOLDER_NAME`, `_resetForTests()` |
 | `utils/no-output-backstop.js` | v4.6.2 PR2 (spec §5, D4): fail a headless leg fast when the model produces | `resolveNoOutputBackstopMs()`, `createNoOutputBackstop()`, `extendWindowMs()`, `decideBackstopExtension()`, `undecidedBackstopRecord()` |
 | `utils/node-version-guard.js` |  | `checkNodeVersion()`, `MIN_NODE` |

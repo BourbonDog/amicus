@@ -703,6 +703,26 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(given[0].runNpmInstall).toBe(rigged.deps.runNpmInstall); // the rest of deps passes through as it was
   });
 
+  // R13.1: budgets stay on the anchored clock, dates go on the wall clock. A record dated by the anchored clock after the
+  // wall clock went back would be future-dated: readFailureRecord ignores such a record, so the back-off would not engage.
+  test('no injected clock: a wall clock set back an hour during npm dates the failure record by the wall clock, and the next run honours it (R13.1)', async () => {
+    const rigged = timed({ npm: { [dir]: 400000 } });
+    const wall = productionClock(rigged);
+    const install = rigged.deps.runNpmInstall;
+    rigged.deps.runNpmInstall = jest.fn(async (folder, opts) => { wall.back = 3600000; return install(folder, opts); });
+    const cause = 'npm did not finish within 300 s';
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'failed', cause });
+    expect(rigged.limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]); // the budget: anchored, a full 300 s
+    const wallAtWrite = T0 + ep.PREPARE_TIMEOUT_MS - 3600000;
+    expect(Date.now()).toBe(wallAtWrite);
+    expect(record()).toEqual({ at: wallAtWrite, cause, folder: dir }); // not an hour ahead of the wall clock
+    expect(ep.readFailureRecord({ now: () => wallAtWrite })).toMatchObject({ at: wallAtWrite, cause });
+    expect(ep.readFailureRecord()).toMatchObject({ at: wallAtWrite, cause }); // the default reader: Date.now
+    // the next run, at that wall time, is inside the 24 h: skipped, no npm (not a fresh 300 s stall)
+    expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'skipped', cause });
+    expect(rigged.deps.runNpmInstall).toHaveBeenCalledTimes(1);
+  });
+
   test('an injected deps.now is the clock ctx.install receives, as it is (R13)', async () => {
     const { deps, notify } = timed({ npm: { [dir]: 1000, [second]: 1000 } });
     await ep.prepareEngine({ notify, env: ON, deps });

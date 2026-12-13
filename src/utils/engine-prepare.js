@@ -105,8 +105,8 @@ async function prepareFolder(ctx, folder, version) {
   ctx.release = lock.release;
   try {
     if (ctx.isPrepared(folder, { fs: ctx.deps.fs })) { return { installed: false }; }
-    const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
-    if (rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS) { return { skipped: rec }; }
+    const rec = ctx.force ? null : readFailureRecord({ now: ctx.wall });
+    if (rec && ctx.wall() - rec.at < FAILURE_BACKOFF_MS) { return { skipped: rec }; }
     // Whole seconds, rounded down, never above PREPARE_TIMEOUT_MS (R6: an injected clock may jump back; ours never does,
     // R13): engine-prepare-folder.js :: superviseNpm names its limit in seconds. npm's limit ends by the deadline, but
     // superviseNpm checks it once a second and stopping npm can take seconds more (win32: up to TASKKILL_TIMEOUT_MS).
@@ -123,7 +123,7 @@ async function prepareFolder(ctx, folder, version) {
     // held (`finally` releases it): a process that takes the lock next finds it and says SKIPPED, never a second npm.
     const stopped = ctx.controller.signal.aborted || r.stopped === true;
     const cutShort = r.timedOut === true && spent; // R10: no evidence npm cannot finish in its full time
-    if (!stopped && !cutShort) { writeFailureRecord({ at: ctx.now(), cause: r.cause, folder }); }
+    if (!stopped && !cutShort) { writeFailureRecord({ at: ctx.wall(), cause: r.cause, folder }); }
     return { error: r.cause, stopped, noRecord: true }; // fail writes none: written above, or none is due
   } finally {
     ctx.release = null;
@@ -135,7 +135,7 @@ async function prepareFolder(ctx, folder, version) {
 function fail(ctx, cause, folder, { stopped = false, noRecord = false } = {}) {
   const line = LINES.FAILED(cause);
   if (!stopped) {
-    if (!noRecord) { writeFailureRecord({ at: ctx.now(), cause, folder }); }
+    if (!noRecord) { writeFailureRecord({ at: ctx.wall(), cause, folder }); }
     ctx.say(line);
     failedShown = true;
   }
@@ -156,7 +156,7 @@ function skip(ctx, rec) {
 /** State ready. With no folder skipped as unwritable, every folder is prepared, so a failure record is stale (H6a). */
 function ready(ctx) {
   setState('ready', null, ctx.now);
-  if (unwritable.length === 0 && readFailureRecord({ now: ctx.now })) { clearFailureRecord(); }
+  if (unwritable.length === 0 && readFailureRecord({ now: ctx.wall })) { clearFailureRecord(); }
   return { state: 'ready', folders: ctx.folders };
 }
 
@@ -172,9 +172,9 @@ async function prepare(ctx) {
   // Writability is probed only for a folder that is not prepared: a prepared one costs no write.
   const pending = ctx.folders.filter((f) => !preparedNow(ctx, f) && writableOrSkipped(ctx, f));
   if (pending.length === 0) { return ready(ctx); }
-  const rec = ctx.force ? null : readFailureRecord({ now: ctx.now });
+  const rec = ctx.force ? null : readFailureRecord({ now: ctx.wall });
   // H5: inside the 24 h the folders a live process is preparing are waited for first (prepareFolder skips after).
-  const held = rec && ctx.now() - rec.at < FAILURE_BACKOFF_MS ? pending.filter((f) => lockHeld(ctx.acquire, f, ctx.deps.platform)) : null;
+  const held = rec && ctx.wall() - rec.at < FAILURE_BACKOFF_MS ? pending.filter((f) => lockHeld(ctx.acquire, f, ctx.deps.platform)) : null;
   if (held && held.length === 0) { return skip(ctx, rec); }
   const version = ef.engineVersion(ctx.deps);
   if (!version) { return fail(ctx, VERSION_UNREAD, pending[0]); }
@@ -200,7 +200,8 @@ function context(notify, env, deps, force) {
     env,
     deps,
     force,
-    now, // R13: by default a clock that never goes back (monotonic-clock.js :: anchoredClock); an injected one as it is
+    now, // budgets and durations (R13): by default monotonic-clock.js :: anchoredClock, which never goes back
+    wall: deps.now || Date.now, // dates (R13.1): the failure record's `at` and its 24 h back-off; an injected now serves both
     started,
     deadline: started + PREPARE_TIMEOUT_MS, // the whole preparation's: every lock wait and npm share it
     spent: false, // R10: a lock wait (takeLock called onWait) or an npm run has used part of that time
