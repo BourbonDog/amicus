@@ -501,14 +501,16 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
   });
 
   // Re-review N1/pin: EVERY interpolated field at its largest legal value (provenance, v4.16.2):
-  // VERDICT_LINE the null-verdict sentence (longest of the enum arms); TIERS_ROW four 5-digit integers;
-  // STATUS the longest stage vocabulary; COST_LINE a 4-decimal cost and the longest source; SEATS_LINE
-  // 2-digit counts with both suffixes; FAIL_ON validated none|fix|rethink; RUN_URL owner <= 39 and repo <= 100
-  // characters; MODELS/CHAIR 4-byte characters, cut to 200 code points each by the workflow.
-  test('the fallback body, every field at its largest legal value, is exactly 2,894 bytes', () => {
+  // VERDICT_LINE the null-verdict line quoting the largest cause inert() can produce (B-CI-36 (a): 300 code points of
+  // 4-byte text in its code span, backticks included; no neutralize() rule turns a code point into more than 4 bytes);
+  // TIERS_ROW four 5-digit integers; STATUS the longest stage vocabulary; COST_LINE a 4-decimal cost and the longest
+  // source; SEATS_LINE 2-digit counts with both suffixes; FAIL_ON validated none|fix|rethink; RUN_URL owner <= 39 and
+  // repo <= 100 characters; MODELS/CHAIR 4-byte characters, cut to 200 code points each by the workflow. The total
+  // stays far under the 58,000-byte budget the fallback exists to keep.
+  test('the fallback body, every field at its largest legal value, is exactly 4,022 bytes', () => {
     const astral = '\u{1F600}';
     const env = {
-      VERDICT_LINE: '**Chair verdict:** unavailable — the chair produced no parseable VERDICT line (overallVerdict: null)',
+      VERDICT_LINE: `**Chair verdict:** none — \`${astral.repeat(300)}\``,
       TIERS_ROW: '| 99999 | 99999 | 99999 | 99999 |',
       STATUS: `run degraded · ${['stage1', 'stage1-retry', 'stage2', 'debate', 'tally', 'chair', 'report'].map((x) => `${x}:complete`).join(' → ')}`,
       COST_LINE: 'run cost: $12345.6789 (openrouter-generation-ledger)',
@@ -519,7 +521,7 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
     // 30,000 astral code points = 120,000 UTF-8 bytes: far past the 200-code-point cap, and under Linux's 128 KiB limit on
     // one environment string (MAX_ARG_STRLEN), past which the spawn itself fails with E2BIG.
     const body = render([dl('glm', 'x')], { tierBytes: 9000000, models: astral.repeat(30000), chair: astral.repeat(30000), env });
-    expect(Buffer.byteLength(body)).toBe(2894);
+    expect(Buffer.byteLength(body)).toBe(4022);
     expect(body.startsWith('<!-- council-review-sticky -->\n')).toBe(true);
     expect(body.split('<!-- council-review-sticky -->').length - 1).toBe(1);
     expect(body.trimEnd().split('\n').pop()).toMatch(/adjudicated council verdict_$/);

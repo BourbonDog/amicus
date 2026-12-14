@@ -2252,6 +2252,99 @@ jobs:
             printf '%s' 'coverage not known' > coverage-line.txt || true
           fi
 
+      - name: Compose the no-verdict cause
+        # B-CI-36 (a): a council run that ends with no verdict (verdict.json :: overallVerdict null, or the key absent,
+        # which the readers' jq reads as null too) says why in the words its run recorded, on the comment's verdict line
+        # and on the check run's title and summary. The cause is the `why` of the FIRST verdict.json :: degrades entry
+        # with kind "degrade", channel chair-failed or chair-skipped-cost-ceiling and a string why: the two records the
+        # released amicus writes for a null verdict (src/council/run-chair.js). A provider's error text rides inside it,
+        # so it is made inert by the lost-seat lines' own rules: the REDACTION region and inert() below are byte-for-byte
+        # copies of the comment step's seat-causes.cjs, and the workflow test pins the copies equal. Two files, written
+        # only for a null verdict:
+        #   no-verdict-cause.txt  the cause in a code span, at most 300 code points: the comment and the check summary
+        #   no-verdict-title.txt  the same text with no span, at most 100 code points: the check title
+        # With no such record they hold "no cause was recorded (overallVerdict: null)" and "no cause was recorded".
+        # Both readers pass them through their own neutralize() like all model text. The step never fails: a failure
+        # writes neither file and is a ::warning::, and the readers then say no cause was recorded.
+        if: steps.gate.outputs.available == 'true'
+        run: |
+          rm -f no-verdict-cause.txt no-verdict-title.txt || true
+          # Out of the workspace and .cjs for the reason the routing-health step gives.
+          NT=$(mktemp -d)
+          cat > "$NT/no-verdict-cause.cjs" <<'NOVERDICT'
+          const fs = require('fs');
+          const path = require('path');
+          // A COPY of the comment step's redaction (its seat-causes.cjs says where each rule comes from).
+          // BEGIN REDACTION
+          const PEM = /-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g;
+          const KEY_IDS = [
+            [/(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
+            [/([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
+          ];
+          const BARE_KEYS = [
+            ['sk-or-', /sk-or-[\w-]{3,}/g],
+            ['sk-ant-', /sk-ant-[\w-]{3,}/g],
+            ['AKIA', /AKIA[0-9A-Z]{16}/g],
+            ['ghp_', /ghp_[A-Za-z0-9_]{10,}/g],
+            ['AIza', /AIza[0-9A-Za-z\-_]{35}/g],
+            ['sk-proj-', /sk-proj-[A-Za-z0-9_-]{20,}/g],
+            ['sk-', /sk-[A-Za-z0-9]{32,}/g],
+            ['sk-svcacct-', /sk-svcacct-[A-Za-z0-9_-]{40,}/g],
+            ['sk-admin-', /sk-admin-[A-Za-z0-9_-]{40,}/g],
+            ['xai-', /xai-[A-Za-z0-9_-]{40,}/g],
+            ['gsk_', /gsk_[A-Za-z0-9_-]{40,}/g],
+          ];
+          // The LOOSE prefixes are redacted only when the text after the prefix looks like key
+          // material, so a hyphenated word that merely contains one ("de" + "sk-or-" + "chair") stays a word.
+          const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
+          const looksLikeKeyMaterial = (tail) => (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))
+            || (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));
+          const redactKeys = (text) => {
+            let t = text.replace(PEM, '<redacted>');
+            for (const [re, to] of KEY_IDS) { t = t.replace(re, to); }
+            for (const [name, re] of BARE_KEYS) {
+              t = t.replace(re, (m) => (!LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m));
+            }
+            return t;
+          };
+          // END REDACTION
+          // The cap the lost-seat lines put on a cause (300 code points), and the check title's (100).
+          const CAUSE_MAX = 300;
+          const TITLE_MAX = 100;
+          // Invisible FORMAT characters, stripped BEFORE redaction so a key interrupted by one is
+          // whole again when the redactor sees it: the whole Unicode Cf category (zero-width space,
+          // joiners, LRM/RLM, bidi controls, word joiner, BOM, soft hyphen, U+180E, U+061C, the tag
+          // block U+E0001..U+E007F, ...) plus U+034F (combining grapheme joiner, an invisible Mn).
+          // The step runs Node 22, which supports property escapes. A line BREAK is deliberately not
+          // here: the collapse below turns it into a space, so the halves are never rejoined (the
+          // surviving tail is a fragment, not a key).
+          const ZERO_WIDTH = /[\p{Cf}\u034F]/gu;
+          const inert = (value, max) => {
+            let t = redactKeys(String(value).replace(ZERO_WIDTH, ''));
+            t = t.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+              .replace(/\s+/g, ' ').trim().replace(/`/g, "'");
+            const cps = Array.from(t);
+            if (cps.length > max) { t = cps.slice(0, max - 1).join('') + '…'; }
+            return '`' + (t || '?') + '`';
+          };
+          const NO_CAUSE = 'no cause was recorded';
+          const verdict = JSON.parse(fs.readFileSync(path.join(process.env.RUN_DIR || '', 'verdict.json'), 'utf8'));
+          if (verdict.overallVerdict === null || verdict.overallVerdict === undefined) {
+            const degrades = Array.isArray(verdict.degrades) ? verdict.degrades : [];
+            const rec = degrades.find((d) => !!d && typeof d === 'object' && d.kind === 'degrade'
+              && (d.channel === 'chair-failed' || d.channel === 'chair-skipped-cost-ceiling') && typeof d.why === 'string');
+            // Both texts are made before either file is written.
+            const cause = rec ? inert(rec.why, CAUSE_MAX) : NO_CAUSE + ' (overallVerdict: null)';
+            const title = rec ? inert(rec.why, TITLE_MAX).slice(1, -1) : NO_CAUSE;
+            fs.writeFileSync('no-verdict-cause.txt', cause);
+            fs.writeFileSync('no-verdict-title.txt', title);
+          }
+          NOVERDICT
+          if ! node "$NT/no-verdict-cause.cjs"; then
+            echo "::warning::the no-verdict cause could not be composed (see the log above); if this run has no verdict, its comment and check run say no cause was recorded, which may not be so"
+            rm -f no-verdict-cause.txt no-verdict-title.txt || true
+          fi
+
       - name: Publish the Council Review check run
         if: steps.gate.outputs.available == 'true'
         env:
@@ -2272,6 +2365,19 @@ jobs:
                 -e 's|<[[:space:]]*details|[details|gI'
           }
           OVERALL=$(jq -r 'if .overallVerdict == null then "null" else .overallVerdict end' "$RUN_DIR/verdict.json")
+          # B-CI-36 (a): with no verdict, the title and the summary say why: what the "Compose the no-verdict cause" step
+          # wrote (the recorded cause, or its no-record text), through neutralize() like all model text. No file (that
+          # step failed) reads as the no-record text.
+          VERDICT_LINE="**Chair verdict:** VERDICT: ${OVERALL}"
+          TITLE_VERDICT="$OVERALL"
+          if [ "$OVERALL" = "null" ]; then
+            NO_VERDICT_CAUSE="no cause was recorded (overallVerdict: null)"
+            NO_VERDICT_SHORT="no cause was recorded"
+            if [ -s no-verdict-cause.txt ] && NV=$(neutralize < no-verdict-cause.txt); then NO_VERDICT_CAUSE="$NV"; fi
+            if [ -s no-verdict-title.txt ] && NV=$(neutralize < no-verdict-title.txt); then NO_VERDICT_SHORT="$NV"; fi
+            VERDICT_LINE="**Chair verdict:** none — ${NO_VERDICT_CAUSE}"
+            TITLE_VERDICT="none — ${NO_VERDICT_SHORT}"
+          fi
           # Conclusion mapping (spec §10). null is decided BEFORE the gating
           # branches so a chair failure can never fail the check.
           if [ "$FAIL_ON" = "none" ]; then
@@ -2343,9 +2449,9 @@ jobs:
           TIERS_HEAD="| Confirmed | Contested | Disputed | Singleton |"
           TIERS_SEP="|---|---|---|---|"
           if [ -n "$UNCHECKED_N" ]; then TIERS_HEAD="${TIERS_HEAD} Unchecked |"; TIERS_SEP="${TIERS_SEP}---|"; fi
-          TITLE=$(jq -r --arg v "$OVERALL" --arg un "$UNCHECKED_N" '"VERDICT: \($v) — Confirmed \(.tierCounts.Confirmed) · Contested \(.tierCounts.Contested) · Disputed \(.tierCounts.Disputed) · Singleton \(.tierCounts.Singleton)" + (if $un != "" then " · Unchecked \($un)" else "" end) + (if .seatsReviewed then " · seats \(.seatsReviewed.reviewed)/\(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) else "" end)' "$RUN_DIR/verdict.json")
+          TITLE=$(jq -r --arg v "$TITLE_VERDICT" --arg un "$UNCHECKED_N" '"VERDICT: \($v) — Confirmed \(.tierCounts.Confirmed) · Contested \(.tierCounts.Contested) · Disputed \(.tierCounts.Disputed) · Singleton \(.tierCounts.Singleton)" + (if $un != "" then " · Unchecked \($un)" else "" end) + (if .seatsReviewed then " · seats \(.seatsReviewed.reviewed)/\(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) else "" end)' "$RUN_DIR/verdict.json")
           {
-            echo "**Chair verdict:** VERDICT: ${OVERALL}"
+            echo "$VERDICT_LINE"
             echo
             echo "$TIERS_HEAD"
             echo "$TIERS_SEP"
@@ -2406,10 +2512,13 @@ jobs:
                 -e 's|<[[:space:]]*details|[details|gI'
           }
           OVERALL=$(jq -r 'if .overallVerdict == null then "null" else .overallVerdict end' "$RUN_DIR/verdict.json")
+          # B-CI-36 (a): with no verdict, the verdict line says why, read as the check-run step reads it: what the
+          # "Compose the no-verdict cause" step wrote, through neutralize(); no file reads as the no-record text.
+          VERDICT_LINE="**Chair verdict:** VERDICT: ${OVERALL}"
           if [ "$OVERALL" = "null" ]; then
-            VERDICT_LINE="**Chair verdict:** unavailable — the chair produced no parseable VERDICT line (overallVerdict: null)"
-          else
-            VERDICT_LINE="**Chair verdict:** VERDICT: ${OVERALL}"
+            NO_VERDICT_CAUSE="no cause was recorded (overallVerdict: null)"
+            if [ -s no-verdict-cause.txt ] && NV=$(neutralize < no-verdict-cause.txt); then NO_VERDICT_CAUSE="$NV"; fi
+            VERDICT_LINE="**Chair verdict:** none — ${NO_VERDICT_CAUSE}"
           fi
           # Per-tier finding lists are model text (claims joined back from
           # tally-input, same join as the check-run step) — neutralized.
@@ -2470,6 +2579,8 @@ jobs:
           // leaked 36 of 52 realistic carriers (key%3D<key>). The private-key block rule is this
           // workflow's own addition. tests/scripts/council-review-lost-seats.test.js pins this region
           // as a literal and, once the repo's own redactor carries these shapes, runs both over one corpus.
+          // The "Compose the no-verdict cause" step carries a second copy of this region and of inert() below
+          // (B-CI-36 (a)); the workflow test pins the copies byte for byte, so change both or neither.
           // BEGIN REDACTION
           const PEM = /-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g;
           const KEY_IDS = [
