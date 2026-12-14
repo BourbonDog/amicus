@@ -26,7 +26,7 @@
 
 const { pickCurrent } = require('./quick-picks');
 const { isDirectProvider, splitVendorId } = require('./provider-registry');
-const { toDefaultAliases, listCuratedRoutes } = require('./curated-models');
+const { toDefaultAliases, listCuratedRoutes, familyIdPattern } = require('./curated-models');
 
 /**
  * Tier pattern table: each tier holds a regex — or an ORDERED regex list,
@@ -55,9 +55,11 @@ const TIERS = {
     frontier: [/^gpt-[\d.]+-sol$/, /^gpt-[\d.]+-sol-pro$/, /^gpt-[\d.]+-pro$/],
   },
   google: {
-    economy: /^gemini-[\d.]+-flash-lite/,
-    balanced: /^gemini-[\d.]+-flash(?!-lite)/,
-    frontier: /^gemini-[\d.]+-pro/,
+    // Anchored: no tier ever picks a TTS, image, live, -customtools or :batch variant. balanced and
+    // frontier ARE the `gemini` and `gemini-pro` alias patterns (Gemini 4: Hydrogen, Neon).
+    economy: /^gemini-[\d.]+-flash-lite(-preview|-latest)?$/,
+    balanced: familyIdPattern('gemini'),
+    frontier: familyIdPattern('gemini-pro'),
   },
   deepseek: {
     economy: /^deepseek-v[\d.]+$/,
