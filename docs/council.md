@@ -1217,12 +1217,12 @@ files exist even when the diff was cut to fit. The list is in the briefing with 
 
 ### What the Council Review check reports
 
-The check's conclusion follows `fail_on` and the chair's verdict. A run that ends with no verdict (for example the chair or
-every seat failed, a provider was down, or the cost ceiling was reached before the chair ran) fails the check under `fix` and `rethink`: a neutral conclusion counts
-as passing a required check, so a provider outage would otherwise let an unreviewed pull request merge. Run the
-review again to clear it.
-
-The OpenRouter credit preflight counts the key's whole remaining money for its own run, so runs started at the same time share that money and can each pass the preflight and still run the key dry together; start council runs one at a time when the key is low. The module ships in the package, so the Action shows the "share this money" clause in the preflight message only once the release carrying it is published (the workflow installs the released amicus).
+The check's conclusion follows `fail_on` and the chair's verdict. A run that ends with no verdict (the chair failed
+or gave no parseable `VERDICT` line, or the cost ceiling was reached after the tally but before the chair ran) fails
+the check under `fix` and `rethink`: a neutral conclusion counts as passing a required check, so a provider outage
+would otherwise let an unreviewed pull request merge. Run the review again to clear it. A run that does not finish
+(fewer than two seats reviewed, or the ceiling reached before cross-review) fails the job at its run step under every
+`fail_on` and posts neither the check nor the comment.
 
 | `fail_on` | `Ship it` | `Fix these first` | `Fundamental rethink` | no verdict |
 | --- | --- | --- | --- | --- |
@@ -1236,6 +1236,12 @@ recorded none says `no cause was recorded`.
 
 The comment's lost-seat section also lists seats that reviewed but whose findings did not reach the tally, with the
 cause the run recorded, so a run with no findings is not mistaken for a clean one.
+
+The OpenRouter credit preflight counts the key's whole remaining money for its own run, so runs started at the
+same time share that money and can each pass the preflight and still run the key dry together; start council runs
+one at a time when the key is low. The module ships in the package, so the Action shows the "share this money"
+clause in the preflight message only once the release carrying it is published (the workflow installs the released
+amicus).
 
 ### Debate mode
 

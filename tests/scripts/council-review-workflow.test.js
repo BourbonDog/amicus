@@ -3531,14 +3531,17 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         'a tierCounts of Unchecked: 0 (not a real count)': currentVerdict({ tierCounts: { Confirmed: 1, Contested: 1, Disputed: 0, Singleton: 1, Unchecked: 0 } }),
       };
       // B-CI-36 (a), on purpose: a null verdict now says why. This variant's fixture has no cause record, so its verdict
-      // line, its title's verdict and its summary's first line take the no-record text; nothing else in it changes, and
-      // every other variant stays byte-identical.
+      // line, its title's verdict and its summary's first line take the no-record text, and (B-CI-36 (b)) its gate-policy
+      // line says failure where the baseline said neutral; nothing else in it changes, and every other variant stays
+      // byte-identical.
       const NULL_VARIANT = 'a withdrawn finding and a null verdict';
       const OLD_LINE = '**Chair verdict:** unavailable — the chair produced no parseable VERDICT line (overallVerdict: null)';
       const NEW_LINE = '**Chair verdict:** none — no cause was recorded (overallVerdict: null)';
       const OLD_SUMMARY_LINE = '**Chair verdict:** VERDICT: null\n';
       const OLD_TITLE = 'VERDICT: null — ';
       const NEW_TITLE = 'VERDICT: none — no cause was recorded — ';
+      const OLD_GATE = 'Gate policy fail_on: rethink — conclusion: neutral.';
+      const NEW_GATE = 'Gate policy fail_on: rethink — conclusion: failure.';
       for (const [name, v] of Object.entries(variants)) {
         const isNull = name === NULL_VARIANT;
         test(`${name}: the comment body is the baseline's${isNull ? ', its verdict line saying no cause was recorded' : ''}`, () => {
@@ -3551,9 +3554,9 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         test(`${name}: the check-run title and summary are the baseline's${isNull ? ', saying no cause was recorded' : ''}`, () => {
           const before = runStep(checkScript(baselineYml), v);
           const after = check(v);
-          if (isNull) { expect(before.title.startsWith(OLD_TITLE)).toBe(true); expect(before.summary.startsWith(OLD_SUMMARY_LINE)).toBe(true); }
+          if (isNull) { expect(before.title.startsWith(OLD_TITLE)).toBe(true); expect(before.summary.startsWith(OLD_SUMMARY_LINE)).toBe(true); expect(before.summary).toContain(OLD_GATE); }
           expect(after.title).toBe(isNull ? before.title.split(OLD_TITLE).join(NEW_TITLE) : before.title);
-          expect(after.summary).toBe(isNull ? before.summary.split(OLD_SUMMARY_LINE).join(`${NEW_LINE}\n`) : before.summary);
+          expect(after.summary).toBe(isNull ? before.summary.split(OLD_SUMMARY_LINE).join(`${NEW_LINE}\n`).split(OLD_GATE).join(NEW_GATE) : before.summary);
         });
       }
       test('the over-budget short body is the baseline\'s too', () => {

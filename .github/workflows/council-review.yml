@@ -36,7 +36,7 @@ on:
         type: boolean
         default: false
       fail_on:
-        description: 'Gate policy: none (report-only), fix (fail unless the chair says Ship it), rethink (fail only on Fundamental rethink)'
+        description: 'Gate policy: none (report-only), fix (fail unless the chair says Ship it), rethink (fail on Fundamental rethink or on a run with no verdict)'
         type: string
         default: 'rethink'
       max_cost:
