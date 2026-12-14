@@ -841,7 +841,9 @@ Re-runs the **same registration core** `npm install`'s postinstall runs: install
 - The postinstall failed partway through.
 - You deleted `~/.claude` state and want it rebuilt without reinstalling.
 
-It never touches API keys, your default model, or Electron/engine provisioning — that's `amicus setup` and `amicus doctor --fix`. Each step (`skills`, `claudeCode`, `claudeDesktop`, `legacyMigration`) reports its own status independently — a broken Claude Desktop registration doesn't stop the Claude Code one from completing — and the command ends with a compact doctor summary. Exit code is `1` if any step genuinely failed, `0` otherwise.
+It then prepares the engine, as an engine start would: in each engine folder that needs it, npm runs once and installs the engine's plugin package from the npm registry your npm is configured to use (a folder whose preparation failed in the last 24 hours is not retried). That step is `engine`; it reports `already prepared`, `prepared in <N> s`, `turned off` (`AMICUS_ENGINE_PREPARE=0`) or `failed: <cause>`. See [Preparing the engine](./troubleshooting.md#preparing-the-engine) and [PRIVACY.md](../PRIVACY.md#engine-preparation).
+
+It never touches API keys, your default model, or Electron provisioning — that's `amicus setup` and `amicus doctor --fix`. Each step (`skills`, `claudeCode`, `claudeDesktop`, `legacyMigration`, `engine`) reports its own status independently — a broken Claude Desktop registration doesn't stop the Claude Code one from completing — and the command ends with a compact doctor summary. Exit code is `1` if any step other than `engine` genuinely failed, `0` otherwise: the `engine` step never changes it.
 
 ---
 

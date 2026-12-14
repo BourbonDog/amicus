@@ -4,8 +4,10 @@
  * claude-register.js — Task 15's extraction), with per-step status and a
  * compact doctor summary (Task 14's summarizeDoctor). Useful after a failed
  * postinstall, for plugin-channel / --ignore-scripts installs (which set
- * AMICUS_SKIP_POSTINSTALL), or to repair deleted ~/.claude state. Never does
- * keys/model setup or engine/electron provisioning — that is `amicus setup` /
+ * AMICUS_SKIP_POSTINSTALL), or to repair deleted ~/.claude state. Its last
+ * step, `engine`, prepares the engine as an engine start does (npm runs once
+ * in each engine folder that needs it: prepareEngineStep below). Never does
+ * keys/model setup or electron provisioning — that is `amicus setup` /
  * `amicus doctor --fix`.
  *
  * DI-injected (mirrors cli-handlers-doctor.js / cli-handlers-provider.js) so
