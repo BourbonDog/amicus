@@ -2256,7 +2256,8 @@ jobs:
         # B-CI-36 (a): a council run that ends with no verdict (verdict.json :: overallVerdict null, or the key absent,
         # which the readers' jq reads as null too) says why in the words its run recorded, on the comment's verdict line
         # and on the check run's title and summary. The cause is the `why` of the FIRST verdict.json :: degrades entry
-        # with kind "degrade", channel chair-failed or chair-skipped-cost-ceiling and a string why: the two records the
+        # with kind "degrade", channel chair-failed or chair-skipped-cost-ceiling and a string why that is not blank
+        # after trimming (a blank one is no record, as a lost seat's blank reason is): the two records the
         # released amicus writes for a null verdict (src/council/run-chair.js). A provider's error text rides inside it,
         # so it is made inert by the lost-seat lines' own rules: the REDACTION region and inert() below are byte-for-byte
         # copies of the comment step's seat-causes.cjs, and the workflow test pins the copies equal. Two files, written
@@ -2332,7 +2333,7 @@ jobs:
           if (verdict.overallVerdict === null || verdict.overallVerdict === undefined) {
             const degrades = Array.isArray(verdict.degrades) ? verdict.degrades : [];
             const rec = degrades.find((d) => !!d && typeof d === 'object' && d.kind === 'degrade'
-              && (d.channel === 'chair-failed' || d.channel === 'chair-skipped-cost-ceiling') && typeof d.why === 'string');
+              && (d.channel === 'chair-failed' || d.channel === 'chair-skipped-cost-ceiling') && typeof d.why === 'string' && d.why.trim());
             // Both texts are made before either file is written.
             const cause = rec ? inert(rec.why, CAUSE_MAX) : NO_CAUSE + ' (overallVerdict: null)';
             const title = rec ? inert(rec.why, TITLE_MAX).slice(1, -1) : NO_CAUSE;

@@ -3376,6 +3376,26 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
       }
     });
 
+    // R-A1 (controller ruling): a why that is blank after trimming is no record, as the lost-seat lines treat a blank
+    // reason; a later cause record with a non-blank why is then the one quoted (the first non-blank wins).
+    test('a chair-failed record whose why is blank after trimming: the fixed texts', () => {
+      for (const why of ['   ', '', ' \t\n ']) {
+        const r = compose(nullVerdict([chairFailed(why)]));
+        expect(r.status).toBe(0);
+        expect(r.cause).toBe('no cause was recorded (overallVerdict: null)');
+        expect(r.title).toBe('no cause was recorded');
+      }
+    });
+
+    test('a blank cause record before a real one: the real cause is quoted', () => {
+      const why = 'the --max-cost ceiling was reached before the chair could launch';
+      const r = compose(nullVerdict([chairFailed('   '),
+        { kind: 'degrade', channel: 'chair-skipped-cost-ceiling', what: 'the chair did not run', why }, chairFailed('a later record')]));
+      expect(r.status).toBe(0);
+      expect(r.cause).toBe(`\`${why}\``);
+      expect(r.title).toBe(why);
+    });
+
     test('a verdict that is not null: no files', () => {
       for (const overallVerdict of ['Ship it', 'Fundamental rethink']) {
         const r = compose({ ...nullVerdict([CHAIR_FAILED_A]), overallVerdict });
