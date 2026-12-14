@@ -2112,7 +2112,7 @@ describe(`the CLI's stderr is cleaned as it streams (4.22.0 known limit 1)${hasB
   /** print_cli_json over `content` as council-cli.json, as a failed run prints it. */
   const printUnder = (content) => bashIn({ 'council-cli.json': content },
     `${defs('clean_stream', 'print_cli_json')}\nprint_cli_json\necho "after=$?"`);
-  const CORPUS = '::error::x\n  ::set-output name=a::b\n##[group]g\nCR\rhere\n\x1b[31mred\x07\n‮ltr sep\nlast';
+  const CORPUS = '::error::x\n  ::set-output name=a::b\n##[group]g\nCR\rhere\n\x1b[31mred\x07\n\u202Eltr\u2028sep\nlast';
   const CLEANED = ': :error::x\n  : :set-output name=a::b\n# #[group]g\nCRhere\n?[31mred?\n?ltr?sep\nlast\n';
 
   exec('clean_stream: the hostile corpus', () => {
@@ -2147,7 +2147,7 @@ describe(`the CLI's stderr is cleaned as it streams (4.22.0 known limit 1)${hasB
     const r = streamUnder(input);
     expect(r.status).toBe(0);
     expect(r.stdout.split('\n')).toEqual([
-      'before', 'bad:��(�end', `: :${long.slice(2)}`, 'later # #[warning]w', ': :error::tail', 'after=0', '',
+      'before', 'bad:\uFFFD\uFFFD(\uFFFDend', `: :${long.slice(2)}`, 'later # #[warning]w', ': :error::tail', 'after=0', '',
     ]);
   });
 
@@ -2182,6 +2182,33 @@ describe(`the CLI's stderr is cleaned as it streams (4.22.0 known limit 1)${hasB
     expect(r.stdout).toBe('seen\n');
     expect(r.files['out.txt']).toBe(': :error::first\nsecond\n');
   }, 60000);
+
+  // A read error on stdin must not end the cleaner early (fix round 1). An error that leaves the stream open is ignored
+  // and reading goes on, so the producer is never cut off; an error that closes it still gets the held line written.
+  // Both are injected by a preloaded module: no real pipe can be made to fail a read on demand.
+  const STDIN_ERROR = 'process.stdin.once("data", () => process.stdin.emit("error", new Error("read failed")));\n';
+  const STDIN_DESTROY = 'process.stdin.once("data", () => setImmediate(() => process.stdin.destroy(new Error("read failed"))));\n';
+  /** clean_stream fed by `producer` (a bash command), with `preload` preloaded into its node; both exit codes echoed. */
+  const withPreload = (producer, preload) => bashIn({ 'preload.js': preload }, [
+    defs('clean_stream'),
+    'export NODE_OPTIONS=--require=./preload.js',
+    'set +e',
+    `${producer} | clean_stream`,
+    'echo "producer=${PIPESTATUS[0]} cleaner=${PIPESTATUS[1]}"',
+  ].join('\n'));
+
+  exec('a read error that leaves stdin open is ignored: reading goes on, and the producer is not cut off', () => {
+    const r = withPreload("{ printf 'one\\n'; sleep 0.5; printf '::two\\n'; sleep 0.5; printf 'three'; }", STDIN_ERROR);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('one\n: :two\nthree\nproducer=0 cleaner=0\n');
+  });
+
+  exec('a read error that closes stdin still writes the line held so far, and the cleaner ends with 0', () => {
+    // The producer keeps the pipe open past the close, so no end of input arrives: only the close can write the line.
+    const r = withPreload("{ printf 'one\\n::two'; sleep 1; }", STDIN_DESTROY);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('one\n: :two\nproducer=0 cleaner=0\n');
+  });
 
   exec('the exit code is amicus\'s', () => {
     const code = runBlockOf(RUN_STEP).split('\n').filter((l) => !/^\s*#/.test(l));
