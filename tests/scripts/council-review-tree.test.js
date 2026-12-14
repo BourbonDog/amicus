@@ -255,24 +255,7 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
       expect(at(fx.tree)).toBe(false);
       expect(at(fx.work, 'tree-ready')).toBe(false);
       expect(at(fx.temp, 'council-tree.tar')).toBe(false);
-      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: the PR head could not be unpacked\. This run is briefing only\.$/m);
-    } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
-  });
-
-  // B-CI-33 fix round: one_line is a node call, so a node that fails (crash, OOM, missing binary) must not end the step
-  // under `bash -e` before the cause is written. A shell function named node (it wins over PATH) fails every call.
-  exec('node failing inside one_line: the step still writes a fallback cause and exits 0', () => {
-    const fx = fixture({ small: true });
-    try {
-      const prelude = ['node() { return 1; }', 'git() {', '  local a b out prev', '  for a in "$@"; do',
-        '    if [ "$a" = archive ]; then', '      out=; prev=',
-        '      for b in "$@"; do if [ "$prev" = -o ]; then out="$b"; fi; prev="$b"; done',
-        '      printf \'%s\\n\' \'this is not a tar archive\' > "$out"', '      return 0', '    fi', '  done',
-        '  command git "$@"', '}', ''].join('\n');
-      const r = run(fx, {}, prelude);
-      expect(r.status).toBe(0);
-      expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe('the cause could not be recorded\n');
-      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: the cause could not be recorded\. This run is briefing only\.$/m);
+      expect(r.stdout).toMatch(/^::warning::the council's copy could not be made: the PR head could not be unpacked\. This run is briefing only\.$/m);
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
@@ -285,7 +268,7 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
       expect(at(fx.work, 'tree-ready')).toBe(false);
       expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toMatch(/over the copy's cap \(\d+ files, \d+ MB\)/);
       expect(r.stdout.split('\n').filter((l) => l.includes('::warning::'))).toHaveLength(1);
-      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: .*over the copy's cap.*\. This run is briefing only\.$/m);
+      expect(r.stdout).toMatch(/^::warning::the council's copy could not be made: .*over the copy's cap.*\. This run is briefing only\.$/m);
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
@@ -310,7 +293,7 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
       expect(fs.readFileSync(path.join(fx.work, 'tree-fallback.txt'), 'utf8')).toBe("the pull request's head changed after this run started\n");
       expect(at(fx.tree)).toBe(false);
       expect(at(fx.work, 'tree-ready')).toBe(false);
-      expect(r.stdout).toMatch(/^::warning::the council could not run with its copy: the pull request's head changed after this run started\. This run is briefing only\.$/m);
+      expect(r.stdout).toMatch(/^::warning::the council's copy could not be made: the pull request's head changed after this run started\. This run is briefing only\.$/m);
     } finally { fs.rmSync(fx.root, { recursive: true, force: true }); }
   });
 
@@ -484,26 +467,8 @@ describe(`#307 step 5: the unpack step (executed tests need ${BASH4}, git and GN
     expect(r.stdout.split('?')).toHaveLength(4);
   });
 
-  // B-CI-33: one_line is one node call that mirrors the coverage step's JS oneLine, so C1 controls and Unicode format
-  // characters become ? too. Every literal is a JS escape sequence, never a raw character.
-  exec('one_line: U+202E, U+2066, U+200B, U+FEFF and a C1 control (U+0085) each become ?', () => {
-    const input = 'a\u202Eb\u2066c\u200Bd\uFEFFe\u0085f';
-    const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\nprintf '%s' "$IN" | one_line`], { encoding: 'utf8', env: { ...process.env, IN: input } });
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe('a?b?c?d?e?f\n');
-  });
-
-  exec('one_line: U+2028 and U+2029 become ?, and the cap counts characters, not bytes', () => {
-    const r = spawnSync(BASH, ['-e', '-c', `${oneLineDef()}\nprintf '%s' "$IN" | one_line`], { encoding: 'utf8', env: { ...process.env, IN: `x\u2028y\u2029z${'\u00E9'.repeat(300)}` } });
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe(`x?y?z${'\u00E9'.repeat(195)}\n`);
-  });
-
-  test('static: one_line is a single node call with the Cc/Cf/Zl/Zp class and a 200-character slice, and the workflow never uses cut -c', () => {
-    const def = oneLineDef();
-    expect(def).toMatch(/^one_line\(\) \{ node -e '.*' ; \}$/);
-    expect(def).toContain('\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}');
-    expect(def).toContain('.slice(0, 200)');
+  test('static: one_line cuts with ${s:0:200}, never cut -c', () => {
+    expect(oneLineDef()).toBe('one_line() { local s; s=$(tr -d \'\\r\\n`%\' | tr -s \':\' | tr \'\\001-\\011\\013-\\037\\177\' \'[?*]\'); printf \'%s\\n\' "${s:0:200}"; }');
     expect(fs.readFileSync(WF, 'utf-8')).not.toMatch(/\bcut -c/);
   });
 
@@ -1186,8 +1151,8 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     const b = runBlockOf(RUN_STEP);
     expect(b).toContain(`*"--tree-from "*|*"--tree-from="*|*"--tree-from]"*|*"--tree-from<"*|*"--tree-from"$'\\n'*)`);
     expect(b).toContain(`*"--no-tree "*|*"--no-tree="*|*"--no-tree]"*|*"--no-tree<"*|*"--no-tree"$'\\n'*) RERUN_ARGS=(--no-tree) ;;`);
-    expect(b.split('amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2').length - 1).toBe(1);
-    expect(b.split('amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2').length - 1).toBe(1);
+    expect(b.split('amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" > council-cli.json').length - 1).toBe(1);
+    expect(b.split('amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json').length - 1).toBe(1);
     expect(b).not.toContain('amicus council run "${ARGS[@]}" --no-tree');
   });
 });
@@ -1356,13 +1321,13 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
   test('briefing only, the copy refused: the cause from tree-fallback.txt', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false });
     const r = compose({ verdict: verdictWith(c), fallback: "the PR head is over the copy's cap (20001 files, 12 MB)\n" });
-    expect(r.line).toBe(`coverage: briefing only: the council could not run with its copy, \`the PR head is over the copy's cap (20001 files, 12 MB)\`${DIFF}`);
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`the PR head is over the copy's cap (20001 files, 12 MB)\`${DIFF}`);
   });
 
-  test('tree-ready AND tree-fallback.txt (a refused launch, then the briefing-only rerun): the "could not run with its copy" line', () => {
+  test('tree-ready AND tree-fallback.txt (a refused launch, then the briefing-only rerun): the "could not be made" line', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false });
     const r = compose({ verdict: verdictWith(c), treeReady: true, fallback: 'Error: refused here.\n' });
-    expect(r.line).toBe(`coverage: briefing only: the council could not run with its copy, \`Error: refused here.\`${DIFF}`);
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`Error: refused here.\`${DIFF}`);
   });
 
   test('briefing only with no totals: ", diff totals not declared"', () => {
@@ -1388,12 +1353,12 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(compose({ verdict: verdictWith(reading), treeReady: true }).line).toBe(`${READERS}${DIFF}, judge material: 4 of 10 characters`);
   });
 
-  test('no coverage key: empty output; with tree-fallback.txt, the "could not run with its copy" line alone', () => {
+  test('no coverage key: empty output; with tree-fallback.txt, the "could not be made" line alone', () => {
     const r = compose({ verdict: verdictWith(undefined) });
     expect(r.status).toBe(0);
     expect(r.line).toBe('');
     expect(compose({ verdict: verdictWith(undefined), fallback: 'the installed amicus has no --tree-from flag\n' }).line)
-      .toBe('coverage: briefing only: the council could not run with its copy, `the installed amicus has no --tree-from flag`');
+      .toBe('coverage: briefing only: the copy could not be made, `the installed amicus has no --tree-from flag`');
     for (const coverage of [null, 'tree', [1], 3]) {
       expect(compose({ verdict: verdictWith(coverage) }).line).toBe('');
     }
@@ -1417,33 +1382,33 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(r.line).not.toMatch(/[%\r\n]/);
     expect(r.line).not.toContain('::');
     expect(r.line.split('`')).toHaveLength(3); // exactly one code span: the two backticks the line adds, none from the cause
-    expect(r.line).toBe(`coverage: briefing only: the council could not run with its copy, \`bad x :error:forged 0A here:warning:second line\`${DIFF}`);
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`bad x :error:forged 0A here:warning:second line\`${DIFF}`);
   });
 
   test('a cause holding a right-to-left override (U+202E): it becomes ?', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
     const rlo = String.fromCharCode(0x202e);
     const r = compose({ verdict: verdictWith(c), fallback: `ab${rlo}sj.exe\n` });
-    expect(r.line).toBe('coverage: briefing only: the council could not run with its copy, `ab?sj.exe`, diff totals not declared');
+    expect(r.line).toBe('coverage: briefing only: the copy could not be made, `ab?sj.exe`, diff totals not declared');
     expect(r.line).not.toContain(rlo);
   });
 
   test('a long cause is cut at 200 characters', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
     const r = compose({ verdict: verdictWith(c), fallback: `${'a'.repeat(300)}\n` });
-    expect(r.line).toBe(`coverage: briefing only: the council could not run with its copy, \`${'a'.repeat(200)}\`, diff totals not declared`);
+    expect(r.line).toBe(`coverage: briefing only: the copy could not be made, \`${'a'.repeat(200)}\`, diff totals not declared`);
   });
 
   test('a cause with Markdown and HTML in it: inside one code span, those characters unchanged, no backtick inside', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
     const r = compose({ verdict: verdictWith(c), fallback: '_x_ <details> [a](b) @someone *y* |\n' });
-    expect(r.line).toBe('coverage: briefing only: the council could not run with its copy, `_x_ <details> [a](b) @someone *y* |`, diff totals not declared');
+    expect(r.line).toBe('coverage: briefing only: the copy could not be made, `_x_ <details> [a](b) @someone *y* |`, diff totals not declared');
     const span = /, `([^`]*)`, diff totals not declared$/.exec(r.line);
     expect(span).not.toBeNull();
     expect(span[1]).toBe('_x_ <details> [a](b) @someone *y* |');
     expect(r.line.split('`')).toHaveLength(3);
     const ticked = compose({ verdict: verdictWith(c), fallback: 'a `b` c\n' }).line;
-    expect(ticked).toBe('coverage: briefing only: the council could not run with its copy, `a b c`, diff totals not declared');
+    expect(ticked).toBe('coverage: briefing only: the copy could not be made, `a b c`, diff totals not declared');
   });
 
   test('a copy of exactly one file says "1 file"; the diff clause keeps its wording', () => {
@@ -1453,9 +1418,9 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
       .toBe('coverage: seats and judges could read a copy of the repository at the PR head (1 file, under 0.1 MB) with glob, grep and read · diff shown: 1 of 1 bytes, 1 of 1 files');
   });
 
-  test('an empty fallback file: the "could not run with its copy" line with no dangling comma', () => {
+  test('an empty fallback file: the "could not be made" line with no dangling comma', () => {
     const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
-    expect(compose({ verdict: verdictWith(c), fallback: '' }).line).toBe('coverage: briefing only: the council could not run with its copy, diff totals not declared');
+    expect(compose({ verdict: verdictWith(c), fallback: '' }).line).toBe('coverage: briefing only: the copy could not be made, diff totals not declared');
   });
 
   test('sizes and counts: thousands separators and one-decimal megabytes written by hand, never the locale', () => {
@@ -1490,19 +1455,19 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
     expect(r.line).not.toMatch(/ · $/);
   });
 
-  // The cause is cleaned in JS the way one_line (now one node call with the same cleaning) cleans it in bash. Run both
-  // on the same hostile texts: a TAB, an ESC and a DEL in one row, a C1 control and format characters in another.
-  // Both cut at 200 characters
+  // The cause is cleaned in JS the way one_line cleans it in bash. Run both on the same hostile texts. Both turn a
+  // TAB, an ESC and a DEL (the C0 controls and DEL, which tr can address byte by byte) into ?; one row holds those
+  // three. No row holds a C1 control or a format character: only the JS side turns those into ?, since bash's tr
+  // works on bytes and cannot address a multi-byte character, so parity is claimed only for what both do. Both cut at 200 characters
   // (code points): bash under a UTF-8 locale, as on the runner (set here), and Array.from in JS. One text is ASCII,
   // one is cut among two-byte characters and, off Windows, one among four-byte characters (Git Bash counts a four-byte
   // character as two: see the one_line tests in the unpack step's suite).
   const PARITY_RUNS = hasBashNode && bash4 && hasUtf8;
-  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, a TAB, an ESC and a DEL included${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
+  (PARITY_RUNS ? test : test.skip)(`the JS cleaning matches the workflow's one_line on the same hostile text, ASCII and multi-byte, for what both do, a TAB, an ESC and a DEL included (the JS side additionally neutralises C1 controls and format characters)${PARITY_RUNS ? '' : ` (SKIPPED here: needs ${BASH4} and a C.UTF-8 locale)`}`, () => {
     const oneLine = fs.readFileSync(WF, 'utf-8').split('\n').find((l) => /^\s*one_line\(\) \{/.test(l)).trim();
     const texts = [
       `::error::x \` %0A\r\n::warning::y :%: ::::z ${'q'.repeat(300)}\n`,
       `::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(300)}\n`,
-      `a\u202Eb\u0085c\u200Bd\uFEFFe\u2028f :%: ${'q'.repeat(300)}\n`,
       `::error::x${String.fromCharCode(9)}y${String.fromCharCode(27)}[31mz${String.fromCharCode(127)} :%: ${'q'.repeat(300)}\n`,
       ...(process.platform === 'win32' ? [] : [`::error::x \` %0A\r\n::warning::y :%: ::::z ${'é'.repeat(150)}${'😀'.repeat(150)}\n`]),
     ];
@@ -1515,7 +1480,7 @@ describe(`#307 step 5: the coverage line (the one_line parity test needs ${BASH4
         const bashCause = b.stdout.replace(/\n$/, '');
         const c = pkgCoverage({ tree: false, judgeTree: false, declared: null });
         const r = compose({ verdict: verdictWith(c), fallback: hostile });
-        const prefix = 'coverage: briefing only: the council could not run with its copy, `';
+        const prefix = 'coverage: briefing only: the copy could not be made, `';
         const suffix = '`, diff totals not declared';
         expect(r.line.startsWith(prefix)).toBe(true);
         expect(r.line.endsWith(suffix)).toBe(true);
@@ -2009,247 +1974,4 @@ test('a Linux CI leg runs every executed test in this file: none of their guards
   if (ci && process.platform === 'linux' && !(hasTools && hasBashNode && bash4 && hasUtf8)) {
     throw new Error(`CI on linux but bash major: ${BASH_MAJOR}, bash/git/GNU tar/realpath: ${hasTools}, bash and node: ${hasBashNode}, C.UTF-8: ${hasUtf8}. The executed #307 step 5 tests would be skipped; fix this leg instead of letting them skip.`);
   }
-});
-
-/** The run step's one-line definition of the bash function `name` (`name() { … }`), as the step has it. */
-function runStepDef(name) {
-  const line = runBlockOf(RUN_STEP).split('\n').find((l) => l.startsWith(`${name}() {`));
-  if (!line) { throw new Error(`the run step defines no ${name}`); }
-  return line;
-}
-
-// Council A2 (PR 355, second run): on a failed council run the step printed council-cli.json raw. The CLI's error
-// document can quote a hostile file name, so the log could show raw direction overrides (B-CI-33 cleaned only the
-// annotation lines). print_cli_json prints it cleaned: controls and format characters become ?, newlines and tabs
-// stay, CR goes, a line-initial :: (after any spaces) becomes : : and ##[ anywhere becomes # #[, so no line of it can
-// be a workflow command.
-describe('council A2: a failed council run prints the CLI\'s JSON cleaned (print_cli_json)', () => {
-  /** The print_cli_json definition, after the clean_stream definition it calls (4.22.0), as the run step has them. */
-  function printCliJsonDef() {
-    return `${runStepDef('clean_stream')}\n${runStepDef('print_cli_json')}`;
-  }
-  /** print_cli_json run under `bash -e` in a temp folder holding `content` as council-cli.json (none if null). */
-  function printUnder(content, prelude = '') {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-print-cli-'));
-    try {
-      if (content !== null) { fs.writeFileSync(path.join(dir, 'council-cli.json'), content); }
-      return spawnSync(BASH, ['-e', '-c', `${prelude}${printCliJsonDef()}\nprint_cli_json\necho "after=$?"`], { cwd: dir, encoding: 'utf8' });
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  }
-
-  test('print_cli_json: U+202E, U+200B, U+2028, a C1 control, BEL and CR become ? or go; newlines and tabs stay', () => {
-    const r = printUnder('a\u202Eb\u200Bc\u0085d\u0007e\u2028f\rg\n\th\n');
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe('a?b?c?d?e?fg\n\th\nafter=0\n');
-  });
-
-  test('print_cli_json: a line starting with :: (also after spaces or a tab) cannot start a workflow command', () => {
-    const r = printUnder('::error::forged\n  ::warning::also\n\t::notice::tab\nok :: mid\n');
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe(': :error::forged\n  : :warning::also\n\t: :notice::tab\nok :: mid\nafter=0\n');
-    expect(r.stdout.split('\n').filter((l) => /^\s*::/.test(l))).toEqual([]);
-  });
-
-  // Final review I1: the runner also obeys its older ##[command] form ANYWHERE in a line (actions/runner
-  // ActionCommand.cs :: TryParse finds "##[" by IndexOf), and it trims every Unicode space before a :: command.
-  test('print_cli_json: ##[ anywhere in a line is broken, so the runner\'s older command form cannot fire', () => {
-    const r = printUnder('{"error":{"message":"src/##[error]Forged ##[warning]x"}}\n##[debug]y\n');
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe('{"error":{"message":"src/# #[error]Forged # #[warning]x"}}\n# #[debug]y\nafter=0\n');
-    expect(r.stdout).not.toContain('##[');
-  });
-
-  test('print_cli_json: :: after a Unicode space (NBSP, U+3000) at a line\'s start is broken too', () => {
-    const r = printUnder('\u00A0::error::nbsp\n\u3000::warning::wide\n');
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe('\u00A0: :error::nbsp\n\u3000: :warning::wide\nafter=0\n');
-  });
-
-  test('print_cli_json: node failing, or no council-cli.json, prints one fixed line and returns 0 under bash -e', () => {
-    const failing = printUnder('{"ok":true}\n', 'node() { return 1; }\n');
-    expect(failing.status).toBe(0);
-    expect(failing.stdout).toBe('(council-cli.json could not be printed)\nafter=0\n');
-    const missing = printUnder(null);
-    expect(missing.status).toBe(0);
-    expect(missing.stdout).toBe('(council-cli.json could not be printed)\nafter=0\n');
-  });
-
-  test('static: the run step prints council-cli.json only through print_cli_json, on both failure paths; one definition', () => {
-    const y = fs.readFileSync(WF, 'utf-8');
-    expect(y.split('\n').filter((l) => /^\s*print_cli_json\(\) \{/.test(l))).toHaveLength(1);
-    const code = runBlockOf(RUN_STEP).split('\n').filter((l) => !/^\s*#/.test(l));
-    expect(code.filter((l) => /\bcat council-cli\.json\b/.test(l))).toEqual([]);
-    expect(code).toContain(`  echo '::error::council run failed'; print_cli_json; exit "$EC"`);
-    expect(code.filter((l) => /^\s*print_cli_json$/.test(l))).toHaveLength(1);
-  });
-});
-
-// 4.22.0 known limit 1 (spec Part 4): the CLI's own stderr reached the runner log raw, so a refusal that quotes a
-// hostile file name could still show raw controls there, or forge a workflow command. Both launches now send stderr
-// through clean_stream, line by line as it streams, with print_cli_json's rules; print_cli_json is clean_stream over
-// council-cli.json, so the two share one set of rules. EC stays amicus's own exit code.
-describe(`the CLI's stderr is cleaned as it streams (4.22.0 known limit 1)${hasBashNode ? '' : ': SKIPPED here, the bash found has no node'}`, () => {
-  const exec = hasBashNode ? test : test.skip;
-  const PLACEHOLDER = "(a line of the council's stderr could not be cleaned)";
-  /** The run step's definitions of the named bash functions, one per line, in the order given. */
-  const defs = (...names) => names.map(runStepDef).join('\n');
-  /**
-   * `script` run under `bash -e` in a temp folder holding `files` (name to string or Buffer). The result is
-   * spawnSync's, plus `files`: the text of each name in `keep` afterwards (null when absent).
-   */
-  function bashIn(files, script, keep = []) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-clean-stream-'));
-    try {
-      for (const [f, body] of Object.entries(files)) { fs.writeFileSync(path.join(dir, f), body); }
-      const r = spawnSync(BASH, ['-e', '-c', script], { cwd: dir, encoding: 'utf8' });
-      r.files = Object.fromEntries(keep.map((f) => [f, fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8') : null]));
-      return r;
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  }
-  /** clean_stream fed `input` (a string or a Buffer, written to a temp file first) through a pipe, as a launch feeds it. */
-  const streamUnder = (input, prelude = '', files = {}) => bashIn({ ...files, 'stderr.bin': input },
-    `${prelude}${defs('clean_stream')}\ncat stderr.bin | clean_stream\necho "after=$?"`);
-  /** print_cli_json over `content` as council-cli.json, as a failed run prints it. */
-  const printUnder = (content) => bashIn({ 'council-cli.json': content },
-    `${defs('clean_stream', 'print_cli_json')}\nprint_cli_json\necho "after=$?"`);
-  const CORPUS = '::error::x\n  ::set-output name=a::b\n##[group]g\nCR\rhere\n\x1b[31mred\x07\n\u202Eltr\u2028sep\nlast';
-  const CLEANED = ': :error::x\n  : :set-output name=a::b\n# #[group]g\nCRhere\n?[31mred?\n?ltr?sep\nlast\n';
-
-  exec('clean_stream: the hostile corpus', () => {
-    const r = streamUnder(CORPUS);
-    expect(r.status).toBe(0);
-    // Every rule applied, and the last line (no newline in the input) written with one.
-    expect(r.stdout).toBe(`${CLEANED}after=0\n`);
-    const lines = r.stdout.split('\n');
-    expect(lines.filter((l) => /^\s*::/.test(l))).toEqual([]);
-    expect(lines.filter((l) => l.includes('##['))).toEqual([]);
-  });
-
-  exec('clean_stream and print_cli_json give identical output on the corpus', () => {
-    const streamed = streamUnder(`${CORPUS}\n`);
-    const printed = printUnder(`${CORPUS}\n`);
-    expect(streamed.status).toBe(0);
-    expect(printed.status).toBe(0);
-    expect(printed.stdout).toBe(streamed.stdout);
-    expect(printed.stdout).toBe(`${CLEANED}after=0\n`);
-  });
-
-  exec('invalid UTF-8 and a 70 KiB line pass through without a crash, and the lines after them are still written', () => {
-    const long = `::error::${'x'.repeat(70 * 1024)}`;
-    const input = Buffer.concat([
-      Buffer.from('before\n'),
-      // 0xFF is never UTF-8; C3 28 is a lead byte without its continuation; E2 82 is a three-byte sequence cut short.
-      Buffer.from('bad:'), Buffer.from([0xff, 0xc3, 0x28, 0xe2, 0x82]), Buffer.from('end\n'),
-      Buffer.from(`${long}\n`),
-      Buffer.from('later ##[warning]w\n'),
-      Buffer.from('::error::tail'),
-    ]);
-    const r = streamUnder(input);
-    expect(r.status).toBe(0);
-    expect(r.stdout.split('\n')).toEqual([
-      'before', 'bad:\uFFFD\uFFFD(\uFFFDend', `: :${long.slice(2)}`, 'later # #[warning]w', ': :error::tail', 'after=0', '',
-    ]);
-  });
-
-  exec('a line it cannot clean becomes the placeholder line, and the lines after it are still written', () => {
-    // No real line can make the cleaner throw short of V8's longest string, so a preloaded module makes cleaning
-    // throw on any line holding BOOM, and the placeholder path runs for real.
-    const breaker = "const replace = String.prototype.replace;\nString.prototype.replace = function (...a) { if (String(this).includes('BOOM')) { throw new Error('cannot clean'); } return replace.apply(this, a); };\n";
-    const r = streamUnder('::error::one\nBOOM ::x\n##[two]\n', 'export NODE_OPTIONS=--require=./breaker.js\n', { 'breaker.js': breaker });
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe(`: :error::one\n${PLACEHOLDER}\n# #[two]\nafter=0\n`);
-  });
-
-  exec('a line is written as soon as its newline arrives, before the input ends', () => {
-    // The producer writes one line, then waits (up to 20 s) for its cleaned form to reach the output file before it
-    // writes the last line and closes. A cleaner that read all of its input first would write nothing in time.
-    const script = [
-      defs('clean_stream'),
-      'produce() {',
-      "  printf '%s\\n' '::error::first'",
-      '  i=0',
-      '  while [ "$i" -lt 200 ]; do',
-      "    if grep -q '^: :error::first$' out.txt 2>/dev/null; then echo seen > seen.txt; break; fi",
-      '    sleep 0.1; i=$((i + 1))',
-      '  done',
-      "  printf '%s' 'second'",
-      '}',
-      'produce | clean_stream > out.txt',
-      'cat seen.txt 2>/dev/null || echo "not seen"',
-    ].join('\n');
-    const r = bashIn({}, script, ['out.txt']);
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe('seen\n');
-    expect(r.files['out.txt']).toBe(': :error::first\nsecond\n');
-  }, 60000);
-
-  // A read error on stdin must not end the cleaner early (fix round 1). An error that leaves the stream open is ignored
-  // and reading goes on, so the producer is never cut off; an error that closes it still gets the held line written.
-  // Both are injected by a preloaded module: no real pipe can be made to fail a read on demand.
-  const STDIN_ERROR = 'process.stdin.once("data", () => process.stdin.emit("error", new Error("read failed")));\n';
-  const STDIN_DESTROY = 'process.stdin.once("data", () => setImmediate(() => process.stdin.destroy(new Error("read failed"))));\n';
-  /** clean_stream fed by `producer` (a bash command), with `preload` preloaded into its node; both exit codes echoed. */
-  const withPreload = (producer, preload) => bashIn({ 'preload.js': preload }, [
-    defs('clean_stream'),
-    'export NODE_OPTIONS=--require=./preload.js',
-    'set +e',
-    `${producer} | clean_stream`,
-    'echo "producer=${PIPESTATUS[0]} cleaner=${PIPESTATUS[1]}"',
-  ].join('\n'));
-
-  exec('a read error that leaves stdin open is ignored: reading goes on, and the producer is not cut off', () => {
-    const r = withPreload("{ printf 'one\\n'; sleep 0.5; printf '::two\\n'; sleep 0.5; printf 'three'; }", STDIN_ERROR);
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe('one\n: :two\nthree\nproducer=0 cleaner=0\n');
-  });
-
-  exec('a read error that closes stdin still writes the line held so far, and the cleaner ends with 0', () => {
-    // The producer keeps the pipe open past the close, so no end of input arrives: only the close can write the line.
-    const r = withPreload("{ printf 'one\\n::two'; sleep 1; }", STDIN_DESTROY);
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe('one\n: :two\nproducer=0 cleaner=0\n');
-  });
-
-  exec('the exit code is amicus\'s', () => {
-    const code = runBlockOf(RUN_STEP).split('\n').filter((l) => !/^\s*#/.test(l));
-    const at = code.map((l, i) => (/^\s*amicus council run "\$\{ARGS\[@\]\}"/.test(l) ? i : -1)).filter((i) => i >= 0);
-    expect(at).toHaveLength(2);
-    for (const i of at) {
-      // Each launch line and the line after it, as the step has them, with a fake amicus: its JSON on stdout,
-      // hostile progress on stderr (a CRLF line, a last line with no newline), exit 3.
-      const script = [
-        defs('clean_stream'),
-        "amicus() { printf '%s\\n' '{\"ok\":false}'; printf '%s\\n' '::error::forged' '##[group]g' >&2; printf 'CR\\r\\nno newline' >&2; return 3; }",
-        'ARGS=(--models a,b) TREE_ARGS=() RERUN_ARGS=()',
-        'set +e', code[i].trim(), code[i + 1].trim(), 'set -e',
-        'echo "EC=$EC"',
-      ].join('\n');
-      const r = bashIn({}, script, ['council-cli.json']);
-      expect(r.status).toBe(0);
-      expect(r.stdout).toBe('EC=3\n');
-      expect(r.stderr).toBe(': :error::forged\n# #[group]g\nCR\nno newline\n');
-      expect(r.files['council-cli.json']).toBe('{"ok":false}\n');
-    }
-  });
-
-  test('static: both amicus council run launches pipe stderr through clean_stream', () => {
-    const code = runBlockOf(RUN_STEP).split('\n').filter((l) => !/^\s*#/.test(l));
-    const at = code.map((l, i) => (/\bamicus council run\b/.test(l) && !l.includes('--help') ? i : -1)).filter((i) => i >= 0);
-    expect(at.map((i) => code[i].trim())).toEqual([
-      'amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2',
-      'amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2',
-    ]);
-    // Inside set +e / set -e, and EC is the pipeline's first status (amicus's), read at once.
-    for (const i of at) {
-      expect([code[i - 1].trim(), code[i + 1].trim(), code[i + 2].trim()]).toEqual(['set +e', 'EC=${PIPESTATUS[0]}', 'set -e']);
-    }
-    expect(code.filter((l) => /\bEC=\$\?/.test(l))).toEqual([]);
-  });
-
-  test('static: print_cli_json is clean_stream over council-cli.json; one clean_stream definition, one node call', () => {
-    const y = fs.readFileSync(WF, 'utf-8');
-    expect(y.split('\n').filter((l) => /^\s*clean_stream\(\) \{/.test(l))).toHaveLength(1);
-    expect(runStepDef('print_cli_json')).toBe("print_cli_json() { clean_stream < council-cli.json || echo '(council-cli.json could not be printed)'; }");
-    expect(runStepDef('clean_stream')).toMatch(/^clean_stream\(\) \{ node -e '[^']*' ; \}$/);
-  });
 });

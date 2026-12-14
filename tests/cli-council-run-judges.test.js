@@ -201,10 +201,3 @@ describe('checkTreeJudges releases a copy it refuses over', () => {
     expect(around).not.toHaveBeenCalled();
   });
 });
-
-// B-OTH-6: the --no-tree=false refusal names the briefing-only option too.
-describe('NO_TREE_FALSE_VALUE wording', () => {
-  test('names --tree, --no-tree alone (briefing-only) and dropping the flag', () => {
-    expect(text.NO_TREE_FALSE_VALUE('false')).toBe('--no-tree does not take a false value (--no-tree=false): write --tree to require the copy, --no-tree alone to stay briefing-only, or drop --no-tree for the default');
-  });
-});

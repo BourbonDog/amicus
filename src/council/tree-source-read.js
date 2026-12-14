@@ -6,7 +6,7 @@
  * 1. lstat the name (bigint): a link, a folder or anything not a regular file is `not-file`; over `maxBytes`, `too-big`
  *    (judged before the open, so a file over it at the lstat is never opened; one that grows after the lstat is
  *    refused as `too-big` as soon as the read has passed the cap, never buffered whole: step 4 holds at most
- *    `maxBytes`, and the chunk in hand);
+ *    `maxBytes` plus one chunk);
  * 2. open it with openFlags('r') (utils/run-file-write.js): O_NOFOLLOW and O_NONBLOCK where the platform has them,
  *    so a link put there after the lstat is refused (ELOOP); Windows has neither, and step 3 stands there alone;
  * 3. fstat the descriptor (bigint): it must still be a regular file with the device and file id the lstat saw, and
@@ -16,8 +16,7 @@
  *    the id passes 2^53 (measured 2026-12-10 on NTFS, Windows 11: 32 of 100 new files had an id past it, 21 lost
  *    low bits as a number), so two files could compare equal;
  * 4. read from the descriptor in chunks, never by the name again, stopping once more than `maxBytes` has been read
- *    (`too-big`); a short chunk is copied to a buffer of exactly the bytes read. The descriptor is closed exactly once
- *    on every path.
+ *    (`too-big`), and close it (exactly once on every path).
  * Leaf module: fs and ../utils/run-file-write.
  */
 'use strict';
@@ -30,14 +29,7 @@ const closeQuietly = (io, fd) => { try { io.closeSync(fd); } catch { /* a close 
 
 const CHUNK = 64 * 1024;
 
-/** A copy of the first n bytes in its own allocation (not pooled), so the rest of the chunk is not kept alive behind a view. */
-function shrunk(buf, n) {
-  const out = Buffer.allocUnsafeSlow(n);
-  buf.copy(out, 0, 0, n);
-  return out;
-}
-
-/** Reads the descriptor in chunks; returns null as soon as the bytes read pass maxBytes. Holds only the bytes read, each short chunk copied to a right-sized buffer (never maxBytes plus one chunk). */
+/** Reads the descriptor in chunks; returns null as soon as the bytes held pass maxBytes (never more than maxBytes plus one chunk held). */
 function readBounded(io, fd, maxBytes) {
   const parts = [];
   let total = 0;
@@ -47,7 +39,7 @@ function readBounded(io, fd, maxBytes) {
     if (n === 0) { break; }
     total += n;
     if (total > maxBytes) { return null; }
-    parts.push(n === buf.length ? buf : shrunk(buf, n));
+    parts.push(n === buf.length ? buf : buf.subarray(0, n));
   }
   return Buffer.concat(parts, total);
 }

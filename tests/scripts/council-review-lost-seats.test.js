@@ -247,46 +247,10 @@ describe('B-CI-11 — the lost-seat program (harvested, run with node)', () => {
       .toEqual(['- wave `a1, b1`: `wave died`']);
   });
 
-  const fl = (seat, why, extra = {}) => ({ channel: 'findings-lost', kind: 'degrade', what: `seat ${seat}'s findings did not reach the tally`,
-    why, effect: 'e', data: { seat, repairWaveIds: ['x-p1'], repairs: [], skipped: [], ...extra } });
-
-  test('a findings-lost record is listed with its cause', () => {
-    const why = "its review's findings block did not validate (NO_FENCED_BLOCK) and both findings repairs failed: Key limit exceeded (monthly limit). Manage it using https://openrouter.ai/workspaces/default/keys/<redacted> \$50.00 of \$50.00 used; "
-      + 'f6fea12a-p2 ended error: '.repeat(20);
-    const md = causes([fl('deepseek', why)]);
-    expect(md.split('\n')[0]).toBe('### Lost seats and lost findings (cause as recorded)');
-    const out = lines(md);
-    expect(out).toHaveLength(1);
-    const prefix = '- seat `deepseek`: reviewed, but its findings did not reach the tally: `';
-    expect(out[0].startsWith(prefix)).toBe(true);
-    expect(out[0].endsWith('…`')).toBe(true);
-    expect(Array.from(out[0].slice(prefix.length, -1))).toHaveLength(300);
-    expect(out[0]).toContain('NO_FENCED_BLOCK');
-  });
-
-  test('a findings-lost cause is made inert like any other', () => {
-    expect(lines(causes([fl('d', 'see @x <b>hi</b> `tick`\nnext')])))
-      .toEqual(["- seat `d`: reviewed, but its findings did not reach the tally: `see @x <b>hi</b> 'tick' next`"]);
-  });
-
-  test('dead seats and lost findings share the heading and the cap', () => {
-    const recs = [...Array.from({ length: 7 }, (_, i) => dl(`d${i}`, 'x')), ...Array.from({ length: 6 }, (_, i) => fl(`f${i}`, 'y'))];
-    const out = lines(causes(recs));
-    expect(out).toHaveLength(13);
-    expect(out.slice(0, 7).every((l) => l.startsWith('- seat `d'))).toBe(true);
-    expect(out.slice(7, 12).every((l) => l.startsWith('- seat `f'))).toBe(true);
-    expect(out[12]).toBe('- …and 1 more lost-seat or lost-findings records: see the evidence artifact');
-  });
-
-  test('a findings-lost record with no seat is not listed', () => {
-    expect(causes([fl(undefined, 'y'), fl('', 'y'), fl(5, 'y'), { channel: 'findings-lost', kind: 'degrade', why: 'y' },
-      { ...fl('s', 'y'), kind: 'info' }, { ...fl('s', 'y'), data: ['s'] }])).toBe('');
-  });
-
   test('more than 12 lost records: 12 lines and one pointer to the artifact', () => {
     const out = lines(causes(Array.from({ length: 14 }, (_, i) => dl(`s${i}`, 'x'))));
     expect(out).toHaveLength(13);
-    expect(out[12]).toBe('- …and 2 more lost-seat or lost-findings records: see the evidence artifact');
+    expect(out[12]).toBe('- …and 2 more lost-seat records: see the evidence artifact');
   });
 });
 
@@ -436,7 +400,7 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
       return fs.readFileSync(path.join(dir, 'comment.md'), 'utf8');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
-  const section = (body) => body.slice(body.indexOf('### Lost seats and lost findings'), body.indexOf('\n---\n'));
+  const section = (body) => body.slice(body.indexOf('### Lost seats'), body.indexOf('\n---\n'));
   const FALLBACK_FIXTURE_BYTES = 2309; // measured for THIS fixture's other fields only; the legal-domain worst case is pinned below
   const FOOTER = '_run complete · stage1:complete · run cost: unknown · models: glm,qwen,gpt,deepseek · seats reviewed: 2 of 4 · chair: gemini-pro · fail_on: rethink · [evidence artifact](https://example.invalid/run/1) · adjudicated council verdict_';
   const HOSTILE = [
@@ -537,16 +501,14 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
   });
 
   // Re-review N1/pin: EVERY interpolated field at its largest legal value (provenance, v4.16.2):
-  // VERDICT_LINE the null-verdict line quoting the largest cause inert() can produce (B-CI-36 (a): 300 code points of
-  // 4-byte text in its code span, backticks included; no neutralize() rule turns a code point into more than 4 bytes);
-  // TIERS_ROW four 5-digit integers; STATUS the longest stage vocabulary; COST_LINE a 4-decimal cost and the longest
-  // source; SEATS_LINE 2-digit counts with both suffixes; FAIL_ON validated none|fix|rethink; RUN_URL owner <= 39 and
-  // repo <= 100 characters; MODELS/CHAIR 4-byte characters, cut to 200 code points each by the workflow. The total
-  // stays far under the 58,000-byte budget the fallback exists to keep.
-  test('the fallback body, every field at its largest legal value, is exactly 4,022 bytes', () => {
+  // VERDICT_LINE the null-verdict sentence (longest of the enum arms); TIERS_ROW four 5-digit integers;
+  // STATUS the longest stage vocabulary; COST_LINE a 4-decimal cost and the longest source; SEATS_LINE
+  // 2-digit counts with both suffixes; FAIL_ON validated none|fix|rethink; RUN_URL owner <= 39 and repo <= 100
+  // characters; MODELS/CHAIR 4-byte characters, cut to 200 code points each by the workflow.
+  test('the fallback body, every field at its largest legal value, is exactly 2,894 bytes', () => {
     const astral = '\u{1F600}';
     const env = {
-      VERDICT_LINE: `**Chair verdict:** none — \`${astral.repeat(300)}\``,
+      VERDICT_LINE: '**Chair verdict:** unavailable — the chair produced no parseable VERDICT line (overallVerdict: null)',
       TIERS_ROW: '| 99999 | 99999 | 99999 | 99999 |',
       STATUS: `run degraded · ${['stage1', 'stage1-retry', 'stage2', 'debate', 'tally', 'chair', 'report'].map((x) => `${x}:complete`).join(' → ')}`,
       COST_LINE: 'run cost: $12345.6789 (openrouter-generation-ledger)',
@@ -557,7 +519,7 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
     // 30,000 astral code points = 120,000 UTF-8 bytes: far past the 200-code-point cap, and under Linux's 128 KiB limit on
     // one environment string (MAX_ARG_STRLEN), past which the spawn itself fails with E2BIG.
     const body = render([dl('glm', 'x')], { tierBytes: 9000000, models: astral.repeat(30000), chair: astral.repeat(30000), env });
-    expect(Buffer.byteLength(body)).toBe(4022);
+    expect(Buffer.byteLength(body)).toBe(2894);
     expect(body.startsWith('<!-- council-review-sticky -->\n')).toBe(true);
     expect(body.split('<!-- council-review-sticky -->').length - 1).toBe(1);
     expect(body.trimEnd().split('\n').pop()).toMatch(/adjudicated council verdict_$/);

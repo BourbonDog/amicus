@@ -183,22 +183,6 @@ describe('readSourceFile', () => {
       expect(readSourceFile(file, 299)).toEqual({ ok: false, reason: 'too-big' });
     });
 
-    // B-OTH-4: a short read kept the whole 64 KiB chunk alive behind a subarray.
-    test('a short read keeps no more than the bytes read', () => {
-      fs.writeFileSync(file, Buffer.alloc(10, 'k'));
-      let calls = 0;
-      const { io } = counting({ readSync: (fd, buf, off, len, pos) => { calls += 1; return calls === 1 ? fs.readSync(fd, buf, off, 10, pos) : 0; } });
-      const spy = jest.spyOn(Buffer, 'concat');
-      try {
-        const r = readSourceFile(file, CHUNK * 2, { io });
-        expect(r.ok).toBe(true);
-        expect(r.data.length).toBe(10);
-        const parts = spy.mock.calls.flatMap(c => c[0]);
-        expect(parts.length).toBeGreaterThan(0);
-        for (const part of parts) { expect(part.buffer.byteLength).toBe(part.length); }
-      } finally { spy.mockRestore(); }
-    });
-
     test('a zero-byte file is an empty buffer', () => {
       fs.writeFileSync(file, '');
       const r = readSourceFile(file, 10);

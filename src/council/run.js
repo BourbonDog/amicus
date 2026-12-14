@@ -85,7 +85,7 @@ async function runCouncil(options, deps = {}) {
   let signalled = null;
   const uninstall = installSignals({
     onAbort: (signal) => {
-      signalled = SIGNAL_EXIT[signal] || 143; require('../utils/engine-prepare').abortPreparation(); // stops a preparing npm at once: an MCP abort's SIGTERM never reaches it
+      signalled = SIGNAL_EXIT[signal] || 143;
       runState.checkpoint(o.runDir, { status: 'aborted', exitCode: signalled, completedAt: now() });
     },
   });
@@ -113,7 +113,7 @@ async function runCouncil(options, deps = {}) {
   const early = require('./run-early-refusal').earlyRefusal(o); if (early) { return finalize(1, early); }
   const gate = await require('./tree-fallback').seatToolsGate(o, deps, degrade);
   sharedServer = gate.sharedServer;
-  if (gate.error || signalled) { return finalize(signalled || 1, gate.error); } // a signal during the engine start (its preparation: up to 300 s) launches no Stage 1
+  if (gate.error) { return finalize(1, gate.error); }
 
   const ctx = { o, launchers, addWave, overBudget, degrade, scratchDir: path.join(o.runDir, '_scratch'), engineServer: () => (sharedServer ? sharedServer.server : null), lengthEngine: deps.launchers ? null : require('./run-retry-length-engine').makeLengthEngine(o, deps) }; // #309: the handle the length pass reads its budget off; its ONE verified engine (owner ruling 2026-12-05), only when the run owns its transport (P2-R38: injected launchers bring their own)
 

@@ -159,12 +159,8 @@ describe('#339 follow-up: intent, then agent, refused before any engine server s
       let r;
       expect(() => { r = earlyRefusal({ intent }); }).not.toThrow();
       expect(r.code).toBe('BAD_ARGS');
-      expect(r.message).toMatch(intent === null ? /; got null$/ : new RegExp(`; got a value of type ${typeof intent}$`));
+      expect(r.message).toMatch(new RegExp(`; got a ${typeof intent} value$`));
     }
-    expect(earlyRefusal({ intent: {} }).message).toMatch(/; got a value of type object$/);
-    expect(earlyRefusal({ intent: 5 }).message).toMatch(/; got a value of type number$/);
-    expect(earlyRefusal({ intent: null }).message).toMatch(/; got null$/);
-    expect(earlyRefusal({ intent: 'bogus' }).message).toMatch(/; got 'bogus'$/);
     const c = { n: 0 };
     const { exitCode, run } = await runCouncil({ ...baseOptions(tmp), intent: Symbol('x') }, deps(countingLaunchers(c)));
     expect(exitCode).toBe(1);

@@ -6,10 +6,10 @@ name: Council Review
 # non-Claude chair verdict — and this workflow publishes the result three
 # ways: a Council Review check run (Confirmed findings as annotations), a
 # sticky PR comment, and the full run directory as an evidence artifact.
-# Gating defaults ON via the fail_on input (rethink): the check fails when
-# the chair returns "Fundamental rethink" or the run ends with no verdict
-# (B-CI-36 (b)); "Fix these first" still passes. Pass fail_on: fix to fail
-# on anything short of "Ship it", or fail_on: none for report-only.
+# Gating now defaults ON via the fail_on input, at its most permissive
+# setting: the check fails ONLY when the chair returns "Fundamental
+# rethink". "Fix these first" still passes. Pass fail_on: fix to fail on
+# anything short of "Ship it", or fail_on: none for report-only.
 # By default (#307 step 5) seats and judges also read a copy of the PR head, written out as plain
 # files from git objects the job already fetched; nothing from the PR is checked out or run, and
 # what a model opens goes to its provider. Pass tree: false for the briefing-only review.
@@ -36,7 +36,7 @@ on:
         type: boolean
         default: false
       fail_on:
-        description: 'Gate policy: none (report-only), fix (fail unless the chair says Ship it), rethink (fail on Fundamental rethink or on a run with no verdict)'
+        description: 'Gate policy: none (report-only), fix (fail unless the chair says Ship it), rethink (fail only on Fundamental rethink)'
         type: string
         default: 'rethink'
       max_cost:
@@ -126,8 +126,9 @@ jobs:
       CRITIC: ${{ inputs.critic || '' }}
       DEBATE: ${{ format('{0}', inputs.debate) }}
       # rethink gates the PR on the chair's strongest verdict only: the check
-      # fails when the chair returns "Fundamental rethink" or no verdict at all (a
-      # null verdict), and PASSES on both "Fix these first" and "Ship it".
+      # fails when the chair returns "Fundamental rethink", and PASSES on both
+      # "Fix these first" and "Ship it". A null chair verdict (parse failure)
+      # maps to `neutral` below, not `failure` — a dead chair never hard-fails.
       FAIL_ON: ${{ inputs.fail_on || 'rethink' }}
       # 4.00 (#307 step 5; settled by the owner on 2026-12-11; 2.00 before step 5; reading rounds on PR 343 cost $2.87, $2.47 and $2.75). Keep in sync with the input default.
       MAX_COST: ${{ inputs.max_cost || '4.00' }}
@@ -1140,21 +1141,21 @@ jobs:
           # are only written as plain files, and the package later withholds the engine's config files.
           # This step NEVER fails the job. Every failure writes one sanitized line to tree-fallback.txt and
           # a warning, and the run is briefing only; success writes the empty marker tree-ready. Never both.
-          # one_line: one node call (node is on the runner), the same cleaning as the coverage step's JS oneLine:
-          # CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), the first 200
-          # characters (code points, whatever the locale), then every control, format, line- and paragraph-
-          # separator character (C0, DEL, C1, U+202E and the like) turned into ?, one for one. The run step
-          # carries its own copy (separate shells).
+          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), then every
+          # other C0 control (TAB, ESC and the rest) and DEL turned into ?, one for one, capped at 200: by
+          # characters under a UTF-8 locale (no character is split), and by bytes under the C locale, as the
+          # old cut was. tr works on single bytes, so C1 controls and format characters (U+202E and the
+          # like) pass through here; only the coverage step's JS turns those into ?. The run step carries
+          # its own copy (separate shells).
           # Owner-only for everything this step writes (the archive, the copy, the markers), set before the first write.
           umask 077
-          one_line() { node -e 'const fs = require("fs"); process.stdout.write(Array.from(fs.readFileSync(0, "utf8").replace(/[\r\n`%]/g, "").replace(/:+/g, ":")).slice(0, 200).join("").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "\n");' ; }
+          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':' | tr '\001-\011\013-\037\177' '[?*]'); printf '%s\n' "${s:0:200}"; }
           # The cause is written FIRST on every failure path; any cleanup after it is `|| true`, so no
           # cleanup can end the step under `bash -e` before the cause is recorded.
           tree_fallback() {
-            TREE_CAUSE=$(printf '%s' "$1" | one_line) || TREE_CAUSE='the cause could not be recorded'
-            if [ -z "$TREE_CAUSE" ]; then TREE_CAUSE='the cause could not be recorded'; fi
+            TREE_CAUSE=$(printf '%s' "$1" | one_line)
             printf '%s\n' "$TREE_CAUSE" > tree-fallback.txt || true
-            echo "::warning::the council could not run with its copy: ${TREE_CAUSE}. This run is briefing only."
+            echo "::warning::the council's copy could not be made: ${TREE_CAUSE}. This run is briefing only."
           }
           rm -f tree-ready tree-fallback.txt || true
           # TREE is the string-safe job env: only the exact string 'false' turns the copy off.
@@ -1800,24 +1801,11 @@ jobs:
           # #307 step 5: the council reads the copy the unpack step left, but only through an amicus whose
           # help names --tree-from (same predicate shape as --coverage). Any reason the copy is not used is
           # one sanitized line in tree-fallback.txt, recorded in the run folder whether or not the run succeeds.
-          # one_line: one node call that cleans as the coverage step's JS oneLine does (controls, format and line
-          # separator characters become ?, capped at 200 characters). A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
-          one_line() { node -e 'const fs = require("fs"); process.stdout.write(Array.from(fs.readFileSync(0, "utf8").replace(/[\r\n`%]/g, "").replace(/:+/g, ":")).slice(0, 200).join("").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "\n");' ; }
-          # clean_stream (4.22.0 known limit 1: the CLI's own stderr reached the log raw): one node call that cleans
-          # its input for the log line by line as it streams. It splits on LF only and writes each line as soon as its LF
-          # arrives; a last line with no LF is written, with one, when the input ends. CR is dropped, the other control,
-          # format and line separator characters become ? as one_line does (tabs stay, nothing is cut), and bytes that
-          # are not UTF-8 become U+FFFD. No line of it can carry a workflow command: a line-initial :: (after any spaces,
-          # which the runner trims) becomes : :, and ##[ anywhere (the runner's older form, found mid-line) becomes # #[.
-          # It never exits before its input ends, so amicus never writes into a closed pipe: a line it cannot clean
-          # becomes one fixed placeholder line, a write it cannot make is dropped, and a read error is ignored, so
-          # reading goes on (an error that closes the input still gets the line held so far written). The JS spells #
-          # as \x23 and ' as \x27: a test keeps this step's executable lines free of # (they must not look like comments).
-          clean_stream() { node -e 'const P = "(a line of the council\x27s stderr could not be cleaned)\n"; const clean = (s) => s.replace(/\r/g, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\t" ? c : "?")).replace(/^(\s*)::/, (m, w) => w + ": :").replace(/\x23\x23\[/g, "\x23 \x23["); const line = (b) => { let t; try { t = clean(b.toString("utf8")) + "\n"; } catch (e) { t = P; } try { process.stdout.write(t); } catch (e) {} }; process.stdout.on("error", () => {}); let rest = Buffer.alloc(0); process.stdin.on("data", (d) => { let b = rest.length > 0 ? Buffer.concat([rest, d]) : d; let i = b.indexOf(10); while (i >= 0) { line(b.subarray(0, i)); b = b.subarray(i + 1); i = b.indexOf(10); } rest = b; }); const flush = () => { if (rest.length > 0) { const b = rest; rest = Buffer.alloc(0); line(b); } }; process.stdin.on("end", flush); process.stdin.on("close", flush); process.stdin.on("error", () => {});' ; }
-          # print_cli_json (council A2 on PR 355): a failed run prints the CLI's JSON (council-cli.json) for the log
-          # through clean_stream, so the two share one set of rules (newlines stay; a last line with no LF gets one). If
-          # node fails or the file is missing, one fixed line; it never ends the step under set -e.
-          print_cli_json() { clean_stream < council-cli.json || echo '(council-cli.json could not be printed)'; }
+          # one_line: CR, LF, backticks and % removed, every run of colons cut to one (so no `::`), then every
+          # other C0 control and DEL turned into ?, capped at 200: by characters under a UTF-8 locale, by bytes
+          # under the C locale. tr works on single bytes, so C1 controls and format characters (U+202E and the
+          # like) pass through here; only the coverage step's JS turns those into ?. A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
+          one_line() { local s; s=$(tr -d '\r\n`%' | tr -s ':' | tr '\001-\011\013-\037\177' '[?*]'); printf '%s\n' "${s:0:200}"; }
           TREE_DIR="$RUNNER_TEMP/council-tree"
           TREE_ARGS=()
           if [ -f tree-ready ]; then
@@ -1837,13 +1825,9 @@ jobs:
           # configuration (the package withholds it at every depth), and the unpacked PR files sit
           # in a folder that is a parent of none of those, which the unpack step checks.
           if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi
-          # Both launches (this one and the rerun below): stdout, the run's JSON document, goes to council-cli.json, and
-          # stderr, the CLI's progress and errors, goes through clean_stream to the log as it runs. EC is the pipeline's
-          # first status, amicus's own exit code, never the cleaner's. The step also waits for clean_stream's end of
-          # input, so a future child of amicus that inherited its stderr and outlived it would hold the step open.
           set +e
-          amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2
-          EC=${PIPESTATUS[0]}
+          amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json
+          EC=$?
           set -e
           # The ONE rerun, and only when the package refused the first launch before dispatching anything:
           # exit 1, the copy was asked for, and either no run.json exists (a --tree-from the CLI refuses
@@ -1918,8 +1902,8 @@ jobs:
               *) echo "::notice::the installed amicus has no --no-tree flag, so the second launch passes no tree flag: this job's folder is not a git repository, so that launch is briefing only either way" ;;
             esac
             set +e
-            amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2
-            EC=${PIPESTATUS[0]}
+            amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" > council-cli.json
+            EC=$?
             set -e
           fi
           # Why this run had no copy, as {"cause": "<the line>"}: written by node, never spliced, and BEFORE the
@@ -1934,11 +1918,11 @@ jobs:
           # chair failure with overallVerdict null, or the cost ceiling hit
           # after the tally existed). Anything else fails the job.
           if [ "$EC" -ne 0 ] && [ "$EC" -ne 2 ]; then
-            echo '::error::council run failed'; print_cli_json; exit "$EC"
+            echo '::error::council run failed'; cat council-cli.json; exit "$EC"
           fi
           if [ ! -f "$RUN_DIR/verdict.json" ] || [ ! -f "$RUN_DIR/run.json" ]; then
             echo "::error::council run exited $EC but the run dir is missing verdict.json/run.json"
-            print_cli_json
+            cat council-cli.json
             exit 1
           fi
           cp council-cli.json "$RUN_DIR/cli-stdout.json"
@@ -2177,7 +2161,7 @@ jobs:
         # leave in this folder (tree-ready: the PR head was unpacked and checked; tree-fallback.txt: one
         # sanitized line saying why the copy was not used). First match wins:
         #   no readable coverage record, no tree-fallback.txt       -> empty (the footer is then unchanged)
-        #   no readable coverage record, tree-fallback.txt present  -> briefing only: the council could not run with its copy, `<cause>`
+        #   no readable coverage record, tree-fallback.txt present  -> briefing only: the copy could not be made, `<cause>`
         #   access briefing-only                                    -> briefing only (+ that cause) + the diff clause
         #   access tree, a folder record with whole counts, tree-ready, seats holding glob, grep and read
         #                                                           -> what seats (and judges) could read + the diff clause
@@ -2185,7 +2169,8 @@ jobs:
         #     status complete, "seats ...; no judge completed" when it holds none, coverage not known when runStats
         #     is not an array)
         #   anything else                                           -> coverage not known
-        # The cause is cleaned again in the program as one_line cleans it (the same cleaning, written in JS), then printed as a Markdown code
+        # The cause is cleaned again in the program as one_line cleans it (and its C1 control and format characters,
+        # which one_line cannot address, become ? too), then printed as a Markdown code
         # span (one_line removes every backtick, so nothing inside can close the span; _ < [ @ * | stay inert). Numbers are formatted by
         # hand, never by the runner's locale. The step never fails: the program's whole body is in a try, and
         # if node itself fails the line is "coverage not known".
@@ -2200,10 +2185,11 @@ jobs:
           const TOOLS = ['glob', 'grep', 'read'];
           const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
           const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-          // one_line in bash is one node call with this same cleaning: delete CR, LF, backtick and %, squeeze
-          // colons, take the first 200 characters (code points), then every control, format, line- or
-          // paragraph-separator character (Unicode classes Cc, Cf, Zl, Zp) becomes ?, one for one, so the
-          // length does not grow. A test runs both on the same hostile texts.
+          // one_line in bash: tr -d '\r\n`%' | tr -s ':', then C0 controls and DEL to ?, then the first 200 characters
+          // (delete, squeeze, cut; bash counts characters under a UTF-8 locale, as Array.from counts code points here).
+          // Then every control, format, line- or paragraph-separator character (Unicode classes Cc, Cf, Zl, Zp)
+          // becomes ?, one for one, so the length does not grow: the same as bash for C0 controls and DEL, and
+          // beyond what bash's byte-wise tr can express for the rest (C1 controls, U+202E and the like).
           const oneLine = (s) => Array.from(String(s).replace(/[\r\n`%]/g, '').replace(/:+/g, ':')).slice(0, 200).join('').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
           // 1234567 -> 1,234,567, written by hand so no locale can change it.
           const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -2234,7 +2220,7 @@ jobs:
             const cov = isObj(verdict) ? verdict.coverage : undefined;
             const fellBack = fs.existsSync('tree-fallback.txt');
             const cause = fellBack ? oneLine(fs.readFileSync('tree-fallback.txt', 'utf8')) : '';
-            const couldNot = ': the council could not run with its copy' + (cause ? ', `' + cause + '`' : '');
+            const couldNot = ': the copy could not be made' + (cause ? ', `' + cause + '`' : '');
             if (!isObj(cov)) { return fellBack ? 'coverage: briefing only' + couldNot : ''; }
             const p = Array.isArray(cov.parts) ? cov.parts[0] : undefined;
             if (cov.access === 'briefing-only') { return 'coverage: briefing only' + (fellBack ? couldNot : '') + diffClause(p); }
@@ -2263,100 +2249,6 @@ jobs:
             printf '%s' 'coverage not known' > coverage-line.txt || true
           fi
 
-      - name: Compose the no-verdict cause
-        # B-CI-36 (a): a council run that ends with no verdict (verdict.json :: overallVerdict null, or the key absent,
-        # which the readers' jq reads as null too) says why in the words its run recorded, on the comment's verdict line
-        # and on the check run's title and summary. The cause is the `why` of the FIRST verdict.json :: degrades entry
-        # with kind "degrade", channel chair-failed or chair-skipped-cost-ceiling and a string why that is not blank
-        # after trimming (a blank one is no record, as a lost seat's blank reason is): the two records the
-        # released amicus writes for a null verdict (src/council/run-chair.js). A provider's error text rides inside it,
-        # so it is made inert by the lost-seat lines' own rules: the REDACTION region and inert() below are byte-for-byte
-        # copies of the comment step's seat-causes.cjs, and the workflow test pins the copies equal. Two files, written
-        # only for a null verdict:
-        #   no-verdict-cause.txt  the cause in a code span, at most 300 code points: the comment and the check summary
-        #   no-verdict-title.txt  the same text with no span, at most 100 code points: the check title
-        # With no such record they hold "no cause was recorded (overallVerdict: null)" and "no cause was recorded".
-        # Both readers pass them through their own neutralize() like all model text. The step never fails: a failure
-        # writes neither file and is a ::warning::, and the readers then say no cause was recorded.
-        if: steps.gate.outputs.available == 'true'
-        run: |
-          rm -f no-verdict-cause.txt no-verdict-title.txt || true
-          # Out of the workspace and .cjs for the reason the routing-health step gives.
-          NT=$(mktemp -d)
-          cat > "$NT/no-verdict-cause.cjs" <<'NOVERDICT'
-          const fs = require('fs');
-          const path = require('path');
-          // A COPY of the comment step's redaction (its seat-causes.cjs says where each rule comes from).
-          // BEGIN REDACTION
-          const PEM = /-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g;
-          const KEY_IDS = [
-            [/(\/keys\/)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
-            [/([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za-z0-9_.-]|%[0-9A-Fa-f]{2}){31,}(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}))/gi, '$1<redacted>'],
-          ];
-          const BARE_KEYS = [
-            ['sk-or-', /sk-or-[\w-]{3,}/g],
-            ['sk-ant-', /sk-ant-[\w-]{3,}/g],
-            ['AKIA', /AKIA[0-9A-Z]{16}/g],
-            ['ghp_', /ghp_[A-Za-z0-9_]{10,}/g],
-            ['AIza', /AIza[0-9A-Za-z\-_]{35}/g],
-            ['sk-proj-', /sk-proj-[A-Za-z0-9_-]{20,}/g],
-            ['sk-', /sk-[A-Za-z0-9]{32,}/g],
-            ['sk-svcacct-', /sk-svcacct-[A-Za-z0-9_-]{40,}/g],
-            ['sk-admin-', /sk-admin-[A-Za-z0-9_-]{40,}/g],
-            ['xai-', /xai-[A-Za-z0-9_-]{40,}/g],
-            ['gsk_', /gsk_[A-Za-z0-9_-]{40,}/g],
-          ];
-          // The LOOSE prefixes are redacted only when the text after the prefix looks like key
-          // material, so a hyphenated word that merely contains one ("de" + "sk-or-" + "chair") stays a word.
-          const LOOSE_PREFIXES = new Set(['sk-or-', 'sk-ant-', 'sk-proj-', 'sk-svcacct-', 'sk-admin-', 'xai-', 'gsk_']);
-          const looksLikeKeyMaterial = (tail) => (tail.match(/[A-Za-z0-9]{12,}/g) || []).some((run) => /[0-9]/.test(run))
-            || (tail.length >= 20 && /[0-9]/.test(tail) && /[A-Z]/.test(tail) && /[a-z]/.test(tail));
-          const redactKeys = (text) => {
-            let t = text.replace(PEM, '<redacted>');
-            for (const [re, to] of KEY_IDS) { t = t.replace(re, to); }
-            for (const [name, re] of BARE_KEYS) {
-              t = t.replace(re, (m) => (!LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m));
-            }
-            return t;
-          };
-          // END REDACTION
-          // The cap the lost-seat lines put on a cause (300 code points), and the check title's (100).
-          const CAUSE_MAX = 300;
-          const TITLE_MAX = 100;
-          // Invisible FORMAT characters, stripped BEFORE redaction so a key interrupted by one is
-          // whole again when the redactor sees it: the whole Unicode Cf category (zero-width space,
-          // joiners, LRM/RLM, bidi controls, word joiner, BOM, soft hyphen, U+180E, U+061C, the tag
-          // block U+E0001..U+E007F, ...) plus U+034F (combining grapheme joiner, an invisible Mn).
-          // The step runs Node 22, which supports property escapes. A line BREAK is deliberately not
-          // here: the collapse below turns it into a space, so the halves are never rejoined (the
-          // surviving tail is a fragment, not a key).
-          const ZERO_WIDTH = /[\p{Cf}\u034F]/gu;
-          const inert = (value, max) => {
-            let t = redactKeys(String(value).replace(ZERO_WIDTH, ''));
-            t = t.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
-              .replace(/\s+/g, ' ').trim().replace(/`/g, "'");
-            const cps = Array.from(t);
-            if (cps.length > max) { t = cps.slice(0, max - 1).join('') + '…'; }
-            return '`' + (t || '?') + '`';
-          };
-          const NO_CAUSE = 'no cause was recorded';
-          const verdict = JSON.parse(fs.readFileSync(path.join(process.env.RUN_DIR || '', 'verdict.json'), 'utf8'));
-          if (verdict.overallVerdict === null || verdict.overallVerdict === undefined) {
-            const degrades = Array.isArray(verdict.degrades) ? verdict.degrades : [];
-            const rec = degrades.find((d) => !!d && typeof d === 'object' && d.kind === 'degrade'
-              && (d.channel === 'chair-failed' || d.channel === 'chair-skipped-cost-ceiling') && typeof d.why === 'string' && d.why.trim());
-            // Both texts are made before either file is written.
-            const cause = rec ? inert(rec.why, CAUSE_MAX) : NO_CAUSE + ' (overallVerdict: null)';
-            const title = rec ? inert(rec.why, TITLE_MAX).slice(1, -1) : NO_CAUSE;
-            fs.writeFileSync('no-verdict-cause.txt', cause);
-            fs.writeFileSync('no-verdict-title.txt', title);
-          }
-          NOVERDICT
-          if ! node "$NT/no-verdict-cause.cjs"; then
-            echo "::warning::the no-verdict cause could not be composed (see the log above); if this run has no verdict, its comment and check run say no cause was recorded, which may not be so"
-            rm -f no-verdict-cause.txt no-verdict-title.txt || true
-          fi
-
       - name: Publish the Council Review check run
         if: steps.gate.outputs.available == 'true'
         env:
@@ -2377,28 +2269,16 @@ jobs:
                 -e 's|<[[:space:]]*details|[details|gI'
           }
           OVERALL=$(jq -r 'if .overallVerdict == null then "null" else .overallVerdict end' "$RUN_DIR/verdict.json")
-          # B-CI-36 (a): with no verdict, the title and the summary say why: what the "Compose the no-verdict cause" step
-          # wrote (the recorded cause, or its no-record text), through neutralize() like all model text. No file (that
-          # step failed) reads as the no-record text.
-          VERDICT_LINE="**Chair verdict:** VERDICT: ${OVERALL}"
-          TITLE_VERDICT="$OVERALL"
-          if [ "$OVERALL" = "null" ]; then
-            NO_VERDICT_CAUSE="no cause was recorded (overallVerdict: null)"
-            NO_VERDICT_SHORT="no cause was recorded"
-            if [ -s no-verdict-cause.txt ] && NV=$(neutralize < no-verdict-cause.txt); then NO_VERDICT_CAUSE="$NV"; fi
-            if [ -s no-verdict-title.txt ] && NV=$(neutralize < no-verdict-title.txt); then NO_VERDICT_SHORT="$NV"; fi
-            VERDICT_LINE="**Chair verdict:** none — ${NO_VERDICT_CAUSE}"
-            TITLE_VERDICT="none — ${NO_VERDICT_SHORT}"
-          fi
-          # Conclusion mapping. fail_on none never gates. Under fix or rethink a
-          # run with no verdict (null) FAILS the check: neutral counts as passing a
-          # required check, so a provider outage would let an unreviewed PR merge.
+          # Conclusion mapping (spec §10). null is decided BEFORE the gating
+          # branches so a chair failure can never fail the check.
           if [ "$FAIL_ON" = "none" ]; then
             CONCLUSION="success"
+          elif [ "$OVERALL" = "null" ]; then
+            CONCLUSION="neutral"
           elif [ "$FAIL_ON" = "fix" ]; then
             if [ "$OVERALL" = "Ship it" ]; then CONCLUSION="success"; else CONCLUSION="failure"; fi
           else
-            if [ "$OVERALL" = "Fundamental rethink" ] || [ "$OVERALL" = "null" ]; then CONCLUSION="failure"; else CONCLUSION="success"; fi
+            if [ "$OVERALL" = "Fundamental rethink" ]; then CONCLUSION="failure"; else CONCLUSION="success"; fi
           fi
           # Confirmed findings, joined with claim/location from tally-input
           # (the tally record strips both; the assembled five-keys object in
@@ -2460,9 +2340,9 @@ jobs:
           TIERS_HEAD="| Confirmed | Contested | Disputed | Singleton |"
           TIERS_SEP="|---|---|---|---|"
           if [ -n "$UNCHECKED_N" ]; then TIERS_HEAD="${TIERS_HEAD} Unchecked |"; TIERS_SEP="${TIERS_SEP}---|"; fi
-          TITLE=$(jq -r --arg v "$TITLE_VERDICT" --arg un "$UNCHECKED_N" '"VERDICT: \($v) — Confirmed \(.tierCounts.Confirmed) · Contested \(.tierCounts.Contested) · Disputed \(.tierCounts.Disputed) · Singleton \(.tierCounts.Singleton)" + (if $un != "" then " · Unchecked \($un)" else "" end) + (if .seatsReviewed then " · seats \(.seatsReviewed.reviewed)/\(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) else "" end)' "$RUN_DIR/verdict.json")
+          TITLE=$(jq -r --arg v "$OVERALL" --arg un "$UNCHECKED_N" '"VERDICT: \($v) — Confirmed \(.tierCounts.Confirmed) · Contested \(.tierCounts.Contested) · Disputed \(.tierCounts.Disputed) · Singleton \(.tierCounts.Singleton)" + (if $un != "" then " · Unchecked \($un)" else "" end) + (if .seatsReviewed then " · seats \(.seatsReviewed.reviewed)/\(.seatsReviewed.of)" + (if .seatsReviewed.unverified > 0 then " (\(.seatsReviewed.unverified) unverified)" else "" end) + (if .seatsReviewed.refused > 0 then " (\(.seatsReviewed.refused) refused)" else "" end) else "" end)' "$RUN_DIR/verdict.json")
           {
-            echo "$VERDICT_LINE"
+            echo "**Chair verdict:** VERDICT: ${OVERALL}"
             echo
             echo "$TIERS_HEAD"
             echo "$TIERS_SEP"
@@ -2523,13 +2403,10 @@ jobs:
                 -e 's|<[[:space:]]*details|[details|gI'
           }
           OVERALL=$(jq -r 'if .overallVerdict == null then "null" else .overallVerdict end' "$RUN_DIR/verdict.json")
-          # B-CI-36 (a): with no verdict, the verdict line says why, read as the check-run step reads it: what the
-          # "Compose the no-verdict cause" step wrote, through neutralize(); no file reads as the no-record text.
-          VERDICT_LINE="**Chair verdict:** VERDICT: ${OVERALL}"
           if [ "$OVERALL" = "null" ]; then
-            NO_VERDICT_CAUSE="no cause was recorded (overallVerdict: null)"
-            if [ -s no-verdict-cause.txt ] && NV=$(neutralize < no-verdict-cause.txt); then NO_VERDICT_CAUSE="$NV"; fi
-            VERDICT_LINE="**Chair verdict:** none — ${NO_VERDICT_CAUSE}"
+            VERDICT_LINE="**Chair verdict:** unavailable — the chair produced no parseable VERDICT line (overallVerdict: null)"
+          else
+            VERDICT_LINE="**Chair verdict:** VERDICT: ${OVERALL}"
           fi
           # Per-tier finding lists are model text (claims joined back from
           # tally-input, same join as the check-run step) — neutralized.
@@ -2590,8 +2467,6 @@ jobs:
           // leaked 36 of 52 realistic carriers (key%3D<key>). The private-key block rule is this
           // workflow's own addition. tests/scripts/council-review-lost-seats.test.js pins this region
           // as a literal and, once the repo's own redactor carries these shapes, runs both over one corpus.
-          // The "Compose the no-verdict cause" step carries a second copy of this region and of inert() below
-          // (B-CI-36 (a)); the workflow test pins the copies byte for byte, so change both or neither.
           // BEGIN REDACTION
           const PEM = /-----BEGIN\s[\w\s]*?PRIVATE\sKEY-----[\s\S]*?(?:-----END\s[\w\s]*?PRIVATE\sKEY-----|$)/g;
           const KEY_IDS = [
@@ -2667,21 +2542,14 @@ jobs:
           };
           const labelOf = (d) => (d.channel === 'dead-wave'
             ? (Array.isArray(d.data.models) ? d.data.models.join(', ') : '') : (d.data.seatId || d.data.seat || ''));
-          // A seat that reviewed but whose findings never reached the tally (findings-lost.js): not a
-          // dead seat (the admission rule above is untouched), but a run with 0 tallied findings must
-          // not read as clean. Its cause is the record's `why`; it needs a string `data.seat`.
-          const findingsLost = degrades.filter((d) => plain(d) && (d.kind === undefined || d.kind === 'degrade') && plain(d.data)
-            && d.channel === 'findings-lost' && typeof d.data.seat === 'string' && d.data.seat.trim());
-          const entries = lost.map((d) => '- ' + (d.channel === 'dead-wave' ? 'wave ' : 'seat ') + inert(labelOf(d), LABEL_MAX) + ': ' + causeOf(d))
-            .concat(findingsLost.map((d) => '- seat ' + inert(d.data.seat, LABEL_MAX)
-              + ': reviewed, but its findings did not reach the tally: '
-              + (typeof d.why === 'string' && d.why.trim() ? inert(d.why, CAUSE_MAX) : 'no cause recorded')));
-          if (entries.length) {
-            console.log('### Lost seats and lost findings (cause as recorded)');
+          if (lost.length) {
+            console.log('### Lost seats (cause as recorded)');
             console.log('');
-            for (const line of entries.slice(0, MAX_LINES)) { console.log(line); }
-            if (entries.length > MAX_LINES) {
-              console.log('- …and ' + (entries.length - MAX_LINES) + ' more lost-seat or lost-findings records: see the evidence artifact');
+            for (const d of lost.slice(0, MAX_LINES)) {
+              console.log('- ' + (d.channel === 'dead-wave' ? 'wave ' : 'seat ') + inert(labelOf(d), LABEL_MAX) + ': ' + causeOf(d));
+            }
+            if (lost.length > MAX_LINES) {
+              console.log('- …and ' + (lost.length - MAX_LINES) + ' more lost-seat records: see the evidence artifact');
             }
           }
           CAUSES

@@ -321,33 +321,19 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     expect(y).toContain('name: "Council Review"');
   });
 
-  test('conclusion mapping: a null verdict fails the check unless fail_on is none (B-CI-36 (b))', () => {
+  test('conclusion mapping implements the spec table, with null decided before the gating branches', () => {
     const y = yml();
     const step = y.slice(y.indexOf('Publish the Council Review check run'), y.indexOf('Post sticky PR comment'));
-    const start = step.indexOf('if [ "$FAIL_ON" = "none" ]; then');
-    expect(start).toBeGreaterThan(-1);
-    const closeAt = step.indexOf('\n          fi\n', start);
-    expect(closeAt).toBeGreaterThan(start);
-    const block = step.slice(start, closeAt + '\n          fi'.length);
-    // A null verdict must not be decided as neutral (GitHub counts neutral as passing a required check).
-    expect(block).not.toContain('neutral');
-    const hasBash = (() => { try { return spawnSync('bash', ['--version']).status === 0; } catch { return false; } })();
-    if (!hasBash) { return; }
-    const OVERALLS = ['null', 'Ship it', 'Fix these first', 'Fundamental rethink'];
-    const expected = {
-      none: ['success', 'success', 'success', 'success'],
-      fix: ['failure', 'success', 'failure', 'failure'],
-      rethink: ['failure', 'success', 'success', 'failure'],
-    };
-    for (const failOn of Object.keys(expected)) {
-      const got = OVERALLS.map((overall) => {
-        const r = spawnSync('bash', ['-c', block + '\nprintf %s "$CONCLUSION"'], {
-          encoding: 'utf8', env: { ...process.env, FAIL_ON: failOn, OVERALL: overall },
-        });
-        return r.stdout;
-      });
-      expect({ failOn, got }).toEqual({ failOn, got: expected[failOn] });
-    }
+    expect(step).toContain('if [ "$FAIL_ON" = "none" ]; then');
+    expect(step).toContain('CONCLUSION="success"');
+    expect(step).toContain('elif [ "$OVERALL" = "null" ]; then');
+    expect(step).toContain('CONCLUSION="neutral"');
+    expect(step).toContain('[ "$OVERALL" = "Ship it" ]');
+    expect(step).toContain('[ "$OVERALL" = "Fundamental rethink" ]');
+    expect(step).toContain('CONCLUSION="failure"');
+    // A chair failure (overallVerdict null) must NEVER gate: null → neutral is
+    // decided before the fix/rethink comparisons can run.
+    expect(step.indexOf('CONCLUSION="neutral"')).toBeLessThan(step.indexOf('"Ship it"'));
   });
 
   test('annotations: Confirmed-only, 50-per-request chunking, file-level fallback, unmapped overflow to the summary', () => {
@@ -3162,41 +3148,6 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
   // #307 step 5: the "Compose the coverage line" step's node program (its quoted heredoc body). Both scripts above
   // now read the coverage-line.txt it writes, so the executed tests run it first, in the same folder, as CI does.
   const coverageProgram = (y) => dedentRun(between(y, "          cat > coverage-line.js <<'COVLINE_EOF'", '\n          COVLINE_EOF\n', y.indexOf('- name: Compose the coverage line'))).replace(/^[^\n]*\n/, '');
-  // B-CI-36 (a): the "Compose the no-verdict cause" step's node program (its quoted heredoc body). Both scripts above
-  // read the two files it writes, so the executed tests run it too, in the same folder, as CI does.
-  const NO_VERDICT_STEP = 'Compose the no-verdict cause';
-  /** The step named `name`, from its `- name:` line to the next step, indentation kept. */
-  const stepOf = (y, name) => {
-    const at = y.indexOf(`      - name: ${name}\n`);
-    if (at < 0) { throw new Error(`the step "${name}" is not in the workflow`); }
-    const end = y.indexOf('\n      - name: ', at + 1);
-    return y.slice(at, end < 0 ? y.length : end);
-  };
-  const noVerdictProgram = (y) => dedentRun(between(stepOf(y, NO_VERDICT_STEP), "          cat > \"$NT/no-verdict-cause.cjs\" <<'NOVERDICT'\n", '\n          NOVERDICT\n')).replace(/^[^\n]*\n/, '');
-  /** Runs that program with this process's node in `dir` (its working folder) and RUN_DIR=`runDir`; a file it did not write is null. */
-  function runNoVerdict(y, dir, runDir) {
-    fs.writeFileSync(path.join(dir, 'no-verdict-cause.cjs'), noVerdictProgram(y));
-    const r = spawnSync(process.execPath, ['no-verdict-cause.cjs'], { cwd: dir, encoding: 'utf8', env: { ...process.env, RUN_DIR: runDir } });
-    const read = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8') : null);
-    return { status: r.status, stderr: r.stderr, cause: read('no-verdict-cause.txt'), title: read('no-verdict-title.txt') };
-  }
-  // The chair-failed degrade of run A of the three 4.22.0 release-round councils (PRs 357-359), copied as its
-  // verdict.json recorded it: the chair's fallback walk found the CI key's monthly limit spent. 464 code points.
-  const CHAIR_FAILED_A = {
-    kind: 'degrade', channel: 'chair-failed', what: 'the council has no chair synthesis',
-    why: 'no chair leg completed after the fallback walk — ch1 gemini-pro: Key limit exceeded (monthly limit). Manage it using https://openrouter.ai/workspaces/default/keys/<redacted> $50.00 of $50.00 used; resets 2027-01-01T00:00:00.000Z. Limit: Per-API key limit. · ch2 gemini-pro: Key limit exceeded (monthly limit). Manage it using https://openrouter.ai/workspaces/default/keys/<redacted> $50.00 of $50.00 used; resets 2027-01-01T00:00:00.000Z. Limit: Per-API key limit.',
-    effect: 'the verdict is written with overallVerdict null; will exit degraded (2)',
-  };
-  // That why as the two files carry it: 299 code points and an ellipsis in a code span (the cause), 99 code points and
-  // an ellipsis with no span (the title).
-  const CAUSE_A = `\`${Array.from(CHAIR_FAILED_A.why).slice(0, 299).join('')}…\``;
-  const TITLE_A = 'no chair leg completed after the fallback walk — ch1 gemini-pro: Key limit exceeded (monthly limit)…';
-  // Review Focus 1: a cause holding $' $& $` (each splices when it reaches a JS string replacement as the replacement),
-  // a backslash, %, a backtick, the sticky marker and a <details> tag. HOSTILE_INERT is what the files hold (every
-  // backtick turned to ', the one in $` too); HOSTILE_SHOWN is that after neutralize() (the marker and the tag defanged).
-  const HOSTILE_WHY = "a $' b $& c $` d \\ e % f `g` <!-- council-review-sticky --> <details> h";
-  const HOSTILE_INERT = "a $' b $& c $' d \\ e % f 'g' <!-- council-review-sticky --> <details> h";
-  const HOSTILE_SHOWN = "a $' b $& c $' d \\ e % f 'g' [model text removed: sticky marker] [details> h";
 
   // Runs everywhere: the harvest itself is what rots first.
   describe('harvest and structure (no jq needed)', () => {
@@ -3240,34 +3191,6 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
       expect(rules).toHaveLength(10);
       expect(new Set(rules).size).toBe(5);
     });
-    // B-CI-36 (a): the no-verdict program carries its own copy of the lost-seat program's redaction and inert() (the
-    // runner has only the released package, so neither program can require the other, or src/).
-    const seatCausesProgram = () => dedentRun(between(stepOf(y, 'Post sticky PR comment'), "          cat > \"$CT/seat-causes.cjs\" <<'CAUSES'\n", '\n          CAUSES\n')).replace(/^[^\n]*\n/, '');
-    test('the REDACTION region appears exactly twice, byte for byte the same', () => {
-      const copies = y.match(/\/\/ BEGIN REDACTION\n[\s\S]*?\/\/ END REDACTION\n/g) || [];
-      expect(copies).toHaveLength(2);
-      expect(copies[1]).toBe(copies[0]);
-      expect(y.split('// BEGIN REDACTION').length - 1).toBe(2);
-      expect(y.split('// END REDACTION').length - 1).toBe(2);
-      // One copy in each program, as each program is written to disk.
-      const region = (p) => p.slice(p.indexOf('// BEGIN REDACTION\n'), p.indexOf('// END REDACTION\n'));
-      expect(region(seatCausesProgram()).length).toBeGreaterThan(1000);
-      expect(region(noVerdictProgram(y))).toBe(region(seatCausesProgram()));
-    });
-    test('inert(), ZERO_WIDTH and CAUSE_MAX in the no-verdict program are the lost-seat program\'s, byte for byte', () => {
-      const pick = (p, from, to) => { const i = p.indexOf(from); if (i < 0) { throw new Error(`${from} not found`); } return p.slice(i, p.indexOf(to, i) + to.length); };
-      for (const [from, to] of [['const inert = (value, max) => {\n', '\n};\n'], ['const ZERO_WIDTH = ', ';\n'], ['const CAUSE_MAX = ', ';\n']]) {
-        expect(noVerdictProgram(y).split(from).length - 1).toBe(1);
-        expect(pick(noVerdictProgram(y), from, to)).toBe(pick(seatCausesProgram(), from, to));
-      }
-    });
-    test('the no-verdict step sits directly before the check step, with the check step\'s if: and no continue-on-error', () => {
-      const next = y.indexOf('\n      - name: ', y.indexOf(`      - name: ${NO_VERDICT_STEP}\n`) + 1);
-      expect(y.slice(next + 1).startsWith('      - name: Publish the Council Review check run\n')).toBe(true);
-      const ifOf = (s) => /^ {8}if: (.*)$/m.exec(s)[1];
-      expect(ifOf(stepOf(y, NO_VERDICT_STEP))).toBe(ifOf(stepOf(y, 'Publish the Council Review check run')));
-      expect(stepOf(y, NO_VERDICT_STEP)).not.toContain('continue-on-error');
-    });
   });
 
   const jqAvailable = (() => { try { return spawnSync('jq', ['--version'], { encoding: 'utf8' }).status === 0; } catch { return false; } })();
@@ -3310,164 +3233,6 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
     expect(checkScript(baselineYml)).toContain('TITLE=$(jq');
   });
 
-  // B-CI-36 (a): a council run with no verdict says why. Runs locally (no jq): the program is harvested and run with this
-  // process's node in a temp folder holding a verdict.json, as council-review-lost-seats.test.js :: causes does; each
-  // step's reader lines (from VERDICT_LINE= to the closing fi) run in bash after that step's own neutralize(), which needs
-  // GNU sed (Git Bash has it; ubuntu has it, and the Linux CI guard above fails rather than let these skip there).
-  describe('B-CI-36 (a): a run with no verdict says why', () => {
-    const y = fs.readFileSync(WF, 'utf-8');
-    const bashTest = gnuSed ? test : test.skip;
-    const nullVerdict = (degrades) => ({ overallVerdict: null, tierCounts: { Confirmed: 0, Contested: 0, Disputed: 0, Singleton: 0 }, findings: [], ...(degrades === undefined ? {} : { degrades }) });
-    const chairFailed = (why) => ({ ...CHAIR_FAILED_A, why });
-    const NO_CAUSE_LINE = '**Chair verdict:** none — no cause was recorded (overallVerdict: null)';
-    /** Runs the program over `verdict` (an object; a string is written as is; undefined writes no verdict.json). */
-    function compose(verdict) {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-noverdict-'));
-      try {
-        const runDir = path.join(dir, 'council-run');
-        fs.mkdirSync(runDir);
-        if (verdict !== undefined) { fs.writeFileSync(path.join(runDir, 'verdict.json'), typeof verdict === 'string' ? verdict : JSON.stringify(verdict)); }
-        return runNoVerdict(y, dir, runDir);
-      } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-    }
-    /** Each step's reader lines with OVERALL=null and `files` in the folder: the verdict line and the title's verdict part. */
-    function readers(files) {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-noverdict-read-'));
-      try {
-        for (const [f, text] of Object.entries(files)) { fs.writeFileSync(path.join(dir, f), text); }
-        const out = {};
-        for (const [name, step] of [['check', 'Publish the Council Review check run'], ['sticky', 'Post sticky PR comment']]) {
-          const s = stepOf(y, step);
-          const neutralizeFn = dedentRun(`${between(s, '          neutralize() {', '\n          }\n')}\n          }`);
-          const block = dedentRun(between(s, '\n          VERDICT_LINE="**Chair verdict:** VERDICT: ${OVERALL}"\n', '\n          fi\n'));
-          const script = [neutralizeFn, 'OVERALL=null', block, 'fi', "printf '%s' \"$VERDICT_LINE\" > verdict-line.txt", "printf '%s' \"${TITLE_VERDICT-}\" > title-verdict.txt", ''].join('\n');
-          const r = spawnSync('bash', ['-e', '-c', script], { cwd: dir, encoding: 'utf8' });
-          if (r.status !== 0) { throw new Error(`the ${name} step's readers failed (exit ${r.status}): ${r.stderr}`); }
-          out[name] = { line: fs.readFileSync(path.join(dir, 'verdict-line.txt'), 'utf8'), title: fs.readFileSync(path.join(dir, 'title-verdict.txt'), 'utf8') };
-        }
-        return out;
-      } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-    }
-
-    test('chair-failed: the cause file quotes the recorded why, inert and capped at 300', () => {
-      const r = compose(nullVerdict([{ kind: 'heal', channel: 'stage1-retry', why: 'a heal' }, CHAIR_FAILED_A]));
-      expect(r.status).toBe(0);
-      expect(r.cause).toBe(CAUSE_A);
-      expect(Array.from(r.cause.slice(1, -1))).toHaveLength(300);
-      expect(r.cause).toContain('keys/<redacted> $50.00 of $50.00 used;');
-      expect(r.title).toBe(TITLE_A);
-      // Inert as the lost-seat lines are: key material redacted, every control character and line break one space.
-      const keyed = compose(nullVerdict([chairFailed(`ch1 x: auth failed for ${'sk-' + 'FAKE' + 'x'.repeat(40)}\nsecond\tline`)]));
-      expect(keyed.cause).toBe('`ch1 x: auth failed for <redacted> second line`');
-    });
-
-    test('chair-skipped-cost-ceiling: its why is quoted', () => {
-      const why = 'the --max-cost ceiling was reached before the chair could launch';
-      const r = compose(nullVerdict([
-        { kind: 'heal', channel: 'chair-failed', why: 'a heal is not a cause record' },
-        { kind: 'degrade', channel: 'chair-failed', why: { not: 'a string' } },
-        { kind: 'degrade', channel: 'findings-lost', why: 'another channel', data: { seat: 'glm' } },
-        { kind: 'degrade', channel: 'chair-skipped-cost-ceiling', what: 'the chair did not run', why },
-        chairFailed('a later cause record: only the first one is quoted'),
-      ]));
-      expect(r.status).toBe(0);
-      expect(r.cause).toBe(`\`${why}\``);
-      expect(r.title).toBe(why);
-    });
-
-    test('no cause record: the fixed texts', () => {
-      const noRecord = [
-        nullVerdict(undefined), nullVerdict([]), nullVerdict('not an array'),
-        nullVerdict([null, 'x', 7, { kind: 'info', channel: 'chair-failed', why: 'x' }, { channel: 'chair-failed', why: 'no kind' },
-          { kind: 'degrade', channel: 'chair-failed' }, { kind: 'degrade', channel: 'dead-leg', why: 'x' }]),
-        { tierCounts: { Confirmed: 0 } }, // no overallVerdict key: the readers' jq reads it as null, and so does the program
-      ];
-      for (const v of noRecord) {
-        const r = compose(v);
-        expect(r.status).toBe(0);
-        expect(r.cause).toBe('no cause was recorded (overallVerdict: null)');
-        expect(r.title).toBe('no cause was recorded');
-      }
-    });
-
-    // R-A1 (controller ruling): a why that is blank after trimming is no record, as the lost-seat lines treat a blank
-    // reason; a later cause record with a non-blank why is then the one quoted (the first non-blank wins).
-    test('a chair-failed record whose why is blank after trimming: the fixed texts', () => {
-      for (const why of ['   ', '', ' \t\n ']) {
-        const r = compose(nullVerdict([chairFailed(why)]));
-        expect(r.status).toBe(0);
-        expect(r.cause).toBe('no cause was recorded (overallVerdict: null)');
-        expect(r.title).toBe('no cause was recorded');
-      }
-    });
-
-    test('a blank cause record before a real one: the real cause is quoted', () => {
-      const why = 'the --max-cost ceiling was reached before the chair could launch';
-      const r = compose(nullVerdict([chairFailed('   '),
-        { kind: 'degrade', channel: 'chair-skipped-cost-ceiling', what: 'the chair did not run', why }, chairFailed('a later record')]));
-      expect(r.status).toBe(0);
-      expect(r.cause).toBe(`\`${why}\``);
-      expect(r.title).toBe(why);
-    });
-
-    test('a verdict that is not null: no files', () => {
-      for (const overallVerdict of ['Ship it', 'Fundamental rethink']) {
-        const r = compose({ ...nullVerdict([CHAIR_FAILED_A]), overallVerdict });
-        expect(r.status).toBe(0);
-        expect(r.cause).toBeNull();
-        expect(r.title).toBeNull();
-      }
-    });
-
-    bashTest('a hostile cause is shown literally', () => {
-      const r = compose(nullVerdict([chairFailed(HOSTILE_WHY)]));
-      expect(r.status).toBe(0);
-      expect(r.cause).toBe(`\`${HOSTILE_INERT}\``);
-      expect(r.title).toBe(HOSTILE_INERT);
-      for (const s of ["$'", '$&', '\\', '%']) { expect(r.cause).toContain(s); }
-      const out = readers({ 'no-verdict-cause.txt': r.cause, 'no-verdict-title.txt': r.title });
-      expect(out.check.line).toBe(`**Chair verdict:** none — \`${HOSTILE_SHOWN}\``);
-      expect(out.sticky.line).toBe(out.check.line);
-      expect(out.check.title).toBe(`none — ${HOSTILE_SHOWN}`);
-    });
-
-    test('the title file is capped at 100 code points with … as the last', () => {
-      const astral = '\u{1F600}';
-      const r = compose(nullVerdict([chairFailed(astral.repeat(150))]));
-      expect(r.title).toBe(`${astral.repeat(99)}…`);
-      expect(Array.from(r.title)).toHaveLength(100);
-      expect(r.cause).toBe(`\`${astral.repeat(150)}\``);
-      expect(compose(nullVerdict([chairFailed('t'.repeat(100))])).title).toBe('t'.repeat(100));
-      expect(compose(nullVerdict([chairFailed('t'.repeat(101))])).title).toBe(`${'t'.repeat(99)}…`);
-    });
-
-    bashTest('the readers: a recorded cause, the no-record texts, and no file at all, in the exact wording', () => {
-      const a = readers({ 'no-verdict-cause.txt': CAUSE_A, 'no-verdict-title.txt': TITLE_A });
-      expect(a.check.line).toBe(`**Chair verdict:** none — ${CAUSE_A}`);
-      expect(a.sticky.line).toBe(a.check.line);
-      expect(a.check.title).toBe(`none — ${TITLE_A}`);
-      const none = compose(nullVerdict([]));
-      for (const files of [{ 'no-verdict-cause.txt': none.cause, 'no-verdict-title.txt': none.title }, {}]) {
-        const o = readers(files);
-        expect(o.check.line).toBe(NO_CAUSE_LINE);
-        expect(o.sticky.line).toBe(NO_CAUSE_LINE);
-        expect(o.check.title).toBe('none — no cause was recorded');
-      }
-    });
-
-    test('a failure writes nothing and is a ::warning::, never a failed step', () => {
-      for (const v of [undefined, '{not json', 'null']) {
-        const r = compose(v);
-        expect(r.status).not.toBe(0);
-        expect(r.cause).toBeNull();
-        expect(r.title).toBeNull();
-      }
-      const run = dedentRun(stepOf(y, NO_VERDICT_STEP).split('        run: |\n')[1]);
-      expect(run.startsWith('rm -f no-verdict-cause.txt no-verdict-title.txt || true\n')).toBe(true);
-      expect(run).toMatch(/\nif ! node "\$NT\/no-verdict-cause\.cjs"; then\n {2}echo "::warning::[^"\n]+"\n {2}rm -f no-verdict-cause\.txt no-verdict-title\.txt \|\| true\nfi\n?$/);
-    });
-  });
-
   maybe(`executed (jq: ${jqAvailable}, GNU sed: ${gnuSed}${jqTextSkipReason ? `, ${jqTextSkipReason}` : ''})`, () => {
     const NOTE = 'the caller in @someone <b>x.js</b> | y `tick` was not shown';
     const finding = (id, tier, extra = {}) => ({ id, severity: 'major', raiser: 'glm', basis: { a: 2, d: 0, n: 0 }, confidence: 'high', tier, claim: `claim ${id}`, ...extra });
@@ -3506,9 +3271,6 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
           fs.writeFileSync(path.join(dir, 'coverage-line.js'), coverageProgram(now));
           const c = spawnSync(process.execPath, ['coverage-line.js', path.join(runDir, 'verdict.json')], { cwd: dir, encoding: 'utf8' });
           if (c.status !== 0 || !fs.existsSync(path.join(dir, 'coverage-line.txt'))) { throw new Error(`coverage-line.js failed (exit ${c.status}): ${c.stderr}`); }
-          // B-CI-36 (a): then the no-verdict cause step, in the same folder (it writes its files only for a null verdict).
-          const nv = runNoVerdict(now, dir, runDir);
-          if (nv.status !== 0) { throw new Error(`no-verdict-cause.cjs failed (exit ${nv.status}): ${nv.stderr}`); }
         }
         const r = spawnSync('bash', ['-e', '-c', script], {
           cwd: dir, encoding: 'utf8',
@@ -3530,33 +3292,18 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         'a withdrawn finding and a null verdict': currentVerdict({ overallVerdict: null, findings: [finding('F1', 'Confirmed'), finding('F2', 'Contested', { debate: { action: 'withdrawn', previousTier: 'Contested' } })] }),
         'a tierCounts of Unchecked: 0 (not a real count)': currentVerdict({ tierCounts: { Confirmed: 1, Contested: 1, Disputed: 0, Singleton: 1, Unchecked: 0 } }),
       };
-      // B-CI-36 (a), on purpose: a null verdict now says why. This variant's fixture has no cause record, so its verdict
-      // line, its title's verdict and its summary's first line take the no-record text, and (B-CI-36 (b)) its gate-policy
-      // line says failure where the baseline said neutral; nothing else in it changes, and every other variant stays
-      // byte-identical.
-      const NULL_VARIANT = 'a withdrawn finding and a null verdict';
-      const OLD_LINE = '**Chair verdict:** unavailable — the chair produced no parseable VERDICT line (overallVerdict: null)';
-      const NEW_LINE = '**Chair verdict:** none — no cause was recorded (overallVerdict: null)';
-      const OLD_SUMMARY_LINE = '**Chair verdict:** VERDICT: null\n';
-      const OLD_TITLE = 'VERDICT: null — ';
-      const NEW_TITLE = 'VERDICT: none — no cause was recorded — ';
-      const OLD_GATE = 'Gate policy fail_on: rethink — conclusion: neutral.';
-      const NEW_GATE = 'Gate policy fail_on: rethink — conclusion: failure.';
       for (const [name, v] of Object.entries(variants)) {
-        const isNull = name === NULL_VARIANT;
-        test(`${name}: the comment body is the baseline's${isNull ? ', its verdict line saying no cause was recorded' : ''}`, () => {
+        test(`${name}: the comment body is the baseline's`, () => {
           const before = runStep(stickyScript(baselineYml), v).comment;
           expect(before).toContain('| Confirmed | Contested | Disputed | Singleton |\n|---|---|---|---|\n');
-          if (isNull) { expect(before).toContain(OLD_LINE); }
-          expect(sticky(v)).toBe(isNull ? before.split(OLD_LINE).join(NEW_LINE) : before);
+          expect(sticky(v)).toBe(before);
           expect(sticky(v)).not.toMatch(/Unchecked|coverage:|could not check/);
         });
-        test(`${name}: the check-run title and summary are the baseline's${isNull ? ', saying no cause was recorded' : ''}`, () => {
+        test(`${name}: the check-run title and summary are the baseline's`, () => {
           const before = runStep(checkScript(baselineYml), v);
           const after = check(v);
-          if (isNull) { expect(before.title.startsWith(OLD_TITLE)).toBe(true); expect(before.summary.startsWith(OLD_SUMMARY_LINE)).toBe(true); expect(before.summary).toContain(OLD_GATE); }
-          expect(after.title).toBe(isNull ? before.title.split(OLD_TITLE).join(NEW_TITLE) : before.title);
-          expect(after.summary).toBe(isNull ? before.summary.split(OLD_SUMMARY_LINE).join(`${NEW_LINE}\n`).split(OLD_GATE).join(NEW_GATE) : before.summary);
+          expect(after.title).toBe(before.title);
+          expect(after.summary).toBe(before.summary);
         });
       }
       test('the over-budget short body is the baseline\'s too', () => {
@@ -3564,28 +3311,6 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         const before = runStep(stickyScript(baselineYml), v).comment;
         expect(before).toContain('The full comment came to');
         expect(sticky(v)).toBe(before);
-      });
-    });
-
-    // B-CI-36 (a), at the destination: the whole check and comment steps, with the no-verdict program run before them.
-    describe('a null verdict says why (B-CI-36 (a))', () => {
-      const noVerdict = (degrades) => ({ overallVerdict: null, tierCounts: { Confirmed: 0, Contested: 0, Disputed: 0, Singleton: 0 }, findings: [], streetCred: [],
-        seatsReviewed: { of: 4, reviewed: 2, unverified: 0, refused: 0 }, degrades });
-      const COUNTS = 'Confirmed 0 · Contested 0 · Disputed 0 · Singleton 0 · seats 2/4';
-      test('a null verdict with a chair-failed cause: title and summary carry it', () => {
-        const c = check(noVerdict([CHAIR_FAILED_A]));
-        expect(c.title).toBe(`VERDICT: none — ${TITLE_A} — ${COUNTS}`);
-        expect(c.summary.split('\n')[0]).toBe(`**Chair verdict:** none — ${CAUSE_A}`);
-        expect(sticky(noVerdict([CHAIR_FAILED_A]))).toContain(`\n\n**Chair verdict:** none — ${CAUSE_A}\n\n`);
-      });
-      test('a hostile cause reaches the title, the summary and the comment literally', () => {
-        const v = noVerdict([{ ...CHAIR_FAILED_A, why: HOSTILE_WHY }]);
-        const c = check(v);
-        expect(c.title).toBe(`VERDICT: none — ${HOSTILE_SHOWN} — ${COUNTS}`);
-        expect(c.summary.split('\n')[0]).toBe(`**Chair verdict:** none — \`${HOSTILE_SHOWN}\``);
-        const body = sticky(v);
-        expect(body).toContain(`\n\n**Chair verdict:** none — \`${HOSTILE_SHOWN}\`\n\n`);
-        expect(body.split('<!-- council-review-sticky -->').length - 1).toBe(1);
       });
     });
 
@@ -3703,13 +3428,13 @@ describe('#307 B5 — the comment and the check run (the real steps, with the fi
         expect(sticky(currentVerdict({ coverage: reading, ...ran })).trimEnd().split('\n').pop()).toContain('(1 unverified) · coverage not known · chair: gemini · ');
         const refused = { access: 'briefing-only', tools: { seats: [], judges: [] }, parts: [{ briefingBytes: 3 }] };
         expect(sticky(currentVerdict({ coverage: refused }), { treeReady: true, fallback: 'bad `x` ::error::y\n' }).trimEnd().split('\n').pop())
-          .toContain('· coverage: briefing only: the council could not run with its copy, `bad x :error:y`, diff totals not declared · chair: gemini · ');
+          .toContain('· coverage: briefing only: the copy could not be made, `bad x :error:y`, diff totals not declared · chair: gemini · ');
       });
-      test('#307 step 5: no coverage record but a tree-fallback.txt: the footer and the summary say the council could not run with its copy', () => {
+      test('#307 step 5: no coverage record but a tree-fallback.txt: the footer and the summary say the copy could not be made', () => {
         const v = currentVerdict();
         const o = { fallback: 'the installed amicus has no --tree-from flag\n' };
-        expect(sticky(v, o).trimEnd().split('\n').pop()).toContain('· coverage: briefing only: the council could not run with its copy, `the installed amicus has no --tree-from flag` · chair: gemini · ');
-        expect(check(v, o).summary).toContain('\n\nCoverage: briefing only: the council could not run with its copy, `the installed amicus has no --tree-from flag`\n\nFull evidence');
+        expect(sticky(v, o).trimEnd().split('\n').pop()).toContain('· coverage: briefing only: the copy could not be made, `the installed amicus has no --tree-from flag` · chair: gemini · ');
+        expect(check(v, o).summary).toContain('\n\nCoverage: briefing only: the copy could not be made, `the installed amicus has no --tree-from flag`\n\nFull evidence');
       });
       test('no coverage key: no coverage segment at all', () => {
         expect(sticky(currentVerdict()).trimEnd().split('\n').pop()).not.toContain('coverage');

@@ -29,7 +29,7 @@ function earlyRefusal(o) {
   if (o.intent === 'review') { delete o.intent; } else if (o.intent !== undefined && o.intent !== 'task') {
     // A string is quoted as typed; anything else is named by typeof alone, never coerced (a Symbol, or an object whose toString throws, would throw here).
     // Named mutant "INTENTCOERCED": restore the bare `'${o.intent}'` interpolation in place of `got`; reddens tests/council/run-intent.test.js "an intent that cannot be turned into text is a BAD_ARGS refusal, not a throw".
-    const got = typeof o.intent === 'string' ? `'${o.intent}'` : o.intent === null ? 'null' : `a value of type ${typeof o.intent}`;
+    const got = typeof o.intent === 'string' ? `'${o.intent}'` : `a ${typeof o.intent} value`;
     return { code: 'BAD_ARGS', message: `Error: intent must be 'task' or 'review' (omitted means review); got ${got}` };
   }
   // Named mutant "ENGINEAGENTREVIEW": delete this line; reddens tests/council/run-tools.test.js "runCouncil refuses agent on a review run before anything launches".
