@@ -310,7 +310,7 @@ peer-consensus≠evidence rule upstreamed)._
 - Don't trust its self-reported version string ("I am gemini-X") as ground truth.
 - **Red-team:** takes an adversarial brief well — high variance by design; use when consensus risk is high.
 - **Blind self-votes are inconsistent** (self-#1 in some runs, self-last in others) → discount self-votes either way.
-- Alias has resolved to **flash** tiers: fast, shallowest coverage, yet a recurring sharp fact/consistency checker (it alone refuted a bench-wide date error). Cheap cross-check value.
+- Before 4.22.0 the alias resolved to **flash** tiers, and these notes are from them: fast, shallowest coverage, yet a recurring sharp fact/consistency checker (it alone refuted a bench-wide date error), cheap cross-check value. Since 4.22.0 it follows Gemini 4 Hydrogen, which costs more and is not yet characterised here.
 - **Asserts quantitative "corrections" (timings, capacities) with unearned confidence** — one such
   "severely wrong" correction was disputed 3-0, including its own blind self-dispute. Cross-check
   its numeric claims before weighting; its honest blind self-disputes are a useful calibration tell.
@@ -511,7 +511,7 @@ peer-consensus≠evidence rule upstreamed)._
   tokens against a 64,000-token output budget. Keep it off briefings that size. The CI bench
   replaced it with Gemini 4 Hydrogen (below).
 
-### minimax  (`--model minimax` → `minimax-m3` via OpenRouter as of v4.16.0; earlier notes are from m2.7)
+### minimax  (`--model minimax` → `minimax-m4` via OpenRouter after v4.21.0; the notes below are from m3, the pin from v4.16.0, and m2.7)
 - After v4.21.0 the shipped `minimax` alias follows `minimax-m4` (owner ruling 2026-12-11). The notes below
   are from m3 and m2.7; m4 is not yet observed on a council.
 - Fast (~2 min review legs), cheap, `clean` findings-JSON conformance on debut.
