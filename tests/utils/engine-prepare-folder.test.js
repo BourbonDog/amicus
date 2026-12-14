@@ -17,10 +17,10 @@ const { system32Exe, shellLine } = require('../../src/utils/program-path');
 
 const V = '1.18.15';
 // H3 (council round 2): npm's own settings are pinned on its command line, which outranks the environment.
-const ARGS = ['install', '--prefix', '.', '--ignore-scripts', '--no-audit', '--no-fund',
+const ARGS = ['install', '--no-workspaces', '--ignore-scripts', '--no-audit', '--no-fund',
   '--fetch-timeout=30000', '--fetch-retries=1',
   '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save',
-  '--location=user']; // J3: npm_config_location=global sets `global` itself, past --no-global; no package spec (E2)
+  '--location=user']; // J3: npm_config_location=global sets `global` itself, past --no-global; no package spec (E2); no --prefix (R-E6)
 const STILL_NOT_PREPARED = (dir) => `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)`;
 const NOT_STARTED = 'npm could not be started from its installed location';
 /** A character below 0x20, or 0x7f (Review Focus 4). */
@@ -264,6 +264,15 @@ describe('NPM_ARGS', () => {
     expect(args).not.toContain('--save-exact');
     expect(args).toContain('--save');
     expect(args.filter((a) => a !== '--save-exact')).toEqual(ARGS);
+  });
+
+  // R-E6: `--prefix` sets npm's global prefix too, and npm 10 on Windows (its global folder is that prefix) then installs
+  // the folder into itself on an install with no package spec (10.9.11: exit 1, "Cannot read properties of undefined
+  // (reading 'spec')"). npm's folder is its working folder; --no-workspaces keeps it from moving up to a workspace root.
+  test('NPM_ARGS names no --prefix, and keeps npm out of a workspace root above the folder (--no-workspaces)', () => {
+    const args = ef.NPM_ARGS(V);
+    expect(args.filter((a) => /^--prefix\b/.test(a))).toEqual([]);
+    expect(args).toContain('--no-workspaces');
   });
 
   test('NPM_ARGS still refuses a version that is not a plain release or prerelease number', () => {
@@ -708,7 +717,7 @@ describe('runNpmInstall', () => {
   });
 
   // Final review M5: cmd.exe cannot use a \\server\share working folder; it silently runs in %SystemRoot%,
-  // where `--prefix .` would install into C:\Windows. So npm through a shell never starts in one.
+  // where npm would install instead of in the folder. So npm through a shell never starts in one.
   test.each([
     '\\\\server\\share\\opencode',
     '//server/share/opencode',
