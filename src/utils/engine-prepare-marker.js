@@ -10,7 +10,8 @@
  * - isUnfinished: the marker is there and not superseded. Superseded: another installer (the engine itself) finished
  *   after amicus stopped, so the folder passes the verified check and its package-lock.json is STRICTLY newer than the
  *   marker. Equal times (a coarse file system) stay unfinished: npm runs again rather than trust an install it cannot
- *   date. A marker whose state cannot be read (any error but ENOENT) counts as unfinished. It never writes.
+ *   date. A marker whose state cannot be read (any error but ENOENT or ENOTDIR, which mean absent) counts as
+ *   unfinished. It never writes.
  * - isFolderComplete: isFolderPrepared, and not unfinished.
  * engine-prepare-folder.js is required inside the functions: it requires this module when it loads.
  */
@@ -73,7 +74,7 @@ function isUnfinished(dir, { fs = nodeFs } = {}) {
   try {
     marker = fs.statSync(path.join(dir, MARKER_FILE));
   } catch (err) {
-    return !(err && err.code === 'ENOENT');
+    return !(err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')); // absent (ENOTDIR: a file in the folder's place)
   }
   return !superseded(dir, fs, marker);
 }

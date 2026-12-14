@@ -132,6 +132,14 @@ test('a marker that cannot be stat\'ed (EACCES) counts as unfinished', () => {
   expect(mk.isFolderComplete(dir)).toBe(true); // the real file system: prepared and unmarked
 });
 
+test('a marker path whose folder is a file (ENOTDIR) has no marker: isUnfinished is false (ruling R-E3)', () => {
+  // A file in the folder's place: no preparation ran there, so it must not read as "stopped before it finished".
+  const notDir = Object.assign(new Error('ENOTDIR: not a directory'), { code: 'ENOTDIR' });
+  const model = { ...fs, statSync: (p, ...rest) => { if (p === markerFile()) { throw notDir; } return fs.statSync(p, ...rest); } };
+  expect(() => mk.isUnfinished(dir, { fs: model })).not.toThrow();
+  expect(mk.isUnfinished(dir, { fs: model })).toBe(false);
+});
+
 test('markUnfinished: a failed write returns the marker cause with the error code', () => {
   const denied = Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
   const model = { ...fs, writeFileSync: jest.fn(() => { throw denied; }) };
