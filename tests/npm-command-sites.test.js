@@ -6,7 +6,7 @@
  * working folder as npm's working folder: utils/updater.js :: performUpdate (`npm install -g amicus@latest`;
  * child_process is a recording spy here, nothing is installed) and utils/engine-install-scan.js ::
  * resolveNpmRootG (`npm root -g`). The third, utils/engine-prepare-folder.js :: runNpmInstall (the engine's
- * plugin package), uses the ENGINE FOLDER itself, with `--prefix .`: program-path.js :: commandFor takes only
+ * plugin package), uses the ENGINE FOLDER itself (no `--prefix`, R-E6): program-path.js :: commandFor takes only
  * fixed words, so a folder path (a Windows path, a path with a space) cannot be an npm argument, and the engine
  * folder is already a code trust root (the engine loads plugins and tools from it). The "Windows only:" rows run
  * npm in a child Node process, from a folder holding a planted npm script, with a stand-in npm.cmd first on the
@@ -233,7 +233,7 @@ describe('runNpmInstall starts npm from its installed location, with the engine 
       const out = prepareFrom(d.dir, installed.dir);
       expect(out).toMatchObject({ ok: true });
       // The lookup spells the extension as PATHEXT does (npm.CMD).
-      expect(out.command.toLowerCase().startsWith(`"${path.join(installed.dir, 'npm.cmd')}" install --prefix . `.toLowerCase())).toBe(true);
+      expect(out.command.toLowerCase().startsWith(`"${path.join(installed.dir, 'npm.cmd')}" install --no-workspaces `.toLowerCase())).toBe(true);
       expect(d.ran()).toEqual([]);
       expect(installed.ran()).toEqual(['npm.cmd.ran']);
     } finally {

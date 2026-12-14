@@ -17,6 +17,7 @@ const deps = (over = {}) => ({
   isFolderPrepared: () => true,
   isFolderWritable: () => true,
   isLockLive: () => false, // K1: no other amicus is installing into a folder
+  isUnfinished: () => false, // B-ENG-10 (a): no folder carries an unfinished-preparation marker
   readFailureRecord: () => null,
   prepareEngine: jest.fn(),
   writeStderr: jest.fn(),
@@ -248,6 +249,45 @@ describe('a folder another amicus is installing into (K1)', () => {
     const row = await evaluateEnginePrepared(d);
     expect(row).toMatchObject({ status: 'warn', message: 'not prepared: /a/opencode (another amicus is preparing it now)' });
     expect(spy).toHaveBeenCalledWith('/a/opencode', { fs: model });
+  });
+});
+
+/**
+ * B-ENG-10 (a): one readiness rule. By default a folder is prepared when it passes engine-prepare-marker.js ::
+ * isFolderComplete (the engine's own skip test, and no unfinished-preparation marker) and no live process holds its lock.
+ * A marked folder the row names says why: an earlier preparation stopped before it finished.
+ */
+describe('a folder a preparation left unfinished', () => {
+  const A = '/a/opencode';
+  const UNFINISHED = `not prepared: ${A} (an earlier preparation stopped before it finished)`;
+  const marked = (over = {}) => deps({ isFolderPrepared: (f) => f !== A, isUnfinished: (f) => f === A, ...over });
+
+  test('the row reads: not prepared, an earlier preparation stopped before it finished; warn, with the fix hint', async () => {
+    expect(await evaluateEnginePrepared(marked())).toEqual({ id: 'engine-prepared', name: 'Engine prepared', status: 'warn',
+      message: UNFINISHED, hint: 'Run `amicus doctor --fix` to prepare it now.' });
+  });
+
+  test('with a failure record it adds the last attempt', async () => {
+    const row = await evaluateEnginePrepared(marked({ readFailureRecord: () => ({ when: '2026-12-12 10:00 UTC', cause: 'offline' }) }));
+    expect(row.message).toBe(`${UNFINISHED}; last attempt failed 2026-12-12 10:00 UTC: offline`);
+  });
+
+  test('a folder another amicus holds reads (another amicus is preparing it now) instead', async () => {
+    const row = await evaluateEnginePrepared(marked({ isLockLive: (f) => f === A }));
+    expect(row.message).toBe(`not prepared: ${A} (another amicus is preparing it now)`);
+  });
+
+  test('the default checks are engine-prepare-marker.js :: isFolderComplete and isUnfinished, given the doctor\'s fs', async () => {
+    const marker = require('../src/utils/engine-prepare-marker');
+    const model = { readFileSync: () => '{}' };
+    const complete = jest.spyOn(marker, 'isFolderComplete').mockImplementation((f) => f !== A);
+    const unfinished = jest.spyOn(marker, 'isUnfinished').mockImplementation((f) => f === A);
+    const d = deps({ fs: model });
+    delete d.isFolderPrepared;
+    delete d.isUnfinished;
+    expect(await evaluateEnginePrepared(d)).toMatchObject({ status: 'warn', message: UNFINISHED });
+    expect(complete).toHaveBeenCalledWith(A, { fs: model });
+    expect(unfinished).toHaveBeenCalledWith(A, { fs: model });
   });
 });
 

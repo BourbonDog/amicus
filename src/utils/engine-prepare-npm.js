@@ -42,11 +42,12 @@ const DROPPED_KEY = /^npm_config_(?:allow[-_]scripts|save[-_](?:dev|optional|pee
  * - npm_config_allow_scripts: npm 11.16 refuses it for a project-scoped install: exit 1, `error code
  *   EALLOWSCRIPTS`, "--allow-scripts is not allowed in project-scoped installs" (measured 2026-12-12: 0.85 s under
  *   `npm exec`, success in 5.4 s under plain node). `--ignore-scripts` makes the setting moot here.
- * - the save types (K3) put the plugin outside `dependencies`, so the folder still fails the readiness check after
- *   a "successful" npm. Dropping them is the whole fix: engine-prepare-folder.js :: NPM_ARGS pins no save type (L1),
- *   because npm's exclusive-config check ignores the value, so any explicit save-dev / save-optional / save-peer line
- *   in a .npmrc, even `=false`, conflicts with --save-prod (exit 1), and the --no-save-X words conflict with each other.
- * - the workspace settings (K3) make npm fail with ENOWORKSPACES or install somewhere else.
+ * - the save types (K3) are dropped because they can still trip npm's exclusive-config check; they are not what
+ *   keeps the plugin in `dependencies`: engine-prepare-manifest.js :: declarePlugin writes it there before npm runs,
+ *   and NPM_ARGS names no package and pins no save type.
+ * - the workspace settings (K3): an inherited workspace name fails the install against NPM_ARGS's --no-workspaces ("Can
+ *   not use --no-workspaces and --workspace at the same time", measured on npm 10.9.11 and 11.16.0); workspaces=true
+ *   and include_workspace_root, measured harmless under --no-workspaces, are dropped with it.
  * npm still reads the user's .npmrc itself.
  * @param {object} env
  * @returns {object}
