@@ -1215,6 +1215,34 @@ not fall back, adds no line.
 up to 300 entries or 20,000 bytes, and says how many more were left out. A reviewer then knows which
 files exist even when the diff was cut to fit. The list is in the briefing with or without the copy.
 
+### What the Council Review check reports
+
+The check's conclusion follows `fail_on` and the chair's verdict. A run that ends with no verdict (the chair failed
+or gave no parseable `VERDICT` line, or the cost ceiling was reached after the tally but before the chair ran) fails
+the check under `fix` and `rethink`: a neutral conclusion counts as passing a required check, so a provider outage
+would otherwise let an unreviewed pull request merge. Run the review again to clear it. A run that does not finish
+(fewer than two seats reviewed, or the ceiling reached before cross-review) fails the job at its run step under every
+`fail_on` and posts neither the check nor the comment.
+
+| `fail_on` | `Ship it` | `Fix these first` | `Fundamental rethink` | no verdict |
+| --- | --- | --- | --- | --- |
+| `none` | success | success | success | success |
+| `fix` | success | failure | failure | failure |
+| `rethink` (default) | success | success | failure | failure |
+
+When there is no verdict, the verdict line in the comment and the check summary (`**Chair verdict:** none — <cause>`)
+and the check title (`VERDICT: none — <short cause> — Confirmed …`) quote the cause the run recorded. A run that
+recorded none says `no cause was recorded`.
+
+The comment's lost-seat section also lists seats that reviewed but whose findings did not reach the tally, with the
+cause the run recorded, so a run with no findings is not mistaken for a clean one.
+
+The OpenRouter credit preflight counts the key's whole remaining money for its own run, so runs started at the
+same time share that money and can each pass the preflight and still run the key dry together; start council runs
+one at a time when the key is low. The module ships in the package, so the Action shows the "share this money"
+clause in the preflight message only once the release carrying it is published (the workflow installs the released
+amicus).
+
 ### Debate mode
 
 `--debate` adds a **Stage-2.5 rebuttal round** between cross-review and the final tally
@@ -1488,7 +1516,8 @@ room for its estimate at 64000`). All are budgets requested. The record is in `r
 report's **What was lost** lists it, the end-of-run stderr line adds `N of M seats' findings did not
 reach the tally (<seats>)`, and the run exits degraded (2). It is not a lost seat — its review was
 read — so the seat still counts in `seatsReviewed.reviewed` (no count field was added), and
-`seatLoss`, the Workspace's dead-seat rows and the CI's lost-seat list do not count it. A repair
+`seatLoss` and the Workspace's dead-seat rows do not count it as a dead seat; the CI comment's lost-seat
+section lists it separately, as lost findings. A repair
 that succeeded (`unverified`) or was refused (`refused`) is not this outcome.
 
 This closes a contradiction that used to be shipped in every run: the anti-sycophancy clause in
