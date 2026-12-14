@@ -79,8 +79,8 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   --no-tree alone to stay briefing-only, or drop --no-tree for the default". Both older options make
   the copy; `--no-tree` alone keeps the 4.19.0 behaviour. docs/council.md has the same sentence.
 - **The council workflow's briefing-only warning and its printed CLI output no longer pass control or
-  format characters** (B-CI-33). The
-  one-line cause on a `::warning::` line is now one node call. It drops CR, LF, backtick and `%`, and turns the
+  format characters** (B-CI-33). The one-line cause on a `::warning::` line is now one node call. It
+  drops CR, LF, backtick and `%`, and turns the
   other C0 and C1 controls and the Unicode format characters (a right-to-left override, zero-width
   characters) into `?`, as the coverage step already did. A failed council run's own output (`council-cli.json`),
   which the step prints to the log, has the same characters turned into `?` (its newlines and tabs are kept), and no
@@ -159,9 +159,8 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   attempt is refused, and one whose judges read the copy by default starts it once more without the
   judges' read access when the judge agent is refused. A Ctrl+C or an MCP abort during the first
   start did not stop that: the run still started the engine a second time and printed the notice
-  that the copy or the judges' read access was skipped.
-  The run now ends with exit 130 (Ctrl+C) or 143 (an abort) and run.json `aborted`, with no second
-  engine start and no such notice.
+  that the copy or the judges' read access was skipped. The run now ends with exit 130 (Ctrl+C) or
+  143 (an abort) and run.json `aborted`, with no second engine start and no such notice.
 - **An over-budget `amicus_start` is refused at once over MCP, whatever the route.** The MCP server
   checked the budget itself only for a headless start on its shared engine server. An interactive
   start and a start with `AMICUS_SHARED_SERVER=0` go to a child process instead, and so, since this
@@ -170,9 +169,10 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   error reached only the session's `debug.log`, and `amicus_status` then called the session
   `crashed` (`Process exited unexpectedly`). The server now checks the budget before it picks the
   route: `amicus_start` returns the `BUDGET_EXCEEDED` error with its hint, and starts no child.
-- **The engine preparation added in this release was fixed in five places before release** (B-ENG-9,
-  B-ENG-10 (a)–(d)). This release's own review found them; no published release had engine
-  preparation. Two of the fixes change what you can see in an engine folder: amicus now edits the
+- **The engine preparation added in this release was fixed before release** (B-ENG-9, B-ENG-10
+  (a)–(d)). This release's own reviews found these five and more; no published release had engine
+  preparation, so the later fixes are only in what Added (above) and docs/troubleshooting.md
+  describe. Two of the five change what you can see in an engine folder: amicus now edits the
   folder's `package.json`, and it can leave a file named `.amicus-prepare-unfinished` there.
   Details: docs/troubleshooting.md, "Preparing the engine".
   - **A `.npmrc` save type no longer leaves the folder unprepared** (B-ENG-9). A `save-dev=true`,
