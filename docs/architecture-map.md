@@ -1015,7 +1015,7 @@ evals/
 | `utils/model-input-default.js` |  | `resolveModelInputOrDefault()` |
 | `utils/model-output-limit.js` | Issue #218 — the per-model `limit` descriptor amicus hands opencode. | `normalizeOutputBudget()`, `buildLimitLookup()`, `computeModelLimit()`, `positiveCount()` |
 | `utils/model-shortlist.js` | Vendor model shortlist (#138) -- the family -> model second level. | `buildModelShortlist()`, `compareShortlistRows()`, `SHORTLIST_LIMIT` |
-| `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()` |
+| `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()`, `tierOf()` |
 | `utils/model-validator.js` | Model Validator | `filterRelevantModels()`, `validateAgainstCatalog()`, `warnIfNotInCatalog()`, `promptRouteSelection()` |
 | `utils/monotonic-clock.js` | A clock that never goes back, for an engine preparation's budgets (ruling R13, BACKLOG B-CL-32 (a)). | `anchoredClock()` |
 | `utils/neutral-cwd.js` | The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder. | `neutralCwd()`, `neutralDir()`, `evaluateNeutralCwd()`, `NEUTRAL_FOLDER_NAME`, `_resetForTests()` |

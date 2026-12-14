@@ -1,6 +1,7 @@
 'use strict';
 
 const { resolveFallbackConfig, deriveChain, vendorOf } = require('../../src/sidecar/fallback-chains');
+const googleCatalog = require('../fixtures/google-catalog-2026-12.json');
 
 describe('resolveFallbackConfig (default OFF; flag wins)', () => {
   test('default OFF when nothing set', () => {
@@ -41,8 +42,28 @@ describe('deriveChain', () => {
     expect(chain).not.toContain('anthropic/claude-opus-5');
   });
 
+  test('a failed model that is not a tier pick but names a tier falls back only to cheaper tiers, for every vendor', () => {
+    expect(deriveChain('anthropic/claude-sonnet-4', { config: {}, catalog })).toEqual(['anthropic/claude-haiku-5']);
+  });
+
   test('unknown vendor -> empty chain (leg fails as today)', () => {
     expect(deriveChain('mystery/model-1', { config: {}, catalog: [] })).toEqual([]);
+  });
+});
+
+describe('deriveChain — google (B-RC-8)', () => {
+  const catalog = googleCatalog.direct.map((id) => ({ id }));
+  const chainOf = (model) => deriveChain(model, { config: {}, catalog });
+
+  test.each([
+    ['google/gemini-4-hydrogen', ['google/gemini-3.5-flash-lite']],
+    ['google/gemini-4-neon', ['google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
+    ['google/gemini-3.8-flash', ['google/gemini-3.5-flash-lite']],
+    ['google/gemini-3.1-pro-preview', ['google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
+    // names no tier: today's best-effort rule (the whole ladder minus the model)
+    ['google/gemini-3.1-pro-preview-customtools', ['google/gemini-4-neon', 'google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
+  ])('failed %s -> %j', (failed, expected) => {
+    expect(chainOf(failed)).toEqual(expected);
   });
 });
 

@@ -1,7 +1,7 @@
 // tests/model-tiers.test.js
 'use strict';
 
-const { TIERS, resolveTier } = require('../src/utils/model-tiers');
+const { TIERS, resolveTier, tierOf } = require('../src/utils/model-tiers');
 const { toDefaultAliases, familyIdPattern } = require('../src/utils/curated-models');
 const googleCatalog = require('./fixtures/google-catalog-2026-12.json');
 
@@ -247,5 +247,18 @@ describe('resolveTier — google, Gemini 4 and anchored patterns (B-RC-8)', () =
     for (const tier of ['economy', 'balanced', 'frontier']) {
       for (const id of ['gemini-4-carbon', 'gemini-4-argon']) { expect(TIERS.google[tier].test(id)).toBe(false); }
     }
+  });
+});
+
+describe('tierOf', () => {
+  test.each([
+    ['google', 'google/gemini-3.8-flash', 'balanced'],
+    ['google', 'openrouter/google/gemini-3.1-pro-preview', 'frontier'],
+    ['google', 'google/gemini-3.5-flash-lite', 'economy'],
+    ['google', 'google/gemini-3.1-pro-preview-customtools', null],
+    ['deepseek', 'deepseek/deepseek-v4', null], // economy and balanced share the pattern
+    ['mystery', 'mystery/model-1', null],
+  ])('%s %s -> %s', (vendor, id, tier) => {
+    expect(tierOf(vendor, id)).toBe(tier);
   });
 });

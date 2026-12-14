@@ -138,4 +138,21 @@ function resolveTier(vendor, tier, catalog) {
   return null;
 }
 
-module.exports = { TIERS, TIER_ORDER, resolveTier };
+/**
+ * Which tier a model id names, by pattern alone (no catalog): strips a leading
+ * `openrouter/` and `<vendor>/`, then tests the model segment against each
+ * tier's patterns. Null when it matches no tier, more than one (deepseek's
+ * economy and balanced share a pattern), or the vendor has no TIERS entry.
+ * @param {string} vendor
+ * @param {string} modelId
+ * @returns {'economy'|'balanced'|'frontier'|null}
+ */
+function tierOf(vendor, modelId) {
+  const table = TIERS[vendor];
+  if (!table || typeof modelId !== 'string') { return null; }
+  const segment = modelId.replace(/^openrouter\//, '').replace(new RegExp('^' + vendor + '/'), '');
+  const hits = TIER_ORDER.filter((t) => [].concat(table[t]).some((re) => re.test(segment)));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+module.exports = { TIERS, TIER_ORDER, resolveTier, tierOf };
