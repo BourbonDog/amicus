@@ -1508,7 +1508,8 @@ room for its estimate at 64000`). All are budgets requested. The record is in `r
 report's **What was lost** lists it, the end-of-run stderr line adds `N of M seats' findings did not
 reach the tally (<seats>)`, and the run exits degraded (2). It is not a lost seat — its review was
 read — so the seat still counts in `seatsReviewed.reviewed` (no count field was added), and
-`seatLoss`, the Workspace's dead-seat rows and the CI's lost-seat list do not count it. A repair
+`seatLoss` and the Workspace's dead-seat rows do not count it as a dead seat; the CI comment's lost-seat
+section lists it separately, as lost findings. A repair
 that succeeded (`unverified`) or was refused (`refused`) is not this outcome.
 
 This closes a contradiction that used to be shipped in every run: the anti-sycophancy clause in
