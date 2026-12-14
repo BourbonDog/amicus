@@ -157,7 +157,8 @@ describe('prepareEngine', () => {
   // Follow-up G1: a Ctrl+C reaches npm (not detached) while amicus survives it (the council run's SIGINT
   // handler). npm ended by a signal or a console interrupt is stopped, as an abort is: no record, no FAILED.
   test.each([
-    ['a signal (POSIX)', null, 'SIGINT'],
+    ['SIGINT (POSIX)', null, 'SIGINT'],
+    ['SIGTERM (POSIX)', null, 'SIGTERM'],
     ['exit 130', 130, null],
     ['0xC000013A (Windows console Ctrl+C)', 3221225786, null],
   ])('npm ended by %s: no failure record, no FAILED line, and the next run tries again', async (_what, code, sig) => {
@@ -170,6 +171,20 @@ describe('prepareEngine', () => {
     const again = rig();
     expect((await ep.prepareEngine({ notify: again.notify, env: ON, deps: again.deps })).state).toBe('prepared');
     expect(again.calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+  });
+
+  // r1 B1: an npm ended by any other signal (SIGKILL from the OOM killer, a crash) failed. It is recorded (the 24 h
+  // back-off), FAILED is said, and the next run inside the 24 h skips instead of running npm again.
+  test('npm ended on SIGKILL: FAILED naming the signal, the failure recorded, and the next run is skipped', async () => {
+    const { deps, calls, notify } = rig({ code: null, sig: 'SIGKILL' });
+    const cause = 'npm ended on signal SIGKILL';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: expect.any(Number), cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(ep.readFailureRecord()).toMatchObject({ cause, folder: dir });
+    ep._resetForTests(); // a later process
+    const again = rig();
+    expect((await ep.prepareEngine({ notify: again.notify, env: ON, deps: again.deps })).state).toBe('skipped');
+    expect(again.calls.spawn).toEqual([]);
   });
 
   test('the time limit is our own kill: it still records "did not finish within" and says FAILED', async () => {

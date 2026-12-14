@@ -3,8 +3,8 @@
  * engine-prepare-folder.js to keep that file under the 300-line gate. engine-prepare-folder.js :: runNpmInstall
  * uses all of it:
  * - npmEnv: npm's environment, without npm_config_allow_scripts and the save-type and workspace settings.
- * - exitCause: the cause for an npm that exited unsuccessfully, from its last stderr line.
- * - interrupted: whether npm was ended by an interrupt (a Ctrl+C), which is a stop, not a failure.
+ * - exitCause: the cause for an npm that ended unsuccessfully (its exit code or signal), from its last stderr line.
+ * - interrupted: whether npm was stopped (a Ctrl+C, or SIGINT, SIGTERM, SIGHUP or SIGBREAK), which is not a failure.
  * Nothing here starts, stops or signals a process, and nothing throws.
  */
 'use strict';
@@ -59,24 +59,30 @@ function npmEnv(env) {
 }
 
 /**
- * The cause for an npm that exited unsuccessfully: its code (or signal) and its last stderr line.
+ * The cause for an npm that ended unsuccessfully, with its last stderr line after it when there is one: `npm exited
+ * with code <code>`, or `npm ended on signal <signal>` for an npm a signal ended (no exit code).
  * @param {number|null|undefined} code
  * @param {string|null|undefined} sig
  * @param {string} tail npm's stderr (its last STDERR_TAIL_CHARS)
  * @returns {string}
  */
 function exitCause(code, sig, tail) {
-  const shown = code === null || code === undefined ? sig : code;
+  const head = (code === null || code === undefined) && sig ? `npm ended on signal ${sig}` : `npm exited with code ${code}`;
   const line = lastLine(tail);
-  return line ? `npm exited with code ${shown}: ${line}` : `npm exited with code ${shown}`;
+  return line ? `${head}: ${line}` : head;
 }
 
+/** The signals that stop npm rather than fail it: an interrupt (a Ctrl+C), or a request to end (r1 B1). */
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'];
+
 /**
- * npm ended by a signal, by exit 130 (SIGINT caught) or by 0xC000013A (a Windows console Ctrl+C, either sign).
+ * npm was stopped, not failed: ended by one of STOP_SIGNALS (SIGINT, SIGTERM, SIGHUP, SIGBREAK), by exit 130 (SIGINT
+ * caught) or by 0xC000013A (a Windows console Ctrl+C, either sign). Any other signal (SIGKILL from the OOM killer,
+ * SIGSEGV, SIGABRT) is a failure, and exitCause names it.
  * @param {number|null|undefined} code
  * @param {string|null|undefined} sig
  * @returns {boolean}
  */
-const interrupted = (code, sig) => (code === null || code === undefined ? Boolean(sig) : [130, 3221225786, -1073741510].includes(code));
+const interrupted = (code, sig) => (code === null || code === undefined ? STOP_SIGNALS.includes(sig) : [130, 3221225786, -1073741510].includes(code));
 
 module.exports = { STDERR_TAIL_CHARS, npmEnv, exitCause, interrupted };

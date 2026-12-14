@@ -22,8 +22,8 @@
  *   npm (R10: context's `spent`, never npm's rounded budget), and a lock this process left behind that it cannot remove
  *   (R7.1: engine-prepare-lock.js :: takeFolderLock, ELEFTBEHIND).
  * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder }; engine-prepare-record.js);
- *   an npm failure is recorded before the folder's lock is released, and an npm that was aborted or interrupted (a
- *   Ctrl+C) is not recorded at all. For 24 h after it, runs do not retry unless `force` (doctor --fix), and neither does
+ *   an npm failure is recorded before the folder's lock is released, and a stopped npm (aborted, or ended by a stop
+ *   signal: engine-prepare-npm.js :: interrupted) is not recorded at all. For 24 h after it, runs do not retry unless `force` (doctor --fix), and neither does
  *   a run that waited on the lock of the process that failed: a later process says SKIPPED once; the process that
  *   already said FAILED (or UNFINISHED) says nothing more. Inside those 24 h a folder whose lock a live process holds (a
  *   doctor --fix installing) is waited for first, and skipped only if still unprepared then. A success removes the
@@ -113,7 +113,7 @@ async function prepareFolder(ctx, folder, version) {
     const r = await ctx.install(folder, { version, timeoutMs, env: ctx.env, signal: ctx.controller.signal, deps: { ...ctx.deps, now: ctx.now } });
     ctx.spent = true; // R10: a later folder's npm timeout is not recorded
     if (r.ok) { return { installed: true }; }
-    // Stopped: aborted, or npm ended by an interrupt (a Ctrl+C amicus survived; engine-prepare-folder.js ::
+    // Stopped: aborted, or npm ended by a stop signal or a Ctrl+C amicus survived (engine-prepare-npm.js :: interrupted;
     // runNpmInstall says `stopped`). Nothing is recorded for it. A failure is recorded while the lock is still
     // held (`finally` releases it): a process that takes the lock next finds it and says SKIPPED, never a second npm.
     const stopped = ctx.controller.signal.aborted || r.stopped === true;

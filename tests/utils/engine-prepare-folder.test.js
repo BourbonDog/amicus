@@ -516,10 +516,13 @@ describe('runNpmInstall', () => {
     expect(injected.deps.isFolderPrepared).toHaveBeenCalledWith(dir, { fs: undefined });
   });
 
-  // Follow-up G1: npm ended by a signal or a console interrupt (a terminal's Ctrl+C reaches it now that it is not
+  // Follow-up G1: npm ended by a stop signal or a console interrupt (a terminal's Ctrl+C reaches it now that it is not
   // detached) is STOPPED, as an abort is: the result says so, and prepareEngine records no failure for it.
   test.each([
-    ['a signal (POSIX)', null, 'SIGINT'],
+    ['SIGINT (POSIX)', null, 'SIGINT'],
+    ['SIGTERM (POSIX)', null, 'SIGTERM'],
+    ['SIGHUP (POSIX)', null, 'SIGHUP'],
+    ['SIGBREAK', null, 'SIGBREAK'],
     ['exit 130 (npm caught SIGINT)', 130, null],
     ['0xC000013A (Windows console Ctrl+C)', 3221225786, null],
     ['0xC000013A, signed', -1073741510, null],
@@ -528,6 +531,18 @@ describe('runNpmInstall', () => {
     const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
     expect(r).toEqual({ ok: false, stopped: true, ms: expect.any(Number), cause: `npm was interrupted (${sig || code})` });
     expect(deps.isFolderPrepared).not.toHaveBeenCalled();
+  });
+
+  // r1 B1: any other signal is not a stop. An npm the OOM killer ends (SIGKILL), or one that crashes (SIGSEGV, SIGABRT),
+  // failed: the result is an ordinary failure (prepareEngine records it and says FAILED), and its cause names the signal.
+  test.each(['SIGKILL', 'SIGSEGV', 'SIGABRT'])('npm ended on %s: failed, not stopped, and the cause names the signal', async (sig) => {
+    const { deps } = rig(fakeChild({ code: null, sig }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: `npm ended on signal ${sig}` });
+    expect(deps.isFolderPrepared).not.toHaveBeenCalled();
+    const said = rig(fakeChild({ code: null, sig, stderr: 'npm http fetch GET 200 https://registry.npmjs.org/x\n' }));
+    const withLine = await ef.runNpmInstall(path.join(tmp, 'oc2'), { version: V, deps: said.deps });
+    expect(withLine.cause).toBe(`npm ended on signal ${sig}: npm http fetch GET 200 https://registry.npmjs.org/x`);
   });
 
   // R6: `timedOut` marks the time limit's kill only, so engine-prepare.js :: prepareFolder can tell it from other failures
