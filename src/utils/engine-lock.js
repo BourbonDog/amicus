@@ -111,10 +111,12 @@ function nonceOf(raw) {
  * With `beatMs` (a positive number: the engine preparation's lock, B-ENG-10 (b)) the record is
  * { pid, at, beat, nonce }, `nonce` 16 hex characters from crypto.randomBytes(8). After creating it the taker reads it
  * back and throws an EEXIST-coded error, removing nothing, when it does not hold this nonce (another process took it
- * in the same instant). `refresh` rewrites `at` in place only while the file holds this nonce, never recreates a
- * missing file, and says whether it did; `release` removes the file only while it holds this nonce, and says whether
- * it did. Without `beatMs` the record is { pid, at }, `refresh` is a no-op returning false and `release` removes the
- * file whatever it holds.
+ * in the same instant). `refresh` rewrites `at` in place only while the file holds this nonce, reading, checking and
+ * writing through one descriptor (so it never writes over a successor that replaced the file meanwhile), never
+ * recreates a missing file, and says whether it did; `release` removes the file only while it holds this nonce, and
+ * says whether it did (a check, then a removal by path: a successor's lock made between the two can still go). Without
+ * `beatMs` the record is { pid, at }, `refresh` is a no-op returning false and `release` removes the file whatever it
+ * holds.
  * @param {{pkgDir:string, fs?:object, now?: () => number, beatMs?: number}} opts `now`: the clock (tests)
  * @returns {{ release: () => (boolean|void), refresh: () => boolean }}
  */
@@ -166,12 +168,34 @@ function acquireRepairLock({ pkgDir, fs = fsDefault, now = Date.now, beatMs }) {
       try { fs.rmSync(lockPath, { force: true }); return true; } catch { return false; }
     },
     refresh() {
-      const raw = ownText();
-      if (raw === null) { return false; }
-      // 'r+' never creates the file; the padding (JSON allows trailing spaces) leaves none of a longer record's bytes
-      try { fs.writeFileSync(lockPath, record().padEnd(raw.length), { flag: 'r+' }); return true; } catch { return false; }
+      // One descriptor for the read, the nonce check and the write: 'r+' never creates the file, and a file that
+      // another process removed or replaced after the open is not the one written (R-E5b).
+      let fd;
+      try {
+        fd = fs.openSync(lockPath, 'r+');
+        const raw = readAll(fs, fd);
+        if (nonceOf(raw.toString('utf-8')) !== nonce) { return false; }
+        fs.writeSync(fd, record().padEnd(raw.length), 0); // padded (JSON allows trailing spaces): no old byte stays
+        return true;
+      } catch {
+        return false;
+      } finally {
+        if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* ignore */ } }
+      }
     },
   };
+}
+
+/** Every byte an open descriptor's file holds, read from position 0. */
+function readAll(fs, fd) {
+  const chunks = [];
+  const buf = Buffer.alloc(4096);
+  for (let pos = 0; ;) {
+    const n = fs.readSync(fd, buf, 0, buf.length, pos);
+    if (!(n > 0)) { return Buffer.concat(chunks); }
+    chunks.push(Buffer.from(buf.subarray(0, n)));
+    pos += n;
+  }
 }
 
 module.exports = { acquireRepairLock, isStaleLock, lockStatus, lockPathFor, STALE_MS, CREATE_GRACE_MS };

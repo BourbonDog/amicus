@@ -217,6 +217,68 @@ describe('engine-lock (stale-aware single-flight)', () => {
         rmSync: jest.fn((p) => { files.delete(p); }),
       };
     };
+    /**
+     * A POSIX-like file system for the lock file: a path names a file, and a descriptor keeps the file it opened after
+     * the path is given to another file (an unlinked file's descriptor still reads and writes it). `replaceNext`: a
+     * successor's record that takes the path just after the next path-level read or open, as when a holder that lost
+     * its lock while it slept wakes and refreshes.
+     */
+    const posixModel = () => {
+      const paths = new Map(); // path -> { bytes }
+      const fds = new Map(); // descriptor -> the file it opened
+      let nextFd = 10;
+      const writeAt = (file, text, pos) => {
+        const b = Buffer.from(text);
+        const out = Buffer.alloc(Math.max(file.bytes.length, pos + b.length));
+        file.bytes.copy(out);
+        b.copy(out, pos);
+        file.bytes = out;
+        return b.length;
+      };
+      const m = {
+        paths,
+        replaceNext: null,
+        text: (p) => paths.get(p).bytes.toString('utf-8'),
+        openCount: () => fds.size,
+        readFileSync: jest.fn((p) => {
+          if (!paths.has(p)) { failWith('ENOENT')(); }
+          const text = m.text(p);
+          m.takeOver(p);
+          return text;
+        }),
+        statSync: jest.fn((p) => { if (!paths.has(p)) { failWith('ENOENT')(); } return { mtimeMs: T }; }),
+        writeFileSync: jest.fn((p, data, opts) => {
+          const flag = opts && opts.flag;
+          if (flag === 'wx' && paths.has(p)) { failWith('EEXIST')(); }
+          if (flag === 'r+') { if (!paths.has(p)) { failWith('ENOENT')(); } writeAt(paths.get(p), data, 0); return; }
+          paths.set(p, { bytes: Buffer.from(data) });
+        }),
+        rmSync: jest.fn((p) => { paths.delete(p); }),
+        openSync: jest.fn((p, flags) => {
+          if (flags !== 'r+') { throw new Error(`unexpected open flags ${flags}`); }
+          if (!paths.has(p)) { failWith('ENOENT')(); }
+          const fd = nextFd;
+          nextFd += 1;
+          fds.set(fd, paths.get(p));
+          m.takeOver(p);
+          return fd;
+        }),
+        readSync: jest.fn((fd, buf, off, len, pos) => {
+          const file = fds.get(fd);
+          const n = Math.max(0, Math.min(len, file.bytes.length - pos));
+          file.bytes.copy(buf, off, pos, pos + n);
+          return n;
+        }),
+        writeSync: jest.fn((fd, text, pos) => writeAt(fds.get(fd), text, pos)),
+        closeSync: jest.fn((fd) => { fds.delete(fd); }),
+        takeOver: (p) => {
+          if (m.replaceNext === null) { return; }
+          paths.set(p, { bytes: Buffer.from(m.replaceNext) }); // a new file at the path; an open descriptor keeps the old
+          m.replaceNext = null;
+        },
+      };
+      return m;
+    };
 
     it('the beat rule: live at exactly 4 beats, stale one millisecond later, with a live pid', () => {
       probe('alive');
@@ -344,13 +406,58 @@ describe('engine-lock (stale-aware single-flight)', () => {
       fs.rmSync(lockPath);
       expect(lock.refresh()).toBe(false); // a removed lock is not made again
       expect(fs.existsSync(lockPath)).toBe(false);
-      // ...nor one removed between the refresh's read (which finds its own nonce) and its write
-      let removeAfterRead = false;
-      const racing = { ...fs, readFileSync: (p, enc) => { const text = fs.readFileSync(p, enc); if (removeAfterRead) { fs.rmSync(p); } return text; } };
+      // ...nor one removed while the refresh has it open (its write goes to the file it opened, never to the path)
+      let removeOnOpen = false;
+      const racing = { ...fs, openSync: (p, flags) => { const fd = fs.openSync(p, flags); if (removeOnOpen) { fs.rmSync(p); } return fd; } };
       const raced = acquireRepairLock({ pkgDir, fs: racing, now: () => t, beatMs: BEAT });
-      removeAfterRead = true;
-      expect(raced.refresh()).toBe(false);
+      removeOnOpen = true;
+      raced.refresh();
       expect(fs.existsSync(lockPath)).toBe(false);
+    });
+
+    // R-E5b: the check and the write go through one descriptor, so a holder that wakes after losing its lock never
+    // writes its record over its successor's (the POSIX model: the path now names the successor's file).
+    it('refresh reads, checks and writes through one descriptor: a successor that took the lock meanwhile is never overwritten', () => {
+      const m = posixModel();
+      const lock = acquireRepairLock({ pkgDir, fs: m, now: () => T + BEAT, beatMs: BEAT });
+      const theirs = JSON.stringify({ pid: HOLDER, at: T, beat: BEAT, nonce: OTHER });
+      m.replaceNext = theirs; // this holder slept; a successor took the lock as it woke to refresh
+      lock.refresh();
+      expect(m.text(lockPath)).toBe(theirs);
+      expect(lock.refresh()).toBe(false); // the next refresh finds the successor's nonce
+      expect(m.text(lockPath)).toBe(theirs);
+      expect(m.openCount()).toBe(0); // every descriptor closed
+    });
+
+    it('a refresh whose file now holds another nonce writes nothing, through one descriptor it always closes', () => {
+      const m = posixModel();
+      const lock = acquireRepairLock({ pkgDir, fs: m, now: () => T, beatMs: BEAT });
+      const mine = m.text(lockPath);
+      const theirs = JSON.stringify({ pid: HOLDER, at: T, beat: BEAT, nonce: OTHER });
+      m.paths.set(lockPath, { bytes: Buffer.from(theirs) });
+      m.readFileSync.mockClear();
+      m.writeFileSync.mockClear();
+      expect(lock.refresh()).toBe(false);
+      expect(m.openSync.mock.calls).toEqual([[lockPath, 'r+']]);
+      const fd = m.openSync.mock.results[0].value;
+      expect(m.readSync.mock.calls.map(([d]) => d)).toEqual(expect.arrayContaining([fd]));
+      expect(m.readSync.mock.calls.every(([d]) => d === fd)).toBe(true);
+      expect(m.writeSync).not.toHaveBeenCalled();
+      expect(m.closeSync.mock.calls).toEqual([[fd]]);
+      expect(m.readFileSync).not.toHaveBeenCalled(); // no read or write by path
+      expect(m.writeFileSync).not.toHaveBeenCalled();
+      expect(m.text(lockPath)).toBe(theirs);
+      // its own record: written at position 0 through the descriptor it read, then closed
+      m.paths.set(lockPath, { bytes: Buffer.from(mine) });
+      expect(lock.refresh()).toBe(true);
+      const own = m.openSync.mock.results[1].value;
+      expect(m.writeSync.mock.calls.map(([d, , pos]) => [d, pos])).toEqual([[own, 0]]);
+      expect(m.closeSync).toHaveBeenLastCalledWith(own);
+      // a read that fails: false, and the descriptor is still closed
+      m.readSync.mockImplementationOnce(failWith('EIO'));
+      expect(lock.refresh()).toBe(false);
+      expect(m.closeSync).toHaveBeenLastCalledWith(m.openSync.mock.results[2].value);
+      expect(m.openCount()).toBe(0);
     });
 
     it('release removes the file only while it holds our nonce', () => {

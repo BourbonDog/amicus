@@ -42,13 +42,17 @@ const lockKey = (folder, platform) => ((platform || process.platform) === 'win32
 
 /**
  * H5: does a live process hold the folder's lock right now? Checked without waiting: a free lock is released at once.
- * @param {(opts: {pkgDir: string}) => {release: () => void}} acquire engine-lock.js :: acquireRepairLock or a seam
+ * The probe takes it as a preparation lock (with BEAT_MS, never refreshed), so it reads it back and its release
+ * removes the file only while it holds the probe's own nonce: a lock another taker put in its place is left (R-E5b;
+ * but for the instant between that check and the removal, engine-lock.js :: acquireRepairLock's release).
+ * @param {(opts: {pkgDir: string, beatMs?: number}) => {release: () => (boolean|void)}} acquire
+ *   engine-lock.js :: acquireRepairLock or a seam
  * @param {string} folder
  * @param {string} [platform]
  * @returns {boolean}
  */
 function lockHeld(acquire, folder, platform) {
-  try { acquire({ pkgDir: lockKey(folder, platform) }).release(); return false; } catch (err) { return Boolean(err && err.code === 'EEXIST'); }
+  try { acquire({ pkgDir: lockKey(folder, platform), beatMs: BEAT_MS }).release(); return false; } catch (err) { return Boolean(err && err.code === 'EEXIST'); }
 }
 
 /**
