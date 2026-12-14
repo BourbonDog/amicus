@@ -970,11 +970,17 @@ failure** (a slow model isn't a capacity problem, and `--retry-failed` already
 covers it; auth/validation failures never substitute). The chain amicus derives
 itself only ever moves to a cheaper tier of the same vendor. A model whose id
 names no single tier gets no derived chain, so its leg fails as it would without
-`--fallback`: a Google variant (`-customtools`, `:batch`, `-tts`), a bare
-deepseek id (it names two tiers), or a non-flagship model of a gateway-only
-vendor such as a MiniMax M3 pin or `qwen-coder`. A chain you set yourself in
-`fallbacks.chains` is used as it is, in your order, for any model, and amicus
-does not check that its entries are cheaper. Off by default;
+`--fallback`, and the run says so (below): a Google variant (`-customtools`,
+`:batch`, `-tts`), a bare deepseek id (it names two tiers), or a non-flagship
+model of a gateway-only vendor such as a MiniMax M3 pin or `qwen-coder`. A chain
+you set yourself in `fallbacks.chains` is used as it is, in your order, for any
+model, and amicus does not check that its entries are cheaper. **Its key is the
+model's full routed id, or its vendor, never an alias:** for `qwen-coder`, the
+key is `openrouter/qwen/qwen3-coder-next` (for example
+`"chains": {"openrouter/qwen/qwen3-coder-next": ["qwen"]}`), or `qwen`. A vendor
+key applies to every model of that vendor that has no key of its own, the
+flagship included; a full-id key wins over it. A chain set under an alias such
+as `qwen-coder` is never read. Off by default;
 `--fallback`/`--no-fallback` override the config's `fallbacks.enabled` for one
 run. Substitution is per-leg, capped (2 attempts by default), and never silent: a
 `leg-fallback` event lands in `events.jsonl`, the leg's doc gains an `attempts[]`
@@ -996,7 +1002,12 @@ the leg's doc gains
 `over-cap`; `reason` is the router's own, or null; `cap`, present when an entry
 was over it, is the cap in dollars per million tokens), and its one notice,
 which names each skipped entry, why it was skipped and the substitute that ran
-if one did, joins the wave's `notices`. On a council run (CLI or MCP) the same
+if one did, joins the wave's `notices`. A leg that fails on a rate limit or an
+overload with fallback on but has no chain at all is recorded the same way, with
+no `candidates` and a `noChain: {model, why, keys}` block; its notice says why
+and names the keys that would give it a chain, for example
+`no fallback chain for leg <legId> (openrouter/qwen/qwen3-coder-next, failed on rate-limit): its id names no single tier; set one in fallbacks.chains under "openrouter/qwen/qwen3-coder-next", or under "qwen" for every qwen model without its own key`.
+On a council run (CLI or MCP) the same
 outcome is one `Note:` per leg on the `fallback-skipped` channel, kept in
 `run.json` with the run's other notes; it is `kind: "info"`, since the leg's
 own loss is reported on its own line.

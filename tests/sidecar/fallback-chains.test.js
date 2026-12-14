@@ -1,6 +1,6 @@
 'use strict';
 
-const { resolveFallbackConfig, deriveChain, vendorOf } = require('../../src/sidecar/fallback-chains');
+const { resolveFallbackConfig, deriveChain, vendorOf, whyNoChain } = require('../../src/sidecar/fallback-chains');
 const { toDefaultAliases } = require('../../src/utils/curated-models');
 const googleCatalog = require('../fixtures/google-catalog-2026-12.json');
 
@@ -119,6 +119,67 @@ describe('deriveChain — a current tier pick in a sparse catalog never falls ba
   test('anthropic: a failed haiku (economy) has nothing cheaper, though sonnet is the next entry in the ladder', () => {
     const cat = [{ id: 'anthropic/claude-haiku-5' }, { id: 'anthropic/claude-sonnet-5' }];
     expect(deriveChain('anthropic/claude-haiku-5', { config: {}, catalog: cat })).toEqual([]);
+  });
+});
+
+/**
+ * Review I1: with fallback on, a leg whose model has no chain must say so, and name the fallbacks.chains key that would
+ * give it one. deriveChain is called with the leg's ROUTED id, so the keys are that full id and its vendor. An alias the
+ * user typed (`qwen-coder`) is not a key (ruling: no alias lookup in this release).
+ */
+describe('whyNoChain: why a model has no chain, and the keys that would give it one', () => {
+  const QWEN_CODER = 'openrouter/qwen/qwen3-coder-next';
+  const anthropic = [{ id: 'anthropic/claude-opus-5' }, { id: 'anthropic/claude-sonnet-5' }, { id: 'anthropic/claude-haiku-5' }];
+
+  test('qwen-coder resolves to the id these rows use', () => {
+    expect(toDefaultAliases()['qwen-coder']).toBe(QWEN_CODER);
+  });
+
+  test('an id that names no single tier: its full id or its vendor', () => {
+    expect(whyNoChain(QWEN_CODER, { config: {}, catalog: [] }))
+      .toEqual({ model: QWEN_CODER, why: 'its id names no single tier', keys: [QWEN_CODER, 'qwen'] });
+  });
+
+  test('the qwen flagship, the only model its vendor\'s tiers name', () => {
+    const flagship = toDefaultAliases().qwen;
+    expect(whyNoChain(flagship, { config: {}, catalog: [] }))
+      .toEqual({ model: flagship, why: 'no qwen tier names a model cheaper than it', keys: [flagship, 'qwen'] });
+  });
+
+  test('a model in its vendor\'s cheapest tier', () => {
+    expect(whyNoChain('anthropic/claude-haiku-5', { config: {}, catalog: anthropic })).toEqual({ model: 'anthropic/claude-haiku-5',
+      why: "it is in anthropic's cheapest tier (economy)", keys: ['anthropic/claude-haiku-5', 'anthropic'] });
+  });
+
+  test('a stale sonnet whose cheaper tier has no model of its own in the catalog', () => {
+    const cat = [{ id: 'anthropic/claude-opus-5' }, { id: 'anthropic/claude-sonnet-5' }];
+    expect(whyNoChain('anthropic/claude-sonnet-4-5', { config: {}, catalog: cat }).why)
+      .toBe('no anthropic tier cheaper than balanced has a model in the catalog');
+  });
+
+  test('an empty chain set under the vendor: either key works', () => {
+    expect(whyNoChain(QWEN_CODER, { config: { chains: { qwen: [] } }, catalog: [] }))
+      .toEqual({ model: QWEN_CODER, why: 'the chain set under "qwen" is empty', keys: [QWEN_CODER, 'qwen'] });
+  });
+
+  test('an empty chain set under the full id: only that key works, as it wins over the vendor', () => {
+    expect(whyNoChain(QWEN_CODER, { config: { chains: { [QWEN_CODER]: [], qwen: ['openrouter/x/y'] } }, catalog: [] }))
+      .toEqual({ model: QWEN_CODER, why: `the chain set under "${QWEN_CODER}" is empty`, keys: [QWEN_CODER] });
+  });
+
+  test('a model with a chain: null', () => {
+    expect(whyNoChain('anthropic/claude-opus-5', { config: {}, catalog: anthropic })).toBeNull();
+  });
+
+  test('a chain keyed by the full id, or by the vendor, is used', () => {
+    expect(deriveChain(QWEN_CODER, { config: { chains: { [QWEN_CODER]: ['openrouter/x/y'] } }, catalog: [] })).toEqual(['openrouter/x/y']);
+    expect(deriveChain(QWEN_CODER, { config: { chains: { qwen: ['openrouter/x/z'] } }, catalog: [] })).toEqual(['openrouter/x/z']);
+  });
+
+  test('a chain keyed by the alias the user typed is not read', () => {
+    const config = { chains: { 'qwen-coder': ['openrouter/x/y'] } };
+    expect(deriveChain(QWEN_CODER, { config, catalog: [] })).toEqual([]);
+    expect(whyNoChain(QWEN_CODER, { config, catalog: [] }).why).toBe('its id names no single tier');
   });
 });
 

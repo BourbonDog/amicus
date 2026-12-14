@@ -1186,6 +1186,22 @@ describe('runFanout orchestrator', () => {
     }
   });
 
+  // Review I1: with fallback on, a leg that fails on a rate limit and has no chain (openrouter/a/b: vendor `a` has no
+  // tiers) names it on wave.notices, which the text output prints as a `Notice:` line; the other leg carries none.
+  it('a rate-limited leg with fallback on and no chain is one wave notice naming the keys that would give it one', async () => {
+    mockRunHeadless.mockImplementation(async (_m, _s, _u, taskId) => (taskId.endsWith('-1')
+      ? { summary: '', completed: false, timedOut: false, aborted: false, taskId, toolCalls: [], error: 'HTTP 429 Too Many Requests' }
+      : legOk(taskId)));
+    const notice = 'no fallback chain for leg nochain1-1 (openrouter/a/b, failed on rate-limit): its id names no single tier; ' +
+      'set one in fallbacks.chains under "openrouter/a/b", or under "a" for every a model without its own key';
+    const { wave } = await runFanout({ ...baseOpts(), waveId: 'nochain1', fallback: { enabled: true, maxSubstitutions: 2, chains: {} } });
+    expect(wave.legs[0].status).toBe('error');
+    expect(wave.legs[0].fallbackSkipped.notice).toBe(notice);
+    expect('fallbackSkipped' in wave.legs[1]).toBe(false);
+    expect(wave.notices).toEqual([notice]);
+    expect(require('../../src/sidecar/fanout-output').formatWaveHuman(wave)).toContain(`Notice: ${notice}\n`);
+  });
+
   // #339 follow-up (#307): runFanout threads its maxCostPerMtok and noCostGate into the substitution loop, so a
   // substitute is held to the run's cap, and --no-cost-gate lifts it. Only the substitute is priced: a priced primary
   // would be refused by the wave's own pre-flight (fanout-budget.js) at a cap of 10 before any leg ran.

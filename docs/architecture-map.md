@@ -853,8 +853,8 @@ evals/
 | `sidecar/electron-rescue-notice.js` | THE TWO NOTICES the native-extractor rescue speaks — the offer a parse failure | `offerNativeRescue()`, `announceNativeRescue()` |
 | `sidecar/electron-state.js` | Electron install-state probes (#76). | `electronDirFor()`, `probeElectronState()` |
 | `sidecar/electron-trust.js` | Electron artifact TRUST core — the digest anchor and the gate. (The third | `electronTrustPolicy()`, `resolveAnchor()`, `expectedDigest()`, `verifyArtifactBytes()`, `sha256Bytes()` |
-| `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
-| `sidecar/fallback-skipped.js` |  | `skippedRecord()`, `reasonsClause()`, `skipsClause()` |
+| `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `whyNoChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
+| `sidecar/fallback-skipped.js` |  | `skippedRecord()`, `noChainRecord()`, `chainKeysClause()`, `reasonsClause()`, `skipsClause()` |
 | `sidecar/fanout-budget.js` |  | `preflightBudget()` |
 | `sidecar/fanout-leg-fallback.js` |  | `runLegWithFallback()`, `recordAttemptSpend()`, `sumAttemptUsage()` |
 | `sidecar/fanout-leg-meta.js` | A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate; | `writeLegPatch()`, `clearAttemptFields()` |

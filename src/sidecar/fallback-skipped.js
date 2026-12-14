@@ -14,6 +14,10 @@
  * own (a chains typo is `invalid_descriptor`), else null; `cap`: present when a candidate was over it. Its `notice`
  * reaches the user: a fan-out wave merges it into `wave.notices` (fanout.js), which the text output prints as a
  * `Notice:` line; a council raises its own note from it (council/fallback-skipped-note.js), so the fan-out prints nothing.
+ *
+ * Review I1: a leg that failed on a capacity signal with fallback on, but had no chain at all, gets the same record
+ * through the same channels, with no candidates and a `noChain: {model, why, keys}` block (noChainRecord): `why` and
+ * `keys` come from fallback-chains.js :: whyNoChain, and its notice names the fallbacks.chains keys that would work.
  */
 
 /**
@@ -77,4 +81,25 @@ function skippedRecord({ skipped, legId, gateway, cap, ran, status }) {
   return { gateway, candidates, ...capOf, notice };
 }
 
-module.exports = { skippedRecord, reasonsClause, skipsClause };
+/**
+ * Where to set a chain: under the full id, or under the vendor, which every model of that vendor without its own key reads.
+ * @param {string[]} keys fallback-chains.js :: whyNoChain's `keys` (the id, then the vendor when it has one)
+ * @returns {string}
+ */
+function chainKeysClause(keys) {
+  const [id, vendor] = keys;
+  return `set one in fallbacks.chains under "${id}"${vendor ? `, or under "${vendor}" for every ${vendor} model without its own key` : ''}`;
+}
+
+/**
+ * The record for a leg that failed on a capacity signal with fallback on but had no chain (review I1).
+ * @param {{model: string, why: string, keys: string[], legId: string, gateway: string, cls: string}} args `model`, `why`,
+ *   `keys`: fallback-chains.js :: whyNoChain; `gateway`: the typed setting or `auto`; `cls`: how the leg failed
+ * @returns {{gateway: string, candidates: [], noChain: {model: string, why: string, keys: string[]}, notice: string}}
+ */
+function noChainRecord({ model, why, keys, legId, gateway, cls }) {
+  const notice = `no fallback chain for leg ${legId} (${model}, failed on ${cls}): ${why}; ${chainKeysClause(keys)}`;
+  return { gateway, candidates: [], noChain: { model, why, keys: keys.slice() }, notice };
+}
+
+module.exports = { skippedRecord, noChainRecord, chainKeysClause, reasonsClause, skipsClause };

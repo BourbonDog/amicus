@@ -134,6 +134,44 @@ describe('a skipped fallback substitute is a council degrade note', () => {
     expect(notes[0].data.gateway).toBe('auto');
   });
 
+  // Review I1: a seat that failed on a capacity signal with fallback on but had no chain at all carries the same record
+  // with no candidates and a `noChain` block (src/sidecar/fallback-skipped.js :: noChainRecord). It is one info note on the
+  // same channel, whose remedy names the fallbacks.chains keys that would work.
+  test('a seat with no fallback chain: one info note saying why, with the keys that would give it one', async () => {
+    const id = 'openrouter/qwen/qwen3-coder-next';
+    const record = { gateway: 'auto', candidates: [], noChain: { model: id, why: 'its id names no single tier', keys: [id, 'qwen'] },
+      notice: `no fallback chain for leg x (${id}, failed on rate-limit): its id names no single tier; set one in fallbacks.chains` };
+    const script = fakes.happyScript('abc123');
+    script['abc123-s1'] = (opts) => fakes.okWave(opts.models.map((m) => (m === 'qwen'
+      ? { ...fakes.mkLeg(m, '', 'error'), error: 'HTTP 429 Too Many Requests', fallbackSkipped: record }
+      : fakes.mkLeg(m, fakes.review(m)))));
+    script['abc123-s1r1'] = () => fakes.okWave([fakes.mkLeg('qwen', fakes.review('qwen'))]);
+    const o = fakes.baseOptions(tmp);
+    const { exitCode } = await runCouncil(o, deps(fakes.scriptedLaunchers(script)));
+    expect(exitCode).toBe(0); // the retry healed the seat; the note is info
+    const notes = notesOf(o.runDir);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ kind: 'info', channel: 'fallback-skipped',
+      what: `fallback found no chain for qwen (${id})`, why: 'its id names no single tier',
+      effect: 'no substitute ran for the leg, so it kept its own failure, which the run reports on its own line',
+      remedy: `set one in fallbacks.chains under "${id}", or under "qwen" for every qwen model without its own key` });
+    expect(notes[0].data).toMatchObject({ waveId: 'abc123-s1', gateway: 'auto', candidates: [], noChain: record.noChain });
+    expect(require('../../src/utils/degrade').formatDegrade(notes[0])).toBe(`Note: fallback found no chain for qwen (${id}) — its id ` +
+      'names no single tier. no substitute ran for the leg, so it kept its own failure, which the run reports on its own line. ' +
+      `Try: set one in fallbacks.chains under "${id}", or under "qwen" for every qwen model without its own key.\n`);
+  });
+
+  test('a record with no candidates and no noChain block raises no note', async () => {
+    const script = fakes.happyScript('abc123');
+    script['abc123-s1'] = (opts) => fakes.okWave(opts.models.map((m) => (m === 'qwen'
+      ? { ...fakes.mkLeg(m, '', 'error'), error: 'HTTP 429 Too Many Requests', fallbackSkipped: { gateway: 'auto', candidates: [], notice: 'x' } }
+      : fakes.mkLeg(m, fakes.review(m)))));
+    script['abc123-s1r1'] = () => fakes.okWave([fakes.mkLeg('qwen', fakes.review('qwen'))]);
+    const o = fakes.baseOptions(tmp);
+    await runCouncil(o, deps(fakes.scriptedLaunchers(script)));
+    expect(notesOf(o.runDir)).toHaveLength(0);
+  });
+
   test('a wave with no such leg raises no note', async () => {
     const o = fakes.baseOptions(tmp);
     await runCouncil(o, deps(fakes.scriptedLaunchers(fakes.happyScript('abc123'))));

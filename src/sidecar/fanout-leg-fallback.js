@@ -14,7 +14,7 @@
 const fs = require('fs');
 const { isCount } = require('../utils/pricing');
 const { classifyLegError, isRetryable } = require('../utils/error-classify');
-const { deriveChain } = require('./fallback-chains');
+const { deriveChain, whyNoChain } = require('./fallback-chains');
 const { gatewayOf } = require('../utils/gateway-router');
 
 /**
@@ -176,7 +176,8 @@ function isOverBudgetSubstitute(modelId, cap) {
  * substitutes the next chain model in the SAME leg dir under the SAME legId
  * (conversation appends; metadata.model tracks the current model, modelInput
  * stays the original). Best-effort bookkeeping (attempts/events/ledger) never
- * fails the leg.
+ * fails the leg. A capacity failure with no chain at all is recorded too:
+ * `fallbackSkipped` with a `noChain` block (review I1, fallback-skipped.js).
  */
 async function runLegWithFallback(args, deps = {}) {
   const { leg, legId, waveId, project, fallback, catalog } = args;
@@ -283,6 +284,11 @@ async function runLegWithFallback(args, deps = {}) {
     doc.fallbackSkipped = require('./fallback-skipped').skippedRecord({ skipped, legId, gateway: typedGateway || 'auto',
       cap: costCap, ran: attempts.slice(1).map((a) => a.model), status: last.status });
   }
+  // Review I1: a capacity failure that would have fallen back but for an empty chain says so, naming the keys that work.
+  const lastCls = last.status === 'complete' ? null : classifyLegError(last.reason || last.error);
+  const gap = chain.length === 0 && fallback.enabled && fallback.maxSubstitutions > 0 && isRetryable(lastCls)
+    && whyNoChain(leg.model, { config: { chains: fallback.chains }, catalog });
+  if (gap) { doc.fallbackSkipped = require('./fallback-skipped').noChainRecord({ ...gap, legId, gateway: typedGateway || 'auto', cls: lastCls }); }
   return doc;
 }
 

@@ -10,10 +10,12 @@
  * model's vendor tiers (frontier -> balanced -> economy), keeping only entries
  * CHEAPER than the failed model. A model whose id names no single tier gets no
  * derived chain, and neither do unknown vendors: the leg fails as it would
- * without --fallback. That covers a Google variant (-customtools, :batch,
- * -tts), a bare deepseek id (it names two tiers), and a non-flagship model of
- * a gateway-only vendor. Chain entries may be aliases or full ids, including
- * openrouter/... (so "same model, other gateway" is expressible).
+ * without --fallback, and its record says why (whyNoChain, review I1). That
+ * covers a Google variant (-customtools, :batch, -tts), a bare deepseek id (it
+ * names two tiers), and a non-flagship model of a gateway-only vendor. An
+ * explicit chain is keyed by the model's routed id or by its vendor, never by
+ * an alias. Chain entries may be aliases or full ids, including openrouter/...
+ * (so "same model, other gateway" is expressible).
  */
 
 const { resolveTier, tierOf, inTier, TIER_ORDER } = require('../utils/model-tiers');
@@ -40,12 +42,16 @@ function vendorOf(model) {
   return vendor || rest;
 }
 
-/** Explicit chain as set, else the tier-walk default (cheaper tiers only, or none). */
-function deriveChain(model, { config, catalog } = {}) {
+/**
+ * The chain for `model` and where it came from: `key`, the fallbacks.chains key it was set under; else `named`, the tier
+ * the id names; else `inLadder`, true when the id is one of its vendor's current tier picks.
+ */
+function chainOf(model, { config, catalog } = {}) {
   const chains = (config && config.chains) || {};
-  // explicit chain keyed by the bare alias OR the vendor
+  // An explicit chain is keyed by the model's id as the caller passes it (the routed id, such as
+  // openrouter/qwen/qwen3-coder-next) or by its vendor (qwen). An alias the user typed (qwen-coder) is not a key.
   const key = chains[model] ? model : (chains[vendorOf(model)] ? vendorOf(model) : null);
-  if (key) { return chains[key].slice(); }
+  if (key) { return { chain: chains[key].slice(), key }; }
 
   // tier-walk default: frontier -> balanced -> economy (most -> least capable)
   const vendor = vendorOf(model);
@@ -70,11 +76,35 @@ function deriveChain(model, { config, catalog } = {}) {
       const id = resolveTier(vendor, t, catalog || []);
       return inTier(vendor, t, id) ? id : null;
     });
-    return picks.filter((id, i) => id && id !== model && picks.indexOf(id) === i);
+    return { chain: picks.filter((id, i) => id && id !== model && picks.indexOf(id) === i), named };
   }
   const failedIdx = ordered.indexOf(model);
-  if (failedIdx !== -1) { return ordered.slice(failedIdx + 1); }
-  return [];
+  if (failedIdx !== -1) { return { chain: ordered.slice(failedIdx + 1), inLadder: true }; }
+  return { chain: [] };
 }
 
-module.exports = { resolveFallbackConfig, deriveChain, vendorOf, DEFAULT_MAX_SUBSTITUTIONS };
+/** Explicit chain as set, else the tier-walk default (cheaper tiers only, or none). */
+function deriveChain(model, opts) { return chainOf(model, opts).chain; }
+
+/**
+ * Why `model` has no chain (review I1), and the fallbacks.chains keys that would give it one: its full id, and its
+ * vendor, which every model of that vendor without a key of its own reads. Only the id when the id has no vendor, or when
+ * the empty chain is set under the id itself (an id key wins over the vendor key).
+ * @param {string} model the routed id, as deriveChain gets it
+ * @param {{config?: {chains?: object}, catalog?: Array<{id: string}>}} [opts] as for deriveChain
+ * @returns {{model: string, why: string, keys: string[]}|null} null when the model has a chain
+ */
+function whyNoChain(model, opts) {
+  const { chain, key, named, inLadder } = chainOf(model, opts);
+  if (chain.length > 0) { return null; }
+  const vendor = vendorOf(model);
+  const keys = key === model || vendor === model ? [model] : [model, vendor];
+  let why = 'its id names no single tier';
+  if (key) { why = `the chain set under "${key}" is empty`; }
+  else if (named === TIER_ORDER[0]) { why = `it is in ${vendor}'s cheapest tier (${named})`; }
+  else if (named) { why = `no ${vendor} tier cheaper than ${named} has a model in the catalog`; }
+  else if (inLadder) { why = `no ${vendor} tier names a model cheaper than it`; }
+  return { model, why, keys };
+}
+
+module.exports = { resolveFallbackConfig, deriveChain, whyNoChain, vendorOf, DEFAULT_MAX_SUBSTITUTIONS };

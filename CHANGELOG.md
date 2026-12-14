@@ -70,7 +70,11 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   (`-customtools`, `:batch`, `-tts`), a bare deepseek id (it names two tiers), and a gateway-only
   vendor's non-flagship model, such as a MiniMax M3 pin or the budget council's `qwen-coder`. A
   rate-limited leg on such a model now fails as it would without `--fallback`, unless you set a chain
-  in `fallbacks.chains`. A chain you set there is used as it is.
+  in `fallbacks.chains`, and the run says so once per leg (a `Notice:` line on a fan-out, a `Note:`
+  on a council run), with the key to set. The key is the model's full routed id, or its vendor:
+  for `qwen-coder`, `openrouter/qwen/qwen3-coder-next`, or `qwen`. A vendor key applies to every
+  model of that vendor that has no key of its own, the flagship included. An alias such as
+  `qwen-coder` is not a key: a chain set under it is never read. A chain you set is used as it is.
 - **The intent refusal now says what it got** (B-OTH-5). A `null` intent reads `got null`, and any
   other value that is not a string reads `got a value of type <typeof>`. It used to read "got a
   object value", and `null` was called an object.
