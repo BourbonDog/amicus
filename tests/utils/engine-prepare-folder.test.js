@@ -17,11 +17,10 @@ const { system32Exe, shellLine } = require('../../src/utils/program-path');
 
 const V = '1.18.15';
 // H3 (council round 2): npm's own settings are pinned on its command line, which outranks the environment.
-const ARGS = ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
+const ARGS = ['install', '--prefix', '.', '--ignore-scripts', '--no-audit', '--no-fund',
   '--fetch-timeout=30000', '--fetch-retries=1',
   '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save',
-  '--location=user', // J3: npm_config_location=global sets `global` itself, past --no-global
-  '@opencode-ai/plugin@1.18.15'];
+  '--location=user']; // J3: npm_config_location=global sets `global` itself, past --no-global; no package spec (E2)
 const STILL_NOT_PREPARED = (dir) => `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)`;
 const NOT_STARTED = 'npm could not be started from its installed location';
 /** A character below 0x20, or 0x7f (Review Focus 4). */
@@ -255,9 +254,21 @@ describe('isFolderWritableWithoutCreating', () => {
 });
 
 describe('NPM_ARGS', () => {
-  test('is the exact argument list, plugin last at the given version', () => {
+  test('is the exact argument list', () => {
     expect(ef.NPM_ARGS(V)).toEqual(ARGS);
-    expect(ef.NPM_ARGS('1.19.0-beta.2')).toContain('@opencode-ai/plugin@1.19.0-beta.2');
+  });
+
+  test('NPM_ARGS has no package spec and no --save-exact, and keeps --save', () => {
+    const args = ef.NPM_ARGS('1.19.0-beta.2');
+    expect(args.some((a) => a.startsWith('@opencode-ai/plugin'))).toBe(false);
+    expect(args).not.toContain('--save-exact');
+    expect(args).toContain('--save');
+    expect(args.filter((a) => a !== '--save-exact')).toEqual(ARGS);
+  });
+
+  test('NPM_ARGS still refuses a version that is not a plain release or prerelease number', () => {
+    expect(() => ef.NPM_ARGS('1.18.15; rm')).toThrow(/not an engine version/);
+    expect(() => ef.NPM_ARGS('latest')).toThrow(/not an engine version/);
   });
 
   // H3: npm.cmd runs through a shell line, which takes only fixed words (program-path.js :: shellLine).
@@ -323,6 +334,31 @@ describe('runNpmInstall', () => {
     });
     expect(calls[0].opts.env).not.toBe(env); // a copy (R12): the caller's object is never handed on or changed
     expect(fs.statSync(dir).isDirectory()).toBe(true); // made before npm starts
+  });
+
+  test('runNpmInstall declares the plugin in package.json before npm starts', async () => {
+    const dir = path.join(tmp, 'oc');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'x', devDependencies: { '@opencode-ai/plugin': '^1.0.0' } }));
+    let seen = null;
+    const { deps, calls } = rig(fakeChild());
+    const inner = deps.spawn;
+    deps.spawn = jest.fn((cmd, args, opts) => { seen = JSON.parse(fs.readFileSync(path.join(opts.cwd, 'package.json'), 'utf8')); return inner(cmd, args, opts); });
+    expect((await ef.runNpmInstall(dir, { version: V, deps })).ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(seen.dependencies['@opencode-ai/plugin']).toBe(V);
+    expect(seen.devDependencies['@opencode-ai/plugin']).toBeUndefined();
+  });
+
+  test('runNpmInstall: a package.json declarePlugin refuses starts no npm and returns its cause', async () => {
+    const dir = path.join(tmp, 'oc');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), '{');
+    const { deps, calls } = rig(fakeChild());
+    const r = await ef.runNpmInstall(dir, { version: V, deps });
+    expect(calls).toHaveLength(0);
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: expect.stringContaining('is not valid JSON') });
+    expect(r.cause).toContain(path.join(dir, 'package.json'));
   });
 
   // Council F2: npm is never started detached, on any platform. In its own process group (POSIX detached) a
@@ -590,7 +626,10 @@ describe('runNpmInstall', () => {
   test('a network-share folder with npm started directly (no shell) still runs npm', async () => {
     const dir = '\\\\server\\share\\opencode';
     const pluginFile = path.join(dir, 'node_modules', '@opencode-ai', 'plugin', 'package.json');
-    const shareFs = { statSync: jest.fn((p) => { if (p === pluginFile) { return { isFile: () => true }; } throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); }) };
+    const shareFs = {
+      statSync: jest.fn((p) => { if (p === pluginFile) { return { isFile: () => true }; } throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); }),
+      readFileSync: jest.fn(() => JSON.stringify({ dependencies: { '@opencode-ai/plugin': V } })), // already declared: declarePlugin writes nothing
+    };
     const { deps, calls } = rig(fakeChild(), { isFolderWritable: jest.fn(() => true), fs: shareFs }); // no real network path is read
     const r = await ef.runNpmInstall(dir, { version: V, deps });
     expect(r.ok).toBe(true);

@@ -475,8 +475,12 @@ describe('prepareEngine', () => {
     const { deps, calls, notify } = rig();
     deps.installedEngineVersion = () => { throw new Error('unreadable'); };
     deps.declaredVersion = '1.18.14';
+    const inner = deps.spawn;
+    let declared; // E2: the version reaches npm through package.json (read at spawn time), not the command line
+    deps.spawn = (cmd, args, opts) => { declared = JSON.parse(fs.readFileSync(path.join(opts.cwd, 'package.json'), 'utf8')).dependencies; return inner(cmd, args, opts); };
     await ep.prepareEngine({ notify, env: ON, deps });
-    expect(calls.spawn[0].args).toContain('@opencode-ai/plugin@1.18.14');
+    expect(declared['@opencode-ai/plugin']).toBe('1.18.14');
+    expect(calls.spawn[0].args.some((a) => a.startsWith('@opencode-ai/plugin'))).toBe(false);
   });
 
   test('a notify that throws never stops preparation, and a throwing folder list never rejects', async () => {
@@ -1011,6 +1015,7 @@ describe('a folder amicus cannot write is skipped, as the engine skips it (R8)',
     const { deps, calls, notify } = rig();
     deps.engineFolders = () => [other, dir];
     deps.isFolderWritable = (f) => f !== other;
+    fs.mkdirSync(dir, { recursive: true }); // the injected check makes no folder; declarePlugin writes into it
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
     const state = ep.preparationState({ env: ON });
     expect(state.unwritable).toEqual([other]);
@@ -1018,6 +1023,7 @@ describe('a folder amicus cannot write is skipped, as the engine skips it (R8)',
     expect(ep.preparationState({ env: ON }).unwritable).toEqual([other]);
     // a later run that can write it prepares it, and it is no longer listed
     deps.isFolderWritable = () => true;
+    fs.mkdirSync(other, { recursive: true }); // the injected check makes no folder; declarePlugin writes into it
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
     expect(calls.spawn.map((s) => s.opts.cwd)).toEqual([dir, other]);
     expect(ep.preparationState({ env: ON }).unwritable).toEqual([]);
@@ -1035,6 +1041,7 @@ describe('a folder amicus cannot write is skipped, as the engine skips it (R8)',
     const { deps, calls, notify } = rig();
     deps.engineFolders = () => [other, dir];
     deps.isFolderWritable = isFolderWritable;
+    fs.mkdirSync(dir, { recursive: true }); // the injected check makes no folder; declarePlugin writes into it
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
     expect(calls.spawn.map((s) => s.opts.cwd)).toEqual([dir]);
     expect(ep.isEngineReady({ env: ON, deps })).toBe(true);

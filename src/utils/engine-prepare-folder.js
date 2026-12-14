@@ -5,22 +5,20 @@
  * config folder it can write to, with npm inside its own process, and a session waits for it (51 s locally,
  * about 100 s on CI). engine-prepare.js :: prepareEngine installs the package first, with a visible notice;
  * this module holds what touches one folder:
- * - engineFolders: the folders the engine installs into that amicus prepares, in the engine's order (the
- *   global folder, `~/.opencode` when it exists, OPENCODE_CONFIG_DIR). A trusted project's `.opencode/` is
- *   left to the engine.
+ * - engineFolders: the folders the engine installs into that amicus prepares, in the engine's order (the global folder,
+ *   `~/.opencode` when it exists, OPENCODE_CONFIG_DIR). A trusted project's `.opencode/` is left to the engine.
  * - isFolderPrepared: the engine's own skip test. Names only: an older plugin does not make it reinstall.
  * - isFolderWritable (isFolderWritableWithoutCreating on the read-only paths, which never makes a folder):
  *   whether amicus can write into a folder (a probe file); a folder it cannot write is skipped, as the engine skips it.
- * - runNpmInstall: npm found by program-path.js :: commandFor (its installed location, never the working folder), run
- *   with THE ENGINE FOLDER AS ITS WORKING FOLDER and `--prefix .`, not from neutral-cwd.js :: neutralCwd with
- *   `--prefix <folder>`: commandFor takes only fixed words (program-path.js :: shellLine), and a Windows path or a path
- *   with a space is not one. The engine folder is already a code trust root: the engine loads plugins and tools from it.
- *   npm's stdout is never inherited or piped: under MCP the parent's stdout is the protocol. npm's environment drops
- *   allow_scripts (EALLOWSCRIPTS under npx), the save types and the workspace settings (engine-prepare-npm.js :: npmEnv).
- *   npm run through a shell (npm.cmd on Windows) is never started in a network-share folder, which cmd.exe cannot use
- *   as its working folder. What npm is given and what its exit says live in engine-prepare-npm.js.
- * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation
- *   is stopped.
+ * - runNpmInstall: engine-prepare-manifest.js :: declarePlugin puts the plugin into package.json, then npm, found by
+ *   program-path.js :: commandFor (its installed location, never the working folder), runs with THE ENGINE FOLDER AS ITS
+ *   WORKING FOLDER and `--prefix .`, not from neutral-cwd.js :: neutralCwd with `--prefix <folder>`: commandFor takes only
+ *   fixed words (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
+ *   is already a code trust root: the engine loads plugins and tools from it. npm's stdout is never inherited or
+ *   piped: under MCP the parent's stdout is the protocol. npm's environment drops allow_scripts (EALLOWSCRIPTS under
+ *   npx), the save types and the workspace settings (engine-prepare-npm.js :: npmEnv). npm run through a shell (npm.cmd
+ *   on Windows) is never started in a network-share folder, which cmd.exe cannot use as its working folder.
+ * - killTree: stops npm and every process it started, before it returns, when its time is up or preparation is stopped.
  */
 'use strict';
 
@@ -30,7 +28,7 @@ const path = require('path');
 const { collapseExcerpt } = require('./text-sanitize');
 const { STDERR_TAIL_CHARS, npmEnv, exitCause, interrupted } = require('./engine-prepare-npm');
 
-const PLUGIN = '@opencode-ai/plugin';
+const { PLUGIN, declarePlugin } = require('./engine-prepare-manifest');
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 const NOT_STARTED = 'npm could not be started from its installed location';
 const STOPPED = 'the preparation was stopped';
@@ -93,13 +91,13 @@ function isFolderPrepared(dir, { fs = fsDefault } = {}) {
 }
 
 /**
- * npm's arguments, exactly, for the plugin at the engine's version. Every word is a fixed word (program-path.js ::
- * shellLine), so the version must be a plain release or prerelease number. The words before the package spec pin the
- * install's own semantics on npm's command line, which outranks an inherited npm_config_* setting (dry_run,
- * package_lock_only, package_lock=false, global, location=global, save=false would leave no plugin or put it elsewhere;
- * location=global sets `global` past --no-global, so --location=user too). No save type is pinned (L1): npm refuses any
- * .npmrc save-dev/-optional/-peer line, even `=false`, beside --save-prod; engine-prepare-npm.js :: npmEnv drops the env's.
- * --ignore-scripts is deliberate (K4): the engine's own installer (opencode-ai 1.18.15: npm's Arborist with
+ * npm's arguments, exactly. No package spec and no save type: npm installs what package.json declares (declarePlugin
+ * wrote the plugin there at `version`, exact), so no .npmrc save setting can move it. `--save` stays: Arborist writes
+ * no package-lock.json when `save` is false. Every word is a fixed word (program-path.js :: shellLine), so the version
+ * must be a plain release or prerelease number. The words pin the install's own semantics on npm's command line, which
+ * outranks an inherited npm_config_* setting (dry_run, package_lock_only, package_lock=false, global, location=global,
+ * save=false would leave no plugin or put it elsewhere; location=global sets `global` past --no-global, so --location=user
+ * too). --ignore-scripts is deliberate (K4): the engine's own installer (opencode-ai 1.18.15: npm's Arborist with
  * `ignoreScripts: true`, measured at design time) skips install scripts too, so amicus installs what the engine would.
  * @param {string} version
  * @returns {string[]}
@@ -108,9 +106,9 @@ function NPM_ARGS(version) {
   if (typeof version !== 'string' || !VERSION.test(version)) {
     throw new Error(`not an engine version: ${collapseExcerpt(version, 40)}`);
   }
-  return ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
+  return ['install', '--prefix', '.', '--ignore-scripts', '--no-audit', '--no-fund',
     '--fetch-timeout=30000', '--fetch-retries=1',
-    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', '--location=user', `${PLUGIN}@${version}`];
+    '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save', '--location=user'];
 }
 
 /** npm put the plugin's own files in place: `node_modules/@opencode-ai/plugin/package.json` is a file. Never throws. */
@@ -294,6 +292,8 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   // runs in %SystemRoot% instead, where `--prefix .` would install into C:\Windows. Nothing is started.
   if (cmd.shell && /^[\\/]{2}/.test(dir)) { return fail(`npm cannot run in the network-share folder ${dir} on Windows`); }
   if (signal && signal.aborted) { return fail(STOPPED, { stopped: true }); }
+  const declared = declarePlugin(dir, version, { fs: deps.fs });
+  if (!declared.ok) { return fail(declared.cause); }
   return new Promise((resolve) => superviseNpm({ dir, cmd, env: npmEnv(env), timeoutMs, signal, deps, now, start }, resolve));
 }
 
