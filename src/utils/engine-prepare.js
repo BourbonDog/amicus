@@ -28,8 +28,8 @@
  *   already said FAILED (or UNFINISHED) says nothing more. Inside those 24 h a folder whose lock a live process holds (a
  *   doctor --fix installing) is waited for first, and skipped only if still unprepared then. A success removes the
  *   record, and so does a run that finds every folder prepared (the engine installed its plugin itself).
- * - The lock's key is the folder, lower-cased on win32 (engine-prepare-lock.js :: lockKey): two spellings of one
- *   folder share one lock.
+ * - The lock's key is the folder's real path, lower-cased on win32 (engine-prepare-lock.js :: lockKey): a symbolic
+ *   link or a junction to the folder, and on win32 the folder in another case, share the folder's one lock.
  * - Single-flight per process; never rejects, never throws. preparationState is the in-process stage the
  *   MCP server shows; abortPreparation stops npm and releases the lock (MCP shutdown).
  * - AMICUS_ENGINE_PREPARE=0 turns it all off (preparationDisabled): nothing read, written or printed, and

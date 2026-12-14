@@ -2,8 +2,8 @@
  * One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under
  * the 300-line gate. The lock itself is engine-lock.js :: acquireRepairLock, keyed by lockKey; engine-prepare.js ::
  * prepareEngine takes it, waits on it and releases it.
- * - lockKey: the folder, lower-cased on win32 (H6b), as the file system there ignores case: two spellings of one
- *   folder share one lock.
+ * - lockKey: the folder's real path, lower-cased on win32 (r1 C5, H6b): a symbolic link or a junction to the folder,
+ *   and on win32 the folder in another case, share the folder's one lock.
  * - lockHeld: does a live process hold the lock right now? Checked without waiting (H5): a free lock is taken and
  *   released at once.
  * - takeFolderLock: takes the lock for this process; until its release runs, this process holds that folder's lock, and
@@ -33,12 +33,18 @@ const BEAT_MS = 30000;
 const debug = (msg, folder) => require('./logger').logger.debug(msg, { folder });
 
 /**
- * The folder's lock key (H6b): lower-cased on win32, as the file system there ignores case.
+ * The folder's lock key (r1 C5, H6b): its real path (fs.realpathSync.native) when that resolves, so a link to the folder
+ * (a symbolic link, or a junction on win32) keys as the folder itself; the path as given when it does not (a folder that
+ * does not exist yet). Then lower-cased on win32, as the file system there ignores case. Never throws.
  * @param {string} folder
  * @param {string} [platform] default: process.platform
  * @returns {string}
  */
-const lockKey = (folder, platform) => ((platform || process.platform) === 'win32' ? folder.toLowerCase() : folder);
+const lockKey = (folder, platform) => {
+  let key = folder;
+  try { key = require('fs').realpathSync.native(folder); } catch { /* not there (yet): keyed as given */ }
+  return (platform || process.platform) === 'win32' ? key.toLowerCase() : key;
+};
 
 /**
  * H5: does a live process hold the folder's lock right now? Checked without waiting: a free lock is released at once.

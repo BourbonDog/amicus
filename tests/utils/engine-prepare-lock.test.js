@@ -18,7 +18,9 @@ let tmp;
 let folder;
 let lockFile;
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prepare-lock-'));
+  // its real path (macOS: /var is a link to /private/var), so a folder's lock key (its real path: lockKey, r1 C5) does
+  // not change when a test creates the folder
+  tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prepare-lock-')));
   folder = path.join(tmp, 'opencode');
   lockFile = lockPathFor(lockKey(folder));
 });
@@ -462,5 +464,56 @@ describe('the preparation lock\'s heartbeat and its read race (B-ENG-10 (b), (c)
     expect(read()).toEqual({ pid: process.pid, at: t, beat: BEAT_MS, nonce: expect.stringMatching(/^[0-9a-f]{16}$/) });
     r.release();
     expect(fs.existsSync(lockFile)).toBe(false);
+  });
+});
+
+/**
+ * r1 C5: the lock follows the folder, not its spelling. Two amicus processes whose environments spell one folder
+ * differently (XDG_CONFIG_HOME through a dotfiles link in one, unset in the other) must take one lock. A real folder and a
+ * link to it: a junction on win32 (no admin rights needed), a symbolic link elsewhere. Lock files are real (the OS temp
+ * folder) and removed after each test; the holder is this process, whose liveness probe (signal 0) is real and harmless.
+ */
+describe('the lock follows the folder, not its spelling (r1 C5)', () => {
+  const { takeFolderLock, lockHeld, _resetForTests } = require('../../src/utils/engine-prepare-lock');
+  const codeOf = (fn) => { try { fn(); return 'no throw'; } catch (err) { return err.code; } };
+  let real;
+  let link;
+  beforeEach(() => {
+    real = path.join(tmp, 'real-opencode');
+    link = path.join(tmp, 'link-opencode');
+    fs.mkdirSync(real);
+    fs.symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir');
+  });
+  afterEach(() => {
+    _resetForTests();
+    fs.rmSync(lockPathFor(lockKey(real)), { force: true });
+  });
+
+  test('a link to the folder has the folder\'s lock file', () => {
+    expect(lockPathFor(lockKey(link))).toBe(lockPathFor(lockKey(real)));
+  });
+
+  (process.platform === 'win32' ? test : test.skip)('win32: the folder or the link in another case has the same lock file', () => {
+    expect(lockPathFor(lockKey(real.toUpperCase()))).toBe(lockPathFor(lockKey(real)));
+    expect(lockPathFor(lockKey(link.toUpperCase()))).toBe(lockPathFor(lockKey(real)));
+  });
+
+  test('held through one spelling, the lock is held through the other: takeFolderLock, lockHeld and isLockLive agree', () => {
+    const release = takeFolderLock(acquireRepairLock, real);
+    try {
+      expect(isLockLive(link)).toBe(true);
+      expect(lockHeld(acquireRepairLock, link)).toBe(true);
+      expect(codeOf(() => takeFolderLock(acquireRepairLock, link))).toBe('EEXIST');
+    } finally {
+      release();
+    }
+    expect(isLockLive(link)).toBe(false);
+    expect(fs.existsSync(lockPathFor(lockKey(real)))).toBe(false);
+  });
+
+  test('a path that does not exist is keyed as given (lower-cased on win32), with no throw', () => {
+    const missing = path.join(tmp, 'Missing', 'OpenCode');
+    expect(lockKey(missing, 'linux')).toBe(missing);
+    expect(lockKey(missing, 'win32')).toBe(missing.toLowerCase());
   });
 });

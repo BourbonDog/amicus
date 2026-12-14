@@ -27,7 +27,9 @@ let tmp;
 let dir;
 beforeEach(() => {
   ep._resetForTests();
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prepare-'));
+  // its real path (macOS: /var is a link to /private/var; a Windows runner's TEMP can be an 8.3 name): a folder's lock key
+  // is its real path (engine-prepare-lock.js :: lockKey, r1 C5), and lockKeyOf below spells it from the path as given
+  tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prepare-')));
   dir = path.join(tmp, 'opencode');
   fs.rmSync(failureFile(), { force: true });
 });
@@ -81,7 +83,7 @@ function rig({ code = 0, sig = null, stderr = '', close = true, acquire } = {}) 
 }
 
 const eexist = () => Object.assign(new Error('EEXIST: lock held'), { code: 'EEXIST' });
-/** The folder's lock key on this platform (H6b: lower-cased on win32). */
+/** The folder's lock key on this platform (H6b: lower-cased on win32), for a folder under the real-path `tmp`. */
 const lockKeyOf = (f) => (process.platform === 'win32' ? f.toLowerCase() : f);
 
 describe('the notice lines', () => {
