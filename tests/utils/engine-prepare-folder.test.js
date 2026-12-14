@@ -367,7 +367,8 @@ describe('runNpmInstall', () => {
     const { deps, calls } = rig(fakeChild());
     const r = await ef.runNpmInstall(dir, { version: V, deps });
     expect(calls).toHaveLength(0);
-    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: expect.stringContaining('is not valid JSON') });
+    // refused (ruling R-E7b): engine-prepare.js :: fail says REFUSED, as the engine's own installer fails on it too
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: expect.stringContaining('is not valid JSON'), refused: true });
     expect(r.cause).toContain(path.join(dir, 'package.json'));
   });
 

@@ -6,14 +6,13 @@
  * - One readiness rule (B-ENG-10 (a)), for prepareEngine, isEngineReady, the doctor row and the MCP failed line: a folder
  *   of engine-prepare-folder.js :: engineFolders is prepared when it passes the engine's own skip test and carries no
  *   unfinished-preparation marker (engine-prepare-marker.js :: isFolderComplete), and no live process holds its lock
- *   (K1: engine-prepare-lock.js :: isLockLive, read-only). A prepared folder costs a few file
- *   reads and prints nothing. Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried
- *   every second while another process holds it: engine-prepare-lock.js :: takeLock), it runs npm
- *   (engine-prepare-folder.js :: runNpmInstall) with the lines of engine-prepare-lines.js :: LINES: START per folder
- *   installed into, WAIT once while blocked, DONE, or FAILED (UNFINISHED where the engine's skip test passes, so the
- *   engine will not install its plugin itself). A folder that is not prepared and that amicus cannot write
- *   (engine-prepare-folder.js :: isFolderWritable) is skipped, as the engine skips it: no line, no npm, no failure
- *   record (a debug log only); preparationState lists it.
+ *   (K1: engine-prepare-lock.js :: isLockLive, read-only). A prepared folder costs a few file reads and prints nothing.
+ *   Otherwise, under the folder's lock (engine-lock.js :: acquireRepairLock, retried every second while another process
+ *   holds it: engine-prepare-lock.js :: takeLock), it runs npm (engine-prepare-folder.js :: runNpmInstall) with the lines
+ *   of engine-prepare-lines.js :: LINES: START per folder installed into, WAIT once while blocked, DONE, or a failure
+ *   line (fail: REFUSED for a package.json declarePlugin refused, UNFINISHED where the engine's skip test passes, else
+ *   FAILED). A folder that is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable)
+ *   is skipped, as the engine skips it: no line, no npm, no failure record (a debug log only); preparationState lists it.
  * - One deadline, PREPARE_TIMEOUT_MS after the start (context's `deadline`), bounds the whole preparation: every
  *   folder's lock wait and npm get only the time that remains (npm's in whole seconds, rounded down), read on a clock
  *   that never goes back (R13: context's `now`, which npm's supervision gets too); with under a second left for npm, it
@@ -44,7 +43,7 @@ const { collapseExcerpt } = require('./text-sanitize');
 const { lockHeld, takeLock, isLockLive, _resetForTests: resetLocks } = require('./engine-prepare-lock');
 const { anchoredClock } = require('./monotonic-clock');
 const { isFolderComplete } = require('./engine-prepare-marker');
-const { LINES } = require('./engine-prepare-lines');
+const { LINES, failureLine } = require('./engine-prepare-lines');
 
 const PREPARE_TIMEOUT_MS = 300000;
 const FAILURE_BACKOFF_MS = 86400000;
@@ -120,7 +119,7 @@ async function prepareFolder(ctx, folder, version) {
     const stopped = ctx.controller.signal.aborted || r.stopped === true;
     const cutShort = r.timedOut === true && spent; // R10: no evidence npm cannot finish in its full time
     if (!stopped && !cutShort) { writeFailureRecord({ at: ctx.wall(), cause: r.cause, folder }); }
-    return { error: r.cause, stopped, noRecord: true }; // fail writes none: written above, or none is due
+    return { error: r.cause, stopped, refused: r.refused === true, noRecord: true }; // fail writes none: written above, or none due
   } finally {
     ctx.release = null;
     lock.release();
@@ -130,9 +129,9 @@ async function prepareFolder(ctx, folder, version) {
 /** The engine's own skip test (engine-prepare-folder.js :: isFolderPrepared) passes: it will not install its plugin into `f`. */
 const engineSkips = (ctx, f) => Boolean(f) && ef.isFolderPrepared(f, { fs: ctx.deps.fs });
 
-/** FAILED, or UNFINISHED where engineSkips. `noRecord`: no failure record (written, or none due: R2, R3, R7.1, R10); `stopped`: say nothing. */
-function fail(ctx, cause, folder, { stopped = false, noRecord = false } = {}) {
-  const line = engineSkips(ctx, folder) ? LINES.UNFINISHED(cause, folder) : LINES.FAILED(cause);
+/** engine-prepare-lines.js :: failureLine. `noRecord`: no failure record (written, or none due: R2, R3, R7.1, R10); `stopped`: say nothing. */
+function fail(ctx, cause, folder, { stopped = false, noRecord = false, refused = false } = {}) {
+  const line = failureLine(cause, folder, refused, () => engineSkips(ctx, folder));
   if (!stopped) {
     if (!noRecord) { writeFailureRecord({ at: ctx.wall(), cause, folder }); }
     ctx.say(line);

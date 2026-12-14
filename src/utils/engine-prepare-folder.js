@@ -271,8 +271,9 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
  *   isFolderWritable?: Function, isFolderPrepared?: Function, platform?: string, spawnSync?: Function}}} opts
  *   (platform and spawnSync: killTree's) `env` is npm's environment, copied without the keys engine-prepare-npm.js ::
  *   npmEnv drops, never changed; an aborted `signal` stops npm.
- * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string, stopped?: true, timedOut?: true}>}
- *   stopped: aborted or interrupted; timedOut: stopped at timeoutMs by superviseNpm (the "did not finish within" cause)
+ * @returns {Promise<{ok: true, ms: number}|{ok: false, ms: number, cause: string, stopped?: true, timedOut?: true, refused?: true}>}
+ *   stopped: aborted or interrupted; timedOut: stopped at timeoutMs by superviseNpm (the "did not finish within" cause);
+ *   refused: engine-prepare-manifest.js :: declarePlugin refused the folder's package.json (no npm, no marker)
  */
 function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, signal, deps = {} } = {}) {
   const now = deps.now || Date.now;
@@ -289,7 +290,7 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   if (cmd.shell && /^[\\/]{2}/.test(dir)) { return fail(`npm cannot run in the network-share folder ${dir} on Windows`); }
   if (signal && signal.aborted) { return fail(STOPPED, { stopped: true }); }
   const declared = declarePlugin(dir, version, { fs: deps.fs });
-  if (!declared.ok) { return fail(declared.cause); }
+  if (!declared.ok) { return fail(declared.cause, { refused: true }); } // ruling R-E7b: the engine's installer fails on it too
   const marked = markUnfinished(dir, { fs: deps.fs }); // B-ENG-10 (a): removed only after a verified success
   if (!marked.ok) { return fail(marked.cause); }
   return new Promise((resolve) => superviseNpm({ dir, cmd, env: npmEnv(env), timeoutMs, signal, deps, now, start }, resolve));

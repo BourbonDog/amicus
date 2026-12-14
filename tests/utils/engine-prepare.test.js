@@ -106,6 +106,12 @@ describe('the notice lines', () => {
     expect(ep.LINES).toBe(require('../../src/utils/engine-prepare-lines').LINES); // moved there, re-exported here
   });
 
+  // Ruling R-E7b: a package.json declarePlugin refuses stops the engine's own installer too (it reads the same file).
+  test('REFUSED is the exact sentence', () => {
+    expect(ep.LINES.REFUSED('x')).toBe('Could not prepare the engine (x). The engine cannot install its plugin there either until '
+      + 'that is fixed; fix it, then run amicus doctor --fix.');
+  });
+
   test('the constants', () => {
     expect(ep.PREPARE_TIMEOUT_MS).toBe(300000);
     expect(ep.FAILURE_BACKOFF_MS).toBe(86400000);
@@ -1199,6 +1205,42 @@ describe('a folder a preparation left unfinished (B-ENG-10 (a))', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+/**
+ * Ruling R-E7b: a package.json engine-prepare-manifest.js :: declarePlugin refuses (not valid JSON, not a JSON object, a
+ * dependencies field that is not an object, unreadable, unwritable) stops the engine's own installer too: it reads the
+ * same file. So the line is REFUSED, never FAILED's "the engine will install its plugin itself", and it wins over
+ * UNFINISHED. No npm starts; the failure is recorded (the 24-hour back-off), like any npm failure.
+ */
+describe('a package.json the preparation refuses (ruling R-E7b)', () => {
+  const pkgFile = () => path.join(dir, 'package.json');
+
+  test('a folder holding "{": REFUSED with declarePlugin\'s cause, no npm, and the failure recorded', async () => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(pkgFile(), '{');
+    const cause = `the folder's package.json (${pkgFile()}) is not valid JSON`;
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: expect.any(Number), cause, folders: [dir] });
+    expect(calls.spawn).toEqual([]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.REFUSED(cause)]);
+    expect(ep.preparationState({ env: ON }).line).toBe(ep.LINES.REFUSED(cause));
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual({ at: expect.any(Number), cause, folder: dir });
+    expect(fs.readFileSync(pkgFile(), 'utf8')).toBe('{'); // left as it was
+  });
+
+  test('REFUSED wins over UNFINISHED: a marked folder that passes the engine\'s skip test, with dependencies that is not an object', async () => {
+    writePrepared(dir);
+    fs.writeFileSync(pkgFile(), JSON.stringify({ dependencies: 'x' })); // the engine's skip test reads it as no dependencies
+    const { markUnfinished } = require('../../src/utils/engine-prepare-marker');
+    expect(markUnfinished(dir)).toEqual({ ok: true });
+    expect(require('../../src/utils/engine-prepare-folder').isFolderPrepared(dir)).toBe(true);
+    const cause = `the folder's package.json (${pkgFile()}) has a dependencies field that is not an object`;
+    const { deps, calls, notify } = rig();
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).cause).toBe(cause);
+    expect(calls.spawn).toEqual([]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.REFUSED(cause)]);
   });
 });
 
