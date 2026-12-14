@@ -338,21 +338,26 @@ describe('amicus_fanout / amicus_start pack wiring (source-text assertions, test
     const createSessionIdx = handler.indexOf('await createSession(', sharedIdx);
     expect(createSessionIdx).toBeGreaterThan(sharedIdx);
     const preSpend = handler.slice(sharedIdx, createSessionIdx);
-    // The ceiling GATE itself (needs resolvedModel/pricing, unavailable to the
-    // pack-domain pack-forward.js module) still runs here, fed the
-    // already-validated fwd.maxCost; the template is NOT rendered a second
-    // time (that already happened once, in the shared prepareForward call
-    // above, before sharedIdx).
-    expect(preSpend).toContain('checkBudget');
-    expect(preSpend).toMatch(/fwd\.maxCost/);
-    expect(preSpend).not.toContain("require('./template/apply')");
     // `fwd.renderedPrompt` used to be re-derived INSIDE this window. v4.9 W12
     // (W1-M4) hoisted that one expression above the branch so the spawn
     // fallback shares it — the reuse property this test exists for, in a
     // stronger form: there is now exactly ONE "rendered, else raw" in the
     // handler, it is derived before either path, and this path CONSUMES it.
     const derivation = /const renderedPrompt = fwd\.renderedPrompt !== undefined/;
-    expect(handler.slice(0, sharedIdx)).toMatch(derivation);
+    const derivationIdx = handler.search(derivation);
+    expect(derivationIdx).toBeGreaterThan(-1);
+    expect(derivationIdx).toBeLessThan(sharedIdx);
+    // The ceiling GATE itself (needs resolvedModel/pricing, unavailable to the
+    // pack-domain pack-forward.js module) runs ONCE, after that derivation and
+    // BEFORE the route choice (r1 C6: every route refuses in-process, so a
+    // spawned child's refusal no longer reaches only debug.log), fed the
+    // already-validated fwd.maxCost. Neither the gate nor the template render
+    // happens a second time inside this path.
+    const gate = handler.slice(derivationIdx, sharedIdx);
+    expect(gate).toContain('checkBudget');
+    expect(gate).toMatch(/fwd\.maxCost/);
+    expect(preSpend).not.toContain('checkBudget');
+    expect(preSpend).not.toContain("require('./template/apply')");
     expect(preSpend).not.toMatch(derivation);
     expect(preSpend).toMatch(/\brenderedPrompt\b/);
   });

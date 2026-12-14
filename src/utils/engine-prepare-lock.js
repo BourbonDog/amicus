@@ -42,7 +42,8 @@ const debug = (msg, folder) => require('./logger').logger.debug(msg, { folder })
  */
 const lockKey = (folder, platform) => {
   let key = folder;
-  try { key = require('fs').realpathSync.native(folder); } catch { /* not there (yet): keyed as given */ }
+  // Looked up on the module at call time, so the observing fs spy sees it (tests/fence-fs-forms.test.js).
+  try { const nodeFs = require('fs'); key = nodeFs.realpathSync.native(folder); } catch { /* not there (yet): keyed as given */ }
   return (platform || process.platform) === 'win32' ? key.toLowerCase() : key;
 };
 
