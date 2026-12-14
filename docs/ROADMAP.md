@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.22.0** (2026-12-13). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.22.0** (2026-12-14). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1 and v4.16.2) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window) it did so to
@@ -892,7 +892,7 @@ in one line what the council could read.
 > briefing alone. No code in the npm package changed in this release; the workflow and the
 > documentation did.
 
-## v4.22 — "The engine is ready before it starts" *(amicus prepares the engine's plugin package out of process — B-CL-32 (a))* — ✅ SHIPPED v4.22.0, 2026-12-13
+## v4.22 — "The engine is ready before it starts" *(amicus prepares the engine's plugin package out of process — B-CL-32 (a))* — ✅ SHIPPED v4.22.0, 2026-12-14
 **Benefit:** the first session after an install, an upgrade or an emptied engine config folder no
 longer waits about a minute without a word while the engine installs its plugin package from inside
 itself. Amicus runs that install first, out of process, says so in one line, and says plainly when

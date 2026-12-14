@@ -5,7 +5,7 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
-## [4.22.0] - 2026-12-13
+## [4.22.0] - 2026-12-14
 
 An engine release. Before an engine starts for the first time, amicus now prepares the engine's
 folder itself, out of process and with a one-line notice: the engine used to install its plugin
