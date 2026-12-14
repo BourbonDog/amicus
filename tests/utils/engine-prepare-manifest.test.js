@@ -218,3 +218,60 @@ describe('a rename the platform refuses for a moment (antivirus, the indexer)', 
     expect(fs.readdirSync(tmp)).toEqual(['package.json']);
   });
 });
+
+/**
+ * r1 C4: the rewrite replaces package.json by renaming a new file over it, so the new file must carry the old one's
+ * permission bits: a 0600 file must not come back 0644 under umask 022. The temporary file is created with the target's
+ * mode, then chmod-ed to it before the rename on POSIX (the umask can clear bits the create asked for). On win32 the
+ * mode is only the read-only bit and ACLs are not copied, so there is no chmod.
+ */
+describe('a rewritten package.json keeps its file mode (r1 C4)', () => {
+  /** declarePlugin through an fs that reports the target's mode as `mode` and records the temp file's write, chmod and rename. */
+  const rewrite = (platform, { existing = true, mode = 0o600 } = {}) => {
+    if (existing) { fs.writeFileSync(file, '{"name":"x"}\n'); }
+    const target = existing ? fs.realpathSync(file) : file;
+    const order = [];
+    const sim = {
+      ...fs,
+      statSync: (p, ...rest) => (p === target ? Object.assign(fs.statSync(p, ...rest), { mode: 0o100000 | mode }) : fs.statSync(p, ...rest)),
+      writeFileSync: jest.fn((p, ...rest) => { order.push(['write', path.basename(p), rest[1]]); return fs.writeFileSync(p, ...rest); }),
+      chmodSync: jest.fn((p, m) => { order.push(['chmod', path.basename(p), m]); }),
+      renameSync: jest.fn((a, b) => { order.push(['rename', path.basename(a), path.basename(b)]); return fs.renameSync(a, b); }),
+    };
+    expect(declarePlugin(tmp, V, { fs: sim, platform })).toEqual({ ok: true });
+    expect(JSON.parse(read()).dependencies[PLUGIN]).toBe(V);
+    expect(fs.readdirSync(tmp)).toEqual(['package.json']);
+    return order.map(([what, name, x]) => [what, name.startsWith('.amicus-package-') ? 'TMP' : name, x]);
+  };
+
+  test('linux: an existing 0600 package.json is rewritten through a temp file written with mode 0600 and chmod-ed to 0600 before the rename', () => {
+    expect(rewrite('linux')).toEqual([
+      ['write', 'TMP', { flag: 'wx', mode: 0o600 }],
+      ['chmod', 'TMP', 0o600],
+      ['rename', 'TMP', 'package.json'],
+    ]);
+  });
+
+  test('win32: the temp file is written with the mode, and not chmod-ed (ACLs are not copied)', () => {
+    expect(rewrite('win32')).toEqual([
+      ['write', 'TMP', { flag: 'wx', mode: 0o600 }],
+      ['rename', 'TMP', 'package.json'],
+    ]);
+  });
+
+  test('a new package.json is written as before: no mode, no chmod', () => {
+    expect(rewrite('linux', { existing: false })).toEqual([
+      ['write', 'TMP', { flag: 'wx' }],
+      ['rename', 'TMP', 'package.json'],
+    ]);
+  });
+
+  // The real file system, POSIX only: on win32 a mode is only the read-only bit, so 0600 cannot be told from 0666.
+  (process.platform === 'win32' ? test.skip : test)('a real 0600 package.json still has mode 0600 after declarePlugin rewrites it', () => {
+    fs.writeFileSync(file, '{"name":"x"}\n');
+    fs.chmodSync(file, 0o600);
+    expect(declarePlugin(tmp, V)).toEqual({ ok: true });
+    expect(JSON.parse(read()).dependencies[PLUGIN]).toBe(V);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+});

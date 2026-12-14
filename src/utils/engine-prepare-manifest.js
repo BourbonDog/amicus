@@ -6,7 +6,8 @@
  * move the plugin elsewhere. The file is re-rendered with JSON.stringify at the detected indent, so one-line
  * arrays and objects are laid out again and string escapes are normalised; values, key order, the indent, the
  * line endings (CRLF stays CRLF), a leading BOM and the trailing newline are kept. A file that already says it is
- * not rewritten. On win32 a rename refused with EPERM, EACCES or EBUSY is retried for about a second.
+ * not rewritten. A rewritten file keeps its permission bits (Windows ACLs are not copied). On win32 a rename refused
+ * with EPERM, EACCES or EBUSY is retried for about a second.
  * It never throws: a file it cannot read as a JSON object, or cannot write, comes back as a cause naming the file.
  * `engineVersion` gives the version to declare (moved here from engine-prepare-folder.js to keep that file under the
  * 300-line gate; that module re-exports it), and VERSION is the plain release or prerelease number both accept.
@@ -81,11 +82,26 @@ function renameWithRetry(fs, from, to, platform, sleep) {
   }
 }
 
-/** Write `text` beside `file` and rename it over; the temporary file never outlives a failure. */
+/** The permission bits of an existing `file`, or undefined when there is none (a new file: the umask decides, as before). */
+function modeOf(fs, file) {
+  try { return fs.statSync(file).mode & 0o777; } catch (err) {
+    if (err && err.code === 'ENOENT') { return undefined; }
+    throw err;
+  }
+}
+
+/**
+ * Write `text` beside `file` and rename it over; the temporary file never outlives a failure. An existing `file` keeps
+ * its permission bits (r1 C4): the temporary file is created with them and, on POSIX, chmod-ed to them before the
+ * rename, as the umask can clear bits the create asked for. Windows ACLs are not copied: the new file inherits its
+ * folder's permissions, which under the user's profile are the user's own.
+ */
 function writeAtomically(fs, dir, file, text, platform, sleep) {
   const tmpFile = path.join(dir, `.amicus-package-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`);
   try {
-    fs.writeFileSync(tmpFile, text, { flag: 'wx' });
+    const mode = modeOf(fs, file);
+    fs.writeFileSync(tmpFile, text, mode === undefined ? { flag: 'wx' } : { flag: 'wx', mode });
+    if (mode !== undefined && platform !== 'win32') { fs.chmodSync(tmpFile, mode); }
     renameWithRetry(fs, tmpFile, file, platform, sleep);
   } catch (err) {
     try { fs.unlinkSync(tmpFile); } catch { /* it may never have been created */ }
