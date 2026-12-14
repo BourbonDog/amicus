@@ -21,6 +21,8 @@ function realDeps() {
     summarizeDoctor: (c) => require('./utils/doctor-summary').summarizeDoctor(c),
     print: (l) => process.stdout.write(`${l}\n`),
     emitJson: (o) => process.stdout.write(`${JSON.stringify(o, null, 2)}\n`),
+    // K2: through the one guarded entry, so an init killed while npm runs stops npm first.
+    prepareEngine: (o) => require('./utils/engine-prepare-cli').prepareGuarded(o),
   };
 }
 
@@ -48,6 +50,31 @@ function runStep(steps, key, fn) {
 }
 
 /**
+ * Prepare the engine's config folders (utils/engine-prepare.js :: prepareEngine, through the guarded entry
+ * utils/engine-prepare-cli.js :: prepareGuarded). Notices are printed as
+ * `  Notice: <line>` unless --json (stdout is the JSON; the step value carries the result). A ready or
+ * prepared result is worded by utils/doctor-engine-prepare-check.js :: preparedMessage, as `doctor --fix`
+ * words it: a folder amicus cannot write is named as skipped, never as prepared. Never throws.
+ * @returns {Promise<string>} 'already prepared' | 'prepared in <N> s' (either naming any skipped folder) |
+ *   'failed: <cause>' | 'turned off'
+ */
+async function prepareEngineStep(d, args) {
+  try {
+    const check = require('./utils/doctor-engine-prepare-check');
+    // The doctor row's off switch (preparationOff): the real process.env's AMICUS_ENGINE_PREPARE=0 holds
+    // whatever the deps carry, and nothing is prepared or read.
+    if (check.preparationOff(d)) { return 'turned off'; }
+    const notify = args.json ? () => {} : (line) => d.print(`  Notice: ${line}`);
+    const r = await d.prepareEngine({ notify });
+    if (r.state === 'disabled') { return 'turned off'; }
+    if (r.state === 'failed' || r.state === 'skipped') { return `failed: ${r.cause}`; }
+    return check.preparedMessage(r, d);
+  } catch (e) {
+    return `failed: ${e.message}`;
+  }
+}
+
+/**
  * @param {{_:string[], claude?:boolean, desktop?:boolean, json?:boolean}} args
  * @param {object} [deps] DI overrides (reg/runDoctorChecks/summarizeDoctor/print/emitJson)
  * @returns {Promise<number>} exit code (0 ok, 1 a target genuinely failed)
@@ -63,6 +90,9 @@ async function handleInit(args, deps = {}) {
   if (both || args.claude) { ok = runStep(steps, 'claudeCode', () => d.reg.registerClaudeCode()) && ok; }
   if (both || args.desktop) { ok = runStep(steps, 'claudeDesktop', () => d.reg.registerClaudeDesktop()) && ok; }
   ok = runStep(steps, 'legacyMigration', () => { d.reg.migrateLegacyMcp(); }) && ok;
+
+  // The engine's one-time preparation: never changes `ok` (registration is what init is for).
+  steps.engine = await prepareEngineStep(d, args);
 
   // Guarded polish: a bug in the doctor check / summary formatting must never
   // crash `init` itself — registration already happened above; the summary
