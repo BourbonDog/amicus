@@ -1,9 +1,8 @@
 // tests/model-tiers.test.js
 'use strict';
 
-const { TIERS, resolveTier, tierOf, inTier } = require('../src/utils/model-tiers');
-const { toDefaultAliases, familyIdPattern } = require('../src/utils/curated-models');
-const googleCatalog = require('./fixtures/google-catalog-2026-12.json');
+const { TIERS, resolveTier } = require('../src/utils/model-tiers');
+const { toDefaultAliases } = require('../src/utils/curated-models');
 
 const row = id => ({ id, name: id, contextLength: 1, pricing: { prompt: '0' } });
 
@@ -212,68 +211,5 @@ describe('resolveTier — gateway-only vendors delegate to the curated flagship'
   });
   test('an invalid tier still returns null for a gateway-only vendor (validation is not skipped)', () => {
     expect(resolveTier('x-ai', 'not-a-tier', [])).toBeNull();
-  });
-});
-
-describe('resolveTier — google, Gemini 4 and anchored patterns (B-RC-8)', () => {
-  const rows = ids => ids.map(row);
-  const picks = catalog => ['economy', 'balanced', 'frontier'].map(t => resolveTier('google', t, catalog));
-
-  test.each([
-    ['direct-only', googleCatalog.direct, 'google/'],
-    ['openrouter-only', googleCatalog.openrouter, 'openrouter/google/'],
-    ['both', [...googleCatalog.direct, ...googleCatalog.openrouter], 'google/'],
-  ])('the measured catalogs pick Flash-Lite 3.5, Hydrogen and Neon (%s)', (_name, ids, prefix) => {
-    expect(picks(rows(ids))).toEqual([
-      prefix + 'gemini-3.5-flash-lite', prefix + 'gemini-4-hydrogen', prefix + 'gemini-4-neon',
-    ]);
-  });
-
-  test.each([
-    'gemini-9.9-flash-tts', 'gemini-9.9-flash-tts-preview', 'gemini-9.9-pro-customtools', 'gemini-9.9-flash:batch',
-    'gemini-9.9-flash-image', 'gemini-9.9-flash-live-preview', 'gemini-9.9-flash-lite-image',
-  ])('a variant is never picked, even with the highest version (%s)', variant => {
-    const catalog = rows([...googleCatalog.direct, 'google/' + variant]);
-    expect(picks(catalog)).toEqual(picks(rows(googleCatalog.direct)));
-  });
-
-  test('the tier patterns are the alias patterns', () => {
-    expect(TIERS.google.balanced).toBe(familyIdPattern('gemini'));
-    expect(TIERS.google.frontier).toBe(familyIdPattern('gemini-pro'));
-    expect(familyIdPattern('no-such-alias')).toBeNull();
-  });
-
-  test('Carbon and Argon are never picked', () => {
-    for (const tier of ['economy', 'balanced', 'frontier']) {
-      for (const id of ['gemini-4-carbon', 'gemini-4-argon']) { expect(TIERS.google[tier].test(id)).toBe(false); }
-    }
-  });
-});
-
-describe('tierOf', () => {
-  test.each([
-    ['google', 'google/gemini-3.8-flash', 'balanced'],
-    ['google', 'openrouter/google/gemini-3.1-pro-preview', 'frontier'],
-    ['google', 'google/gemini-3.5-flash-lite', 'economy'],
-    ['google', 'google/gemini-3.1-pro-preview-customtools', null],
-    ['deepseek', 'deepseek/deepseek-v4', null], // economy and balanced share the pattern
-    ['mystery', 'mystery/model-1', null],
-  ])('%s %s -> %s', (vendor, id, tier) => {
-    expect(tierOf(vendor, id)).toBe(tier);
-  });
-});
-
-describe('inTier (one tier\'s own patterns, no cross-tier fallback)', () => {
-  test.each([
-    ['deepseek', 'balanced', 'deepseek/deepseek-v4', true], // in both economy and balanced: tierOf says null, inTier says yes
-    ['deepseek', 'economy', 'deepseek/deepseek-v4', true],
-    ['anthropic', 'balanced', 'openrouter/anthropic/claude-sonnet-5', true],
-    ['anthropic', 'balanced', 'anthropic/claude-opus-5', false],
-    ['anthropic', 'nope', 'anthropic/claude-opus-5', false],
-    ['anthropic', 'economy', null, false],
-    ['mystery', 'economy', 'mystery/model-1', false],
-    ['constructor', 'economy', 'constructor/x', false], // an inherited key is not a TIERS vendor
-  ])('%s %s %s -> %s', (vendor, tier, id, want) => {
-    expect(inTier(vendor, tier, id)).toBe(want);
   });
 });

@@ -26,7 +26,7 @@
 
 const { pickCurrent } = require('./quick-picks');
 const { isDirectProvider, splitVendorId } = require('./provider-registry');
-const { toDefaultAliases, listCuratedRoutes, familyIdPattern } = require('./curated-models');
+const { toDefaultAliases, listCuratedRoutes } = require('./curated-models');
 
 /**
  * Tier pattern table: each tier holds a regex — or an ORDERED regex list,
@@ -55,11 +55,9 @@ const TIERS = {
     frontier: [/^gpt-[\d.]+-sol$/, /^gpt-[\d.]+-sol-pro$/, /^gpt-[\d.]+-pro$/],
   },
   google: {
-    // Anchored: no tier ever picks a TTS, image, live, -customtools or :batch variant. balanced and
-    // frontier ARE the `gemini` and `gemini-pro` alias patterns (Gemini 4: Hydrogen, Neon).
-    economy: /^gemini-[\d.]+-flash-lite(-preview|-latest)?$/,
-    balanced: familyIdPattern('gemini'),
-    frontier: familyIdPattern('gemini-pro'),
+    economy: /^gemini-[\d.]+-flash-lite/,
+    balanced: /^gemini-[\d.]+-flash(?!-lite)/,
+    frontier: /^gemini-[\d.]+-pro/,
   },
   deepseek: {
     economy: /^deepseek-v[\d.]+$/,
@@ -138,33 +136,4 @@ function resolveTier(vendor, tier, catalog) {
   return null;
 }
 
-/**
- * Does a model id match one tier's own patterns, by pattern alone (no catalog,
- * so none of resolveTier's cross-tier fallback)? Strips a leading
- * `openrouter/` and `<vendor>/` first. False for a vendor with no TIERS entry,
- * an unknown tier or an id that is not a string.
- * @param {string} vendor
- * @param {'economy'|'balanced'|'frontier'} tier
- * @param {string} modelId
- * @returns {boolean}
- */
-function inTier(vendor, tier, modelId) {
-  if (!Object.prototype.hasOwnProperty.call(TIERS, vendor) || !TIER_ORDER.includes(tier) || typeof modelId !== 'string') { return false; }
-  const segment = modelId.replace(/^openrouter\//, '').replace(new RegExp('^' + vendor + '/'), '');
-  return [].concat(TIERS[vendor][tier]).some((re) => re.test(segment));
-}
-
-/**
- * Which tier a model id names, by pattern alone (inTier over each tier). Null
- * when it matches no tier, more than one (deepseek's economy and balanced
- * share a pattern), or the vendor has no TIERS entry.
- * @param {string} vendor
- * @param {string} modelId
- * @returns {'economy'|'balanced'|'frontier'|null}
- */
-function tierOf(vendor, modelId) {
-  const hits = TIER_ORDER.filter((t) => inTier(vendor, t, modelId));
-  return hits.length === 1 ? hits[0] : null;
-}
-
-module.exports = { TIERS, TIER_ORDER, resolveTier, tierOf, inTier };
+module.exports = { TIERS, TIER_ORDER, resolveTier };

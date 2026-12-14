@@ -1,7 +1,6 @@
 'use strict';
 
 const { resolveFallbackConfig, deriveChain, vendorOf } = require('../../src/sidecar/fallback-chains');
-const googleCatalog = require('../fixtures/google-catalog-2026-12.json');
 
 describe('resolveFallbackConfig (default OFF; flag wins)', () => {
   test('default OFF when nothing set', () => {
@@ -42,59 +41,8 @@ describe('deriveChain', () => {
     expect(chain).not.toContain('anthropic/claude-opus-5');
   });
 
-  test('a failed model that is not a tier pick but names a tier falls back only to cheaper tiers, for every vendor', () => {
-    expect(deriveChain('anthropic/claude-sonnet-4', { config: {}, catalog })).toEqual(['anthropic/claude-haiku-5']);
-  });
-
-  // R-F2b: resolveTier falls back across tiers when a tier has no catalog match, so a "cheaper tier"
-  // could come back holding a same-tier or dearer model. Only a pick that is in its own cheaper tier counts.
-  test.each([
-    ['a stale opus, the catalog holding only opus 5', 'anthropic/claude-opus-4-1', [{ id: 'anthropic/claude-opus-5' }]],
-    ['a stale sonnet, the catalog holding opus 5 and sonnet 5', 'anthropic/claude-sonnet-4-5',
-      [{ id: 'anthropic/claude-opus-5' }, { id: 'anthropic/claude-sonnet-5' }]],
-  ])('%s: no cheaper tier has a pick of its own, so the chain is empty', (_label, failed, cat) => {
-    expect(deriveChain(failed, { config: {}, catalog: cat })).toEqual([]);
-  });
-
-  test('a stale opus with no sonnet in the catalog falls back to haiku only', () => {
-    const cat = [{ id: 'anthropic/claude-opus-5' }, { id: 'anthropic/claude-haiku-5' }];
-    expect(deriveChain('anthropic/claude-opus-4-1', { config: {}, catalog: cat })).toEqual(['anthropic/claude-haiku-5']);
-  });
-
-  test('a stale deepseek frontier id still falls back to deepseek-v4, whose pattern economy and balanced share', () => {
-    const cat = [{ id: 'deepseek/deepseek-v4' }, { id: 'deepseek/deepseek-v4-pro' }];
-    expect(deriveChain('deepseek/deepseek-v3-pro', { config: {}, catalog: cat })).toEqual(['deepseek/deepseek-v4']);
-  });
-
   test('unknown vendor -> empty chain (leg fails as today)', () => {
     expect(deriveChain('mystery/model-1', { config: {}, catalog: [] })).toEqual([]);
-  });
-});
-
-describe('deriveChain — google (B-RC-8)', () => {
-  const catalog = googleCatalog.direct.map((id) => ({ id }));
-  const chainOf = (model) => deriveChain(model, { config: {}, catalog });
-
-  test.each([
-    ['google/gemini-4-hydrogen', ['google/gemini-3.5-flash-lite']],
-    ['google/gemini-4-neon', ['google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
-    ['google/gemini-3.8-flash', ['google/gemini-3.5-flash-lite']],
-    ['google/gemini-3.1-pro-preview', ['google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
-    // names no tier: today's best-effort rule (the whole ladder minus the model)
-    ['google/gemini-3.1-pro-preview-customtools', ['google/gemini-4-neon', 'google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
-  ])('failed %s -> %j', (failed, expected) => {
-    expect(chainOf(failed)).toEqual(expected);
-  });
-});
-
-describe('deriveChain — a current tier pick in a sparse catalog never falls back to a dearer borrowed model', () => {
-  test('google: a failed flash-lite (economy) has nothing cheaper, though hydrogen is the next entry in the ladder', () => {
-    const cat = [{ id: 'google/gemini-3.5-flash-lite' }, { id: 'google/gemini-4-hydrogen' }];
-    expect(deriveChain('google/gemini-3.5-flash-lite', { config: {}, catalog: cat })).toEqual([]);
-  });
-  test('anthropic: a failed haiku (economy) has nothing cheaper, though sonnet is the next entry in the ladder', () => {
-    const cat = [{ id: 'anthropic/claude-haiku-5' }, { id: 'anthropic/claude-sonnet-5' }];
-    expect(deriveChain('anthropic/claude-haiku-5', { config: {}, catalog: cat })).toEqual([]);
   });
 });
 

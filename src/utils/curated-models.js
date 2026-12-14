@@ -22,24 +22,25 @@ const { loadCuratedPins } = require('./curated-pins');
 
 /**
  * Wizard quick-pick families. `idPattern` matches the model segment after
- * `<vendorPath>/` (openrouter ns) or `<provider>/` (direct ns). `directProviders` lists direct
- * namespaces the quick-picks resolver may resolve live from the catalog. Beyond `openrouter`, a
- * per-provider route in the family's pin (curated-pins.json) is OPTIONAL: when absent and the
- * catalog cannot resolve that namespace, the direct route is omitted (no pinned guess is better
- * than a wrong one).
- * `gpt`'s pattern intentionally matches a plain numeric flagship id (gpt-5.5, gpt-6) OR that id's
- * `-terra` tier variant (gpt-5.6-terra), and excludes every other suffixed variant
- * (-pro/-mini/-codex/-sol/-luna) — see the tier-semantics comment on the entry below.
+ * `<vendorPath>/` (openrouter ns) or `<provider>/` (direct ns).
+ * `directProviders` lists direct namespaces the quick-picks resolver may
+ * resolve live from the catalog. Beyond `openrouter`, a per-provider route
+ * in the family's pin (curated-pins.json) is OPTIONAL: when absent and the
+ * catalog cannot resolve that namespace, the direct route is omitted (no
+ * pinned guess is better than a wrong one).
+ * `gpt`'s pattern intentionally matches a plain numeric flagship id
+ * (gpt-5.5, gpt-6) OR that id's `-terra` tier variant (gpt-5.6-terra), and
+ * excludes every other suffixed variant (-pro/-mini/-codex/-sol/-luna) —
+ * see the tier-semantics comment on the entry below.
  */
 const FAMILIES = [
-  // Gemini 4 tiers: gemini -> hydrogen, gemini-pro -> neon (owner ruling 2026-12-11; see the pins' ruling text).
   { alias: 'gemini', label: 'Gemini Flash-class', blurb: 'fast, large context',
     vendorPath: 'google',
-    idPattern: /^gemini-[\d.]+-(flash(-preview|-exp|-latest)?|hydrogen)$/,
+    idPattern: /^gemini-[\d.]+-flash(-preview|-exp|-latest)?$/,
     directProviders: ['google'] },
   { alias: 'gemini-pro', label: 'Gemini Pro-class', blurb: 'advanced reasoning',
     vendorPath: 'google',
-    idPattern: /^gemini-[\d.]+-(pro(-preview|-exp|-latest)?|neon)$/,
+    idPattern: /^gemini-[\d.]+-pro(-preview|-exp|-latest)?$/,
     directProviders: ['google'] },
   // 5.6 split the flagship into tiers: sol (premium, $5/$30), terra (mid,
   // $1/$6), luna (economy, $0.10/$0.60), each with a -pro sibling, plus the
@@ -61,9 +62,6 @@ const FAMILIES = [
     directProviders: ['deepseek'] },
 ];
 const FAMILY_ALIASES = new Set(FAMILIES.map(f => f.alias));
-
-/** A family's `idPattern` (null for an unknown alias), read from FAMILIES with no pins loaded. */
-function familyIdPattern(alias) { const f = FAMILIES.find(x => x.alias === alias); return f ? f.idPattern : null; }
 
 /**
  * @param {string} alias a family alias
@@ -295,6 +293,6 @@ function sameModel(a, b) {
 }
 
 module.exports = {
-  getFamilies, familyIdPattern, toDefaultAliases, stripGatewayPrefix, listCuratedRoutes, toGatewayRoutes,
+  getFamilies, toDefaultAliases, stripGatewayPrefix, listCuratedRoutes, toGatewayRoutes,
   directFormProvenance, DIVERGENT_VENDORS, sameModel
 };

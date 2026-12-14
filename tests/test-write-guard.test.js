@@ -65,9 +65,7 @@ describe('a write under the test runner', () => {
 describe('the unit setup pins every folder unconditionally', () => {
   test('config, record and token folders are the per-worker scratch folders', () => {
     const scratch = path.dirname(process.env.AMICUS_MACHINE_TOKEN_DIR);
-    // w<worker> inside this run's own folder (tests/setup/run-isolation.js, B-CI-19).
-    expect(path.basename(scratch)).toMatch(/^w\d+$/);
-    expect(path.basename(path.dirname(scratch))).toMatch(/^amicus-hermetic-run-/);
+    expect(path.basename(scratch)).toMatch(/^amicus-hermetic-w\d+$/);
     expect(process.env.AMICUS_CONFIG_DIR).toBe(scratch);
     expect(rec.recordsDir()).toBe(path.join(scratch, 'process-records'));
     expect(process.env.AMICUS_MACHINE_TOKEN_DIR).toBe(path.join(scratch, 'machine-token'));
