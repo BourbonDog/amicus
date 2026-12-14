@@ -31,6 +31,7 @@ const { engineVersion } = require('../src/utils/engine-prepare-folder');
 const NPM_10 = '10.9.11'; // newest 10.9.x (npm view npm@10.9 version, 2026-12-13): Node 22's line, CI's
 const NPM_11 = '11.16.0';
 const FOLDER_MODULE = path.resolve(__dirname, '../src/utils/engine-prepare-folder.js');
+const MARKER_MODULE = path.resolve(__dirname, '../src/utils/engine-prepare-marker.js');
 const PROGRAM_PATH_MODULE = path.resolve(__dirname, '../src/utils/program-path.js');
 const PLUGIN = '@opencode-ai/plugin';
 const MARK = 'ENGINE_PREPARE_SAVE_TYPES_RESULT ';
@@ -79,6 +80,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { runNpmInstall, isFolderPrepared } = require(${JSON.stringify(FOLDER_MODULE)});
+const { isFolderComplete, MARKER_FILE } = require(${JSON.stringify(MARKER_MODULE)});
 const { commandFor } = require(${JSON.stringify(PROGRAM_PATH_MODULE)});
 
 function npm(args, cwd, timeout) {
@@ -102,6 +104,8 @@ runNpmInstall(${JSON.stringify(folder)}, { version: ${JSON.stringify(version)}, 
   console.log(${JSON.stringify(MARK)} + JSON.stringify({
     npmVersion, control: controlOut, result, pkg: readPkg(${JSON.stringify(folder)}),
     prepared: isFolderPrepared(${JSON.stringify(folder)}),
+    complete: isFolderComplete(${JSON.stringify(folder)}),
+    marker: fs.existsSync(path.join(${JSON.stringify(folder)}, MARKER_FILE)),
     pluginFiles: fs.existsSync(path.join(${JSON.stringify(folder)}, 'node_modules', ${JSON.stringify(PLUGIN)}, 'package.json')),
   }));
 });
@@ -182,9 +186,11 @@ describe.each([NPM_10, NPM_11])('every .npmrc save type ends prepared (npm %s)',
         }
         if (out.result.ok !== true) { throw new Error(`runNpmInstall failed (${out.result.cause || 'no cause recorded'}):\n${log}`); }
         // The whole package.json: the plugin in dependencies and nowhere else, and nothing foreign (no name added, no
-        // `file:` self entry, R-E6); the plugin's own files in the folder's node_modules.
-        expect({ case: c.name, ok: out.result.ok, prepared: out.prepared, pluginFiles: out.pluginFiles, pkg: out.pkg })
-          .toStrictEqual({ case: c.name, ok: true, prepared: true, pluginFiles: true, pkg: c.want(version) });
+        // `file:` self entry, R-E6); the plugin's own files in the folder's node_modules. Complete by the one readiness
+        // rule (engine-prepare-marker.js :: isFolderComplete), and the unfinished-preparation marker gone: this real
+        // npm's verified success removed it (B-ENG-10 (a)), not merely a later package-lock.json superseding it.
+        expect({ case: c.name, ok: out.result.ok, prepared: out.prepared, complete: out.complete, marker: out.marker, pluginFiles: out.pluginFiles, pkg: out.pkg })
+          .toStrictEqual({ case: c.name, ok: true, prepared: true, complete: true, marker: false, pluginFiles: true, pkg: c.want(version) });
         if (root) {
           // the workspace root is left alone: its package.json byte for byte, and no node_modules or lock of npm's
           expect({

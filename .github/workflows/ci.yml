@@ -295,7 +295,9 @@ jobs:
     # already in devDependencies, and the folder inside a parent workspace root,
     # plus a positive control of the old command shape; each must end prepared
     # with package.json exactly as expected (B-ENG-9); about 85 s locally for both
-    # npms (spawn 180 s per case, npm 60 s inside it; jest's limit is their sum).
+    # npms (spawn 180 s per case, npm 60 s inside it; jest's limit, per npm
+    # version, is the pinned npm's 120 s install plus seven cases at 180 s plus
+    # 60 s: 24 min).
     #
     # DO NOT ADD SECRETS TO THIS JOB. Paid suites belong on the human-initiated
     # rail in integration-live.yml. The keyless wrapper would scrub any key
@@ -319,9 +321,10 @@ jobs:
     # this 4-vCPU runner). On the times above, even one after another and with the
     # engine-prepare canary as slow as the session-title canary's 175 s, the
     # canaries take about 9 min, and the two npm guards under 2 min more, so 15
-    # minutes is headroom, not a tight bound. Every
-    # canary at its own timeout at once would not fit; that was already so before
-    # the engine-prepare canary.
+    # minutes is headroom, not a tight bound. Not every file at its own limit
+    # would fit: neither every canary at its own timeout at once (already so
+    # before the engine-prepare canary) nor the npm guards at theirs (the
+    # npm-exec guard's jest 300 s, the save-types guard's 24 min per npm version).
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
