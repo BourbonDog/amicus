@@ -303,6 +303,7 @@ src/
 │   ├── engine-path-first.js  # The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH.
 │   ├── engine-prepare-cli.js  # The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits
 │   ├── engine-prepare-folder.js  # The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)).
+│   ├── engine-prepare-lines.js  # The lines engine preparation says (BACKLOG B-CL-32 (a), B-ENG-10 (a)), split out of engine-prepare.js to keep that file under the 300-line gate.
 │   ├── engine-prepare-lock.js  # One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under
 │   ├── engine-prepare-manifest.js  # Declares the engine's plugin package in a config folder's package.json `dependencies`, so one npm run installs what the file says.
 │   ├── engine-prepare-marker.js  # The unfinished-preparation marker: a dotfile in an engine folder from just before amicus's npm starts until a verified success, so a preparation that stops half-way is never read as prepared (BACKLOG B-ENG-10 (a)).
@@ -962,6 +963,7 @@ evals/
 | `utils/engine-path-first.js` | The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH. | `withEngineFirstOnPath()`, `engineFolderRefusal()`, `refuseEngineFolder()`, `ENGINE_COMMAND`, `ENGINE_FILE_EXCEPTIONS` |
 | `utils/engine-prepare-cli.js` | The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits | `prepareBeforeEngineStart()`, `prepareGuarded()`, `_resetForTests()` |
 | `utils/engine-prepare-folder.js` | The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)). | `engineFolders()`, `isFolderPrepared()`, `isFolderWritable()`, `isFolderWritableWithoutCreating()`, `NPM_ARGS()` |
+| `utils/engine-prepare-lines.js` | The lines engine preparation says (BACKLOG B-CL-32 (a), B-ENG-10 (a)), split out of engine-prepare.js to keep that file under the 300-line gate. | `LINES` |
 | `utils/engine-prepare-lock.js` | One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under | `lockKey()`, `lockHeld()`, `takeFolderLock()`, `takeLock()`, `isLockLive()` |
 | `utils/engine-prepare-manifest.js` | Declares the engine's plugin package in a config folder's package.json `dependencies`, so one npm run installs what the file says. | `declarePlugin()`, `PLUGIN`, `VERSION`, `engineVersion()` |
 | `utils/engine-prepare-marker.js` | The unfinished-preparation marker: a dotfile in an engine folder from just before amicus's npm starts until a verified success, so a preparation that stops half-way is never read as prepared (BACKLOG B-ENG-10 (a)). | `MARKER_FILE`, `markUnfinished()`, `clearUnfinished()`, `isUnfinished()`, `isFolderComplete()` |
