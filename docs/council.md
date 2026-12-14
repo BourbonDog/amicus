@@ -1222,6 +1222,8 @@ every seat failed, a provider was down, or the cost ceiling was reached before t
 as passing a required check, so a provider outage would otherwise let an unreviewed pull request merge. Run the
 review again to clear it.
 
+The OpenRouter credit preflight counts the key's whole remaining money for its own run, so runs started at the same time share that money and can each pass the preflight and still run the key dry together; start council runs one at a time when the key is low. The module ships in the package, so the Action shows the "share this money" clause in the preflight message only once the release carrying it is published (the workflow installs the released amicus).
+
 | `fail_on` | `Ship it` | `Fix these first` | `Fundamental rethink` | no verdict |
 | --- | --- | --- | --- | --- |
 | `none` | success | success | success | success |

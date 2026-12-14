@@ -467,3 +467,37 @@ describe('#256 decideCreditPreflight', () => {
     });
   });
 });
+
+describe('B-CI-36 (d): runs started together share the money', () => {
+  const CLAUSE = 'remains (runs started at the same time share this money)';
+  const lim = (n) => ({ credit: credit({ limitRemaining: n }), balance: balance(n) });
+  const CASES = [
+    ['refuse: nothing left', 'refuse', () => decide(lim(0))],
+    ['refuse: below the cheapest seat', 'refuse', () => decide(lim(0.8))],
+    ['refuse: below one cent', 'refuse', () => decide({ ...lim(0.005), reservation: CHEAP_BENCH })],
+    ['warn: below the dearest seat', 'warn', () => decide({ ...lim(0.5),
+      reservation: priced({ cheapestSeatUsd: 0.02, dearestSeatUsd: 0.96, waveUsd: 1.0 }) }, '10.00')],
+    ['warn: below the first wave', 'warn', () => decide({ ...lim(0.5),
+      reservation: priced({ cheapestSeatUsd: 0.1, dearestSeatUsd: 0.2, waveUsd: 1.0 }) }, '10.00')],
+    ['warn: below the chair', 'warn', () => decide({ ...lim(0.5),
+      reservation: priced({ cheapestSeatUsd: 0.01, dearestSeatUsd: 0.02, waveUsd: 0.1, chairUsd: 0.64 }) }, '10.00')],
+    ['clamp', 'clamp', () => decide({ ...lim(1.5), reservation: CHEAP_BENCH })],
+    ['ok', 'ok', () => decide()],
+  ];
+
+  test.each(CASES)('%s quotes the amount with the sharing clause', (_name, outcome, run) => {
+    const d = run();
+    expect(d.outcome).toBe(outcome);
+    expect(d.message).toContain(CLAUSE);
+  });
+
+  test.each([
+    ['the balance probe unanswered', () => decide({ balance: UNCHECKED_BALANCE })],
+    ['the bench unpriced', () => decide({ reservation: UNPRICED })],
+    ['the key probe unanswered', () => decide({ credit: UNCHECKED_CREDIT })],
+  ])('%s quotes no amount and so no sharing clause', (_name, run) => {
+    const d = run();
+    expect(d.outcome).toBe('warn');
+    expect(d.message).not.toContain('share this money');
+  });
+});
