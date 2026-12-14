@@ -11,8 +11,9 @@ name: CI Alias Pin Drift
 # both live and every gate stayed green, because the id still existed.
 #
 # Scheduled, not a PR gate: a pin goes stale when a vendor ships, which has
-# nothing to do with any PR here. Drift opens (or refreshes) an issue rather
-# than only reddening a run, so the bump lands in someone's queue.
+# nothing to do with any PR here. A failed audit (drift, a missing pin or an
+# unused hold) opens (or refreshes) an issue rather than only reddening a run,
+# so the fix lands in someone's queue.
 #
 # A pin kept on purpose is a HOLD in .github/amicus-ci-alias-holds.json, not a
 # bump: the audit prints it every week as HELD and does not fail on it. A hold
@@ -60,24 +61,32 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Open or refresh the bump issue
+      - name: Open or refresh the audit issue
         if: steps.audit.outputs.code == '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: 'CI alias pins are behind the catalog'
+          # Neutral on purpose (r2 A3): the audit exits 1 for drift, a missing
+          # (delisted) pin or an unused hold, so neither the title nor the lead
+          # may say the pins are behind. tests/scripts/alias-pin-drift-workflow.test.js
+          TITLE: 'CI alias pin audit needs attention'
         run: |
           # No heredoc: its body would have to sit at column 0 to satisfy the
           # shell, which terminates the YAML block scalar. No backtick or $ inside
           # a single-quoted string either — that is SC2016, which fails the quality
           # gate. Hence plain echo lines and ~~~ fences instead of ``` ones.
           {
-            echo 'The weekly audit found newer siblings for one or more pins in'
-            echo '.github/amicus-ci-aliases.json — bump them there. council-review.yml'
-            echo 'reads that file from the base ref at run time, so merging is enough.'
+            echo 'The weekly audit of .github/amicus-ci-aliases.json failed. What to do for each kind of line that fails it:'
             echo
-            echo 'To keep a pin on purpose instead, add a hold for it to'
-            echo '.github/amicus-ci-alias-holds.json. An UNUSED HOLD line means a hold'
-            echo 'no longer matches the map or the catalog: remove it from that file.'
+            echo '- DRIFTED: the catalog lists a newer sibling of the pin. Bump the pin in'
+            echo '  .github/amicus-ci-aliases.json; council-review.yml reads that file from the'
+            echo '  base ref at run time, so merging is enough. To keep the pin on purpose'
+            echo '  instead, add a hold for it to .github/amicus-ci-alias-holds.json.'
+            echo '- MISSING: the catalog does not list the pin (delisted?). Point it at a'
+            echo '  model the catalog lists, in .github/amicus-ci-aliases.json.'
+            echo '- UNUSED HOLD: a hold no longer matches the map or the catalog. Remove it'
+            echo '  from .github/amicus-ci-alias-holds.json.'
+            echo
+            echo 'A HELD line is a pin kept on purpose: it does not fail the audit.'
             echo
             echo '~~~'
             cat pins.txt
@@ -89,13 +98,13 @@ jobs:
             --json number --jq '.[0].number // empty')"
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --body-file issue-body.md
-            echo "::notice::refreshed existing bump issue #${EXISTING}"
+            echo "::notice::refreshed existing audit issue #${EXISTING}"
           else
             gh issue create --title "$TITLE" --body-file issue-body.md --label dependencies \
               || gh issue create --title "$TITLE" --body-file issue-body.md
           fi
 
-      - name: Fail the run when pins are stale
+      - name: Fail the run when the audit fails
         if: steps.audit.outputs.code != '0'
         # Through env, not interpolated into the script body: actionlint's
         # shellcheck pass rewrites inline ${{ }} into a placeholder token, and
