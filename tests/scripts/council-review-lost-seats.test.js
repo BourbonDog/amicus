@@ -247,10 +247,46 @@ describe('B-CI-11 — the lost-seat program (harvested, run with node)', () => {
       .toEqual(['- wave `a1, b1`: `wave died`']);
   });
 
+  const fl = (seat, why, extra = {}) => ({ channel: 'findings-lost', kind: 'degrade', what: `seat ${seat}'s findings did not reach the tally`,
+    why, effect: 'e', data: { seat, repairWaveIds: ['x-p1'], repairs: [], skipped: [], ...extra } });
+
+  test('a findings-lost record is listed with its cause', () => {
+    const why = "its review's findings block did not validate (NO_FENCED_BLOCK) and both findings repairs failed: Key limit exceeded (monthly limit). Manage it using https://openrouter.ai/workspaces/default/keys/<redacted> \$50.00 of \$50.00 used; "
+      + 'f6fea12a-p2 ended error: '.repeat(20);
+    const md = causes([fl('deepseek', why)]);
+    expect(md.split('\n')[0]).toBe('### Lost seats and lost findings (cause as recorded)');
+    const out = lines(md);
+    expect(out).toHaveLength(1);
+    const prefix = '- seat `deepseek`: reviewed, but its findings did not reach the tally: `';
+    expect(out[0].startsWith(prefix)).toBe(true);
+    expect(out[0].endsWith('…`')).toBe(true);
+    expect(Array.from(out[0].slice(prefix.length, -1))).toHaveLength(300);
+    expect(out[0]).toContain('NO_FENCED_BLOCK');
+  });
+
+  test('a findings-lost cause is made inert like any other', () => {
+    expect(lines(causes([fl('d', 'see @x <b>hi</b> `tick`\nnext')])))
+      .toEqual(["- seat `d`: reviewed, but its findings did not reach the tally: `see @x <b>hi</b> 'tick' next`"]);
+  });
+
+  test('dead seats and lost findings share the heading and the cap', () => {
+    const recs = [...Array.from({ length: 7 }, (_, i) => dl(`d${i}`, 'x')), ...Array.from({ length: 6 }, (_, i) => fl(`f${i}`, 'y'))];
+    const out = lines(causes(recs));
+    expect(out).toHaveLength(13);
+    expect(out.slice(0, 7).every((l) => l.startsWith('- seat `d'))).toBe(true);
+    expect(out.slice(7, 12).every((l) => l.startsWith('- seat `f'))).toBe(true);
+    expect(out[12]).toBe('- …and 1 more lost-seat or lost-findings records: see the evidence artifact');
+  });
+
+  test('a findings-lost record with no seat is not listed', () => {
+    expect(causes([fl(undefined, 'y'), fl('', 'y'), fl(5, 'y'), { channel: 'findings-lost', kind: 'degrade', why: 'y' },
+      { ...fl('s', 'y'), kind: 'info' }, { ...fl('s', 'y'), data: ['s'] }])).toBe('');
+  });
+
   test('more than 12 lost records: 12 lines and one pointer to the artifact', () => {
     const out = lines(causes(Array.from({ length: 14 }, (_, i) => dl(`s${i}`, 'x'))));
     expect(out).toHaveLength(13);
-    expect(out[12]).toBe('- …and 2 more lost-seat records: see the evidence artifact');
+    expect(out[12]).toBe('- …and 2 more lost-seat or lost-findings records: see the evidence artifact');
   });
 });
 
@@ -400,7 +436,7 @@ maybe(`B-CI-11 — at the destination: the final comment body (bash with GNU sed
       return fs.readFileSync(path.join(dir, 'comment.md'), 'utf8');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
-  const section = (body) => body.slice(body.indexOf('### Lost seats'), body.indexOf('\n---\n'));
+  const section = (body) => body.slice(body.indexOf('### Lost seats and lost findings'), body.indexOf('\n---\n'));
   const FALLBACK_FIXTURE_BYTES = 2309; // measured for THIS fixture's other fields only; the legal-domain worst case is pinned below
   const FOOTER = '_run complete · stage1:complete · run cost: unknown · models: glm,qwen,gpt,deepseek · seats reviewed: 2 of 4 · chair: gemini-pro · fail_on: rethink · [evidence artifact](https://example.invalid/run/1) · adjudicated council verdict_';
   const HOSTILE = [

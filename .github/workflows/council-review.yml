@@ -2655,14 +2655,21 @@ jobs:
           };
           const labelOf = (d) => (d.channel === 'dead-wave'
             ? (Array.isArray(d.data.models) ? d.data.models.join(', ') : '') : (d.data.seatId || d.data.seat || ''));
-          if (lost.length) {
-            console.log('### Lost seats (cause as recorded)');
+          // A seat that reviewed but whose findings never reached the tally (findings-lost.js): not a
+          // dead seat (the admission rule above is untouched), but a run with 0 tallied findings must
+          // not read as clean. Its cause is the record's `why`; it needs a string `data.seat`.
+          const findingsLost = degrades.filter((d) => plain(d) && (d.kind === undefined || d.kind === 'degrade') && plain(d.data)
+            && d.channel === 'findings-lost' && typeof d.data.seat === 'string' && d.data.seat.trim());
+          const entries = lost.map((d) => '- ' + (d.channel === 'dead-wave' ? 'wave ' : 'seat ') + inert(labelOf(d), LABEL_MAX) + ': ' + causeOf(d))
+            .concat(findingsLost.map((d) => '- seat ' + inert(d.data.seat, LABEL_MAX)
+              + ': reviewed, but its findings did not reach the tally: '
+              + (typeof d.why === 'string' && d.why.trim() ? inert(d.why, CAUSE_MAX) : 'no cause recorded')));
+          if (entries.length) {
+            console.log('### Lost seats and lost findings (cause as recorded)');
             console.log('');
-            for (const d of lost.slice(0, MAX_LINES)) {
-              console.log('- ' + (d.channel === 'dead-wave' ? 'wave ' : 'seat ') + inert(labelOf(d), LABEL_MAX) + ': ' + causeOf(d));
-            }
-            if (lost.length > MAX_LINES) {
-              console.log('- …and ' + (lost.length - MAX_LINES) + ' more lost-seat records: see the evidence artifact');
+            for (const line of entries.slice(0, MAX_LINES)) { console.log(line); }
+            if (entries.length > MAX_LINES) {
+              console.log('- …and ' + (entries.length - MAX_LINES) + ' more lost-seat or lost-findings records: see the evidence artifact');
             }
           }
           CAUSES

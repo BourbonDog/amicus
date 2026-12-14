@@ -1215,11 +1215,10 @@ not fall back, adds no line.
 up to 300 entries or 20,000 bytes, and says how many more were left out. A reviewer then knows which
 files exist even when the diff was cut to fit. The list is in the briefing with or without the copy.
 
-
 ### What the Council Review check reports
 
-The check's conclusion follows `fail_on` and the chair's verdict. A run that ends with no verdict (the chair or
-every seat failed, a provider was down) fails the check under `fix` and `rethink`: a neutral conclusion counts
+The check's conclusion follows `fail_on` and the chair's verdict. A run that ends with no verdict (for example the chair or
+every seat failed, a provider was down, or the cost ceiling was reached before the chair ran) fails the check under `fix` and `rethink`: a neutral conclusion counts
 as passing a required check, so a provider outage would otherwise let an unreviewed pull request merge. Run the
 review again to clear it.
 
@@ -1232,6 +1231,9 @@ review again to clear it.
 When there is no verdict, the verdict line in the comment and the check summary (`**Chair verdict:** none — <cause>`)
 and the check title (`VERDICT: none — <short cause> — Confirmed …`) quote the cause the run recorded. A run that
 recorded none says `no cause was recorded`.
+
+The comment's lost-seat section also lists seats that reviewed but whose findings did not reach the tally, with the
+cause the run recorded, so a run with no findings is not mistaken for a clean one.
 
 ### Debate mode
 
