@@ -1111,6 +1111,25 @@ describe('a folder a preparation left unfinished (B-ENG-10 (a))', () => {
     expect(fs.existsSync(markerOf(dir))).toBe(false); // the verified success removed it
   });
 
+  // R-E3b: another installer (the engine itself) finished after the marker: the folder passes the engine's skip test, holds
+  // the plugin's own package.json, and its package-lock.json is STRICTLY newer than the marker. The marker is superseded:
+  // treated as absent, never deleted by a reader.
+  test('a marker superseded by a later install: ready, no npm, the stale failure record cleared, the marker left', async () => {
+    marked();
+    const t0 = new Date(Date.now() - 3600000);
+    fs.utimesSync(markerOf(dir), t0, t0);
+    fs.utimesSync(path.join(dir, 'package-lock.json'), new Date(t0.getTime() + 10000), new Date(t0.getTime() + 10000));
+    expect(fs.existsSync(path.join(dir, 'node_modules', '@opencode-ai', 'plugin', 'package.json'))).toBe(true);
+    writeRecord({ at: Date.now() - 1000, cause: 'offline', folder: dir }); // inside the 24 h: only every folder prepared clears it
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
+    expect(calls.spawn).toEqual([]);
+    expect(calls.notify).toEqual([]);
+    expect(fs.existsSync(failureFile())).toBe(false); // ready() cleared it (H6a)
+    expect(fs.existsSync(markerOf(dir))).toBe(true); // a reader never deletes it; the next npm success does
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
+  });
+
   test('a marked folder is not ready for isEngineReady', () => {
     marked();
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(false);

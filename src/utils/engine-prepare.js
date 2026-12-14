@@ -22,13 +22,13 @@
  *   OUT_OF_TIME (R3), an npm timeout after this preparation spent part of its time on a lock wait or another folder's
  *   npm (R10: context's `spent`, never npm's rounded budget), and a lock this process left behind that it cannot remove
  *   (R7.1: engine-prepare-lock.js :: takeFolderLock, ELEFTBEHIND).
- * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder };
- *   engine-prepare-record.js); an npm failure is recorded before the folder's lock is released, and an npm that was
- *   aborted or interrupted (a Ctrl+C) is not recorded at all. For 24 h after it, runs do not retry unless `force`
- *   (doctor --fix), and neither does a run that waited on the lock of the process that failed: a later process says
- *   SKIPPED once; the process that already said FAILED says nothing more. Inside those 24 h a folder whose lock a live
- *   process holds (a doctor --fix installing) is waited for first, and skipped only if still unprepared then. A success
- *   removes the record, and so does a run that finds every folder prepared (the engine installed its plugin itself).
+ * - A failure is recorded in `getConfigDir()/engine-prepare-failure.json` ({ at, cause, folder }; engine-prepare-record.js);
+ *   an npm failure is recorded before the folder's lock is released, and an npm that was aborted or interrupted (a
+ *   Ctrl+C) is not recorded at all. For 24 h after it, runs do not retry unless `force` (doctor --fix), and neither does
+ *   a run that waited on the lock of the process that failed: a later process says SKIPPED once; the process that
+ *   already said FAILED (or UNFINISHED) says nothing more. Inside those 24 h a folder whose lock a live process holds (a
+ *   doctor --fix installing) is waited for first, and skipped only if still unprepared then. A success removes the
+ *   record, and so does a run that finds every folder prepared (the engine installed its plugin itself).
  * - The lock's key is the folder, lower-cased on win32 (engine-prepare-lock.js :: lockKey): two spellings of one
  *   folder share one lock.
  * - Single-flight per process; never rejects, never throws. preparationState is the in-process stage the
@@ -262,8 +262,8 @@ function isEngineReady({ env = process.env, deps = {} } = {}) {
 }
 
 /**
- * The in-process stage: `line` is the START/WAIT line while preparing, the FAILED/SKIPPED line when failed; `since`
- * is when the stage was entered (while preparing: when the preparation began, however many lines it has said);
+ * The in-process stage: `line` is the START/WAIT line while preparing, the FAILED/UNFINISHED/SKIPPED line when failed;
+ * `since` is when the stage was entered (while preparing: when the preparation began, however many lines it has said);
  * `unwritable` (a copy) the folders the latest run skipped because amicus cannot write them, so the MCP failed
  * line (mcp-engine-prepare.js :: failedLine) can leave them out without a write probe of its own.
  * @param {{env?: object}} [opts]
