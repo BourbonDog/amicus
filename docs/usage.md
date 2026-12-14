@@ -948,7 +948,7 @@ until a run finishes over MCP.
 ```bash
 amicus fanout --retry-failed <waveId>               # relaunch only the dead legs
 amicus fanout --retry-failed <waveId> --models qwen  # only retry that model's leg(s)
-amicus fanout ... --fallback                         # opt-in cheaper-model substitution
+amicus fanout ... --fallback                         # opt-in fallback to a cheaper tier
 amicus fanout ... --no-fallback                      # force it off even if config enables it
 ```
 
@@ -962,10 +962,17 @@ It also refuses any wave a council run launched, whether the run was started fro
 the command line, over MCP or by the workflow: relaunched here, its legs would run
 without the council agents. Run the council again instead.
 
-`--fallback` substitutes the next-cheaper model in the chain, but **only when a
+`--fallback` substitutes the next model in the leg's fallback chain, but **only when a
 leg fails on a capacity signal — rate-limit or overload — never on timeout or auth
 failure** (a slow model isn't a capacity problem, and `--retry-failed` already
-covers it; auth/validation failures never substitute). Off by default;
+covers it; auth/validation failures never substitute). The chain amicus derives
+itself only ever moves to a cheaper tier of the same vendor. A model whose id
+names no single tier gets no derived chain, so its leg fails as it would without
+`--fallback`: a Google variant (`-customtools`, `:batch`, `-tts`), a bare
+deepseek id (it names two tiers), or a non-flagship model of a gateway-only
+vendor such as a MiniMax M3 pin or `qwen-coder`. A chain you set yourself in
+`fallbacks.chains` is used as it is, in your order, for any model, and amicus
+does not check that its entries are cheaper. Off by default;
 `--fallback`/`--no-fallback` override the config's `fallbacks.enabled` for one
 run. Substitution is per-leg, capped (2 attempts by default), and never silent: a
 `leg-fallback` event lands in `events.jsonl`, the leg's doc gains an `attempts[]`

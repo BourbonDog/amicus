@@ -53,14 +53,19 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   or with the tier's pick when there is no prompt (`amicus key` with `--json` or `--quiet`, or with no
   terminal).
 - **Upgrade note: the opt-in fallback moves only to a cheaper tier when the failed model's id names
-  a tier** (B-RC-8), for every vendor. With `--fallback` (or `fallbacks.enabled`), a failed leg whose
-  model's id matches a tier's pattern (a current pick or an older Claude or Gemini id, for example)
+  a tier, and an id that names no single tier gets no derived chain** (B-RC-8), for every vendor.
+  With `--fallback` (or `fallbacks.enabled`), a failed leg whose model's id names exactly one tier
+  (a current pick or an older Claude or Gemini id, for example)
   now falls back only to the current picks of the tiers below that one; a cheaper tier with no model
   of its own in the catalog adds none. Before, a stale id was offered the vendor's whole ladder minus
   itself, dearest first, and a current pick the ladder below its position, which in a sparse catalog
   could hold a dearer borrowed model. A pinned Gemini 3.1 Pro Preview leg now falls back to Gemini 4 Hydrogen, then 3.5
-  Flash-Lite, never to Neon. An id that names no single tier keeps the whole-ladder rule, and a chain
-  you set in `fallbacks.chains` is used as it is.
+  Flash-Lite, never to Neon. An id that names no single tier now gets no derived chain, where 4.21.0
+  offered the vendor's whole ladder, dearest first. Such ids include a Google variant
+  (`-customtools`, `:batch`, `-tts`), a bare deepseek id (it names two tiers), and a gateway-only
+  vendor's non-flagship model, such as a MiniMax M3 pin or the budget council's `qwen-coder`. A
+  rate-limited leg on such a model now fails as it would without `--fallback`, unless you set a chain
+  in `fallbacks.chains`. A chain you set there is used as it is.
 - **The intent refusal now says what it got** (B-OTH-5). A `null` intent reads `got null`, and any
   other value that is not a string reads `got a value of type <typeof>`. It used to read "got a
   object value", and `null` was called an object.

@@ -1,6 +1,7 @@
 'use strict';
 
 const { resolveFallbackConfig, deriveChain, vendorOf } = require('../../src/sidecar/fallback-chains');
+const { toDefaultAliases } = require('../../src/utils/curated-models');
 const googleCatalog = require('../fixtures/google-catalog-2026-12.json');
 
 describe('resolveFallbackConfig (default OFF; flag wins)', () => {
@@ -69,6 +70,27 @@ describe('deriveChain', () => {
   test('unknown vendor -> empty chain (leg fails as today)', () => {
     expect(deriveChain('mystery/model-1', { config: {}, catalog: [] })).toEqual([]);
   });
+
+  describe('an id that names no single tier gets no derived chain', () => {
+    test('a gateway-only vendor pin (minimax-m3) is not sent to the flagship', () => {
+      expect(deriveChain('openrouter/minimax/minimax-m3', { config: {}, catalog: [] })).toEqual([]);
+    });
+    test('the budget council qwen-coder seat is not sent to the flagship', () => {
+      expect(deriveChain(toDefaultAliases()['qwen-coder'], { config: {}, catalog: [] })).toEqual([]);
+    });
+    test('a stale bare deepseek id (names two tiers) is not sent to frontier', () => {
+      const cat = [{ id: 'deepseek/deepseek-v4' }, { id: 'deepseek/deepseek-v4-pro' }];
+      expect(deriveChain('deepseek/deepseek-v3', { config: {}, catalog: cat })).toEqual([]);
+    });
+    test('the current deepseek pick on a live-shaped catalog still gets none', () => {
+      const cat = [{ id: 'deepseek/deepseek-v4-pro' }, { id: 'openrouter/deepseek/deepseek-v3.2' }];
+      expect(deriveChain('openrouter/deepseek/deepseek-v3.2', { config: {}, catalog: cat })).toEqual([]);
+    });
+    test('a chain the user set for such an id is returned as set', () => {
+      const config = { chains: { 'openrouter/minimax/minimax-m3': ['openrouter/x/y'] } };
+      expect(deriveChain('openrouter/minimax/minimax-m3', { config, catalog: [] })).toEqual(['openrouter/x/y']);
+    });
+  });
 });
 
 describe('deriveChain — google (B-RC-8)', () => {
@@ -80,8 +102,10 @@ describe('deriveChain — google (B-RC-8)', () => {
     ['google/gemini-4-neon', ['google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
     ['google/gemini-3.8-flash', ['google/gemini-3.5-flash-lite']],
     ['google/gemini-3.1-pro-preview', ['google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
-    // names no tier: today's best-effort rule (the whole ladder minus the model)
-    ['google/gemini-3.1-pro-preview-customtools', ['google/gemini-4-neon', 'google/gemini-4-hydrogen', 'google/gemini-3.5-flash-lite']],
+    // names no single tier: no derived chain (a variant id is never offered the vendor's whole ladder)
+    ['google/gemini-3.1-pro-preview-customtools', []],
+    ['openrouter/google/gemini-4-hydrogen:batch', []],
+    ['google/gemini-3.8-flash-tts', []],
   ])('failed %s -> %j', (failed, expected) => {
     expect(chainOf(failed)).toEqual(expected);
   });
