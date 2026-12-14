@@ -93,3 +93,20 @@ test('a failed write names the error code', () => {
   });
   expect(fs.readdirSync(tmp)).toEqual([]);
 });
+
+test('a package.json that cannot be read names the error code and is left alone', () => {
+  const content = '{"name":"x"}';
+  fs.writeFileSync(file, content);
+  const writes = jest.fn();
+  const failing = {
+    ...fs,
+    readFileSync: () => { throw Object.assign(new Error('x'), { code: 'EACCES' }); },
+    writeFileSync: writes,
+  };
+  expect(declarePlugin(tmp, V, { fs: failing })).toEqual({
+    ok: false, cause: `the folder's package.json (${file}) could not be read (EACCES)`,
+  });
+  expect(writes).not.toHaveBeenCalled();
+  expect(read()).toBe(content);
+  expect(fs.readdirSync(tmp)).toEqual(['package.json']);
+});

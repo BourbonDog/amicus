@@ -64,7 +64,7 @@ function declarePlugin(dir, version, { fs = nodeFs } = {}) {
   try {
     raw = fs.readFileSync(file, 'utf8');
   } catch (err) {
-    if (!err || err.code !== 'ENOENT') { return fail(`could not be written (${(err && err.code) || 'unknown'})`); }
+    if (!err || err.code !== 'ENOENT') { return fail(`could not be read (${(err && err.code) || 'unknown'})`); }
   }
   let pkg = {};
   let eol = '\n';
