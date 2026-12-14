@@ -110,3 +110,61 @@ test('a package.json that cannot be read names the error code and is left alone'
   expect(read()).toBe(content);
   expect(fs.readdirSync(tmp)).toEqual(['package.json']);
 });
+
+/** Whether this machine lets the test create a file symlink (non-admin Windows does not: EPERM). */
+function canSymlink() {
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prepare-symlink-probe-'));
+  try {
+    fs.writeFileSync(path.join(probe, 'a'), '');
+    fs.symlinkSync(path.join(probe, 'a'), path.join(probe, 'b'), 'file');
+    return true;
+  } catch { return false; } finally { fs.rmSync(probe, { recursive: true, force: true }); }
+}
+const linkTest = canSymlink() ? test : test.skip.bind(test); // skipped here: symlink creation needs privileges (EPERM)
+
+describe('a package.json that is a symbolic link', () => {
+  linkTest('keeps the link and writes the file it points to', () => {
+    const real = path.join(tmp, 'dotfiles', 'real-package.json');
+    fs.mkdirSync(path.dirname(real));
+    fs.writeFileSync(real, '{"name":"x"}\n');
+    fs.symlinkSync(real, file, 'file');
+    expect(declarePlugin(tmp, V)).toEqual({ ok: true });
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(fs.readFileSync(real, 'utf8')).dependencies['@opencode-ai/plugin']).toBe(V);
+    expect(fs.readdirSync(path.dirname(real))).toEqual(['real-package.json']);
+  });
+
+  // Runs everywhere: the link is simulated by realpathSync, and the rename must land on the real target.
+  test('the temporary file is written beside the real target and renamed over it', () => {
+    const realDir = path.join(tmp, 'dotfiles');
+    const real = path.join(realDir, 'real-package.json');
+    fs.mkdirSync(realDir);
+    fs.writeFileSync(file, '{"name":"x"}\n');
+    const renames = [];
+    const sim = { ...fs, realpathSync: () => real, renameSync: (a, b) => { renames.push([a, b]); } };
+    expect(declarePlugin(tmp, V, { fs: sim })).toEqual({ ok: true });
+    expect(renames).toHaveLength(1);
+    expect(path.dirname(renames[0][0])).toBe(realDir);
+    expect(renames[0][1]).toBe(real);
+    fs.unlinkSync(renames[0][0]);
+  });
+
+  test('a link whose target is gone is reported, not replaced', () => {
+    const lstat = jest.fn();
+    const sim = {
+      ...fs,
+      readFileSync: () => { throw Object.assign(new Error('x'), { code: 'ENOENT' }); },
+      lstatSync: lstat,
+      writeFileSync: jest.fn(),
+    };
+    expect(declarePlugin(tmp, V, { fs: sim })).toEqual({ ok: false, cause: `the folder's package.json (${file}) could not be read (ENOENT)` });
+    expect(sim.writeFileSync).not.toHaveBeenCalled();
+  });
+
+  test('a realpath error is reported as unreadable', () => {
+    fs.writeFileSync(file, '{}');
+    const sim = { ...fs, realpathSync: () => { throw Object.assign(new Error('x'), { code: 'ELOOP' }); } };
+    expect(declarePlugin(tmp, V, { fs: sim })).toEqual({ ok: false, cause: `the folder's package.json (${file}) could not be read (ELOOP)` });
+    expect(read()).toBe('{}');
+  });
+});

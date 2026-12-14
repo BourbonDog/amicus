@@ -65,6 +65,9 @@ function declarePlugin(dir, version, { fs = nodeFs } = {}) {
     raw = fs.readFileSync(file, 'utf8');
   } catch (err) {
     if (!err || err.code !== 'ENOENT') { return fail(`could not be read (${(err && err.code) || 'unknown'})`); }
+    let dangling = false;
+    try { fs.lstatSync(file); dangling = true; } catch { /* no package.json at all */ }
+    if (dangling) { return fail('could not be read (ENOENT)'); } // a link whose target is gone: do not replace it
   }
   let pkg = {};
   let eol = '\n';
@@ -82,9 +85,13 @@ function declarePlugin(dir, version, { fs = nodeFs } = {}) {
     trailing = /\r?\n$/.test(text) ? eol : '';
   }
   if (!applyPlugin(pkg, version) && raw !== null) { return { ok: true }; }
+  let target = file;
+  if (raw !== null) {
+    try { target = fs.realpathSync(file); } catch (err) { return fail(`could not be read (${(err && err.code) || 'unknown'})`); }
+  }
   const out = bom + JSON.stringify(pkg, null, indent).split('\n').join(eol) + trailing;
   try {
-    writeAtomically(fs, dir, file, out);
+    writeAtomically(fs, path.dirname(target), target, out);
   } catch (err) {
     return fail(`could not be written (${(err && err.code) || 'unknown'})`);
   }
