@@ -10,7 +10,8 @@
  * - isFolderPrepared: the engine's own skip test. Names only: an older plugin does not make it reinstall.
  * - isFolderWritable (isFolderWritableWithoutCreating on the read-only paths, which never makes a folder):
  *   whether amicus can write into a folder (a probe file); a folder it cannot write is skipped, as the engine skips it.
- * - runNpmInstall: engine-prepare-manifest.js :: declarePlugin puts the plugin into package.json, then npm, found by
+ * - runNpmInstall: engine-prepare-manifest.js :: declarePlugin puts the plugin into package.json, and
+ *   engine-prepare-marker.js :: markUnfinished marks the folder until a verified success (B-ENG-10 (a)); then npm, found by
  *   program-path.js :: commandFor (its installed location, never the working folder), runs with THE ENGINE FOLDER AS ITS
  *   WORKING FOLDER and `--prefix .`, not from neutral-cwd.js :: neutralCwd with `--prefix <folder>`: commandFor takes only
  *   fixed words (program-path.js :: shellLine), and a Windows path or a path with a space is not one. The engine folder
@@ -28,8 +29,8 @@ const path = require('path');
 const { collapseExcerpt } = require('./text-sanitize');
 const { STDERR_TAIL_CHARS, npmEnv, exitCause, interrupted } = require('./engine-prepare-npm');
 
-const { PLUGIN, declarePlugin } = require('./engine-prepare-manifest');
-const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
+const { PLUGIN, VERSION, declarePlugin, engineVersion } = require('./engine-prepare-manifest');
+const { markUnfinished, clearUnfinished } = require('./engine-prepare-marker');
 const NOT_STARTED = 'npm could not be started from its installed location';
 const STOPPED = 'the preparation was stopped';
 const VERSION_UNREAD = 'the engine version could not be read';
@@ -114,21 +115,6 @@ function NPM_ARGS(version) {
 /** npm put the plugin's own files in place: `node_modules/@opencode-ai/plugin/package.json` is a file. Never throws. */
 function pluginInstalled(dir, fs) {
   try { return fs.statSync(path.join(dir, 'node_modules', PLUGIN, 'package.json')).isFile(); } catch { return false; }
-}
-
-/**
- * The engine's version, for the plugin npm installs: engine-skew.js :: installedEngineVersion, else the
- * declared `opencode-ai` version, else null (neither is a version NPM_ARGS accepts). Never throws.
- * @param {{installedEngineVersion?: () => (string|undefined), declaredVersion?: string}} [deps]
- * @returns {string|null}
- */
-function engineVersion(deps = {}) {
-  const valid = (v) => typeof v === 'string' && VERSION.test(v);
-  let installed;
-  try { installed = (deps.installedEngineVersion || require('./engine-skew').installedEngineVersion)(); } catch { installed = undefined; }
-  if (valid(installed)) { return installed; }
-  const declared = 'declaredVersion' in deps ? deps.declaredVersion : require('../../package.json').dependencies['opencode-ai'];
-  return valid(declared) ? declared : null;
 }
 
 /** How long the synchronous taskkill may take before it is given up. */
@@ -221,6 +207,9 @@ function isFolderWritableWithoutCreating(dir, { fs = fsDefault } = {}) {
  * failure is recorded. The time limit's kill is ours and keeps its cause (settled before npm closes). Exit 0
  * counts only when the folder then passes isFolderPrepared AND holds the plugin's own package.json (pluginInstalled):
  * a dry run exits 0 having written nothing, and a lock-only run writes a lock that lists the plugin with no plugin files.
+ * Only that verified exit removes the unfinished-preparation marker (engine-prepare-marker.js :: clearUnfinished; a
+ * failed removal is a debug log only). A close after the result was given changes nothing: the caller may have
+ * released the lock by then, and the marker may be the next preparation's.
  */
 function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, done) {
   let child = null;
@@ -255,9 +244,12 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
   }
   const prepared = () => (deps.isFolderPrepared || isFolderPrepared)(dir, { fs: deps.fs }) && pluginInstalled(dir, deps.fs || fsDefault);
   child.on('close', (code, sig) => {
+    if (settled) { return; } // stopped, timed out or failed to start already
     if (interrupted(code, sig)) { finish({ ok: false, stopped: true, cause: `npm was interrupted (${sig || code})` }); return; }
     if (code !== 0) { finish({ ok: false, cause: exitCause(code, sig, tail) }); return; }
-    finish(prepared() ? { ok: true } : { ok: false, cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)` });
+    if (!prepared()) { finish({ ok: false, cause: `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)` }); return; }
+    if (!clearUnfinished(dir, { fs: deps.fs })) { require('./logger').logger.debug('engine-prepare: the unfinished-preparation marker could not be removed', { folder: dir }); }
+    finish({ ok: true });
   });
   timer = setInterval(() => { if (now() - start >= timeoutMs) { stop(`npm did not finish within ${timeoutMs / 1000} s`, { timedOut: true }); } },
     Math.max(1, Math.min(1000, timeoutMs)));
@@ -267,7 +259,8 @@ function superviseNpm({ dir, cmd, env, timeoutMs, signal, deps, now, start }, do
 
 /**
  * Install the plugin package into `dir` with npm; ok only when npm exits 0 AND `dir` is then prepared, the plugin's
- * own package.json included. Never throws.
+ * own package.json included. Just before npm starts, `dir` is marked unfinished
+ * (engine-prepare-marker.js :: markUnfinished; a folder that cannot be marked starts no npm). Never throws.
  * @param {string} dir the engine folder: npm's working folder, never an argument
  * @param {{version: string, timeoutMs?: number, env?: object, signal?: AbortSignal,
  *   deps?: {commandFor?: Function, spawn?: Function, now?: () => number, killTree?: Function, fs?: object,
@@ -294,7 +287,10 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   if (signal && signal.aborted) { return fail(STOPPED, { stopped: true }); }
   const declared = declarePlugin(dir, version, { fs: deps.fs });
   if (!declared.ok) { return fail(declared.cause); }
+  const marked = markUnfinished(dir, { fs: deps.fs }); // B-ENG-10 (a): removed only after a verified success
+  if (!marked.ok) { return fail(marked.cause); }
   return new Promise((resolve) => superviseNpm({ dir, cmd, env: npmEnv(env), timeoutMs, signal, deps, now, start }, resolve));
 }
 
-module.exports = { engineFolders, isFolderPrepared, isFolderWritable, isFolderWritableWithoutCreating, NPM_ARGS, runNpmInstall, killTree, engineVersion };
+// engineVersion lives in engine-prepare-manifest.js (re-exported here: its callers read it from this module)
+module.exports = { engineFolders, isFolderPrepared, isFolderWritable, isFolderWritableWithoutCreating, NPM_ARGS, runNpmInstall, killTree, engineVersion, pluginInstalled };

@@ -6,6 +6,8 @@
  * move the plugin elsewhere. Everything else in the file is kept: key order, the indent, the line endings
  * (CRLF stays CRLF), a leading BOM and the trailing newline. A file that already says it is not rewritten.
  * It never throws: a file it cannot read as a JSON object, or cannot write, comes back as a cause naming the file.
+ * `engineVersion` gives the version to declare (moved here from engine-prepare-folder.js to keep that file under the
+ * 300-line gate; that module re-exports it), and VERSION is the plain release or prerelease number both accept.
  */
 'use strict';
 
@@ -14,8 +16,24 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PLUGIN = '@opencode-ai/plugin';
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 const OTHER_KEYS = ['devDependencies', 'peerDependencies', 'optionalDependencies'];
 const BOM = '\uFEFF';
+
+/**
+ * The engine's version, for the plugin npm installs: engine-skew.js :: installedEngineVersion, else the
+ * declared `opencode-ai` version, else null (neither is a version engine-prepare-folder.js :: NPM_ARGS accepts). Never throws.
+ * @param {{installedEngineVersion?: () => (string|undefined), declaredVersion?: string}} [deps]
+ * @returns {string|null}
+ */
+function engineVersion(deps = {}) {
+  const valid = (v) => typeof v === 'string' && VERSION.test(v);
+  let installed;
+  try { installed = (deps.installedEngineVersion || require('./engine-skew').installedEngineVersion)(); } catch { installed = undefined; }
+  if (valid(installed)) { return installed; }
+  const declared = 'declaredVersion' in deps ? deps.declaredVersion : require('../../package.json').dependencies['opencode-ai'];
+  return valid(declared) ? declared : null;
+}
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -98,4 +116,4 @@ function declarePlugin(dir, version, { fs = nodeFs } = {}) {
   return { ok: true };
 }
 
-module.exports = { declarePlugin, PLUGIN };
+module.exports = { declarePlugin, PLUGIN, VERSION, engineVersion };
