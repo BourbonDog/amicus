@@ -26,7 +26,7 @@
 
 const { pickCurrent } = require('./quick-picks');
 const { isDirectProvider, splitVendorId } = require('./provider-registry');
-const { toDefaultAliases, listCuratedRoutes } = require('./curated-models');
+const { toDefaultAliases, listCuratedRoutes, familyIdPattern } = require('./curated-models');
 
 /**
  * Tier pattern table: each tier holds a regex — or an ORDERED regex list,
@@ -55,9 +55,11 @@ const TIERS = {
     frontier: [/^gpt-[\d.]+-sol$/, /^gpt-[\d.]+-sol-pro$/, /^gpt-[\d.]+-pro$/],
   },
   google: {
-    economy: /^gemini-[\d.]+-flash-lite/,
-    balanced: /^gemini-[\d.]+-flash(?!-lite)/,
-    frontier: /^gemini-[\d.]+-pro/,
+    // Anchored: no tier ever picks a TTS, image, live, -customtools or :batch variant. balanced and
+    // frontier ARE the `gemini` and `gemini-pro` alias patterns (Gemini 4: Hydrogen, Neon).
+    economy: /^gemini-[\d.]+-flash-lite(-preview|-latest)?$/,
+    balanced: familyIdPattern('gemini'),
+    frontier: familyIdPattern('gemini-pro'),
   },
   deepseek: {
     economy: /^deepseek-v[\d.]+$/,
@@ -136,4 +138,21 @@ function resolveTier(vendor, tier, catalog) {
   return null;
 }
 
-module.exports = { TIERS, TIER_ORDER, resolveTier };
+/**
+ * Which tier a model id names, by pattern alone (no catalog): strips a leading
+ * `openrouter/` and `<vendor>/`, then tests the model segment against each
+ * tier's patterns. Null when it matches no tier, more than one (deepseek's
+ * economy and balanced share a pattern), or the vendor has no TIERS entry.
+ * @param {string} vendor
+ * @param {string} modelId
+ * @returns {'economy'|'balanced'|'frontier'|null}
+ */
+function tierOf(vendor, modelId) {
+  const table = TIERS[vendor];
+  if (!table || typeof modelId !== 'string') { return null; }
+  const segment = modelId.replace(/^openrouter\//, '').replace(new RegExp('^' + vendor + '/'), '');
+  const hits = TIER_ORDER.filter((t) => [].concat(table[t]).some((re) => re.test(segment)));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+module.exports = { TIERS, TIER_ORDER, resolveTier, tierOf };

@@ -936,7 +936,7 @@ evals/
 | `utils/council-credit-reservation.js` | #256 / council #264 r2 (HQ1): price the thing OpenRouter actually refuses. | `resolveBenchIds()`, `priceBenchReservation()`, `fetchOpenRouterModelPrices()`, `catalogKey()` |
 | `utils/council-presets.js` | Built-in council benches (B23). | `BUDGET_ALIASES`, `FRONTIER_ALIASES`, `resolveBuiltinCouncil()`, `listBuiltinCouncilNames()` |
 | `utils/council-seat-route.js` | Which executable id would the ROUTER launch this council member with, given | `routedSeatId()` |
-| `utils/curated-models.js` | Family definitions (match rules) over the shipped pins in ./curated-pins.json (v3). | `getFamilies()`, `toDefaultAliases()`, `stripGatewayPrefix()`, `listCuratedRoutes()`, `toGatewayRoutes()` |
+| `utils/curated-models.js` | Family definitions (match rules) over the shipped pins in ./curated-pins.json (v3). | `getFamilies()`, `familyIdPattern()`, `toDefaultAliases()`, `stripGatewayPrefix()`, `listCuratedRoutes()` |
 | `utils/curated-pins.js` | The shipped pin set (#238 D8): src/utils/curated-pins.json, loaded, validated and written here. | `loadCuratedPins()`, `validateCuratedPins()`, `saveCuratedPins()`, `setPinRoute()`, `setPinRuling()` |
 | `utils/degrade.js` |  | `makeDegrade()`, `formatDegrade()`, `DEGRADE_CHANNELS` |
 | `utils/doctor-alias-check.js` |  | `evaluateAliasesCheck()`, `repairAlias()` |
@@ -1021,7 +1021,7 @@ evals/
 | `utils/model-input-default.js` |  | `resolveModelInputOrDefault()` |
 | `utils/model-output-limit.js` | Issue #218 — the per-model `limit` descriptor amicus hands opencode. | `normalizeOutputBudget()`, `buildLimitLookup()`, `computeModelLimit()`, `positiveCount()` |
 | `utils/model-shortlist.js` | Vendor model shortlist (#138) -- the family -> model second level. | `buildModelShortlist()`, `compareShortlistRows()`, `SHORTLIST_LIMIT` |
-| `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()` |
+| `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()`, `tierOf()` |
 | `utils/model-validator.js` | Model Validator | `filterRelevantModels()`, `validateAgainstCatalog()`, `warnIfNotInCatalog()`, `promptRouteSelection()` |
 | `utils/monotonic-clock.js` | A clock that never goes back, for an engine preparation's budgets (ruling R13, BACKLOG B-CL-32 (a)). | `anchoredClock()` |
 | `utils/neutral-cwd.js` | The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder. | `neutralCwd()`, `neutralDir()`, `evaluateNeutralCwd()`, `NEUTRAL_FOLDER_NAME`, `_resetForTests()` |

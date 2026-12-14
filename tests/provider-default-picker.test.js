@@ -229,7 +229,7 @@ describe('buildProviderDefaultChoices — non-divergent vendor bare-id fabricati
   });
 
   test('issue 195: a tier-resolved OR-only id (populated direct namespace) preselects its OWN row, not a cheaper decoy (canonicalizeResolved regression)', () => {
-    // Only row matching google's 'economy' tier pattern (^gemini-[\d.]+-flash-lite)
+    // Only row matching google's 'economy' tier pattern (^gemini-[\d.]+-flash-lite(-preview|-latest)?$)
     // is the OR-only row, priced ABOVE the direct 'flash' row below -- so a
     // broken canonicalizeResolved (unconditional strip -> id absent from
     // `rows` -> defensive fallback) provably lands on the WRONG (cheaper) row
@@ -241,14 +241,21 @@ describe('buildProviderDefaultChoices — non-divergent vendor bare-id fabricati
       { id: 'google/gemini-2.5-pro', name: 'Gemini 2.5 Pro', contextLength: 1000000, pricing: null },
       { id: 'openrouter/google/gemini-2.5-pro', name: 'Gemini 2.5 Pro', contextLength: 1000000,
         pricing: { prompt: '0.0000125' } },
-      { id: 'openrouter/google/gemini-2.5-flash-lite:batch', name: 'Gemini 2.5 Flash Lite (batch)',
+      { id: 'openrouter/google/gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite',
         contextLength: 1000000, pricing: { prompt: '0.000002' } },
     ];
     const { preselectedId, rows } = buildProviderDefaultChoices('google', { catalog, tier: 'economy' });
-    expect(preselectedId).toBe('openrouter/google/gemini-2.5-flash-lite:batch');
+    expect(preselectedId).toBe('openrouter/google/gemini-2.5-flash-lite');
     const preselectedRows = rows.filter(r => r.isPreselected);
     expect(preselectedRows).toHaveLength(1);
-    expect(preselectedRows[0].id).toBe('openrouter/google/gemini-2.5-flash-lite:batch');
+    expect(preselectedRows[0].id).toBe('openrouter/google/gemini-2.5-flash-lite');
+  });
+
+  test('google key setup preselects Hydrogen for balanced and Neon for frontier', () => {
+    const catalog = require('./fixtures/google-catalog-2026-12.json').direct
+      .map(id => ({ id, name: id, contextLength: 1000000, pricing: null }));
+    expect(buildProviderDefaultChoices('google', { catalog, tier: 'balanced' }).preselectedId).toBe('google/gemini-4-hydrogen');
+    expect(buildProviderDefaultChoices('google', { catalog, tier: 'frontier' }).preselectedId).toBe('google/gemini-4-neon');
   });
 
   test('invariant: every row buildProviderDefaultChoices returns classifies non-invalid at its own implied gateway, across all four direct vendors', () => {
@@ -485,6 +492,14 @@ describe('applyProviderDefault — does not re-strip a preserved OpenRouter pref
     const cfg = loadConfig();
     expect(cfg.aliases.google).toBe('openrouter/google/gemma-4-31b-it:free');
     expect(cfg.aliases.google).not.toBe('google/gemma-4-31b-it:free'); // the fabricated id must never be persisted
+  });
+
+  test('a saved google default is read back unchanged after the tier patterns change', () => {
+    // A stored default lives in config.aliases.google and is read by resolveModel; it is never re-resolved from the tier.
+    const { resolveModel } = require('../src/utils/config');
+    applyProviderDefault('google', 'google/gemini-3.8-flash', { catalog: [] });
+    expect(loadConfig().aliases.google).toBe('google/gemini-3.8-flash');
+    expect(resolveModel('google')).toBe('google/gemini-3.8-flash');
   });
 
   test('empty catalog array (explicit): same as omitted -- chosenId is preserved verbatim', () => {

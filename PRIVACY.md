@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date: December 11, 2026**
+**Effective date: December 13, 2026**
 
 Amicus is an open-source, local-first developer tool — a CLI, an MCP server, and
 a Claude Code plugin — that runs on your own machine. Its Council Review GitHub
