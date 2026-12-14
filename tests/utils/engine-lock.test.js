@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-  acquireRepairLock, isStaleLock, lockPathFor, STALE_MS, CREATE_GRACE_MS,
+  acquireRepairLock, isStaleLock, lockStatus, lockPathFor, STALE_MS, CREATE_GRACE_MS,
 } = require('../../src/utils/engine-lock');
 
 describe('engine-lock (stale-aware single-flight)', () => {
@@ -184,6 +184,212 @@ describe('engine-lock (stale-aware single-flight)', () => {
       expect(err).toBeDefined();
       expect(err.code).toBe('EEXIST');
       expect(fs.existsSync(lockPath)).toBe(true);
+    });
+  });
+
+  /**
+   * B-ENG-10 (b), (c): a preparation lock (acquireRepairLock with beatMs) records { pid, at, beat, nonce }; its holder
+   * rewrites `at` every beat, and the lock is stale once `at` is more than four beats old, whatever its pid (a process
+   * id another process reused no longer holds it). Only the holder's own nonce is refreshed or released. A lock without
+   * `beat` (the engine self-heal's) is judged exactly as before. The liveness probe is mocked (signal 0 only).
+   */
+  describe('a preparation lock\'s heartbeat (B-ENG-10 (b))', () => {
+    const T = 5000000;
+    const BEAT = 30000;
+    const HOLDER = 424242;
+    const OTHER = 'f'.repeat(16); // another holder's nonce
+    const read = () => JSON.parse(fs.readFileSync(lockPath, 'utf-8'));
+    const failWith = (code) => () => { throw Object.assign(new Error(code), { code }); };
+    /** The probe answers 'alive', 'ESRCH' or 'EPERM' for any pid; anything but signal 0 is refused. */
+    const probe = (answer) => jest.spyOn(process, 'kill').mockImplementation((pid, sig) => {
+      if (sig !== 0) { throw new Error(`unexpected kill ${pid} ${sig}`); }
+      if (answer === 'alive') { return true; }
+      throw Object.assign(new Error(answer), { code: answer });
+    });
+    /** A file system holding only the lock file: `wx` honoured, the mtime fixed. */
+    const model = (mtimeMs = T) => {
+      const files = new Map();
+      return {
+        files,
+        readFileSync: jest.fn((p) => { if (!files.has(p)) { failWith('ENOENT')(); } return files.get(p); }),
+        statSync: jest.fn((p) => { if (!files.has(p)) { failWith('ENOENT')(); } return { mtimeMs }; }),
+        writeFileSync: jest.fn((p, data, opts) => { if (opts && opts.flag === 'wx' && files.has(p)) { failWith('EEXIST')(); } files.set(p, data); }),
+        rmSync: jest.fn((p) => { files.delete(p); }),
+      };
+    };
+
+    it('the beat rule: live at exactly 4 beats, stale one millisecond later, with a live pid', () => {
+      probe('alive');
+      writeLock({ pid: HOLDER, at: T, beat: BEAT, nonce: OTHER });
+      expect(isStaleLock(lockPath, fs, T + 4 * BEAT)).toBe(false);
+      expect(lockStatus(lockPath, fs, T + 4 * BEAT)).toBe('live');
+      expect(process.kill).toHaveBeenCalledWith(HOLDER, 0); // live at 4 beats because its pid answered
+      expect(isStaleLock(lockPath, fs, T + 4 * BEAT + 1)).toBe(true);
+      expect(lockStatus(lockPath, fs, T + 4 * BEAT + 1)).toBe('stale');
+    });
+
+    // The ticking variant: every read of the clock is a millisecond later, and the holder refreshes once a beat. The
+    // lock stays live long past four beats from its creation, and is stale four beats after its LAST refresh's `at`.
+    it('the beat rule on a ticking clock: a holder that keeps refreshing stays live; four beats after its last refresh it is stale', () => {
+      probe('alive');
+      let t = T;
+      const now = () => { t += 1; return t; };
+      const lock = acquireRepairLock({ pkgDir, fs, now, beatMs: BEAT });
+      for (let i = 0; i < 10; i += 1) {
+        t += BEAT;
+        expect(lock.refresh()).toBe(true);
+        expect(isStaleLock(lockPath, fs, now())).toBe(false);
+      }
+      const last = read().at;
+      expect(last).toBeGreaterThan(T + 10 * BEAT); // ten beats on: the last refresh's time, not the creation's
+      expect(isStaleLock(lockPath, fs, last + 4 * BEAT)).toBe(false);
+      expect(isStaleLock(lockPath, fs, last + 4 * BEAT + 1)).toBe(true);
+      expect(lock.release()).toBe(true);
+    });
+
+    it('a lock without beat is judged as today', () => {
+      const cases = [ // [record, now, the probe's answer, stale]
+        [{ pid: HOLDER, at: T }, T + 4 * BEAT + 1, 'alive', false], // four beats mean nothing without `beat`
+        [{ pid: HOLDER, at: T }, T + STALE_MS, 'alive', false],
+        [{ pid: HOLDER, at: T }, T + STALE_MS + 1, 'alive', true], // too old, even with a live pid
+        [{ pid: HOLDER, at: T }, T, 'ESRCH', true], // its holder is gone
+        [{ pid: HOLDER, at: T }, T, 'EPERM', false], // alive, but not this user's
+        [{ pid: 'x', at: T }, T, 'alive', true], // no process id: stale, as before
+        // a `beat` that is not a positive number, or one with no numeric `at`, is no beat
+        ...[0, -BEAT, String(BEAT), null].map((beat) => [{ pid: HOLDER, at: T, beat }, T + 4 * BEAT + 1, 'alive', false]),
+        [{ pid: HOLDER, at: String(T), beat: BEAT }, T + 4 * BEAT + 1, 'alive', false],
+      ];
+      for (const [record, now, answer, stale] of cases) {
+        jest.restoreAllMocks();
+        probe(answer);
+        writeLock(record);
+        expect([record, now, answer, isStaleLock(lockPath, fs, now)]).toEqual([record, now, answer, stale]);
+        expect(lockStatus(lockPath, fs, now)).toBe(stale ? 'stale' : 'live');
+      }
+    });
+
+    it('acquire with beatMs writes { pid, at, beat, nonce }', () => {
+      const random = jest.spyOn(require('crypto'), 'randomBytes').mockReturnValue(Buffer.from('0123456789abcdef', 'hex'));
+      const lock = acquireRepairLock({ pkgDir, fs, now: () => T, beatMs: BEAT });
+      expect(random).toHaveBeenCalledWith(8);
+      expect(fs.readFileSync(lockPath, 'utf-8')).toBe(JSON.stringify({ pid: process.pid, at: T, beat: BEAT, nonce: '0123456789abcdef' }));
+      expect(lock.release()).toBe(true);
+      expect(fs.existsSync(lockPath)).toBe(false);
+      random.mockRestore();
+      const nonces = [1, 2].map(() => {
+        const l = acquireRepairLock({ pkgDir, fs, beatMs: BEAT });
+        const { nonce } = read();
+        l.release();
+        return nonce;
+      });
+      expect(nonces[0]).toMatch(/^[0-9a-f]{16}$/);
+      expect(nonces[1]).toMatch(/^[0-9a-f]{16}$/);
+      expect(nonces[0]).not.toBe(nonces[1]); // a fresh nonce for every lock
+    });
+
+    it('without beatMs the record is exactly { pid, at }', () => {
+      const random = jest.spyOn(require('crypto'), 'randomBytes');
+      const plain = acquireRepairLock({ pkgDir, fs, now: () => T });
+      const record = JSON.stringify({ pid: process.pid, at: T });
+      expect(fs.readFileSync(lockPath, 'utf-8')).toBe(record);
+      expect(random).not.toHaveBeenCalled();
+      expect(plain.refresh()).toBe(false); // a no-op
+      expect(fs.readFileSync(lockPath, 'utf-8')).toBe(record);
+      writeLock({ pid: HOLDER, at: T, beat: BEAT, nonce: OTHER });
+      plain.release(); // today's release: it removes the file whatever it holds
+      expect(fs.existsSync(lockPath)).toBe(false);
+    });
+
+    it('read-back: a nonce that differs after create throws EEXIST and removes nothing', () => {
+      const m = model();
+      const theirs = JSON.stringify({ pid: HOLDER, at: T, beat: BEAT, nonce: OTHER });
+      const take = () => { try { acquireRepairLock({ pkgDir, fs: m, now: () => T, beatMs: BEAT }); return 'taken'; } catch (e) { return e.code; } };
+      m.readFileSync.mockImplementationOnce(() => theirs); // another process took it in the same instant
+      expect(take()).toBe('EEXIST');
+      expect(m.writeFileSync).toHaveBeenCalledTimes(1); // created once, then stood down
+      expect(m.rmSync).not.toHaveBeenCalled();
+      expect(m.files.has(lockPath)).toBe(true);
+      // after taking over a stale lock too: the one removal is the stale lock's
+      const old = model(T - CREATE_GRACE_MS);
+      old.files.set(lockPath, '');
+      old.readFileSync.mockImplementationOnce(() => '').mockImplementationOnce(() => theirs); // staleness read, then read-back
+      expect((() => { try { acquireRepairLock({ pkgDir, fs: old, now: () => T, beatMs: BEAT }); return 'taken'; } catch (e) { return e.code; } })()).toBe('EEXIST');
+      expect(old.rmSync).toHaveBeenCalledTimes(1);
+      // a lock gone at the read-back is not this process's either
+      m.files.clear();
+      m.readFileSync.mockImplementationOnce(failWith('ENOENT'));
+      expect(take()).toBe('EEXIST');
+      expect(m.rmSync).not.toHaveBeenCalled();
+      // the read-back that finds its own nonce: taken
+      m.files.clear();
+      expect(take()).toBe('taken');
+      expect(JSON.parse(m.files.get(lockPath)).pid).toBe(process.pid);
+    });
+
+    it('refresh rewrites at only while the file holds our nonce; never recreates a removed file', () => {
+      let t = T;
+      const lock = acquireRepairLock({ pkgDir, fs, now: () => t, beatMs: BEAT });
+      const mine = read();
+      t = T + BEAT;
+      expect(lock.refresh()).toBe(true);
+      expect(read()).toEqual({ ...mine, at: T + BEAT }); // only `at` moved
+      t = 999999; // a shorter record (a clock set back past a power of ten) leaves none of the longer one's bytes
+      expect(lock.refresh()).toBe(true);
+      expect(read()).toEqual({ ...mine, at: 999999 });
+      const theirs = JSON.stringify({ pid: HOLDER, at: T, beat: BEAT, nonce: OTHER });
+      writeLock(theirs);
+      t = T + 2 * BEAT;
+      expect(lock.refresh()).toBe(false); // another holder's lock is left as it is
+      expect(fs.readFileSync(lockPath, 'utf-8')).toBe(theirs);
+      fs.rmSync(lockPath);
+      expect(lock.refresh()).toBe(false); // a removed lock is not made again
+      expect(fs.existsSync(lockPath)).toBe(false);
+      // ...nor one removed between the refresh's read (which finds its own nonce) and its write
+      let removeAfterRead = false;
+      const racing = { ...fs, readFileSync: (p, enc) => { const text = fs.readFileSync(p, enc); if (removeAfterRead) { fs.rmSync(p); } return text; } };
+      const raced = acquireRepairLock({ pkgDir, fs: racing, now: () => t, beatMs: BEAT });
+      removeAfterRead = true;
+      expect(raced.refresh()).toBe(false);
+      expect(fs.existsSync(lockPath)).toBe(false);
+    });
+
+    it('release removes the file only while it holds our nonce', () => {
+      const lock = acquireRepairLock({ pkgDir, fs, now: () => T, beatMs: BEAT });
+      const theirs = JSON.stringify({ pid: HOLDER, at: T, beat: BEAT, nonce: OTHER });
+      writeLock(theirs); // a successor's lock, after this holder lost its own
+      expect(lock.release()).toBe(false);
+      expect(fs.readFileSync(lockPath, 'utf-8')).toBe(theirs);
+      fs.rmSync(lockPath);
+      expect(lock.release()).toBe(false); // nothing left to remove, and no throw
+      const own = acquireRepairLock({ pkgDir, fs, now: () => T, beatMs: BEAT });
+      expect(own.release()).toBe(true);
+      expect(fs.existsSync(lockPath)).toBe(false);
+    });
+
+    // Review Focus 4: a refresh rewrites the file in place, so a reader can catch it empty or half-written. With a
+    // fresh mtime that is a lock being written (live), never one that is gone (absent) or stale.
+    it('lockStatus: absent on ENOENT, live on EACCES, live for an empty file with a fresh mtime (a rewrite caught mid-write), stale for an old empty file', () => {
+      const status = (read, stat = () => ({ mtimeMs: T - 1 })) => {
+        const m = { readFileSync: jest.fn(read), statSync: jest.fn(stat) };
+        const s = lockStatus(lockPath, m, T);
+        expect(isStaleLock(lockPath, m, T)).toBe(s === 'stale'); // isStaleLock is lockStatus === 'stale'
+        return s;
+      };
+      const half = JSON.stringify({ pid: HOLDER, at: T, beat: BEAT, nonce: OTHER }).slice(0, 20);
+      expect(status(failWith('ENOENT'))).toBe('absent');
+      expect(status(failWith('EACCES'))).toBe('live');
+      expect(status(failWith('EBUSY'))).toBe('live');
+      expect(status(() => '')).toBe('live');
+      expect(status(() => half)).toBe('live');
+      expect(status(() => '', () => ({ mtimeMs: T - CREATE_GRACE_MS }))).toBe('stale');
+      expect(status(() => half, () => ({ mtimeMs: T - CREATE_GRACE_MS }))).toBe('stale');
+      expect(status(() => '', failWith('ENOENT'))).toBe('absent'); // gone between the read and the stat
+      expect(status(() => '', failWith('EACCES'))).toBe('live');
+      expect(lockStatus(lockPath, fs)).toBe('absent'); // and on the real file system
+      writeLock('');
+      expect(lockStatus(lockPath, fs)).toBe('live');
+      writeOrphan('');
+      expect(lockStatus(lockPath, fs)).toBe('stale');
     });
   });
 });

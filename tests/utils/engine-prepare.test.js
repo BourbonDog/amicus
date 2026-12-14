@@ -265,7 +265,7 @@ describe('prepareEngine', () => {
     const { deps, calls, notify } = rig({ acquire });
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
     expect(acquire).toHaveBeenCalledTimes(3);
-    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir) });
+    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir), beatMs: 30000 }); // B-ENG-10 (b): engine-prepare-lock.js :: BEAT_MS
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
     expect(calls.spawn).toEqual([]);
   });
@@ -367,7 +367,7 @@ describe('prepareEngine', () => {
     deps.engineFolders = () => [mixed];
     deps.platform = platform;
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
-    expect(acquire.mock.calls).toEqual([[{ pkgDir: key(mixed) }]]);
+    expect(acquire.mock.calls).toEqual([[{ pkgDir: key(mixed), beatMs: 30000 }]]);
   });
 
   test('force: a holder that failed while we waited does not stop the retry', async () => {
@@ -844,7 +844,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(cause).toBe(`the preparation did not finish within ${ep.PREPARE_TIMEOUT_MS / 1000} s`);
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
     expect(limits()).toEqual([[dir, 100000]]);
-    expect(deps.acquireRepairLock).not.toHaveBeenCalledWith({ pkgDir: lockKeyOf(second) });
+    expect(deps.acquireRepairLock.mock.calls.map(([o]) => o.pkgDir)).not.toContain(lockKeyOf(second));
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
     // R3: no npm ran on the second folder, so there is no evidence that npm cannot prepare it: nothing is recorded,
     // and the next run gives it a full PREPARE_TIMEOUT_MS
@@ -1270,7 +1270,7 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     expect(r).toEqual({ state: 'ready', folders: [dir] });
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
     expect(order).toEqual(['acquire 1', 'acquire 2', 'acquire 3', 'release', 'returned ready']);
-    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir) });
+    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir), beatMs: 30000 }); // B-ENG-10 (b): engine-prepare-lock.js :: BEAT_MS
     expect(calls.spawn).toEqual([]);
   });
 

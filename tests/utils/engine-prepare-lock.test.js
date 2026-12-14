@@ -279,7 +279,7 @@ describe('isLockLive and this process\'s own lock (L2)', () => {
   test('takeFolderLock: the key is lockKey\'s, an acquire that throws is passed on, and the release runs once and never throws', () => {
     const acquire = jest.fn(() => ({ release: jest.fn(() => { throw new Error('EPERM'); }) }));
     const release = takeFolderLock(acquire, 'C:\\Users\\X\\OpenCode', 'win32');
-    expect(acquire).toHaveBeenCalledWith({ pkgDir: 'c:\\users\\x\\opencode' });
+    expect(acquire).toHaveBeenCalledWith({ pkgDir: 'c:\\users\\x\\opencode', beatMs: 30000 }); // B-ENG-10 (b): BEAT_MS
     expect(() => release()).not.toThrow();
     release();
     expect(acquire.mock.results[0].value.release).toHaveBeenCalledTimes(1);
@@ -287,5 +287,116 @@ describe('isLockLive and this process\'s own lock (L2)', () => {
     expect(() => takeFolderLock(busy, folder)).toThrow('held');
     writeLock({ pid: process.pid, at: Date.now() });
     expect(isLockLive(folder)).toBe(false); // the failed acquire left nothing counted as held
+  });
+});
+
+/**
+ * B-ENG-10 (b), (c): the preparation lock's heartbeat and its read race. takeFolderLock passes BEAT_MS to the lock and
+ * refreshes it every beat on an unref'd timer that its release clears; a lock not refreshed for four beats is stale
+ * whatever its pid, so a waiter blocked by a reused process id takes the lock before the preparation's deadline; a lock
+ * gone when read is not live. Three tests run on the real clock with a short beat (a rule decided only on an injected
+ * clock has hidden a real-clock bug before). The liveness probe is mocked (signal 0 only): no real signal is sent.
+ */
+describe('the preparation lock\'s heartbeat and its read race (B-ENG-10 (b), (c))', () => {
+  const { takeFolderLock, takeLock, BEAT_MS, _resetForTests } = require('../../src/utils/engine-prepare-lock');
+  const realWait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  const read = () => JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+  const failWith = (code) => () => { throw Object.assign(new Error(code), { code }); };
+  /** The probe answers alive for this process and for HOLDER; anything but signal 0 is refused. */
+  const alive = () => jest.spyOn(process, 'kill').mockImplementation((pid, sig) => {
+    if (sig !== 0 || (pid !== process.pid && pid !== HOLDER)) { throw new Error(`unexpected kill ${pid} ${sig}`); }
+    return true;
+  });
+  afterEach(() => { _resetForTests(); });
+
+  test('BEAT_MS is 30 s, and takeFolderLock passes it to the lock (a seam lock with no refresh is tolerated)', () => {
+    expect(BEAT_MS).toBe(30000);
+    const release = jest.fn();
+    const acquire = jest.fn(() => ({ release }));
+    takeFolderLock(acquire, folder)();
+    expect(acquire.mock.calls).toEqual([[{ pkgDir: lockKey(folder), beatMs: 30000 }]]);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  test('isLockLive: a lock removed between the existence check and the read is not live', () => {
+    const gone = { existsSync: () => true, readFileSync: failWith('ENOENT'), statSync: failWith('ENOENT') };
+    expect(isLockLive(folder, { fs: gone })).toBe(false);
+    const unreadable = { existsSync: () => true, readFileSync: failWith('EACCES'), statSync: failWith('EACCES') };
+    expect(isLockLive(folder, { fs: unreadable })).toBe(true); // there but unreadable: live, as before
+  });
+
+  test('takeFolderLock refreshes the lock while held, on a real clock', async () => {
+    alive();
+    const release = takeFolderLock(acquireRepairLock, folder, undefined, { beatMs: 50 });
+    const first = read();
+    expect(first).toEqual({ pid: process.pid, at: expect.any(Number), beat: 50, nonce: expect.stringMatching(/^[0-9a-f]{16}$/) });
+    await realWait(400);
+    expect(read().at).toBeGreaterThan(first.at);
+    expect(read().nonce).toBe(first.nonce);
+    expect(isLockLive(folder)).toBe(true); // 400 ms is eight beats: live only because it was refreshed
+    release();
+    expect(fs.existsSync(lockFile)).toBe(false);
+  });
+
+  test('the refresh timer is unref\'d and its release clears it; a failed or throwing refresh is a debug log', async () => {
+    const setSpy = jest.spyOn(global, 'setInterval');
+    const clearSpy = jest.spyOn(global, 'clearInterval');
+    const debug = jest.spyOn(require('../../src/utils/logger').logger, 'debug').mockImplementation(() => {});
+    const refresh = jest.fn(() => false);
+    const release = takeFolderLock(() => ({ release: () => {}, refresh }), folder, undefined, { beatMs: 20 });
+    expect(setSpy).toHaveBeenCalledTimes(1);
+    expect(setSpy.mock.calls[0][1]).toBe(20);
+    const timer = setSpy.mock.results[0].value;
+    expect(timer.hasRef()).toBe(false); // it never keeps the process alive
+    await realWait(150);
+    const beats = refresh.mock.calls.length;
+    expect(beats).toBeGreaterThanOrEqual(2);
+    expect(debug).toHaveBeenCalledWith('engine-prepare: the preparation lock could not be refreshed', { folder });
+    release();
+    expect(clearSpy).toHaveBeenCalledWith(timer);
+    await realWait(100);
+    expect(refresh).toHaveBeenCalledTimes(beats); // no refresh after the release
+    debug.mockClear();
+    const throwing = jest.fn(() => { throw new Error('EIO'); });
+    const other = path.join(tmp, 'other');
+    const releaseOther = takeFolderLock(() => ({ release: () => {}, refresh: throwing }), other, undefined, { beatMs: 20 });
+    await realWait(100);
+    releaseOther();
+    expect(throwing).toHaveBeenCalled();
+    expect(debug).toHaveBeenCalledWith('engine-prepare: the preparation lock could not be refreshed', { folder: other });
+  });
+
+  test('a holder that stops refreshing goes stale after four beats even with a live pid, on a real clock', async () => {
+    alive();
+    writeLock({ pid: HOLDER, at: Date.now(), beat: 50, nonce: 'f'.repeat(16) });
+    expect(isLockLive(folder)).toBe(true);
+    await realWait(250);
+    expect(isLockLive(folder)).toBe(false);
+  });
+
+  test('takeLock: a waiter blocked by a live pid that stopped beating takes the lock before the deadline', async () => {
+    alive();
+    const T0 = 2000000;
+    let t = T0;
+    writeLock({ pid: HOLDER, at: T0, beat: BEAT_MS, nonce: 'f'.repeat(16) }); // its last beat was at T0
+    const ctx = {
+      started: T0,
+      deadline: T0 + 300000,
+      now: () => t, // ticks: each sleep moves it on
+      sleep: jest.fn(async (ms) => { t += ms; }),
+      controller: new AbortController(),
+      acquire: (o) => acquireRepairLock({ ...o, now: () => t }), // the lock judged on the same clock
+      deps: {},
+      isPrepared: jest.fn(() => false),
+      isLockLive: jest.fn(() => true),
+    };
+    const onWait = jest.fn();
+    const r = await takeLock(ctx, folder, onWait);
+    expect(Object.keys(r)).toEqual(['release']); // not the deadline's error
+    expect(t).toBe(T0 + 4 * BEAT_MS + 1000); // the first try more than four beats after its last beat: 121 s, not 300
+    expect(onWait).toHaveBeenCalledTimes(1);
+    expect(read()).toEqual({ pid: process.pid, at: t, beat: BEAT_MS, nonce: expect.stringMatching(/^[0-9a-f]{16}$/) });
+    r.release();
+    expect(fs.existsSync(lockFile)).toBe(false);
   });
 });
