@@ -16,7 +16,9 @@
  *
  * It also guards ruling R-E6: with `--prefix .` and no package spec, npm 10.9 on Windows installed the folder into
  * itself (exit 1 "Cannot read properties of undefined (reading 'spec')" for a package.json with no name, a
- * `"<name>": "file:"` entry with one). So every case also asserts that package.json gains nothing but the plugin.
+ * `"<name>": "file:"` entry with one). So every case compares the whole package.json npm leaves with the one expected.
+ * The last case puts the engine folder inside a parent whose package.json lists it in `workspaces`: npm must still
+ * install into the engine folder and leave the parent alone (NPM_ARGS's --no-workspaces).
  */
 const fs = require('fs');
 const os = require('os');
@@ -28,23 +30,39 @@ const { engineVersion } = require('../src/utils/engine-prepare-folder');
 
 const NPM_10 = '10.9.11'; // newest 10.9.x (npm view npm@10.9 version, 2026-12-13): Node 22's line, CI's
 const NPM_11 = '11.16.0';
-const NPM_INSTALL_TIMEOUT_MS = 120000; // a pinned npm's download and install
-const CASE_TIMEOUT_MS = 120000; // one harness under npm exec
-const JEST_TIMEOUT_MS = 400000;
 const FOLDER_MODULE = path.resolve(__dirname, '../src/utils/engine-prepare-folder.js');
 const PROGRAM_PATH_MODULE = path.resolve(__dirname, '../src/utils/program-path.js');
 const PLUGIN = '@opencode-ai/plugin';
 const MARK = 'ENGINE_PREPARE_SAVE_TYPES_RESULT ';
+const ROOT_PKG = '{"name":"ws-root","private":true,"workspaces":["engine"]}\n';
 
-/** Each case: the user .npmrc text; `control` also runs the positive control; `seedDev` starts with the plugin in devDependencies. */
+const ONLY_PLUGIN = (v) => ({ dependencies: { [PLUGIN]: v } });
+/**
+ * Each case: the user .npmrc text, and `want(version)`, the whole package.json npm must leave. `control` also runs the
+ * positive control; `seed(version)` is the folder's package.json before preparation; `wsRoot` puts the folder in a
+ * workspace root's `workspaces`.
+ */
 const CASES = [
-  { name: 'save-dev=true', npmrc: 'save-dev=true\n', control: true },
-  { name: 'save-peer=true', npmrc: 'save-peer=true\n' },
-  { name: 'save-optional=true', npmrc: 'save-optional=true\n' },
-  { name: 'save-prod=true', npmrc: 'save-prod=true\n' },
-  { name: 'save=false', npmrc: 'save=false\n' },
-  { name: 'the plugin already in devDependencies', npmrc: '', seedDev: true },
+  { name: 'save-dev=true', npmrc: 'save-dev=true\n', control: true, want: ONLY_PLUGIN },
+  { name: 'save-peer=true', npmrc: 'save-peer=true\n', want: ONLY_PLUGIN },
+  { name: 'save-optional=true', npmrc: 'save-optional=true\n', want: ONLY_PLUGIN },
+  { name: 'save-prod=true', npmrc: 'save-prod=true\n', want: ONLY_PLUGIN },
+  { name: 'save=false', npmrc: 'save=false\n', want: ONLY_PLUGIN },
+  // declarePlugin moves the plugin and keeps the (now empty) devDependencies key; npm changes nothing more (measured)
+  { name: 'the plugin already in devDependencies', npmrc: '', seed: (v) => ({ name: 'engine', devDependencies: { [PLUGIN]: v } }),
+    want: (v) => ({ name: 'engine', devDependencies: {}, dependencies: { [PLUGIN]: v } }) },
+  { name: 'the engine folder listed in a parent workspace root', npmrc: '', wsRoot: true, want: ONLY_PLUGIN },
 ];
+
+const NPM_INSTALL_TIMEOUT_MS = 120000; // a pinned npm's download and install, by the machine's npm
+const VERSION_TIMEOUT_MS = 20000; // the harness's `npm --version`
+const CONTROL_TIMEOUT_MS = 60000; // the harness's positive control: one plugin install
+const PREPARE_TIMEOUT_MS = 60000; // runNpmInstall's own limit: a slow npm ends with its cause, not a killed harness
+const EXEC_MARGIN_MS = 40000; // npm exec's own start, node's start and the harness's reads
+const CASE_TIMEOUT_MS = VERSION_TIMEOUT_MS + CONTROL_TIMEOUT_MS + PREPARE_TIMEOUT_MS + EXEC_MARGIN_MS; // 180 s
+// Every spawn's own limit, summed (24 min). The body is synchronous (spawnSync), so jest's timer cannot fire before it
+// returns: the spawn limits are the real bounds, and this keeps the stated jest limit from being below their sum.
+const JEST_TIMEOUT_MS = NPM_INSTALL_TIMEOUT_MS + CASES.length * CASE_TIMEOUT_MS + 60000;
 
 /** The parent's environment without every inherited npm_* setting, so only the sandbox .npmrc can set one. */
 function cleanEnv() {
@@ -63,39 +81,43 @@ const { spawnSync } = require('child_process');
 const { runNpmInstall, isFolderPrepared } = require(${JSON.stringify(FOLDER_MODULE)});
 const { commandFor } = require(${JSON.stringify(PROGRAM_PATH_MODULE)});
 
-function npm(args, cwd) {
+function npm(args, cwd, timeout) {
   const cmd = commandFor('npm', args);
   if (!cmd) { return { status: null, stdout: '', output: 'npm was not found on PATH' }; }
-  const r = spawnSync(cmd.command, cmd.args, { cwd, shell: cmd.shell, encoding: 'utf8', env: process.env, timeout: 90000 });
+  const r = spawnSync(cmd.command, cmd.args, { cwd, shell: cmd.shell, encoding: 'utf8', env: process.env, timeout });
   const stdout = String(r.stdout || '');
   return { status: r.status, stdout, output: (stdout + String(r.stderr || '') + (r.error ? r.error.message : '')).slice(-4000) };
 }
 function readPkg(dir) { try { return JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch { return null; } }
 
-const npmVersion = npm(['--version'], process.cwd()).stdout.trim();
+const npmVersion = npm(['--version'], process.cwd(), ${VERSION_TIMEOUT_MS}).stdout.trim();
 let controlOut = null;
 if (${JSON.stringify(Boolean(control))}) {
   // Today's (pre-4.22.0) shape: a package spec and --save, with the user's save type in force.
-  const raw = npm(['install', '--prefix', '.', '--save', '--ignore-scripts', '--no-audit', '--no-fund', ${JSON.stringify(spec)}], ${JSON.stringify(scratch)});
+  const raw = npm(['install', '--prefix', '.', '--save', '--ignore-scripts', '--no-audit', '--no-fund', ${JSON.stringify(spec)}], ${JSON.stringify(scratch)}, ${CONTROL_TIMEOUT_MS});
   const pkg = readPkg(${JSON.stringify(scratch)});
   controlOut = { status: raw.status, output: raw.output, dependencies: (pkg && pkg.dependencies) || {}, devDependencies: (pkg && pkg.devDependencies) || {} };
 }
-runNpmInstall(${JSON.stringify(folder)}, { version: ${JSON.stringify(version)} }).then((result) => {
-  const pkg = readPkg(${JSON.stringify(folder)}) || {};
+runNpmInstall(${JSON.stringify(folder)}, { version: ${JSON.stringify(version)}, timeoutMs: ${PREPARE_TIMEOUT_MS} }).then((result) => {
   console.log(${JSON.stringify(MARK)} + JSON.stringify({
-    npmVersion, control: controlOut, result, name: pkg.name,
+    npmVersion, control: controlOut, result, pkg: readPkg(${JSON.stringify(folder)}),
     prepared: isFolderPrepared(${JSON.stringify(folder)}),
-    dependencies: pkg.dependencies || {}, devDependencies: pkg.devDependencies || {},
-    peerDependencies: pkg.peerDependencies || {}, optionalDependencies: pkg.optionalDependencies || {},
+    pluginFiles: fs.existsSync(path.join(${JSON.stringify(folder)}, 'node_modules', ${JSON.stringify(PLUGIN)}, 'package.json')),
   }));
 });
 `;
 }
 
-/** Installs npm@pin into a sandbox prefix with the machine's npm (no .npmrc yet), and returns the pinned npm-cli.js. */
+/**
+ * Installs npm@pin into a sandbox prefix with the machine's npm, its HOME, USERPROFILE and user config moved to an empty
+ * sandbox home (no .npmrc there), and returns the pinned npm-cli.js.
+ */
 function installPinned(machineNpmCli, pin, pinned, work, env) {
+  const home = path.join(work, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  const bootEnv = { ...env, HOME: home, USERPROFILE: home, npm_config_userconfig: path.join(home, '.npmrc') };
   const boot = spawnSync(process.execPath, [machineNpmCli, 'install', '--prefix', pinned, `npm@${pin}`, '--no-audit', '--no-fund'], {
-    cwd: work, encoding: 'utf8', timeout: NPM_INSTALL_TIMEOUT_MS, env,
+    cwd: work, encoding: 'utf8', timeout: NPM_INSTALL_TIMEOUT_MS, env: bootEnv,
   });
   const pinnedCli = path.join(pinned, 'node_modules', 'npm', 'bin', 'npm-cli.js');
   if (boot.status !== 0 || !fs.existsSync(pinnedCli)) {
@@ -108,16 +130,16 @@ function installPinned(machineNpmCli, pin, pinned, work, env) {
 /** One case under the pinned npm's `npm exec`; returns the parsed result line (throws, with the log, when there is none). */
 function runCase({ pin, pinnedCli, pinned, sandbox, env, version, c, index }) {
   const home = path.join(sandbox, `home${index}`);
-  const folder = path.join(sandbox, `engine-folder${index}`);
+  const root = c.wsRoot ? path.join(sandbox, `ws-root${index}`) : null;
+  const folder = root ? path.join(root, 'engine') : path.join(sandbox, `engine-folder${index}`);
   const scratch = path.join(sandbox, `control${index}`);
   const work = path.join(sandbox, `work${index}`);
   for (const d of [home, folder, scratch, work]) { fs.mkdirSync(d, { recursive: true }); }
   const npmrc = path.join(home, '.npmrc');
   fs.writeFileSync(npmrc, c.npmrc);
+  if (root) { fs.writeFileSync(path.join(root, 'package.json'), ROOT_PKG); }
   if (c.control) { fs.writeFileSync(path.join(scratch, 'package.json'), '{"name":"scratch","version":"1.0.0"}\n'); }
-  if (c.seedDev) {
-    fs.writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: 'engine', devDependencies: { [PLUGIN]: version } }));
-  }
+  if (c.seed) { fs.writeFileSync(path.join(folder, 'package.json'), JSON.stringify(c.seed(version))); }
   const harness = path.join(work, 'harness.js');
   fs.writeFileSync(harness, harnessSource({ folder, scratch, version, control: c.control }));
   const cenv = { ...env, HOME: home, USERPROFILE: home, npm_config_userconfig: npmrc };
@@ -130,7 +152,7 @@ function runCase({ pin, pinnedCli, pinned, sandbox, env, version, c, index }) {
   const log = `npm ${pin}, case "${c.name}": exit ${r.status}, signal ${r.signal}${r.error ? `, ${r.error.message}` : ''}\nstdout:\n${r.stdout}\nstderr:\n${r.stderr}`;
   const line = String(r.stdout || '').split(/\r?\n/).find((l) => l.startsWith(MARK));
   if (!line) { throw new Error(`the harness printed no result under npm exec:\n${log}`); }
-  return { out: JSON.parse(line.slice(MARK.length)), log };
+  return { out: JSON.parse(line.slice(MARK.length)), log, root };
 }
 
 describe.each([NPM_10, NPM_11])('every .npmrc save type ends prepared (npm %s)', (pin) => {
@@ -148,7 +170,7 @@ describe.each([NPM_10, NPM_11])('every .npmrc save type ends prepared (npm %s)',
       const pinnedCli = installPinned(machineNpmCli, pin, pinned, boot, env);
 
       CASES.forEach((c, index) => {
-        const { out, log } = runCase({ pin, pinnedCli, pinned, sandbox, env, version, c, index });
+        const { out, log, root } = runCase({ pin, pinnedCli, pinned, sandbox, env, version, c, index });
         if (out.npmVersion !== pin) {
           throw new Error(`the npm runNpmInstall runs is ${out.npmVersion || 'unknown'}, not the pinned ${pin}, so this guard tests the wrong npm.\n${log}`);
         }
@@ -159,17 +181,19 @@ describe.each([NPM_10, NPM_11])('every .npmrc save type ends prepared (npm %s)',
           }
         }
         if (out.result.ok !== true) { throw new Error(`runNpmInstall failed (${out.result.cause || 'no cause recorded'}):\n${log}`); }
-        expect({ case: c.name, ok: out.result.ok, prepared: out.prepared, plugin: out.dependencies[PLUGIN] })
-          .toEqual({ case: c.name, ok: true, prepared: true, plugin: version });
-        for (const other of ['devDependencies', 'peerDependencies', 'optionalDependencies']) {
-          expect({ case: c.name, other, plugin: out[other][PLUGIN] }).toEqual({ case: c.name, other, plugin: undefined });
-          // R-E6: no `file:` self entry (npm 10.9 installing the folder into itself)
-          expect({ case: c.name, other, self: Object.values(out[other]).filter((v) => String(v).startsWith('file:')) })
-            .toEqual({ case: c.name, other, self: [] });
+        // The whole package.json: the plugin in dependencies and nowhere else, and nothing foreign (no name added, no
+        // `file:` self entry, R-E6); the plugin's own files in the folder's node_modules.
+        expect({ case: c.name, ok: out.result.ok, prepared: out.prepared, pluginFiles: out.pluginFiles, pkg: out.pkg })
+          .toStrictEqual({ case: c.name, ok: true, prepared: true, pluginFiles: true, pkg: c.want(version) });
+        if (root) {
+          // the workspace root is left alone: its package.json byte for byte, and no node_modules or lock of npm's
+          expect({
+            case: c.name,
+            rootPkg: fs.readFileSync(path.join(root, 'package.json'), 'utf8'),
+            rootNodeModules: fs.existsSync(path.join(root, 'node_modules')),
+            rootLock: fs.existsSync(path.join(root, 'package-lock.json')),
+          }).toStrictEqual({ case: c.name, rootPkg: ROOT_PKG, rootNodeModules: false, rootLock: false });
         }
-        // nothing foreign: dependencies holds the plugin only, and a package.json without a name gains none
-        expect({ case: c.name, dependencies: out.dependencies, name: out.name })
-          .toEqual({ case: c.name, dependencies: { [PLUGIN]: version }, name: c.seedDev ? 'engine' : undefined });
       });
     } finally {
       fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 3 });

@@ -45,7 +45,9 @@ const DROPPED_KEY = /^npm_config_(?:allow[-_]scripts|save[-_](?:dev|optional|pee
  * - the save types (K3) are dropped because they can still trip npm's exclusive-config check; they are not what
  *   keeps the plugin in `dependencies`: engine-prepare-manifest.js :: declarePlugin writes it there before npm runs,
  *   and NPM_ARGS names no package and pins no save type.
- * - the workspace settings (K3) make npm fail with ENOWORKSPACES or install somewhere else.
+ * - the workspace settings (K3): an inherited workspace name fails the install against NPM_ARGS's --no-workspaces ("Can
+ *   not use --no-workspaces and --workspace at the same time", measured on npm 10.9.11 and 11.16.0); workspaces=true
+ *   and include_workspace_root, measured harmless under --no-workspaces, are dropped with it.
  * npm still reads the user's .npmrc itself.
  * @param {object} env
  * @returns {object}

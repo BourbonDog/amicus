@@ -269,7 +269,8 @@ describe('NPM_ARGS', () => {
   // R-E6: `--prefix` sets npm's global prefix too, and npm 10 on Windows (its global folder is that prefix) then installs
   // the folder into itself on an install with no package spec (10.9.11: exit 1, "Cannot read properties of undefined
   // (reading 'spec')"). npm's folder is its working folder; --no-workspaces keeps it from moving up to a workspace root.
-  test('NPM_ARGS names no --prefix, and keeps npm out of a workspace root above the folder (--no-workspaces)', () => {
+  // The workspace-root behaviour itself is tested against a real npm: tests/engine-prepare-save-types.integration.test.js.
+  test('NPM_ARGS names no --prefix, and has --no-workspaces', () => {
     const args = ef.NPM_ARGS(V);
     expect(args.filter((a) => /^--prefix\b/.test(a))).toEqual([]);
     expect(args).toContain('--no-workspaces');

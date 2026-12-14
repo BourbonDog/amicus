@@ -98,12 +98,13 @@ function isFolderPrepared(dir, { fs = fsDefault } = {}) {
  * (whose global folder is that prefix) then installs the folder into itself: exit 1, "Cannot read properties of undefined
  * (reading 'spec')", measured on 10.9.11. npm's folder is its working folder: npm uses the nearest folder, its own first,
  * with a package.json (declarePlugin has just written one there); --no-workspaces stops it looking higher for a workspace root.
- * Every word is a fixed word (program-path.js :: shellLine), so the version must be a plain release or prerelease number.
- * The words pin the install's own semantics on npm's command line, which outranks an inherited npm_config_* setting
- * (dry_run, package_lock_only, package_lock=false, global, location=global, save=false would leave no plugin or put it
- * elsewhere; location=global sets `global` past --no-global, so --location=user too). --ignore-scripts is deliberate (K4):
- * the engine's own installer (opencode-ai 1.18.15: npm's Arborist with `ignoreScripts: true`, measured at design time)
- * skips install scripts too, so amicus installs what the engine would.
+ * Without --prefix npm reads its global config (<global prefix>/etc/npmrc) under every launcher, not only under npx
+ * (npm_config_globalconfig); the words here still outrank it. Every word is a fixed word (program-path.js :: shellLine), so
+ * the version must be a plain release or prerelease number. The words pin the install's own semantics on npm's command line,
+ * which outranks an inherited npm_config_* setting (dry_run, package_lock_only, package_lock=false, global, location=global,
+ * save=false would leave no plugin or put it elsewhere; location=global sets `global` past --no-global, so --location=user
+ * too). --ignore-scripts is deliberate (K4): the engine's own installer (opencode-ai 1.18.15: npm's Arborist with
+ * `ignoreScripts: true`, measured at design time) skips install scripts too, so amicus installs what the engine would.
  * @param {string} version
  * @returns {string[]}
  */
@@ -284,8 +285,7 @@ function runNpmInstall(dir, { version, timeoutMs = 300000, env = process.env, si
   let cmd;
   try { cmd = (deps.commandFor || require('./program-path').commandFor)('npm', args); } catch { cmd = null; }
   if (!cmd) { return fail(NOT_STARTED); }
-  // npm.cmd runs under cmd.exe, which cannot use a network share (\\server\share) as its working folder: it
-  // runs in %SystemRoot% instead, and npm would install there, not into the folder. Nothing is started.
+  // npm.cmd runs under cmd.exe, which cannot use a network share (\\server\share) as its working folder: npm would run in %SystemRoot%, not in the folder. Nothing is started.
   if (cmd.shell && /^[\\/]{2}/.test(dir)) { return fail(`npm cannot run in the network-share folder ${dir} on Windows`); }
   if (signal && signal.aborted) { return fail(STOPPED, { stopped: true }); }
   const declared = declarePlugin(dir, version, { fs: deps.fs });
