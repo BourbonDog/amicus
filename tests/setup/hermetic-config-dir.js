@@ -10,7 +10,9 @@
  * read or write the developer's real ~/.config/amicus or its .env keys.
  *
  * Scoped to a per-worker scratch dir that is reset at the start of every test file, so
- * nothing leaks across files, across runs, or into real config. Set unconditionally, so a
+ * nothing leaks across files, across runs, or into real config. The dir sits inside this
+ * run's own folder (made by tests/setup/global-setup.js, removed by its teardown), so two
+ * runs at once never share one (B-CI-19). Set unconditionally, so a
  * value exported in the developer's shell never reaches a unit test; a test that pins its
  * own dir (the 40+ that already do) sets it after this file runs and still wins. The
  * integration rails do not load this file (jest.config.js) and manage their own env.
@@ -23,11 +25,18 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 
-const workerId = process.env.JEST_WORKER_ID || '0';
-const scratch = path.join(os.tmpdir(), `amicus-hermetic-w${workerId}`);
+const { RUN_DIR_ENV } = require('./run-isolation');
 
-// Reset to empty at the start of each file: clears any config a prior file (or run)
-// wrote, and bounds the footprint to one reused dir per worker (no accumulation).
+const workerId = process.env.JEST_WORKER_ID || '0';
+const runDir = process.env[RUN_DIR_ENV];
+// Without the global setup (another jest config) fall back to a folder of this process's own: never one
+// another run could share.
+const scratch = runDir
+  ? path.join(runDir, `w${workerId}`)
+  : path.join(os.tmpdir(), `amicus-hermetic-p${process.pid}-w${workerId}`);
+
+// Reset to empty at the start of each file: clears any config a prior file in this
+// worker wrote, and bounds the footprint to one reused dir per worker.
 fs.rmSync(scratch, { recursive: true, force: true });
 fs.mkdirSync(scratch, { recursive: true });
 

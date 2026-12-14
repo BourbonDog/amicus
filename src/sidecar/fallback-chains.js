@@ -13,7 +13,7 @@
  * expressible).
  */
 
-const { resolveTier, TIER_ORDER } = require('../utils/model-tiers');
+const { resolveTier, tierOf, inTier, TIER_ORDER } = require('../utils/model-tiers');
 const { splitVendorId } = require('../utils/provider-registry');
 
 const DEFAULT_MAX_SUBSTITUTIONS = 2;
@@ -51,14 +51,27 @@ function deriveChain(model, { config, catalog } = {}) {
     const id = resolveTier(vendor, tier, catalog || []);
     if (id && !ordered.includes(id)) { ordered.push(id); } // do NOT drop the failed model here
   }
-  // Keep only tiers CHEAPER than the failed model (strictly after its position
-  // in the most->least-capable ladder). This drops the failed model AND
-  // everything more capable — a substitute must be cheaper (spec 6.2). If the
-  // failed model is not a current tier pick (e.g. a slightly-stale id), fall
-  // back to the full vendor ladder minus the exact model (best-effort;
-  // bounded misclassification cost).
+  // A substitute must be cheaper (spec 6.2). When the failed model's id names a
+  // tier (a current pick or an older id alike), offer only the current picks of
+  // strictly cheaper tiers, each kept only when it is in that tier itself
+  // (inTier): resolveTier borrows another tier's model when a tier has no
+  // catalog match, which could be the failed model's own tier or a dearer one
+  // (R-F2b), so the ladder's position is not trusted for a model that names a
+  // tier. A current pick that names no single tier keeps the ladder slice below
+  // its position. An id that names no tier at all gets the full vendor ladder
+  // minus the exact model (best-effort; bounded misclassification cost).
+  const named = tierOf(vendor, model);
+  if (named) {
+    const cheaper = TIER_ORDER.slice(0, TIER_ORDER.indexOf(named));
+    const picks = [...cheaper].reverse().map((t) => {
+      const id = resolveTier(vendor, t, catalog || []);
+      return inTier(vendor, t, id) ? id : null;
+    });
+    return picks.filter((id, i) => id && id !== model && picks.indexOf(id) === i);
+  }
   const failedIdx = ordered.indexOf(model);
-  return failedIdx === -1 ? ordered.filter((id) => id !== model) : ordered.slice(failedIdx + 1);
+  if (failedIdx !== -1) { return ordered.slice(failedIdx + 1); }
+  return ordered.filter((id) => id !== model);
 }
 
 module.exports = { resolveFallbackConfig, deriveChain, vendorOf, DEFAULT_MAX_SUBSTITUTIONS };

@@ -3,17 +3,18 @@
   "pins": {
     "gemini": {
       "routes": {
-        "openrouter": "openrouter/google/gemini-3.8-flash",
-        "google": "google/gemini-3.8-flash"
+        "openrouter": "openrouter/google/gemini-4-hydrogen",
+        "google": "google/gemini-4-hydrogen"
       },
-      "verifiedOn": "2026-09-15",
-      "ruling": "Calibration for 9.15.2026"
+      "verifiedOn": "2026-12-11",
+      "ruling": "Owner ruling 2026-12-11 (issue 323): gemini follows Gemini 4 Hydrogen, Google's fast, cost-efficient Gemini 4 tier ($1.50/$7.50 per Mtok on OpenRouter, against $0.83/$4.13 for gemini-3.8-flash, the pin it replaces). Gemini 4 names its tiers after elements instead of Flash/Pro, so the family idPattern names hydrogen; see the comment on the entry in curated-models.js."
     },
     "gemini-pro": {
       "routes": {
-        "openrouter": "openrouter/google/gemini-3.1-pro-preview"
+        "openrouter": "openrouter/google/gemini-4-neon"
       },
-      "verifiedOn": "2026-08-04"
+      "verifiedOn": "2026-12-11",
+      "ruling": "Owner ruling 2026-12-11 (issue 323): gemini-pro follows Gemini 4 Neon, the tier Google places between Hydrogen and Carbon ($3/$15 per Mtok on OpenRouter, against $2/$12 for gemini-3.1-pro-preview, the pin it replaces). Carbon (Google's strongest reasoning model, $4/$20) and Argon (deprecated) are excluded on purpose."
     },
     "gpt": {
       "routes": {
@@ -117,10 +118,10 @@
     },
     "minimax": {
       "routes": {
-        "openrouter": "openrouter/minimax/minimax-m3"
+        "openrouter": "openrouter/minimax/minimax-m4"
       },
-      "verifiedOn": "2026-09-15",
-      "ruling": "Calibration for 9.15.2026"
+      "verifiedOn": "2026-12-11",
+      "ruling": "Owner ruling 2026-12-11: minimax follows MiniMax M4, listed on OpenRouter 2026-12-03 ($0.80/$3.10 per Mtok, against $0.30/$1.20 for minimax-m3, the pin it replaces). minimax is a seat of the built-in budget council, which costs more by that much."
     },
     "grok": {
       "routes": {

@@ -23,6 +23,14 @@
  * pre-move source; the INPUT fixture is untouched. The snapshot was amended by
  * key (scratch script, asserting the three old values), never regenerated.
  *
+ * AMENDMENT 2026-12-11 (issue 323, Gemini 4 tiers). The match rules live in
+ * curated-models.js, not in the data file, so the owner ruling that `gemini`
+ * follows Gemini 4 Hydrogen and `gemini-pro` follows Gemini 4 Neon moved two
+ * more keys of the OUTPUT snapshot: `families[gemini].idPattern` and
+ * `families[gemini-pro].idPattern`, each now also matching its tier name. Same
+ * method: amended by key, the two old values asserted, never regenerated; the
+ * INPUT fixture is untouched.
+ *
  * RE-MEASURED 2026-12-03, mutants restored from a COPY of the file (the recipe
  * below says `git checkout --`, which destroys uncommitted work: commit first):
  *   LOOPORDER — RED (1): "every builder equals the b803a2a snapshot ...". The
@@ -65,7 +73,7 @@ function loadWith(docFactory) {
 
 describe('curated-models over the b803a2a data file', () => {
   const input = () => JSON.parse(fs.readFileSync(INPUT, 'utf8'));
-  test('every builder equals the b803a2a snapshot: the pre-move source output, except the three gatewayOnly keys amended 2026-12-03 (spec §6.8)', () => {
+  test('every builder equals the b803a2a snapshot: the pre-move source output, except the three gatewayOnly keys amended 2026-12-03 and the two Gemini idPatterns amended 2026-12-11 (spec §6.8)', () => {
     const cm = loadWith(input);
     const out = {
       routes: cm.toGatewayRoutes(),

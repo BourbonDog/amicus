@@ -204,10 +204,10 @@ describe('Sidecar Config Module', () => {
     // Task 8.1a: direct-capable vendors (openai/anthropic/google/deepseek)
     // resolve to the BARE canonical id (policy-routed, direct-first) rather
     // than the openrouter/ literal — see src/utils/curated-models.js.
-    it('should map gemini to google/gemini-3.8-flash (bare, direct-capable)', () => {
+    it('should map gemini to google/gemini-4-hydrogen (bare, direct-capable)', () => {
       const config = loadModule();
       const aliases = config.getDefaultAliases();
-      expect(aliases.gemini).toBe('google/gemini-3.8-flash');
+      expect(aliases.gemini).toBe('google/gemini-4-hydrogen');
     });
 
     it('should map claude to anthropic/claude-sonnet-5-5 (bare, direct-capable)', () => {
@@ -263,7 +263,7 @@ describe('Sidecar Config Module', () => {
       const config = loadModule();
       const aliases = config.getDefaultAliases();
       expect(aliases.glm).toBe('openrouter/z-ai/glm-5.3');
-      expect(aliases.minimax).toBe('openrouter/minimax/minimax-m3');
+      expect(aliases.minimax).toBe('openrouter/minimax/minimax-m4');
       expect(aliases.grok).toBe('openrouter/x-ai/grok-4.20');
       expect(aliases.kimi).toBe('openrouter/moonshotai/kimi-k3');
       expect(aliases.seed).toBe('openrouter/bytedance-seed/seed-2.0-lite');
@@ -280,7 +280,7 @@ describe('Sidecar Config Module', () => {
     it('should return defaults when no config exists', () => {
       const config = loadModule();
       const aliases = config.getEffectiveAliases();
-      expect(aliases.gemini).toBe('google/gemini-3.8-flash');
+      expect(aliases.gemini).toBe('google/gemini-4-hydrogen');
       expect(aliases.opus).toBe('anthropic/claude-opus-5-5');
     });
 
@@ -410,7 +410,7 @@ describe('Sidecar Config Module', () => {
       expect(result).toHaveProperty('openrouter');
       expect(result.openrouter).toHaveProperty('models');
       expect(result.openrouter.models['x-ai/grok-4.20']).toBeDefined();
-      expect(result.google.models['gemini-3.8-flash']).toBeDefined();
+      expect(result.google.models['gemini-4-hydrogen']).toBeDefined();
     });
 
     it('should include all default alias models', () => {
@@ -452,7 +452,7 @@ describe('Sidecar Config Module', () => {
     it('keeps the prefix-style mirror for non-divergent aliases', () => {
       const config = loadModule();
       const result = config.buildProviderModels();
-      expect(result.openrouter.models['google/gemini-3.8-flash']).toBeDefined();
+      expect(result.openrouter.models['google/gemini-4-hydrogen']).toBeDefined();
       expect(result.openrouter.models['openai/gpt-6.1-terra']).toBeDefined();
       expect(result.openrouter.models['deepseek/deepseek-v4-pro']).toBeDefined();
     });
