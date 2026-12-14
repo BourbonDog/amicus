@@ -67,6 +67,18 @@ test('D1: a throw inside the gate ends the run as an error: exit 1, run.json err
   expect(servers.map((s) => s.closes)).toEqual([1, 1]); // each closed exactly once: the gate released them, finalize found none
 });
 
+// Review M4: the catch read `err.message`, so a rejection with null threw inside the catch (runCouncil rejected again, the
+// old D1 defect) and a string lost its text (`error: INTERNAL: undefined`). Any thrown value now ends the run as an error.
+test.each([[null, 'null'], ['boom', 'boom']])('M4: the gate rejecting with %p ends the run as an error with the message %p', async (thrown, message) => {
+  const deps = gateDeps({ deps: { treeNotice: () => { throw thrown; } } });
+  const { exitCode, run } = await runCouncil(opts(), deps); // resolves: it must never reject
+  expect(exitCode).toBe(1);
+  expect(run.status).toBe('error');
+  expect(run.error).toEqual({ code: 'INTERNAL', message });
+  expect(readRun().status).toBe('error');
+  expect(readRun().error).toEqual({ code: 'INTERNAL', message });
+});
+
 test('B1/C1: a signal during the first engine start stops the default-copy restart and the run exits with the signal code', async () => {
   let onAbort;
   const deps = gateDeps({ onStart: () => { onAbort('SIGINT'); }, deps: { installSignalAbortFn: (o) => { onAbort = o.onAbort; return () => {}; } } });

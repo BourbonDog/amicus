@@ -111,7 +111,7 @@ async function runCouncil(options, deps = {}) {
   // engine check; #307: an untyped default tree refused for any reason falls back when the no-tree gate passes (tree-fallback.js).
   // #339: intent, then agent, refused before any engine starts; the copy stays the caller's. Named mutant "EARLYAFTERGATE": move the next line after seatToolsGate; reddens tests/council/run-intent.test.js "an unknown intent is refused before any engine server starts".
   const early = require('./run-early-refusal').earlyRefusal(o); if (early) { return finalize(1, early); }
-  const gate = await require('./tree-fallback').seatToolsGate(o, { ...deps, isSignalled: () => signalled }, degrade).catch((err) => ({ error: { code: 'INTERNAL', message: err.message }, sharedServer: null })); // the gate released its server before it threw; r2 D1: an internal error ends the run as an error, never a rejection
+  const gate = await require('./tree-fallback').seatToolsGate(o, { ...deps, isSignalled: () => signalled }, degrade).catch((err) => ({ error: { code: 'INTERNAL', message: (err && err.message) || String(err) }, sharedServer: null })); // the gate released its server before it threw; r2 D1: an internal error ends the run as an error, never a rejection (M4: whatever was thrown)
   sharedServer = gate.sharedServer;
   if (gate.error || signalled) { return finalize(signalled || 1, gate.error); } // a signal during the engine start (its preparation: up to 300 s) launches no Stage 1
 
