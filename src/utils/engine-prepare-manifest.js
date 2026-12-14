@@ -6,7 +6,8 @@
  * move the plugin elsewhere. The file is re-rendered with JSON.stringify at the detected indent, so one-line
  * arrays and objects are laid out again and string escapes are normalised; values, key order, the indent, the
  * line endings (CRLF stays CRLF), a leading BOM and the trailing newline are kept. A file that already says it is
- * not rewritten. A rewritten file keeps its permission bits (Windows ACLs are not copied). On win32 a rename refused
+ * not rewritten. A rewritten file keeps its permission bits where the file system lets amicus set them (Windows ACLs
+ * are not copied). On win32 a rename refused
  * with EPERM, EACCES or EBUSY is retried for about a second.
  * It never throws: a file it cannot read as a JSON object, or cannot write, comes back as a cause naming the file.
  * `engineVersion` gives the version to declare (moved here from engine-prepare-folder.js to keep that file under the
@@ -90,18 +91,26 @@ function modeOf(fs, file) {
   }
 }
 
+/** chmod `file` to `mode`, best-effort (review M3): a file system that writes files but refuses chmod (some FUSE, CIFS or exFAT mounts) is logged at debug and the rewrite goes on, as before r1 C4. */
+function keepMode(fs, file, mode) {
+  try { fs.chmodSync(file, mode); } catch (err) {
+    require('./logger').logger.debug('engine-prepare: the file mode could not be kept (chmod refused)', { file, code: (err && err.code) || String(err) });
+  }
+}
+
 /**
  * Write `text` beside `file` and rename it over; the temporary file never outlives a failure. An existing `file` keeps
  * its permission bits (r1 C4): the temporary file is created with them and, on POSIX, chmod-ed to them before the
- * rename, as the umask can clear bits the create asked for. Windows ACLs are not copied: the new file inherits its
- * folder's permissions, which under the user's profile are the user's own.
+ * rename, as the umask can clear bits the create asked for. A chmod the file system refuses does not stop the rewrite
+ * (keepMode). Windows ACLs are not copied: the new file inherits its folder's permissions, which under the user's
+ * profile are the user's own.
  */
 function writeAtomically(fs, dir, file, text, platform, sleep) {
   const tmpFile = path.join(dir, `.amicus-package-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`);
   try {
     const mode = modeOf(fs, file);
     fs.writeFileSync(tmpFile, text, mode === undefined ? { flag: 'wx' } : { flag: 'wx', mode });
-    if (mode !== undefined && platform !== 'win32') { fs.chmodSync(tmpFile, mode); }
+    if (mode !== undefined && platform !== 'win32') { keepMode(fs, tmpFile, mode); }
     renameWithRetry(fs, tmpFile, file, platform, sleep);
   } catch (err) {
     try { fs.unlinkSync(tmpFile); } catch { /* it may never have been created */ }

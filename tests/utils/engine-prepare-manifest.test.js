@@ -266,6 +266,26 @@ describe('a rewritten package.json keeps its file mode (r1 C4)', () => {
     ]);
   });
 
+  // Review M3: some mounts (FUSE, CIFS, exFAT) write files but refuse chmod. Keeping the mode is best-effort: a refused
+  // chmod must not turn into "could not be written", which reads as the engine being unable to install there either.
+  test('linux: a chmod the file system refuses (EPERM) does not fail the rewrite: it still renames, and no temp file stays', () => {
+    fs.writeFileSync(file, '{"name":"x"}\n');
+    const debug = jest.spyOn(require('../../src/utils/logger').logger, 'debug').mockImplementation(() => {});
+    try {
+      const sim = {
+        ...fs,
+        chmodSync: jest.fn(() => { throw Object.assign(new Error('EPERM: operation not permitted, chmod'), { code: 'EPERM' }); }),
+        renameSync: jest.fn((a, b) => fs.renameSync(a, b)),
+      };
+      expect(declarePlugin(tmp, V, { fs: sim, platform: 'linux' })).toEqual({ ok: true });
+      expect(sim.chmodSync).toHaveBeenCalledTimes(1);
+      expect(sim.renameSync).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(read()).dependencies[PLUGIN]).toBe(V);
+      expect(fs.readdirSync(tmp)).toEqual(['package.json']);
+      expect(debug).toHaveBeenCalledWith(expect.stringContaining('chmod'), expect.objectContaining({ code: 'EPERM' }));
+    } finally { debug.mockRestore(); }
+  });
+
   // The real file system, POSIX only: on win32 a mode is only the read-only bit, so 0600 cannot be told from 0666.
   (process.platform === 'win32' ? test.skip : test)('a real 0600 package.json still has mode 0600 after declarePlugin rewrites it', () => {
     fs.writeFileSync(file, '{"name":"x"}\n');
