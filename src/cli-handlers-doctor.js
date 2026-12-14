@@ -195,7 +195,6 @@ async function runDoctorChecks(depsOverride = {}) {
   // launches (`npx -y amicus@latest mcp`), so a green 'opencode-bin' (the running
   // install) can't hide a broken copy the MCP would spawn (bug report #1/#4).
   checks.push(await guardAsync('engine-mcp', 'OpenCode engine (MCP launch path)', () => engineCheck.evaluateEngineMcp(d)));
-  checks.push(await guardAsync('engine-prepared', 'Engine prepared', () => require('./utils/doctor-engine-prepare-check').evaluateEnginePrepared(d)));
 
   // #76: same green-while-broken blind spot for Electron — probe the npx-cache
   // copies `ui: true` actually depends on. fixTimeoutMs forwards the #56

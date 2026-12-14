@@ -797,10 +797,6 @@ async function startServer(options = {}) {
     }
   }
 
-  // Prepare the engine's plugin package first, visibly; never throws (utils/engine-prepare-cli.js).
-  // `_prepareEngine` is its test seam.
-  await require('./utils/engine-prepare-cli').prepareBeforeEngineStart({ prepare: options._prepareEngine });
-
   // `_createOpencodeServer` is a test seam, matching `_hasOpencodeBinary` /
   // `_ensureEngine` / `_opencodeRoots` above: the SDK arrives through a dynamic
   // `import()`, which `jest.mock` cannot intercept under CommonJS, so the start

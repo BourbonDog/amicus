@@ -30,8 +30,6 @@ const { writeSessionFile } = require('./utils/run-file-write'); // session-dir w
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
 const { verdictCoverageOpts, sanitizeCoverage } = require('./council/coverage');
-const { startBackgroundPreparation, withEnginePreparation, enginePreparationNotice } = require('./mcp-engine-prepare'); // B-CL-32: never waited on
-const { isEngineReady, abortPreparation } = require('./utils/engine-prepare');
 
 /**
  * Elapsed run duration: time between createdAt and the run's end, bounding the
@@ -453,7 +451,7 @@ const handlers = {
     try { buildChildArgv(args); } catch (err) { return textResult(`Failed to start Amicus: ${err.message}`, true); }
     if (routeResult.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routeResult); } // after the rule accepted the call
 
-    if (sharedServer.enabled && input.noUi && isEngineReady()) { // never waits on engine preparation: else the spawn branch
+    if (sharedServer.enabled && input.noUi) {
       // Shared server path: headless only, delegates to runHeadless()
       let sessionId;
       try {
@@ -691,7 +689,7 @@ const handlers = {
       }
     }
 
-    // Feature flag disabled (or shared server failed, or the engine not prepared: the child waits on its lock): fall back to per-process spawn.
+    // Feature flag disabled (or shared server failed): fall back to per-process spawn.
     // BL-1: create the session dir and write the prompt files BEFORE the spawn so
     // --prompt-file (built above) resolves to a real file, keeping the full
     // prompt off the ~32KB-capped Windows command line. W1-M4: briefing.md is
@@ -776,7 +774,7 @@ const handlers = {
       // (v4.0 spec §8). Resolve them before failing.
       const council = councilStatusText(require('./mcp-council-run').buildCouncilStatusPayload(cwd, input.taskId));
       if (council) {
-        const content = [{ type: 'text', text: JSON.stringify(forCaller(withEnginePreparation(council), opts)) }];
+        const content = [{ type: 'text', text: JSON.stringify(forCaller(council, opts)) }];
         appendVersionWarning(content);
         if (council.status === 'running') {
           content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
@@ -861,7 +859,7 @@ const handlers = {
       // progress.json only, never a ledger) — safe even when no leg priced.
       response.usage = rollupWaveUsage(legs);
       markLive(response);
-      const content = [{ type: 'text', text: JSON.stringify(forCaller(withEnginePreparation(response), opts)) }];
+      const content = [{ type: 'text', text: JSON.stringify(forCaller(response, opts)) }];
       appendVersionWarning(content);
       if (metadata.status === 'running') {
         content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
@@ -936,7 +934,7 @@ const handlers = {
     }
     if (agent) { Object.assign(response, lateErrorField(metadata)); } // N-01's rider, for an agent (mcp-agent-text.js)
     require('./observe/live-doc').markLive(response);
-    const content = [{ type: 'text', text: JSON.stringify(forCaller(withEnginePreparation(response), opts)) }];
+    const content = [{ type: 'text', text: JSON.stringify(forCaller(response, opts)) }];
     appendVersionWarning(content);
     if (metadata.status === 'running' && metadata.headless) {
       content.push({ type: 'text', text: HEADLESS_STATUS_REMINDER });
@@ -1626,22 +1624,21 @@ for (const k of ['amicus_status', 'amicus_list']) { handlers[k] = ((f) => (...a)
 
 /**
  * One tool call as the server runs it: the project door, then the handler. Every result, a refusal included, carries
- * the one-shot notices raised while it was made (mcp-pending-notices.js: a filesystem-root source, a session file that
- * was not read, the engine's preparation: mcp-engine-prepare.js), so the notice that explains a refusal is on it.
+ * the one-shot notices raised while it was made (mcp-pending-notices.js: a filesystem-root source, a session file
+ * that was not read), so the notice that explains a refusal is on that refusal.
  * @param {string} name @param {object} input @param {object|null} server
  * @returns {Promise<object>}
  */
 async function callTool(name, input, server) {
-  const { withMcpNotices, queueMcpNotice } = require('./mcp-pending-notices');
+  const { withMcpNotices } = require('./mcp-pending-notices');
   const { maybeAppendUpdateNotice } = require('./utils/update-notice');
-  const finish = (result) => { queueMcpNotice(enginePreparationNotice()); return maybeAppendUpdateNotice(withMcpNotices(result)); };
   try {
     const project = await resolveProjectDir(input.project, server);
     if (input && (input.taskId || input.waveId)) { await getClientRoot(server); } // cached for the index door (mcp-index-door.js)
-    return finish(withClientRootNotice(await handlers[name](input, project, server, AGENT_FACING), server)); // agent-facing (mcp-agent-doc.js)
+    return maybeAppendUpdateNotice(withMcpNotices(withClientRootNotice(await handlers[name](input, project, server, AGENT_FACING), server))); // agent-facing (mcp-agent-doc.js)
   } catch (err) {
     logger.error(`MCP tool error: ${name}`, { error: err.message });
-    return finish(textResult(agentLine('Error:', err.message), true));
+    return maybeAppendUpdateNotice(withMcpNotices(textResult(agentLine('Error:', err.message), true)));
   }
 }
 
@@ -1684,18 +1681,13 @@ async function startMcpServer() {
     register(tool.name);
   }
   process.on('SIGTERM', () => {
-    abortPreparation(); // first: stops npm and releases its lock (utils/engine-prepare.js)
     sharedServer.shutdown();
     process.exit(0);
   });
   process.on('SIGINT', () => {
-    abortPreparation();
     sharedServer.shutdown();
     process.exit(0);
   });
-  // The engine's plugin package, fire-and-forget: Notice lines on stderr. After the handlers above, so its guard only
-  // aborts on SIGTERM/SIGINT and never raises them again; it covers SIGHUP and exit (mcp-engine-prepare.js :: startBackgroundPreparation).
-  startBackgroundPreparation();
   const transport = new StdioServerTransport();
   await server.connect(transport);
   process.stderr.write('[amicus] MCP server running on stdio\n');
