@@ -12,10 +12,10 @@ folder itself, out of process and with a one-line notice: the engine used to ins
 package from inside itself on its first start, and the session waited about a minute without a
 word. The `gemini`, `gemini-pro` and `minimax` aliases move to Gemini 4 Hydrogen, Gemini 4 Neon and
 MiniMax M4, which makes the built-in `frontier` and `budget` councils cost more; an alias you pinned
-yourself keeps your model. A council run with no verdict now fails the Council Review check, unless
-`fail_on: none`. The rest are smaller fixes, and the Council Review GitHub Action now cleans more of
-what it prints from a pull request. The upgrade notes under Changed cover the aliases, the Google
-cost tiers, the opt-in fallback and the Council Review check.
+yourself keeps your model. A council run that ends with no verdict now fails the Council Review
+check, unless `fail_on: none`. The rest are smaller fixes, and the Council Review GitHub Action now
+cleans more of what it prints from a pull request. The upgrade notes under Changed cover the
+aliases, the Google cost tiers, the opt-in fallback and the Council Review check.
 
 ### Added
 
@@ -48,16 +48,19 @@ cost tiers, the opt-in fallback and the Council Review check.
   tier can pick a text-to-speech, image, live, `-customtools` or `:batch` variant any more, even one
   with the highest version number. You see it when you save a Google key (`amicus key google`,
   `amicus setup`): the model picker preselects the pick of your `routing.tier` (`balanced` unless
-  you set it), and without a prompt (`--json`, `--quiet` or no terminal) it takes that pick. A
-  provider default you already saved is not changed.
+  you set it). A provider default you already saved is not changed by upgrading, but saving a Google
+  key again, with the model catalog reachable, replaces it: with your choice at the picker's prompt,
+  or with the tier's pick when there is no prompt (`amicus key` with `--json` or `--quiet`, or with no
+  terminal).
 - **Upgrade note: the opt-in fallback moves only to a cheaper tier when the failed model's id names
   a tier** (B-RC-8), for every vendor. With `--fallback` (or `fallbacks.enabled`), a failed leg whose
   model is not one of its vendor's current tier picks, but whose id matches a tier's pattern (an
   older Claude or Gemini id, for example), now falls back only to the current picks of the tiers
-  below that one. Before, such a model was offered the vendor's whole ladder minus itself, dearest
-  first, so it could fall back to a dearer model. A pinned Gemini 3.1 Pro Preview leg now falls back
-  to Gemini 4 Hydrogen, then 3.5 Flash-Lite, never to Neon. An id that names no single tier keeps the
-  whole-ladder rule, and a chain you set in `fallbacks.chains` is used as it is.
+  below that one; a cheaper tier with no model of its own in the catalog adds none. Before, such a
+  model was offered the vendor's whole ladder minus itself, dearest first, so it could fall back to
+  a dearer model. A pinned Gemini 3.1 Pro Preview leg now falls back to Gemini 4 Hydrogen, then 3.5
+  Flash-Lite, never to Neon. An id that names no single tier keeps the whole-ladder rule, and a chain
+  you set in `fallbacks.chains` is used as it is.
 - **The intent refusal now says what it got** (B-OTH-5). A `null` intent reads `got null`, and any
   other value that is not a string reads `got a value of type <typeof>`. It used to read "got a
   object value", and `null` was called an object.
@@ -77,17 +80,20 @@ cost tiers, the opt-in fallback and the Council Review check.
   not run with its copy: <cause>. This run is briefing only." and the coverage line reads "coverage:
   briefing only: the council could not run with its copy". It was "the copy could not be made", which
   was false when the copy was made and the run was refused for another reason.
-- **Upgrade note: a council run with no verdict now fails the Council Review check, unless
-  `fail_on: none`** (B-CI-36 (b)). A run that ends with `overallVerdict: null` (the chair failed or
-  gave no parseable `VERDICT` line, or the cost ceiling was reached after the tally but before the
-  chair ran) used to set the check to `neutral`, which GitHub counts as passing a required check, so
-  a run that reviewed nothing could satisfy it. Under `fail_on: rethink` (the default) and `fix` it
-  now sets `failure`; under `fail_on: none` it stays `success`, and the `council` job's own result is
-  unchanged. A provider outage that leaves no verdict therefore blocks a merge that requires the
-  check until the review runs again. A caller gets this when it runs this version of the workflow.
-  The table is in docs/council.md, "What the Council Review check reports".
-- **A council run with no verdict says why** (B-CI-36 (a)). The sticky comment used to say "the
-  chair produced no parseable VERDICT line" for every null verdict, and the check run said
+- **Upgrade note: a council run that ends with no verdict now fails the Council Review check,
+  unless `fail_on: none`** (B-CI-36 (b)). A run that ends with `overallVerdict: null` (the chair
+  failed or gave no parseable `VERDICT` line, or the cost ceiling was reached after the tally but
+  before the chair ran) used to set the check to `neutral`, which GitHub counts as passing a required
+  check, so a run that reviewed nothing could satisfy it. Under `fail_on: rethink` (the default) and
+  `fix` it now sets `failure`; under `fail_on: none` it stays `success`, and the `council` job's own
+  result is unchanged. A provider outage that leaves no verdict therefore blocks a merge that
+  requires the check until the review runs again. A run that does not finish (fewer than two seats
+  reviewed, the usual result of a full provider outage, or the cost ceiling reached before
+  cross-review) fails the job at its run step under every `fail_on`, `none` included, as before, and
+  posts neither the check nor the comment. A caller gets this when it runs this version of the
+  workflow. The table is in docs/council.md, "What the Council Review check reports".
+- **A council run that ends with no verdict says why** (B-CI-36 (a)). The sticky comment used to
+  say "the chair produced no parseable VERDICT line" for every null verdict, and the check run said
   `VERDICT: null`. Both now quote the cause the run recorded (the reason on the first `chair-failed`
   or `chair-skipped-cost-ceiling` record in `verdict.json`): the comment and the check summary read
   `**Chair verdict:** none — <cause>`, and the check title `VERDICT: none — <cause> — Confirmed …`.
@@ -139,9 +145,11 @@ cost tiers, the opt-in fallback and the Council Review check.
     `@opencode-ai/plugin` into the folder's `package.json` `dependencies` itself, at the engine's
     exact version, and removes it from `devDependencies`, `peerDependencies` and
     `optionalDependencies`; npm then runs with no package name, so no save type applies. A folder
-    with no `package.json` gets one that declares only the plugin. The rest of the file is kept: key
-    order, indentation, line endings, a leading BOM and the trailing newline, and a symbolic link
-    stays a link (amicus writes its target); a file that already declares the plugin that way is not
+    with no `package.json` gets one that declares only the plugin. Every other key and value is kept,
+    in order, with the file's indent, line-ending style, leading BOM and trailing newline; amicus
+    writes the file out again as JSON, so a non-empty array or object written on one line is spread
+    over several, and mixed line endings all take the first one's style. A symbolic link stays a link
+    (amicus writes its target), and a file that already declares the plugin that way is not
     rewritten. A `package.json` amicus cannot use (not valid JSON, not a JSON object, a
     `dependencies` field that is not an object, or a file it cannot read or write) starts no npm, is
     recorded like any failure, and says `Could not prepare the engine (<cause>). The engine cannot
@@ -230,10 +238,17 @@ cost tiers, the opt-in fallback and the Council Review check.
   over, the waiter can get `the lock for <folder> could not be taken (EPERM)` instead of trying
   again, and the 24-hour back-off starts.
 - **A backward step of the clock, or file times a restore tool sets, can make a half-done folder
-  read as prepared.** The `.amicus-prepare-unfinished` file is ignored once the folder's
-  `package-lock.json` is newer than it. In a folder that holds an earlier complete install, a clock
-  set back before amicus writes the file, or restored file times, can make that install's
-  `package-lock.json` look newer, and the folder then reads as prepared while npm is unfinished.
+  read as prepared, or a dead holder's lock read as live.** The `.amicus-prepare-unfinished` file is
+  ignored once the folder's `package-lock.json` is newer than it. In a folder that holds an earlier
+  complete install, a clock set back before amicus writes the file, or restored file times, can make
+  that install's `package-lock.json` look newer, and the folder then reads as prepared while npm is
+  unfinished. And a lock whose recorded time is ahead of a clock set back, whose holder is dead and
+  whose process id another process has taken, reads as live until the clock passes that time by 2
+  minutes.
+- **With two or more engine folders, the failure line speaks for the folder that failed.** Another
+  folder that this run did not try, left unfinished by an earlier preparation, can already pass the
+  engine's own check, and the engine skips its install there even when the line says the engine will
+  install its plugin itself.
 - **Inside the 24 hours after a recorded failure, an unfinished folder stays unfinished**, and when
   it already passes the engine's own check the engine skips its own install there too. Amicus's own
   runs do not use that folder's packages; your own plugins and tools in the folder do. The skip line

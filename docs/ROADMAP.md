@@ -901,15 +901,28 @@ it could not.
 - **★ Amicus prepares the engine's folder before the engine's first start** — the same npm install
   the engine would run, out of process, with a notice on stderr; one 300 s limit for the whole
   preparation; a failure recorded and not retried for 24 hours, with the engine's own install as the
-  fallback; `AMICUS_ENGINE_PREPARE=0` turns it off. *(L)*
+  fallback in each folder its own check finds unprepared (not where the folder's `package.json` is
+  unusable, which stops both); `AMICUS_ENGINE_PREPARE=0` turns it off. *(L)*
+- **Preparation never reads a half-done folder as prepared** — amicus writes the plugin into the
+  folder's `package.json` itself, so no `.npmrc` save setting can move it; a folder where npm started
+  and was not seen to finish carries a `.amicus-prepare-unfinished` file and does not count as
+  prepared until a later install finishes there; a lock whose holder is gone stops blocking within
+  about two minutes, even when its process id has been reused. *(M)*
 - **★ Every surface says where preparation stands** — an "Engine prepared" row in `amicus doctor`
   (`--fix` prepares at once), an `engine` step in `amicus init`, and background preparation in the
   MCP server with an `enginePreparation` field in `amicus_status`. *(M)*
 - **`gemini`, `gemini-pro` and `minimax` follow Gemini 4 Hydrogen, Gemini 4 Neon and MiniMax M4** —
-  an alias you pinned keeps your model. *(S)*
+  an alias you pinned keeps your model. A Google key's cost tiers pick Hydrogen and Neon too, never
+  a TTS, image, live, `-customtools` or `:batch` variant, and the opt-in fallback moves only to a
+  cheaper tier. *(S)*
+- **★ A council run that ends with no verdict fails the Council Review check, and says why** —
+  under `fail_on: rethink` (the default) and `fix`, a run with no chair verdict no longer passes a
+  required check as `neutral`; the comment and the check quote the cause the run recorded, and the
+  comment lists seats whose findings were lost. *(M)*
 - **Smaller council fixes** — a throw in the pre-launch gate no longer leaves an engine server
-  running (#322), two refusals say what they got and every choice, and the Council Review GitHub
-  Action cleans more of what it prints from a pull request. *(S)*
+  running (#322), two refusals say what they got and every choice, the credit preflight says that
+  runs started together share the key's money, and the Council Review GitHub Action cleans more of
+  what it prints from a pull request, the CLI's own stderr included. *(S)*
 > Why here: every first session paid the install wait, and nothing said so. In 26 of this
 > repository's CI council rounds the first legs got their first token no sooner than 86–149 s, which
 > matches the engine's measured 98–100 s install at start; that is an inference, not a proof
