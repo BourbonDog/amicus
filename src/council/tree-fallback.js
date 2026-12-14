@@ -120,6 +120,9 @@ async function gateBody(o, deps, degrade, own) {
   };
   let gate = await prepare();
   own.cur = gate;
+  // r2 B1/C1: once the run's signal has fired, no restart (a second engine preparation and start) and no notice: the refused
+  // attempt and its server are returned as they are, and run.js finalizes with the signal's exit code and releases the server.
+  const signalled = () => !!(deps.isSignalled && deps.isSignalled());
   const say = deps.treeNotice || ((s) => process.stderr.write(`${s}\n`));
   /** Close the refused attempt's server and drop its run.json record (both restarts below). */
   const releaseAttempt = async (g) => {
@@ -129,13 +132,13 @@ async function gateBody(o, deps, degrade, own) {
   };
   // #307 step 4: the judge agent alone was refused and nobody typed the setting: judges stop reading, the copy stays.
   // Named mutant "JUDGEDROPSCOPY": make the next condition `false` (the judge refusal falls through to dropDefaultTree); reddens tests/council/judge-tree-gate.test.js "4. a default tree, judges wanted by default, council-judge not registered: judges drop reading, the copy stays"
-  if (gate.error && gate.error.agent === 'council-judge' && judgeFallsBack) {
+  if (gate.error && gate.error.agent === 'council-judge' && judgeFallsBack && !signalled()) {
     const reason = refusalReason(gate);
     await releaseAttempt(gate);
     jt.dropJudgeTree(o, reason);
     gate = await prepare();
     own.cur = gate;
-    if (!gate.error) {
+    if (!gate.error && !signalled()) {
       say(require('./tree-text').TREE_JUDGES_SKIPPED(reason));
       try { require('./run-state').checkpoint(o.runDir, { treeJudgesSkipped: o.treeJudgesSkipped }); } catch { /* best effort, like the notice */ }
     }
@@ -145,7 +148,7 @@ async function gateBody(o, deps, degrade, own) {
   const judgeTypedRefusal = !!(gate.error && gate.error.agent === 'council-judge' && judgeWish.typed);
   // Named mutants: DEFAULTRENDERABORTS (add `&& gate.toolsUnlisted` to the condition: only the old reasons fall back),
   // FALLBACKLOOPS (make this `if` a `while`: a refusal that persists without the tree would restart again and again).
-  if (gate.error && defaulted && !judgeTypedRefusal) {
+  if (gate.error && defaulted && !judgeTypedRefusal && !signalled()) {
     const reason = refusalReason(gate);
     // A server started with the tree's council agents is closed before the no-tree start. These restarts and the #322
     // throw paths, all through releaseServer, are the only pre-launch close sites besides run.js's finalize (no leg
@@ -160,7 +163,7 @@ async function gateBody(o, deps, degrade, own) {
     sink = degrade;
     gate = await prepare();
     own.cur = gate;
-    if (!gate.error) {
+    if (!gate.error && !signalled()) {
       say(require('./tree-default-text').treeDefaultSkipped(reason));
       // #307 step 3b: the run.json twin of that notice (the reason as it is worded, one line). Named mutant FALLBACKUNRECORDED: delete the next two lines.
       o.treeSkipped = require('./tree-outcome').skipRecord(reason);
@@ -171,7 +174,7 @@ async function gateBody(o, deps, degrade, own) {
   for (const r of heldDegrades) { degrade.note(r); } // no restart: the first attempt stands, and so do its degrades
   // A2/C3: the copy is announced only now that the engine door has accepted it. Named mutant ANNOUNCEBEFOREDOOR lives in
   // cli-council-run-tree.js (print the notices before fn() again).
-  if (!gate.error && o.tree && typeof o.tree.announce === 'function') { o.tree.announce(); }
+  if (!gate.error && !signalled() && o.tree && typeof o.tree.announce === 'function') { o.tree.announce(); }
   return { error: gate.error, sharedServer: gate.sharedServer };
 }
 
