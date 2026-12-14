@@ -1,7 +1,7 @@
 // tests/model-tiers.test.js
 'use strict';
 
-const { TIERS, resolveTier, tierOf } = require('../src/utils/model-tiers');
+const { TIERS, resolveTier, tierOf, inTier } = require('../src/utils/model-tiers');
 const { toDefaultAliases, familyIdPattern } = require('../src/utils/curated-models');
 const googleCatalog = require('./fixtures/google-catalog-2026-12.json');
 
@@ -260,5 +260,20 @@ describe('tierOf', () => {
     ['mystery', 'mystery/model-1', null],
   ])('%s %s -> %s', (vendor, id, tier) => {
     expect(tierOf(vendor, id)).toBe(tier);
+  });
+});
+
+describe('inTier (one tier\'s own patterns, no cross-tier fallback)', () => {
+  test.each([
+    ['deepseek', 'balanced', 'deepseek/deepseek-v4', true], // in both economy and balanced: tierOf says null, inTier says yes
+    ['deepseek', 'economy', 'deepseek/deepseek-v4', true],
+    ['anthropic', 'balanced', 'openrouter/anthropic/claude-sonnet-5', true],
+    ['anthropic', 'balanced', 'anthropic/claude-opus-5', false],
+    ['anthropic', 'nope', 'anthropic/claude-opus-5', false],
+    ['anthropic', 'economy', null, false],
+    ['mystery', 'economy', 'mystery/model-1', false],
+    ['constructor', 'economy', 'constructor/x', false], // an inherited key is not a TIERS vendor
+  ])('%s %s %s -> %s', (vendor, tier, id, want) => {
+    expect(inTier(vendor, tier, id)).toBe(want);
   });
 });

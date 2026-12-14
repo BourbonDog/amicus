@@ -139,20 +139,32 @@ function resolveTier(vendor, tier, catalog) {
 }
 
 /**
- * Which tier a model id names, by pattern alone (no catalog): strips a leading
- * `openrouter/` and `<vendor>/`, then tests the model segment against each
- * tier's patterns. Null when it matches no tier, more than one (deepseek's
- * economy and balanced share a pattern), or the vendor has no TIERS entry.
+ * Does a model id match one tier's own patterns, by pattern alone (no catalog,
+ * so none of resolveTier's cross-tier fallback)? Strips a leading
+ * `openrouter/` and `<vendor>/` first. False for a vendor with no TIERS entry,
+ * an unknown tier or an id that is not a string.
+ * @param {string} vendor
+ * @param {'economy'|'balanced'|'frontier'} tier
+ * @param {string} modelId
+ * @returns {boolean}
+ */
+function inTier(vendor, tier, modelId) {
+  if (!Object.prototype.hasOwnProperty.call(TIERS, vendor) || !TIER_ORDER.includes(tier) || typeof modelId !== 'string') { return false; }
+  const segment = modelId.replace(/^openrouter\//, '').replace(new RegExp('^' + vendor + '/'), '');
+  return [].concat(TIERS[vendor][tier]).some((re) => re.test(segment));
+}
+
+/**
+ * Which tier a model id names, by pattern alone (inTier over each tier). Null
+ * when it matches no tier, more than one (deepseek's economy and balanced
+ * share a pattern), or the vendor has no TIERS entry.
  * @param {string} vendor
  * @param {string} modelId
  * @returns {'economy'|'balanced'|'frontier'|null}
  */
 function tierOf(vendor, modelId) {
-  const table = TIERS[vendor];
-  if (!table || typeof modelId !== 'string') { return null; }
-  const segment = modelId.replace(/^openrouter\//, '').replace(new RegExp('^' + vendor + '/'), '');
-  const hits = TIER_ORDER.filter((t) => [].concat(table[t]).some((re) => re.test(segment)));
+  const hits = TIER_ORDER.filter((t) => inTier(vendor, t, modelId));
   return hits.length === 1 ? hits[0] : null;
 }
 
-module.exports = { TIERS, TIER_ORDER, resolveTier, tierOf };
+module.exports = { TIERS, TIER_ORDER, resolveTier, tierOf, inTier };

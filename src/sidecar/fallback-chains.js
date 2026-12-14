@@ -13,7 +13,7 @@
  * expressible).
  */
 
-const { resolveTier, tierOf, TIER_ORDER } = require('../utils/model-tiers');
+const { resolveTier, tierOf, inTier, TIER_ORDER } = require('../utils/model-tiers');
 const { splitVendorId } = require('../utils/provider-registry');
 
 const DEFAULT_MAX_SUBSTITUTIONS = 2;
@@ -55,15 +55,21 @@ function deriveChain(model, { config, catalog } = {}) {
   // in the most->least-capable ladder). This drops the failed model AND
   // everything more capable — a substitute must be cheaper (spec 6.2). If the
   // failed model is not a current tier pick but its id names a tier (a stale
-  // id), offer only the current picks of strictly cheaper tiers. If it names
-  // no tier, fall back to the full vendor ladder minus the exact model
-  // (best-effort; bounded misclassification cost).
+  // id), offer only the current picks of strictly cheaper tiers, each kept
+  // only when it is in that tier itself (inTier): resolveTier borrows another
+  // tier's model when a tier has no catalog match, which could be the failed
+  // model's own tier or a dearer one (R-F2b). If it names no tier, fall back
+  // to the full vendor ladder minus the exact model (best-effort; bounded
+  // misclassification cost).
   const failedIdx = ordered.indexOf(model);
   if (failedIdx !== -1) { return ordered.slice(failedIdx + 1); }
   const named = tierOf(vendor, model);
   if (named) {
     const cheaper = TIER_ORDER.slice(0, TIER_ORDER.indexOf(named));
-    const picks = [...cheaper].reverse().map((t) => resolveTier(vendor, t, catalog || []));
+    const picks = [...cheaper].reverse().map((t) => {
+      const id = resolveTier(vendor, t, catalog || []);
+      return inTier(vendor, t, id) ? id : null;
+    });
     return picks.filter((id, i) => id && id !== model && picks.indexOf(id) === i);
   }
   return ordered.filter((id) => id !== model);

@@ -46,6 +46,26 @@ describe('deriveChain', () => {
     expect(deriveChain('anthropic/claude-sonnet-4', { config: {}, catalog })).toEqual(['anthropic/claude-haiku-5']);
   });
 
+  // R-F2b: resolveTier falls back across tiers when a tier has no catalog match, so a "cheaper tier"
+  // could come back holding a same-tier or dearer model. Only a pick that is in its own cheaper tier counts.
+  test.each([
+    ['a stale opus, the catalog holding only opus 5', 'anthropic/claude-opus-4-1', [{ id: 'anthropic/claude-opus-5' }]],
+    ['a stale sonnet, the catalog holding opus 5 and sonnet 5', 'anthropic/claude-sonnet-4-5',
+      [{ id: 'anthropic/claude-opus-5' }, { id: 'anthropic/claude-sonnet-5' }]],
+  ])('%s: no cheaper tier has a pick of its own, so the chain is empty', (_label, failed, cat) => {
+    expect(deriveChain(failed, { config: {}, catalog: cat })).toEqual([]);
+  });
+
+  test('a stale opus with no sonnet in the catalog falls back to haiku only', () => {
+    const cat = [{ id: 'anthropic/claude-opus-5' }, { id: 'anthropic/claude-haiku-5' }];
+    expect(deriveChain('anthropic/claude-opus-4-1', { config: {}, catalog: cat })).toEqual(['anthropic/claude-haiku-5']);
+  });
+
+  test('a stale deepseek frontier id still falls back to deepseek-v4, whose pattern economy and balanced share', () => {
+    const cat = [{ id: 'deepseek/deepseek-v4' }, { id: 'deepseek/deepseek-v4-pro' }];
+    expect(deriveChain('deepseek/deepseek-v3-pro', { config: {}, catalog: cat })).toEqual(['deepseek/deepseek-v4']);
+  });
+
   test('unknown vendor -> empty chain (leg fails as today)', () => {
     expect(deriveChain('mystery/model-1', { config: {}, catalog: [] })).toEqual([]);
   });
