@@ -491,6 +491,12 @@ describe('B-CI-36 (d): runs started together share the money', () => {
     expect(d.message).toContain(CLAUSE);
   });
 
+  test('warn: the run ceiling is not a usable amount, yet the remaining money is quoted with the clause', () => {
+    const d = decide({}, 'not-a-number');
+    expect(d.outcome).toBe('warn');
+    expect(d.message).toContain('$50.00 remaining (runs started at the same time share this money) could not be compared');
+  });
+
   test.each([
     ['the balance probe unanswered', () => decide({ balance: UNCHECKED_BALANCE })],
     ['the bench unpriced', () => decide({ reservation: UNPRICED })],

@@ -248,7 +248,7 @@ function decideCreditPreflight(inputs, maxCost) {
   }
   if (ceiling === null) {
     return withBound(warn(`the run ceiling ${shown(maxCost)} is not a usable dollar amount, so `
-      + `${usd(remaining)} remaining could not be compared against it`));
+      + `${usd(remaining)} remaining (runs started at the same time share this money) could not be compared against it`));
   }
 
   // ---- the spend bound alone, or nothing to say ----
