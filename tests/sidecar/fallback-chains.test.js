@@ -87,6 +87,17 @@ describe('deriveChain — google (B-RC-8)', () => {
   });
 });
 
+describe('deriveChain — a current tier pick in a sparse catalog never falls back to a dearer borrowed model', () => {
+  test('google: a failed flash-lite (economy) has nothing cheaper, though hydrogen is the next entry in the ladder', () => {
+    const cat = [{ id: 'google/gemini-3.5-flash-lite' }, { id: 'google/gemini-4-hydrogen' }];
+    expect(deriveChain('google/gemini-3.5-flash-lite', { config: {}, catalog: cat })).toEqual([]);
+  });
+  test('anthropic: a failed haiku (economy) has nothing cheaper, though sonnet is the next entry in the ladder', () => {
+    const cat = [{ id: 'anthropic/claude-haiku-5' }, { id: 'anthropic/claude-sonnet-5' }];
+    expect(deriveChain('anthropic/claude-haiku-5', { config: {}, catalog: cat })).toEqual([]);
+  });
+});
+
 describe('vendorOf', () => {
   test('strips openrouter/ and takes the vendor segment', () => {
     expect(vendorOf('openrouter/anthropic/claude-opus-5')).toBe('anthropic');

@@ -1839,7 +1839,8 @@ jobs:
           if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi
           # Both launches (this one and the rerun below): stdout, the run's JSON document, goes to council-cli.json, and
           # stderr, the CLI's progress and errors, goes through clean_stream to the log as it runs. EC is the pipeline's
-          # first status, amicus's own exit code, never the cleaner's.
+          # first status, amicus's own exit code, never the cleaner's. The step also waits for clean_stream's end of
+          # input, so a future child of amicus that inherited its stderr and outlived it would hold the step open.
           set +e
           amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2
           EC=${PIPESTATUS[0]}

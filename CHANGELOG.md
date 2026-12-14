@@ -49,16 +49,16 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   with the highest version number. You see it when you save a Google key (`amicus key google`,
   `amicus setup`): the model picker preselects the pick of your `routing.tier` (`balanced` unless
   you set it). A provider default you already saved is not changed by upgrading, but saving a Google
-  key again, with the model catalog reachable, replaces it: with your choice at the picker's prompt,
+  key again, when amicus can read a model catalog (live or cached; with none, no default is set), replaces it: with your choice at the picker's prompt,
   or with the tier's pick when there is no prompt (`amicus key` with `--json` or `--quiet`, or with no
   terminal).
 - **Upgrade note: the opt-in fallback moves only to a cheaper tier when the failed model's id names
   a tier** (B-RC-8), for every vendor. With `--fallback` (or `fallbacks.enabled`), a failed leg whose
-  model is not one of its vendor's current tier picks, but whose id matches a tier's pattern (an
-  older Claude or Gemini id, for example), now falls back only to the current picks of the tiers
-  below that one; a cheaper tier with no model of its own in the catalog adds none. Before, such a
-  model was offered the vendor's whole ladder minus itself, dearest first, so it could fall back to
-  a dearer model. A pinned Gemini 3.1 Pro Preview leg now falls back to Gemini 4 Hydrogen, then 3.5
+  model's id matches a tier's pattern (a current pick or an older Claude or Gemini id, for example)
+  now falls back only to the current picks of the tiers below that one; a cheaper tier with no model
+  of its own in the catalog adds none. Before, a stale id was offered the vendor's whole ladder minus
+  itself, dearest first, and a current pick the ladder below its position, which in a sparse catalog
+  could hold a dearer borrowed model. A pinned Gemini 3.1 Pro Preview leg now falls back to Gemini 4 Hydrogen, then 3.5
   Flash-Lite, never to Neon. An id that names no single tier keeps the whole-ladder rule, and a chain
   you set in `fallbacks.chains` is used as it is.
 - **The intent refusal now says what it got** (B-OTH-5). A `null` intent reads `got null`, and any

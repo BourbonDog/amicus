@@ -903,7 +903,7 @@ it could not.
   preparation; a failure recorded and not retried for 24 hours, with the engine's own install as the
   fallback in each folder its own check finds unprepared (not where the folder's `package.json` is
   unusable, which stops both); `AMICUS_ENGINE_PREPARE=0` turns it off. *(L)*
-- **Preparation never reads a half-done folder as prepared** — amicus writes the plugin into the
+- **Preparation no longer reads a half-done folder as prepared** — amicus writes the plugin into the
   folder's `package.json` itself, so no `.npmrc` save setting can move it; a folder where npm started
   and was not seen to finish carries a `.amicus-prepare-unfinished` file and does not count as
   prepared until a later install finishes there; a lock whose holder is gone stops blocking within
@@ -914,7 +914,7 @@ it could not.
 - **`gemini`, `gemini-pro` and `minimax` follow Gemini 4 Hydrogen, Gemini 4 Neon and MiniMax M4** —
   an alias you pinned keeps your model. A Google key's cost tiers pick Hydrogen and Neon too, never
   a TTS, image, live, `-customtools` or `:batch` variant, and the opt-in fallback moves only to a
-  cheaper tier. *(S)*
+  cheaper tier when the failed model's id names a tier. *(S)*
 - **★ A council run that ends with no verdict fails the Council Review check, and says why** —
   under `fail_on: rethink` (the default) and `fix`, a run with no chair verdict no longer passes a
   required check as `neutral`; the comment and the check quote the cause the run recorded, and the

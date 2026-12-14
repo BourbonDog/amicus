@@ -3,8 +3,10 @@
  *
  * `declarePlugin(dir, version)` makes `dependencies['@opencode-ai/plugin']` the exact version and removes the
  * package from devDependencies, peerDependencies and optionalDependencies, so no `.npmrc` save setting can
- * move the plugin elsewhere. Everything else in the file is kept: key order, the indent, the line endings
- * (CRLF stays CRLF), a leading BOM and the trailing newline. A file that already says it is not rewritten.
+ * move the plugin elsewhere. The file is re-rendered with JSON.stringify at the detected indent, so one-line
+ * arrays and objects are laid out again and string escapes are normalised; values, key order, the indent, the
+ * line endings (CRLF stays CRLF), a leading BOM and the trailing newline are kept. A file that already says it is
+ * not rewritten. On win32 a rename refused with EPERM, EACCES or EBUSY is retried for about a second.
  * It never throws: a file it cannot read as a JSON object, or cannot write, comes back as a cause naming the file.
  * `engineVersion` gives the version to declare (moved here from engine-prepare-folder.js to keep that file under the
  * 300-line gate; that module re-exports it), and VERSION is the plain release or prerelease number both accept.
@@ -57,12 +59,34 @@ function applyPlugin(pkg, version) {
   return changed;
 }
 
+const RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const RETRY_FIRST_MS = 10;
+const RETRY_MAX_MS = 100;
+const RETRY_BUDGET_MS = 1000;
+
+/** Block the thread for `ms` without spinning. */
+function sleepSync(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+
+/** renameSync; on win32 a brief lock (antivirus, the indexer) is retried with a doubling back-off, ~1 s in all. */
+function renameWithRetry(fs, from, to, platform, sleep) {
+  let delay = RETRY_FIRST_MS;
+  let waited = 0;
+  for (;;) {
+    try { return fs.renameSync(from, to); } catch (err) {
+      if (platform !== 'win32' || !err || !RETRY_CODES.has(err.code) || waited + delay > RETRY_BUDGET_MS) { throw err; }
+      sleep(delay);
+      waited += delay;
+      delay = Math.min(delay * 2, RETRY_MAX_MS);
+    }
+  }
+}
+
 /** Write `text` beside `file` and rename it over; the temporary file never outlives a failure. */
-function writeAtomically(fs, dir, file, text) {
+function writeAtomically(fs, dir, file, text, platform, sleep) {
   const tmpFile = path.join(dir, `.amicus-package-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`);
   try {
     fs.writeFileSync(tmpFile, text, { flag: 'wx' });
-    fs.renameSync(tmpFile, file);
+    renameWithRetry(fs, tmpFile, file, platform, sleep);
   } catch (err) {
     try { fs.unlinkSync(tmpFile); } catch { /* it may never have been created */ }
     throw err;
@@ -72,10 +96,10 @@ function writeAtomically(fs, dir, file, text) {
 /**
  * @param {string} dir the config folder
  * @param {string} version the exact plugin version
- * @param {{ fs?: object }} [opts]
+ * @param {{ fs?: object, platform?: string, sleep?: (ms: number) => void }} [opts]
  * @returns {{ ok: true } | { ok: false, cause: string }}
  */
-function declarePlugin(dir, version, { fs = nodeFs } = {}) {
+function declarePlugin(dir, version, { fs = nodeFs, platform = process.platform, sleep = sleepSync } = {}) {
   const file = path.join(dir, 'package.json');
   const fail = (what) => ({ ok: false, cause: `the folder's package.json (${file}) ${what}` });
   let raw = null;
@@ -109,7 +133,7 @@ function declarePlugin(dir, version, { fs = nodeFs } = {}) {
   }
   const out = bom + JSON.stringify(pkg, null, indent).split('\n').join(eol) + trailing;
   try {
-    writeAtomically(fs, path.dirname(target), target, out);
+    writeAtomically(fs, path.dirname(target), target, out, platform, sleep);
   } catch (err) {
     return fail(`could not be written (${(err && err.code) || 'unknown'})`);
   }

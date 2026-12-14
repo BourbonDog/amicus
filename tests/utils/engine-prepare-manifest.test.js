@@ -168,3 +168,53 @@ describe('a package.json that is a symbolic link', () => {
     expect(read()).toBe('{}');
   });
 });
+
+describe('a rename the platform refuses for a moment (antivirus, the indexer)', () => {
+  const err = (code) => Object.assign(new Error(code), { code });
+  const run = (platform, renameSync) => {
+    fs.writeFileSync(file, '{"name":"x"}\n');
+    const sleeps = [];
+    const sim = { ...fs, renameSync };
+    const res = declarePlugin(tmp, V, { fs: sim, platform, sleep: (ms) => sleeps.push(ms) });
+    return { res, sleeps };
+  };
+
+  test('win32: EPERM twice, then it succeeds', () => {
+    let n = 0;
+    const { res, sleeps } = run('win32', (a, b) => { n += 1; if (n <= 2) { throw err('EPERM'); } fs.renameSync(a, b); });
+    expect(res).toEqual({ ok: true });
+    expect(n).toBe(3);
+    expect(sleeps).toHaveLength(2);
+    expect(JSON.parse(read()).dependencies[PLUGIN]).toBe(V);
+    expect(fs.readdirSync(tmp)).toEqual(['package.json']);
+  });
+
+  test('win32: EBUSY every time ends as could-not-be-written, within about a second, with no temp file left', () => {
+    const { res, sleeps } = run('win32', () => { throw err('EBUSY'); });
+    expect(res.ok).toBe(false);
+    expect(res.cause.endsWith('could not be written (EBUSY)')).toBe(true);
+    expect(sleeps.length).toBeGreaterThan(1);
+    expect(sleeps.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(1000);
+    expect(fs.readdirSync(tmp)).toEqual(['package.json']);
+    expect(read()).toBe('{"name":"x"}\n');
+  });
+
+  test('linux: EPERM once is one attempt and no sleep', () => {
+    let n = 0;
+    const { res, sleeps } = run('linux', () => { n += 1; throw err('EPERM'); });
+    expect(res.ok).toBe(false);
+    expect(res.cause.endsWith('could not be written (EPERM)')).toBe(true);
+    expect(n).toBe(1);
+    expect(sleeps).toEqual([]);
+    expect(fs.readdirSync(tmp)).toEqual(['package.json']);
+  });
+
+  test('win32: ENOENT is one attempt and no sleep', () => {
+    let n = 0;
+    const { res, sleeps } = run('win32', () => { n += 1; throw err('ENOENT'); });
+    expect(res.ok).toBe(false);
+    expect(n).toBe(1);
+    expect(sleeps).toEqual([]);
+    expect(fs.readdirSync(tmp)).toEqual(['package.json']);
+  });
+});

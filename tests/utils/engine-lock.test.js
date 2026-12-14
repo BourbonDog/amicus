@@ -190,7 +190,8 @@ describe('engine-lock (stale-aware single-flight)', () => {
   /**
    * B-ENG-10 (b), (c): a preparation lock (acquireRepairLock with beatMs) records { pid, at, beat, nonce }; its holder
    * rewrites `at` every beat, and the lock is stale once `at` is more than four beats old, whatever its pid (a process
-   * id another process reused no longer holds it). Only the holder's own nonce is refreshed or released. A lock without
+   * id another process reused no longer holds it). Only the holder's own nonce is refreshed or released, but a release checks the nonce
+   * and then removes the file by path, so a successor's lock made in the instant between can still go. A lock without
    * `beat` (the engine self-heal's) is judged exactly as before. The liveness probe is mocked (signal 0 only).
    */
   describe('a preparation lock\'s heartbeat (B-ENG-10 (b))', () => {
