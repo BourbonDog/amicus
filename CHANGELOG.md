@@ -19,7 +19,7 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
 
 ### Added
 
-- **Amicus now prepares the engine's folder itself, with a visible notice, before the engine's first start** (B-CL-32 (a)). On its first start the engine installs `@opencode-ai/plugin` into its config folder with npm running inside the engine, and a session waits on it without a word (about 51 s measured locally, about 100 s on a CI runner). Amicus now runs that install first, out of process, with a one-line notice on stderr; the same install took 5.8 s measured. `amicus doctor` has an "Engine prepared" row and `amicus doctor --fix` prepares at once, with the same notices on stderr; a folder amicus cannot write is skipped, as the engine skips it, and the row names it instead of warning; `amicus init` has an `engine` step; the MCP server prepares in the background at start and `amicus_status` shows an `enginePreparation` field while it runs, and `amicus_start` never waits for it. Before npm runs, amicus adds the plugin to the folder's `package.json` and marks the folder with a `.amicus-prepare-unfinished` file, which it removes once npm has finished and the folder is prepared (Fixed, below). A failed preparation is recorded and not retried for 24 hours (`amicus doctor --fix` retries at once); the engine then installs the package itself, as before, except in a folder that already passes the engine's own check (a stopped or failed npm can leave one half-done) and in a folder whose `package.json` amicus could not use, which the engine's own installer cannot use either: the failure line then says so and names `amicus doctor --fix`. One 300 s limit bounds the whole preparation, every folder's wait and npm together. A wait on another amicus that runs out, a preparation that runs out of time before npm ran, an npm that runs out of time after the preparation first spent part of its 300 s waiting for another amicus or preparing another folder, and a lock this amicus left behind that it cannot remove are not recorded and do not start the 24-hour wait. Any other npm that runs out of time is recorded, with npm's own limit in its cause. `AMICUS_ENGINE_PREPARE=0` turns all of it off. The install goes to the npm registry your npm is configured to use, the public one by default (PRIVACY.md, "Engine preparation"). Details: docs/troubleshooting.md, "Preparing the engine".
+- **Amicus now prepares the engine's folder itself, with a visible notice, before the engine's first start** (B-CL-32 (a)). On its first start the engine installs `@opencode-ai/plugin` into its config folder with npm running inside the engine, and a session waits on it without a word (about 51 s measured locally, about 100 s on a CI runner). Amicus now runs that install first, out of process, with a one-line notice on stderr; the same install took 5.8 s measured. `amicus doctor` has an "Engine prepared" row and `amicus doctor --fix` prepares at once, with the same notices on stderr; a folder amicus cannot write is skipped, as the engine skips it, and the row names it instead of warning; `amicus init` has an `engine` step; the MCP server prepares in the background at start and `amicus_status` shows an `enginePreparation` field while it runs, and `amicus_start` never waits for it. Before npm runs, amicus adds the plugin to the folder's `package.json` and marks the folder with a `.amicus-prepare-unfinished` file, which it removes once npm has finished and the folder is prepared (Fixed, below). A failed preparation is recorded, and for 24 hours amicus does not retry the folder that failed (`amicus doctor --fix` retries at once); one folder that fails does not stop amicus preparing the others. In a folder that failed, the engine then installs the package itself, as before, except in a folder that already passes the engine's own check (a stopped or failed npm can leave one half-done) and in a folder whose `package.json` amicus could not use, which the engine's own installer cannot use either: the failure line then says so and names `amicus doctor --fix`. One 300 s limit bounds the whole preparation, every folder's wait and npm together. A wait on another amicus that runs out, a preparation that runs out of time before npm ran, an npm that runs out of time after the preparation first spent part of its 300 s waiting for another amicus or preparing another folder, and a lock this amicus left behind that it cannot remove are not recorded and do not start the 24-hour wait. Any other npm that runs out of time is recorded, with npm's own limit in its cause. `AMICUS_ENGINE_PREPARE=0` turns all of it off. The plugin's install goes to the npm registry your npm is configured to use, the public one by default, and npm also installs any other package the folder's `package.json` already names, from wherever it names it (PRIVACY.md, "Engine preparation"). Details: docs/troubleshooting.md, "Preparing the engine".
 
 ### Changed
 
@@ -42,16 +42,21 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
 - **Upgrade note: a Google key's cost tiers now pick Gemini 4 Hydrogen and Neon** (B-RC-8). The
   Google tier patterns are now anchored, and `balanced` and `frontier` use the `gemini` and
   `gemini-pro` aliases' own patterns, so `balanced` picks Gemini 4 Hydrogen and `frontier` picks
-  Gemini 4 Neon. On the engine's model catalog of 2026-12-11 they picked Gemini 3.8 Flash and
-  `gemini-3.1-pro-preview-customtools`, a variant of 3.1 Pro Preview; Hydrogen and Neon both cost
-  more (prices in the `gemini` entry above). `economy` stays on Gemini 3.5 Flash-Lite. No Google
-  tier can pick a text-to-speech, image, live, `-customtools` or `:batch` variant any more, even one
-  with the highest version number. You see it when you save a Google key (`amicus key google`,
-  `amicus setup`): the model picker preselects the pick of your `routing.tier` (`balanced` unless
-  you set it). A provider default you already saved is not changed by upgrading, but saving a Google
-  key again, when amicus can read a model catalog (live or cached; with none, no default is set), replaces it: with your choice at the picker's prompt,
-  or with the tier's pick when there is no prompt (`amicus key` with `--json` or `--quiet`, or with no
-  terminal).
+  Gemini 4 Neon. Before, 4.21.0 picked Gemini 3.8 Flash for `balanced` and
+  `gemini-3.1-pro-preview-customtools`, a variant of 3.1 Pro Preview, for `frontier`; Hydrogen and
+  Neon both cost more (prices in the `gemini` entry above). `economy` picks Gemini 3.5 Flash-Lite, as
+  4.21.0 did. But on a catalog that lists `google/gemini-3.8-flash-tts` and
+  `google/gemini-3.8-flash-lite-tts` (the live catalog had both on 2026-12-11), 4.21.0 picked those
+  text-to-speech models for `balanced` and `economy`. No Google tier can pick a text-to-speech,
+  image, live, `-customtools` or `:batch` variant any more, even one with the highest version
+  number. You see it when you save a Google key (`amicus key google`, `amicus setup`): the model
+  picker preselects the pick of your `routing.tier` (`balanced` unless you set it). A provider
+  default you already saved is not changed by upgrading, but saving a Google key again, when amicus
+  can read a model catalog (live or cached; with none, no default is set), replaces it: with your
+  choice at the picker's prompt, or with the tier's pick when there is no prompt (`amicus key` with
+  `--json` or `--quiet`, or with no terminal). So if you saved a Google key with 4.21.0, the
+  provider default it saved may be one of those text-to-speech models: save the key again
+  (`amicus key google <key>`, or `amicus setup`) to replace it.
 - **Upgrade note: the opt-in fallback moves only to a cheaper tier when the failed model's id names
   a tier, and an id that names no single tier gets no derived chain** (B-RC-8), for every vendor.
   With `--fallback` (or `fallbacks.enabled`), a failed leg whose model's id names exactly one tier
@@ -73,18 +78,22 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   "--no-tree does not take a false value (--no-tree=false): write --tree to require the copy,
   --no-tree alone to stay briefing-only, or drop --no-tree for the default". Both older options make
   the copy; `--no-tree` alone keeps the 4.19.0 behaviour. docs/council.md has the same sentence.
-- **The council workflow's annotations no longer pass control or format characters** (B-CI-33). The
+- **The council workflow's briefing-only warning and its printed CLI output no longer pass control or
+  format characters** (B-CI-33). The
   one-line cause on a `::warning::` line is now one node call. It drops CR, LF, backtick and `%`, and turns the
   other C0 and C1 controls and the Unicode format characters (a right-to-left override, zero-width
   characters) into `?`, as the coverage step already did. A failed council run's own output (`council-cli.json`),
   which the step prints to the log, has the same characters turned into `?` (its newlines and tabs are kept), and no
   line of it can carry a workflow command: `::` at a line's start and `##[` anywhere are broken. A refusal that quotes
   a hostile file name no longer reaches the runner log in raw form through either of them, nor through the CLI's own
-  stderr, which this release cleans too (below).
-- **One neutral wording for a briefing-only rerun** (B-CI-34). The warning reads "the council could
-  not run with its copy: <cause>. This run is briefing only." and the coverage line reads "coverage:
-  briefing only: the council could not run with its copy". It was "the copy could not be made", which
-  was false when the copy was made and the run was refused for another reason.
+  stderr, which this release cleans too (below). The check run's annotations, which quote a Confirmed finding's
+  claim, are not cleaned this way.
+- **One neutral wording when the council runs without its copy** (B-CI-34). The coverage line reads
+  "coverage: briefing only: the council could not run with its copy", also after a briefing-only
+  rerun, and the unpack step's warning reads "the council could not run with its copy: <cause>. This
+  run is briefing only." The warning said "the council's copy could not be made", and the coverage
+  line said "the copy could not be made", even after a rerun, when the copy was made and the run was
+  refused for another reason. A rerun's own warning is unchanged.
 - **Upgrade note: a council run that ends with no verdict now fails the Council Review check,
   unless `fail_on: none`** (B-CI-36 (b)). A run that ends with `overallVerdict: null` (the chair
   failed or gave no parseable `VERDICT` line, or the cost ceiling was reached after the tally but
@@ -138,6 +147,29 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   `seatToolsGate` starts a server to check the seats' tools. If anything after that threw, such as the
   notice callback, the server kept running. The gate now releases it once and rethrows the original
   error unchanged.
+- **An internal error in the council's seat-tools check now ends the run as an error.** When the
+  check before launch threw (only a bug makes it throw), `amicus council run` printed
+  `Fatal error: <message>` and exited 1, and run.json kept the status `running` for a run that had
+  ended. The run now ends through its normal result path: run.json has the status `error`, with the
+  code `INTERNAL` and the message, the CLI prints `Council run <id>: error (exit 1)` and
+  `error: INTERNAL: <message>` (with `--json`, the error document), and the exit code is still 1.
+  4.21.0 and earlier releases had the same defect.
+- **A council run stopped during its first engine start no longer starts the engine again.** A
+  review that makes its copy by default starts the engine once more without the copy when its first
+  attempt is refused, and one whose judges read the copy by default starts it once more without the
+  judges' read access when the judge agent is refused. A Ctrl+C or an MCP abort during the first
+  start did not stop that: the run still started the engine a second time and printed the notice
+  that the copy or the judges' read access was skipped.
+  The run now ends with exit 130 (Ctrl+C) or 143 (an abort) and run.json `aborted`, with no second
+  engine start and no such notice.
+- **An over-budget `amicus_start` is refused at once over MCP, whatever the route.** The MCP server
+  checked the budget itself only for a headless start on its shared engine server. An interactive
+  start and a start with `AMICUS_SHARED_SERVER=0` go to a child process instead, and so, since this
+  release's engine preparation, does a headless start while the engine is not yet prepared. For
+  those, `amicus_start` said the session had started, the child's budget gate refused the run, its
+  error reached only the session's `debug.log`, and `amicus_status` then called the session
+  `crashed` (`Process exited unexpectedly`). The server now checks the budget before it picks the
+  route: `amicus_start` returns the `BUDGET_EXCEEDED` error with its hint, and starts no child.
 - **The engine preparation added in this release was fixed in five places before release** (B-ENG-9,
   B-ENG-10 (a)–(d)). This release's own review found them; no published release had engine
   preparation. Two of the fixes change what you can see in an engine folder: amicus now edits the
@@ -174,9 +206,10 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
     `package-lock.json` beside a partial `node_modules`, which the engine's own check counts as
     prepared; amicus did too, and cleared the failure record. Now a folder that holds the file is not
     prepared (the one exception closes this entry), by one rule used for a preparation, an engine
-    start under MCP, the `amicus doctor` row and the MCP failed line: the next preparation outside
-    the 24-hour back-off runs npm there (`amicus doctor --fix` does at once), and the doctor row can
-    read `not prepared: <folder> (an earlier preparation stopped before it finished)`. When the
+    start under MCP, the `amicus doctor` row and the MCP failed line: the next preparation runs npm
+    there, unless the 24-hour back-off names that folder (`amicus doctor --fix` does at once), and
+    the doctor row can read `not prepared: <folder> (an earlier preparation stopped before it
+    finished)`. When the
     folder already passes the engine's own check, the engine will not install its plugin there
     itself, so the failure line and the 24-hour skip line say `<folder> is not finished, and the
     engine will not install its plugin there itself; run amicus doctor --fix to try again.` A later
@@ -191,7 +224,8 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
     lock back and stands down if another process took the lock in the same instant, and a holder
     rewrites or removes the lock only after checking that it still holds its own nonce (Known limits,
     below, names the instant a removal can still miss). The engine self-heal's lock, which has no
-    beat, is judged as before.
+    beat, is judged as before, except that an empty or corrupt lock younger than 10 seconds now
+    counts as one being created.
   - **A lock released while it was being read no longer counts as live** (B-ENG-10 (c)). The check
     reads the lock once, and a lock gone when read has no live holder; it could count as live for one
     more poll.
@@ -202,14 +236,16 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
 
 ### Internal
 
-- **The test suite no longer writes into the repository it runs from, or collides with a second run.**
-  The pre-push hook in a linked worktree runs the suite with git's `GIT_DIR` pointing at the shared
-  repository, and suites that ran git inherited it: on 2026-12-11 that set `core.bare = true` (no
-  checkout worked until it was reset), added an `include.path` and created a tag. A jest global setup
-  now deletes every `GIT_` variable before any worker starts. It also gives each run its own
-  hermetic config folder (B-CI-19), so full suites in two checkouts at once no longer empty each
-  other's folders. A run folder the teardown cannot remove (a file still open on Windows) is named on
-  stderr, not turned into a failed run. Details: docs/testing.md, "Run isolation".
+- **The test suite no longer writes into the repository it runs from, and the unit suite no longer
+  collides with a second run.** The pre-push hook in a linked worktree runs the suite with git's
+  `GIT_DIR` pointing at the shared repository, and suites that ran git inherited it: on 2026-12-11
+  that set `core.bare = true` (no checkout worked until it was reset), added an `include.path` and
+  created a tag. A jest global setup now deletes every `GIT_` variable before any worker starts. It
+  also gives each run its own hermetic config folder (B-CI-19), which the unit suite uses, so two
+  unit suites in two checkouts at once no longer empty each other's folders. This holds for the unit
+  suite only: the keyless integration runs (`npm run test:integration`) still share one sandbox home
+  folder. A run folder the teardown cannot remove (a file still open on Windows) is named on stderr,
+  not turned into a failed run. Details: docs/testing.md, "Run isolation".
 - **The council's bounded file read holds only the bytes it read** (B-OTH-4). `readBounded` copies a
   short read into a buffer of exactly that size, so the rest of its 64 KiB chunk is not kept alive.
   The data and the size cap are unchanged.
@@ -223,24 +259,27 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   `tree-fallback.json` beside `verdict.json` and in the coverage line.
 - **The briefing-only rerun has still not run on a GitHub runner.** The eight council rounds on this
   repository since 4.21.0 all ran with the copy. Tests cover that path.
-- **A preparation that stalls for more than two minutes can lose its lock while its npm runs.** A
-  machine that sleeps, or a process that stops, mid-preparation can wake to find that another amicus
+- **A preparation that stalls for more than about 90 seconds can lose its lock while its npm runs.**
+  The lock goes stale 2 minutes after its holder last rewrote it, and that rewrite can come up to 30
+  seconds before the stall, so the lock can go stale 90 to 120 seconds into a stall. A machine that
+  sleeps, or a process that stops, mid-preparation can wake to find that another amicus
   has taken the lock over and runs its own npm in the same folder, beside the first one's. The first
   checks its nonce before it rewrites or removes the lock, but a removal can still take the new
   holder's lock in the instant between that check and the removal. And once the first one's npm
   succeeds, it removes the `.amicus-prepare-unfinished` file without asking whose it is, so if the
   new holder's npm then fails, nothing marks the folder unfinished.
-- **A forward step of the wall clock by more than two minutes can make a live holder's lock look
-  stale**, so another amicus can take it over, with the two npms above.
+- **A forward step of the wall clock can make a live holder's lock look stale**, so another amicus
+  can take it over, with the two npms above. A step of just over 90 seconds is enough when it comes
+  just before the holder's next 30-second rewrite.
 - **Two amicus processes that find one stale lock in the same instant can both take it.** Each reads
   its new lock back and stands down if it is not its own, which settles every order but one: the
   first creates its lock and reads it back before the second removes the file it judged stale, by
   then the first one's lock. The window is the few microseconds between the second one's staleness
   read and its removal.
 - **On Windows, a temp folder without NTFS's delete semantics (on a FAT drive or a network share,
-  for example) can turn a takeover into a recorded failure.** When a holder that has stalled for
-  more than two minutes wakes and touches its lock in the same microseconds that a waiter takes it
-  over, the waiter can get `the lock for <folder> could not be taken (EPERM)` instead of trying
+  for example) can turn a takeover into a recorded failure.** When a holder that has stalled long
+  enough to lose its lock (above) wakes and touches its lock in the same microseconds that a waiter
+  takes it over, the waiter can get `the lock for <folder> could not be taken (EPERM)` instead of trying
   again, and the 24-hour back-off starts.
 - **A backward step of the clock, or file times a restore tool sets, can make a half-done folder
   read as prepared, or a dead holder's lock read as live.** The `.amicus-prepare-unfinished` file is
@@ -250,15 +289,23 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   unfinished. And a lock whose recorded time is ahead of a clock set back, whose holder is dead and
   whose process id another process has taken, reads as live until the clock passes that time by 2
   minutes.
-- **With two or more engine folders, the failure line speaks for the folder that failed.** Another
-  folder that this run did not try, left unfinished by an earlier preparation, can already pass the
-  engine's own check, and the engine skips its install there even when the line says the engine will
-  install its plugin itself.
-- **Inside the 24 hours after a recorded failure, an unfinished folder stays unfinished**, and when
-  it already passes the engine's own check the engine skips its own install there too. Amicus's own
+- **With two or more engine folders, the failure line speaks for the first folder that failed.** A
+  run tries every folder that needs it. Another folder can be unfinished and yet already pass the
+  engine's own check, because it also failed in that run or because the 24-hour back-off skipped
+  it, and the engine then skips its install there even when the line says the engine will install
+  its plugin itself.
+- **Inside the 24 hours after a recorded failure, an unfinished folder the record names stays
+  unfinished**, and when it already passes the engine's own check the engine skips its own install
+  there too. Amicus's own
   runs do not use that folder's packages; your own plugins and tools in the folder do. The skip line
   names the first such folder, `amicus doctor` warns that the engine is not prepared, and
   `amicus doctor --fix` retries at once.
+- **An amicus hard-killed while it prepares the engine leaves its npm running** (kill -9, the
+  out-of-memory killer, or a forced end on Windows). The lock it held then reads as stale at once,
+  so another amicus can start a second npm in the same folder beside it.
+- **A trusted project's `.opencode/` folder is not prepared.** The engine still installs its plugin
+  there itself, on the first start that loads it, and that start waits on it, as before. See
+  docs/troubleshooting.md, "Preparing the engine".
 - **The three `cross-spawn` 7.0.6 advisories stated for 4.18.0 are still open** in the locked
   production tree (npm now rates one critical and two high): no dependency changed in this release,
   and the engine SDK still pins that version (BACKLOG B-ENG-7).
