@@ -1803,13 +1803,20 @@ jobs:
           # one_line: one node call that cleans as the coverage step's JS oneLine does (controls, format and line
           # separator characters become ?, capped at 200 characters). A byte-for-byte copy of the unpack step's (separate shells); a test keeps them equal.
           one_line() { node -e 'const fs = require("fs"); process.stdout.write(Array.from(fs.readFileSync(0, "utf8").replace(/[\r\n`%]/g, "").replace(/:+/g, ":")).slice(0, 200).join("").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?") + "\n");' ; }
-          # print_cli_json (council A2 on PR 355): a failed run prints the CLI's JSON (council-cli.json) for the log,
-          # its control, format and line separator characters turned into ? as one_line does (newlines and tabs stay,
-          # CR goes, nothing is cut). No line of it can carry a workflow command: a line-initial :: (after any spaces, which
-          # the runner trims) becomes : :, and ##[ anywhere (the runner's older form, found mid-line) becomes # #[. If
-          # node fails or the file is missing, one fixed line; it never ends the step under set -e. The JS spells # as
-          # \x23: a test keeps this step's executable lines free of # (they must not look like comments).
-          print_cli_json() { node -e 'const fs = require("fs"); process.stdout.write(fs.readFileSync(process.argv[1], "utf8").replace(/\r/g, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\n" || c === "\t" ? c : "?")).replace(/^([^\S\n]*)::/gm, (m, s) => s + ": :").replace(/\x23\x23\[/g, "\x23 \x23["));' council-cli.json || echo '(council-cli.json could not be printed)'; }
+          # clean_stream (4.22.0 known limit 1: the CLI's own stderr reached the log raw): one node call that cleans
+          # its input for the log line by line as it streams. It splits on LF only and writes each line as soon as its LF
+          # arrives; a last line with no LF is written, with one, when the input ends. CR is dropped, the other control,
+          # format and line separator characters become ? as one_line does (tabs stay, nothing is cut), and bytes that
+          # are not UTF-8 become U+FFFD. No line of it can carry a workflow command: a line-initial :: (after any spaces,
+          # which the runner trims) becomes : :, and ##[ anywhere (the runner's older form, found mid-line) becomes # #[.
+          # It never exits before its input ends, so amicus never writes into a closed pipe: a line it cannot clean
+          # becomes one fixed placeholder line, and a write it cannot make is dropped. The JS spells # as \x23 and ' as
+          # \x27: a test keeps this step's executable lines free of # (they must not look like comments).
+          clean_stream() { node -e 'const P = "(a line of the council\x27s stderr could not be cleaned)\n"; const clean = (s) => s.replace(/\r/g, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\t" ? c : "?")).replace(/^(\s*)::/, (m, w) => w + ": :").replace(/\x23\x23\[/g, "\x23 \x23["); const line = (b) => { let t; try { t = clean(b.toString("utf8")) + "\n"; } catch (e) { t = P; } try { process.stdout.write(t); } catch (e) {} }; process.stdout.on("error", () => {}); let rest = Buffer.alloc(0); process.stdin.on("data", (d) => { let b = rest.length > 0 ? Buffer.concat([rest, d]) : d; let i = b.indexOf(10); while (i >= 0) { line(b.subarray(0, i)); b = b.subarray(i + 1); i = b.indexOf(10); } rest = b; }); process.stdin.on("end", () => { if (rest.length > 0) { line(rest); } });' ; }
+          # print_cli_json (council A2 on PR 355): a failed run prints the CLI's JSON (council-cli.json) for the log
+          # through clean_stream, so the two share one set of rules (newlines stay; a last line with no LF gets one). If
+          # node fails or the file is missing, one fixed line; it never ends the step under set -e.
+          print_cli_json() { clean_stream < council-cli.json || echo '(council-cli.json could not be printed)'; }
           TREE_DIR="$RUNNER_TEMP/council-tree"
           TREE_ARGS=()
           if [ -f tree-ready ]; then
@@ -1829,9 +1836,12 @@ jobs:
           # configuration (the package withholds it at every depth), and the unpacked PR files sit
           # in a folder that is a parent of none of those, which the unpack step checks.
           if [ -f "$RUN_DIR/.routing-pin-written" ]; then export AMICUS_TRUST_PROJECT_CONFIG=1; fi
+          # Both launches (this one and the rerun below): stdout, the run's JSON document, goes to council-cli.json, and
+          # stderr, the CLI's progress and errors, goes through clean_stream to the log as it runs. EC is the pipeline's
+          # first status, amicus's own exit code, never the cleaner's.
           set +e
-          amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json
-          EC=$?
+          amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2
+          EC=${PIPESTATUS[0]}
           set -e
           # The ONE rerun, and only when the package refused the first launch before dispatching anything:
           # exit 1, the copy was asked for, and either no run.json exists (a --tree-from the CLI refuses
@@ -1906,8 +1916,8 @@ jobs:
               *) echo "::notice::the installed amicus has no --no-tree flag, so the second launch passes no tree flag: this job's folder is not a git repository, so that launch is briefing only either way" ;;
             esac
             set +e
-            amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" > council-cli.json
-            EC=$?
+            amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2
+            EC=${PIPESTATUS[0]}
             set -e
           fi
           # Why this run had no copy, as {"cause": "<the line>"}: written by node, never spliced, and BEFORE the

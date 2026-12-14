@@ -1186,8 +1186,8 @@ describe(`#307 step 5: the run step (executed tests need ${BASH4} and node${hasB
     const b = runBlockOf(RUN_STEP);
     expect(b).toContain(`*"--tree-from "*|*"--tree-from="*|*"--tree-from]"*|*"--tree-from<"*|*"--tree-from"$'\\n'*)`);
     expect(b).toContain(`*"--no-tree "*|*"--no-tree="*|*"--no-tree]"*|*"--no-tree<"*|*"--no-tree"$'\\n'*) RERUN_ARGS=(--no-tree) ;;`);
-    expect(b.split('amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" > council-cli.json').length - 1).toBe(1);
-    expect(b.split('amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" > council-cli.json').length - 1).toBe(1);
+    expect(b.split('amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2').length - 1).toBe(1);
+    expect(b.split('amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2').length - 1).toBe(1);
     expect(b).not.toContain('amicus council run "${ARGS[@]}" --no-tree');
   });
 });
@@ -2011,17 +2011,22 @@ test('a Linux CI leg runs every executed test in this file: none of their guards
   }
 });
 
+/** The run step's one-line definition of the bash function `name` (`name() { … }`), as the step has it. */
+function runStepDef(name) {
+  const line = runBlockOf(RUN_STEP).split('\n').find((l) => l.startsWith(`${name}() {`));
+  if (!line) { throw new Error(`the run step defines no ${name}`); }
+  return line;
+}
+
 // Council A2 (PR 355, second run): on a failed council run the step printed council-cli.json raw. The CLI's error
 // document can quote a hostile file name, so the log could show raw direction overrides (B-CI-33 cleaned only the
 // annotation lines). print_cli_json prints it cleaned: controls and format characters become ?, newlines and tabs
 // stay, CR goes, a line-initial :: (after any spaces) becomes : : and ##[ anywhere becomes # #[, so no line of it can
 // be a workflow command.
 describe('council A2: a failed council run prints the CLI\'s JSON cleaned (print_cli_json)', () => {
-  /** The print_cli_json definition alone, as the run step has it. */
+  /** The print_cli_json definition, after the clean_stream definition it calls (4.22.0), as the run step has them. */
   function printCliJsonDef() {
-    const line = runBlockOf(RUN_STEP).split('\n').find((l) => l.startsWith('print_cli_json() {'));
-    if (!line) { throw new Error('the run step defines no print_cli_json'); }
-    return line;
+    return `${runStepDef('clean_stream')}\n${runStepDef('print_cli_json')}`;
   }
   /** print_cli_json run under `bash -e` in a temp folder holding `content` as council-cli.json (none if null). */
   function printUnder(content, prelude = '') {
@@ -2076,5 +2081,148 @@ describe('council A2: a failed council run prints the CLI\'s JSON cleaned (print
     expect(code.filter((l) => /\bcat council-cli\.json\b/.test(l))).toEqual([]);
     expect(code).toContain(`  echo '::error::council run failed'; print_cli_json; exit "$EC"`);
     expect(code.filter((l) => /^\s*print_cli_json$/.test(l))).toHaveLength(1);
+  });
+});
+
+// 4.22.0 known limit 1 (spec Part 4): the CLI's own stderr reached the runner log raw, so a refusal that quotes a
+// hostile file name could still show raw controls there, or forge a workflow command. Both launches now send stderr
+// through clean_stream, line by line as it streams, with print_cli_json's rules; print_cli_json is clean_stream over
+// council-cli.json, so the two share one set of rules. EC stays amicus's own exit code.
+describe(`the CLI's stderr is cleaned as it streams (4.22.0 known limit 1)${hasBashNode ? '' : ': SKIPPED here, the bash found has no node'}`, () => {
+  const exec = hasBashNode ? test : test.skip;
+  const PLACEHOLDER = "(a line of the council's stderr could not be cleaned)";
+  /** The run step's definitions of the named bash functions, one per line, in the order given. */
+  const defs = (...names) => names.map(runStepDef).join('\n');
+  /**
+   * `script` run under `bash -e` in a temp folder holding `files` (name to string or Buffer). The result is
+   * spawnSync's, plus `files`: the text of each name in `keep` afterwards (null when absent).
+   */
+  function bashIn(files, script, keep = []) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-clean-stream-'));
+    try {
+      for (const [f, body] of Object.entries(files)) { fs.writeFileSync(path.join(dir, f), body); }
+      const r = spawnSync(BASH, ['-e', '-c', script], { cwd: dir, encoding: 'utf8' });
+      r.files = Object.fromEntries(keep.map((f) => [f, fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), 'utf8') : null]));
+      return r;
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+  /** clean_stream fed `input` (a string or a Buffer, written to a temp file first) through a pipe, as a launch feeds it. */
+  const streamUnder = (input, prelude = '', files = {}) => bashIn({ ...files, 'stderr.bin': input },
+    `${prelude}${defs('clean_stream')}\ncat stderr.bin | clean_stream\necho "after=$?"`);
+  /** print_cli_json over `content` as council-cli.json, as a failed run prints it. */
+  const printUnder = (content) => bashIn({ 'council-cli.json': content },
+    `${defs('clean_stream', 'print_cli_json')}\nprint_cli_json\necho "after=$?"`);
+  const CORPUS = '::error::x\n  ::set-output name=a::b\n##[group]g\nCR\rhere\n\x1b[31mred\x07\n‮ltr sep\nlast';
+  const CLEANED = ': :error::x\n  : :set-output name=a::b\n# #[group]g\nCRhere\n?[31mred?\n?ltr?sep\nlast\n';
+
+  exec('clean_stream: the hostile corpus', () => {
+    const r = streamUnder(CORPUS);
+    expect(r.status).toBe(0);
+    // Every rule applied, and the last line (no newline in the input) written with one.
+    expect(r.stdout).toBe(`${CLEANED}after=0\n`);
+    const lines = r.stdout.split('\n');
+    expect(lines.filter((l) => /^\s*::/.test(l))).toEqual([]);
+    expect(lines.filter((l) => l.includes('##['))).toEqual([]);
+  });
+
+  exec('clean_stream and print_cli_json give identical output on the corpus', () => {
+    const streamed = streamUnder(`${CORPUS}\n`);
+    const printed = printUnder(`${CORPUS}\n`);
+    expect(streamed.status).toBe(0);
+    expect(printed.status).toBe(0);
+    expect(printed.stdout).toBe(streamed.stdout);
+    expect(printed.stdout).toBe(`${CLEANED}after=0\n`);
+  });
+
+  exec('invalid UTF-8 and a 70 KiB line pass through without a crash, and the lines after them are still written', () => {
+    const long = `::error::${'x'.repeat(70 * 1024)}`;
+    const input = Buffer.concat([
+      Buffer.from('before\n'),
+      // 0xFF is never UTF-8; C3 28 is a lead byte without its continuation; E2 82 is a three-byte sequence cut short.
+      Buffer.from('bad:'), Buffer.from([0xff, 0xc3, 0x28, 0xe2, 0x82]), Buffer.from('end\n'),
+      Buffer.from(`${long}\n`),
+      Buffer.from('later ##[warning]w\n'),
+      Buffer.from('::error::tail'),
+    ]);
+    const r = streamUnder(input);
+    expect(r.status).toBe(0);
+    expect(r.stdout.split('\n')).toEqual([
+      'before', 'bad:��(�end', `: :${long.slice(2)}`, 'later # #[warning]w', ': :error::tail', 'after=0', '',
+    ]);
+  });
+
+  exec('a line it cannot clean becomes the placeholder line, and the lines after it are still written', () => {
+    // No real line can make the cleaner throw short of V8's longest string, so a preloaded module makes cleaning
+    // throw on any line holding BOOM, and the placeholder path runs for real.
+    const breaker = "const replace = String.prototype.replace;\nString.prototype.replace = function (...a) { if (String(this).includes('BOOM')) { throw new Error('cannot clean'); } return replace.apply(this, a); };\n";
+    const r = streamUnder('::error::one\nBOOM ::x\n##[two]\n', 'export NODE_OPTIONS=--require=./breaker.js\n', { 'breaker.js': breaker });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(`: :error::one\n${PLACEHOLDER}\n# #[two]\nafter=0\n`);
+  });
+
+  exec('a line is written as soon as its newline arrives, before the input ends', () => {
+    // The producer writes one line, then waits (up to 20 s) for its cleaned form to reach the output file before it
+    // writes the last line and closes. A cleaner that read all of its input first would write nothing in time.
+    const script = [
+      defs('clean_stream'),
+      'produce() {',
+      "  printf '%s\\n' '::error::first'",
+      '  i=0',
+      '  while [ "$i" -lt 200 ]; do',
+      "    if grep -q '^: :error::first$' out.txt 2>/dev/null; then echo seen > seen.txt; break; fi",
+      '    sleep 0.1; i=$((i + 1))',
+      '  done',
+      "  printf '%s' 'second'",
+      '}',
+      'produce | clean_stream > out.txt',
+      'cat seen.txt 2>/dev/null || echo "not seen"',
+    ].join('\n');
+    const r = bashIn({}, script, ['out.txt']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('seen\n');
+    expect(r.files['out.txt']).toBe(': :error::first\nsecond\n');
+  }, 60000);
+
+  exec('the exit code is amicus\'s', () => {
+    const code = runBlockOf(RUN_STEP).split('\n').filter((l) => !/^\s*#/.test(l));
+    const at = code.map((l, i) => (/^\s*amicus council run "\$\{ARGS\[@\]\}"/.test(l) ? i : -1)).filter((i) => i >= 0);
+    expect(at).toHaveLength(2);
+    for (const i of at) {
+      // Each launch line and the line after it, as the step has them, with a fake amicus: its JSON on stdout,
+      // hostile progress on stderr (a CRLF line, a last line with no newline), exit 3.
+      const script = [
+        defs('clean_stream'),
+        "amicus() { printf '%s\\n' '{\"ok\":false}'; printf '%s\\n' '::error::forged' '##[group]g' >&2; printf 'CR\\r\\nno newline' >&2; return 3; }",
+        'ARGS=(--models a,b) TREE_ARGS=() RERUN_ARGS=()',
+        'set +e', code[i].trim(), code[i + 1].trim(), 'set -e',
+        'echo "EC=$EC"',
+      ].join('\n');
+      const r = bashIn({}, script, ['council-cli.json']);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toBe('EC=3\n');
+      expect(r.stderr).toBe(': :error::forged\n# #[group]g\nCR\nno newline\n');
+      expect(r.files['council-cli.json']).toBe('{"ok":false}\n');
+    }
+  });
+
+  test('static: both amicus council run launches pipe stderr through clean_stream', () => {
+    const code = runBlockOf(RUN_STEP).split('\n').filter((l) => !/^\s*#/.test(l));
+    const at = code.map((l, i) => (/\bamicus council run\b/.test(l) && !l.includes('--help') ? i : -1)).filter((i) => i >= 0);
+    expect(at.map((i) => code[i].trim())).toEqual([
+      'amicus council run "${ARGS[@]}" "${TREE_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2',
+      'amicus council run "${ARGS[@]}" "${RERUN_ARGS[@]}" 2>&1 >council-cli.json | clean_stream >&2',
+    ]);
+    // Inside set +e / set -e, and EC is the pipeline's first status (amicus's), read at once.
+    for (const i of at) {
+      expect([code[i - 1].trim(), code[i + 1].trim(), code[i + 2].trim()]).toEqual(['set +e', 'EC=${PIPESTATUS[0]}', 'set -e']);
+    }
+    expect(code.filter((l) => /\bEC=\$\?/.test(l))).toEqual([]);
+  });
+
+  test('static: print_cli_json is clean_stream over council-cli.json; one clean_stream definition, one node call', () => {
+    const y = fs.readFileSync(WF, 'utf-8');
+    expect(y.split('\n').filter((l) => /^\s*clean_stream\(\) \{/.test(l))).toHaveLength(1);
+    expect(runStepDef('print_cli_json')).toBe("print_cli_json() { clean_stream < council-cli.json || echo '(council-cli.json could not be printed)'; }");
+    expect(runStepDef('clean_stream')).toMatch(/^clean_stream\(\) \{ node -e '[^']*' ; \}$/);
   });
 });
