@@ -1,0 +1,41 @@
+/**
+ * Keeps the site's privacy page and PRIVACY.md in step: same effective date,
+ * and the Engine preparation section says the same thing in both.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const md = fs.readFileSync(path.join(root, 'PRIVACY.md'), 'utf8').replace(/\r\n/g, '\n');
+const html = fs.readFileSync(path.join(root, 'site', 'privacy.html'), 'utf8').replace(/\r\n/g, '\n');
+
+const collapse = (s) => s.replace(/\s+/g, ' ').trim();
+
+describe('privacy policy pages', () => {
+  test('the two effective dates are equal', () => {
+    const mdDate = /^\*\*Effective date: (.+?)\*\*$/m.exec(md);
+    const siteDate = /Effective date: ([^<]+)</.exec(html);
+    expect(mdDate).not.toBeNull();
+    expect(siteDate).not.toBeNull();
+    expect(siteDate[1].trim()).toBe(mdDate[1].trim());
+    expect(mdDate[1].trim()).toBe('December 13, 2026');
+  });
+
+  test("the site has an Engine preparation section between Update checks and Children's privacy", () => {
+    const headings = [...html.matchAll(/<h2>(.*?)<\/h2>/g)].map((m) => m[1]);
+    const i = headings.indexOf('Engine preparation');
+    expect(i).toBeGreaterThan(-1);
+    expect(headings[i - 1]).toBe('Update checks');
+    expect(headings[i + 1]).toBe("Children's privacy");
+  });
+
+  test("its text is PRIVACY.md's", () => {
+    const siteSection = /<h2>Engine preparation<\/h2>([\s\S]*?)<h2>/.exec(html);
+    const mdSection = /^## Engine preparation\n([\s\S]*?)^## /m.exec(md);
+    expect(siteSection).not.toBeNull();
+    expect(mdSection).not.toBeNull();
+    const siteText = collapse(siteSection[1].replace(/<[^>]*>/g, ''));
+    const mdText = collapse(mdSection[1].replace(/\*\*/g, '').replace(/`/g, ''));
+    expect(siteText).toBe(mdText);
+  });
+});

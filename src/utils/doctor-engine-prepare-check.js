@@ -5,9 +5,14 @@
  *
  * It reports whether every engine config folder holds the plugin package the engine would otherwise install
  * on its first request (engine-prepare.js :: prepareEngine, BACKLOG B-CL-32). `--fix` prepares it now, past
- * the 24 h failure back-off (`force`), with the notices of engine-prepare.js :: LINES on stderr as
+ * the 24 h failure back-off (`force`), with the notices of engine-prepare-lines.js :: LINES on stderr as
  * `Notice: <line>` (stdout stays the report or the JSON). AMICUS_ENGINE_PREPARE=0 is checked first, before
  * any folder is read, in the doctor's env and in the real process.env alike (preparationOff).
+ *
+ * A folder is prepared by the one readiness rule (B-ENG-10 (a)) that engine-prepare.js :: prepareEngine uses: it
+ * passes engine-prepare-marker.js :: isFolderComplete (the engine's own skip test, and no unfinished-preparation
+ * marker). A marked folder the row names reads `(an earlier preparation stopped before it finished)`
+ * (engine-prepare-marker.js :: isUnfinished), unless a live process holds its lock (below).
  *
  * A folder that is not prepared and that amicus cannot write (engine-prepare-folder.js :: isFolderWritable)
  * is skipped, as prepareEngine and the engine skip it: the row names it as skipped and never warns for it,
@@ -25,6 +30,7 @@ const FIX_HINT = 'Run `amicus doctor --fix` to prepare it now.';
 function mods(d) {
   const prep = require('./engine-prepare');
   const folder = require('./engine-prepare-folder');
+  const marker = require('./engine-prepare-marker');
   return {
     // Off when the env given OR the real process.env says AMICUS_ENGINE_PREPARE=0: a caller's own env (the
     // doctor's test deps pass `env: {}`) never turns preparation back on where the process turned it off, as
@@ -33,7 +39,8 @@ function mods(d) {
     // K2: --fix prepares through the one guarded entry, so a doctor killed while npm runs stops npm first.
     prepareEngine: d.prepareEngine || ((o) => require('./engine-prepare-cli').prepareGuarded(o)),
     engineFolders: d.engineFolders || folder.engineFolders,
-    isPrepared: (f) => (d.isFolderPrepared || folder.isFolderPrepared)(f, { fs: d.fs }),
+    isPrepared: (f) => (d.isFolderPrepared || marker.isFolderComplete)(f, { fs: d.fs }), // B-ENG-10 (a): the marker too
+    isUnfinished: (f) => (d.isUnfinished || marker.isUnfinished)(f, { fs: d.fs }), // read-only
     isWritable: (f) => (d.isFolderWritable || folder.isFolderWritable)(f, { fs: d.fs }), // after a preparation (--fix, init)
     mayWrite: (f) => (d.isFolderWritable || folder.isFolderWritableWithoutCreating)(f, { fs: d.fs }), // plain doctor: read-only
     isLockLive: (f) => (d.isLockLive || require('./engine-prepare-lock').isLockLive)(f, { fs: d.fs }), // K1: read-only
@@ -96,8 +103,10 @@ function preparationOff(d = {}) { return mods(d).disabled(d.env || process.env);
 
 /**
  * @param {{env?: object, fix?: boolean, preparationDisabled?: (env: object) => boolean, prepareEngine?: Function,
- *   engineFolders?: Function, isFolderPrepared?: Function, isFolderWritable?: Function, isLockLive?: Function, readFailureRecord?: Function,
- *   writeStderr?: (text: string) => void, fs?: object}} d doctor deps (every function injectable; `fs` is the folder checks')
+ *   engineFolders?: Function, isFolderPrepared?: Function, isFolderWritable?: Function, isLockLive?: Function,
+ *   isUnfinished?: Function, readFailureRecord?: Function, writeStderr?: (text: string) => void, fs?: object}} d doctor
+ *   deps (every function injectable; `fs` is the folder checks'). isFolderPrepared defaults to
+ *   engine-prepare-marker.js :: isFolderComplete, isUnfinished to engine-prepare-marker.js :: isUnfinished.
  * @returns {Promise<{id: string, name: string, status: 'ok'|'warn', message: string, hint: string|null, fixed?: boolean}>}
  */
 async function evaluateEnginePrepared(d) {
@@ -113,8 +122,10 @@ async function evaluateEnginePrepared(d) {
   }
   const rec = m.readFailure();
   const failed = rec ? `; last attempt failed ${rec.when}: ${rec.cause}` : '';
-  const busy = m.isLockLive(s.unprepared[0]) ? ' (another amicus is preparing it now)' : '';
-  return { ...ROW, status: 'warn', message: `not prepared: ${s.unprepared[0]}${busy}${failed}`, hint: FIX_HINT };
+  const first = s.unprepared[0];
+  const why = m.isLockLive(first) ? ' (another amicus is preparing it now)'
+    : m.isUnfinished(first) ? ' (an earlier preparation stopped before it finished)' : '';
+  return { ...ROW, status: 'warn', message: `not prepared: ${first}${why}${failed}`, hint: FIX_HINT };
 }
 
 /** `--fix`'s notice sink: `Notice: <line>` on stderr, each line once; a dead stderr never stops the repair. */

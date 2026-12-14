@@ -14,8 +14,9 @@
  * - enginePreparationNotice: the line mcp-server.js :: callTool adds to every tool result while preparing
  *   (through mcp-pending-notices.js :: queueMcpNotice), read when the call ends: a long amicus_wait shows the stage
  *   it ended in, and two calls at once each carry it. A failure is said once per process.
- * A failure shows (in status and as a notice) only while some engine folder is still unprepared: the engine installs
- * its plugin itself after one, so the failure ends then (failedLine).
+ * A failure shows (in status and as a notice) only while some engine folder is still unprepared by the one readiness
+ * rule (failedLine): once every folder is prepared (the engine installed its plugin itself, or a later preparation
+ * did), the failure is over.
  * The rest of the wiring is in mcp-server.js: amicus_start's in-process branch is taken only when
  * utils/engine-prepare.js :: isEngineReady says so (otherwise its spawn branch returns at once and the child waits
  * on the lock), and SIGTERM/SIGINT call utils/engine-prepare.js :: abortPreparation before the shared engine shuts
@@ -27,6 +28,8 @@
 const ep = require('./utils/engine-prepare');
 const cli = require('./utils/engine-prepare-cli');
 const ef = require('./utils/engine-prepare-folder');
+const marker = require('./utils/engine-prepare-marker');
+const lock = require('./utils/engine-prepare-lock');
 const { agentLine } = require('./mcp-agent-doc');
 
 const PREPARING_NOTICE = 'Notice: amicus is preparing its engine (one time); runs started now begin when it finishes.';
@@ -55,19 +58,24 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 /**
  * The failed stage's line while some engine folder is still unprepared, else null. The stage stays 'failed' for the
- * process's life, but the engine installs its plugin itself after a failure, so once every folder passes
- * engine-prepare-folder.js :: isFolderPrepared (over engine-prepare-folder.js :: engineFolders) the failure is over
- * and says nothing. A folder the preparation skipped because amicus cannot write it (the stage's `unwritable`,
- * from utils/engine-prepare.js :: preparationState) stays unprepared for good and is left out. Reads only: no
- * writability probe and no isEngineReady, because status is polled often. A check that throws leaves the line shown.
+ * process's life, but the engine may install its plugin itself after a failure, so once every folder of
+ * engine-prepare-folder.js :: engineFolders is prepared the failure is over and says nothing. Prepared is the one
+ * readiness rule (B-ENG-10 (a), (d)) that utils/engine-prepare.js :: prepareEngine uses:
+ * utils/engine-prepare-marker.js :: isFolderComplete (the engine's own skip test, and no unfinished-preparation
+ * marker), and no live process holds the folder's lock (utils/engine-prepare-lock.js :: isLockLive, read-only). So the
+ * line stays while another amicus is still installing, and while a folder is marked. A folder the preparation skipped
+ * because amicus cannot write it (the stage's `unwritable`, from utils/engine-prepare.js :: preparationState) stays
+ * unprepared for good and is left out. Reads only: no writability probe and no isEngineReady, because status is polled
+ * often. A check that throws leaves the line shown.
  * @param {{state: string, line?: string, unwritable?: string[]}} stage preparationState()
  * @returns {string|null}
  */
 function failedLine(stage) {
   if (stage.state !== 'failed' || !stage.line) { return null; }
   const skipped = Array.isArray(stage.unwritable) ? stage.unwritable : [];
+  const prepared = (dir) => marker.isFolderComplete(dir) && !lock.isLockLive(dir);
   let unprepared = true;
-  try { unprepared = ef.engineFolders().some((dir) => !skipped.includes(dir) && !ef.isFolderPrepared(dir)); } catch { /* not known to be over */ }
+  try { unprepared = ef.engineFolders().some((dir) => !skipped.includes(dir) && !prepared(dir)); } catch { /* not known to be over */ }
   return unprepared ? stage.line : null;
 }
 

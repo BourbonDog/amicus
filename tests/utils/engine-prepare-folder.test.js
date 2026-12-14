@@ -17,11 +17,10 @@ const { system32Exe, shellLine } = require('../../src/utils/program-path');
 
 const V = '1.18.15';
 // H3 (council round 2): npm's own settings are pinned on its command line, which outranks the environment.
-const ARGS = ['install', '--prefix', '.', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund',
+const ARGS = ['install', '--no-workspaces', '--ignore-scripts', '--no-audit', '--no-fund',
   '--fetch-timeout=30000', '--fetch-retries=1',
   '--no-dry-run', '--no-package-lock-only', '--package-lock', '--no-global', '--save',
-  '--location=user', // J3: npm_config_location=global sets `global` itself, past --no-global
-  '@opencode-ai/plugin@1.18.15'];
+  '--location=user']; // J3: npm_config_location=global sets `global` itself, past --no-global; no package spec (E2); no --prefix (R-E6)
 const STILL_NOT_PREPARED = (dir) => `npm finished but ${dir} is still not prepared (the plugin package is not in its lock file or its node_modules)`;
 const NOT_STARTED = 'npm could not be started from its installed location';
 /** A character below 0x20, or 0x7f (Review Focus 4). */
@@ -255,9 +254,31 @@ describe('isFolderWritableWithoutCreating', () => {
 });
 
 describe('NPM_ARGS', () => {
-  test('is the exact argument list, plugin last at the given version', () => {
+  test('is the exact argument list', () => {
     expect(ef.NPM_ARGS(V)).toEqual(ARGS);
-    expect(ef.NPM_ARGS('1.19.0-beta.2')).toContain('@opencode-ai/plugin@1.19.0-beta.2');
+  });
+
+  test('NPM_ARGS has no package spec and no --save-exact, and keeps --save', () => {
+    const args = ef.NPM_ARGS('1.19.0-beta.2');
+    expect(args.some((a) => a.startsWith('@opencode-ai/plugin'))).toBe(false);
+    expect(args).not.toContain('--save-exact');
+    expect(args).toContain('--save');
+    expect(args.filter((a) => a !== '--save-exact')).toEqual(ARGS);
+  });
+
+  // R-E6: `--prefix` sets npm's global prefix too, and npm 10 on Windows (its global folder is that prefix) then installs
+  // the folder into itself on an install with no package spec (10.9.11: exit 1, "Cannot read properties of undefined
+  // (reading 'spec')"). npm's folder is its working folder; --no-workspaces keeps it from moving up to a workspace root.
+  // The workspace-root behaviour itself is tested against a real npm: tests/engine-prepare-save-types.integration.test.js.
+  test('NPM_ARGS names no --prefix, and has --no-workspaces', () => {
+    const args = ef.NPM_ARGS(V);
+    expect(args.filter((a) => /^--prefix\b/.test(a))).toEqual([]);
+    expect(args).toContain('--no-workspaces');
+  });
+
+  test('NPM_ARGS still refuses a version that is not a plain release or prerelease number', () => {
+    expect(() => ef.NPM_ARGS('1.18.15; rm')).toThrow(/not an engine version/);
+    expect(() => ef.NPM_ARGS('latest')).toThrow(/not an engine version/);
   });
 
   // H3: npm.cmd runs through a shell line, which takes only fixed words (program-path.js :: shellLine).
@@ -325,6 +346,131 @@ describe('runNpmInstall', () => {
     expect(fs.statSync(dir).isDirectory()).toBe(true); // made before npm starts
   });
 
+  test('runNpmInstall declares the plugin in package.json before npm starts', async () => {
+    const dir = path.join(tmp, 'oc');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'x', devDependencies: { '@opencode-ai/plugin': '^1.0.0' } }));
+    let seen = null;
+    const { deps, calls } = rig(fakeChild());
+    const inner = deps.spawn;
+    deps.spawn = jest.fn((cmd, args, opts) => { seen = JSON.parse(fs.readFileSync(path.join(opts.cwd, 'package.json'), 'utf8')); return inner(cmd, args, opts); });
+    expect((await ef.runNpmInstall(dir, { version: V, deps })).ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(seen.dependencies['@opencode-ai/plugin']).toBe(V);
+    expect(seen.devDependencies['@opencode-ai/plugin']).toBeUndefined();
+  });
+
+  test('runNpmInstall: a package.json declarePlugin refuses starts no npm and returns its cause', async () => {
+    const dir = path.join(tmp, 'oc');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), '{');
+    const { deps, calls } = rig(fakeChild());
+    const r = await ef.runNpmInstall(dir, { version: V, deps });
+    expect(calls).toHaveLength(0);
+    // refused (ruling R-E7b): engine-prepare.js :: fail says REFUSED, as the engine's own installer fails on it too
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: expect.stringContaining('is not valid JSON'), refused: true });
+    expect(r.cause).toContain(path.join(dir, 'package.json'));
+  });
+
+  // B-ENG-10 (a): the unfinished-preparation marker (engine-prepare-marker.js) is in the folder from just before npm
+  // starts until a verified success. Every other end leaves it, so the next run reads the folder as unfinished.
+  const { MARKER_FILE } = require('../../src/utils/engine-prepare-marker');
+  const marked = (d) => fs.existsSync(path.join(d, MARKER_FILE));
+
+  test('the marker exists while npm runs', async () => {
+    const dir = path.join(tmp, 'oc');
+    let seen = null;
+    const { deps } = rig(fakeChild());
+    const inner = deps.spawn;
+    deps.spawn = jest.fn((cmd, args, opts) => { seen = { marked: marked(opts.cwd), pkg: fs.existsSync(path.join(opts.cwd, 'package.json')) }; return inner(cmd, args, opts); });
+    expect((await ef.runNpmInstall(dir, { version: V, deps })).ok).toBe(true);
+    expect(seen).toEqual({ marked: true, pkg: true });
+  });
+
+  test('a verified success removes the marker', async () => {
+    const dir = path.join(tmp, 'oc');
+    const child = fakeChild();
+    // the real check (isFolderPrepared and the plugin's own package.json): this npm leaves the whole prepared folder
+    const { deps } = rig(child, { isFolderPrepared: undefined, spawn: jest.fn((_c, _a, opts) => { writeFolder(opts.cwd); return child; }) });
+    expect(await ef.runNpmInstall(dir, { version: V, deps })).toEqual({ ok: true, ms: expect.any(Number) });
+    expect(deps.spawn).toHaveBeenCalledTimes(1);
+    expect(marked(dir)).toBe(false);
+  });
+
+  test.each([
+    ['exit code 1', (dir) => ef.runNpmInstall(dir, { version: V, deps: rig(fakeChild({ code: 1 })).deps }),
+      () => ({ cause: 'npm exited with code 1' })],
+    ['exit 0 but the folder not prepared', (dir) => ef.runNpmInstall(dir, { version: V, deps: rig(fakeChild(), { isFolderPrepared: undefined }).deps }),
+      (dir) => ({ cause: STILL_NOT_PREPARED(dir) })],
+    ['npm interrupted (Ctrl+C)', (dir) => ef.runNpmInstall(dir, { version: V, deps: rig(fakeChild({ code: null, sig: 'SIGINT' })).deps }),
+      () => ({ stopped: true })],
+    ['the time limit', (dir) => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+      let t = 1000;
+      const pending = ef.runNpmInstall(dir, { version: V, deps: rig(fakeChild({ close: false }), { now: () => t }).deps });
+      t += 300001;
+      jest.advanceTimersByTime(1000);
+      return pending;
+    }, () => ({ timedOut: true })],
+    ['an abort', (dir) => {
+      const ac = new AbortController();
+      const pending = ef.runNpmInstall(dir, { version: V, signal: ac.signal, deps: rig(fakeChild({ close: false })).deps });
+      ac.abort();
+      return pending;
+    }, () => ({ stopped: true, cause: 'the preparation was stopped' })],
+  ])('each unsuccessful end leaves the marker: %s', async (_end, run, expected) => {
+    const dir = path.join(tmp, 'oc');
+    const r = await run(dir);
+    expect(r).toMatchObject({ ok: false, ...expected(dir) });
+    expect(marked(dir)).toBe(true);
+  });
+
+  test('npm closing after the preparation was stopped leaves the marker (by then it may be a successor\'s)', async () => {
+    const dir = path.join(tmp, 'oc');
+    const child = fakeChild({ close: false });
+    const { deps } = rig(child); // its spawn leaves the plugin and its check says prepared: a late success would verify
+    const ac = new AbortController();
+    const pending = ef.runNpmInstall(dir, { version: V, signal: ac.signal, deps });
+    ac.abort();
+    expect(await pending).toMatchObject({ ok: false, stopped: true });
+    child.emit('close', 0, null); // a kill that did not take: npm finishes after the stop was reported
+    expect(deps.isFolderPrepared).not.toHaveBeenCalled();
+    expect(marked(dir)).toBe(true);
+  });
+
+  test('a failed mark starts no npm and returns the marker cause', async () => {
+    const dir = path.join(tmp, 'oc');
+    const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    const model = { ...fs, writeFileSync: (p, ...rest) => { if (p === path.join(dir, MARKER_FILE)) { throw denied; } return fs.writeFileSync(p, ...rest); } };
+    const { deps, calls } = rig(fakeChild(), { fs: model });
+    const r = await ef.runNpmInstall(dir, { version: V, deps });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: `the folder ${dir} could not be marked as being prepared (EACCES)` });
+    expect(calls).toHaveLength(0);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).dependencies['@opencode-ai/plugin']).toBe(V); // declared first
+  });
+
+  test('a package.json declarePlugin refuses leaves no marker (the mark comes after the declaration)', async () => {
+    const dir = path.join(tmp, 'oc');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), '{');
+    const { deps, calls } = rig(fakeChild());
+    expect((await ef.runNpmInstall(dir, { version: V, deps })).ok).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(marked(dir)).toBe(false);
+  });
+
+  test('a verified success whose marker cannot be removed is still ok, with a debug log only', async () => {
+    const dir = path.join(tmp, 'oc');
+    const busy = Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+    const refuse = (real) => (p, ...rest) => { if (p === path.join(dir, MARKER_FILE)) { throw busy; } return real(p, ...rest); };
+    const model = { ...fs, rmSync: refuse(fs.rmSync), unlinkSync: refuse(fs.unlinkSync) };
+    const debug = jest.spyOn(require('../../src/utils/logger').logger, 'debug').mockImplementation(() => {});
+    const r = await ef.runNpmInstall(dir, { version: V, deps: rig(fakeChild(), { fs: model }).deps });
+    expect(r).toEqual({ ok: true, ms: expect.any(Number) });
+    expect(debug).toHaveBeenCalledWith(expect.stringContaining('marker'), { folder: dir });
+    expect(marked(dir)).toBe(true);
+  });
+
   // Council F2: npm is never started detached, on any platform. In its own process group (POSIX detached) a
   // terminal's Ctrl+C never reached it: it kept installing after amicus died, and the next run read the lock as
   // stale and started a second npm in the same folder.
@@ -370,10 +516,13 @@ describe('runNpmInstall', () => {
     expect(injected.deps.isFolderPrepared).toHaveBeenCalledWith(dir, { fs: undefined });
   });
 
-  // Follow-up G1: npm ended by a signal or a console interrupt (a terminal's Ctrl+C reaches it now that it is not
+  // Follow-up G1: npm ended by a stop signal or a console interrupt (a terminal's Ctrl+C reaches it now that it is not
   // detached) is STOPPED, as an abort is: the result says so, and prepareEngine records no failure for it.
   test.each([
-    ['a signal (POSIX)', null, 'SIGINT'],
+    ['SIGINT (POSIX)', null, 'SIGINT'],
+    ['SIGTERM (POSIX)', null, 'SIGTERM'],
+    ['SIGHUP (POSIX)', null, 'SIGHUP'],
+    ['SIGBREAK', null, 'SIGBREAK'],
     ['exit 130 (npm caught SIGINT)', 130, null],
     ['0xC000013A (Windows console Ctrl+C)', 3221225786, null],
     ['0xC000013A, signed', -1073741510, null],
@@ -382,6 +531,18 @@ describe('runNpmInstall', () => {
     const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
     expect(r).toEqual({ ok: false, stopped: true, ms: expect.any(Number), cause: `npm was interrupted (${sig || code})` });
     expect(deps.isFolderPrepared).not.toHaveBeenCalled();
+  });
+
+  // r1 B1: any other signal is not a stop. An npm the OOM killer ends (SIGKILL), or one that crashes (SIGSEGV, SIGABRT),
+  // failed: the result is an ordinary failure (prepareEngine records it and says FAILED), and its cause names the signal.
+  test.each(['SIGKILL', 'SIGSEGV', 'SIGABRT'])('npm ended on %s: failed, not stopped, and the cause names the signal', async (sig) => {
+    const { deps } = rig(fakeChild({ code: null, sig }));
+    const r = await ef.runNpmInstall(path.join(tmp, 'oc'), { version: V, deps });
+    expect(r).toEqual({ ok: false, ms: expect.any(Number), cause: `npm ended on signal ${sig}` });
+    expect(deps.isFolderPrepared).not.toHaveBeenCalled();
+    const said = rig(fakeChild({ code: null, sig, stderr: 'npm http fetch GET 200 https://registry.npmjs.org/x\n' }));
+    const withLine = await ef.runNpmInstall(path.join(tmp, 'oc2'), { version: V, deps: said.deps });
+    expect(withLine.cause).toBe(`npm ended on signal ${sig}: npm http fetch GET 200 https://registry.npmjs.org/x`);
   });
 
   // R6: `timedOut` marks the time limit's kill only, so engine-prepare.js :: prepareFolder can tell it from other failures
@@ -573,7 +734,7 @@ describe('runNpmInstall', () => {
   });
 
   // Final review M5: cmd.exe cannot use a \\server\share working folder; it silently runs in %SystemRoot%,
-  // where `--prefix .` would install into C:\Windows. So npm through a shell never starts in one.
+  // where npm would install instead of in the folder. So npm through a shell never starts in one.
   test.each([
     '\\\\server\\share\\opencode',
     '//server/share/opencode',
@@ -590,11 +751,17 @@ describe('runNpmInstall', () => {
   test('a network-share folder with npm started directly (no shell) still runs npm', async () => {
     const dir = '\\\\server\\share\\opencode';
     const pluginFile = path.join(dir, 'node_modules', '@opencode-ai', 'plugin', 'package.json');
-    const shareFs = { statSync: jest.fn((p) => { if (p === pluginFile) { return { isFile: () => true }; } throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); }) };
+    const shareFs = {
+      statSync: jest.fn((p) => { if (p === pluginFile) { return { isFile: () => true }; } throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); }),
+      readFileSync: jest.fn(() => JSON.stringify({ dependencies: { '@opencode-ai/plugin': V } })), // already declared: declarePlugin writes nothing
+      writeFileSync: jest.fn(), // the unfinished-preparation marker (B-ENG-10 (a))
+      rmSync: jest.fn(), // ...removed after the verified success
+    };
     const { deps, calls } = rig(fakeChild(), { isFolderWritable: jest.fn(() => true), fs: shareFs }); // no real network path is read
     const r = await ef.runNpmInstall(dir, { version: V, deps });
     expect(r.ok).toBe(true);
     expect(calls[0].opts.cwd).toBe(dir);
+    expect(shareFs.writeFileSync).toHaveBeenCalledWith(path.join(dir, '.amicus-prepare-unfinished'), expect.any(String));
   });
 
   test('an invalid version: no npm, no throw', async () => {

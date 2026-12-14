@@ -450,7 +450,7 @@ module.exports = {
 **Run isolation** (`tests/setup/run-isolation.js`, guarded by `tests/test-run-isolation.test.js`). The global setup runs once in the parent jest process, before any worker starts, so every worker, test file and child process inherits what it changes:
 
 - It deletes every `GIT_` variable. The pre-push hook in a linked worktree runs `npm test` with an absolute `GIT_DIR` (and `GIT_CONFIG_PARAMETERS` after a `git -c … push`). Before this, any test that ran git with the default environment acted on that repository: on 2026-12-11 the suite set `core.bare = true` in the real repository, added an `include.path` and created a tag. CI runners have none of these variables.
-- It gives the run its own folder, `os.tmpdir()/amicus-hermetic-run-*`. The unit setup (`tests/setup/hermetic-config-dir.js`) pins the config, key and machine-token folders to `w<worker>` inside it, so two full suites in two checkouts at once no longer empty each other's folders. The teardown removes the folder; one left by a killed run is pruned by a later run after a day.
+- It gives the run its own folder, `os.tmpdir()/amicus-hermetic-run-*`. The unit setup (`tests/setup/hermetic-config-dir.js`) pins the config, key and machine-token folders to `w<worker>` inside it, so two full suites in two checkouts at once no longer empty each other's folders. The teardown removes the folder. One it cannot remove (a file a child still holds open on Windows) is named on stderr instead of failing a run whose tests all passed; that one, and one left by a killed run, is pruned by a later run after a day.
 
 ### Which gate runs which tier
 

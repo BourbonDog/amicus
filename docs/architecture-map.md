@@ -301,9 +301,13 @@ src/
 │   ├── engine-log.js  # Resolve the OpenCode engine's own error line for one session.
 │   ├── engine-output-flag.js  # #218 PR 2 — the one engine env flag amicus sets: OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX.
 │   ├── engine-path-first.js  # The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH.
+│   ├── engine-prepare-backoff.js  # Which pending engine folders one preparation tries, and the failure record it writes (r1 D3), split out of
 │   ├── engine-prepare-cli.js  # The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits
 │   ├── engine-prepare-folder.js  # The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)).
+│   ├── engine-prepare-lines.js  # The lines engine preparation says (BACKLOG B-CL-32 (a), B-ENG-10 (a)), split out of engine-prepare.js to keep that file under the 300-line gate.
 │   ├── engine-prepare-lock.js  # One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under
+│   ├── engine-prepare-manifest.js  # Declares the engine's plugin package in a config folder's package.json `dependencies`, so one npm run installs what the file says.
+│   ├── engine-prepare-marker.js  # The unfinished-preparation marker: a dotfile in an engine folder from just before amicus's npm starts until a verified success, so a preparation that stops half-way is never read as prepared (BACKLOG B-ENG-10 (a)).
 │   ├── engine-prepare-npm.js  # What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of
 │   ├── engine-prepare-record.js  # Engine preparation's failure record (BACKLOG B-CL-32 (a)).
 │   ├── engine-prepare.js  # Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)).
@@ -849,8 +853,8 @@ evals/
 | `sidecar/electron-rescue-notice.js` | THE TWO NOTICES the native-extractor rescue speaks — the offer a parse failure | `offerNativeRescue()`, `announceNativeRescue()` |
 | `sidecar/electron-state.js` | Electron install-state probes (#76). | `electronDirFor()`, `probeElectronState()` |
 | `sidecar/electron-trust.js` | Electron artifact TRUST core — the digest anchor and the gate. (The third | `electronTrustPolicy()`, `resolveAnchor()`, `expectedDigest()`, `verifyArtifactBytes()`, `sha256Bytes()` |
-| `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
-| `sidecar/fallback-skipped.js` |  | `skippedRecord()`, `reasonsClause()`, `skipsClause()` |
+| `sidecar/fallback-chains.js` |  | `resolveFallbackConfig()`, `deriveChain()`, `whyNoChain()`, `vendorOf()`, `DEFAULT_MAX_SUBSTITUTIONS` |
+| `sidecar/fallback-skipped.js` |  | `skippedRecord()`, `noChainRecord()`, `chainKeysClause()`, `reasonsClause()`, `skipsClause()` |
 | `sidecar/fanout-budget.js` |  | `preflightBudget()` |
 | `sidecar/fanout-leg-fallback.js` |  | `runLegWithFallback()`, `recordAttemptSpend()`, `sumAttemptUsage()` |
 | `sidecar/fanout-leg-meta.js` | A fan-out leg's metadata.json writers (moved verbatim out of fanout-leg.js for the size gate; | `writeLegPatch()`, `clearAttemptFields()` |
@@ -933,7 +937,7 @@ evals/
 | `utils/council-credit-reservation.js` | #256 / council #264 r2 (HQ1): price the thing OpenRouter actually refuses. | `resolveBenchIds()`, `priceBenchReservation()`, `fetchOpenRouterModelPrices()`, `catalogKey()` |
 | `utils/council-presets.js` | Built-in council benches (B23). | `BUDGET_ALIASES`, `FRONTIER_ALIASES`, `resolveBuiltinCouncil()`, `listBuiltinCouncilNames()` |
 | `utils/council-seat-route.js` | Which executable id would the ROUTER launch this council member with, given | `routedSeatId()` |
-| `utils/curated-models.js` | Family definitions (match rules) over the shipped pins in ./curated-pins.json (v3). | `getFamilies()`, `toDefaultAliases()`, `stripGatewayPrefix()`, `listCuratedRoutes()`, `toGatewayRoutes()` |
+| `utils/curated-models.js` | Family definitions (match rules) over the shipped pins in ./curated-pins.json (v3). | `getFamilies()`, `familyIdPattern()`, `toDefaultAliases()`, `stripGatewayPrefix()`, `listCuratedRoutes()` |
 | `utils/curated-pins.js` | The shipped pin set (#238 D8): src/utils/curated-pins.json, loaded, validated and written here. | `loadCuratedPins()`, `validateCuratedPins()`, `saveCuratedPins()`, `setPinRoute()`, `setPinRuling()` |
 | `utils/degrade.js` |  | `makeDegrade()`, `formatDegrade()`, `DEGRADE_CHANNELS` |
 | `utils/doctor-alias-check.js` |  | `evaluateAliasesCheck()`, `repairAlias()` |
@@ -952,15 +956,19 @@ evals/
 | `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
 | `utils/engine-ensure.js` | ensureEngine() — runtime engine self-heal at server start (report #2). | `ensureEngine()`, `_resetEnsureEngine()` |
 | `utils/engine-install-scan.js` | Discover + probe every amicus install that could serve the MCP (running, | `listAmicusInstalls()`, `scanEngineInstalls()`, `classifyLaunch()`, `resolveNpmRootG()` |
-| `utils/engine-lock.js` | Stale-aware single-flight lock for the engine self-heal (report #2). | `acquireRepairLock()`, `isStaleLock()`, `lockPathFor()`, `STALE_MS`, `CREATE_GRACE_MS` |
+| `utils/engine-lock.js` | Stale-aware single-flight lock for the engine self-heal (report #2). | `acquireRepairLock()`, `isStaleLock()`, `lockStatus()`, `lockPathFor()`, `STALE_MS` |
 | `utils/engine-log-parse.js` | Line-shape parsing for the engine log: level, session, message. | `isErrorLine()`, `extractMessage()`, `collapseExcerpt()`, `mentionsSession()`, `lineIsAboutSession()` |
 | `utils/engine-log-tail.js` | One engine-log FILE: read its tail, find the newest usable excerpt in it. | `newestExcerptInFile()` |
 | `utils/engine-log.js` | Resolve the OpenCode engine's own error line for one session. | `engineErrorForSession()`, `engineLogDirCandidates()`, `isErrorLine()`, `extractMessage()`, `collapseExcerpt()` |
 | `utils/engine-output-flag.js` | #218 PR 2 — the one engine env flag amicus sets: OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX. | `withOutputTokenFlag()`, `outputTokenFlagValue()`, `OUTPUT_TOKEN_FLAG`, `ENGINE_DEFAULT_OUTPUT_TOKENS`, `PLAIN_OUTPUT_TOKEN_FLAG` |
 | `utils/engine-path-first.js` | The engine's start, Windows-safe: a refusal in a folder holding an engine-named file, and the engine's folder first on its PATH. | `withEngineFirstOnPath()`, `engineFolderRefusal()`, `refuseEngineFolder()`, `ENGINE_COMMAND`, `ENGINE_FILE_EXCEPTIONS` |
+| `utils/engine-prepare-backoff.js` | Which pending engine folders one preparation tries, and the failure record it writes (r1 D3), split out of | `FAILURE_BACKOFF_MS`, `plan()`, `backedOff()`, `walk()`, `lockFailure()` |
 | `utils/engine-prepare-cli.js` | The engine start's visible preparation (BACKLOG B-CL-32 (a)): opencode-client.js :: startServer awaits | `prepareBeforeEngineStart()`, `prepareGuarded()`, `_resetForTests()` |
 | `utils/engine-prepare-folder.js` | The engine's config folders, whether each is prepared, and one npm install into one (BACKLOG B-CL-32 (a)). | `engineFolders()`, `isFolderPrepared()`, `isFolderWritable()`, `isFolderWritableWithoutCreating()`, `NPM_ARGS()` |
+| `utils/engine-prepare-lines.js` | The lines engine preparation says (BACKLOG B-CL-32 (a), B-ENG-10 (a)), split out of engine-prepare.js to keep that file under the 300-line gate. | `LINES`, `failureLine()` |
 | `utils/engine-prepare-lock.js` | One engine folder's preparation lock (BACKLOG B-CL-32 (a)), split out of engine-prepare.js to keep that file under | `lockKey()`, `lockHeld()`, `takeFolderLock()`, `takeLock()`, `isLockLive()` |
+| `utils/engine-prepare-manifest.js` | Declares the engine's plugin package in a config folder's package.json `dependencies`, so one npm run installs what the file says. | `declarePlugin()`, `PLUGIN`, `VERSION`, `engineVersion()` |
+| `utils/engine-prepare-marker.js` | The unfinished-preparation marker: a dotfile in an engine folder from just before amicus's npm starts until a verified success, so a preparation that stops half-way is never read as prepared (BACKLOG B-ENG-10 (a)). | `MARKER_FILE`, `markUnfinished()`, `clearUnfinished()`, `isUnfinished()`, `isFolderComplete()` |
 | `utils/engine-prepare-npm.js` | What one engine-preparation npm run is given and what its exit says (BACKLOG B-CL-32 (a)), split out of | `STDERR_TAIL_CHARS`, `npmEnv()`, `exitCause()`, `interrupted()` |
 | `utils/engine-prepare-record.js` | Engine preparation's failure record (BACKLOG B-CL-32 (a)). | `FAILURE_FILE`, `writeFailureRecord()`, `clearFailureRecord()`, `readFailureRecord()` |
 | `utils/engine-prepare.js` | Prepare the engine's config folders before an engine starts, visibly (BACKLOG B-CL-32 (a)). | `prepareEngine()`, `isEngineReady()`, `preparationState()`, `abortPreparation()`, `readFailureRecord()` |
@@ -1015,7 +1023,7 @@ evals/
 | `utils/model-input-default.js` |  | `resolveModelInputOrDefault()` |
 | `utils/model-output-limit.js` | Issue #218 — the per-model `limit` descriptor amicus hands opencode. | `normalizeOutputBudget()`, `buildLimitLookup()`, `computeModelLimit()`, `positiveCount()` |
 | `utils/model-shortlist.js` | Vendor model shortlist (#138) -- the family -> model second level. | `buildModelShortlist()`, `compareShortlistRows()`, `SHORTLIST_LIMIT` |
-| `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()` |
+| `utils/model-tiers.js` | Per-vendor cost tiers (economy/balanced/frontier) + resolution against the | `TIERS`, `TIER_ORDER`, `resolveTier()`, `tierOf()`, `inTier()` |
 | `utils/model-validator.js` | Model Validator | `filterRelevantModels()`, `validateAgainstCatalog()`, `warnIfNotInCatalog()`, `promptRouteSelection()` |
 | `utils/monotonic-clock.js` | A clock that never goes back, for an engine preparation's budgets (ruling R13, BACKLOG B-CL-32 (a)). | `anchoredClock()` |
 | `utils/neutral-cwd.js` | The working folder for programs amicus starts that do not need the project: a dedicated, empty folder under amicus's config folder. | `neutralCwd()`, `neutralDir()`, `evaluateNeutralCwd()`, `NEUTRAL_FOLDER_NAME`, `_resetForTests()` |

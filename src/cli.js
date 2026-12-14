@@ -442,7 +442,8 @@ Commands:
   provider    Add/list/test/remove local OpenAI-compatible providers (--json)
   update      Update to latest version
   mcp         Start MCP server (stdio transport)
-  init        Re-run skill install + MCP registration on demand [--claude] [--desktop] [--json]
+  init        Re-run skill install + MCP registration, then prepare the engine
+              (npm installs its plugin package once) [--claude] [--desktop] [--json]
 `;
 
 // Per-command option blocks, keyed by the invoked subcommand. Insertion order
@@ -508,9 +509,12 @@ Options for 'fanout':
                                preflight errors
   --max-cost <$>               Refuse the wave if the estimated total exceeds $ (soft ceiling)
   --no-cost-gate               Disable the budget gate (per-$/Mtok threshold + ceiling) for this run
-  --fallback / --no-fallback   Opt-in cheaper-model substitution on a classified
-                               rate-limit/overload leg failure (spec 6.2). Overrides
-                               config fallbacks.enabled when passed; default: config, else off.
+  --fallback / --no-fallback   Opt-in fallback on a classified rate-limit/overload
+                               leg failure (spec 6.2): along a chain you set in config
+                               fallbacks.chains, in your order; else to a cheaper tier of
+                               the same vendor (none when the model's id names no single
+                               tier). Overrides config fallbacks.enabled when passed;
+                               default: config, else off.
   --gateway <mode>             Routing: auto (direct-first), direct, or openrouter
   --follow                     Stream this run's events to stderr as they happen (--json -> NDJSON)
   --on-complete <cmd>          Run a shell command once, at terminal state, after
@@ -654,9 +658,12 @@ Subcommands for 'council':
                                 a judged entry; --no-cost-gate disables the per-leg
                                 price gate for the whole run (repairs + chair).
                                 --fallback/--no-fallback opts stage legs (Stage-1 +
-                                Stage-2) into cheaper-model substitution on a
-                                classified rate-limit/overload failure (spec 6.2);
-                                the chair never substitutes via chains.
+                                Stage-2) into fallback on a classified rate-limit/
+                                overload failure (spec 6.2): along a chain you set
+                                in config fallbacks.chains, in your order; else to
+                                a cheaper tier of the same vendor (none when the
+                                model's id names no single tier); the chair never
+                                substitutes via chains.
                                 --follow streams run events to stderr as they
                                 happen (--json -> NDJSON).
                                 --on-complete <cmd> runs a shell command once, at
@@ -771,6 +778,7 @@ Options for 'init':
   Runs skill install + MCP registration on demand (for plugin-channel /
   --ignore-scripts installs, a failed postinstall, or repairing deleted
   ~/.claude state). No flags registers both Claude Code and Claude Desktop.
+  Then it prepares the engine: npm installs its plugin package once.
 `,
   template: `
 Options for 'template':

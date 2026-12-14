@@ -6,7 +6,8 @@
  * distinct line per process, and to logger.warn every time (the pattern of
  * project-config-trust.js :: reportTrustProblem; the logger's default level is `error`, so the stderr
  * line is the one a person sees). Never throws and never rejects: a failed preparation, a dead stderr or a
- * dead logger never blocks an engine start (the engine then installs its plugin itself).
+ * dead logger never blocks an engine start (the engine then installs its plugin itself, except where the failure line
+ * says it will not: engine-prepare-lines.js :: failureLine).
  *
  * While it prepares, a process told to end stops npm first (guardEndOfProcess): npm is a plain child, and
  * nothing else stops it when this process dies (an MCP amicus_abort signalling a CLI child, a SIGTERM, a SIGHUP).

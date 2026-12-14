@@ -453,6 +453,35 @@ const handlers = {
     try { buildChildArgv(args); } catch (err) { return textResult(`Failed to start Amicus: ${err.message}`, true); }
     if (routeResult.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routeResult); } // after the rule accepted the call
 
+    // The budget gate runs BEFORE the branch choice, so every start refuses in-process, as the child would: the CLI child
+    // (cli-handlers-run.js) gates every start, interactive or headless, and a refusal it writes goes only to debug.log
+    // (amicus_status would then say "crashed"). Same estimate, same config, same pack ceiling; the child gets the rendered prompt too.
+    // v4.7 PR6: the gate used to hang off `packForward.maxCost !== undefined`,
+    // so a no-pack MCP start skipped it while the CLI (cli-handlers-run.js:90)
+    // gated unconditionally with a cfg.maxCost fallback. Same guard, both doors.
+    // fwd.maxCost is already validated (I2); the ceiling gate itself
+    // stays here (needs resolvedModel/pricing, unavailable to pack-forward.js).
+    const { lookupPricing } = require('./utils/pricing');
+    const { checkBudget, formatBudgetError } = require('./sidecar/budget');
+    const { loadConfig } = require('./utils/config');
+    const cfg = loadConfig() || {};
+    const soloLeg = { modelInput: input.model || resolvedModel, model: resolvedModel, pricing: lookupPricing(resolvedModel) };
+    const budget = checkBudget([soloLeg], {
+      maxCostPerMtok: cfg.maxCostPerMtok,
+      maxCost: fwd.maxCost !== undefined ? fwd.maxCost : cfg.maxCost,
+      promptChars: (renderedPrompt && renderedPrompt.length) || 0,
+    });
+    if (!budget.ok) {
+      const { buildErrorDoc, ERROR_CODES } = require('./utils/error-doc');
+      return {
+        isError: true,
+        content: [{ type: 'text', text: JSON.stringify(buildErrorDoc({
+          code: ERROR_CODES.BUDGET_EXCEEDED, message: 'Error: budget gate refused the run',
+          hint: formatBudgetError(budget, { kind: 'mcp' }),
+        })) }],
+      };
+    }
+
     if (sharedServer.enabled && input.noUi && isEngineReady()) { // never waits on engine preparation: else the spawn branch
       // Shared server path: headless only, delegates to runHeadless()
       let sessionId;
@@ -464,32 +493,6 @@ const handlers = {
         // packNotices): a fall-through to the spawn-fallback catch must never
         // leak one.
         const inProcessNotices = [...fwd.notices];
-        // v4.7 PR6: the gate used to hang off `packForward.maxCost !== undefined`,
-        // so a no-pack MCP start skipped it while the CLI (cli-handlers-run.js:90)
-        // gated unconditionally with a cfg.maxCost fallback. Same guard, both doors.
-        // fwd.maxCost is already validated (I2); the ceiling gate itself
-        // stays here (needs resolvedModel/pricing, unavailable to pack-forward.js).
-        const { lookupPricing } = require('./utils/pricing');
-        const { checkBudget, formatBudgetError } = require('./sidecar/budget');
-        const { loadConfig } = require('./utils/config');
-        const cfg = loadConfig() || {};
-        const soloLeg = { modelInput: input.model || resolvedModel, model: resolvedModel, pricing: lookupPricing(resolvedModel) };
-        const budget = checkBudget([soloLeg], {
-          maxCostPerMtok: cfg.maxCostPerMtok,
-          maxCost: fwd.maxCost !== undefined ? fwd.maxCost : cfg.maxCost,
-          promptChars: (renderedPrompt && renderedPrompt.length) || 0,
-        });
-        if (!budget.ok) {
-          const { buildErrorDoc, ERROR_CODES } = require('./utils/error-doc');
-          return {
-            isError: true,
-            content: [{ type: 'text', text: JSON.stringify(buildErrorDoc({
-              code: ERROR_CODES.BUDGET_EXCEEDED, message: 'Error: budget gate refused the run',
-              hint: formatBudgetError(budget, { kind: 'mcp' }),
-            })) }],
-          };
-        }
-
         const { server, client } = await sharedServer.ensureServer();
         const { createSession } = require('./opencode-client');
         const { buildContext } = require('./sidecar/context-builder');

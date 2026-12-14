@@ -162,6 +162,11 @@ function decideCreditPreflight(inputs, maxCost) {
   const remaining = known.length ? Math.min(...known) : null;
   const source = (bal !== null && (cap === null || bal <= cap)) ? 'account balance' : "key's monthly limit";
 
+  // B-CI-36 (d): every message that quotes the money says it is SHARED by runs
+  // started at the same time (three release-round councils each treated the
+  // key's whole remainder as their own and drained it together).
+  const left = () => `${usd(remaining)} of the ${source} remains (runs started at the same time share this money)`;
+
   // ---- refusals: states in which NOTHING can be dispatched ----
   // ⚠️ THE FLOOR IS THE CHEAPEST BENCH SEAT, NOT THE DEAREST (council #264 r3,
   // findings B1 + C1). Refusing when the money cannot fund the dearest seat
@@ -175,11 +180,11 @@ function decideCreditPreflight(inputs, maxCost) {
   const chairUsd = (r.priced === true) ? finite(r.chairUsd) : null;
 
   if (remaining !== null && remaining <= 0) {
-    return refuse(`${usd(remaining)} of the ${source} remains, so every paid seat would be refused; `
+    return refuse(`${left()}, so every paid seat would be refused; `
       + "add credit or raise the key's monthly limit");
   }
   if (remaining !== null && cheapest !== null && remaining < cheapest) {
-    return refuse(`${usd(remaining)} of the ${source} remains, but even the CHEAPEST bench seat `
+    return refuse(`${left()}, but even the CHEAPEST bench seat `
       + `reserves ${usd(cheapest)} up front (its output price x the run's output budget), so the `
       + 'provider would refuse every request before it ran');
   }
@@ -189,7 +194,7 @@ function decideCreditPreflight(inputs, maxCost) {
   // A1 and its polish).
   const cents = remaining === null ? null : floorUnits(remaining, 100);
   if (cents !== null && cents <= 0) {
-    return refuse(`${usd(remaining)} of the ${source} remains, below one cent — too little to `
+    return refuse(`${left()}, below one cent — too little to `
       + "give the run any usable ceiling; add credit or raise the key's monthly limit");
   }
 
@@ -230,33 +235,31 @@ function decideCreditPreflight(inputs, maxCost) {
     return withBound(warn('neither a monthly limit nor an account balance could be read'));
   }
   if (dearest !== null && remaining < dearest) {
-    return benchWarn(`OpenRouter money funds only part of the bench: ${usd(remaining)} of the `
-      + `${source} remains, and the dearest seat reserves ${usd(dearest)} — expect the dearest `
+    return benchWarn(`OpenRouter money funds only part of the bench: ${left()}, and the dearest seat reserves ${usd(dearest)} — expect the dearest `
       + 'seat(s) to be refused, though a cheaper quorum may still seat');
   }
   if (wave !== null && remaining < wave) {
-    return benchWarn(`OpenRouter money may not fund the first wave: ${usd(remaining)} of the `
-      + `${source} remains, and the bench reserves ${usd(wave)} concurrently — expect some seats `
+    return benchWarn(`OpenRouter money may not fund the first wave: ${left()}, and the bench reserves ${usd(wave)} concurrently — expect some seats `
       + 'to be refused before they run');
   }
   if (chairClause) {
     return benchWarn('OpenRouter money funds the bench but may not fund the chair: '
-      + `${usd(remaining)} of the ${source} remains`);
+      + left());
   }
   if (ceiling === null) {
     return withBound(warn(`the run ceiling ${shown(maxCost)} is not a usable dollar amount, so `
-      + `${usd(remaining)} remaining could not be compared against it`));
+      + `${usd(remaining)} remaining (runs started at the same time share this money) could not be compared against it`));
   }
 
   // ---- the spend bound alone, or nothing to say ----
   if (effectiveMaxCost !== null) {
     return { outcome: 'clamp', effectiveMaxCost,
-      message: `OpenRouter money is below this run's ceiling: ${usd(remaining)} of the ${source} `
-        + `remains vs a ${usd(ceiling)} ceiling — the run continues with its aggregate spend `
+      message: `OpenRouter money is below this run's ceiling: ${left()} `
+        + `vs a ${usd(ceiling)} ceiling — the run continues with its aggregate spend `
         + `capped at ${usd(effectiveMaxCost)}; the first wave is still affordable${GUARANTEE}` };
   }
   return { outcome: 'ok', effectiveMaxCost: null,
-    message: `OpenRouter credit ok: ${usd(remaining)} of the ${source} remains, the ${seats}-seat `
+    message: `OpenRouter credit ok: ${left()}, the ${seats}-seat `
       + `first wave reserves ${usd(wave)}, run ceiling ${usd(ceiling)}${GUARANTEE}` };
 }
 

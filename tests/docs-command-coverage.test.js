@@ -97,6 +97,26 @@ describe('docs command & MCP-tool coverage (B11)', () => {
   });
 });
 
+// r1 D5: `amicus init` gained an `engine` step (it prepares the engine, running npm), while usage.md still said init
+// never touches engine provisioning and listed four steps. The step keys come from the handler's own source, so a
+// step added there without a word in usage.md goes red here.
+describe('usage.md `amicus init` names every step init reports (r1 D5)', () => {
+  const usageNorm = read('docs/usage.md').replace(/\r\n/g, '\n');
+  const section = mustSection(usageNorm, /### `amicus init`\n[\s\S]*?(?=\n---\n|\n## )/, 'usage.md amicus init section');
+  const src = read('src/cli-handlers-init.js');
+  const steps = [...new Set([...src.matchAll(/runStep\(steps, '(\w+)'/g), ...src.matchAll(/\bsteps\.(\w+) =/g)].map((m) => m[1]))];
+
+  it('reads the steps from src/cli-handlers-init.js, the engine step among them', () => {
+    expect(steps).toEqual(expect.arrayContaining(['skills', 'claudeCode', 'claudeDesktop', 'legacyMigration', 'engine']));
+  });
+  it.each(steps)('the section names the `%s` step', (step) => {
+    expect(section).toContain('`' + step + '`');
+  });
+  it('the section no longer says init never touches engine provisioning', () => {
+    expect(section).not.toMatch(/engine provisioning/i);
+  });
+});
+
 describe('there is no CLI `wait` command (4.1.1 T2 Fix A)', () => {
   // Repo-standard CRLF normalization for slice-boundary safety (see
   // tests/helpers/docs-extract.js) — a worktree checkout may materialize

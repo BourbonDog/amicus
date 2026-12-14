@@ -3,8 +3,8 @@
  * engine-prepare-folder.js to keep that file under the 300-line gate. engine-prepare-folder.js :: runNpmInstall
  * uses all of it:
  * - npmEnv: npm's environment, without npm_config_allow_scripts and the save-type and workspace settings.
- * - exitCause: the cause for an npm that exited unsuccessfully, from its last stderr line.
- * - interrupted: whether npm was ended by an interrupt (a Ctrl+C), which is a stop, not a failure.
+ * - exitCause: the cause for an npm that ended unsuccessfully (its exit code or signal), from its last stderr line.
+ * - interrupted: whether npm was stopped (a Ctrl+C, or SIGINT, SIGTERM, SIGHUP or SIGBREAK), which is not a failure.
  * Nothing here starts, stops or signals a process, and nothing throws.
  */
 'use strict';
@@ -42,11 +42,12 @@ const DROPPED_KEY = /^npm_config_(?:allow[-_]scripts|save[-_](?:dev|optional|pee
  * - npm_config_allow_scripts: npm 11.16 refuses it for a project-scoped install: exit 1, `error code
  *   EALLOWSCRIPTS`, "--allow-scripts is not allowed in project-scoped installs" (measured 2026-12-12: 0.85 s under
  *   `npm exec`, success in 5.4 s under plain node). `--ignore-scripts` makes the setting moot here.
- * - the save types (K3) put the plugin outside `dependencies`, so the folder still fails the readiness check after
- *   a "successful" npm. Dropping them is the whole fix: engine-prepare-folder.js :: NPM_ARGS pins no save type (L1),
- *   because npm's exclusive-config check ignores the value, so any explicit save-dev / save-optional / save-peer line
- *   in a .npmrc, even `=false`, conflicts with --save-prod (exit 1), and the --no-save-X words conflict with each other.
- * - the workspace settings (K3) make npm fail with ENOWORKSPACES or install somewhere else.
+ * - the save types (K3) are dropped because they can still trip npm's exclusive-config check; they are not what
+ *   keeps the plugin in `dependencies`: engine-prepare-manifest.js :: declarePlugin writes it there before npm runs,
+ *   and NPM_ARGS names no package and pins no save type.
+ * - the workspace settings (K3): an inherited workspace name fails the install against NPM_ARGS's --no-workspaces ("Can
+ *   not use --no-workspaces and --workspace at the same time", measured on npm 10.9.11 and 11.16.0); workspaces=true
+ *   and include_workspace_root, measured harmless under --no-workspaces, are dropped with it.
  * npm still reads the user's .npmrc itself.
  * @param {object} env
  * @returns {object}
@@ -58,24 +59,30 @@ function npmEnv(env) {
 }
 
 /**
- * The cause for an npm that exited unsuccessfully: its code (or signal) and its last stderr line.
+ * The cause for an npm that ended unsuccessfully, with its last stderr line after it when there is one: `npm exited
+ * with code <code>`, or `npm ended on signal <signal>` for an npm a signal ended (no exit code).
  * @param {number|null|undefined} code
  * @param {string|null|undefined} sig
  * @param {string} tail npm's stderr (its last STDERR_TAIL_CHARS)
  * @returns {string}
  */
 function exitCause(code, sig, tail) {
-  const shown = code === null || code === undefined ? sig : code;
+  const head = (code === null || code === undefined) && sig ? `npm ended on signal ${sig}` : `npm exited with code ${code}`;
   const line = lastLine(tail);
-  return line ? `npm exited with code ${shown}: ${line}` : `npm exited with code ${shown}`;
+  return line ? `${head}: ${line}` : head;
 }
 
+/** The signals that stop npm rather than fail it: an interrupt (a Ctrl+C), or a request to end (r1 B1). */
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'];
+
 /**
- * npm ended by a signal, by exit 130 (SIGINT caught) or by 0xC000013A (a Windows console Ctrl+C, either sign).
+ * npm was stopped, not failed: ended by one of STOP_SIGNALS (SIGINT, SIGTERM, SIGHUP, SIGBREAK), by exit 130 (SIGINT
+ * caught) or by 0xC000013A (a Windows console Ctrl+C, either sign). Any other signal (SIGKILL from the OOM killer,
+ * SIGSEGV, SIGABRT) is a failure, and exitCause names it.
  * @param {number|null|undefined} code
  * @param {string|null|undefined} sig
  * @returns {boolean}
  */
-const interrupted = (code, sig) => (code === null || code === undefined ? Boolean(sig) : [130, 3221225786, -1073741510].includes(code));
+const interrupted = (code, sig) => (code === null || code === undefined ? STOP_SIGNALS.includes(sig) : [130, 3221225786, -1073741510].includes(code));
 
 module.exports = { STDERR_TAIL_CHARS, npmEnv, exitCause, interrupted };

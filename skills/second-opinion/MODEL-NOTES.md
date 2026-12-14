@@ -310,7 +310,7 @@ peer-consensus≠evidence rule upstreamed)._
 - Don't trust its self-reported version string ("I am gemini-X") as ground truth.
 - **Red-team:** takes an adversarial brief well — high variance by design; use when consensus risk is high.
 - **Blind self-votes are inconsistent** (self-#1 in some runs, self-last in others) → discount self-votes either way.
-- Alias has resolved to **flash** tiers: fast, shallowest coverage, yet a recurring sharp fact/consistency checker (it alone refuted a bench-wide date error). Cheap cross-check value.
+- Before 4.22.0 the alias resolved to **flash** tiers, and these notes are from them: fast, shallowest coverage, yet a recurring sharp fact/consistency checker (it alone refuted a bench-wide date error), cheap cross-check value. Since 4.22.0 it follows Gemini 4 Hydrogen, which costs more; see the Gemini 4 Hydrogen section (two CI review rounds so far).
 - **Asserts quantitative "corrections" (timings, capacities) with unearned confidence** — one such
   "severely wrong" correction was disputed 3-0, including its own blind self-dispute. Cross-check
   its numeric claims before weighting; its honest blind self-disputes are a useful calibration tell.
@@ -511,7 +511,7 @@ peer-consensus≠evidence rule upstreamed)._
   tokens against a 64,000-token output budget. Keep it off briefings that size. The CI bench
   replaced it with Gemini 4 Hydrogen (below).
 
-### minimax  (`--model minimax` → `minimax-m3` via OpenRouter as of v4.16.0; earlier notes are from m2.7)
+### minimax  (`--model minimax` → `minimax-m4` via OpenRouter after v4.21.0; the notes below are from m3, the pin from v4.16.0, and m2.7)
 - After v4.21.0 the shipped `minimax` alias follows `minimax-m4` (owner ruling 2026-12-11). The notes below
   are from m3 and m2.7; m4 is not yet observed on a council.
 - Fast (~2 min review legs), cheap, `clean` findings-JSON conformance on debut.
@@ -541,16 +541,16 @@ peer-consensus≠evidence rule upstreamed)._
   as always) while peers ranked it lower — thoroughness did not convert to peer standing. Low-N;
   re-confirm before leaning on it.
 
-### Gemini 3.1 Pro  (`openrouter/google/gemini-3.1-pro-preview` — the PRO tier; the bare `gemini` alias resolves to flash)
+### Gemini 3.1 Pro  (`openrouter/google/gemini-3.1-pro-preview` — reached only by this full id; the shipped aliases follow Gemini 4)
 - After v4.21.0 the shipped `gemini-pro` alias follows Gemini 4 Neon and `gemini` follows Gemini 4 Hydrogen
   (owner ruling 2026-12-11, issue 323). The notes in this section are about 3.1 Pro, now reached only by its
   full id; Neon is not yet observed on a council.
 - Debut (one paid ideation run): `clean` conformance, mid-bench peer standing.
   No narration or stall — but the material was INLINED, not an agentic read (where gemini-flash
   historically stalls); don't extend the result to agentic reads untested.
-- Use the shipped `gemini-pro` alias when you want a real Pro reviewer — it live-resolves to the
-  current Pro tier, falling back to `openrouter/google/gemini-3.1-pro-preview`; the bare `gemini`
-  alias gives you flash.
+- To seat 3.1 Pro, name its full id. The shipped `gemini-pro` alias live-resolves to the current
+  Pro-class tier (Gemini 4 Neon) and falls back to its pin, `openrouter/google/gemini-4-neon`, not to
+  3.1 Pro; the bare `gemini` alias gives you Gemini 4 Hydrogen, not flash.
 - **Do not seat it on process or design-spec reviews.** In three consecutive councils on one spec
   it was ranked last by every peer (it self-ranked #1 once). Its failure shapes: **stale platform
   knowledge stated at "High" confidence** (it denied features a current desktop app has);
@@ -599,7 +599,7 @@ This section keeps only per-model **qualitative quirks** and **structural-confor
 
 - **deepseek** — strong synthesis, resilient; occasional transient 502 → re-run the leg. Proven chair. Conforms cleanly.
 - **gpt** — thorough but verbose; peers have dinged it for volume-over-judgment. Self-ranked its own review #1 in the 2026-06-04 run → the peers-only street-cred rule (now enforced by `tally`) mitigates this. Conforms cleanly. Accessible via OpenRouter.
-- **gemini** — fast, very large context; the bare alias resolves to flash tiers (shallow coverage, cheap fact-checks); asserts numeric "corrections" with unearned confidence — cross-check them. Conforms cleanly; watch for preamble narration — instruct it to emit the JSON block verbatim after the prose.
+- **gemini** — fast, very large context; these notes come from the flash tiers the bare alias followed before 4.22.0 (shallow coverage, cheap fact-checks); since 4.22.0 it follows Gemini 4 Hydrogen (see the Gemini 4 Hydrogen section: two CI review rounds so far); asserts numeric "corrections" with unearned confidence — cross-check them. Conforms cleanly; watch for preamble narration — instruct it to emit the JSON block verbatim after the prose.
 
 ## Free-tier models (OpenRouter `:free`)
 - Heavily rate-limited (shared daily pool); a 3-leg parallel wave + cross-review can 429 mid-run.

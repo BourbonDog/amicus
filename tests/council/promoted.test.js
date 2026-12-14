@@ -82,7 +82,9 @@ describe('council/promoted — the one vocabulary for a promoted leg (#257)', ()
    * identifiers that select and label a lost seat, `data.reason` redacted, capped and
    * code-spanned in the workflow, and whether `data.promoted` is `true` or a plain object,
    * as fixed words) — `seatLoss` is read NOWHERE in that step and no degrade PROSE reaches
-   * it whatever a run was asked for. Rounds 1 and 2 named it; the Markdown report
+   * it whatever a run was asked for, except that since B-CI-36 the chair's recorded cause (the `why` of a
+   * `chair-failed` / `chair-skipped-cost-ceiling` degrade) does reach the comment and the check, made inert
+   * by the redaction copy. Rounds 1 and 2 named it; the Markdown report
    * is the surface.
    *
    * Council r2 made that bound an ALLOWLIST. A printable-ASCII strip keeps every

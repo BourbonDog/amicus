@@ -106,6 +106,34 @@ describe('the hermetic config folder is keyed by run (B-CI-19)', () => {
     expect(() => iso().removeRunScratch(d)).not.toThrow();
     expect(() => iso().removeRunScratch(undefined)).not.toThrow();
   });
+
+  test('a run folder that cannot be removed (a file still open on Windows) does not fail the run: its code is returned', () => {
+    const busy = { rmSync: () => { const e = new Error('resource busy or locked'); e.code = 'EBUSY'; throw e; } };
+    let out;
+    expect(() => { out = iso().removeRunScratch(path.join(tmp, 'held'), { fs: busy }); }).not.toThrow();
+    expect(out).toBe('EBUSY');
+    expect(iso().removeRunScratch(iso().createRunScratch({ root: tmp }))).toBeNull();
+  });
+
+  test('the teardown says which folder it left behind and that a later run removes it, instead of failing a green run', async () => {
+    const writes = [];
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation((s) => { writes.push(String(s)); return true; });
+    const saved = process.env.AMICUS_HERMETIC_RUN_DIR;
+    process.env.AMICUS_HERMETIC_RUN_DIR = path.join(tmp, 'held');
+    try {
+      let teardown;
+      jest.isolateModules(() => {
+        jest.doMock('./setup/run-isolation', () => ({ ...jest.requireActual('./setup/run-isolation'), removeRunScratch: () => 'EBUSY' }));
+        teardown = require('./setup/global-teardown');
+      });
+      await expect(teardown()).resolves.toBeUndefined();
+    } finally {
+      process.env.AMICUS_HERMETIC_RUN_DIR = saved;
+      spy.mockRestore();
+      jest.dontMock('./setup/run-isolation');
+    }
+    expect(writes.join('')).toBe(`amicus tests: could not remove this run's folder ${path.join(tmp, 'held')} (EBUSY); a later run removes it after a day.\n`);
+  });
 });
 
 test('a unit run turns engine preparation off, so no CLI child a test starts can prepare a real engine folder', () => {

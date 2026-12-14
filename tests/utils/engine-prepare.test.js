@@ -27,7 +27,9 @@ let tmp;
 let dir;
 beforeEach(() => {
   ep._resetForTests();
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prepare-'));
+  // its real path (macOS: /var is a link to /private/var; a Windows runner's TEMP can be an 8.3 name): a folder's lock key
+  // is its real path (engine-prepare-lock.js :: lockKey, r1 C5), and lockKeyOf below spells it from the path as given
+  tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prepare-')));
   dir = path.join(tmp, 'opencode');
   fs.rmSync(failureFile(), { force: true });
 });
@@ -81,7 +83,7 @@ function rig({ code = 0, sig = null, stderr = '', close = true, acquire } = {}) 
 }
 
 const eexist = () => Object.assign(new Error('EEXIST: lock held'), { code: 'EEXIST' });
-/** The folder's lock key on this platform (H6b: lower-cased on win32). */
+/** The folder's lock key on this platform (H6b: lower-cased on win32), for a folder under the real-path `tmp`. */
 const lockKeyOf = (f) => (process.platform === 'win32' ? f.toLowerCase() : f);
 
 describe('the notice lines', () => {
@@ -93,6 +95,23 @@ describe('the notice lines', () => {
       + 'The engine will install its plugin itself, so its first request may wait about a minute.');
     expect(ep.LINES.SKIPPED('2026-12-12 09:30 UTC', 'c')).toBe('The engine is not prepared (last attempt failed 2026-12-12 09:30 UTC: c); '
       + 'run amicus doctor --fix to try again.');
+  });
+
+  // B-ENG-10 (a): a folder that passes the engine's own skip test but is not finished: the engine will not install there.
+  test('UNFINISHED and the unfinished SKIPPED are the exact sentences', () => {
+    expect(ep.LINES.UNFINISHED('x', '/h/.config/opencode')).toBe('Could not prepare the engine (x). /h/.config/opencode is not finished, '
+      + 'and the engine will not install its plugin there itself; run amicus doctor --fix to try again.');
+    expect(ep.LINES.SKIPPED('2026-12-12 09:30 UTC', 'x', '/h/.config/opencode')).toBe('The engine is not prepared (last attempt failed '
+      + '2026-12-12 09:30 UTC: x); /h/.config/opencode is not finished, and the engine will not install its plugin there itself; '
+      + 'run amicus doctor --fix to try again.');
+    for (const none of [undefined, null, '']) { expect(ep.LINES.SKIPPED('w', 'c', none)).toBe(ep.LINES.SKIPPED('w', 'c')); }
+    expect(ep.LINES).toBe(require('../../src/utils/engine-prepare-lines').LINES); // moved there, re-exported here
+  });
+
+  // Ruling R-E7b: a package.json declarePlugin refuses stops the engine's own installer too (it reads the same file).
+  test('REFUSED is the exact sentence', () => {
+    expect(ep.LINES.REFUSED('x')).toBe('Could not prepare the engine (x). The engine cannot install its plugin there either until '
+      + 'that is fixed; fix it, then run amicus doctor --fix.');
   });
 
   test('the constants', () => {
@@ -133,14 +152,15 @@ describe('prepareEngine', () => {
     expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
     expect(calls.release).toBe(1);
     const stored = JSON.parse(fs.readFileSync(failureFile(), 'utf8'));
-    expect(stored).toEqual({ at: expect.any(Number), cause, folder: dir });
+    expect(stored).toEqual({ at: expect.any(Number), cause, folder: dir, folders: [dir] });
     expect(ep.readFailureRecord()).toEqual({ ...stored, when: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/) });
   });
 
   // Follow-up G1: a Ctrl+C reaches npm (not detached) while amicus survives it (the council run's SIGINT
   // handler). npm ended by a signal or a console interrupt is stopped, as an abort is: no record, no FAILED.
   test.each([
-    ['a signal (POSIX)', null, 'SIGINT'],
+    ['SIGINT (POSIX)', null, 'SIGINT'],
+    ['SIGTERM (POSIX)', null, 'SIGTERM'],
     ['exit 130', 130, null],
     ['0xC000013A (Windows console Ctrl+C)', 3221225786, null],
   ])('npm ended by %s: no failure record, no FAILED line, and the next run tries again', async (_what, code, sig) => {
@@ -153,6 +173,20 @@ describe('prepareEngine', () => {
     const again = rig();
     expect((await ep.prepareEngine({ notify: again.notify, env: ON, deps: again.deps })).state).toBe('prepared');
     expect(again.calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+  });
+
+  // r1 B1: an npm ended by any other signal (SIGKILL from the OOM killer, a crash) failed. It is recorded (the 24 h
+  // back-off), FAILED is said, and the next run inside the 24 h skips instead of running npm again.
+  test('npm ended on SIGKILL: FAILED naming the signal, the failure recorded, and the next run is skipped', async () => {
+    const { deps, calls, notify } = rig({ code: null, sig: 'SIGKILL' });
+    const cause = 'npm ended on signal SIGKILL';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: expect.any(Number), cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(ep.readFailureRecord()).toMatchObject({ cause, folder: dir });
+    ep._resetForTests(); // a later process
+    const again = rig();
+    expect((await ep.prepareEngine({ notify: again.notify, env: ON, deps: again.deps })).state).toBe('skipped');
+    expect(again.calls.spawn).toEqual([]);
   });
 
   test('the time limit is our own kill: it still records "did not finish within" and says FAILED', async () => {
@@ -254,7 +288,7 @@ describe('prepareEngine', () => {
     const { deps, calls, notify } = rig({ acquire });
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
     expect(acquire).toHaveBeenCalledTimes(3);
-    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir) });
+    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir), beatMs: 30000 }); // B-ENG-10 (b): engine-prepare-lock.js :: BEAT_MS
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
     expect(calls.spawn).toEqual([]);
   });
@@ -356,7 +390,7 @@ describe('prepareEngine', () => {
     deps.engineFolders = () => [mixed];
     deps.platform = platform;
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
-    expect(acquire.mock.calls).toEqual([[{ pkgDir: key(mixed) }]]);
+    expect(acquire.mock.calls).toEqual([[{ pkgDir: key(mixed), beatMs: 30000 }]]);
   });
 
   test('force: a holder that failed while we waited does not stop the retry', async () => {
@@ -475,8 +509,12 @@ describe('prepareEngine', () => {
     const { deps, calls, notify } = rig();
     deps.installedEngineVersion = () => { throw new Error('unreadable'); };
     deps.declaredVersion = '1.18.14';
+    const inner = deps.spawn;
+    let declared; // E2: the version reaches npm through package.json (read at spawn time), not the command line
+    deps.spawn = (cmd, args, opts) => { declared = JSON.parse(fs.readFileSync(path.join(opts.cwd, 'package.json'), 'utf8')).dependencies; return inner(cmd, args, opts); };
     await ep.prepareEngine({ notify, env: ON, deps });
-    expect(calls.spawn[0].args).toContain('@opencode-ai/plugin@1.18.14');
+    expect(declared['@opencode-ai/plugin']).toBe('1.18.14');
+    expect(calls.spawn[0].args.some((a) => a.startsWith('@opencode-ai/plugin'))).toBe(false);
   });
 
   test('a notify that throws never stops preparation, and a throwing folder list never rejects', async () => {
@@ -715,12 +753,13 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(rigged.limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]); // the budget: anchored, a full 300 s
     const wallAtWrite = T0 + ep.PREPARE_TIMEOUT_MS - 3600000;
     expect(Date.now()).toBe(wallAtWrite);
-    expect(record()).toEqual({ at: wallAtWrite, cause, folder: dir }); // not an hour ahead of the wall clock
+    expect(record()).toEqual({ at: wallAtWrite, cause, folder: dir, folders: [dir] }); // not an hour ahead of the wall clock
     expect(ep.readFailureRecord({ now: () => wallAtWrite })).toMatchObject({ at: wallAtWrite, cause });
     expect(ep.readFailureRecord()).toMatchObject({ at: wallAtWrite, cause }); // the default reader: Date.now
-    // the next run, at that wall time, is inside the 24 h: skipped, no npm (not a fresh 300 s stall)
+    // the next run, at that wall time, is inside the 24 h: the recorded folder is skipped, no second npm there (not a fresh
+    // 300 s stall). r1 D3: the second folder, which the first run ran out of time for (no npm, no record), is prepared.
     expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'skipped', cause });
-    expect(rigged.deps.runNpmInstall).toHaveBeenCalledTimes(1);
+    expect(rigged.deps.runNpmInstall.mock.calls.map(([f]) => f)).toEqual([dir, second]);
   });
 
   /**
@@ -742,7 +781,8 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     rigged.deps.installedEngineVersion = () => { wall.back = HOUR; return undefined; };
     const cause = 'the engine version could not be read';
     expect(await ep.prepareEngine({ notify: rigged.notify, env: ON, deps: rigged.deps })).toMatchObject({ state: 'failed', cause });
-    expect(record()).toEqual({ at: T0 - HOUR, cause, folder: dir }); // ctx.now would date it T0, an hour ahead
+    // ctx.now would date it T0, an hour ahead; an unread version stops every folder, so the record names both (r1 D3)
+    expect(record()).toEqual({ at: T0 - HOUR, cause, folder: dir, folders: [dir, second] });
   });
 
   test('R13.1, prepareFolder\'s read: a record the holder wrote after the wall clock went forward is read once the lock is taken: skipped, no npm', async () => {
@@ -829,7 +869,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(cause).toBe(`the preparation did not finish within ${ep.PREPARE_TIMEOUT_MS / 1000} s`);
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
     expect(limits()).toEqual([[dir, 100000]]);
-    expect(deps.acquireRepairLock).not.toHaveBeenCalledWith({ pkgDir: lockKeyOf(second) });
+    expect(deps.acquireRepairLock.mock.calls.map(([o]) => o.pkgDir)).not.toContain(lockKeyOf(second));
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
     // R3: no npm ran on the second folder, so there is no evidence that npm cannot prepare it: nothing is recorded,
     // and the next run gives it a full PREPARE_TIMEOUT_MS
@@ -862,7 +902,8 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(record()).toBeNull();
   });
 
-  test('out of time, folder prepared but a live process holds its lock: OUT_OF_TIME, not recorded (C3, K1, R3)', async () => {
+  // B-ENG-10 (a): the folder passes the engine's own skip test, so the engine will not install there: UNFINISHED.
+  test('out of time, folder prepared but a live process holds its lock: OUT_OF_TIME, not recorded, and UNFINISHED (C3, K1, R3)', async () => {
     const { deps, calls, notify } = timed({ npm: { [dir]: ep.PREPARE_TIMEOUT_MS } });
     const install = deps.runNpmInstall;
     deps.runNpmInstall = jest.fn(async (folder, opts) => {
@@ -874,7 +915,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     const cause = 'the preparation did not finish within 300 s';
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
     expect(deps.runNpmInstall).toHaveBeenCalledTimes(1);
-    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.UNFINISHED(cause, second)]);
     expect(record()).toBeNull();
   });
 
@@ -895,7 +936,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir, second] });
     expect(limits()).toEqual([[dir, ep.PREPARE_TIMEOUT_MS]]);
     expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
-    expect(record()).toEqual({ at: T0 + ep.PREPARE_TIMEOUT_MS, cause, folder: dir });
+    expect(record()).toEqual({ at: T0 + ep.PREPARE_TIMEOUT_MS, cause, folder: dir, folders: [dir] });
   });
 
   // C1: on a real clock some milliseconds always pass before the first npm starts, so its budget rounds down to 299 s
@@ -906,7 +947,7 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
     expect(limits()).toEqual([[dir, 299000]]);
     expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.FAILED(cause)]);
-    expect(record()).toEqual({ at: expect.any(Number), cause, folder: dir });
+    expect(record()).toEqual({ at: expect.any(Number), cause, folder: dir, folders: [dir] });
   });
 
   test('after a lock wait, an npm timeout is NOT recorded, even when its budget is still the full 300 s (R10)', async () => {
@@ -935,12 +976,12 @@ describe('one deadline for the whole preparation (Review Focus 4)', () => {
     expect(record()).toBeNull();
   });
 
-  test('any other npm failure after a lock wait IS recorded (R10)', async () => {
+  test('any other npm failure after a lock wait IS recorded (R10); the second folder is still given what remains (r1 D3)', async () => {
     const cause = 'npm exited with code 1: npm ERR! code E404';
     const { deps, notify, limits } = timed({ held: { [dir]: T0 + 200000 }, npm: { [dir]: 5000 }, fails: { [dir]: cause } });
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause });
-    expect(limits()).toEqual([[dir, 100000]]);
-    expect(record()).toEqual({ at: T0 + 205000, cause, folder: dir });
+    expect(limits()).toEqual([[dir, 100000], [second, 95000]]);
+    expect(record()).toEqual({ at: T0 + 205000, cause, folder: dir, folders: [dir] });
   });
 
   test('the second folder\'s lock wait gets only what remains: a holder that never lets go ends the preparation at the deadline', async () => {
@@ -1011,6 +1052,7 @@ describe('a folder amicus cannot write is skipped, as the engine skips it (R8)',
     const { deps, calls, notify } = rig();
     deps.engineFolders = () => [other, dir];
     deps.isFolderWritable = (f) => f !== other;
+    fs.mkdirSync(dir, { recursive: true }); // the injected check makes no folder; declarePlugin writes into it
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
     const state = ep.preparationState({ env: ON });
     expect(state.unwritable).toEqual([other]);
@@ -1018,6 +1060,7 @@ describe('a folder amicus cannot write is skipped, as the engine skips it (R8)',
     expect(ep.preparationState({ env: ON }).unwritable).toEqual([other]);
     // a later run that can write it prepares it, and it is no longer listed
     deps.isFolderWritable = () => true;
+    fs.mkdirSync(other, { recursive: true }); // the injected check makes no folder; declarePlugin writes into it
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
     expect(calls.spawn.map((s) => s.opts.cwd)).toEqual([dir, other]);
     expect(ep.preparationState({ env: ON }).unwritable).toEqual([]);
@@ -1035,6 +1078,7 @@ describe('a folder amicus cannot write is skipped, as the engine skips it (R8)',
     const { deps, calls, notify } = rig();
     deps.engineFolders = () => [other, dir];
     deps.isFolderWritable = isFolderWritable;
+    fs.mkdirSync(dir, { recursive: true }); // the injected check makes no folder; declarePlugin writes into it
     expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
     expect(calls.spawn.map((s) => s.opts.cwd)).toEqual([dir]);
     expect(ep.isEngineReady({ env: ON, deps })).toBe(true);
@@ -1059,6 +1103,165 @@ describe('isEngineReady', () => {
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir, other] } })).toBe(false);
     expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [other], isFolderPrepared: () => true } })).toBe(true);
+  });
+});
+
+/**
+ * B-ENG-10 (a): one readiness rule. A folder is prepared only when it passes the engine's own skip test
+ * (engine-prepare-folder.js :: isFolderPrepared), carries no unfinished-preparation marker (engine-prepare-marker.js ::
+ * isUnfinished) and no live process holds its lock. The marker is the real one, written into this test's temp folder
+ * after the prepared shape, so its time is not before the lock file's (not superseded).
+ */
+describe('a folder a preparation left unfinished (B-ENG-10 (a))', () => {
+  const ef = require('../../src/utils/engine-prepare-folder');
+  const { markUnfinished, MARKER_FILE } = require('../../src/utils/engine-prepare-marker');
+  const markerOf = (f) => path.join(f, MARKER_FILE);
+  /** The prepared shape, then the marker an earlier preparation left: the engine's skip test passes. */
+  const marked = (f = dir) => {
+    writePrepared(f);
+    expect(markUnfinished(f)).toEqual({ ok: true });
+    expect(ef.isFolderPrepared(f)).toBe(true);
+  };
+  const writeRecord = (rec) => {
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify(rec));
+  };
+
+  test('a marked folder that passes isFolderPrepared is prepared again: npm runs', async () => {
+    marked();
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'prepared', ms: expect.any(Number), folders: [dir] });
+    expect(calls.spawn).toHaveLength(1);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.DONE(1)]);
+    expect(fs.existsSync(markerOf(dir))).toBe(false); // the verified success removed it
+  });
+
+  // R-E3b: another installer (the engine itself) finished after the marker: the folder passes the engine's skip test, holds
+  // the plugin's own package.json, and its package-lock.json is STRICTLY newer than the marker. The marker is superseded:
+  // treated as absent, never deleted by a reader.
+  test('a marker superseded by a later install: ready, no npm, the stale failure record cleared, the marker left', async () => {
+    marked();
+    const t0 = new Date(Date.now() - 3600000);
+    fs.utimesSync(markerOf(dir), t0, t0);
+    fs.utimesSync(path.join(dir, 'package-lock.json'), new Date(t0.getTime() + 10000), new Date(t0.getTime() + 10000));
+    expect(fs.existsSync(path.join(dir, 'node_modules', '@opencode-ai', 'plugin', 'package.json'))).toBe(true);
+    writeRecord({ at: Date.now() - 1000, cause: 'offline', folder: dir }); // inside the 24 h: only every folder prepared clears it
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'ready', folders: [dir] });
+    expect(calls.spawn).toEqual([]);
+    expect(calls.notify).toEqual([]);
+    expect(fs.existsSync(failureFile())).toBe(false); // ready() cleared it (H6a)
+    expect(fs.existsSync(markerOf(dir))).toBe(true); // a reader never deletes it; the next npm success does
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
+  });
+
+  test('a marked folder is not ready for isEngineReady', () => {
+    marked();
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(false);
+    fs.rmSync(markerOf(dir));
+    expect(ep.isEngineReady({ env: ON, deps: { engineFolders: () => [dir] } })).toBe(true);
+  });
+
+  test('inside the 24-hour back-off a marked folder gives the unfinished SKIPPED, and the failure record stays', async () => {
+    marked();
+    const rec = { at: Date.now() - 3600000, cause: 'offline', folder: dir }; // 1 h old
+    writeRecord(rec);
+    const { when } = ep.readFailureRecord();
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'skipped', cause: 'offline', folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.SKIPPED(when, 'offline', dir)]);
+    expect(ep.preparationState({ env: ON }).line).toBe(ep.LINES.SKIPPED(when, 'offline', dir));
+    expect(calls.spawn).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual(rec); // not cleared: a marked folder is not prepared
+    expect(fs.existsSync(markerOf(dir))).toBe(true);
+  });
+
+  test('SKIPPED names the first pending folder that passes the engine\'s skip test, not the first pending one', async () => {
+    const second = path.join(tmp, 'second');
+    fs.mkdirSync(dir, { recursive: true }); // pending, and the engine's skip test fails: the engine installs there itself
+    marked(second);
+    // both recorded (r1 D3: a folder the record does not name is prepared, not skipped)
+    writeRecord({ at: Date.now() - 3600000, cause: 'offline', folder: dir, folders: [dir, second] });
+    const { when } = ep.readFailureRecord();
+    const { deps, calls, notify } = rig();
+    deps.engineFolders = () => [dir, second];
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('skipped');
+    expect(calls.spawn).toEqual([]);
+    expect(calls.notify).toEqual([ep.LINES.SKIPPED(when, 'offline', second)]);
+    expect(calls.notify[0]).toContain(`; ${second} is not finished, and the engine will not install its plugin there itself;`);
+  });
+
+  test.each([
+    ['a folder that passes the engine\'s skip test (an earlier preparation left it marked)', 'UNFINISHED', true],
+    ['an empty folder', 'FAILED', false],
+  ])('an npm failure in %s says %s', async (_what, kind, prepared) => {
+    if (prepared) { marked(); }
+    const { deps, calls, notify } = rig({ code: 1, stderr: 'npm ERR! network ETIMEDOUT\n' });
+    const cause = 'npm exited with code 1: npm ERR! network ETIMEDOUT';
+    const line = kind === 'UNFINISHED' ? ep.LINES.UNFINISHED(cause, dir) : ep.LINES.FAILED(cause);
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: expect.any(Number), cause, folders: [dir] });
+    expect(calls.notify).toEqual([ep.LINES.START(dir), line]);
+    expect(ep.preparationState({ env: ON }).line).toBe(line);
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual({ at: expect.any(Number), cause, folder: dir, folders: [dir] });
+    expect(fs.existsSync(markerOf(dir))).toBe(true); // a failed npm leaves the marker
+  });
+
+  test('a ticking clock: a marked folder\'s npm timeout is recorded as before', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      marked();
+      let t = 1000;
+      const { deps, calls, started, notify } = rig({ close: false });
+      deps.now = () => (t += 7); // every reading of the clock moves it on
+      const pending = ep.prepareEngine({ notify, env: ON, deps });
+      await Promise.race([started, pending]); // a run that starts no npm ends here instead of hanging
+      expect(calls.spawn).toHaveLength(1);
+      t += ep.PREPARE_TIMEOUT_MS;
+      jest.advanceTimersByTime(1000);
+      const cause = 'npm did not finish within 299 s'; // R10: no lock wait and no npm before it, so recorded
+      expect(await pending).toMatchObject({ state: 'failed', cause });
+      expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.UNFINISHED(cause, dir)]);
+      expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual({ at: expect.any(Number), cause, folder: dir, folders: [dir] });
+      expect(fs.existsSync(markerOf(dir))).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+/**
+ * Ruling R-E7b: a package.json engine-prepare-manifest.js :: declarePlugin refuses (not valid JSON, not a JSON object, a
+ * dependencies field that is not an object, unreadable, unwritable) stops the engine's own installer too: it reads the
+ * same file. So the line is REFUSED, never FAILED's "the engine will install its plugin itself", and it wins over
+ * UNFINISHED. No npm starts; the failure is recorded (the 24-hour back-off), like any npm failure.
+ */
+describe('a package.json the preparation refuses (ruling R-E7b)', () => {
+  const pkgFile = () => path.join(dir, 'package.json');
+
+  test('a folder holding "{": REFUSED with declarePlugin\'s cause, no npm, and the failure recorded', async () => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(pkgFile(), '{');
+    const cause = `the folder's package.json (${pkgFile()}) is not valid JSON`;
+    const { deps, calls, notify } = rig();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: expect.any(Number), cause, folders: [dir] });
+    expect(calls.spawn).toEqual([]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.REFUSED(cause)]);
+    expect(ep.preparationState({ env: ON }).line).toBe(ep.LINES.REFUSED(cause));
+    expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual({ at: expect.any(Number), cause, folder: dir, folders: [dir] });
+    expect(fs.readFileSync(pkgFile(), 'utf8')).toBe('{'); // left as it was
+  });
+
+  test('REFUSED wins over UNFINISHED: a marked folder that passes the engine\'s skip test, with dependencies that is not an object', async () => {
+    writePrepared(dir);
+    fs.writeFileSync(pkgFile(), JSON.stringify({ dependencies: 'x' })); // the engine's skip test reads it as no dependencies
+    const { markUnfinished } = require('../../src/utils/engine-prepare-marker');
+    expect(markUnfinished(dir)).toEqual({ ok: true });
+    expect(require('../../src/utils/engine-prepare-folder').isFolderPrepared(dir)).toBe(true);
+    const cause = `the folder's package.json (${pkgFile()}) has a dependencies field that is not an object`;
+    const { deps, calls, notify } = rig();
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).cause).toBe(cause);
+    expect(calls.spawn).toEqual([]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.REFUSED(cause)]);
   });
 });
 
@@ -1130,7 +1333,7 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     expect(r).toEqual({ state: 'ready', folders: [dir] });
     expect(calls.notify).toEqual([ep.LINES.WAIT(dir)]);
     expect(order).toEqual(['acquire 1', 'acquire 2', 'acquire 3', 'release', 'returned ready']);
-    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir) });
+    expect(acquire).toHaveBeenCalledWith({ pkgDir: lockKeyOf(dir), beatMs: 30000 }); // B-ENG-10 (b): engine-prepare-lock.js :: BEAT_MS
     expect(calls.spawn).toEqual([]);
   });
 
@@ -1228,7 +1431,8 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
 
   // R12 (council finding C1): at the deadline a folder that looks prepared while its live holder still has the lock is
   // not prepared (K1). The old rule read it ready and cleared the failure record while the holder's npm still ran.
-  test('R12: a live holder past the deadline on a folder that looks prepared: FAILED with the waiter\'s cause, not ready, the record kept', async () => {
+  // B-ENG-10 (a): it passes the engine's own skip test, so the engine will not install there: UNFINISHED, not FAILED.
+  test('R12: a live holder past the deadline on a folder that looks prepared: UNFINISHED with the waiter\'s cause, not ready, the record kept', async () => {
     writePrepared(dir);
     holdLock();
     let t = Date.now();
@@ -1240,7 +1444,7 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
     deps.sleep = async (ms) => { t += ms; };
     const cause = `another amicus was still preparing ${dir} when this preparation's 300 s ran out`;
     expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: ep.PREPARE_TIMEOUT_MS, cause, folders: [dir] });
-    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.FAILED(cause)]);
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.UNFINISHED(cause, dir)]);
     expect(calls.spawn).toEqual([]);
     expect(JSON.parse(fs.readFileSync(failureFile(), 'utf8'))).toEqual(rec); // neither cleared nor rewritten
     expect(ep.preparationState({ env: ON }).state).toBe('failed');
@@ -1264,6 +1468,184 @@ describe('a folder another amicus is installing into is not prepared (K1)', () =
   });
 });
 
+/**
+ * r1 D3: one folder that fails does not stop the others. A run tries every pending folder; a failure (not a stop) is
+ * kept and the next folder is tried; the run's result is still the first failure (same line, same fail path), and the
+ * folders that succeeded are prepared. The record keeps { at, cause, folder } of the first recorded failure and gains
+ * `folders`; inside the 24 h only those folders are skipped, and the record keeps every folder this run skipped for it,
+ * so two failing folders are never retried in turn. Two folders, [dir, second]; npm is the rig's fake, per folder.
+ */
+describe('one folder that fails does not stop the others (r1 D3)', () => {
+  const HOUR = 3600000;
+  let second;
+  beforeEach(() => { second = path.join(tmp, 'second'); });
+  const writeRecord = (rec) => {
+    fs.mkdirSync(getConfigDir(), { recursive: true });
+    fs.writeFileSync(failureFile(), JSON.stringify(rec));
+  };
+  const stored = () => JSON.parse(fs.readFileSync(failureFile(), 'utf8'));
+  const cwds = (calls) => calls.spawn.map((s) => s.opts.cwd);
+  const causeOf = (f) => `npm exited with code 1: npm ERR! ${path.basename(f)}`;
+  const readyAlone = (f) => ep.isEngineReady({ env: ON, deps: { engineFolders: () => [f] } });
+
+  /** [dir, second]. npm in a folder of `failing` exits 1 (causeOf), in one of `stopping` ends on SIGINT; elsewhere it succeeds. */
+  function two({ failing = [], stopping = [] } = {}) {
+    const r = rig();
+    r.deps.engineFolders = () => [dir, second];
+    const succeed = r.deps.spawn;
+    r.deps.spawn = (cmd, args, opts) => {
+      if (!failing.includes(opts.cwd) && !stopping.includes(opts.cwd)) { return succeed(cmd, args, opts); }
+      r.calls.spawn.push({ cmd, args, opts });
+      const child = new EventEmitter();
+      child.pid = 9100 + r.calls.spawn.length;
+      child.stderr = new EventEmitter();
+      process.nextTick(() => {
+        if (stopping.includes(opts.cwd)) { child.emit('close', null, 'SIGINT'); return; }
+        child.stderr.emit('data', Buffer.from(`npm ERR! ${path.basename(opts.cwd)}\n`));
+        child.emit('close', 1, null);
+      });
+      return child;
+    };
+    return r;
+  }
+
+  test('the first folder refused, the second healthy: npm runs for the second, which ends prepared; REFUSED names the first; folders is [first]', async () => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'package.json'), '{');
+    const cause = `the folder's package.json (${path.join(dir, 'package.json')}) is not valid JSON`;
+    const { deps, calls, notify } = two();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: expect.any(Number), cause, folders: [dir, second] });
+    expect(cwds(calls)).toEqual([second]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.START(second), ep.LINES.REFUSED(cause)]);
+    expect(readyAlone(second)).toBe(true);
+    expect(readyAlone(dir)).toBe(false);
+    expect(stored()).toEqual({ at: expect.any(Number), cause, folder: dir, folders: [dir] });
+  });
+
+  test('the first folder\'s npm failing, the second healthy: the second ends prepared; FAILED names the first; folders is [first]', async () => {
+    const { deps, calls, notify } = two({ failing: [dir] });
+    const cause = causeOf(dir);
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: expect.any(Number), cause, folders: [dir, second] });
+    expect(cwds(calls)).toEqual([dir, second]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.START(second), ep.LINES.FAILED(cause)]);
+    expect(ep.preparationState({ env: ON }).line).toBe(ep.LINES.FAILED(cause));
+    expect(readyAlone(second)).toBe(true);
+    expect(stored()).toEqual({ at: expect.any(Number), cause, folder: dir, folders: [dir] });
+  });
+
+  test('inside the 24 h, a run with both pending skips the recorded first folder and prepares the second; the record stays', async () => {
+    const rec = { at: Date.now() - HOUR, cause: 'offline', folder: dir, folders: [dir] };
+    writeRecord(rec);
+    const { when } = ep.readFailureRecord();
+    const { deps, calls, notify } = two();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'skipped', cause: 'offline', folders: [dir, second] });
+    expect(cwds(calls)).toEqual([second]);
+    expect(calls.notify).toEqual([ep.LINES.START(second), ep.LINES.SKIPPED(when, 'offline')]);
+    expect(readyAlone(second)).toBe(true);
+    expect(stored()).toEqual(rec); // the first is still backed off
+  });
+
+  test('inside the 24 h, a run where both folders are recorded skips as before: one SKIPPED, no npm', async () => {
+    const rec = { at: Date.now() - HOUR, cause: 'offline', folder: dir, folders: [dir, second] };
+    writeRecord(rec);
+    const { when } = ep.readFailureRecord();
+    const { deps, calls, notify } = two();
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'skipped', cause: 'offline', folders: [dir, second] });
+    expect(calls.spawn).toEqual([]);
+    expect(calls.notify).toEqual([ep.LINES.SKIPPED(when, 'offline')]);
+    expect(stored()).toEqual(rec);
+  });
+
+  test('inside the 24 h, an old record with no folders still backs off its folder', async () => {
+    const rec = { at: Date.now() - HOUR, cause: 'offline', folder: dir };
+    writeRecord(rec);
+    const { deps, calls, notify } = two();
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('skipped');
+    expect(cwds(calls)).toEqual([second]);
+    expect(stored()).toEqual(rec);
+  });
+
+  test('the record names the folder through a link: still that folder (matched by its lock key)', async () => {
+    fs.mkdirSync(dir, { recursive: true });
+    const link = path.join(tmp, 'link-to-opencode');
+    fs.symlinkSync(dir, link, process.platform === 'win32' ? 'junction' : 'dir');
+    writeRecord({ at: Date.now() - HOUR, cause: 'offline', folder: link, folders: [link] });
+    const { deps, calls, notify } = two();
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('skipped');
+    expect(cwds(calls)).toEqual([second]);
+  });
+
+  test('no ping-pong: two folders that both fail are both recorded, and neither is retried inside the 24 h', async () => {
+    const first = two({ failing: [dir, second] });
+    expect(await ep.prepareEngine({ notify: first.notify, env: ON, deps: first.deps })).toMatchObject({ state: 'failed', cause: causeOf(dir) });
+    expect(first.calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.START(second), ep.LINES.FAILED(causeOf(dir))]);
+    expect(stored()).toEqual({ at: expect.any(Number), cause: causeOf(dir), folder: dir, folders: [dir, second] });
+    ep._resetForTests(); // a later process
+    const later = two({ failing: [dir, second] });
+    expect((await ep.prepareEngine({ notify: later.notify, env: ON, deps: later.deps })).state).toBe('skipped');
+    expect(later.calls.spawn).toEqual([]);
+  });
+
+  test('no ping-pong across runs: a run inside the back-off whose other folder fails keeps the skipped folder in its record', async () => {
+    const before = Date.now();
+    writeRecord({ at: before - HOUR, cause: 'offline', folder: dir, folders: [dir] });
+    const run = two({ failing: [second] });
+    expect(await ep.prepareEngine({ notify: run.notify, env: ON, deps: run.deps })).toMatchObject({ state: 'failed', cause: causeOf(second) });
+    expect(cwds(run.calls)).toEqual([second]);
+    // this run's first failure, dated now (the back-off starts again), and the folder it skipped kept
+    expect(stored()).toEqual({ at: expect.any(Number), cause: causeOf(second), folder: second, folders: [second, dir] });
+    expect(stored().at).toBeGreaterThanOrEqual(before);
+    ep._resetForTests();
+    const later = two();
+    expect((await ep.prepareEngine({ notify: later.notify, env: ON, deps: later.deps })).state).toBe('skipped');
+    expect(later.calls.spawn).toEqual([]);
+  });
+
+  test('a stop after another folder failed ends the run there, and the earlier failure is still said and recorded', async () => {
+    const { deps, calls, notify } = two({ failing: [dir], stopping: [second] });
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toEqual({ state: 'failed', ms: expect.any(Number), cause: causeOf(dir), folders: [dir, second] });
+    expect(calls.notify).toEqual([ep.LINES.START(dir), ep.LINES.START(second), ep.LINES.FAILED(causeOf(dir))]);
+    expect(stored()).toEqual({ at: expect.any(Number), cause: causeOf(dir), folder: dir, folders: [dir] });
+  });
+
+  test('a stop on the first folder still ends the run at once: the second is not tried, nothing is said or recorded', async () => {
+    const { deps, calls, notify } = two({ stopping: [dir] });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('failed');
+    expect(cwds(calls)).toEqual([dir]);
+    expect(calls.notify).toEqual([ep.LINES.START(dir)]);
+    expect(fs.existsSync(failureFile())).toBe(false);
+  });
+
+  test('the engine version unread: FAILED, and the record names every folder the run would have tried', async () => {
+    const { deps, calls, notify } = two();
+    deps.installedEngineVersion = () => undefined;
+    deps.declaredVersion = 'latest';
+    expect(await ep.prepareEngine({ notify, env: ON, deps })).toMatchObject({ state: 'failed', cause: 'the engine version could not be read' });
+    expect(calls.spawn).toEqual([]);
+    expect(stored().folders).toEqual([dir, second]);
+    ep._resetForTests();
+    const later = two();
+    expect((await ep.prepareEngine({ notify: later.notify, env: ON, deps: later.deps })).state).toBe('skipped');
+    expect(later.calls.spawn).toEqual([]);
+  });
+
+  // Ruling (r.skipped): prepareFolder reads the record again once it holds the folder's lock (another amicus may have
+  // failed on it while this run waited). It skips the folder only when that record names it, as prepare does.
+  test('a record another amicus wrote while this run waited, naming another folder, does not stop this one', async () => {
+    const elsewhere = path.join(tmp, 'elsewhere');
+    let tries = 0;
+    const acquire = () => {
+      tries += 1;
+      if (tries === 2) { writeRecord({ at: Date.now(), cause: 'offline', folder: elsewhere, folders: [elsewhere] }); }
+      if (tries <= 2) { throw eexist(); }
+      return { release: () => {} };
+    };
+    const { deps, calls, notify } = rig({ acquire });
+    expect((await ep.prepareEngine({ notify, env: ON, deps })).state).toBe('prepared');
+    expect(calls.notify).toEqual([ep.LINES.WAIT(dir), ep.LINES.START(dir), ep.LINES.DONE(1)]);
+  });
+});
+
 describe('readFailureRecord', () => {
   const write = (text) => { fs.mkdirSync(getConfigDir(), { recursive: true }); fs.writeFileSync(failureFile(), text); };
 
@@ -1278,12 +1660,23 @@ describe('readFailureRecord', () => {
   test('a record dated after now is not believed', () => {
     write(JSON.stringify({ at: 2000, cause: 'c', folder: 'f' }));
     expect(ep.readFailureRecord({ now: () => 1000 })).toBeNull();
-    expect(ep.readFailureRecord({ now: () => 3000 })).toEqual({ at: 2000, cause: 'c', folder: 'f', when: '1970-01-01 00:00 UTC' });
+    expect(ep.readFailureRecord({ now: () => 3000 })).toEqual({ at: 2000, cause: 'c', folder: 'f', folders: ['f'], when: '1970-01-01 00:00 UTC' });
   });
 
   test('when is YYYY-MM-DD HH:MM UTC, and a hostile cause comes back as one clean line', () => {
     const at = Date.UTC(2026, 11, 12, 9, 30, 59);
     write(JSON.stringify({ at, cause: '\u001b[31mred\u0007\nsecond line', folder: dir }));
-    expect(ep.readFailureRecord({ now: () => at + 1 })).toEqual({ at, cause: 'red second line', folder: dir, when: '2026-12-12 09:30 UTC' });
+    expect(ep.readFailureRecord({ now: () => at + 1 })).toEqual({ at, cause: 'red second line', folder: dir, folders: [dir], when: '2026-12-12 09:30 UTC' });
+  });
+
+  // r1 D3: `folders` are the folders the record backs off, as written (paths are matched, never shown, so never collapsed)
+  test('folders: as written; a record without a valid folders list reads as [folder]', () => {
+    const odd = path.join(tmp, 'two  spaces ');
+    write(JSON.stringify({ at: 1000, cause: 'c', folder: dir, folders: [dir, odd] }));
+    expect(ep.readFailureRecord({ now: () => 2000 }).folders).toEqual([dir, odd]);
+    for (const folders of [undefined, null, 'x', [], [dir, 2], {}]) {
+      write(JSON.stringify({ at: 1000, cause: 'c', folder: dir, folders }));
+      expect(ep.readFailureRecord({ now: () => 2000 }).folders).toEqual([dir]);
+    }
   });
 });

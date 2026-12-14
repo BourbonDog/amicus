@@ -42,26 +42,40 @@ function mockEnginePrepare(overrides) {
 
 /**
  * utils/engine-prepare-folder.js over FOLDERS, those named in `prepared` prepared; no real home folder is read. The
- * writability probe is a spy that must never run on this path (R10: reads only).
- * @returns {{engineFolders: jest.Mock, isFolderPrepared: jest.Mock, isFolderWritable: jest.Mock}}
+ * writability probe is a spy that must never run on this path (R10: reads only). The one readiness rule's other two
+ * seams are spies too, so no real marker or lock file is read (B-ENG-10 (a), (d)): utils/engine-prepare-marker.js ::
+ * isUnfinished is true for the folders in `unfinished` (and its isFolderComplete is isFolderPrepared && !isUnfinished
+ * over these spies), and utils/engine-prepare-lock.js :: isLockLive for those in `locked`.
+ * @param {string[]} prepared
+ * @param {{unfinished?: string[], locked?: string[]}} [over]
+ * @returns {{engineFolders: jest.Mock, isFolderPrepared: jest.Mock, isFolderWritable: jest.Mock, isUnfinished: jest.Mock,
+ *   isLockLive: jest.Mock}}
  */
-function mockFolders(prepared) {
+function mockFolders(prepared, { unfinished = [], locked = [] } = {}) {
   const seams = {
     engineFolders: jest.fn(() => FOLDERS),
     isFolderPrepared: jest.fn((dir) => prepared.includes(dir)),
     isFolderWritable: jest.fn(() => true),
   };
+  const isUnfinished = jest.fn((dir) => unfinished.includes(dir));
+  const isFolderComplete = jest.fn((dir, opts) => seams.isFolderPrepared(dir, opts) && !isUnfinished(dir, opts));
+  const isLockLive = jest.fn((dir) => locked.includes(dir));
   jest.doMock('../src/utils/engine-prepare-folder', () => ({ ...jest.requireActual('../src/utils/engine-prepare-folder'), ...seams }));
-  return seams;
+  jest.doMock('../src/utils/engine-prepare-marker', () => ({ ...jest.requireActual('../src/utils/engine-prepare-marker'), isUnfinished, isFolderComplete }));
+  jest.doMock('../src/utils/engine-prepare-lock', () => ({ ...jest.requireActual('../src/utils/engine-prepare-lock'), isLockLive }));
+  return { ...seams, isUnfinished, isLockLive };
 }
 
-/** src/mcp-engine-prepare.js, fresh, over utils/engine-prepare.js with `overrides` (and FOLDERS when `prepared` is given). */
-function loadModule(overrides, prepared = null) {
+/**
+ * src/mcp-engine-prepare.js, fresh, over utils/engine-prepare.js with `overrides` (and FOLDERS when `prepared` is given,
+ * with mockFolders' `over`).
+ */
+function loadModule(overrides, prepared = null, over = {}) {
   let mod;
   let folders = null;
   jest.isolateModules(() => {
     mockEnginePrepare(overrides);
-    if (prepared) { folders = mockFolders(prepared); }
+    if (prepared) { folders = mockFolders(prepared, over); }
     mod = require('../src/mcp-engine-prepare');
   });
   return { ...mod, folders };
@@ -70,7 +84,8 @@ function loadModule(overrides, prepared = null) {
 const tick = () => new Promise((resolve) => { setImmediate(resolve); });
 
 afterEach(() => {
-  for (const m of ['../src/utils/engine-prepare', '../src/utils/engine-prepare-folder', '../src/mcp-engine-prepare', '../src/utils/updater']) { jest.dontMock(m); }
+  for (const m of ['../src/utils/engine-prepare', '../src/utils/engine-prepare-folder', '../src/utils/engine-prepare-marker',
+    '../src/utils/engine-prepare-lock', '../src/mcp-engine-prepare', '../src/utils/updater']) { jest.dontMock(m); }
   jest.restoreAllMocks();
 });
 
@@ -298,6 +313,22 @@ describe('withEnginePreparation', () => {
     const { withEnginePreparation, folders } = loadModule({ preparationState: () => stage }, SOME_UNPREPARED);
     const payload = stalledPayload();
     expect(withEnginePreparation(payload)).toBe(payload);
+    expect(folders.isFolderWritable).not.toHaveBeenCalled();
+  });
+
+  // B-ENG-10 (d): failedLine uses the one readiness rule. Every folder passes the engine's own skip test here, but one is
+  // not prepared: another amicus is still installing into it, or an earlier preparation stopped before it finished.
+  test('when failed and another amicus holds a folder\'s lock: the failed line stays', () => {
+    const { withEnginePreparation, folders } = loadModule({ preparationState: () => FAILED }, ALL_PREPARED, { locked: [FOLDERS[1]] });
+    expect(withEnginePreparation(stalledPayload())).toEqual({ ...stalledPayload(), enginePreparation: FAILED_LINE });
+    expect(folders.isLockLive.mock.calls.map((c) => c[0])).toContain(FOLDERS[1]);
+    expect(folders.isFolderWritable).not.toHaveBeenCalled(); // reads only (R10)
+  });
+
+  test('when failed and a folder is marked unfinished: the failed line stays', () => {
+    const { withEnginePreparation, folders } = loadModule({ preparationState: () => FAILED }, ALL_PREPARED, { unfinished: [FOLDERS[1]] });
+    expect(withEnginePreparation(stalledPayload())).toEqual({ ...stalledPayload(), enginePreparation: FAILED_LINE });
+    expect(folders.isUnfinished.mock.calls.map((c) => c[0])).toContain(FOLDERS[1]);
     expect(folders.isFolderWritable).not.toHaveBeenCalled();
   });
 

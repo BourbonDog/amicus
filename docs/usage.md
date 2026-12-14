@@ -438,7 +438,7 @@ Accepting a catalog-vouched id needs a catalog fresher than 24 hours — the pic
 
 **The notable list.** `curated-pins.json`'s `notable` array is the editorial half of discovery: a model no sibling rule can reach — a new vendor or a new family, not a new version of something already pinned. An entry qualifies when it is (1) a concrete release the catalog lists as served (not a `-preview`, `-latest` or `:free` variant), (2) from a vendor or family no shipped pin covers, (3) worth a standing alias — you would seat it in a council today — and (4) carries a one-line `note` saying why. It is hand-edited (`{ "id": "provider/model", "suggestedAlias": "name", "note": "…" }`; `npm test` validates the shape and the rule's mechanical half — the id needs a `/`, the alias must not be a pin or a retired name, the note is required, no `:free`/`-latest`/preview id, no id a pin already names); owner mode has no verb for it. Every user sees each entry as an `add <alias> → <id>` proposal — in the list count, both pickers and the once-a-day notice — until they accept or dismiss it, so an entry is a nag by design: keep the list short, and delete an entry once a shipped pin covers the family or the model is superseded.
 
-**In the setup window (`--ui`, or `amicus setup` → Model Routing).** The Routing step lists every alias with its state — `following` (the value is the shipped pin) or `pinned` — and the right remove control: `unpin` on a curated pin (the row then shows the shipped id it follows), `×` on a custom alias. Above the list, a **Needs review** section shows the same proposals `amicus aliases --review` walks, each with the picker's choices as buttons — `✓ accept <id>` (newer same-tier sibling), `↩ follow the shipped pin (<id>)`, `✓ use <id>` (a replacement for an id gone from the catalog), `✓ add <alias> → <id>` (a notable model) — plus `⌄ choose…` (the Routing list's picker for that alias — its keyword matches, or every model when none match — narrowed to the catalog ids the review engine vouches for, plus the proposal's own candidates) and `× dismiss` (never ask again for that pairing). Nothing is written until **Finish**: every choice is staged, the Review step lists it (`glm → openrouter/z-ai/glm-5.4`, `gemini → (now follows google/gemini-3.8-flash)`, `1 proposal(s) dismissed`), and closing the window discards it. When the catalog is older than 24 hours and could not be refreshed, the catalog-vouched buttons are disabled and the section says why (`↻` retries); *follow* never needs the catalog. An unavailable catalog shows a banner rather than an empty section. `--ui` combines with none of `--json`, `--review`, `--owner`, `--unpin`; it prints `Aliases saved.` on Finish and exits 1 with the reason (and the terminal alternative, `amicus aliases --review`) if the window closes without saving.
+**In the setup window (`--ui`, or `amicus setup` → Model Routing).** The Routing step lists every alias with its state — `following` (the value is the shipped pin) or `pinned` — and the right remove control: `unpin` on a curated pin (the row then shows the shipped id it follows), `×` on a custom alias. Above the list, a **Needs review** section shows the same proposals `amicus aliases --review` walks, each with the picker's choices as buttons — `✓ accept <id>` (newer same-tier sibling), `↩ follow the shipped pin (<id>)`, `✓ use <id>` (a replacement for an id gone from the catalog), `✓ add <alias> → <id>` (a notable model) — plus `⌄ choose…` (the Routing list's picker for that alias — its keyword matches, or every model when none match — narrowed to the catalog ids the review engine vouches for, plus the proposal's own candidates) and `× dismiss` (never ask again for that pairing). Nothing is written until **Finish**: every choice is staged, the Review step lists it (`glm → openrouter/z-ai/glm-5.4`, `gemini → (now follows google/gemini-4-hydrogen)`, `1 proposal(s) dismissed`), and closing the window discards it. When the catalog is older than 24 hours and could not be refreshed, the catalog-vouched buttons are disabled and the section says why (`↻` retries); *follow* never needs the catalog. An unavailable catalog shows a banner rather than an empty section. `--ui` combines with none of `--json`, `--review`, `--owner`, `--unpin`; it prints `Aliases saved.` on Finish and exits 1 with the reason (and the terminal alternative, `amicus aliases --review`) if the window closes without saving.
 
 **Drifted aliases.** `--check` (and the `doctor` aliases row) also flags **`DRIFTED:`** stored aliases — a stored alias whose target is still catalog-listed but no longer matches any route its family currently resolves to (the v4.6.1 `gemini` release-gate class, where `doctor` stayed green while the model behind it had moved on). Each drift line points at `amicus aliases --review`. Drift is informational only by default and does not change the exit code — pass `--strict` alongside `--check` to make curated per-gateway drift (stale or divergent direct/OpenRouter forms) exit non-zero too.
 
@@ -650,7 +650,7 @@ $ amicus status demo123 --json
   "taskId": "demo123",
   "status": "complete",
   "elapsed": "5m 0s",
-  "version": "4.21.0",
+  "version": "4.22.0",
   "model": "google/gemini-2.5-flash",
   "phase": "terminal"
 }
@@ -841,7 +841,9 @@ Re-runs the **same registration core** `npm install`'s postinstall runs: install
 - The postinstall failed partway through.
 - You deleted `~/.claude` state and want it rebuilt without reinstalling.
 
-It never touches API keys, your default model, or Electron/engine provisioning — that's `amicus setup` and `amicus doctor --fix`. Each step (`skills`, `claudeCode`, `claudeDesktop`, `legacyMigration`) reports its own status independently — a broken Claude Desktop registration doesn't stop the Claude Code one from completing — and the command ends with a compact doctor summary. Exit code is `1` if any step genuinely failed, `0` otherwise.
+It then prepares the engine, as an engine start would: in each engine folder that needs it, npm runs once and installs the engine's plugin package from the npm registry your npm is configured to use (a folder whose preparation failed in the last 24 hours is not retried). That step is `engine`; it reports `already prepared`, `prepared in <N> s`, `turned off` (`AMICUS_ENGINE_PREPARE=0`) or `failed: <cause>`. See [Preparing the engine](./troubleshooting.md#preparing-the-engine) and [PRIVACY.md](../PRIVACY.md#engine-preparation).
+
+It never touches API keys, your default model, or Electron provisioning — that's `amicus setup` and `amicus doctor --fix`. Each step (`skills`, `claudeCode`, `claudeDesktop`, `legacyMigration`, `engine`) reports its own status independently — a broken Claude Desktop registration doesn't stop the Claude Code one from completing — and the command ends with a compact doctor summary. Exit code is `1` if any step other than `engine` genuinely failed, `0` otherwise: the `engine` step never changes it.
 
 ---
 
@@ -948,7 +950,7 @@ until a run finishes over MCP.
 ```bash
 amicus fanout --retry-failed <waveId>               # relaunch only the dead legs
 amicus fanout --retry-failed <waveId> --models qwen  # only retry that model's leg(s)
-amicus fanout ... --fallback                         # opt-in cheaper-model substitution
+amicus fanout ... --fallback                         # opt-in fallback to a cheaper tier
 amicus fanout ... --no-fallback                      # force it off even if config enables it
 ```
 
@@ -962,10 +964,23 @@ It also refuses any wave a council run launched, whether the run was started fro
 the command line, over MCP or by the workflow: relaunched here, its legs would run
 without the council agents. Run the council again instead.
 
-`--fallback` substitutes the next-cheaper model in the chain, but **only when a
+`--fallback` substitutes the next model in the leg's fallback chain, but **only when a
 leg fails on a capacity signal — rate-limit or overload — never on timeout or auth
 failure** (a slow model isn't a capacity problem, and `--retry-failed` already
-covers it; auth/validation failures never substitute). Off by default;
+covers it; auth/validation failures never substitute). The chain amicus derives
+itself only ever moves to a cheaper tier of the same vendor. A model whose id
+names no single tier gets no derived chain, so its leg fails as it would without
+`--fallback`, and the run says so (below): a Google variant (`-customtools`,
+`:batch`, `-tts`), a bare deepseek id (it names two tiers), or a non-flagship
+model of a gateway-only vendor such as a MiniMax M3 pin or `qwen-coder`. A chain
+you set yourself in `fallbacks.chains` is used as it is, in your order, for any
+model, and amicus does not check that its entries are cheaper. **Its key is the
+model's full routed id, or its vendor, never an alias:** for `qwen-coder`, the
+key is `openrouter/qwen/qwen3-coder-next` (for example
+`"chains": {"openrouter/qwen/qwen3-coder-next": ["qwen"]}`), or `qwen`. A vendor
+key applies to every model of that vendor that has no key of its own, the
+flagship included; a full-id key wins over it. A chain set under an alias such
+as `qwen-coder` is never read. Off by default;
 `--fallback`/`--no-fallback` override the config's `fallbacks.enabled` for one
 run. Substitution is per-leg, capped (2 attempts by default), and never silent: a
 `leg-fallback` event lands in `events.jsonl`, the leg's doc gains an `attempts[]`
@@ -987,7 +1002,12 @@ the leg's doc gains
 `over-cap`; `reason` is the router's own, or null; `cap`, present when an entry
 was over it, is the cap in dollars per million tokens), and its one notice,
 which names each skipped entry, why it was skipped and the substitute that ran
-if one did, joins the wave's `notices`. On a council run (CLI or MCP) the same
+if one did, joins the wave's `notices`. A leg that fails on a rate limit or an
+overload with fallback on but has no chain at all is recorded the same way, with
+no `candidates` and a `noChain: {model, why, keys}` block; its notice says why
+and names the keys that would give it a chain, for example
+`no fallback chain for leg <legId> (openrouter/qwen/qwen3-coder-next, failed on rate-limit): its id names no single tier; set one in fallbacks.chains under "openrouter/qwen/qwen3-coder-next", or under "qwen" for every qwen model without its own key`.
+On a council run (CLI or MCP) the same
 outcome is one `Note:` per leg on the `fallback-skipped` channel, kept in
 `run.json` with the run's other notes; it is `kind: "info"`, since the leg's
 own loss is reported on its own line.
@@ -1041,7 +1061,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `pack` — [policy pack](#policy-packs) name or path supplying defaults; explicit params still win.
 - `tag` — a 1-64 character label (letters, digits, `_`, `-`; not starting with `-`) for `list`/`search`/`spend` grouping.
 
-**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text. Over MCP every string in the documents of `amicus_status`, `amicus_wait`, `amicus_list` and `amicus_abort` comes back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`, at most 800 characters), and a `status`, `mode` or `phase` outside its fixed list reads `(a status that cannot be shown)` (or `mode`, `phase`). `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged. While the MCP server prepares the engine for the first time (see [Preparing the engine](./troubleshooting.md#preparing-the-engine)), the status carries `enginePreparation: "preparing the engine (one time)"`. A run that started since the preparation began carries no stall fields, because it waits for the preparation and its silence is not a stall; a run that started earlier keeps them. After a failed preparation it carries the failure line instead, while some engine folder is still unprepared; it disappears once the engine has installed its plugin itself. `amicus_wait` shows the same field, and every tool result carries a one-line notice while the engine is preparing.
+**`amicus_status`** — one-shot status. Takes `taskId` (a session or wave id). A session, and each leg of a wave, shows `lateError` when the engine reported an error after its text. Over MCP every string in the documents of `amicus_status`, `amicus_wait`, `amicus_list` and `amicus_abort` comes back as one sanitized line (redacted, no escape or control characters, every `<` written `&lt;`, at most 800 characters), and a `status`, `mode` or `phase` outside its fixed list reads `(a status that cannot be shown)` (or `mode`, `phase`). `amicus status`, `amicus watch` and the Council Workspace read the same records unchanged. While the MCP server prepares the engine for the first time (see [Preparing the engine](./troubleshooting.md#preparing-the-engine)), the status carries `enginePreparation: "preparing the engine (one time)"`. A run that started since the preparation began carries no stall fields, because it waits for the preparation and its silence is not a stall; a run that started earlier keeps them. After a failed preparation it carries the failure line instead, while some engine folder amicus can write is still unprepared: a folder another amicus is still installing into (it holds that folder's lock), or one an earlier preparation left unfinished (it holds the marker and no later install has finished there), keeps it. It disappears once every such folder is prepared (the engine installed its plugin itself, or a later preparation did). `amicus_wait` shows the same field, and every tool result carries a one-line notice while the engine is preparing.
 
 **`amicus_abort`** — stop a running session. Takes `taskId`. It signals only a process amicus recorded itself when it started the run (see "How `amicus abort` stops a process" above); its `message` says a stop is planned only when one is, `processes` lists each recorded process a stop is planned for (`kind`, `pid`), and a `notice` says when nothing was signalled and why. An id a wave or council run records but the session store refuses is skipped and listed, with the reason, in `refused` (the id itself only when it is a valid task id; otherwise `(an id that cannot be shown)`). For an id whose council run directory is outside the project, the not-found answer of `amicus_status`, `amicus_read` and `amicus_abort` says where to ask instead (pass that directory as `project`).
 

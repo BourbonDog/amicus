@@ -404,3 +404,74 @@ describe('#322: a throw after the server started releases it', () => {
     expect(spy.mock.calls.filter(([, p]) => 'sharedServer' in p)).toEqual([]);
   });
 });
+
+/**
+ * r2 B1/C1: a signal that already fired stops both gate restarts. A restart would run a second engine preparation (an npm
+ * install of up to 300 s) and another engine start for a run the user aborted, and print a "copy skipped" notice for it.
+ * The refused attempt and its server come back as they are; run.js finalizes with the signal's exit code and releases it.
+ * Named mutant RESTARTIGNORESSIGNAL: delete a `!(deps.isSignalled ...)` term in tree-fallback.js :: gateBody; its row reddens.
+ */
+describe('r2 B1/C1: a signalled run does not restart the gate', () => {
+  const rendersAll = (omitJudge) => jest.fn(async (shared) => {
+    const agents = shared.server.agents || {};
+    const deny = { permission: '*', pattern: '*', action: 'deny' };
+    return Object.keys(agents).filter((n) => !(omitJudge && n === 'council-judge')).map((name) => {
+      const tools = Object.keys(agents[name].tools || {}).filter((k) => k !== '*' && agents[name].tools[k] === true);
+      return { name, mode: 'primary', permission: [deny, ...tools.map((id) => ({ permission: id, pattern: '*', action: 'allow' })),
+        ...(tools.includes('read') ? ['*.env', '*.env.*', '*.envrc'].map((p) => ({ permission: 'read', pattern: p, action: 'deny' })) : [])] };
+    });
+  });
+
+  test('a default copy, tools unlisted, signalled: one start, no notice, no announce, the refusal and its server returned', async () => {
+    const { servers, o, tree, deps } = harness();
+    tree.announce = jest.fn();
+    deps.isSignalled = () => true;
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(servers).toHaveLength(1); // no second start (and so no second engine preparation)
+    expect(servers[0].closes).toBe(0); // run.js finalize releases it
+    expect(gate.error).not.toBeNull();
+    expect(gate.sharedServer.server).toBe(servers[0]);
+    expect(o.tree).toBe(tree); // the copy is not dropped
+    expect(tree.released).toBe(0);
+    expect(notices).toEqual([]);
+    expect(tree.announce).not.toHaveBeenCalled();
+  });
+
+  test('control: the same run not signalled restarts once, as before', async () => {
+    const { servers, o, deps } = harness();
+    deps.isSignalled = () => false;
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error).toBeNull();
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1);
+    expect(notices).toHaveLength(1);
+  });
+
+  test('a judge refusal (council-judge not registered), signalled: one start, no judge restart, no notice, no copy restart', async () => {
+    const { servers, o, tree, deps } = harness();
+    delete o.treeJudges; // judges read by default
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    deps.listEngineAgentsFn = rendersAll(true);
+    deps.isSignalled = () => true;
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(servers).toHaveLength(1);
+    expect(servers[0].closes).toBe(0);
+    expect(gate.error && gate.error.agent).toBe('council-judge');
+    expect(gate.sharedServer.server).toBe(servers[0]);
+    expect(o.tree).toBe(tree);
+    expect(notices).toEqual([]);
+  });
+
+  test('control: the same judge refusal not signalled restarts without judge reading and prints its notice', async () => {
+    const { servers, o, deps } = harness();
+    delete o.treeJudges;
+    deps.listEngineToolIdsFn = jest.fn(async () => ['glob', 'grep', 'read']);
+    deps.listEngineAgentsFn = rendersAll(true);
+    deps.isSignalled = () => false;
+    const gate = await seatToolsGate(o, deps, { note: () => {} });
+    expect(gate.error).toBeNull();
+    expect(servers).toHaveLength(2);
+    expect(servers[0].closes).toBe(1);
+    expect(notices).toHaveLength(1);
+  });
+});
