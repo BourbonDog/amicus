@@ -14,7 +14,9 @@
  * The engine preparation's lock (engine-prepare-lock.js :: takeFolderLock) is the same lock taken with `beatMs`
  * (B-ENG-10 (b)): it also records `beat` and a random `nonce`, its holder rewrites `at` every beat, and it is stale
  * once `at` is more than STALE_BEATS beats old whatever its pid, so a process id another process reused no longer
- * holds it. Only the holder's own nonce is refreshed or released. A lock without `beat` is judged as it always was.
+ * holds it. A refresh or a release acts only on a lock that holds the holder's own nonce, but a release checks the
+ * nonce and then removes the file by path, so a successor's lock made in the instant between the two can still go.
+ * A lock without `beat` is judged as it always was.
  */
 
 'use strict';
