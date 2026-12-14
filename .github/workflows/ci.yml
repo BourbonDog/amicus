@@ -275,6 +275,29 @@ jobs:
     # KILLED) and SIGKILLs it at 340 s; spawn 360 s, jest 420 s; it prints every
     # line live).
     # tests/engine-project-config-canary.integration.test.js — two more engine starts, no session, no prompt: the engine honours OPENCODE_DISABLE_PROJECT_CONFIG.
+    # tests/engine-prepare-canary.integration.test.js — a third full probe run
+    # (scripts/probe-session-title.js --prepare-engine, one engine start, six
+    # sessions) after a REAL npm install of @opencode-ai/plugin from the registry
+    # into an empty sandbox engine folder (empty npm cache), on every push: the
+    # engine accepts the folder amicus prepares and changes nothing in it
+    # (B-CL-32 (a)); ~40–80 s locally; same bounds as the session-title canary
+    # (spawn 360 s, npm included; jest 420 s).
+    # tests/engine-prepare-npm-exec.integration.test.js — no engine start: it
+    # installs a pinned npm 11.16.0 into its sandbox (Node 22's npm 10.9 does not
+    # refuse the hazard), then, under that npm's `npm exec` with an allow-scripts
+    # .npmrc, proves a raw project-scoped install is refused (EALLOWSCRIPTS) and
+    # that runNpmInstall still installs @opencode-ai/plugin (B-CL-32 (a)); about
+    # 10–20 s, including a pinned npm download (spawns 120 s each, jest 300 s).
+    # tests/engine-prepare-save-types.integration.test.js — no engine start: for
+    # each of npm 10.9.11 and 11.16.0 (each downloaded into its sandbox) it runs
+    # seven preparations, each under its own `npm exec`: a user .npmrc save type
+    # (save-dev, save-peer, save-optional, save-prod, save=false), the plugin
+    # already in devDependencies, and the folder inside a parent workspace root,
+    # plus a positive control of the old command shape; each must end prepared
+    # with package.json exactly as expected (B-ENG-9); about 85 s locally for both
+    # npms (spawn 180 s per case, npm 60 s inside it; jest's limit, per npm
+    # version, is the pinned npm's 120 s install plus seven cases at 180 s plus
+    # 60 s: 24 min).
     #
     # DO NOT ADD SECRETS TO THIS JOB. Paid suites belong on the human-initiated
     # rail in integration-live.yml. The keyless wrapper would scrub any key
@@ -289,9 +312,19 @@ jobs:
     # inherits GitHub's 6-hour default and burns a runner for six hours.
     # Wall clock is dominated by the engine canaries: the engine-flag canary ~25 s
     # (up to a minute on a slow runner), the session-title canary ~40 s on a healthy
-    # engine but 125–175 s on runner image 20261129.15.1.
-    # The canaries bound themselves (the session-title one at 300 s per run), so
-    # 15 minutes is headroom, not a tight bound.
+    # engine but 125–175 s on runner image 20261129.15.1, and the engine-prepare
+    # canary ~40–80 s (its npm install included). The npm-exec guard adds about
+    # 10–20 s (a pinned npm download and one plugin install), and the save-types
+    # guard about 85 s (two pinned npm downloads, fourteen preparations).
+    # The canaries bound themselves (the two probe runs at 360 s each, spawn
+    # timeout, npm included), and jest runs the files in parallel workers (3 on
+    # this 4-vCPU runner). On the times above, even one after another and with the
+    # engine-prepare canary as slow as the session-title canary's 175 s, the
+    # canaries take about 9 min, and the two npm guards under 2 min more, so 15
+    # minutes is headroom, not a tight bound. Not every file at its own limit
+    # would fit: neither every canary at its own timeout at once (already so
+    # before the engine-prepare canary) nor the npm guards at theirs (the
+    # npm-exec guard's jest 300 s, the save-types guard's 24 min per npm version).
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6

@@ -641,13 +641,13 @@ working folder is that copy and nothing else; they never read the live project f
 | `--tree` | The working tree: tracked files, plus untracked files that git does not ignore. Files are read from disk as they are. (The untyped default copies tracked files only; see below.) |
 | `--tree-ref <ref>` | The files of a git ref (branch, tag or commit). git objects are read; nothing is checked out. The commit id is recorded. |
 | `--tree-from <dir>` | A prepared folder (resolved against the project folder), copied as it is. No git is needed. Each folder is checked again just before it is read; one swapped for a link during the copy is not followed (counted as `not regular files`). A folder the copy leaves out whole (`.git`, `.opencode`, `.ssh`, `.gnupg`, `.config/gcloud`, a record folder) is not entered and is counted once, so one that cannot be read does not stop the copy; any other folder that cannot be read stops it (`Error: --tree-from cannot read <folder> (<code>).`). |
-| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. `--no-tree` takes no value but a true word; `--no-tree=false` is refused (write `--tree` to require the copy, or drop `--no-tree`). |
+| `--no-tree` (or `--tree=false`) | Nothing: a briefing-only run. `--no-tree` takes no value but a true word; `--no-tree=false` is refused (write `--tree` to require the copy, `--no-tree` alone to stay briefing-only, or drop `--no-tree` for the default). |
 
 Give at most one of the three source flags. `--tree` takes no value: `--tree main` and
 `--tree false` are refused (write `--tree=false`, or `--no-tree`), and `--tree-ref` and
 `--tree-from` need one. `--no-tree` takes no value either: `--no-tree=<true word>` is
 `--no-tree`, a false word is refused (`--no-tree does not take a false value (--no-tree=<word>):
-write --tree to require the copy, or drop --no-tree for the default`), and any other inline value,
+write --tree to require the copy, --no-tree alone to stay briefing-only, or drop --no-tree for the default`), and any other inline value,
 or a true or false word written after a space (`--no-tree false`), is refused. Any other word after
 `--no-tree` (`--no-tree main`) is not read as its value: it is left as a stray word, and the run
 goes ahead briefing-only, as the bare flag says.
@@ -935,7 +935,7 @@ models; the time to build the copy is not in them. A seat whose alias or model i
 - a tree flag with a local `--tools` id: `a tree run already gives seats read, glob and grep on the copy, so --tools <ids> would also open the live project folder; drop it (webfetch, websearch and todowrite may stay)`;
 - a tree flag with `--intent task`: `--tree, --tree-ref or --tree-from apply to a review only: a task run cannot read a copy; drop --intent task or the tree flag`;
 - `--tree` given a value: `--tree=<value>` with anything but a true or false word gives `--tree takes no value (or true, false): name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; a boolean-looking word after it (`true false 1 0 yes no on off y n`) gives `--tree does not take a separate value: write --tree=false to turn it off, name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`; any other word after it (`--tree main`) gives `--tree takes no value, but 'main' follows it: name a ref with --tree-ref <ref> or a folder with --tree-from <dir>`;
-- `--no-tree` given a value: a false word gives `--no-tree does not take a false value (--no-tree=<value>): write --tree to require the copy, or drop --no-tree for the default`; any other inline value but a true word gives `--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to require the copy`; a true or false word after it (`--no-tree false`) gives `--no-tree does not take a separate value: write --no-tree alone for a briefing-only run, or --tree to require the copy` (any other word after it is left as a stray word, and the run goes ahead briefing-only);
+- `--no-tree` given a value: a false word gives `--no-tree does not take a false value (--no-tree=<value>): write --tree to require the copy, --no-tree alone to stay briefing-only, or drop --no-tree for the default`; any other inline value but a true word gives `--no-tree takes no value (or true): write --no-tree alone for a briefing-only run, or --tree to require the copy`; a true or false word after it (`--no-tree false`) gives `--no-tree does not take a separate value: write --no-tree alone for a briefing-only run, or --tree to require the copy` (any other word after it is left as a stray word, and the run goes ahead briefing-only);
 - `--tree-ref` or `--tree-from` with no value, a value starting with `-`, or a `--tree-from` that is not a readable folder;
 - a source that is not a git repository (`--tree`, `--tree-ref`), or a ref git cannot resolve;
 - git older than 2.45 on a partial clone: `this git is older than 2.45 and the repository is a partial clone, so amicus cannot stop git fetching from its remote (which would run commands from the repository's own config); use --tree-from <dir> on a prepared folder, or upgrade git to 2.45 or later`. A partial clone could otherwise fetch from its remote and run the repository's transport commands; git 2.45 and later is told not to fetch. A partial clone here means the configuration git uses for this repository sets `extensions.partialClone` to any value but an empty one (the value names a remote, so `false` counts too), or sets a `remote.<name>.promisor` to true. amicus reads that configuration as a whole, and a value in any scope counts: the repository's own config, a file it includes (`include.path`, `includeIf`), and your global or system config, because git can use a promisor remote configured there for this repository. So on such a git a repository is refused when your global config alone sets one; `--tree-from`, or git 2.45 or later, is the way through. A config read that fails counts as one;
@@ -1200,7 +1200,7 @@ unpack and run steps recorded:
   least one judge that completed; `coverage: seats could read ...; no judge completed` when the
   judges were given the copy but no judge completed; `coverage: seats could read ...; judges had no
   tools` when the judges were not given the copy;
-- `coverage: briefing only`, followed by `: the copy could not be made, <cause>` when the run fell
+- `coverage: briefing only`, followed by `: the council could not run with its copy, <cause>` when the run fell
   back;
 - `coverage not known` when the record does not show either, or when the judges were given the copy
   and the verdict has no `runStats` list to say whether any of them completed.
@@ -1214,6 +1214,34 @@ not fall back, adds no line.
 **The changed-file list.** The briefing lists every file the pull request changes, with its status,
 up to 300 entries or 20,000 bytes, and says how many more were left out. A reviewer then knows which
 files exist even when the diff was cut to fit. The list is in the briefing with or without the copy.
+
+### What the Council Review check reports
+
+The check's conclusion follows `fail_on` and the chair's verdict. A run that ends with no verdict (the chair failed
+or gave no parseable `VERDICT` line, or the cost ceiling was reached after the tally but before the chair ran) fails
+the check under `fix` and `rethink`: a neutral conclusion counts as passing a required check, so a provider outage
+would otherwise let an unreviewed pull request merge. Run the review again to clear it. A run that does not finish
+(fewer than two seats reviewed, or the ceiling reached before cross-review) fails the job at its run step under every
+`fail_on` and posts neither the check nor the comment.
+
+| `fail_on` | `Ship it` | `Fix these first` | `Fundamental rethink` | no verdict |
+| --- | --- | --- | --- | --- |
+| `none` | success | success | success | success |
+| `fix` | success | failure | failure | failure |
+| `rethink` (default) | success | success | failure | failure |
+
+When there is no verdict, the verdict line in the comment and the check summary (`**Chair verdict:** none — <cause>`)
+and the check title (`VERDICT: none — <short cause> — Confirmed …`) quote the cause the run recorded. A run that
+recorded none says `no cause was recorded`.
+
+The comment's lost-seat section also lists seats that reviewed but whose findings did not reach the tally, with the
+cause the run recorded, so a run with no findings is not mistaken for a clean one.
+
+The OpenRouter credit preflight counts the key's whole remaining money for its own run, so runs started at the
+same time share that money and can each pass the preflight and still run the key dry together; start council runs
+one at a time when the key is low. The module ships in the package, so the Action shows the "share this money"
+clause in the preflight message only once the release carrying it is published (the workflow installs the released
+amicus).
 
 ### Debate mode
 
@@ -1488,7 +1516,8 @@ room for its estimate at 64000`). All are budgets requested. The record is in `r
 report's **What was lost** lists it, the end-of-run stderr line adds `N of M seats' findings did not
 reach the tally (<seats>)`, and the run exits degraded (2). It is not a lost seat — its review was
 read — so the seat still counts in `seatsReviewed.reviewed` (no count field was added), and
-`seatLoss`, the Workspace's dead-seat rows and the CI's lost-seat list do not count it. A repair
+`seatLoss` and the Workspace's dead-seat rows do not count it as a dead seat; the CI comment's lost-seat
+section lists it separately, as lost findings. A repair
 that succeeded (`unverified`) or was refused (`refused`) is not this outcome.
 
 This closes a contradiction that used to be shipped in every run: the anti-sycophancy clause in

@@ -57,6 +57,35 @@ describe('signal abort finalization (spec §4: abort active wave; run.json abort
     expect(run.status).toBe('aborted');       // abort-wins beat the later finalize
   });
 
+  // H1 (council round 2 on PR 354): the engine starts inside the seat-tools gate, and its preparation can take up
+  // to 300 s. A signal there is recorded by the run's handler, which also stops npm at once (abortPreparation: an
+  // MCP abort's SIGTERM never reaches npm through a terminal's process group). No paid Stage 1 leg may start after it.
+  test('a signal while the engine gate is pending: no Stage 1 launch, run.json aborted, and npm is stopped', async () => {
+    const tf = require('../../src/council/tree-fallback');
+    const ep = require('../../src/utils/engine-prepare');
+    const abort = jest.spyOn(ep, 'abortPreparation').mockImplementation(() => {});
+    let onAbort;
+    const installSignalAbortFn = (opts) => { onAbort = opts.onAbort; return () => {}; };
+    const gate = jest.spyOn(tf, 'seatToolsGate').mockImplementation(async () => {
+      onAbort('SIGINT'); // the Ctrl+C lands while the gate (the engine start) is pending
+      return { error: null, sharedServer: null };
+    });
+    try {
+      const launchers = scriptedLaunchers(happyScript());
+      const { exitCode, run } = await runCouncil(baseOptions(tmp), {
+        launchers, appendRunFn: jest.fn(), statsFn: () => [], installSignalAbortFn,
+      });
+      expect(gate).toHaveBeenCalledTimes(1);
+      expect(launchers.calls).toEqual([]); // no Stage 1 leg
+      expect(exitCode).toBe(SIGNAL_EXIT.SIGINT);
+      expect(run.status).toBe('aborted');
+      expect(JSON.parse(fs.readFileSync(path.join(tmp, 'council-abc123', 'run.json'), 'utf8')).status).toBe('aborted');
+      expect(abort).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   test('chair-solo abort: exit 130 and no verdict emission', async () => {
     const script = happyScript();
     script['abc123-ch1'] = () => ({

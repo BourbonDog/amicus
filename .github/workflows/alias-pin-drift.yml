@@ -13,6 +13,11 @@ name: CI Alias Pin Drift
 # Scheduled, not a PR gate: a pin goes stale when a vendor ships, which has
 # nothing to do with any PR here. Drift opens (or refreshes) an issue rather
 # than only reddening a run, so the bump lands in someone's queue.
+#
+# A pin kept on purpose is a HOLD in .github/amicus-ci-alias-holds.json, not a
+# bump: the audit prints it every week as HELD and does not fail on it. A hold
+# that no longer matches the map or the catalog fails the run as UNUSED HOLD
+# until it is removed.
 
 on:
   schedule:
@@ -69,6 +74,10 @@ jobs:
             echo 'The weekly audit found newer siblings for one or more pins in'
             echo '.github/amicus-ci-aliases.json — bump them there. council-review.yml'
             echo 'reads that file from the base ref at run time, so merging is enough.'
+            echo
+            echo 'To keep a pin on purpose instead, add a hold for it to'
+            echo '.github/amicus-ci-alias-holds.json. An UNUSED HOLD line means a hold'
+            echo 'no longer matches the map or the catalog: remove it from that file.'
             echo
             echo '~~~'
             cat pins.txt
