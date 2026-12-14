@@ -310,7 +310,7 @@ peer-consensus≠evidence rule upstreamed)._
 - Don't trust its self-reported version string ("I am gemini-X") as ground truth.
 - **Red-team:** takes an adversarial brief well — high variance by design; use when consensus risk is high.
 - **Blind self-votes are inconsistent** (self-#1 in some runs, self-last in others) → discount self-votes either way.
-- Before 4.22.0 the alias resolved to **flash** tiers, and these notes are from them: fast, shallowest coverage, yet a recurring sharp fact/consistency checker (it alone refuted a bench-wide date error), cheap cross-check value. Since 4.22.0 it follows Gemini 4 Hydrogen, which costs more and is not yet characterised here.
+- Before 4.22.0 the alias resolved to **flash** tiers, and these notes are from them: fast, shallowest coverage, yet a recurring sharp fact/consistency checker (it alone refuted a bench-wide date error), cheap cross-check value. Since 4.22.0 it follows Gemini 4 Hydrogen, which costs more; see the Gemini 4 Hydrogen section (two CI review rounds so far).
 - **Asserts quantitative "corrections" (timings, capacities) with unearned confidence** — one such
   "severely wrong" correction was disputed 3-0, including its own blind self-dispute. Cross-check
   its numeric claims before weighting; its honest blind self-disputes are a useful calibration tell.
@@ -599,7 +599,7 @@ This section keeps only per-model **qualitative quirks** and **structural-confor
 
 - **deepseek** — strong synthesis, resilient; occasional transient 502 → re-run the leg. Proven chair. Conforms cleanly.
 - **gpt** — thorough but verbose; peers have dinged it for volume-over-judgment. Self-ranked its own review #1 in the 2026-06-04 run → the peers-only street-cred rule (now enforced by `tally`) mitigates this. Conforms cleanly. Accessible via OpenRouter.
-- **gemini** — fast, very large context; these notes come from the flash tiers the bare alias followed before 4.22.0 (shallow coverage, cheap fact-checks); since 4.22.0 it follows Gemini 4 Hydrogen, which is not yet characterised here; asserts numeric "corrections" with unearned confidence — cross-check them. Conforms cleanly; watch for preamble narration — instruct it to emit the JSON block verbatim after the prose.
+- **gemini** — fast, very large context; these notes come from the flash tiers the bare alias followed before 4.22.0 (shallow coverage, cheap fact-checks); since 4.22.0 it follows Gemini 4 Hydrogen (see the Gemini 4 Hydrogen section: two CI review rounds so far); asserts numeric "corrections" with unearned confidence — cross-check them. Conforms cleanly; watch for preamble narration — instruct it to emit the JSON block verbatim after the prose.
 
 ## Free-tier models (OpenRouter `:free`)
 - Heavily rate-limited (shared daily pool); a 3-leg parallel wave + cross-review can 429 mid-run.

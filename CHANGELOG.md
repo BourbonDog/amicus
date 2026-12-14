@@ -294,10 +294,15 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   whose process id another process has taken, reads as live until the clock passes that time by 2
   minutes.
 - **With two or more engine folders, the failure line speaks for the first folder that failed.** A
-  run tries every folder that needs it. Another folder can be unfinished and yet already pass the
+  run tries every folder that needs it and that the 24-hour back-off does not name. A stop (amicus
+  interrupted or shutting down, or npm ended by a stop signal such as Ctrl+C) ends the run: no
+  folder after it is tried. Another folder can be unfinished and yet already pass the
   engine's own check, because it also failed in that run or because the 24-hour back-off skipped
   it, and the engine then skips its install there even when the line says the engine will install
-  its plugin itself.
+  its plugin itself. So when two folders fail and the second already passes the engine's own check,
+  the line's "the engine will install its plugin itself" is not true for that second folder. And
+  inside the next 24 hours, the line that names that folder as not finished gives the first
+  folder's cause, not its own: the record keeps only the first cause.
 - **Inside the 24 hours after a recorded failure, an unfinished folder the record names stays
   unfinished**, and when it already passes the engine's own check the engine skips its own install
   there too. Amicus's own

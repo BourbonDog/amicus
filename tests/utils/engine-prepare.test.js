@@ -1647,7 +1647,7 @@ describe('one folder that fails does not stop the others (r1 D3)', () => {
 });
 
 describe('readFailureRecord', () => {
-  const write =(text) => { fs.mkdirSync(getConfigDir(), { recursive: true }); fs.writeFileSync(failureFile(), text); };
+  const write = (text) => { fs.mkdirSync(getConfigDir(), { recursive: true }); fs.writeFileSync(failureFile(), text); };
 
   test('none, unreadable or invalid: null, never a throw', () => {
     expect(ep.readFailureRecord()).toBeNull();

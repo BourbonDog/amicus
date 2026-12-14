@@ -454,7 +454,7 @@ When you don't need a full council — just one other model's take — fork a co
 | `amicus setup` | Configure default model, API keys, and aliases. |
 | `amicus update` | Update to the latest version. |
 | `amicus mcp` | Start the MCP server (stdio transport). |
-| `amicus init` | Re-run skill install + MCP registration on demand — `--claude`/`--desktop` to scope it, `--json` for per-step status. For plugin-channel / `--ignore-scripts` installs (which skip the npm postinstall), a failed postinstall, or repairing deleted `~/.claude` state. |
+| `amicus init` | Re-run skill install + MCP registration on demand, then prepare the engine (npm installs its plugin package once) — `--claude`/`--desktop` to scope it, `--json` for per-step status. For plugin-channel / `--ignore-scripts` installs (which skip the npm postinstall), a failed postinstall, or repairing deleted `~/.claude` state. |
 
 The `am` alias is interchangeable with `amicus` everywhere.
 

@@ -442,7 +442,8 @@ Commands:
   provider    Add/list/test/remove local OpenAI-compatible providers (--json)
   update      Update to latest version
   mcp         Start MCP server (stdio transport)
-  init        Re-run skill install + MCP registration on demand [--claude] [--desktop] [--json]
+  init        Re-run skill install + MCP registration, then prepare the engine
+              (npm installs its plugin package once) [--claude] [--desktop] [--json]
 `;
 
 // Per-command option blocks, keyed by the invoked subcommand. Insertion order
@@ -777,6 +778,7 @@ Options for 'init':
   Runs skill install + MCP registration on demand (for plugin-channel /
   --ignore-scripts installs, a failed postinstall, or repairing deleted
   ~/.claude state). No flags registers both Claude Code and Claude Desktop.
+  Then it prepares the engine: npm installs its plugin package once.
 `,
   template: `
 Options for 'template':
