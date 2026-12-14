@@ -321,19 +321,33 @@ describe('council-review workflow (v2 — adjudicated council engine)', () => {
     expect(y).toContain('name: "Council Review"');
   });
 
-  test('conclusion mapping implements the spec table, with null decided before the gating branches', () => {
+  test('conclusion mapping: a null verdict fails the check unless fail_on is none (B-CI-36 (b))', () => {
     const y = yml();
     const step = y.slice(y.indexOf('Publish the Council Review check run'), y.indexOf('Post sticky PR comment'));
-    expect(step).toContain('if [ "$FAIL_ON" = "none" ]; then');
-    expect(step).toContain('CONCLUSION="success"');
-    expect(step).toContain('elif [ "$OVERALL" = "null" ]; then');
-    expect(step).toContain('CONCLUSION="neutral"');
-    expect(step).toContain('[ "$OVERALL" = "Ship it" ]');
-    expect(step).toContain('[ "$OVERALL" = "Fundamental rethink" ]');
-    expect(step).toContain('CONCLUSION="failure"');
-    // A chair failure (overallVerdict null) must NEVER gate: null → neutral is
-    // decided before the fix/rethink comparisons can run.
-    expect(step.indexOf('CONCLUSION="neutral"')).toBeLessThan(step.indexOf('"Ship it"'));
+    const start = step.indexOf('if [ "$FAIL_ON" = "none" ]; then');
+    expect(start).toBeGreaterThan(-1);
+    const closeAt = step.indexOf('\n          fi\n', start);
+    expect(closeAt).toBeGreaterThan(start);
+    const block = step.slice(start, closeAt + '\n          fi'.length);
+    // A null verdict must not be decided as neutral (GitHub counts neutral as passing a required check).
+    expect(block).not.toContain('neutral');
+    const hasBash = (() => { try { return spawnSync('bash', ['--version']).status === 0; } catch { return false; } })();
+    if (!hasBash) { return; }
+    const OVERALLS = ['null', 'Ship it', 'Fix these first', 'Fundamental rethink'];
+    const expected = {
+      none: ['success', 'success', 'success', 'success'],
+      fix: ['failure', 'success', 'failure', 'failure'],
+      rethink: ['failure', 'success', 'success', 'failure'],
+    };
+    for (const failOn of Object.keys(expected)) {
+      const got = OVERALLS.map((overall) => {
+        const r = spawnSync('bash', ['-c', block + '\nprintf %s "$CONCLUSION"'], {
+          encoding: 'utf8', env: { ...process.env, FAIL_ON: failOn, OVERALL: overall },
+        });
+        return r.stdout;
+      });
+      expect({ failOn, got }).toEqual({ failOn, got: expected[failOn] });
+    }
   });
 
   test('annotations: Confirmed-only, 50-per-request chunking, file-level fallback, unmapped overflow to the summary', () => {

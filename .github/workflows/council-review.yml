@@ -126,9 +126,8 @@ jobs:
       CRITIC: ${{ inputs.critic || '' }}
       DEBATE: ${{ format('{0}', inputs.debate) }}
       # rethink gates the PR on the chair's strongest verdict only: the check
-      # fails when the chair returns "Fundamental rethink", and PASSES on both
-      # "Fix these first" and "Ship it". A null chair verdict (parse failure)
-      # maps to `neutral` below, not `failure` — a dead chair never hard-fails.
+      # fails when the chair returns "Fundamental rethink" or no verdict at all (a
+      # null verdict), and PASSES on both "Fix these first" and "Ship it".
       FAIL_ON: ${{ inputs.fail_on || 'rethink' }}
       # 4.00 (#307 step 5; settled by the owner on 2026-12-11; 2.00 before step 5; reading rounds on PR 343 cost $2.87, $2.47 and $2.75). Keep in sync with the input default.
       MAX_COST: ${{ inputs.max_cost || '4.00' }}
@@ -2379,16 +2378,15 @@ jobs:
             VERDICT_LINE="**Chair verdict:** none — ${NO_VERDICT_CAUSE}"
             TITLE_VERDICT="none — ${NO_VERDICT_SHORT}"
           fi
-          # Conclusion mapping (spec §10). null is decided BEFORE the gating
-          # branches so a chair failure can never fail the check.
+          # Conclusion mapping. fail_on none never gates. Under fix or rethink a
+          # run with no verdict (null) FAILS the check: neutral counts as passing a
+          # required check, so a provider outage would let an unreviewed PR merge.
           if [ "$FAIL_ON" = "none" ]; then
             CONCLUSION="success"
-          elif [ "$OVERALL" = "null" ]; then
-            CONCLUSION="neutral"
           elif [ "$FAIL_ON" = "fix" ]; then
             if [ "$OVERALL" = "Ship it" ]; then CONCLUSION="success"; else CONCLUSION="failure"; fi
           else
-            if [ "$OVERALL" = "Fundamental rethink" ]; then CONCLUSION="failure"; else CONCLUSION="success"; fi
+            if [ "$OVERALL" = "Fundamental rethink" ] || [ "$OVERALL" = "null" ]; then CONCLUSION="failure"; else CONCLUSION="success"; fi
           fi
           # Confirmed findings, joined with claim/location from tally-input
           # (the tally record strips both; the assembled five-keys object in
