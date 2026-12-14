@@ -6,10 +6,10 @@ name: Council Review
 # non-Claude chair verdict — and this workflow publishes the result three
 # ways: a Council Review check run (Confirmed findings as annotations), a
 # sticky PR comment, and the full run directory as an evidence artifact.
-# Gating now defaults ON via the fail_on input, at its most permissive
-# setting: the check fails ONLY when the chair returns "Fundamental
-# rethink". "Fix these first" still passes. Pass fail_on: fix to fail on
-# anything short of "Ship it", or fail_on: none for report-only.
+# Gating defaults ON via the fail_on input (rethink): the check fails when
+# the chair returns "Fundamental rethink" or the run ends with no verdict
+# (B-CI-36 (b)); "Fix these first" still passes. Pass fail_on: fix to fail
+# on anything short of "Ship it", or fail_on: none for report-only.
 # By default (#307 step 5) seats and judges also read a copy of the PR head, written out as plain
 # files from git objects the job already fetched; nothing from the PR is checked out or run, and
 # what a model opens goes to its provider. Pass tree: false for the briefing-only review.

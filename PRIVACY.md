@@ -192,7 +192,7 @@ one by default; a company mirror, for example, when your npm config names one) â
 and is the request npm makes for any package install. It does not include your prompts, keys or
 personal data. Without it the engine makes the same request itself on its first start. You can
 turn off amicus's own install by setting the environment variable `AMICUS_ENGINE_PREPARE=0`; the
-engine then installs the package itself.
+engine then installs the package itself in each folder its own check finds unprepared.
 
 ## Children's privacy
 
