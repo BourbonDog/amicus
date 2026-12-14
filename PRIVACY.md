@@ -143,7 +143,9 @@ pull request's title and description, its list of changed files, its diff, and c
 adds: the env blocks of changed workflow files and, on a release pull request, recent commit
 subjects). amicus's copy leaves out what every copy leaves out (listed above), so a tracked file
 such as a `.env` file is written to the runner's folder but is not in the copy the models can open.
-In the runner's folder, links are removed, a submodule is an empty folder, and a Git LFS file is
+The briefing's diff is not filtered this way: a pull request that changes such a file sends that
+file's diff (all of it, for a new file) to the providers and keeps it in the evidence artifact,
+unless the diff's size limit cuts it. In the runner's folder, links are removed, a submodule is an empty folder, and a Git LFS file is
 its pointer text. That folder is private to the job and sits in the runner's temporary folder,
 which GitHub empties when the job ends; the git objects the job fetched for the briefing hold the
 same files. A repository that calls the workflow gets
@@ -185,14 +187,18 @@ environment variable `NO_UPDATE_NOTIFIER=1`.
 ## Engine preparation
 
 The first time the OpenCode engine starts, it installs one package, `@opencode-ai/plugin`, into
-its configuration folders. Amicus does this install itself, once, before the engine starts: it runs
-`npm install` for that package, at the engine's own version, into each engine configuration folder
-that lacks it. That request goes to the **npm registry your npm is configured to use** (the public
-one by default; a company mirror, for example, when your npm config names one) — not to the author —
-and is the request npm makes for any package install. It does not include your prompts, keys or
-personal data. Without it the engine makes the same request itself on its first start. You can
-turn off amicus's own install by setting the environment variable `AMICUS_ENGINE_PREPARE=0`; the
-engine then installs the package itself in each folder its own check finds unprepared.
+its configuration folders. Amicus does this install itself, once, before the engine starts: in each
+engine configuration folder that lacks the package, it adds the package, at the engine's own
+version, to the folder's `package.json` and runs `npm install` there. The request for the package
+goes to the **npm registry your npm is configured to use** (the public one by default; a company
+mirror, for example, when your npm config names one) — not to the author — and is the request npm
+makes for any package install. It carries the registry credentials your npm config holds, if any,
+as any npm install does, but not your prompts, your AI provider keys or personal data. If that
+folder's `package.json` already names other packages, npm installs them too, from wherever it names
+them, as the engine's own install would. Without amicus's install, the engine makes the same request
+itself on its first start. You can turn off amicus's own install by setting the environment variable
+`AMICUS_ENGINE_PREPARE=0`; the engine then installs the package itself in each folder its own check
+finds unprepared.
 
 ## Children's privacy
 
