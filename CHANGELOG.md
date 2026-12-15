@@ -30,6 +30,20 @@ All notable changes to Amicus are documented here. Format follows
     `permissions`, top-level or on an agent, still stop it at start, and Amicus's "Failed to start server" line
     carries the engine's message, which names the file and says to use 1.x `permission` rules instead. Measured
     keyless on both engines.
+  - **A rate-limited request now fails the leg quickly, with the provider's error, instead of retrying without
+    end.** Measured keyless against a provider that answers only HTTP 429 (`retry-after: 1`): 1.18.15 retried for
+    the whole 150 s window (148 requests) and left the leg empty with no error, so only Amicus's no-output
+    backstop ended it; 1.19.6 retries 5 times (about 9 s there) and then ends the turn with
+    `APIError … statusCode 429` on the message. Amicus's poller already ends a leg on an error with no output, so
+    such a leg should now fail within seconds with the provider's message (that path was not run end to end on
+    1.19.6), and a council seat lost this way gets the usual Stage-1 retry. Also measured: a response with a finish reason the engine does not
+    know now continues with one more request instead of stopping on the partial text (both parts reach the leg's
+    output); a 413 (request too large) is compacted and retried on both versions, unchanged.
+  - **Qwen requests no longer carry the engine's own sampling defaults** (`temperature` 0.55, `top_p` 1), so the
+    provider's defaults apply; every other request body Amicus's wire probes capture is unchanged
+    (`scripts/probe-agent-wire.js`, `scripts/probe-wire-64k.js`, compared on both engines), and the full
+    `scripts/probe-max-tokens.js` matrix still matches every filed row (60 matched, 0 mismatched). The engine's
+    Windows binary grows from 179 MB to 213 MB.
   - The engine folder Amicus prepared for 1.18.15 keeps working: 1.19.6 does not install its plugin package again
     over the 1.18.15 one (measured: the folder was unchanged and the first reply took under a second). An older
     Amicus copy still on 1.18.15, such as an MCP server's npx copy, and this one can share `amicus.db`: each engine
