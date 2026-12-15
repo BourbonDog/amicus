@@ -592,7 +592,7 @@ scripts/
 ├── probe-darwin-extract.js
 ├── probe-max-tokens.js  # Wire probe for issue #218: what max_tokens / reasoning / thinking does the
 ├── probe-mcp-tree.js  # #307 step 3b, Task 4 (GATE) — does an MCP-started review run get the repository copy, at zero spend?
-├── probe-price-list.js  # Keyless probe: does the file council-review.yml's step "Warm the engine's price list" writes reach the engine's
+├── probe-price-list.js  # Keyless probe: the engine prices from the file council-review.yml's price-list step writes (B-CI-37).
 ├── probe-project-config-canary.js
 ├── probe-provider-routing.js  # Wire probe for issue #202 Lever 2: does an OpenRouter PROVIDER-ROUTING
 ├── probe-sandbox.js  # Wave 3.0 Read D — the credential-scrubbed sandbox + capture server, factored

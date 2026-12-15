@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 /**
- * Keyless probe: does the file council-review.yml's step "Warm the engine's price list" writes reach the engine's
- * prices and output ceilings? The step's program is HARVESTED from the workflow and run here, so this measures the
- * shipped step, not a copy of it.
+ * Keyless probe: the engine prices from the file council-review.yml's price-list step writes (B-CI-37).
+ *
+ * Does the file the step "Warm the engine's price list" writes reach the engine's prices and output ceilings? The
+ * step's program is HARVESTED from the workflow and run here, so this measures the shipped step, not a copy of it.
  *
  * The engine (opencode-ai 1.18.15, core/models-dev.ts) builds a directory's model list ONCE, from
  * `<XDG_CACHE_HOME or ~/.cache>/opencode/models.json` when that file exists, else from the list bundled into its
