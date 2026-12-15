@@ -38,9 +38,9 @@ All notable changes to Amicus are documented here. Format follows
     end.** Measured keyless against a provider that answers only HTTP 429 (`retry-after: 1`): 1.18.15 retried for
     the whole 150 s window (148 requests) and left the leg empty with no error, so only Amicus's no-output
     backstop ended it; 1.19.6 retries 5 times (about 9 s there) and then ends the turn with
-    `APIError … statusCode 429` on the message. Amicus's poller already ends a leg on an error with no output, so
-    such a leg should now fail within seconds with the provider's message (that path was not run end to end on
-    1.19.6), and a council seat lost this way gets the usual Stage-1 retry. Also measured: a response with a finish reason the engine does not
+    `APIError … statusCode 429` on the message. Measured end to end through Amicus's own start path and poller on
+    1.19.6: the leg ended after 6 s, not timed out, with the provider's message as its error. A council seat lost
+    this way gets the usual Stage-1 retry. Also measured: a response with a finish reason the engine does not
     know now continues with one more request instead of stopping on the partial text (both parts reach the leg's
     output); a 413 (request too large) is compacted and retried on both versions, unchanged.
   - **Qwen requests no longer carry the engine's own sampling defaults** (`temperature` 0.55, `top_p` 1), so the
