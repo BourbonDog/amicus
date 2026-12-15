@@ -5,6 +5,17 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.23.0] - 2026-12-15
+
+An engine release. Amicus's engines now keep their sessions in their own database file, `amicus.db`,
+instead of the `opencode.db` every OpenCode on the machine shares: OpenCode 2 converts that shared
+file in place, and the 1.x engine amicus runs then fails on it (BourbonDog/amicus issue 364, step 1).
+The engine moves from opencode 1.18.15 to 1.19.6, the last release of the 1.x line (step 2): a
+global OpenCode config written for OpenCode 2 no longer stops it at start unless it holds OpenCode 2
+`permissions`, and a rate-limited request now ends its leg in seconds with the provider's error
+instead of retrying without end. The Council Review GitHub Action prices every leg again (B-CI-37).
+The first entry under Changed says what happens to sessions made before this release.
+
 ### Changed
 
 - **Amicus's engines keep their sessions in their own database file** (BourbonDog/amicus issue 364, step 1). Every
@@ -70,8 +81,20 @@ All notable changes to Amicus are documented here. Format follows
   the same address before the council starts, writes it where the engine reads it, and prints each
   bench seat's price. A seat the list does not price is named in a warning before any spend. If
   the download fails, the step warns and the round runs as it did before. The step is in the
-  workflow, not in the npm package, so it needs no release. With today's bench and its 64000-token
-  budget, the output reserved per leg is the same with either list.
+  workflow, not in the npm package: this repository's council has run it since the fix merged, and
+  a repository that calls the workflow at a release tag gets it with this release. With today's
+  bench and its 64000-token budget, the output reserved per leg is the same with either list.
+
+### Known limits of this release
+
+- **`npm audit` reports three cross-spawn advisories, as it did for 4.22.0.** GHSA-ghv9-86vm-4v8m
+  (critical), GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (high), published 2026-12-01 to
+  2026-12-04, cover cross-spawn below 7.1.0 or 7.1.1 on Windows. `@opencode-ai/sdk` pins cross-spawn
+  at exactly 7.0.6, at 1.19.6 as at 1.18.15, so every install of amicus gets 7.0.6 until the SDK
+  moves it. The SDK starts the engine through cross-spawn by its plain name, `opencode`, with
+  arguments amicus sets itself (`serve`, `--hostname=127.0.0.1` and a port number); the advisories
+  need a command that is not a plain name, or arguments someone else controls. That is read from the
+  SDK's code and amicus's calls, not measured.
 
 ## [4.22.0] - 2026-12-14
 
