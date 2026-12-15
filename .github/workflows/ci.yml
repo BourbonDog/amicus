@@ -298,6 +298,12 @@ jobs:
     # npms (spawn 180 s per case, npm 60 s inside it; jest's limit, per npm
     # version, is the pinned npm's 120 s install plus seven cases at 180 s plus
     # 60 s: 24 min).
+    # tests/probe-price-list-canary.integration.test.js — three engine starts, one
+    # prompt each, no download (fetch disabled): council-review.yml's "Warm the
+    # engine's price list" step, harvested and run against a synthetic list, writes
+    # the file the engine prices from, under the home folder and under
+    # XDG_CACHE_HOME, against a no-file control (B-CI-37); 21 s in the local
+    # keyless tier (spawn 240 s, jest 300 s).
     #
     # DO NOT ADD SECRETS TO THIS JOB. Paid suites belong on the human-initiated
     # rail in integration-live.yml. The keyless wrapper would scrub any key

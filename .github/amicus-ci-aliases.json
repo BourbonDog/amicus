@@ -97,7 +97,17 @@
     "Catalogue reads, not measurements on the wire: amicus's cached OpenRouter catalogue (model-catalog.json, fetched 2026-12-10 08:41 -0600)",
     "listed this id at context 1,048,576 and max output 384,000, the same 384,000 as the old id; OpenRouter's public models list,",
     "read later on 2026-12-10, gave this id max completion tokens 943,718 (the old id 384,000).",
-    "The old id's catalogue max output was 384,000 while its measured cold engine ceiling was 65536, so no catalogue figure says what the engine sends."
+    "The old id's catalogue max output was 384,000 while its measured cold engine ceiling was 65536, so no catalogue figure says what the engine sends.",
+    "",
+    "2026-12-15: CI runs on the WARM list. council-review.yml's step \"Warm the engine's price list\" writes the engine's",
+    "models.json before the council starts (B-CI-37: since amicus 4.22.0 the first seat reached a cold engine, which priced",
+    "every bench seat at $0, and run 49624922616 recorded 8 of 9 legs' cost as unknown). Measured on the wire that day",
+    "(opencode-ai 1.18.15, the bare {} descriptors CI registers, keyless; one read per row per state at 100000, three cold",
+    "and three warm reads at 64000): with the flag at 100000, COLD sent 100000 on gpt, gemini-hydrogen, glm and deepseek (rows",
+    "unknown to the bundled list, limit.output 0) and 65536 on the chair; WARM sent 65536 on gemini-hydrogen and the chair and",
+    "100000 on gpt, glm and deepseek (their rows list 128000, 131072 and 384000). At 64000 every row sent 64000 in both states.",
+    "So the bound stays 65536 (the chair, cold and warm, and gemini-hydrogen warm), and outputBudget 64000 lands unclamped",
+    "on every row in both."
   ],
   "outputBudget": 64000,
   "aliases": {
