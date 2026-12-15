@@ -17,8 +17,12 @@ All notable changes to Amicus are documented here. Format follows
   applying to your own OpenCode. The engine's log, tool output, snapshots and `auth.json` are still shared.
   - Sessions made before this change: `continue` and a headless `resume` work as before (they rebuild the
     conversation from Amicus's own files). An interactive `resume` reconnects to the engine's own session, so for a
-    session made before the change Amicus starts that one engine on the shared file, where the session is. Each
-    session now records the file it uses (`engineDb` in its `metadata.json`).
+    session made before the change Amicus starts that one engine on the shared file, where the session is. If the
+    engine cannot open that file (OpenCode 2 converted it), the error says so and names `amicus continue <id>` and
+    `amicus resume <id> --no-ui`, which still work. Each session now records the file it uses (`engineDb` in its
+    `metadata.json`), fan-out and council legs included, since each leg is a session you can resume.
+  - An Amicus copy from before this change, such as an MCP server's npx copy that has not updated yet, keeps its
+    sessions in the shared file; this one finds them there, because they carry no `engineDb` record.
 - **The engine moves from opencode 1.18.15 to 1.19.6** (`opencode-ai` and `@opencode-ai/sdk`, pinned exactly), the
   last release of the 1.x line, which now gets critical fixes only. The step is within 1.x; OpenCode 2 is a
   different product line and is not adopted (BourbonDog/amicus issue 364).
@@ -45,9 +49,9 @@ All notable changes to Amicus are documented here. Format follows
     `scripts/probe-max-tokens.js` matrix still matches every filed row (60 matched, 0 mismatched). The engine's
     Windows binary grows from 179 MB to 213 MB.
   - The engine folder Amicus prepared for 1.18.15 keeps working: 1.19.6 does not install its plugin package again
-    over the 1.18.15 one (measured: the folder was unchanged and the first reply took under a second). An older
-    Amicus copy still on 1.18.15, such as an MCP server's npx copy, and this one can share `amicus.db`: each engine
-    opened the other's sessions (measured).
+    over the 1.18.15 one (measured: the folder was unchanged and the first reply took under a second). A 1.18.15
+    engine and a 1.19.6 engine each open the other's sessions in one database file (measured), so a later 1.x
+    engine step does not strand the sessions in `amicus.db`.
 
 ## [4.22.0] - 2026-12-14
 
