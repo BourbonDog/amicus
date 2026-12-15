@@ -87,14 +87,9 @@ The first entry under Changed says what happens to sessions made before this rel
 
 ### Known limits of this release
 
-- **`npm audit` reports three cross-spawn advisories, as it did for 4.22.0.** GHSA-ghv9-86vm-4v8m
-  (critical), GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (high), published 2026-12-01 to
-  2026-12-04, cover cross-spawn below 7.1.0 or 7.1.1 on Windows. `@opencode-ai/sdk` pins cross-spawn
-  at exactly 7.0.6, at 1.19.6 as at 1.18.15, so every install of amicus gets 7.0.6 until the SDK
-  moves it. The SDK starts the engine through cross-spawn by its plain name, `opencode`, with
-  arguments amicus sets itself (`serve`, `--hostname=127.0.0.1` and a port number); the advisories
-  need a command that is not a plain name, or arguments someone else controls. That is read from the
-  SDK's code and amicus's calls, not measured.
+- **The three `cross-spawn` 7.0.6 advisories stated for 4.18.0 are still open** in the locked
+  production tree (npm rates one critical and two high): the engine SDK this release moves to,
+  `@opencode-ai/sdk` 1.19.6, pins `cross-spawn` at exactly 7.0.6, as 1.18.15 did (BACKLOG B-ENG-7).
 
 ## [4.22.0] - 2026-12-14
 
