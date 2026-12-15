@@ -5,6 +5,36 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Amicus's engines keep their sessions in their own database file** (BourbonDog/amicus issue 364, step 1). Every
+  engine Amicus starts now opens `amicus.db` in the engine's data folder (`$XDG_DATA_HOME/opencode/`, else
+  `~/.local/share/opencode/`) instead of the `opencode.db` every OpenCode on the machine shares. OpenCode 2 converts
+  that shared file in place, and the 1.x engine Amicus runs then fails on it; with its own file Amicus keeps working
+  when you install OpenCode 2. Measured keyless on 1.18.15 and 1.19.6 with `scripts/probe-engine-db.js`, which CI now
+  runs on every push: the shared file is never created or touched, and with a shared file the engine cannot open
+  (a stand-in for one OpenCode 2 converted) an Amicus engine still works. An `OPENCODE_DB` you set yourself keeps
+  applying to your own OpenCode. The engine's log, tool output, snapshots and `auth.json` are still shared.
+  - Sessions made before this change: `continue` and a headless `resume` work as before (they rebuild the
+    conversation from Amicus's own files). An interactive `resume` reconnects to the engine's own session, so for a
+    session made before the change Amicus starts that one engine on the shared file, where the session is. Each
+    session now records the file it uses (`engineDb` in its `metadata.json`).
+- **The engine moves from opencode 1.18.15 to 1.19.6** (`opencode-ai` and `@opencode-ai/sdk`, pinned exactly), the
+  last release of the 1.x line, which now gets critical fixes only. The step is within 1.x; OpenCode 2 is a
+  different product line and is not adopted (BourbonDog/amicus issue 364).
+  - **A global OpenCode config written for OpenCode 2 no longer stops the engine, with one exception.** The engine
+    Amicus runs reads your global `opencode.json` (`$XDG_CONFIG_HOME/opencode/`, else `~/.config/opencode/`). On
+    1.18.15 any key only OpenCode 2 knows (`agents`, `plugins`, `permissions` and others) made it exit at start
+    ("Configuration is invalid … Unrecognized key"), so every Amicus run failed. 1.19.6 converts the OpenCode 2
+    keys it supports (your OpenCode 2 `agents` appear beside the engine's own) and ignores the rest. OpenCode 2
+    `permissions`, top-level or on an agent, still stop it at start, and Amicus's "Failed to start server" line
+    carries the engine's message, which names the file and says to use 1.x `permission` rules instead. Measured
+    keyless on both engines.
+  - The engine folder Amicus prepared for 1.18.15 keeps working: 1.19.6 does not install its plugin package again
+    over the 1.18.15 one (measured: the folder was unchanged and the first reply took under a second). An older
+    Amicus copy still on 1.18.15, such as an MCP server's npx copy, and this one can share `amicus.db`: each engine
+    opened the other's sessions (measured).
+
 ## [4.22.0] - 2026-12-14
 
 An engine release. Before an engine starts for the first time, amicus now prepares the engine's
