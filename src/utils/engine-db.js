@@ -137,7 +137,8 @@ function explainSharedFileResumeFailure(engineDb, result, taskId) {
   return {
     ...result,
     error: `${result.error} — this session was made before Amicus kept its own engine database, so its engine session `
-      + 'is in the shared OpenCode database, and the engine failed on that file. '
+      + 'is in the database file it was made in (the shared opencode.db, or the file your OPENCODE_DB names), and the '
+      + 'engine failed on that file. '
       + `\`amicus continue ${taskId} --prompt "<your next message>"\` (a new session) or \`amicus resume ${taskId} --no-ui\` `
       + "work from Amicus's own copy of the conversation.",
   };
