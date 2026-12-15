@@ -19,14 +19,18 @@
  * file system real (a temp cache folder), the discipline of council-review-preflight-map.test.js.
  * tests/probe-price-list-canary.integration.test.js runs the same harvested program against the REAL engine.
  *
- * Named mutants (each turns the named test red):
+ * Named mutants (each turns the named tests red; red sets measured 2026-12-15 on the step as committed):
  *   CACHEHOMEQQ — `env.XDG_CACHE_HOME ||` to `env.XDG_CACHE_HOME ??` → "an empty XDG_CACHE_HOME falls back to the home folder".
+ *     (Run it in a scratch folder: under it an empty XDG_CACHE_HOME writes `opencode/models.json` relative to the cwd.)
  *   NOOPTOUT — make the opt-out list `[]` → "each engine opt-out leaves the file alone and fetches nothing".
- *   NOSHAPECHECK — delete the `if (!openrouter || …) { return notWarmed(…) }` line → "a list without openrouter models is not written".
- *   NOTMP — write straight to `file` instead of `tmp` → "the file appears whole: a failed rename leaves no part file and the old list".
- *   ZEROPRICED — `isPriced` returns true for any `cost` object → "a seat the list prices at $0 is named before any spend".
+ *   NOSHAPECHECK — delete the `if (!openrouter || …) { notWarmed(…); return; }` line → "a list without openrouter models is not written".
+ *   NOTMP — write straight to `file` instead of `tmp` → "the file appears whole: a failed rename leaves no part file and the
+ *     old list", and the five tests that read the file or the bench lines after a successful write.
+ *   ZEROPRICED — `isPriced` returns `!!c` → "a seat the list prices at $0 is named before any spend".
  *   ONELINE — make oneLine `String((err && err.message) || err)` → "a failure is one warning line that cannot start a workflow command".
  *   HASHBRACKET — drop `.split('##[').join('# #[')` in oneLine → the same test.
+ *   SOURCEURL — make SOURCE `https://models.dev/api.json` → "writes the fetched list byte for byte … from the engine's own source"
+ *     and "a failed fetch, an HTTP error and a non-JSON body …".
  */
 
 const fs = require('fs');
