@@ -1662,14 +1662,16 @@ jobs:
           # WHY. The engine prices each leg from a model list it builds ONCE per directory (opencode-ai 1.18.15,
           # core/models-dev.ts): from `<XDG_CACHE_HOME or ~/.cache>/opencode/models.json` when that file exists,
           # else from the list bundled into its binary. It downloads that file itself, from
-          # https://models.opencode.ai/api.json, in the background at every start. A runner has no file, and the
-          # first seat's request reaches the engine before the download lands, so every model the bundled list
-          # lacks is priced at $0. amicus records an engine $0 as cost `unknown` (a runner has no amicus catalogue
-          # to estimate from), and a run with a --max-cost ceiling then exits 2 with the ceiling bounding known
-          # spend only. Council run 49624922616 (amicus 4.22.0): 8 of 9 legs unknown, every seat and judge; only
-          # the chair, a model the bundled list has, was priced. Before 4.22.0 the engine's own first-start
-          # plugin install held the first request back long enough (INFERRED, not measured on a runner: on
-          # Windows an empty engine folder did not delay a directory-scoped request).
+          # https://models.opencode.ai/api.json, in the background at every start. A runner has no file, so it is
+          # a RACE: when the first seat's request reaches the engine before the download lands, every model the
+          # bundled list lacks is priced at $0 for the whole run. amicus records an engine $0 as cost `unknown` (a
+          # runner has no amicus catalogue to estimate from), and a run with a --max-cost ceiling then exits 2
+          # with the ceiling bounding known spend only. Council run 49624922616 (amicus 4.22.0) lost it: 8 of 9
+          # legs unknown, every seat and judge, all with tokens; only the chair, a model the bundled list has, was
+          # priced. Run 49635255009, an hour later on the same versions, won it. In 39 December rounds before
+          # 4.22.0 no leg with tokens was unknown; why 4.22.0 loses it more often is INFERRED, not measured on a
+          # runner (the engine's own first-start plugin install, which 4.22.0 does before the start, may have
+          # held the first request back; on Windows an empty engine folder did not delay it).
           # MEASURED (keyless, opencode-ai 1.18.15, 2026-12-15): with this file written before the engine starts,
           # at any age, all four bench seats and the chair are priced on the first request; the file the engine
           # writes itself is byte-identical to a plain fetch of the same URL (sha256 equal, 7,007,445 bytes).
