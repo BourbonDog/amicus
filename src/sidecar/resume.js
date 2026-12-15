@@ -207,6 +207,10 @@ async function resumeSidecar(options) {
       if (result.error) { logger.error('Resume task error', { taskId, error: result.error }); }
     } else {
       logger.info('Launching interactive resume', { taskId, model: metadata.model });
+      // Issue 364 step 1: the engine opens the database file this session was made in; one made before isolation
+      // (an engine session, no `engineDb` recorded) reconnects on the shared file.
+      const engineDbLib = require('../utils/engine-db');
+      const engineDb = engineDbLib.engineDbForResume(metadata);
 
       result = await runInteractive(
         metadata.model, resumePrompt, metadata.briefing || '',
@@ -216,13 +220,13 @@ async function resumeSidecar(options) {
           isResume: true,
           conversation: existingConversation,
           opencodeSessionId: metadata.opencodeSessionId,
-          // Issue 364 step 1: the engine opens the database file this session was made in; one made
-          // before isolation (no `engineDb` recorded) reconnects on the shared file.
-          engineDb: require('../utils/engine-db').engineDbForResume(metadata),
+          engineDb,
           mcp: mcpServers,
           foldNonce
         }
       );
+      // A pre-isolation session whose shared file the engine cannot open: say so, and what still works (council PR 365 C2).
+      result = engineDbLib.explainSharedFileResumeFailure(engineDb, result, taskId);
       summary = result.summary || '';
       if (result.error) { logger.error('Interactive resume error', { taskId, error: result.error }); }
     }

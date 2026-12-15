@@ -956,7 +956,7 @@ evals/
 | `utils/doctor-output-budget-check.js` | #218 PR 2: the 'output-budget' doctor row. | `evaluateOutputBudget()` |
 | `utils/doctor-summary.js` | Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the | `summarizeDoctor()` |
 | `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
-| `utils/engine-db.js` | amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db. | `ENGINE_DB_ENV`, `ENGINE_DB_NAME`, `normalizeEngineDb()`, `withEngineDb()`, `engineDbForResume()` |
+| `utils/engine-db.js` | amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db. | `ENGINE_DB_NAME`, `withEngineDb()`, `engineDbRecord()`, `engineDbForResume()`, `normalizeEngineDb()` |
 | `utils/engine-ensure.js` | ensureEngine() — runtime engine self-heal at server start (report #2). | `ensureEngine()`, `_resetEnsureEngine()` |
 | `utils/engine-install-scan.js` | Discover + probe every amicus install that could serve the MCP (running, | `listAmicusInstalls()`, `scanEngineInstalls()`, `classifyLaunch()`, `resolveNpmRootG()` |
 | `utils/engine-lock.js` | Stale-aware single-flight lock for the engine self-heal (report #2). | `acquireRepairLock()`, `isStaleLock()`, `lockStatus()`, `lockPathFor()`, `STALE_MS` |

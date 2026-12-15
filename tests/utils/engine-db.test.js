@@ -10,6 +10,30 @@ const {
   ENGINE_DB_ENV, ENGINE_DB_NAME, normalizeEngineDb, withEngineDb, engineDbForResume, engineDbRecord,
 } = require('../../src/utils/engine-db');
 
+describe('explainSharedFileResumeFailure (council PR 365 C2)', () => {
+  const { explainSharedFileResumeFailure } = require('../../src/utils/engine-db');
+  const failed = { completed: false, error: 'Failed to start server: Server exited with code 1 … file is not a database' };
+
+  it('a shared-file resume whose engine could not start says why and names what still works', () => {
+    const out = explainSharedFileResumeFailure(null, failed, 'abc12345');
+    expect(out.error.startsWith(failed.error)).toBe(true);
+    expect(out.error).toContain('made before Amicus kept its own engine database');
+    expect(out.error).toContain('`amicus continue abc12345`');
+    expect(out.error).toContain('`amicus resume abc12345 --no-ui`');
+    expect(out.completed).toBe(false);
+    expect(failed.error).not.toContain('Amicus kept'); // the original object is not mutated
+  });
+
+  it.each([
+    ['a resume on amicus.db', ENGINE_DB_NAME, failed],
+    ['a different error', null, { error: 'Session setup failed: boom' }],
+    ['no error', null, { completed: true, summary: 'ok' }],
+    ['no result', null, undefined],
+  ])('%s is returned unchanged', (_label, db, result) => {
+    expect(explainSharedFileResumeFailure(db, result, 'abc12345')).toBe(result);
+  });
+});
+
 describe('engineDbRecord', () => {
   it('an engine on amicus\'s own file records it', () => {
     expect(engineDbRecord(ENGINE_DB_NAME)).toBe(ENGINE_DB_NAME);

@@ -94,6 +94,15 @@ describe('an interactive resume starts the engine on the session\'s own file', (
     expect(opts.engineDb).toBeNull();
   });
 
+  it('a legacy session whose shared file the engine cannot open: the error says why and what still works (C2)', async () => {
+    seed('res00014', { opencodeSessionId: 'ses_old' });
+    runInteractive.mockResolvedValue({ summary: '', completed: false, timedOut: false, taskId: 'res00014',
+      error: 'Failed to start server: Server exited with code 1 … file is not a database' });
+    await resumeAmicus({ taskId: 'res00014', project, headless: false });
+    // Named mutant "NOLEGACYHINT": drop the explainSharedFileResumeFailure line in resume.js.
+    expect(metaOf('res00014').reason).toContain('`amicus continue res00014`');
+  });
+
   it('a resume keeps a legacy session legacy: no record is added', async () => {
     seed('res00013', { opencodeSessionId: 'ses_old' });
     await resume('res00013');

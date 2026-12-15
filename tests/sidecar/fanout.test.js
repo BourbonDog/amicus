@@ -521,6 +521,23 @@ describe('runFanout orchestrator', () => {
     expect(wave.legs[1].opencodeSessionId).toBeNull();
   });
 
+  // Issue 364 step 1 (council PR 365 A1/B1/C1/D1): a leg is an ordinary session, resumable by its id, so the leg's
+  // record carries the database file its engine session lives in, beside the id and only with it. Without it, an
+  // interactive `amicus resume <legId>` would read the leg as made before isolation and open the shared file.
+  // Named mutant "LEGNOENGINEDB": drop the `engineDb:` line from fanout-leg.js's legPatch.
+  it('a leg with an engine session records engineDb amicus.db; a leg without one records neither key', async () => {
+    mockRunHeadless
+      .mockImplementationOnce(async (_m, _s, _u, taskId) => ({ ...legOk(taskId), opencodeSessionId: 'ses_leg1' }))
+      .mockImplementationOnce(async (_m, _s, _u, taskId) => legOk(taskId));
+    await runFanout({ ...baseOpts(), waveId: 'edbl1234' });
+    const meta = (n) => JSON.parse(fsReal.readFileSync(
+      pathReal.join(project, '.claude', 'amicus_sessions', `edbl1234-${n}`, 'metadata.json'), 'utf-8'));
+    expect(meta(1)).toMatchObject({ opencodeSessionId: 'ses_leg1', engineDb: 'amicus.db' });
+    expect('engineDb' in meta(2)).toBe(false);
+    // The resume rule then picks amicus's own file for the leg.
+    expect(require('../../src/utils/engine-db').engineDbForResume(meta(1))).toBe('amicus.db');
+  });
+
   // v4.9 W13 Task A — the TTFT probe's middle hops: runHeadless's `ttftMs` onto
   // the on-disk leg patch (fanout-leg.js) and onto the emitted run document
   // (result-schema.js :: buildRunResult). Modeled on the #133 P1 pin directly

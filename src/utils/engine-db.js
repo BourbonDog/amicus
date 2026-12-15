@@ -108,4 +108,31 @@ function engineDbRecord(engineDb) {
   return engineDb === null ? undefined : ENGINE_DB_NAME;
 }
 
-module.exports = { ENGINE_DB_ENV, ENGINE_DB_NAME, normalizeEngineDb, withEngineDb, engineDbForResume, engineDbRecord };
+/**
+ * An interactive resume of a session made before isolation starts its engine on the shared file. When that file is
+ * one the engine cannot open (OpenCode 2 converts it in place; a 1.x engine then exits at start, measured), the
+ * engine session inside it is out of reach, but Amicus's own files still hold the conversation (council PR 365 C2).
+ * This turns that start failure into one that says so and names the two commands that work from those files.
+ * Anything else is returned unchanged.
+ * @param {string|null|undefined} engineDb the engineDb the resume started with (null: the shared file)
+ * @param {object|null|undefined} result runInteractive's result
+ * @param {string} taskId
+ * @returns {object|null|undefined} result, with `error` extended when it applies
+ */
+function explainSharedFileResumeFailure(engineDb, result, taskId) {
+  if (engineDb !== null || !result || typeof result.error !== 'string' || !result.error.startsWith('Failed to start server')) {
+    return result;
+  }
+  return {
+    ...result,
+    error: `${result.error} — this session was made before Amicus kept its own engine database, so its engine session `
+      + 'is in the shared OpenCode database, and the engine could not open that file (OpenCode 2 converts it in place). '
+      + `\`amicus continue ${taskId}\` or \`amicus resume ${taskId} --no-ui\` rebuild the conversation from Amicus's own files.`,
+  };
+}
+
+// Order matters only to docs/architecture-map.md, which lists a module's first five exports.
+module.exports = {
+  ENGINE_DB_NAME, withEngineDb, engineDbRecord, engineDbForResume, normalizeEngineDb, ENGINE_DB_ENV,
+  explainSharedFileResumeFailure,
+};
