@@ -257,6 +257,17 @@ attempt: verify against the vendor's catalog and update the model id or drop the
 
 ---
 
+## Where the Engine Keeps Its Sessions
+
+Every engine Amicus starts keeps its sessions in its own database file, `amicus.db`, in the engine's data folder: `$XDG_DATA_HOME/opencode/` when that variable is set, otherwise `~/.local/share/opencode/` (Windows included). Before this change they shared `opencode.db`, in the same folder, with every other OpenCode on the machine, your own included. OpenCode 2 converts that shared file to its own format in place, and a 1.x engine, the one Amicus runs, then fails on it. With its own file, Amicus keeps working when you install OpenCode 2 (measured with a stand-in for a file the engine cannot open: `scripts/probe-engine-db.js`).
+
+- **What is still shared:** the engine's `log/` folder, tool output and snapshots, and `auth.json`, all in that same data folder.
+- **An `OPENCODE_DB` you set yourself** keeps applying to your own OpenCode. Amicus overrides it only for the engines it starts.
+- **Sessions made before the change:** `amicus continue` and a headless `amicus resume` rebuild the conversation from Amicus's own session files, so they work as before. An interactive `amicus resume` reconnects to the engine's own session, so for a session made before the change Amicus starts that one engine on the shared file, where the session is. Each session records the file it uses (`engineDb` in its `metadata.json`); a session with an engine session and no such record was made on the shared file.
+- **Your own OpenCode's sessions** no longer appear in the engine view an interactive Amicus session opens, and Amicus's sessions no longer appear in your OpenCode.
+
+---
+
 ## No Conversation History Found
 
 **Symptom:** `No conversation history found` or empty context injected into the Amicus run.

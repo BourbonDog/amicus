@@ -515,12 +515,13 @@ const handlers = {
         recordSession(taskId, cwd); // #40: global index for cross-project lookup
         const metaPath = path.join(sessionDir, 'metadata.json');
         const serverPort = server.url ? new URL(server.url).port : null;
+        // Issue 364 step 1: the database file this session lives in (utils/engine-db.js :: engineDbRecord).
+        const engineDb = require('./utils/engine-db').engineDbRecord(server.engineDb);
         writeFileAtomic(metaPath, JSON.stringify({
           taskId, status: 'running',
           pid: null, // Shared server path: don't store MCP server PID (abort would kill all sessions)
           opencodeSessionId: sessionId,
-          // Issue 364 step 1: the database file this session lives in (utils/engine-db.js :: engineDbRecord).
-          engineDb: require('./utils/engine-db').engineDbRecord(server.engineDb),
+          engineDb,
           opencodePort: serverPort,
           goPid: server.goPid || null,
           createdAt: new Date().toISOString(),
