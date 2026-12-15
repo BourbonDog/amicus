@@ -200,6 +200,9 @@ async function startOpenCodeServer(mcpConfig, options = {}) {
   // #309: the length retry starts its engine at a larger explicit output budget.
   // Named mutant "BUDGETALWAYS": drop the undefined guard - the key is then always present (tests/sidecar/session-utils.test.js).
   if (options.outputBudget !== undefined) { serverOptions.outputBudget = options.outputBudget; }
+  // Issue 364 step 1: null starts the engine on the shared database file (an interactive resume of a session
+  // made before isolation; utils/engine-db.js). Omitted, startServer uses amicus's own file.
+  if (options.engineDb !== undefined) { serverOptions.engineDb = options.engineDb; }
   // Explicit per-call override only. Unset is the normal case and is correct:
   // buildServerOptions resolves AMICUS_SERVER_START_TIMEOUT_MS / the platform
   // default downstream, so forwarding `undefined` here would change nothing.

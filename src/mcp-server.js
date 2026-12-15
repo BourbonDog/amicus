@@ -519,6 +519,8 @@ const handlers = {
           taskId, status: 'running',
           pid: null, // Shared server path: don't store MCP server PID (abort would kill all sessions)
           opencodeSessionId: sessionId,
+          // Issue 364 step 1: the database file this session lives in (utils/engine-db.js :: engineDbRecord).
+          engineDb: require('./utils/engine-db').engineDbRecord(server.engineDb),
           opencodePort: serverPort,
           goPid: server.goPid || null,
           createdAt: new Date().toISOString(),

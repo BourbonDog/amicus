@@ -216,6 +216,9 @@ async function resumeSidecar(options) {
           isResume: true,
           conversation: existingConversation,
           opencodeSessionId: metadata.opencodeSessionId,
+          // Issue 364 step 1: the engine opens the database file this session was made in; one made
+          // before isolation (no `engineDb` recorded) reconnects on the shared file.
+          engineDb: require('../utils/engine-db').engineDbForResume(metadata),
           mcp: mcpServers,
           foldNonce
         }

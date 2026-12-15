@@ -768,9 +768,13 @@ function buildServerHandle(sdkServer, deps = {}) {
  *   default model, so ALL of them register in provider.models via this instead of `model`.
  *   Takes precedence over the `options.model` single-id fallback when non-empty.
  * @param {string} [options.client] - Client type ('cowork', 'code-local', etc.)
+ * @param {string|null} [options.engineDb] - The engine database: omitted for amicus's own file (the
+ *   normal case), null for the shared file, to resume a session made before isolation (utils/engine-db.js)
  * @returns {Promise<{client: object, server: {url: string, close: Function}}>}
  */
 async function startServer(options = {}) {
+  // Issue 364 step 1: a value amicus never writes is refused here, before anything else runs.
+  const engineDb = require('./utils/engine-db').normalizeEngineDb(options.engineDb);
   // First, on every engine start: on Windows, no engine start from a working folder holding a file
   // named like the engine program (utils/engine-path-first.js :: refuseEngineFolder says why).
   require('./utils/engine-path-first').refuseEngineFolder();
@@ -867,8 +871,12 @@ async function startServer(options = {}) {
   const { resolveProjectConfigTrust, withProjectConfigFlag, reportTrustProblem } = require('./utils/project-config-trust');
   const projectTrust = resolveProjectConfigTrust();
   reportTrustProblem(projectTrust); // a trust setting that was not applied is never silent
-  const sdkServer = await withProjectConfigFlag(projectTrust.trusted,
-    () => withOutputTokenFlag(outputBudget, () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))));
+  // Issue 364 step 1: the engine keeps its sessions in amicus's own database file, not the opencode.db every
+  // other OpenCode on the machine shares (utils/engine-db.js says why and what was measured). Same
+  // set-around-the-synchronous-spawn pattern as the two flags above. `engineDb` was normalized at the top.
+  const { withEngineDb } = require('./utils/engine-db');
+  const sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
+    () => withOutputTokenFlag(outputBudget, () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions)))));
   const { logger } = require('./utils/logger');
   logger.debug('OpenCode server started', {
     startMs: Date.now() - startedAt,
@@ -891,6 +899,9 @@ async function startServer(options = {}) {
   server.ambientOutputTokenFlag = ambientOutputTokenFlag;
   // Whether this engine was spawned trusting project-level configuration.
   server.projectConfigTrusted = projectTrust.trusted;
+  // Which database file this engine opened: 'amicus.db', or null for the shared file. A session's record
+  // carries it so a later interactive resume opens the same file (utils/engine-db.js :: engineDbForResume).
+  server.engineDb = engineDb;
 
   return { client, server };
 }
