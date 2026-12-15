@@ -100,7 +100,7 @@ describe('an interactive resume starts the engine on the session\'s own file', (
       error: 'Failed to start server: Server exited with code 1 … file is not a database' });
     await resumeAmicus({ taskId: 'res00014', project, headless: false });
     // Named mutant "NOLEGACYHINT": drop the explainSharedFileResumeFailure line in resume.js.
-    expect(metaOf('res00014').reason).toContain('`amicus continue res00014`');
+    expect(metaOf('res00014').reason).toContain('`amicus continue res00014 --prompt');
   });
 
   it('a resume keeps a legacy session legacy: no record is added', async () => {

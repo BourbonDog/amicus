@@ -112,6 +112,12 @@ const ENGINE_CREDENTIAL_ENV = [
   // The SDK overwrites this one on every spawn it makes, so it cannot reach an
   // SDK-started engine -- but a hand-spawned engine would read it.
   'OPENCODE_CONFIG_CONTENT',
+  // Not a credential: the engine's database location (issue 364). An ABSOLUTE
+  // value is used as given, so an OPENCODE_DB the developer exported would point
+  // every probe that starts its engine through the SDK directly at that real
+  // database, outside the sandbox (council PR 365 round 2, C1). Amicus's own
+  // startServer always sets it for its spawn (src/utils/engine-db.js).
+  'OPENCODE_DB',
 ];
 
 /**

@@ -9,7 +9,9 @@
  * startServer, so it also pins the wrapper end to end (the unit pin is tests/opencode-client-engine-db.test.js).
  *
  * Four engine starts on the probe's own cold sandbox HOME, a local capture server as the provider, no API key, $0.
- * Integration tier: CI's keyless job runs it on every push.
+ * Integration tier: CI's keyless job runs it on every push. The probe bounds its own run at 330 s and prints a FAIL
+ * verdict when it runs out (scripts/probe-engine-db.js :: RUN_DEADLINE_MS), so the 400 s spawn timeout below always
+ * leaves a verdict line to read (council PR 365 round 2, D4).
  */
 
 const { spawnSync } = require('child_process');

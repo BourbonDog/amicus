@@ -35,7 +35,21 @@ const sb = require('./probe-sandbox');
 const MODEL = 'moonshotai/kimi-k3';
 const DEFAULT_OUT = path.join('output', 'engine-db-probe.json');
 const STEP_MS = 45000;
+/**
+ * The whole inner run's bound. The per-step bounds above can add up past the canary's spawn timeout
+ * (tests/probe-engine-db-canary.integration.test.js, 400 s), so a slow-but-working runner would be killed before it
+ * printed anything (council PR 365 round 2, D4). Past this point the run prints a FAIL verdict naming the deadline and
+ * exits, so the canary always has a verdict line to read. A normal run takes 10 to 20 s.
+ */
+const RUN_DEADLINE_MS = 330000;
 const log = (m) => process.stdout.write(`${m}\n`);
+
+/** Run `fn` until it stops throwing, up to `tries` times, `gapMs` apart. Windows can hold a just-closed file briefly. */
+async function retrying(fn, tries = 20, gapMs = 500) {
+  for (let i = 1; ; i++) {
+    try { return fn(); } catch (err) { if (i >= tries) { throw err; } await sb.sleep(gapMs); }
+  }
+}
 
 function within(p, ms, what) {
   let timer;
@@ -91,6 +105,10 @@ async function arm(name, oc, factory, startOpts, body) {
 async function inner(args) {
   delete process.env.OPENCODE_DB; // never inherit one: the wrapper is what is measured
   if (!sb.assertSandboxed()) { process.exit(1); }
+  setTimeout(() => {
+    log(`engine-db: FAIL (deadline: the run did not finish within ${RUN_DEADLINE_MS} ms)`);
+    process.exit(1);
+  }, RUN_DEADLINE_MS).unref();
   require('../src/utils/path-setup').ensureNodeModulesBinInPath();
   const sdk = await import('@opencode-ai/sdk');
   const oc = require('../src/opencode-client');
@@ -133,8 +151,17 @@ async function inner(args) {
   C.sharedFileUsedBySharedStart = fs.existsSync(shared);
   C.sharedFileHoldsNoOwnSession = digest.arms[2].listed === false;
 
-  for (const s of ['', '-wal', '-shm']) { try { fs.rmSync(`${shared}${s}`); } catch { /* absent */ } }
-  fs.writeFileSync(shared, Buffer.from('not a sqlite database: a stand-in for a file this engine cannot use\n'.repeat(64)));
+  // The SHARED arm's engine may still hold the file for a moment after its port closes (Windows), so the stand-in is
+  // written with retries; if it still cannot be written the run records that and goes on to its verdict (council PR 365
+  // round 2, A2).
+  try {
+    for (const s of ['', '-wal', '-shm']) { await retrying(() => fs.rmSync(`${shared}${s}`, { force: true })); }
+    await retrying(() => fs.writeFileSync(shared, Buffer.from('not a sqlite database: a stand-in for a file this engine cannot use\n'.repeat(64))));
+    C.standInWritten = true;
+  } catch (err) {
+    C.standInWritten = false;
+    digest.standInError = String(err && err.message).slice(0, 200);
+  }
   const garbage = stateOf(shared);
   digest.arms.push(await arm('BESIDE', oc, factory, {}, async (client, rec) => {
     const id = unwrap(await within(client.session.create({ query: { directory: project }, body: { title: 'probe beside' } }), STEP_MS, 'session.create'), 'session.create').id;

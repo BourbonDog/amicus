@@ -34,8 +34,10 @@
  * open the file that session lives in. A session amicus records from now on carries `engineDb`. One with an
  * engine session and no `engineDb` was made by an amicus that used the shared file (any earlier version, or
  * an older copy installed beside this one, such as the MCP server's npx copy), so its resume starts the
- * engine the old way. A recorded value amicus never writes is never handed to the engine (metadata is a
- * file on disk): that session resumes on amicus's own file.
+ * engine the old way: with the env as it is now, so an OPENCODE_DB the user still has set applies (nothing records
+ * the value the session was made under, as before isolation). A recorded value amicus never writes is never handed
+ * to the engine (metadata is a file on disk): that session resumes on amicus's own file. The reverse is not covered:
+ * an older amicus copy does not read `engineDb`, so it cannot resume interactively a session this version made.
  */
 'use strict';
 
@@ -109,25 +111,35 @@ function engineDbRecord(engineDb) {
 }
 
 /**
- * An interactive resume of a session made before isolation starts its engine on the shared file. When that file is
- * one the engine cannot open (OpenCode 2 converts it in place; a 1.x engine then exits at start, measured), the
- * engine session inside it is out of reach, but Amicus's own files still hold the conversation (council PR 365 C2).
- * This turns that start failure into one that says so and names the two commands that work from those files.
- * Anything else is returned unchanged.
+ * Engine start errors that are about the database file itself (SQLite's own wording, as the engine relays it). An
+ * unusable file made the measured engine exit with "file is not a database"; a missing folder, "unable to open
+ * database file". Anything else (a missing engine program, a config the engine rejects, a busy port) is not about the
+ * file, and gets no database explanation (council PR 365 round 2, B1/C3/D1).
+ */
+const DATABASE_START_ERROR = /file is not a database|unable to open database file|database disk image is malformed|no such (?:column|table)|SQLITE_(?:CORRUPT|NOTADB|CANTOPEN)/i;
+
+/**
+ * An interactive resume of a session made before isolation starts its engine on the shared file. When the engine
+ * fails to start because of that file (OpenCode 2, for one, converts it in place into a form a 1.x engine may not
+ * read), the engine session inside it is out of reach, but Amicus's own files still hold the conversation (council PR
+ * 365 C2). This adds that to the start error and names the two commands that work from those files. Anything else,
+ * including every start failure that is not about the database file, is returned unchanged.
  * @param {string|null|undefined} engineDb the engineDb the resume started with (null: the shared file)
  * @param {object|null|undefined} result runInteractive's result
  * @param {string} taskId
  * @returns {object|null|undefined} result, with `error` extended when it applies
  */
 function explainSharedFileResumeFailure(engineDb, result, taskId) {
-  if (engineDb !== null || !result || typeof result.error !== 'string' || !result.error.startsWith('Failed to start server')) {
+  if (engineDb !== null || !result || typeof result.error !== 'string'
+    || !result.error.startsWith('Failed to start server') || !DATABASE_START_ERROR.test(result.error)) {
     return result;
   }
   return {
     ...result,
     error: `${result.error} — this session was made before Amicus kept its own engine database, so its engine session `
-      + 'is in the shared OpenCode database, and the engine could not open that file (OpenCode 2 converts it in place). '
-      + `\`amicus continue ${taskId}\` or \`amicus resume ${taskId} --no-ui\` rebuild the conversation from Amicus's own files.`,
+      + 'is in the shared OpenCode database, and the engine failed on that file. '
+      + `\`amicus continue ${taskId} --prompt "<your next message>"\` (a new session) or \`amicus resume ${taskId} --no-ui\` `
+      + "work from Amicus's own copy of the conversation.",
   };
 }
 

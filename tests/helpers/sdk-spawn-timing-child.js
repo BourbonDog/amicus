@@ -23,6 +23,8 @@ const path = require('path');
     timeout: 15000,
   });
   const seen = JSON.parse(fs.readFileSync(process.env.FAKE_ENGINE_OUT, 'utf8'));
+  // What this process's own env holds once startServer returned: the variable must be gone again.
+  seen.parentOpencodeDbAfter = process.env.OPENCODE_DB === undefined ? null : process.env.OPENCODE_DB;
   await server.close();
   process.stdout.write(JSON.stringify(seen));
 })().catch((err) => {

@@ -7,7 +7,7 @@
  *
  * WHY (#133, piece 3). The outage was one engine version (npx cache, 1.17.3)
  * serving every MCP session while another (global install, 1.18.15) served the
- * CLI, both writing one shared SQLite file — so every MCP prompt died before a
+ * CLI, both writing one SQLite file (opencode.db then; amicus.db since #364) — so every MCP prompt died before a
  * model was ever called. `amicus doctor` printed ZERO errors throughout: its
  * skew check (`doctor-engine-check.js`) compares npx-cache copies against the
  * GLOBAL install and says nothing about the copy the running process actually

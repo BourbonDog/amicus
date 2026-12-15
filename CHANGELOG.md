@@ -18,11 +18,14 @@ All notable changes to Amicus are documented here. Format follows
   - Sessions made before this change: `continue` and a headless `resume` work as before (they rebuild the
     conversation from Amicus's own files). An interactive `resume` reconnects to the engine's own session, so for a
     session made before the change Amicus starts that one engine on the shared file, where the session is. If the
-    engine cannot open that file (OpenCode 2 converted it), the error says so and names `amicus continue <id>` and
-    `amicus resume <id> --no-ui`, which still work. Each session now records the file it uses (`engineDb` in its
+    engine fails on that file with a database error (OpenCode 2, for one, converts it in place), the error says so and
+    names `amicus continue <id> --prompt "…"` and `amicus resume <id> --no-ui`, which still work; any other start
+    failure is reported as it is. Each session now records the file it uses (`engineDb` in its
     `metadata.json`), fan-out and council legs included, since each leg is a session you can resume.
   - An Amicus copy from before this change, such as an MCP server's npx copy that has not updated yet, keeps its
-    sessions in the shared file; this one finds them there, because they carry no `engineDb` record.
+    sessions in the shared file; this one finds them there, because they carry no `engineDb` record. The reverse does
+    not work: that older copy cannot resume interactively a session this version made, so keep the copies on one
+    version (`amicus doctor` warns when the MCP's npx copy runs a different engine version from the global install).
 - **The engine moves from opencode 1.18.15 to 1.19.6** (`opencode-ai` and `@opencode-ai/sdk`, pinned exactly), the
   last release of the 1.x line, which now gets critical fixes only. The step is within 1.x; OpenCode 2 is a
   different product line and is not adopted (BourbonDog/amicus issue 364).

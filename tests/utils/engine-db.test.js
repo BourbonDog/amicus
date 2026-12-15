@@ -14,19 +14,34 @@ describe('explainSharedFileResumeFailure (council PR 365 C2)', () => {
   const { explainSharedFileResumeFailure } = require('../../src/utils/engine-db');
   const failed = { completed: false, error: 'Failed to start server: Server exited with code 1 … file is not a database' };
 
-  it('a shared-file resume whose engine could not start says why and names what still works', () => {
+  it('a shared-file resume whose engine failed on the database file says why and names what still works', () => {
     const out = explainSharedFileResumeFailure(null, failed, 'abc12345');
     expect(out.error.startsWith(failed.error)).toBe(true);
     expect(out.error).toContain('made before Amicus kept its own engine database');
-    expect(out.error).toContain('`amicus continue abc12345`');
+    // C4: `continue` refuses without --prompt, so the suggested command carries one.
+    expect(out.error).toContain('`amicus continue abc12345 --prompt "<your next message>"`');
     expect(out.error).toContain('`amicus resume abc12345 --no-ui`');
+    // B1/C3/D1: no cause is asserted beyond what the error shows.
+    expect(out.error).not.toMatch(/converts it in place|converted/);
     expect(out.completed).toBe(false);
     expect(failed.error).not.toContain('Amicus kept'); // the original object is not mutated
   });
 
   it.each([
+    'Failed to start server: … unable to open database file',
+    'Failed to start server: … SQLiteError: no such column: project_id',
+    'Failed to start server: … database disk image is malformed',
+  ])('every database-shaped start error gets the explanation: %s', (error) => {
+    expect(explainSharedFileResumeFailure(null, { error }, 'abc12345').error).toContain('Amicus kept its own engine database');
+  });
+
+  // Council PR 365 round 2, B1/C3/D1. Named mutant "ANYSTARTFAILURE": drop the DATABASE_START_ERROR test.
+  it.each([
     ['a resume on amicus.db', ENGINE_DB_NAME, failed],
     ['a different error', null, { error: 'Session setup failed: boom' }],
+    ['a missing engine program', null, { error: 'Failed to start server: OpenCode engine not found. Searched: …' }],
+    ['a config the engine rejects', null, { error: 'Failed to start server: Configuration is invalid at …/opencode.json ↳ V2 permissions are not supported' }],
+    ['a busy port', null, { error: 'Failed to start server: listen EADDRINUSE 127.0.0.1:4096' }],
     ['no error', null, { completed: true, summary: 'ok' }],
     ['no result', null, undefined],
   ])('%s is returned unchanged', (_label, db, result) => {

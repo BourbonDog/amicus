@@ -51,7 +51,8 @@ function evaluateEngineInstalls(d) {
     // Version skew (#133): a PRESENT engine can still be the wrong one. The
     // npx copies and the global install resolve independently and at different
     // times, and two versions writing one shared opencode.db is what produced
-    // #133's SQLiteError. Compare npx against global ONLY — a genuine source
+    // #133's SQLiteError (since issue 364 the file amicus copies share is amicus.db,
+    // so two versions still write one file). Compare npx against global ONLY — a genuine source
     // checkout's engine legitimately differs, so including it would fire red
     // on every developer machine and in CI (E-1c). Unresolved versions never
     // signal skew; absence of evidence is not evidence.
