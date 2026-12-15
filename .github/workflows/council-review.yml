@@ -402,16 +402,18 @@ jobs:
           const path = require('path');
           const root = execSync('npm root -g', { encoding: 'utf8' }).trim();
           const cfg = require(path.join(root, 'amicus', 'src', 'utils', 'config.js'));
-          // The lowest COLD engine ceiling MEASURED on this bench, measured on the
-          // chair's row (google/gemini-3.1-pro-preview): the flag at 100000 arrives
-          // there as max_tokens 65536 (opencode-ai 1.18.15, bare {} descriptors,
-          // 2026-09-09). The deepseek seat (deepseek/deepseek-v4.1-flash-1017) does
-          // not bind it cold: measured 2026-12-10 (opencode-ai 1.18.15, bare {},
-          // 6 of 6 reads cold), the flag at 100000 arrived as max_tokens 100000 in
-          // every read; its warm state was not observed. gemini-hydrogen is not
-          // measured on the wire, and the models.dev catalogue a warm engine reads
-          // lists it at output 65536 (a catalogue read): do not raise this because
-          // the chair moved.
+          // The lowest engine ceiling MEASURED on this bench. COLD (the engine's
+          // bundled list): the chair's row (google/gemini-3.1-pro-preview) turns the
+          // flag at 100000 into max_tokens 65536 (opencode-ai 1.18.15, bare {}
+          // descriptors, 2026-09-09), and the four seats' rows are unknown to it
+          // (limit.output 0), so the flag reaches them as-is (deepseek: 6 of 6 reads,
+          // 2026-12-10). WARM (the list the "Warm the engine's price list" step
+          // writes before the council, the state CI runs in since that step):
+          // measured 2026-12-15 (opencode-ai 1.18.15, bare {}, keyless, one read per
+          // row), the flag at 100000 reached the wire as 65536 on the chair and on
+          // gemini-hydrogen (google/gemini-4-hydrogen), and as 100000 on gpt, glm and
+          // deepseek (their rows list 128000, 131072 and 384000). At 64000 every row
+          // sent 64000 in both states. Do not raise this because the chair moved.
           // A static bound on purpose: a runner has no model-catalog.json, so a
           // check that consulted one would test something CI never sees.
           const COLD_CEILING = 65536;
@@ -476,8 +478,8 @@ jobs:
             problems++;
           } else if (budget > COLD_CEILING) {
             console.error('::error::outputBudget ' + budget + ' is above ' + COLD_CEILING
-              + ', the lowest COLD engine ceiling measured on this bench (measured on the chair'
-              + ' google/gemini-3.1-pro-preview; gemini-hydrogen is not measured on the wire) — the chair, and any seat'
+              + ', the lowest engine ceiling measured on this bench (the chair'
+              + ' google/gemini-3.1-pro-preview, and gemini-hydrogen on the warm list) — those two, and any seat'
               + ' whose ceiling is lower, would be silently clamped');
             problems++;
           } else if (budget !== declared) {
@@ -1653,6 +1655,123 @@ jobs:
           # would let an engine bump that stopped honouring the file read exactly
           # like a working experiment.
           echo "::notice::#202 Lever 2 — OpenRouter provider routing REQUESTED for ${PINNED}: ${ROUTING}. This document is ${ATTRIB}. ${VERIFIED} Written to ${RUN_DIR}/opencode.json and shipped in the council-run evidence artifact. That this file reaches the model's request body is pinned by tests/probe-provider-routing-canary.integration.test.js (probe rows R12/R14 for the geometry, R15 for this document’s single-slug only shape), not observed in this run — nothing here records the routing block or the serving upstream. Read this run's leg errors for an OpenRouter 4xx before reading its stalls."
+
+      - name: Warm the engine's price list (a cold engine prices new models at $0)
+        if: steps.gate.outputs.available == 'true'
+        run: |
+          # WHY. The engine prices each leg from a model list it builds ONCE per directory (opencode-ai 1.18.15,
+          # core/models-dev.ts): from `<XDG_CACHE_HOME or ~/.cache>/opencode/models.json` when that file exists,
+          # else from the list bundled into its binary. It downloads that file itself, from
+          # https://models.opencode.ai/api.json, in the background at every start. A runner has no file, and the
+          # first seat's request reaches the engine before the download lands, so every model the bundled list
+          # lacks is priced at $0. amicus records an engine $0 as cost `unknown` (a runner has no amicus catalogue
+          # to estimate from), and a run with a --max-cost ceiling then exits 2 with the ceiling bounding known
+          # spend only. Council run 49624922616 (amicus 4.22.0): 8 of 9 legs unknown, every seat and judge; only
+          # the chair, a model the bundled list has, was priced. Before 4.22.0 the engine's own first-start
+          # plugin install held the first request back long enough (INFERRED, not measured on a runner: on
+          # Windows an empty engine folder did not delay a directory-scoped request).
+          # MEASURED (keyless, opencode-ai 1.18.15, 2026-12-15): with this file written before the engine starts,
+          # at any age, all four bench seats and the chair are priced on the first request; the file the engine
+          # writes itself is byte-identical to a plain fetch of the same URL (sha256 equal, 7,007,445 bytes).
+          # Output reservations at outputBudget 64000 are 64000 on every bench row in both states (the warm list's
+          # lowest ceiling on this bench is 65536; see the pre-flight's COLD_CEILING).
+          # A failure here never fails the job: it warns, and the run prices as it did before this step. The
+          # three engine opt-outs (OPENCODE_MODELS_URL: another file; OPENCODE_MODELS_PATH: another path;
+          # OPENCODE_DISABLE_MODELS_FETCH) leave the file alone. The engine runs after this step in the same job,
+          # with the same HOME and XDG_CACHE_HOME, and amicus sets neither for it.
+          # tests/scripts/council-review-price-list.test.js runs the program below;
+          # tests/probe-price-list-canary.integration.test.js runs it against the real engine (keyless, $0), so an
+          # engine that moves its file turns that canary red.
+          cat > warm-price-list.js <<'WARM'
+          'use strict';
+          const fs = require('fs');
+          const os = require('os');
+          const path = require('path');
+          const SOURCE = 'https://models.opencode.ai/api.json';
+          const OPT_OUTS = ['OPENCODE_MODELS_URL', 'OPENCODE_MODELS_PATH', 'OPENCODE_DISABLE_MODELS_FETCH'];
+          const env = process.env;
+          // One line, no control characters, and no `##[` (the runner's older command form, found mid-line).
+          const oneLine = (err) => String((err && err.message) || err).replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ')
+            .split('##[').join('# #[').trim().slice(0, 300);
+          function notWarmed(why) {
+            console.log("::warning::the engine's price list was not warmed (" + why + '). A cold engine prices a model '
+              + 'its bundled list lacks at $0, which amicus records as cost unknown (a run with a --max-cost ceiling then exits 2).');
+          }
+          function listModels(doc, provider) {
+            const p = doc && typeof doc === 'object' && !Array.isArray(doc) ? doc[provider] : null;
+            const m = p && typeof p === 'object' ? p.models : null;
+            return m && typeof m === 'object' && !Array.isArray(m) ? m : null;
+          }
+          function isPriced(row) {
+            const c = row && row.cost;
+            return !!c && Number.isFinite(c.input) && Number.isFinite(c.output) && (c.input > 0 || c.output > 0);
+          }
+          // The bench as the pre-flight resolves it: a full id as given, an alias through the installed amicus.
+          function bench() {
+            const seats = Array.from(new Set(String(env.MODELS || '').split(',').concat([String(env.CHAIR || '')])
+              .map((s) => s.trim()).filter(Boolean)));
+            let aliases = null;
+            const resolve = (seat) => {
+              if (seat.indexOf('/') !== -1) { return seat; }
+              if (aliases === null) {
+                try {
+                  const root = require('child_process').execSync('npm root -g', { encoding: 'utf8' }).trim();
+                  aliases = require(path.join(root, 'amicus', 'src', 'utils', 'config.js')).getEffectiveAliases() || {};
+                } catch (err) { aliases = {}; }
+              }
+              return typeof aliases[seat] === 'string' ? aliases[seat] : null;
+            };
+            return seats.map((seat) => ({ seat, id: resolve(seat) }));
+          }
+          // The engine's row for a routed id: the provider, then the model id as that provider names it.
+          function rowFor(doc, id) {
+            const slash = id ? id.indexOf('/') : -1;
+            const models = slash > 0 ? listModels(doc, id.slice(0, slash)) : null;
+            const key = slash > 0 ? id.slice(slash + 1) : '';
+            return models && Object.prototype.hasOwnProperty.call(models, key) ? models[key] : null;
+          }
+          async function main() {
+            const set = OPT_OUTS.filter((name) => env[name]);
+            if (set.length) {
+              console.log('price list: not warmed, ' + set[0] + ' is set (the engine reads another list, or fetches none)');
+              return;
+            }
+            const file = path.join(env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'opencode', 'models.json');
+            let text;
+            try {
+              const res = await fetch(SOURCE, { signal: AbortSignal.timeout(30000) });
+              if (!res.ok) { throw new Error('HTTP ' + res.status); }
+              text = await res.text();
+            } catch (err) { notWarmed('the fetch of ' + SOURCE + ' failed: ' + oneLine(err)); return; }
+            let doc;
+            try { doc = JSON.parse(text); } catch (err) { notWarmed('the response is not JSON'); return; }
+            const openrouter = listModels(doc, 'openrouter');
+            // A list the engine would read in place of its bundled one must be at least as useful.
+            if (!openrouter || Object.keys(openrouter).length === 0) { notWarmed('the response lists no openrouter models'); return; }
+            // Whole or not at all, as the engine writes it: a part file, then a rename.
+            const tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp';
+            try {
+              fs.mkdirSync(path.dirname(file), { recursive: true });
+              fs.writeFileSync(tmp, text);
+              fs.renameSync(tmp, file);
+            } catch (err) {
+              try { fs.rmSync(tmp, { force: true }); } catch (e) { /* nothing to remove */ }
+              notWarmed('it could not be written to ' + file + ': ' + oneLine(err));
+              return;
+            }
+            console.log('price list: ' + Buffer.byteLength(text) + ' bytes, ' + Object.keys(doc).length + ' providers, written to ' + file);
+            for (const { seat, id } of bench()) {
+              const row = rowFor(doc, id);
+              if (isPriced(row)) {
+                console.log('  ' + seat + ' -> ' + id + ': $' + row.cost.input + ' in / $' + row.cost.output + ' out per million tokens');
+              } else {
+                console.log('::warning::' + seat + ' -> ' + (id || '(no model)') + " has no price in the engine's list: its legs will record cost unknown");
+              }
+            }
+          }
+          main().catch((err) => notWarmed('an unexpected error: ' + oneLine(err)));
+          WARM
+          node warm-price-list.js
 
       - name: Run the adjudicated council (amicus council run, headless)
         if: steps.gate.outputs.available == 'true'

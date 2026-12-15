@@ -29,14 +29,16 @@
  * reads, one probe case per process). The deepseek seat
  * (`deepseek/deepseek-v4.1-flash-1017`) does not bind it cold: measured 2026-12-10
  * (opencode-ai 1.18.15, bare `{}`, 6 of 6 reads cold), the flag at 100000 arrived as
- * `max_tokens` 100000 in every read; its warm state was not observed. Until 2026-12-10
+ * `max_tokens` 100000 in every read. Until 2026-12-10
  * the deepseek seat (`deepseek/deepseek-v4-flash-0731`) bound it too: it shared 65536
- * with the chair on every COLD read (4 of 5, 2026-09-09). gemini-hydrogen
- * (`google/gemini-4-hydrogen`, on the default bench) is not measured on the wire; the
- * models.dev catalogue a warm engine reads lists it at output 65536 (a catalogue read,
- * local cache dated 2026-12-09), so do not raise the bound because the chair moved.
- * Raising past 65536 needs a fresh measurement of the chair's row AND of every seat
- * not yet measured, cold and warm (gemini-hydrogen; the deepseek seat warm).
+ * with the chair on every COLD read (4 of 5, 2026-09-09). WARM, measured 2026-12-15
+ * (opencode-ai 1.18.15, bare `{}`, keyless, one read per row; CI runs on the warm list
+ * since council-review.yml's "Warm the engine's price list" step): the flag at 100000
+ * reached the wire as 65536 on the chair and on gemini-hydrogen
+ * (`google/gemini-4-hydrogen`, on the default bench), and as 100000 on gpt, glm and
+ * deepseek; at 64000 every row sent 64000, cold and warm. So 65536 binds in both states;
+ * do not raise the bound because the chair moved. Raising past 65536 needs a fresh
+ * measurement of the chair's row and gemini-hydrogen's, cold and warm.
  *
  * A STATIC bound on purpose: a runner never writes `model-catalog.json`, so a test
  * that consulted a catalog would prove something CI never sees.

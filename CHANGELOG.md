@@ -5,6 +5,22 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Council Review GitHub Action prices every leg again** (B-CI-37). Since 4.22.0, a council
+  round on a runner recorded cost `unknown` for every seat and judge whose model is newer than the
+  price list built into the OpenCode engine. In run 49624922616 that was 8 of 9 legs; only the
+  chair was priced. So the round exited 2, and its `--max-cost` ceiling bounded known spend only.
+  The engine prices a model from `~/.cache/opencode/models.json` when that file exists, and
+  otherwise from the list in its binary; it downloads the file itself when it starts. On a runner
+  the first seat reached the engine before that download landed, and the engine kept the built-in
+  list for the whole run. A new step, "Warm the engine's price list", downloads the same list from
+  the same address before the council starts, writes it where the engine reads it, and prints each
+  bench seat's price. A seat the list does not price is named in a warning before any spend. If
+  the download fails, the step warns and the round runs as it did before. The step is in the
+  workflow, not in the npm package, so it needs no release. With today's bench and its 64000-token
+  budget, the output reserved per leg is the same with either list.
+
 ## [4.22.0] - 2026-12-14
 
 An engine release. Before an engine starts for the first time, amicus now prepares the engine's
