@@ -143,14 +143,23 @@ describe('buildKeylessEnv sandboxes every credential-path root (I-1)', () => {
     expect(Object.keys(built)).not.toContain(name);
   });
 
-  test('ENGINE_CREDENTIAL_ENV names exactly the five engine channels the probe gate asserts', () => {
+  test('ENGINE_CREDENTIAL_ENV names exactly the five engine channels plus the database location the probe gate asserts', () => {
     expect(ENGINE_CREDENTIAL_ENV).toEqual([
       'OPENCODE_AUTH_CONTENT',
       'OPENCODE_API_KEY',
       'OPENCODE_CONFIG',
       'OPENCODE_CONFIG_DIR',
       'OPENCODE_CONFIG_CONTENT',
+      'OPENCODE_DB',
     ]);
+  });
+
+  // Council PR 365 round 2, C1: an exported ABSOLUTE OPENCODE_DB is used as given by the engine, so a probe that
+  // starts its engine through the SDK directly would otherwise open the developer's real database. Named mutant
+  // "DBNOTSCRUBBED": drop 'OPENCODE_DB' from ENGINE_CREDENTIAL_ENV.
+  test('an exported OPENCODE_DB never reaches the sandbox', () => {
+    const built = buildKeylessEnv({ OPENCODE_DB: path.join(workDir, 'real-user.db') }, sandboxHome);
+    expect(Object.prototype.hasOwnProperty.call(built, 'OPENCODE_DB')).toBe(false);
   });
 
   test('control: a fake key planted under the real HOME was already unreachable (HOME/USERPROFILE sandboxing predates this fix)', () => {

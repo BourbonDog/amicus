@@ -257,6 +257,19 @@ attempt: verify against the vendor's catalog and update the model id or drop the
 
 ---
 
+## Where the Engine Keeps Its Sessions
+
+Every engine Amicus starts keeps its sessions in its own database file, `amicus.db`, in the engine's data folder: `$XDG_DATA_HOME/opencode/` when that variable is set, otherwise `~/.local/share/opencode/` (Windows included). Before this change they shared `opencode.db`, in the same folder, with every other OpenCode on the machine, your own included. OpenCode 2 converts that shared file to its own format in place, and a 1.x engine, the one Amicus runs, then fails on it. With its own file, Amicus keeps working when you install OpenCode 2 (measured with a stand-in for a file the engine cannot open: `scripts/probe-engine-db.js`).
+
+- **What is still shared:** the engine's `log/` folder, tool output and snapshots, and `auth.json`, all in that same data folder.
+- **An `OPENCODE_DB` you set yourself** keeps applying to your own OpenCode. Amicus overrides it only for the engines it starts.
+- **Sessions made before the change:** `amicus continue` and a headless `amicus resume` rebuild the conversation from Amicus's own session files, so they work as before. An interactive `amicus resume` reconnects to the engine's own session, so for a session made before the change Amicus starts that one engine on the shared file, where the session is: `opencode.db` in the data folder above, or the file your `OPENCODE_DB` names when you resume (Amicus records no older value, as before this change; if you have changed `OPENCODE_DB` since the session was made, set it back to resume interactively). Each session records the file it uses (`engineDb` in its `metadata.json`), fan-out and council legs included; a session with an engine session and no such record was made on the shared file.
+- **An old session's interactive resume fails with "Failed to start server" and a database error** (for example "file is not a database"): the engine failed on the shared file that session lives in. OpenCode 2, for one, converts that file in place into a form the 1.x engine Amicus runs may not read, and then the engine's copy of the session is out of reach. Amicus's own copy is not: `amicus continue <id> --prompt "<your next message>"` starts a new session from it, and `amicus resume <id> --no-ui` resumes headless from it. A start failure that is not about the database file (a missing engine, a rejected config) is reported as it is.
+- **An older Amicus copy, such as an MCP server's npx copy that has not updated yet, cannot resume interactively a session this version made:** it does not read `engineDb`, so it opens the shared file, where that session is not. Keep the copies on the same version: `amicus doctor` warns when the MCP server's npx copy runs a different engine version from your global install, which an older copy from before this change does.
+- **Your own OpenCode's sessions** no longer appear in the engine view an interactive Amicus session opens, and Amicus's sessions no longer appear in your OpenCode.
+
+---
+
 ## No Conversation History Found
 
 **Symptom:** `No conversation history found` or empty context injected into the Amicus run.

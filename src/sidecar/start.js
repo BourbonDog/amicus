@@ -191,6 +191,9 @@ async function startSidecar(options) {
   // Persist OpenCode session ID for resume capability
   if (result && result.opencodeSessionId) {
     meta.opencodeSessionId = result.opencodeSessionId;
+    // Issue 364 step 1: the database file that session lives in, so an interactive resume opens it.
+    const engineDb = require('../utils/engine-db').engineDbRecord(result.engineDb);
+    if (engineDb !== undefined) { meta.engineDb = engineDb; }
     writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
   }
 

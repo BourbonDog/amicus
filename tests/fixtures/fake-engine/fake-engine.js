@@ -15,6 +15,8 @@ if (out) {
   const flag = process.env.OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX;
   fs.writeFileSync(out, JSON.stringify({
     flag: flag === undefined ? null : flag,
+    // Issue 364 step 1: the engine database variable startServer sets around the spawn (src/utils/engine-db.js).
+    opencodeDb: process.env.OPENCODE_DB === undefined ? null : process.env.OPENCODE_DB,
     args: process.argv.slice(2),
     configContent: process.env.OPENCODE_CONFIG_CONTENT ? 'present' : 'absent',
     disableProjectConfig: process.env.OPENCODE_DISABLE_PROJECT_CONFIG === undefined ? null : process.env.OPENCODE_DISABLE_PROJECT_CONFIG,

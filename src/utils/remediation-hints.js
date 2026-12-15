@@ -104,7 +104,8 @@ const REMEDIATION_HINTS = Object.freeze({
    * one — the npx-cache copy `npx -y amicus@latest mcp` launches and the
    * global install resolve independently and at different times, and two
    * engine versions writing one shared opencode.db is what produced #133's
-   * SQLiteError. Unlike reinstallEngineAv (antivirus quarantine — a MISSING
+   * SQLiteError (since issue 364, two copies that both have it share amicus.db;
+   * a copy from before it writes opencode.db). Unlike reinstallEngineAv (antivirus quarantine — a MISSING
    * binary), this is a WRONG-VERSION binary, so the remedy has to touch both
    * sides: reinstall the global copy (which re-resolves to the exact pinned
    * opencode-ai/@opencode-ai/sdk version amicus pins as of 4.7.1), and clear

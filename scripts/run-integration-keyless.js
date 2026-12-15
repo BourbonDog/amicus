@@ -84,7 +84,13 @@ const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('../src/utils/api-key-sto
  * assertSandboxed(), which imports this same list so scrub and gate agree by
  * construction.
  *
- * PINNED TO opencode 1.18.15, AND HAND-MAINTAINED (council #230 B2). Nothing
+ * RE-VERIFIED ON opencode 1.19.6 (2026-12-15, issue 364): each of the five
+ * names below is still in the 1.19.6 binary, and the binary names no new
+ * OPENCODE_* variable (78 OPENCODE_* names against 1.18.15's 79; the one gone
+ * is OPENCODE_DISABLE_SHARE, with session sharing). The 138 new names it
+ * carries are <PROVIDER>_API_KEY variables from its larger provider catalogue.
+ *
+ * PINNED TO opencode 1.19.6, AND HAND-MAINTAINED (council #230 B2). Nothing
  * makes it follow an engine bump: a release that adds a sixth channel would
  * leave a credential path open with no test failing. RE-VERIFY IT ON EVERY
  * ENGINE BUMP -- grep the new binary for each name and for any other it reads,
@@ -106,6 +112,12 @@ const ENGINE_CREDENTIAL_ENV = [
   // The SDK overwrites this one on every spawn it makes, so it cannot reach an
   // SDK-started engine -- but a hand-spawned engine would read it.
   'OPENCODE_CONFIG_CONTENT',
+  // Not a credential: the engine's database location (issue 364). An ABSOLUTE
+  // value is used as given, so an OPENCODE_DB the developer exported would point
+  // every probe that starts its engine through the SDK directly at that real
+  // database, outside the sandbox (council PR 365 round 2, C1). Amicus's own
+  // startServer always sets it for its spawn (src/utils/engine-db.js).
+  'OPENCODE_DB',
 ];
 
 /**

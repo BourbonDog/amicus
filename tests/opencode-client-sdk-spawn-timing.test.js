@@ -63,4 +63,13 @@ describe('the real SDK spawn sees the flag withOutputTokenFlag sets around it', 
   test('with no budget configured the engine\'s env carries no flag', () => {
     expect(runChild({}).flag).toBeNull();
   });
+
+  // Issue 364 step 1, council PR 365 round 2 (D3): the engine's own database file rests on the same SDK fact. The
+  // engine side (the engine honours the variable) is the probe's job: tests/probe-engine-db-canary.integration.test.js.
+  // Named mutant "SPREADAFTERAWAIT" (above) also reds this one.
+  test('OPENCODE_DB=amicus.db is in the engine\'s env at spawn, and gone from the caller\'s env once startServer returns', () => {
+    const seen = runChild({});
+    expect(seen.opencodeDb).toBe('amicus.db');
+    expect(seen.parentOpencodeDbAfter).toBeNull();
+  });
 });

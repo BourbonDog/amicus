@@ -34,7 +34,7 @@ async function runInteractive(model, systemPrompt, userMessage, taskId, project,
     };
   }
 
-  const { agent, isResume, conversation, mcp, variant, opencodeSessionId, client, foldNonce } = options;
+  const { agent, isResume, conversation, mcp, variant, opencodeSessionId, client, foldNonce, engineDb } = options;
 
   // F6c: mirror headless's lifecycle stages (best-effort — a write failure must
   // never break the GUI) so the heartbeat/status never read "Starting up...".
@@ -57,8 +57,9 @@ async function runInteractive(model, systemPrompt, userMessage, taskId, project,
   const agentConfig = mapAgentToOpenCode(agent);
   let ocClient, server;
   try {
+    // engineDb: a resume reconnects on the database file its session was made in (utils/engine-db.js).
     const result = await startOpenCodeServer(mcp, {
-      client, systemPrompt, agentName: agentConfig.agent
+      client, systemPrompt, agentName: agentConfig.agent, ...(engineDb !== undefined ? { engineDb } : {})
     });
     ocClient = result.client;
     server = result.server;
@@ -228,6 +229,7 @@ async function runInteractive(model, systemPrompt, userMessage, taskId, project,
       // Named mutant "INTERACTIVEVARIANTDROPPED" (tests/sidecar/interactive-variant.test.js).
       if (sent) { result.variant = sent.variant; if (!sent.verified) { result.variantUnverified = true; } }
       result.opencodeSessionId = sessionId;
+      result.engineDb = server.engineDb; // the file that session lives in, for start.js's record
       resolve(result);
     });
   });

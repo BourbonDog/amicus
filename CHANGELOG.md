@@ -5,6 +5,57 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Amicus's engines keep their sessions in their own database file** (BourbonDog/amicus issue 364, step 1). Every
+  engine Amicus starts now opens `amicus.db` in the engine's data folder (`$XDG_DATA_HOME/opencode/`, else
+  `~/.local/share/opencode/`) instead of the `opencode.db` every OpenCode on the machine shares. OpenCode 2 converts
+  that shared file in place, and the 1.x engine Amicus runs then fails on it; with its own file Amicus keeps working
+  when you install OpenCode 2. Measured keyless on 1.18.15 and 1.19.6 with `scripts/probe-engine-db.js`, which CI now
+  runs on every push: the shared file is never created or touched, and with a shared file the engine cannot open
+  (a stand-in for one OpenCode 2 converted) an Amicus engine still works. An `OPENCODE_DB` you set yourself keeps
+  applying to your own OpenCode. The engine's log, tool output, snapshots and `auth.json` are still shared.
+  - Sessions made before this change: `continue` and a headless `resume` work as before (they rebuild the
+    conversation from Amicus's own files). An interactive `resume` reconnects to the engine's own session, so for a
+    session made before the change Amicus starts that one engine on the shared file, where the session is. If the
+    engine fails on that file with a database error (OpenCode 2, for one, converts it in place), the error says so and
+    names `amicus continue <id> --prompt "…"` and `amicus resume <id> --no-ui`, which still work; any other start
+    failure is reported as it is. Each session now records the file it uses (`engineDb` in its
+    `metadata.json`), fan-out and council legs included, since each leg is a session you can resume.
+  - An Amicus copy from before this change, such as an MCP server's npx copy that has not updated yet, keeps its
+    sessions in the shared file; this one finds them there, because they carry no `engineDb` record. The reverse does
+    not work: that older copy cannot resume interactively a session this version made, so keep the copies on one
+    version (`amicus doctor` warns when the MCP's npx copy runs a different engine version from the global install).
+- **The engine moves from opencode 1.18.15 to 1.19.6** (`opencode-ai` and `@opencode-ai/sdk`, pinned exactly), the
+  last release of the 1.x line, which now gets critical fixes only. The step is within 1.x; OpenCode 2 is a
+  different product line and is not adopted (BourbonDog/amicus issue 364).
+  - **A global OpenCode config written for OpenCode 2 no longer stops the engine, with one exception.** The engine
+    Amicus runs reads your global `opencode.json` (`$XDG_CONFIG_HOME/opencode/`, else `~/.config/opencode/`). On
+    1.18.15 any key only OpenCode 2 knows (`agents`, `plugins`, `permissions` and others) made it exit at start
+    ("Configuration is invalid … Unrecognized key"), so every Amicus run failed. 1.19.6 converts the OpenCode 2
+    keys it supports (your OpenCode 2 `agents` appear beside the engine's own) and ignores the rest. OpenCode 2
+    `permissions`, top-level or on an agent, still stop it at start, and Amicus's "Failed to start server" line
+    carries the engine's message, which names the file and says to use 1.x `permission` rules instead. Measured
+    keyless on both engines.
+  - **A rate-limited request now fails the leg quickly, with the provider's error, instead of retrying without
+    end.** Measured keyless against a provider that answers only HTTP 429 (`retry-after: 1`): 1.18.15 retried for
+    the whole 150 s window (148 requests) and left the leg empty with no error, so only Amicus's no-output
+    backstop ended it; 1.19.6 retries 5 times (about 9 s there) and then ends the turn with
+    `APIError … statusCode 429` on the message. Measured end to end through Amicus's own start path and poller on
+    1.19.6: the leg ended after 6 s, not timed out, with the provider's message as its error. A council seat lost
+    this way gets the usual Stage-1 retry. Also measured: a response with a finish reason the engine does not
+    know now continues with one more request instead of stopping on the partial text (both parts reach the leg's
+    output); a 413 (request too large) is compacted and retried on both versions, unchanged.
+  - **Qwen requests no longer carry the engine's own sampling defaults** (`temperature` 0.55, `top_p` 1), so the
+    provider's defaults apply; every other request body Amicus's wire probes capture is unchanged
+    (`scripts/probe-agent-wire.js`, `scripts/probe-wire-64k.js`, compared on both engines), and the full
+    `scripts/probe-max-tokens.js` matrix still matches every filed row (60 matched, 0 mismatched). The engine's
+    Windows binary grows from 179 MB to 213 MB.
+  - The engine folder Amicus prepared for 1.18.15 keeps working: 1.19.6 does not install its plugin package again
+    over the 1.18.15 one (measured: the folder was unchanged and the first reply took under a second). A 1.18.15
+    engine and a 1.19.6 engine each open the other's sessions in one database file (measured), so a later 1.x
+    engine step does not strand the sessions in `amicus.db`.
+
 ### Fixed
 
 - **The Council Review GitHub Action prices every leg again** (B-CI-37). Since 4.22.0, a council

@@ -66,6 +66,24 @@ describe('interactive lifecycle progress (F6c)', () => {
     expect(stages).not.toContain('prompt_sent');
   });
 
+  // Issue 364 step 1: a resume's engine database choice reaches the engine start, and the result says
+  // which file the session lives in. Named mutant "INTERACTIVEDBDROPPED": drop the engineDb spread in
+  // the startOpenCodeServer call.
+  test('engineDb reaches startOpenCodeServer (null included) and the result carries the server\'s file', async () => {
+    const { startOpenCodeServer } = require('../../src/sidecar/session-utils');
+    startOpenCodeServer.mockClear();
+    startOpenCodeServer.mockResolvedValueOnce({
+      client: { fake: 'client' }, server: { url: 'http://localhost:4096', close: jest.fn(), engineDb: null },
+    });
+    const result = await runInteractive('m', 'sys', 'hi', 'task-4', 'C:/proj', { isResume: true, opencodeSessionId: 'ses_old', engineDb: null });
+    expect(startOpenCodeServer.mock.calls[0][1]).toHaveProperty('engineDb', null);
+    expect(result.engineDb).toBeNull();
+
+    startOpenCodeServer.mockClear();
+    await runInteractive('m', 'sys', 'hi', 'task-5', 'C:/proj', {});
+    expect(Object.prototype.hasOwnProperty.call(startOpenCodeServer.mock.calls[0][1], 'engineDb')).toBe(false);
+  });
+
   // Contract: progressStage() wraps mkdirSync+writeProgress in a try/catch
   // that must NEVER break the GUI — a progress-write failure is best-effort
   // only. Deleting that try/catch would make this test fail (runInteractive

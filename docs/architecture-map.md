@@ -293,6 +293,7 @@ src/
 │   ├── doctor-output-budget-check.js  # #218 PR 2: the 'output-budget' doctor row.
 │   ├── doctor-summary.js  # Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the
 │   ├── dropped-members.js  # ONE home for the sentence that says a council preset member was not seated.
+│   ├── engine-db.js  # amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db.
 │   ├── engine-ensure.js  # ensureEngine() — runtime engine self-heal at server start (report #2).
 │   ├── engine-install-scan.js  # Discover + probe every amicus install that could serve the MCP (running,
 │   ├── engine-lock.js  # Stale-aware single-flight lock for the engine self-heal (report #2).
@@ -590,6 +591,7 @@ scripts/
 ├── probe-council-agents-canon.js  # Canonicalises an engine-rendered permission rule list for comparison (#202).
 ├── probe-council-agents.js  # Spec 2026-09-11 §4 — the ENGINE side of the council agents (ruling P2-R21).
 ├── probe-darwin-extract.js
+├── probe-engine-db.js  # Keyless probe, BourbonDog/amicus issue 364 step 1: do the engines amicus starts really keep their sessions in
 ├── probe-max-tokens.js  # Wire probe for issue #218: what max_tokens / reasoning / thinking does the
 ├── probe-mcp-tree.js  # #307 step 3b, Task 4 (GATE) — does an MCP-started review run get the repository copy, at zero spend?
 ├── probe-price-list.js  # Keyless probe: the engine prices from the file council-review.yml's price-list step writes (B-CI-37).
@@ -955,6 +957,7 @@ evals/
 | `utils/doctor-output-budget-check.js` | #218 PR 2: the 'output-budget' doctor row. | `evaluateOutputBudget()` |
 | `utils/doctor-summary.js` | Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the | `summarizeDoctor()` |
 | `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
+| `utils/engine-db.js` | amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db. | `ENGINE_DB_NAME`, `withEngineDb()`, `engineDbRecord()`, `engineDbForResume()`, `normalizeEngineDb()` |
 | `utils/engine-ensure.js` | ensureEngine() — runtime engine self-heal at server start (report #2). | `ensureEngine()`, `_resetEnsureEngine()` |
 | `utils/engine-install-scan.js` | Discover + probe every amicus install that could serve the MCP (running, | `listAmicusInstalls()`, `scanEngineInstalls()`, `classifyLaunch()`, `resolveNpmRootG()` |
 | `utils/engine-lock.js` | Stale-aware single-flight lock for the engine self-heal (report #2). | `acquireRepairLock()`, `isStaleLock()`, `lockStatus()`, `lockPathFor()`, `STALE_MS` |

@@ -78,10 +78,13 @@ function ensurePortAvailable(port = DEFAULT_PORT) {
 /**
  * A start failure that is a LOCK RACE, not a deterministic error.
  *
- * OpenCode opens one shared SQLite database (~/.local/share/opencode/opencode.db)
- * at startup, so two servers starting in the same instant can collide on it and
- * the loser exits 1 with `database is locked`. Measured: council run v441plan01
- * lost four of five seats in 736ms to exactly this.
+ * OpenCode opens one SQLite database at startup, and the engines amicus starts
+ * open the same one (`<data>/opencode/amicus.db` since issue 364, except the
+ * interactive resume of a session made before it, which reopens the shared
+ * opencode.db; before it, always that shared file — utils/engine-db.js), so two
+ * servers starting in the same instant can collide on it and the loser exits 1
+ * with `database is locked`. Measured: council run v441plan01 lost four of five
+ * seats in 736ms to exactly this.
  *
  * Deliberately NARROW. A missing binary, a bad key, a busy port and a config
  * error are all deterministic — retrying them only triples the latency before

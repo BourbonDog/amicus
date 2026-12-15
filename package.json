@@ -77,8 +77,8 @@
   "dependencies": {
     "@electron/get": "^5.0.0",
     "@modelcontextprotocol/sdk": "^1.27.0",
-    "@opencode-ai/sdk": "1.18.15",
-    "opencode-ai": "1.18.15",
+    "@opencode-ai/sdk": "1.19.6",
+    "opencode-ai": "1.19.6",
     "update-notifier": "^7.3.1",
     "yauzl": "^2.10.0",
     "zod": "^4.6.7"

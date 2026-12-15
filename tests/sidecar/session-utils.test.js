@@ -656,6 +656,22 @@ describe('startOpenCodeServer client passthrough', () => {
     expect(Object.prototype.hasOwnProperty.call(mockStartServer.mock.calls[0][0], 'outputBudget')).toBe(false);
   });
 
+  // Issue 364 step 1: the whitelist must carry the engine database choice through, null included.
+  it('startOpenCodeServer forwards engineDb to startServer, null included', async () => {
+    await startOpenCodeServer(null, { engineDb: null });
+    const passed = mockStartServer.mock.calls[0][0];
+    expect(Object.prototype.hasOwnProperty.call(passed, 'engineDb')).toBe(true);
+    expect(passed.engineDb).toBeNull();
+    await startOpenCodeServer(null, { engineDb: 'amicus.db' });
+    expect(mockStartServer.mock.calls[1][0].engineDb).toBe('amicus.db');
+  });
+
+  it('startOpenCodeServer adds no engineDb key when none was passed', async () => {
+    // Named mutant "ENGINEDBALWAYS": make the guard `if (true)` - the key appears with value undefined.
+    await startOpenCodeServer(null);
+    expect(Object.prototype.hasOwnProperty.call(mockStartServer.mock.calls[0][0], 'engineDb')).toBe(false);
+  });
+
   it('leaves timeout unset when not provided, so the default resolves downstream', async () => {
     await startOpenCodeServer(null);
     expect(mockStartServer.mock.calls[0][0].timeout).toBeUndefined();

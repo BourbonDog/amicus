@@ -169,6 +169,9 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
     // as-is per the reasoning above — this is `legPatch`'s existing
     // convention (matching status/reason/usage), not a gap opened by #133 P1.
     opencodeSessionId: result.opencodeSessionId || undefined,
+    // Issue 364 step 1 (council PR 365 A1/B1/C1/D1): a leg is an ordinary session, resumable by its id, so it records
+    // the database file its engine session lives in, beside the id and only with it (utils/engine-db.js :: engineDbRecord).
+    engineDb: result.opencodeSessionId ? require('../utils/engine-db').engineDbRecord(server && server.engineDb) : undefined,
     // v4.4 B4 part 1: the leg completed with tool calls still live, so its
     // OpenCode session may have kept working (and billing) afterwards. Travels
     // with the leg so it is readable long after the run's stderr is gone.
