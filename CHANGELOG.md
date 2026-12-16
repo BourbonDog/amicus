@@ -10,17 +10,20 @@ All notable changes to Amicus are documented here. Format follows
 An engine release. Amicus's engines now keep their sessions in their own database file, `amicus.db`,
 instead of the `opencode.db` every OpenCode on the machine shares: OpenCode 2 converts that shared
 file in place, and the 1.x engine amicus runs then fails on it (BourbonDog/amicus issue 364, step 1).
-The engine moves from opencode 1.18.15 to 1.19.6, the last release of the 1.x line (step 2): a
-global OpenCode config written for OpenCode 2 no longer stops it at start unless it holds OpenCode 2
+The one exception is an interactive resume of a session made before this release, which opens the
+shared file, where that session is; the first entry under Changed says how such sessions resume.
+The engine moves from opencode 1.18.15 to 1.19.6, the newest 1.x release (step 2): a global
+OpenCode config written for OpenCode 2 no longer stops it at start unless it holds OpenCode 2
 `permissions`, and a rate-limited request now ends its leg in seconds with the provider's error
-instead of retrying without end. The Council Review GitHub Action prices every leg again (B-CI-37).
-The first entry under Changed says what happens to sessions made before this release.
+instead of retrying without end. On a fresh runner, the Council Review GitHub Action no longer
+records most legs' cost as unknown (B-CI-37).
 
 ### Changed
 
 - **Amicus's engines keep their sessions in their own database file** (BourbonDog/amicus issue 364, step 1). Every
   engine Amicus starts now opens `amicus.db` in the engine's data folder (`$XDG_DATA_HOME/opencode/`, else
-  `~/.local/share/opencode/`) instead of the `opencode.db` every OpenCode on the machine shares. OpenCode 2 converts
+  `~/.local/share/opencode/`) instead of the `opencode.db` every OpenCode on the machine shares, except the one an
+  interactive `resume` starts for a session made before this change (below). OpenCode 2 converts
   that shared file in place, and the 1.x engine Amicus runs then fails on it; with its own file Amicus keeps working
   when you install OpenCode 2. Measured keyless on 1.18.15 and 1.19.6 with `scripts/probe-engine-db.js`, which CI now
   runs on every push: the shared file is never created or touched, and with a shared file the engine cannot open
@@ -31,14 +34,16 @@ The first entry under Changed says what happens to sessions made before this rel
     session made before the change Amicus starts that one engine on the shared file, where the session is. If the
     engine fails on that file with a database error (OpenCode 2, for one, converts it in place), the error says so and
     names `amicus continue <id> --prompt "…"` and `amicus resume <id> --no-ui`, which still work; any other start
-    failure is reported as it is. Each session now records the file it uses (`engineDb` in its
-    `metadata.json`), fan-out and council legs included, since each leg is a session you can resume.
+    failure is reported as it is. A session with an engine session to reconnect to now records the file that
+    engine session is in (`engineDb` in its `metadata.json`), fan-out and council legs included, since each leg is
+    a session you can resume. A session `amicus continue` makes keeps no engine session to reconnect to, as
+    before, so it has no record and needs none.
   - An Amicus copy from before this change, such as an MCP server's npx copy that has not updated yet, keeps its
     sessions in the shared file; this one finds them there, because they carry no `engineDb` record. The reverse does
     not work: that older copy cannot resume interactively a session this version made, so keep the copies on one
     version (`amicus doctor` warns when the MCP's npx copy runs a different engine version from the global install).
 - **The engine moves from opencode 1.18.15 to 1.19.6** (`opencode-ai` and `@opencode-ai/sdk`, pinned exactly), the
-  last release of the 1.x line, which now gets critical fixes only. The step is within 1.x; OpenCode 2 is a
+  newest 1.x release; the 1.x line now gets critical fixes only. The step is within 1.x; OpenCode 2 is a
   different product line and is not adopted (BourbonDog/amicus issue 364).
   - **A global OpenCode config written for OpenCode 2 no longer stops the engine, with one exception.** The engine
     Amicus runs reads your global `opencode.json` (`$XDG_CONFIG_HOME/opencode/`, else `~/.config/opencode/`). On
@@ -69,7 +74,7 @@ The first entry under Changed says what happens to sessions made before this rel
 
 ### Fixed
 
-- **The Council Review GitHub Action prices every leg again** (B-CI-37). Since 4.22.0, a council
+- **The Council Review GitHub Action prices its legs again on a fresh runner** (B-CI-37). Since 4.22.0, a council
   round on a runner could record cost `unknown` for every seat and judge whose model is newer than
   the price list built into the OpenCode engine. In run 49624922616 that was 8 of 9 legs; only the
   chair was priced. So the round exited 2, and its `--max-cost` ceiling bounded known spend only.
@@ -80,7 +85,10 @@ The first entry under Changed says what happens to sessions made before this rel
   priced every leg. A new step, "Warm the engine's price list", downloads the same list from
   the same address before the council starts, writes it where the engine reads it, and prints each
   bench seat's price. A seat the list does not price is named in a warning before any spend. If
-  the download fails, the step warns and the round runs as it did before. The step is in the
+  the download fails, the step warns and the round runs as it did before. A leg that reports no
+  usage, such as one the provider refuses before it starts, still records cost `unknown`: this
+  release's own council round (run 49676931847) priced every leg but one, which OpenRouter refused
+  for credit. The step is in the
   workflow, not in the npm package: this repository's council has run it since the fix merged, and
   a repository that calls the workflow at a release tag gets it with this release. With today's
   bench and its 64000-token budget, the output reserved per leg is the same with either list.

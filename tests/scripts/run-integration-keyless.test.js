@@ -103,6 +103,16 @@ describe('buildKeylessEnv sandboxes every credential-path root (I-1)', () => {
     expect(built.APPDATA).toBe(path.join(sandboxHome, 'AppData', 'Roaming'));
   });
 
+  // Council release round 4.23.0, A3: the engine reads and refreshes its model list under XDG_CACHE_HOME, so an
+  // exported one would let a probe's engine read or rewrite the developer's real cache. Named mutant "CACHENOTSANDBOXED":
+  // drop the env.XDG_CACHE_HOME line from buildKeylessEnv.
+  test('XDG_CACHE_HOME is rewritten to a sandbox-rooted path, the same place its home fallback names', () => {
+    const exported = buildKeylessEnv({ XDG_CACHE_HOME: path.join(workDir, 'real-xdg-cache-home') }, sandboxHome);
+    expect(exported.XDG_CACHE_HOME).toBe(path.join(sandboxHome, '.cache'));
+    const unset = buildKeylessEnv({}, sandboxHome);
+    expect(unset.XDG_CACHE_HOME).toBe(path.join(sandboxHome, '.cache'));
+  });
+
   test('a fake key planted under a real XDG_DATA_HOME is unreachable through the sandboxed env', () => {
     const realXdgDataHome = path.join(workDir, 'real-xdg-data-home');
     fs.mkdirSync(realXdgDataHome, { recursive: true });
@@ -143,7 +153,7 @@ describe('buildKeylessEnv sandboxes every credential-path root (I-1)', () => {
     expect(Object.keys(built)).not.toContain(name);
   });
 
-  test('ENGINE_CREDENTIAL_ENV names exactly the five engine channels plus the database location the probe gate asserts', () => {
+  test('ENGINE_CREDENTIAL_ENV names exactly the five engine channels plus the database location and the two model-list overrides the probe gate asserts', () => {
     expect(ENGINE_CREDENTIAL_ENV).toEqual([
       'OPENCODE_AUTH_CONTENT',
       'OPENCODE_API_KEY',
@@ -151,7 +161,19 @@ describe('buildKeylessEnv sandboxes every credential-path root (I-1)', () => {
       'OPENCODE_CONFIG_DIR',
       'OPENCODE_CONFIG_CONTENT',
       'OPENCODE_DB',
+      'OPENCODE_MODELS_PATH',
+      'OPENCODE_MODELS_URL',
     ]);
+  });
+
+  // Council release round 4.23.0, A2: an alternate model list would decide the prices and output ceilings a probe
+  // reads (probe-price-list.js's control and both priced cases), while the workflow step it measures writes nothing
+  // when either is set. Named mutant "MODELLISTNOTSCRUBBED": drop both names from ENGINE_CREDENTIAL_ENV.
+  test('an exported OPENCODE_MODELS_PATH or OPENCODE_MODELS_URL never reaches the sandbox', () => {
+    const built = buildKeylessEnv({ OPENCODE_MODELS_PATH: path.join(workDir, 'models.json'),
+      OPENCODE_MODELS_URL: 'https://example.invalid/api.json' }, sandboxHome);
+    expect(Object.prototype.hasOwnProperty.call(built, 'OPENCODE_MODELS_PATH')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(built, 'OPENCODE_MODELS_URL')).toBe(false);
   });
 
   // Council PR 365 round 2, C1: an exported ABSOLUTE OPENCODE_DB is used as given by the engine, so a probe that

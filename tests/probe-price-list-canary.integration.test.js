@@ -14,7 +14,10 @@
  * starts the REAL engine (fetch disabled, so nothing is downloaded): a control with no file (P0: the canary row is
  * unknown, cost 0), then the file under the home folder (P1, the runner's case) and under XDG_CACHE_HOME (P2), each
  * of which must price the row and carry its sentinel output ceiling (51234) to the wire. Keyless and $0: the probe
- * re-sandboxes itself and the provider is a local capture server. Three engine starts.
+ * re-sandboxes itself and the provider is a local capture server. Three engine starts. The probe bounds its own run
+ * at 200 s and prints "price list: FAIL (deadline: …)" when it runs out (scripts/probe-price-list.js ::
+ * RUN_DEADLINE_MS), so the 240 s spawn timeout below always leaves a line to read (council release round 4.23.0, B3
+ * and C2).
  *
  * Named mutant (measured 2026-12-15, Windows, opencode-ai 1.18.15): MOVEDFILE — in the step's program, write
  * `models-moved.json` instead of `models.json` → P1 and P2 read "NOT priced from the file" (cost 0, max_tokens 64000,
@@ -38,6 +41,8 @@ test("the engine prices a model from the file the workflow's price-list step wri
       env: process.env, // the probe re-sandboxes itself (OUTER/INNER) regardless
     });
     const out = `${r.stdout || ''}\n${r.stderr || ''}`;
+    const deadline = out.split(/\r?\n/).find((l) => l.startsWith('price list: FAIL ('));
+    if (deadline) { throw new Error(`${deadline}\nstatus: ${r.status}\n${out}`); }
     const line = (id) => {
       const hit = out.split(/\r?\n/).find((l) => l.startsWith(`${id} — `));
       if (!hit) { throw new Error(`probe-price-list.js printed no line for ${id}.\nstatus: ${r.status}\n${out}`); }

@@ -937,16 +937,17 @@ the 1.19.6 engine starts with an OpenCode 2 global config in place unless it hol
 `permissions`.
 
 - **★ Amicus's engines keep their sessions in their own database file** — every engine amicus
-  starts opens `amicus.db` instead of the shared `opencode.db`; each session records the file it
-  uses, so a session made before the change still resumes, and a failed resume of one says which
-  commands still work. An `OPENCODE_DB` you set keeps applying to your own OpenCode. *(M)*
-- **★ The engine moves from opencode 1.18.15 to 1.19.6, the last 1.x release** — an OpenCode 2
+  starts opens `amicus.db` instead of the shared `opencode.db`, except when an interactive resume
+  reconnects to a session made before the change, which is in the shared file; a session records
+  the file its engine session is in, and a failed resume of an older one says which commands still
+  work. An `OPENCODE_DB` you set keeps applying to your own OpenCode. *(M)*
+- **★ The engine moves from opencode 1.18.15 to 1.19.6, the newest 1.x release** — an OpenCode 2
   global config no longer stops the engine at start, except OpenCode 2 `permissions`, which stop it
   with a message naming the file; a rate-limited request ends its leg in seconds with the
   provider's error instead of retrying without end. *(M)*
-- **The Council Review GitHub Action prices every leg again** — it downloads the engine's price
+- **The Council Review GitHub Action prices its legs again** — it downloads the engine's price
   list before the council starts, so a fresh runner no longer records the cost of every seat on a
-  newer model as unknown (B-CI-37). *(S)*
+  newer model as unknown; a leg that reports no usage still does (B-CI-37). *(S)*
 > Why here: moving amicus to OpenCode 2 is a re-platform, not a version step, and it waits on its
 > own triggers (issue 364, step 3). Until then amicus stays on 1.x, so it has to keep working on a
 > machine where OpenCode 2 is installed beside it.
