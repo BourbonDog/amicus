@@ -72,11 +72,11 @@ function runOuter(args) {
 }
 function assertSandboxed() {
   const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('../src/utils/api-key-store');
-  const { ENGINE_CREDENTIAL_ENV } = require('./run-integration-keyless');
+  const { ENGINE_CREDENTIAL_ENV, credentialNamesPresent } = require('./run-integration-keyless');
   const names = [...new Set([...Object.values(PROVIDER_ENV_MAP),
     ...Object.keys(LEGACY_KEY_NAMES), ...ENGINE_CREDENTIAL_ENV])];
   const refuse = (why) => { process.stderr.write(`probe: REFUSING to start an engine — ${why}\n`); return false; };
-  const present = names.filter((n) => process.env[n] !== undefined);
+  const present = [...new Set([...names.filter((n) => process.env[n] !== undefined), ...credentialNamesPresent(process.env)])];
   if (present.length > 0) { return refuse(`still defined: ${present.join(',')}`); }
   const home = process.env.HOME || '';
   if (!path.basename(home).startsWith(SANDBOX_PREFIX)) { return refuse(`HOME is not a probe sandbox (${home || '(unset)'})`); }

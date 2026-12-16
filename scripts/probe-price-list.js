@@ -173,7 +173,7 @@ async function inner(args) {
   for (const id of ['P1', 'P2']) {
     const r = results[id];
     const ok = r.file !== 'absent' && r.limitOutput === SENTINEL_OUTPUT && r.maxTokens === SENTINEL_OUTPUT
-      && typeof r.cost === 'number' && r.cost > 0;
+      && typeof r.cost === 'number' && Math.abs(r.cost - EXPECTED_COST) < 1e-9; // the exact charge, not any charge (round 2, A3)
     if (ok) { priced++; }
     const where = id === 'P1' ? 'the home folder' : 'XDG_CACHE_HOME';
     log(`${id} — the step's file under ${where}: ${fmt(r)} — ${ok ? 'priced from the file' : 'NOT priced from the file'}`);

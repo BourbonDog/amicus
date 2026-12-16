@@ -128,6 +128,46 @@ const ENGINE_CREDENTIAL_ENV = [
 ];
 
 /**
+ * Every OTHER provider credential the engine can read, by its name's shape. The
+ * engine's provider catalogue (models.opencode.ai, 330 providers on 2026-12-15)
+ * declares 324 credential and setting names, and the 1.19.6 binary carries 291
+ * `*_API_KEY` names; amicus's own registry (PROVIDER_ENV_MAP) names five. A key
+ * a developer exported for any other provider would otherwise reach the engine
+ * and its children (council release round 4.23.0, round 2, C3). The suffixes
+ * cover every secret the catalogue declares but the six named below, and the
+ * list adds one the binary reads (OPENAI_ADMIN_KEY); `_PASSWORD` also catches
+ * the engine's own OPENCODE_SERVER_PASSWORD, which would lock a probe out of
+ * the server it starts. The catalogue's non-secret settings (AWS_REGION,
+ * CLOUDFLARE_ACCOUNT_ID, *_PROJECT_ID, ...) are left alone. Case-insensitive,
+ * as Windows reads names.
+ */
+const CREDENTIAL_SUFFIX = /_(?:API_KEY|APIKEY|TOKEN|PAT|SECRET|PASSWORD|ACCESS_KEY|ACCESS_KEY_ID|SECRET_ACCESS_KEY)$/i;
+const CREDENTIAL_NAMES = ['GOOGLE_APPLICATION_CREDENTIALS', 'ABLIT_KEY', 'AICORE_SERVICE_KEY',
+  'AWS_BEARER_TOKEN_BEDROCK', 'RUNINFRA_GATEWAY_KEY', 'ZENIFRA_AI_KEY', 'OPENAI_ADMIN_KEY'];
+
+/**
+ * @param {string} name an environment variable name
+ * @returns {boolean} whether the keyless sandbox treats it as a credential
+ */
+function isCredentialName(name) {
+  const upper = String(name).toUpperCase();
+  return CREDENTIAL_SUFFIX.test(upper) || CREDENTIAL_NAMES.includes(upper)
+    || Object.values(PROVIDER_ENV_MAP).includes(upper) || Object.keys(LEGACY_KEY_NAMES).includes(upper)
+    || ENGINE_CREDENTIAL_ENV.includes(upper);
+}
+
+/**
+ * The names a sandboxed run must not have: what buildKeylessEnv() deletes. The
+ * probes' gates (assertSandboxed) refuse to start an engine while any is set,
+ * so scrub and gate agree by construction.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {string[]} the credential names present in env
+ */
+function credentialNamesPresent(env) {
+  return Object.keys(env).filter((name) => env[name] !== undefined && isCredentialName(name));
+}
+
+/**
  * The sandbox-rooted directories buildKeylessEnv() points XDG_DATA_HOME /
  * XDG_CONFIG_HOME / APPDATA / XDG_CACHE_HOME at. Shared with run() below so the
  * paths it mkdir's can never drift from the ones actually placed in env.
@@ -170,6 +210,9 @@ function buildKeylessEnv(sourceEnv, sandboxHome) {
   //     amount of directory sandboxing below can contain it.
   for (const name of ENGINE_CREDENTIAL_ENV) { delete env[name]; }
 
+  // 2c. Every other provider credential, by name (isCredentialName).
+  for (const name of credentialNamesPresent(env)) { delete env[name]; }
+
   // 3. An empty home. os.homedir() reads $HOME on POSIX and %USERPROFILE% on
   //    Windows, so both are set. This is what defeats the
   //    `~/.config/amicus/.env` fallback in the suites' own HAS_API_KEY checks,
@@ -202,16 +245,15 @@ function run() {
   const sandboxHome = path.join(os.tmpdir(), 'amicus-keyless-home');
   try {
     fs.mkdirSync(sandboxHome, { recursive: true });
-    // Also create the three subdirectories env.APPDATA/XDG_DATA_HOME/XDG_CONFIG_HOME will
+    // Also create the subdirectories env.APPDATA/XDG_DATA_HOME/XDG_CONFIG_HOME/XDG_CACHE_HOME will
     // point at (not just sandboxHome itself). Discovered via the Task 18 CDP workspace e2e
     // suite: on Windows, Electron crashes hard (no window, no CDP target) the instant
     // %APPDATA% resolves to a directory that does not exist -- every prior keyless-tier
     // suite gates on HAS_API_KEY and self-skips before ever spawning Electron here, so this
     // was never exercised until a fixture-driven (zero-model-calls) suite needed no key.
-    const { xdgDataHome, xdgConfigHome, appData } = sandboxSubdirs(sandboxHome);
-    fs.mkdirSync(xdgDataHome, { recursive: true });
-    fs.mkdirSync(xdgConfigHome, { recursive: true });
-    fs.mkdirSync(appData, { recursive: true });
+    // Every folder sandboxSubdirs() names, the cache folder included (round 2, D3).
+    for (const dir of Object.values(sandboxSubdirs(sandboxHome))) { fs.mkdirSync(dir, { recursive: true }); }
+    const { xdgConfigHome } = sandboxSubdirs(sandboxHome);
     // B-CL-32: an empty engine config folder makes the engine install its plugin package
     // in-process on start (about 100 s on a CI runner, a session can wait for all of it).
     require('./seed-engine-config').seedEngineConfigDir(xdgConfigHome);
@@ -246,4 +288,4 @@ if (require.main === module) {
   process.exit(run());
 }
 
-module.exports = { buildKeylessEnv, run, ENGINE_CREDENTIAL_ENV };
+module.exports = { buildKeylessEnv, run, ENGINE_CREDENTIAL_ENV, isCredentialName, credentialNamesPresent, sandboxSubdirs };

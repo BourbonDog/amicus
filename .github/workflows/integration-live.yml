@@ -53,7 +53,7 @@ jobs:
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
       # B-CL-32 (measured 2026-12-07, debug runs 47743889313, 47745284910 and
       # 47746653813). A fresh runner's engine config folder is empty, so the
-      # engine (opencode-ai 1.18.15) installs its plugin package on start by
+      # engine (opencode-ai 1.18.15 when measured; not re-measured on 1.19.6) installs its plugin package on start by
       # running npm's installer inside its own process: about 100 s during
       # which a session can get no first request (the probe took 121-139 s in
       # 9 of 9 runs with an empty folder, 36 s in 3 of 3 with it marked), and
