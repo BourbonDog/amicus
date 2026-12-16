@@ -60,7 +60,21 @@ const unwrap = (r, what) => {
   if (r && r.error) { throw new Error(`${what}: ${JSON.stringify(r.error).slice(0, 300)}`); }
   return r && r.data !== undefined ? r.data : r;
 };
-const stateOf = (file) => { try { const s = fs.statSync(file); return `${s.size}:${Math.round(s.mtimeMs)}`; } catch { return null; } };
+/**
+ * A file's state as unusableSharedUntouched compares it: size, modification time and a SHA-256 of its bytes, for the
+ * file and for its SQLite -wal and -shm companions (null when absent), so "left alone" means byte-identical, as
+ * src/utils/engine-db.js states the measurement (council release round 4.23.0, round 2, A4).
+ */
+const stateOf = (file) => {
+  const one = (p) => {
+    try {
+      const s = fs.statSync(p);
+      return `${s.size}:${Math.round(s.mtimeMs)}:${require('crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex')}`;
+    } catch { return null; }
+  };
+  const main = one(file);
+  return main === null ? null : JSON.stringify([main, one(`${file}-wal`), one(`${file}-shm`)]);
+};
 
 async function prompt(client, dir, id, text) {
   const data = unwrap(await within(client.session.prompt({
@@ -112,7 +126,7 @@ async function inner(args) {
   require('../src/utils/path-setup').ensureNodeModulesBinInPath();
   const sdk = await import('@opencode-ai/sdk');
   const oc = require('../src/opencode-client');
-  const out = args[args.indexOf('--out') + 1];
+  const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null; // round 2, D4
   const cap = await sb.startCapture(({ res, body, sse }) => sse(res, body && body.model, { content: 'ok', finish: 'stop' }));
   const factory = (serverOptions) => {
     serverOptions.config = serverOptions.config || {};

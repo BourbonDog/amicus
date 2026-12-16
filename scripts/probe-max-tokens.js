@@ -198,7 +198,7 @@ function runOuter(args) {
  */
 function assertSandboxed() {
   const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('../src/utils/api-key-store');
-  const { ENGINE_CREDENTIAL_ENV } = require('./run-integration-keyless');
+  const { ENGINE_CREDENTIAL_ENV, credentialNamesPresent } = require('./run-integration-keyless');
   // buildKeylessEnv() deletes the legacy names too (GEMINI_API_KEY -> the current
   // GOOGLE_GENERATIVE_AI_API_KEY) and the engine's own credential/config channels
   // (ENGINE_CREDENTIAL_ENV, imported from the scrubber itself so the gate asserts
@@ -208,7 +208,7 @@ function assertSandboxed() {
     ...Object.keys(LEGACY_KEY_NAMES),
     ...ENGINE_CREDENTIAL_ENV,
   ])];
-  const present = names.filter((n) => process.env[n] !== undefined);
+  const present = [...new Set([...names.filter((n) => process.env[n] !== undefined), ...credentialNamesPresent(process.env)])];
   if (present.length > 0) {
     process.stderr.write(`probe: REFUSING to start an engine — still defined: ${present.join(',')}\n`);
     return false;

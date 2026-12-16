@@ -50,7 +50,7 @@ function prepareOuter(args, defaultOut, deps = {}) {
   const sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
   const env = buildKeylessEnv(process.env, sandboxHome);
   const projectDir = path.join(sandboxHome, 'project');
-  for (const d of [sandboxHome, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.APPDATA, projectDir]) {
+  for (const d of [sandboxHome, env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.APPDATA, env.XDG_CACHE_HOME, projectDir]) {
     try { fs.mkdirSync(d, { recursive: true }); } catch { /* best effort */ }
   }
   if (!args.includes(PREPARE_FLAG)) {
@@ -163,14 +163,14 @@ function runOuterBounded(file, args, defaultOut, { innerTimeoutMs, graceMs }) {
 /** @returns {boolean} true only when every credential name is gone and HOME is the sandbox. */
 function assertSandboxed() {
   const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('../src/utils/api-key-store');
-  const { ENGINE_CREDENTIAL_ENV } = require('./run-integration-keyless');
+  const { ENGINE_CREDENTIAL_ENV, credentialNamesPresent } = require('./run-integration-keyless');
   const names = [...new Set([...Object.values(PROVIDER_ENV_MAP),
     ...Object.keys(LEGACY_KEY_NAMES), ...ENGINE_CREDENTIAL_ENV])];
   const refuse = (why) => {
     process.stderr.write(`probe: REFUSING to start an engine — ${why}\n`);
     return false;
   };
-  const present = names.filter((n) => process.env[n] !== undefined);
+  const present = [...new Set([...names.filter((n) => process.env[n] !== undefined), ...credentialNamesPresent(process.env)])];
   if (present.length > 0) { return refuse(`still defined: ${present.join(',')}`); }
   const home = process.env.HOME || '';
   if (!path.basename(home).startsWith(SANDBOX_PREFIX)) {

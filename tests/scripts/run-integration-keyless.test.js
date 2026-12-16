@@ -33,7 +33,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const { buildKeylessEnv, ENGINE_CREDENTIAL_ENV } = require('../../scripts/run-integration-keyless');
+const { buildKeylessEnv, ENGINE_CREDENTIAL_ENV, isCredentialName, credentialNamesPresent, sandboxSubdirs } = require('../../scripts/run-integration-keyless');
 
 const AUTH_JSON_MODULE = require.resolve('../../src/utils/auth-json');
 const ENV_LOADER_MODULE = require.resolve('../../src/utils/env-loader');
@@ -182,6 +182,46 @@ describe('buildKeylessEnv sandboxes every credential-path root (I-1)', () => {
   test('an exported OPENCODE_DB never reaches the sandbox', () => {
     const built = buildKeylessEnv({ OPENCODE_DB: path.join(workDir, 'real-user.db') }, sandboxHome);
     expect(Object.prototype.hasOwnProperty.call(built, 'OPENCODE_DB')).toBe(false);
+  });
+
+  // Council release round 4.23.0, round 2, C3: opencode 1.19.6 reads 138 more provider key names than 1.18.15, and the
+  // engine's provider catalogue declares 324 credential and setting names. Named mutant "NOSUFFIXSCRUB": delete the
+  // 2c loop in buildKeylessEnv → the secret cases below go red. The fixture is every secret the catalogue declared on
+  // 2026-12-15 outside `*_API_KEY`, one sample of that suffix, the binary's own extras, and a lower-case spelling.
+  const CATALOGUE_SECRETS = ['GROQ_API_KEY', 'ABLIT_KEY', 'AICORE_SERVICE_KEY', 'AWS_ACCESS_KEY_ID', 'AWS_BEARER_TOKEN_BEDROCK',
+    'AWS_SECRET_ACCESS_KEY', 'BAILING_API_TOKEN', 'CLOUDFLARE_API_TOKEN', 'COPILOT_GITHUB_TOKEN', 'DATABRICKS_TOKEN',
+    'DIGITALOCEAN_ACCESS_TOKEN', 'FRIENDLI_TOKEN', 'GITLAB_TOKEN', 'GOOGLE_APPLICATION_CREDENTIALS', 'HF_TOKEN',
+    'MODAL_PROXY_TOKEN', 'NEON_AI_GATEWAY_TOKEN', 'RUNINFRA_GATEWAY_KEY', 'SNOWFLAKE_CORTEX_PAT', 'SUBMODEL_INSTAGEN_ACCESS_KEY',
+    'WATSONX_AI_APIKEY', 'ZENIFRA_AI_KEY', 'AWS_SESSION_TOKEN', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_ADMIN_KEY',
+    'OPENCODE_SERVER_PASSWORD', 'groq_api_key'];
+  const CATALOGUE_SETTINGS = ['AWS_REGION', 'AZURE_RESOURCE_NAME', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_GATEWAY_ID',
+    'DATABRICKS_HOST', 'GOOGLE_VERTEX_LOCATION', 'GOOGLE_VERTEX_PROJECT', 'NEON_AI_GATEWAY_BASE_URL', 'SNOWFLAKE_ACCOUNT',
+    'WATSONX_AI_PROJECT_ID', 'PATH', 'Path', 'NODE_OPTIONS'];
+
+  test.each(CATALOGUE_SECRETS)('a provider credential the engine can read, %s, never reaches the sandbox', (name) => {
+    const built = buildKeylessEnv({ [name]: 'PLANTED-provider-secret' }, sandboxHome);
+    expect(Object.prototype.hasOwnProperty.call(built, name)).toBe(false);
+    expect(isCredentialName(name)).toBe(true);
+  });
+
+  test.each(CATALOGUE_SETTINGS)('a setting that is not a secret, %s, is carried through', (name) => {
+    const built = buildKeylessEnv({ [name]: 'kept-value' }, sandboxHome);
+    expect(built[name]).toBe('kept-value');
+    expect(isCredentialName(name)).toBe(false);
+  });
+
+  test("the probes' gates read the same rule the scrub applies (credentialNamesPresent)", () => {
+    expect(credentialNamesPresent({ GROQ_API_KEY: 'x', AWS_REGION: 'us-east-1', HF_TOKEN: 'y', UNSET_TOKEN: undefined }).sort())
+      .toEqual(['GROQ_API_KEY', 'HF_TOKEN']);
+    const built = buildKeylessEnv({ GROQ_API_KEY: 'x', HF_TOKEN: 'y', AWS_REGION: 'us-east-1' }, sandboxHome);
+    expect(credentialNamesPresent(built)).toEqual([]);
+  });
+
+  // Round 2, D3: run() creates every folder sandboxSubdirs() names, and buildKeylessEnv() points the env at the same ones.
+  test('every sandbox folder the env names is one sandboxSubdirs() lists, the cache folder included', () => {
+    const dirs = sandboxSubdirs(sandboxHome);
+    const built = buildKeylessEnv({}, sandboxHome);
+    expect(Object.values(dirs).sort()).toEqual([built.XDG_DATA_HOME, built.XDG_CONFIG_HOME, built.APPDATA, built.XDG_CACHE_HOME].sort());
   });
 
   test('control: a fake key planted under the real HOME was already unreachable (HOME/USERPROFILE sandboxing predates this fix)', () => {
