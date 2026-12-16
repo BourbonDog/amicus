@@ -13,7 +13,7 @@ lives under **Backlog (tracked, not scheduled)** with everything else that is re
 Nothing about the content changed and no judgment about its value is implied; only its status. When
 an org buyer and the org to support them exist, it earns a number then.
 
-Amicus is at **v4.22.0** (2026-12-14). Each 4.x rev below leads with the benefit, not the
+Amicus is at **v4.23.0** (2026-12-15). Each 4.x rev below leads with the benefit, not the
 plumbing; the patch releases (v4.9.1–v4.9.8, v4.14.1–v4.14.3, v4.16.1 and v4.16.2) carry no section of their own, because each corrected a
 defect or refreshed documentation rather than adding scope — where one added a surface (v4.9.4's `--thinking` refusals and
 `output-budget` doctor row, v4.9.5's Electron digest gate, v4.9.6's artifact custody, v4.9.7's dual name-table rescue boundary, v4.9.8's per-run seat tool allowlist and its unverified/refused seat census, v4.14.1's `none` conformance for a row nothing checked, v4.14.2's refusals of a council folder that already holds a run, of an Electron artifact the trusted table does not list and of a `path.txt` outside `dist/`, v4.14.3's re-test of a stored key from the setup window, which never hands the key to the window) it did so to
@@ -35,10 +35,11 @@ tracks, by default, from the CLI and over MCP), and v4.20.0 changed what a judge
 run with a copy, the judges and the debate legs can open files in it too, by default), and v4.21.0
 changed what the CI council may read (the Council Review GitHub Action gives its seats and judges a
 copy of the pull request's head, by default), and v4.22.0 changed who installs the engine's plugin
-package (amicus does, out of process and with a notice, before the engine's first start), so each
-gets a section. See `CHANGELOG.md` for what each one contained.
+package (amicus does, out of process and with a notice, before the engine's first start), and
+v4.23.0 changed where amicus's engines keep their sessions (in a database file of their own, not
+the one every OpenCode on the machine shares), so each gets a section. See `CHANGELOG.md` for what each one contained.
 
-**Status:** v4.0 through **v4.22.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
+**Status:** v4.0 through **v4.23.0** have **shipped**, plus the v4.9.1–v4.9.8, v4.14.1, v4.14.2, v4.14.3, v4.16.1 and v4.16.2 patch releases —
 everything on this page is a record of what landed, not a plan. Composition — the scope that
 carried the number v4.6 here until the degrade-announcement-invariant milestone took the v4.6.0
 release (2026-08-02) — is now an unscheduled candidate for the next rev, tabled in its own section
@@ -927,6 +928,29 @@ it could not.
 > repository's CI council rounds the first legs got their first token no sooner than 86–149 s, which
 > matches the engine's measured 98–100 s install at start; that is an inference, not a proof
 > (BACKLOG B-CL-32 (b)).
+
+## v4.23 — "Amicus keeps its own engine database" *(the engine's sessions in `amicus.db`, and opencode 1.19.6 — issue 364, steps 1 and 2)* — ✅ SHIPPED v4.23.0, 2026-12-15
+**Benefit:** installing OpenCode 2 on the same machine no longer breaks amicus. OpenCode 2
+converts the database file every OpenCode on the machine shares, and the 1.x engine amicus runs
+fails on the converted file; amicus's engines now keep their sessions in a file of their own, and
+the 1.19.6 engine starts with an OpenCode 2 global config in place unless it holds OpenCode 2
+`permissions`.
+
+- **★ Amicus's engines keep their sessions in their own database file** — every engine amicus
+  starts opens `amicus.db` instead of the shared `opencode.db`, except when an interactive resume
+  reconnects to a session made before the change, which is in the shared file; a session records
+  the file its engine session is in, and a failed resume of an older one says which commands still
+  work. An `OPENCODE_DB` you set keeps applying to your own OpenCode. *(M)*
+- **★ The engine moves from opencode 1.18.15 to 1.19.6, the newest 1.x release** — an OpenCode 2
+  global config no longer stops the engine at start, except OpenCode 2 `permissions`, which stop it
+  with a message naming the file; a rate-limited request ends its leg in seconds with the
+  provider's error instead of retrying without end. *(M)*
+- **The Council Review GitHub Action prices its legs again** — it downloads the engine's price
+  list before the council starts, so a fresh runner no longer records the cost of every seat on a
+  newer model as unknown; a leg that reports no usage still does (B-CI-37). *(S)*
+> Why here: moving amicus to OpenCode 2 is a re-platform, not a version step, and it waits on its
+> own triggers (issue 364, step 3). Until then amicus stays on 1.x, so it has to keep working on a
+> machine where OpenCode 2 is installed beside it.
 
 ## Backlog (tracked, not scheduled)
 

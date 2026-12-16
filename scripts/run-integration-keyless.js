@@ -118,20 +118,32 @@ const ENGINE_CREDENTIAL_ENV = [
   // database, outside the sandbox (council PR 365 round 2, C1). Amicus's own
   // startServer always sets it for its spawn (src/utils/engine-db.js).
   'OPENCODE_DB',
+  // Not credentials either: the engine's model-list overrides (both in the 1.19.6
+  // binary). A developer's alternate list would decide the prices and output
+  // ceilings a probe reads, while council-review.yml's price-list step, which
+  // probe-price-list.js measures, never writes the file when either is set
+  // (council release round 4.23.0, A2).
+  'OPENCODE_MODELS_PATH',
+  'OPENCODE_MODELS_URL',
 ];
 
 /**
- * The three sandbox-rooted directories buildKeylessEnv() points
- * XDG_DATA_HOME / XDG_CONFIG_HOME / APPDATA at. Shared with run() below so the
+ * The sandbox-rooted directories buildKeylessEnv() points XDG_DATA_HOME /
+ * XDG_CONFIG_HOME / APPDATA / XDG_CACHE_HOME at. Shared with run() below so the
  * paths it mkdir's can never drift from the ones actually placed in env.
+ * XDG_CACHE_HOME is where the engine reads and refreshes its model list
+ * (`opencode/models.json`); its home fallback is already inside the sandbox, so
+ * this only changes a run where the developer exported it (council release
+ * round 4.23.0, A3).
  * @param {string} sandboxHome
- * @returns {{xdgDataHome: string, xdgConfigHome: string, appData: string}}
+ * @returns {{xdgDataHome: string, xdgConfigHome: string, appData: string, xdgCacheHome: string}}
  */
 function sandboxSubdirs(sandboxHome) {
   return {
     xdgDataHome: path.join(sandboxHome, '.local', 'share'),
     xdgConfigHome: path.join(sandboxHome, '.config'),
     appData: path.join(sandboxHome, 'AppData', 'Roaming'),
+    xdgCacheHome: path.join(sandboxHome, '.cache'),
   };
 }
 
@@ -176,6 +188,7 @@ function buildKeylessEnv(sourceEnv, sandboxHome) {
   env.XDG_DATA_HOME = dirs.xdgDataHome;
   env.XDG_CONFIG_HOME = dirs.xdgConfigHome;
   env.APPDATA = dirs.appData;
+  env.XDG_CACHE_HOME = dirs.xdgCacheHome;
 
   // 4. Opt-in escape hatches for the paid/network extras, so they cannot be
   //    switched on by ambient state either.

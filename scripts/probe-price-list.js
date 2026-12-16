@@ -42,6 +42,14 @@ const USAGE = { prompt_tokens: 100000, completion_tokens: 2000, total_tokens: 10
 const EXPECTED_COST = (50000 * PRICE.input + 2000 * PRICE.output + 50000 * PRICE.cache_read) / 1e6;
 const WORKFLOW = path.join(__dirname, '..', '.github', 'workflows', 'council-review.yml');
 const OPENER = "cat > warm-price-list.js <<'WARM'";
+/**
+ * The whole inner run's bound. Three engines at up to 70 s to start and 60 s to answer each can add up past the
+ * canary's 240 s spawn timeout (tests/probe-price-list-canary.integration.test.js), so a slow-but-working runner
+ * would be killed before it printed a verdict (council release round 4.23.0, B3 and C2; probe-engine-db.js got the
+ * same bound in PR 365's round 2, D4). Past this point the run prints a FAIL line naming the deadline and exits, so
+ * the canary always has a line to read. A normal run takes about 21 s.
+ */
+const RUN_DEADLINE_MS = 200000;
 
 /** The synthetic list: the live list's openrouter entry, carrying one row no bundled list has. */
 const LIST = {
@@ -131,6 +139,10 @@ const fmt = (r) => (r.failure ? `failure: ${r.failure}`
 
 async function inner(args) {
   if (!sb.assertSandboxed()) { process.exit(1); }
+  setTimeout(() => {
+    log(`price list: FAIL (deadline: the run did not finish within ${RUN_DEADLINE_MS} ms)`);
+    process.exit(1);
+  }, RUN_DEADLINE_MS).unref();
   require('../src/utils/path-setup').ensureNodeModulesBinInPath();
   const sdk = await import('@opencode-ai/sdk');
   const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;

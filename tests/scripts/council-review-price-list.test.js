@@ -29,6 +29,8 @@
  *   ZEROPRICED — `isPriced` returns `!!c` → "a seat the list prices at $0 is named before any spend".
  *   ONELINE — make oneLine `String((err && err.message) || err)` → "a failure is one warning line that cannot start a workflow command".
  *   HASHBRACKET — drop `.split('##[').join('# #[')` in oneLine → the same test.
+ *   SEATRAW — build the bench lines' `name` from `seat` and `id` without oneLine → "a seat name cannot start a workflow
+ *     command or forge a line of its own" (measured 2026-12-16).
  *   SOURCEURL — make SOURCE `https://models.dev/api.json` → "writes the fetched list byte for byte … from the engine's own source"
  *     and "a failed fetch, an HTTP error and a non-JSON body …".
  */
@@ -255,6 +257,18 @@ describe("council-review.yml — the engine's price list is on disk before the c
       // Mid-line `::` is inert (a command must start the line); the runner's older `##[` form is found mid-line.
       expect(r.logs[0]).toContain('failed: boom ::error::injected # #[group]x)');
       expect(r.logs[0]).not.toContain('##[');
+    } finally { cleanup(r); }
+  });
+
+  // Release round 4.23.0, C5: the bench lines carry seat names from the models and chair inputs.
+  test('a seat name cannot start a workflow command or forge a line of its own', async () => {
+    const r = await warm({ env: { MODELS: 'openrouter/no/such\n::error::forged\r##[group]x', CHAIR: '' } });
+    try {
+      const physical = r.logs.flatMap((l) => l.split(/\r?\n|\r/));
+      expect(physical).toHaveLength(r.logs.length);
+      expect(physical.filter((l) => l.startsWith('::error::'))).toEqual([]);
+      expect(physical.join('\n')).not.toContain('##[');
+      expect(warnings(r)).toEqual(["::warning::openrouter/no/such ::error::forged # #[group]x -> openrouter/no/such ::error::forged # #[group]x has no price in the engine's list: its legs will record cost unknown"]);
     } finally { cleanup(r); }
   });
 

@@ -107,7 +107,11 @@
     "unknown to the bundled list, limit.output 0) and 65536 on the chair; WARM sent 65536 on gemini-hydrogen and the chair and",
     "100000 on gpt, glm and deepseek (their rows list 128000, 131072 and 384000). At 64000 every row sent 64000 in both states.",
     "So the bound stays 65536 (the chair, cold and warm, and gemini-hydrogen warm), and outputBudget 64000 lands unclamped",
-    "on every row in both."
+    "on every row in both.",
+    "Re-measured on opencode-ai 1.19.6, the engine amicus 4.23.0 ships (2026-12-15, the same rows, flags and states, one read",
+    "each): with the flag at 100000 the chair sent 65536 cold and warm and gemini-hydrogen 65536 warm; cold, 1.19.6's bundled",
+    "list knows the four seats' rows (limit.output 128000 or more), so they sent 100000; at 64000 every row sent 64000 in both",
+    "states. The bound stays 65536 on 1.19.6."
   ],
   "outputBudget": 64000,
   "aliases": {

@@ -36,7 +36,11 @@
  * since council-review.yml's "Warm the engine's price list" step): the flag at 100000
  * reached the wire as 65536 on the chair and on gemini-hydrogen
  * (`google/gemini-4-hydrogen`, on the default bench), and as 100000 on gpt, glm and
- * deepseek; at 64000 every row sent 64000, cold and warm. So 65536 binds in both states;
+ * deepseek; at 64000 every row sent 64000, cold and warm. Re-measured on opencode-ai
+ * 1.19.6, the engine amicus 4.23.0 ships (2026-12-15, the same rows, flags and states, one
+ * read each): the chair sent 65536 cold and warm and gemini-hydrogen 65536 warm; cold,
+ * 1.19.6's bundled list knows the four seats' rows, so they sent 100000; at 64000 every row
+ * sent 64000 in both states. So 65536 binds in both states, on both engines;
  * do not raise the bound because the chair moved. Raising past 65536 needs a fresh
  * measurement of the chair's row and gemini-hydrogen's, cold and warm.
  *

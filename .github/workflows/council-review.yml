@@ -413,7 +413,12 @@ jobs:
           // row), the flag at 100000 reached the wire as 65536 on the chair and on
           // gemini-hydrogen (google/gemini-4-hydrogen), and as 100000 on gpt, glm and
           // deepseek (their rows list 128000, 131072 and 384000). At 64000 every row
-          // sent 64000 in both states. Do not raise this because the chair moved.
+          // sent 64000 in both states. Re-measured on opencode-ai 1.19.6, the engine
+          // amicus 4.23.0 ships (2026-12-15, the same rows, flags and states, one read
+          // each): the chair sent 65536 cold and warm, gemini-hydrogen 65536 warm; cold,
+          // 1.19.6's bundled list knows the four seats' rows (limit.output 128000 or
+          // more), so they sent 100000; at 64000 every row sent 64000 in both states.
+          // Do not raise this because the chair moved.
           // A static bound on purpose: a runner has no model-catalog.json, so a
           // check that consulted one would test something CI never sees.
           const COLD_CEILING = 65536;
@@ -1762,12 +1767,14 @@ jobs:
               return;
             }
             console.log('price list: ' + Buffer.byteLength(text) + ' bytes, ' + Object.keys(doc).length + ' providers, written to ' + file);
+            // The seat names come from the models and chair inputs, so they are cleaned like an error (release round 4.23.0, C5).
             for (const { seat, id } of bench()) {
               const row = rowFor(doc, id);
+              const name = oneLine(seat) + ' -> ' + (id ? oneLine(id) : '(no model)');
               if (isPriced(row)) {
-                console.log('  ' + seat + ' -> ' + id + ': $' + row.cost.input + ' in / $' + row.cost.output + ' out per million tokens');
+                console.log('  ' + name + ': $' + row.cost.input + ' in / $' + row.cost.output + ' out per million tokens');
               } else {
-                console.log('::warning::' + seat + ' -> ' + (id || '(no model)') + " has no price in the engine's list: its legs will record cost unknown");
+                console.log('::warning::' + name + " has no price in the engine's list: its legs will record cost unknown");
               }
             }
           }
