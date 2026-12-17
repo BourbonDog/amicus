@@ -29,15 +29,18 @@ const MAX_CONFIG_BYTES = 1024 * 1024;
 
 /** Where the engine looks: the env it is spawned with, its home folder and the project folder. */
 function where(d) {
-  if (d.opencodeWhere) { return d.opencodeWhere; }
+  const cwd = d.getCwd && d.getCwd();
+  if (d.opencodeWhere) { return cwd ? { ...d.opencodeWhere, cwd } : d.opencodeWhere; }
   const env = d.env || process.env;
-  return { env, home: engineHomeDir(env, process.platform) || os.homedir(), cwd: d.getCwd ? d.getCwd() : process.cwd() };
+  return { env, home: engineHomeDir(env, process.platform) || os.homedir(), cwd: cwd || process.cwd() };
 }
 
 /** Why a file cannot be used as the engine's database, or null. Absent and empty files are fine. */
 function databaseProblem(file) {
   let fd;
   try {
+    // Checked before opening: opening a FIFO blocks until something writes to it.
+    if (!fsDefault.statSync(file).isFile()) { return 'is not a regular file'; }
     fd = fsDefault.openSync(file, 'r');
     const head = Buffer.alloc(SQLITE_HEADER.length);
     const read = fsDefault.readSync(fd, head, 0, head.length, 0);
@@ -57,13 +60,15 @@ function evaluateEngineDb(d = {}) {
   const shared = path.resolve(dataDir, sharedName);
   const row = (status, message, hint = null) => ({ id: 'engine-db', name: 'Engine database', status, message, hint });
   const ownProblem = databaseProblem(own);
+  const sharedProblem = sharedName === ':memory:' ? null : databaseProblem(shared);
+  const sharedText = sharedProblem
+    ? `${shared} ${sharedProblem}, which breaks an interactive resume of a session made before Amicus kept its own` : '';
   if (ownProblem) {
-    return row('warn', `${own} ${ownProblem}, so the engine cannot start`,
+    return row('error', `${own} ${ownProblem}, so the engine cannot start${sharedText && `; ${sharedText}`}`,
       'move it aside; the engine makes a new file, and `amicus continue` still works from Amicus\'s own session files');
   }
-  const sharedProblem = sharedName === ':memory:' ? null : databaseProblem(shared);
-  if (sharedProblem) {
-    return row('warn', `sessions in ${own}; ${shared} ${sharedProblem}, which breaks an interactive resume of a session made before Amicus kept its own`,
+  if (sharedText) {
+    return row('warn', `sessions in ${own}; ${sharedText}`,
       'use `amicus continue <id> --prompt "…"` or `amicus resume <id> --no-ui` for those sessions');
   }
   return row('ok', `sessions in ${own}${fsDefault.existsSync(own) ? '' : ' (not created yet)'}`);
@@ -122,7 +127,7 @@ function evaluateOpencodeConfig(d = {}) {
   const at = where(d);
   const trusted = resolveProjectConfigTrust({ env: at.env, configPath: at.configPath }).trusted;
   const always = [...new Set(userFiles(at))];
-  const project = projectFiles(d.projectDir || at.cwd).filter((f) => !always.includes(f));
+  const project = projectFiles(at.cwd).filter((f) => !always.includes(f));
   const read = [...always, ...(trusted ? project : [])].map((file) => ({ file, state: permissionsIn(file) }));
   const names = (state) => read.filter((r) => r.state === state).map((r) => r.file);
   const found = names('sets');
@@ -130,7 +135,7 @@ function evaluateOpencodeConfig(d = {}) {
   const row = (status, message, hint = null) => ({ id: 'opencode-config', name: 'OpenCode config', status, message, hint });
   const couldNot = unchecked.length > 0 ? `could not check ${unchecked.join(', ')}` : '';
   if (found.length > 0) {
-    return row('warn', `OpenCode 2 \`permissions\` in ${found.join(', ')}: Amicus's engine (OpenCode 1.x) refuses it, so runs fail${couldNot && `; ${couldNot}`}`,
+    return row('error', `OpenCode 2 \`permissions\` in ${found.join(', ')}: Amicus's engine (OpenCode 1.x) refuses it, so runs fail${couldNot && `; ${couldNot}`}`,
       'rewrite those rules as 1.x `permission` rules, or remove them');
   }
   if (couldNot) { return row('warn', couldNot, 'make sure the file is readable JSON under 1 MiB'); }
@@ -141,10 +146,10 @@ function evaluateOpencodeConfig(d = {}) {
   return row('ok', `no OpenCode 2 \`permissions\` setting found${note}`);
 }
 
-/** The deps `amicus doctor` adds for these rows: --cwd, when it names another folder. */
+/** The deps `amicus doctor` adds: --fix, and --cwd (as every row's project folder) when it names another folder. */
 function doctorDeps(args) {
-  const other = args.cwd && path.resolve(args.cwd) !== process.cwd() ? { projectDir: path.resolve(args.cwd) } : {};
-  const deps = { ...(args.fix ? { fix: true } : {}), ...other };
+  const dir = args.cwd ? path.resolve(args.cwd) : process.cwd();
+  const deps = { ...(args.fix ? { fix: true } : {}), ...(dir !== process.cwd() ? { getCwd: () => dir } : {}) };
   return Object.keys(deps).length > 0 ? deps : undefined;
 }
 

@@ -12,7 +12,7 @@ const path = require('path');
 
 const PROBE = path.join(__dirname, '..', 'scripts', 'probe-engine-config.js');
 
-test('the engine refuses exactly the configs doctor warns about (scripts/probe-engine-config.js)', () => {
+test('the engine refuses exactly the configs doctor reports as errors (scripts/probe-engine-config.js)', () => {
   const r = spawnSync(process.execPath, [PROBE], {
     cwd: path.join(__dirname, '..'),
     encoding: 'utf8',

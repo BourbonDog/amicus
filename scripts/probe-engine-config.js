@@ -6,7 +6,7 @@
  * Each case writes its files into a fresh sandbox home, starts an engine through amicus's OWN start path
  * (src/opencode-client.js :: startServer), creates a session and sends one prompt. The outcome is `runs` or the
  * engine's error. Beside it, what the doctor row (src/utils/doctor-opencode-checks.js) says for the same files.
- * A case passes when the engine refuses exactly the cases marked `stops`, and doctor warns on the same ones.
+ * A case passes when the engine refuses exactly the cases marked `stops`, and doctor reports an error on the same ones.
  *
  * Zero spend: scripts/probe-sandbox.js's credential-scrubbed sandbox and a local capture server as the only provider.
  * The user's real config and data folders are never opened.
@@ -99,7 +99,7 @@ async function runCase(c, oc, factory, where, doctor) {
   try {
     plant(c.files, where, written);
     Object.assign(process.env, env);
-    const warns = doctor({ opencodeWhere: { env: { ...process.env }, home: process.env.HOME, cwd: where.project } }).status === 'warn';
+    const warns = doctor({ opencodeWhere: { env: { ...process.env }, home: process.env.HOME, cwd: where.project } }).status === 'error';
     return { outcome: await engineOutcome(c, oc, factory, where.project), warns };
   } finally {
     for (const name of Object.keys(env)) { delete process.env[name]; }
@@ -134,7 +134,7 @@ async function inner() {
     const refused = /permissions|Configuration is invalid|ConfigInvalid/i.test(outcome);
     const ok = refused === c.stops && warns === c.stops && (c.stops || outcome === 'runs');
     if (!ok) { failed.push(c.id); }
-    log(`case ${c.id}: ${ok ? 'PASS' : 'FAIL'} doctor=${warns ? 'warn' : 'ok'} engine=${outcome}`);
+    log(`case ${c.id}: ${ok ? 'PASS' : 'FAIL'} doctor=${warns ? 'error' : 'ok'} engine=${outcome}`);
   }
   await cap.close();
   log(failed.length === 0 ? 'engine-config: PASS' : `engine-config: FAIL (${failed.join(', ')})`);

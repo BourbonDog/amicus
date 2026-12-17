@@ -30,7 +30,7 @@ describe('privacy policy pages', () => {
   });
 
   test('the bullet points at the OPENCODE_DB of the time, not of today', () => {
-    expect(collapse(md)).toContain('the file your `OPENCODE_DB` named when the session was made');
+    expect(collapse(md)).toContain('which any other OpenCode on your machine also uses, or in the file your `OPENCODE_DB` named when the session was made.');
   });
 
   test("the site has an Engine preparation section between Update checks and Children's privacy", () => {

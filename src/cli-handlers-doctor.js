@@ -281,7 +281,7 @@ async function handleDoctor(args, runChecks = runDoctorChecks) {
   // #56: --fix flows into runDoctorChecks as a dep so fixable checks (electron)
   // self-heal in place. Omitted (not false) when absent so the injected
   // test-double sees a clean "no fix" call.
-  const checks = await runChecks(require('./utils/doctor-opencode-checks').doctorDeps(args)); // { fix, projectDir }
+  const checks = await runChecks(require('./utils/doctor-opencode-checks').doctorDeps(args)); // { fix, getCwd }
   // v4.6 Plan 3: collect once, both paths consume — the shared degrade/heal
   // vocabulary (spec §4/§6). Never affects the exit-code logic below.
   const { collectDoctorDegrades } = require('./utils/doctor-degrade');

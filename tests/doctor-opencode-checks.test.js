@@ -47,10 +47,10 @@ describe('engine-db row', () => {
     expect(r.message).not.toContain('not created yet');
   });
 
-  test("warns when Amicus's own file is not a database", () => {
+  test("is an error when Amicus's own file is not a database", () => {
     const file = put(`${DATA}/amicus.db`, GARBAGE);
     const r = evaluateEngineDb(deps());
-    expect(r.status).toBe('warn');
+    expect(r.status).toBe('error');
     expect(r.message).toContain(`${file} is not a SQLite database`);
     expect(r.hint).toContain('move');
   });
@@ -87,10 +87,10 @@ describe('opencode-config row', () => {
     [`${CONFIG}/opencode.json`, '{"mode":{"x":{"permissions":[]}}}'],
     ['.opencode/opencode.json', TOP],
     ['.opencode/opencode.jsonc', TOP],
-  ])('warns for %s holding %s', (rel, text) => {
+  ])('is an error for %s holding %s', (rel, text) => {
     const file = put(rel, text);
     const r = row();
-    expect(r.status).toBe('warn');
+    expect(r.status).toBe('error');
     expect(r.message).toContain(file);
     expect(r.hint).toContain('`permission`');
   });
@@ -159,10 +159,10 @@ describe('opencode-config row, project files', () => {
   beforeEach(() => { fs.mkdirSync(project(), { recursive: true }); });
 
   test.each(['work/project/opencode.json', 'work/project/opencode.jsonc', 'work/project/.opencode/opencode.json', 'work/opencode.json'])(
-    'warns for %s when the project is trusted', (rel) => {
+    'is an error for %s when the project is trusted', (rel) => {
       const file = put(rel, TOP);
       const r = row(trusted);
-      expect(r.status).toBe('warn');
+      expect(r.status).toBe('error');
       expect(r.message).toContain(file);
     });
 
@@ -177,9 +177,10 @@ describe('opencode-config row, project files', () => {
     expect(opened).not.toContain(file);
   });
 
-  test('checks the folder --cwd names', () => {
+  test('checks the folder the doctor deps name', () => {
     const file = put('other/opencode.json', TOP);
-    const r = evaluateOpencodeConfig({ ...deps(trusted, { cwd: project() }), projectDir: path.join(home, 'other') });
+    const r = evaluateOpencodeConfig({ opencodeWhere: { env: trusted, home, configPath: path.join(home, 'amicus.json') },
+      getCwd: () => path.join(home, 'other') });
     expect(r.message).toContain(file);
   });
 
@@ -192,16 +193,36 @@ describe('opencode-config row, project files', () => {
   test('reads the trust setting from the amicus config', () => {
     fs.writeFileSync(path.join(home, 'amicus.json'), '{"trustProjectConfig":true}');
     put('work/project/opencode.json', TOP);
-    expect(row({}).status).toBe('warn');
+    expect(row({}).status).toBe('error');
   });
 });
 
 describe('unreadable database and missing deps', () => {
-  test.each(['amicus.db', 'opencode.db'])('a directory where %s should be is a warning, not an error', (name) => {
+  test.each([['amicus.db', 'error'], ['opencode.db', 'warn']])('a directory where %s should be is reported as %s', (name, status) => {
     fs.mkdirSync(path.join(home, '.local', 'share', 'opencode', name), { recursive: true });
     const r = evaluateEngineDb(deps());
-    expect(r.status).toBe('warn');
-    expect(r.message).toContain('could not be read');
+    expect(r.status).toBe(status);
+    expect(r.message).toContain('is not a regular file');
+  });
+
+  test.each(['amicus.db', 'opencode.db'])('never opens %s when it is not a regular file (a FIFO would block)', (name) => {
+    const file = put(`${DATA}/${name}`, '');
+    const real = fs.statSync;
+    jest.spyOn(fs, 'statSync').mockImplementation((p, o) => (p === file ? { isFile: () => false } : real(p, o)));
+    const open = jest.spyOn(fs, 'openSync');
+    try {
+      expect(evaluateEngineDb(deps()).message).toContain(`${file} is not a regular file`);
+      expect(open.mock.calls.map((c) => c[0])).not.toContain(file);
+    } finally { jest.restoreAllMocks(); }
+  });
+
+  test('names both databases when both are unusable', () => {
+    const own = put(`${DATA}/amicus.db`, GARBAGE);
+    const shared = put(`${DATA}/opencode.db`, GARBAGE);
+    const r = evaluateEngineDb(deps());
+    expect(r.status).toBe('error');
+    expect(r.message).toContain(own);
+    expect(r.message).toContain(shared);
   });
 
   test('both rows take no argument, and then read this process\'s own folders', () => {
@@ -224,7 +245,14 @@ test('handleDoctor hands the checks the folder --cwd names, and nothing when it 
   await handleDoctor({ cwd: process.cwd() }, run);
   await handleDoctor({ cwd: home, fix: true }, run);
   out.mockRestore();
-  expect(seen).toEqual([{ projectDir: home }, undefined, { fix: true, projectDir: home }]);
+  expect(seen.map((d) => d && [d.fix, d.getCwd && d.getCwd()])).toEqual([[undefined, home], undefined, [true, home]]);
+});
+
+test('--cwd moves every doctor row that reads the project folder, and help lists it', async () => {
+  const { doctorDeps } = require('../src/utils/doctor-opencode-checks');
+  const checks = await runDoctorChecks({ ...makeBaseDeps(), ...deps(), ...doctorDeps({ cwd: home }) });
+  expect(checks.find((c) => c.id === 'project-root').message).toContain(home);
+  expect(require('../src/cli').getUsage('doctor')).toContain('--cwd');
 });
 
 test('runDoctorChecks carries both rows', async () => {

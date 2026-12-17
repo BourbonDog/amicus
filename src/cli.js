@@ -719,6 +719,7 @@ Options for 'doctor':
   --json                       Machine-readable output
   --fix                        Self-heal fixable checks in place (provisions the
                                Electron GUI binary; no global reinstall)
+  --cwd <path>                 Check this project instead of the current folder
 `,
   spend: `
 Options for 'spend':

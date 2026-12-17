@@ -7,11 +7,12 @@ All notable changes to Amicus are documented here. Format follows
 
 ### Added
 
-- **`amicus doctor` shows where the engine keeps sessions, and warns about two things that break it**
+- **`amicus doctor` shows where the engine keeps sessions, and flags two things that break it**
   (BourbonDog/amicus issue 364). The `Engine database` row prints the path of `amicus.db` and warns when it, or
   the shared `opencode.db`, is not a SQLite database (header only: it cannot tell an OpenCode 2 conversion).
   The `OpenCode config` row warns about an OpenCode 2 `permissions` setting in any file the 1.19.6 engine
-  refuses it from, a trusted project's included. Measured keyless: `scripts/probe-engine-config.js`.
+  refuses it from, a trusted project's included. A finding that stops every run is an error (exit 1), and
+  `amicus doctor --cwd <path>` checks that project. Measured keyless: `scripts/probe-engine-config.js`.
 - **PRIVACY.md says where the engine's session data is stored.**
 
 ### Changed
