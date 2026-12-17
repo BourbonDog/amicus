@@ -51,14 +51,11 @@ const AGE_THRESHOLD_MS = 60 * 1000;
 
 /**
  * The cwd-scoped sessions root <cwd>/.claude/amicus_sessions, as the resolver reached it, or null when
- * it is refused (session-manager.js :: sessionsRootIfSafe). Reads process.cwd() directly, NOT doctor's
- * injected getCwd (cli-handlers-doctor.js's realDeps().getCwd) — the
- * listSessionMetadataTmpFiles/unlinkSessionMetadataTmp deps are wired
- * argument-free in that same realDeps(), so that seam does not reach here.
- * Thread cwd through those deps if a `doctor --cwd <dir>` mode ever lands.
+ * it is refused (session-manager.js :: sessionsRootIfSafe). The folder is the process's own unless
+ * `doctor --cwd` names another (utils/doctor-opencode-checks.js :: doctorDeps wires that).
  */
-function sessionsRoot() {
-  return require('../session-manager').sessionsRootIfSafe(process.cwd());
+function sessionsRoot(cwd = process.cwd()) {
+  return require('../session-manager').sessionsRootIfSafe(cwd);
 }
 
 /** The real directories directly inside `dir`, from one typed listing (a link is not a directory there). */
@@ -90,9 +87,9 @@ function listTmpIn(dir, root) {
  * sessions root, covering both `<taskId>/` and `<taskId>/subagents/<id>/`.
  * @returns {Array<{name: string, mtimeMs: number}>}
  */
-function listSessionMetadataTmpFiles() {
+function listSessionMetadataTmpFiles(cwd) {
   const { SUBAGENTS_DIR } = require('../session-manager');
-  const root = sessionsRoot();
+  const root = sessionsRoot(cwd);
   if (!root) { return []; }
   const found = [];
   for (const taskId of dirsIn(root)) {
@@ -105,8 +102,8 @@ function listSessionMetadataTmpFiles() {
 }
 
 /** Delete one orphaned tmp file by name (relative to the sessions root; never an absolute/caller path). */
-function unlinkSessionMetadataTmp(name) {
-  const root = sessionsRoot();
+function unlinkSessionMetadataTmp(name, cwd) {
+  const root = sessionsRoot(cwd);
   // Deleted only at the physical path the resolver reached, with no link anywhere below the sessions dir.
   const r = root ? require('./fence-resolver').resolveBelow(root, name) : null;
   if (!r || !r.ok || !r.exists) { throw new Error('not a plain file below the sessions directory'); }

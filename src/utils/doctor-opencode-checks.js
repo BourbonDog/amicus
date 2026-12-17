@@ -142,14 +142,20 @@ function evaluateOpencodeConfig(d = {}) {
   // An untrusted project's files are named, never opened: they are the repository's content, not the user's.
   const unread = trusted ? [] : project.filter((f) => fsDefault.existsSync(f));
   const note = unread.length > 0
-    ? `; not read, because the project is not trusted: ${unread.join(', ')} (a run with --trust-project-config reads it)` : '';
+    ? `; not read, because the project is not trusted: ${unread.join(', ')} (set AMICUS_TRUST_PROJECT_CONFIG=1 to have doctor check them)` : '';
   return row('ok', `no OpenCode 2 \`permissions\` setting found${note}`);
 }
 
 /** The deps `amicus doctor` adds: --fix, and --cwd (as every row's project folder) when it names another folder. */
 function doctorDeps(args) {
   const dir = args.cwd ? path.resolve(args.cwd) : process.cwd();
-  const deps = { ...(args.fix ? { fix: true } : {}), ...(dir !== process.cwd() ? { getCwd: () => dir } : {}) };
+  const sweep = require('./session-metadata-tmp-sweep');
+  const moved = {
+    getCwd: () => dir,
+    listSessionMetadataTmpFiles: () => sweep.listSessionMetadataTmpFiles(dir),
+    unlinkSessionMetadataTmp: (name) => sweep.unlinkSessionMetadataTmp(name, dir),
+  };
+  const deps = { ...(args.fix ? { fix: true } : {}), ...(dir !== process.cwd() ? moved : {}) };
   return Object.keys(deps).length > 0 ? deps : undefined;
 }
 

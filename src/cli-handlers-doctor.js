@@ -278,10 +278,9 @@ function renderHuman(checks, degrades = []) {
  */
 async function handleDoctor(args, runChecks = runDoctorChecks) {
   const useJson = !!args.json;
-  // #56: --fix flows into runDoctorChecks as a dep so fixable checks (electron)
-  // self-heal in place. Omitted (not false) when absent so the injected
-  // test-double sees a clean "no fix" call.
-  const checks = await runChecks(require('./utils/doctor-opencode-checks').doctorDeps(args)); // { fix, getCwd }
+  const cwd = require('./utils/validators').validateCwdPath(args.cwd); // a mistyped --cwd checks nothing
+  if (!cwd.valid) { process.stderr.write(`${cwd.error}\n`); return 1; }
+  const checks = await runChecks(require('./utils/doctor-opencode-checks').doctorDeps(args)); // #56 --fix, --cwd
   // v4.6 Plan 3: collect once, both paths consume — the shared degrade/heal
   // vocabulary (spec §4/§6). Never affects the exit-code logic below.
   const { collectDoctorDegrades } = require('./utils/doctor-degrade');

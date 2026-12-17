@@ -173,7 +173,7 @@ describe('opencode-config row, project files', () => {
     const opened = read.mock.calls.map((c) => c[0]);
     read.mockRestore();
     expect(r.status).toBe('ok');
-    expect(r.message).toContain(`not read, because the project is not trusted: ${file} (a run with --trust-project-config reads it)`);
+    expect(r.message).toContain(`not read, because the project is not trusted: ${file} (set AMICUS_TRUST_PROJECT_CONFIG=1 to have doctor check them)`);
     expect(opened).not.toContain(file);
   });
 
@@ -254,6 +254,28 @@ test('--cwd moves every doctor row that reads the project folder, and help lists
   expect(checks.find((c) => c.id === 'project-root').message).toContain(home);
   expect(require('../src/cli').getUsage('doctor')).toContain('--cwd');
 });
+
+test('--cwd --fix sweeps orphaned metadata tmp files in that folder, not the current one', async () => {
+  const { doctorDeps } = require('../src/utils/doctor-opencode-checks');
+  const tmp = put('.claude/amicus_sessions/task1/.metadata.json.1.aaaaaaaaaaaa.tmp', '{}');
+  fs.utimesSync(tmp, new Date(0), new Date(0));
+  const checks = await runDoctorChecks({ ...makeBaseDeps(), ...deps(), ...doctorDeps({ cwd: home, fix: true }) });
+  expect(checks.find((c) => c.id === 'session-metadata-tmp').message).toBe('swept 1 orphaned tmp file(s)');
+  expect(fs.existsSync(tmp)).toBe(false);
+});
+
+test.each([['a folder that is not there', 'nope', 'does not exist'], ['a file', 'plain.txt', 'not a directory']])(
+  '--cwd naming %s is refused before any check runs', async (_n, name, why) => {
+    const { handleDoctor } = require('../src/cli-handlers-doctor');
+    put('plain.txt', 'x');
+    const run = jest.fn(async () => []);
+    const err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      expect(await handleDoctor({ cwd: path.join(home, name), fix: true }, run)).toBe(1);
+      expect(err.mock.calls.join('')).toContain(why);
+    } finally { err.mockRestore(); }
+    expect(run).not.toHaveBeenCalled();
+  });
 
 test('runDoctorChecks carries both rows', async () => {
   const checks = await runDoctorChecks({ ...makeBaseDeps(), ...deps() });
