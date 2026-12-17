@@ -111,13 +111,22 @@
     "Re-measured on opencode-ai 1.19.6, the engine amicus 4.23.0 ships (2026-12-15, the same rows, flags and states, one read",
     "each): with the flag at 100000 the chair sent 65536 cold and warm and gemini-hydrogen 65536 warm; cold, 1.19.6's bundled",
     "list knows the four seats' rows (limit.output 128000 or more), so they sent 100000; at 64000 every row sent 64000 in both",
-    "states. The bound stays 65536 on 1.19.6."
+    "states. The bound stays 65536 on 1.19.6.",
+    "",
+    "2026-12-17: the minimax alias (MiniMax M4) is bound here so the default bench can seat it in place of",
+    "gemini-hydrogen (owner decision). It is bound FIRST, on its own: a run reads this map from the BASE ref, so",
+    "the change that seats it needs the alias already there. Measured keyless with scripts/probe-max-tokens.js rows",
+    "D42 and D42B (opencode-ai 1.19.6, bare {}, one read each): cold (limit.output 0) the flag reached the wire as",
+    "100000 and 64000 unchanged; on a fetched list (limit.output 524288) the same. So outputBudget 64000 lands",
+    "unclamped on this seat and the 65536 bound, set by the chair, stands. The wire reads say nothing about how M4",
+    "reviews."
   ],
   "outputBudget": 64000,
   "aliases": {
     "glm": "openrouter/z-ai/glm-5.3",
     "qwen": "openrouter/qwen/qwen3.8-27b",
     "gemini-hydrogen": "openrouter/google/gemini-4-hydrogen",
+    "minimax": "openrouter/minimax/minimax-m4",
     "gpt": "openrouter/openai/gpt-6.1-terra",
     "kimi": "openrouter/moonshotai/kimi-k3",
     "deepseek": "openrouter/deepseek/deepseek-v4.1-flash-1017",

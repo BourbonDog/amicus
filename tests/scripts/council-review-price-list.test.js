@@ -103,7 +103,7 @@ async function warm({ env = {}, fetchImpl, map = REPO_MAP, home, fsImpl = fs, os
   const ctx = vm.createContext({
     require: req, fetch: fetchStub, AbortSignal, Buffer,
     console: { log: (m) => out.logs.push(String(m)), error: (m) => out.logs.push(String(m)) },
-    process: { env: { MODELS: 'glm,gemini-hydrogen,gpt,deepseek', CHAIR: 'gemini-pro', XDG_CACHE_HOME: path.join(dir, 'cache'), ...env },
+    process: { env: { MODELS: 'glm,minimax,gpt,deepseek', CHAIR: 'gemini-pro', XDG_CACHE_HOME: path.join(dir, 'cache'), ...env },
       pid: 4242, exit: (c) => out.exits.push(c) },
   });
   try {
@@ -209,16 +209,16 @@ describe("council-review.yml — the engine's price list is on disk before the c
   test('every bench seat is named with its price, resolved as the pre-flight resolves it', async () => {
     const r = await warm();
     try {
-      const seats = ['glm', 'gemini-hydrogen', 'gpt', 'deepseek', 'gemini-pro'];
+      const seats = ['glm', 'minimax', 'gpt', 'deepseek', 'gemini-pro'];
       expect(r.logs.slice(1)).toEqual(seats.map((s) => `  ${s} -> ${REPO_MAP.aliases[s]}: $1.5 in / $7.5 out per million tokens`));
       expect(r.execs).toBe(1);
     } finally { cleanup(r); }
   });
 
   test('a seat the list does not price is named before any spend', async () => {
-    const r = await warm({ fetchImpl: async () => reply(JSON.stringify(list({ omit: ['google/gemini-4-hydrogen'] }))) });
+    const r = await warm({ fetchImpl: async () => reply(JSON.stringify(list({ omit: ['minimax/minimax-m4'] }))) });
     try {
-      expect(warnings(r)).toEqual(['::warning::gemini-hydrogen -> openrouter/google/gemini-4-hydrogen has no price in the '
+      expect(warnings(r)).toEqual(['::warning::minimax -> openrouter/minimax/minimax-m4 has no price in the '
         + "engine's list: its legs will record cost unknown"]);
       expect(fs.existsSync(r.file())).toBe(true);
     } finally { cleanup(r); }

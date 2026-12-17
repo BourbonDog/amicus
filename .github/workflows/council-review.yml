@@ -22,7 +22,7 @@ on:
       models:
         description: Comma-separated amicus model aliases (or full model ids). Every alias must be bound in .github/amicus-ci-aliases.json on the base ref; the pre-flight step fails the run before any spend if one is not. With no map at all it also fails, unless allow_shipped_aliases is true and every alias is one the installed amicus ships (src/utils/curated-models.js). The default bench includes gemini-hydrogen, which amicus does not ship, so a caller that keeps the default bench needs a map that binds it; allow_shipped_aliases does not cover it.
         type: string
-        default: 'glm,gemini-hydrogen,gpt,deepseek'
+        default: 'glm,minimax,gpt,deepseek'
       chair:
         description: Chair model that synthesizes the verdict. Must not sit on the bench — if it appears in models, it is excluded from the bench for the run.
         type: string
@@ -121,7 +121,7 @@ jobs:
       # KEEP THE TWO IN SYNC: changing only the input default above silently
       # leaves every PR on this repo running the old bench, because no
       # pull_request run ever reads it.
-      MODELS: ${{ inputs.models || 'glm,gemini-hydrogen,gpt,deepseek' }}
+      MODELS: ${{ inputs.models || 'glm,minimax,gpt,deepseek' }}
       CHAIR: ${{ inputs.chair || 'gemini-pro' }}
       CRITIC: ${{ inputs.critic || '' }}
       DEBATE: ${{ format('{0}', inputs.debate) }}
@@ -418,6 +418,9 @@ jobs:
           // each): the chair sent 65536 cold and warm, gemini-hydrogen 65536 warm; cold,
           // 1.19.6's bundled list knows the four seats' rows (limit.output 128000 or
           // more), so they sent 100000; at 64000 every row sent 64000 in both states.
+          // 2026-12-17: minimax (minimax/minimax-m4) took gemini-hydrogen's seat. Measured on
+          // 1.19.6 (probe rows D42, D42B): 100000 and 64000 reach it unchanged, cold and on a
+          // fetched list (limit.output 524288), so the chair alone sets the bound.
           // Do not raise this because the chair moved.
           // A static bound on purpose: a runner has no model-catalog.json, so a
           // check that consulted one would test something CI never sees.
@@ -484,7 +487,7 @@ jobs:
           } else if (budget > COLD_CEILING) {
             console.error('::error::outputBudget ' + budget + ' is above ' + COLD_CEILING
               + ', the lowest engine ceiling measured on this bench (the chair'
-              + ' google/gemini-3.1-pro-preview, and gemini-hydrogen on the warm list) — those two, and any seat'
+              + ' google/gemini-3.1-pro-preview) — it, and any seat'
               + ' whose ceiling is lower, would be silently clamped');
             problems++;
           } else if (budget !== declared) {
