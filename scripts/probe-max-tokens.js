@@ -652,6 +652,10 @@ const CASES = [
   // race (header, THE D41 ROWS). Run each with --only, one case per process.
   { id: 'D41', title: 'env 100000 + bare {} (deepseek v4.1 flash 1017, the CI seat)', env: '100000', or: { 'deepseek/deepseek-v4.1-flash-1017': {} }, model: OR('deepseek/deepseek-v4.1-flash-1017'), expect: 'record: max_tokens on the wire, and the row limit.output (0 = an unknown row, the cold state)', want: 'record' },
   { id: 'D41B', title: 'env 64000 + bare {} (deepseek v4.1 flash 1017): the CI budget', env: '64000', or: { 'deepseek/deepseek-v4.1-flash-1017': {} }, model: OR('deepseek/deepseek-v4.1-flash-1017'), expect: 'record: 64000 if the budget lands unclamped', want: 'record' },
+  // 2026-12-17 (the CI bench's minimax seat, MiniMax M4): the same two rows as D41. `--only` reads it cold;
+  // `--only A,D42,D42B` reads it on the list A's engine fetched.
+  { id: 'D42', title: 'env 100000 + bare {} (minimax m4, the CI seat)', env: '100000', or: { 'minimax/minimax-m4': {} }, model: OR('minimax/minimax-m4'), expect: 'record: max_tokens on the wire, and the row limit.output (0 = an unknown row, the cold state)', want: 'record' },
+  { id: 'D42B', title: 'env 64000 + bare {} (minimax m4): the CI budget', env: '64000', or: { 'minimax/minimax-m4': {} }, model: OR('minimax/minimax-m4'), expect: 'record: 64000 if the budget lands unclamped', want: 'record' },
 ];
 
 function wireSummary(wire) {
