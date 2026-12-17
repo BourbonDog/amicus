@@ -14,6 +14,13 @@ All notable changes to Amicus are documented here. Format follows
   refuses it from, a trusted project's included. Measured keyless: `scripts/probe-engine-config.js`.
 - **PRIVACY.md says where the engine's session data is stored.**
 
+### Changed
+
+- **The Council Review workflow's default bench seats MiniMax M4 (`minimax`) in place of Gemini 4 Hydrogen.** The
+  default is now `glm,minimax,gpt,deepseek`; the chair is unchanged. A repository that calls the workflow and relies
+  on the default must bind `minimax` in its `.github/amicus-ci-aliases.json` on the base branch, or the pre-flight
+  fails before any spend.
+
 ## [4.23.0] - 2026-12-15
 
 An engine release. Amicus's engines now keep their sessions in their own database file, `amicus.db`,
