@@ -103,12 +103,14 @@ async function runCase(c, oc, factory, where, doctor) {
     return { outcome: await engineOutcome(c, oc, factory, where.project), warns };
   } finally {
     for (const name of Object.keys(env)) { delete process.env[name]; }
-    for (const file of written) { fs.rmSync(file, { force: true }); }
-    for (const dir of [...ownedFolders(where), ...agentFolders(where)]) { fs.rmSync(dir, { recursive: true, force: true }); }
+    for (const file of written) { fs.rmSync(file, { force: true, maxRetries: 10, retryDelay: 200 }); }
+    for (const dir of [...ownedFolders(where), ...agentFolders(where)]) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
   }
 }
 
 async function inner() {
+  // The runner's own trust settings would decide the project cases (buildKeylessEnv scrubs credentials, not these).
+  for (const name of ['AMICUS_TRUST_PROJECT_CONFIG', 'OPENCODE_DISABLE_PROJECT_CONFIG', 'AMICUS_UNDER_MCP_SERVER']) { delete process.env[name]; }
   if (!sb.assertSandboxed()) { process.exit(1); }
   setTimeout(() => {
     log(`engine-config: FAIL (deadline: the run did not finish within ${RUN_DEADLINE_MS} ms)`);

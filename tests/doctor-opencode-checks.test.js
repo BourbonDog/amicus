@@ -126,6 +126,26 @@ describe('opencode-config row', () => {
     expect(r.message).toBe(`could not check ${file}`);
   });
 
+  test('does not open a config file over 1 MiB', () => {
+    const file = put(`${CONFIG}/opencode.json`, `{"a":"${'x'.repeat(1024 * 1024)}"}`);
+    expect(row().message).toBe(`could not check ${file}`);
+  });
+
+  test.each([['comments', '/*'], ['strings', '"\\']])('stays fast on many unterminated %s', (_n, piece) => {
+    put(`${CONFIG}/opencode.json`, piece.repeat(200000));
+    const started = Date.now();
+    expect(row().status).toBe('warn');
+    expect(Date.now() - started).toBeLessThan(3000);
+  }, 120000);
+
+  test('names both a file that sets permissions and one it could not check', () => {
+    const sets = put(`${CONFIG}/opencode.json`, TOP);
+    const broken = put('.opencode/opencode.json', '{ nope');
+    const r = row();
+    expect(r.message).toContain(sets);
+    expect(r.message).toContain(`could not check ${broken}`);
+  });
+
   test('never quotes the file contents', () => {
     put(`${CONFIG}/opencode.json`, '{"permissions":[],"provider":{"p":{"options":{"apiKey":"sk-secret"}}}}');
     expect(JSON.stringify(row())).not.toContain('sk-secret');
@@ -146,11 +166,21 @@ describe('opencode-config row, project files', () => {
       expect(r.message).toContain(file);
     });
 
-  test('notes, without warning, a project file the engine is told to ignore', () => {
+  test('names an untrusted project file without opening it', () => {
     const file = put('work/project/opencode.json', TOP);
+    const read = jest.spyOn(fs, 'readFileSync');
     const r = row({});
+    const opened = read.mock.calls.map((c) => c[0]);
+    read.mockRestore();
     expect(r.status).toBe('ok');
-    expect(r.message).toContain(`${file} is ignored unless the project is trusted`);
+    expect(r.message).toContain(`not read, because the project is not trusted: ${file} (a run with --trust-project-config reads it)`);
+    expect(opened).not.toContain(file);
+  });
+
+  test('checks the folder --cwd names', () => {
+    const file = put('other/opencode.json', TOP);
+    const r = evaluateOpencodeConfig({ ...deps(trusted, { cwd: project() }), projectDir: path.join(home, 'other') });
+    expect(r.message).toContain(file);
   });
 
   test('does not look above the repository root', () => {
@@ -174,9 +204,27 @@ describe('unreadable database and missing deps', () => {
     expect(r.message).toContain('could not be read');
   });
 
-  test('both rows take no argument', () => {
-    expect(() => [evaluateEngineDb(), evaluateOpencodeConfig()]).not.toThrow();
+  test('both rows take no argument, and then read this process\'s own folders', () => {
+    jest.replaceProperty(process, 'env', { HOME: home, USERPROFILE: home });
+    jest.spyOn(process, 'cwd').mockReturnValue(home);
+    const file = put(`${CONFIG}/opencode.json`, TOP);
+    try {
+      expect(evaluateEngineDb().message).toContain(home);
+      expect(evaluateOpencodeConfig().message).toContain(file);
+    } finally { jest.restoreAllMocks(); }
   });
+});
+
+test('handleDoctor hands the checks the folder --cwd names, and nothing when it is the current one', async () => {
+  const { handleDoctor } = require('../src/cli-handlers-doctor');
+  const seen = [];
+  const run = async (d) => { seen.push(d); return []; };
+  const out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  await handleDoctor({ cwd: home }, run);
+  await handleDoctor({ cwd: process.cwd() }, run);
+  await handleDoctor({ cwd: home, fix: true }, run);
+  out.mockRestore();
+  expect(seen).toEqual([{ projectDir: home }, undefined, { fix: true, projectDir: home }]);
 });
 
 test('runDoctorChecks carries both rows', async () => {

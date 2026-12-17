@@ -24,6 +24,8 @@ const { resolveProjectConfigTrust } = require('./project-config-trust');
 
 const SQLITE_HEADER = 'SQLite format 3\0';
 const AGENT_KEYS = ['agent', 'agents', 'mode'];
+/** A config file past this is reported as unchecked rather than read. */
+const MAX_CONFIG_BYTES = 1024 * 1024;
 
 /** Where the engine looks: the env it is spawned with, its home folder and the project folder. */
 function where(d) {
@@ -67,11 +69,14 @@ function evaluateEngineDb(d = {}) {
   return row('ok', `sessions in ${own}${fsDefault.existsSync(own) ? '' : ' (not created yet)'}`);
 }
 
-/** JSON with comments and trailing commas, as the engine accepts it; strings are left as they are. */
+/**
+ * JSON with comments and trailing commas, as the engine accepts it; strings are left as they are. An unterminated
+ * string or comment is consumed to the end (JSON.parse then rejects it), which keeps both patterns linear.
+ */
 function parseJsonc(text) {
-  const token = /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+  const token = /("(?:\\.|[^"\\])*"?)|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g;
   const bare = text.replace(/^\uFEFF/, '').replace(token, (_m, str) => str || ' ');
-  return JSON.parse(bare.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_m, str) => str || ''));
+  return JSON.parse(bare.replace(/("(?:\\.|[^"\\])*"?)|,(?=\s*[}\]])/g, (_m, str) => str || ''));
 }
 
 const has = (o, key) => Boolean(o) && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, key);
@@ -79,7 +84,11 @@ const has = (o, key) => Boolean(o) && typeof o === 'object' && Object.prototype.
 /** 'sets' or 'none' for `permissions`; 'unchecked' for a file that is there but cannot be read or parsed. */
 function permissionsIn(file) {
   let config;
-  try { config = parseJsonc(fsDefault.readFileSync(file, 'utf8')); } catch (err) {
+  try {
+    const stat = fsDefault.statSync(file);
+    if (!stat.isFile() || stat.size > MAX_CONFIG_BYTES) { return 'unchecked'; }
+    config = parseJsonc(fsDefault.readFileSync(file, 'utf8'));
+  } catch (err) {
     return err.code === 'ENOENT' || err.code === 'ENOTDIR' ? 'none' : 'unchecked';
   }
   if (has(config, 'permissions')) { return 'sets'; }
@@ -113,20 +122,30 @@ function evaluateOpencodeConfig(d = {}) {
   const at = where(d);
   const trusted = resolveProjectConfigTrust({ env: at.env, configPath: at.configPath }).trusted;
   const always = [...new Set(userFiles(at))];
-  const project = projectFiles(at.cwd).filter((f) => !always.includes(f));
+  const project = projectFiles(d.projectDir || at.cwd).filter((f) => !always.includes(f));
   const read = [...always, ...(trusted ? project : [])].map((file) => ({ file, state: permissionsIn(file) }));
   const names = (state) => read.filter((r) => r.state === state).map((r) => r.file);
   const found = names('sets');
   const unchecked = names('unchecked');
   const row = (status, message, hint = null) => ({ id: 'opencode-config', name: 'OpenCode config', status, message, hint });
+  const couldNot = unchecked.length > 0 ? `could not check ${unchecked.join(', ')}` : '';
   if (found.length > 0) {
-    return row('warn', `OpenCode 2 \`permissions\` in ${found.join(', ')}: Amicus's engine (OpenCode 1.x) refuses it, so runs fail`,
+    return row('warn', `OpenCode 2 \`permissions\` in ${found.join(', ')}: Amicus's engine (OpenCode 1.x) refuses it, so runs fail${couldNot && `; ${couldNot}`}`,
       'rewrite those rules as 1.x `permission` rules, or remove them');
   }
-  if (unchecked.length > 0) { return row('warn', `could not check ${unchecked.join(', ')}`, 'make sure the file is readable JSON'); }
-  const ignored = trusted ? [] : project.filter((f) => permissionsIn(f) === 'sets');
-  const note = ignored.length > 0 ? `; ${ignored.join(', ')} is ignored unless the project is trusted` : '';
+  if (couldNot) { return row('warn', couldNot, 'make sure the file is readable JSON under 1 MiB'); }
+  // An untrusted project's files are named, never opened: they are the repository's content, not the user's.
+  const unread = trusted ? [] : project.filter((f) => fsDefault.existsSync(f));
+  const note = unread.length > 0
+    ? `; not read, because the project is not trusted: ${unread.join(', ')} (a run with --trust-project-config reads it)` : '';
   return row('ok', `no OpenCode 2 \`permissions\` setting found${note}`);
+}
+
+/** The deps `amicus doctor` adds for these rows: --cwd, when it names another folder. */
+function doctorDeps(args) {
+  const other = args.cwd && path.resolve(args.cwd) !== process.cwd() ? { projectDir: path.resolve(args.cwd) } : {};
+  const deps = { ...(args.fix ? { fix: true } : {}), ...other };
+  return Object.keys(deps).length > 0 ? deps : undefined;
 }
 
 /** Both rows, each guarded on its own, for cli-handlers-doctor.js (which is at its line limit). */
@@ -137,4 +156,4 @@ function rows(d, guard) {
   ];
 }
 
-module.exports = { evaluateEngineDb, evaluateOpencodeConfig, rows };
+module.exports = { evaluateEngineDb, evaluateOpencodeConfig, rows, doctorDeps };

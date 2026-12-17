@@ -957,7 +957,7 @@ evals/
 | `utils/doctor-key-auth-check.js` | The `key-auth` doctor row (issue #210), split out of src/cli-handlers-doctor.js | `evaluateKeyAuth()`, `classifyProbeFailure()`, `probeApiKey()`, `probeOpenRouterCredit()`, `liveProbesDisabled()` |
 | `utils/doctor-local-providers-check.js` | The `local-providers` doctor check (v4.2 §4.7 C8), split out of | `evaluateLocalProviders()` |
 | `utils/doctor-mcp-checks.js` | B14/Task 4.3: the two MCP-registration doctor checks ('mcp' and | `evaluateMcpRegistration()`, `evaluateLegacyMcpEntry()` |
-| `utils/doctor-opencode-checks.js` | The two doctor rows about what Amicus's engine shares with an OpenCode on the same machine | `evaluateEngineDb()`, `evaluateOpencodeConfig()`, `rows()` |
+| `utils/doctor-opencode-checks.js` | The two doctor rows about what Amicus's engine shares with an OpenCode on the same machine | `evaluateEngineDb()`, `evaluateOpencodeConfig()`, `rows()`, `doctorDeps()` |
 | `utils/doctor-output-budget-check.js` | #218 PR 2: the 'output-budget' doctor row. | `evaluateOutputBudget()` |
 | `utils/doctor-summary.js` | Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the | `summarizeDoctor()` |
 | `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
