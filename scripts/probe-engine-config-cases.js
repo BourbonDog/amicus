@@ -40,6 +40,23 @@ const CASES = [
   { id: 'trusted-parent', stops: true, trusted: true, files: { 'home/opencode.json': top } },
   { id: 'trusted-project-config-json', stops: false, trusted: true, files: { 'project/config.json': top } },
   { id: 'trusted-above-git', stops: false, trusted: true, files: { 'project/.git/HEAD': 'ref: refs/heads/main', 'project/.git/config': '[core]', 'project/.git/objects/.keep': '', 'project/.git/refs/heads/.keep': '', 'home/opencode.json': top } },
+  { id: 'trusted-dot-opencode-jsonc', stops: true, trusted: true, files: { 'project/.opencode/opencode.jsonc': top } },
+  { id: 'trusted-mid-parent', stops: true, trusted: true, work: 'a/b', files: { 'project/a/opencode.json': top } },
+  { id: 'trusted-mid-dot-opencode', stops: true, trusted: true, work: 'a/b', files: { 'project/a/.opencode/opencode.json': top } },
+  { id: 'trusted-mid-dot-opencode-jsonc', stops: true, trusted: true, work: 'a/b', files: { 'project/a/.opencode/opencode.jsonc': top } },
+  { id: 'bad-json', stops: true, files: { 'xdg/opencode.json': '{"oops"' } },
+  { id: 'bad-config-json', stops: true, files: { 'xdg/config.json': '{"oops"' } },
+  { id: 'bad-legacy', stops: true, files: { 'legacy/opencode.json': '{"oops"' } },
+  { id: 'bad-dir', stops: true, files: { 'dir/opencode.json': '{"oops"' }, env: { OPENCODE_CONFIG_DIR: 'dir' } },
+  { id: 'bad-file', stops: true, files: { 'file/custom.json': '{"oops"' }, env: { OPENCODE_CONFIG: 'file/custom.json' } },
+  { id: 'bad-project', stops: true, trusted: true, files: { 'project/opencode.json': '{"oops"' } },
+  { id: 'bad-project-dot-opencode', stops: true, trusted: true, files: { 'project/.opencode/opencode.json': '{"oops"' } },
+  { id: 'empty-file', stops: false, files: { 'xdg/opencode.json': '' } },
+  { id: 'blank-file', stops: true, files: { 'xdg/opencode.json': ' \n\t\n' } },
+  { id: 'comment-only', stops: true, files: { 'xdg/opencode.jsonc': '// nothing yet\n' } },
+  { id: 'bom', stops: false, files: { 'xdg/opencode.json': '\uFEFF{}' } },
+  { id: 'env-substitution', stops: false, files: { 'xdg/opencode.json': '{"snapshot": {env:PROBE_UNSET_BOOL}false}' } },
+  { id: 'empty-legacy', stops: false, files: { 'legacy/opencode.json': '' } },
 ];
 
 module.exports = { CASES };

@@ -279,7 +279,7 @@ function renderHuman(checks, degrades = []) {
 async function handleDoctor(args, runChecks = runDoctorChecks) {
   const useJson = !!args.json;
   const cwd = require('./utils/validators').validateCwdPath(args.cwd); // a mistyped --cwd checks nothing
-  if (!cwd.valid) { process.stderr.write(`${cwd.error}\n`); return 1; }
+  if (!cwd.valid) { return require('./utils/error-doc').failJson(useJson, { code: 'BAD_ARGS', message: cwd.error }); }
   const checks = await runChecks(require('./utils/doctor-opencode-checks').doctorDeps(args)); // #56 --fix, --cwd
   // v4.6 Plan 3: collect once, both paths consume — the shared degrade/heal
   // vocabulary (spec §4/§6). Never affects the exit-code logic below.

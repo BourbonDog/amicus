@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * Keyless probe, BourbonDog/amicus issue 364: which OpenCode 2 `permissions` settings stop the engine amicus runs?
+ * Keyless probe, BourbonDog/amicus issue 364: which OpenCode 2 `permissions` settings, and which broken config
+ * files, stop the engine amicus runs?
  *
  * Each case writes its files into a fresh sandbox home, starts an engine through amicus's OWN start path
  * (src/opencode-client.js :: startServer), creates a session and sends one prompt. The outcome is `runs` or the
@@ -54,7 +55,8 @@ function roots() {
 }
 
 /** Folders a case may create: each is marked as prepared (no npm install on start) and removed whole afterwards. */
-const ownedFolders = (where) => [where.legacy, where.dir, where.file, path.join(where.project, '.opencode'), path.join(where.project, '.git')];
+const ownedFolders = (where) => [where.legacy, where.dir, where.file, path.join(where.project, '.opencode'), path.join(where.project, '.git'),
+  path.join(where.project, 'a', '.opencode')];
 /** Inside the global folder, which stays seeded for the whole run. */
 const agentFolders = (where) => [path.join(where.xdg, 'agent'), path.join(where.xdg, 'agents')];
 
@@ -99,12 +101,14 @@ async function runCase(c, oc, factory, where, doctor) {
   try {
     plant(c.files, where, written);
     Object.assign(process.env, env);
-    const warns = doctor({ opencodeWhere: { env: { ...process.env }, home: process.env.HOME, cwd: where.project } }).status === 'error';
-    return { outcome: await engineOutcome(c, oc, factory, where.project), warns };
+    const directory = c.work ? path.join(where.project, c.work) : where.project;
+    fs.mkdirSync(directory, { recursive: true });
+    const warns = doctor({ opencodeWhere: { env: { ...process.env }, home: process.env.HOME, cwd: directory } }).status === 'error';
+    return { outcome: await engineOutcome(c, oc, factory, directory), warns };
   } finally {
     for (const name of Object.keys(env)) { delete process.env[name]; }
     for (const file of written) { fs.rmSync(file, { force: true, maxRetries: 10, retryDelay: 200 }); }
-    for (const dir of [...ownedFolders(where), ...agentFolders(where)]) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+    for (const dir of [...ownedFolders(where), ...agentFolders(where), path.join(where.project, 'a')]) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
   }
 }
 
@@ -127,11 +131,16 @@ async function inner() {
   };
   log(`engine: ${JSON.stringify(sb.engineHeader())}`);
   const where = roots();
+  // A trusted project's configs are looked for up to the repository root: without one at the sandbox home the
+  // walk would leave the sandbox and read the host's files above it.
+  for (const dir of ['objects', 'refs/heads']) { fs.mkdirSync(path.join(where.home, '.git', ...dir.split('/')), { recursive: true }); }
+  fs.writeFileSync(path.join(where.home, '.git', 'HEAD'), 'ref: refs/heads/main');
+  fs.writeFileSync(path.join(where.home, '.git', 'config'), '[core]');
   const { evaluateOpencodeConfig } = require('../src/utils/doctor-opencode-checks');
   const failed = [];
   for (const c of CASES) {
     const { outcome, warns } = await runCase(c, oc, factory, where, evaluateOpencodeConfig);
-    const refused = /permissions|Configuration is invalid|ConfigInvalid/i.test(outcome);
+    const refused = /permissions|Configuration is invalid|ConfigInvalid|not valid JSON|ConfigJsonError/i.test(outcome);
     const ok = refused === c.stops && warns === c.stops && (c.stops || outcome === 'runs');
     if (!ok) { failed.push(c.id); }
     log(`case ${c.id}: ${ok ? 'PASS' : 'FAIL'} doctor=${warns ? 'error' : 'ok'} engine=${outcome}`);

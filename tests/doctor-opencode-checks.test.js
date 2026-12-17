@@ -118,13 +118,27 @@ describe('opencode-config row', () => {
     expect(row().status).toBe('ok');
   });
 
-  test.each([['does not parse', '{ this is not json'], ['is a directory', null]])('says it could not check a file that %s', (_n, text) => {
-    const file = path.join(home, '.config', 'opencode', 'opencode.json');
-    if (text === null) { fs.mkdirSync(file, { recursive: true }); } else { put(`${CONFIG}/opencode.json`, text); }
-    const r = row();
-    expect(r.status).toBe('warn');
-    expect(r.message).toBe(`could not check ${file}`);
+  test.each([['broken JSON', '{ this is not json'], ['only blank space', ' \n\t'], ['only a comment', '// nothing yet\n']])(
+    'is an error for a file holding %s, which the engine refuses (measured)', (_n, text) => {
+      const file = put(`${CONFIG}/opencode.json`, text);
+      const r = row();
+      expect(r.status).toBe('error');
+      expect(r.message).toContain(`${file} is not valid JSON`);
+    });
+
+  test('stays ok for an empty file (measured)', () => {
+    put(`${CONFIG}/opencode.json`, '');
+    expect(row().status).toBe('ok');
   });
+
+  test.each([['is a directory', null], ['uses a substitution only the engine can resolve', '{"snapshot": {env:X}false}']])(
+    'says it could not check a file that %s', (_n, text) => {
+      const file = path.join(home, '.config', 'opencode', 'opencode.json');
+      if (text === null) { fs.mkdirSync(file, { recursive: true }); } else { put(`${CONFIG}/opencode.json`, text); }
+      const r = row();
+      expect(r.status).toBe('warn');
+      expect(r.message).toBe(`could not check ${file}`);
+    });
 
   test('does not open a config file over 1 MiB', () => {
     const file = put(`${CONFIG}/opencode.json`, `{"a":"${'x'.repeat(1024 * 1024)}"}`);
@@ -134,16 +148,16 @@ describe('opencode-config row', () => {
   test.each([['comments', '/*'], ['strings', '"\\']])('stays fast on many unterminated %s', (_n, piece) => {
     put(`${CONFIG}/opencode.json`, piece.repeat(200000));
     const started = Date.now();
-    expect(row().status).toBe('warn');
+    expect(row().status).toBe('error');
     expect(Date.now() - started).toBeLessThan(3000);
   }, 120000);
 
-  test('names both a file that sets permissions and one it could not check', () => {
+  test('names both a file that sets permissions and one that does not parse', () => {
     const sets = put(`${CONFIG}/opencode.json`, TOP);
     const broken = put('.opencode/opencode.json', '{ nope');
     const r = row();
     expect(r.message).toContain(sets);
-    expect(r.message).toContain(`could not check ${broken}`);
+    expect(r.message).toContain(`${broken} is not valid JSON`);
   });
 
   test('never quotes the file contents', () => {
@@ -276,6 +290,31 @@ test.each([['a folder that is not there', 'nope', 'does not exist'], ['a file', 
     } finally { err.mockRestore(); }
     expect(run).not.toHaveBeenCalled();
   });
+
+test('--json reports a refused --cwd as an error document', async () => {
+  const { handleDoctor } = require('../src/cli-handlers-doctor');
+  const out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  let printed;
+  try {
+    expect(await handleDoctor({ cwd: path.join(home, 'nope'), json: true }, async () => [])).toBe(1);
+    printed = out.mock.calls.join('');
+  } finally { out.mockRestore(); }
+  expect(JSON.parse(printed).error).toMatchObject({ code: 'BAD_ARGS', message: expect.stringContaining('does not exist') });
+});
+
+test('the shared doctor fixture touches no file outside its throwaway home', () => {
+  const base = makeBaseDeps();
+  const seen = [];
+  const spies = ['existsSync', 'statSync', 'readFileSync', 'openSync'].map((name) => {
+    const real = fs[name];
+    return jest.spyOn(fs, name).mockImplementation((...a) => { seen.push(String(a[0])); return real(...a); });
+  });
+  try {
+    evaluateOpencodeConfig(base);
+    evaluateEngineDb(base);
+  } finally { spies.forEach((s) => s.mockRestore()); }
+  expect(seen.filter((p) => !p.includes('no-such-home'))).toEqual([]);
+});
 
 test('runDoctorChecks carries both rows', async () => {
   const checks = await runDoctorChecks({ ...makeBaseDeps(), ...deps() });

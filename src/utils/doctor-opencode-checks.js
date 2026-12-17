@@ -7,7 +7,7 @@
  * opencode.db an interactive resume of an older session opens, is a database at all. It reads the
  * SQLite header only, so a file another OpenCode converted to its own format still reads as fine.
  *
- * `opencode-config`: an OpenCode 2 `permissions` setting, which stops the 1.x engine. The files and
+ * `opencode-config`: an OpenCode 2 `permissions` setting or invalid JSON, either of which stops the 1.x engine. The files and
  * keys are the measured ones (scripts/probe-engine-config.js): the global config folder stops the
  * engine at start; ~/.opencode, OPENCODE_CONFIG_DIR, OPENCODE_CONFIG and a TRUSTED project's files let it
  * start and then fail at session creation. Agent markdown files do no harm, and a project's files are
@@ -30,7 +30,7 @@ const MAX_CONFIG_BYTES = 1024 * 1024;
 /** Where the engine looks: the env it is spawned with, its home folder and the project folder. */
 function where(d) {
   const cwd = d.getCwd && d.getCwd();
-  if (d.opencodeWhere) { return cwd ? { ...d.opencodeWhere, cwd } : d.opencodeWhere; }
+  if (d.opencodeWhere) { return { cwd, ...d.opencodeWhere }; } // a test's own cwd wins
   const env = d.env || process.env;
   return { env, home: engineHomeDir(env, process.platform) || os.homedir(), cwd: cwd || process.cwd() };
 }
@@ -86,16 +86,22 @@ function parseJsonc(text) {
 
 const has = (o, key) => Boolean(o) && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, key);
 
-/** 'sets' or 'none' for `permissions`; 'unchecked' for a file that is there but cannot be read or parsed. */
-function permissionsIn(file) {
-  let config;
+/**
+ * 'sets' or 'none' for `permissions`; 'invalid' for JSON the engine refuses; 'unchecked' for a file that is there
+ * but cannot be read, or that only the engine's `{env:}`/`{file:}` substitution could make parse.
+ */
+function stateOf(file) {
+  let text;
   try {
     const stat = fsDefault.statSync(file);
     if (!stat.isFile() || stat.size > MAX_CONFIG_BYTES) { return 'unchecked'; }
-    config = parseJsonc(fsDefault.readFileSync(file, 'utf8'));
+    if (stat.size === 0) { return 'none'; } // measured: the engine accepts an empty file, not a blank one
+    text = fsDefault.readFileSync(file, 'utf8');
   } catch (err) {
     return err.code === 'ENOENT' || err.code === 'ENOTDIR' ? 'none' : 'unchecked';
   }
+  let config;
+  try { config = parseJsonc(text); } catch { return /\{(env|file):/.test(text) ? 'unchecked' : 'invalid'; }
   if (has(config, 'permissions')) { return 'sets'; }
   const onAgent = AGENT_KEYS.some((key) => has(config, key) && Object.values(config[key] || {}).some((a) => has(a, 'permissions')));
   return onAgent ? 'sets' : 'none';
@@ -128,17 +134,22 @@ function evaluateOpencodeConfig(d = {}) {
   const trusted = resolveProjectConfigTrust({ env: at.env, configPath: at.configPath }).trusted;
   const always = [...new Set(userFiles(at))];
   const project = projectFiles(at.cwd).filter((f) => !always.includes(f));
-  const read = [...always, ...(trusted ? project : [])].map((file) => ({ file, state: permissionsIn(file) }));
+  const read = [...always, ...(trusted ? project : [])].map((file) => ({ file, state: stateOf(file) }));
   const names = (state) => read.filter((r) => r.state === state).map((r) => r.file);
   const found = names('sets');
+  const invalid = names('invalid');
   const unchecked = names('unchecked');
   const row = (status, message, hint = null) => ({ id: 'opencode-config', name: 'OpenCode config', status, message, hint });
   const couldNot = unchecked.length > 0 ? `could not check ${unchecked.join(', ')}` : '';
-  if (found.length > 0) {
-    return row('error', `OpenCode 2 \`permissions\` in ${found.join(', ')}: Amicus's engine (OpenCode 1.x) refuses it, so runs fail${couldNot && `; ${couldNot}`}`,
-      'rewrite those rules as 1.x `permission` rules, or remove them');
+  const stops = [
+    found.length > 0 ? `OpenCode 2 \`permissions\` in ${found.join(', ')}: Amicus's engine (OpenCode 1.x) refuses it, so runs fail` : '',
+    invalid.length > 0 ? `${invalid.join(', ')} is not valid JSON, so runs fail` : '',
+  ].filter(Boolean);
+  if (stops.length > 0) {
+    return row('error', [...stops, couldNot].filter(Boolean).join('; '),
+      found.length > 0 ? 'rewrite those rules as 1.x `permission` rules, or remove them' : 'fix the JSON, or move the file aside');
   }
-  if (couldNot) { return row('warn', couldNot, 'make sure the file is readable JSON under 1 MiB'); }
+  if (couldNot) { return row('warn', couldNot, 'make sure the file is a readable JSON file under 1 MiB'); }
   // An untrusted project's files are named, never opened: they are the repository's content, not the user's.
   const unread = trusted ? [] : project.filter((f) => fsDefault.existsSync(f));
   const note = unread.length > 0

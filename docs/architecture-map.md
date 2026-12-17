@@ -593,7 +593,7 @@ scripts/
 ├── probe-council-agents.js  # Spec 2026-09-11 §4 — the ENGINE side of the council agents (ruling P2-R21).
 ├── probe-darwin-extract.js
 ├── probe-engine-config-cases.js  # The config layouts scripts/probe-engine-config.js measures. A file key is `<root>/<path>`; the roots are
-├── probe-engine-config.js  # Keyless probe, BourbonDog/amicus issue 364: which OpenCode 2 `permissions` settings stop the engine amicus runs?
+├── probe-engine-config.js  # Keyless probe, BourbonDog/amicus issue 364: which OpenCode 2 `permissions` settings, and which broken config
 ├── probe-engine-db.js  # Keyless probe, BourbonDog/amicus issue 364 step 1: do the engines amicus starts really keep their sessions in
 ├── probe-max-tokens.js  # Wire probe for issue #218: what max_tokens / reasoning / thinking does the
 ├── probe-mcp-tree.js  # #307 step 3b, Task 4 (GATE) — does an MCP-started review run get the repository copy, at zero spend?
