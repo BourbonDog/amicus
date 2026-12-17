@@ -41,8 +41,9 @@
  * read each): the chair sent 65536 cold and warm and gemini-hydrogen 65536 warm; cold,
  * 1.19.6's bundled list knows the four seats' rows, so they sent 100000; at 64000 every row
  * sent 64000 in both states. So 65536 binds in both states, on both engines;
- * do not raise the bound because the chair moved. Raising past 65536 needs a fresh
- * measurement of the chair's row and gemini-hydrogen's, cold and warm.
+ * do not raise the bound because the chair moved. 2026-12-17: minimax (`minimax/minimax-m4`)
+ * took gemini-hydrogen's seat; 100000 reaches it unchanged (probe row D42, opencode-ai
+ * 1.19.6), so raising past 65536 needs a fresh measurement of the chair's row, cold and warm.
  *
  * A STATIC bound on purpose: a runner never writes `model-catalog.json`, so a test
  * that consulted a catalog would prove something CI never sees.
@@ -94,8 +95,8 @@ describe('CI council bench config (.github/amicus-ci-aliases.json)', () => {
 
   test('the budget is at or under the lowest COLD engine ceiling on the bench', () => {
     // MUTANT "CHAIRCLAMP": raise the map to 100000. The chair is silently clamped
-    // to 65536 (measured on the wire), and so is any seat whose ceiling is lower
-    // (gemini-hydrogen is unmeasured), and a run stops reserving one number.
+    // to 65536 (measured on the wire), and so is any seat whose ceiling is lower,
+    // and a run stops reserving one number.
     expect(map().outputBudget).toBeLessThanOrEqual(COLD_CEILING);
   });
 
