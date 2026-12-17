@@ -11,7 +11,7 @@ All notable changes to Amicus are documented here. Format follows
   (BourbonDog/amicus issue 364). The `Engine database` row prints the path of `amicus.db` and warns when it, or
   the shared `opencode.db`, is not a SQLite database (header only: it cannot tell an OpenCode 2 conversion).
   The `OpenCode config` row warns about an OpenCode 2 `permissions` setting in any file the 1.19.6 engine
-  refuses it from. Measured keyless: `scripts/probe-engine-config.js`.
+  refuses it from, a trusted project's included. Measured keyless: `scripts/probe-engine-config.js`.
 - **PRIVACY.md says where the engine's session data is stored.**
 
 ## [4.23.0] - 2026-12-15
@@ -245,7 +245,7 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   GitHub-hosted runner and leaves a check run, a pull-request comment and a `council-run` evidence
   artifact (on a cancelled run, a `spend-ledger` artifact) in the repository that runs it; anyone
   who can read the repository can download the artifacts for the retention period. The copy of the
-  pull request's files is not uploaded. The policy's effective date is December 13, 2026, and the
+  pull request's files is not uploaded. The policy's effective date became December 13, 2026, and the
   site's privacy page now has PRIVACY.md's "Engine preparation" section too.
 
 ### Fixed

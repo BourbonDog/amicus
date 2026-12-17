@@ -1,7 +1,9 @@
 /**
  * The config layouts scripts/probe-engine-config.js measures. A file key is `<root>/<path>`; the roots are
  * `xdg` (the global config folder), `legacy` (~/.opencode), `dir` (OPENCODE_CONFIG_DIR), `file` (OPENCODE_CONFIG)
- * and `project` (the working folder). `stops` marks the cases the pinned engine refuses (measured).
+ * `project` (the working folder) and `home` (its parent). `trusted` runs the case with the project trusted
+ * (AMICUS_TRUST_PROJECT_CONFIG=1); without it amicus tells the engine to ignore project configs.
+ * `stops` marks the cases the pinned engine refuses (measured).
  */
 
 'use strict';
@@ -32,6 +34,12 @@ const CASES = [
   { id: 'dir-jsonc', stops: true, files: { 'dir/opencode.jsonc': top }, env: { OPENCODE_CONFIG_DIR: 'dir' } },
   { id: 'dir-config-json', stops: false, files: { 'dir/config.json': top }, env: { OPENCODE_CONFIG_DIR: 'dir' } },
   { id: 'project', stops: false, files: { 'project/opencode.json': top } },
+  { id: 'trusted-project', stops: true, trusted: true, files: { 'project/opencode.json': top } },
+  { id: 'trusted-project-jsonc', stops: true, trusted: true, files: { 'project/opencode.jsonc': top } },
+  { id: 'trusted-dot-opencode', stops: true, trusted: true, files: { 'project/.opencode/opencode.json': top } },
+  { id: 'trusted-parent', stops: true, trusted: true, files: { 'home/opencode.json': top } },
+  { id: 'trusted-project-config-json', stops: false, trusted: true, files: { 'project/config.json': top } },
+  { id: 'trusted-above-git', stops: false, trusted: true, files: { 'project/.git/HEAD': 'ref: refs/heads/main', 'project/.git/config': '[core]', 'project/.git/objects/.keep': '', 'project/.git/refs/heads/.keep': '', 'home/opencode.json': top } },
 ];
 
 module.exports = { CASES };

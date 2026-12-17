@@ -29,6 +29,10 @@ describe('privacy policy pages', () => {
     expect(collapse(siteItem[1].replace(/<[^>]*>/g, ''))).toBe(collapse(mdItem[1].replace(/`/g, '')));
   });
 
+  test('the bullet points at the OPENCODE_DB of the time, not of today', () => {
+    expect(collapse(md)).toContain('the file your `OPENCODE_DB` named when the session was made');
+  });
+
   test("the site has an Engine preparation section between Update checks and Children's privacy", () => {
     const headings = [...html.matchAll(/<h2>(.*?)<\/h2>/g)].map((m) => m[1]);
     const i = headings.indexOf('Engine preparation');

@@ -13,7 +13,7 @@ let home;
 beforeEach(() => { home = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-doctor-oc-')); });
 afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
-const deps = (env = {}) => ({ opencodeWhere: { env, home } });
+const deps = (env = {}, more = {}) => ({ opencodeWhere: { env, home, configPath: path.join(home, 'amicus.json'), ...more } });
 const put = (rel, text) => {
   const file = path.join(home, ...rel.split('/'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -112,16 +112,70 @@ describe('opencode-config row', () => {
     [`${CONFIG}/opencode.json`, '{"permission":{"edit":"deny"}}'],
     [`${CONFIG}/opencode.json`, '{"agent":{"x":{"permission":{}}}}'],
     ['.opencode/config.json', TOP], // the engine does not read this one (measured)
-    [`${CONFIG}/opencode.json`, '{ this is not json'],
     [`${CONFIG}/opencode.json`, '[1,2]'],
   ])('stays ok for %s holding %s', (rel, text) => {
     put(rel, text);
     expect(row().status).toBe('ok');
   });
 
+  test.each([['does not parse', '{ this is not json'], ['is a directory', null]])('says it could not check a file that %s', (_n, text) => {
+    const file = path.join(home, '.config', 'opencode', 'opencode.json');
+    if (text === null) { fs.mkdirSync(file, { recursive: true }); } else { put(`${CONFIG}/opencode.json`, text); }
+    const r = row();
+    expect(r.status).toBe('warn');
+    expect(r.message).toBe(`could not check ${file}`);
+  });
+
   test('never quotes the file contents', () => {
     put(`${CONFIG}/opencode.json`, '{"permissions":[],"provider":{"p":{"options":{"apiKey":"sk-secret"}}}}');
     expect(JSON.stringify(row())).not.toContain('sk-secret');
+  });
+});
+
+describe('opencode-config row, project files', () => {
+  const trusted = { AMICUS_TRUST_PROJECT_CONFIG: '1' };
+  const project = () => path.join(home, 'work', 'project');
+  const row = (env, cwd = project()) => evaluateOpencodeConfig(deps(env, { cwd }));
+  beforeEach(() => { fs.mkdirSync(project(), { recursive: true }); });
+
+  test.each(['work/project/opencode.json', 'work/project/opencode.jsonc', 'work/project/.opencode/opencode.json', 'work/opencode.json'])(
+    'warns for %s when the project is trusted', (rel) => {
+      const file = put(rel, TOP);
+      const r = row(trusted);
+      expect(r.status).toBe('warn');
+      expect(r.message).toContain(file);
+    });
+
+  test('notes, without warning, a project file the engine is told to ignore', () => {
+    const file = put('work/project/opencode.json', TOP);
+    const r = row({});
+    expect(r.status).toBe('ok');
+    expect(r.message).toContain(`${file} is ignored unless the project is trusted`);
+  });
+
+  test('does not look above the repository root', () => {
+    fs.mkdirSync(path.join(project(), '.git'));
+    put('work/opencode.json', TOP);
+    expect(row(trusted).status).toBe('ok');
+  });
+
+  test('reads the trust setting from the amicus config', () => {
+    fs.writeFileSync(path.join(home, 'amicus.json'), '{"trustProjectConfig":true}');
+    put('work/project/opencode.json', TOP);
+    expect(row({}).status).toBe('warn');
+  });
+});
+
+describe('unreadable database and missing deps', () => {
+  test.each(['amicus.db', 'opencode.db'])('a directory where %s should be is a warning, not an error', (name) => {
+    fs.mkdirSync(path.join(home, '.local', 'share', 'opencode', name), { recursive: true });
+    const r = evaluateEngineDb(deps());
+    expect(r.status).toBe('warn');
+    expect(r.message).toContain('could not be read');
+  });
+
+  test('both rows take no argument', () => {
+    expect(() => [evaluateEngineDb(), evaluateOpencodeConfig()]).not.toThrow();
   });
 });
 

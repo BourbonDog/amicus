@@ -9,8 +9,9 @@
  *
  * `opencode-config`: an OpenCode 2 `permissions` setting, which stops the 1.x engine. The files and
  * keys are the measured ones (scripts/probe-engine-config.js): the global config folder stops the
- * engine at start; ~/.opencode, OPENCODE_CONFIG_DIR and OPENCODE_CONFIG let it start and then fail
- * at session creation; agent markdown files and project configs do no harm.
+ * engine at start; ~/.opencode, OPENCODE_CONFIG_DIR, OPENCODE_CONFIG and a TRUSTED project's files let it
+ * start and then fail at session creation. Agent markdown files do no harm, and a project's files are
+ * ignored while the project is untrusted (utils/project-config-trust.js).
  */
 'use strict';
 
@@ -19,46 +20,48 @@ const os = require('os');
 const path = require('path');
 const { ENGINE_DB_NAME, ENGINE_DB_ENV } = require('./engine-db');
 const { engineHomeDir } = require('../council/tool-output-glob');
+const { resolveProjectConfigTrust } = require('./project-config-trust');
 
 const SQLITE_HEADER = 'SQLite format 3\0';
 const AGENT_KEYS = ['agent', 'agents', 'mode'];
 
-/** Where the engine looks: the env it is spawned with and its home folder. */
+/** Where the engine looks: the env it is spawned with, its home folder and the project folder. */
 function where(d) {
   if (d.opencodeWhere) { return d.opencodeWhere; }
   const env = d.env || process.env;
-  return { env, home: engineHomeDir(env, process.platform) || os.homedir() };
+  return { env, home: engineHomeDir(env, process.platform) || os.homedir(), cwd: d.getCwd ? d.getCwd() : process.cwd() };
 }
 
-/** True only for a file that exists, is not empty, and does not start as a SQLite database does. */
-function notADatabase(file) {
+/** Why a file cannot be used as the engine's database, or null. Absent and empty files are fine. */
+function databaseProblem(file) {
   let fd;
   try {
     fd = fsDefault.openSync(file, 'r');
     const head = Buffer.alloc(SQLITE_HEADER.length);
     const read = fsDefault.readSync(fd, head, 0, head.length, 0);
-    return read > 0 && head.toString('latin1', 0, read) !== SQLITE_HEADER;
+    return read > 0 && head.toString('latin1', 0, read) !== SQLITE_HEADER ? 'is not a SQLite database' : null;
   } catch (err) {
-    if (err.code === 'ENOENT') { return false; }
-    throw err;
+    return err.code === 'ENOENT' ? null : `could not be read (${err.code})`;
   } finally {
     if (fd !== undefined) { fsDefault.closeSync(fd); }
   }
 }
 
-function evaluateEngineDb(d) {
+function evaluateEngineDb(d = {}) {
   const { env, home } = where(d);
   const dataDir = path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'opencode');
   const own = path.join(dataDir, ENGINE_DB_NAME);
   const sharedName = env[ENGINE_DB_ENV] || 'opencode.db';
   const shared = path.resolve(dataDir, sharedName);
   const row = (status, message, hint = null) => ({ id: 'engine-db', name: 'Engine database', status, message, hint });
-  if (notADatabase(own)) {
-    return row('warn', `${own} is not a SQLite database, so the engine cannot start`,
-      'move the file aside; the engine makes a new one, and `amicus continue` still works from Amicus\'s own session files');
+  const ownProblem = databaseProblem(own);
+  if (ownProblem) {
+    return row('warn', `${own} ${ownProblem}, so the engine cannot start`,
+      'move it aside; the engine makes a new file, and `amicus continue` still works from Amicus\'s own session files');
   }
-  if (sharedName !== ':memory:' && notADatabase(shared)) {
-    return row('warn', `sessions in ${own}; ${shared} is not a SQLite database, which breaks an interactive resume of a session made before Amicus kept its own`,
+  const sharedProblem = sharedName === ':memory:' ? null : databaseProblem(shared);
+  if (sharedProblem) {
+    return row('warn', `sessions in ${own}; ${shared} ${sharedProblem}, which breaks an interactive resume of a session made before Amicus kept its own`,
       'use `amicus continue <id> --prompt "…"` or `amicus resume <id> --no-ui` for those sessions');
   }
   return row('ok', `sessions in ${own}${fsDefault.existsSync(own) ? '' : ' (not created yet)'}`);
@@ -73,30 +76,57 @@ function parseJsonc(text) {
 
 const has = (o, key) => Boolean(o) && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, key);
 
-/** A file that is absent or does not parse gives false: the engine reports those itself. */
-function hasPermissions(file) {
+/** 'sets' or 'none' for `permissions`; 'unchecked' for a file that is there but cannot be read or parsed. */
+function permissionsIn(file) {
   let config;
-  try { config = parseJsonc(fsDefault.readFileSync(file, 'utf8')); } catch { return false; }
-  if (has(config, 'permissions')) { return true; }
-  return AGENT_KEYS.some((key) => has(config, key) && Object.values(config[key] || {}).some((a) => has(a, 'permissions')));
+  try { config = parseJsonc(fsDefault.readFileSync(file, 'utf8')); } catch (err) {
+    return err.code === 'ENOENT' || err.code === 'ENOTDIR' ? 'none' : 'unchecked';
+  }
+  if (has(config, 'permissions')) { return 'sets'; }
+  const onAgent = AGENT_KEYS.some((key) => has(config, key) && Object.values(config[key] || {}).some((a) => has(a, 'permissions')));
+  return onAgent ? 'sets' : 'none';
 }
 
-/** The config files whose `permissions` setting the engine rejects. */
-function configFiles({ env, home }) {
-  const both = (dir) => ['opencode.json', 'opencode.jsonc'].map((name) => path.join(dir, name));
+const both = (dir) => ['opencode.json', 'opencode.jsonc'].map((name) => path.join(dir, name));
+
+/** The config files the engine always reads and rejects the setting from. */
+function userFiles({ env, home }) {
   const global = path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode');
   const list = [path.join(global, 'config.json'), ...both(global), ...both(path.join(home, '.opencode'))];
   if (env.OPENCODE_CONFIG_DIR) { list.push(...both(env.OPENCODE_CONFIG_DIR)); }
   if (env.OPENCODE_CONFIG) { list.push(env.OPENCODE_CONFIG); }
-  return [...new Set(list.map((f) => path.resolve(f)))];
+  return list.map((f) => path.resolve(f));
 }
 
-function evaluateOpencodeConfig(d) {
-  const found = configFiles(where(d)).filter(hasPermissions);
+/** A trusted project's files: from the project folder up to the repository root, or the drive root. */
+function projectFiles(cwd) {
+  const list = [];
+  for (let dir = cwd && path.resolve(cwd); dir;) {
+    list.push(...both(dir), ...both(path.join(dir, '.opencode')));
+    const parent = path.dirname(dir);
+    dir = parent === dir || fsDefault.existsSync(path.join(dir, '.git')) ? null : parent;
+  }
+  return list;
+}
+
+function evaluateOpencodeConfig(d = {}) {
+  const at = where(d);
+  const trusted = resolveProjectConfigTrust({ env: at.env, configPath: at.configPath }).trusted;
+  const always = [...new Set(userFiles(at))];
+  const project = projectFiles(at.cwd).filter((f) => !always.includes(f));
+  const read = [...always, ...(trusted ? project : [])].map((file) => ({ file, state: permissionsIn(file) }));
+  const names = (state) => read.filter((r) => r.state === state).map((r) => r.file);
+  const found = names('sets');
+  const unchecked = names('unchecked');
   const row = (status, message, hint = null) => ({ id: 'opencode-config', name: 'OpenCode config', status, message, hint });
-  if (found.length === 0) { return row('ok', 'no OpenCode 2 `permissions` setting found'); }
-  return row('warn', `OpenCode 2 \`permissions\` in ${found.join(', ')}: Amicus's engine (OpenCode 1.x) refuses it, so runs fail`,
-    'rewrite those rules as 1.x `permission` rules, or remove them');
+  if (found.length > 0) {
+    return row('warn', `OpenCode 2 \`permissions\` in ${found.join(', ')}: Amicus's engine (OpenCode 1.x) refuses it, so runs fail`,
+      'rewrite those rules as 1.x `permission` rules, or remove them');
+  }
+  if (unchecked.length > 0) { return row('warn', `could not check ${unchecked.join(', ')}`, 'make sure the file is readable JSON'); }
+  const ignored = trusted ? [] : project.filter((f) => permissionsIn(f) === 'sets');
+  const note = ignored.length > 0 ? `; ${ignored.join(', ')} is ignored unless the project is trusted` : '';
+  return row('ok', `no OpenCode 2 \`permissions\` setting found${note}`);
 }
 
 /** Both rows, each guarded on its own, for cli-handlers-doctor.js (which is at its line limit). */

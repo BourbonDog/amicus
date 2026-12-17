@@ -19,9 +19,15 @@ const fs = require('fs');
 const path = require('path');
 const sb = require('./probe-sandbox');
 const { CASES } = require('./probe-engine-config-cases');
+const { seedEngineFolder } = require('./seed-engine-config');
 
 const MODEL = 'moonshotai/kimi-k3';
 const STEP_MS = 45000;
+/**
+ * The whole inner run's bound, under the canary's 400 s spawn timeout: past it the run prints a FAIL verdict, so the
+ * canary always has a line to read. A normal run takes about 2 minutes.
+ */
+const RUN_DEADLINE_MS = 330000;
 const log = (m) => process.stdout.write(`${m}\n`);
 
 function within(p, ms, what) {
@@ -43,46 +49,71 @@ function roots() {
     dir: path.join(home, 'config-dir'),
     file: path.join(home, 'config-file'),
     project: process.cwd(),
+    home,
   };
 }
 
-/** Write a case's files; returns the paths written so they can be removed again. */
-function plant(files, where) {
-  return Object.entries(files).map(([key, text]) => {
+/** Folders a case may create: each is marked as prepared (no npm install on start) and removed whole afterwards. */
+const ownedFolders = (where) => [where.legacy, where.dir, where.file, path.join(where.project, '.opencode'), path.join(where.project, '.git')];
+/** Inside the global folder, which stays seeded for the whole run. */
+const agentFolders = (where) => [path.join(where.xdg, 'agent'), path.join(where.xdg, 'agents')];
+
+/** Write a case's files into `written`, so a failure part way still removes them. */
+function plant(files, where, written) {
+  for (const [key, text] of Object.entries(files)) {
     const [root, ...rest] = key.split('/');
     const file = path.join(where[root], ...rest);
+    const folder = ownedFolders(where).find((dir) => file.startsWith(dir + path.sep));
+    if (folder && folder !== where.file && !folder.endsWith('.git')) { seedEngineFolder(folder); }
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    written.push(file);
     fs.writeFileSync(file, text);
-    return file;
-  });
+  }
 }
 
-async function runCase(c, oc, factory, where, doctor) {
-  const written = plant(c.files, where);
-  for (const [name, key] of Object.entries(c.env || {})) { process.env[name] = path.join(where[key.split('/')[0]], ...key.split('/').slice(1)); }
-  const warns = doctor({ opencodeWhere: { env: { ...process.env }, home: process.env.HOME } }).status === 'warn';
+async function engineOutcome(c, oc, factory, directory) {
   let server = null;
-  let outcome = 'runs';
   try {
     const started = await within(oc.startServer({ port: 0, _createOpencodeServer: factory }), 90000, 'engine start');
     server = started.server;
-    const directory = where.project;
     const id = unwrap(await within(started.client.session.create({ query: { directory }, body: { title: c.id } }), STEP_MS, 'session.create'), 'session.create').id;
     unwrap(await within(started.client.session.prompt({
       path: { id }, query: { directory },
       body: { model: { providerID: 'openrouter', modelID: MODEL }, parts: [{ type: 'text', text: c.id }] },
     }), STEP_MS, 'session.prompt'), 'session.prompt');
+    return 'runs';
   } catch (err) {
-    outcome = String(err && err.message).replace(/\s+/g, ' ').slice(0, 260);
+    return String(err && err.message).replace(/\s+/g, ' ').slice(0, 260);
+  } finally {
+    if (server) { try { await Promise.resolve(server.close()); } catch { /* gone */ } await sb.sleep(700); }
   }
-  if (server) { try { await Promise.resolve(server.close()); } catch { /* gone */ } await sb.sleep(700); }
-  for (const name of Object.keys(c.env || {})) { delete process.env[name]; }
-  for (const file of written) { fs.rmSync(file, { force: true }); }
-  return { outcome, warns };
+}
+
+async function runCase(c, oc, factory, where, doctor) {
+  const written = [];
+  const env = { ...(c.trusted ? { AMICUS_TRUST_PROJECT_CONFIG: '1' } : {}) };
+  for (const [name, key] of Object.entries(c.env || {})) {
+    const [root, ...rest] = key.split('/');
+    env[name] = path.join(where[root], ...rest);
+  }
+  try {
+    plant(c.files, where, written);
+    Object.assign(process.env, env);
+    const warns = doctor({ opencodeWhere: { env: { ...process.env }, home: process.env.HOME, cwd: where.project } }).status === 'warn';
+    return { outcome: await engineOutcome(c, oc, factory, where.project), warns };
+  } finally {
+    for (const name of Object.keys(env)) { delete process.env[name]; }
+    for (const file of written) { fs.rmSync(file, { force: true }); }
+    for (const dir of [...ownedFolders(where), ...agentFolders(where)]) { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
 }
 
 async function inner() {
   if (!sb.assertSandboxed()) { process.exit(1); }
+  setTimeout(() => {
+    log(`engine-config: FAIL (deadline: the run did not finish within ${RUN_DEADLINE_MS} ms)`);
+    process.exit(1);
+  }, RUN_DEADLINE_MS).unref();
   require('../src/utils/path-setup').ensureNodeModulesBinInPath();
   const sdk = await import('@opencode-ai/sdk');
   const oc = require('../src/opencode-client');

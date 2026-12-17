@@ -17,6 +17,8 @@
 
 const { runDoctorChecks, handleDoctor } = require('../src/cli-handlers-doctor');
 const { makeBaseDeps } = require('./helpers/doctor-base-deps');
+// Hand-built doctor deps below pin this, so no run reads the host's OpenCode config or database.
+const NO_OPENCODE = makeBaseDeps().opencodeWhere;
 const {
   evaluateKeyAuth, classifyProbeFailure,
 } = require('../src/utils/doctor-key-auth-check');
@@ -483,6 +485,7 @@ describe('#210 F7 / PR 222: live probes are OPT-IN, and a skip is never healthy'
     await runDoctorChecks({
       readApiKeyValues: () => ({ openrouter: 'sk-or-x', deepseek: 'sk-d' }),
       readApiKeys: () => ({ openrouter: true, deepseek: true }),
+      opencodeWhere: NO_OPENCODE,
     });
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
@@ -496,6 +499,7 @@ describe('#210 F7 / PR 222: live probes are OPT-IN, and a skip is never healthy'
     const checks = await runDoctorChecks({
       readApiKeyValues: () => ({ openrouter: 'sk-or-x' }),
       readApiKeys: () => ({ openrouter: true }),
+      opencodeWhere: NO_OPENCODE,
     });
     expect(checks.find((c) => c.id === 'key-auth').status).toBe('warn');
     // ⚠️ THE A2 PIN. This returned 'ok' with the message "credit ok" — a funded
@@ -554,6 +558,7 @@ describe('A1: "credit ok" must mean CHECKED, not merely "no warning"', () => {
       const checks = await runDoctorChecks({
         readApiKeyValues: () => ({ openrouter: 'sk-or-x' }),
         readApiKeys: () => ({ openrouter: true }),
+      opencodeWhere: NO_OPENCODE,
         validateApiKey: () => Promise.resolve({ valid: true, status: 200 }),
       });
       const credit = checks.find((c) => c.id === 'openrouter-credit');
@@ -566,6 +571,7 @@ describe('A1: "credit ok" must mean CHECKED, not merely "no warning"', () => {
     const checks = await require('../src/cli-handlers-doctor').runDoctorChecks({
       readApiKeyValues: () => ({ openrouter: 'sk-or-x' }),
       readApiKeys: () => ({ openrouter: true }),
+      opencodeWhere: NO_OPENCODE,
       validateApiKey: () => Promise.resolve({ valid: true, status: 200 }),
       checkOpenRouterCredit: () => Promise.resolve({
         checked: true, warning: null, isFreeTier: false, limitRemaining: 12, limit: 20, usage: 8 }),
