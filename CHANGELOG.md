@@ -5,6 +5,15 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`amicus doctor` shows where the engine keeps sessions, and warns about two things that break it**
+  (BourbonDog/amicus issue 364). The `Engine database` row prints the path of `amicus.db` and warns when it, or
+  the shared `opencode.db`, is not a SQLite database (header only: it cannot tell an OpenCode 2 conversion).
+  The `OpenCode config` row warns about an OpenCode 2 `permissions` setting in any file the 1.19.6 engine
+  refuses it from. Measured keyless: `scripts/probe-engine-config.js`.
+- **PRIVACY.md says where the engine's session data is stored.**
+
 ## [4.23.0] - 2026-12-15
 
 An engine release. Amicus's engines now keep their sessions in their own database file, `amicus.db`,

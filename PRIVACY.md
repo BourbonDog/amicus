@@ -43,6 +43,12 @@ transmitted to the author.
 
 - **Session transcripts and metadata** — saved under `.claude/amicus_sessions/`
   in your working directory so you can resume, read, and fold conversations.
+- **The engine's session data** — the OpenCode engine that runs the models keeps each session's
+  prompts, replies and tool results in a database, `amicus.db`, in the engine's data folder
+  (`$XDG_DATA_HOME/opencode/` when that variable is set, otherwise `~/.local/share/opencode/`,
+  Windows included), and writes its log, tool output and snapshots in the same folder. Sessions made
+  before 4.23.0 are in `opencode.db` there (or the file your `OPENCODE_DB` names), which any other
+  OpenCode on your machine also uses.
 - **Configuration** — your model preferences and settings.
 - **API keys** — the provider keys you supply are stored locally (for example in
   a `.env` file or your local config) and are used only to authenticate your
