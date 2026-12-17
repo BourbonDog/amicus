@@ -1,6 +1,6 @@
 /**
  * Keeps the site's privacy page and PRIVACY.md in step: same effective date,
- * and the Engine preparation section says the same thing in both.
+ * and the Engine preparation section and the engine session data bullet say the same thing in both.
  */
 const fs = require('fs');
 const path = require('path');
@@ -18,7 +18,15 @@ describe('privacy policy pages', () => {
     expect(mdDate).not.toBeNull();
     expect(siteDate).not.toBeNull();
     expect(siteDate[1].trim()).toBe(mdDate[1].trim());
-    expect(mdDate[1].trim()).toBe('December 13, 2026');
+    expect(mdDate[1].trim()).toBe('December 17, 2026');
+  });
+
+  test("the engine's session data bullet is PRIVACY.md's", () => {
+    const mdItem = /^- \*\*The engine's session data\*\*([\s\S]*?)(?=^- )/m.exec(md);
+    const siteItem = /<li><strong>The engine's session data<\/strong>([\s\S]*?)<\/li>/.exec(html);
+    expect(mdItem).not.toBeNull();
+    expect(siteItem).not.toBeNull();
+    expect(collapse(siteItem[1].replace(/<[^>]*>/g, ''))).toBe(collapse(mdItem[1].replace(/`/g, '')));
   });
 
   test("the site has an Engine preparation section between Update checks and Children's privacy", () => {
