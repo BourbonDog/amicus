@@ -5,6 +5,16 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`amicus doctor` shows where the engine keeps sessions, and flags two things that break it**
+  (BourbonDog/amicus issue 364). The `Engine database` row prints the path of `amicus.db` and flags it when it, or
+  the shared `opencode.db`, is not a SQLite database (header only: it cannot tell an OpenCode 2 conversion).
+  The `OpenCode config` row is an error for an OpenCode 2 `permissions` setting in any file the 1.19.6 engine
+  refuses it from, a trusted project's included, and for a config file that is not valid JSON. A finding that stops every run is an error (exit 1), and
+  `amicus doctor --cwd <path>` checks that project. Measured keyless: `scripts/probe-engine-config.js`.
+- **PRIVACY.md says where the engine's session data is stored.**
+
 ### Changed
 
 - **The Council Review workflow's default bench seats MiniMax M4 (`minimax`) in place of Gemini 4 Hydrogen.** The
@@ -243,7 +253,7 @@ aliases, the Google cost tiers, the opt-in fallback and the Council Review check
   GitHub-hosted runner and leaves a check run, a pull-request comment and a `council-run` evidence
   artifact (on a cancelled run, a `spend-ledger` artifact) in the repository that runs it; anyone
   who can read the repository can download the artifacts for the retention period. The copy of the
-  pull request's files is not uploaded. The policy's effective date is December 13, 2026, and the
+  pull request's files is not uploaded. The policy's effective date became December 13, 2026, and the
   site's privacy page now has PRIVACY.md's "Engine preparation" section too.
 
 ### Fixed

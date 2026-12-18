@@ -154,6 +154,9 @@ function makeBaseDeps({ omit = [], ...overrides } = {}) {
     // happens to carry ANTHROPIC_BASE_URL, e.g. set by the Claude Code app itself,
     // must not turn this into a warn).
     env: {},
+    // issue 364: the engine-db and opencode-config rows read real files under this home; one that does not
+    // exist keeps a "pure" suite from reading the host's OpenCode config or database.
+    opencodeWhere: { env: {}, home: '/no-such-home', cwd: null, configPath: '/no-such-home/config.json' },
   };
 
   for (const key of omit) {

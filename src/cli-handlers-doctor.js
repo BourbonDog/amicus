@@ -181,7 +181,7 @@ async function runDoctorChecks(depsOverride = {}) {
   checks.push(guard('output-budget', 'Output budget', () => outputBudgetCheck.evaluateOutputBudget(d))); // #218 PR 2
   checks.push(guard('curated-pins', 'Shipped pins', () => curatedPinsCheck.evaluateCuratedPins(d))); // #238 Phase 2: the owner-mode reset, one doctor away
   checks.push(guard('seat-promotion', 'Reasoning-only seats', () => require('./council/doctor-seat-promotion').evaluateSeatPromotion(d))); // #257 r3 C2: warn-only; required here, not at the top, because this file is at 298/300
-
+  checks.push(...require('./utils/doctor-opencode-checks').rows(d, guard)); // issue 364: 'engine-db', 'opencode-config'
   checks.push(guard('anthropic-base-url', 'ANTHROPIC_BASE_URL',
     () => baseUrlCheck.evaluateAnthropicBaseUrl(d)));
 
@@ -278,10 +278,9 @@ function renderHuman(checks, degrades = []) {
  */
 async function handleDoctor(args, runChecks = runDoctorChecks) {
   const useJson = !!args.json;
-  // #56: --fix flows into runDoctorChecks as a dep so fixable checks (electron)
-  // self-heal in place. Omitted (not false) when absent so the injected
-  // test-double sees a clean "no fix" call.
-  const checks = await runChecks(args.fix ? { fix: true } : undefined);
+  const cwd = require('./utils/validators').validateCwdPath(args.cwd); // a mistyped --cwd checks nothing
+  if (!cwd.valid) { return require('./utils/error-doc').failJson(useJson, { code: 'BAD_ARGS', message: cwd.error }); }
+  const checks = await runChecks(require('./utils/doctor-opencode-checks').doctorDeps(args)); // #56 --fix, --cwd
   // v4.6 Plan 3: collect once, both paths consume — the shared degrade/heal
   // vocabulary (spec §4/§6). Never affects the exit-code logic below.
   const { collectDoctorDegrades } = require('./utils/doctor-degrade');

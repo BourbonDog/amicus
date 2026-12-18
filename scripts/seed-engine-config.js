@@ -31,7 +31,15 @@ const PLUGIN = '@opencode-ai/plugin';
  * @returns {{dir: string, seeded: boolean, why?: string}} what was done
  */
 function seedEngineConfigDir(configHome) {
-  const dir = path.join(configHome, 'opencode');
+  return seedEngineFolder(path.join(configHome, 'opencode'));
+}
+
+/**
+ * The same mark on any engine config folder (~/.opencode, OPENCODE_CONFIG_DIR, a project's .opencode).
+ * @param {string} dir
+ * @returns {{dir: string, seeded: boolean, why?: string}} what was done
+ */
+function seedEngineFolder(dir) {
   try {
     const present = ['package.json', 'package-lock.json', 'node_modules'].find((n) => fs.existsSync(path.join(dir, n)));
     if (present) { return { dir, seeded: false, why: `${present} already exists` }; }
@@ -54,4 +62,4 @@ if (require.main === module) {
   process.stdout.write(`seed-engine-config: ${r.dir} ${r.seeded ? 'seeded' : `left as it is (${r.why})`}\n`);
 }
 
-module.exports = { seedEngineConfigDir, PLUGIN };
+module.exports = { seedEngineConfigDir, seedEngineFolder, PLUGIN };
