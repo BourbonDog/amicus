@@ -5,6 +5,12 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.23.1] - 2026-12-17
+
+A patch release. `amicus doctor` now says where the engine keeps Amicus's sessions and names an OpenCode
+config file that would stop every run, the privacy policy says where that session data is, and the
+Council Review workflow's default bench seats MiniMax M4.
+
 ### Added
 
 - **`amicus doctor` shows where the engine keeps sessions, and flags two things that break it**
