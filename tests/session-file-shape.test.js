@@ -77,7 +77,7 @@ describe('the in-place writers open with O_NONBLOCK on POSIX', () => {
 describe('the session lock', () => {
   let dir;
   beforeEach(() => { dir = path.join(tempRoot('lock-shape-'), 's1'); fs.mkdirSync(dir); });
-  afterEach(() => { jest.restoreAllMocks(); fs.rmSync(path.dirname(dir), { recursive: true, force: true }); });
+  afterEach(() => { jest.restoreAllMocks(); lock().releaseLock(dir); fs.rmSync(path.dirname(dir), { recursive: true, force: true }); });
   const lockPath = () => path.join(dir, 'session.lock');
   const lock = () => require('../src/utils/session-lock');
 

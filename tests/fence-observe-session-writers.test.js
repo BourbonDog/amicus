@@ -38,5 +38,9 @@ defineFenceObservation('observe-sess-writers-', [
   ['resume: the summary write (finalizeSession)', both('summary.md'),
     (p) => src('sidecar/session-utils').finalizeSession(S1(p), 'the summary', p, { taskId: 's1', createdAt: '2026-12-03T00:00:00.000Z' }, { status: 'complete' }),
     'refused'],
-  ['resume: the session lock', both('session.lock'), (p) => src('utils/session-lock').acquireLock(S1(p), 'headless'), 'refused'],
+  ['resume: the session lock', both('session.lock'), (p) => {
+    const lock = src('utils/session-lock');
+    lock.acquireLock(S1(p), 'headless');
+    lock.releaseLock(S1(p)); // where nothing was refused (the control): stops the refresh timer
+  }, 'refused'],
 ]);

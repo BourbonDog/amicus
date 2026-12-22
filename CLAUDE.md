@@ -262,7 +262,7 @@ Amicus processes self-terminate after inactivity via IdleWatchdog. MCP sessions 
 ### Gotchas
 
 - `AMICUS_IDLE_TIMEOUT=0` means `Infinity` (timer never set), not zero-ms timeout
-- Session lock files live at `<session_dir>/session.lock`. Delete manually if stuck with "session already active" error
+- Session lock files live at `<session_dir>/session.lock`; the process that holds one refreshes it every minute. Delete manually if stuck with "session already active" error
 - `AMICUS_SHARED_SERVER=0` disables shared server and falls back to per-process spawning
 
 ---
