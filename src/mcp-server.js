@@ -592,6 +592,14 @@ const handlers = {
         // any pending wait the moment finalize lands (poll fallback covers the rest).
         registerInProcessRun(taskId);
 
+        // The reply is built BEFORE the launch: a throw after it would reach the spawn fallback below
+        // with this run already going, so one task would run, and be billed, twice.
+        const pcn = projectConfigNotice(cwd, { engineTrusted: server.projectConfigTrusted }); // the shared engine's own trust (mcp-notices.js)
+        const body = JSON.stringify(stampEnvelope('run', {
+          taskId, status: 'running', mode: 'headless', ...pcn.fields,
+          message: 'Amicus started in headless mode. Use amicus_status to check progress.',
+        }));
+
         // Fire-and-forget: runHeadless with shared server's client
         runHeadless(resolvedModel, systemPrompt, userMessage, taskId, cwd,
           timeoutMs, agent, {
@@ -616,6 +624,14 @@ const handlers = {
           // can never silently default to 'complete' with a 0-byte summary (#36).
           try {
             const meta = JSON.parse(readSessionFile(metaPath));
+            // metadata.usage + the run's one ledger row, whatever status it ended with. Before the
+            // finalize, whose write then carries both: a poller never sees a finished run without its cost.
+            if (result) {
+              const { finalizeSpendForReopen } = require('./sidecar/reopen-spend');
+              const { statusFromResult } = require('./utils/result-schema');
+              finalizeSpendForReopen({ taskId, model: resolvedModel, mode: 'headless', op: 'start',
+                result, status: statusFromResult(result), project: cwd, metadata: meta });
+            }
             finalizeHeadlessResult(sessionDir, result, cwd, meta);
           } catch (finErr) {
             logger.warn('Failed to finalize session', { error: finErr.message });
@@ -665,11 +681,6 @@ const handlers = {
         });
 
         // Return immediately
-        const pcn = projectConfigNotice(cwd, { engineTrusted: server.projectConfigTrusted }); // the shared engine's own trust (mcp-notices.js)
-        const body = JSON.stringify(stampEnvelope('run', {
-          taskId, status: 'running', mode: 'headless', ...pcn.fields,
-          message: 'Amicus started in headless mode. Use amicus_status to check progress.',
-        }));
         // FIX 2 (#61 whole-branch review): surface the router's one-shot
         // migration notice here too — resolveRouteForLaunch already burned
         // the migration_notified flag for this vendor when it built
