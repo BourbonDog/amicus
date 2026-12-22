@@ -86,6 +86,11 @@ function parseJudgeOutput(text, { labels, findingIds }) {
         errors.push({ code: 'BAD_VERDICT', detail: `bad verdict '${a && a.verdict}' on '${id}'` });
       }
     }
+    // tally.js counts every row, so a repeated id would be a second vote from one judge.
+    const voted = parsed.adjudications.map((a) => a && a.id).filter((id) => knownIds.has(id));
+    if (new Set(voted).size !== voted.length) {
+      errors.push({ code: 'DUPLICATE_FINDING_ID', detail: 'a finding id is adjudicated more than once' });
+    }
   }
 
   if (errors.length) { return fail(errors); }
@@ -158,7 +163,6 @@ function parseChairTerminal(text, intent) {
   return intent === 'task' ? parseChairAnswer(text) : parseChairVerdict(text);
 }
 
-const DEBATE_ACTIONS = ['defend', 'amend', 'withdraw'];
 const REVOTE_VERDICTS = JUDGE_VERDICTS; // one list, so the two scales cannot drift (#307)
 
 /**
@@ -240,5 +244,5 @@ function parseRevote(text, expectedIds) {
 module.exports = {
   parseJudgeOutput, parseChairVerdict, CHAIR_VERDICTS, JUDGE_VERDICTS,
   parseChairAnswer, parseChairTerminal, CHAIR_ANSWERS,
-  parseDebateDefense, parseRevote, DEBATE_ACTIONS, REVOTE_VERDICTS,
+  parseDebateDefense, parseRevote, REVOTE_VERDICTS,
 };
