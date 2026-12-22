@@ -2,7 +2,7 @@
 'use strict';
 
 const path = require('path');
-const { createMirrorState, mirrorMessages, logMessage } = require('./conversation-mirror');
+const { createMirrorState, mirrorMessages, mirrorUsageOnly, logMessage } = require('./conversation-mirror');
 const { writeProgress } = require('./progress');
 const { sumPerMessageUsage } = require('../utils/pricing');
 const { logger } = require('../utils/logger');
@@ -24,20 +24,23 @@ const READ_EXISTING_TIMEOUT_MS = 10000;
  * @param {() => void} [opts.onActivity]
  * @param {() => string} [opts.now]
  * @param {number} [opts.stopFlushTimeoutMs=3000] - cap on the final flush poll in stop()
- * @param {boolean} [opts.skipExisting] - a resume: the messages the session already holds were logged
- *   and counted by the run that made them, so they are left out here. Await `ready` before anything new
- *   can be asked in the session.
+ * @param {boolean} [opts.skipExisting] - a resume: the messages the session already holds were logged live
+ *   by the run that made them, so they are not logged again. Whether their COST was recorded is another
+ *   matter (`earlierSpend`). Await `ready` before anything new can be asked in the session.
+ * @param {'uncounted'|'interrupted'|'counted'} [opts.earlierSpend] - sidecar/reopen-spend.js :: earlierSpend.
+ *   'uncounted': no run recorded those messages' cost, so it is counted here, once. 'interrupted': some of it
+ *   was recorded and some not, and the two cannot be told apart: left out, and said so. Otherwise: left out.
  * @param {number} [opts.readExistingTimeoutMs=10000] - cap on that first read
  * @returns {{ ready: Promise<void>, stop: () => Promise<{usage: object|null}> }}
  */
 function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, onActivity, now, stopFlushTimeoutMs = STOP_FLUSH_TIMEOUT_MS,
-  skipExisting = false, readExistingTimeoutMs = READ_EXISTING_TIMEOUT_MS }) {
+  skipExisting = false, earlierSpend, readExistingTimeoutMs = READ_EXISTING_TIMEOUT_MS }) {
   const state = createMirrorState();
-  const existing = new Set(); // message ids an earlier run already recorded
+  const existing = new Set(); // ids of the messages the session held before this run
   const conversationPath = path.join(sessionDir, 'conversation.jsonl');
   let timer = null;
   let stopped = false;
-  let lastReadOk = false;
+  let nothingNew = false; // the last read worked and held no message but the existing ones
 
   async function readExisting() {
     let deadline;
@@ -45,24 +48,28 @@ function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, on
       const messages = await Promise.race([getMessages(), new Promise((_resolve, reject) => {
         deadline = setTimeout(() => reject(new Error(`no answer in ${readExistingTimeoutMs} ms`)), readExistingTimeoutMs);
       })]);
-      // A session being resumed holds at least its first prompt; an error response reads as an empty list.
+      // An error response and a session that really is empty both read as an empty list, so the notice is true for both.
       if (!messages.length) { throw new Error('the engine returned no messages'); }
       messages.forEach(m => { if (m && m.info) { existing.add(m.info.id); } });
+      if (earlierSpend === 'uncounted') { mirrorUsageOnly(messages, state); }
+      if (earlierSpend === 'interrupted') {
+        process.stderr.write('Notice: the last run of this session was cut off before it recorded its cost. That cost is not in the spend totals: it cannot be told apart from what was already counted.\n');
+      }
     } catch (err) {
-      logger.warn('Could not read the resumed session\'s earlier messages', { sessionDir, error: err.message });
-      // stderr too: logger.warn is dropped at the default log level.
-      process.stderr.write(`Notice: could not read this session's earlier messages (${err.message}). The resume goes on, but they may be logged and their cost counted again.\n`);
+      logger.warn('The resumed session\'s earlier messages are not available', { sessionDir, error: err.message });
+      // stderr too: logger.warn is dropped at the default log level. An uncounted cost is counted by the polls, which is right.
+      process.stderr.write(`Notice: this session's earlier messages are not available (${err.message}). The resume goes on. If there are any, they may be logged again${earlierSpend === 'uncounted' ? '' : ' and their cost counted again'}.\n`);
     } finally {
       clearTimeout(deadline);
     }
   }
 
   async function pollOnce() {
-    lastReadOk = false;
+    nothingNew = false;
     try {
       const messages = await getMessages();
-      lastReadOk = messages.length > 0; // an error response reads as an empty list
       const fresh = existing.size > 0 ? messages.filter(m => !(m && m.info && existing.has(m.info.id))) : messages;
+      nothingNew = messages.length > 0 && fresh.length === 0; // an error response reads as an empty list
       const mr = mirrorMessages(fresh, state, { now });
       mr.appendLines.forEach(line => logMessage(conversationPath, line));
       mr.progressUpdates.forEach(p => writeProgress(sessionDir, p.stage, p.extra));
@@ -102,9 +109,9 @@ function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, on
       try { writeProgress(sessionDir, 'complete'); } catch { /* best-effort */ }
       let usage = null;
       // A resumed window in which nothing was asked spent nothing: no usage, so no "cost unknown" ledger row.
-      // Only the final read can say so; when it failed, the cost stays unknown.
-      const nothingAsked = existing.size > 0 && lastReadOk && state.usageByMsg.size === 0;
-      try { usage = nothingAsked ? null : sumPerMessageUsage(state.usageByMsg); } catch { /* best-effort */ }
+      // Only the final read can say so; when it failed, or a question has no answer yet, the cost stays unknown.
+      const nothingToRecord = nothingNew && earlierSpend !== 'uncounted';
+      try { usage = nothingToRecord ? null : sumPerMessageUsage(state.usageByMsg); } catch { /* best-effort */ }
       return { usage };
     },
   };

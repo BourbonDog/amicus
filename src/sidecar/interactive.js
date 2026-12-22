@@ -34,7 +34,7 @@ async function runInteractive(model, systemPrompt, userMessage, taskId, project,
     };
   }
 
-  const { agent, isResume, conversation, mcp, variant, opencodeSessionId, client, foldNonce, engineDb } = options;
+  const { agent, isResume, conversation, mcp, variant, opencodeSessionId, client, foldNonce, engineDb, earlierSpend } = options;
 
   // F6c: mirror headless's lifecycle stages (best-effort — a write failure must
   // never break the GUI) so the heartbeat/status never read "Starting up...".
@@ -160,6 +160,7 @@ async function runInteractive(model, systemPrompt, userMessage, taskId, project,
     sessionDir,
     onActivity: () => watchdog.touch(),
     skipExisting: reconnected,
+    earlierSpend, // sidecar/reopen-spend.js :: earlierSpend
   });
   // Before the window opens: what the session holds now is the earlier runs', what comes later is this one's.
   if (reconnected) { await mirror.ready; }

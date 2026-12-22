@@ -61,6 +61,9 @@ function installSignalAbort({ onAbort, signals = ['SIGINT', 'SIGTERM', 'SIGBREAK
   };
 }
 
+/** The reason on a run the idle backstop ended. It exits at once, so its cost is never recorded (reopen-spend.js :: earlierSpend). */
+const IDLE_BACKSTOP_REASON = 'Idle backstop timeout';
+
 /**
  * Idle-backstop teardown: mark timed-out, write a stub summary, close the owned server.
  * Returns the exit code (always 2).
@@ -71,7 +74,7 @@ function installSignalAbort({ onAbort, signals = ['SIGINT', 'SIGTERM', 'SIGBREAK
  */
 function idleBackstopTeardown(sessionDir, server, externalServer) {
   try {
-    markTerminal(sessionDir, 'timed-out', 'Idle backstop timeout');
+    markTerminal(sessionDir, 'timed-out', IDLE_BACKSTOP_REASON);
     require('./run-file-write').writeSessionFile(path.join(sessionDir, 'summary.md'),
       'Session timed out — idle backstop fired before completion.\n', { mode: 0o600 });
   } catch { /* best-effort */ }
@@ -79,4 +82,4 @@ function idleBackstopTeardown(sessionDir, server, externalServer) {
   return 2;
 }
 
-module.exports = { markTerminal, markAborted, installSignalAbort, idleBackstopTeardown };
+module.exports = { markTerminal, markAborted, installSignalAbort, idleBackstopTeardown, IDLE_BACKSTOP_REASON };

@@ -31,4 +31,22 @@ function finalizeSpendForReopen({ taskId, model, mode, op, result, status, proje
   return { usage };
 }
 
-module.exports = { finalizeSpendForReopen };
+/**
+ * What the totals hold of the runs before a resume, read off the metadata as it was BEFORE the resume
+ * wrote `running`:
+ *   'uncounted'   - no `usage`: no earlier run ever recorded its cost (an in-server start whose server was shut down)
+ *   'interrupted' - `usage` from an earlier run, but the last one was cut off before it recorded its own
+ *   'counted'     - all of it
+ * A run records its cost where it writes `completedAt`. `running`, `crashed`, the bare `aborted` marker and
+ * the crash handler's `error` never got there; the idle backstop writes `completedAt` but exits without a cost.
+ * @param {object} metadata
+ * @returns {'uncounted'|'interrupted'|'counted'}
+ */
+function earlierSpend(metadata) {
+  if (!metadata.usage) { return 'uncounted'; }
+  if (metadata.status === 'complete') { return 'counted'; }
+  const { IDLE_BACKSTOP_REASON } = require('../utils/session-abort');
+  return !metadata.completedAt || metadata.reason === IDLE_BACKSTOP_REASON ? 'interrupted' : 'counted';
+}
+
+module.exports = { finalizeSpendForReopen, earlierSpend };

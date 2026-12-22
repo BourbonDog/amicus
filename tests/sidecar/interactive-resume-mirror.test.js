@@ -83,6 +83,21 @@ describe('interactive resume counts and logs only the new messages (audit findin
     expect(conversation('rsm00002')).toEqual([]);
   });
 
+  test('a question asked just before the window closed, with no answer yet, leaves the cost unknown', async () => {
+    mockOpenWindow.mockImplementation(() => { mockGetMessages.mockImplementation(async () => [...OLD, asked('u2')]); });
+    const result = await resume('rsm00005');
+    expect(result.usage).toEqual({ tokens: null, costReported: 0 });
+  });
+
+  test('a session that really is empty is not told that its messages "could not be read"', async () => {
+    mockGetMessages.mockImplementation(async () => []);
+    mockOpenWindow.mockImplementation(() => {});
+    await resume('rsm00006');
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).not.toContain('could not');
+    expect(notices[0]).toContain('If there are any');
+  });
+
   test.each([
     ['throws', () => { throw new Error('gone'); }],
     ['returns nothing', () => []],

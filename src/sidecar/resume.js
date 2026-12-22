@@ -221,6 +221,7 @@ async function resumeSidecar(options) {
           conversation: existingConversation,
           opencodeSessionId: metadata.opencodeSessionId,
           engineDb,
+          earlierSpend: require('./reopen-spend').earlierSpend(metadata), // `metadata`: as it was before this resume wrote `running`
           mcp: mcpServers,
           foldNonce
         }
