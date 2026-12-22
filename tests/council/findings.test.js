@@ -523,3 +523,21 @@ describe('a JSON body of literal `null` degrades instead of throwing (review C)'
     expect(countAttemptedFindings(nullBody)).toBeNull();
   });
 });
+
+describe('a non-object finding entry is a validation error, not a crash', () => {
+  const good = { id: 2, severity: 'minor', claim: 'c', location: 'l', rationale: 'r' };
+  const block = (findings) => `\`\`\`json\n${JSON.stringify({ overall: 'o', findings })}\n\`\`\``;
+
+  test.each([['null', null], ['string', 'x'], ['number', 7], ['array', []]])(
+    '%s entry records MISSING_FIELD', (_name, bad) => {
+      const res = validateFindings(block([bad, good]));
+      expect(res.ok).toBe(false);
+      expect(res.findings).toEqual([]);
+      expect(res.errors).toEqual([{ code: 'MISSING_FIELD', detail: 'finding 1 is not an object' }]);
+    });
+
+  test('the entries after it are still validated', () => {
+    const res = validateFindings(block([null, { ...good, severity: 'huge' }]));
+    expect(res.errors.map((e) => e.code)).toEqual(['MISSING_FIELD', 'BAD_SEVERITY']);
+  });
+});
