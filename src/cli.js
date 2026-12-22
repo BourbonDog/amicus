@@ -219,13 +219,10 @@ function getBooleanFlags() {
  * Parse a value to the appropriate type
  */
 function parseValue(key, value) {
-  // max-cost is a float (dollars), not an integer
-  if (key === 'max-cost') { return parseFloat(value); }
-
-  // Numeric options
-  const numericOptions = ['context-turns', 'context-max-tokens', 'timeout', 'opencode-port'];
+  // The whole value must be a number: `1h`, `10x` and an empty one are NaN, which flagValueError refuses.
+  const numericOptions = ['context-turns', 'context-max-tokens', 'timeout', 'opencode-port', 'max-cost'];
    if (numericOptions.includes(key)) {
-     return parseInt(value, 10);
+     return value.trim() ? Number(value) : NaN;
    }
 
    // Specific string options
@@ -347,7 +344,7 @@ function validateStartArgs(args) {
 
   // Validate context-turns is positive (a pack-filled value too, as before)
   if (args['context-turns'] !== undefined && args['context-turns'] <= 0) {
-    return { valid: false, error: 'Error: --context-turns must be a positive number' };
+    return { valid: false, error: 'Error: --context-turns must be a positive whole number' };
   }
 
   // Validate context-since format if provided

@@ -3,28 +3,53 @@
 /**
  * A number flag that is not a finite number above 0 is refused before any session or model
  * (`--timeout abc` parsed to NaN and passed the old `<= 0` guard; a bare `--timeout` meant 1 minute),
+ * a number with other text after it is not read as the number before that text (`1h` was 1 minute),
  * and `--exclude-mcp=name` / `--var=k=v` accumulate into arrays like the space form.
  */
 
 const { parseArgs, validateStartArgs } = require('../src/cli');
 const { flagValueError } = require('../src/utils/validators');
 
-const BAD = [['abc'], [], ['0'], ['-5'], ['Infinity']];
+const BAD = [['abc'], [], ['0'], ['-5'], ['Infinity'], ['1h'], ['10x'], ['1,000'], [' ']];
+/** What the flag needs: half a minute is a timeout, a part of a turn or of a token is not one. */
+const NEEDS = { timeout: 'a positive number', 'context-turns': 'a positive whole number', 'context-max-tokens': 'a positive whole number' };
 const argvFor = (flag, value) => [`--${flag}`, ...value];
 const startArgs = (...extra) => ({ ...parseArgs(['start', '--prompt', 'hi', ...extra]), model: undefined });
 
 describe('start refuses a number flag that is not above 0', () => {
   describe.each(['timeout', 'context-turns', 'context-max-tokens'])('--%s', (flag) => {
+    const refused = { valid: false, error: `Error: --${flag} must be ${NEEDS[flag]}` };
     test.each(BAD)('value %j', (...value) => {
-      const res = validateStartArgs(startArgs(...argvFor(flag, value)));
-      expect(res).toEqual({ valid: false, error: `Error: --${flag} must be a positive number` });
+      expect(validateStartArgs(startArgs(...argvFor(flag, value)))).toEqual(refused);
     });
+    test.each(['', '1h'])('inline value %j', (value) => {
+      expect(validateStartArgs(startArgs(`--${flag}=${value}`))).toEqual(refused);
+    });
+  });
+
+  test('--timeout 0.5 is half a minute', () => {
+    const args = startArgs('--timeout', '0.5');
+    expect(args.timeout).toBe(0.5);
+    expect(flagValueError(args)).toBeNull();
+  });
+
+  test.each(['context-turns', 'context-max-tokens'])('--%s 2.5 is refused', (flag) => {
+    expect(flagValueError(startArgs(`--${flag}`, '2.5'))).toBe(`Error: --${flag} must be a positive whole number`);
+  });
+
+  test.each(['5x', '', '0', '2,50'])('--max-cost=%s is refused, and 2.50 is not', (value) => {
+    expect(flagValueError(startArgs(`--max-cost=${value}`))).toBe('Error: --max-cost must be a positive number');
+    expect(startArgs('--max-cost', '2.50')['max-cost']).toBe(2.5);
+    expect(flagValueError(startArgs('--max-cost', '2.50'))).toBeNull();
   });
 
   describe('--opencode-port', () => {
     const message = 'Error: --opencode-port must be a whole number from 0 to 65535 (0 picks a free port)';
-    test.each([['65536'], ['-1'], ['abc'], []])('value %j is refused', (...value) => {
+    test.each([['65536'], ['-1'], ['abc'], [], ['8080.5'], ['80x'], [' ']])('value %j is refused', (...value) => {
       expect(validateStartArgs(startArgs(...argvFor('opencode-port', value)))).toEqual({ valid: false, error: message });
+    });
+    test('an empty inline value is refused, not read as 0', () => {
+      expect(flagValueError(startArgs('--opencode-port='))).toBe(message);
     });
     test.each(['0', '65535'])('%s is accepted', (value) => {
       expect(flagValueError(startArgs('--opencode-port', value))).toBeNull();
@@ -79,12 +104,12 @@ describe.each([
     expect(launch).not.toHaveBeenCalled();
   });
 
-  test.each([['--timeout', 'abc'], ['--timeout'], ['--context-turns', '0']])('%s %s', async (...bad) => {
+  test.each([['--timeout', 'abc'], ['--timeout', '1h'], ['--timeout'], ['--context-turns', '0']])('%s %s', async (...bad) => {
     const handler = require(modulePath)[fn];
     const args = parseArgs([...argv, '--json', ...bad]);
     await expect(handler(args)).rejects.toThrow('exit:1');
     const doc = JSON.parse(out.mock.calls.map((c) => c[0]).join('').trim());
-    expect(doc.error).toMatchObject({ code: 'BAD_ARGS', message: `Error: ${bad[0]} must be a positive number` });
+    expect(doc.error).toMatchObject({ code: 'BAD_ARGS', message: `Error: ${bad[0]} must be ${NEEDS[bad[0].slice(2)]}` });
     expect(launch).not.toHaveBeenCalled();
   });
 });

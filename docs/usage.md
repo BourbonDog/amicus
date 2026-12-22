@@ -73,7 +73,7 @@ amicus start --model deepseek --prompt "Generate tests" --no-ui --timeout 30
 | `--agent <agent>` | OpenCode agent: `Chat`, `Build`, `Plan`. | `Chat` interactive / `Build` headless |
 | `--no-ui` | Run headless (autonomous, no window). | off |
 | `--json` | Emit the run result as stable JSON (requires `--no-ui`). | off |
-| `--timeout <minutes>` | Headless timeout. | 15 |
+| `--timeout <minutes>` | Headless timeout, in minutes: `0.5` is 30 seconds, and `1h` is refused. | 15 |
 | `--context-turns <N>` | Max conversation turns to include. | 50 |
 | `--context-since <duration>` | Time filter (e.g. `2h`); overrides turns. | |
 | `--context-max-tokens <N>` | Max context tokens. | 80000 |

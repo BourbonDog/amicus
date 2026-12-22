@@ -201,6 +201,8 @@ async function handlePack(args) {
   if (sub === 'save') {
     const name = args._[2];
     if (!name) { return failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'Error: pack save needs a <name>' }); }
+    const flagError = require('./utils/validators').flagValueError(args); // a NaN would be saved as null
+    if (flagError) { return failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: flagError }); }
     const pack = args['from-run']
       ? buildPackFromRun(name, String(args['from-run']), args.cwd || process.cwd(), args)
       : buildPackFromFlags(name, args);

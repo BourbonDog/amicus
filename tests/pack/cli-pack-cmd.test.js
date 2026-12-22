@@ -63,6 +63,13 @@ describe('handlePack: unknown subcommand / missing required args', () => {
     expect(stderr()).toContain("unknown pack subcommand 'bogus'");
   });
 
+  test.each([['--timeout', '1h'], ['--max-cost', '5x']])('save with %s %s -> BAD_ARGS exit 1, and no pack is written', async (...bad) => {
+    const code = await handlePack(pa(['save', 'p1', '--kind', 'council', '--bench', 'trio', ...bad]));
+    expect(code).toBe(1);
+    expect(stderr()).toContain(`Error: ${bad[0]} must be a positive number`);
+    expect(store().listPacks().packs).toEqual([]);
+  });
+
   test('save with no name -> BAD_ARGS exit 1', async () => {
     const code = await handlePack(pa(['save']));
     expect(code).toBe(1);
