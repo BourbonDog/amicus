@@ -112,7 +112,7 @@ function lensResponder(o) {
   throw new Error(`unscripted waveId ${id}`);
 }
 
-// A `r-rv-<judge>r` id embeds whichever disputing judge was ordered first.
+// A `r-rv-<n>r` id embeds the disputing judge's position in the re-vote wave.
 const normalize = (id) => (/^r-rv-.+r$/.test(id) ? 'r-rv-*r' : id);
 
 const ALL_SITES = ['r-s1', 'r-c1', 'r-p1', 'r-s2', 'r-q1', 'r-d1', 'r-d1r',
