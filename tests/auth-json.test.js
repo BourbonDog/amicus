@@ -196,6 +196,8 @@ describe('removeFromAuthJson', () => {
     fs.readFileSync = jest.fn();
     fs.writeFileSync = jest.fn();
     fs.realpathSync = jest.fn((p) => p); // the write goes to the resolved path
+    // fs is mocked, so nothing is written: tell the test-run write guard these paths are not the account's.
+    jest.spyOn(os, 'userInfo').mockReturnValue({ homedir: path.join(os.tmpdir(), 'no-such-account') });
   });
 
   test('removes openrouter entry from auth.json', () => {

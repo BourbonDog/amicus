@@ -6,6 +6,13 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+// os.homedir() does NOT follow a HOME set inside jest (process.env is a copy there), so it is replaced:
+// without this, a missing scratch auth.json falls back to the developer's real one.
+jest.mock('os', () => {
+  const actual = jest.requireActual('os');
+  return { ...actual, homedir: () => process.env.HOME || actual.homedir() };
+});
+
 const handlers = {};
 jest.mock('electron', () => ({
   ipcMain: { handle: (channel, fn) => { handlers[channel] = fn; } },
@@ -16,7 +23,7 @@ jest.mock('../src/utils/logger', () => ({
 }));
 
 const { saveApiKey, removeApiKey, loadEnvEntries } = require('../src/utils/api-key-store');
-const { removeFromAuthJson } = require('../src/utils/auth-json');
+const { removeFromAuthJson, authJsonCandidates } = require('../src/utils/auth-json');
 
 // Windows without Developer Mode refuses file symlinks: those cases show as skipped, never as passed.
 const canSymlink = (() => {
@@ -36,7 +43,7 @@ const symlinkTest = canSymlink ? test : test.skip;
 
 const SEED = '# mine\nOPENAI_API_KEY=sk-keep\nOPENROUTER_API_KEY=sk-or-old\n';
 const AUTH_SEED = JSON.stringify({ openrouter: { key: 'sk-or' }, google: { key: 'g-keep' } }, null, 2);
-const ENV_KEYS = ['AMICUS_ENV_DIR', 'XDG_DATA_HOME', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY'];
+const ENV_KEYS = ['AMICUS_ENV_DIR', 'XDG_DATA_HOME', 'HOME', 'USERPROFILE', 'APPDATA', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY'];
 
 let dir, envPath, authPath, saved;
 
@@ -49,6 +56,11 @@ beforeEach(() => {
   ENV_KEYS.forEach((k) => delete process.env[k]);
   process.env.AMICUS_ENV_DIR = dir;
   process.env.XDG_DATA_HOME = dir;
+  process.env.HOME = dir;
+  process.env.USERPROFILE = dir;
+  process.env.APPDATA = path.join(dir, 'AppData', 'Roaming');
+  // Every place auth.json could resolve to is in the scratch folder, or no test here runs.
+  for (const c of authJsonCandidates()) { expect(c.startsWith(dir + path.sep)).toBe(true); }
 });
 
 afterEach(() => {
