@@ -66,7 +66,6 @@ describe('model-catalog: provider failure reporting', () => {
       { id: 'deepseek/live', name: 'live' },
       { id: 'anthropic/a', name: 'live anthropic' },
       { id: 'openai/gone', name: 'key removed' },
-      { id: 'ollama/m', name: 'local', local: true },
     ];
     fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({ schemaVersion: 2, fetchedAt: 1, models: prev }));
     mockFetcher(
@@ -91,6 +90,23 @@ describe('model-catalog: provider failure reporting', () => {
     mockFetcher([{ id: 'openai/gpt' }], [{ provider: 'openrouter', reason: 'timeout' }]);
     const { refreshCatalog } = require('../src/utils/model-catalog');
     expect((await refreshCatalog()).map(m => m.id).sort()).toEqual(['openai/gpt', 'openrouter/x/y']);
+  });
+
+  // A carried row lists a model; it must not prove a newer one is absent.
+  test('carried rows never block a model released since the last good fetch', async () => {
+    const prev = [{ id: 'deepseek/old' }, { id: 'openrouter/deepseek/old' }];
+    fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({ schemaVersion: 2, fetchedAt: 1, models: prev }));
+    mockFetcher([{ id: 'openai/gpt' }], [{ provider: 'deepseek', reason: 'timeout' }, { provider: 'openrouter', reason: 'timeout' }]);
+    const { refreshCatalog, getCatalogInfo } = require('../src/utils/model-catalog');
+    const { classifyModel } = require('../src/utils/model-classification');
+    await refreshCatalog();
+    const info = await getCatalogInfo({ maxAgeMs: Number.POSITIVE_INFINITY });
+    expect(classifyModel('deepseek/old', 'direct', info)).toBe('valid');
+    expect(classifyModel('deepseek/new-model', 'direct', info)).toBe('unknown');
+    expect(classifyModel('openrouter/deepseek/old', 'openrouter', info)).toBe('valid');
+    expect(classifyModel('openrouter/deepseek/new-model', 'openrouter', info)).toBe('unknown');
+    const { validateAgainstCatalog } = require('../src/utils/model-validator');
+    await expect(validateAgainstCatalog('openrouter/deepseek/new-model')).resolves.toBe('openrouter/deepseek/new-model');
   });
 
   test('reports no failures when every provider served', async () => {

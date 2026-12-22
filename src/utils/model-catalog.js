@@ -110,11 +110,13 @@ function writeRefreshFailure(reason, providerFailures) {
 /**
  * A provider that failed this time keeps its previously cached rows; they replace
  * any same-id fallback (the Anthropic floor). Providers not attempted are dropped.
+ * Carried rows are non-authoritative: a listed id is valid, but a miss must stay
+ * 'unknown' (classifyModel), never block a model released since the last good fetch.
  */
 function keepFailedProviderRows(fetched, failures) {
   const prefixes = (failures || []).map(f => `${f.provider}/`);
   const kept = ((readCache() || {}).models || []).filter(m => m && typeof m.id === 'string' &&
-    m.local !== true && prefixes.some(p => m.id.startsWith(p)));
+    prefixes.some(p => m.id.startsWith(p))).map(m => ({ ...m, authoritative: false }));
   if (kept.length === 0) { return fetched; }
   const keptIds = new Set(kept.map(m => m.id));
   return [...fetched.filter(m => !keptIds.has(m.id)), ...kept];
