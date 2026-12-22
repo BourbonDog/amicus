@@ -103,6 +103,7 @@ function createContinueSessionMetadata(taskId, project, options, oldTaskId) {
     mode: headless ? 'headless' : 'interactive',
     agent: agent || (headless ? 'build' : 'chat'),
     status: 'running',
+    pid: process.pid, // amicus_status probes it: a killed continuation reads as crashed, never as running for good
     createdAt: new Date().toISOString(),
     continuesFrom: oldTaskId,
     // v4.7.1 Task 7 (D13): absent-not-null, same idiom as start-metadata.js:50

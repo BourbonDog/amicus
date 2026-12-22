@@ -9,7 +9,12 @@
     "type": { "const": "run" },
     "view": { "const": "live" },
     "status": { "type": "string" },
-    "usage": { "type": "object" }
+    "usage": { "type": "object" },
+    "resumeFailed": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional, emit-when-set. The last amicus_resume of this session did not start: its process ended before it took the session over. The sentence says so and names the log. The status and result are from the run before it. Absent once a later resume succeeds. Known only to the MCP server that started the resume."
+    }
   },
   "additionalProperties": true
 }

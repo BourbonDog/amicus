@@ -1,0 +1,187 @@
+'use strict';
+/**
+ * amicus_wait and amicus_status right after amicus_resume and amicus_continue: until the child has taken the session
+ * over they say `running`, never the previous run's answer and never "not found"; a child that ends before that is
+ * reported. The real handlers, with a real child process that starts no engine (tests/helpers/fake-reopen-child.js).
+ */
+const fs = require('fs');
+const path = require('path');
+const { tempRoot } = require('./helpers/temp-root');
+
+jest.mock('child_process', () => {
+  const real = jest.requireActual('child_process');
+  const fake = require('path').join(__dirname, 'helpers', 'fake-reopen-child.js');
+  return { ...real, spawn: jest.fn((cmd, args, opts) => {
+    const child = real.spawn(cmd, [fake, ...args.slice(1)], opts); // args[0] is bin/amicus.js
+    globalThis.__reopenChildren.push(new Promise((r) => { child.once('exit', r); }));
+    return child;
+  }) };
+});
+jest.mock('../src/utils/logger', () => ({
+  logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() },
+}));
+
+process.env.AMICUS_WAIT_POLL_INTERVAL_MS = '25'; // read when mcp-wait.js loads
+const rec = require('../src/utils/process-record');
+const { handlers } = require('../src/mcp-server');
+
+const OLD = { status: 'complete', createdAt: '2026-01-01T00:00:00.000Z', completedAt: '2026-01-01T00:01:00.000Z', headless: true, mode: 'headless', model: 'm' };
+const DEAD_PID = 2 ** 30; // above every platform's pid range
+let project;
+beforeEach(() => {
+  project = tempRoot('mcp-reopen-');
+  globalThis.__reopenChildren = [];
+  fs.rmSync(rec.recordsDir(), { recursive: true, force: true });
+});
+afterEach(async () => {
+  go();
+  await Promise.all(globalThis.__reopenChildren);
+  delete process.env.FAKE_REOPEN;
+  fs.rmSync(project, { recursive: true, force: true });
+});
+afterAll(() => { delete process.env.AMICUS_WAIT_POLL_INTERVAL_MS; });
+
+const go = () => fs.writeFileSync(path.join(project, 'go'), '');
+const hold = () => fs.rmSync(path.join(project, 'go'), { force: true });
+const dirOf = (id) => path.join(project, '.claude', 'amicus_sessions', id);
+const metaOf = (id) => JSON.parse(fs.readFileSync(path.join(dirOf(id), 'metadata.json'), 'utf-8'));
+function seed(id, meta = {}) {
+  fs.mkdirSync(dirOf(id), { recursive: true });
+  fs.writeFileSync(path.join(dirOf(id), 'metadata.json'), JSON.stringify({ taskId: id, ...OLD, ...meta }));
+  fs.writeFileSync(path.join(dirOf(id), 'summary.md'), 'old answer');
+}
+const parse = (r) => { expect(r.isError ? r.content[0].text : '').toBe(''); return JSON.parse(r.content[0].text); };
+const resume = async (taskId, mode) => { process.env.FAKE_REOPEN = mode; return parse(await handlers.amicus_resume({ taskId, noUi: true }, project)); };
+const cont = async (taskId, mode) => { process.env.FAKE_REOPEN = mode; return parse(await handlers.amicus_continue({ taskId, prompt: 'more', noUi: true }, project)); };
+const status = async (taskId, opts) => parse(await handlers.amicus_status({ taskId }, project, null, opts));
+const wait = async (taskId, timeoutMs = 20000) => parse(await handlers.amicus_wait({ taskId, timeoutMs }, project));
+
+describe('amicus_resume, then amicus_wait', () => {
+  test('the wait does not return the previous run; it ends with the new one', async () => {
+    seed('beef0001');
+    await resume('beef0001', 'ok');
+    const early = await wait('beef0001', 1000);
+    expect(early).toMatchObject({ status: 'running', phase: 'starting', timedOut: true });
+    expect(early.stalled).toBeUndefined();
+    go();
+    const done = await wait('beef0001');
+    expect(done).toMatchObject({ status: 'complete', timedOut: false });
+    expect(done.resumeFailed).toBeUndefined();
+    expect(metaOf('beef0001').completedAt > OLD.completedAt).toBe(true);
+    expect((await handlers.amicus_read({ taskId: 'beef0001' }, project)).content[0].text).toContain('new answer');
+  }, 40000);
+
+  test('it says running when the launch could not be recorded', async () => {
+    seed('beef0002');
+    fs.mkdirSync(path.dirname(rec.recordsDir()), { recursive: true });
+    fs.writeFileSync(rec.recordsDir(), 'x'); // a file where the record folder belongs
+    try {
+      await resume('beef0002', 'ok');
+      expect((await status('beef0002')).status).toBe('running');
+      go();
+      expect((await wait('beef0002')).status).toBe('complete');
+    } finally { fs.rmSync(rec.recordsDir(), { force: true }); }
+  }, 40000);
+
+  test('a session whose earlier process died is not marked crashed while its resume is starting', async () => {
+    seed('beef0003', { status: 'running', completedAt: undefined, pid: DEAD_PID });
+    await resume('beef0003', 'ok');
+    expect((await status('beef0003')).status).toBe('running');
+    expect(metaOf('beef0003').status).toBe('running'); // nothing written over the record the child is about to update
+    go();
+    expect((await wait('beef0003')).status).toBe('complete');
+  }, 40000);
+
+  test('two sessions resumed together are waited on separately', async () => {
+    seed('beef0004'); seed('beef0005');
+    await resume('beef0004', 'ok'); await resume('beef0005', 'refused');
+    go();
+    const [a, b] = await Promise.all([wait('beef0004'), wait('beef0005')]);
+    expect([a.resumeFailed, typeof b.resumeFailed]).toEqual([undefined, 'string']);
+    expect(metaOf('beef0005').completedAt).toBe(OLD.completedAt);
+  }, 40000);
+});
+
+describe('a resume whose process ends before it took the session over', () => {
+  test('the stored status comes with resumeFailed, naming the log; the next successful resume clears it', async () => {
+    seed('beef0011');
+    await resume('beef0011', 'refused');
+    go();
+    const failed = await wait('beef0011');
+    expect(failed).toMatchObject({ status: 'complete', timedOut: false });
+    expect(failed.resumeFailed).toContain('did not start');
+    expect(failed.resumeFailed).toContain('exit code 1');
+    expect(failed.resumeFailed).toContain(path.join(dirOf('beef0011'), 'debug.log'));
+    expect((await status('beef0011', { agentFacing: true })).resumeFailed).toBe(failed.resumeFailed); // unchanged by the agent text pass
+    const validate = new (require('ajv/dist/2020'))({ strict: false }).compile(require('../schemas/run-live.schema.json'));
+    expect(validate(failed)).toBe(true);
+    expect(validate({ ...failed, resumeFailed: true })).toBe(false);
+
+    hold();
+    await resume('beef0011', 'ok');
+    const pending = await status('beef0011');
+    expect([pending.status, pending.resumeFailed]).toEqual(['running', undefined]);
+    go();
+    const done = await wait('beef0011');
+    expect([done.status, done.resumeFailed]).toEqual(['complete', undefined]);
+  }, 60000);
+
+  test('refused because the session is still running: status stays running and says so', async () => {
+    seed('beef0012', { status: 'running', completedAt: undefined, pid: process.pid });
+    await resume('beef0012', 'refused');
+    go();
+    await Promise.all(globalThis.__reopenChildren);
+    const s = await status('beef0012');
+    expect(s.status).toBe('running');
+    expect(s.resumeFailed).toContain('did not start');
+  }, 40000);
+
+  test('one that ends after it took the session over is a crash, not a failed start', async () => {
+    seed('beef0013');
+    await resume('beef0013', 'killed');
+    go();
+    const s = await wait('beef0013');
+    expect([s.status, s.resumeFailed]).toEqual(['crashed', undefined]);
+  }, 40000);
+});
+
+describe('launch records', () => {
+  const launch = (id, pid) => expect(rec.recordProcess({ kind: 'launch', id, project, pid })).toBe(true);
+
+  test('a resume another amicus server is starting reads as running here too', async () => {
+    seed('beef0021', { pid: DEAD_PID });
+    launch('beef0021', process.pid);
+    expect((await status('beef0021')).status).toBe('running');
+  });
+
+  test('a start whose child already wrote its end keeps that end while the record is still there', async () => {
+    seed('beef0022', { status: 'error', reason: 'boom', pid: process.pid });
+    launch('beef0022', process.pid);
+    expect(await status('beef0022')).toMatchObject({ status: 'error', reason: 'boom' });
+  });
+
+  test('a finished wave is not changed by one', async () => {
+    seed('beef0023', { type: 'wave', legs: [], pid: DEAD_PID });
+    launch('beef0023', process.pid);
+    expect(await status('beef0023')).toMatchObject({ type: 'wave', status: 'complete' });
+  });
+});
+
+describe('amicus_continue, then amicus_wait', () => {
+  test('the new session is running at once, and the wait ends with its result', async () => {
+    seed('beef0031');
+    const { taskId } = await cont('beef0031', 'ok');
+    expect(await status(taskId)).toMatchObject({ taskId, status: 'running', mode: 'headless' });
+    expect(metaOf(taskId)).toMatchObject({ briefing: 'more', headless: true });
+    go();
+    expect(await wait(taskId)).toMatchObject({ status: 'complete', timedOut: false });
+    expect(metaOf(taskId)).toMatchObject({ continuesFrom: 'beef0031', briefing: 'b' }); // the child's record replaced the seed
+  }, 40000);
+
+  test.each(['refused', 'killed'])('a child that ends early (%s) ends the wait with a crash', async (mode) => {
+    seed('beef0032');
+    const { taskId } = await cont('beef0032', mode);
+    go();
+    expect(await wait(taskId)).toMatchObject({ status: 'crashed', timedOut: false, reason: expect.any(String) });
+  }, 40000);
+});
