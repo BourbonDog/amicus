@@ -127,62 +127,64 @@ async function continueSidecar(options) {
     loadPreviousSession(oldTaskId, project);
   noticeDroppedLevel(oldMetadata, { taskId: oldTaskId, kind: 'continue' }); // council #235 r5 (J1/A3): read against the PARENT's metadata — a continuation opens a NEW session, sends no variant, and `continue` rejects --thinking, so a level the parent ran with silently becomes the provider's default here. Named mutant "CONTINUELEVELSILENT" (tests/sidecar/reopen-thinking-notice.test.js).
 
-  // Lock the previous (EXISTING) session directory to prevent concurrent
-  // continue operations — resolve dual-dir so a legacy session is locked too.
   const prevSessionDir = SessionPaths.resolveSessionDir(project, oldTaskId);
-  acquireLock(prevSessionDir, headless ? 'headless' : 'interactive');
-
   const model = options.model || oldMetadata.model;
-  if (!options.model) {
-    // Inherited model: advisory only (F5) — never block reopening a session.
-    const { warnIfNotInCatalog } = require('../utils/model-validator');
-    await warnIfNotInCatalog(model);
-  }
-  const mcpServers = buildMcpConfig({ mcp, mcpConfig, clientType: client, noMcp, excludeMcp });
-  logger.info('Continuing from session', { oldTaskId, model });
-
-  // Build continuation context
-  const previousContext = buildContinuationContext(
-    oldMetadata, previousSummary, previousConversation, contextMaxTokens
-  );
-  const fullContext = previousContext + '\n\n' + briefing;
-
-  // Inherit agent from previous session if not specified
-  const effectiveAgent = agent || oldMetadata.agent || 'Build';
-
-  // 15b.3: a continuation builds a FRESH prompt (unlike resume, which re-sends
-  // the original), so it gets a fresh nonce too — the old session's nonce has
-  // no bearing on this new one.
-  const foldNonce = generateFoldNonce();
-
-  // Build system prompt and user message
-  const { system: systemPrompt, userMessage } = buildPrompts(
-    briefing, fullContext, project, headless, effectiveAgent, 'normal', client, foldNonce
-  );
-
-  // Use provided task ID (from MCP server) or generate a new one
-  const newTaskId = options.newTaskId || generateTaskId();
-  logger.info('New continuation task', { newTaskId, oldTaskId });
-
-  const sessionDir = createContinueSessionMetadata(newTaskId, project, {
-    model, briefing, headless, agent: effectiveAgent, gateway, resolutionVersion,
-    tag: oldMetadata.tag, // v4.7.1 Task 7: inherit the parent's tag (absent if the parent had none).
-  }, oldTaskId);
-
-  // Lock the NEW continuation session dir too — not just the previous one — so a
-  // concurrent operation on the new session is blocked for its whole lifetime.
-  acquireLock(sessionDir, headless ? 'headless' : 'interactive');
-  require('../utils/process-record').recordOwn('session', newTaskId, project); // its own process record, once it holds the lock
-
-  saveInitialContext(sessionDir, systemPrompt, userMessage);
-
-  // Start heartbeat
-  const heartbeat = createHeartbeat();
-
+  const newTaskId = options.newTaskId || generateTaskId(); // the MCP server passes its own
+  let sessionDir;
+  let heartbeat;
   let summary;
   let result;
 
+  // Lock the previous (EXISTING) session directory to prevent concurrent
+  // continue operations — resolve dual-dir so a legacy session is locked too.
+  // The try starts right after it: a held lock refreshes itself, so one that an error left behind would keep its
+  // session blocked for as long as this process lives.
+  acquireLock(prevSessionDir, headless ? 'headless' : 'interactive');
   try {
+    if (!options.model) {
+      // Inherited model: advisory only (F5) — never block reopening a session.
+      const { warnIfNotInCatalog } = require('../utils/model-validator');
+      await warnIfNotInCatalog(model);
+    }
+    const mcpServers = buildMcpConfig({ mcp, mcpConfig, clientType: client, noMcp, excludeMcp });
+    logger.info('Continuing from session', { oldTaskId, model });
+
+    // Build continuation context
+    const previousContext = buildContinuationContext(
+      oldMetadata, previousSummary, previousConversation, contextMaxTokens
+    );
+    const fullContext = previousContext + '\n\n' + briefing;
+
+    // Inherit agent from previous session if not specified
+    const effectiveAgent = agent || oldMetadata.agent || 'Build';
+
+    // 15b.3: a continuation builds a FRESH prompt (unlike resume, which re-sends
+    // the original), so it gets a fresh nonce too — the old session's nonce has
+    // no bearing on this new one.
+    const foldNonce = generateFoldNonce();
+
+    // Build system prompt and user message
+    const { system: systemPrompt, userMessage } = buildPrompts(
+      briefing, fullContext, project, headless, effectiveAgent, 'normal', client, foldNonce
+    );
+
+    logger.info('New continuation task', { newTaskId, oldTaskId });
+
+    sessionDir = createContinueSessionMetadata(newTaskId, project, {
+      model, briefing, headless, agent: effectiveAgent, gateway, resolutionVersion,
+      tag: oldMetadata.tag, // v4.7.1 Task 7: inherit the parent's tag (absent if the parent had none).
+    }, oldTaskId);
+
+    // Lock the NEW continuation session dir too — not just the previous one — so a
+    // concurrent operation on the new session is blocked for its whole lifetime.
+    acquireLock(sessionDir, headless ? 'headless' : 'interactive');
+    require('../utils/process-record').recordOwn('session', newTaskId, project); // its own process record, once it holds the lock
+
+    saveInitialContext(sessionDir, systemPrompt, userMessage);
+
+    // Start heartbeat
+    heartbeat = createHeartbeat();
+
     if (headless) {
       try {
         result = await runHeadless(
@@ -210,8 +212,8 @@ async function continueSidecar(options) {
       if (result.error) { logger.error('Interactive continue error', { taskId: newTaskId, error: result.error }); }
     }
   } finally {
-    heartbeat.stop();
-    releaseLock(sessionDir);
+    if (heartbeat) { heartbeat.stop(); }
+    if (sessionDir) { releaseLock(sessionDir); }
     releaseLock(prevSessionDir);
   }
 

@@ -26,6 +26,7 @@ const os = require('os');
 const path = require('path');
 const { continueSidecar, buildContinuationContext } = require('../src/sidecar/continue');
 const { resumeSidecar } = require('../src/sidecar/resume');
+const { warnIfNotInCatalog } = require('../src/utils/model-validator');
 
 const CUT_NOTE = 'Earlier messages were left out';
 const AT = '2026-12-21T10:00:00.000Z';
@@ -168,5 +169,17 @@ describe('continue', () => {
     expect(text).toContain(CUT_NOTE);
     expect(text).toContain('\n123\n');
     expect(text).not.toMatch(/[\uDC00-\uDFFF]/);
+  });
+
+  // A held lock refreshes itself for as long as the process lives, so one left behind blocks the session until then.
+  test.each([
+    ['before the new session exists', () => warnIfNotInCatalog.mockRejectedValueOnce(new Error('setup failed'))],
+    ['once both locks are held', () => fs.mkdirSync(path.join(dirOf('locknew1'), 'initial_context.md'), { recursive: true })],
+  ])('an error %s releases every lock it took', async (_name, breakSetup) => {
+    seed('lockold1', [entry('user', 'q')]);
+    breakSetup();
+    await expect(cont('lockold1', 'locknew1')).rejects.toThrow();
+    expect(mockEngine.sendPromptAsync).not.toHaveBeenCalled();
+    for (const id of ['lockold1', 'locknew1']) { expect(fs.existsSync(path.join(dirOf(id), 'session.lock'))).toBe(false); }
   });
 });
