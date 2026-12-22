@@ -228,7 +228,9 @@ describe('earlierSpend: which stored states mean "never finalized"', () => {
   test.each([
     ['no usage, running, its engine is gone', { status: 'running', goPid: DEAD }, 'uncounted'],
     ['no usage, running, its engine runs', { status: 'running', goPid: ALIVE }, 'live'],
-    ['no usage, running, no engine pid recorded', { status: 'running', goPid: null }, 'live'],
+    ['no usage, running, the server wrote that it found no engine pid', { status: 'running', goPid: null }, 'live'],
+    ['no usage, running, no engine pid key: a CLI session, whose process is gone', { status: 'running' }, 'uncounted'],
+    ['no usage, crashed, no engine pid key', { status: 'crashed', crashedAt: T }, 'uncounted'],
     ['no usage, aborted a moment ago, its engine runs', { status: 'aborted', abortedAt: T, goPid: ALIVE }, 'live'],
     ['no usage, evicted as idle, its engine runs (the run still ends and records)', { status: 'idle-timeout', completedAt: T, goPid: ALIVE }, 'live'],
     ['no usage, a resume ended over a start whose engine still runs', { status: 'complete', completedAt: T, resumedAt: T, goPid: ALIVE }, 'live'],

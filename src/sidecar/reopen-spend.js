@@ -40,7 +40,8 @@ function finalizeSpendForReopen({ taskId, model, mode, op, result, status, proje
  *   'counted'     - all of it
  * An in-server start records no pid of its own (mcp-server.js), only the shared engine's `goPid`, null when it was not
  * found. It has ended for certain when it wrote `completedAt` itself: a later resume's (`resumedAt`) and an idle
- * eviction's do not say so. With no `goPid`, `completedAt` is all there is to go by.
+ * eviction's do not say so. With a null `goPid`, `completedAt` is all there is to go by. A record with no `goPid` key
+ * at all is a CLI session's (the in-server start always writes the key): its process is gone, so nothing will record it.
  * A run records its cost where it writes `completedAt`. `running`, `crashed`, the bare `aborted` marker and
  * the crash handler's `error` never got there; the idle backstop writes `completedAt` but exits without a cost.
  * @param {object} metadata
@@ -50,7 +51,7 @@ function earlierSpend(metadata) {
   if (!metadata.usage) {
     const { completedAt, resumedAt, status, goPid } = metadata;
     const ended = completedAt && !resumedAt && status !== 'idle-timeout';
-    const mayRun = goPid ? require('../utils/abort-coordinator').isAlive(goPid) : !completedAt;
+    const mayRun = goPid ? require('../utils/abort-coordinator').isAlive(goPid) : goPid === null && !completedAt;
     return !ended && mayRun ? 'live' : 'uncounted';
   }
   if (metadata.status === 'complete') { return 'counted'; }

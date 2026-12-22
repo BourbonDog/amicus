@@ -1,4 +1,4 @@
-/** A saved conversation.jsonl as text for a reopened session's prompt - shared by resume and continue */
+/** A saved conversation.jsonl as text: for a reopened session's prompt (resume, continue) and for `amicus read --conversation` */
 
 /** The parsed lines of a conversation.jsonl; a line that does not parse is skipped. */
 function parseConversation(jsonl) {
@@ -24,7 +24,7 @@ function formatMessages(messages) {
   }).join('\n\n');
 }
 
-/** A conversation.jsonl as readable text: what continue sends. */
+/** A conversation.jsonl as readable text: what continue sends and `amicus read --conversation` prints. */
 function formatConversation(jsonl) { return formatMessages(parseConversation(jsonl)); }
 
 /** The heading a headless resume prompt starts with (resume.js :: buildResumeUserMessage). */
@@ -42,7 +42,7 @@ function formatForResume(jsonl) {
 /** The newest part of a formatted conversation that fits (4 characters a token), saying so when text was cut. */
 function capConversation(text, maxTokens = 80000) {
   const start = text.length - maxTokens * 4;
-  if (start <= 0) { return text; }
+  if (!(start > 0)) { return text; } // also for a cap that is not a number
   const kept = text.slice(start).replace(/^[\uDC00-\uDFFF]/, ''); // never starts on half a surrogate pair
   return `[Earlier messages were left out: only the newest part of this conversation is shown.]\n\n${kept}`;
 }

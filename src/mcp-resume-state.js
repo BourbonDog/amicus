@@ -37,7 +37,8 @@ function startResume(sessionDir, readMeta, start) {
     const meta = readOrNull(readMeta);
     if (meta && meta.resumedAt !== entry.resumedAt) { resumes.delete(sessionDir); return; }
     entry.failed = `The last resume of this session did not start: its process ended (${signal ? `signal ${signal}` : `exit code ${code}`}) `
-      + `before it took the session over. The status and result shown are from the run before it. To try again, call amicus_resume.${log}`;
+      + 'before it took the session over. The status and result shown are from an earlier run, not from this resume. '
+      + `Read them before you call amicus_resume again.${log}`;
   });
   return child;
 }

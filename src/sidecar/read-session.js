@@ -11,6 +11,7 @@ const path = require('path');
 const { safeSessionDir } = require('../utils/validators');
 const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 const { runTextBlock, terminalJson } = require('../council/run-text');
+const { formatConversation } = require('./session-conversation');
 const { readSessionFileIfPresent } = require('../utils/run-file-read'); // a link or hard link at a file reads as missing
 
 /**
@@ -58,20 +59,9 @@ async function readSidecar(options) {
     const convPath = path.join(sessionDir, 'conversation.jsonl');
     const convText = readSessionFileIfPresent(convPath); // null: missing, or a link (utils/run-file-read.js)
     if (convText !== null) {
-      const lines = convText.split('\n').filter(Boolean);
-      const formatted = lines.map(line => {
-        try {
-          const msg = JSON.parse(line);
-          const time = new Date(msg.timestamp).toLocaleTimeString();
-          return `[${msg.role} @ ${time}] ${msg.content}\n`;
-        } catch {
-          // Skip malformed lines
-          return null;
-        }
-      }).filter(Boolean).join('\n');
       // Fence the WHOLE conversation dump in ONE fence, not per-line: it is
       // untrusted model prose entering an agent's context (B03).
-      console.log(fenceSidecarOutput(runTextBlock(formatted)));
+      console.log(fenceSidecarOutput(runTextBlock(formatConversation(convText))));
     } else {
       console.log('No conversation recorded.');
     }

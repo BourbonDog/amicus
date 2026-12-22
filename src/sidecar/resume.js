@@ -70,10 +70,10 @@ function buildResumeUserMessage(briefing, conversation) {
     parts.push(RESUME_HEADING);
     // v4.0 §9: the replay used to carry the previous turn's valid nonced
     // [SIDECAR_FOLD:<nonce>] marker verbatim (BACKLOG "Resume nonce-echo
-    // hazard"). Each run mints a fresh nonce so the stale marker could never
-    // fold the new run, but a wire-format token has no business riding into
-    // the new prompt — strip every marker line before embedding, and before
-    // the cap, which could otherwise cut a marker in half and hide it.
+    // hazard"). A resume reuses the original nonce (resumeSidecar below), so a
+    // stale marker the model repeats would fold the new run at once — strip
+    // every marker line before embedding, and before the cap, which could
+    // otherwise cut a marker in half and hide it.
     parts.push(capConversation(stripFoldMarkers(conversation)));
     parts.push('\n---\n');
     parts.push('## RESUME\n');
@@ -246,7 +246,9 @@ async function resumeSidecar(options) {
     const { resolveTerminalState, stampBackstop } = require('./session-finalize');
     const terminal = resolveTerminalState(result);
     const metaPath = SessionPaths.metadataFile(sessionDir);
-    const { usage: recorded } = loadSessionMetadata(sessionDir); if (recorded) { updatedMetadata.usage = recorded; } // an in-server start that ended meanwhile wrote it: not to be overwritten below
+    // An in-server start that ended meanwhile wrote its usage: not to be overwritten below. A failed read keeps the usage loaded at the start, never costs this run's answer.
+    try { const { usage: recorded } = loadSessionMetadata(sessionDir); if (recorded) { updatedMetadata.usage = recorded; } }
+    catch (err) { logger.error('Session metadata not re-read: a cost recorded meanwhile may be missing from it', { taskId, error: err.message }); }
     if (terminal.status === 'error') {
       updatedMetadata.status = 'error';
       updatedMetadata.reason = (result && result.error) ? String(result.error) : 'Incomplete';

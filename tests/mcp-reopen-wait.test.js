@@ -114,6 +114,8 @@ describe('a resume whose process ends before it took the session over', () => {
     expect(failed).toMatchObject({ status: 'complete', timedOut: false });
     expect(failed.resumeFailed).toContain('did not start');
     expect(failed.resumeFailed).toContain('exit code 1');
+    expect(failed.resumeFailed).toContain('The status and result shown are from an earlier run, not from this resume. '
+      + 'Read them before you call amicus_resume again.');
     expect(failed.resumeFailed).toContain(path.join(dirOf('beef0011'), 'debug.log'));
     expect((await status('beef0011', { agentFacing: true })).resumeFailed).toBe(failed.resumeFailed); // unchanged by the agent text pass
     const validate = new (require('ajv/dist/2020'))({ strict: false }).compile(require('../schemas/run-live.schema.json'));

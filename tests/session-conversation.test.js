@@ -171,6 +171,12 @@ describe('continue', () => {
     expect(text).not.toMatch(/[\uDC00-\uDFFF]/);
   });
 
+  test('a cap that is not a number cuts nothing, and does not say it did', () => {
+    const text = buildContinuationContext({ taskId: 't' }, '', 'OLDEST', NaN);
+    expect(text).toContain('OLDEST');
+    expect(text).not.toContain(CUT_NOTE);
+  });
+
   // A held lock refreshes itself for as long as the process lives, so one left behind blocks the session until then.
   test.each([
     ['before the new session exists', () => warnIfNotInCatalog.mockRejectedValueOnce(new Error('setup failed'))],
