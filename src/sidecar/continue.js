@@ -16,6 +16,7 @@ const {
 } = require('./session-utils');
 const { acquireLock, releaseLock } = require('../utils/session-lock');
 const { noticeDroppedLevel } = require('./reopen-notices');
+const { formatConversation, capConversation } = require('./session-conversation');
 const { runHeadless } = require('../headless');
 const { buildPrompts } = require('../prompt-builder');
 const { generateFoldNonce } = require('../utils/fold-marker');
@@ -40,32 +41,14 @@ function loadPreviousSession(taskId, project) {
 
   // Load and format conversation if available
   const convPath = SessionPaths.conversationFile(sessionDir);
-  let conversation = '';
-
-  const convText = require('../utils/run-file-read').readSessionFileIfPresent(convPath); // null: missing, or a link
-  if (convText !== null) {
-    const lines = convText.split('\n').filter(Boolean);
-    const messages = lines.map(line => {
-      try { return JSON.parse(line); } catch { return null; }
-    }).filter(Boolean);
-
-    conversation = messages.map(m => {
-      const time = m.timestamp ? new Date(m.timestamp).toLocaleTimeString() : '';
-      return `[${m.role} @ ${time}] ${m.content}`;
-    }).join('\n\n');
-  }
+  const convText = require('../utils/run-file-read').readSessionFileIfPresent(convPath) || ''; // missing, or a link: empty
+  const conversation = formatConversation(convText);
 
   return { metadata, summary, conversation };
 }
 
 /** Build continuation context from previous session data */
 function buildContinuationContext(metadata, summary, conversation, contextMaxTokens = 80000) {
-  const maxChars = contextMaxTokens * 4;
-
-  const truncatedConversation = conversation.length > maxChars
-    ? conversation.slice(-maxChars)
-    : conversation;
-
   return `
 ## PREVIOUS SIDECAR SESSION
 
@@ -78,7 +61,7 @@ ${metadata.briefing || 'No briefing recorded'}
 ${summary || 'No summary available'}
 
 ### Previous Conversation Excerpt
-${truncatedConversation || 'No conversation recorded'}
+${capConversation(conversation, contextMaxTokens) || 'No conversation recorded'}
 
 ---
 
