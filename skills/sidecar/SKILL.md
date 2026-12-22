@@ -390,7 +390,7 @@ parent, so there's nothing new to set); untagged sessions show blank.
 amicus resume <task_id>
 ```
 
-Reopens a previous session with full conversation history. Amicus continues in the **same** OpenCode session — all previous messages and tool state are preserved.
+Reopens a previous session with full conversation history. Amicus continues in the **same** OpenCode session — all previous messages and tool state are preserved. With `--no-ui` it runs in a new OpenCode session instead, which is sent only the newest 80,000 tokens of the earlier conversation.
 
 **Use resume when:** You want to pick up exactly where you left off (e.g., re-examine findings, ask follow-up questions in the same conversation).
 
