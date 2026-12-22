@@ -4,9 +4,9 @@
  * engine. It gets the argv the MCP server built and takes the session over with the product's own functions, in the
  * order resume.js and continue.js use. FAKE_REOPEN selects how it ends:
  *   ok       takes the session over, then completes it with the summary `new answer`
- *   refused  exits 1 before it takes the session over (a held lock, bad arguments)
+ *   refused  exits 1 before it takes the session over (a held lock, bad arguments); `refused-now` without waiting
  *   killed   takes the session over, then exits without a terminal status
- * It does nothing until the file `go` exists in the project, so a test decides when.
+ * Otherwise it does nothing until the file `go` exists in the project, so a test decides when.
  */
 const fs = require('fs');
 const path = require('path');
@@ -18,6 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const project = flag('cwd');
   const mode = process.env.FAKE_REOPEN;
+  if (mode === 'refused-now') { process.exit(1); }
   while (!fs.existsSync(path.join(project, 'go'))) { await sleep(20); }
   if (mode === 'refused') { process.stderr.write('Error: Session already active\n'); process.exit(1); }
 

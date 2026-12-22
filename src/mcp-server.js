@@ -1125,10 +1125,9 @@ const handlers = {
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
     let child;
-    try { child = spawnSidecarProcess(args, sessionDir); } catch (err) {
+    try { child = resumes.startResume(sessionDir, () => readMetadata(input.taskId, owner), () => spawnSidecarProcess(args, sessionDir)); } catch (err) {
       return textResult(agentLine('Failed to resume:', err.message), true);
     }
-    resumes.trackResume(sessionDir, child, () => readMetadata(input.taskId, owner));
     recordChild(input.taskId, owner, child);
     const pcn = projectConfigNotice(owner); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const res = textResult(JSON.stringify(stampEnvelope('run', {

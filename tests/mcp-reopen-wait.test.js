@@ -14,6 +14,7 @@ jest.mock('child_process', () => {
   return { ...real, spawn: jest.fn((cmd, args, opts) => {
     const child = real.spawn(cmd, [fake, ...args.slice(1)], opts); // args[0] is bin/amicus.js
     globalThis.__reopenChildren.push(new Promise((r) => { child.once('exit', r); }));
+    if (globalThis.__onReopenSpawn) { globalThis.__onReopenSpawn(child); } // before spawn returns to the server
     return child;
   }) };
 });
@@ -22,6 +23,7 @@ jest.mock('../src/utils/logger', () => ({
 }));
 
 process.env.AMICUS_WAIT_POLL_INTERVAL_MS = '25'; // read when mcp-wait.js loads
+process.env.AMICUS_MCP_CLIENT = 'code-local'; // no MCP client here: nothing to detect, no warning
 const rec = require('../src/utils/process-record');
 const { handlers } = require('../src/mcp-server');
 
@@ -36,10 +38,10 @@ beforeEach(() => {
 afterEach(async () => {
   go();
   await Promise.all(globalThis.__reopenChildren);
-  delete process.env.FAKE_REOPEN;
+  delete process.env.FAKE_REOPEN; delete globalThis.__onReopenSpawn;
   fs.rmSync(project, { recursive: true, force: true });
 });
-afterAll(() => { delete process.env.AMICUS_WAIT_POLL_INTERVAL_MS; });
+afterAll(() => { delete process.env.AMICUS_WAIT_POLL_INTERVAL_MS; delete process.env.AMICUS_MCP_CLIENT; });
 
 const go = () => fs.writeFileSync(path.join(project, 'go'), '');
 const hold = () => fs.rmSync(path.join(project, 'go'), { force: true });
@@ -156,8 +158,71 @@ describe('a resume whose process ends before it took the session over', () => {
   }, 40000);
 });
 
+describe('two resumes of the same session, both started before either took it over', () => {
+  const takeOver = (id) => require('../src/sidecar/resume').updateSessionStatus(dirOf(id), 'running'); // the first resume's child
+  const lastExit = () => globalThis.__reopenChildren[globalThis.__reopenChildren.length - 1];
+
+  test('the first takes it over, then the second is refused: the new answer carries no resumeFailed', async () => {
+    seed('beef0041');
+    await resume('beef0041', 'refused');
+    takeOver('beef0041');
+    go();
+    await lastExit();
+    const s = await status('beef0041');
+    expect([s.status, s.resumeFailed]).toEqual(['running', undefined]);
+    fs.writeFileSync(path.join(dirOf('beef0041'), 'metadata.json'), JSON.stringify({ ...metaOf('beef0041'), status: 'complete' }));
+    const done = await wait('beef0041');
+    expect([done.status, done.resumeFailed]).toEqual(['complete', undefined]);
+  }, 40000);
+
+  test('the second is refused, then the first takes it over: running throughout, and no resumeFailed at the end', async () => {
+    seed('beef0042');
+    await resume('beef0042', 'ok'); // held until go
+    const first = globalThis.__reopenChildren[0];
+    process.env.FAKE_REOPEN = 'refused-now'; // ends without waiting for go
+    parse(await handlers.amicus_resume({ taskId: 'beef0042', noUi: true }, project));
+    await lastExit();
+    const s = await status('beef0042');
+    expect([s.status, s.resumeFailed]).toEqual(['running', undefined]);
+    go();
+    const done = await wait('beef0042');
+    expect([done.status, done.resumeFailed]).toEqual(['complete', undefined]);
+    await first;
+  }, 40000);
+
+  test('a takeover that lands before the spawn returns is seen as one', async () => {
+    seed('beef0043');
+    globalThis.__onReopenSpawn = () => takeOver('beef0043');
+    await resume('beef0043', 'refused');
+    go();
+    await lastExit();
+    expect((await status('beef0043')).resumeFailed).toBeUndefined();
+  }, 40000);
+
+  test('a child given the pid the previous run had has not taken the session over by that', async () => {
+    seed('beef0044');
+    globalThis.__onReopenSpawn = (child) => seed('beef0044', { pid: child.pid });
+    await resume('beef0044', 'refused');
+    expect((await status('beef0044')).status).toBe('running');
+    go();
+    expect((await wait('beef0044')).resumeFailed).toContain('did not start');
+  }, 40000);
+});
+
 describe('launch records', () => {
   const launch = (id, pid) => expect(rec.recordProcess({ kind: 'launch', id, project, pid })).toBe(true);
+
+  test('resume.js writes running before the step that removes its launch record', async () => {
+    seed('beef0024');
+    jest.spyOn(require('../src/utils/model-validator'), 'warnIfNotInCatalog').mockResolvedValue(undefined); // no catalog fetch
+    let seen = null;
+    jest.spyOn(rec, 'recordResume').mockImplementation(() => { seen = metaOf('beef0024').status; throw new Error('stop before the engine'); });
+    try {
+      await expect(require('../src/sidecar/resume').resumeSidecar({ taskId: 'beef0024', project, headless: true, noMcp: true }))
+        .rejects.toThrow('stop before the engine');
+      expect(seen).toBe('running');
+    } finally { jest.restoreAllMocks(); }
+  });
 
   test('a resume another amicus server is starting reads as running here too', async () => {
     seed('beef0021', { pid: DEAD_PID });

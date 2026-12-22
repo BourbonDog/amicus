@@ -10,33 +10,37 @@
 
 const path = require('path');
 
-/** Session directory -> the latest resume this server started: {pid, resumedAt, failed}. */
+/**
+ * Session directory -> the latest resume this server started: {resumedAt, failed}. `resumedAt` is the stored one from
+ * before the spawn: once the stored one differs, a resume has taken the session over, this one or another.
+ */
 const resumes = new Map();
 
+/** metadata.json through `readMeta`, or null when it cannot be read. */
+function readOrNull(readMeta) { try { return readMeta(); } catch { return null; } }
+
 /**
- * Follow a resume's child until it exits. Call it right after the spawn, before the launch record is written.
+ * Start a resume's child and follow it until it exits.
  * @param {string} sessionDir
- * @param {{pid?: number, once?: Function, logNotice?: string}} child the spawn handle
  * @param {() => object|null} readMeta reads the session's metadata.json
+ * @param {() => {pid?: number, once?: Function, logNotice?: string}} start spawns the child; what it throws is thrown on
+ * @returns {object} the child
  */
-function trackResume(sessionDir, child, readMeta) {
-  if (!child || typeof child.pid !== 'number' || typeof child.once !== 'function') { return; }
-  const read = () => { try { return readMeta() || {}; } catch { return {}; } };
+function startResume(sessionDir, readMeta, start) {
+  const entry = { resumedAt: (readOrNull(readMeta) || {}).resumedAt, failed: null }; // before the spawn
+  const child = start();
+  if (!child || typeof child.pid !== 'number' || typeof child.once !== 'function') { return child; }
   const log = child.logNotice ? '' : ` The reason is in its log: ${path.join(sessionDir, 'debug.log')}`; // logNotice: no log was opened
-  const entry = { pid: child.pid, resumedAt: read().resumedAt, failed: null };
   resumes.set(sessionDir, entry);
   child.once('exit', (code, signal) => {
     if (resumes.get(sessionDir) !== entry) { return; } // a later resume of this session is followed instead
-    const meta = read();
-    if (tookOver(entry, meta)) { resumes.delete(sessionDir); return; }
-    entry.resumedAt = meta.resumedAt;
+    const meta = readOrNull(readMeta);
+    if (meta && meta.resumedAt !== entry.resumedAt) { resumes.delete(sessionDir); return; }
     entry.failed = `The last resume of this session did not start: its process ended (${signal ? `signal ${signal}` : `exit code ${code}`}) `
       + `before it took the session over. The status and result shown are from the run before it. To try again, call amicus_resume.${log}`;
   });
+  return child;
 }
-
-/** The child wrote the metadata. `resumedAt` too: a new child can be given the pid the previous run had. */
-function tookOver(entry, meta) { return meta.pid === entry.pid && meta.resumedAt !== entry.resumedAt; }
 
 /**
  * The pids of the live children recorded as started for a session. Read BEFORE metadata.json: a child removes its
@@ -60,10 +64,9 @@ function launchedPids(project, id) {
  */
 function resumeState(sessionDir, metadata, launched) {
   const own = resumes.get(sessionDir);
-  if (own && !own.failed && !tookOver(own, metadata)) { return { starting: true }; }
-  if (launched.some((pid) => pid !== metadata.pid)) { return { starting: true }; }
-  // A later `resumedAt` than the one at the failure: a resume has succeeded since.
-  return own && own.failed && own.resumedAt === metadata.resumedAt ? { starting: false, resumeFailed: own.failed } : { starting: false };
+  const untaken = !!own && own.resumedAt === metadata.resumedAt; // no resume has taken the session over since
+  if ((untaken && !own.failed) || launched.some((pid) => pid !== metadata.pid)) { return { starting: true }; }
+  return untaken ? { starting: false, resumeFailed: own.failed } : { starting: false };
 }
 
 /** The metadata as status shows it while a resume is starting: running, with nothing of the previous run's end. */
@@ -73,4 +76,4 @@ function startingView(metadata) {
   return view;
 }
 
-module.exports = { trackResume, launchedPids, resumeState, startingView };
+module.exports = { startResume, launchedPids, resumeState, startingView };
