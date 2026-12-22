@@ -59,6 +59,7 @@ const wait = async (taskId, timeoutMs = 20000) => parse(await handlers.amicus_wa
 describe('amicus_resume, then amicus_wait', () => {
   test('the wait does not return the previous run; it ends with the new one', async () => {
     seed('beef0001');
+    require('../src/sidecar/progress').writeProgress(dirOf('beef0001'), 'complete'); // the previous run's
     await resume('beef0001', 'ok');
     const early = await wait('beef0001', 1000);
     expect(early).toMatchObject({ status: 'running', phase: 'starting', timedOut: true });
@@ -125,6 +126,16 @@ describe('a resume whose process ends before it took the session over', () => {
     const done = await wait('beef0011');
     expect([done.status, done.resumeFailed]).toEqual(['complete', undefined]);
   }, 60000);
+
+  test('a later resume from the command line clears it too', async () => {
+    seed('beef0014');
+    await resume('beef0014', 'refused');
+    go();
+    expect((await wait('beef0014')).resumeFailed).toContain('did not start');
+    require('../src/sidecar/resume').updateSessionStatus(dirOf('beef0014'), 'running'); // this process is that resume
+    const s = await status('beef0014');
+    expect([s.status, s.resumeFailed]).toEqual(['running', undefined]);
+  }, 40000);
 
   test('refused because the session is still running: status stays running and says so', async () => {
     seed('beef0012', { status: 'running', completedAt: undefined, pid: process.pid });
