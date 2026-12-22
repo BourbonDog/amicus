@@ -71,4 +71,20 @@ describe('startInteractiveMirror', () => {
     expect(Date.now() - start).toBeLessThan(2000);
     fs.rmSync(dir, { recursive: true, force: true });
   });
+
+  test('skipExisting: a wedged first read is given up on, so a resume is never held forever', async () => {
+    const dir = tmpSessionDir();
+    const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const mirror = startInteractiveMirror({
+      getMessages: () => new Promise(() => {}), sessionDir: dir, intervalMs: 100000,
+      stopFlushTimeoutMs: 20, skipExisting: true, readExistingTimeoutMs: 20,
+    });
+    const start = Date.now();
+    await mirror.ready;
+    expect(Date.now() - start).toBeLessThan(2000);
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('counted again'));
+    stderr.mockRestore();
+    await mirror.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 });
