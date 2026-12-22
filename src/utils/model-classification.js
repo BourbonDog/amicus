@@ -18,7 +18,7 @@
  *
  * Non-authoritative rows (`authoritative: false`, e.g. the hardcoded Anthropic
  * floor-fallback tagged by model-fetcher.js when a keyed live fetch fails or no
- * key is present — see fetchModelsFromProvider('anthropic', key)) cannot assert
+ * key is present — see fetchModelsFromProviderDetailed('anthropic', key)) cannot assert
  * absence either: if EVERY row in the matched namespace is non-authoritative and
  * the exact id is not among them, a miss returns `unknown`, not `invalid` — the
  * floor is a stale/synthesized list, not a confirmed model roster, so it must

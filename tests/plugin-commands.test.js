@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const YAML = require('yaml');
+const yaml = require('js-yaml');
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf-8').replace(/\r\n/g, '\n');
 
@@ -14,7 +14,7 @@ const parseFrontmatter = (p) => {
   const md = read(p);
   const m = md.match(/^---\n([\s\S]*?)\n---\n/);
   if (!m) throw new Error(`${p}: no YAML frontmatter block`);
-  return YAML.parse(m[1]);
+  return yaml.load(m[1]);
 };
 
 describe('plugin slash commands (Phase 9a)', () => {
@@ -37,6 +37,10 @@ describe('plugin slash commands (Phase 9a)', () => {
     expect(fm['argument-hint']).toContain('material');
     // User-invoked only — dropped frontmatter would silently make the command model-invocable.
     expect(fm['disable-model-invocation']).toBe(true);
+  });
+
+  test('the parser still rejects the unquoted double-bracket argument-hint', () => {
+    expect(() => yaml.load('argument-hint: [material] [criteria]')).toThrow();
   });
 
   test('both plugin skills have frontmatter that parses as YAML with a usable description', () => {
