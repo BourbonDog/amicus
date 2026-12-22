@@ -14,7 +14,7 @@ const { createFakeDocument } = require('../helpers/fake-dom');
 const DEFAULTS = { gemini: 'google/gemini-x', glm: 'openrouter/z-ai/glm-5.3' };
 
 /** Extracts every named function declaration of the fragment and binds the page globals. */
-function loadStateScript({ aliasEdits = Object.create(null), defaultAliases = DEFAULTS, document, window = {}, restoredDefault = null, defaultTouched = false, collectAliasWrites = () => Object.create(null) } = {}) {
+function loadStateScript({ aliasEdits = Object.create(null), defaultAliases = DEFAULTS, document, window = {}, restoredDefault = null, defaultTouched = false, savedAliases = {}, collectAliasWrites = () => Object.create(null) } = {}) {
   const src = buildAliasStateScript();
   const names = [...src.matchAll(/^ {2}function (\w+)\(/gm)].map(m => m[1]);
   expect(names).toEqual(expect.arrayContaining(['isCuratedAlias', 'aliasStateFor', 'aliasRowFor', 'stagedValueFor', 'refreshAliasRowState', 'unpinAliasRow', 'stageAliasWrite',
@@ -22,11 +22,11 @@ function loadStateScript({ aliasEdits = Object.create(null), defaultAliases = DE
   // The fragment declares restoredDefault/defaultTouched/stagedDismissals itself; the
   // harness seeds them AFTER the declarations run, through the returned setters.
   // eslint-disable-next-line no-new-func
-  const factory = new Function('aliasEdits', 'defaultAliases', 'document', 'window', 'collectAliasWrites',
+  const factory = new Function('aliasEdits', 'defaultAliases', 'document', 'window', 'savedAliases', 'collectAliasWrites',
     `${src}\nreturn { ${names.join(', ')}, set: function(k, v) { if (k === 'restoredDefault') { restoredDefault = v; } if (k === 'defaultTouched') { defaultTouched = v; } if (k === 'stagedDismissals') { stagedDismissals = v; } }, stagedDismissals: function() { return stagedDismissals; } };`);
   const defaults = Object.assign(Object.create(null), defaultAliases);
   const doc = document || { querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {} };
-  const fns = factory(aliasEdits, defaults, doc, window, collectAliasWrites);
+  const fns = factory(aliasEdits, defaults, doc, window, savedAliases, collectAliasWrites);
   fns.set('restoredDefault', restoredDefault);
   fns.set('defaultTouched', defaultTouched);
   return { fns, aliasEdits };
@@ -284,6 +284,44 @@ describe('finishPlan — one computation for the Review step and the Finish butt
     expect(plan.dismissals).toEqual(['glm@openrouter/z-ai/glm-5.4']);
     plan.dismissals.push('x@y');
     expect(fns.stagedDismissals()).toHaveLength(1);   // a copy, not the live list
+  });
+
+  // The page's copy of the config is as old as the wizard window. Re-sending a
+  // value init merely restored reverts a save made elsewhere since.
+  it('sends only what changed: a restored default and value-identical aliases are left out', () => {
+    const collect = () => Object.assign(Object.create(null), { glm: 'openrouter/z-ai/glm-5.4', mine: 'openrouter/x/new' });
+    const savedAliases = { glm: 'openrouter/z-ai/glm-5.4', mine: 'openrouter/x/old' };
+    const opts = { document: radio('gemini'), restoredDefault: 'gemini', savedAliases, collectAliasWrites: collect };
+    const plan = loadStateScript(opts).fns.finishPlan();
+    expect(plan.defaultModel).toBeNull();
+    expect({ ...plan.writes }).toEqual({ mine: 'openrouter/x/new' });
+    // Re-picking the same card IS a choice, and so is another card or a searched id.
+    expect(loadStateScript({ ...opts, defaultTouched: true }).fns.finishPlan().defaultModel).toBe('gemini');
+    expect(loadStateScript({ ...opts, document: radio('glm') }).fns.finishPlan().defaultModel).toBe('glm');
+    const searched = { ...opts, window: { customDefaultModel: 'openrouter/x/searched' } };
+    expect(loadStateScript(searched).fns.finishPlan().defaultModel).toBe('openrouter/x/searched');
+    expect(loadStateScript({ ...searched, restoredDefault: 'openrouter/x/searched' }).fns.finishPlan().defaultModel).toBeNull();
+  });
+
+  // Set back to the loaded value on purpose is still the user's word, whatever
+  // was saved elsewhere in between. Only a value nobody touched is left out.
+  it('sends an alias the user edited back to its loaded value (Step 3, a Step 2 control, or the re-picked card)', () => {
+    const id = 'openrouter/z-ai/glm-5.4';
+    const collect = () => Object.assign(Object.create(null), { glm: id });
+    const savedAliases = { glm: id };
+    const opts = { document: radio('gemini'), restoredDefault: 'gemini', savedAliases, collectAliasWrites: collect };
+    expect({ ...loadStateScript(opts).fns.finishPlan().writes }).toEqual({});
+    expect({ ...loadStateScript({ ...opts, aliasEdits: { glm: id } }).fns.finishPlan().writes }).toEqual({ glm: id });
+    expect({ ...loadStateScript({ ...opts, document: radio('glm'), defaultTouched: true }).fns.finishPlan().writes }).toEqual({ glm: id });
+    for (const [cls, type] of [['model-pick', 'change'], ['route-pill', 'click']]) {
+      const { document, body } = createFakeDocument();
+      const { fns } = loadStateScript({ ...opts, document });
+      const control = document.createElement('div'); control.className = cls; control.setAttribute('data-alias', 'glm');
+      body.appendChild(control);
+      expect({ ...fns.finishPlan().writes }).toEqual({});
+      control.dispatch(type);
+      expect({ ...fns.finishPlan().writes }).toEqual({ glm: id });
+    }
   });
 
   // issue 238 R-P3-13 (owner ruling 2026-09-15): the Routing step is the last

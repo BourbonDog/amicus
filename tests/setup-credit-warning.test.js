@@ -20,7 +20,8 @@ jest.mock('../src/utils/model-catalog', () => ({
 }));
 jest.mock('../src/utils/config', () => {
   const real = jest.requireActual('../src/utils/config');
-  return { ...real, loadConfig: jest.fn(), saveConfig: jest.fn(), getConfigDir: jest.fn(() => 'X:/cfg') };
+  const loadConfig = jest.fn();   // one double for both loads: setup.js saves what loadConfigForWrite returns
+  return { ...real, loadConfig, loadConfigForWrite: loadConfig, saveConfig: jest.fn(), getConfigDir: jest.fn(() => 'X:/cfg') };
 });
 jest.mock('../src/utils/api-key-store', () => ({
   readApiKeys: jest.fn(() => ({ openrouter: true, google: false, openai: false, anthropic: false, deepseek: false })),

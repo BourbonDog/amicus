@@ -24,8 +24,8 @@
  *
  * Guarded end-to-end (house best-effort rule, mirrors provisionElectron /
  * maybeMigrationNotice): any failure — a rejected probe, a validation error,
- * a thrown handleProvider — is swallowed here. This optional wizard step must
- * never abort the rest of `amicus setup`.
+ * a thrown handleProvider — is printed here and goes no further. This optional
+ * wizard step must never abort the rest of `amicus setup`.
  */
 
 'use strict';

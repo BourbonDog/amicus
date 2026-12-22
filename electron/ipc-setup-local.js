@@ -76,6 +76,9 @@ function registerLocalProviderHandlers(ipcMain) {
       const v = validateProviderEntry(draft);
       if (!v.ok) { return { ok: false, error: v.error }; }
       const normalized = v.normalized;
+      // Loaded before the bearer is stored: an unreadable config must stop here, with nothing changed.
+      const { loadConfigForWrite, saveConfig } = require('../src/utils/config');
+      const config = loadConfigForWrite() || {};
       // Bearer: value -> .env under the derived env var; config carries the NAME only.
       if (entry.bearer) {
         const envVar = deriveKeyEnv(id);
@@ -84,8 +87,6 @@ function registerLocalProviderHandlers(ipcMain) {
         if (!saved.success) { return { ok: false, error: saved.error }; }
         normalized.apiKeyEnv = envVar;
       }
-      const { loadConfig, saveConfig } = require('../src/utils/config');
-      const config = loadConfig() || {};
       config.providers = config.providers || {};
       config.providers[id] = normalized; // undefined name/apiKeyEnv keys are dropped by JSON.stringify
       // B7/D4: applyProviderDefault is the SOLE writer of config.default. A bare id with no

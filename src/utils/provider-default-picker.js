@@ -15,7 +15,7 @@
 'use strict';
 
 const { resolveTier } = require('./model-tiers');
-const { getCostTier, loadConfig, saveConfig } = require('./config');
+const { getCostTier, loadConfigForWrite, saveConfig } = require('./config');
 const { pairAcrossGateways } = require('./gateway-route-catalog');
 const { isLocalProvider } = require('./local-providers');
 // directFormIfSafe (list-building) / directFormIfProven (persistence): see
@@ -277,7 +277,7 @@ function applyProviderDefault(vendor, chosenId, { seedDefaultIfAbsent = true, ca
   const catalogInfo = { models: Array.isArray(catalog) ? catalog : [] };
   const storedId = directFormIfProven(vendor, chosenId, catalogInfo);
 
-  const config = loadConfig() || {};
+  const config = loadConfigForWrite() || {};
   if (!config.aliases || typeof config.aliases !== 'object') { config.aliases = {}; }
   config.aliases[vendor] = storedId;
 

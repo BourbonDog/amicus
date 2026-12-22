@@ -141,8 +141,8 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   // dismissals (optional, issue 238 D9): the page's staged "never ask again" keys, stamped into the same save -- Finish is all-or-nothing.
   ipcMain.handle('sidecar:save-config', async (_event, defaultModel, aliasWrites, councilPicks, dismissals) => {
     try {
-      const { loadConfig, saveConfig } = require('../src/utils/config');
-      let cfg = loadConfig();
+      const { loadConfigForWrite, saveConfig } = require('../src/utils/config');
+      let cfg = loadConfigForWrite();
       if (!cfg) {
         // issue 238 Q9: nothing is seeded — a curated alias follows the
         // shipped pin by being absent (D1). Only the renderer's explicit
@@ -163,7 +163,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       if (Array.isArray(councilPicks) && councilPicks.length >= 2) {
         require('../src/sidecar/setup').seedFreeCouncil(councilPicks);
       }
-      return { success: true };
+      return { success: true, default: cfg.default };   // the default now on disk: the page's own copy may be older
     } catch (err) {
       logger.error('save-config handler error', { error: err.message });
       throw err; // renderer invoke() rejects; its catch re-enables Finish
@@ -171,8 +171,9 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   });
 
   ipcMain.handle('sidecar:get-config', () => {
-    const { loadConfig } = require('../src/utils/config');
-    return loadConfig();
+    // Finish writes back over what this returns: an unreadable file must reject, not look like a first run.
+    const { loadConfigForWrite } = require('../src/utils/config');
+    return loadConfigForWrite();
   });
 
   ipcMain.handle('sidecar:get-api-keys', () => {

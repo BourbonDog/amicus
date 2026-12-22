@@ -803,7 +803,7 @@ describe('setup-ui wizard', () => {
         'routingChoices', 'configuredKeys', 'explicitRouteChoices',
         'modelChoiceIds', 'modelOpenrouterIds', 'aliasEdits', 'modelChoicesData',
         'savedAliases', 'document', 'window',
-        'defaultAliases', 'restoredDefault', 'defaultTouched', 'stagedDismissals',
+        'defaultAliases', 'restoredDefault', 'defaultTouched', 'stagedDismissals', 'touchedAliases', 'configUnread',
         `${pickRouteForMatch[0]}\n${collectMatch[0]}\n${stateFns.map(m => m[0]).join('\n')}\n${buildReviewMatch[0]}\nreturn buildReview;`
       );
       return (opts = {}) => build(
@@ -813,7 +813,7 @@ describe('setup-ui wizard', () => {
         opts.savedAliases || {}, opts.document, opts.window,
         Object.assign(Object.create(null), opts.defaultAliases || {}),
         opts.restoredDefault === undefined ? null : opts.restoredDefault,
-        !!opts.defaultTouched, opts.stagedDismissals || []
+        !!opts.defaultTouched, opts.stagedDismissals || [], {}, false
       );
     }
 

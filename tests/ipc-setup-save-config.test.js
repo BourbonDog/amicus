@@ -8,7 +8,7 @@ jest.mock('electron', () => ({
 }), { virtual: true });
 
 jest.mock('../src/utils/config', () => ({
-  loadConfig: jest.fn(),
+  loadConfigForWrite: jest.fn(),
   saveConfig: jest.fn(),
 }));
 jest.mock('../src/utils/model-catalog', () => ({
@@ -22,7 +22,7 @@ jest.mock('../electron/ipc-aliases', () => ({
 jest.mock('../src/utils/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } }));
 const { applyDismissals } = require('../electron/ipc-aliases');
 
-const { loadConfig, saveConfig } = require('../src/utils/config');
+const { loadConfigForWrite, saveConfig } = require('../src/utils/config');
 const { registerSetupHandlers } = require('../electron/ipc-setup');
 
 beforeAll(() => { registerSetupHandlers(() => null); });
@@ -32,7 +32,7 @@ const save = (...args) => handlers['sidecar:save-config']({}, ...args);
 
 describe('sidecar:save-config (read-modify-write)', () => {
   test('REGRESSION (2026-06-11 gemini downgrade): untouched aliases are never rewritten', async () => {
-    loadConfig.mockReturnValue({
+    loadConfigForWrite.mockReturnValue({
       default: 'gemini',
       aliases: { gemini: 'google/gemini-3.5-flash', qwen: 'openrouter/qwen/qwen3.7-max' },
     });
@@ -45,26 +45,32 @@ describe('sidecar:save-config (read-modify-write)', () => {
   });
 
   test('null alias write deletes; deleted aliases do not resurrect', async () => {
-    loadConfig.mockReturnValue({ default: 'gemini', aliases: { gemini: 'g', dead: 'x' } });
+    loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: { gemini: 'g', dead: 'x' } });
     await save('gemini', { dead: null });
     const written = saveConfig.mock.calls[0][0];
     expect(written.aliases).toEqual({ gemini: 'g' });
   });
 
   test('unknown config keys survive the round-trip', async () => {
-    loadConfig.mockReturnValue({ default: 'gemini', aliases: {}, futureKey: { a: 1 } });
+    loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: {}, futureKey: { a: 1 } });
     await save('gemini', {});
     expect(saveConfig.mock.calls[0][0].futureKey).toEqual({ a: 1 });
   });
 
   test('null/missing default leaves the existing default alone', async () => {
-    loadConfig.mockReturnValue({ default: 'gemini', aliases: {} });
+    loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: {} });
     await save(null, {});
     expect(saveConfig.mock.calls[0][0].default).toBe('gemini');
   });
 
+  test('answers with the default that is now on disk, whoever set it', async () => {
+    loadConfigForWrite.mockReturnValue({ default: 'mine', aliases: {} });
+    expect(await save(null, {})).toEqual({ success: true, default: 'mine' });
+    expect(await save('gemini', {})).toEqual({ success: true, default: 'gemini' });
+  });
+
   test('first run (no config) writes an empty alias map — nothing is seeded (#238 Q9)', async () => {
-    loadConfig.mockReturnValue(null);
+    loadConfigForWrite.mockReturnValue(null);
     await save('gemini', {});
     const written = saveConfig.mock.calls[0][0];
     expect(written.aliases).toEqual({});
@@ -74,7 +80,7 @@ describe('sidecar:save-config (read-modify-write)', () => {
 
 describe('sidecar:save-config (council picks)', () => {
   test('councilPicks seeds councils.free and free-* aliases', async () => {
-    loadConfig.mockReturnValue({ default: 'gemini', aliases: { gemini: 'g' } });
+    loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: { gemini: 'g' } });
     const written = [];
     saveConfig.mockImplementation(c => written.push(JSON.parse(JSON.stringify(c))));
     await save('gemini', {}, ['openrouter/deepseek/deepseek-r1:free', 'openrouter/qwen/qwen3-coder:free']);
@@ -88,7 +94,7 @@ describe('sidecar:save-config (council picks)', () => {
   });
 
   test('no councilPicks → behaves exactly as before (no councils key added)', async () => {
-    loadConfig.mockReturnValue({ default: 'gemini', aliases: { gemini: 'g' } });
+    loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: { gemini: 'g' } });
     const written = [];
     saveConfig.mockImplementation(c => written.push(JSON.parse(JSON.stringify(c))));
     await save('gemini', {});
@@ -103,7 +109,7 @@ describe('sidecar:save-config (council picks)', () => {
 // nothing (the old order recorded them in a second write after the save).
 describe('sidecar:save-config (issue 238 D9: staged dismissals ride the 4th argument, into the same save)', () => {
   test('the dismissals are stamped into the object saveConfig receives — one write (mutant PARTIALCOMMIT: record after the save)', async () => {
-    loadConfig.mockReturnValue({ default: 'gemini', aliases: { glm: 'openrouter/z-ai/glm-5.3' } });
+    loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: { glm: 'openrouter/z-ai/glm-5.3' } });
     const key = 'glm@openrouter/z-ai/glm-5.4';
     const snapshots = [];                                                // what saveConfig SAW, frozen at call time
     saveConfig.mockImplementation(c => snapshots.push(JSON.parse(JSON.stringify(c))));
@@ -119,7 +125,7 @@ describe('sidecar:save-config (issue 238 D9: staged dismissals ride the 4th argu
   });
 
   test('no 4th argument: applyDismissals still runs with (cfg, undefined) (stamps nothing) — the old 3-argument call keeps working', async () => {
-    loadConfig.mockReturnValue({ default: 'gemini', aliases: {} });
+    loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: {} });
     await save('gemini', {}, []);
     expect(applyDismissals).toHaveBeenCalledTimes(1);
     expect(applyDismissals.mock.calls[0][1]).toBeUndefined();
@@ -128,7 +134,7 @@ describe('sidecar:save-config (issue 238 D9: staged dismissals ride the 4th argu
   });
 
   test('a malformed dismissal rejects the invoke (the renderer re-enables Finish) and saveConfig was NEVER called — nothing reached disk (mutant PARTIALCOMMIT)', async () => {
-    loadConfig.mockReturnValue({ default: 'gemini', aliases: {} });
+    loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: {} });
     applyDismissals.mockImplementationOnce(() => { throw new Error('bad key'); });
     await expect(save('gemini', { glm: 'openrouter/z-ai/glm-5.4' }, [], ['bad'])).rejects.toThrow('bad key');
     expect(saveConfig).not.toHaveBeenCalled();                          // PARTIALCOMMIT dies here

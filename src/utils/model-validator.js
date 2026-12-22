@@ -7,7 +7,7 @@
  */
 
 const readline = require('readline');
-const { loadConfig, saveConfig, getConfigPath } = require('./config');
+const { loadConfigForWrite, saveConfig, getConfigPath } = require('./config');
 
 /** Alias-to-search-term mapping for filtering provider model lists */
 const ALIAS_SEARCH_TERMS = {
@@ -90,7 +90,7 @@ async function promptRouteSelection(selectionResult, alias) {
   const newModel = chosen.model;
 
   if (alias) {
-    let config = loadConfig();
+    let config = loadConfigForWrite();
     if (!config) {
       const fs = require('fs');
       const configPath = getConfigPath();

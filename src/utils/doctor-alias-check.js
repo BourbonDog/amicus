@@ -57,8 +57,8 @@ function isCatalogFresh(cache) {
  *   `pairAcrossGateways` -- never hand-derived by string concatenation)
  */
 function repairAlias(alias, newId) {
-  const { loadConfig, saveConfig } = require('./config');
-  const config = loadConfig() || {};
+  const { loadConfigForWrite, saveConfig } = require('./config');
+  const config = loadConfigForWrite() || {};
   if (!config.aliases || typeof config.aliases !== 'object') { config.aliases = {}; }
   config.aliases[alias] = newId;
   saveConfig(config);
@@ -91,16 +91,17 @@ function evaluateAliasesCheck(d) {
 
   let state = computeState(d, catalog);
   let fixFields = {};
+  const failed = [];
 
   // Only under --fix, only when there is something in the narrow,
   // mechanically-unambiguous class to repair (rule 1), and only on a FRESH
-  // catalog (A3) -- a failed individual rewrite is best-effort -- it simply
-  // stays a warning, same as one findStaleAliases could never resolve.
+  // catalog (A3) -- a failed individual rewrite is best-effort -- it stays a
+  // warning, same as one findStaleAliases could never resolve, with its reason.
   if (d.fix && state.repairable.length > 0 && catalogFresh) {
     const repaired = [];
     for (const r of state.repairable) {
       try { d.repairAlias(r.alias, r.newId); repaired.push(r); }
-      catch { /* best-effort -- an unrepaired alias just stays a warning below */ }
+      catch (err) { failed.push(`'${r.alias}' not repaired: ${err.message}`); }
     }
     if (repaired.length > 0) {
       // Rule 6: announce every repair, naming the alias and both ids -- this
@@ -129,6 +130,7 @@ function evaluateAliasesCheck(d) {
   const parts = [];
   if (stale.length) { parts.push(`${stale.length} stale: ${stale.map((s) => s.alias).join(', ')}`); }
   if (drifted.length) { parts.push(`${drifted.length} drifted: ${drifted.map((s) => s.alias).join(', ')}`); }
+  parts.push(...failed);
   // Rule 1: without --fix, report the repairable count and the hint, change
   // nothing. A3: when the catalog is stale, say so explicitly rather than
   // offering a fix that will silently decline to write.

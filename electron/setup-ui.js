@@ -69,6 +69,7 @@ function buildSetupHTML(options = {}) {
   <div class="header"><svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M4 8H19"/><path d="M4 11H14L19 8"/><path d="M4 14H13L19 8"/><path d="M4 17H12L19 8"/><path d="M4 20H11L19 8"/><path d="M4 23H10L19 8"/><path class="brand-main" d="M19 8H28"/></svg><span class="header-title">${brandName} Setup</span></div>
   <div class="progress-bar"><div class="progress-step active" id="step-1"><span class="progress-dot">1</span><span>API Keys</span></div><div class="progress-connector"></div><div class="progress-step" id="step-2"><span class="progress-dot">2</span><span>Models</span></div><div class="progress-connector"></div><div class="progress-step" id="step-3"><span class="progress-dot">3</span><span>Routing</span></div><div class="progress-connector"></div><div class="progress-step" id="step-4"><span class="progress-dot">4</span><span>Review</span></div></div>
   <div class="content">
+    <div id="page-notice" role="alert"></div>
     <div class="wizard-step visible" id="wizard-step-1"><div id="import-notice"></div>${keysHtml}${buildProviderDefaultSectionHTML()}${buildLocalSectionHTML()}</div>
     <div class="wizard-step" id="wizard-step-2">${modelHtml}${buildCouncilSectionHTML()}</div>
     <div class="wizard-step" id="wizard-step-3">${aliasHtml}</div>
@@ -134,6 +135,26 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
   var finishBtn = $('finish-btn'), statusMsg = $('status-msg');
   var keySection = $('key-section'), keyLabel = $('key-label'), helpLink = $('help-link');
 
+  // One dismissable message in a box: the last one replaces the one before.
+  function showNotice(box, text, cls) {
+    if (!box) { return; }
+    if (box.firstChild) { box.firstChild.remove(); }
+    var noticeDiv = document.createElement('div');
+    noticeDiv.className = cls ? 'import-notice ' + cls : 'import-notice';
+    noticeDiv.textContent = text;
+    var dismissBtn = document.createElement('span');
+    dismissBtn.className = 'dismiss';
+    dismissBtn.textContent = String.fromCharCode(0xD7);
+    dismissBtn.addEventListener('click', function() { noticeDiv.remove(); });
+    noticeDiv.appendChild(dismissBtn);
+    box.appendChild(noticeDiv);
+  }
+
+  // The main process's own words: Electron wraps a rejected handler's message.
+  function causeOf(err) {
+    return String((err && err.message) || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+  }
+
   // Init: load existing keys
   (async function() {
     try {
@@ -152,27 +173,30 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
         updateNextState();
         if (currentStep === 3) { updateAliasRoutes(); }
         if (data.imported && data.imported.length > 0) {
-          var notice = document.getElementById('import-notice');
-          if (notice) {
-            var noticeDiv = document.createElement('div');
-            noticeDiv.className = 'import-notice';
-            noticeDiv.textContent = 'Imported ' + data.imported.length + ' key(s) from OpenCode: ' + data.imported.join(', ');
-            var dismissBtn = document.createElement('span');
-            dismissBtn.className = 'dismiss';
-            dismissBtn.textContent = String.fromCharCode(0xD7);
-            dismissBtn.addEventListener('click', function() { notice.removeChild(noticeDiv); });
-            noticeDiv.appendChild(dismissBtn);
-            notice.appendChild(noticeDiv);
-          }
+          showNotice($('import-notice'), 'Imported ' + data.imported.length + ' key(s) from OpenCode: ' + data.imported.join(', '));
         }
       }
     } catch (_e) {}
   })();
 
+  // True when the config is there but could not be read: the user's default is
+  // then unknown, so no card may stand in for it.
+  var configUnread = false;
+
   // Init: load existing config for model pre-selection and alias edits
   (async function() {
+    var cfg;
     try {
-      var cfg = await window.sidecarSetup.invoke('sidecar:get-config');
+      cfg = await window.sidecarSetup.invoke('sidecar:get-config');
+    } catch (err) {
+      configUnread = true;
+      document.querySelectorAll('input[name="default-model"]').forEach(function(r) { r.checked = false; });
+      updateWritePreviews();
+      showNotice($('page-notice'), 'Your saved settings are not shown on this page. ' + causeOf(err) +
+        ' To see them, close this window and open setup again. If you go on, Finish changes only what you choose here.', 'notice-error');
+      return;
+    }
+    try {
       if (cfg && cfg.default) {
         // issue 238 Q9: a RESTORED default is not a choice (setup-ui-alias-state.js :: defaultWasChosen)
         restoredDefault = cfg.default;
@@ -427,7 +451,9 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
       var newRadio = document.querySelector('input[name="default-model"][value="' + firstAvailableAlias + '"]');
       if (newRadio) { newRadio.checked = true; }
     }
-    if (!checkedRadio && firstAvailableAlias) {
+    // Nothing checked means "pick one for me" only on a fresh config. A saved default
+    // without a card here, or one that could not be read, must not be replaced.
+    if (!checkedRadio && firstAvailableAlias && !restoredDefault && !configUnread) {
       var fallback = document.querySelector('input[name="default-model"][value="' + firstAvailableAlias + '"]');
       if (fallback) { fallback.checked = true; }
     }
@@ -485,7 +511,8 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
     document.getElementById('review-keys').textContent =
       kn.length > 0 ? kn.map(function(k) { return k + ' \\u2713'; }).join(', ') : 'None';
     var r = document.querySelector('input[name="default-model"]:checked');
-    document.getElementById('review-model').textContent = window.customDefaultModel || (r ? r.value : 'Not selected');
+    document.getElementById('review-model').textContent = window.customDefaultModel ||
+      (r ? r.value : (configUnread ? 'Not changed (your saved default could not be read)' : (restoredDefault || 'Not selected')));
     // F4 + N1 + N-b (council review, PR 196) + issue 238 Q9: the Review step
     // must show EXACTLY what Finish sends, so both call finishPlan() (setup-
     // ui-alias-state.js) -- collectAliasWrites gated on a CHOSEN default and
@@ -611,10 +638,13 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
     finishBtn.disabled = true; finishBtn.textContent = 'Saving...';
     try {
       var plan = finishPlan();   // issue 238 Q9: the same computation the Review step showed
-      await window.sidecarSetup.invoke('sidecar:save-config', plan.defaultModel, plan.writes, (window.collectCouncilPicks && window.collectCouncilPicks()) || [], plan.dismissals);
+      var saved = await window.sidecarSetup.invoke('sidecar:save-config', plan.defaultModel, plan.writes, (window.collectCouncilPicks && window.collectCouncilPicks()) || [], plan.dismissals);
       var kc = Object.values(configuredKeys).filter(function(v) { return v; }).length;
-      await window.sidecarSetup.invoke('sidecar:setup-done', plan.defaultModel, kc);
-    } catch (_e) { finishBtn.disabled = false; finishBtn.textContent = 'Finish'; }
+      await window.sidecarSetup.invoke('sidecar:setup-done', saved && saved.default, kc);   // what is on disk now, not what this page last saw
+    } catch (err) {
+      finishBtn.disabled = false; finishBtn.textContent = 'Finish';
+      showNotice($('page-notice'), 'Setup did not finish. ' + causeOf(err), 'notice-error');
+    }
   });
 
   // ===== F5: searchable catalog picker (Step 2) + B33/#12: shared with Step 3 =====
@@ -716,6 +746,7 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
 
   function selectCustomModel(id) {
     window.customDefaultModel = id;
+    defaultTouched = true;
     document.querySelectorAll('input[name="default-model"]').forEach(function(r) { r.checked = false; });
     var box = $('model-search-results');
     var keep = box ? box.scrollTop : 0;

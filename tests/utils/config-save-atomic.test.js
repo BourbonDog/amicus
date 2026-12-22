@@ -76,7 +76,9 @@ describe('saveConfig atomic write + deferred Notices (#258)', () => {
       return realWrite(p, data, opts);
     });
     jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
-      renames.push({ from: String(from), to: String(to) });
+      // Only the config's own: on a cold cache, jest renames its transform of the
+      // lazily required alias-state.js through this same function.
+      if (path.resolve(String(to)) === path.resolve(configPath)) { renames.push({ from: String(from), to: String(to) }); }
       return realRename(from, to);
     });
     spyStderr();
