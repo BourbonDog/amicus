@@ -3,7 +3,8 @@
 /**
  * @module session-lock
  * Atomic session lock files to prevent concurrent resume/continue. While a process holds a lock it rewrites the
- * lock's timestamp every REFRESH_MS, so a lock in use never goes stale, however long the run or the window lasts.
+ * lock's timestamp every REFRESH_MS, so a lock in use stays fresh however long the run or the window lasts. The limit:
+ * if the computer sleeps, or refreshes fail, for longer than the stale time (isLockStale), another process can take it.
  */
 
 const fs = require('fs');
@@ -145,8 +146,12 @@ function refreshLock(lockPath) {
     // Temp file and rename, not an in-place write: a process reading a half-written lock would replace it as corrupt.
     writeFileAtomic(lockPath, text, { mode: 0o600 });
     lock.text = text;
+    lock.noted = false; // a later outage is said again
   } catch (err) {
-    if (!lock.noted) { note(lockPath, `could not be refreshed (${err.code || err.message}); amicus tries again every minute.`); }
+    if (!lock.noted) {
+      note(lockPath, `could not be refreshed (${err.code || err.message}); amicus tries again every minute. If this goes on, `
+        + 'another amicus process may be able to take over this session: check the disk space and the folder\'s permissions.');
+    }
     lock.noted = true;
   }
 }

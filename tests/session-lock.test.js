@@ -162,16 +162,21 @@ describe('SessionLock', () => {
       expect(jest.getTimerCount()).toBe(0);
     });
 
-    test('a refresh that fails does not throw, is said once, and the next one is tried', () => {
+    test('a refresh that fails does not throw, is said once per outage, and the next one is tried', () => {
       acquireLock(tmpDir, 'headless');
       const first = onDisk();
-      const rename = jest.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); });
+      const failRenames = () => jest.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); });
+      const rename = failRenames();
       jest.advanceTimersByTime(3 * MIN);
       expect(onDisk()).toBe(first);
       expect(stderr).toHaveBeenCalledTimes(1);
       rename.mockRestore();
       jest.advanceTimersByTime(MIN);
       expect(onDisk()).not.toBe(first);
+      failRenames();
+      jest.advanceTimersByTime(2 * MIN);
+      expect(stderr).toHaveBeenCalledTimes(2); // the second outage is said too, once
+      expect(stderr.mock.calls[1][0]).toMatch(/^Notice: .*\(ENOSPC\).*another amicus process may be able to take over this session.*disk space.*permissions.*\n$/);
     });
   });
 

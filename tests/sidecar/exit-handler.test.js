@@ -90,7 +90,8 @@ describe('Crash Handler', () => {
 
   describe('who holds the session lock', () => {
     const OTHER = 4242;
-    let sessionDir; let lockPath; let before; let kill;
+    const LEFT = 'Error: Session already active (session task-lock-003 is in use by another amicus process and was left as it is)\n';
+    let sessionDir; let lockPath; let before; let kill; let stderr;
     const crash = (lock) => {
       fs.writeFileSync(lockPath, lock);
       installCrashHandler('task-lock-003', tmpDir)(new Error('Session already active'));
@@ -105,14 +106,16 @@ describe('Crash Handler', () => {
       fs.writeFileSync(SessionPaths.metadataFile(sessionDir), before);
       lockPath = path.join(sessionDir, 'session.lock');
       kill = jest.spyOn(process, 'kill').mockImplementation(() => true); // every pid looks alive
+      stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
     });
-    afterEach(() => { kill.mockRestore(); });
+    afterEach(() => { kill.mockRestore(); stderr.mockRestore(); });
 
     it('another live process: neither the metadata nor the lock changes', () => {
       const lock = lockOf(OTHER);
       expect(crash(lock)).toBe('running');
       expect(fs.readFileSync(SessionPaths.metadataFile(sessionDir), 'utf-8')).toBe(before);
       expect(fs.readFileSync(lockPath, 'utf-8')).toBe(lock);
+      expect(stderr.mock.calls).toEqual([[LEFT]]); // the handler's only report
     });
 
     it('this process: the session is marked and the lock removed', () => {
@@ -137,6 +140,7 @@ describe('Crash Handler', () => {
       });
       try { expect(crash(lockOf(OTHER))).toBe('running'); } finally { open.mockRestore(); }
       expect(fs.existsSync(lockPath)).toBe(true);
+      expect(stderr.mock.calls).toEqual([[LEFT]]);
     });
   });
 });
