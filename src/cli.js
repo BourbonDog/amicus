@@ -14,7 +14,8 @@ const {
   validateMcpSpec,
   validateMcpConfigFile,
   validateApiKey,
-  validateThinkingLevel
+  validateThinkingLevel,
+  positiveNumberError
 } = require('./utils/validators');
 const { resolvePromptSource } = require('./utils/prompt-source');
 const { logger } = require('./utils/logger');
@@ -84,7 +85,10 @@ function parseArgs(argv) {
 
       // If --key=value was used, use the inline value directly
       if (inlineValue !== undefined) {
-        result[key] = parseValue(key, inlineValue);
+        // The repeatable flags accumulate exactly as the space form below does.
+        result[key] = key === 'exclude-mcp' || key === 'var'
+          ? [].concat(result[key] || [], inlineValue)
+          : parseValue(key, inlineValue);
         result.__explicit.add(key);
         continue;
       }
@@ -335,12 +339,12 @@ function validateStartArgs(args) {
     return mcpConfigCheck;
   }
 
-  // Validate timeout is positive
-  if (args.timeout !== undefined && args.timeout <= 0) {
-    return { valid: false, error: 'Error: --timeout must be a positive number' };
+  const numberError = positiveNumberError(args);
+  if (numberError) {
+    return { valid: false, error: numberError };
   }
 
-  // Validate context-turns is positive
+  // Validate context-turns is positive (a pack-filled value too, as before)
   if (args['context-turns'] !== undefined && args['context-turns'] <= 0) {
     return { valid: false, error: 'Error: --context-turns must be a positive number' };
   }
@@ -468,7 +472,7 @@ Options for 'start':
   --session-dir <path>         Explicit session data directory
   --setup                      Force open configuration
   --fold-shortcut <key>        Customize fold shortcut
-  --opencode-port <port>       Port override for OpenCode server
+  --opencode-port <port>       Port override for OpenCode server (a busy port is refused)
   --context-turns <N>          Max conversation turns (default: 50)
   --context-since <duration>   Time filter (e.g., 2h). Overrides turns.
    --context-max-tokens <N>     Max context tokens (default: 80000)

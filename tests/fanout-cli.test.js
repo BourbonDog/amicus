@@ -32,7 +32,7 @@ describe('fanout CLI surface', () => {
     const path = require('path');
     // handleFanout was extracted from bin/amicus.js to src/cli-handlers-run.js (WS-2 #6)
     const src = fs.readFileSync(path.join(__dirname, '../src/cli-handlers-fanout.js'), 'utf-8');
-    expect(src).toContain('--timeout must be a positive number');
+    expect(src).toContain('positiveNumberError(args)'); // message: validators.js; behaviour: cli-number-flags.test.js
     expect(src).toContain('at least one non-empty entry');
   });
 });

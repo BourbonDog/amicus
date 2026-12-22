@@ -8,7 +8,7 @@
 
 'use strict';
 
-const { validateTaskId, validateTag, validateThinkingLevel } = require('./utils/validators');
+const { validateTaskId, validateTag, validateThinkingLevel, positiveNumberError } = require('./utils/validators');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
 const { GATEWAY_MODES } = require('./utils/model-descriptor');
 const { applyTemplateForArgs } = require('./cli-template-args');
@@ -111,8 +111,9 @@ async function handleFanout(args) {
   if (args.agent && String(args.agent).toLowerCase() === 'chat') {
     process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'Error: --agent chat is interactive-only; fanout is headless' }));
   }
-  if (args.timeout !== undefined && args.timeout <= 0) {
-    process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'Error: --timeout must be a positive number' }));
+  const numberError = positiveNumberError(args);
+  if (numberError) {
+    process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: numberError }));
   }
   const mc = args['max-cost'];
   if (mc !== undefined && (typeof mc !== 'number' || !Number.isFinite(mc) || mc <= 0)) {

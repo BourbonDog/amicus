@@ -252,7 +252,25 @@ function validateApiKey(model) {
   return { valid: true };
 }
 
+/**
+ * The number flags must be finite and above 0: `--timeout abc` is NaN (passes `<= 0`) and a bare flag
+ * is `true` (means 1). A value not typed (pack fill) keeps what worked: only timeout, coerced.
+ * @param {object} args - parsed CLI args
+ * @returns {string|null} the error message, or null
+ */
+function positiveNumberError(args) {
+  for (const flag of ['timeout', 'context-turns', 'context-max-tokens', 'opencode-port']) {
+    const value = args[flag];
+    const typed = !!(args.__explicit && args.__explicit.has(flag));
+    if (value === undefined || (!typed && flag !== 'timeout')) { continue; }
+    const n = typed && typeof value !== 'number' ? NaN : Number(value);
+    if (!(Number.isFinite(n) && n > 0)) { return `Error: --${flag} must be a positive number`; }
+  }
+  return null;
+}
+
 module.exports = {
+  positiveNumberError,
   VALID_AGENT_MODES,
   PROVIDER_KEY_MAP,
   VARIANT_LEVELS,
