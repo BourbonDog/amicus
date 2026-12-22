@@ -215,8 +215,7 @@ async function startSidecar(options) {
     finalizeSession(sessDir, summary, effectiveProject, meta, { quietStdout: json, status: terminal.status, finish: result && result.finish, variant: result && result.variant, variantUnverified: result && result.variantUnverified, backstop: result && result.backstop, promoted: result && result.promoted, lateError: result && result.lateError }); // named mutant "STARTPROMOTEDDROPPED" (#257, tests/start-terminal-status.test.js): drop the promoted arg
   }
 
-  const { resolveUsage } = require('../utils/pricing');
-  const runUsage = result && result.usage ? resolveUsage({ model, usageTotals: result.usage }) : null;
+  const runUsage = require('../utils/pricing').usageFromResult(model, result);
   if (runUsage) {
     const m = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
     m.usage = runUsage;

@@ -214,6 +214,24 @@ function resolveUsage({ model, usageTotals, subtreeUnknown, subtree }) {
 }
 
 /**
+ * A finished run's usage block (null when it has no usage): the one reading of a run result, shared
+ * by a fanout leg, `start`, continue/resume and the MCP server's own start.
+ *
+ * v4.4 Task 2 (B4) + v4.4.1 CA-1: a SUBAGENT (`task`) call spends in a child session, billed apart
+ * from the parent's. runHeadless WALKS those sessions (sidecar/child-sessions.js), so `subtreeUnknown`
+ * means "the walk could not account for the subtree". The walk is authoritative when it ran, including
+ * when it CLEARS the flag (CA-5: a tool merely NAMED `task` may spawn nothing); the tool-call count is
+ * only the fallback for a run it could not walk. A run completed at the tool-settle ceiling still had
+ * live tool calls, so its cost is a floor (headless.js B4) and must not count toward costExact.
+ */
+function usageFromResult(model, result) {
+  if (!result || !result.usage) { return null; }
+  const walked = result.subtree || undefined;
+  const subtreeUnknown = (walked ? walked.unknown : result.subagentToolCalls > 0) || result.toolSettleTimedOut;
+  return resolveUsage({ model, usageTotals: result.usage, subtreeUnknown, subtree: walked });
+}
+
+/**
  * Aggregate leg usage into a wave-level usage block. Legs without usage count as
  * unpriced; legs carrying `subtreeUnknown` are counted separately in
  * `subtreeUnknownLegs` — a fully-priced wave can still have an incomplete total.
@@ -273,4 +291,4 @@ function formatCost(cost) {
 }
 
 module.exports = { emptyUsageTotals, sumPerMessageUsage, hasPositiveSummedCount, isCount, lookupPricing, hasObservedTokens,
-  resolveLegCost, resolveUsage, sumWaveUsage, formatCost };
+  resolveLegCost, resolveUsage, usageFromResult, sumWaveUsage, formatCost };

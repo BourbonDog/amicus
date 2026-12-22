@@ -2,7 +2,8 @@
  * @module sidecar/reopen-spend
  * Spend finalization for a REOPENED session (continue/resume). Split out of
  * sidecar/continue.js to keep that file under the 300-line gate; resume.js was
- * already reaching across for it, so the shared home is the honest one.
+ * already reaching across for it, so the shared home is the honest one. The MCP
+ * server's own in-process start (src/mcp-server.js, op 'start') records through it too.
  */
 
 'use strict';
@@ -14,8 +15,7 @@
  * @returns {{usage: object|null}}
  */
 function finalizeSpendForReopen({ taskId, model, mode, op, result, status, project, metadata }, ctx = {}) {
-  const { resolveUsage } = require('../utils/pricing');
-  const usage = result && result.usage ? resolveUsage({ model, usageTotals: result.usage }) : null;
+  const usage = require('../utils/pricing').usageFromResult(model, result);
   if (usage) {
     metadata.usage = usage; // buildRunResult surfaces metadata.usage into the --json doc for free
     try {
