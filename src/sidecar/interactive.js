@@ -34,7 +34,7 @@ async function runInteractive(model, systemPrompt, userMessage, taskId, project,
     };
   }
 
-  const { agent, isResume, conversation, mcp, variant, opencodeSessionId, client, foldNonce, engineDb } = options;
+  const { agent, isResume, conversation, mcp, variant, opencodeSessionId, client, foldNonce, engineDb, earlierSpend } = options;
 
   // F6c: mirror headless's lifecycle stages (best-effort — a write failure must
   // never break the GUI) so the heartbeat/status never read "Starting up...".
@@ -72,11 +72,12 @@ async function runInteractive(model, systemPrompt, userMessage, taskId, project,
     };
   }
 
+  const reconnected = !!(isResume && opencodeSessionId); // a resume of a session the engine already holds
   let sent = null; // #218 PR 4 whole-branch review (EP-4): what sendPrompt SENT, for the record
   // Create or reconnect to session
   let sessionId;
   try {
-    if (isResume && opencodeSessionId) {
+    if (reconnected) {
       // Resume: reconnect to existing OpenCode session
       sessionId = opencodeSessionId;
       logger.info('Reconnecting to existing session', { sessionId });
@@ -158,7 +159,11 @@ async function runInteractive(model, systemPrompt, userMessage, taskId, project,
     getMessages: () => getMessages(ocClient, sessionId, sessionDirectory),
     sessionDir,
     onActivity: () => watchdog.touch(),
+    skipExisting: reconnected,
+    earlierSpend, // sidecar/reopen-spend.js :: earlierSpend
   });
+  // Before the window opens: what the session holds now is the earlier runs', what comes later is this one's.
+  if (reconnected) { await mirror.ready; }
 
   // Phase 3: external aborts (CLI `amicus abort` / MCP amicus_abort) write a
   // metadata marker; nothing in the GUI path watched it before. On marker:

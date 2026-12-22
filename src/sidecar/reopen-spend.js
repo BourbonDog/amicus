@@ -2,7 +2,8 @@
  * @module sidecar/reopen-spend
  * Spend finalization for a REOPENED session (continue/resume). Split out of
  * sidecar/continue.js to keep that file under the 300-line gate; resume.js was
- * already reaching across for it, so the shared home is the honest one.
+ * already reaching across for it, so the shared home is the honest one. The MCP
+ * server's own in-process start (src/mcp-server.js, op 'start') records through it too.
  */
 
 'use strict';
@@ -14,8 +15,7 @@
  * @returns {{usage: object|null}}
  */
 function finalizeSpendForReopen({ taskId, model, mode, op, result, status, project, metadata }, ctx = {}) {
-  const { resolveUsage } = require('../utils/pricing');
-  const usage = result && result.usage ? resolveUsage({ model, usageTotals: result.usage }) : null;
+  const usage = require('../utils/pricing').usageFromResult(model, result);
   if (usage) {
     metadata.usage = usage; // buildRunResult surfaces metadata.usage into the --json doc for free
     try {
@@ -31,4 +31,31 @@ function finalizeSpendForReopen({ taskId, model, mode, op, result, status, proje
   return { usage };
 }
 
-module.exports = { finalizeSpendForReopen };
+/**
+ * What the totals hold of the runs before a resume, read off the metadata as it was BEFORE the resume
+ * wrote `running`:
+ *   'uncounted'   - no `usage`: no earlier run ever recorded its cost (an in-server start whose server was shut down)
+ *   'live'        - no `usage` yet: an in-server start that may still be going, and records its own cost when it ends
+ *   'interrupted' - `usage` from an earlier run, but the last one was cut off before it recorded its own
+ *   'counted'     - all of it
+ * An in-server start records no pid of its own (mcp-server.js), only the shared engine's `goPid`, null when it was not
+ * found. It has ended for certain when it wrote `completedAt` itself: a later resume's (`resumedAt`) and an idle
+ * eviction's do not say so. With no `goPid`, `completedAt` is all there is to go by.
+ * A run records its cost where it writes `completedAt`. `running`, `crashed`, the bare `aborted` marker and
+ * the crash handler's `error` never got there; the idle backstop writes `completedAt` but exits without a cost.
+ * @param {object} metadata
+ * @returns {'uncounted'|'live'|'interrupted'|'counted'}
+ */
+function earlierSpend(metadata) {
+  if (!metadata.usage) {
+    const { completedAt, resumedAt, status, goPid } = metadata;
+    const ended = completedAt && !resumedAt && status !== 'idle-timeout';
+    const mayRun = goPid ? require('../utils/abort-coordinator').isAlive(goPid) : !completedAt;
+    return !ended && mayRun ? 'live' : 'uncounted';
+  }
+  if (metadata.status === 'complete') { return 'counted'; }
+  const { IDLE_BACKSTOP_REASON } = require('../utils/session-abort');
+  return !metadata.completedAt || metadata.reason === IDLE_BACKSTOP_REASON ? 'interrupted' : 'counted';
+}
+
+module.exports = { finalizeSpendForReopen, earlierSpend };

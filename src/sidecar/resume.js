@@ -226,6 +226,7 @@ async function resumeSidecar(options) {
           conversation: existingConversation,
           opencodeSessionId: metadata.opencodeSessionId,
           engineDb,
+          earlierSpend: require('./reopen-spend').earlierSpend(metadata), // `metadata`: as it was before this resume wrote `running`
           mcp: mcpServers,
           foldNonce
         }
@@ -245,6 +246,7 @@ async function resumeSidecar(options) {
     const { resolveTerminalState, stampBackstop } = require('./session-finalize');
     const terminal = resolveTerminalState(result);
     const metaPath = SessionPaths.metadataFile(sessionDir);
+    const { usage: recorded } = loadSessionMetadata(sessionDir); if (recorded) { updatedMetadata.usage = recorded; } // an in-server start that ended meanwhile wrote it: not to be overwritten below
     if (terminal.status === 'error') {
       updatedMetadata.status = 'error';
       updatedMetadata.reason = (result && result.error) ? String(result.error) : 'Incomplete';

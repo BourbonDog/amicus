@@ -161,6 +161,25 @@ describe('spend ledger append on start finalize (B24)', () => {
     });
   });
 
+  // Audit finding 9 (b): the solo start path did not hand the walked subtree to the usage block.
+  it('what the run\'s subagents spent reaches metadata.usage and the ledger row', async () => {
+    mockRunHeadless.mockResolvedValue({
+      summary: 'done', completed: true, timedOut: false, aborted: false, taskId: 'x', toolCalls: [],
+      usage: { tokens: { input: 200, output: 80, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, costReported: 0.02 },
+      subagentToolCalls: 1,
+      subtree: { sessions: 1, tokens: { input: 9, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, costReported: 0.4, unknown: true },
+    });
+    const { readSpendRows } = require('../src/utils/spend-ledger');
+    await startSidecar({
+      model: 'openrouter/a/b', prompt: 'task', noUi: true, cwd: project,
+      includeContext: false, json: true, taskId: 'spend0009',
+    });
+    const [row] = readSpendRows(ledgerDir);
+    expect(row).toMatchObject({ cost: { amount: 0.02 }, subtree: { sessions: 1, cost: { amount: 0.4, source: 'reported' } }, subtreeUnknown: true });
+    const meta = JSON.parse(fs.readFileSync(path.join(project, '.claude', 'amicus_sessions', 'spend0009', 'metadata.json'), 'utf-8'));
+    expect(meta.usage).toMatchObject({ subtree: { cost: { amount: 0.4 } }, subtreeUnknown: true });
+  });
+
   // D16 (v4.7 F8): a solo `start --tag` run's ledger row carries the tag —
   // read back off `m` (the re-read metadata at start.js's finalize site), the
   // same in-scope value its neighboring gateway comment enforces.

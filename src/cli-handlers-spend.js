@@ -27,7 +27,7 @@
 const { readSpendRows } = require('./utils/spend-ledger');
 const { formatCost } = require('./utils/pricing');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
-const { filterRows, groupRows, computeWasted, addTokens, GROUP_DIMS, ROWS_CAP } = require('./spend-query');
+const { filterRows, groupRows, computeWasted, addTokens, addCost, GROUP_DIMS, ROWS_CAP } = require('./spend-query');
 
 const CREDIT_CHECK_TIMEOUT_MS = 5000;
 
@@ -44,8 +44,11 @@ function parseSinceDays(since) {
  * in `runs` and its source bucket — visibility into "how many runs are
  * unpriced" matters as much as the dollar figure.
  *
- * v4.4: `unpricedRows` is the count of rows that contributed NOTHING to
- * `amount` (no numeric cost). `sourceMix.unknown` is adjacent but not the same
+ * `amount` includes what each run's subagents spent; `subtreeCost` is that part
+ * on its own (src/spend-query.js :: addCost).
+ *
+ * v4.4: `unpricedRows` is the count of rows whose OWN cost is not in `amount`
+ * (no numeric cost). `sourceMix.unknown` is adjacent but not the same
  * question — it buckets by the row's declared source, whereas this counts what
  * the arithmetic actually saw. It exists so the renderers can say "$X plus N
  * unknown" instead of coercing null→0 and printing a measured-looking $0.0000
@@ -60,25 +63,20 @@ function parseSinceDays(since) {
  * @param {Array<object>} rows
  */
 function aggregateSpend(rows) {
-  const total = { amount: 0, tokens: null, runs: rows.length, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } };
+  const total = { amount: 0, subtreeCost: 0, tokens: null, runs: rows.length, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } };
   const byModelMap = new Map();
   for (const r of rows) {
     const model = r.model || 'unknown';
     if (!byModelMap.has(model)) {
-      byModelMap.set(model, { model, amount: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } });
+      byModelMap.set(model, { model, amount: 0, subtreeCost: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } });
     }
     const bucket = byModelMap.get(model);
     bucket.runs += 1;
     addTokens(bucket, r.tokens);
     addTokens(total, r.tokens);
+    addCost(bucket, r);
+    addCost(total, r);
     const cost = r.cost || {};
-    const priced = typeof cost.amount === 'number';
-    const amount = priced ? cost.amount : 0;
-    if (!priced) { bucket.unpricedRows += 1; total.unpricedRows += 1; }
-    // Beside, never instead of: a row can be both unpriced and subtree-unknown.
-    if (r.subtreeUnknown) { bucket.unattributedSubtreeRows += 1; total.unattributedSubtreeRows += 1; }
-    bucket.amount += amount;
-    total.amount += amount;
     // Any source string outside {reported,estimated} buckets as unknown —
     // covers 'unknown', a missing/malformed cost block, or a future source.
     const src = (cost.source === 'reported' || cost.source === 'estimated') ? cost.source : 'unknown';
@@ -165,7 +163,7 @@ async function fetchCreditFooter(deps) {
  */
 function bucketCost(bucket) {
   const unpriced = bucket.unpricedRows || 0;
-  const hasKnown = (bucket.runs || 0) > unpriced;
+  const hasKnown = (bucket.runs || 0) > unpriced || bucket.subtreeCost > 0;
   return formatCost({ amount: hasKnown ? bucket.amount : null, source: dominantSource(bucket.sourceMix) });
 }
 
@@ -182,6 +180,9 @@ function renderHuman({ total, byModel, windowDays, credit, wasted }) {
       `${bucketCost(m).padStart(9)}  ${mix}\n`;
   }
   out += `\nTotal: ${bucketCost(total)} across ${total.runs} run(s)\n`;
+  if (total.subtreeCost > 0) {
+    out += `${formatCost({ amount: total.subtreeCost, source: 'reported' })} of the total was spent by subagents (child sessions).\n`;
+  }
   // v4.4: the total is a FLOOR whenever any row is unpriced. Stated on its own
   // line rather than squeezed into the fixed-width cost column.
   if (total.unpricedRows > 0) {

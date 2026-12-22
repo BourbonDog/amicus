@@ -41,6 +41,24 @@ function addTokens(bucket, tokens) {
   for (const k of Object.keys(bucket.tokens)) { bucket.tokens[k] += tokens[k] || 0; }
 }
 
+/**
+ * Add one ledger row's dollars into a bucket: the run's own cost plus what its subagents spent
+ * (`row.subtree`, which `cost` leaves out by design: pricing.js :: resolveUsage), the second also
+ * counted apart in `subtreeCost`. The one place the subtree is added.
+ *
+ * v4.4: null→0 here is arithmetic, not a claim. `unpricedRows` records how many rows had no known
+ * OWN cost, so a figure is never mistaken for the whole spend. v4.4.1 CA-2: `unattributedSubtreeRows`
+ * is counted beside it, never instead of it: a row can be both unpriced and subtree-unknown.
+ * @param {object} bucket total / byModel / group / wasted / byStatus bucket
+ * @param {object} row a ledger row
+ */
+function addCost(bucket, row) {
+  if (row.cost && typeof row.cost.amount === 'number') { bucket.amount += row.cost.amount; } else { bucket.unpricedRows += 1; }
+  const sub = row.subtree && row.subtree.cost;
+  if (sub && typeof sub.amount === 'number') { bucket.amount += sub.amount; bucket.subtreeCost += sub.amount; }
+  if (row.subtreeUnknown) { bucket.unattributedSubtreeRows += 1; }
+}
+
 /** Pure row filter over the additive attribution fields (spec 7.3). */
 function filterRows(rows, f = {}) {
   const cutoff = (f.since !== undefined && f.since !== null && f.now !== undefined) ? f.now - f.since * 86400000 : null;
@@ -71,8 +89,8 @@ function rowKey(row, dimension) {
 }
 
 /**
- * Group rows into {key, amount, tokens (null when no row reported), runs, unpricedRows,
- * unattributedSubtreeRows, sourceMix}, most-expensive first.
+ * Group rows into {key, amount, subtreeCost, tokens (null when no row reported), runs,
+ * unpricedRows, unattributedSubtreeRows, sourceMix}, most-expensive first.
  *
  * v4.4: `amount` deliberately stays a plain number — the published
  * spend.schema.json pins `groups[].amount` to `type: "number"` — so
@@ -90,13 +108,12 @@ function groupRows(rows, dimension) {
   const map = new Map();
   for (const r of rows) {
     const key = rowKey(r, dimension);
-    if (!map.has(key)) { map.set(key, { key, amount: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } }); }
+    if (!map.has(key)) { map.set(key, { key, amount: 0, subtreeCost: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, sourceMix: { reported: 0, estimated: 0, unknown: 0 } }); }
     const b = map.get(key);
     b.runs += 1;
     addTokens(b, r.tokens);
+    addCost(b, r);
     const cost = r.cost || {};
-    if (typeof cost.amount === 'number') { b.amount += cost.amount; } else { b.unpricedRows += 1; }
-    if (r.subtreeUnknown) { b.unattributedSubtreeRows += 1; }
     const src = (cost.source === 'reported' || cost.source === 'estimated') ? cost.source : 'unknown';
     b.sourceMix[src] += 1;
   }
@@ -114,29 +131,17 @@ function groupRows(rows, dimension) {
  * a row); computeWasted intentionally drops it instead.
  */
 function computeWasted(rows) {
-  const out = { amount: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, byStatus: {} };
+  const out = { amount: 0, subtreeCost: 0, tokens: null, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0, byStatus: {} };
   for (const r of rows) {
     if (r.status === 'complete' || !r.status) { continue; }
     out.runs += 1;
     addTokens(out, r.tokens);
-    // v4.4: null→0 here is arithmetic, not a claim. `unpricedRows` records how
-    // many failed rows we could not price so "wasted $X" is never mistaken for
-    // the whole loss (see groupRows for why `amount` stays a number).
-    // v4.4.1 CA-2: `unattributedSubtreeRows` is the other half of the same
-    // understatement — a failed leg that DID resolve its own cost but left a
-    // child session unpriced. Counted beside `unpricedRows`, never instead of.
-    const priced = r.cost && typeof r.cost.amount === 'number';
-    const amt = priced ? r.cost.amount : 0;
-    if (!priced) { out.unpricedRows += 1; }
-    if (r.subtreeUnknown) { out.unattributedSubtreeRows += 1; }
-    out.amount += amt;
-    if (!out.byStatus[r.status]) { out.byStatus[r.status] = { amount: 0, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0 }; }
-    out.byStatus[r.status].amount += amt;
+    addCost(out, r);
+    if (!out.byStatus[r.status]) { out.byStatus[r.status] = { amount: 0, subtreeCost: 0, runs: 0, unpricedRows: 0, unattributedSubtreeRows: 0 }; }
     out.byStatus[r.status].runs += 1;
-    if (!priced) { out.byStatus[r.status].unpricedRows += 1; }
-    if (r.subtreeUnknown) { out.byStatus[r.status].unattributedSubtreeRows += 1; }
+    addCost(out.byStatus[r.status], r);
   }
   return out;
 }
 
-module.exports = { filterRows, groupRows, computeWasted, emptyTokens, addTokens, GROUP_DIMS, ROWS_CAP };
+module.exports = { filterRows, groupRows, computeWasted, emptyTokens, addTokens, addCost, GROUP_DIMS, ROWS_CAP };

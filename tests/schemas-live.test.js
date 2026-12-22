@@ -125,6 +125,28 @@ describe('spend schema still validates the enriched spend doc', () => {
     expect(validate({ ...doc, rows: [{ ...rows[1], outputBudget: null }] })).toBe(false);
   });
 
+  // Audit finding 9 (b): `subtree` is an additive row field; `subtreeCost` rides every bucket.
+  test('a doc whose rows carry a subtree validates, and the schema pins both new fields', () => {
+    const { buildSpendDoc, groupRows, computeWasted, aggregateSpend } = require('../src/cli-handlers-spend');
+    const subtree = (amount) => ({ sessions: 1, tokens: null, cost: { amount, currency: 'USD', source: amount === null ? 'unknown' : 'reported' } });
+    const rows = [
+      { model: 'm', op: 'leg', status: 'error', tokens: null, cost: { amount: 0.1, source: 'reported' }, subtree: subtree(0.2) },
+      { model: 'm', op: 'leg', status: 'complete', tokens: null, cost: { amount: 0.1, source: 'reported' }, subtree: subtree(null), subtreeUnknown: true },
+      { model: 'm', op: 'leg', status: 'complete', tokens: null, cost: { amount: 0.1, source: 'reported' } },
+    ];
+    const { total, byModel } = aggregateSpend(rows);
+    const doc = buildSpendDoc({ total, byModel, windowDays: null, credit: null, filters: {}, groupBy: 'op',
+      groups: groupRows(rows, 'op'), wasted: computeWasted(rows), rows, rowsTruncated: false });
+    expect(validate(doc)).toBe(true);
+    for (const bad of [null, '0.2', -1]) {
+      expect(validate({ ...doc, total: { ...doc.total, subtreeCost: bad } })).toBe(false);
+      expect(validate({ ...doc, byModel: [{ ...doc.byModel[0], subtreeCost: bad }] })).toBe(false);
+      expect(validate({ ...doc, groups: [{ ...doc.groups[0], subtreeCost: bad }] })).toBe(false);
+      expect(validate({ ...doc, wasted: { ...doc.wasted, subtreeCost: bad } })).toBe(false);
+    }
+    expect(validate({ ...doc, rows: [{ ...rows[0], subtree: null }] })).toBe(false);
+  });
+
   // D16 (v4.7 F8) NEW PIN: spend.schema.json's groupBy enum is a HAND-COPY
   // that nothing else pins — this locks it to spend-query.js's GROUP_DIMS
   // (the single source of truth cli-handlers-spend.js/mcp-tools.js already
