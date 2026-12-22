@@ -10,7 +10,7 @@
 
 const path = require('path');
 const readline = require('readline');
-const { loadConfig, saveConfig, getDefaultAliases, getConfigDir } = require('../utils/config');
+const { loadConfig, loadConfigForWrite, saveConfig, getDefaultAliases, getConfigDir } = require('../utils/config');
 const { logger } = require('../utils/logger');
 
 /**
@@ -30,7 +30,7 @@ function addAlias(name, modelString) {
       'Model must be a non-empty string (e.g., openrouter/google/gemini-3.1-pro-preview).'
     );
   }
-  const cfg = loadConfig() || { aliases: {} };
+  const cfg = loadConfigForWrite() || { aliases: {} };
   if (!cfg.aliases) {
     cfg.aliases = {};
   }
@@ -47,7 +47,7 @@ function addAlias(name, modelString) {
  * @returns {object} The resulting config object
  */
 function createDefaultConfig(defaultModel) {
-  const existing = loadConfig() || {};
+  const existing = loadConfigForWrite() || {};
   const cfg = {
     ...existing,
     default: existing.default || defaultModel,
@@ -277,7 +277,7 @@ async function runFreeCouncilBranch(rl, catalogArg) {
  * comes first seeds `config.default` (`applyProviderDefault`'s
  * seed-only-when-absent rule; see `provider-default-picker.js`). Each provider
  * is its own read-modify-write against the real config file, so an alias
- * written here is on disk before the standard model step's own `loadConfig()`
+ * written here is on disk before the standard model step's own load
  * runs -- no clobber, no shared in-memory object to race.
  *
  * Skippable and crash-proof: `runProviderDefaultFlow` already degrades to a
@@ -540,11 +540,8 @@ async function runReadlineSetup() {
       return;
     }
 
-    // Read-modify-write — never rebuild the alias table (no-clobber rule).
-    const cfg = loadConfig() || { aliases: {} };
-    if (!cfg.aliases) { cfg.aliases = {}; }
+    let pinned = null;   // the id to pin chosen.alias to; null leaves its key alone
     if (chosen.alias) {
-      cfg.default = chosen.alias;
       const pick = picks.find(p => p.alias === chosen.alias);
       // Fix 2: a quick-pick family alias (e.g. 'deepseek') can collide with a
       // vendor alias the per-provider phase just wrote this run. `config.default`
@@ -558,7 +555,7 @@ async function runReadlineSetup() {
         const live = toStorableRoute(pick, { models: catalog, providerFailures });
         const shipped = getDefaultAliases()[chosen.alias];
         if (live && !sameModel(live, shipped)) {
-          cfg.aliases[chosen.alias] = live;
+          pinned = live;
           console.log(`${chosen.alias} → ${live} (live flagship differs from the shipped ${shipped} — pinned)`);
         }
       }
@@ -606,29 +603,37 @@ async function runReadlineSetup() {
       if (pick && !vendorAliasesWritten.has(chosen.alias)) {
         try {
           const { buildModelShortlist } = require('../utils/model-shortlist');
+          const current = loadConfig();
           const shortlist = buildModelShortlist(pick.vendorPath, {
             catalog,
             providerFailures,
-            recommendedId: cfg.aliases[chosen.alias] || getDefaultAliases()[chosen.alias],
+            recommendedId: pinned || (current && current.aliases && current.aliases[chosen.alias]) ||
+              getDefaultAliases()[chosen.alias],
           });
           const specific = await promptForVendorModel(
             askQuestion.bind(null, rl), console.log, shortlist, pick.vendorPath
           );
-          if (specific) { cfg.aliases[chosen.alias] = specific; }
+          if (specific) { pinned = specific; }
         } catch (err) {
           console.log(`Note: couldn't list ${pick.vendorPath} models (${err.message}).`);
         }
       }
-    } else {
-      cfg.default = chosen.modelId;
     }
+
+    // Read-modify-write — never rebuild the alias table (no-clobber rule).
+    // Loaded only now, after the last prompt: a copy taken before one would
+    // revert whatever was saved while the user was choosing.
+    const cfg = loadConfigForWrite() || { aliases: {} };
+    if (!cfg.aliases) { cfg.aliases = {}; }
+    cfg.default = chosen.alias || chosen.modelId;
+    if (pinned) { cfg.aliases[chosen.alias] = pinned; }
     saveConfig(cfg);
     await seedCatalog();
 
     console.log('');
     console.log(`Default model set to: ${cfg.default}`);
-    const pinned = Object.keys(cfg.aliases).length;
-    console.log(`Config saved (${pinned} pinned alias${pinned === 1 ? '' : 'es'}; the rest follow the shipped recommendations — amicus aliases).`);
+    const pinCount = Object.keys(cfg.aliases).length;
+    console.log(`Config saved (${pinCount} pinned alias${pinCount === 1 ? '' : 'es'}; the rest follow the shipped recommendations — amicus aliases).`);
     console.log(`Config path: ${path.join(getConfigDir(), 'config.json')}`);
 
     // C8: compact doctor summary, best-effort (see printDoctorFinale).
@@ -645,45 +650,48 @@ async function runReadlineSetup() {
  * available or fails, falls back to the readline-based setup.
  */
 async function runInteractiveSetup() {
+  let result = null;
   try {
-    const result = await launchWizard();
-    if (result.success) {
-      // Wizard handled config creation; if it returned a default, ensure config exists
-      if (result.default) {
-        const existing = loadConfig();
-        if (!existing || !existing.default) {
-          createDefaultConfig(result.default);
-        }
-      }
-
-      await seedCatalog();
-
-      const configPath = path.join(getConfigDir(), 'config.json');
-      const keyLabel = result.keyCount
-        ? `${result.keyCount} API key(s) configured.`
-        : 'API keys configured.';
-      const modelLabel = result.default
-        ? `Default model: ${result.default}`
-        : '';
-
-      console.log('');
-      console.log('Setup complete!');
-      if (keyLabel) { console.log(keyLabel); }
-      if (modelLabel) { console.log(modelLabel); }
-      console.log(`Config: ${configPath}`);
-
-      // C8: compact doctor summary, best-effort (see printDoctorFinale).
-      // runReadlineSetup prints its own further down -- only the Electron
-      // success path needs it added here explicitly; the fallback below
-      // delegates to runReadlineSetup and inherits its finale, so adding it
-      // here too would double-print.
-      await printDoctorFinale();
-      return;
-    }
+    result = await launchWizard();
   } catch (err) {
     logger.debug('Electron wizard unavailable, falling back to readline', {
       error: err.message
     });
+  }
+  // Outside the try: a config that cannot be read or saved is the user's to know
+  // about, not a reason to walk them through a second wizard.
+  if (result && result.success) {
+    // Wizard handled config creation; if it returned a default, ensure config exists
+    if (result.default) {
+      const existing = loadConfigForWrite();
+      if (!existing || !existing.default) {
+        createDefaultConfig(result.default);
+      }
+    }
+
+    await seedCatalog();
+
+    const configPath = path.join(getConfigDir(), 'config.json');
+    const keyLabel = result.keyCount
+      ? `${result.keyCount} API key(s) configured.`
+      : 'API keys configured.';
+    const modelLabel = result.default
+      ? `Default model: ${result.default}`
+      : '';
+
+    console.log('');
+    console.log('Setup complete!');
+    if (keyLabel) { console.log(keyLabel); }
+    if (modelLabel) { console.log(modelLabel); }
+    console.log(`Config: ${configPath}`);
+
+    // C8: compact doctor summary, best-effort (see printDoctorFinale).
+    // runReadlineSetup prints its own further down -- only the Electron
+    // success path needs it added here explicitly; the fallback below
+    // delegates to runReadlineSetup and inherits its finale, so adding it
+    // here too would double-print.
+    await printDoctorFinale();
+    return;
   }
 
   // Fallback to readline
@@ -721,7 +729,7 @@ function deriveFreeAlias(id, taken) {
  * @returns {{added: Array<{alias:string, model:string}>, council: string[]}}
  */
 function seedFreeCouncil(pickIds) {
-  const cfg = loadConfig() || { aliases: {} };
+  const cfg = loadConfigForWrite() || { aliases: {} };
   if (!cfg.aliases) { cfg.aliases = {}; }
   const taken = new Set(Object.keys(cfg.aliases));
   const council = [];

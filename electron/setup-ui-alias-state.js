@@ -208,6 +208,9 @@ function buildAliasStateScript() {
   // Finish button (F4: the review must never under-report the write).
   // collectAliasWrites is unchanged: it gets NO selected alias when the
   // default was merely restored, so its Step 2 stage does not run.
+  // Only what CHANGED is sent: the page's copy of the config is as old as this
+  // window, so re-sending a value init merely restored would revert a save made
+  // elsewhere since.
   function finishPlan() {
     var r = document.querySelector('input[name="default-model"]:checked');
     var isCustom = !!window.customDefaultModel;
@@ -217,10 +220,15 @@ function buildAliasStateScript() {
     // gets no selected alias and the staged entry survives (issue 138's
     // decision #2 now stops at the alias editor).
     var selected = (!isCustom && r && defaultWasChosen() && !Object.prototype.hasOwnProperty.call(aliasEdits, r.value)) ? r.value : null;
+    var chosen = window.customDefaultModel || (r ? r.value : null);
+    var writes = foldShippedWrites(collectAliasWrites(selected, isCustom));
+    Object.keys(writes).forEach(function(k) {
+      if (Object.prototype.hasOwnProperty.call(savedAliases, k) && savedAliases[k] === writes[k]) { delete writes[k]; }
+    });
     return {
-      defaultModel: window.customDefaultModel || (r ? r.value : null),
+      defaultModel: chosen === restoredDefault && !defaultTouched ? null : chosen,   // null = leave it as it is on disk
       selected: selected,
-      writes: foldShippedWrites(collectAliasWrites(selected, isCustom)),
+      writes: writes,
       dismissals: stagedDismissals.slice(),
     };
   }`;

@@ -24,8 +24,8 @@
  *
  * Guarded end-to-end (house best-effort rule, mirrors provisionElectron /
  * maybeMigrationNotice): any failure — a rejected probe, a validation error,
- * a thrown handleProvider — is swallowed here. This optional wizard step must
- * never abort the rest of `amicus setup`.
+ * a thrown handleProvider — is printed here and goes no further. This optional
+ * wizard step must never abort the rest of `amicus setup`.
  */
 
 'use strict';
@@ -67,8 +67,9 @@ async function addLocalProviderInteractive(ask, print, deps = {}) {
     // of the wizard's own output stream.
     const { handleProvider } = require('../cli-handlers-provider');
     await handleProvider(args, { print, warn: print, ...deps });
-  } catch (_err) {
-    // Best-effort: a bug in this optional wizard step must never abort setup.
+  } catch (err) {
+    // Best-effort: this optional wizard step must never abort setup, but say why nothing was added.
+    print(`Note: couldn't add the local server (${err.message})`);
   }
 }
 

@@ -14,7 +14,8 @@ jest.mock('../src/utils/model-catalog', () => ({
 }));
 jest.mock('../src/utils/config', () => {
   const real = jest.requireActual('../src/utils/config');
-  return { ...real, loadConfig: jest.fn(), saveConfig: jest.fn(), getConfigDir: jest.fn(() => 'X:/cfg') };
+  const loadConfig = jest.fn();   // one double for both loads: setup.js saves what loadConfigForWrite returns
+  return { ...real, loadConfig, loadConfigForWrite: loadConfig, saveConfig: jest.fn(), getConfigDir: jest.fn(() => 'X:/cfg') };
 });
 // Task 7 (cost-aware defaults P2): default to NO keyed providers so the new
 // per-provider picker phase (runProviderDefaultPickers) is a no-op for every

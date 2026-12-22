@@ -15,10 +15,10 @@ jest.mock('../../src/utils/logger', () => ({
 }));
 // applyDismissals must never load or save config (mutant WRITEHERE): the
 // module is mocked so any such call is visible — and would be a bug.
-jest.mock('../../src/utils/config', () => ({ loadConfig: jest.fn(), saveConfig: jest.fn() }));
+jest.mock('../../src/utils/config', () => ({ loadConfig: jest.fn(), loadConfigForWrite: jest.fn(), saveConfig: jest.fn() }));
 
 const { buildAliasReviewResponse, applyDismissals, registerAliasHandlers } = require('../../electron/ipc-aliases');
-const { loadConfig, saveConfig } = require('../../src/utils/config');
+const { loadConfig, loadConfigForWrite, saveConfig } = require('../../src/utils/config');
 const { isFresh } = require('../../src/sidecar/aliases-review-gate');
 const { gatedCatalogIds } = require('../../src/utils/alias-proposals');
 
@@ -168,6 +168,7 @@ describe('applyDismissals (Finish\'s never-ask-again step: stamps into the confi
     expect(applyDismissals(cfg, ['glm@openrouter/z-ai/glm-5.4', 'atlas@openrouter/x/atlas-1'], NOW)).toBe(2);
     expect(cfg.aliasReview).toEqual({ autoRefresh: false, dismissed: { 'glm@openrouter/z-ai/glm-5.4': '2026-09-15T12:00:00.000Z', 'atlas@openrouter/x/atlas-1': '2026-09-15T12:00:00.000Z' } });
     expect(cfg.aliases).toEqual({ glm: 'openrouter/z-ai/glm-5.4' });   // siblings kept
+    expect(loadConfigForWrite).not.toHaveBeenCalled();
     expect(loadConfig).not.toHaveBeenCalled();                            // WRITEHERE dies here
     expect(saveConfig).not.toHaveBeenCalled();
   });

@@ -267,7 +267,14 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
         });
         applyAliasEditsToUI();
       }
-    } catch (_e) {}
+    } catch (_e) {
+      // The config is there but could not be read: the pre-checked card is then
+      // neither the saved default nor a choice, so Finish must not write it.
+      if (restoredDefault === null) {
+        var preChecked = document.querySelector('input[name="default-model"]:checked');
+        restoredDefault = preChecked ? preChecked.value : null;
+      }
+    }
   })();
 
   function applyAliasEditsToUI() {
@@ -613,7 +620,7 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
       var plan = finishPlan();   // issue 238 Q9: the same computation the Review step showed
       await window.sidecarSetup.invoke('sidecar:save-config', plan.defaultModel, plan.writes, (window.collectCouncilPicks && window.collectCouncilPicks()) || [], plan.dismissals);
       var kc = Object.values(configuredKeys).filter(function(v) { return v; }).length;
-      await window.sidecarSetup.invoke('sidecar:setup-done', plan.defaultModel, kc);
+      await window.sidecarSetup.invoke('sidecar:setup-done', plan.defaultModel || restoredDefault, kc);
     } catch (_e) { finishBtn.disabled = false; finishBtn.textContent = 'Finish'; }
   });
 

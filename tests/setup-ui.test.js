@@ -1407,6 +1407,25 @@ describe('issue 238: setup-ui.js reads rows through the state helpers', () => {
   });
 });
 
+describe('init when the config could not be read (sidecar:get-config rejects)', () => {
+  const initWith = (invoke) => {
+    const script = buildSetupHTML().match(/<script>([\s\S]*)<\/script>/)[1];
+    const init = script.match(/\(async function\(\) \{\s*try \{\s*var cfg = await[\s\S]*?\n {2}\}\)\(\)/);
+    expect(init).toBeTruthy();
+    // eslint-disable-next-line no-new-func
+    return new Function('window', 'document', `var restoredDefault = null;\nreturn ${init[0]}.then(function() { return restoredDefault; });`)(
+      { sidecarSetup: { invoke } }, { querySelector: () => ({ value: 'gemini' }), querySelectorAll: () => [] });
+  };
+
+  it('the pre-checked card is not taken for a choice, so Finish does not write it over the user\'s default', async () => {
+    expect(await initWith(async () => { throw new Error('EBUSY'); })).toBe('gemini');   // === restored: finishPlan sends no default
+  });
+
+  it('a real first run (null) still counts the pre-checked card as the choice', async () => {
+    expect(await initWith(async () => null)).toBeNull();
+  });
+});
+
 describe('the parked double-fetch: ensureCatalogLoaded memoizes its in-flight request (issue 238)', () => {
   // Extracts the REAL var catalogLoad + ensureCatalogLoaded pair via the same
   // new Function pattern as extractBuildReview/extractUpdateWritePreviews

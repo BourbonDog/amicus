@@ -67,7 +67,9 @@ function hasStrippableAliasValue(aliases) {
  * @returns {object} the user alias map after normalization
  */
 function normalizeOnEntry(d, write = true) {
-  const cfg = d.config.loadConfig();
+  let cfg;
+  try { cfg = d.config.loadConfigForWrite(); }
+  catch (err) { process.stderr.write(`Notice: your own aliases are not shown: ${collapseExcerpt(err.message, 1000)}\n`); return {}; }
   const defaults = d.config.getDefaultAliases();
   if (!cfg || !cfg.aliases || typeof cfg.aliases !== 'object') { return {}; }
   const probe = d.normalizeAliases(cfg.aliases, defaults);
