@@ -38,17 +38,22 @@ jest.mock('child_process', () => ({
 }));
 
 const { resumeAmicus } = require('../../src/index');
-const { earlierSpend } = require('../../src/sidecar/reopen-spend');
+const { earlierSpend, finalizeSpendForReopen } = require('../../src/sidecar/reopen-spend');
+const { finalizeHeadlessResult } = require('../../src/sidecar/session-finalize');
+const { createMirrorState, mirrorUsageOnly } = require('../../src/sidecar/conversation-mirror');
+const { sumPerMessageUsage } = require('../../src/utils/pricing');
 const { readSpendRows } = require('../../src/utils/spend-ledger');
 
-const said = (id, text, cost) => ({
-  info: { role: 'assistant', id, time: { completed: 1 }, cost, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } },
+const said = (id, text, cost, parentID) => ({
+  info: { role: 'assistant', id, parentID, time: { completed: 1 }, cost, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } },
   parts: [{ id: `${id}:t`, type: 'text', text }],
 });
 const asked = (id) => ({ info: { role: 'user', id }, parts: [{ id: `${id}:t`, type: 'text', text: 'q' }] });
-const OLD = [asked('u1'), said('m1', 'old answer', 5)];
+const OLD = [asked('u1'), said('m1', 'old answer', 5, 'u1')];
 const usage = (amount) => ({ tokens: null, cost: { amount, currency: 'USD', source: 'reported' } });
 const T = '2026-12-01T00:00:00.000Z';
+const ALIVE = process.pid; // an engine that still runs
+const DEAD = jest.requireActual('child_process').spawnSync(process.execPath, ['-e', '0']).pid; // one that has ended
 
 describe('what an interactive resume does with the cost of the runs before it', () => {
   let project; let ledgerDir; let prevConfigDir; let session; let notices; let spies;
@@ -59,10 +64,11 @@ describe('what an interactive resume does with the cost of the runs before it', 
   const costs = () => readSpendRows(ledgerDir).map((r) => r.cost.amount);
   const costNotices = () => notices.filter((n) => n.includes('cut off'));
 
+  /** The record as an in-server amicus_start writes it at launch: no pid of its own, the shared engine's in `goPid`. */
   function seed(extra) {
     fs.mkdirSync(dirOf(), { recursive: true });
     fs.writeFileSync(path.join(dirOf(), 'metadata.json'), JSON.stringify({
-      taskId: id, model: 'openrouter/a/b', agent: 'chat', briefing: 'b', createdAt: T, opencodeSessionId: 'ses_old', ...extra,
+      taskId: id, model: 'openrouter/a/b', agent: 'chat', briefing: 'b', createdAt: T, opencodeSessionId: 'ses_old', pid: null, goPid: DEAD, ...extra,
     }));
     fs.writeFileSync(path.join(dirOf(), 'conversation.jsonl'), `${JSON.stringify({ role: 'assistant', content: 'old answer' })}\n`);
   }
@@ -70,6 +76,15 @@ describe('what an interactive resume does with the cost of the runs before it', 
   async function resume(...answers) {
     mockOpenWindow.mockImplementation(() => { session = [...session, ...answers]; });
     await resumeAmicus({ taskId: id, project, headless: false });
+  }
+  /** The in-server start ends: what mcp-server.js does then, over every message its session holds of its own question. */
+  function startEnds(messages) {
+    const state = createMirrorState();
+    mirrorUsageOnly(messages, state);
+    const result = { completed: true, summary: 'done', usage: sumPerMessageUsage(state.usageByMsg) };
+    const metadata = meta();
+    finalizeSpendForReopen({ taskId: id, model: 'openrouter/a/b', mode: 'headless', op: 'start', result, status: 'complete', project, metadata });
+    finalizeHeadlessResult(dirOf(), result, project, metadata);
   }
 
   beforeEach(() => {
@@ -148,13 +163,76 @@ describe('what an interactive resume does with the cost of the runs before it', 
     expect(notices.join('')).toContain('logged again');
     expect(notices.join('')).not.toContain('counted again');
   });
+
+  describe('a resume of an in-server start that is STILL GOING: that run records its own cost', () => {
+    const goingNotices = () => notices.filter((n) => n.includes('still going'));
+
+    test('the resume ends first: one row in total, and a later resume adds nothing', async () => {
+      seed({ status: 'running', goPid: ALIVE });
+      await resume();
+      expect(costs()).toEqual([]);
+      expect(goingNotices()).toHaveLength(1);
+      expect(goingNotices()[0]).toMatch(/^Notice: .*\n$/);
+      await resume(); // still going: the resume that just ended says nothing about the start
+      expect(costs()).toEqual([]);
+
+      startEnds(OLD);
+      expect(costs()).toEqual([5]);
+      await resume();
+      expect(costs()).toEqual([5]);
+      expect(logged()).toEqual(['old answer']);
+    });
+
+    test('the start ends first, with an answer that came after the window opened: still one row, and its record stays', async () => {
+      seed({ status: 'running', goPid: ALIVE });
+      const all = [...OLD, said('m1b', 'late answer', 1, 'u1')];
+      mockOpenWindow.mockImplementation(() => { session = all; startEnds(all); });
+      await resumeAmicus({ taskId: id, project, headless: false });
+      expect(costs()).toEqual([6]);
+      expect(logged()).toEqual(['old answer']); // the start logs its own answers
+      expect(meta().usage.cost.amount).toBe(6);
+
+      await resume();
+      expect(costs()).toEqual([6]);
+    });
+
+    test('a question asked in the resume is the resume\'s, a late answer to the start\'s is not', async () => {
+      seed({ status: 'running', goPid: ALIVE });
+      await resume(said('m1b', 'late answer', 1, 'u1'), asked('u2'), said('m2', 'new answer', 0.25, 'u2'));
+      expect(costs()).toEqual([0.25]);
+      expect(logged()).toEqual(['old answer', 'new answer']);
+    });
+
+    test('its server is shut down after a resume: the next resume counts it, once', async () => {
+      seed({ status: 'running', goPid: ALIVE });
+      await resume();
+      fs.writeFileSync(path.join(dirOf(), 'metadata.json'), JSON.stringify({ ...meta(), goPid: DEAD }));
+      await resume();
+      await resume();
+      expect(costs()).toEqual([5]);
+    });
+
+    test('no engine pid was recorded: it may still be going, so it is left out; the next resume counts it', async () => {
+      seed({ status: 'running', goPid: null });
+      await resume();
+      expect(costs()).toEqual([]);
+      expect(goingNotices()).toHaveLength(1);
+      await resume();
+      expect(costs()).toEqual([5]);
+    });
+  });
 });
 
 describe('earlierSpend: which stored states mean "never finalized"', () => {
   const U = { usage: usage(5) };
   test.each([
-    ['no usage, still running', { status: 'running' }, 'uncounted'],
-    ['no usage, though finished (an in-server start recorded none before this fix)', { status: 'complete', completedAt: T }, 'uncounted'],
+    ['no usage, running, its engine is gone', { status: 'running', goPid: DEAD }, 'uncounted'],
+    ['no usage, running, its engine runs', { status: 'running', goPid: ALIVE }, 'live'],
+    ['no usage, running, no engine pid recorded', { status: 'running', goPid: null }, 'live'],
+    ['no usage, aborted a moment ago, its engine runs', { status: 'aborted', abortedAt: T, goPid: ALIVE }, 'live'],
+    ['no usage, evicted as idle, its engine runs (the run still ends and records)', { status: 'idle-timeout', completedAt: T, goPid: ALIVE }, 'live'],
+    ['no usage, a resume ended over a start whose engine still runs', { status: 'complete', completedAt: T, resumedAt: T, goPid: ALIVE }, 'live'],
+    ['no usage, though finished (an in-server start recorded none before this fix)', { status: 'complete', completedAt: T, goPid: ALIVE }, 'uncounted'],
     ['finished', { ...U, status: 'complete', completedAt: T }, 'counted'],
     ['finished with an error', { ...U, status: 'error', completedAt: T }, 'counted'],
     ['finished after a time limit', { ...U, status: 'timed-out', completedAt: T }, 'counted'],

@@ -27,8 +27,9 @@ const READ_EXISTING_TIMEOUT_MS = 10000;
  * @param {boolean} [opts.skipExisting] - a resume: the messages the session already holds were logged live
  *   by the run that made them, so they are not logged again. Whether their COST was recorded is another
  *   matter (`earlierSpend`). Await `ready` before anything new can be asked in the session.
- * @param {'uncounted'|'interrupted'|'counted'} [opts.earlierSpend] - sidecar/reopen-spend.js :: earlierSpend.
- *   'uncounted': no run recorded those messages' cost, so it is counted here, once. 'interrupted': some of it
+ * @param {'uncounted'|'live'|'interrupted'|'counted'} [opts.earlierSpend] - sidecar/reopen-spend.js :: earlierSpend.
+ *   'uncounted': no run recorded those messages' cost, so it is counted here, once. 'live': the run that made
+ *   them may still be going and records them itself: left out, and said so. 'interrupted': some of it
  *   was recorded and some not, and the two cannot be told apart: left out, and said so. Otherwise: left out.
  * @param {number} [opts.readExistingTimeoutMs=10000] - cap on that first read
  * @returns {{ ready: Promise<void>, stop: () => Promise<{usage: object|null}> }}
@@ -40,7 +41,9 @@ function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, on
   const conversationPath = path.join(sessionDir, 'conversation.jsonl');
   let timer = null;
   let stopped = false;
-  let nothingNew = false; // the last read worked and held no message but the existing ones
+  let nothingNew = false; // the last read worked and held no message but the earlier runs'
+  // An answer belongs to the run that asked: one still going adds answers to its own question after the window opened.
+  const isEarlier = (m) => !!(m && m.info && (existing.has(m.info.id) || existing.has(m.info.parentID)));
 
   async function readExisting() {
     let deadline;
@@ -52,6 +55,9 @@ function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, on
       if (!messages.length) { throw new Error('the engine returned no messages'); }
       messages.forEach(m => { if (m && m.info) { existing.add(m.info.id); } });
       if (earlierSpend === 'uncounted') { mirrorUsageOnly(messages, state); }
+      if (earlierSpend === 'live') {
+        process.stderr.write('Notice: the run that started this session may be still going. What it spends is left out of this resume, because that run records it when it ends.\n');
+      }
       if (earlierSpend === 'interrupted') {
         process.stderr.write('Notice: the last run of this session was cut off before it recorded its cost. That cost is not in the spend totals: it cannot be told apart from what was already counted.\n');
       }
@@ -68,7 +74,7 @@ function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, on
     nothingNew = false;
     try {
       const messages = await getMessages();
-      const fresh = existing.size > 0 ? messages.filter(m => !(m && m.info && existing.has(m.info.id))) : messages;
+      const fresh = existing.size > 0 ? messages.filter(m => !isEarlier(m)) : messages;
       nothingNew = messages.length > 0 && fresh.length === 0; // an error response reads as an empty list
       const mr = mirrorMessages(fresh, state, { now });
       mr.appendLines.forEach(line => logMessage(conversationPath, line));
