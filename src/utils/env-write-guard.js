@@ -11,7 +11,7 @@
  * removeRawEnv and migrateEnvFileKey writing the same file unguarded (council
  * review of PR 262, A2/D4). It now sits at the chokepoint: env-raw-store.js's
  * upsertEnvLine/deleteEnvLine call assertNotTestWriteToRealKeyStore, and
- * migrateEnvFileKey — which writes with fs.writeFileSync and does NOT come
+ * migrateEnvFileKey — which writes on its own and does NOT come
  * through that funnel (measured) — calls it directly.
  *
  * Its own module rather than more lines in env-raw-store.js: that file would

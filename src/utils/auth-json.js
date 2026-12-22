@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { logger } = require('./logger');
+const { writeFileAtomicFollowingLinks } = require('./atomic-write');
 
 /**
  * Ordered, de-duplicated candidate locations for OpenCode's auth.json, most
@@ -131,7 +132,7 @@ function removeFromAuthJson(provider) {
     const parsed = JSON.parse(fs.readFileSync(authPath, 'utf-8'));
     if (!parsed[provider]) { return; }
     delete parsed[provider];
-    fs.writeFileSync(authPath, JSON.stringify(parsed, null, 2), 'utf-8');
+    writeFileAtomicFollowingLinks(authPath, JSON.stringify(parsed, null, 2), { mode: 0o600 });
   } catch (_err) {
     logger.debug('Failed to remove provider from auth.json', { provider });
   }

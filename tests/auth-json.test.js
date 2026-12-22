@@ -194,6 +194,7 @@ describe('removeFromAuthJson', () => {
     fs.existsSync = jest.fn().mockReturnValue(false);
     fs.readFileSync = jest.fn();
     fs.writeFileSync = jest.fn();
+    fs.realpathSync = jest.fn((p) => p); // the write goes to the resolved path
   });
 
   test('removes openrouter entry from auth.json', () => {

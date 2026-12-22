@@ -67,8 +67,9 @@ async function addLocalProviderInteractive(ask, print, deps = {}) {
     // of the wizard's own output stream.
     const { handleProvider } = require('../cli-handlers-provider');
     await handleProvider(args, { print, warn: print, ...deps });
-  } catch (_err) {
-    // Best-effort: a bug in this optional wizard step must never abort setup.
+  } catch (err) {
+    // Best-effort: this optional wizard step must never abort setup, but a failed save is said out loud.
+    print(`Could not add the local provider: ${err.message}`);
   }
 }
 

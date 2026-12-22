@@ -189,7 +189,12 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       // key-auth doctor row (issue 210) is where stored keys get re-checked.
       const { imported } = importFromAuthJson(status);
       for (const entry of imported) {
-        const result = saveApiKey(entry.provider, entry.key);
+        // One failed save must not blank the whole status; it is logged and not reported as imported.
+        let result;
+        try { result = saveApiKey(entry.provider, entry.key); } catch (err) {
+          result = { success: false };
+          logger.error('auth.json import error', { provider: entry.provider, error: err.message });
+        }
         if (result && result.success !== false) {
           status[entry.provider] = true;
           const visible = entry.key.slice(0, 8);
@@ -197,7 +202,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         }
       }
 
-      return { status, hints, imported: imported.map(e => e.provider) };
+      return { status, hints, imported: imported.map(e => e.provider).filter((p) => status[p]) };
     } catch (err) {
       logger.error('get-api-keys handler error', { error: err.message });
       return { status: {}, hints: {}, imported: [] };

@@ -590,7 +590,7 @@ describe('empty-after-trim keys are refused at the store boundary (council #262 
  * A2/D4 (council #262 r1): the guard lives at the CHOKEPOINT —
  * env-raw-store.js's upsertEnvLine/deleteEnvLine, which saveApiKey,
  * removeApiKey, saveRawEnv and removeRawEnv all funnel through — plus
- * migrateEnvFileKey, which writes with fs.writeFileSync and is therefore NOT a
+ * migrateEnvFileKey, which writes on its own and is therefore NOT a
  * chokepoint consumer (measured; it is guarded on its own).
  *
  * jest.config.js's setupFiles pin (tests/setup/hermetic-config-dir.js) already
@@ -795,7 +795,7 @@ describe('test-run write guard (#212)', () => {
       untouched();
     });
 
-    // migrateEnvFileKey writes with fs.writeFileSync and does NOT go through the
+    // migrateEnvFileKey writes on its own and does NOT go through the
     // chokepoint (measured), so it carries the guard itself. Its caller swallows
     // errors by design, so the observable is that the legacy line is NOT rewritten.
     it('the legacy-name migration does not rewrite the real store', () => {
