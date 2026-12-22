@@ -303,6 +303,27 @@ describe('finishPlan — one computation for the Review step and the Finish butt
     expect(loadStateScript({ ...searched, restoredDefault: 'openrouter/x/searched' }).fns.finishPlan().defaultModel).toBeNull();
   });
 
+  // Set back to the loaded value on purpose is still the user's word, whatever
+  // was saved elsewhere in between. Only a value nobody touched is left out.
+  it('sends an alias the user edited back to its loaded value (Step 3, a Step 2 control, or the re-picked card)', () => {
+    const id = 'openrouter/z-ai/glm-5.4';
+    const collect = () => Object.assign(Object.create(null), { glm: id });
+    const savedAliases = { glm: id };
+    const opts = { document: radio('gemini'), restoredDefault: 'gemini', savedAliases, collectAliasWrites: collect };
+    expect({ ...loadStateScript(opts).fns.finishPlan().writes }).toEqual({});
+    expect({ ...loadStateScript({ ...opts, aliasEdits: { glm: id } }).fns.finishPlan().writes }).toEqual({ glm: id });
+    expect({ ...loadStateScript({ ...opts, document: radio('glm'), defaultTouched: true }).fns.finishPlan().writes }).toEqual({ glm: id });
+    for (const [cls, type] of [['model-pick', 'change'], ['route-pill', 'click']]) {
+      const { document, body } = createFakeDocument();
+      const { fns } = loadStateScript({ ...opts, document });
+      const control = document.createElement('div'); control.className = cls; control.setAttribute('data-alias', 'glm');
+      body.appendChild(control);
+      expect({ ...fns.finishPlan().writes }).toEqual({});
+      control.dispatch(type);
+      expect({ ...fns.finishPlan().writes }).toEqual({ glm: id });
+    }
+  });
+
   // issue 238 R-P3-13 (owner ruling 2026-09-15): the Routing step is the last
   // word on an alias -- Step 3 staging the CHOSEN default withholds it from
   // collectAliasWrites (mutant: the old code always handed collectAliasWrites

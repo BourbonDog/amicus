@@ -63,6 +63,12 @@ describe('sidecar:save-config (read-modify-write)', () => {
     expect(saveConfig.mock.calls[0][0].default).toBe('gemini');
   });
 
+  test('answers with the default that is now on disk, whoever set it', async () => {
+    loadConfigForWrite.mockReturnValue({ default: 'mine', aliases: {} });
+    expect(await save(null, {})).toEqual({ success: true, default: 'mine' });
+    expect(await save('gemini', {})).toEqual({ success: true, default: 'gemini' });
+  });
+
   test('first run (no config) writes an empty alias map — nothing is seeded (#238 Q9)', async () => {
     loadConfigForWrite.mockReturnValue(null);
     await save('gemini', {});

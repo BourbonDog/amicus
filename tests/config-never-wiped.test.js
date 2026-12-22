@@ -215,6 +215,17 @@ describe('a failed read is reported and stops the write', () => {
     return { result, error };
   }
 
+  /** Which read is the writer's own load: the last but one, since saveConfig reads once more before it writes. */
+  async function loadRead(run) {
+    const before = bytes();                    // before the spy: this read must not be counted
+    const f = failRead(Infinity);
+    try { await run(); } finally { f.restore(); }
+    expect(bytes()).not.toBe(before);          // it did save, so the count ends with saveConfig's read
+    seed(before);
+    said.length = 0;
+    return f.seen.reads - 1;
+  }
+
   test('addAlias (amicus setup --add-alias) throws the named error', async () => {
     seed();
     const { error } = await failing(1, () => setup.addAlias('added', 'openrouter/x/y'));
@@ -225,15 +236,9 @@ describe('a failed read is reported and stops the write', () => {
   test('the readline wizard rejects instead of reporting success', async () => {
     seed();
     mockAnswer = wizard;
-    const f = failRead(Infinity);
-    await setup.runReadlineSetup();
-    f.restore();
-    // The load for the save is the second-to-last read: saveConfig re-reads once more.
-    const loadRead = f.seen.reads - 1;
-    seed();
-    said.length = 0;
-    const { error } = await failing(loadRead, () => setup.runReadlineSetup());
-    expect(error.message).toContain('EBUSY');
+    const run = () => setup.runReadlineSetup();
+    const { error } = await failing(await loadRead(run), run);
+    expect(error.message).toMatch(/^Could not read .*EBUSY/);
     expect(said.join('\n')).not.toContain('Default model set to');
   });
 
@@ -242,6 +247,8 @@ describe('a failed read is reported and stops the write', () => {
     require('../src/sidecar/setup-window').launchSetupWindow.mockResolvedValue({ success: true, default: 'gemini' });
     const { error } = await failing(1, () => setup.runInteractiveSetup());
     expect(error && error.message).toContain('EBUSY');
+    expect(error.message).toMatch(/settings you chose in the setup window were saved/i);
+    expect(error.message).toMatch(/only the check afterwards failed/i);
     expect(mockCreateInterface).not.toHaveBeenCalled();
   });
 
@@ -260,11 +267,16 @@ describe('a failed read is reported and stops the write', () => {
 
   test('council save --json fails with the error envelope', async () => {
     seed();
-    const { result } = await failing(3, () => require('../src/council/presets-cli').runSave('new', 'openrouter/a/one,openrouter/b/two', true));
-    expect(result).toBe(1);
-    const doc = JSON.parse(said.join(''));
-    expect(doc).toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
-    expect(doc.error.message).toContain('EBUSY');
+    const run = () => require('../src/council/presets-cli').runSave('new', 'openrouter/a/one,openrouter/b/two', true);
+    const load = await loadRead(run);
+    for (const read of [load, load + 1]) {      // its own load, then saveConfig's read
+      said.length = 0;
+      const { result } = await failing(read, run);
+      expect(result).toBe(1);
+      const doc = JSON.parse(said.join(''));
+      expect(doc).toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
+      expect(doc.error.message).toMatch(read === load ? /^Could not read .*EBUSY/ : /^Refusing to overwrite .*EBUSY/);
+    }
   });
 
   test('provider add fails before it stores the bearer', async () => {
@@ -298,18 +310,40 @@ describe('a failed read is reported and stops the write', () => {
     expect(fs.readFileSync(path.join(dir, '.env'), 'utf-8')).toContain('tok-1');
   });
 
-  test('aliases lists with a Notice', async () => {
+  test('aliases: the plain list prints a Notice; --json and --review fail instead of showing "no aliases" as fact', async () => {
+    const { handleAliases, collectAliasView } = require('../src/sidecar/aliases');
     seed();
-    const { result } = await failing(1, () => require('../src/sidecar/aliases').handleAliases({ _: ['aliases'] }));
-    expect(result).toBe(0);
+    const list = await failing(1, () => handleAliases({ _: ['aliases'] }));
+    expect(list.result).toBe(0);
     expect(said.join('')).toMatch(/Notice: .*EBUSY/);
+
+    said.length = 0;
+    const json = await failing(1, () => handleAliases({ _: ['aliases'], json: true }));
+    expect(json.result).toBe(1);
+    const doc = JSON.parse(said.join(''));
+    expect(doc).toMatchObject({ type: 'error', ok: false, error: { code: 'INTERNAL' } });
+    expect(doc.error.message).toContain('EBUSY');
+
+    said.length = 0;
+    const review = await failing(1, () => handleAliases({ _: ['aliases'], review: true }));
+    expect(review.error && review.error.message).toContain('EBUSY');       // bin prints it and exits 1
+    expect(said.join('')).toBe('');
+    const { launchSetupWindow } = require('../src/sidecar/setup-window');
+    launchSetupWindow.mockClear();
+    const ui = await failing(1, () => handleAliases({ _: ['aliases'], ui: true }));
+    expect(ui.error && ui.error.message).toContain('EBUSY');
+    expect(launchSetupWindow).not.toHaveBeenCalled();
+    // The setup window's review section shares the view: it gets the reason too, not an empty review.
+    const page = await failing(1, () => collectAliasView({ write: false }));
+    expect(page.error && page.error.message).toContain('EBUSY');
   });
 
   test('null-alias auto-repair still resolves, and says it was not persisted', async () => {
     seed({ ...SEED, aliases: { gemini: null } });
-    const { result } = await failing(3, () => config.resolveModel('gemini'));
+    const run = () => config.resolveModel('gemini');
+    const { result } = await failing(await loadRead(run), run);
     expect(result).toBe(config.getDefaultAliases().gemini);
-    expect(said.join('')).toMatch(/Could not persist repaired alias 'gemini'.*EBUSY/);
+    expect(said.join('')).toMatch(/Could not persist repaired alias 'gemini' \(Could not read .*EBUSY/);
   });
 
   test('Electron handlers answer in their usual failure shape', async () => {

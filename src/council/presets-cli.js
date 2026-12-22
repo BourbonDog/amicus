@@ -46,12 +46,14 @@ function runSave(name, modelsArg, useJson) {
   }
   const overwritten = !!getCouncil(name);
   const shadowsBuiltin = listBuiltinCouncilNames().includes(name);
-  let cfg;
-  try { cfg = loadConfigForWrite() || {}; }
-  catch (err) { return failJson(useJson, { code: ERROR_CODES.INTERNAL, message: err.message }); }
-  if (!cfg.councils) { cfg.councils = {}; }
-  cfg.councils[name] = members;
-  saveConfig(cfg);
+  try {
+    const cfg = loadConfigForWrite() || {};
+    if (!cfg.councils) { cfg.councils = {}; }
+    cfg.councils[name] = members;
+    saveConfig(cfg);
+  } catch (err) {
+    return failJson(useJson, { code: ERROR_CODES.INTERNAL, message: err.message });
+  }
   const doc = { ok: true, name, models: members, overwritten, shadowsBuiltin };
   process.stdout.write(useJson ? JSON.stringify(doc, null, 2) + '\n' : renderSave(doc));
   return 0;

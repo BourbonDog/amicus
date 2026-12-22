@@ -663,9 +663,13 @@ async function runInteractiveSetup() {
   if (result && result.success) {
     // Wizard handled config creation; if it returned a default, ensure config exists
     if (result.default) {
-      const existing = loadConfigForWrite();
-      if (!existing || !existing.default) {
-        createDefaultConfig(result.default);
+      try {
+        const existing = loadConfigForWrite();
+        if (!existing || !existing.default) {
+          createDefaultConfig(result.default);
+        }
+      } catch (err) {
+        throw new Error(`The settings you chose in the setup window were saved. Only the check afterwards failed: ${err.message}`);
       }
     }
 

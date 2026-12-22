@@ -160,7 +160,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       if (Array.isArray(councilPicks) && councilPicks.length >= 2) {
         require('../src/sidecar/setup').seedFreeCouncil(councilPicks);
       }
-      return { success: true };
+      return { success: true, default: cfg.default };   // the default now on disk: the page's own copy may be older
     } catch (err) {
       logger.error('save-config handler error', { error: err.message });
       throw err; // renderer invoke() rejects; its catch re-enables Finish

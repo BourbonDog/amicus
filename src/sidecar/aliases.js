@@ -30,6 +30,7 @@ const { SCHEMA_VERSION } = require('../utils/result-schema-version');
 const { refreshState, refreshStateLine, catalogInfoFromCache } = require('../utils/alias-refresh-state');
 const { sameModel } = require('../utils/curated-models');
 const { safeFragment, collapseExcerpt } = require('../utils/text-sanitize');
+const { failJson, ERROR_CODES } = require('../utils/error-doc');
 
 /** @returns {object} this module's collaborators, gathered so a caller can override them in tests */
 function loadDeps() {
@@ -65,11 +66,10 @@ function hasStrippableAliasValue(aliases) {
  * @param {object} d collaborators from `loadDeps`
  * @param {boolean} [write=true] false = never touch disk
  * @returns {object} the user alias map after normalization
+ * @throws {Error} when the config is there but cannot be read
  */
 function normalizeOnEntry(d, write = true) {
-  let cfg;
-  try { cfg = d.config.loadConfigForWrite(); }
-  catch (err) { process.stderr.write(`Notice: your own aliases are not shown: ${collapseExcerpt(err.message, 1000)}\n`); return {}; }
+  const cfg = d.config.loadConfigForWrite();
   const defaults = d.config.getDefaultAliases();
   if (!cfg || !cfg.aliases || typeof cfg.aliases !== 'object') { return {}; }
   const probe = d.normalizeAliases(cfg.aliases, defaults);
@@ -81,12 +81,20 @@ function normalizeOnEntry(d, write = true) {
 }
 
 /**
- * @param {{maxAgeMs?: number, write?: boolean}} [opts] `maxAgeMs: Number.POSITIVE_INFINITY` = cache only;
- *   `write: false` = normalize in memory only (the wizard's IPC view)
+ * @param {{maxAgeMs?: number, write?: boolean, listUnread?: boolean}} [opts] `maxAgeMs: Number.POSITIVE_INFINITY` = cache only;
+ *   `write: false` = normalize in memory only (the wizard's IPC view);
+ *   `listUnread: true` = when the config cannot be read, print a Notice and show the shipped aliases (the
+ *   plain list). Everyone else gets the error: an empty alias map must not pass for the user's.
  * @returns {Promise<{rows: Array, proposals: Array, catalogInfo: object, catalogAvailable: boolean, retired: object, refreshState: {enabled: boolean, disabledBy: null|string}}>}
  */
 async function collectAliasView(opts = {}, d = loadDeps()) {
-  const userAliases = normalizeOnEntry(d, opts.write !== false);
+  let userAliases;
+  try { userAliases = normalizeOnEntry(d, opts.write !== false); }
+  catch (err) {
+    if (!opts.listUnread) { throw err; }
+    process.stderr.write(`Notice: your own aliases are not shown: ${collapseExcerpt(err.message, 1000)}\n`);
+    userAliases = {};
+  }
   const defaults = d.config.getDefaultAliases();
   const { retired, notable } = d.loadCuratedPins();
   let catalogInfo = { models: [], fetchedAt: null, providerFailures: [] };
@@ -268,7 +276,9 @@ async function handleAliases(args) {
       : require('./aliases-review').runReview(args);
   }
   const d = loadDeps();
-  const view = await collectAliasView({ maxAgeMs: Number.POSITIVE_INFINITY }, d);
+  let view;
+  try { view = await collectAliasView({ maxAgeMs: Number.POSITIVE_INFINITY, listUnread: !args.json }, d); }
+  catch (err) { return failJson(!!args.json, { code: ERROR_CODES.INTERNAL, message: err.message }); }
   if (args.json) {
     process.stdout.write(JSON.stringify(buildAliasesDoc(view), null, 2) + '\n');
     return 0;

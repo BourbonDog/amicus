@@ -803,7 +803,7 @@ describe('setup-ui wizard', () => {
         'routingChoices', 'configuredKeys', 'explicitRouteChoices',
         'modelChoiceIds', 'modelOpenrouterIds', 'aliasEdits', 'modelChoicesData',
         'savedAliases', 'document', 'window',
-        'defaultAliases', 'restoredDefault', 'defaultTouched', 'stagedDismissals',
+        'defaultAliases', 'restoredDefault', 'defaultTouched', 'stagedDismissals', 'touchedAliases', 'configUnread',
         `${pickRouteForMatch[0]}\n${collectMatch[0]}\n${stateFns.map(m => m[0]).join('\n')}\n${buildReviewMatch[0]}\nreturn buildReview;`
       );
       return (opts = {}) => build(
@@ -813,7 +813,7 @@ describe('setup-ui wizard', () => {
         opts.savedAliases || {}, opts.document, opts.window,
         Object.assign(Object.create(null), opts.defaultAliases || {}),
         opts.restoredDefault === undefined ? null : opts.restoredDefault,
-        !!opts.defaultTouched, opts.stagedDismissals || []
+        !!opts.defaultTouched, opts.stagedDismissals || [], {}, false
       );
     }
 
@@ -1404,25 +1404,6 @@ describe('issue 238: setup-ui.js reads rows through the state helpers', () => {
     expect(glm.querySelector('.alias-model').textContent).toBe('openrouter/z-ai/glm-5.3');
     expect(glm.getAttribute('data-state')).toBe('following');
     expect(glm.querySelector('.alias-delete').hidden).toBe(true);
-  });
-});
-
-describe('init when the config could not be read (sidecar:get-config rejects)', () => {
-  const initWith = (invoke) => {
-    const script = buildSetupHTML().match(/<script>([\s\S]*)<\/script>/)[1];
-    const init = script.match(/\(async function\(\) \{\s*try \{\s*var cfg = await[\s\S]*?\n {2}\}\)\(\)/);
-    expect(init).toBeTruthy();
-    // eslint-disable-next-line no-new-func
-    return new Function('window', 'document', `var restoredDefault = null;\nreturn ${init[0]}.then(function() { return restoredDefault; });`)(
-      { sidecarSetup: { invoke } }, { querySelector: () => ({ value: 'gemini' }), querySelectorAll: () => [] });
-  };
-
-  it('the pre-checked card is not taken for a choice, so Finish does not write it over the user\'s default', async () => {
-    expect(await initWith(async () => { throw new Error('EBUSY'); })).toBe('gemini');   // === restored: finishPlan sends no default
-  });
-
-  it('a real first run (null) still counts the pre-checked card as the choice', async () => {
-    expect(await initWith(async () => null)).toBeNull();
   });
 });
 
