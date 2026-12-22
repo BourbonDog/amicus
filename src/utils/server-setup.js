@@ -1,7 +1,7 @@
 /**
  * Server Setup Utilities
  *
- * Handles port management and cleanup for the OpenCode server.
+ * Handles port checks and start retries for the OpenCode server.
  */
 
 const { logger } = require('./logger');
@@ -16,7 +16,7 @@ const DEFAULT_PORT = 4096;
  */
 function getPortPid(port) {
   // Delegate to the cross-platform lookup (netstat on Windows, lsof elsewhere)
-  // so the port-in-use check and kill path work off Unix too.
+  // so the port-in-use check works off Unix too.
   return findListenerPid(port);
 }
 
@@ -30,49 +30,19 @@ function isPortInUse(port) {
 }
 
 /**
- * Kill process using a port
- * @param {number} port - Port to free
- * @returns {boolean} True if process was killed or port was already free
- */
-function killPortProcess(port) {
-  const pid = getPortPid(port);
-  if (!pid) {
-    return true; // Port already free
-  }
-
-  try {
-    process.kill(pid, 'SIGTERM');
-    logger.debug('Killed stale process', { port, pid });
-    return true;
-  } catch (error) {
-    logger.warn('Failed to kill process', { port, pid, error: error.message });
-    return false;
-  }
-}
-
-/**
- * Ensure the OpenCode server port is available
- * Kills any stale process using the port
- * @param {number} [port=4440] - Port to ensure is available
- * @returns {boolean} True if port is now available
+ * Refuse a requested port that is already taken. Whoever holds it is never signalled: it can be
+ * the user's own OpenCode, database or dev server.
+ * @param {number} [port=4096] - Port the engine was asked to use
+ * @returns {boolean} true when the port is free
+ * @throws {Error} naming the port and the holder's pid
  */
 function ensurePortAvailable(port = DEFAULT_PORT) {
-  if (!isPortInUse(port)) {
-    return true;
+  const pid = getPortPid(port);
+  if (pid !== null) {
+    throw new Error(`Port ${port} is already in use by process ${pid}. `
+      + 'Stop that process, or choose another port with --opencode-port.');
   }
-
-  logger.info('Port in use, cleaning up stale process', { port });
-
-  if (killPortProcess(port)) {
-    // Give the OS a moment to release the port
-    const start = Date.now();
-    while (isPortInUse(port) && Date.now() - start < 2000) {
-      // Busy wait for up to 2 seconds
-    }
-    return !isPortInUse(port);
-  }
-
-  return false;
+  return true;
 }
 
 /**
@@ -223,7 +193,6 @@ module.exports = {
   LOCK_RETRY_DELAYS_MS,
   isPortInUse,
   getPortPid,
-  killPortProcess,
   ensurePortAvailable,
   isLockClassStartFailure,
   isTimeoutClassStartFailure,

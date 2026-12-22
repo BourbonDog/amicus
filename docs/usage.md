@@ -90,7 +90,7 @@ amicus start --model deepseek --prompt "Generate tests" --no-ui --timeout 30
 | `--client <type>` | Client context: `code-local`, `code-web`, `cowork`. | `code-local` |
 | `--position <pos>` | Window position: `right`, `left`, `center`. | `right` |
 | `--fold-shortcut <key>` | Customize the fold keyboard shortcut. | `Cmd/Ctrl+Shift+F` |
-| `--opencode-port <port>` | Port override for the OpenCode server. | |
+| `--opencode-port <port>` | Port override for the OpenCode server. Takes effect only for a headless (`--no-ui`) start; `0` picks a free port. A port already in use is refused; the message names the process holding it, which is left running. | |
 | `--session-dir <path>` | Explicit session-data directory. | |
 | `--setup` | Force-open configuration before launching. Does **not** relax the `--prompt`/`--prompt-file` requirement — `start --setup` still fails fast with "Error: --prompt or --prompt-file is required" if neither is given. | |
 | `--no-validate-model` | Skip model-catalog validation before launch. | validation on |

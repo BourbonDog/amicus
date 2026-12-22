@@ -578,9 +578,6 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
 
   // Use specified port, or 0 to let the OS auto-assign (enables parallel sessions)
   const port = options.port || 0;
-  if (port > 0) {
-    ensurePortAvailable(port);
-  }
 
   // Detect shared-server mode: caller provides client + server directly
   const externalServer = !!(options.client && options.server);
@@ -594,6 +591,9 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
     // Start OpenCode server using SDK (no CLI spawning required)
     logger.debug('Starting OpenCode server via SDK', { model, hasMcp: !!options.mcp, port });
     try {
+      if (port > 0) {
+        ensurePortAvailable(port); // throws on a busy port: the failed run below
+      }
       // Pass MCP config and port to server
       const serverOptions = { port };
       if (options.mcp) {
