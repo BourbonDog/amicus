@@ -29,6 +29,7 @@ const { notFoundResult } = require('./mcp-not-found');
 const { writeSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
+const resumes = require('./mcp-resume-state');
 const { verdictCoverageOpts, sanitizeCoverage } = require('./council/coverage');
 const { startBackgroundPreparation, withEnginePreparation, enginePreparationNotice } = require('./mcp-engine-prepare'); // B-CL-32: never waited on
 const { isEngineReady, abortPreparation } = require('./utils/engine-prepare');
@@ -776,7 +777,8 @@ const handlers = {
     const agent = !!(opts && opts.agentFacing === true); // the MCP dispatch: one pass at the boundary (mcp-agent-doc.js)
     const cwd = project || getProjectDir(input.project);
     const sessionDir = safeSessionDir(cwd, input.taskId);
-    const metadata = readMetadata(input.taskId, cwd);
+    const launched = resumes.launchedPids(cwd, input.taskId); // before the metadata read (mcp-resume-state.js)
+    let metadata = readMetadata(input.taskId, cwd);
     if (!metadata) {
       // Council runs live behind sessions-dir pointer files, not session dirs
       // (v4.0 spec §8). Resolve them before failing.
@@ -875,6 +877,10 @@ const handlers = {
       return { content };
     }
 
+    // A resume whose child has not taken the session over yet: the file still holds the previous run's end.
+    const { starting, resumeFailed } = resumes.resumeState(sessionDir, metadata, launched);
+    if (starting) { metadata = resumes.startingView(metadata); }
+
     if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
@@ -905,7 +911,7 @@ const handlers = {
     else if (metadata.headless !== undefined) { response.mode = metadata.headless ? 'headless' : 'interactive'; }
 
     if (metadata.status === 'running') {
-      const progress = readProgress(sessionDir);
+      const progress = starting ? {} : readProgress(sessionDir); // starting: what is on disk is the previous run's
       Object.assign(response, progress); // messages/latest/lastActivity/lastActivityMs/lastActivityAt/latestPreview/stage
       response.messageCount = progress.messages;                       // stable agent-facing alias
       response.phase = deriveStage(metadata.status, progress.stage);   // coarse lifecycle
@@ -940,6 +946,7 @@ const handlers = {
     if (metadata.status === 'crashed' || metadata.status === 'error') {
       response.reason = metadata.reason || 'Unknown error';
     }
+    if (resumeFailed) { response.resumeFailed = resumeFailed; }
     if (agent) { Object.assign(response, lateErrorField(metadata)); } // N-01's rider, for an agent (mcp-agent-text.js)
     require('./observe/live-doc').markLive(response);
     const content = [{ type: 'text', text: JSON.stringify(forCaller(withEnginePreparation(response), opts)) }];
@@ -1118,7 +1125,7 @@ const handlers = {
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
     let child;
-    try { child = spawnSidecarProcess(args, sessionDir); } catch (err) {
+    try { child = resumes.startResume(sessionDir, () => readMetadata(input.taskId, owner), () => spawnSidecarProcess(args, sessionDir)); } catch (err) {
       return textResult(agentLine('Failed to resume:', err.message), true);
     }
     recordChild(input.taskId, owner, child);
@@ -1206,6 +1213,14 @@ const handlers = {
     }
     recordChild(newTaskId, cwd, child);
     recordSession(newTaskId, cwd); // #40: global index for cross-project lookup
+    // As amicus_start does: the session can be waited on at once, and a child that dies first ends as crashed.
+    const metaPath = path.join(sessionDir, 'metadata.json');
+    if (child && child.pid && !fs.existsSync(metaPath)) {
+      writeFileAtomic(metaPath, JSON.stringify({
+        taskId: newTaskId, status: 'running', pid: child.pid, createdAt: new Date().toISOString(),
+        headless: !!input.noUi, mode: input.noUi ? 'headless' : 'interactive', briefing: input.prompt,
+      }, null, 2), { mode: 0o600 });
+    }
     const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const res = textResult(JSON.stringify(stampEnvelope('run', {
       taskId: newTaskId, status: 'running', ...pcn.fields,

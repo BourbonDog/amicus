@@ -496,6 +496,7 @@ src/
 ├── mcp-path-args.js  # The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's
 ├── mcp-path-door.js  # The door from a path an MCP tool argument names (an agent's word, which hostile repository content can
 ├── mcp-pending-notices.js  # One-shot notices the MCP server raises outside a tool's own result (a source left out for being a filesystem root:
+├── mcp-resume-state.js  # What amicus_status says about a session between amicus_resume and the moment the child it started takes the session
 ├── mcp-root-sources.js  # A filesystem root never counts as a SOURCE for the MCP project rule or read rule (mcp-path-door.js ::
 ├── mcp-server.js  # @module mcp-server — Amicus MCP Server (stdio transport)
 ├── mcp-spend.js
@@ -694,6 +695,7 @@ evals/
 | `mcp-path-args.js` | The path arguments of MCP tools that name a FILE the MCP server opens on an agent's word: amicus_council_run's | `mcpPathArgsError()`, `mcpPackRef()`, `mcpFileArgs()` |
 | `mcp-path-door.js` | The door from a path an MCP tool argument names (an agent's word, which hostile repository content can | `agentPath()`, `judgeMcpProject()`, `mcpReadRoots()`, `mcpProjectRoots()`, `holdsHome()` |
 | `mcp-pending-notices.js` | One-shot notices the MCP server raises outside a tool's own result (a source left out for being a filesystem root: | `queueMcpNotice()`, `takeMcpNotices()`, `withMcpNotices()` |
+| `mcp-resume-state.js` | What amicus_status says about a session between amicus_resume and the moment the child it started takes the session | `startResume()`, `launchedPids()`, `resumeState()`, `startingView()` |
 | `mcp-root-sources.js` | A filesystem root never counts as a SOURCE for the MCP project rule or read rule (mcp-path-door.js :: | `isFilesystemRoot()`, `usableSources()`, `noteRootSource()`, `resetRootSourceNotes()` |
 | `mcp-server.js` | @module mcp-server — Amicus MCP Server (stdio transport) | `handlers`, `startMcpServer()`, `getProjectDir()`, `resolveProjectDir()`, `callTool()` |
 | `mcp-spend.js` |  | `amicus_spend()`, `buildSpendResult()` |
