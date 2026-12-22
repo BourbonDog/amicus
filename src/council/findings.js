@@ -194,6 +194,10 @@ function validateFindings(jsonText) {
   }
   const seen = new Set();
   findings.forEach((f, i) => {
+    if (!f || typeof f !== 'object' || Array.isArray(f)) {
+      errors.push({ code: 'MISSING_FIELD', detail: `finding ${i + 1} is not an object` });
+      return;
+    }
     if (seen.has(f.id)) { errors.push({ code: 'DUPLICATE_ID', detail: `id ${f.id} repeats` }); }
     seen.add(f.id);
     if (f.id !== i + 1) { errors.push({ code: 'NON_SEQUENTIAL_ID', detail: `expected id ${i + 1}, got ${f.id}` }); }
@@ -230,7 +234,8 @@ function countAttemptedFindings(text) {
   if (body === null) { return null; }
   try {
     const parsed = JSON.parse(body);
-    return Array.isArray(parsed.findings) ? parsed.findings.length : null;
+    // A null entry attempted no finding; a string or other scalar may be a real one in the wrong shape.
+    return Array.isArray(parsed.findings) ? parsed.findings.filter((f) => f !== null).length : null;
   } catch { return null; }
 }
 
