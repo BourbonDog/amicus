@@ -8,7 +8,7 @@
 'use strict';
 
 const { failJson, ERROR_CODES } = require('./error-doc');
-const { validateTaskId, positiveNumberError } = require('./validators');
+const { validateTaskId, flagValueError } = require('./validators');
 
 /** Shared --json requires --no-ui gate. Exits (never returns) on violation. */
 function requireNoUiForJson(args, useJson) {
@@ -17,9 +17,9 @@ function requireNoUiForJson(args, useJson) {
   }
 }
 
-/** Shared number-flag gate (validators.js :: positiveNumberError). Exits (never returns) on violation. */
-function requirePositiveNumbers(args, useJson) {
-  const message = positiveNumberError(args);
+/** Shared flag-value gate (validators.js :: flagValueError). Exits (never returns) on violation. */
+function requireValidFlagValues(args, useJson) {
+  const message = flagValueError(args);
   if (message) {
     process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message }));
   }
@@ -74,4 +74,4 @@ function packSaveVersionConflict(args) {
   };
 }
 
-module.exports = { requireNoUiForJson, requirePositiveNumbers, requireValidTaskId, packSaveVersionConflict };
+module.exports = { requireNoUiForJson, requireValidFlagValues, requireValidTaskId, packSaveVersionConflict };

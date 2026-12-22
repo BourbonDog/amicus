@@ -12,7 +12,7 @@
 
 const { resolveLaunchModel } = require('./utils/start-helpers');
 const { failJson, ERROR_CODES } = require('./utils/error-doc');
-const { requireNoUiForJson, requireValidTaskId, requirePositiveNumbers } = require('./utils/cli-preflight');
+const { requireNoUiForJson, requireValidTaskId, requireValidFlagValues } = require('./utils/cli-preflight');
 const { GATEWAY_MODES } = require('./utils/model-descriptor');
 
 /**
@@ -49,7 +49,7 @@ async function handleResume(args) {
   }
   const taskId = requireValidTaskId(args, useJson, 'resume', 'Usage: amicus resume <task_id>');
   requireNoUiForJson(args, useJson);
-  requirePositiveNumbers(args, useJson);
+  requireValidFlagValues(args, useJson);
 
   const { resumeAmicus } = require('./index');
 
@@ -116,7 +116,7 @@ async function handleContinue(args) {
   }
 
   requireNoUiForJson(args, useJson);
-  requirePositiveNumbers(args, useJson);
+  requireValidFlagValues(args, useJson);
 
   // FIX 4 (#61 whole-branch review, cheap parity): handleStart validates
   // --gateway via validateStartArgs (cli.js) — continue never did, so a

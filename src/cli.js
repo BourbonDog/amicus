@@ -15,7 +15,7 @@ const {
   validateMcpConfigFile,
   validateApiKey,
   validateThinkingLevel,
-  positiveNumberError
+  flagValueError
 } = require('./utils/validators');
 const { resolvePromptSource } = require('./utils/prompt-source');
 const { logger } = require('./utils/logger');
@@ -93,12 +93,13 @@ function parseArgs(argv) {
         continue;
       }
 
-      // Array accumulation flags
-      if ((key === 'exclude-mcp' || key === 'var') && next && !next.startsWith('--')) {
+      // Array accumulation flags. A nameless --exclude-mcp is kept as '' for flagValueError to refuse.
+      const hasValue = next !== undefined && !next.startsWith('--');
+      if (key === 'exclude-mcp' || (key === 'var' && next && hasValue)) {
         result[key] = result[key] || [];
-        result[key].push(next);
+        result[key].push(hasValue ? next : '');
         result.__explicit.add(key);
-        i++;
+        if (hasValue) { i++; }
         continue;
       }
 
@@ -339,9 +340,9 @@ function validateStartArgs(args) {
     return mcpConfigCheck;
   }
 
-  const numberError = positiveNumberError(args);
-  if (numberError) {
-    return { valid: false, error: numberError };
+  const flagError = flagValueError(args);
+  if (flagError) {
+    return { valid: false, error: flagError };
   }
 
   // Validate context-turns is positive (a pack-filled value too, as before)
