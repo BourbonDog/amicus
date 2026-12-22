@@ -194,7 +194,7 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
       document.querySelectorAll('input[name="default-model"]').forEach(function(r) { r.checked = false; });
       updateWritePreviews();
       showNotice($('page-notice'), 'Your saved settings are not shown on this page. ' + causeOf(err) +
-        ' To see them, close this window and open setup again. If you go on, Finish changes only what you choose here.', 'notice-error');
+        ' To see them, close this window and open setup again. Until the file can be read, Finish cannot save anything.', 'notice-error');
       return;
     }
     try {
