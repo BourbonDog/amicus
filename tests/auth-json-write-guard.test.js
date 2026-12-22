@@ -1,9 +1,9 @@
 /**
- * Inside a test run, removeFromAuthJson refuses to write an auth.json under the account's own home
- * (the .env rule of issue 212, for OpenCode's key file).
+ * Inside a test run, removeFromAuthJson refuses any auth.json that does not resolve into the temp dir.
  *
- * The real file is never in reach here: os.homedir() AND the account home (os.userInfo()) are both a
- * scratch folder, so every path below, guarded or not, is inside it.
+ * No real file is ever in reach, even with the guard broken: everything below is one scratch folder, and the
+ * "temp dir" the guard sees is a stub pointing at `<scratch>/tmp`, so the other scratch folders stand for
+ * real locations.
  */
 jest.mock('os', () => {
   const actual = jest.requireActual('os');
@@ -18,63 +18,90 @@ const { removeFromAuthJson, authJsonCandidates } = require('../src/utils/auth-js
 
 const SEED = JSON.stringify({ openrouter: { key: 'sk-or-fixture' } }, null, 2);
 const ENV_KEYS = ['HOME', 'USERPROFILE', 'APPDATA', 'XDG_DATA_HOME'];
-const scratchRoot = jest.requireActual('os').tmpdir();
+const actualOs = jest.requireActual('os');
 
 let dir, saved;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(scratchRoot, 'amicus-authguard-'));
+  dir = fs.mkdtempSync(path.join(actualOs.tmpdir(), 'amicus-authguard-'));
+  fs.mkdirSync(path.join(dir, 'tmp'));
   saved = ENV_KEYS.map((k) => [k, process.env[k]]);
-  process.env.HOME = dir;
-  process.env.USERPROFILE = dir;
-  process.env.APPDATA = path.join(dir, 'AppData', 'Roaming');
+  process.env.HOME = path.join(dir, 'home');
+  process.env.USERPROFILE = path.join(dir, 'home');
+  process.env.APPDATA = path.join(dir, 'appdata');
   delete process.env.XDG_DATA_HOME;
-  os.userInfo.mockReturnValue({ homedir: dir }); // the "account home" is the scratch folder
-  os.tmpdir.mockReturnValue(scratchRoot);
+  os.userInfo.mockReturnValue({ homedir: path.join(dir, 'home') }); // the account home is scratch too
+  os.tmpdir.mockReturnValue(path.join(dir, 'tmp'));
   for (const c of authJsonCandidates()) { expect(c.startsWith(dir + path.sep)).toBe(true); }
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
+  os.tmpdir.mockImplementation(actualOs.tmpdir);
+  os.userInfo.mockImplementation(actualOs.userInfo);
   for (const [k, v] of saved) {
     if (v === undefined) { delete process.env[k]; } else { process.env[k] = v; }
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function seed(...segments) {
-  const file = path.join(dir, ...segments, 'opencode', 'auth.json');
+function write(file, content = SEED) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, SEED);
+  fs.writeFileSync(file, content);
   return file;
 }
+const inHome = () => path.join(dir, 'home', '.local', 'share', 'opencode', 'auth.json');
 
 function expectRefused(file) {
   expect(() => removeFromAuthJson('openrouter')).toThrow(/Refusing to write/);
   expect(fs.readFileSync(file, 'utf-8')).toBe(SEED);
 }
 
-test('~/.local/share/opencode under the account home is refused', () => {
-  expectRefused(seed('.local', 'share'));
+test('a file under the home folder is refused', () => {
+  expectRefused(write(inHome()));
 });
 
-(process.platform === 'win32' ? test : test.skip)('%APPDATA%/opencode under the account home is refused', () => {
-  expectRefused(seed('AppData', 'Roaming'));
+test('an XDG data folder outside the home is refused', () => {
+  process.env.XDG_DATA_HOME = path.join(dir, 'elsewhere');
+  expectRefused(write(path.join(dir, 'elsewhere', 'opencode', 'auth.json')));
 });
 
-test('an XDG data folder under the account home, outside the temp dir, is refused', () => {
-  os.tmpdir.mockReturnValue(path.join(dir, 'tmp'));
-  process.env.XDG_DATA_HOME = path.join(dir, 'xdg');
-  expectRefused(seed('xdg'));
+(process.platform === 'win32' ? test : test.skip)('a redirected APPDATA outside the temp dir is refused', () => {
+  expectRefused(write(path.join(dir, 'appdata', 'opencode', 'auth.json')));
 });
 
-test('a test\'s own XDG folder in the temp dir is still written', () => {
-  process.env.XDG_DATA_HOME = path.join(dir, 'xdg');
-  const file = seed('xdg');
+test('a file in the temp dir that links out of it is refused', () => {
+  const target = write(path.join(dir, 'dotfiles', 'auth.json'));
+  process.env.XDG_DATA_HOME = path.join(dir, 'tmp');
+  const link = path.join(dir, 'tmp', 'opencode', 'auth.json');
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  try { fs.symlinkSync(target, link, 'file'); } catch (err) {
+    if (err.code !== 'EPERM') { throw err; }
+    // Windows without Developer Mode: a plain file that realpathSync reports as the link's target.
+    fs.writeFileSync(link, SEED);
+    const real = fs.realpathSync.bind(fs);
+    jest.spyOn(fs, 'realpathSync').mockImplementation((p, ...rest) => (p === link ? target : real(p, ...rest)));
+  }
+  expectRefused(target);
+});
+
+test('an unreadable account home does not open the door', () => {
+  os.userInfo.mockImplementation(() => { throw new Error('no passwd entry'); });
+  expectRefused(write(inHome()));
+});
+
+test.each([['no file', null], ['no such entry', '{}']])('outside the temp dir, %s is refused too', (_label, content) => {
+  if (content !== null) { write(inHome(), content); }
+  expect(() => removeFromAuthJson('openrouter')).toThrow(/Refusing to write/);
+});
+
+test('a test\'s own file in the temp dir is written, and a missing entry or file is quiet', () => {
+  process.env.XDG_DATA_HOME = path.join(dir, 'tmp');
+  const file = write(path.join(dir, 'tmp', 'opencode', 'auth.json'));
   removeFromAuthJson('openrouter');
   expect(JSON.parse(fs.readFileSync(file, 'utf-8'))).toEqual({});
-});
-
-test('nothing to remove is still a quiet success under the account home', () => {
-  seed('.local', 'share');
-  expect(() => removeFromAuthJson('google')).not.toThrow();
+  expect(() => removeFromAuthJson('openrouter')).not.toThrow();
+  process.env.HOME = path.join(dir, 'tmp', 'home');
+  fs.rmSync(file);
+  expect(() => removeFromAuthJson('openrouter')).not.toThrow();
 });

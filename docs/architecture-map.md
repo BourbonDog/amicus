@@ -991,7 +991,7 @@ evals/
 | `utils/env-loader.js` | Credential Loader | `loadCredentials()` |
 | `utils/env-num.js` |  | `envNumber()` |
 | `utils/env-raw-store.js` | Arbitrary-env-var writes to the amicus .env (local-provider bearers, v4.2 §4.6). | `saveRawEnv()`, `removeRawEnv()`, `upsertEnvLine()`, `deleteEnvLine()`, `isBlankSecret()` |
-| `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()`, `assertNotTestWriteToRealKeyStore()` |
+| `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `assertTestAuthJsonInTempDir()`, `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()` |
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
 | `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
 | `utils/exe-search-guard.js` | Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH. | `applyExeSearchGuard()`, `EXE_SEARCH_VAR` |

@@ -265,7 +265,7 @@ describe('a key that cannot be removed from OpenCode\'s auth.json', () => {
   test('remove-from-opencode reports the failure', async () => {
     failOn('writeFileSync', 'EACCES');
     const result = await remove('sidecar:remove-from-opencode');
-    expect(result).toEqual({ success: false, error: expect.stringContaining('auth.json') });
+    expect(result).toEqual({ success: false, error: expect.stringContaining('(EACCES)') });
   });
 
   test('an auth.json that is not JSON is a failure that quotes none of it', async () => {

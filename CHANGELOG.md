@@ -49,8 +49,8 @@ All notable changes to Amicus are documented here. Format follows
 - **`amicus spend` misses fewer runs, and no longer counts a resumed session's earlier messages again.** A headless
   `amicus_start` that runs inside the MCP server now records its cost, and an interactive resume counts and logs only
   the new messages, plus once the cost of an earlier run that was never recorded, unless the engine does not return
-  the earlier messages, which a notice says. In most cases where an interrupted run's cost has to be left out, a
-  notice says so.
+  the earlier messages: they may then be logged and counted again, and a notice says so. In most cases where an
+  interrupted run's cost has to be left out, a notice says so.
 - **Councils:** a reviewer that returns a finding that is not an object no longer crashes the run; a judge that lists a
   finding twice is asked to repair its answer instead of getting two votes; and the repair of a judge's second vote
   works for model ids that contain a dot.

@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const { logger } = require('./logger');
 const { writeFileAtomicFollowingLinks } = require('./atomic-write');
-const { assertNotTestWriteToRealKeyStore } = require('./env-write-guard');
+const { assertTestAuthJsonInTempDir } = require('./env-write-guard');
 
 /**
  * Ordered, de-duplicated candidate locations for OpenCode's auth.json, most
@@ -129,15 +129,15 @@ function checkAuthJson(provider) {
  */
 function removeFromAuthJson(provider) {
   const authPath = resolveAuthJsonPath();
+  // Before the read, so a test that reaches a real file fails on every machine, with or without the entry.
+  assertTestAuthJsonInTempDir(authPath);
   try {
     const parsed = JSON.parse(fs.readFileSync(authPath, 'utf-8'));
     if (!parsed || !parsed[provider]) { return; }
     delete parsed[provider];
-    assertNotTestWriteToRealKeyStore(authPath);
     writeFileAtomicFollowingLinks(authPath, JSON.stringify(parsed, null, 2), { mode: 0o600 });
   } catch (err) {
     if (err.code === 'ENOENT') { return; }
-    if (err.code === 'TEST_ENV_WRITE_REFUSED') { throw err; }
     // Never err.message for a parse error: it quotes the file, which holds keys.
     const cause = err instanceof SyntaxError ? 'not valid JSON' : (err.code || err.message);
     throw new Error(`The ${provider} key could not be removed from OpenCode's auth.json at ${authPath} (${cause}), ` +
