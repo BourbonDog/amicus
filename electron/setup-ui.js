@@ -634,9 +634,8 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
   }
 
   // Re-derive Step 3's grouped {family, models} shape from the flat catalog
-  // rows client-side (mirrors src/utils/model-fetcher.js groupModelsByFamily
-  // keying: family name from the id prefix, falling back to the prefix
-  // itself for any provider not in PROVIDER_FAMILY_NAMES).
+  // rows client-side (family name from the id prefix, falling back to the
+  // prefix itself for any provider not in PROVIDER_FAMILY_NAMES).
   function groupCatalogByFamily(rows) {
     if (!rows || rows.length === 0) { return []; }
     var order = [], byFamily = {};

@@ -193,9 +193,7 @@ describe('no phantom dependencies in shipped code', () => {
   // pins a removed hint: a reintroduction of either must re-justify itself
   // here, not slip back in silently. Neither assertion touches node_modules or
   // resolves the package — both read package.json / scanned source text only
-  // — so this holds regardless of what node_modules contains (a dev install
-  // still has extract-zip via puppeteer -> @puppeteer/browsers; see
-  // package-lock.json).
+  // — so this holds regardless of what node_modules contains.
   it('extract-zip is not declared in package.json', () => {
     expect(declared.has('extract-zip')).toBe(false);
   });
@@ -228,8 +226,8 @@ describe('no phantom dependencies in shipped code', () => {
   });
 
   it('puppeteer stays out of what an install pulls in (it would bring extract-zip back)', () => {
-    // puppeteer is a devDependency, and its @puppeteer/browsers depends on
-    // extract-zip (package-lock.json). Declared anywhere npm installs for a
+    // puppeteer's @puppeteer/browsers depends on extract-zip.
+    // Declared anywhere npm installs for a
     // consumer, it would put that package back into every install with no
     // require anywhere in amicus for the sweep above to see.
     expect(declared.has('puppeteer')).toBe(false);

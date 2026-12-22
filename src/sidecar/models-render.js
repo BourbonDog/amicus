@@ -63,7 +63,7 @@ function fmtProbeLine(r) {
  * @returns {string} */
 function fmtProviderFailure(f) {
   const why = f.reason === 'http-status' ? `HTTP ${f.status}` : (f.detail || f.reason);
-  return `PROVIDER FETCH FAILED: ${f.provider} (${why}) — its models are absent from the catalog`;
+  return `PROVIDER FETCH FAILED: ${f.provider} (${why}) — its model list was not refreshed (only earlier cached or built-in models are listed)`;
 }
 
 module.exports = {

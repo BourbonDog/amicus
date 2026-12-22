@@ -1991,10 +1991,10 @@ describe('#307 step 5 tidy-up: no step name or description is cut short by a " #
     expect(lines().filter((l) => l.includes("Warn when a pinned model's leg died ("))).toEqual([`      - name: "${HEALTH_NAME}"`]);
   });
 
-  // The repository has the `yaml` devDependency, so the parsed name is checked too.
+  // The repository has the `js-yaml` devDependency, so the parsed name is checked too.
   test('parsed as YAML, the health step\'s name is the full sentence', () => {
-    const YAML = require('yaml');
-    const doc = YAML.parse(fs.readFileSync(WF, 'utf-8'));
+    const yaml = require('js-yaml');
+    const doc = yaml.load(fs.readFileSync(WF, 'utf-8'));
     const names = Object.values(doc.jobs).flatMap((j) => (j.steps || []).map((s) => s.name)).filter((n) => typeof n === 'string');
     expect(names).toContain(HEALTH_NAME);
     expect(names.filter((n) => n.startsWith("Warn when a pinned model's leg died"))).toEqual([HEALTH_NAME]);

@@ -41,6 +41,30 @@ describe('local-probe', () => {
     }
   });
 
+  // Audit 2026-12-21 finding 14: a dropped connection must settle the probe.
+  test.each([
+    ['before', ''],
+    ['after', 'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 99\r\n\r\n{"data":['],
+  ])('a server that drops the connection %s headers → unreachable, not a hang', async (_when, partial) => {
+    const server = net.createServer((sock) => { sock.on('error', () => {}); sock.once('data', () => { sock.end(partial); }); });
+    activeServers.push(server);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${server.address().port}/v1`;
+    await expect(probeLocalProvider({ id: 'x', baseURL: url }, { timeoutMs: 60000 }))
+      .resolves.toEqual({ status: 'unreachable', models: [] });
+  });
+
+  test('a large answer on a Connection: close response still wins over the close event', async () => {
+    const data = Array.from({ length: 20000 }, (_, i) => ({ id: `m${i}` }));
+    const s = await stub((req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
+      res.end(JSON.stringify({ data }));
+    });
+    const out = await probeLocalProvider({ id: 'x', baseURL: s.url });
+    expect(out.status).toBe('ok');
+    expect(out.models).toHaveLength(data.length);
+  });
+
   test('probeLocalProvider: /v1/models → ok with <id>/<model> ids', async () => {
     const s = await stub((req, res) => {
       if (req.url === '/v1/models') {

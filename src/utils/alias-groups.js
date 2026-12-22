@@ -12,11 +12,10 @@
  * — the existing primitive, imported, not re-implemented. It PARSES a vendor
  * segment (it never emits an id that gets called), which is the same
  * ban-exempt category as the other allowlisted `vendorOf` callers in
- * .eslintrc.js. `groupModelsByFamily` (src/utils/model-fetcher.js) is
- * deliberately NOT reused: it keys on `id.split('/')[0]`, so every
+ * .eslintrc.js. Grouping by id prefix is deliberately NOT used: every
  * `openrouter/...` alias would collapse into a single "OpenRouter" bucket —
- * exactly the grouping this file exists to avoid. Its DISPLAY half
- * (PROVIDER_FAMILY_NAMES) is reused below.
+ * exactly the grouping this file exists to avoid. Only the display names
+ * (PROVIDER_FAMILY_NAMES) are reused below.
  */
 
 'use strict';

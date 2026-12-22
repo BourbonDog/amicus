@@ -135,9 +135,10 @@ async function validateAgainstCatalog(resolvedModel, alias) {
   if (!catalog || catalog.length === 0) { return resolvedModel; }
 
   // Only enforce when the OpenRouter catalog is actually present. If the fetch
-  // was unavailable (e.g. no key reached the fetcher) the catalog won't contain
-  // any openrouter/* ids — degrade gracefully instead of false-rejecting.
-  if (!catalog.some(m => m.id.startsWith('openrouter/'))) { return resolvedModel; }
+  // was unavailable (e.g. no key reached the fetcher) the catalog holds no
+  // openrouter/* ids, or only carried (non-authoritative) ones — degrade
+  // gracefully instead of false-rejecting.
+  if (!catalog.some(m => m.id.startsWith('openrouter/') && m.authoritative !== false)) { return resolvedModel; }
 
   if (catalog.some(m => m.id === resolvedModel)) { return resolvedModel; }
 
