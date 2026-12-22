@@ -59,6 +59,40 @@ describe('model-catalog: provider failure reporting', () => {
     expect((info.providerFailures || []).some(f => f.provider === 'deepseek')).toBe(true);
   });
 
+  // Audit 2026-12-21 finding 11: one failed provider must not lose its models.
+  test('a failed provider keeps its previously cached rows, without duplicates', async () => {
+    const prev = [
+      { id: 'openrouter/deepseek/old', name: 'old gateway row' },
+      { id: 'deepseek/live', name: 'live' },
+      { id: 'anthropic/a', name: 'live anthropic' },
+      { id: 'openai/gone', name: 'key removed' },
+      { id: 'ollama/m', name: 'local', local: true },
+    ];
+    fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({ schemaVersion: 2, fetchedAt: 1, models: prev }));
+    mockFetcher(
+      [
+        { id: 'openrouter/deepseek/new', name: 'new gateway row' },
+        { id: 'anthropic/a', name: 'floor', authoritative: false },
+        { id: 'anthropic/b', name: 'floor', authoritative: false },
+      ],
+      [{ provider: 'deepseek', reason: 'http-status', status: 500 }, { provider: 'anthropic', reason: 'timeout' }]
+    );
+    const { refreshCatalog, readCache } = require('../src/utils/model-catalog');
+    const rows = await refreshCatalog();
+    expect(rows.map(m => m.id).sort()).toEqual(
+      ['anthropic/a', 'anthropic/b', 'deepseek/live', 'openrouter/deepseek/new']);
+    expect(rows.find(m => m.id === 'anthropic/a').name).toBe('live anthropic');
+    expect(readCache().models).toEqual(rows);
+    expect(readCache().providerFailures.map(f => f.provider)).toEqual(['deepseek', 'anthropic']);
+  });
+
+  test('a failed openrouter fetch keeps the cached gateway rows', async () => {
+    fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({ schemaVersion: 2, fetchedAt: 1, models: [{ id: 'openrouter/x/y' }] }));
+    mockFetcher([{ id: 'openai/gpt' }], [{ provider: 'openrouter', reason: 'timeout' }]);
+    const { refreshCatalog } = require('../src/utils/model-catalog');
+    expect((await refreshCatalog()).map(m => m.id).sort()).toEqual(['openai/gpt', 'openrouter/x/y']);
+  });
+
   test('reports no failures when every provider served', async () => {
     mockFetcher([{ id: 'openrouter/openai/gpt-5.6-terra', name: 'GPT' }], []);
     const { getCatalogInfo } = require('../src/utils/model-catalog');
