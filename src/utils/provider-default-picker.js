@@ -273,7 +273,7 @@ function buildProviderDefaultChoices(vendor, options = {}) {
  * @returns {{alias: string, setAsDefault: boolean}}
  */
 function applyProviderDefault(vendor, chosenId, { seedDefaultIfAbsent = true, catalog } = {}) {
-  // Council C4 (PR 215): NO providerFailures -- directFormIfProven strips only on POSITIVE evidence, so a failed/empty namespace ('unknown') already returns chosenId untouched.
+  // Council C4 (PR 215): NO providerFailures -- directFormIfProven strips only on POSITIVE evidence. In a namespace whose fetch failed, an id among the rows carried over from before reads as 'valid' and is stripped (the provider did list it); any other id there, or in an empty namespace, reads as 'unknown' and chosenId is returned untouched.
   const catalogInfo = { models: Array.isArray(catalog) ? catalog : [] };
   const storedId = directFormIfProven(vendor, chosenId, catalogInfo);
 

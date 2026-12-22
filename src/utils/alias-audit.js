@@ -66,8 +66,10 @@ function idsByProvider(catalog) {
 
 /**
  * Entries whose model is absent from the catalog. A model is only checkable
- * when its provider has rows in the catalog (unkeyed providers never produce
- * false stales). Empty catalog → [] (cannot check).
+ * when its provider has rows from a live fetch in the catalog: an unkeyed
+ * provider has none, and rows tagged `authoritative: false` (carried over from
+ * before a failed refresh, or the hardcoded Anthropic list) list models but
+ * prove no absence. Empty catalog → [] (cannot check).
  *
  * Stale curated-route entries are suppressed when the same alias already has
  * at least one live resolution from any other source. This ensures the
@@ -87,6 +89,7 @@ function idsByProvider(catalog) {
 function findStaleAliases(sources, catalog) {
   if (!catalog || catalog.length === 0) { return []; }
   const byProvider = idsByProvider(catalog);
+  const verifiable = idsByProvider(catalog.filter(m => m && m.authoritative !== false));
   const isLive = model => {
     const ids = byProvider.get(model.split('/')[0]);
     return ids ? ids.has(model) : null;
@@ -100,9 +103,8 @@ function findStaleAliases(sources, catalog) {
   const cm = require('./curated-models');
   const provenance = typeof cm.directFormProvenance === 'function' ? (cm.directFormProvenance() || {}) : {};
   return sources.filter(({ alias, model, source }) => {
-    const ids = byProvider.get(model.split('/')[0]);
-    if (!ids) { return false; } // provider unverifiable
-    if (ids.has(model)) { return false; } // live
+    if (isLive(model)) { return false; }
+    if (!verifiable.has(model.split('/')[0])) { return false; } // provider unverifiable
     if (source.startsWith('curated-route') && covered.has(alias)) { return false; }
     // A 'defaults' pin that is the alias's DERIVED direct form: its absence
     // from the direct namespace is a routing fact, not staleness, while the
@@ -155,7 +157,9 @@ function suggestReplacements(staleModel, catalog, n = 3) {
  * construction), only for aliases that are quick-pick families (a custom
  * alias has no "current" to drift from), and only when the stored target is
  * itself catalog-live (a dead target is findStaleAliases's finding, not
- * ours). The `current` display value goes through toStorableRoute() — the
+ * ours). A target known only from a row carried over from before a failed
+ * refresh is not judged: the resolver skips such rows, so it would name an
+ * older model as current. The `current` display value goes through toStorableRoute() — the
  * guarded 4.1.2 helper — never a bare prefix strip (spec D3).
  *
  * Drift membership, however, is NOT a raw compare against that single
@@ -191,13 +195,12 @@ function findDriftedStoredAliases(sources, catalogOrInfo) {
     const stored = toStorableRoute(r, info);
     if (stored) { current.set(r.alias, { display: stored, routeValues: new Set(Object.values(r.routes)) }); }
   }
-  const byProvider = idsByProvider(catalog);
+  // The hardcoded Anthropic list is non-authoritative too, but holds nothing newer than the shipped pin.
+  const floor = new Set(require('./model-fetcher').ANTHROPIC_MODELS.map(m => m.id));
+  const judged = new Set(catalog.filter(m => m && (m.authoritative !== false || floor.has(m.id))).map(m => m.id));
   return sources
     .filter(({ source }) => source === 'user-config')
-    .filter(({ model }) => {
-      const ids = byProvider.get(model.split('/')[0]);
-      return !!(ids && ids.has(model));
-    })
+    .filter(({ model }) => judged.has(model))
     .filter(({ alias, model }) => current.has(alias) && !current.get(alias).routeValues.has(model))
     .map(({ alias, model }) => ({ alias, stored: model, current: current.get(alias).display }));
 }

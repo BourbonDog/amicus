@@ -85,6 +85,15 @@ describe('model-catalog: provider failure reporting', () => {
     expect(readCache().providerFailures.map(f => f.provider)).toEqual(['deepseek', 'anthropic']);
   });
 
+  test('a provider that fails twice in a row still keeps its carried rows', async () => {
+    fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({ schemaVersion: 2, fetchedAt: 1, models: [{ id: 'deepseek/live' }] }));
+    mockFetcher([{ id: 'openrouter/x/y' }], [{ provider: 'deepseek', reason: 'timeout' }]);
+    const { refreshCatalog, readCache } = require('../src/utils/model-catalog');
+    await refreshCatalog();
+    await refreshCatalog();
+    expect(readCache().models).toEqual([{ id: 'openrouter/x/y' }, { id: 'deepseek/live', authoritative: false }]);
+  });
+
   test('a failed openrouter fetch keeps the cached gateway rows', async () => {
     fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({ schemaVersion: 2, fetchedAt: 1, models: [{ id: 'openrouter/x/y' }] }));
     mockFetcher([{ id: 'openai/gpt' }], [{ provider: 'openrouter', reason: 'timeout' }]);

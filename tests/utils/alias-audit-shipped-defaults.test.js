@@ -53,9 +53,12 @@ describe('shipped defaults never go stale against the shipped Anthropic floor', 
   it('reports zero stale aliases against a floor-only Anthropic catalog', () => {
     const { ANTHROPIC_MODELS } = require('../../src/utils/model-fetcher');
     const { collectAliasSources, findStaleAliases } = require('../../src/utils/alias-audit');
-    // Shape the floor exactly as model-fetcher hands it back with no key.
-    const floorOnly = ANTHROPIC_MODELS.map(r => ({ ...r, authoritative: false }));
-    expect(findStaleAliases(collectAliasSources(), floorOnly)).toEqual([]);
+    // As rows of a live fetch: the audit takes no absence from rows tagged
+    // `authoritative: false` (what model-fetcher hands back with no key), so
+    // with that tag this test would pass whatever the shipped ids are.
+    const sources = collectAliasSources();
+    expect(findStaleAliases(sources, ANTHROPIC_MODELS)).toEqual([]);
+    expect(findStaleAliases(sources, ANTHROPIC_MODELS.slice(1)).map(r => r.alias)).toContain('opus'); // it can fail
   });
 
   it('pins every Anthropic-vendor default to its authored direct form', () => {
