@@ -4,12 +4,14 @@
  * Read-only interface to OpenCode's auth.json (~/.local/share/opencode/auth.json).
  * Used for one-time key import into sidecar's .env and optional cleanup on delete.
  * Sidecar never writes keys TO auth.json -- only reads and optionally removes.
+ * Reads are best-effort; a failed removal throws.
  */
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { logger } = require('./logger');
+const { writeFileAtomicFollowingLinks } = require('./atomic-write');
 
 /**
  * Ordered, de-duplicated candidate locations for OpenCode's auth.json, most
@@ -120,20 +122,23 @@ function checkAuthJson(provider) {
 }
 
 /**
- * Remove a provider entry from auth.json.
- * Best-effort: does not throw on errors.
+ * Remove a provider entry from auth.json. A missing file or entry is success.
+ * THROWS when the entry may still be there, so no caller can report a key gone that will come back.
  * @param {string} provider - Provider ID to remove
  */
 function removeFromAuthJson(provider) {
+  const authPath = resolveAuthJsonPath();
   try {
-    const authPath = resolveAuthJsonPath();
-    if (!fs.existsSync(authPath)) { return; }
     const parsed = JSON.parse(fs.readFileSync(authPath, 'utf-8'));
-    if (!parsed[provider]) { return; }
+    if (!parsed || !parsed[provider]) { return; }
     delete parsed[provider];
-    fs.writeFileSync(authPath, JSON.stringify(parsed, null, 2), 'utf-8');
-  } catch (_err) {
-    logger.debug('Failed to remove provider from auth.json', { provider });
+    writeFileAtomicFollowingLinks(authPath, JSON.stringify(parsed, null, 2), { mode: 0o600 });
+  } catch (err) {
+    if (err.code === 'ENOENT') { return; }
+    // Never err.message for a parse error: it quotes the file, which holds keys.
+    const cause = err instanceof SyntaxError ? 'not valid JSON' : (err.code || err.message);
+    throw new Error(`The ${provider} key could not be removed from OpenCode's auth.json at ${authPath} (${cause}), ` +
+      'so it may come back at the next start. Close any program using the file, check it, then remove the key again.');
   }
 }
 

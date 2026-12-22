@@ -84,11 +84,14 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       const { removeApiKey } = require('../src/utils/api-key-store');
       const { removeFromAuthJson } = require('../src/utils/auth-json');
       const result = removeApiKey(provider);
-      // Always clean auth.json too — prevents auto-import from re-adding the key
-      if (result.alsoInAuthJson) {
-        removeFromAuthJson(provider);
-        result.alsoInAuthJson = false;
+      if (!result.success) { return result; }
+      // Always clean auth.json too — prevents auto-import from re-adding the key. Not gated on
+      // alsoInAuthJson: that is false when auth.json could not be read.
+      try { removeFromAuthJson(provider); } catch (err) {
+        logger.error('remove-key auth.json error', { error: err.message });
+        return { success: false, alsoInAuthJson: true, error: `The key is no longer in amicus's .env. ${err.message}` };
       }
+      result.alsoInAuthJson = false;
       return result;
     } catch (err) {
       logger.error('remove-key handler error', { error: err.message });
@@ -174,10 +177,18 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
 
   ipcMain.handle('sidecar:get-api-keys', () => {
     try {
-      const { readApiKeys, readApiKeyHints, saveApiKey } = require('../src/utils/api-key-store');
+      const { loadEnvEntries, readApiKeys, readApiKeyHints, saveApiKey } = require('../src/utils/api-key-store');
       const { importFromAuthJson } = require('../src/utils/auth-json');
-      const status = readApiKeys();
-      const hints = readApiKeyHints();
+      // One strict read decides both the status and what is "missing": a .env that cannot be read must not
+      // look empty, or the import below would replace the user's own key once the file is readable again.
+      let entries = new Map();
+      let readable = true;
+      try { entries = loadEnvEntries({ strict: true }); } catch (err) {
+        readable = false;
+        logger.error('get-api-keys: .env unreadable, auth.json import skipped', { error: err.message });
+      }
+      const status = readApiKeys(entries);
+      const hints = readApiKeyHints(entries);
 
       // Auto-import keys from auth.json that sidecar doesn't have yet.
       // Issue 212 deliberately does NOT gate this second saveApiKey call: it
@@ -187,9 +198,14 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       // five 10s network calls in front of the wizard's first render and would
       // silently drop a key that answered 401 for reasons of the moment. The
       // key-auth doctor row (issue 210) is where stored keys get re-checked.
-      const { imported } = importFromAuthJson(status);
+      const imported = readable ? importFromAuthJson(status).imported : [];
       for (const entry of imported) {
-        const result = saveApiKey(entry.provider, entry.key);
+        // One failed save must not blank the whole status; it is logged and not reported as imported.
+        let result;
+        try { result = saveApiKey(entry.provider, entry.key); } catch (err) {
+          result = { success: false };
+          logger.error('auth.json import error', { provider: entry.provider, error: err.message });
+        }
         if (result && result.success !== false) {
           status[entry.provider] = true;
           const visible = entry.key.slice(0, 8);
@@ -197,7 +213,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         }
       }
 
-      return { status, hints, imported: imported.map(e => e.provider) };
+      return { status, hints, imported: imported.map(e => e.provider).filter((p) => status[p]) };
     } catch (err) {
       logger.error('get-api-keys handler error', { error: err.message });
       return { status: {}, hints: {}, imported: [] };

@@ -167,7 +167,8 @@ function buildKeysScript() {
     if (!prov) { return; }
     setBusy(true);
     try {
-      await window.sidecarSetup.invoke('sidecar:remove-key', prov.id);
+      var removed = await window.sidecarSetup.invoke('sidecar:remove-key', prov.id);
+      if (removed && removed.success === false) { throw new Error(removed.error); }
       delete configuredKeys[prov.id]; delete keyHints[prov.id];
       var c = document.getElementById('check-' + prov.id);
       if (c) { c.textContent = ''; }
@@ -180,7 +181,7 @@ function buildKeysScript() {
         if (window.hideProviderDefaultPicker) { window.hideProviderDefaultPicker(); }
       }
     } catch (_e) {
-      if (isShown(prov)) { statusMsg.textContent = 'Failed to remove'; statusMsg.className = 'status-invalid'; }
+      if (isShown(prov)) { statusMsg.textContent = (_e && _e.message) || 'Failed to remove'; statusMsg.className = 'status-invalid'; }
     }
     setBusy(false);
   });`;

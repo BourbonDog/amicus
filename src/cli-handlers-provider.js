@@ -155,7 +155,6 @@ function doRemove(id, args, d) {
   delete providers[id];
   if (config.default === id) { delete config.default; }
   if (config.aliases && Object.prototype.hasOwnProperty.call(config.aliases, id)) { delete config.aliases[id]; }
-  d.saveConfig(config);
 
   // Flow-gap fix (post-Task-11-review): the old hint ("remove it with `amicus key
   // <id> --remove`") pointed at a command that fails the instant the config entry
@@ -175,6 +174,8 @@ function doRemove(id, args, d) {
       bearerRemoved = true;
     }
   }
+  // Saved AFTER the bearer: if that delete fails (it throws), nothing has changed and `remove` can be re-run.
+  d.saveConfig(config);
 
   if (args.json) {
     d.emitJson({ ok: true, removed: id, bearerRemoved });

@@ -187,7 +187,9 @@ describe('addLocalProviderInteractive (setup-local.js, Task 12 -- routes through
     }));
     const { addLocalProviderInteractive } = require('../src/sidecar/setup-local');
     const ask = fifoAsk(['ollama', 'ollama']);
-    await expect(addLocalProviderInteractive(ask, () => {}, {})).resolves.toBeUndefined();
+    const out = [];
+    await expect(addLocalProviderInteractive(ask, (l) => out.push(l), {})).resolves.toBeUndefined();
+    expect(out.join('\n')).toContain('Could not add the local provider: boom');
   });
 });
 
