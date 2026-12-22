@@ -101,7 +101,7 @@ function failRead(n, code = 'EBUSY') {
 beforeAll(() => { require('../electron/ipc-setup').registerSetupHandlers(() => null); });
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-never-wiped-'));
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-never-wiped-'))); // macOS: /var is a link, and saveConfig reads the real path
   file = path.join(dir, 'config.json');
   process.env.AMICUS_CONFIG_DIR = dir;
   process.env.AMICUS_ENV_DIR = dir;

@@ -48,7 +48,7 @@ const ENV_KEYS = ['AMICUS_ENV_DIR', 'XDG_DATA_HOME', 'HOME', 'USERPROFILE', 'APP
 let dir, envPath, authPath, saved;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-durability-'));
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-durability-'))); // macOS: /var is a link, and the guard compares real paths
   envPath = path.join(dir, '.env');
   authPath = path.join(dir, 'opencode', 'auth.json');
   fs.mkdirSync(path.dirname(authPath));
