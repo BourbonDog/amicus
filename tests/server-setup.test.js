@@ -1,8 +1,8 @@
 /**
  * Tests for src/utils/server-setup.js
  *
- * Port management: getPortPid, isPortInUse, killPortProcess, ensurePortAvailable.
- * Uses mocked execFileSync and process.kill to avoid real port operations.
+ * Port management: getPortPid, isPortInUse, ensurePortAvailable.
+ * Uses mocked execFileSync (and spies on process.kill) to avoid real port operations.
  */
 
 const { execFileSync } = require('child_process');
@@ -29,7 +29,6 @@ jest.mock('../src/utils/logger', () => ({
 const {
   getPortPid,
   isPortInUse,
-  killPortProcess,
   ensurePortAvailable,
   isLockClassStartFailure,
   isTimeoutClassStartFailure,
@@ -113,36 +112,6 @@ describe('server-setup', () => {
     });
   });
 
-  describe('killPortProcess', () => {
-    let killSpy;
-
-    beforeEach(() => {
-      killSpy = jest.spyOn(process, 'kill').mockImplementation(() => {});
-    });
-
-    afterEach(() => {
-      killSpy.mockRestore();
-    });
-
-    it('should return true when port is already free', () => {
-      execFileSync.mockImplementation(() => { throw new Error('exit 1'); });
-      expect(killPortProcess(4096)).toBe(true);
-      expect(killSpy).not.toHaveBeenCalled();
-    });
-
-    it('should kill the process and return true on success', () => {
-      execFileSync.mockReturnValue('7777\n');
-      expect(killPortProcess(4096)).toBe(true);
-      expect(killSpy).toHaveBeenCalledWith(7777, 'SIGTERM');
-    });
-
-    it('should return false when process.kill throws', () => {
-      execFileSync.mockReturnValue('7777\n');
-      killSpy.mockImplementation(() => { throw new Error('EPERM'); });
-      expect(killPortProcess(4096)).toBe(false);
-    });
-  });
-
   describe('ensurePortAvailable', () => {
     let killSpy;
 
@@ -177,27 +146,13 @@ describe('server-setup', () => {
       );
     });
 
-    it('should kill stale process and return true when port is freed', () => {
-      let callCount = 0;
-      execFileSync.mockImplementation(() => {
-        callCount++;
-        // First two calls: port in use (getPortPid for isPortInUse + killPortProcess)
-        // After kill, port is free
-        if (callCount <= 2) {
-          return '5555\n';
-        }
-        throw new Error('exit 1'); // port is now free
-      });
-
-      expect(ensurePortAvailable(4096)).toBe(true);
-      expect(killSpy).toHaveBeenCalledWith(5555, 'SIGTERM');
-    });
-
-    it('should return false when kill fails and port stays occupied', () => {
-      // Port always occupied, kill fails
+    // It used to SIGTERM the holder: the user's own OpenCode, database or dev server.
+    it('should refuse a busy port, naming the port and pid, and never signal the holder', () => {
       execFileSync.mockReturnValue('5555\n');
-      killSpy.mockImplementation(() => { throw new Error('EPERM'); });
-      expect(ensurePortAvailable(4096)).toBe(false);
+      expect(() => ensurePortAvailable(4096)).toThrow(
+        'Port 4096 is already in use by process 5555. Stop that process, or choose another port with --opencode-port.'
+      );
+      expect(killSpy).not.toHaveBeenCalled();
     });
   });
 });
