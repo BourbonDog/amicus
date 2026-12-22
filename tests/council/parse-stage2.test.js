@@ -310,6 +310,7 @@ describe('one judge cannot vote twice on a finding', () => {
     expect(r.ok).toBe(false);
     expect(r.errors.map((e) => e.code)).toEqual(['DUPLICATE_FINDING_ID']);
     expect(r.adjudications).toBeNull();
+    expect(r.errors[0].detail).toBe("finding id 'A1' is adjudicated more than once");
   });
 
   test('both repairs repeat it too: the judge is dropped, no vote reaches the tally', async () => {

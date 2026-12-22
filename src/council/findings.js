@@ -234,7 +234,8 @@ function countAttemptedFindings(text) {
   if (body === null) { return null; }
   try {
     const parsed = JSON.parse(body);
-    return Array.isArray(parsed.findings) ? parsed.findings.length : null;
+    // A null entry attempted no finding; a string or other scalar may be a real one in the wrong shape.
+    return Array.isArray(parsed.findings) ? parsed.findings.filter((f) => f !== null).length : null;
   } catch { return null; }
 }
 

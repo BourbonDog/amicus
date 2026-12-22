@@ -88,8 +88,8 @@ function parseJudgeOutput(text, { labels, findingIds }) {
     }
     // tally.js counts every row, so a repeated id would be a second vote from one judge.
     const voted = parsed.adjudications.map((a) => a && a.id).filter((id) => knownIds.has(id));
-    if (new Set(voted).size !== voted.length) {
-      errors.push({ code: 'DUPLICATE_FINDING_ID', detail: 'a finding id is adjudicated more than once' });
+    for (const id of new Set(voted.filter((v, i) => voted.indexOf(v) !== i))) {
+      errors.push({ code: 'DUPLICATE_FINDING_ID', detail: `finding id '${id}' is adjudicated more than once` });
     }
   }
 
