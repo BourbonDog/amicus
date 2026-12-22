@@ -730,10 +730,10 @@ function deriveFreeAlias(id, taken) {
  * Single atomic read-modify-write. Reuses an existing alias that already
  * maps to the same id (idempotent re-runs); never touches config.default.
  * @param {string[]} pickIds full openrouter/.../...:free ids
+ * @param {object} [cfg] a config already loaded for writing, with changes of the caller's to save along
  * @returns {{added: Array<{alias:string, model:string}>, council: string[]}}
  */
-function seedFreeCouncil(pickIds) {
-  const cfg = loadConfigForWrite() || { aliases: {} };
+function seedFreeCouncil(pickIds, cfg = loadConfigForWrite() || { aliases: {} }) {
   if (!cfg.aliases) { cfg.aliases = {}; }
   const taken = new Set(Object.keys(cfg.aliases));
   const council = [];

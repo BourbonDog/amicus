@@ -135,7 +135,7 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
   var finishBtn = $('finish-btn'), statusMsg = $('status-msg');
   var keySection = $('key-section'), keyLabel = $('key-label'), helpLink = $('help-link');
 
-  // One dismissable message in a box: the last one replaces the one before.
+  // One dismissable message in a box: the last one replaces the one before. Returns its element.
   function showNotice(box, text, cls) {
     if (!box) { return; }
     if (box.firstChild) { box.firstChild.remove(); }
@@ -148,6 +148,7 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
     dismissBtn.addEventListener('click', function() { noticeDiv.remove(); });
     noticeDiv.appendChild(dismissBtn);
     box.appendChild(noticeDiv);
+    return noticeDiv;
   }
 
   // The main process's own words: Electron wraps a rejected handler's message.
@@ -445,9 +446,10 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
       });
     });
 
-    // Auto-select first available model if current selection is disabled
+    // Auto-select first available model if current selection is disabled -- never in place
+    // of the saved default: only the user replaces that one, also when its key is gone.
     var checkedRadio = document.querySelector('input[name="default-model"]:checked');
-    if (checkedRadio && checkedRadio.disabled && firstAvailableAlias) {
+    if (checkedRadio && checkedRadio.disabled && firstAvailableAlias && checkedRadio.value !== restoredDefault) {
       var newRadio = document.querySelector('input[name="default-model"][value="' + firstAvailableAlias + '"]');
       if (newRadio) { newRadio.checked = true; }
     }

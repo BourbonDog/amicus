@@ -18,6 +18,7 @@ const VOID = new Set(['META', 'INPUT', 'BR', 'PATH', 'HR', 'IMG']);
 function loadBody(html) {
   const { document, body } = createFakeDocument();
   const src = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script>'));
+  const checkedRadio = {}; // group name -> the one checked radio, as in a browser
   let at = body;
   for (const [, close, tag, attrs, selfClosed, text] of src.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g)) {
     if (text !== undefined) { if (text.trim()) { at.textContent += text.trim(); } continue; }
@@ -29,6 +30,13 @@ function loadBody(html) {
       if (['checked', 'disabled', 'hidden', 'selected', 'open'].includes(name)) { el[name] = true; }
       if (['value', 'type', 'name'].includes(name)) { el[name] = value; }
     }
+    if (el.type === 'radio') {
+      if (el.checked) { checkedRadio[el.name] = el; }
+      Object.defineProperty(el, 'checked', {
+        get: () => checkedRadio[el.name] === el,
+        set: (on) => { if (on) { checkedRadio[el.name] = el; } else if (el.checked) { checkedRadio[el.name] = null; } },
+      });
+    }
     at.appendChild(el);
     if (!selfClosed && !VOID.has(el.tagName)) { at = el; }
   }
@@ -39,8 +47,8 @@ const flush = async () => { for (let i = 0; i < 20; i += 1) { await Promise.reso
 const remote = (channel, message) => new Error(`Error invoking remote method '${channel}': Error: ${message}`);
 
 /** Open the page; `main` maps a channel to its handler. Returns the page and every invoke. */
-async function openPage(main) {
-  const html = buildSetupHTML();
+async function openPage(main, options) {
+  const html = buildSetupHTML(options);
   const document = loadBody(html);
   const calls = [];
   const handlers = {
@@ -131,6 +139,100 @@ describe('Finish reports the default that is on disk', () => {
     await page.finish();
     expect(disk.default).toBe('opus');
     expect(page.sent('sidecar:setup-done')).toEqual([['opus', 2]]);
+  });
+});
+
+describe('the saved default has no key', () => {
+  const keys = (status) => ({ 'sidecar:get-api-keys': () => ({ status, hints: {}, imported: [] }) });
+
+  test('clicking through keeps it, and the Review step names it, not another card', async () => {
+    const disk = { default: 'gpt', aliases: {} };
+    const page = await openPage({ ...mainWith(disk), ...keys({ google: true }) });
+    await page.toReview();
+    expect(page.document.querySelector('input[name="default-model"][value="gpt"]').disabled).toBe(true); // its key is gone
+    expect(page.$('review-model').textContent).toBe('gpt');
+    await page.finish();
+    expect(page.sent('sidecar:save-config')[0].slice(0, 2)).toEqual([null, {}]);
+    expect(disk).toEqual({ default: 'gpt', aliases: {} });
+    expect(page.sent('sidecar:setup-done')).toEqual([['gpt', 1]]);
+  });
+
+  test('no key shows at all (.env could not be read): it is kept too', async () => {
+    const disk = { default: 'gpt', aliases: {} };
+    const page = await openPage({ ...mainWith(disk), ...keys({}) }, { initialPane: 'aliases' });
+    page.$('back-btn').click();
+    page.$('next-btn').click();
+    page.$('next-btn').click();
+    await flush();
+    expect(page.$('review-model').textContent).toBe('gpt');
+    await page.finish();
+    expect(disk.default).toBe('gpt');
+  });
+
+  test('a card the user picks instead is saved', async () => {
+    const disk = { default: 'gpt', aliases: {} };
+    const page = await openPage({ ...mainWith(disk), ...keys({ google: true }) });
+    page.$('next-btn').click();
+    page.pick('gemini');
+    page.$('next-btn').click();
+    page.$('next-btn').click();
+    await flush();
+    expect(page.$('review-model').textContent).toBe('gemini');
+    await page.finish();
+    expect(disk.default).toBe('gemini');
+  });
+
+  test('a first run is still offered a card it has a key for', async () => {
+    const page = await openPage({ ...mainWith({ aliases: {} }), ...keys({ anthropic: true }) });
+    await page.toReview();
+    expect(page.checked()).toBe('opus');
+    await page.finish();
+    expect(page.sent('sidecar:save-config')[0][0]).toBe('opus');
+  });
+});
+
+describe('the default model offered with a saved key', () => {
+  const rows = ['openai/gpt-a', 'openai/gpt-b'].map((id, i) => ({ id, name: id, contextLength: 1, pricePerMInput: 1, isPreselected: i === 0 }));
+  /** Save an OpenAI key on a page whose set-provider-default answers with `apply`. */
+  async function saveKey(apply) {
+    const page = await openPage({
+      ...mainWith({ default: 'gemini', aliases: {} }),
+      'sidecar:validate-key': () => ({ valid: true }),
+      'sidecar:save-key': () => ({ success: true, providerDefault: { preselectedId: rows[0].id, rows } }),
+      'sidecar:set-provider-default': apply,
+    });
+    page.document.querySelector('.provider-btn[data-provider="openai"]').click();
+    page.$('api-key-input').value = 'sk-test';
+    page.$('test-btn').click();
+    await flush();
+    expect(page.$('status-msg').textContent).toContain('Saved');
+    expect(page.sent('sidecar:set-provider-default')).toEqual([['openai', rows[0].id]]);
+    return page;
+  }
+
+  test.each([
+    ['refused', () => ({ success: false, error: CAUSE })],
+    ['rejected', () => { throw remote('sidecar:set-provider-default', CAUSE); }],
+  ])('a choice that is %s is reported: the key was saved, the default was not, and why', async (_name, apply) => {
+    const page = await saveKey(apply);
+    expect(page.notice()).toContain('OpenAI key was saved');
+    expect(page.notice()).toContain('default model was not');
+    expect(page.notice()).toContain(CAUSE);
+    expect(page.notice()).not.toContain('remote method');
+    expect(page.$('page-notice').children[0].className).toContain('notice-error');
+  });
+
+  test('a stored choice shows no notice, and clears the one of an earlier failure', async () => {
+    let busy = true;
+    const page = await saveKey(() => (busy ? { success: false, error: CAUSE } : { alias: 'openai', setAsDefault: false }));
+    expect(page.notice()).not.toBe('');
+    busy = false;
+    const second = page.$('provider-default-list').querySelectorAll('input')[1];
+    second.checked = true;
+    second.dispatch('change');
+    await flush();
+    expect(page.sent('sidecar:set-provider-default')[1]).toEqual(['openai', rows[1].id]);
+    expect(page.notice()).toBe('');
   });
 });
 

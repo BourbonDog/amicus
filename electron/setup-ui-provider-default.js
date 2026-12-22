@@ -38,7 +38,8 @@ function buildProviderDefaultSectionHTML() {
  * read-modify-write, no-clobber — see ipc-setup.js). Selecting a row (or
  * leaving the preselection untouched) both apply the same way: the
  * preselected id is applied immediately on render, and a change event
- * re-applies whichever row the user picks instead.
+ * re-applies whichever row the user picks instead. A choice that could not be
+ * stored is said on the page (showNotice/causeOf: setup-ui.js, same script).
  * @returns {string} JavaScript source (no <script> tags)
  */
 function buildProviderDefaultScript() {
@@ -52,9 +53,19 @@ function buildProviderDefaultScript() {
     function fmtPrice(p) { return (p === null || p === undefined) ? 'n/a' : '$' + Number(p).toFixed(2) + '/M in'; }
     function fmtCtx(n) { return (n === null || n === undefined) ? '' : ' \\u00b7 ctx ' + n; }
 
+    var shownName = '';
+    var failNotice = null;   // the notice of a choice that was not stored: the next stored one takes it away
+
     function applyChoice(provider, chosenId) {
       if (!provider || !chosenId) { return; }
-      window.sidecarSetup.invoke('sidecar:set-provider-default', provider, chosenId).catch(function() {});
+      var name = shownName;
+      window.sidecarSetup.invoke('sidecar:set-provider-default', provider, chosenId).then(function(result) {
+        if (result && result.success === false) { throw new Error(result.error); }
+        if (failNotice) { failNotice.remove(); failNotice = null; }
+      }).catch(function(err) {
+        failNotice = showNotice(document.getElementById('page-notice'), 'Your ' + name + ' key was saved, but its default model was not. ' +
+          causeOf(err) + ' Press Save \\u0026 Test to save both again.', 'notice-error');
+      });
     }
 
     function buildRow(provider, row) {
@@ -87,7 +98,8 @@ function buildProviderDefaultScript() {
       if (!providerDefault || !Array.isArray(providerDefault.rows) || providerDefault.rows.length === 0) {
         window.hideProviderDefaultPicker(); return;
       }
-      if (label) { label.textContent = 'Default model for ' + (providerName || provider); }
+      shownName = providerName || provider;
+      if (label) { label.textContent = 'Default model for ' + shownName; }
       list.innerHTML = '';
       providerDefault.rows.forEach(function(row) { list.appendChild(buildRow(provider, row)); });
       section.style.display = '';

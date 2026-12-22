@@ -137,7 +137,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   // Read-modify-write: never rewrite an alias the renderer didn't send.
   // aliasWrites values: string = set, null = delete. First run starts from
   // an empty alias map (issue 238 Q9).
-  // councilPicks (optional): when length >= 2, seeds the free council via seedFreeCouncil.
+  // councilPicks (optional): when length >= 2, seeds the free council via seedFreeCouncil, in the same save.
   // dismissals (optional, issue 238 D9): the page's staged "never ask again" keys, stamped into the same save -- Finish is all-or-nothing.
   ipcMain.handle('sidecar:save-config', async (_event, defaultModel, aliasWrites, councilPicks, dismissals) => {
     try {
@@ -159,10 +159,10 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         }
       }
       applyDismissals(cfg, dismissals);   // before the save: a malformed key rejects with nothing written (council review of PR 253, B1/C4/A5/D3)
-      saveConfig(cfg);
+      // One write either way, so a failure means nothing was saved, as its message says.
       if (Array.isArray(councilPicks) && councilPicks.length >= 2) {
-        require('../src/sidecar/setup').seedFreeCouncil(councilPicks);
-      }
+        require('../src/sidecar/setup').seedFreeCouncil(councilPicks, cfg);   // saves cfg
+      } else { saveConfig(cfg); }
       return { success: true, default: cfg.default };   // the default now on disk: the page's own copy may be older
     } catch (err) {
       logger.error('save-config handler error', { error: err.message });

@@ -93,6 +93,20 @@ describe('sidecar:save-config (council picks)', () => {
     expect(final.default).toBe('gemini'); // council never overrides default
   });
 
+  // Two writes could leave the first on disk and then answer "nothing was written to it".
+  test('the council goes into the same save as the default and the aliases: one read, one write', async () => {
+    loadConfigForWrite.mockReturnValueOnce({ default: 'gemini', aliases: {} })
+      .mockImplementationOnce(() => { throw new Error('Could not read config.json (EBUSY), so nothing was written to it.'); });
+    const written = [];
+    saveConfig.mockImplementation(c => written.push(JSON.parse(JSON.stringify(c))));
+    try {
+      expect(await save('gpt', { mine: 'openrouter/x/y' }, ['openrouter/a/m1:free', 'openrouter/b/m2:free'])).toEqual({ success: true, default: 'gpt' });
+    } finally { loadConfigForWrite.mockReset(); }
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ default: 'gpt', aliases: { mine: 'openrouter/x/y' } });
+    expect(written[0].councils.free.map(a => written[0].aliases[a])).toEqual(['openrouter/a/m1:free', 'openrouter/b/m2:free']);
+  });
+
   test('no councilPicks → behaves exactly as before (no councils key added)', async () => {
     loadConfigForWrite.mockReturnValue({ default: 'gemini', aliases: { gemini: 'g' } });
     const written = [];
