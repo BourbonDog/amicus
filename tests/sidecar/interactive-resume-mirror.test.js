@@ -84,6 +84,15 @@ describe('interactive resume counts and logs only the new messages (audit findin
   });
 
   test.each([
+    ['throws', () => { throw new Error('gone'); }],
+    ['returns nothing', () => []],
+  ])('an engine that %s once the window is open leaves the cost unknown, never "nothing spent"', async (_name, lastRead) => {
+    mockOpenWindow.mockImplementation(() => { mockGetMessages.mockImplementation(async () => lastRead()); });
+    const result = await resume('rsm00004');
+    expect(result.usage).toEqual({ tokens: null, costReported: 0 }); // the ledger row then says "unknown"
+  });
+
+  test.each([
     ['the read throws', () => { throw new Error('engine said no'); }, 'engine said no'],
     ['the engine answers with no messages (an error response reads as an empty list)', () => [], 'no messages'],
   ])('%s: the resume carries on and says so', async (_name, firstRead, why) => {

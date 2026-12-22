@@ -37,6 +37,7 @@ function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, on
   const conversationPath = path.join(sessionDir, 'conversation.jsonl');
   let timer = null;
   let stopped = false;
+  let lastReadOk = false;
 
   async function readExisting() {
     let deadline;
@@ -57,8 +58,10 @@ function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, on
   }
 
   async function pollOnce() {
+    lastReadOk = false;
     try {
       const messages = await getMessages();
+      lastReadOk = messages.length > 0; // an error response reads as an empty list
       const fresh = existing.size > 0 ? messages.filter(m => !(m && m.info && existing.has(m.info.id))) : messages;
       const mr = mirrorMessages(fresh, state, { now });
       mr.appendLines.forEach(line => logMessage(conversationPath, line));
@@ -99,7 +102,8 @@ function startInteractiveMirror({ getMessages, sessionDir, intervalMs = 2000, on
       try { writeProgress(sessionDir, 'complete'); } catch { /* best-effort */ }
       let usage = null;
       // A resumed window in which nothing was asked spent nothing: no usage, so no "cost unknown" ledger row.
-      const nothingAsked = existing.size > 0 && state.usageByMsg.size === 0;
+      // Only the final read can say so; when it failed, the cost stays unknown.
+      const nothingAsked = existing.size > 0 && lastReadOk && state.usageByMsg.size === 0;
       try { usage = nothingAsked ? null : sumPerMessageUsage(state.usageByMsg); } catch { /* best-effort */ }
       return { usage };
     },
