@@ -90,26 +90,25 @@ function migrateEnvFileKey(envPath, oldName, newName, deps) {
 
 /**
  * Load .env file entries (auto-migrates legacy key names).
- * @param {object} [deps] forwarded to the migration's issue-212 write guard
+ * @param {object} [deps] forwarded to the migration's issue-212 write guard;
+ *   `strict: true` THROWS when the file exists but cannot be read, instead of returning no entries
  */
 function loadEnvEntries(deps) {
   const envPath = getEnvPath();
   let fileEntries = new Map();
   try {
-    if (fs.existsSync(envPath)) {
-      const content = fs.readFileSync(envPath, 'utf-8');
-      fileEntries = parseEnvContent(content);
-      // Auto-migrate legacy key names
-      for (const [oldName, newName] of Object.entries(LEGACY_KEY_NAMES)) {
-        if (fileEntries.has(oldName) && !fileEntries.has(newName)) {
-          fileEntries.set(newName, fileEntries.get(oldName));
-          fileEntries.delete(oldName);
-          migrateEnvFileKey(envPath, oldName, newName, deps);
-        }
+    fileEntries = parseEnvContent(fs.readFileSync(envPath, 'utf-8'));
+    // Auto-migrate legacy key names
+    for (const [oldName, newName] of Object.entries(LEGACY_KEY_NAMES)) {
+      if (fileEntries.has(oldName) && !fileEntries.has(newName)) {
+        fileEntries.set(newName, fileEntries.get(oldName));
+        fileEntries.delete(oldName);
+        migrateEnvFileKey(envPath, oldName, newName, deps);
       }
     }
-  } catch (_err) {
-    // Ignore read errors
+  } catch (err) {
+    // A missing file is empty; other read errors are ignored unless the caller is about to act on "no key".
+    if (deps && deps.strict && err.code !== 'ENOENT') { throw err; }
   }
   return fileEntries;
 }
@@ -125,11 +124,11 @@ function resolveKeyValue(fileEntries, envVar) {
 
 /**
  * Read API key availability from .env file and process.env
+ * @param {Map<string, string>} [entries] an earlier loadEnvEntries() result, to avoid a second read
  * @returns {{openrouter: boolean, google: boolean, openai: boolean, anthropic: boolean, deepseek: boolean}}
  */
-function readApiKeys() {
+function readApiKeys(entries = loadEnvEntries()) {
   const result = { openrouter: false, google: false, openai: false, anthropic: false, deepseek: false };
-  const entries = loadEnvEntries();
   for (const [provider, envVar] of Object.entries(PROVIDER_ENV_MAP)) {
     if (resolveKeyValue(entries, envVar)) { result[provider] = true; }
   }
@@ -140,9 +139,8 @@ function readApiKeys() {
  * Read API key hints (masked prefixes) for UI display
  * @returns {{openrouter: string|false, google: string|false, openai: string|false, anthropic: string|false, deepseek: string|false}}
  */
-function readApiKeyHints() {
+function readApiKeyHints(entries = loadEnvEntries()) {
   const result = { openrouter: false, google: false, openai: false, anthropic: false, deepseek: false };
-  const entries = loadEnvEntries();
   for (const [provider, envVar] of Object.entries(PROVIDER_ENV_MAP)) {
     const key = resolveKeyValue(entries, envVar);
     if (key) {

@@ -62,6 +62,7 @@ function writeFileAtomic(filePath, data, opts = {}) {
 /**
  * writeFileAtomic for a file the user may have linked elsewhere (a `.env` in a dotfiles repo): writes to the
  * link's target, so the link survives. A link to a file that does not exist yet creates that file.
+ * A dangling link is resolved one level only.
  * @param {string} filePath @param {string|Buffer} data @param {{mode?: number}} [opts]
  */
 function writeFileAtomicFollowingLinks(filePath, data, opts) {

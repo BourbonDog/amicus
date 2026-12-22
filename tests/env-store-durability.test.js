@@ -18,6 +18,22 @@ jest.mock('../src/utils/logger', () => ({
 const { saveApiKey, removeApiKey, loadEnvEntries } = require('../src/utils/api-key-store');
 const { removeFromAuthJson } = require('../src/utils/auth-json');
 
+// Windows without Developer Mode refuses file symlinks: those cases show as skipped, never as passed.
+const canSymlink = (() => {
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'amicus-symlink-probe-'));
+  try {
+    fs.writeFileSync(path.join(probe, 't'), '');
+    fs.symlinkSync(path.join(probe, 't'), path.join(probe, 'l'), 'file');
+    return true;
+  } catch (err) {
+    if (err.code !== 'EPERM') { throw err; }
+    return false;
+  } finally {
+    fs.rmSync(probe, { recursive: true, force: true });
+  }
+})();
+const symlinkTest = canSymlink ? test : test.skip;
+
 const SEED = '# mine\nOPENAI_API_KEY=sk-keep\nOPENROUTER_API_KEY=sk-or-old\n';
 const AUTH_SEED = JSON.stringify({ openrouter: { key: 'sk-or' }, google: { key: 'g-keep' } }, null, 2);
 const ENV_KEYS = ['AMICUS_ENV_DIR', 'XDG_DATA_HOME', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY'];
@@ -107,21 +123,18 @@ describe.each(Object.keys(WRITERS))('%s', (name) => {
       real(p, String(data).slice(0, 3), opts);
       throw fail('ENOSPC');
     });
-    // save/delete report it; the migration and auth.json removal are best-effort.
-    if (name === 'save' || name === 'delete') { expect(run).toThrow(/ENOSPC/); } else { run(); }
+    // Only the migration is best-effort.
+    if (name === 'migration') { run(); } else { expect(run).toThrow(/ENOSPC/); }
     expect(spy).toHaveBeenCalled();
     jest.restoreAllMocks();
     expect(fs.readFileSync(file(), 'utf-8')).toBe(seed);
     expect(fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 
-  test('a symlinked file stays a symlink and its target is updated', () => {
+  symlinkTest('a symlinked file stays a symlink and its target is updated', () => {
     const target = path.join(dir, 'dotfiles-target');
     fs.writeFileSync(target, seed);
-    try { fs.symlinkSync(target, file(), 'file'); } catch (err) {
-      if (err.code === 'EPERM') { return; } // Windows without Developer Mode
-      throw err;
-    }
+    fs.symlinkSync(target, file(), 'file');
     run();
     expect(fs.lstatSync(file()).isSymbolicLink()).toBe(true);
     expect(fs.readFileSync(target, 'utf-8')).not.toBe(seed);
@@ -143,12 +156,9 @@ describe.each(Object.keys(WRITERS))('%s', (name) => {
 });
 
 describe('writeFileAtomicFollowingLinks with a link whose target does not exist yet', () => {
-  test('creates the target rather than replacing the link', () => {
+  symlinkTest('creates the target rather than replacing the link', () => {
     const target = path.join(dir, 'not-yet');
-    try { fs.symlinkSync(target, envPath, 'file'); } catch (err) {
-      if (err.code === 'EPERM') { return; }
-      throw err;
-    }
+    fs.symlinkSync(target, envPath, 'file');
     saveApiKey('openrouter', 'sk-or-new');
     expect(fs.lstatSync(envPath).isSymbolicLink()).toBe(true);
     expect(fs.readFileSync(target, 'utf-8')).toBe('OPENROUTER_API_KEY=sk-or-new\n');
@@ -181,5 +191,83 @@ describe('callers of a failed save or delete', () => {
       print: jest.fn(),
     })).rejects.toThrow('EBUSY');
     expect(saveConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe('setup window: an .env that exists but cannot be read', () => {
+  const USER = 'OPENAI_API_KEY=sk-user-own\n';
+  const failEnvReads = (times) => {
+    const real = fs.readFileSync.bind(fs);
+    let left = times;
+    jest.spyOn(fs, 'readFileSync').mockImplementation((p, ...rest) => {
+      if (p === envPath && left > 0) { left -= 1; throw fail('EBUSY'); }
+      return real(p, ...rest);
+    });
+  };
+
+  beforeEach(() => {
+    fs.writeFileSync(envPath, USER);
+    fs.writeFileSync(authPath, JSON.stringify({ openai: { key: 'sk-from-opencode' } }));
+    require('../electron/ipc-setup').registerSetupHandlers(() => null);
+  });
+
+  test.each([['once', 1], ['every time', Infinity]])('failing %s: nothing is imported over the stored key', (_label, times) => {
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'g-from-shell';
+    failEnvReads(times);
+    const result = handlers['sidecar:get-api-keys']({});
+    jest.restoreAllMocks();
+    expect(fs.readFileSync(envPath, 'utf-8')).toBe(USER);
+    expect(result.imported).toEqual([]);
+    expect(result.status.google).toBe(true);
+  });
+});
+
+describe('a key that cannot be removed from OpenCode\'s auth.json', () => {
+  const remove = (channel) => handlers[channel]({}, 'openrouter');
+  const failOn = (method, code) => {
+    const real = fs[method].bind(fs);
+    jest.spyOn(fs, method).mockImplementation((p, ...rest) => {
+      if (String(p).includes('auth.json')) { throw fail(code); }
+      return real(p, ...rest);
+    });
+  };
+
+  beforeEach(() => {
+    fs.writeFileSync(envPath, SEED);
+    fs.writeFileSync(authPath, AUTH_SEED);
+    require('../electron/ipc-setup').registerSetupHandlers(() => null);
+  });
+
+  test.each([['writeFileSync', 'EACCES'], ['readFileSync', 'EBUSY']])(
+    'remove-key says both outcomes when %s fails', async (method, code) => {
+      failOn(method, code);
+      const result = await remove('sidecar:remove-key');
+      jest.restoreAllMocks();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('no longer in amicus\'s .env');
+      expect(result.error).toContain(`could not be removed from OpenCode's auth.json at ${authPath} (${code})`);
+      expect(fs.readFileSync(envPath, 'utf-8')).not.toContain('OPENROUTER_API_KEY');
+      expect(fs.readFileSync(authPath, 'utf-8')).toBe(AUTH_SEED);
+    });
+
+  test('remove-from-opencode reports the failure', async () => {
+    failOn('writeFileSync', 'EACCES');
+    const result = await remove('sidecar:remove-from-opencode');
+    expect(result).toEqual({ success: false, error: expect.stringContaining('auth.json') });
+  });
+
+  test('an auth.json that is not JSON is a failure that quotes none of it', async () => {
+    fs.writeFileSync(authPath, '{"openrouter": {"key": "sk-secret-zzz" ');
+    const result = await remove('sidecar:remove-from-opencode');
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('not valid JSON');
+    expect(result.error).not.toContain('sk-secret');
+  });
+
+  test('a missing file or a missing entry is still success', async () => {
+    fs.writeFileSync(authPath, '{}');
+    expect((await remove('sidecar:remove-key')).success).toBe(true);
+    fs.rmSync(authPath);
+    expect(await remove('sidecar:remove-from-opencode')).toEqual({ success: true });
   });
 });
