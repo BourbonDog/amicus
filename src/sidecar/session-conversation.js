@@ -1,6 +1,4 @@
-/**
- * A saved conversation.jsonl as text for a reopened session's prompt - shared by resume and continue
- */
+/** A saved conversation.jsonl as text for a reopened session's prompt - shared by resume and continue */
 
 /** The parsed lines of a conversation.jsonl; a line that does not parse is skipped. */
 function parseConversation(jsonl) {
