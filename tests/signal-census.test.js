@@ -111,7 +111,6 @@ const PINS = {
   'src/council/tree-sweep.js': ["try { process.kill(pid, 0); return true; } catch (err) { return !(err && err.code === 'ESRCH'); }"],
   'src/sidecar/electron-lock.js': ['process.kill(meta.pid, 0);'],
   'src/utils/engine-lock.js': ['process.kill(meta.pid, 0);'],
-  'src/utils/session-lock.js': ['process.kill(pid, 0);'],
   'src/utils/process-record.js': ['kill: deps.kill || ((p) => process.kill(p, 0)),'],
   // the heartbeat's liveness probe of an engine it owns (signal 0, the recorded pid).
   'src/utils/process-record-own.js': ['const kill = (deps && deps.kill) || ((p) => process.kill(p, 0));'],

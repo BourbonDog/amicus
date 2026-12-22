@@ -1080,7 +1080,7 @@ evals/
 | `utils/session-index-prune.js` |  | `listStaleSessionIndexEntries()`, `pruneStaleSessionIndexEntries()`, `evaluateSessionIndexPrune()` |
 | `utils/session-index-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionIndexTmpFiles()`, `unlinkSessionIndexTmp()`, `evaluateSessionIndexTmpSweep()` |
 | `utils/session-index.js` | Global session index (issue #40). | `INDEX_FILENAME`, `recordSession()`, `lookupSessionProject()`, `readIndex()`, `isAbsoluteProjectPath()` |
-| `utils/session-lock.js` |  | `acquireLock()`, `releaseLock()`, `isLockStale()`, `isPidAlive()` |
+| `utils/session-lock.js` |  | `acquireLock()`, `releaseLock()`, `isLockStale()`, `isPidAlive()`, `isHeldByOther()` |
 | `utils/session-metadata-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionMetadataTmpFiles()`, `unlinkSessionMetadataTmp()`, `evaluateSessionMetadataTmpSweep()` |
 | `utils/session-path.js` | Session path resolution. | `safeSessionDir()`, `safeSessionDirUnder()`, `sessionOwnerProject()`, `sessionOwnerAndDir()` |
 | `utils/session-status.js` | #202: render the engine's SESSION STATUS as a clause on a leg's death report. | `formatSessionStatusSuffix()`, `probeUnknown()`, `isProbeOutcome()`, `isRenderableStatus()`, `MAX_STATUS_MESSAGE_CHARS` |

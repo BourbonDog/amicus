@@ -2,12 +2,15 @@
 
 /**
  * @module session-lock
- * Atomic session lock files to prevent concurrent resume/continue.
+ * Atomic session lock files to prevent concurrent resume/continue. While a process holds a lock it rewrites the
+ * lock's timestamp every REFRESH_MS, so a lock in use never goes stale, however long the run or the window lasts.
  */
 
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { isAlive } = require('./abort-coordinator');
+const { writeFileAtomic } = require('./atomic-write');
 
 const LOCK_FILENAME = 'session.lock';
 
@@ -17,17 +20,15 @@ const MODE_TIMEOUTS = {
   mcp: 15 * 60 * 1000,
 };
 
-function isPidAlive(pid) {
-  // A lock file is in the sessions dir: probe only a process-id shape (abort-coordinator.js :: isProbeablePid).
-  if (!require('./abort-coordinator').isProbeablePid(pid)) { return false; }
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
+const REFRESH_MS = 60 * 1000;
 
+/** The locks this process holds: lock path -> {data, text: exactly what it last wrote there, timer, noted}. */
+const held = new Map();
+
+/** Only a process-id shape is probed, and EPERM (alive, but not ours) means alive (abort-coordinator.js). */
+function isPidAlive(pid) { return isAlive(pid); }
+
+/** The owner is gone, or has not refreshed the lock for twice its mode's timeout (its pid may be reused by now). */
 function isLockStale(lockData) {
   if (!isPidAlive(lockData.pid)) {
     return true;
@@ -67,7 +68,7 @@ function acquireLock(sessionDir, mode) {
   require('./run-file-write').refuseLinkAt(lockPath, fs, 'sessions');
   // First attempt: atomic create
   try {
-    fs.writeFileSync(lockPath, JSON.stringify(lockData, null, 2), { flag: 'wx', mode: 0o600 });
+    createLock(lockPath, lockData);
     return;
   } catch (err) {
     if (err.code !== 'EEXIST') { throw err; }
@@ -85,14 +86,14 @@ function acquireLock(sessionDir, mode) {
     // read error) means a stale or unreadable lock, which is replaced, as it always was.
     if (err && (err.linkRefused || err.inconsistent)) { throw new Error(lockUnreadSentence(err)); }
     try { fs.unlinkSync(lockPath); } catch { /* already gone */ }
-    fs.writeFileSync(lockPath, JSON.stringify(lockData, null, 2), { flag: 'wx', mode: 0o600 });
+    createLock(lockPath, lockData);
     return;
   }
 
   if (isLockStale(existingLock)) {
     try { fs.unlinkSync(lockPath); } catch { /* race */ }
     try {
-      fs.writeFileSync(lockPath, JSON.stringify(lockData, null, 2), { flag: 'wx', mode: 0o600 });
+      createLock(lockPath, lockData);
       return;
     } catch (retryErr) {
       if (retryErr.code === 'EEXIST') {
@@ -103,17 +104,80 @@ function acquireLock(sessionDir, mode) {
   }
 
   throw new Error(
-    `Session already active (PID ${existingLock.pid}, started ${existingLock.timestamp})`
+    `Session already active (PID ${existingLock.pid}, last active ${existingLock.timestamp})`
   );
 }
 
-function releaseLock(sessionDir) {
-  const lockPath = path.join(sessionDir, LOCK_FILENAME);
-  try {
-    fs.unlinkSync(lockPath);
-  } catch {
-    // Lock may not exist
+/** Create the lock (exclusively, never over an existing file) and refresh it until releaseLock. */
+function createLock(lockPath, data) {
+  const text = JSON.stringify(data, null, 2);
+  fs.writeFileSync(lockPath, text, { flag: 'wx', mode: 0o600 });
+  stopRefresh(lockPath);
+  const timer = setInterval(() => refreshLock(lockPath), REFRESH_MS);
+  if (timer.unref) { timer.unref(); } // never keeps the process alive
+  held.set(lockPath, { data, text, timer, noted: false });
+}
+
+function stopRefresh(lockPath) {
+  const lock = held.get(lockPath);
+  if (lock) { clearInterval(lock.timer); held.delete(lockPath); }
+}
+
+/** Is the lock on disk the one this process last wrote? Gone, or refused by the read (a link), is no; other errors throw. */
+function isOwnLock(lockPath, lock) {
+  try { return require('./run-file-read').readSessionFile(lockPath) === lock.text; } catch (err) {
+    if (err && err.code === 'ENOENT') { return false; }
+    throw err;
   }
 }
 
-module.exports = { acquireLock, releaseLock, isLockStale, isPidAlive };
+/** The refresh timer's step. Never throws: a lock that is no longer ours ends it, a failed refresh is tried again. */
+function refreshLock(lockPath) {
+  const lock = held.get(lockPath);
+  try {
+    if (!isOwnLock(lockPath, lock)) {
+      stopRefresh(lockPath);
+      note(lockPath, 'is gone or was replaced, so another amicus process may be using this session too. '
+        + 'Close one of the two before you go on.');
+      return;
+    }
+    const text = JSON.stringify({ ...lock.data, timestamp: new Date().toISOString() }, null, 2);
+    // Temp file and rename, not an in-place write: a process reading a half-written lock would replace it as corrupt.
+    writeFileAtomic(lockPath, text, { mode: 0o600 });
+    lock.text = text;
+  } catch (err) {
+    if (!lock.noted) { note(lockPath, `could not be refreshed (${err.code || err.message}); amicus tries again every minute.`); }
+    lock.noted = true;
+  }
+}
+
+/** stderr, as logger.warn is dropped at the default log level. */
+function note(lockPath, text) {
+  const id = path.basename(path.dirname(lockPath));
+  try { process.stderr.write(`Notice: the lock file of session ${id} ${text}\n`); } catch { /* a dead stderr never stops a run */ }
+}
+
+/** Stop refreshing the lock and remove it, if this process still owns it. Never throws. */
+function releaseLock(sessionDir) {
+  const lockPath = path.join(sessionDir, LOCK_FILENAME);
+  const lock = held.get(lockPath);
+  if (!lock) { return; }
+  stopRefresh(lockPath);
+  try {
+    if (isOwnLock(lockPath, lock)) { fs.unlinkSync(lockPath); }
+  } catch (err) {
+    note(lockPath, `could not be removed (${err.code || err.message}); it stops counting once this amicus process ends.`);
+  }
+}
+
+/** Does another live process hold the session's lock? One that exists but cannot be read may be live: yes. */
+function isHeldByOther(sessionDir) {
+  try {
+    const lock = JSON.parse(require('./run-file-read').readSessionFile(path.join(sessionDir, LOCK_FILENAME)));
+    return lock.pid !== process.pid && !isLockStale(lock);
+  } catch (err) {
+    return Boolean(err.code && (err.code !== 'ENOENT' || err.linkRefused)); // no code: the content does not parse
+  }
+}
+
+module.exports = { acquireLock, releaseLock, isLockStale, isPidAlive, isHeldByOther };
