@@ -5,6 +5,12 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.23.2] - 2026-12-22
+
+A patch release of fixes from an audit of the whole code base. Saving a key or a setting can no longer erase the
+others when a file cannot be read for a moment, waiting on a resumed session returns the new answer, and
+`amicus spend` misses fewer runs. Some commands now refuse input that they used to misread: see Changed.
+
 ### Added
 
 - **`resumeFailed` in `amicus_status` and `amicus_wait`.** When a resume's process ends before it took the session
@@ -38,9 +44,9 @@ All notable changes to Amicus are documented here. Format follows
   window was open. It also says when the default model offered with a new key could not be stored, and Finish saves the
   free council together with your other choices, or nothing at all.
 - **Waiting on a resumed or continued session returns the new run.** `amicus_wait` right after `amicus_resume` could
-  return the previous answer, and right after `amicus_continue` it returned an error. The first record of a started session never replaces the
-  session's own. When the resume did not start, the
-  wait's `hint` says that the status shown is an earlier run's.
+  return the previous answer, and right after `amicus_continue` it returned an error. When the resume did not start, the
+  wait's `hint` says that the status shown is an earlier run's. The first record that the MCP server writes for a
+  session it started never replaces the session's own.
 - **A session in use keeps its lock.** The lock expired after 30 minutes (headless) or two hours (a window), even while
   the session was running. The process that holds it now refreshes it every minute and removes only its own lock. A
   computer that sleeps longer than that can still lose it. A lock file that cannot be read is no longer taken for an
