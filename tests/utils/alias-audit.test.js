@@ -321,6 +321,12 @@ describe('findFabricatedAliasRepairs (B3, council review of PR 198)', () => {
     expect(findFabricatedAliasRepairs(sources, FABRICATED_CATALOG)).toEqual([]);
   });
 
+  it('no repair to a twin that is only known from before a failed OpenRouter refresh', () => {
+    const sources = [{ alias: 'google', model: 'google/gemma-4-31b-it:free', source: 'user-config' }];
+    const catalog = FABRICATED_CATALOG.map((m) => (m.id.startsWith('openrouter/') ? { ...m, authoritative: false } : m));
+    expect(findFabricatedAliasRepairs(sources, catalog)).toEqual([]);
+  });
+
   it('returns [] on an empty catalog — no evidence, no repair', () => {
     const sources = [{ alias: 'google', model: 'google/gemma-4-31b-it:free', source: 'user-config' }];
     expect(findFabricatedAliasRepairs(sources, [])).toEqual([]);

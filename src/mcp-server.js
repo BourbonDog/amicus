@@ -1226,11 +1226,15 @@ const handlers = {
     recordSession(newTaskId, cwd); // #40: global index for cross-project lookup
     // As amicus_start does: the session can be waited on at once, and a child that dies first ends as crashed.
     const metaPath = path.join(sessionDir, 'metadata.json');
-    if (child && child.pid && !fs.existsSync(metaPath)) {
-      writeFileAtomic(metaPath, JSON.stringify({
+    if (child && child.pid) {
+      const placeholder = JSON.stringify({
         taskId: newTaskId, status: 'running', pid: child.pid, createdAt: new Date().toISOString(),
         headless: !!input.noUi, mode: input.noUi ? 'headless' : 'interactive', briefing: input.prompt,
-      }, null, 2), { mode: 0o600 });
+      }, null, 2);
+      // `wx`: never over the child's own record. The child runs by now, so a failure here must not read as a failed start.
+      try { fs.writeFileSync(metaPath, placeholder, { flag: 'wx', mode: 0o600 }); } catch (err) {
+        if (err.code !== 'EEXIST') { logger.warn('Continue: no placeholder record was written', { taskId: newTaskId, error: err.message }); }
+      }
     }
     const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const res = textResult(JSON.stringify(stampEnvelope('run', {

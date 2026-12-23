@@ -266,3 +266,14 @@ describe('validatePack: fully valid packs', () => {
     expect(validatePack(SOLO_PACK(), { mode: 'save' })).toEqual({ ok: true, warnings: [] });
   });
 });
+
+describe('validatePack: the context numbers of a hand-edited pack', () => {
+  const check = (kind, key, value) => load().validatePack({ ...kind(), options: { [key]: value } });
+
+  test.each(['contextTurns', 'contextMaxTokens'])('%s must be a positive whole number', (key) => {
+    for (const bad of [0, -1, 2.5, 'many', '', null, true]) {
+      expect([bad, check(SOLO_PACK, key, bad)]).toEqual([bad, { ok: false, errors: [`options.${key} must be a positive whole number`] }]);
+    }
+    for (const good of [1, 80000, '40']) { expect([good, check(FANOUT_PACK, key, good).ok]).toEqual([good, true]); }
+  });
+});

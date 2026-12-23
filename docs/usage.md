@@ -493,7 +493,7 @@ amicus status <id>                   # One-shot status for a session or wave
 amicus status --wave <id>            # Alternative spelling for a wave ID
 amicus status <id> --json            # Machine-readable output
 
-amicus resume <id>                   # Reopen session (with --no-ui: its newest 80,000 tokens are sent)
+amicus resume <id>                   # Reopen session (with --no-ui: about its newest 80,000 tokens are sent)
 amicus resume <id> --no-ui --json    # Headless resume; stable run document on stdout
 amicus continue <id> --prompt "..."  # New session; previous one as read-only context
 amicus continue <id> --prompt "..." --no-ui --json   # Headless continue; run doc carries the NEW task id
@@ -1086,7 +1086,7 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `status` — filter by status (`all`, `running`, `complete`, `error`, `aborted`, …). Default: everything.
 - `search` — case-insensitive substring filter over id, tag, and briefing material.
 
-**`amicus_resume`** — reopen a finished session. Takes `taskId`, plus `noUi` and `timeout` with the same meanings as on `amicus_start`. With `noUi` the model is sent only the newest 80,000 tokens of the earlier conversation.
+**`amicus_resume`** — reopen a finished session. Takes `taskId`, plus `noUi` and `timeout` with the same meanings as on `amicus_start`. With `noUi` the model is sent only about the newest 80,000 tokens of the earlier conversation, counted as 4 characters a token.
 
 **`amicus_continue`** — send a follow-up turn into a previous session.
 

@@ -82,7 +82,7 @@ describe('startInteractiveMirror', () => {
     const start = Date.now();
     await mirror.ready;
     expect(Date.now() - start).toBeLessThan(2000);
-    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('counted again'));
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining('reads them again'));
     stderr.mockRestore();
     await mirror.stop();
     fs.rmSync(dir, { recursive: true, force: true });

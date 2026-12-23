@@ -173,6 +173,10 @@ function buildWizardScript(providersJson, modelChoicesJson, providerNamesJson, d
         window.refreshCouncilGating && window.refreshCouncilGating();
         updateNextState();
         if (currentStep === 3) { updateAliasRoutes(); }
+        if (data.unreadable) {
+          showNotice($('import-notice'), 'Your saved keys could not be read, so they are not shown on this page. ' + data.unreadable +
+            ' To see them, close this window and open setup again.', 'notice-error');
+        }
         if (data.imported && data.imported.length > 0) {
           showNotice($('import-notice'), 'Imported ' + data.imported.length + ' key(s) from OpenCode: ' + data.imported.join(', '));
         }

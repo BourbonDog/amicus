@@ -876,7 +876,7 @@ evals/
 | `sidecar/fanout.js` |  | `parseModelsList()`, `deriveLegIds()`, `validateFanoutModels()`, `DEFAULT_MAX_LEGS`, `runFanout()` |
 | `sidecar/heartbeat.js` |  | `HEARTBEAT_INTERVAL`, `createHeartbeat()` |
 | `sidecar/interactive-abort.js` |  | `startAbortWatch()`, `markResultAborted()`, `readAbortedMarker()`, `DEFAULT_INTERVAL_MS` |
-| `sidecar/interactive-mirror.js` |  | `startInteractiveMirror()` |
+| `sidecar/interactive-mirror.js` |  | `startInteractiveMirror()`, `unloggedLines()` |
 | `sidecar/interactive-process.js` | Sidecar Interactive Process Helpers - Electron probe/env/process-exit plumbing | `getElectronPath()`, `checkElectronAvailable()`, `buildElectronEnv()`, `handleElectronProcess()` |
 | `sidecar/interactive.js` | Sidecar Interactive Mode - Electron GUI session management | `runInteractive()` |
 | `sidecar/leg-ids.js` |  | `deriveLegIds()` |
@@ -896,7 +896,7 @@ evals/
 | `sidecar/reopen-spend.js` | Spend finalization for a REOPENED session (continue/resume). Split out of | `finalizeSpendForReopen()`, `earlierSpend()` |
 | `sidecar/resume-drift.js` | The drift notice a resumed session's prompt carries (moved verbatim out of resume.js for the size gate; | `buildDriftWarning()` |
 | `sidecar/resume.js` | Sidecar Resume Operations - Handles resuming previous sidecar sessions | `loadSessionMetadata()`, `loadInitialContext()`, `checkFileDrift()`, `buildDriftWarning()`, `buildResumeUserMessage()` |
-| `sidecar/session-conversation.js` | A saved conversation.jsonl as text: for a reopened session's prompt (resume, continue) and for `amicus read --conversation` | `RESUME_HEADING`, `formatConversation()`, `formatForResume()`, `capConversation()` |
+| `sidecar/session-conversation.js` | A saved conversation.jsonl as text: for a reopened session's prompt (resume, continue) and for `amicus read --conversation` | `RESUME_HEADING`, `parseConversation()`, `formatConversation()`, `formatForResume()`, `capConversation()` |
 | `sidecar/session-finalize.js` |  | `resolveTerminalState()`, `finalizeHeadlessResult()`, `stampBackstop()` |
 | `sidecar/session-utils.js` | Sidecar Session Utilities - Shared functionality for session management | `HEARTBEAT_INTERVAL`, `SessionPaths`, `saveInitialContext()`, `finalizeSession()`, `outputSummary()` |
 | `sidecar/setup-local.js` | The readline setup wizard's local / self-hosted provider add step (v4.2 §4.6, Task 12). | `addLocalProviderInteractive()` |

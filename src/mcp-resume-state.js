@@ -22,12 +22,13 @@ function readOrNull(readMeta) { try { return readMeta(); } catch { return null; 
 /**
  * Start a resume's child and follow it until it exits.
  * @param {string} sessionDir
- * @param {() => object|null} readMeta reads the session's metadata.json
+ * @param {() => object|null} readMeta reads the session's metadata.json. What it throws before the spawn is thrown on, and
+ *   nothing is started: without the stored `resumedAt`, a resume that failed could not be told from one that worked
  * @param {() => {pid?: number, once?: Function, logNotice?: string}} start spawns the child; what it throws is thrown on
  * @returns {object} the child
  */
 function startResume(sessionDir, readMeta, start) {
-  const entry = { resumedAt: (readOrNull(readMeta) || {}).resumedAt, failed: null }; // before the spawn
+  const entry = { resumedAt: (readMeta() || {}).resumedAt, failed: null }; // before the spawn
   const child = start();
   if (!child || typeof child.pid !== 'number' || typeof child.once !== 'function') { return child; }
   const log = child.logNotice ? '' : ` The reason is in its log: ${path.join(sessionDir, 'debug.log')}`; // logNotice: no log was opened

@@ -47,4 +47,4 @@ function capConversation(text, maxTokens = 80000) {
   return `[Earlier messages were left out: only the newest part of this conversation is shown.]\n\n${kept}`;
 }
 
-module.exports = { RESUME_HEADING, formatConversation, formatForResume, capConversation };
+module.exports = { RESUME_HEADING, parseConversation, formatConversation, formatForResume, capConversation };

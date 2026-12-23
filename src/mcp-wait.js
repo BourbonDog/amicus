@@ -89,6 +89,7 @@ function buildWaitResult(snapshot, timedOut, waitedMs) {
   if (timedOut) {
     body.hint = 'Run still in progress when the wait window closed. Call amicus_wait again to continue waiting.';
   }
+  if (snapshot.resumeFailed && !timedOut) { body.hint = 'The resume did not start. The status above is an earlier run\'s: see resumeFailed.'; }
   const content = [{ type: 'text', text: JSON.stringify(body) }];
   const warn = versionWarning();
   if (warn) { content.push({ type: 'text', text: warn }); }

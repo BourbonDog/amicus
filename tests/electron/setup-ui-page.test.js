@@ -169,6 +169,15 @@ describe('the saved default has no key', () => {
     expect(disk.default).toBe('gpt');
   });
 
+  test('keys that could not be read are said to be unread, with the reason; otherwise nothing is said', async () => {
+    const shown = async (unreadable) => {
+      const page = await openPage({ ...mainWith({}), 'sidecar:get-api-keys': () => ({ status: {}, hints: {}, imported: [], unreadable }) });
+      return page.$('import-notice').children.map((c) => c.textContent).join('');
+    };
+    expect(await shown('EBUSY: locked')).toMatch(/could not be read.*EBUSY: locked.*open setup again/);
+    expect(await shown(null)).toBe('');
+  });
+
   test('a card the user picks instead is saved', async () => {
     const disk = { default: 'gpt', aliases: {} };
     const page = await openPage({ ...mainWith(disk), ...keys({ google: true }) });

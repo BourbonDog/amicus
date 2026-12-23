@@ -32,32 +32,34 @@ All notable changes to Amicus are documented here. Format follows
   antivirus, a sync client) held the file, saving one key could erase every other key, and the next command that saved
   a setting could replace the whole config. Amicus now stops, says why and leaves the file as it is. Key files are
   written atomically and symlinks are kept, a saved key replaces every duplicate line, and the setup window reports a
-  key that it could not remove from OpenCode's `auth.json`.
+  key that it could not remove from OpenCode's `auth.json`. It also says so when your saved keys could not be read.
 - **The setup window no longer replaces your default model behind your back**: not when your settings could not be read,
   not when the default has no card on the page, not when its key is missing, and not when it changed elsewhere while the
   window was open. It also says when the default model offered with a new key could not be stored, and Finish saves the
   free council together with your other choices, or nothing at all.
 - **Waiting on a resumed or continued session returns the new run.** `amicus_wait` right after `amicus_resume` could
-  return the previous answer, and right after `amicus_continue` it returned an error.
+  return the previous answer, and right after `amicus_continue` it returned an error. When the resume did not start, the
+  wait's `hint` says that the status shown is an earlier run's.
 - **A session in use keeps its lock.** The lock expired after 30 minutes (headless) or two hours (a window), even while
   the session was running. The process that holds it now refreshes it every minute and removes only its own lock. A
   computer that sleeps longer than that can still lose it.
 - **The prompt of a headless `amicus resume` no longer about doubles with every resume.** The earlier conversation is
-  sent as readable text, limited to its newest 80,000 tokens, with a note when older messages were left out. Sessions
-  that had already grown recover on their next resume. Tool calls no longer read as `undefined` in `continue` and in
+  sent as readable text, limited to about its newest 80,000 tokens, with a note when older messages were left out.
+  Sessions that had already grown recover on their next resume. Tool calls no longer read as `undefined` in `continue` and in
   `amicus read --conversation`.
 - **`amicus spend` misses fewer runs, and no longer counts a resumed session's earlier messages again.** A headless
   `amicus_start` that runs inside the MCP server now records its cost, and an interactive resume counts and logs only
-  the new messages, plus once the cost of an earlier run that was never recorded, unless the engine does not return
-  the earlier messages: they may then be logged and counted again, and a notice says so. In most cases where an
-  interrupted run's cost has to be left out, a notice says so.
+  the new messages, plus once the cost of an earlier run that was never recorded, and the answers that a run which was
+  cut off never logged. In most cases where an interrupted run's cost has to be left out, a notice says so.
 - **Councils:** a reviewer that returns a finding that is not an object no longer crashes the run; a judge that lists a
   finding twice is asked to repair its answer instead of getting two votes; and the repair of a judge's second vote
   works for model ids that contain a dot.
 - **`--exclude-mcp=name` excludes the server.** The `=` form was ignored.
 - **A catalog refresh in which one provider fails keeps that provider's earlier models.** They never block a newer model
   of that provider, and `amicus models --check` and `amicus doctor` do not call an alias stale or drifted because of
-  them.
+  them, or rewrite one to them.
+- **A pack whose `contextTurns` or `contextMaxTokens` is not a positive whole number is refused.** A 0 dropped the whole
+  context, and another bad value could lift the limit.
 - **A local model server that drops the connection mid-answer no longer hangs amicus.**
 
 ### Removed

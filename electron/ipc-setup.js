@@ -183,9 +183,9 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       // One strict read decides both the status and what is "missing": a .env that cannot be read must not
       // look empty, or the import below would replace the user's own key once the file is readable again.
       let entries = new Map();
-      let readable = true;
+      let unreadable = null; // why .env could not be read: the page says it, or stored keys would look like none
       try { entries = loadEnvEntries({ strict: true }); } catch (err) {
-        readable = false;
+        unreadable = err.message;
         logger.error('get-api-keys: .env unreadable, auth.json import skipped', { error: err.message });
       }
       const status = readApiKeys(entries);
@@ -199,7 +199,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       // five 10s network calls in front of the wizard's first render and would
       // silently drop a key that answered 401 for reasons of the moment. The
       // key-auth doctor row (issue 210) is where stored keys get re-checked.
-      const imported = readable ? importFromAuthJson(status).imported : [];
+      const imported = unreadable ? [] : importFromAuthJson(status).imported;
       for (const entry of imported) {
         // One failed save must not blank the whole status; it is logged and not reported as imported.
         let result;
@@ -214,10 +214,10 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         }
       }
 
-      return { status, hints, imported: imported.map(e => e.provider).filter((p) => status[p]) };
+      return { status, hints, imported: imported.map(e => e.provider).filter((p) => status[p]), unreadable };
     } catch (err) {
       logger.error('get-api-keys handler error', { error: err.message });
-      return { status: {}, hints: {}, imported: [] };
+      return { status: {}, hints: {}, imported: [], unreadable: err.message };
     }
   });
 

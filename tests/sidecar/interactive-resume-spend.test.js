@@ -44,12 +44,12 @@ const { createMirrorState, mirrorUsageOnly } = require('../../src/sidecar/conver
 const { sumPerMessageUsage } = require('../../src/utils/pricing');
 const { readSpendRows } = require('../../src/utils/spend-ledger');
 
-const said = (id, text, cost, parentID) => ({
-  info: { role: 'assistant', id, parentID, time: { completed: 1 }, cost, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } },
+const said = (id, text, cost, parentID, created = Date.now()) => ({
+  info: { role: 'assistant', id, parentID, time: { created, completed: created }, cost, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } },
   parts: [{ id: `${id}:t`, type: 'text', text }],
 });
-const asked = (id) => ({ info: { role: 'user', id }, parts: [{ id: `${id}:t`, type: 'text', text: 'q' }] });
-const OLD = [asked('u1'), said('m1', 'old answer', 5, 'u1')];
+const asked = (id) => ({ info: { role: 'user', id, time: { created: 1 } }, parts: [{ id: `${id}:t`, type: 'text', text: 'q' }] });
+const OLD = [asked('u1'), said('m1', 'old answer', 5, 'u1', 1)];
 const usage = (amount) => ({ tokens: null, cost: { amount, currency: 'USD', source: 'reported' } });
 const T = '2026-12-01T00:00:00.000Z';
 const ALIVE = process.pid; // an engine that still runs
@@ -147,21 +147,21 @@ describe('what an interactive resume does with the cost of the runs before it', 
     expect(costNotices()).toHaveLength(1);
   });
 
-  test('when the earlier messages cannot be read, the cut-off notice is not printed: it would not be true', async () => {
+  test('when the first read fails, a later one still leaves the cut-off run out, and says so', async () => {
     seed({ status: 'running', resumedAt: T, usage: usage(5) });
     mockGetMessages.mockImplementationOnce(async () => []);
     await resume();
-    expect(costNotices()).toEqual([]);
-    expect(notices.join('')).toContain('counted again');
+    expect(costNotices()).toHaveLength(1);
+    expect(costs()).toEqual([]);
+    expect(logged()).toEqual(['old answer']);
   });
 
-  test('an uncounted run whose messages cannot be read first is still counted, and is not said to be counted twice', async () => {
+  test('an uncounted run whose messages cannot be read first is still counted, once, and not logged again', async () => {
     seed({ status: 'running' });
     mockGetMessages.mockImplementationOnce(async () => []);
     await resume();
     expect(costs()).toEqual([5]);
-    expect(notices.join('')).toContain('logged again');
-    expect(notices.join('')).not.toContain('counted again');
+    expect(logged()).toEqual(['old answer']);
   });
 
   describe('a resume of an in-server start that is STILL GOING: that run records its own cost', () => {

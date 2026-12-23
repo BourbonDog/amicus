@@ -39,13 +39,14 @@ jest.mock('child_process', () => ({
 const { runInteractive } = require('../../src/sidecar/interactive');
 const { logger } = require('../../src/utils/logger');
 
-const said = (id, text, cost) => ({
-  info: { role: 'assistant', id, time: { completed: 1 }, cost, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } },
+const LATER = 9e15; // made after the window opened
+const said = (id, text, cost, created = 1) => ({
+  info: { role: 'assistant', id, time: { created, completed: created }, cost, tokens: { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } } },
   parts: [{ id: `${id}:t`, type: 'text', text }],
 });
-const asked = (id) => ({ info: { role: 'user', id }, parts: [{ id: `${id}:t`, type: 'text', text: 'q' }] });
+const asked = (id, created = 1) => ({ info: { role: 'user', id, time: { created } }, parts: [{ id: `${id}:t`, type: 'text', text: 'q' }] });
 const OLD = [asked('u1'), said('m1', 'old one', 0.5), said('m2', 'old two', 0.25)];
-const NEW = [asked('u2'), said('m3', 'new answer', 0.01)];
+const NEW = [asked('u2', LATER), said('m3', 'new answer', 0.01, LATER)];
 
 describe('interactive resume counts and logs only the new messages (audit finding 9c)', () => {
   let project; let stderr; let notices;
@@ -55,7 +56,13 @@ describe('interactive resume counts and logs only the new messages (audit findin
         .split('\n').filter(Boolean).map((l) => JSON.parse(l).content);
     } catch { return []; }
   };
-  const resume = (taskId) => runInteractive('m/x', 'sys', 'hi', taskId, project, { isResume: true, opencodeSessionId: 'ses_old' });
+  /** Resume a session whose log holds `log`: by default all that OLD's run said. */
+  const resume = (taskId, log = ['old one', 'old two'], extra = {}) => {
+    const dir = path.join(project, '.claude', 'amicus_sessions', taskId);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'conversation.jsonl'), log.map((content) => `${JSON.stringify({ role: 'assistant', content })}\n`).join(''));
+    return runInteractive('m/x', 'sys', 'hi', taskId, project, { isResume: true, opencodeSessionId: 'ses_old', ...extra });
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -72,7 +79,7 @@ describe('interactive resume counts and logs only the new messages (audit findin
     const result = await resume('rsm00001');
     expect(result.usage.costReported).toBeCloseTo(0.01, 10);
     expect(result.usage.tokens).toEqual({ input: 10, output: 5, reasoning: 0, cacheRead: 0, cacheWrite: 0 });
-    expect(conversation('rsm00001')).toEqual(['new answer']);
+    expect(conversation('rsm00001')).toEqual(['old one', 'old two', 'new answer']);
     expect(notices).toEqual([]);
   });
 
@@ -80,11 +87,11 @@ describe('interactive resume counts and logs only the new messages (audit findin
     mockOpenWindow.mockImplementation(() => {});
     const result = await resume('rsm00002');
     expect(result).not.toHaveProperty('usage');
-    expect(conversation('rsm00002')).toEqual([]);
+    expect(conversation('rsm00002')).toEqual(['old one', 'old two']);
   });
 
   test('a question asked just before the window closed, with no answer yet, leaves the cost unknown', async () => {
-    mockOpenWindow.mockImplementation(() => { mockGetMessages.mockImplementation(async () => [...OLD, asked('u2')]); });
+    mockOpenWindow.mockImplementation(() => { mockGetMessages.mockImplementation(async () => [...OLD, asked('u2', LATER)]); });
     const result = await resume('rsm00005');
     expect(result.usage).toEqual({ tokens: null, costReported: 0 });
   });
@@ -95,7 +102,7 @@ describe('interactive resume counts and logs only the new messages (audit findin
     await resume('rsm00006');
     expect(notices).toHaveLength(1);
     expect(notices[0]).not.toContain('could not');
-    expect(notices[0]).toContain('If there are any');
+    expect(notices[0]).toContain('the engine returned no messages');
   });
 
   test.each([
@@ -110,14 +117,30 @@ describe('interactive resume counts and logs only the new messages (audit findin
   test.each([
     ['the read throws', () => { throw new Error('engine said no'); }, 'engine said no'],
     ['the engine answers with no messages (an error response reads as an empty list)', () => [], 'no messages'],
-  ])('%s: the resume carries on and says so', async (_name, firstRead, why) => {
+  ])('%s: the resume says so, and the next read still tells the earlier messages from the new ones', async (_name, firstRead, why) => {
     mockGetMessages.mockImplementationOnce(async () => firstRead());
     const result = await resume('rsm00003');
     expect(result.error).toBeUndefined();
     expect(result.completed).toBe(true);
-    expect(conversation('rsm00003')).toContain('new answer');
+    expect(conversation('rsm00003')).toEqual(['old one', 'old two', 'new answer']);
+    expect(result.usage.costReported).toBeCloseTo(0.01, 10);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('earlier messages'), expect.objectContaining({ error: expect.stringContaining(why) }));
-    expect(notices.join('')).toContain('counted again');
+    expect(notices.join('')).toContain('reads them again');
+  });
+
+  test.each([
+    ['an answer the cut-off run never logged', ['old one'], ['old one', 'old two', 'new answer']],
+    ['an answer it logged only in part', ['old one', 'old t'], ['old one', 'old t', 'wo', 'new answer']],
+    ['nothing logged at all', [], ['old one', 'old two', 'new answer']],
+  ])('%s is added to the log, and its cost is not counted here', async (_name, log, expected) => {
+    const result = await resume('rsm00007', log, { earlierSpend: 'interrupted' });
+    expect(conversation('rsm00007')).toEqual(expected);
+    expect(result.usage.costReported).toBeCloseTo(0.01, 10);
+  });
+
+  test('a run that may be still going logs its own answers: nothing is added for it', async () => {
+    await resume('rsm00008', ['old one'], { earlierSpend: 'live' });
+    expect(conversation('rsm00008')).toEqual(['old one', 'new answer']);
   });
 
   test('a fresh session reads nothing first and mirrors everything', async () => {
@@ -127,5 +150,31 @@ describe('interactive resume counts and logs only the new messages (audit findin
     expect(readsBeforeWindow).toBe(0);
     expect(result.usage.costReported).toBeCloseTo(0.75, 10);
     expect(conversation('frs00001')).toEqual(['old one', 'old two']);
+  });
+});
+
+describe('unloggedLines', () => {
+  const { unloggedLines } = require('../../src/sidecar/interactive-mirror');
+  const answer = (id, ...parts) => ({ info: { role: 'assistant', id, time: { created: 1, completed: 1 } }, parts });
+  const text = (id, t) => ({ id, type: 'text', text: t });
+  const tool = (id) => ({ id, type: 'tool', tool: 'read', state: { status: 'completed', input: {} } });
+  const log = (...lines) => lines.map((l) => JSON.stringify({ role: 'assistant', ...l })).join('\n');
+  const said2 = (messages, jsonl) => unloggedLines(messages, jsonl).map((l) => (l.toolCall ? l.toolCall.id : l.content));
+
+  test('the same short answer twice: the second is still seen as missing', () => {
+    expect(said2([answer('a', text('a1', 'Done.')), answer('b', text('b1', 'Done.'))], log({ content: 'Done.' }))).toEqual(['Done.']);
+  });
+
+  test('a tool call is known by its id', () => {
+    const messages = [answer('a', tool('t1')), answer('b', tool('t2'), text('b1', 'end'))];
+    expect(said2(messages, log({ type: 'tool_use', toolCall: { id: 't1' } }))).toEqual(['t2', 'end']);
+  });
+
+  test('a log that holds answers but none of these: nothing, never the whole conversation again', () => {
+    expect(said2([answer('a', text('a1', 'one')), answer('b', text('b1', 'two'))], log({ content: 'something else' }))).toEqual([]);
+  });
+
+  test('the reasoning of an answer that was logged is not added', () => {
+    expect(said2([answer('a', { id: 'r', type: 'reasoning', text: 'hm' }, text('a1', 'one'))], log({ content: 'one' }))).toEqual([]);
   });
 });

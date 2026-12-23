@@ -112,6 +112,7 @@ describe('a resume whose process ends before it took the session over', () => {
     go();
     const failed = await wait('beef0011');
     expect(failed).toMatchObject({ status: 'complete', timedOut: false });
+    expect(failed.hint).toContain('The resume did not start');
     expect(failed.resumeFailed).toContain('did not start');
     expect(failed.resumeFailed).toContain('exit code 1');
     expect(failed.resumeFailed).toContain('The status and result shown are from an earlier run, not from this resume. '
@@ -128,8 +129,18 @@ describe('a resume whose process ends before it took the session over', () => {
     expect([pending.status, pending.resumeFailed]).toEqual(['running', undefined]);
     go();
     const done = await wait('beef0011');
-    expect([done.status, done.resumeFailed]).toEqual(['complete', undefined]);
+    expect([done.status, done.resumeFailed, done.hint]).toEqual(['complete', undefined, undefined]);
   }, 60000);
+
+  test('a record that cannot be read when the resume is asked for: refused, and no process is started', async () => {
+    seed('beef0015', { resumedAt: '2026-01-02T00:00:00.000Z' });
+    const file = path.join(dirOf('beef0015'), 'metadata.json');
+    fs.writeFileSync(file, '{ "taskId": "beef00'); // caught half-written
+    const refused = await handlers.amicus_resume({ taskId: 'beef0015', noUi: true }, project);
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toContain('Failed to resume');
+    expect(globalThis.__reopenChildren).toHaveLength(0);
+  }, 40000);
 
   test('a later resume from the command line clears it too', async () => {
     seed('beef0014');
@@ -261,5 +272,38 @@ describe('amicus_continue, then amicus_wait', () => {
     const { taskId } = await cont('beef0032', mode);
     go();
     expect(await wait(taskId)).toMatchObject({ status: 'crashed', timedOut: false, reason: expect.any(String) });
+  }, 40000);
+});
+
+describe('the placeholder record amicus_continue writes for a child it has started', () => {
+  const metaPathOf = (args) => path.join(dirOf(args.find((a) => a.startsWith('--task-id=')).slice(10)), 'metadata.json');
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  /** Run `act` at the last moment before the placeholder is written: after any check that came first. */
+  function beforePlaceholder(act) {
+    const real = fs.writeFileSync.bind(fs);
+    const spy = jest.spyOn(fs, 'writeFileSync').mockImplementation((p, ...rest) => {
+      if (String(p).includes('metadata.json') && String(rest[0]).includes('"briefing": "more"')) { spy.mockRestore(); act(real); }
+      return real(p, ...rest);
+    });
+  }
+
+  test('never replaces the record the child wrote first', async () => {
+    seed('beef0033');
+    beforePlaceholder((write) => {
+      const args = require('child_process').spawn.mock.calls.at(-1)[1];
+      write(metaPathOf(args), JSON.stringify({ taskId: 'x', model: 'child-model', status: 'running' }));
+    });
+    const { taskId } = await cont('beef0033', 'ok');
+    expect(metaOf(taskId).model).toBe('child-model');
+  }, 40000);
+
+  test('a placeholder that cannot be written does not report the running continuation as failed', async () => {
+    seed('beef0034');
+    beforePlaceholder(() => { throw Object.assign(new Error('EBUSY: injected'), { code: 'EBUSY' }); });
+    const { taskId } = await cont('beef0034', 'ok'); // parse() fails on an error result
+    go();
+    await Promise.all(globalThis.__reopenChildren);
+    expect(metaOf(taskId)).toMatchObject({ status: 'complete', continuesFrom: 'beef0034' });
   }, 40000);
 });

@@ -66,6 +66,11 @@ function validatePack(pack, { mode } = { mode: 'run' }) {
     for (const key of Object.keys(opts)) {
       if (!KIND_OPTIONS[pack.kind].includes(key)) { errors.push(`unknown option '${key}' for kind '${pack.kind}'`); }
     }
+    // 0 would drop the whole context and a non-number would lift the cap. A numeric string works, so it still may.
+    for (const key of ['contextTurns', 'contextMaxTokens']) {
+      const n = ['number', 'string'].includes(typeof opts[key]) ? Number(opts[key]) : NaN;
+      if (opts[key] !== undefined && !(Number.isInteger(n) && n > 0)) { errors.push(`options.${key} must be a positive whole number`); }
+    }
     // #218 PR 4 whole-branch review (VCMD-2): the VALUE too — a saved 'turbo' would reach the wire.
     const { VARIANT_LEVELS } = require('../utils/thinking-validators');
     if (opts.thinking !== undefined && !VARIANT_LEVELS.includes(opts.thinking)) { errors.push(`options.thinking must be one of: ${VARIANT_LEVELS.join(', ')}`); }

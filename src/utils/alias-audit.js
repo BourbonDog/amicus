@@ -248,6 +248,8 @@ function findFabricatedAliasRepairs(sources, catalog) {
   const { pairAcrossGateways } = require('./gateway-route-catalog');
   const { DIVERGENT_VENDORS } = require('./curated-models');
   const catalogInfo = { models: catalog };
+  // A row carried over from a failed refresh may be gone by now: no alias is rewritten to one.
+  const current = { models: catalog.filter(m => m && m.authoritative !== false) };
 
   const out = [];
   for (const { alias, model, source } of sources) {
@@ -259,7 +261,7 @@ function findFabricatedAliasRepairs(sources, catalog) {
     if (DIVERGENT_VENDORS.has(vendor)) { continue; }
     const versionToken = parts.slice(1).join('/');
     if (classifyModel(model, 'direct', catalogInfo) !== 'invalid') { continue; }
-    const paired = pairAcrossGateways(vendor, versionToken, catalogInfo);
+    const paired = pairAcrossGateways(vendor, versionToken, current);
     if (!paired.openrouter) { continue; } // ambiguous or absent twin -- leave as a warning
     out.push({ alias, oldId: model, newId: paired.openrouter });
   }

@@ -230,6 +230,7 @@ describe('setup window: an .env that exists but cannot be read', () => {
     jest.restoreAllMocks();
     expect(fs.readFileSync(envPath, 'utf-8')).toBe(USER);
     expect(result.imported).toEqual([]);
+    expect(result.unreadable).toMatch(/EBUSY|EACCES|EPERM/);
     expect(result.status.google).toBe(true);
   });
 });
