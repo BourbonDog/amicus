@@ -16,7 +16,8 @@ const READ_EXISTING_TIMEOUT_MS = 10000;
 /**
  * The lines a run that was cut off never wrote to conversation.jsonl: those of the messages after the last one the log
  * holds. The log has no message ids, so an answer is recognised by its text, in order, and a tool call by its id.
- * A log that holds answers but none of these gives nothing: that never logs a whole conversation twice.
+ * A log that holds answers but none of these gives nothing: that never logs a whole conversation twice. An answer that
+ * is missing before the last logged one stays missing, for the same reason.
  * @param {Array} messages what the engine session holds
  * @param {string} jsonl the log
  * @param {{now?: () => string}} [opts]
@@ -47,7 +48,7 @@ function unloggedLines(messages, jsonl, opts) {
     });
   });
   if (last < 0 && logged.length > 0) { return []; }
-  if (last >= 0) { state.output = ' '; } // text was logged: a message's reasoning is not its answer (mirrorMessages promotes it otherwise)
+  if (text) { state.output = ' '; } // text was logged: a message's reasoning is not its answer (mirrorMessages promotes it otherwise)
   return mirrorMessages(messages.slice(Math.max(last, 0)), state, opts).appendLines;
 }
 

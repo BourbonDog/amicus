@@ -131,10 +131,22 @@ function writeSessionFile(file, data, opts = {}, io = fs) {
   io.writeFileSync(file, data, noFollow(opts, 'w', io));
 }
 
+/**
+ * Create a file inside a session directory only when there is none: `wx` never replaces one and never follows a link.
+ * @returns {boolean} false when a file (or a link) is there already
+ */
+function createSessionFile(file, data, opts = {}) {
+  try { fs.writeFileSync(file, data, { ...opts, flag: 'wx' }); } catch (err) {
+    if (err.code === 'EEXIST') { return false; }
+    throw err;
+  }
+  return true;
+}
+
 /** appendRunFile for a file inside a session directory: the refusal names the sessions directory. */
 function appendSessionFile(file, data, opts = {}, io = fs) {
   refuseLinkAt(file, io, 'sessions');
   io.appendFileSync(file, data, noFollow(opts, 'a', io));
 }
 
-module.exports = { writeRunFile, appendRunFile, openRunFileForWrite, writeSessionFile, appendSessionFile, refuseLinkAt, openFlags, platformConstants };
+module.exports = { writeRunFile, appendRunFile, openRunFileForWrite, writeSessionFile, createSessionFile, appendSessionFile, refuseLinkAt, openFlags, platformConstants };

@@ -38,19 +38,21 @@ All notable changes to Amicus are documented here. Format follows
   window was open. It also says when the default model offered with a new key could not be stored, and Finish saves the
   free council together with your other choices, or nothing at all.
 - **Waiting on a resumed or continued session returns the new run.** `amicus_wait` right after `amicus_resume` could
-  return the previous answer, and right after `amicus_continue` it returned an error. When the resume did not start, the
+  return the previous answer, and right after `amicus_continue` it returned an error. The first record of a started session never replaces the
+  session's own. When the resume did not start, the
   wait's `hint` says that the status shown is an earlier run's.
 - **A session in use keeps its lock.** The lock expired after 30 minutes (headless) or two hours (a window), even while
   the session was running. The process that holds it now refreshes it every minute and removes only its own lock. A
   computer that sleeps longer than that can still lose it.
 - **The prompt of a headless `amicus resume` no longer about doubles with every resume.** The earlier conversation is
   sent as readable text, limited to about its newest 80,000 tokens, with a note when older messages were left out.
-  Sessions that had already grown recover on their next resume. Tool calls no longer read as `undefined` in `continue` and in
-  `amicus read --conversation`.
+  Sessions that had already grown recover on their next resume. Tool calls no longer read as `undefined` in `continue`
+  and in `amicus read --conversation`.
 - **`amicus spend` misses fewer runs, and no longer counts a resumed session's earlier messages again.** A headless
   `amicus_start` that runs inside the MCP server now records its cost, and an interactive resume counts and logs only
-  the new messages, plus once the cost of an earlier run that was never recorded, and the answers that a run which was
-  cut off never logged. In most cases where an interrupted run's cost has to be left out, a notice says so.
+  the new messages, plus once the cost of an earlier run that was never recorded. It also logs the last answers of a
+  run that was cut off before it could log them. In most cases where an interrupted run's cost has to be left out, a
+  notice says so.
 - **Councils:** a reviewer that returns a finding that is not an object no longer crashes the run; a judge that lists a
   finding twice is asked to repair its answer instead of getting two votes; and the repair of a judge's second vote
   works for model ids that contain a dot.

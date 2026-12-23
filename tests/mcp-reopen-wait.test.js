@@ -275,7 +275,7 @@ describe('amicus_continue, then amicus_wait', () => {
   }, 40000);
 });
 
-describe('the placeholder record amicus_continue writes for a child it has started', () => {
+describe('the placeholder record written for a child that has started (amicus_start writes its own the same way)', () => {
   const metaPathOf = (args) => path.join(dirOf(args.find((a) => a.startsWith('--task-id=')).slice(10)), 'metadata.json');
   afterEach(() => { jest.restoreAllMocks(); });
 

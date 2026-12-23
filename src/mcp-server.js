@@ -26,7 +26,7 @@ const { projectConfigNotice } = require('./mcp-notices');
 const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
 const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
 const { notFoundResult } = require('./mcp-not-found');
-const { writeSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
+const { writeSessionFile, createSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
 const resumes = require('./mcp-resume-state');
@@ -145,6 +145,16 @@ function readMetadata(taskId, project) {
   const metaPath = path.join(sessionDir, 'metadata.json');
   const text = readSessionFileIfPresent(metaPath); // a link at the file reads as missing (utils/run-file-read.js)
   return text === null ? null : JSON.parse(text);
+}
+
+/**
+ * The record a session has until the child just started for it writes its own, which this never replaces. The child
+ * runs by now, so a failure here is logged: thrown, it would report a running session as one that failed to start.
+ */
+function writePlaceholder(sessionDir, record) {
+  try { createSessionFile(path.join(sessionDir, 'metadata.json'), JSON.stringify(record, null, 2), { mode: 0o600 }); } catch (err) {
+    logger.warn('No placeholder record was written for a started session', { taskId: record.taskId, error: err.message });
+  }
 }
 
 /** Build an MCP text response */
@@ -730,22 +740,19 @@ const handlers = {
     if (child && child.pid) {
       recordChild(taskId, cwd, child); // the user-level process record, before metadata names the pid
       recordSession(taskId, cwd); // #40: global index for cross-project lookup
-      const metaPath = path.join(sessionDir, 'metadata.json');
-      if (!fs.existsSync(metaPath)) {
-        writeFileAtomic(metaPath, JSON.stringify({
-          taskId, status: 'running', pid: child.pid, createdAt: new Date().toISOString(),
-          headless: !!input.noUi,
-          // Seed briefing/mode so list/status are informative even before the
-          // CLI child's createSessionMetadata overwrite (or if it crashes first).
-          // W1-M4 (see the briefing.md block above): the RENDERED text, twin of
-          // the shared-server branch's own write — this field is a start row's
-          // `--search` corpus.
-          mode: input.noUi ? 'headless' : 'interactive',
-          briefing: renderedPrompt,
-          // v4.5 Task 15: additive-only — absent (not null) without a pack.
-          ...(packRecord ? { pack: packRecord } : {}),
-        }, null, 2), { mode: 0o600 });
-      }
+      writePlaceholder(sessionDir, {
+        taskId, status: 'running', pid: child.pid, createdAt: new Date().toISOString(),
+        headless: !!input.noUi,
+        // Seed briefing/mode so list/status are informative even before the
+        // CLI child's createSessionMetadata overwrite (or if it crashes first).
+        // W1-M4 (see the briefing.md block above): the RENDERED text, twin of
+        // the shared-server branch's own write — this field is a start row's
+        // `--search` corpus.
+        mode: input.noUi ? 'headless' : 'interactive',
+        briefing: renderedPrompt,
+        // v4.5 Task 15: additive-only — absent (not null) without a pack.
+        ...(packRecord ? { pack: packRecord } : {}),
+      });
     }
 
     const isHeadless = !!input.noUi;
@@ -1225,16 +1232,11 @@ const handlers = {
     recordChild(newTaskId, cwd, child);
     recordSession(newTaskId, cwd); // #40: global index for cross-project lookup
     // As amicus_start does: the session can be waited on at once, and a child that dies first ends as crashed.
-    const metaPath = path.join(sessionDir, 'metadata.json');
     if (child && child.pid) {
-      const placeholder = JSON.stringify({
+      writePlaceholder(sessionDir, {
         taskId: newTaskId, status: 'running', pid: child.pid, createdAt: new Date().toISOString(),
         headless: !!input.noUi, mode: input.noUi ? 'headless' : 'interactive', briefing: input.prompt,
-      }, null, 2);
-      // `wx`: never over the child's own record. The child runs by now, so a failure here must not read as a failed start.
-      try { fs.writeFileSync(metaPath, placeholder, { flag: 'wx', mode: 0o600 }); } catch (err) {
-        if (err.code !== 'EEXIST') { logger.warn('Continue: no placeholder record was written', { taskId: newTaskId, error: err.message }); }
-      }
+      });
     }
     const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const res = textResult(JSON.stringify(stampEnvelope('run', {

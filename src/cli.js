@@ -342,11 +342,6 @@ function validateStartArgs(args) {
     return { valid: false, error: flagError };
   }
 
-  // Validate context-turns is positive (a pack-filled value too, as before)
-  if (args['context-turns'] !== undefined && args['context-turns'] <= 0) {
-    return { valid: false, error: 'Error: --context-turns must be a positive whole number' };
-  }
-
   // Validate context-since format if provided
   if (args['context-since'] && !isValidDurationFormat(args['context-since'])) {
     return { valid: false, error: 'Error: --context-since must be in format like 30m, 2h, or 1d' };

@@ -65,8 +65,14 @@ describe('start refuses a number flag that is not above 0', () => {
   test('a numeric string filled by a pack (not typed) is not newly refused', () => {
     const args = startArgs();
     args.timeout = '30';
-    args['context-max-tokens'] = 0;
-    expect(validateStartArgs(args).error || '').not.toMatch(/positive number/);
+    args['context-max-tokens'] = '40000';
+    expect(flagValueError(args)).toBeNull();
+  });
+
+  test.each(['context-turns', 'context-max-tokens'])('a bad --%s filled by a pack is refused: 0 dropped the context, others lifted the limit', (flag) => {
+    for (const bad of [0, -1, 2.5, 'many', '', null, true]) {
+      expect([bad, flagValueError({ ...startArgs(), [flag]: bad })]).toEqual([bad, `Error: --${flag} must be a positive whole number`]);
+    }
   });
 
   test('a non-numeric timeout filled by a pack is refused', () => {

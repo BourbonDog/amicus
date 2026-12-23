@@ -174,6 +174,20 @@ describe('unloggedLines', () => {
     expect(said2([answer('a', text('a1', 'one')), answer('b', text('b1', 'two'))], log({ content: 'something else' }))).toEqual([]);
   });
 
+  test('an answer that is only reasoning is added after a log that holds only a tool call, once', () => {
+    const messages = [answer('a', tool('t1')), answer('b', { id: 'r', type: 'reasoning', text: 'the answer' })];
+    expect(said2(messages, log({ type: 'tool_use', toolCall: { id: 't1' } }))).toEqual(['the answer']);
+    expect(said2(messages, log({ type: 'tool_use', toolCall: { id: 't1' } }, { content: 'the answer' }))).toEqual([]);
+  });
+
+  test('what was added is not added again by the next resume', () => {
+    const messages = [answer('a', text('a1', 'one')), answer('b', tool('t2'), text('b1', 'two words'))];
+    const cutOff = log({ content: 'one' });
+    const added = unloggedLines(messages, cutOff);
+    expect(added).toHaveLength(2);
+    expect(unloggedLines(messages, [cutOff, ...added.map((l) => JSON.stringify(l))].join('\n'))).toEqual([]);
+  });
+
   test('the reasoning of an answer that was logged is not added', () => {
     expect(said2([answer('a', { id: 'r', type: 'reasoning', text: 'hm' }, text('a1', 'one'))], log({ content: 'one' }))).toEqual([]);
   });
