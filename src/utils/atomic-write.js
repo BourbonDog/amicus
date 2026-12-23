@@ -59,4 +59,21 @@ function writeFileAtomic(filePath, data, opts = {}) {
   }
 }
 
-module.exports = { writeFileAtomic, renameRetrying, sleepSync, LOCK_CODES };
+/**
+ * writeFileAtomic for a file the user may have linked elsewhere (a `.env` in a dotfiles repo): writes to the
+ * link's target, so the link survives. A link to a file that does not exist yet creates that file.
+ * A dangling link is resolved one level only.
+ * @param {string} filePath @param {string|Buffer} data @param {{mode?: number}} [opts]
+ */
+function writeFileAtomicFollowingLinks(filePath, data, opts) {
+  let target;
+  try {
+    target = fs.realpathSync(filePath);
+  } catch (err) {
+    if (err.code !== 'ENOENT') { throw err; }
+    try { target = path.resolve(path.dirname(filePath), fs.readlinkSync(filePath)); } catch { target = filePath; }
+  }
+  writeFileAtomic(target, data, opts);
+}
+
+module.exports = { writeFileAtomic, writeFileAtomicFollowingLinks, renameRetrying, sleepSync, LOCK_CODES };

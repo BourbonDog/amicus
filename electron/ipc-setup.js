@@ -84,11 +84,14 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       const { removeApiKey } = require('../src/utils/api-key-store');
       const { removeFromAuthJson } = require('../src/utils/auth-json');
       const result = removeApiKey(provider);
-      // Always clean auth.json too — prevents auto-import from re-adding the key
-      if (result.alsoInAuthJson) {
-        removeFromAuthJson(provider);
-        result.alsoInAuthJson = false;
+      if (!result.success) { return result; }
+      // Always clean auth.json too — prevents auto-import from re-adding the key. Not gated on
+      // alsoInAuthJson: that is false when auth.json could not be read.
+      try { removeFromAuthJson(provider); } catch (err) {
+        logger.error('remove-key auth.json error', { error: err.message });
+        return { success: false, alsoInAuthJson: true, error: `The key is no longer in amicus's .env. ${err.message}` };
       }
+      result.alsoInAuthJson = false;
       return result;
     } catch (err) {
       logger.error('remove-key handler error', { error: err.message });
@@ -134,12 +137,12 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   // Read-modify-write: never rewrite an alias the renderer didn't send.
   // aliasWrites values: string = set, null = delete. First run starts from
   // an empty alias map (issue 238 Q9).
-  // councilPicks (optional): when length >= 2, seeds the free council via seedFreeCouncil.
+  // councilPicks (optional): when length >= 2, seeds the free council via seedFreeCouncil, in the same save.
   // dismissals (optional, issue 238 D9): the page's staged "never ask again" keys, stamped into the same save -- Finish is all-or-nothing.
   ipcMain.handle('sidecar:save-config', async (_event, defaultModel, aliasWrites, councilPicks, dismissals) => {
     try {
-      const { loadConfig, saveConfig } = require('../src/utils/config');
-      let cfg = loadConfig();
+      const { loadConfigForWrite, saveConfig } = require('../src/utils/config');
+      let cfg = loadConfigForWrite();
       if (!cfg) {
         // issue 238 Q9: nothing is seeded — a curated alias follows the
         // shipped pin by being absent (D1). Only the renderer's explicit
@@ -156,11 +159,11 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         }
       }
       applyDismissals(cfg, dismissals);   // before the save: a malformed key rejects with nothing written (council review of PR 253, B1/C4/A5/D3)
-      saveConfig(cfg);
+      // One write either way, so a failure means nothing was saved, as its message says.
       if (Array.isArray(councilPicks) && councilPicks.length >= 2) {
-        require('../src/sidecar/setup').seedFreeCouncil(councilPicks);
-      }
-      return { success: true };
+        require('../src/sidecar/setup').seedFreeCouncil(councilPicks, cfg);   // saves cfg
+      } else { saveConfig(cfg); }
+      return { success: true, default: cfg.default };   // the default now on disk: the page's own copy may be older
     } catch (err) {
       logger.error('save-config handler error', { error: err.message });
       throw err; // renderer invoke() rejects; its catch re-enables Finish
@@ -168,16 +171,25 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   });
 
   ipcMain.handle('sidecar:get-config', () => {
-    const { loadConfig } = require('../src/utils/config');
-    return loadConfig();
+    // Finish writes back over what this returns: an unreadable file must reject, not look like a first run.
+    const { loadConfigForWrite } = require('../src/utils/config');
+    return loadConfigForWrite();
   });
 
   ipcMain.handle('sidecar:get-api-keys', () => {
     try {
-      const { readApiKeys, readApiKeyHints, saveApiKey } = require('../src/utils/api-key-store');
+      const { loadEnvEntries, readApiKeys, readApiKeyHints, saveApiKey } = require('../src/utils/api-key-store');
       const { importFromAuthJson } = require('../src/utils/auth-json');
-      const status = readApiKeys();
-      const hints = readApiKeyHints();
+      // One strict read decides both the status and what is "missing": a .env that cannot be read must not
+      // look empty, or the import below would replace the user's own key once the file is readable again.
+      let entries = new Map();
+      let unreadable = null; // why .env could not be read: the page says it, or stored keys would look like none
+      try { entries = loadEnvEntries({ strict: true }); } catch (err) {
+        unreadable = err.message;
+        logger.error('get-api-keys: .env unreadable, auth.json import skipped', { error: err.message });
+      }
+      const status = readApiKeys(entries);
+      const hints = readApiKeyHints(entries);
 
       // Auto-import keys from auth.json that sidecar doesn't have yet.
       // Issue 212 deliberately does NOT gate this second saveApiKey call: it
@@ -187,9 +199,14 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
       // five 10s network calls in front of the wizard's first render and would
       // silently drop a key that answered 401 for reasons of the moment. The
       // key-auth doctor row (issue 210) is where stored keys get re-checked.
-      const { imported } = importFromAuthJson(status);
+      const imported = unreadable ? [] : importFromAuthJson(status).imported;
       for (const entry of imported) {
-        const result = saveApiKey(entry.provider, entry.key);
+        // One failed save must not blank the whole status; it is logged and not reported as imported.
+        let result;
+        try { result = saveApiKey(entry.provider, entry.key); } catch (err) {
+          result = { success: false };
+          logger.error('auth.json import error', { provider: entry.provider, error: err.message });
+        }
         if (result && result.success !== false) {
           status[entry.provider] = true;
           const visible = entry.key.slice(0, 8);
@@ -197,10 +214,10 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         }
       }
 
-      return { status, hints, imported: imported.map(e => e.provider) };
+      return { status, hints, imported: imported.map(e => e.provider).filter((p) => status[p]), unreadable };
     } catch (err) {
       logger.error('get-api-keys handler error', { error: err.message });
-      return { status: {}, hints: {}, imported: [] };
+      return { status: {}, hints: {}, imported: [], unreadable: err.message };
     }
   });
 

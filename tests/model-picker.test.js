@@ -14,7 +14,7 @@ jest.mock('../src/utils/logger', () => ({
   logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
-const { loadConfig, saveConfig, getConfigPath } = require('../src/utils/config');
+const { loadConfigForWrite, saveConfig, getConfigPath } = require('../src/utils/config');
 const { promptRouteSelection } = require('../src/utils/model-validator');
 
 const SUGGESTIONS = [
@@ -34,7 +34,7 @@ describe('promptRouteSelection', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    loadConfig.mockReturnValue({ aliases: {} });
+    loadConfigForWrite.mockReturnValue({ aliases: {} });
     saveConfig.mockImplementation(() => {});
     getConfigPath.mockReturnValue('/tmp/amicus-test-config.json');
     stderrSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
@@ -115,7 +115,7 @@ describe('promptRouteSelection', () => {
 
   test('malformed on-disk config throws instead of silently overwriting', async () => {
     mockReadline('1');
-    loadConfig.mockReturnValue(null);
+    loadConfigForWrite.mockReturnValue(null);
     const fs = require('fs');
     jest.spyOn(fs, 'existsSync').mockReturnValue(true);
 

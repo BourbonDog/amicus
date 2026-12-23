@@ -14,7 +14,8 @@ const {
   validateMcpSpec,
   validateMcpConfigFile,
   validateApiKey,
-  validateThinkingLevel
+  validateThinkingLevel,
+  flagValueError
 } = require('./utils/validators');
 const { resolvePromptSource } = require('./utils/prompt-source');
 const { logger } = require('./utils/logger');
@@ -84,17 +85,21 @@ function parseArgs(argv) {
 
       // If --key=value was used, use the inline value directly
       if (inlineValue !== undefined) {
-        result[key] = parseValue(key, inlineValue);
+        // The repeatable flags accumulate exactly as the space form below does.
+        result[key] = key === 'exclude-mcp' || key === 'var'
+          ? [].concat(result[key] || [], inlineValue)
+          : parseValue(key, inlineValue);
         result.__explicit.add(key);
         continue;
       }
 
-      // Array accumulation flags
-      if ((key === 'exclude-mcp' || key === 'var') && next && !next.startsWith('--')) {
+      // Array accumulation flags. A nameless --exclude-mcp is kept as '' for flagValueError to refuse.
+      const hasValue = next !== undefined && !next.startsWith('--');
+      if (key === 'exclude-mcp' || (key === 'var' && next && hasValue)) {
         result[key] = result[key] || [];
-        result[key].push(next);
+        result[key].push(hasValue ? next : '');
         result.__explicit.add(key);
-        i++;
+        if (hasValue) { i++; }
         continue;
       }
 
@@ -214,13 +219,10 @@ function getBooleanFlags() {
  * Parse a value to the appropriate type
  */
 function parseValue(key, value) {
-  // max-cost is a float (dollars), not an integer
-  if (key === 'max-cost') { return parseFloat(value); }
-
-  // Numeric options
-  const numericOptions = ['context-turns', 'context-max-tokens', 'timeout', 'opencode-port'];
+  // The whole value must be a number: `1h`, `10x` and an empty one are NaN, which flagValueError refuses.
+  const numericOptions = ['context-turns', 'context-max-tokens', 'timeout', 'opencode-port', 'max-cost'];
    if (numericOptions.includes(key)) {
-     return parseInt(value, 10);
+     return value.trim() ? Number(value) : NaN;
    }
 
    // Specific string options
@@ -335,14 +337,9 @@ function validateStartArgs(args) {
     return mcpConfigCheck;
   }
 
-  // Validate timeout is positive
-  if (args.timeout !== undefined && args.timeout <= 0) {
-    return { valid: false, error: 'Error: --timeout must be a positive number' };
-  }
-
-  // Validate context-turns is positive
-  if (args['context-turns'] !== undefined && args['context-turns'] <= 0) {
-    return { valid: false, error: 'Error: --context-turns must be a positive number' };
+  const flagError = flagValueError(args);
+  if (flagError) {
+    return { valid: false, error: flagError };
   }
 
   // Validate context-since format if provided
@@ -468,7 +465,7 @@ Options for 'start':
   --session-dir <path>         Explicit session data directory
   --setup                      Force open configuration
   --fold-shortcut <key>        Customize fold shortcut
-  --opencode-port <port>       Port override for OpenCode server
+  --opencode-port <port>       Port override for OpenCode server (a busy port is refused)
   --context-turns <N>          Max conversation turns (default: 50)
   --context-since <duration>   Time filter (e.g., 2h). Overrides turns.
    --context-max-tokens <N>     Max context tokens (default: 80000)

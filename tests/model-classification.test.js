@@ -45,7 +45,7 @@ describe('classifyModel', () => {
   // #61 Task 4.3 (closes the carry-forward noted in task-4-report.md "Whole-branch
   // fix" section): the anthropic hardcoded floor is a stale, synthesized list, not
   // a confirmed model roster (see model-fetcher.js ANTHROPIC_MODELS / the
-  // fetchModelsFromProvider('anthropic', key) no-key and live-fetch-failure
+  // fetchModelsFromProviderDetailed('anthropic', key) no-key and live-fetch-failure
   // fallback paths). model-fetcher.js now tags every floor-fallback row
   // `authoritative: false`. A miss against a namespace where EVERY matched row is
   // non-authoritative can no longer be trusted as a confirmed absence, so it

@@ -5,6 +5,70 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`resumeFailed` in `amicus_status` and `amicus_wait`.** When a resume's process ends before it took the session
+  over, this field says so and says that the result shown is from an earlier run.
+- **`subtreeCost` in `amicus spend` and `amicus_spend`:** how much of a total was spent by subagents.
+
+### Changed
+
+- **Spend totals include what a headless run's subagents spent**, so totals for new runs that use subagents are higher
+  than before. Rows already in the ledger are not changed. What the subagents of a window session spend is still not
+  counted.
+- **A busy `--opencode-port` is refused, and the process that holds the port is no longer killed.** The error names the
+  port and the process id. `--opencode-port 0` still picks a free port.
+- **`start`, `fanout`, `resume` and `continue` refuse a number flag that is not a valid number**, such as
+  `--timeout abc` or a bare `--timeout`, before anything runs. The whole value must be a number, for `council run` and
+  `pack save` too: `--timeout 1h` used to run with 1 minute, and `--max-cost 5x` meant 5. `--timeout 0.5` is now 30
+  seconds; `--context-turns`, `--context-max-tokens` and `--opencode-port` must be whole numbers. A nameless
+  `--exclude-mcp` is refused by those four commands too.
+- **`amicus aliases --json`, `--review` and `--ui` fail when `config.json` cannot be read**, instead of showing no
+  aliases. The plain listing still prints a notice.
+
+### Fixed
+
+- **A key file or `config.json` that cannot be read for a moment is no longer overwritten.** When another program (an
+  antivirus, a sync client) held the file, saving one key could erase every other key, and the next command that saved
+  a setting could replace the whole config. Amicus now stops, says why and leaves the file as it is. Key files are
+  written atomically and symlinks are kept, a saved key replaces every duplicate line, and the setup window reports a
+  key that it could not remove from OpenCode's `auth.json`. It also says so when your saved keys could not be read.
+- **The setup window no longer replaces your default model behind your back**: not when your settings could not be read,
+  not when the default has no card on the page, not when its key is missing, and not when it changed elsewhere while the
+  window was open. It also says when the default model offered with a new key could not be stored, and Finish saves the
+  free council together with your other choices, or nothing at all.
+- **Waiting on a resumed or continued session returns the new run.** `amicus_wait` right after `amicus_resume` could
+  return the previous answer, and right after `amicus_continue` it returned an error. The first record of a started session never replaces the
+  session's own. When the resume did not start, the
+  wait's `hint` says that the status shown is an earlier run's.
+- **A session in use keeps its lock.** The lock expired after 30 minutes (headless) or two hours (a window), even while
+  the session was running. The process that holds it now refreshes it every minute and removes only its own lock. A
+  computer that sleeps longer than that can still lose it. A lock file that cannot be read is no longer taken for an
+  abandoned one: the command stops and says why.
+- **The prompt of a headless `amicus resume` no longer about doubles with every resume.** The earlier conversation is
+  sent as readable text, limited to about its newest 80,000 tokens, with a note when older messages were left out.
+  Sessions that had already grown recover on their next resume. Tool calls no longer read as `undefined` in `continue`
+  and in `amicus read --conversation`.
+- **`amicus spend` misses fewer runs, and no longer counts a resumed session's earlier messages again.** A headless
+  `amicus_start` that runs inside the MCP server now records its cost, and an interactive resume counts and logs only
+  the new messages, plus once the cost of an earlier run that was never recorded. It also logs the last answers of a
+  run that was cut off before it could log them. In most cases where an interrupted run's cost has to be left out, a
+  notice says so.
+- **Councils:** a reviewer that returns a finding that is not an object no longer crashes the run; a judge that lists a
+  finding twice is asked to repair its answer instead of getting two votes; and the repair of a judge's second vote
+  works for model ids that contain a dot.
+- **`--exclude-mcp=name` excludes the server.** The `=` form was ignored.
+- **A catalog refresh in which a provider fails keeps that provider's earlier models.** They never block a newer model
+  of that provider, and `amicus models --check` and `amicus doctor` do not call an alias stale or drifted because of
+  them, or rewrite one to them.
+- **A pack whose `contextTurns` or `contextMaxTokens` is not a positive whole number is refused.** A 0 dropped the whole
+  context, and another bad value could lift the limit.
+- **A local model server that drops the connection mid-answer no longer hangs amicus.**
+
+### Removed
+
+- Unused model-fetching functions, and the `puppeteer` and `yaml` development dependencies.
+
 ## [4.23.1] - 2026-12-17
 
 A patch release. `amicus doctor` now says where the engine keeps Amicus's sessions and names an OpenCode

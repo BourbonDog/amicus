@@ -298,3 +298,42 @@ describe('a JSON body of literal `null` degrades instead of throwing (review C)'
     expect(v.byId).toEqual({});
   });
 });
+
+describe('one judge cannot vote twice on a finding', () => {
+  const twice = wrap({
+    ranking: ['Review A', 'Review B', 'Review C'],
+    adjudications: [{ id: 'A1', verdict: 'agree' }, { id: 'A1', verdict: 'dispute' }],
+  });
+
+  test('a repeated finding id → DUPLICATE_FINDING_ID, nothing returned to count', () => {
+    const r = parseJudgeOutput(twice, CTX);
+    expect(r.ok).toBe(false);
+    expect(r.errors.map((e) => e.code)).toEqual(['DUPLICATE_FINDING_ID']);
+    expect(r.adjudications).toBeNull();
+    expect(r.errors[0].detail).toBe("finding id 'A1' is adjudicated more than once");
+  });
+
+  test('both repairs repeat it too: the judge is dropped, no vote reaches the tally', async () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const { adjudicateJudgeLeg } = require('../../src/council/run-stage2-judge');
+    const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dup-vote-'));
+    const prompts = [];
+    const ctx = {
+      scratchDir: runDir, overBudget: () => false, addWave: () => {}, degrade: { note: () => {} },
+      launchers: { launchSolo: async (opts) => {
+        prompts.push(opts.prompt);
+        return { wave: null, exitCode: 0, leg: { model: 'gpt', status: 'complete', summary: twice } };
+      } },
+    };
+    const env = { bundle: 'b', judges: ['gpt'], labels: { labelMap: { 'Review A': 'a', 'Review B': 'b', 'Review C': 'c' } }, parseCtx: CTX,
+      judgeSeatOf: new Map(), judgeResults: [], extraRows: [], repairSeq: 0 };
+    await adjudicateJudgeLeg(ctx, { runId: 'r', runDir },
+      { model: 'gpt', status: 'complete', summary: twice }, env);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toContain('DUPLICATE_FINDING_ID');
+    expect(env.judgeResults).toEqual([expect.objectContaining({ ok: false, adjudications: null })]);
+    fs.rmSync(runDir, { recursive: true, force: true });
+  });
+});

@@ -363,6 +363,7 @@ function __rawWizardCSS() {
     padding: 8px 12px; margin-bottom: 12px; font-size: 11px;
     color: var(--accent); display: flex; align-items: center; gap: 8px;
   }
+  .import-notice.notice-error { border-color: var(--danger); color: var(--danger); }
   .import-notice .dismiss { cursor: pointer; margin-left: auto; opacity: 0.6; }
   .import-notice .dismiss:hover { opacity: 1; }
 

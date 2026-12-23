@@ -4,7 +4,7 @@ const https = require('https');
 jest.mock('https');   // M5: providersToFetch always adds openrouter+anthropic — never let it hit the network
 
 // Port of tests/model-fetcher.test.js:38-49 — resolve every request with an empty model list.
-// NOTE: the real call site (fetchViaConfig) invokes https.get(url, { headers }, callback) —
+// NOTE: the real call site (fetchViaConfigDetailed) invokes https.get(url, { headers }, callback) —
 // three positional args — so the mock implementation must accept three params. A 2-param
 // mock here would silently bind `cb` to the options object instead of the callback.
 function mockHttpsGet(payload = { data: [] }) {

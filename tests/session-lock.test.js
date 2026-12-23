@@ -17,6 +17,7 @@ describe('SessionLock', () => {
   });
 
   afterEach(() => {
+    releaseLock(tmpDir); // stops the refresh timer of a lock a test left held
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -51,6 +52,19 @@ describe('SessionLock', () => {
     const lockPath = path.join(tmpDir, 'session.lock');
     fs.writeFileSync(lockPath, 'not json{{{');
     expect(() => acquireLock(tmpDir, 'headless')).not.toThrow();
+  });
+
+  test.each(['EBUSY', 'EPERM', 'EACCES'])('a lock that cannot be read (%s) may be live: it is kept, and the caller is told', (code) => {
+    const lockPath = path.join(tmpDir, 'session.lock');
+    const theirs = JSON.stringify({ pid: process.ppid, timestamp: new Date().toISOString(), hostname: os.hostname(), mode: 'headless' });
+    fs.writeFileSync(lockPath, theirs);
+    const real = fs.openSync.bind(fs);
+    const spy = jest.spyOn(fs, 'openSync').mockImplementation((p, flags, ...rest) => {
+      if (p === lockPath && flags !== 'wx') { throw Object.assign(new Error(`${code}: injected`), { code }); }
+      return real(p, flags, ...rest);
+    });
+    try { expect(() => acquireLock(tmpDir, 'headless')).toThrow(new RegExp(`could not be read \\(${code}\\).*does not replace it`)); } finally { spy.mockRestore(); }
+    expect(fs.readFileSync(lockPath, 'utf-8')).toBe(theirs);
   });
 
   test('releaseLock deletes lock file', () => {
@@ -88,5 +102,103 @@ describe('SessionLock', () => {
       mode: 'headless',
     });
     expect(result).toBe(true);
+  });
+
+  test('isLockStale returns false when the owner answers EPERM (alive, but not ours to signal)', () => {
+    const kill = jest.spyOn(process, 'kill').mockImplementation(() => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+    try {
+      expect(isLockStale({ pid: 4242, timestamp: new Date().toISOString(), mode: 'headless' })).toBe(false);
+    } finally { kill.mockRestore(); }
+  });
+
+  describe('a held lock is refreshed', () => {
+    const MIN = 60 * 1000;
+    const lockPath = () => path.join(tmpDir, 'session.lock');
+    const onDisk = () => fs.readFileSync(lockPath(), 'utf-8');
+    const otherLock = () => JSON.stringify({ pid: 4242, timestamp: new Date().toISOString(), hostname: 'h', mode: 'headless' });
+    let stderr;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    });
+    afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+
+    test.each([['headless', 31], ['interactive', 121]])('%s: still fresh past twice its timeout', (mode, minutes) => {
+      acquireLock(tmpDir, mode);
+      const before = JSON.parse(onDisk());
+      jest.advanceTimersByTime(minutes * MIN);
+      const after = JSON.parse(onDisk());
+      expect(isLockStale(after)).toBe(false);
+      expect(after).toEqual({ ...before, timestamp: after.timestamp });
+      expect(() => acquireLock(tmpDir, mode)).toThrow(/already active/i);
+      expect(fs.readdirSync(tmpDir)).toEqual(['session.lock']);
+      releaseLock(tmpDir);
+      expect(fs.existsSync(lockPath())).toBe(false); // a refreshed lock is still its owner's to remove
+    });
+
+    test('the refresh stops after release', () => {
+      acquireLock(tmpDir, 'headless');
+      expect(jest.getTimerCount()).toBe(1);
+      releaseLock(tmpDir);
+      expect(jest.getTimerCount()).toBe(0);
+      jest.advanceTimersByTime(5 * MIN);
+      expect(fs.existsSync(lockPath())).toBe(false);
+    });
+
+    test('once the lock is another process\'s, the refresh stops, says so, and neither it nor release touches that lock', () => {
+      acquireLock(tmpDir, 'headless');
+      const other = otherLock();
+      fs.writeFileSync(lockPath(), other);
+      jest.advanceTimersByTime(5 * MIN);
+      expect(onDisk()).toBe(other);
+      expect(jest.getTimerCount()).toBe(0);
+      expect(stderr.mock.calls.map(([s]) => s).join('')).toMatch(/^Notice: .*another amicus process/);
+      releaseLock(tmpDir);
+      expect(onDisk()).toBe(other);
+    });
+
+    test('release leaves another owner\'s lock when no refresh ran in between', () => {
+      acquireLock(tmpDir, 'headless');
+      const other = otherLock();
+      fs.writeFileSync(lockPath(), other);
+      releaseLock(tmpDir);
+      expect(onDisk()).toBe(other);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test('a lock file that is gone is not created again', () => {
+      acquireLock(tmpDir, 'headless');
+      fs.unlinkSync(lockPath());
+      jest.advanceTimersByTime(5 * MIN);
+      expect(fs.existsSync(lockPath())).toBe(false);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test('a refresh that fails does not throw, is said once per outage, and the next one is tried', () => {
+      acquireLock(tmpDir, 'headless');
+      const first = onDisk();
+      const failRenames = () => jest.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); });
+      const rename = failRenames();
+      jest.advanceTimersByTime(3 * MIN);
+      expect(onDisk()).toBe(first);
+      expect(stderr).toHaveBeenCalledTimes(1);
+      rename.mockRestore();
+      jest.advanceTimersByTime(MIN);
+      expect(onDisk()).not.toBe(first);
+      failRenames();
+      jest.advanceTimersByTime(2 * MIN);
+      expect(stderr).toHaveBeenCalledTimes(2); // the second outage is said too, once
+      expect(stderr.mock.calls[1][0]).toMatch(/^Notice: .*\(ENOSPC\).*another amicus process may be able to take over this session.*disk space.*permissions.*\n$/);
+    });
+  });
+
+  test('the refresh timer never keeps the process alive', () => {
+    const spy = jest.spyOn(global, 'setInterval');
+    try {
+      acquireLock(tmpDir, 'headless');
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.results[0].value.hasRef()).toBe(false);
+    } finally { spy.mockRestore(); }
   });
 });

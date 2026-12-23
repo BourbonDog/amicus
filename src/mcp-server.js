@@ -26,9 +26,10 @@ const { projectConfigNotice } = require('./mcp-notices');
 const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
 const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
 const { notFoundResult } = require('./mcp-not-found');
-const { writeSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
+const { writeSessionFile, createSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
+const resumes = require('./mcp-resume-state');
 const { verdictCoverageOpts, sanitizeCoverage } = require('./council/coverage');
 const { startBackgroundPreparation, withEnginePreparation, enginePreparationNotice } = require('./mcp-engine-prepare'); // B-CL-32: never waited on
 const { isEngineReady, abortPreparation } = require('./utils/engine-prepare');
@@ -144,6 +145,16 @@ function readMetadata(taskId, project) {
   const metaPath = path.join(sessionDir, 'metadata.json');
   const text = readSessionFileIfPresent(metaPath); // a link at the file reads as missing (utils/run-file-read.js)
   return text === null ? null : JSON.parse(text);
+}
+
+/**
+ * The record a session has until the child just started for it writes its own, which this never replaces. The child
+ * runs by now, so a failure here is logged: thrown, it would report a running session as one that failed to start.
+ */
+function writePlaceholder(sessionDir, record) {
+  try { createSessionFile(path.join(sessionDir, 'metadata.json'), JSON.stringify(record, null, 2), { mode: 0o600 }); } catch (err) {
+    logger.warn('No placeholder record was written for a started session', { taskId: record.taskId, error: err.message });
+  }
 }
 
 /** Build an MCP text response */
@@ -591,6 +602,14 @@ const handlers = {
         // any pending wait the moment finalize lands (poll fallback covers the rest).
         registerInProcessRun(taskId);
 
+        // The reply is built BEFORE the launch: a throw after it would reach the spawn fallback below
+        // with this run already going, so one task would run, and be billed, twice.
+        const pcn = projectConfigNotice(cwd, { engineTrusted: server.projectConfigTrusted }); // the shared engine's own trust (mcp-notices.js)
+        const body = JSON.stringify(stampEnvelope('run', {
+          taskId, status: 'running', mode: 'headless', ...pcn.fields,
+          message: 'Amicus started in headless mode. Use amicus_status to check progress.',
+        }));
+
         // Fire-and-forget: runHeadless with shared server's client
         runHeadless(resolvedModel, systemPrompt, userMessage, taskId, cwd,
           timeoutMs, agent, {
@@ -615,6 +634,14 @@ const handlers = {
           // can never silently default to 'complete' with a 0-byte summary (#36).
           try {
             const meta = JSON.parse(readSessionFile(metaPath));
+            // metadata.usage + the run's one ledger row, whatever status it ended with. Before the
+            // finalize, whose write then carries both: a poller never sees a finished run without its cost.
+            if (result) {
+              const { finalizeSpendForReopen } = require('./sidecar/reopen-spend');
+              const { statusFromResult } = require('./utils/result-schema');
+              finalizeSpendForReopen({ taskId, model: resolvedModel, mode: 'headless', op: 'start',
+                result, status: statusFromResult(result), project: cwd, metadata: meta });
+            }
             finalizeHeadlessResult(sessionDir, result, cwd, meta);
           } catch (finErr) {
             logger.warn('Failed to finalize session', { error: finErr.message });
@@ -664,11 +691,6 @@ const handlers = {
         });
 
         // Return immediately
-        const pcn = projectConfigNotice(cwd, { engineTrusted: server.projectConfigTrusted }); // the shared engine's own trust (mcp-notices.js)
-        const body = JSON.stringify(stampEnvelope('run', {
-          taskId, status: 'running', mode: 'headless', ...pcn.fields,
-          message: 'Amicus started in headless mode. Use amicus_status to check progress.',
-        }));
         // FIX 2 (#61 whole-branch review): surface the router's one-shot
         // migration notice here too — resolveRouteForLaunch already burned
         // the migration_notified flag for this vendor when it built
@@ -718,22 +740,19 @@ const handlers = {
     if (child && child.pid) {
       recordChild(taskId, cwd, child); // the user-level process record, before metadata names the pid
       recordSession(taskId, cwd); // #40: global index for cross-project lookup
-      const metaPath = path.join(sessionDir, 'metadata.json');
-      if (!fs.existsSync(metaPath)) {
-        writeFileAtomic(metaPath, JSON.stringify({
-          taskId, status: 'running', pid: child.pid, createdAt: new Date().toISOString(),
-          headless: !!input.noUi,
-          // Seed briefing/mode so list/status are informative even before the
-          // CLI child's createSessionMetadata overwrite (or if it crashes first).
-          // W1-M4 (see the briefing.md block above): the RENDERED text, twin of
-          // the shared-server branch's own write — this field is a start row's
-          // `--search` corpus.
-          mode: input.noUi ? 'headless' : 'interactive',
-          briefing: renderedPrompt,
-          // v4.5 Task 15: additive-only — absent (not null) without a pack.
-          ...(packRecord ? { pack: packRecord } : {}),
-        }, null, 2), { mode: 0o600 });
-      }
+      writePlaceholder(sessionDir, {
+        taskId, status: 'running', pid: child.pid, createdAt: new Date().toISOString(),
+        headless: !!input.noUi,
+        // Seed briefing/mode so list/status are informative even before the
+        // CLI child's createSessionMetadata overwrite (or if it crashes first).
+        // W1-M4 (see the briefing.md block above): the RENDERED text, twin of
+        // the shared-server branch's own write — this field is a start row's
+        // `--search` corpus.
+        mode: input.noUi ? 'headless' : 'interactive',
+        briefing: renderedPrompt,
+        // v4.5 Task 15: additive-only — absent (not null) without a pack.
+        ...(packRecord ? { pack: packRecord } : {}),
+      });
     }
 
     const isHeadless = !!input.noUi;
@@ -776,7 +795,8 @@ const handlers = {
     const agent = !!(opts && opts.agentFacing === true); // the MCP dispatch: one pass at the boundary (mcp-agent-doc.js)
     const cwd = project || getProjectDir(input.project);
     const sessionDir = safeSessionDir(cwd, input.taskId);
-    const metadata = readMetadata(input.taskId, cwd);
+    const launched = resumes.launchedPids(cwd, input.taskId); // before the metadata read (mcp-resume-state.js)
+    let metadata = readMetadata(input.taskId, cwd);
     if (!metadata) {
       // Council runs live behind sessions-dir pointer files, not session dirs
       // (v4.0 spec §8). Resolve them before failing.
@@ -875,6 +895,10 @@ const handlers = {
       return { content };
     }
 
+    // A resume whose child has not taken the session over yet: the file still holds the previous run's end.
+    const { starting, resumeFailed } = resumes.resumeState(sessionDir, metadata, launched);
+    if (starting) { metadata = resumes.startingView(metadata); }
+
     if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
@@ -905,7 +929,7 @@ const handlers = {
     else if (metadata.headless !== undefined) { response.mode = metadata.headless ? 'headless' : 'interactive'; }
 
     if (metadata.status === 'running') {
-      const progress = readProgress(sessionDir);
+      const progress = starting ? {} : readProgress(sessionDir); // starting: what is on disk is the previous run's
       Object.assign(response, progress); // messages/latest/lastActivity/lastActivityMs/lastActivityAt/latestPreview/stage
       response.messageCount = progress.messages;                       // stable agent-facing alias
       response.phase = deriveStage(metadata.status, progress.stage);   // coarse lifecycle
@@ -940,6 +964,7 @@ const handlers = {
     if (metadata.status === 'crashed' || metadata.status === 'error') {
       response.reason = metadata.reason || 'Unknown error';
     }
+    if (resumeFailed) { response.resumeFailed = resumeFailed; }
     if (agent) { Object.assign(response, lateErrorField(metadata)); } // N-01's rider, for an agent (mcp-agent-text.js)
     require('./observe/live-doc').markLive(response);
     const content = [{ type: 'text', text: JSON.stringify(forCaller(withEnginePreparation(response), opts)) }];
@@ -1118,7 +1143,7 @@ const handlers = {
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
     let child;
-    try { child = spawnSidecarProcess(args, sessionDir); } catch (err) {
+    try { child = resumes.startResume(sessionDir, () => readMetadata(input.taskId, owner), () => spawnSidecarProcess(args, sessionDir)); } catch (err) {
       return textResult(agentLine('Failed to resume:', err.message), true);
     }
     recordChild(input.taskId, owner, child);
@@ -1206,6 +1231,13 @@ const handlers = {
     }
     recordChild(newTaskId, cwd, child);
     recordSession(newTaskId, cwd); // #40: global index for cross-project lookup
+    // As amicus_start does: the session can be waited on at once, and a child that dies first ends as crashed.
+    if (child && child.pid) {
+      writePlaceholder(sessionDir, {
+        taskId: newTaskId, status: 'running', pid: child.pid, createdAt: new Date().toISOString(),
+        headless: !!input.noUi, mode: input.noUi ? 'headless' : 'interactive', briefing: input.prompt,
+      });
+    }
     const pcn = projectConfigNotice(cwd); // once per result: a `notices` entry and one text line (mcp-notices.js)
     const res = textResult(JSON.stringify(stampEnvelope('run', {
       taskId: newTaskId, status: 'running', ...pcn.fields,

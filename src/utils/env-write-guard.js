@@ -11,7 +11,7 @@
  * removeRawEnv and migrateEnvFileKey writing the same file unguarded (council
  * review of PR 262, A2/D4). It now sits at the chokepoint: env-raw-store.js's
  * upsertEnvLine/deleteEnvLine call assertNotTestWriteToRealKeyStore, and
- * migrateEnvFileKey — which writes with fs.writeFileSync and does NOT come
+ * migrateEnvFileKey — which writes on its own and does NOT come
  * through that funnel (measured) — calls it directly.
  *
  * Its own module rather than more lines in env-raw-store.js: that file would
@@ -29,9 +29,10 @@ const path = require('path');
  * The REAL user's home, immune to a redirected HOME/USERPROFILE.
  *
  * ⚠️ NOT os.homedir(): libuv reads HOME (POSIX) / USERPROFILE (Windows) before
- * it asks the OS, so os.homedir() follows exactly the redirect a test performs
- * — measured on both code paths. os.userInfo() reads the account record instead
- * (getpwuid_r / GetUserProfileDirectoryW) and does not move.
+ * it asks the OS, so in plain Node (a child process a test starts) os.homedir()
+ * follows that redirect. Inside jest it does NOT (process.env there is a copy).
+ * os.userInfo() reads the account record (getpwuid_r / GetUserProfileDirectoryW)
+ * and moves in neither case.
  *
  * Returns null when there is no account record to read (containers without a
  * passwd entry); the caller then declines to guard rather than guessing, since
@@ -166,7 +167,22 @@ function assertNotTestWriteToRealKeyStore(envPath, deps) {
   throw err;
 }
 
+/**
+ * OpenCode's auth.json: inside a test run, refuse unless the path RESOLVES (after links) into the temp dir.
+ * An allowlist, so no link, XDG_DATA_HOME, APPDATA or unknown account home gets past it.
+ */
+function assertTestAuthJsonInTempDir(authPath, env = process.env) {
+  if (!env.JEST_WORKER_ID || isWithin(authPath, os.tmpdir())) { return; }
+  const err = new Error(
+    `Refusing to write a real key store from a test run: ${authPath}. A test's auth.json must be inside `
+    + 'the temp dir (point XDG_DATA_HOME and os.homedir() there).'
+  );
+  err.code = 'TEST_ENV_WRITE_REFUSED';
+  throw err;
+}
+
 module.exports = {
+  assertTestAuthJsonInTempDir,
   isWithin,
   realHomedir,
   realpathOrSelf,

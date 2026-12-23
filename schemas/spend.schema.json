@@ -13,6 +13,7 @@
       "type": "object",
       "properties": {
         "amount": { "type": "number" },
+        "subtreeCost": { "$ref": "#/$defs/subtreeCost" },
         "tokens": { "$ref": "#/$defs/tokens" },
         "runs": { "type": "number" },
         "unpricedRows": { "$ref": "#/$defs/unpricedRows" },
@@ -26,6 +27,7 @@
         "properties": {
           "model": { "type": "string" },
           "amount": { "type": "number" },
+          "subtreeCost": { "$ref": "#/$defs/subtreeCost" },
           "tokens": { "$ref": "#/$defs/tokens" },
           "runs": { "type": "number" },
           "unpricedRows": { "$ref": "#/$defs/unpricedRows" },
@@ -44,6 +46,7 @@
         "properties": {
           "key": { "type": "string" },
           "amount": { "type": "number" },
+          "subtreeCost": { "$ref": "#/$defs/subtreeCost" },
           "tokens": { "$ref": "#/$defs/tokens" },
           "runs": { "type": "number" },
           "unpricedRows": { "$ref": "#/$defs/unpricedRows" },
@@ -56,6 +59,7 @@
       "required": ["amount", "runs", "byStatus"],
       "properties": {
         "amount": { "type": "number" },
+        "subtreeCost": { "$ref": "#/$defs/subtreeCost" },
         "tokens": { "$ref": "#/$defs/tokens" },
         "runs": { "type": "number" },
         "unpricedRows": { "$ref": "#/$defs/unpricedRows" },
@@ -69,6 +73,10 @@
         "type": "object",
         "description": "A raw spend-ledger.jsonl row (internal v1 shape, echoed verbatim when --rows is passed). Always an object: readSpendRows drops any ledger line that does not parse as one, scalars and arrays included. Only the fields this document makes claims about are pinned beyond that.",
         "properties": {
+          "subtree": {
+            "type": "object",
+            "description": "What this run's subagents (child sessions) spent: {sessions, tokens, cost}, billed apart from the row's own `cost` and NOT part of it. `cost.amount` is null when the children reported no price. OMITTED when the run had none, and on every row written before this field existed, so those rows total as before."
+          },
           "subtreeUnknown": {
             "type": "boolean",
             "description": "v4.4.1. Present (and always true) only when this leg's own cost resolved but it spawned a child session whose spend could not be determined — the row is PRICED yet its cost is a floor. OMITTED entirely otherwise, so an ordinary row is byte-identical to a pre-4.4.1 one."
@@ -84,6 +92,11 @@
     "rowsTruncated": { "type": "boolean" }
   },
   "$defs": {
+    "subtreeCost": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The part of `amount` that was spent by subagents (child sessions of the runs counted here). Already INCLUDED in `amount`: never add it again. The bucket's `tokens` do not include the subagents' tokens."
+    },
     "tokens": {
       "type": ["object", "null"],
       "description": "Token counts summed over the bucket's rows that REPORTED a count (a positive number in some token field). `null` when no row in the bucket did: such a bucket is \"not reported\", never a measured zero. Rows written before this change that stored the engine's all-zero placeholder count as not reported."
@@ -91,7 +104,7 @@
     "unpricedRows": {
       "type": "integer",
       "minimum": 0,
-      "description": "Rows that contributed NOTHING to `amount` (no numeric cost). The bucket's figure omits them entirely: real spend is at least this much."
+      "description": "Rows whose OWN cost is unknown, so it is not in `amount` (only what their subagents measurably spent, if anything, is): real spend is at least this much."
     },
     "unattributedSubtreeRows": {
       "type": "integer",

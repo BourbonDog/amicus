@@ -348,3 +348,17 @@ describe('the paths that have no stored key are unchanged', () => {
     expect(page.status.textContent).toBe('Please enter an API key');
   });
 });
+
+describe('a Remove the main process refuses', () => {
+  it('shows the reason and keeps the key on screen, never "Key removed"', async () => {
+    const page = loadKeysStep({
+      answers: { 'sidecar:remove-key': { success: false, error: 'Could not read .env (EBUSY)' } },
+    });
+    page.pick('openai');
+    page.removeBtn.click();
+    await flush();
+    expect(page.status.textContent).toBe('Could not read .env (EBUSY)');
+    expect(page.keyHints.openai).toBe(HINT);
+    expect(page.removeBtn.disabled).toBe(false);
+  });
+});

@@ -43,7 +43,6 @@ const PID_SOURCES = {
     'const goPid = sdkServer.pid || (sdkServer.process && sdkServer.process.pid) || findPid(serverPort);',
     'const pid = server.goPid;',
   ],
-  'src/utils/server-setup.js': ['const pid = getPortPid(port);'],
   // killTree's pid is a parameter: its only callers pass the npm child's in-memory handle (child.pid).
   'src/utils/engine-prepare-folder.js': [],
   // the re-raise signals this process itself (proc.pid, proc being process outside tests): no pid variable.
@@ -98,8 +97,6 @@ const PINS = {
     'const kill = deps.kill || ((p, sig) => process.kill(p, sig));',
     "try { kill(pid, 'SIGTERM'); } catch { }",
   ],
-  // a port holder found by an OS query for the user's own --opencode-port (out of this lane; see the report).
-  'src/utils/server-setup.js': ["process.kill(pid, 'SIGTERM');"],
   // in-memory ChildProcess handles this process started.
   'src/observe/on-complete.js': ['try { child.kill(); } catch { }'],
   // the git cat-file child readBlobs started itself (a handle, no pid read from anywhere).
@@ -111,7 +108,6 @@ const PINS = {
   'src/council/tree-sweep.js': ["try { process.kill(pid, 0); return true; } catch (err) { return !(err && err.code === 'ESRCH'); }"],
   'src/sidecar/electron-lock.js': ['process.kill(meta.pid, 0);'],
   'src/utils/engine-lock.js': ['process.kill(meta.pid, 0);'],
-  'src/utils/session-lock.js': ['process.kill(pid, 0);'],
   'src/utils/process-record.js': ['kill: deps.kill || ((p) => process.kill(p, 0)),'],
   // the heartbeat's liveness probe of an engine it owns (signal 0, the recorded pid).
   'src/utils/process-record-own.js': ['const kill = (deps && deps.kill) || ((p) => process.kill(p, 0));'],

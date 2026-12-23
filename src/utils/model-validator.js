@@ -7,7 +7,7 @@
  */
 
 const readline = require('readline');
-const { loadConfig, saveConfig, getConfigPath } = require('./config');
+const { loadConfigForWrite, saveConfig, getConfigPath } = require('./config');
 
 /** Alias-to-search-term mapping for filtering provider model lists */
 const ALIAS_SEARCH_TERMS = {
@@ -90,7 +90,7 @@ async function promptRouteSelection(selectionResult, alias) {
   const newModel = chosen.model;
 
   if (alias) {
-    let config = loadConfig();
+    let config = loadConfigForWrite();
     if (!config) {
       const fs = require('fs');
       const configPath = getConfigPath();
@@ -135,9 +135,10 @@ async function validateAgainstCatalog(resolvedModel, alias) {
   if (!catalog || catalog.length === 0) { return resolvedModel; }
 
   // Only enforce when the OpenRouter catalog is actually present. If the fetch
-  // was unavailable (e.g. no key reached the fetcher) the catalog won't contain
-  // any openrouter/* ids — degrade gracefully instead of false-rejecting.
-  if (!catalog.some(m => m.id.startsWith('openrouter/'))) { return resolvedModel; }
+  // was unavailable (e.g. no key reached the fetcher) the catalog holds no
+  // openrouter/* ids, or only carried (non-authoritative) ones — degrade
+  // gracefully instead of false-rejecting.
+  if (!catalog.some(m => m.id.startsWith('openrouter/') && m.authoritative !== false)) { return resolvedModel; }
 
   if (catalog.some(m => m.id === resolvedModel)) { return resolvedModel; }
 

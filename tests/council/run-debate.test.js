@@ -878,8 +878,8 @@ describe('runDebate — re-vote repair branch', () => {
       const script = {
         solos: {
           'r-d1': { wave: wave([leg('gemini', defended)]), leg: leg('gemini', defended) },
-          // The repair, launched solo to the SAME judge (waveId `${waveId}-${judge}r`).
-          'r-rv-gptr': { wave: wave([leg('gpt', repaired)]), leg: leg('gpt', repaired) },
+          // The repair, launched solo to the SAME judge (waveId `${waveId}-<judge index>r`).
+          'r-rv-1r': { wave: wave([leg('gpt', repaired)]), leg: leg('gpt', repaired) },
         },
         // gpt's first attempt is ALIVE (status complete, non-empty summary) but carries no
         // parseable json block — the only way into the repair branch. qwen parses cleanly.
@@ -891,7 +891,7 @@ describe('runDebate — re-vote repair branch', () => {
       // registered (abort-cascade guard) BEFORE the leg went in flight.
       const launchers = {
         launchSolo: (opts) => {
-          if (opts.waveId === 'r-rv-gptr') { midRepairStage = stageOf('debate-revote'); }
+          if (opts.waveId === 'r-rv-1r') { midRepairStage = stageOf('debate-revote'); }
           return base.launchSolo(opts);
         },
         launchWave: (opts) => base.launchWave(opts),
@@ -900,11 +900,11 @@ describe('runDebate — re-vote repair branch', () => {
     });
 
     test('the repair waveId is registered on debate-revote BEFORE the repair leg goes in flight', () => {
-      expect(midRepairStage.waveIds).toContain('r-rv-gptr');
+      expect(midRepairStage.waveIds).toContain('r-rv-1r');
     });
 
     test('LC-12: the repair solo carries the unparseable re-vote it is repairing', () => {
-      const repairCall = launched.find(o => o.waveId === 'r-rv-gptr');
+      const repairCall = launched.find(o => o.waveId === 'r-rv-1r');
       expect(repairCall.prompt).toContain('prose only, no json block');
       expect(repairCall.prompt).toContain('YOUR PREVIOUS RE-VOTE');
       // #257 R-X29 CONTROL: a NON-promoted re-vote keeps the verbatim block,
@@ -952,7 +952,7 @@ describe('runDebate — re-vote repair branch', () => {
         solos: {
           'r-d1': { wave: wave([leg('gemini', defended)]), leg: leg('gemini', defended) },
           // The repair ALSO fails to parse — exhausted, per spec §5.7 only ONE repair is spent.
-          'r-rv-gptr': { wave: wave([leg('gpt', 'still no json block')]), leg: leg('gpt', 'still no json block') },
+          'r-rv-1r': { wave: wave([leg('gpt', 'still no json block')]), leg: leg('gpt', 'still no json block') },
         },
         waves: { 'r-rv': wave([leg('gpt', 'prose only, no json block'),
                                leg('qwen', revoteOut([{ id: 'A1', verdict: 'agree' }]))]) },
@@ -963,8 +963,8 @@ describe('runDebate — re-vote repair branch', () => {
 
     test('exactly ONE repair is attempted for the exhausted judge, never two', () => {
       const waveIds = launched.map(o => o.waveId);
-      expect(waveIds.filter(id => id === 'r-rv-gptr')).toHaveLength(1);
-      expect(waveIds.sort()).toEqual(['r-d1', 'r-rv', 'r-rv-gptr']);
+      expect(waveIds.filter(id => id === 'r-rv-1r')).toHaveLength(1);
+      expect(waveIds.sort()).toEqual(['r-d1', 'r-rv', 'r-rv-1r']);
     });
 
     test("the leg's conformance is 'unstructured', and the round degrades", () => {
@@ -1026,8 +1026,8 @@ describe('runDebate — a promoted re-vote is unparseable (#257 R-X23)', () => {
     }), { provisionalRecord: tally(input), tallyInput: input });
 
     // Exactly ONE repair for the promoted judge, never two.
-    expect(launched.filter(id => id === 'r-rv-gptr')).toHaveLength(1);
-    expect(launched.sort()).toEqual(['r-d1', 'r-rv', 'r-rv-gptr']);
+    expect(launched.filter(id => id === 'r-rv-1r')).toHaveLength(1);
+    expect(launched.sort()).toEqual(['r-d1', 'r-rv', 'r-rv-1r']);
     const gptLeg = result.revoteLegs.find(l => l.model === 'gpt');
     expect(gptLeg.conformance).toBe('unstructured');
     expect(result.degraded).toBe(true);
@@ -1045,7 +1045,7 @@ describe('runDebate — a promoted re-vote is unparseable (#257 R-X23)', () => {
     // DEBATEROWPROMOTEDDROPPED). qwen re-voted cleanly and is the non-promoted control.
     const revoteRows = result.debatedInput.runStats.filter(r => r.role === 'revote');
     expect(revoteRows.find(r => r.model === 'gpt')).toMatchObject(
-      { waveId: 'r-rv-gptr', conformance: 'unstructured', promoted: true });
+      { waveId: 'r-rv-1r', conformance: 'unstructured', promoted: true });
     expect('promoted' in revoteRows.find(r => r.model === 'qwen')).toBe(false);
     // #257 R-X30: no revote-gpt.md — a promoted re-vote is the judge's deliberation, not a
     // re-vote deliverable. qwen re-voted cleanly on the same wave, so its artifact is the
@@ -1087,13 +1087,13 @@ describe('runDebate — a promoted re-vote is unparseable (#257 R-X23)', () => {
     // none of the promoted judge's deliberation and no repair frame at all. The
     // byte-identity to the re-vote bundle is pinned in the next test; these are
     // the corollaries, kept here so a leak reds the OUTCOME test too.
-    expect(prompts['r-rv-gptr']).not.toContain('YOUR PREVIOUS RE-VOTE');
-    expect(prompts['r-rv-gptr']).not.toContain(gptFlip.trim());
-    expect(prompts['r-rv-gptr']).not.toContain('defense convincing');
-    expect(prompts['r-rv-gptr']).not.toContain('REASONING_ONLY');
+    expect(prompts['r-rv-1r']).not.toContain('YOUR PREVIOUS RE-VOTE');
+    expect(prompts['r-rv-1r']).not.toContain(gptFlip.trim());
+    expect(prompts['r-rv-1r']).not.toContain('defense convincing');
+    expect(prompts['r-rv-1r']).not.toContain('REASONING_ONLY');
     // R-X34: the withdrawn third arm, and the empty arm it was carved out of.
-    expect(prompts['r-rv-gptr']).not.toContain('written in the reasoning channel');
-    expect(prompts['r-rv-gptr']).not.toContain('Your previous re-vote response was empty');
+    expect(prompts['r-rv-1r']).not.toContain('written in the reasoning channel');
+    expect(prompts['r-rv-1r']).not.toContain('Your previous re-vote response was empty');
   });
 
   /**
@@ -1128,9 +1128,9 @@ describe('runDebate — a promoted re-vote is unparseable (#257 R-X23)', () => {
     expect(typeof wavePrompt).toBe('string');
     expect(wavePrompt.length).toBeGreaterThan(0);
     expect(fs.readFileSync(path.join(tmp, 'revote-bundle.md'), 'utf-8')).toBe(wavePrompt);
-    expect(prompts['r-rv-gptr']).toBe(wavePrompt);
+    expect(prompts['r-rv-1r']).toBe(wavePrompt);
     // …and it is NOT the defence brief that went to -d1: the relaunch is per STAGE.
-    expect(prompts['r-rv-gptr']).not.toBe(prompts['r-d1']);
+    expect(prompts['r-rv-1r']).not.toBe(prompts['r-d1']);
   });
 });
 
@@ -1165,10 +1165,10 @@ describe('runDebate — v4.7 D2/E4 debate rows: superseded pre-repair legs and f
     const result = await runDebate(ctxFor(tmp, {
       launchSolo: async (opts) => {
         if (opts.waveId === 'r-d1') { return { wave: wave([leg('gemini', defended, 'r-d1')]), leg: leg('gemini', defended, 'r-d1'), exitCode: 0 }; }
-        if (opts.waveId === 'r-rv-gptr') {
+        if (opts.waveId === 'r-rv-1r') {
           // A repair that LAUNCHED but never reached 'complete' (timeout) — the
           // real leg carries its own waveId, unlike a wholesale-dead wave.
-          const dead = { model: 'gpt', modelInput: 'gpt', status: 'timeout', summary: '', waveId: 'r-rv-gptr', durationMs: 5000, usage: null };
+          const dead = { model: 'gpt', modelInput: 'gpt', status: 'timeout', summary: '', waveId: 'r-rv-1r', durationMs: 5000, usage: null };
           return { wave: { status: 'timeout', legs: [dead] }, leg: dead, exitCode: 0 };
         }
         throw new Error(`unscripted solo waveId ${opts.waveId}`);
@@ -1187,7 +1187,7 @@ describe('runDebate — v4.7 D2/E4 debate rows: superseded pre-repair legs and f
     const primary = rows.find(r => r.role === 'revote');
     const repair = rows.find(r => r.role === 'repair');
     expect(primary).toMatchObject({ waveId: 'r-rv', conformance: 'unstructured' }); // primary stays on the ORIGINAL
-    expect(repair).toMatchObject({ waveId: 'r-rv-gptr', status: 'timeout', conformance: 'unstructured', wasChair: false });
+    expect(repair).toMatchObject({ waveId: 'r-rv-1r', status: 'timeout', conformance: 'unstructured', wasChair: false });
   });
 });
 
@@ -1443,7 +1443,7 @@ describe('runDebate — a promoted repair never supersedes real text (#257 R-X46
     expect(rows.find(r => r.role === 'revote')).toMatchObject({ waveId: 'r-rv', conformance: 'unstructured' });
     expect(rows.some(r => r.role === 'superseded')).toBe(false);
     expect(rows.find(r => r.role === 'repair')).toMatchObject(
-      { waveId: 'r-rv-gptr', conformance: 'unstructured', promoted: true });
+      { waveId: 'r-rv-1r', conformance: 'unstructured', promoted: true });
     expect(fs.readFileSync(path.join(tmp, 'revote-gpt.md'), 'utf-8')).toBe(REAL_BUT_UNPARSEABLE);
     // gpt's re-vote never parsed, so its Stage-2 dispute still stands.
     const doc = JSON.parse(fs.readFileSync(path.join(tmp, 'debate.json'), 'utf-8'));
@@ -1470,7 +1470,7 @@ describe('runDebate — a promoted repair never supersedes real text (#257 R-X46
     }), { provisionalRecord: tally(input), tallyInput: input });
 
     const rows = result.debatedInput.runStats.filter(r => r.model === 'gpt');
-    expect(rows.find(r => r.role === 'revote')).toMatchObject({ waveId: 'r-rv-gptr', promoted: true });
+    expect(rows.find(r => r.role === 'revote')).toMatchObject({ waveId: 'r-rv-1r', promoted: true });
     expect(rows.find(r => r.role === 'superseded')).toMatchObject({ waveId: 'r-rv', promoted: true });
     expect(rows.some(r => r.role === 'repair' || r.role === 'relaunch')).toBe(false);
   });
@@ -1775,7 +1775,7 @@ describe('runDebate — a promoted repair never supersedes real text (#257 R-X46
         overBudget: () => false });
 
       const rows = res.debatedInput.runStats.filter(r => r.model === 'gpt');
-      expect(rows.find(r => r.role === 'revote')).toMatchObject({ waveId: 'r-rv-gptr', promoted: true });
+      expect(rows.find(r => r.role === 'revote')).toMatchObject({ waveId: 'r-rv-1r', promoted: true });
       expect(rows.find(r => r.role === 'superseded')).toMatchObject({ waveId: 'r-rv', promoted: true });
       expect(rows.some(r => r.role === 'repair' || r.role === 'relaunch')).toBe(false);
       const why = ctx.degrade.all().find(n => n.channel === 'debate-degraded').why;
@@ -1906,7 +1906,7 @@ describe('runDebate — a promoted repair never supersedes real text (#257 R-X46
       // R-X46 case (i): the real relaunch IS the answer, so it supersedes.
       const rows = res.debatedInput.runStats.filter(r => r.model === 'gpt');
       expect(rows.find(r => r.role === 'revote')).toMatchObject(
-        { waveId: 'r-rv-gptr', conformance: 'unstructured' });
+        { waveId: 'r-rv-1r', conformance: 'unstructured' });
       expect('promoted' in rows.find(r => r.role === 'revote')).toBe(false);
       expect(rows.find(r => r.role === 'superseded')).toMatchObject({ waveId: 'r-rv', promoted: true });
       // The round still degrades — but no retry answered in a reasoning channel.
@@ -1937,7 +1937,7 @@ describe('runDebate — a promoted repair never supersedes real text (#257 R-X46
 
       const rows = res.debatedInput.runStats.filter(r => r.model === 'gpt');
       expect(rows.find(r => r.role === 'revote')).toMatchObject(
-        { waveId: 'r-rv-gptr', conformance: 'unstructured' });
+        { waveId: 'r-rv-1r', conformance: 'unstructured' });
       expect(rows.some(r => r.promoted === true)).toBe(false);
       expect(ctx.degrade.all().find(n => n.channel === 'debate-degraded').why).toBe(HEAD);
     });
@@ -2073,9 +2073,9 @@ describe('runDebate — twin bench: joins on the seat, launches on the alias', (
         'r-d1r': { wave: wave([leg('deepseek', bothDefended)]) },
         'r-d2': { wave: wave([leg('deepseek', bothDefended)]) },
         // One re-vote repair per twin judge — DISTINCT ids only once the repair
-        // id is built from the seat key (today both are `r-rv-deepseekr`).
-        'r-rv-deepseek-1r': { wave: wave([leg('deepseek', disputeBoth)]) },
-        'r-rv-deepseek-2r': { wave: wave([leg('deepseek', agreeBoth)]) },
+        // id is built from the leg's position in the wave (gpt is 1, deepseek#2 is 2, deepseek#1 is 3).
+        'r-rv-2r': { wave: wave([leg('deepseek', agreeBoth)]) },
+        'r-rv-3r': { wave: wave([leg('deepseek', disputeBoth)]) },
       },
       // The wave answers with one leg per disputing SEAT, in roster order
       // (gpt, deepseek#2, deepseek#1) — both twin legs alive-but-unparseable,
@@ -2123,7 +2123,7 @@ describe('runDebate — twin bench: joins on the seat, launches on the alias', (
 
   test('each twin judge gets its OWN re-vote repair id', () => {
     const repairIds = launched.map(o => o.waveId).filter(id => /^r-rv-.+r$/.test(id));
-    expect(repairIds.sort()).toEqual(['r-rv-deepseek-1r', 'r-rv-deepseek-2r']);
+    expect(repairIds.sort()).toEqual(['r-rv-2r', 'r-rv-3r']);
   });
 
   // R3-3 / Step 8: without a seat-named artifact both twins write the same file
@@ -3302,5 +3302,30 @@ describe('runCouncil --debate degradation → exit 2 (spec §5.7 / §6)', () => 
     expect(run.debate.outcome).toBe('ran');
     expect(appends).toBe(0);                                 // lens runs never feed the ledger (v4.0 gate)
     expect(fs.existsSync(path.join(tmp, 'tally.json'))).toBe(true);   // tally-final still written
+  });
+});
+
+describe('re-vote repair id is a valid task id for any seat key', () => {
+  test('dotted model id, two seats of it: each repair gets its own valid id', async () => {
+    const { validateTaskId } = require('../../src/utils/validators');
+    const tmp = mkTmp('run-revote-dotted-');
+    const bench = ['gpt-5.4', 'gpt-5.4'];
+    const seats = buildSeats(bench, null, null);
+    const judgeKeys = seats.map(s => s.id);
+    const ids = [];
+    const ctx = ctxFor(tmp, {
+      launchWave: async () => ({ exitCode: 0, wave: wave(bench.map((m, i) => leg(m, 'no block', 'r-rv', i + 1))) }),
+      launchSolo: async (opts) => {
+        ids.push(opts.waveId);
+        const l = leg('gpt-5.4', revoteOut([{ id: 'A1', verdict: 'agree' }]), opts.waveId);
+        return { wave: wave([l]), leg: l, exitCode: 0 };
+      },
+    }, bench);
+    const bundleFindings = [{ id: 'A1', severity: 'major', amended: false, claim: 'c', argument: 'a' }];
+
+    await runRevoteWave(ctx, judgeKeys, bundleFindings, seats, aliasOfFor(seats));
+
+    expect(ids).toEqual(['r-rv-1r', 'r-rv-2r']);
+    for (const id of ids) { expect(validateTaskId(id).valid).toBe(true); }
   });
 });

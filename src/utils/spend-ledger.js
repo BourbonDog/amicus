@@ -5,12 +5,11 @@
  * @module spend-ledger
  * Cross-run cost ledger (B24). One JSONL row per completed RUN, appended at
  * the same points the per-run `usage` block is already resolved and written
- * into that run's own `metadata.json` (src/utils/pricing.js resolveUsage):
- * currently `start` (src/sidecar/start.js, mode headless|interactive) and
- * each fanout leg (src/sidecar/fanout-leg.js, mode leg). `continue`/`resume`
- * do NOT currently call resolveUsage at all — no usage block exists at their
- * finalize points to append here either, a pre-existing gap outside this
- * module's scope (see the B24 task report for the inventory).
+ * into that run's own `metadata.json` (src/utils/pricing.js usageFromResult):
+ * `start` (src/sidecar/start.js, mode headless|interactive), a headless start
+ * the MCP server runs in its own process (src/mcp-server.js) and
+ * `continue`/`resume` (both through src/sidecar/reopen-spend.js), and each
+ * attempt of a fanout leg (src/sidecar/fanout-leg-fallback.js, mode leg).
  * `amicus spend` (src/cli-handlers-spend.js) reads this file to build a
  * cross-run rollup; nothing else consumes it.
  *
@@ -46,9 +45,10 @@ const SPEND_LEDGER_FILE = 'spend-ledger.jsonl';
  * @param {string} opts.model resolved model id (or alias, if that's all the caller has)
  * @param {'headless'|'interactive'|'leg'} opts.mode
  * @param {{tokens:object, cost:{amount:number|null,currency:string,source:string},
- *   subtreeUnknown?:boolean}|null} opts.usage `subtreeUnknown` (v4.4.1 CA-2) is
- *   copied onto the row when truthy — this leg's own cost resolved, but a child
- *   session it spawned could not be priced, so the row's `cost` is a FLOOR
+ *   subtree?:object, subtreeUnknown?:boolean}|null} opts.usage `subtree` (what the
+ *   run's subagents spent, NOT part of `cost`) is copied onto the row when present.
+ *   `subtreeUnknown` (v4.4.1 CA-2) is copied when truthy — this leg's own cost
+ *   resolved, but a child session it spawned could not be priced, so the row is a FLOOR
  * @param {string} [opts.op] 'leg' | 'start' | 'continue' | 'resume'
  * @param {string} [opts.status] terminal status
  * @param {string} [opts.councilRunId] council run id (additive attribution)
@@ -114,6 +114,9 @@ function appendSpend({ taskId, waveId, model, mode, usage,
     // `|| false`) so a pre-4.4.1 row and an ordinary row stay identical, matching
     // the linkage-field convention above.
     if (usage.subtreeUnknown) { row.subtreeUnknown = true; }
+    // Additive like the fields above (no schema-version bump): `cost` stays the run's own session,
+    // and the readers add this beside it (src/spend-query.js :: addCost).
+    if (usage.subtree) { row.subtree = usage.subtree; }
     fs.appendFileSync(path.join(dir, SPEND_LEDGER_FILE), JSON.stringify(row) + '\n');
   } catch (e) {
     logger.debug('spend-ledger append failed (best-effort, run unaffected)', { taskId, error: e.message });

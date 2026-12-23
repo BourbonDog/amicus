@@ -226,9 +226,10 @@ describe('the session lock: an existing lock file that is a link is refused, nev
     expect(snapshot(decoy)).toEqual(before);
   });
   test('control: a fresh lock is created, and a second acquire is refused as active', () => {
-    const { acquireLock } = require('../src/utils/session-lock');
+    const { acquireLock, releaseLock } = require('../src/utils/session-lock');
     acquireLock(dir, 'headless');
     expect(() => acquireLock(dir, 'headless')).toThrow(/Session already active/);
+    releaseLock(dir); // stops its refresh timer
   });
 });
 

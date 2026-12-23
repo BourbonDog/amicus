@@ -478,6 +478,33 @@ describe('runStage1', () => {
     expect(reviews[0].findingsUnverified).toBeUndefined();
   });
 
+  // A null entry is not an attempted finding, so it is not owed back by the repair.
+  const finding = (id, claim) => ({ id, severity: 'major', claim, location: 'l', rationale: 'r' });
+  const fenced = (findings) => '```json\n' + JSON.stringify({ overall: 'o', findings }) + '\n```';
+  const withNull = 'Prose about two problems.\n' + fenced([null, finding(2, 'a'), finding(3, 'b')]);
+
+  test('a null entry is not counted: the repair returning the two real findings is accepted', async () => {
+    const repaired = fenced([finding(1, 'a'), finding(2, 'b')]);
+    const { reviews } = await runStage1WithFixture({ original: withNull, repaired });
+    expect(reviews[0].conformance).toBe('repaired');
+    expect(reviews[0].findings).toHaveLength(2);
+    expect(reviews[0].repairRefused).toBeUndefined();
+  });
+
+  test('a null entry leaves no room for an invented third finding', async () => {
+    const repaired = fenced([finding(1, 'a'), finding(2, 'b'), finding(3, 'invented')]);
+    const { reviews } = await runStage1WithFixture({ original: withNull, repaired });
+    expect(reviews[0].findings).toEqual([]);
+    expect(reviews[0].repairRefused.detail).toBe('repair returned 3 findings, original attempted 2');
+  });
+
+  test('only a null entry: an empty repair is accepted, as a clean review', async () => {
+    const original = 'Prose.\n' + fenced([null]);
+    const { reviews } = await runStage1WithFixture({ original, repaired: fenced([]) });
+    expect(reviews[0].conformance).toBe('repaired');
+    expect(reviews[0].findings).toEqual([]);
+  });
+
   test('review F1: an unstructured seat that never emitted JSON carries NO refusal', async () => {
     const ctx = makeCtx({
       models: ['gemini'],

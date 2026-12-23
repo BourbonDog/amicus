@@ -243,7 +243,7 @@ describe('amicus_fanout / amicus_start pack wiring (source-text assertions, test
     // Locate the spawn-fallback pre-seed write by searching from the spawn invocation onward
     const spawnIdx = handler.indexOf('spawnSidecarProcess');
     const preSpawnSection = handler.slice(spawnIdx);
-    const metaWrite = preSpawnSection.slice(preSpawnSection.indexOf("'metadata.json'"));
+    const metaWrite = preSpawnSection.slice(preSpawnSection.indexOf('writePlaceholder('));
     // The window is a PROXIMITY bound — "in this write, not some later one" —
     // not a budget for the write's prose. Widened from 600 in v4.9 W12, which
     // added W1-M4's note to the same object literal and left `packRecord` at

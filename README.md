@@ -435,7 +435,7 @@ When you don't need a full council — just one other model's take — fork a co
 | `amicus start` | Launch a new session (interactive or `--no-ui`). |
 | `amicus fanout` | Run N models on the same prompt in parallel (headless). |
 | `amicus list` | Show previous sessions — shows the `--tag <t>` set at launch, `--search <q>` filters, `--limit <n>` caps the rows, `--all` spans every known project (council runs: current project only — the CLI says so in-table). |
-| `amicus resume` | Reopen a previous session with full history. |
+| `amicus resume` | Reopen a previous session with its history (with `--no-ui`: about the newest 80,000 tokens of it). |
 | `amicus continue` | Start a new session building on a previous one. |
 | `amicus read` | Output a session's summary / conversation / metadata. |
 | `amicus status <id>` | One-shot status for a session or fan-out wave (human or `--json`; `--wave <id>` alternative spelling). |

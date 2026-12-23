@@ -8,12 +8,20 @@
 'use strict';
 
 const { failJson, ERROR_CODES } = require('./error-doc');
-const { validateTaskId } = require('./validators');
+const { validateTaskId, flagValueError } = require('./validators');
 
 /** Shared --json requires --no-ui gate. Exits (never returns) on violation. */
 function requireNoUiForJson(args, useJson) {
   if (args.json && !args['no-ui']) {
     process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'Error: --json requires --no-ui' }));
+  }
+}
+
+/** Shared flag-value gate (validators.js :: flagValueError). Exits (never returns) on violation. */
+function requireValidFlagValues(args, useJson) {
+  const message = flagValueError(args);
+  if (message) {
+    process.exit(failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message }));
   }
 }
 
@@ -66,4 +74,4 @@ function packSaveVersionConflict(args) {
   };
 }
 
-module.exports = { requireNoUiForJson, requireValidTaskId, packSaveVersionConflict };
+module.exports = { requireNoUiForJson, requireValidFlagValues, requireValidTaskId, packSaveVersionConflict };

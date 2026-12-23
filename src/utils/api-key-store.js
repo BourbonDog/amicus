@@ -4,6 +4,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { writeFileAtomicFollowingLinks } = require('./atomic-write');
 const { validateApiKey, validateOpenRouterKey, VALIDATION_ENDPOINTS } = require('./api-key-validation');
 const { PROVIDER_ENV_MAP } = require('./provider-registry');
 // v4.2 (B2/D3): the .env line-merge logic lives once in env-raw-store.js. saveApiKey/
@@ -62,7 +63,7 @@ function parseEnvContent(content) {
 /**
  * Migrate a legacy key name in a .env file (best-effort, one-time).
  *
- * ⚠️ This writes with fs.writeFileSync and does NOT go through
+ * ⚠️ This writes on its own and does NOT go through
  * upsertEnvLine/deleteEnvLine, so the chokepoint guard does not reach it — it
  * asserts for itself (issue 212 / council review of PR 262, A2/D4). The throw
  * lands in this function's own best-effort catch, so a refused migration is a
@@ -80,9 +81,7 @@ function migrateEnvFileKey(envPath, oldName, newName, deps) {
     const re = new RegExp(`^${oldName}=`, 'm');
     const updated = content.replace(re, `${newName}=`);
     if (updated !== content) {
-      fs.writeFileSync(envPath, updated, { mode: 0o600 });
-      // Re-assert 0600 on the existing secrets file (writeFileSync mode is create-only).
-      try { fs.chmodSync(envPath, 0o600); } catch (_err) { /* perms best-effort */ }
+      writeFileAtomicFollowingLinks(envPath, updated, { mode: 0o600 });
     }
   } catch (_err) {
     // Best effort
@@ -91,26 +90,25 @@ function migrateEnvFileKey(envPath, oldName, newName, deps) {
 
 /**
  * Load .env file entries (auto-migrates legacy key names).
- * @param {object} [deps] forwarded to the migration's issue-212 write guard
+ * @param {object} [deps] forwarded to the migration's issue-212 write guard;
+ *   `strict: true` THROWS when the file exists but cannot be read, instead of returning no entries
  */
 function loadEnvEntries(deps) {
   const envPath = getEnvPath();
   let fileEntries = new Map();
   try {
-    if (fs.existsSync(envPath)) {
-      const content = fs.readFileSync(envPath, 'utf-8');
-      fileEntries = parseEnvContent(content);
-      // Auto-migrate legacy key names
-      for (const [oldName, newName] of Object.entries(LEGACY_KEY_NAMES)) {
-        if (fileEntries.has(oldName) && !fileEntries.has(newName)) {
-          fileEntries.set(newName, fileEntries.get(oldName));
-          fileEntries.delete(oldName);
-          migrateEnvFileKey(envPath, oldName, newName, deps);
-        }
+    fileEntries = parseEnvContent(fs.readFileSync(envPath, 'utf-8'));
+    // Auto-migrate legacy key names
+    for (const [oldName, newName] of Object.entries(LEGACY_KEY_NAMES)) {
+      if (fileEntries.has(oldName) && !fileEntries.has(newName)) {
+        fileEntries.set(newName, fileEntries.get(oldName));
+        fileEntries.delete(oldName);
+        migrateEnvFileKey(envPath, oldName, newName, deps);
       }
     }
-  } catch (_err) {
-    // Ignore read errors
+  } catch (err) {
+    // A missing file is empty; other read errors are ignored unless the caller is about to act on "no key".
+    if (deps && deps.strict && err.code !== 'ENOENT') { throw err; }
   }
   return fileEntries;
 }
@@ -126,11 +124,11 @@ function resolveKeyValue(fileEntries, envVar) {
 
 /**
  * Read API key availability from .env file and process.env
+ * @param {Map<string, string>} [entries] an earlier loadEnvEntries() result, to avoid a second read
  * @returns {{openrouter: boolean, google: boolean, openai: boolean, anthropic: boolean, deepseek: boolean}}
  */
-function readApiKeys() {
+function readApiKeys(entries = loadEnvEntries()) {
   const result = { openrouter: false, google: false, openai: false, anthropic: false, deepseek: false };
-  const entries = loadEnvEntries();
   for (const [provider, envVar] of Object.entries(PROVIDER_ENV_MAP)) {
     if (resolveKeyValue(entries, envVar)) { result[provider] = true; }
   }
@@ -141,9 +139,8 @@ function readApiKeys() {
  * Read API key hints (masked prefixes) for UI display
  * @returns {{openrouter: string|false, google: string|false, openai: string|false, anthropic: string|false, deepseek: string|false}}
  */
-function readApiKeyHints() {
+function readApiKeyHints(entries = loadEnvEntries()) {
   const result = { openrouter: false, google: false, openai: false, anthropic: false, deepseek: false };
-  const entries = loadEnvEntries();
   for (const [provider, envVar] of Object.entries(PROVIDER_ENV_MAP)) {
     const key = resolveKeyValue(entries, envVar);
     if (key) {

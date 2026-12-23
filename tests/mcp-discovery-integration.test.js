@@ -230,8 +230,8 @@ describe('MCP buildMcpConfig Integration', () => {
       ]);
 
       // --exclude-mcp followed by --no-ui should NOT consume --no-ui as the value
-      // The parser falls through and sets --exclude-mcp as a boolean true
-      expect(Array.isArray(args['exclude-mcp'])).toBe(false);
+      // The missing name is kept as '' so the command refuses it (cli-number-flags.test.js)
+      expect(args['exclude-mcp']).toEqual(['']);
       expect(args['no-ui']).toBe(true);
     });
   });

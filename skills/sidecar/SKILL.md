@@ -283,8 +283,8 @@ The CLI validates all inputs **before** launching the sidecar. Invalid inputs fa
 | `--cwd` | If provided, directory must exist | `Error: --cwd path does not exist: <path>` |
 | `--session-id` | If explicit ID provided (not 'current'), must exist | `Error: --session-id '<id>' not found. Use 'amicus list' to see available sessions or omit --session-id for most recent.` |
 | `--agent` | If provided, must be non-empty | `Error: --agent cannot be empty` |
-| `--timeout` | Must be positive number | `Error: --timeout must be a positive number` |
-| `--context-turns` | Must be positive number | `Error: --context-turns must be a positive number` |
+| `--timeout` | Must be positive number (`0.5` is 30 seconds; `1h` is refused) | `Error: --timeout must be a positive number` |
+| `--context-turns` | Must be positive whole number | `Error: --context-turns must be a positive whole number` |
 | `--context-since` | Must match format: `30m`, `2h`, `1d` | `Error: --context-since must be in format: 30m, 2h, or 1d` |
 | `--gateway` | If provided, must be one of `auto`, `direct`, `openrouter` | `Error: --gateway must be one of: auto, direct, openrouter` |
 | API Key | The router must be able to resolve *some* usable key for the requested model (see below) | Reason sentence + fix hint, e.g. `No API key was found for this vendor via any gateway.` / `Add a provider key or an OpenRouter key.` |
@@ -390,7 +390,7 @@ parent, so there's nothing new to set); untagged sessions show blank.
 amicus resume <task_id>
 ```
 
-Reopens a previous session with full conversation history. Amicus continues in the **same** OpenCode session — all previous messages and tool state are preserved.
+Reopens a previous session with full conversation history. Amicus continues in the **same** OpenCode session — all previous messages and tool state are preserved. With `--no-ui` it runs in a new OpenCode session instead, which is sent only about the newest 80,000 tokens of the earlier conversation.
 
 **Use resume when:** You want to pick up exactly where you left off (e.g., re-examine findings, ask follow-up questions in the same conversation).
 

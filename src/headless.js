@@ -522,6 +522,7 @@ async function waitForServer(client, checkHealthFn, maxAttempts = 30) {
  *   property) — but a fallback nonce the prompt never advertised means the model can
  *   never legitimately produce it, so such a run can only ever complete via one of the
  *   non-fold-marker paths (idle/timeout/etc.), never a premature bare-marker fold.
+ * @param {string} [options.userLogEntry] - What conversation.jsonl records in place of userMessage (resume only)
  * @returns {Promise<object>} Result object with summary, completed, timedOut flags
  */
 async function runHeadless(model, systemPrompt, userMessage, taskId, project, timeoutMs = DEFAULT_TIMEOUT, agent, options = {}) {
@@ -577,9 +578,6 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
 
   // Use specified port, or 0 to let the OS auto-assign (enables parallel sessions)
   const port = options.port || 0;
-  if (port > 0) {
-    ensurePortAvailable(port);
-  }
 
   // Detect shared-server mode: caller provides client + server directly
   const externalServer = !!(options.client && options.server);
@@ -593,6 +591,9 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
     // Start OpenCode server using SDK (no CLI spawning required)
     logger.debug('Starting OpenCode server via SDK', { model, hasMcp: !!options.mcp, port });
     try {
+      if (port > 0) {
+        ensurePortAvailable(port); // throws on a busy port: the failed run below
+      }
       // Pass MCP config and port to server
       const serverOptions = { port };
       if (options.mcp) {
@@ -791,10 +792,11 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
       });
     }
 
-    // Log user message to conversation before sending
+    // Log user message to conversation before sending. A resume's message quotes this very file, so it is logged as a
+    // short entry instead: logging it in full doubled the file, and the next resume's prompt, every time.
     logMessage(conversationPath, {
       role: 'user',
-      content: userMessage,
+      content: options.userLogEntry || userMessage,
       timestamp: new Date().toISOString()
     });
 

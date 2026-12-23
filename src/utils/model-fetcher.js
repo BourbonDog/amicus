@@ -123,32 +123,6 @@ const PROVIDER_FETCH_CONFIG = {
 const FETCH_TIMEOUT_MS = 5000;
 
 /**
- * Fetch models from a single provider API
- * @param {string} provider - Provider name (openrouter, google, openai, anthropic, deepseek)
- * @param {string} key - API key
- * @returns {Promise<Array<{id: string, name: string, contextLength: number|null, pricing: {prompt: string|null, completion: string|null}|null}>>} Normalized model list
- */
-function fetchModelsFromProvider(provider, key) {
-  if (provider === 'anthropic') {
-    // No key -> hardcoded floor, no network. With a key -> try live, fall back to floor.
-    // Floor-fallback rows are tagged authoritative:false (#61 4.3) so classifyModel
-    // never hard-blocks a miss against a stale/hardcoded list -- it returns
-    // 'unknown' instead. Rows from a successful live fetch are NOT tagged (they
-    // are authoritative). Map to new objects; never mutate ANTHROPIC_MODELS in place.
-    if (!key) { return Promise.resolve(ANTHROPIC_MODELS.map(r => ({ ...r, authoritative: false }))); }
-    return fetchViaConfig('anthropic', key).then(rows =>
-      (rows.length > 0 ? rows : ANTHROPIC_MODELS.map(r => ({ ...r, authoritative: false }))));
-  }
-
-  const config = PROVIDER_FETCH_CONFIG[provider];
-  if (!config) {
-    return Promise.resolve([]);
-  }
-
-  return fetchViaConfig(provider, key);
-}
-
-/**
  * Perform the HTTPS fetch + normalize for a single configured provider,
  * REPORTING why it failed (issue #209). The four failure modes used to
  * collapse to a bare `[]`, which made a rejected fetch indistinguishable from
@@ -172,20 +146,12 @@ async function fetchViaConfigDetailed(provider, key) {
 }
 
 /**
- * Rows-only view of `fetchViaConfigDetailed`, preserving the historical
- * contract (`[]` on any failure) for existing callers.
- * @param {string} provider @param {string} key @returns {Promise<Array>}
- */
-function fetchViaConfig(provider, key) {
-  return fetchViaConfigDetailed(provider, key).then(r => r.rows);
-}
-
-/**
- * Per-provider fetch WITH failure reporting. Mirrors
- * `fetchModelsFromProvider`'s special cases exactly:
+ * Per-provider fetch WITH failure reporting. Special cases:
  *  - anthropic without a key: the hardcoded floor, no network, NOT a failure.
  *  - anthropic with a key that yields nothing: floor rows, failure reported.
  *  - unknown provider: no rows, not a failure (nothing was attempted).
+ * Floor rows are tagged authoritative:false (#61 4.3) so classifyModel returns
+ * 'unknown', never 'invalid', on a miss; live rows are not tagged.
  * @param {string} provider @param {string} key
  * @returns {Promise<{rows: Array, failure: object|null}>}
  */
@@ -235,37 +201,10 @@ async function fetchAllModelsDetailed(keys) {
   return { rows, failures };
 }
 
-/**
- * Group models by provider family for <optgroup> rendering
- * @param {Array<{id: string, name: string, contextLength: number|null, pricing: {prompt: string|null, completion: string|null}|null}>} models
- * @returns {Array<{family: string, models: Array<{id: string, name: string}>}>}
- */
-function groupModelsByFamily(models) {
-  if (models.length === 0) { return []; }
-
-  const groups = new Map();
-
-  for (const model of models) {
-    const prefix = model.id.split('/')[0];
-    const family = PROVIDER_FAMILY_NAMES[prefix] || prefix;
-    if (!groups.has(family)) {
-      groups.set(family, []);
-    }
-    groups.get(family).push(model);
-  }
-
-  return Array.from(groups.entries()).map(([family, familyModels]) => ({
-    family,
-    models: familyModels
-  }));
-}
-
 module.exports = {
-  fetchModelsFromProvider,
   fetchAllModelsDetailed,
   fetchModelsFromProviderDetailed,
   providersToFetch,
-  groupModelsByFamily,
   ANTHROPIC_MODELS,
   PROVIDER_FETCH_CONFIG,
   PROVIDER_FAMILY_NAMES

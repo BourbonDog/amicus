@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { SessionPaths } = require('./session-utils');
 const { writeFileAtomic } = require('../utils/atomic-write');
+const { isHeldByOther } = require('../utils/session-lock');
 
 /**
  * Create a crash handler that updates session metadata on error.
@@ -32,6 +33,12 @@ function installCrashHandler(taskId, project) {
       const metadata = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath));
 
       if (metadata.status !== 'running') {
+        return;
+      }
+
+      // The session is another live process's: marking it or removing its lock would break that run.
+      if (isHeldByOther(sessionDir)) {
+        process.stderr.write(`Error: ${err.message} (session ${taskId} is in use by another amicus process and was left as it is)\n`);
         return;
       }
 

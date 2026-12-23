@@ -66,6 +66,9 @@ async function handleLocalKey(entry, provider, args) {
   const envVar = entry.apiKeyEnv || deriveKeyEnv(provider);
 
   if (args.remove) {
+    // Loaded before the .env line goes: an unreadable config must stop here, with nothing changed.
+    const { loadConfigForWrite, saveConfig } = require('./utils/config');
+    const config = loadConfigForWrite() || {};
     removeRawEnv(envVar);
     // B3 (whole-branch review): clear the apiKeyEnv stamp too, not just the .env
     // line, so --remove is symmetric with `amicus key <token>` (which stamps
@@ -82,8 +85,6 @@ async function handleLocalKey(entry, provider, args) {
     // fully reverts the provider to the no-auth state it was in before `amicus
     // key <token>`. A user who wants the provider to require auth again can
     // reconfigure it (`provider add --bearer-env` or another `amicus key <token>`).
-    const { loadConfig, saveConfig } = require('./utils/config');
-    const config = loadConfig() || {};
     if (config.providers && Object.prototype.hasOwnProperty.call(config.providers, provider) &&
         config.providers[provider].apiKeyEnv) {
       delete config.providers[provider].apiKeyEnv;
@@ -115,6 +116,11 @@ async function handleLocalKey(entry, provider, args) {
   const { probeLocalProvider } = require('./utils/local-probe');
   const probe = await probeLocalProvider(entry, { timeoutMs: 2000, bearer: token });
 
+  // Loaded after the probe's wait (never save an older copy) and before the
+  // bearer is stored: an unreadable config must stop here, with nothing changed.
+  const { loadConfigForWrite, saveConfig } = require('./utils/config');
+  const config = entry.apiKeyEnv ? null : loadConfigForWrite();
+
   // M12: saveRawEnv validates envVar against /^[A-Z][A-Z0-9_]*$/ and returns
   // {success:false, error} WITHOUT throwing — bail BEFORE stamping apiKeyEnv
   // onto config, mirroring the direct-vendor check in cli-handlers.js.
@@ -125,13 +131,9 @@ async function handleLocalKey(entry, provider, args) {
   }
 
   // If the entry had no apiKeyEnv yet, stamp it so buildProviderModels interpolates it.
-  if (!entry.apiKeyEnv) {
-    const { loadConfig, saveConfig } = require('./utils/config');
-    const config = loadConfig() || {};
-    if (config.providers && Object.prototype.hasOwnProperty.call(config.providers, provider)) {
-      config.providers[provider].apiKeyEnv = envVar;
-      saveConfig(config);
-    }
+  if (config && config.providers && Object.prototype.hasOwnProperty.call(config.providers, provider)) {
+    config.providers[provider].apiKeyEnv = envVar;
+    saveConfig(config);
   }
 
   const msg = probe.status === 'ok'

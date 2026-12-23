@@ -15,7 +15,7 @@ const {
 
 function realDeps() {
   return {
-    loadConfig: () => require('./utils/config').loadConfig(),
+    loadConfig: () => require('./utils/config').loadConfigForWrite(), // both callers save what they load
     saveConfig: (c) => require('./utils/config').saveConfig(c),
     // Bearer persistence: saveRawEnv writes an arbitrary env-var NAME to the 0600
     // .env (re-exported from api-key-store). Named per the Task 10 DI contract.
@@ -92,6 +92,8 @@ async function doAdd(id, args, d) {
     d.warn(`Note: '${id}' shadows an OpenRouter vendor namespace for bare model ids. ` +
       `Use openrouter/${id}/... to reach OpenRouter.`);
   }
+  // Loaded before the bearer is stored: an unreadable config must stop here, with nothing changed.
+  const config = d.loadConfig() || {};
   // Persist the bearer FIRST so a rejected env-var name aborts before we write config.
   // M12: saveRawEnv returns {success:false,error} WITHOUT throwing — mirror the
   // direct-vendor path (cli-handlers.js:156) and bail before saveConfig.
@@ -99,7 +101,6 @@ async function doAdd(id, args, d) {
     const saved = d.saveApiKey(built.entry.apiKeyEnv, built.bearerValue);
     if (saved && saved.success === false) { d.warn(saved.error); return 1; }
   }
-  const config = d.loadConfig() || {};
   config.providers = config.providers || {};
   config.providers[id] = v.normalized;
   // B7/D4: do NOT seed config.default here. A bare id is unresolvable by resolveModel
@@ -115,7 +116,9 @@ async function doAdd(id, args, d) {
       const catalog = probe.models.map((mid) => ({ id: mid, pricing: v.normalized.pricing, local: true }));
       const { summaryLine } = await d.runDefault(id, { interactive: false, catalog });
       if (summaryLine) { d.print(summaryLine); }
-    } catch { /* picker is best-effort; a bug here must never fail an already-saved add */ }
+    } catch (err) { // picker is best-effort; a failure here must never fail an already-saved add
+      d.warn(`Note: couldn't set a default model for '${id}' (${err.message})`);
+    }
   } else {
     d.warn(`Added '${id}' but the endpoint was unreachable — check the server and run \`amicus provider test ${id}\`.`);
   }
@@ -155,7 +158,6 @@ function doRemove(id, args, d) {
   delete providers[id];
   if (config.default === id) { delete config.default; }
   if (config.aliases && Object.prototype.hasOwnProperty.call(config.aliases, id)) { delete config.aliases[id]; }
-  d.saveConfig(config);
 
   // Flow-gap fix (post-Task-11-review): the old hint ("remove it with `amicus key
   // <id> --remove`") pointed at a command that fails the instant the config entry
@@ -175,6 +177,8 @@ function doRemove(id, args, d) {
       bearerRemoved = true;
     }
   }
+  // Saved AFTER the bearer: if that delete fails (it throws), nothing has changed and `remove` can be re-run.
+  d.saveConfig(config);
 
   if (args.json) {
     d.emitJson({ ok: true, removed: id, bearerRemoved });

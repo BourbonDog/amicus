@@ -29,11 +29,8 @@ function applyTemplate({ templateRef, prompt, artifactFile, varList, project }) 
   }
 
   const vars = {};
-  // F4 (Task-5 review): parseArgs' inline `--var=k=v` form takes the single-value
-  // branch, not the array-accumulation one, so varList arrives as a bare string
-  // instead of a one-element array — wrap it rather than let `for..of` iterate
-  // its characters. parseArgs itself is unchanged (plan-mandated, shared with
-  // --exclude-mcp); this coercion is the seam that absorbs both shapes.
+  // A bare `--var` (no value) parses as `true`, not an array: wrap a non-array so it is
+  // refused as a bad entry below instead of throwing in `for..of`.
   const varArr = Array.isArray(varList)
     ? varList
     : (varList !== undefined && varList !== null) ? [varList] : [];

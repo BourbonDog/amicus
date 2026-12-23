@@ -36,7 +36,7 @@ function runSave(name, modelsArg, useJson) {
     return failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'a council needs at least 2 members',
       hint: 'pass --models with 2 or more comma-separated aliases or provider/model IDs' });
   }
-  const { getEffectiveAliases, loadConfig, saveConfig, getCouncil } = require('../utils/config');
+  const { getEffectiveAliases, loadConfigForWrite, saveConfig, getCouncil } = require('../utils/config');
   const aliases = getEffectiveAliases();
   const unresolved = members.filter(m => !m.includes('/') && !aliases[m]);
   if (unresolved.length) {
@@ -46,10 +46,14 @@ function runSave(name, modelsArg, useJson) {
   }
   const overwritten = !!getCouncil(name);
   const shadowsBuiltin = listBuiltinCouncilNames().includes(name);
-  const cfg = loadConfig() || {};
-  if (!cfg.councils) { cfg.councils = {}; }
-  cfg.councils[name] = members;
-  saveConfig(cfg);
+  try {
+    const cfg = loadConfigForWrite() || {};
+    if (!cfg.councils) { cfg.councils = {}; }
+    cfg.councils[name] = members;
+    saveConfig(cfg);
+  } catch (err) {
+    return failJson(useJson, { code: ERROR_CODES.INTERNAL, message: err.message });
+  }
   const doc = { ok: true, name, models: members, overwritten, shadowsBuiltin };
   process.stdout.write(useJson ? JSON.stringify(doc, null, 2) + '\n' : renderSave(doc));
   return 0;

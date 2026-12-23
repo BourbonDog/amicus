@@ -26,6 +26,7 @@ function mockAuthJson(content) {
 
 function mockAuthJsonMissing() {
   fs.existsSync.mockReturnValue(false);
+  fs.readFileSync.mockImplementation((p) => { throw Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' }); });
 }
 
 const {
@@ -194,7 +195,12 @@ describe('removeFromAuthJson', () => {
     fs.existsSync = jest.fn().mockReturnValue(false);
     fs.readFileSync = jest.fn();
     fs.writeFileSync = jest.fn();
+    fs.realpathSync = jest.fn((p) => p); // the write goes to the resolved path
+    // fs is mocked, so nothing is written: the made-up home paths count as temp ones for the test-run guard.
+    jest.spyOn(os, 'tmpdir').mockReturnValue(os.homedir());
   });
+
+  afterEach(() => { os.tmpdir.mockRestore(); });
 
   test('removes openrouter entry from auth.json', () => {
     mockAuthJson({
@@ -233,10 +239,11 @@ describe('removeFromAuthJson', () => {
     expect(fs.writeFileSync).not.toHaveBeenCalled();
   });
 
-  test('does not throw on malformed auth.json', () => {
+  test('reports a malformed auth.json instead of claiming the key is gone', () => {
     fs.existsSync.mockReturnValue(true);
     fs.readFileSync.mockReturnValue('invalid json');
-    expect(() => removeFromAuthJson('openrouter')).not.toThrow();
+    expect(() => removeFromAuthJson('openrouter')).toThrow(/could not be removed from OpenCode's auth\.json/);
+    expect(fs.writeFileSync).not.toHaveBeenCalled();
   });
 });
 

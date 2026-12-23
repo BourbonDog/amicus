@@ -31,8 +31,8 @@ function removeAlias(alias) {
   if (!alias || typeof alias !== 'string' || alias === 'null') {
     throw new Error(`Invalid alias name: '${alias}'. Alias name must be a non-empty string.`);
   }
-  const { loadConfig, saveConfig } = require('./config');
-  const config = loadConfig();
+  const { loadConfigForWrite, saveConfig } = require('./config');
+  const config = loadConfigForWrite();
   if (!config || !config.aliases || typeof config.aliases !== 'object' || !own(config.aliases, alias)) { return false; }
   delete config.aliases[alias];
   saveConfig(config);
@@ -79,8 +79,8 @@ function stampDismissal(config, dismissKey, now = new Date()) {
  * @param {Date} [now]
  */
 function recordDismissal(dismissKey, now = new Date()) {
-  const { loadConfig, saveConfig } = require('./config');
-  saveConfig(stampDismissal(loadConfig() || {}, dismissKey, now));
+  const { loadConfigForWrite, saveConfig } = require('./config');
+  saveConfig(stampDismissal(loadConfigForWrite() || {}, dismissKey, now));
 }
 
 module.exports = { removeAlias, readDismissals, stampDismissal, recordDismissal };

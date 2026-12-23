@@ -170,6 +170,22 @@ describe('continue/resume wiring: end-to-end spend-ledger + metadata.usage (Find
     expect(doc.usage.tokens.input).toBe(50);
   });
 
+  it('a resume whose metadata cannot be read for a moment after the run still saves the paid answer', async () => {
+    const dir = seedSession(projectDir, 'res0e2e9', { usage: { tokens: { input: 7 } } });
+    const files = require('../src/utils/run-file-read');
+    let spy;
+    runHeadless.mockImplementation(async () => {
+      spy = jest.spyOn(files, 'readSessionFileIfPresent').mockImplementationOnce(() => { throw Object.assign(new Error('EBUSY: busy'), { code: 'EBUSY' }); });
+      return { summary: 'PAID ANSWER', completed: true, timedOut: false, aborted: false, taskId: 'res0e2e9' };
+    });
+    try {
+      expect(await resumeSidecar({ taskId: 'res0e2e9', project: projectDir, headless: true, timeout: 5, json: true })).toBe(0);
+      expect(spy).toHaveBeenCalled();
+    } finally { spy.mockRestore(); runHeadless.mockReset(); }
+    expect(fs.readFileSync(path.join(dir, 'summary.md'), 'utf-8')).toBe('PAID ANSWER');
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf-8'))).toMatchObject({ status: 'complete', usage: { tokens: { input: 7 } } });
+  });
+
   it('timed-out continue writes a ledger row with status "timeout" (start.js vocabulary, not "timed-out")', async () => {
     seedSession(projectDir, 'old0e2e2');
     runHeadless.mockResolvedValue({

@@ -10,6 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { writeFileAtomicFollowingLinks } = require('./atomic-write');
 // Issue 212's test-run write guard. upsertEnvLine/deleteEnvLine below are the
 // chokepoint every .env writer funnels through, so the assertion belongs on
 // them (council review of PR 262, A2/D4). Its own module because these two files
@@ -41,10 +42,40 @@ function isBlankSecret(value) {
   return String(value).trim() === '';
 }
 
+/** A failed .env read or write, in words: which file, why, and what to do next. */
+function storeError(action, envPath, err) {
+  const wrapped = new Error(`Could not ${action} ${envPath} (${err.code || err.message}), so nothing was changed. ` +
+    'Close any program that is using the file, check its permissions, then try again.');
+  wrapped.code = err.code;
+  return wrapped;
+}
+
+/**
+ * The file's lines, or null when there is no file. Any other failure THROWS: writing on top of a file that
+ * could not be read would erase every key in it.
+ */
+function readEnvLines(envPath) {
+  try {
+    return fs.readFileSync(envPath, 'utf-8').split('\n');
+  } catch (err) {
+    if (err.code === 'ENOENT') { return null; }
+    throw storeError('read', envPath, err);
+  }
+}
+
+/** Atomic, link-following, 0600 (also tightens an existing wider file: the rename replaces it). */
+function writeEnvFile(envPath, content) {
+  try {
+    writeFileAtomicFollowingLinks(envPath, content, { mode: 0o600 });
+  } catch (err) {
+    throw storeError('write', envPath, err);
+  }
+}
+
 /**
  * Upsert `envVar=value` into the .env at envPath: preserve comments/other lines,
- * dedup by REPLACING an existing `<envVar>=` line rather than appending a second,
- * strip trailing blank lines before an append, write 0600 with a trailing newline.
+ * dedup by REPLACING the first `<envVar>=` line and dropping later ones (the reader
+ * keeps the LAST), strip trailing blank lines before an append, write 0600 with a trailing newline.
  * @param {string} envPath
  * @param {string} envVar
  * @param {string} value
@@ -58,70 +89,50 @@ function upsertEnvLine(envPath, envVar, value, deps) {
   const clean = String(value).replace(/[\r\n]/g, '');
   fs.mkdirSync(path.dirname(envPath), { recursive: true });
 
-  let lines = [];
-  try {
-    if (fs.existsSync(envPath)) {
-      lines = fs.readFileSync(envPath, 'utf-8').split('\n');
-    }
-  } catch (_err) {
-    // Start fresh
-  }
-
-  let found = false;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim().startsWith(envVar + '=')) {
-      lines[i] = `${envVar}=${clean}`;
-      found = true;
-      break;
-    }
-  }
-  if (!found) {
+  let lines = readEnvLines(envPath) || [];
+  const isThisKey = (line) => line.trim().startsWith(envVar + '=');
+  const first = lines.findIndex(isThisKey);
+  if (first === -1) {
     while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
       lines.pop();
     }
     lines.push(`${envVar}=${clean}`);
+  } else {
+    lines[first] = `${envVar}=${clean}`;
+    lines = lines.filter((line, i) => i === first || !isThisKey(line));
   }
 
-  fs.writeFileSync(envPath, lines.join('\n') + '\n', { mode: 0o600 });
-  // writeFileSync's mode only applies on CREATE; re-assert 0600 so an existing
-  // secrets file whose perms drifted is re-tightened. Best-effort (no-op on Windows).
-  try { fs.chmodSync(envPath, 0o600); } catch (_err) { /* perms best-effort */ }
+  writeEnvFile(envPath, lines.join('\n').replace(/\n*$/, '\n'));
   return clean;
 }
 
 /**
- * Remove any `envVar=` line from the .env at envPath (best-effort): preserves the
- * other lines, strips trailing blanks, writes 0600 with a trailing newline (or an
- * empty file when nothing remains). No-op when the file is absent.
+ * Remove any `envVar=` line from the .env at envPath: preserves the other lines,
+ * strips trailing blanks, writes 0600 with a trailing newline (or an empty file
+ * when nothing remains). No-op when the file is absent. THROWS when the file cannot
+ * be read or rewritten, so no caller can report a delete that did not happen.
  * @param {string} envPath
  * @param {string} envVar
  * @param {object} [deps] see isTestWriteToRealKeyStore (issue 212 guard)
  */
 function deleteEnvLine(envPath, envVar, deps) {
-  // OUTSIDE the try: this function is best-effort and swallows its own errors,
-  // which would eat the refusal and let the caller believe the delete happened.
   assertNotTestWriteToRealKeyStore(envPath, deps);
-  try {
-    if (fs.existsSync(envPath)) {
-      const lines = fs.readFileSync(envPath, 'utf-8').split('\n')
-        .filter((line) => !line.trim().startsWith(envVar + '='));
-      while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
-        lines.pop();
-      }
-      fs.writeFileSync(envPath, lines.length > 0 ? lines.join('\n') + '\n' : '', { mode: 0o600 });
-      try { fs.chmodSync(envPath, 0o600); } catch (_err) { /* perms best-effort */ }
-    }
-  } catch (_err) {
-    // Best-effort
+  const all = readEnvLines(envPath);
+  if (!all) { return; }
+  const lines = all.filter((line) => !line.trim().startsWith(envVar + '='));
+  while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
+    lines.pop();
   }
+  writeEnvFile(envPath, lines.length > 0 ? lines.join('\n') + '\n' : '');
 }
 
 /**
  * Write an arbitrary env-var line to the amicus .env (local-provider bearers).
  * Keyed on the env-var NAME directly (no PROVIDER_ENV_MAP), so it can persist
  * `LAB_API_KEY`, `VLLM_LAB_API_KEY`, ... Validates the name and returns
- * `{success:false, error}` WITHOUT throwing so callers can bail before saving a
- * config entry that references a rejected name. Mirrors the value into process.env.
+ * `{success:false, error}` for a rejected name or a blank value, so callers can bail before
+ * saving a config entry that references it. A .env that cannot be read or written THROWS
+ * (storeError), with nothing changed. Mirrors the value into process.env.
  * @param {string} envVar e.g. 'LAB_API_KEY'
  * @param {string} value bearer token
  * @param {object} [deps] see isTestWriteToRealKeyStore (issue 212 guard)

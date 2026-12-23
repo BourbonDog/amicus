@@ -67,7 +67,7 @@ async function handleCouncilRun(args, depsOverride = {}) {
   // --timeout is DEFAULTS-seeded to 15 (src/cli.js:31), so `!== undefined` proves
   // nothing; NaN is the real hole — it passes the `<= 0` guard below.
   if (explicitKeys.has('timeout') && (typeof args.timeout !== 'number' || !Number.isFinite(args.timeout))) {
-    // Do NOT echo args.timeout: parseArgs already ran parseInt, so a typed
+    // Do NOT echo args.timeout: parseArgs already ran Number(), so a typed
     // `--timeout abc` reads back as NaN and quoting it shows the user a value
     // they never typed. Boolean `true` (bare flag) has the same problem.
     return failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'Error: --timeout requires a number' });

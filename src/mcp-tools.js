@@ -249,7 +249,8 @@ function getTools() {
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     description:
       'Reopen a previous Amicus session with full conversation history ' +
-      'preserved. The session continues in the same OpenCode session. ' +
+      'preserved. A window resume continues in the same OpenCode session; with noUi: true a new one is started. ' +
+      'With noUi: true the model is sent only about the newest 80,000 tokens of the earlier conversation. ' +
       'Returns a task ID immediately — use amicus_wait to block until done ' +
       '(or poll amicus_status).' + NOTICES_NOTE,
     inputSchema: {

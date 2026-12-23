@@ -81,17 +81,30 @@ function writeCache(models, providerFailures, ceilingEnrichment) {
     models,
     // #209: which providers were ATTEMPTED and REJECTED for this fetch. Persisted
     // alongside the rows because it describes THESE rows -- a cache served later
-    // is still a catalog whose deepseek namespace is empty for a reason.
+    // is still a catalog whose deepseek rows are old (or missing) for a reason.
     providerFailures: Array.isArray(providerFailures) ? providerFailures : [],
     ceilingEnrichment: ceilingEnrichment || null,
   });
 }
 
+/** Is this a row of a provider that failed? */
+function isFrom(m, failures) {
+  return !!m && typeof m.id === 'string' && (failures || []).some(f => m.id.startsWith(`${f.provider}/`));
+}
+
+/**
+ * The cached rows of the providers that failed. Non-authoritative: a listed id is valid, but a miss must
+ * stay 'unknown' (classifyModel), never block a model released since the last good fetch.
+ */
+function carriedRows(models, failures) {
+  return (models || []).filter(m => isFrom(m, failures)).map(m => ({ ...m, authoritative: false }));
+}
+
 /**
  * Record a failed refresh attempt (#13): stamps lastRefreshAttempt/lastRefreshError
- * onto the existing cache document WITHOUT touching models/fetchedAt — the good
- * data (if any) stays byte-authoritative. With no prior cache, writes a doc that
- * carries only the outcome fields (no models/fetchedAt to report).
+ * onto the existing cache document. The cached models and fetchedAt stay; the rows
+ * of the providers that failed become non-authoritative (carriedRows). With no prior
+ * cache, writes a doc that carries only the outcome fields (no models/fetchedAt to report).
  * @param {string} reason short error-class string
  */
 function writeRefreshFailure(reason, providerFailures) {
@@ -103,8 +116,20 @@ function writeRefreshFailure(reason, providerFailures) {
   // an attempt that learned nothing must not erase a previous attempt's detail.
   if (Array.isArray(providerFailures) && providerFailures.length > 0) {
     doc.providerFailures = providerFailures;
+    if (Array.isArray(doc.models)) { doc.models = [...doc.models.filter(m => !isFrom(m, providerFailures)), ...carriedRows(doc.models, providerFailures)]; }
   }
   writeCacheDoc(doc);
+}
+
+/**
+ * A provider that failed this time keeps its previously cached rows; they replace
+ * any same-id fallback (the Anthropic floor). Providers not attempted are dropped.
+ */
+function keepFailedProviderRows(fetched, failures) {
+  const kept = carriedRows((readCache() || {}).models, failures);
+  if (kept.length === 0) { return fetched; }
+  const keptIds = new Set(kept.map(m => m.id));
+  return [...fetched.filter(m => !keptIds.has(m.id)), ...kept];
 }
 
 /**
@@ -113,7 +138,7 @@ function writeRefreshFailure(reason, providerFailures) {
  */
 async function refreshCatalog() {
   const keys = _readApiKeyValues();
-  const { rows: models, failures: providerFailures } = await _fetchAllModels(keys);
+  const { rows: fetched, failures: providerFailures } = await _fetchAllModels(keys);
   // The anthropic rows are a hardcoded zero-network floor: a result containing
   // ONLY them means every network provider failed. Treat that as a failed
   // refresh — never clobber a previously-good cache with the floor (the
@@ -121,15 +146,16 @@ async function refreshCatalog() {
   // ALSO excluded here — a localhost-only refresh (offline except loopback)
   // must not be counted as a successful network refresh, or it would clobber
   // a previously-good OpenRouter cache with a local-only catalog.
-  const networkRows = (models || []).filter(m =>
+  const networkRows = (fetched || []).filter(m =>
     m && typeof m.id === 'string' && !m.id.startsWith('anthropic/') && m.local !== true);
   if (networkRows.length === 0) {
-    const reason = (models || []).length > 0
+    const reason = (fetched || []).length > 0
       ? 'floor-only: all providers returned no network rows'
       : 'network-error: all providers unreachable';
     writeRefreshFailure(reason, providerFailures);
     return [];
   }
+  const models = keepFailedProviderRows(fetched, providerFailures);
   // #218 P3: fill direct-provider ceilings from models.dev AFTER the floor-only
   // check (a failed refresh is never enriched, so "stale cache stands" holds)
   // and IN PLACE on the fresh row objects, so `authoritative`/`local` ride

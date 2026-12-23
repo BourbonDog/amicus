@@ -291,6 +291,11 @@ describe('Resume Operations', () => {
       expect(result).toContain('## PREVIOUS CONVERSATION');
     });
 
+    it('strips a fold marker before the cap, so the cut never leaves half of one', () => {
+      const conversation = '[SIDECAR_FOLD:cafef00d12345678]' + 'x'.repeat(80000 * 4 - 10);
+      expect(buildResumeUserMessage('Task', conversation)).not.toContain('12345678]');
+    });
+
     it('strips a legacy bare fold marker from the replayed conversation', () => {
       const conversation = 'earlier summary\n[SIDECAR_FOLD]\nmore turns';
       const result = buildResumeUserMessage('', conversation);

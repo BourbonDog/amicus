@@ -38,7 +38,11 @@ function getConfigPath() {
   return path.join(getConfigDir(), 'config.json');
 }
 
-/** @returns {object|null} Parsed config data, or null if missing/invalid */
+/**
+ * For READ-ONLY callers: a failed read looks the same as "no config yet". A
+ * load that is followed by saveConfig must use loadConfigForWrite instead.
+ * @returns {object|null} Parsed config data, or null if missing/invalid
+ */
 function loadConfig() {
   const configPath = getConfigPath();
   try {
@@ -56,8 +60,33 @@ function loadConfig() {
 }
 
 /**
- * loadConfig() returns null for an unparseable file and callers do
- * `loadConfig() || {}` then saveConfig — so before overwriting, copy a
+ * The load half of every load -> change -> saveConfig. Null means there is
+ * nothing to keep: no file, an empty one, or an unparseable one (saveConfig
+ * keeps a copy of that). A file that is there but cannot be READ (EBUSY from an
+ * antivirus or sync client, EPERM) throws: `loadConfig() || {}` took that for
+ * "no config" and saved a near-empty file over the user's.
+ * @returns {object|null} Parsed config data, or null when there is none to keep
+ * @throws {Error} naming the file and the cause
+ */
+function loadConfigForWrite() {
+  const configPath = getConfigPath();
+  let content;
+  try {
+    content = fs.readFileSync(configPath, 'utf-8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') { return null; }
+    throw new Error(
+      `Could not read ${configPath} (${err.message}), so nothing was written to it. ` +
+      'Close any program that may be using the file, check that you may read it, then try again.'
+    );
+  }
+  if (!content.trim()) { return null; }
+  try { return JSON.parse(content); } catch { return null; }
+}
+
+/**
+ * loadConfigForWrite() returns null for an unparseable file and callers do
+ * `loadConfigForWrite() || {}` then saveConfig — so before overwriting, copy a
  * non-empty file that fails JSON.parse to config.json.corrupt-<ms>-<pid>-<hex>. Throws
  * (refusing the write) if the file exists but cannot be read or copied.
  * Same idea as model-validator.js's malformed-config refusal, in one place.
@@ -191,7 +220,7 @@ function resolveModel(modelArg) {
     if (effectiveAliases[modelArg] !== undefined) {
       const resolved = effectiveAliases[modelArg];
       if (!resolved || resolved === 'null') {
-        return autoRepairAlias(modelArg, config, DEFAULT_ALIASES, saveConfig);
+        return autoRepairAlias(modelArg, loadConfigForWrite, DEFAULT_ALIASES, saveConfig);
       }
       // Router (route-launch.js / gateway-router.js, #61) owns the
       // direct-vs-OpenRouter decision now — return the stored id verbatim.
@@ -222,7 +251,7 @@ function resolveModel(modelArg) {
   if (effectiveAliases[defaultValue] !== undefined) {
     const resolved = effectiveAliases[defaultValue];
     if (!resolved || resolved === 'null') {
-      return autoRepairAlias(defaultValue, config, DEFAULT_ALIASES, saveConfig);
+      return autoRepairAlias(defaultValue, loadConfigForWrite, DEFAULT_ALIASES, saveConfig);
     }
     // Router owns the direct-vs-OpenRouter decision now — return verbatim.
     return resolved;
@@ -687,13 +716,13 @@ function resolveGatewayMode(perCall) {
 
 /**
  * Persist the one-time direct-migration notice flag for a vendor (#61 Task
- * 5.1 — visible-migration guarantee). Best-effort: swallows any saveConfig
- * failure so a persistence hiccup never breaks the launch that triggered it.
+ * 5.1 — visible-migration guarantee). Best-effort: swallows any load or save
+ * failure (nothing is written then) so a persistence hiccup never breaks the launch that triggered it.
  * @param {string} vendor
  */
 function markMigrationNotified(vendor) {
   try {
-    const config = loadConfig() || {};
+    const config = loadConfigForWrite() || {};
     if (!config.routing || typeof config.routing !== 'object') { config.routing = {}; }
     if (!config.routing.migration_notified || typeof config.routing.migration_notified !== 'object') {
       config.routing.migration_notified = {};
@@ -730,13 +759,13 @@ function getWorkspaceAutoOpen() {
 
 /**
  * Persist the one-time onboarding-notice flag, preserving any other routing
- * keys (prefer, tier, migration_notified). Best-effort: swallows any
- * saveConfig failure so a persistence hiccup never breaks the command that
+ * keys (prefer, tier, migration_notified). Best-effort: swallows any load or
+ * save failure (nothing is written then) so a persistence hiccup never breaks the command that
  * triggered it (mirrors markMigrationNotified).
  */
 function markTierOnboarded() {
   try {
-    const config = loadConfig() || {};
+    const config = loadConfigForWrite() || {};
     if (!config.routing || typeof config.routing !== 'object') { config.routing = {}; }
     config.routing.tier_onboarded = true;
     saveConfig(config);
@@ -759,6 +788,7 @@ module.exports = {
   getConfigDir,
   getConfigPath,
   loadConfig,
+  loadConfigForWrite,
   saveConfig,
   getDefaultAliases,
   resolveModel,

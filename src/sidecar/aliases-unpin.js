@@ -48,7 +48,13 @@ function handleUnpin(rawName) {
   const { isCurated } = require('../utils/alias-state');
   const config = require('../utils/config');
   const defaults = config.getDefaultAliases();
-  const cfg = config.loadConfig();
+  let cfg;
+  try {
+    cfg = config.loadConfigForWrite();   // the guard below must not pass because the read failed
+  } catch (err) {
+    process.stderr.write(`Error: ${collapseExcerpt(err.message, 1000)}\n`);
+    return 1;
+  }
   if (cfg && cfg.default === name && !isCurated(name, defaults)) {
     process.stderr.write(`Error: '${safeFragment(name)}' is your default model (config.default) — pick another default first (amicus setup)\n`);
     return 1;

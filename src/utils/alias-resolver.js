@@ -12,28 +12,29 @@
  * Auto-repair a null alias by falling back to DEFAULT_ALIASES.
  * Updates config on disk and warns to stderr.
  * @param {string} alias - The alias name with null value
- * @param {object|null} config - Current config object
+ * @param {Function} loadConfigForWrite - loadConfigForWrite function reference
  * @param {object} defaultAliases - DEFAULT_ALIASES map
  * @param {Function} saveConfig - saveConfig function reference
  * @returns {string} Repaired model string
  * @throws {Error} If no default exists for this alias
  */
-function autoRepairAlias(alias, config, defaultAliases, saveConfig) {
+function autoRepairAlias(alias, loadConfigForWrite, defaultAliases, saveConfig) {
   const defaultModel = defaultAliases[alias];
   if (defaultModel) {
     process.stderr.write(
       `Notice: Auto-repaired null alias '${alias}' -> '${defaultModel}'\n`
     );
-    if (config && config.aliases) {
-      config.aliases[alias] = defaultModel;
-      try {
+    try {
+      const config = loadConfigForWrite();
+      if (config && config.aliases) {
+        config.aliases[alias] = defaultModel;
         saveConfig(config);
-      } catch (err) {
-        process.stderr.write(
-          `Notice: Could not persist repaired alias '${alias}' (${err.message}). ` +
-          'Using default for this session only.\n'
-        );
       }
+    } catch (err) {
+      process.stderr.write(
+        `Notice: Could not persist repaired alias '${alias}' (${err.message}). ` +
+        'Using default for this session only.\n'
+      );
     }
     return defaultModel;
   }

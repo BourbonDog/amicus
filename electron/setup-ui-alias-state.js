@@ -126,6 +126,7 @@ function buildAliasStateScript() {
   // ---- issue 238 Q9: what Finish writes for the Step 2 default ----
   var restoredDefault = null;     // cfg.default as restored by init (setup-ui.js), null on a fresh config
   var defaultTouched = false;     // a radio / route-pill / drill-down interaction happened this session
+  var touchedAliases = Object.create(null);   // aliases whose Step 2 drill-down or route pill the user used this session
   var stagedDismissals = [];      // "never ask again" keys the review section staged; Finish writes them
 
   // A Step 2 touch is a CHOICE only on the checked card (or the radio itself):
@@ -140,6 +141,7 @@ function buildAliasStateScript() {
   document.addEventListener('change', function(e) {
     var t = e.target;
     var pick = t && t.closest ? t.closest('.model-pick') : null;
+    if (pick) { touchedAliases[pick.getAttribute('data-alias')] = true; }
     if (t && (t.name === 'default-model' || (pick && touchesCheckedDefault(pick)))) {
       defaultTouched = true;
       // issue 238 Q9 ruling: setup-ui.js's OWN change handler already called
@@ -151,6 +153,7 @@ function buildAliasStateScript() {
   document.addEventListener('click', function(e) {
     var t = e.target;
     var pill = t && t.closest ? t.closest('.route-pill') : null;
+    if (pill) { touchedAliases[pill.getAttribute('data-alias')] = true; }
     // a click on an ALREADY-checked radio fires no change event, so it is recognised here too
     if (t && t.closest && (t.closest('input[name="default-model"]') || (pill && touchesCheckedDefault(pill)))) {
       defaultTouched = true;
@@ -208,6 +211,9 @@ function buildAliasStateScript() {
   // Finish button (F4: the review must never under-report the write).
   // collectAliasWrites is unchanged: it gets NO selected alias when the
   // default was merely restored, so its Step 2 stage does not run.
+  // A value init merely restored is NOT sent: the page's copy of the config is
+  // as old as this window, so re-sending it would revert a save made elsewhere
+  // since. A value the user set is sent even when it equals the loaded one.
   function finishPlan() {
     var r = document.querySelector('input[name="default-model"]:checked');
     var isCustom = !!window.customDefaultModel;
@@ -217,10 +223,17 @@ function buildAliasStateScript() {
     // gets no selected alias and the staged entry survives (issue 138's
     // decision #2 now stops at the alias editor).
     var selected = (!isCustom && r && defaultWasChosen() && !Object.prototype.hasOwnProperty.call(aliasEdits, r.value)) ? r.value : null;
+    var chosen = window.customDefaultModel || (r ? r.value : null);
+    var writes = foldShippedWrites(collectAliasWrites(selected, isCustom));
+    var own = Object.prototype.hasOwnProperty;
+    Object.keys(writes).forEach(function(k) {
+      var edited = own.call(aliasEdits, k) || own.call(touchedAliases, k) || (defaultTouched && k === selected);
+      if (!edited && own.call(savedAliases, k) && savedAliases[k] === writes[k]) { delete writes[k]; }
+    });
     return {
-      defaultModel: window.customDefaultModel || (r ? r.value : null),
+      defaultModel: chosen === restoredDefault && !defaultTouched ? null : chosen,   // null = leave it as it is on disk
       selected: selected,
-      writes: foldShippedWrites(collectAliasWrites(selected, isCustom)),
+      writes: writes,
       dismissals: stagedDismissals.slice(),
     };
   }`;

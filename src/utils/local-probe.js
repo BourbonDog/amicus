@@ -36,7 +36,8 @@ function getJson(url, { timeoutMs, bearer }) {
       });
       const timer = setTimeout(() => { req.destroy(); resolve({ status: 0 }); }, timeoutMs);
       req.on('error', () => { clearTimeout(timer); resolve({ status: 0 }); });
-      req.on('close', () => clearTimeout(timer));
+      // A drop after the headers raises no req 'error'; on a full answer res 'end' resolves first.
+      req.on('close', () => { clearTimeout(timer); resolve({ status: 0 }); });
     } catch {
       // Belt and braces: this module's contract is "never throws". Any other synchronous
       // throw we haven't explicitly enumerated (malformed input, etc.) must still resolve.

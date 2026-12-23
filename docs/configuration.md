@@ -690,7 +690,7 @@ amicus models --check           # audit your configured aliases against the cata
 
 - **24-hour TTL.** The catalog is fetched at most once per 24 hours. `amicus models --refresh` bypasses the TTL immediately.
 - **Keyless fetch.** The initial catalog fetch works without an API key — provider model lists are public. Keys are only needed when you actually launch a session.
-- **Floor-only refresh guard.** A background or offline `--refresh` can never clobber a good cache with an empty or truncated response. If the fresh fetch returns fewer models than the cached catalog, Amicus keeps the existing cache and logs a warning. This protects against transient network errors.
+- **A failed refresh keeps what you had.** If no provider returns network rows, the existing cache stands unchanged. If only some providers fail, each failed provider keeps its previously cached models while the others are updated, and the failure is recorded (`amicus models --check` reports it). A provider that was not asked, for example because you removed its key, is dropped.
 - **Catalog location.** `~/.config/amicus/model-catalog.json` — human-readable JSON; safe to inspect or delete (it rebuilds on next use).
 
 **Spend ledger.** Every completed run/leg appends one row to `~/.config/amicus/spend-ledger.jsonl` (tokens + resolved cost). `amicus spend` reads it for a cross-run rollup; safe to delete (starts fresh, loses history only).

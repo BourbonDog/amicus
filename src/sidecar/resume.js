@@ -16,6 +16,7 @@ const {
 } = require('./session-utils');
 const { acquireLock, releaseLock } = require('../utils/session-lock');
 const { noticeDroppedLevel } = require('./reopen-notices');
+const { RESUME_HEADING, formatForResume, capConversation } = require('./session-conversation');
 const { runHeadless } = require('../headless');
 const { extractNonceFromText, generateFoldNonce, stripFoldMarkers } = require('../utils/fold-marker');
 const { logger } = require('../utils/logger');
@@ -66,13 +67,14 @@ function buildResumeUserMessage(briefing, conversation) {
   const parts = [];
 
   if (conversation) {
-    parts.push('## PREVIOUS CONVERSATION\n');
+    parts.push(RESUME_HEADING);
     // v4.0 §9: the replay used to carry the previous turn's valid nonced
     // [SIDECAR_FOLD:<nonce>] marker verbatim (BACKLOG "Resume nonce-echo
-    // hazard"). Each run mints a fresh nonce so the stale marker could never
-    // fold the new run, but a wire-format token has no business riding into
-    // the new prompt — strip every marker line before embedding.
-    parts.push(stripFoldMarkers(conversation));
+    // hazard"). A resume reuses the original nonce (resumeSidecar below), so a
+    // stale marker the model repeats would fold the new run at once — strip
+    // every marker line before embedding, and before the cap, which could
+    // otherwise cut a marker in half and hide it.
+    parts.push(capConversation(stripFoldMarkers(conversation)));
     parts.push('\n---\n');
     parts.push('## RESUME\n');
     parts.push('You are resuming a previous session. Continue from where you left off.');
@@ -189,11 +191,14 @@ async function resumeSidecar(options) {
     const existingConversation = require('../utils/run-file-read').readSessionFileIfPresent(conversationPath) || ''; // a link reads as missing
 
     if (headless) {
-      const userMessage = buildResumeUserMessage(metadata.briefing || '', existingConversation);
+      const userMessage = buildResumeUserMessage(metadata.briefing || '', formatForResume(existingConversation));
       try {
         result = await runHeadless(
           metadata.model, resumePrompt, userMessage,
-          taskId, project, timeout * 60 * 1000, effectiveAgent, { mcp: mcpServers, nonce: foldNonce }
+          taskId, project, timeout * 60 * 1000, effectiveAgent, {
+            mcp: mcpServers, nonce: foldNonce,
+            userLogEntry: 'Session resumed: the model was asked to continue from where it left off.',
+          }
         );
       } catch (err) {
         if (!json) { throw err; }
@@ -221,6 +226,7 @@ async function resumeSidecar(options) {
           conversation: existingConversation,
           opencodeSessionId: metadata.opencodeSessionId,
           engineDb,
+          earlierSpend: require('./reopen-spend').earlierSpend(metadata), // `metadata`: as it was before this resume wrote `running`
           mcp: mcpServers,
           foldNonce
         }
@@ -240,6 +246,9 @@ async function resumeSidecar(options) {
     const { resolveTerminalState, stampBackstop } = require('./session-finalize');
     const terminal = resolveTerminalState(result);
     const metaPath = SessionPaths.metadataFile(sessionDir);
+    // An in-server start that ended meanwhile wrote its usage: not to be overwritten below. A failed read keeps the usage loaded at the start, never costs this run's answer.
+    try { const { usage: recorded } = loadSessionMetadata(sessionDir); if (recorded) { updatedMetadata.usage = recorded; } }
+    catch (err) { logger.error('Session metadata not re-read: a cost recorded meanwhile may be missing from it', { taskId, error: err.message }); }
     if (terminal.status === 'error') {
       updatedMetadata.status = 'error';
       updatedMetadata.reason = (result && result.error) ? String(result.error) : 'Incomplete';

@@ -252,7 +252,31 @@ function validateApiKey(model) {
   return { valid: true };
 }
 
+/**
+ * Flag values refused before any launch. Numbers: `--timeout 1h` is NaN (passes `<= 0`) and a bare
+ * flag is `true` (means 1); a value not typed (pack fill) may be a numeric string.
+ * A nameless --exclude-mcp would leave the unwanted server in.
+ * @param {object} args - parsed CLI args
+ * @returns {string|null} the error message, or null
+ */
+function flagValueError(args) {
+  for (const flag of ['timeout', 'context-turns', 'context-max-tokens', 'opencode-port', 'max-cost']) {
+    const value = args[flag];
+    const typed = !!(args.__explicit && args.__explicit.has(flag));
+    if (value === undefined || (!typed && (flag === 'opencode-port' || flag === 'max-cost'))) { continue; }
+    const n = value === true || (typed && typeof value !== 'number') ? NaN : Number(value);
+    const port = flag === 'opencode-port'; // 0 lets the system pick one
+    const whole = flag !== 'timeout' && flag !== 'max-cost'; // 2.5 turns would send the whole conversation (context-builder.js)
+    if ((whole && !Number.isInteger(n)) || !(port ? n >= 0 && n <= 65535 : Number.isFinite(n) && n > 0)) {
+      return `Error: --${flag} must be ${port ? 'a whole number from 0 to 65535 (0 picks a free port)' : `a positive ${whole ? 'whole ' : ''}number`}`;
+    }
+  }
+  const nameless = [].concat(args['exclude-mcp'] || []).some((name) => !String(name).trim());
+  return nameless ? 'Error: --exclude-mcp requires a server name' : null;
+}
+
 module.exports = {
+  flagValueError,
   VALID_AGENT_MODES,
   PROVIDER_KEY_MAP,
   VARIANT_LEVELS,

@@ -61,6 +61,19 @@ describe('CLI read fences prose channels (B03)', () => {
     expect(out).toContain('[assistant @');
   });
 
+  test('conversation mode prints tool lines and a missing timestamp readably', async () => {
+    const dir = writeSession('convtools1', { status: 'complete' });
+    fs.writeFileSync(path.join(dir, 'conversation.jsonl'), [
+      { role: 'assistant', toolCall: { name: 'read', input: { filePath: 'a.js' } }, timestamp: '2026-01-01T00:00:00.000Z' },
+      { role: 'tool', type: 'tool_result', content: 'file text' },
+    ].map((m) => `${JSON.stringify(m)}\n`).join('') + 'not json\n');
+    await readSidecar({ taskId: 'convtools1', conversation: true, project });
+    const out = logSpy.mock.calls.map(c => c[0]).join('\n');
+    expect(out).toContain('] Tool call: read {"filePath":"a.js"}');
+    expect(out).toContain('[tool @ ] Tool result: file text');
+    expect(out).not.toMatch(/undefined|Invalid Date/);
+  });
+
   test('wave human format wraps stdout in the fence', async () => {
     const waveDir = writeSession('wavefence2', { type: 'wave', status: 'partial', legs: ['wavefence2-1'] });
     fs.writeFileSync(path.join(waveDir, 'wave.json'), JSON.stringify({
