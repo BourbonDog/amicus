@@ -43,7 +43,8 @@ All notable changes to Amicus are documented here. Format follows
   wait's `hint` says that the status shown is an earlier run's.
 - **A session in use keeps its lock.** The lock expired after 30 minutes (headless) or two hours (a window), even while
   the session was running. The process that holds it now refreshes it every minute and removes only its own lock. A
-  computer that sleeps longer than that can still lose it.
+  computer that sleeps longer than that can still lose it. A lock file that cannot be read is no longer taken for an
+  abandoned one: the command stops and says why.
 - **The prompt of a headless `amicus resume` no longer about doubles with every resume.** The earlier conversation is
   sent as readable text, limited to about its newest 80,000 tokens, with a note when older messages were left out.
   Sessions that had already grown recover on their next resume. Tool calls no longer read as `undefined` in `continue`
@@ -57,7 +58,7 @@ All notable changes to Amicus are documented here. Format follows
   finding twice is asked to repair its answer instead of getting two votes; and the repair of a judge's second vote
   works for model ids that contain a dot.
 - **`--exclude-mcp=name` excludes the server.** The `=` form was ignored.
-- **A catalog refresh in which one provider fails keeps that provider's earlier models.** They never block a newer model
+- **A catalog refresh in which a provider fails keeps that provider's earlier models.** They never block a newer model
   of that provider, and `amicus models --check` and `amicus doctor` do not call an alias stale or drifted because of
   them, or rewrite one to them.
 - **A pack whose `contextTurns` or `contextMaxTokens` is not a positive whole number is refused.** A 0 dropped the whole

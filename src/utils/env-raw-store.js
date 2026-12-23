@@ -130,8 +130,9 @@ function deleteEnvLine(envPath, envVar, deps) {
  * Write an arbitrary env-var line to the amicus .env (local-provider bearers).
  * Keyed on the env-var NAME directly (no PROVIDER_ENV_MAP), so it can persist
  * `LAB_API_KEY`, `VLLM_LAB_API_KEY`, ... Validates the name and returns
- * `{success:false, error}` WITHOUT throwing so callers can bail before saving a
- * config entry that references a rejected name. Mirrors the value into process.env.
+ * `{success:false, error}` for a rejected name or a blank value, so callers can bail before
+ * saving a config entry that references it. A .env that cannot be read or written THROWS
+ * (storeError), with nothing changed. Mirrors the value into process.env.
  * @param {string} envVar e.g. 'LAB_API_KEY'
  * @param {string} value bearer token
  * @param {object} [deps] see isTestWriteToRealKeyStore (issue 212 guard)

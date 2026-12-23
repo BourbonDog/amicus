@@ -42,6 +42,8 @@ function finalizeSpendForReopen({ taskId, model, mode, op, result, status, proje
  * found. It has ended for certain when it wrote `completedAt` itself: a later resume's (`resumedAt`) and an idle
  * eviction's do not say so. With a null `goPid`, `completedAt` is all there is to go by. A record with no `goPid` key
  * at all is a CLI session's (the in-server start always writes the key): its process is gone, so nothing will record it.
+ * A headless CLI run writes its engine's `goPid` too, but stores its engine session id only once it has ended: cut off
+ * before that, a window resume reconnects to no engine session, so there are no earlier messages to ask this about.
  * A run records its cost where it writes `completedAt`. `running`, `crashed`, the bare `aborted` marker and
  * the crash handler's `error` never got there; the idle backstop writes `completedAt` but exits without a cost.
  * @param {object} metadata

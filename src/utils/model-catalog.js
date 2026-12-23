@@ -87,11 +87,24 @@ function writeCache(models, providerFailures, ceilingEnrichment) {
   });
 }
 
+/** Is this a row of a provider that failed? */
+function isFrom(m, failures) {
+  return !!m && typeof m.id === 'string' && (failures || []).some(f => m.id.startsWith(`${f.provider}/`));
+}
+
+/**
+ * The cached rows of the providers that failed. Non-authoritative: a listed id is valid, but a miss must
+ * stay 'unknown' (classifyModel), never block a model released since the last good fetch.
+ */
+function carriedRows(models, failures) {
+  return (models || []).filter(m => isFrom(m, failures)).map(m => ({ ...m, authoritative: false }));
+}
+
 /**
  * Record a failed refresh attempt (#13): stamps lastRefreshAttempt/lastRefreshError
- * onto the existing cache document WITHOUT touching models/fetchedAt — the good
- * data (if any) stays byte-authoritative. With no prior cache, writes a doc that
- * carries only the outcome fields (no models/fetchedAt to report).
+ * onto the existing cache document. The cached models and fetchedAt stay; the rows
+ * of the providers that failed become non-authoritative (carriedRows). With no prior
+ * cache, writes a doc that carries only the outcome fields (no models/fetchedAt to report).
  * @param {string} reason short error-class string
  */
 function writeRefreshFailure(reason, providerFailures) {
@@ -103,6 +116,7 @@ function writeRefreshFailure(reason, providerFailures) {
   // an attempt that learned nothing must not erase a previous attempt's detail.
   if (Array.isArray(providerFailures) && providerFailures.length > 0) {
     doc.providerFailures = providerFailures;
+    if (Array.isArray(doc.models)) { doc.models = [...doc.models.filter(m => !isFrom(m, providerFailures)), ...carriedRows(doc.models, providerFailures)]; }
   }
   writeCacheDoc(doc);
 }
@@ -110,13 +124,9 @@ function writeRefreshFailure(reason, providerFailures) {
 /**
  * A provider that failed this time keeps its previously cached rows; they replace
  * any same-id fallback (the Anthropic floor). Providers not attempted are dropped.
- * Carried rows are non-authoritative: a listed id is valid, but a miss must stay
- * 'unknown' (classifyModel), never block a model released since the last good fetch.
  */
 function keepFailedProviderRows(fetched, failures) {
-  const prefixes = (failures || []).map(f => `${f.provider}/`);
-  const kept = ((readCache() || {}).models || []).filter(m => m && typeof m.id === 'string' &&
-    prefixes.some(p => m.id.startsWith(p))).map(m => ({ ...m, authoritative: false }));
+  const kept = carriedRows((readCache() || {}).models, failures);
   if (kept.length === 0) { return fetched; }
   const keptIds = new Set(kept.map(m => m.id));
   return [...fetched.filter(m => !keptIds.has(m.id)), ...kept];

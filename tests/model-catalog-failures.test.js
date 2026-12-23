@@ -118,6 +118,21 @@ describe('model-catalog: provider failure reporting', () => {
     await expect(validateAgainstCatalog('openrouter/deepseek/new-model')).resolves.toBe('openrouter/deepseek/new-model');
   });
 
+  test('a refresh in which every provider failed does not block a new model either', async () => {
+    const prev = [{ id: 'google/not-attempted' }, { id: 'deepseek/old' }, { id: 'openrouter/deepseek/old' }];
+    fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({ schemaVersion: 2, fetchedAt: 1, models: prev }));
+    mockFetcher([], [{ provider: 'deepseek', reason: 'timeout' }, { provider: 'openrouter', reason: 'timeout' }]);
+    const { refreshCatalog, readCache } = require('../src/utils/model-catalog');
+    const { classifyModel } = require('../src/utils/model-classification');
+    expect(await refreshCatalog()).toEqual([]);
+    const cache = readCache();
+    expect([cache.fetchedAt, cache.models.map(m => m.id).sort()]).toEqual([1, prev.map(m => m.id).sort()]);
+    expect(classifyModel('deepseek/old', 'direct', cache)).toBe('valid');
+    expect(classifyModel('deepseek/new-model', 'direct', cache)).toBe('unknown');
+    expect(classifyModel('openrouter/deepseek/new-model', 'openrouter', cache)).toBe('unknown');
+    expect(classifyModel('google/new-model', 'direct', cache)).toBe('invalid'); // nothing says this list is out of date
+  });
+
   test('reports no failures when every provider served', async () => {
     mockFetcher([{ id: 'openrouter/openai/gpt-5.6-terra', name: 'GPT' }], []);
     const { getCatalogInfo } = require('../src/utils/model-catalog');

@@ -82,10 +82,14 @@ function acquireLock(sessionDir, mode) {
     existingLock = JSON.parse(require('./run-file-read').readSessionFile(lockPath)); // no link, no FIFO, the file judged
   } catch (err) {
     // A lock the read helper refused (a link, a hard link or not a regular file that appeared after the checks) or
-    // could not read consistently (it kept changing: another acquirer at work) may be live: never replaced, the caller
-    // is told. Every other failure (content that does not parse, an empty file, a lock gone since the check, another
-    // read error) means a stale or unreadable lock, which is replaced, as it always was.
+    // could not read (it kept changing: another acquirer at work; or a read error, such as another program holding the
+    // file) may be live: never replaced, the caller is told. Content that does not parse, an empty file and a lock gone
+    // since the check mean a stale lock, which is replaced, as it always was.
     if (err && (err.linkRefused || err.inconsistent)) { throw new Error(lockUnreadSentence(err)); }
+    if (err && err.code && err.code !== 'ENOENT') {
+      throw new Error(`The session's ${LOCK_FILENAME} could not be read (${err.code}), so amicus does not replace it: another process may be `
+        + 'using the session. Close any program that holds the file, check that you may read it, then try again.');
+    }
     try { fs.unlinkSync(lockPath); } catch { /* already gone */ }
     createLock(lockPath, lockData);
     return;

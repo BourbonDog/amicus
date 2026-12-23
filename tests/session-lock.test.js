@@ -54,6 +54,19 @@ describe('SessionLock', () => {
     expect(() => acquireLock(tmpDir, 'headless')).not.toThrow();
   });
 
+  test.each(['EBUSY', 'EPERM', 'EACCES'])('a lock that cannot be read (%s) may be live: it is kept, and the caller is told', (code) => {
+    const lockPath = path.join(tmpDir, 'session.lock');
+    const theirs = JSON.stringify({ pid: process.ppid, timestamp: new Date().toISOString(), hostname: os.hostname(), mode: 'headless' });
+    fs.writeFileSync(lockPath, theirs);
+    const real = fs.openSync.bind(fs);
+    const spy = jest.spyOn(fs, 'openSync').mockImplementation((p, flags, ...rest) => {
+      if (p === lockPath && flags !== 'wx') { throw Object.assign(new Error(`${code}: injected`), { code }); }
+      return real(p, flags, ...rest);
+    });
+    try { expect(() => acquireLock(tmpDir, 'headless')).toThrow(new RegExp(`could not be read \\(${code}\\).*does not replace it`)); } finally { spy.mockRestore(); }
+    expect(fs.readFileSync(lockPath, 'utf-8')).toBe(theirs);
+  });
+
   test('releaseLock deletes lock file', () => {
     acquireLock(tmpDir, 'headless');
     releaseLock(tmpDir);
