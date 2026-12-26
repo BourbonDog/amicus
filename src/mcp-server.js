@@ -57,8 +57,8 @@ function elapsedMs(metadata) {
 const TERMINAL_STATUS_SET = new Set(['complete', 'aborted', 'timed-out']);
 
 const sharedServer = new SharedServerManager({ logger });
-/** In-server starts that are not yet a session: they use the engine too, so new keys must not close it under them (issue 374). */
-let pendingStarts = 0;
+/** In-server runs from their start until they settle, evicted ones included: new keys must not close the engine under them (issue 374). */
+let engineRuns = 0;
 
 /**
  * Resolve the project directory synchronously.
@@ -509,12 +509,11 @@ const handlers = {
     }
 
     if (sharedServer.enabled && input.noUi && isEngineReady() // never waits on engine preparation: else the spawn branch
-      && sharedServer.readyForCurrentKeys(pendingStarts)) { // last: it closes an idle engine that has old keys
+      && sharedServer.readyForCurrentKeys(engineRuns)) { // last: it closes an idle engine that has old keys
       // Shared server path: headless only, delegates to runHeadless()
       let sessionId;
-      let pending = 1;
-      const notPending = () => { pendingStarts -= pending; pending = 0; };
-      pendingStarts += pending;
+      let launched = false; // who ends the count: the catch below until the launch, the run's own finally after it
+      engineRuns += 1;
       try {
         // v4.5 decision 1 + Wave-1 fix (I1/I2): the template was already
         // rendered by the shared prepareForward call above — this path reuses
@@ -614,7 +613,6 @@ const handlers = {
             logger.warn('Failed to update evicted session metadata', { error: err.message });
           }
         });
-        notPending();
         const watchdog = sharedServer.getSessionWatchdog(sessionId);
 
         const timeoutMs = (input.timeout || 15) * 60 * 1000;
@@ -708,9 +706,11 @@ const handlers = {
           // in-chain step throws — otherwise a pending amicus_wait leaks its
           // waiter and the throw becomes an unhandled rejection. No-op if the
           // taskId was never registered or was already settled.
-          releaseLock(sessionDir); // first: a caller the settle wakes can resume at once
+          engineRuns -= 1;
+          releaseLock(sessionDir); // before the settle: a caller it wakes can resume at once
           settleInProcessRun(taskId);
         });
+        launched = true;
 
         // Return immediately
         // FIX 2 (#61 whole-branch review): surface the router's one-shot
@@ -731,7 +731,7 @@ const handlers = {
         sharedServerContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
         return { content: sharedServerContent };
       } catch (err) {
-        notPending();
+        if (!launched) { engineRuns -= 1; }
         logger.warn('Shared server path failed, falling back to spawn', { error: err.message });
         // Clean up partial shared server state before falling through
         if (sessionId) {

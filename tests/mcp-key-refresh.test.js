@@ -16,7 +16,7 @@ jest.mock('../src/utils/route-launch', () => ({
 const VAR = 'OPENROUTER_API_KEY';
 const START = { prompt: 'p', noUi: true, model: 'google/gemini-test' };
 const MOCKED = ['child_process', '../src/sidecar/session-utils', '../src/opencode-client', '../src/sidecar/context-builder',
-  '../src/prompt-builder', '../src/headless', '../src/mcp-notices', '../src/utils/auth-json', '../src/utils/env-loader'];
+  '../src/prompt-builder', '../src/headless', '../src/sidecar/session-finalize', '../src/mcp-wait', '../src/mcp-notices', '../src/utils/auth-json', '../src/utils/env-loader'];
 
 let tmp;
 let realEnv;
@@ -133,7 +133,7 @@ describe('a headless start and the shared engine\'s keys', () => {
     });
   });
 
-  // Named mutants PENDINGIGNORED (shared-server.js drops pendingStarts) and NOTCOUNTED (mcp-server.js never counts).
+  // Named mutants PENDINGIGNORED (shared-server.js drops engineRuns) and NOTCOUNTED (mcp-server.js never counts).
   test('a start that sees new keys while another is still creating its session spawns, and leaves that engine alone', async () => {
     setKey('fake-old');
     await withServer(async ({ start, spawn, engine }) => {
@@ -196,22 +196,102 @@ describe('a headless start and the shared engine\'s keys', () => {
     });
   });
 
-  // Named mutants LEAKONTHROW (the catch does not count down) and COUNTEDTWICE (it does so again after addSession).
+  /** Start one run and evict its session as the idle watchdog does. The run itself goes on. */
+  async function startAndEvict(start, engine) {
+    const { SharedServerManager } = require('../src/utils/shared-server');
+    const add = jest.spyOn(SharedServerManager.prototype, 'addSession');
+    engine.createSession = async () => 's-evicted';
+    const id = JSON.parse((await start()).content[0].text).taskId;
+    const manager = add.mock.contexts[0];
+    manager.getSessionWatchdog('s-evicted').onTimeout();
+    expect(manager.sessionCount).toBe(0);
+    engine.createSession = async () => 's-later';
+    return id;
+  }
+
+  // Named mutant UNTILSESSION: the run stops counting once addSession has returned.
+  test('a run whose session was evicted still holds the engine: new keys spawn, and replace the engine once it settles', async () => {
+    setKey('fake-old');
+    await withServer(async ({ start, spawn, engine, ready }) => {
+      const run = deferred();
+      engine.run = () => run.promise;
+      await startAndEvict(start, engine);
+
+      setKey('fake-new');
+      await start();
+      expect(engine.servers[0].close).not.toHaveBeenCalled();
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(spawn.mock.calls[0][2].env[VAR]).toBe('fake-new');
+
+      run.resolve({ completed: true, summary: 'done' });
+      await drain();
+      await start();
+      expect(engine.servers[0].close).toHaveBeenCalledTimes(1);
+      expect(engine.servers).toHaveLength(2);
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(ready.mock.calls).toEqual([[0], [1], [0]]);
+      await drain();
+    });
+  });
+
+  // Named mutant LATERELEASE: the count is released in a setImmediate, after the waiter is settled.
+  test('a caller that the end of the run wakes already gets the new engine', async () => {
+    setKey('fake-old');
+    let woken;
+    const settleInProcessRun = jest.fn(() => { if (woken) { woken.resolve(); } });
+    await withServer(async ({ start, spawn, engine, ready }) => {
+      const run = deferred();
+      engine.run = () => run.promise;
+      await start();
+      setKey('fake-new');
+      woken = deferred();
+      const next = woken.promise.then(() => start());
+      run.resolve({ completed: true, summary: 'done' });
+      await next;
+      expect(ready.mock.calls).toEqual([[0], [0]]);
+      expect(engine.servers).toHaveLength(2);
+      expect(spawn).not.toHaveBeenCalled();
+      await drain();
+    }, { '../src/mcp-wait': { settleInProcessRun } });
+  });
+
+  // Named mutants LEAKONTHROW (the catch does not count down) and LEAKONSETTLE (the finally does not).
   test.each([
-    ['the start succeeds', () => {}, 0],
+    ['the run succeeds', () => {}, 0],
+    ['the run rejects', (engine) => { engine.run = async () => { throw new Error('no run'); }; }, 0],
+    ['finalize throws', () => {}, 0, { '../src/sidecar/session-finalize': { finalizeHeadlessResult: () => { throw new Error('disk full'); } } }],
     ['ensureServer throws', (engine) => { engine.start = async () => { throw new Error('no engine'); }; }, 1],
     ['createSession throws', (engine) => { engine.createSession = async () => { throw new Error('no session'); }; }, 1],
     ['a step after addSession throws', (engine) => {
       let thrown = false;
       engine.notice = () => { if (thrown) { return { fields: {}, blocks: [] }; } thrown = true; throw new Error('no notice'); };
     }, 1],
-  ])('no start is counted as in progress once it has ended: %s', async (_name, arrange, spawned) => {
+    ['the run throws before it returns a promise', (engine) => { engine.run = () => { throw new Error('no launch'); }; }, 1],
+  ])('no run is counted once it has ended: %s', async (_name, arrange, spawned, extra = {}) => {
     await withServer(async ({ start, spawn, engine, ready }) => {
       arrange(engine);
       expect((await start()).isError).toBeFalsy();
       expect(spawn).toHaveBeenCalledTimes(spawned);
+      await drain();
       await start();
       expect(ready.mock.calls).toEqual([[0], [0]]);
+      await drain();
+    }, extra);
+  });
+
+  // Named mutant CATCHALWAYS: the catch counts down a run that was launched, and the finally does it again.
+  test('a throw after the launch does not end the count: the run is still going, and it is counted down once', async () => {
+    await withServer(async ({ start, engine, ready }) => {
+      const run = deferred();
+      engine.run = () => run.promise;
+      let calls = 0;
+      engine.notice = () => ({ fields: {}, blocks: calls++ ? [] : null }); // null: the reply built after the launch throws
+      await start();
+      await start();
+      run.resolve({ completed: true, summary: 'done' });
+      await drain();
+      await start();
+      expect(ready.mock.calls).toEqual([[0], [1], [0]]);
       await drain();
     });
   });
