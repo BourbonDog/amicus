@@ -870,7 +870,7 @@ const handlers = {
       }
       const unrecorded = metadata.status === 'running' ? () => null : waveDocLegs(sessionDir); // a leg with no session record
       const legs = legIds.map((legId) => {
-        let m = null; try { m = readMetadata(legId, cwd) || unrecorded(legId); } catch { /* a leg id the session door refuses: base fields */ }
+        let m = null; try { m = readMetadata(legId, owner) || unrecorded(legId); } catch { /* a leg id the session door refuses: base fields */ }
         const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...legReasonField(m), ...(agent ? lateErrorField(m) : {}) };
         try {
           const p = readProgress(getSessionDir(owner, legId));

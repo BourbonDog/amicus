@@ -261,6 +261,26 @@ describe('a wave of another project, found through the session index: its legs\'
     expect(JSON.stringify(legs)).not.toContain('not mine');
   });
 
+  // Named mutant INDEXWINS: the owner read from the session index, not from where the wave was found.
+  it('a copied project folder (the same wave and leg ids in both): the caller\'s own copy answers whole', async () => {
+    for (const [project, status, said] of [['a', 'running', 'in a'], ['b', 'complete', 'in b']]) { // b is recorded last
+      plant(project, 'own4', { type: 'wave', legs: ['own4-1'] });
+      plant(project, 'own4-1', { status }, said);
+    }
+    for (const [project, leg] of [['a', { status: 'running', latestPreview: 'in a' }], ['b', { status: 'complete', latestPreview: 'in b' }]]) {
+      expect((await status('own4', project)).legs).toEqual([expect.objectContaining(leg)]);
+    }
+  });
+
+  // The one way to mix them: the wave is only in the other project, a leg of the same id is in both.
+  // Named mutant LEGSTATUSUNDERCALLER: readMetadata(legId, cwd).
+  it('a leg id the caller\'s project also holds: status and progress both come from the wave\'s project', async () => {
+    plant('a', 'own5-1', { status: 'complete', model: 'm/a' }, 'in a');
+    plant('b', 'own5', { type: 'wave', legs: ['own5-1'] });
+    plant('b', 'own5-1', { model: 'm/b' }, 'in b');
+    expect((await status('own5', 'a')).legs).toEqual([expect.objectContaining({ status: 'running', model: 'm/b', latestPreview: 'in b', stalled: true })]);
+  });
+
   // Named mutant OWNERTWICE: a second sessionOwnerAndDir call in the cascade.
   it('the owner is resolved once, a crash included', async () => {
     plant('b', 'own3', { type: 'wave', pid: 999999991, legs: ['own3-1', 'own3-2'] });
