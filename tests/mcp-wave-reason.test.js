@@ -83,6 +83,18 @@ describe('amicus_status on a failed wave (issue 373)', () => {
     expect(doc.reason).toBe(`3 of 4 legs failed: deepseek/a: ${AUTH}; openrouter/b, openrouter/c: ${CREDITS}`);
   });
 
+  // Without AGENT_FACING, as `amicus status --json` and `amicus watch --json` call it: no boundary pass follows.
+  // Named mutant LEGROWCAPPED: lateErrorText(record.reason), which also caps and collapses.
+  test('a leg row\'s reason is redacted for the command line too, and otherwise whole', async () => {
+    const key = `sk-${'or-v1-'}${'0123456789abcdef'.repeat(4)}`;
+    const rest = `first line\nsecond  line ${'y'.repeat(2000)}`;
+    plant('w8', { type: 'wave', status: 'error', reason: 'own', legs: ['w8-1', 'w8-2'] });
+    plant('w8-1', { status: 'error', model: 'm/a', reason: `${key} ${rest}` });
+    plant('w8-2', { status: 'error', model: 'm/b', reason: rest });
+    const doc = JSON.parse((await handlers.amicus_status({ taskId: 'w8' }, tmp)).content[0].text);
+    expect(doc.legs.map((l) => l.reason)).toEqual([`<redacted> ${rest}`, rest]);
+  });
+
   describe('a leg that never routed has no session folder: its row comes from wave.json', () => {
     const { buildRoutingFailureLeg } = require('../src/sidecar/fanout-leg');
     const { buildWaveResult } = require('../src/utils/result-schema');
