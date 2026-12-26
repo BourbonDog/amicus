@@ -670,6 +670,25 @@ describe('SL-2: the Stage-1 once-only retry seam', () => {
     expect(r.deadLegs.map(l => l.modelInput)).toEqual(['b']);
   });
 
+  test('#372: a provider refusal after reasoning-only turns is quoted on the dead-leg note, after one retry', async () => {
+    const refusal = 'This request would exceed your available credits given your current in-flight requests. '
+      + 'Retry after in-flight requests settle, or add credits.';
+    // The leg document runHeadless now mints for that shape: an error leg, its thinking still the summary, no `promoted`.
+    const refused = (waveId, slot) => ({ ...deadLeg('b', 'error', refusal, waveId, slot), summary: review('thinking') });
+    const ctx = makeCtx({ models: ['a', 'b'] });
+    ctx.launchers.launchWave
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1',
+        legs: [usableLeg('a', 'abc123-s1', 1), refused('abc123-s1', 2)] }, exitCode: 0 })
+      .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1r1', legs: [refused('abc123-s1r1', 1)] }, exitCode: 0 });
+    const r = await runStage1(ctx);
+    expect(ctx.launchers.launchWave).toHaveBeenCalledTimes(2);
+    expect(r.reviews.map(v => v.model)).toEqual(['a']);
+    const notes = ctx._notes.filter(n => n.channel === 'dead-leg');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].why).toContain(refusal);
+    expect(notes[0].why).not.toContain('answered only in its reasoning channel');
+  });
+
   test('overBudget: no retry launch, degrade fields byte-identical to the pre-SL-2 text', async () => {
     // Reconciliation (Step 2): same off-bench mismatch as above.
     const ctx = makeCtx({ overBudget: () => true, models: ['a', 'b'] });

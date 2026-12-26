@@ -87,6 +87,16 @@ const msg = (id, { parts = [], finish = 'stop', tokens = { input: 5, output: 1, 
 const OPTS = { nonce: 'testnonce1234567', pollIntervalMs: 5, stableFinishedPolls: 1, stableIdlePolls: 2, usageSettlePolls: 0, noOutputBackstopMs: 1500 };
 const run = (opts = {}) => runHeadless('openrouter/moonshotai/kimi-k3', 'sys', 'user', 'task1234', '/proj', 60000, 'build', { ...OPTS, ...opts });
 
+/** #372: the credit refusal as the engine records it, on a message with no parts. */
+const REFUSED_402 = 'This request would exceed your available credits given your current in-flight requests. '
+  + 'Retry after in-flight requests settle, or add credits.';
+const refused = () => {
+  const m = msg('m2', { finish: undefined });
+  m.info.error = { name: 'APIError', data: { message: REFUSED_402 } };
+  return m;
+};
+const thought = (id) => msg(id, { parts: [{ id: `${id}:r`, type: 'reasoning', text: 'thinking…' }] });
+
 describe('#218 PR 3 — a leg whose provider stopped for length', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -213,6 +223,30 @@ describe('#218 PR 3 — a leg whose provider stopped for length', () => {
     expect(r.error).toContain('https://openrouter.ai/workspaces/default/keys/<redacted>');
     // The figures a reader needs are untouched — this is a redaction, not a scrub.
     expect(r.error).toContain('can only afford 56097');
+  });
+
+  it("a provider error after reasoning-only turns fails the leg with the provider's text (#372)", async () => {
+    const m1 = msg('m1', { finish: 'tool-calls', parts: [
+      { id: 'm1:r', type: 'reasoning', text: 'thinking…' },
+      { id: 'm1:c', type: 'tool', tool: 'read', state: { status: 'completed', input: {} } },
+    ] });
+    mockGetMessages.mockResolvedValue([m1, refused()]);
+    const r = await run();
+    expect(r.completed).toBe(false);
+    expect(r.error).toBe(REFUSED_402);
+    expect('promoted' in r).toBe(false);
+    expect('lateError' in r).toBe(false);
+    const progress = require('fs').writeFileSync.mock.calls.map((c) => String(c[1])).filter((t) => t.includes('"type":"progress"'));
+    expect(JSON.parse(progress.pop()).stage).toBe('error');
+  });
+
+  it('an error the leg recovered from leaves a reasoning-only answer complete and promoted (#372)', async () => {
+    mockGetMessages.mockResolvedValue([refused(), thought('m3')]);
+    const r = await run();
+    expect(r.completed).toBe(true);
+    expect(r.promoted).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect('lateError' in r).toBe(false);
   });
 
   it('the configured budget is named in the reason (seam: options._readOutputBudget)', async () => {
