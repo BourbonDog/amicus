@@ -26,6 +26,7 @@ const { projectConfigNotice } = require('./mcp-notices');
 const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
 const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
 const { notFoundResult } = require('./mcp-not-found');
+const { waveReason, legReasonField, FAILED_TERMINAL_STATUSES } = require('./mcp-wave-reason');
 const { writeSessionFile, createSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
@@ -45,15 +46,6 @@ function elapsedMs(metadata) {
     || new Date().toISOString();
   return durationBetween(metadata.createdAt, end) ?? 0;
 }
-
-// Non-complete terminal statuses: a run that ended in one of these failed (or
-// was stopped) and may have no usable summary. amicus_read surfaces
-// metadata.reason for these instead of a bare "No summary available" (#36).
-// 'timed-out' is the canonical single-session value persisted by
-// resolveTerminalState/finalizeHeadlessResult (session-finalize.js); 'timeout'
-// is the wave/leg value from statusFromResult (kept here for defensive
-// coverage); 'idle-timeout' is the shared-server idle-eviction value.
-const FAILED_TERMINAL_STATUSES = ['error', 'crashed', 'timeout', 'timed-out', 'idle-timeout', 'aborted'];
 
 // 15a.1: the statuses finalizeHeadlessResult's SUCCESS path can commit
 // (resolveTerminalState's complete/aborted/timed-out outcomes — never 'error',
@@ -817,7 +809,7 @@ const handlers = {
       const budget = require('./utils/leg-budget').legBudget(); // at most 256 leg ids from the record (utils/leg-budget.js)
       const legs = budget.legs(metadata.legs).map((legId) => {
         let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
-        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...(agent ? lateErrorField(m) : {}) };
+        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...legReasonField(m), ...(agent ? lateErrorField(m) : {}) };
         try {
           const p = readProgress(getSessionDir(cwd, legId));
           leg.messages = p.messages;
@@ -865,6 +857,7 @@ const handlers = {
                     path.join(getSessionDir(cwd, leg.taskId), 'metadata.json'),
                     JSON.stringify(legMeta, null, 2), { mode: 0o600 });
                   leg.status = 'crashed';
+                  leg.reason = legMeta.reason;
                 }
               }
             }
@@ -880,7 +873,7 @@ const handlers = {
         version: RUNNING_VERSION,
       });
       if (metadata.status === 'crashed' || metadata.status === 'error') {
-        response.reason = metadata.reason || 'Unknown error';
+        response.reason = waveReason(metadata, legs);
       }
       // Surface C (spec 4.3): additive read-time usage rollup + live marker.
       // sumWaveUsage tolerates legs with no usage (A8: cost-by-seat from
