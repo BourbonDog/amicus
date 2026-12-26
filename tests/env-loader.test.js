@@ -14,6 +14,8 @@ let loadCredentials;
 describe('env-loader', () => {
   let tmpDir;
   let originalEnv;
+  let authKeys;
+  let readAuthJsonKeys;
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sidecar-envloader-'));
@@ -28,10 +30,16 @@ describe('env-loader', () => {
     delete process.env.GEMINI_API_KEY;
     // Fresh require each test to avoid module caching
     jest.resetModules();
+    // os.homedir() is not moved by HOME inside jest, so an unmocked reader opens the real auth.json.
+    authKeys = {};
+    readAuthJsonKeys = jest.fn(() => authKeys);
+    jest.doMock('../src/utils/auth-json', () => ({ readAuthJsonKeys }));
+    expect(require('../src/utils/api-key-store').getEnvPath()).toBe(path.join(tmpDir, '.env'));
     loadCredentials = require('../src/utils/env-loader').loadCredentials;
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     process.env = originalEnv;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
@@ -151,6 +159,159 @@ describe('env-loader', () => {
     loadCredentials();
 
     expect(process.env.OPENROUTER_API_KEY).toBe('sk-or-from-file');
+  });
+
+  describe('refreshCredentials (issue 374)', () => {
+    let loader;
+    const writeEnv = (text) => fs.writeFileSync(path.join(tmpDir, '.env'), text, { mode: 0o600 });
+
+    beforeEach(() => { loader = require('../src/utils/env-loader'); });
+
+    it('replaces a key Amicus loaded when .env has a new one, and counts it', () => {
+      writeEnv('OPENROUTER_API_KEY=fake-old\n');
+      loader.loadCredentials();
+      expect(loader.credentialGeneration()).toBe(0);
+      writeEnv('OPENROUTER_API_KEY=fake-new\n');
+
+      expect(loader.refreshCredentials()).toBe(true);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-new');
+      expect(loader.credentialGeneration()).toBe(1);
+
+      writeEnv('OPENROUTER_API_KEY=fake-newer\n'); // a refreshed key is still Amicus's own
+      expect(loader.refreshCredentials()).toBe(true);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-newer');
+      expect(loader.credentialGeneration()).toBe(2);
+    });
+
+    it('does nothing when no source changed', () => {
+      writeEnv('OPENROUTER_API_KEY=fake-old\n');
+      authKeys = { google: 'fake-auth' };
+      loader.loadCredentials();
+
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-old');
+      expect(process.env.GOOGLE_GENERATIVE_AI_API_KEY).toBe('fake-auth');
+      expect(loader.credentialGeneration()).toBe(0);
+    });
+
+    it('never touches a key that was in the environment before the load', () => {
+      process.env.OPENROUTER_API_KEY = 'fake-shell';
+      writeEnv('OPENROUTER_API_KEY=fake-old\n');
+      loader.loadCredentials();
+      writeEnv('OPENROUTER_API_KEY=fake-new\n');
+
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-shell');
+    });
+
+    it('never touches a key that came from a legacy name in the environment', () => {
+      process.env.GEMINI_API_KEY = 'fake-legacy';
+      loader.loadCredentials();
+      writeEnv('GOOGLE_GENERATIVE_AI_API_KEY=fake-new\n');
+
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(process.env.GOOGLE_GENERATIVE_AI_API_KEY).toBe('fake-legacy');
+    });
+
+    it('sets a key added to .env after the load', () => {
+      loader.loadCredentials();
+      writeEnv('OPENAI_API_KEY=fake-added\n');
+
+      expect(loader.refreshCredentials()).toBe(true);
+      expect(process.env.OPENAI_API_KEY).toBe('fake-added');
+    });
+
+    it('falls back to auth.json when the key leaves .env', () => {
+      writeEnv('OPENROUTER_API_KEY=fake-old\n');
+      authKeys = { openrouter: 'fake-auth' };
+      loader.loadCredentials();
+      writeEnv('');
+
+      expect(loader.refreshCredentials()).toBe(true);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-auth');
+    });
+
+    it('deletes the variable when the key has left every source', () => {
+      writeEnv('OPENROUTER_API_KEY=fake-old\n');
+      loader.loadCredentials();
+      writeEnv('');
+
+      expect(loader.refreshCredentials()).toBe(true);
+      expect('OPENROUTER_API_KEY' in process.env).toBe(false);
+      expect(loader.credentialGeneration()).toBe(1);
+    });
+
+    it('never touches a variable something else changed after the load', () => {
+      writeEnv('OPENROUTER_API_KEY=fake-old\n');
+      loader.loadCredentials();
+      process.env.OPENROUTER_API_KEY = 'fake-other';
+      writeEnv('OPENROUTER_API_KEY=fake-new\n');
+
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-other');
+    });
+
+    it('changes nothing when .env exists but cannot be read', () => {
+      writeEnv('OPENROUTER_API_KEY=fake-old\n');
+      authKeys = { openrouter: 'fake-auth' };
+      loader.loadCredentials();
+      fs.rmSync(path.join(tmpDir, '.env'));
+      fs.mkdirSync(path.join(tmpDir, '.env')); // reading a folder fails with a code other than ENOENT
+
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-old');
+      expect(loader.credentialGeneration()).toBe(0);
+    });
+
+    it('keeps an auth.json key when auth.json exists but cannot be read', () => {
+      authKeys = { openrouter: 'fake-auth' };
+      loader.loadCredentials();
+      // The real reader's contract: only a strict read reports the failure.
+      readAuthJsonKeys.mockImplementation((opts) => {
+        if (opts && opts.strict) { throw new Error('unreadable'); }
+        return {};
+      });
+
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-auth');
+      expect(loader.credentialGeneration()).toBe(0);
+      expect(() => loader.loadCredentials()).not.toThrow(); // startup still tolerates it
+    });
+
+    it('reads nothing before loadCredentials() has run', () => {
+      writeEnv('OPENROUTER_API_KEY=fake-old\n');
+      const readFile = jest.spyOn(fs, 'readFileSync');
+
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(readFile.mock.calls.filter(([p]) => String(p).startsWith(tmpDir))).toEqual([]);
+      expect(readAuthJsonKeys).not.toHaveBeenCalled();
+      expect(process.env.OPENROUTER_API_KEY).toBeUndefined();
+    });
+
+    it('logs what changed by name, never by value, and stays quiet when nothing did', () => {
+      const { logger } = require('../src/utils/logger');
+      const logged = [];
+      for (const level of ['error', 'warn', 'info', 'debug']) {
+        jest.spyOn(logger, level).mockImplementation((...args) => { logged.push(JSON.stringify(args)); });
+      }
+      writeEnv('OPENROUTER_API_KEY=fake-old\nOPENAI_API_KEY=fake-gone\n');
+      loader.loadCredentials();
+      logged.length = 0;
+      loader.refreshCredentials();
+      expect(logged).toEqual([]);
+
+      writeEnv('OPENROUTER_API_KEY=fake-new\n');
+      loader.refreshCredentials();
+      fs.rmSync(path.join(tmpDir, '.env'));
+      fs.mkdirSync(path.join(tmpDir, '.env'));
+      loader.refreshCredentials();
+
+      const all = logged.join('\n');
+      expect(all).toContain('OPENROUTER_API_KEY');
+      expect(all).toContain('OPENAI_API_KEY');
+      expect(all).toContain('could not be read');
+      expect(all).not.toContain('fake-');
+    });
   });
 
   describe('integration with validateApiKey', () => {

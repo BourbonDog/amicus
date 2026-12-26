@@ -107,6 +107,68 @@ describe('readAuthJsonKeys', () => {
   });
 });
 
+describe('readAuthJsonKeys({ strict: true }) (issue 374)', () => {
+  const real = jest.requireActual('fs');
+  const saved = { XDG_DATA_HOME: process.env.XDG_DATA_HOME, APPDATA: process.env.APPDATA };
+  let dir;
+  let authPath;
+
+  // Real files, so every candidate is moved: a missing file under XDG_DATA_HOME falls through to the home folder.
+  beforeEach(() => {
+    dir = real.mkdtempSync(path.join(os.tmpdir(), 'auth-strict-'));
+    jest.spyOn(os, 'homedir').mockReturnValue(dir);
+    process.env.XDG_DATA_HOME = dir;
+    process.env.APPDATA = dir;
+    fs.existsSync = jest.fn(real.existsSync);
+    fs.readFileSync = jest.fn(real.readFileSync);
+    authPath = path.join(dir, 'opencode', 'auth.json');
+    real.mkdirSync(path.dirname(authPath));
+    for (const candidate of [resolveAuthJsonPath(), ...authJsonCandidates()]) {
+      expect(path.relative(dir, candidate).startsWith('..')).toBe(false);
+      expect(path.isAbsolute(path.relative(dir, candidate))).toBe(false);
+    }
+  });
+
+  afterEach(() => {
+    os.homedir.mockRestore();
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) { delete process.env[k]; } else { process.env[k] = v; }
+    }
+    real.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const strictError = () => {
+    try { readAuthJsonKeys({ strict: true }); } catch (err) { return err; }
+    return null;
+  };
+
+  test('throws on malformed content without quoting it; the default still returns {}', () => {
+    real.writeFileSync(authPath, 'fake-key-text {{');
+    const err = strictError();
+    expect(err).not.toBeNull();
+    expect(err.message).toContain('not valid JSON');
+    expect(`${err.stack} ${JSON.stringify(err)} ${err.cause}`).not.toContain('fake-key');
+    expect(readAuthJsonKeys()).toEqual({});
+  });
+
+  test('throws when the file exists but cannot be read; the default still returns {}', () => {
+    real.mkdirSync(authPath); // reading a folder fails with a code other than ENOENT
+    expect(strictError()).toMatchObject({ code: expect.stringMatching(/^E(?!NOENT)/) });
+    expect(readAuthJsonKeys()).toEqual({});
+  });
+
+  test('returns {} for a missing file, including one that goes between the check and the read', () => {
+    expect(readAuthJsonKeys({ strict: true })).toEqual({});
+    fs.existsSync.mockReturnValue(true);
+    expect(readAuthJsonKeys({ strict: true })).toEqual({});
+  });
+
+  test('returns the keys of a readable file', () => {
+    real.writeFileSync(authPath, JSON.stringify({ openrouter: { key: 'fake-or' } }));
+    expect(readAuthJsonKeys({ strict: true })).toEqual({ openrouter: 'fake-or' });
+  });
+});
+
 describe('importFromAuthJson', () => {
   beforeEach(() => {
     jest.clearAllMocks();

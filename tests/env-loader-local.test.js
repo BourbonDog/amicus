@@ -12,6 +12,9 @@ describe('loadCredentials: local bearer projection', () => {
   const orig = { cfg: process.env.AMICUS_CONFIG_DIR, env: process.env.AMICUS_ENV_DIR, lab: process.env.LAB_API_KEY };
   let dir;
 
+  // os.homedir() is not moved by HOME inside jest, so an unmocked reader opens the real auth.json.
+  beforeEach(() => { jest.doMock('../src/utils/auth-json', () => ({ readAuthJsonKeys: () => ({}) })); });
+
   afterEach(() => {
     jest.resetModules();
     for (const [k, v] of [['AMICUS_CONFIG_DIR', orig.cfg], ['AMICUS_ENV_DIR', orig.env], ['LAB_API_KEY', orig.lab]]) {
@@ -46,5 +49,32 @@ describe('loadCredentials: local bearer projection', () => {
     jest.resetModules();
     require('../src/utils/env-loader').loadCredentials();
     expect(process.env.LAB_API_KEY).toBe('already-set-in-process-env');
+  });
+
+  test('refreshCredentials replaces a local bearer, and keeps it while config.json cannot be parsed (issue 374)', () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-'));
+    process.env.AMICUS_CONFIG_DIR = dir;
+    process.env.AMICUS_ENV_DIR = dir;
+    const configPath = path.join(dir, 'config.json');
+    fs.writeFileSync(configPath, JSON.stringify({
+      providers: { lab: { type: 'openai-compatible', baseURL: 'https://x/v1', apiKeyEnv: 'LAB_API_KEY' } },
+    }));
+    fs.writeFileSync(path.join(dir, '.env'), 'LAB_API_KEY=fake-old\n');
+    delete process.env.LAB_API_KEY;
+    jest.resetModules();
+    expect(require('../src/utils/api-key-store').getEnvPath()).toBe(path.join(dir, '.env'));
+    const loader = require('../src/utils/env-loader');
+    loader.loadCredentials();
+    fs.writeFileSync(path.join(dir, '.env'), 'LAB_API_KEY=fake-new\n');
+    expect(loader.refreshCredentials()).toBe(true);
+    expect(process.env.LAB_API_KEY).toBe('fake-new');
+
+    fs.writeFileSync(configPath, '{ half-writ');
+    expect(loader.refreshCredentials()).toBe(false);
+    expect(process.env.LAB_API_KEY).toBe('fake-new');
+
+    fs.writeFileSync(path.join(dir, '.env'), '');
+    expect(loader.refreshCredentials()).toBe(true);
+    expect('LAB_API_KEY' in process.env).toBe(false);
   });
 });
