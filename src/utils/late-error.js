@@ -102,4 +102,7 @@ function lateErrorNote(value) {
   return quote ? `Note: the engine reported an error after this leg's text was produced: ${quote}` : '';
 }
 
-module.exports = { LATE_ERROR_MAX_CHARS, lateErrorText, lateErrorRider, isLateError, lateErrorNote };
+/** What `amicus read` and amicus_read say above a failed session's text: a failed resume leaves the earlier run's summary.md. */
+const SAVED_TEXT_NOTE = 'The text below was saved before the failure and may be from an earlier run.';
+
+module.exports = { LATE_ERROR_MAX_CHARS, lateErrorText, lateErrorRider, isLateError, lateErrorNote, SAVED_TEXT_NOTE };

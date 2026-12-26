@@ -21,10 +21,10 @@ const FAILED_TERMINAL_STATUSES = ['error', 'crashed', 'timeout', 'timed-out', 'i
 
 const UNKNOWN = 'Unknown error';
 
-/** `{ reason }` for a leg record that ended in a failure and says why, else `{}`. */
+/** `{ reason }`, redacted, for a leg record that ended in a failure and says why, else `{}`. */
 function legReasonField(record) {
   return record && FAILED_TERMINAL_STATUSES.includes(record.status) && typeof record.reason === 'string' && record.reason.trim()
-    ? { reason: record.reason } : {};
+    ? { reason: redactProviderError(record.reason) } : {};
 }
 
 /**

@@ -21,6 +21,7 @@ const { runWait, registerInProcessRun, settleInProcessRun } = require('./mcp-wai
 const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
 const { detectClient } = require('./utils/client-detect');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
+const { SAVED_TEXT_NOTE } = require('./utils/late-error');
 const { sliceForRead } = require('./utils/read-slice');
 const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
 const { projectConfigNotice } = require('./mcp-notices');
@@ -57,8 +58,8 @@ function elapsedMs(metadata) {
 const TERMINAL_STATUS_SET = new Set(['complete', 'aborted', 'timed-out']);
 
 const sharedServer = new SharedServerManager({ logger });
-/** In-server starts that are not yet a session: they use the engine too, so new keys must not close it under them (issue 374). */
-let pendingStarts = 0;
+/** In-server runs from their start until they settle, evicted ones included: new keys must not close the engine under them (issue 374). */
+let engineRuns = 0;
 
 /**
  * Resolve the project directory synchronously.
@@ -509,12 +510,11 @@ const handlers = {
     }
 
     if (sharedServer.enabled && input.noUi && isEngineReady() // never waits on engine preparation: else the spawn branch
-      && sharedServer.readyForCurrentKeys(pendingStarts)) { // last: it closes an idle engine that has old keys
+      && sharedServer.readyForCurrentKeys(engineRuns)) { // last: it closes an idle engine that has old keys
       // Shared server path: headless only, delegates to runHeadless()
       let sessionId;
-      let pending = 1;
-      const notPending = () => { pendingStarts -= pending; pending = 0; };
-      pendingStarts += pending;
+      let launched = false; // who ends the count: the catch below until the launch, the run's own finally after it
+      engineRuns += 1;
       try {
         // v4.5 decision 1 + Wave-1 fix (I1/I2): the template was already
         // rendered by the shared prepareForward call above — this path reuses
@@ -614,7 +614,6 @@ const handlers = {
             logger.warn('Failed to update evicted session metadata', { error: err.message });
           }
         });
-        notPending();
         const watchdog = sharedServer.getSessionWatchdog(sessionId);
 
         const timeoutMs = (input.timeout || 15) * 60 * 1000;
@@ -708,9 +707,11 @@ const handlers = {
           // in-chain step throws — otherwise a pending amicus_wait leaks its
           // waiter and the throw becomes an unhandled rejection. No-op if the
           // taskId was never registered or was already settled.
-          releaseLock(sessionDir); // first: a caller the settle wakes can resume at once
+          engineRuns -= 1;
+          releaseLock(sessionDir); // before the settle: a caller it wakes can resume at once
           settleInProcessRun(taskId);
         });
+        launched = true;
 
         // Return immediately
         // FIX 2 (#61 whole-branch review): surface the router's one-shot
@@ -731,7 +732,7 @@ const handlers = {
         sharedServerContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
         return { content: sharedServerContent };
       } catch (err) {
-        notPending();
+        if (!launched) { engineRuns -= 1; }
         logger.warn('Shared server path failed, falling back to spawn', { error: err.message });
         // Clean up partial shared server state before falling through
         if (sessionId) {
@@ -854,11 +855,11 @@ const handlers = {
         }
       }
       const legIds = budget.legs(metadata.legs);
+      const { owner } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId); // the wave's project, which may not be the caller's
       if (cascade) {
         // Cascade to legs whose pollers died with the parent; one a live process has resumed since is left alone.
-        const { owner } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId);
         for (const legId of legIds) {
-          // The wave's own project only, which may not be the caller's: readMetadata would follow the index to any project.
+          // The wave's own project only: readMetadata would follow the index to any project.
           let file; let legMeta = null;
           try {
             file = path.join(getSessionDir(owner, legId), 'metadata.json');
@@ -875,7 +876,7 @@ const handlers = {
         let m = null; try { m = readMetadata(legId, cwd) || unrecorded(legId); } catch { /* a leg id the session door refuses: base fields */ }
         const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...legReasonField(m), ...(agent ? lateErrorField(m) : {}) };
         try {
-          const p = readProgress(getSessionDir(cwd, legId));
+          const p = readProgress(getSessionDir(owner, legId));
           leg.messages = p.messages;
           leg.latestActivity = p.latest;
           leg.stalled = leg.status === 'running' && isStalled(p.lastActivityMs);
@@ -1077,7 +1078,7 @@ const handlers = {
     // a crashed/timed-out run never writes summary.md, and a fast-failed
     // shared-server run writes an EXISTING 0-byte summary.md. In both cases
     // surface metadata.reason instead of a bare "No summary available" or an
-    // empty body (#36). Complete/partial-summary runs are unaffected.
+    // empty body (#36). An errored or crashed run that has text says why below.
     if (FAILED_TERMINAL_STATUSES.includes(metaForRead.status) && !summaryText.trim()) {
       const status = shownStatus(metaForRead.status);
       const fenced = fenceSidecarOutput(`${header}${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}`); // file text: inside the fence
@@ -1095,6 +1096,10 @@ const handlers = {
     // body — an explicit offset can page past it, same as any other prose.
     const { body: slicedSummary } = sliceForRead(summaryText, input);
     const firstPage = !(typeof input.offset === 'number' && input.offset > 0);
+    if (firstPage && ['error', 'crashed'].includes(metaForRead.status)) { // the text can be an earlier run's: say why this one failed first
+      const why = `${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}\n\n${SAVED_TEXT_NOTE}\n\n`;
+      return textResult(`**Status:** ${shownStatus(metaForRead.status)}\n\n${fenceSidecarOutput(header + why + readNotesBlock(metaForRead) + slicedSummary)}`);
+    }
     return textResult(fenceSidecarOutput((firstPage ? header + readNotesBlock(metaForRead) : '') + slicedSummary));
   },
 

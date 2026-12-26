@@ -124,3 +124,27 @@ describe('#257 R1 — a promoted leg is marked inside its own section', () => {
     expect(out.split('\n')[2]).toBe("Note: the text shown is the model's reasoning — it answered only in its reasoning channel (4000 reasoning / 1 output tokens, finish 'clickhttp:xsomeone').");
   });
 });
+
+describe('a failed leg that left text says why, inside its own section (#372)', () => {
+  const wave = (leg) => ({ waveId: 'w1', status: 'error', counts: { complete: 0, total: 1 }, durationMs: 1000, usage: { cost: null },
+    legs: [{ taskId: 'w1-1', modelInput: 'glm', model: 'g', status: 'error', summary: 'Half an answer', durationMs: 1000, usage: null, ...leg }] });
+  const section = (leg) => { const lines = formatWaveHuman(wave(leg)).split('\n'); return lines.slice(1, lines.indexOf('')); };
+
+  test('the status and the reason, then the text', () => {
+    expect(section({ error: 'Key limit exceeded (monthly limit)' })).toEqual(['[error: Key limit exceeded (monthly limit)]', 'Half an answer']);
+  });
+
+  test('the reason is redacted and one line; without one it reads Unknown error', () => {
+    const key = `sk-${'or-v1-'}${'0123456789abcdef'.repeat(4)}`;
+    expect(section({ error: `bad key ${key}\nsecond${String.fromCharCode(27)}[31m line` })).toEqual(['[error: bad key <redacted> second line]', 'Half an answer']);
+    expect(section({ error: null })).toEqual(['[error: Unknown error]', 'Half an answer']);
+  });
+
+  // Named mutant EVERYLEG: the line printed whatever the leg's status.
+  test('a leg of any other status, and a failed one with no text, print what they did', () => {
+    for (const status of ['complete', 'timeout', 'aborted', 'crashed']) {
+      expect(section({ status, error: 'why' })).toEqual(['Half an answer']);
+    }
+    expect(section({ summary: null, error: 'why' })).toEqual(['(no output) [error: why]']);
+  });
+});
