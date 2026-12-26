@@ -44,7 +44,7 @@ src/
 │   ├── judge-material-note.js
 │   ├── judge-tree.js
 │   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
-│   ├── launch-refusal.js  # Issue 328: why the CLI child refused a council run, recorded in run.json. The MCP server starts the child with stdout
+│   ├── launch-refusal.js  # Issue 328: records in run.json why the CLI child refused a council run.
 │   ├── launch-role.js  # One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3).
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
@@ -734,7 +734,7 @@ evals/
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
 | `council/judge-tree.js` |  | `TREE_JUDGES_DEFAULT`, `judgeTreeWanted()`, `settleJudgeTree()`, `judgeToolIds()`, `dropJudgeTree()` |
 | `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
-| `council/launch-refusal.js` | Issue 328: why the CLI child refused a council run, recorded in run.json. The MCP server starts the child with stdout | `recordRefusal()`, `withRefusalRecord()` |
+| `council/launch-refusal.js` | Issue 328: records in run.json why the CLI child refused a council run. | `recordRefusal()`, `withRefusalRecord()` |
 | `council/launch-role.js` | One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3). | `agentForRole()`, `directoryForRole()`, `projectTextForRole()`, `COPY_PROJECT_TEXT`, `LIVE_PROJECT_TEXT` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |

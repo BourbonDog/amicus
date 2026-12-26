@@ -1,8 +1,8 @@
 /**
  * @module council/launch-refusal
- * Issue 328: why the CLI child refused a council run, recorded in run.json. The MCP server starts the child with stdout
- * discarded, and stdout is where `--json` puts a refusal, so without this record an MCP caller is told only that the
- * process exited. Covers every refusal before the engine starts; from there the engine records its own errors
+ * Issue 328: records in run.json why the CLI child refused a council run.
+ * The MCP server starts the child with stdout discarded, and stdout is where `--json` puts a refusal, so without this
+ * record an MCP caller is told only that the process exited. Covers every refusal before the engine starts; from there the engine records its own errors
  * (council/run-finalize.js :: writeRunTerminal).
  */
 'use strict';
