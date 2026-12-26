@@ -21,6 +21,7 @@ const { runWait, registerInProcessRun, settleInProcessRun } = require('./mcp-wai
 const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
 const { detectClient } = require('./utils/client-detect');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
+const { SAVED_TEXT_NOTE } = require('./utils/late-error');
 const { sliceForRead } = require('./utils/read-slice');
 const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
 const { projectConfigNotice } = require('./mcp-notices');
@@ -1077,7 +1078,7 @@ const handlers = {
     // a crashed/timed-out run never writes summary.md, and a fast-failed
     // shared-server run writes an EXISTING 0-byte summary.md. In both cases
     // surface metadata.reason instead of a bare "No summary available" or an
-    // empty body (#36). Complete/partial-summary runs are unaffected.
+    // empty body (#36). An errored or crashed run that has text says why below.
     if (FAILED_TERMINAL_STATUSES.includes(metaForRead.status) && !summaryText.trim()) {
       const status = shownStatus(metaForRead.status);
       const fenced = fenceSidecarOutput(`${header}${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}`); // file text: inside the fence
@@ -1095,6 +1096,10 @@ const handlers = {
     // body — an explicit offset can page past it, same as any other prose.
     const { body: slicedSummary } = sliceForRead(summaryText, input);
     const firstPage = !(typeof input.offset === 'number' && input.offset > 0);
+    if (firstPage && ['error', 'crashed'].includes(metaForRead.status)) { // the text can be an earlier run's: say why this one failed first
+      const why = `${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}\n\n${SAVED_TEXT_NOTE}\n\n`;
+      return textResult(`**Status:** ${shownStatus(metaForRead.status)}\n\n${fenceSidecarOutput(header + why + readNotesBlock(metaForRead) + slicedSummary)}`);
+    }
     return textResult(fenceSidecarOutput((firstPage ? header + readNotesBlock(metaForRead) : '') + slicedSummary));
   },
 

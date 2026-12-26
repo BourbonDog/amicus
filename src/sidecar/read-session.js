@@ -13,7 +13,7 @@ const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 const { runTextBlock, terminalJson } = require('../council/run-text');
 const { formatConversation } = require('./session-conversation');
 const { readSessionFileIfPresent } = require('../utils/run-file-read'); // a link or hard link at a file reads as missing
-const { lateErrorText } = require('../utils/late-error'); // redacts, then collapses to one line
+const { lateErrorText, SAVED_TEXT_NOTE } = require('../utils/late-error'); // lateErrorText redacts, then collapses to one line
 
 /**
  * Read sidecar session data
@@ -73,10 +73,12 @@ async function readSidecar(options) {
     // Default: show summary
     const summaryPath = path.join(sessionDir, 'summary.md');
     const summaryText = readSessionFileIfPresent(summaryPath); // null: missing, or a link
-    if (['error', 'crashed'].includes(meta.status) && !(summaryText || '').trim()) {
+    if (['error', 'crashed'].includes(meta.status)) {
       // An MCP run that failed leaves an empty summary.md, a CLI run leaves none. The reason is file text: fenced.
-      console.log(`No summary: the session ended in status '${meta.status}'.\n${
-        fenceSidecarOutput(runTextBlock(`Reason: ${lateErrorText(meta.reason) || 'Unknown error'}`))}`);
+      const hasText = !!(summaryText || '').trim();
+      const reason = `Reason: ${lateErrorText(meta.reason) || 'Unknown error'}`;
+      console.log(`${hasText ? 'The' : 'No summary: the'} session ended in status '${meta.status}'.\n${
+        fenceSidecarOutput(runTextBlock(hasText ? `${reason}\n\n${SAVED_TEXT_NOTE}\n\n${summaryText}` : reason))}`);
     } else if (summaryText !== null) {
       // Fence the folded-back summary: untrusted model prose (B03).
       console.log(fenceSidecarOutput(runTextBlock(summaryText)));
