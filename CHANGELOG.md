@@ -5,6 +5,12 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+## [4.23.3] - 2026-12-26
+
+A patch release about failures that hid their reason. A run, a fan-out wave or a council seat that fails now says why,
+and a key that you replace works in the MCP server without a restart. Some runs that used to end `complete` now end as
+errors: see Changed.
+
 ### Changed
 
 - **A headless run that had only reasoned when the provider's error came now ends as an error.** A solo run exits 1 and
