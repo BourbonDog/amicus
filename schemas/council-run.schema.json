@@ -27,7 +27,7 @@
         }
       }
     },
-    "error": { "type": ["object", "null"], "description": "null on a run that finished without an error; else why the run ended in error. Open: a writer may add a field (`hint`, `reason`, `agent`, `tree`). Written by src/council/run-finalize.js :: writeRunTerminal (`error || null`) and src/council/tree-outcome.js :: recordTreeRefusal.", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "reason": { "type": "string" }, "agent": { "type": "string" }, "tree": { "const": true } } },
+    "error": { "type": ["object", "null"], "description": "null on a run that finished without an error; else why the run ended in error. Open: a writer may add a field (`hint`, `reason`, `agent`, `tree`). Written by src/council/run-finalize.js :: writeRunTerminal (`error || null`) and src/council/launch-refusal.js :: recordRefusal (a run refused before its engine started).", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "reason": { "type": "string" }, "agent": { "type": "string" }, "tree": { "const": true } } },
     "pid": { "type": "number", "description": "The pid of the process that seeded the record (src/council/run-state.js :: initCouncilRun); absent on an MCP pre-seed." },
     "createdAt": { "type": "string" },
     "completedAt": { "type": "string", "description": "Set when the run ends (src/council/run-finalize.js); absent while it runs." },

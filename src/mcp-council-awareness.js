@@ -101,7 +101,7 @@ function buildCouncilStatusPayload(project, taskId) {
 function statusPayload(project, taskId) {
   const ptr = readFencedPointer(project, taskId);
   if (!ptr) { return null; }
-  const run = runState.readRun(ptr.physical);
+  let run = runState.readRun(ptr.physical);
   if (!run) { return null; }
 
   // Crash detection: a running run.json whose engine pid is gone is 'error'.
@@ -109,12 +109,17 @@ function statusPayload(project, taskId) {
   if (pid) {
     try { process.kill(pid, 0); } catch (err) {
       if (err.code !== 'EPERM') {
-        runState.checkpoint(ptr.physical, {
-          status: 'error', completedAt: new Date().toISOString(),
-          error: { code: 'INTERNAL', message: 'Council engine process exited unexpectedly' },
-        });
-        run.status = 'error';
-        run.error = { code: 'INTERNAL', message: 'Council engine process exited unexpectedly' };
+        // Everything a dead process wrote is on disk by now: its own ending wins (issue 328). A read that fails here decides nothing: the next poll does.
+        const latest = runState.readRun(ptr.physical);
+        if (latest) { run = latest; }
+        if (latest && latest.status === 'running' && enginePid(latest, ptr.physical, 'probe') === pid) {
+          runState.checkpoint(ptr.physical, {
+            status: 'error', completedAt: new Date().toISOString(),
+            error: { code: 'INTERNAL', message: 'Council engine process exited unexpectedly' },
+          });
+          run.status = 'error';
+          run.error = { code: 'INTERNAL', message: 'Council engine process exited unexpectedly' };
+        }
       }
     }
   }

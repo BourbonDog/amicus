@@ -44,6 +44,15 @@ function buildErrorDoc({ code, message, hint = null, command = null, notices = [
   }, notices);
 }
 
+let lastFailure = null;
+
+/** The last failure failJson emitted in this process, once: taking it clears it. @returns {{code: string, message: string}|null} */
+function takeLastFailure() {
+  const taken = lastFailure;
+  lastFailure = null;
+  return taken;
+}
+
 /**
  * Emit a pre-flight failure: JSON envelope to stdout when useJson, else the
  * human message to stderr. Returns the exit code (always 1) so callers can
@@ -53,6 +62,7 @@ function buildErrorDoc({ code, message, hint = null, command = null, notices = [
  * @returns {number}
  */
 function failJson(useJson, { code, message, hint = null, command = null }) {
+  lastFailure = { code, message };
   if (useJson) {
     process.stdout.write(JSON.stringify(buildErrorDoc({ code, message, hint, command }), null, 2) + '\n');
   } else {
@@ -64,4 +74,4 @@ function failJson(useJson, { code, message, hint = null, command = null }) {
   return 1;
 }
 
-module.exports = { ERROR_CODES, buildErrorDoc, failJson };
+module.exports = { ERROR_CODES, buildErrorDoc, failJson, takeLastFailure };

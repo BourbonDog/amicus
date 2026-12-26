@@ -44,6 +44,7 @@ src/
 │   ├── judge-material-note.js
 │   ├── judge-tree.js
 │   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
+│   ├── launch-refusal.js  # Issue 328: records in run.json why the CLI child refused a council run.
 │   ├── launch-role.js  # One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3).
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
@@ -733,6 +734,7 @@ evals/
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
 | `council/judge-tree.js` |  | `TREE_JUDGES_DEFAULT`, `judgeTreeWanted()`, `settleJudgeTree()`, `judgeToolIds()`, `dropJudgeTree()` |
 | `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
+| `council/launch-refusal.js` | Issue 328: records in run.json why the CLI child refused a council run. | `recordRefusal()`, `withRefusalRecord()` |
 | `council/launch-role.js` | One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3). | `agentForRole()`, `directoryForRole()`, `projectTextForRole()`, `COPY_PROJECT_TEXT`, `LIVE_PROJECT_TEXT` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
@@ -993,7 +995,7 @@ evals/
 | `utils/env-raw-store.js` | Arbitrary-env-var writes to the amicus .env (local-provider bearers, v4.2 §4.6). | `saveRawEnv()`, `removeRawEnv()`, `upsertEnvLine()`, `deleteEnvLine()`, `isBlankSecret()` |
 | `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `assertTestAuthJsonInTempDir()`, `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()` |
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
-| `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
+| `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()`, `takeLastFailure()` |
 | `utils/exe-search-guard.js` | Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH. | `applyExeSearchGuard()`, `EXE_SEARCH_VAR` |
 | `utils/fence-case.js` | The darwin letter-case rule for where the resolver starts a walk (utils/fence-resolver.js :: resolvePhysical, | `foldedWithin()` |
 | `utils/fence-io.js` | The resolver's filesystem and memo plumbing (utils/fence-resolver.js: read its contract). Split out of | `resolveFenceFs()`, `FENCE_FS_KEYS`, `remembered()`, `listing()` |
