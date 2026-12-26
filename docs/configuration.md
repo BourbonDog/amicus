@@ -47,6 +47,21 @@ is being treated. Any other path (including an already-correct `/v1`) passes thr
 See [troubleshooting § Every Direct Anthropic Model Fails with `"Not Found"`](./troubleshooting.md#every-direct-anthropic-model-fails-with-not-found)
 for the pre-normalization failure mode and the manual fix if you've disabled the knob.
 
+### Changing a key while the MCP server runs
+
+The MCP server reads `~/.config/amicus/.env` and `auth.json` again at every tool call, so a key you add,
+replace or remove there is used by the next run it starts, without a restart (#374). Runs already going
+keep the key they started with.
+
+- **A key from the server's own environment is not refreshed.** The `env` block of the MCP client's
+  configuration, or a variable set where the client was started, wins over both files. Change it there
+  and restart the MCP server.
+- **The shared engine reads its keys only when it starts.** If it is idle when a headless run finds new
+  keys, it is closed and a new one starts. While it is busy with runs that use the old keys, new headless
+  runs start a process of their own.
+- **A key removed from `.env` falls back to the one in `auth.json`**, when there is one there.
+- If either file exists but cannot be read, the keys stay as they are and the next tool call tries again.
+
 ---
 
 ## Output budget (`outputBudget`)
@@ -671,7 +686,7 @@ To see how much headroom you actually have, run with `LOG_LEVEL=debug` and look 
 
 ### Shared server
 
-The shared-server mode (`AMICUS_SHARED_SERVER=1`, which is the default) lets multiple Amicus sessions reuse a single OpenCode Go binary process rather than spawning one per invocation, eliminating cold-start latency on the second and subsequent calls. Disable it with `AMICUS_SHARED_SERVER=0` if you need per-process isolation or are diagnosing a crash loop.
+The shared-server mode (`AMICUS_SHARED_SERVER=1`, which is the default) lets multiple Amicus sessions reuse a single OpenCode Go binary process rather than spawning one per invocation, eliminating cold-start latency on the second and subsequent calls. Disable it with `AMICUS_SHARED_SERVER=0` if you need per-process isolation or are diagnosing a crash loop. After a key changes, an idle shared server is replaced and a busy one is left to finish: see [Changing a key while the MCP server runs](#changing-a-key-while-the-mcp-server-runs).
 
 ---
 

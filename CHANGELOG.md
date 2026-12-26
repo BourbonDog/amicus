@@ -5,6 +5,45 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A headless run that had only reasoned when the provider's error came now ends as an error.** A solo run exits 1 and
+  a fan-out leg counts as failed; both used to end `complete`, with the model's reasoning shown as the answer. A run
+  that got past the error and went on reasoning still ends `complete`, and one that was aborted or timed out keeps that
+  status. (#372)
+- **A failed run whose only output was its reasoning now has an empty summary**, one that ran out of output tokens
+  (`OUTPUT_LENGTH`) included. `amicus fanout`, `amicus read <waveId>` and `amicus_read` show the reason it failed
+  instead. The reasoning is still in the session's `conversation.jsonl`. (#372)
+- **A council judge, debate defence or re-vote that the provider refuses this way is no longer asked again**, like any
+  other one that ends in an error. A reviewer keeps its one retry. (#372)
+- **`amicus_resume` and `amicus_continue` refuse a session that the same MCP server is still running.** Wait for it with
+  `amicus_wait`, or stop it with `amicus_abort` and try again a few seconds later.
+
+### Fixed
+
+- **A council names the provider's error when that is why a seat was lost.** When a credit or key refusal came after the
+  model had only reasoned, the notice said that the seat "answered only in its reasoning channel" and left the refusal
+  out. It now quotes the refusal. (#372)
+- **A failed fan-out wave says why.** `amicus_status`, `amicus_wait` and `amicus status --json` said `Unknown error`
+  even when its legs had recorded their reasons. Each failed leg now shows its own `reason`, one whose model could not be
+  routed included, and the wave's `reason` is built from them. `Unknown error` is left for a wave in which no leg
+  recorded one. (#373)
+- **A key you add, replace or remove is used by the next MCP tool call, without restarting the MCP server.** The server
+  kept the keys it had read when it started. Runs already going keep their key. While the shared engine is busy with
+  runs that use the old keys, new headless runs start a process of their own. A key that the server got from its
+  environment, such as the `env` block of the MCP client's configuration, is not refreshed: change it there and restart
+  the server. (#374)
+- **An MCP caller sees why a council run was refused.** When the `council run` command that `amicus_council_run` starts
+  refused the run, `amicus_status` and `amicus_wait` said only that the engine process had exited unexpectedly. They now
+  give the command's own message, which can name command-line flags. A refusal made before that command starts, such as
+  an unsupported Node version, still gets the general message. (#328)
+- **A headless session that the MCP server runs in its own process is locked while it runs**, as one
+  started by `amicus start` is. A resume could start a second run on the same session.
+- **A run that has just finished is no longer reported as crashed.** When a run's process had ended, `amicus_status` could
+  write "exited unexpectedly" over the result, or the error, that the process had recorded a moment before. It now reads
+  the record again first, for sessions, fan-out waves and councils. When a wave of another project has crashed, its
+  unfinished legs are now marked as crashed too.
+
 ## [4.23.2] - 2026-12-22
 
 A patch release of fixes from an audit of the whole code base. Saving a key or a setting can no longer erase the
