@@ -263,6 +263,21 @@ describe('env-loader', () => {
       expect(loader.credentialGeneration()).toBe(0);
     });
 
+    it('keeps an auth.json key when auth.json exists but cannot be read', () => {
+      authKeys = { openrouter: 'fake-auth' };
+      loader.loadCredentials();
+      // The real reader's contract: only a strict read reports the failure.
+      readAuthJsonKeys.mockImplementation((opts) => {
+        if (opts && opts.strict) { throw new Error('unreadable'); }
+        return {};
+      });
+
+      expect(loader.refreshCredentials()).toBe(false);
+      expect(process.env.OPENROUTER_API_KEY).toBe('fake-auth');
+      expect(loader.credentialGeneration()).toBe(0);
+      expect(() => loader.loadCredentials()).not.toThrow(); // startup still tolerates it
+    });
+
     it('reads nothing before loadCredentials() has run', () => {
       writeEnv('OPENROUTER_API_KEY=fake-old\n');
       const readFile = jest.spyOn(fs, 'readFileSync');

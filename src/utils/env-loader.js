@@ -85,7 +85,7 @@ function refreshCredentials() {
   let authKeys;
   try {
     fileEntries = loadEnvEntries({ strict: true });
-    authKeys = readAuthJsonKeys();
+    authKeys = readAuthJsonKeys({ strict: true });
   } catch (err) {
     logger.warn('Keys were not refreshed: a key file could not be read', { code: err.code });
     return false;
