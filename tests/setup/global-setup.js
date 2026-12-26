@@ -6,10 +6,7 @@
  * process a test starts with the default environment. See tests/setup/run-isolation.js for why.
  */
 const iso = require('./run-isolation');
-
-// The same argv test as jest.config.js :: runningIntegration: the integration rails pass a testMatch naming
-// *.integration.test.js.
-const runningIntegration = process.argv.some((a) => a.includes('integration.test.js'));
+const { isIntegrationRun } = require('./integration-run');
 
 module.exports = async function globalSetup() {
   iso.scrubGitEnv(process.env);
@@ -17,5 +14,5 @@ module.exports = async function globalSetup() {
   process.env[iso.RUN_DIR_ENV] = iso.createRunScratch();
   // Unit runs: no CLI child a test starts may run npm into a real engine folder
   // (src/utils/engine-prepare.js :: preparationDisabled). Integration runs keep it on: their canary runs npm.
-  if (!runningIntegration) { process.env.AMICUS_ENGINE_PREPARE = '0'; }
+  if (!isIntegrationRun()) { process.env.AMICUS_ENGINE_PREPARE = '0'; }
 };
