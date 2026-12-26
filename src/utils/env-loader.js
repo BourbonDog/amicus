@@ -3,7 +3,7 @@
  *
  * Loads API keys from multiple sources into process.env at CLI bootstrap.
  * Priority: process.env (already set) > amicus .env > auth.json
- * Never overwrites existing process.env values.
+ * Never overwrites existing process.env values, except those Amicus itself set, when refreshCredentials() re-reads the files.
  */
 const { logger } = require('./logger');
 const { loadEnvEntries, PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('./api-key-store');

@@ -202,6 +202,17 @@ describe('SharedServerManager', () => {
       expect(server.close).toHaveBeenCalledTimes(1);
     });
 
+    // Named mutant CRASHEDISBUSY: count sessions without asking whether there is a server.
+    test('is true after a crash, with a session still registered and the restart pending: there is no engine to keep', async () => {
+      await mgr.ensureServer();
+      mgr.addSession('s1');
+      mgr._onServerCrash(1);
+      expect(mgr.sessionCount).toBe(1);
+      expect(mgr._restartTimer).not.toBeNull();
+      generation = 1;
+      expect(mgr.readyForCurrentKeys()).toBe(true);
+    });
+
     test('reads the real generation from env-loader by default', async () => {
       const envLoader = require('../src/utils/env-loader');
       const real = new SharedServerManager();
