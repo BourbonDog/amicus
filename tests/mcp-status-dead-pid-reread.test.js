@@ -134,3 +134,26 @@ test('wave: a listed session that belongs to another project is never written', 
   expect(doc.legs.map((l) => l.status)).toEqual(['running', 'crashed']); // the row reads it through the index, as before
   expect(fs.readFileSync(file, 'utf-8')).toBe(theirs);
 });
+
+// Named mutants LEGSUNDERCALLER (the caller's project) and LEGSTHROUGHINDEX (safeSessionDir, which follows the index).
+test('wave: one found through the index in another project has its own legs marked, on the first call, and no one else\'s', async () => {
+  const { recordSession } = require('../src/utils/session-index');
+  const inProject = (project, id, meta) => {
+    const file = path.join(tmp, project, '.claude', 'amicus_sessions', id, 'metadata.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ taskId: id, status: 'running', pid: PID, createdAt: '2026-12-26T00:00:00.000Z', ...meta }));
+    recordSession(id, path.join(tmp, project));
+    return () => fs.readFileSync(file, 'utf-8');
+  };
+  const wave = inProject('b', 'w5', { type: 'wave', legs: ['w5-1', 'third'] });
+  const leg = inProject('b', 'w5-1');
+  const third = inProject('c', 'third');
+  const thirdBefore = third();
+  fs.mkdirSync(path.join(tmp, 'a'));
+  dying(() => {});
+  const doc = JSON.parse((await handlers.amicus_status({ taskId: 'w5' }, path.join(tmp, 'a'))).content[0].text);
+  expect(JSON.parse(wave()).status).toBe('crashed');
+  expect(JSON.parse(leg())).toMatchObject({ status: 'crashed', reason: 'Parent fan-out process killed' });
+  expect(doc.legs.map((l) => l.status)).toEqual(['crashed', 'running']);
+  expect(third()).toBe(thirdBefore);
+});

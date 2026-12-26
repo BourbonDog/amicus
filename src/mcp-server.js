@@ -856,11 +856,12 @@ const handlers = {
       const legIds = budget.legs(metadata.legs);
       if (cascade) {
         // Cascade to legs whose pollers died with the parent; one a live process has resumed since is left alone.
+        const { owner } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId);
         for (const legId of legIds) {
-          // This project's folder only: readMetadata may follow the session index into another project.
+          // The wave's own project only, which may not be the caller's: readMetadata would follow the index to any project.
           let file; let legMeta = null;
           try {
-            file = path.join(getSessionDir(cwd, legId), 'metadata.json');
+            file = path.join(getSessionDir(owner, legId), 'metadata.json');
             legMeta = JSON.parse(readSessionFile(file));
           } catch { /* a refused id, no record here, or an unreadable one: left alone */ }
           if (legMeta && legMeta.status === 'running' && !isAlive(legMeta.pid)) {
