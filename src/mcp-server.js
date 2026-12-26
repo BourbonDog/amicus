@@ -513,8 +513,7 @@ const handlers = {
       && sharedServer.readyForCurrentKeys(engineRuns)) { // last: it closes an idle engine that has old keys
       // Shared server path: headless only, delegates to runHeadless()
       let sessionId;
-      let launched = false; // who ends the count: the catch below until the launch, the run's own finally after it
-      engineRuns += 1;
+      engineRuns += 1; // down again in the run's own finally, or in the catch below, which only runs before the launch
       try {
         // v4.5 decision 1 + Wave-1 fix (I1/I2): the template was already
         // rendered by the shared prepareForward call above — this path reuses
@@ -622,13 +621,29 @@ const handlers = {
         // any pending wait the moment finalize lands (poll fallback covers the rest).
         registerInProcessRun(taskId);
 
-        // The reply is built BEFORE the launch: a throw after it would reach the spawn fallback below
-        // with this run already going, so one task would run, and be billed, twice.
+        // The WHOLE reply is built BEFORE the launch, after which there is only the return: a throw after it would
+        // reach the spawn fallback below with this run already going, so one task would run, and be billed, twice.
         const pcn = projectConfigNotice(cwd, { engineTrusted: server.projectConfigTrusted }); // the shared engine's own trust (mcp-notices.js)
         const body = JSON.stringify(stampEnvelope('run', {
           taskId, status: 'running', mode: 'headless', ...pcn.fields,
           message: 'Amicus started in headless mode. Use amicus_status to check progress.',
         }));
+
+        // FIX 2 (#61 whole-branch review): surface the router's one-shot
+        // migration notice here too — resolveRouteForLaunch already burned
+        // the migration_notified flag for this vendor when it built
+        // routeResult above, so this is the only chance to show it on the
+        // shared-server path (no CLI stderr exists for an MCP caller).
+        const sharedServerContent = [{ type: 'text', text: body }, ...pcn.blocks];
+        if (routeResult.notice) { sharedServerContent.push({ type: 'text', text: routeResult.notice }); }
+        // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
+        // surfaced as extra content blocks, same precedent as routeResult.notice above.
+        for (const n of packNotices) { sharedServerContent.push({ type: 'text', text: n }); }
+        // v4.5 HOLD-gate decision 1: template-render notices (e.g. an unused
+        // --var-equivalent), in this path's reply only — see the try block's
+        // opening comment for why they are not in the shared packNotices array.
+        for (const n of inProcessNotices) { sharedServerContent.push({ type: 'text', text: n }); }
+        sharedServerContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
 
         // Fire-and-forget: runHeadless with shared server's client
         runHeadless(resolvedModel, systemPrompt, userMessage, taskId, cwd,
@@ -711,28 +726,10 @@ const handlers = {
           releaseLock(sessionDir); // before the settle: a caller it wakes can resume at once
           settleInProcessRun(taskId);
         });
-        launched = true;
 
-        // Return immediately
-        // FIX 2 (#61 whole-branch review): surface the router's one-shot
-        // migration notice here too — resolveRouteForLaunch already burned
-        // the migration_notified flag for this vendor when it built
-        // routeResult above, so this is the only chance to show it on the
-        // shared-server path (no CLI stderr exists for an MCP caller).
-        const sharedServerContent = [{ type: 'text', text: body }, ...pcn.blocks];
-        if (routeResult.notice) { sharedServerContent.push({ type: 'text', text: routeResult.notice }); }
-        // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
-        // surfaced as extra content blocks, same precedent as routeResult.notice above.
-        for (const n of packNotices) { sharedServerContent.push({ type: 'text', text: n }); }
-        // v4.5 HOLD-gate decision 1: template-render notices (e.g. an unused
-        // --var-equivalent), merged only now that the in-process path has
-        // actually succeeded — see the try block's opening comment for why
-        // these are not in the shared packNotices array.
-        for (const n of inProcessNotices) { sharedServerContent.push({ type: 'text', text: n }); }
-        sharedServerContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
         return { content: sharedServerContent };
       } catch (err) {
-        if (!launched) { engineRuns -= 1; }
+        engineRuns -= 1;
         logger.warn('Shared server path failed, falling back to spawn', { error: err.message });
         // Clean up partial shared server state before falling through
         if (sessionId) {

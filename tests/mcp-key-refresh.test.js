@@ -279,19 +279,36 @@ describe('a headless start and the shared engine\'s keys', () => {
     }, extra);
   });
 
-  // Named mutant CATCHALWAYS: the catch counts down a run that was launched, and the finally does it again.
-  test('a throw after the launch does not end the count: the run is still going, and it is counted down once', async () => {
-    await withServer(async ({ start, engine, ready }) => {
-      const run = deferred();
-      engine.run = () => run.promise;
+  // Named mutant REPLYAFTERLAUNCH: a line that reads `pcn.blocks` again below the launch, as the reply once did.
+  test('a throw while the reply is built launches nothing here: one child, no lock, and the run is not counted', async () => {
+    await withServer(async ({ start, spawn, engine, ready }) => {
+      const { runHeadless } = require('../src/headless');
       let calls = 0;
-      engine.notice = () => ({ fields: {}, blocks: calls++ ? [] : null }); // null: the reply built after the launch throws
+      engine.notice = () => ({ fields: {}, blocks: calls++ ? [] : null }); // null: spreading it into the in-process reply throws
+      const res = await start();
+      expect(res.isError).toBeFalsy();
+      expect(runHeadless).not.toHaveBeenCalled();
+      expect(spawn).toHaveBeenCalledTimes(1);
+      const { taskId } = JSON.parse(res.content[0].text);
+      const dir = path.join(tmp, '.claude', 'amicus_sessions', taskId);
+      expect(fs.existsSync(dir)).toBe(true);
+      expect(fs.existsSync(path.join(dir, 'session.lock'))).toBe(false);
       await start();
-      await start();
-      run.resolve({ completed: true, summary: 'done' });
+      expect(ready.mock.calls).toEqual([[0], [0]]);
       await drain();
-      await start();
-      expect(ready.mock.calls).toEqual([[0], [1], [0]]);
+    });
+  });
+
+  // Named mutant ROUTENOTICELAST: the route notice pushed after the reminder.
+  test('the reply\'s blocks keep their order: the document, the project notice, the route notice, the reminder', async () => {
+    await withServer(async ({ start, spawn, engine }) => {
+      const { resolveRouteForLaunch } = require('../src/utils/route-launch');
+      resolveRouteForLaunch.mockResolvedValueOnce({ kind: 'resolved', gateway: 'direct', executableId: START.model, provenance: {}, notice: 'route notice' });
+      engine.notice = () => ({ fields: { extra: 1 }, blocks: [{ type: 'text', text: 'project notice' }] });
+      const [doc, ...rest] = (await start()).content.map((c) => c.text);
+      expect(spawn).not.toHaveBeenCalled();
+      expect(JSON.parse(doc)).toMatchObject({ status: 'running', mode: 'headless', extra: 1 });
+      expect(rest).toEqual(['project notice', 'route notice', expect.stringContaining('<system-reminder>')]);
       await drain();
     });
   });
