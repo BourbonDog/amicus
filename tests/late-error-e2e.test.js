@@ -252,6 +252,41 @@ describe('N-01 fanout: leg metadata.json, the leg document, wave.json, the human
   }, 30000);
 });
 
+describe('#372: a refusal after reasoning-only turns reaches the reader, not the thinking', () => {
+  const { buildWaveResult } = require('../src/utils/result-schema');
+  const { formatWaveHuman } = require('../src/sidecar/fanout-output');
+  const THOUGHT = 'Let me think about the file first.';
+  const refusedRun = () => {
+    const [m1] = messages({ text: '' });
+    const [m2] = messages({ text: '', error: apiError('Insufficient credits for this request.') });
+    m1.parts = [{ id: 'm1:r', type: 'reasoning', text: THOUGHT }];
+    m2.info.id = 'm2';
+    mockGetMessages.mockResolvedValue([m1, m2]);
+  };
+  const sessionDir = (id) => path.join(tmp, '.claude', 'amicus_sessions', id);
+
+  test('fanout: the leg section prints the status and the reason; conversation.jsonl keeps the thinking', async () => {
+    refusedRun();
+    const doc = await fanoutLeg('r372w001-1');
+    const shown = formatWaveHuman(buildWaveResult({ waveId: 'r372w001', legs: [doc] }));
+    expect(shown).toContain('(no output) [error: Insufficient credits for this request.]');
+    expect(shown).not.toContain(THOUGHT);
+    expect(fs.readFileSync(path.join(sessionDir('r372w001-1'), 'conversation.jsonl'), 'utf-8')).toContain(THOUGHT);
+  }, 30000);
+
+  test('shared server: finalizeHeadlessResult then amicus_read shows the status and the reason', async () => {
+    refusedRun();
+    const { finalizeHeadlessResult } = require('../src/sidecar/session-finalize');
+    const { handlers } = require('../src/mcp-server');
+    const result = await run('r372s001');
+    finalizeHeadlessResult(sessionDir('r372s001'), result, tmp, { taskId: 'r372s001', status: 'running', model: 'x/y' });
+    const text = (await handlers.amicus_read({ taskId: 'r372s001' }, tmp)).content[0].text;
+    expect(text).toContain('**Status:** error');
+    expect(text).toContain('Insufficient credits for this request.');
+    expect(text).not.toContain(THOUGHT);
+  }, 30000);
+});
+
 describe('N-01 council chain from a real leg document', () => {
   test('runStats row -> tally -> verdict carry the stored form', async () => {
     mockGetMessages.mockResolvedValue(messages({ error: apiError(REFUSAL) }));

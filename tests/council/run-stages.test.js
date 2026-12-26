@@ -673,8 +673,8 @@ describe('SL-2: the Stage-1 once-only retry seam', () => {
   test('#372: a provider refusal after reasoning-only turns is quoted on the dead-leg note, after one retry', async () => {
     const refusal = 'This request would exceed your available credits given your current in-flight requests. '
       + 'Retry after in-flight requests settle, or add credits.';
-    // The leg document runHeadless now mints for that shape: an error leg, its thinking still the summary, no `promoted`.
-    const refused = (waveId, slot) => ({ ...deadLeg('b', 'error', refusal, waveId, slot), summary: review('thinking') });
+    // The leg document runHeadless now mints for that shape: an error leg, no summary, no `promoted`.
+    const refused = (waveId, slot) => deadLeg('b', 'error', refusal, waveId, slot);
     const ctx = makeCtx({ models: ['a', 'b'] });
     ctx.launchers.launchWave
       .mockResolvedValueOnce({ wave: { waveId: 'abc123-s1',
