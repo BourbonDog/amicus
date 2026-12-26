@@ -3,7 +3,7 @@
 const { formatCost } = require('../utils/pricing');
 const { formatDuration } = require('../utils/format-duration');
 const { promotedFacts, reasoningOnlyAnswerNote } = require('../council/promoted'); // #257 R1: the one note, from its one home
-const { lateErrorNote } = require('../utils/late-error'); // N-01: the one late-error note
+const { lateErrorNote, lateErrorText } = require('../utils/late-error'); // N-01: the one late-error note; the text form redacts to one line
 
 /**
  * @module fanout-output
@@ -27,6 +27,7 @@ function formatWaveHuman(wave) {
     const label = leg.modelInput || leg.model || leg.taskId;
     lines.push(`${'─'.repeat(8)} ${label} (${leg.taskId}) ${'─'.repeat(8)}`);
     if (leg.summary && leg.summary.trim()) {
+      if (['error', 'crashed'].includes(leg.status)) { lines.push(`[${leg.status}: ${lateErrorText(leg.error) || 'Unknown error'}]`); } // else its text reads as an answer
       lines.push(leg.summary.trim());
       // #257 R1 (owner decision 2026-12-03): a promoted leg's text is its reasoning; say so in its own section.
       const note = reasoningOnlyAnswerNote(promotedFacts(leg));

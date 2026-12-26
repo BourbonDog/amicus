@@ -44,6 +44,7 @@ src/
 │   ├── judge-material-note.js
 │   ├── judge-tree.js
 │   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
+│   ├── launch-refusal.js  # Issue 328: records in run.json why the CLI child refused a council run.
 │   ├── launch-role.js  # One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3).
 │   ├── ledger-join.js
 │   ├── ledger-stats.js
@@ -503,6 +504,7 @@ src/
 ├── mcp-spend.js
 ├── mcp-tools.js  # MCP Tool Definitions for Amicus
 ├── mcp-wait.js  # Engine for the amicus_wait MCP tool: blocks inside one tool call until a session/wave reaches a terminal state or the wait window closes.
+├── mcp-wave-reason.js
 ├── opencode-client.js  # OpenCode SDK Client Wrapper
 ├── project-root-allowlist.js  # The MCP `project` / cwd input becomes the session-store parent AND the spawned
 ├── prompt-builder.js  # System Prompt Builder
@@ -702,6 +704,7 @@ evals/
 | `mcp-spend.js` |  | `amicus_spend()`, `buildSpendResult()` |
 | `mcp-tools.js` | MCP Tool Definitions for Amicus | `getTools()`, `getGuideText()`, `safeTaskId()`, `safeModel()` |
 | `mcp-wait.js` | Engine for the amicus_wait MCP tool: blocks inside one tool call until a session/wave reaches a terminal state or the wait window closes. | `runWait()`, `registerInProcessRun()`, `settleInProcessRun()`, `hasInProcessRun()`, `clampTimeout()` |
+| `mcp-wave-reason.js` |  | `waveReason()`, `legReasonField()`, `waveDocLegs()`, `FAILED_TERMINAL_STATUSES` |
 | `opencode-client.js` | OpenCode SDK Client Wrapper | `INSUFFICIENT_CREDITS_REASON`, `providerErrorReason()`, `parseModelString()`, `createClient()`, `createSession()` |
 | `project-root-allowlist.js` | The MCP `project` / cwd input becomes the session-store parent AND the spawned | `isAllowedProjectRoot()`, `isPathInside()`, `allowedRoots()`, `resolvedPath()`, `passesPathTextRule()` |
 | `prompt-builder.js` | System Prompt Builder | `buildSystemPrompt()`, `buildPrompts()`, `buildEnvironmentSection()`, `getSummaryTemplate()`, `SUMMARY_TEMPLATE` |
@@ -733,6 +736,7 @@ evals/
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
 | `council/judge-tree.js` |  | `TREE_JUDGES_DEFAULT`, `judgeTreeWanted()`, `settleJudgeTree()`, `judgeToolIds()`, `dropJudgeTree()` |
 | `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
+| `council/launch-refusal.js` | Issue 328: records in run.json why the CLI child refused a council run. | `recordRefusal()`, `withRefusalRecord()` |
 | `council/launch-role.js` | One launch role decides both the engine agent and the tool folder (#307 step 4, Task 3). | `agentForRole()`, `directoryForRole()`, `projectTextForRole()`, `COPY_PROJECT_TEXT`, `LIVE_PROJECT_TEXT` |
 | `council/ledger-join.js` |  | `benchLegs()`, `credFor()`, `splitFindingsBySeat()`, `meanCred()` |
 | `council/ledger-stats.js` |  | `LEDGER_FILE`, `readRows()`, `avg()`, `countRuns()`, `deriveReliability()` |
@@ -988,12 +992,12 @@ evals/
 | `utils/engine-skew-records.js` | Server identity and the bounded store of standing engine-skew records. | `serverKeyForClient()`, `currentEngineSkew()`, `skewForKey()`, `rememberSkew()`, `forgetSkew()` |
 | `utils/engine-skew.js` | Runtime detection of an opencode ENGINE version skew: server vs installed. | `noteSessionVersion()`, `currentEngineSkew()`, `serverKeyForClient()`, `formatSkewWarning()`, `formatSkewSuffix()` |
 | `utils/engine-variants.js` | The effort lever (#218 PR 4): --thinking sent as the engine's variant field, validated against the engine's own declaration. | `VARIANT_LEVELS`, `VariantRefusedError()`, `readModelDeclaration()`, `checkVariant()`, `formatUnverifiedVariantNote()` |
-| `utils/env-loader.js` | Credential Loader | `loadCredentials()` |
+| `utils/env-loader.js` | Credential Loader | `loadCredentials()`, `refreshCredentials()`, `credentialGeneration()` |
 | `utils/env-num.js` |  | `envNumber()` |
 | `utils/env-raw-store.js` | Arbitrary-env-var writes to the amicus .env (local-provider bearers, v4.2 §4.6). | `saveRawEnv()`, `removeRawEnv()`, `upsertEnvLine()`, `deleteEnvLine()`, `isBlankSecret()` |
 | `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `assertTestAuthJsonInTempDir()`, `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()` |
 | `utils/error-classify.js` |  | `classifyLegError()`, `isRetryable()` |
-| `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()` |
+| `utils/error-doc.js` |  | `ERROR_CODES`, `buildErrorDoc()`, `failJson()`, `takeLastFailure()` |
 | `utils/exe-search-guard.js` | Sets NoDefaultCurrentDirectoryInExePath=1 in every amicus entry process on Windows, so programs started by name are looked up on PATH. | `applyExeSearchGuard()`, `EXE_SEARCH_VAR` |
 | `utils/fence-case.js` | The darwin letter-case rule for where the resolver starts a walk (utils/fence-resolver.js :: resolvePhysical, | `foldedWithin()` |
 | `utils/fence-io.js` | The resolver's filesystem and memo plumbing (utils/fence-resolver.js: read its contract). Split out of | `resolveFenceFs()`, `FENCE_FS_KEYS`, `remembered()`, `listing()` |

@@ -68,6 +68,7 @@ jest.mock('../src/utils/logger', () => ({
 }));
 
 const { runHeadless } = require('../src/headless');
+const { resolveTerminalState } = require('../src/sidecar/session-finalize');
 
 const CACHE = { read: 0, write: 0 };
 /** One assistant message finalized by the engine, the way probe rows L1–L4 recorded it. */
@@ -86,6 +87,16 @@ const msg = (id, { parts = [], finish = 'stop', tokens = { input: 5, output: 1, 
 });
 const OPTS = { nonce: 'testnonce1234567', pollIntervalMs: 5, stableFinishedPolls: 1, stableIdlePolls: 2, usageSettlePolls: 0, noOutputBackstopMs: 1500 };
 const run = (opts = {}) => runHeadless('openrouter/moonshotai/kimi-k3', 'sys', 'user', 'task1234', '/proj', 60000, 'build', { ...OPTS, ...opts });
+
+/** #372: the credit refusal as the engine records it, on a message with no parts. */
+const REFUSED_402 = 'This request would exceed your available credits given your current in-flight requests. '
+  + 'Retry after in-flight requests settle, or add credits.';
+const refused = () => {
+  const m = msg('m2', { finish: undefined });
+  m.info.error = { name: 'APIError', data: { message: REFUSED_402 } };
+  return m;
+};
+const thought = (id) => msg(id, { parts: [{ id: `${id}:r`, type: 'reasoning', text: 'thinking…' }] });
 
 describe('#218 PR 3 — a leg whose provider stopped for length', () => {
   beforeEach(() => {
@@ -119,6 +130,7 @@ describe('#218 PR 3 — a leg whose provider stopped for length', () => {
     // completed reads true and error is absent because mirror.output is non-empty.
     expect(r.completed).toBe(false);
     expect(r.error).toContain('and only reasoning was streamed, no answer text — 32000 reasoning / 0 output tokens;');
+    expect(r.summary).toBe(''); // #372: a death's promoted stand-in is not its summary
     expect(r.finish).toBe('length');
   });
 
@@ -213,6 +225,176 @@ describe('#218 PR 3 — a leg whose provider stopped for length', () => {
     expect(r.error).toContain('https://openrouter.ai/workspaces/default/keys/<redacted>');
     // The figures a reader needs are untouched — this is a redaction, not a scrub.
     expect(r.error).toContain('can only afford 56097');
+  });
+
+  it("a provider error after reasoning-only turns fails the leg with the provider's text (#372)", async () => {
+    const m1 = msg('m1', { finish: 'tool-calls', parts: [
+      { id: 'm1:r', type: 'reasoning', text: 'thinking…' },
+      { id: 'm1:c', type: 'tool', tool: 'read', state: { status: 'completed', input: {} } },
+    ] });
+    mockGetMessages.mockResolvedValue([m1, refused()]);
+    const r = await run();
+    expect(r.completed).toBe(false);
+    expect(r.error).toBe(REFUSED_402);
+    expect(r.summary).toBe(''); // the thinking is not the answer: every reader hides the reason behind a summary
+    expect('promoted' in r).toBe(false);
+    expect('lateError' in r).toBe(false);
+    const progress = require('fs').writeFileSync.mock.calls.map((c) => String(c[1])).filter((t) => t.includes('"type":"progress"'));
+    expect(JSON.parse(progress.pop()).stage).toBe('error');
+  });
+
+  it('an error the leg recovered from leaves a reasoning-only answer complete and promoted (#372)', async () => {
+    mockGetMessages.mockResolvedValue([refused(), thought('m3')]);
+    const r = await run();
+    expect(r.completed).toBe(true);
+    expect(r.promoted).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect('lateError' in r).toBe(false);
+  });
+
+  it('the error on the SAME message as the reasoning fails the leg too (#372: "at or after")', async () => {
+    const [m] = [thought('m1')];
+    m.info.error = { name: 'APIError', data: { message: REFUSED_402 } };
+    mockGetMessages.mockResolvedValue([m]);
+    const r = await run();
+    expect(r.completed).toBe(false);
+    expect(r.error).toBe(REFUSED_402);
+    expect(r.summary).toBe('');
+  });
+
+  it('a timeout after the errored message keeps its own status (#372)', async () => {
+    mockGetMessages.mockResolvedValue([thought('m1'), refused()]);
+    const r = await runHeadless('openrouter/x/y', 'sys', 'user', 'task1234', '/proj', 150, 'build',
+      { ...OPTS, stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+    expect(r.timedOut).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect(resolveTerminalState(r).status).toBe('timed-out');
+  });
+
+  it('an external abort after the errored message keeps its own status (#372)', async () => {
+    const spy = jest.spyOn(require('../src/utils/run-file-read'), 'readSessionFile');
+    // The abort lands in metadata.json only once the errored message has been read.
+    mockGetMessages.mockImplementation(async () => {
+      spy.mockReturnValue(JSON.stringify({ status: 'aborted' }));
+      return [thought('m1'), refused()];
+    });
+    try {
+      const r = await run({ stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+      expect(r.aborted).toBe(true);
+      expect(r.error).toBeUndefined();
+      expect(resolveTerminalState(r).status).toBe('aborted');
+    } finally { spy.mockRestore(); }
+  });
+
+  // A whitespace-only text part is no answer: beside reasoning and a tool call it used to hide both the
+  // refusal (complete, empty, `lateError`) and the stand-in's `promoted` label.
+  const BLANKS = [['a newline', '\n'], ['two newlines', '\n\n'], ['a space', ' ']];
+  const blankTurn = (text) => msg('m1', { finish: 'tool-calls', parts: [
+    { id: 'm1:r', type: 'reasoning', text: 'thinking…' },
+    { id: 'm1:t', type: 'text', text },
+    { id: 'm1:c', type: 'tool', tool: 'read', state: { status: 'completed', input: {} } },
+  ] });
+
+  it.each(BLANKS)('blank text (%s) then a refusal: an error leg with no summary (#372)', async (_n, text) => {
+    mockGetMessages.mockResolvedValue([blankTurn(text), refused()]);
+    const r = await run();
+    expect(r.completed).toBe(false);
+    expect(r.error).toBe(REFUSED_402);
+    expect(r.summary).toBe('');
+    expect('lateError' in r).toBe(false);
+    expect('promoted' in r).toBe(false);
+  });
+
+  it('blank text and a refusal with no reasoning at all is an error leg too (#372)', async () => {
+    mockGetMessages.mockResolvedValue([msg('m1', { parts: [{ id: 'm1:t', type: 'text', text: '\n' }] }), refused()]);
+    const r = await run();
+    expect(r.completed).toBe(false);
+    expect(r.error).toBe(REFUSED_402);
+    expect(r.summary).toBe('');
+    expect('lateError' in r).toBe(false);
+  });
+
+  it.each(BLANKS)('blank text (%s) beside reasoning, no error: the reasoning is promoted and labelled', async (_n, text) => {
+    mockGetMessages.mockResolvedValue([blankTurn(text)]);
+    const r = await run();
+    expect(r.completed).toBe(true);
+    expect(r.promoted).toBe(true);
+    expect(r.summary).toBe('thinking…');
+  });
+
+  it('blank text, then an error, then real reasoning: the leg recovered, complete and promoted (#372)', async () => {
+    mockGetMessages.mockResolvedValue([blankTurn('\n'), refused(), thought('m3')]);
+    const r = await run();
+    expect(r.completed).toBe(true);
+    expect(r.promoted).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect('lateError' in r).toBe(false);
+  });
+
+  it('real text after a blank start is an ordinary answer, nothing promoted', async () => {
+    const at = (text, completed) => [msg('m1', { completed, parts: [
+      { id: 'm1:r', type: 'reasoning', text: 'thinking…' }, { id: 'm1:t', type: 'text', text },
+    ] })];
+    mockGetMessages.mockResolvedValueOnce(at('\n', false)).mockResolvedValue(at('\nThe answer.', true));
+    const r = await run();
+    expect(r.completed).toBe(true);
+    expect(r.summary).toBe('The answer.');
+    expect('promoted' in r).toBe(false);
+  });
+
+  it('blank text then a refusal, timed out: still timed out (#372)', async () => {
+    mockGetMessages.mockResolvedValue([blankTurn('\n'), refused()]);
+    const r = await runHeadless('openrouter/x/y', 'sys', 'user', 'task1234', '/proj', 150, 'build',
+      { ...OPTS, stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+    expect(r.timedOut).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect(resolveTerminalState(r).status).toBe('timed-out');
+  });
+
+  it('blank text then a refusal, aborted: still aborted (#372)', async () => {
+    const spy = jest.spyOn(require('../src/utils/run-file-read'), 'readSessionFile');
+    mockGetMessages.mockImplementation(async () => {
+      spy.mockReturnValue(JSON.stringify({ status: 'aborted' }));
+      return [blankTurn('\n'), refused()];
+    });
+    try {
+      const r = await run({ stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+      expect(r.aborted).toBe(true);
+      expect(r.error).toBeUndefined();
+      expect(resolveTerminalState(r).status).toBe('aborted');
+    } finally { spy.mockRestore(); }
+  });
+
+  // Blank output that nothing was promoted over, with a next message already under way: an abort or a timeout
+  // that follows keeps its own status, like the promoted stand-in's arm.
+  const UNFINISHED = [
+    ['reasoning, blank text, an error, then a next message under way',
+      () => [blankTurn('\n'), refused(), msg('m3', { completed: false, finish: undefined })]],
+    ['a finished blank-only message with no reasoning, then an error',
+      () => [msg('m1', { parts: [{ id: 'm1:t', type: 'text', text: '\n' }] }), refused()]],
+  ];
+
+  it.each(UNFINISHED)('%s: a timeout keeps its own status (#372)', async (_n, messages) => {
+    mockGetMessages.mockResolvedValue(messages());
+    const r = await runHeadless('openrouter/x/y', 'sys', 'user', 'task1234', '/proj', 150, 'build',
+      { ...OPTS, stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+    expect(r.timedOut).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect(resolveTerminalState(r).status).toBe('timed-out');
+  });
+
+  it.each(UNFINISHED)('%s: an abort keeps its own status (#372)', async (_n, messages) => {
+    const spy = jest.spyOn(require('../src/utils/run-file-read'), 'readSessionFile');
+    mockGetMessages.mockImplementation(async () => {
+      spy.mockReturnValue(JSON.stringify({ status: 'aborted' }));
+      return messages();
+    });
+    try {
+      const r = await run({ stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+      expect(r.aborted).toBe(true);
+      expect(r.error).toBeUndefined();
+      expect(resolveTerminalState(r).status).toBe('aborted');
+    } finally { spy.mockRestore(); }
   });
 
   it('the configured budget is named in the reason (seam: options._readOutputBudget)', async () => {

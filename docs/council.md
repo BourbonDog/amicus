@@ -2364,7 +2364,15 @@ A judge whose own answer was real but unparseable and whose repair comes back in
 channel gets the same `Note:`, worded for the repair (`judge <alias>'s repair answered in its
 reasoning channel`).
 
-Every council reader of that leg stands it down the same way (#257). A promoted Stage-1
+A reasoning-only leg whose provider reported an error at or after its reasoning is a different case
+(#372). Unless it was aborted or timed out, it ends `error` with the provider's text as its reason, no
+summary and no `promoted` key, and the council treats it like any other dead leg: the seat's note
+quotes the provider's error, a Stage-1 seat still gets its one retry, and a judge, a debate defence or a
+re-vote is not asked again. With fallback on (`--fallback`, off by default), a seat or a judge that failed
+this way on a rate limit or an overload can still be replaced by another model from its fallback chain; a
+debate leg cannot. The reasoning stays in the leg's `conversation.jsonl`.
+
+Every council reader of a promoted leg stands it down the same way (#257). A promoted Stage-1
 `-p<N>` or Stage-2 `-q<N>` repair solo is a failed repair attempt inside the existing bound: its
 reasoning is never validated as findings nor parsed as a judgement, nothing extra is announced,
 and its `role: 'repair'` row carries `promoted: true` — `repair`, because a *repair* solo is what

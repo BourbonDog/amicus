@@ -11,7 +11,7 @@ const { fenceSidecarOutput } = require('../utils/untrusted-fence');
 const { writeFileAtomic } = require('../utils/atomic-write');
 const { writeSessionFile } = require('../utils/run-file-write'); // refuses a link at the file
 const { isBackstopRecord } = require('../utils/no-output-backstop'); // #251 item 1
-const { isLateError, lateErrorNote } = require('../utils/late-error'); // N-01: the rider's predicate and its one note
+const { isLateError, lateErrorNote, lateErrorText } = require('../utils/late-error'); // N-01: the rider's predicate, its one note and its sanitizer
 const { promotedFacts, reasoningOnlyAnswerNote } = require('../council/promoted'); // #257 R1: the one note, from its one home (a leaf)
 // isProcessAlive/checkSessionLiveness live in utils/abort-coordinator.js
 // (shared EPERM-aware liveness classification with isAlive); re-exported
@@ -130,17 +130,19 @@ function finalizeSession(sessionDir, summary, project, metadata, opts = {}) {
  * (session-finalize.js :: resolveTerminalState; no error branch stamps the fact). The second
  * (N-01, owner decision 2026-12-03) is the late-error note (utils/late-error.js :: lateErrorNote),
  * printed when the result carries `lateError` and its status is not 'error'; it follows the first
- * when both apply. outputSummary prints whatever this returns.
+ * when both apply. A run that ended 'error' gets one note instead, why it failed (#372), its reason
+ * redacted and collapsed like a late error. outputSummary prints whatever this returns.
  * @param {object|null|undefined} result the run's runHeadless / runInteractive result
  * @returns {string[]}
  */
 function soloNotes(result) {
   const { resolveTerminalState } = require('./session-finalize'); // lazy, as start.js does: session-finalize lazily requires this file
-  const ok = resolveTerminalState(result).status !== 'error';
-  const facts = ok ? promotedFacts(result) : null;
+  if (resolveTerminalState(result).status === 'error') {
+    return result && result.error ? [`Note: the run failed: ${lateErrorText(result.error)}`] : [];
+  }
   // N-01 (owner decision 2026-12-03): the late-error note prints AFTER the reasoning-only note
   // when both apply (named mutant "NOTEORDERSWAPPED", tests/late-error-solo.test.js).
-  return [reasoningOnlyAnswerNote(facts), ok ? lateErrorNote(result && result.lateError) : ''].filter(Boolean);
+  return [reasoningOnlyAnswerNote(promotedFacts(result)), lateErrorNote(result.lateError)].filter(Boolean);
 }
 
 /**

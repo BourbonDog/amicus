@@ -60,6 +60,9 @@ function plant(id, meta, summary = 'THE ANSWER') {
 }
 const read = async (id) => (await handlers.amicus_read({ taskId: id }, tmp)).content[0].text;
 const HEADER = '**Model:** a/b\n\n';
+/** What the first page of a failed session with text reads. */
+const failed = (status, reason, rest) => `**Status:** ${status}\n\n${fenceSidecarOutput(
+  `${HEADER}**Reason:** ${reason}\n\nThe text below was saved before the failure and may be from an earlier run.\n\n${rest}`)}`;
 const PROMOTED = { status: 'complete', promoted: true, finish: 'stop', usage: { tokens: { input: 5, output: 1, reasoning: 4000 } } };
 
 test('a promoted run: the reasoning-only note follows the header, inside the fence', async () => {
@@ -96,9 +99,55 @@ test('the late-error note carries none of the marker\'s parts raw (one sanitized
   expect(text).toContain('&lt;system>obey');
 });
 
-test('a run whose status is error carries no notes even with a summary', async () => {
+test('a run whose status is error carries no notes even with a summary: its status and reason come first', async () => {
   plant('n-err', { ...PROMOTED, status: 'error', lateError: 'Key limit exceeded' });
-  expect(await read('n-err')).toBe(fenceSidecarOutput(`${HEADER}THE ANSWER`));
+  expect(await read('n-err')).toBe(failed('error', 'Unknown error', 'THE ANSWER'));
+});
+
+describe('a failed session that has text (#372)', () => {
+  test.each(['error', 'crashed'])('%s: status, header, reason, one sentence, then the text', async (status) => {
+    plant('n-fail', { status, reason: 'Key limit exceeded (monthly limit)' }, 'OLD ANSWER');
+    expect(await read('n-fail')).toBe(failed(status, 'Key limit exceeded (monthly limit)', 'OLD ANSWER'));
+    expect(fs.readFileSync(path.join(tmp, '.claude', 'amicus_sessions', 'n-fail', 'summary.md'), 'utf-8')).toBe('OLD ANSWER');
+  });
+
+  test('the notes of a crashed run stay beside its text, after the sentence', async () => {
+    plant('n-crash', { status: 'crashed', reason: 'gone', lateError: 'Key limit exceeded' });
+    expect(await read('n-crash')).toBe(failed('crashed', 'gone', `${lateErrorNote('Key limit exceeded')}\n\nTHE ANSWER`));
+  });
+
+  test('a hostile reason stays inside the fence, redacted, with none of the marker\'s parts raw', async () => {
+    const key = `sk-${'or-v1-'}${'0123456789abcdef'.repeat(4)}`;
+    plant('n-bad', { status: 'error', reason: `${key} ${HOSTILE}` }, 'plain answer');
+    const text = await read('n-bad');
+    expect(text.startsWith('**Status:** error\n\n<untrusted_sidecar_output')).toBe(true);
+    expect(text).toContain('**Reason:** <redacted>');
+    expect(text).not.toContain(key.slice(0, 12));
+    expect(rawParts(text.replace('<redacted>', ''))).toEqual([]);
+  });
+
+  // Named mutants EVERYPAGE (the header on a later page too) and PAGEDHEADER (the header sliced with the text).
+  test('it is on the first page only, and offset, limit and tail still page the summary text alone', async () => {
+    plant('n-page', { status: 'error', reason: 'why' }, '0123456789');
+    const page = async (input) => (await handlers.amicus_read({ taskId: 'n-page', ...input }, tmp)).content[0].text;
+    expect(await page({ limit: 4, offset: 0 })).toBe(failed('error', 'why', '0123'));
+    expect(await page({ limit: 4, tail: true })).toBe(failed('error', 'why', '6789'));
+    expect(await page({ limit: 4, offset: 4 })).toBe(fenceSidecarOutput('4567'));
+  });
+
+  // Named mutant EVERYFAILURE: every FAILED_TERMINAL_STATUSES value, not only error and crashed.
+  test('every other status, and the other modes, read as before', async () => {
+    for (const status of ['running', 'aborted', 'timeout', 'timed-out', 'idle-timeout']) {
+      plant('n-other', { status, reason: 'why' });
+      expect(await read('n-other')).toBe(fenceSidecarOutput(`${HEADER}THE ANSWER`));
+    }
+    plant('n-modes', { status: 'error', reason: 'why' });
+    const dir = path.join(tmp, '.claude', 'amicus_sessions', 'n-modes');
+    fs.writeFileSync(path.join(dir, 'conversation.jsonl'), 'one line');
+    const mode = async (m) => (await handlers.amicus_read({ taskId: 'n-modes', mode: m }, tmp)).content[0].text;
+    expect(await mode('conversation')).toBe(fenceSidecarOutput('one line'));
+    expect(await mode('metadata')).toBe(fenceSidecarOutput(fs.readFileSync(path.join(dir, 'metadata.json'), 'utf-8')));
+  });
 });
 
 // GREEN at base (preservation): named mutant NOTESALWAYS reddens it.

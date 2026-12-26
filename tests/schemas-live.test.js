@@ -213,6 +213,17 @@ describe('wave-live schema validates a real composed amicus_status wave doc', ()
     expect(doc.view).toBe('live');
     expect(validate(doc)).toBe(true);
   });
+
+  test('a failed wave validates with its reason and its legs\' reasons, and each must be a string (#373)', async () => {
+    createSession(projectDir, 'wv-failed', { type: 'wave', status: 'error', legs: ['wv-failed-1'] });
+    createSession(projectDir, 'wv-failed-1', { status: 'error', model: 'openrouter/x/y', reason: 'no credit' });
+    const doc = parse(await handlers.amicus_status({ taskId: 'wv-failed' }, projectDir));
+    expect(doc.reason).toBe('1 leg failed: no credit');
+    expect(doc.legs[0].reason).toBe('no credit');
+    expect(validate(doc)).toBe(true);
+    expect(validate({ ...doc, reason: 5 })).toBe(false);
+    expect(validate({ ...doc, legs: [{ ...doc.legs[0], reason: 5 }] })).toBe(false);
+  });
 });
 
 describe('run-live schema validates a real composed amicus_status single-session doc', () => {

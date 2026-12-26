@@ -86,6 +86,22 @@ describe('local-providers', () => {
     warn.mockRestore();
   });
 
+  // The MCP server re-reads the providers on every tool call (issue 374).
+  test('getLocalProviders: each distinct notice is written once per process; a new one still is', () => {
+    const warn = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    withConfig({ bad: { type: 'openai-compatible', baseURL: 'ftp://nope' }, 'BAD ID': {} }, (m) => {
+      m.getLocalProviders();
+      m.getLocalProviders();
+      expect(warn).toHaveBeenCalledTimes(2);
+      const file = path.join(process.env.HOME, '.config', 'amicus', 'config.json');
+      fs.writeFileSync(file, JSON.stringify({ providers: { bad: { type: 'aws' }, 'BAD ID': {} } }));
+      m.getLocalProviders();
+    });
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn.mock.calls[2][0]).toContain("unsupported type 'aws'");
+    warn.mockRestore();
+  });
+
   test('getLocalProviders: absent providers key → {} (byte-identical to today)', () => {
     const map = withConfig(undefined, (m) => m.getLocalProviders());
     expect(map).toEqual({});

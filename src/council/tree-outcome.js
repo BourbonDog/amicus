@@ -68,21 +68,16 @@ function skipRecord(reason) {
 }
 
 /**
- * Write a refused tree into the MCP handler's live pre-seed (same runId, status running, no pid), so `run.json` ends
- * as an error run instead of staying `running` for a child that has exited. Any other record is left alone.
- * Named mutants: REFUSALANYRUN (drop the runId comparison), REFUSALOVERLIVE (drop the pid condition).
- * @param {string} runDir @param {string} runId @param {{code: string, message: string}} error
+ * Record a refused tree (launch-refusal.js :: recordRefusal, which writes only over this run's own live pre-seed), with
+ * the copy's folder dropped from the message and the hint.
+ * @param {string} runDir @param {string} runId @param {{code: string, message: string, hint?: string}} error
  * @returns {boolean} whether it wrote; never throws
  */
 function recordTreeRefusal(runDir, runId, error) {
   try {
-    const rs = require('./run-state');
-    const rec = rs.readRun(runDir);
-    if (!rec || rec.runId !== runId || rec.status !== 'running' || rec.pid) { return false; }
     // `tree: true` marks the error as the tree step's, the one kind the MCP status rewords (council round 1 D3 on PR 326).
     // Named mutant TREEERRORUNMARKED: drop `tree: true`.
-    rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: collapseExcerpt(withoutCopyFolder(String(error.message)), 600), tree: true }, completedAt: new Date().toISOString() });
-    return true;
+    return require('./launch-refusal').recordRefusal(runDir, runId, { code: error.code, message: withoutCopyFolder(String(error.message)), hint: withoutCopyFolder(String(error.hint || '')) }, { tree: true });
   } catch { return false; }
 }
 

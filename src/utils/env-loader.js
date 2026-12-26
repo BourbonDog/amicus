@@ -3,11 +3,62 @@
  *
  * Loads API keys from multiple sources into process.env at CLI bootstrap.
  * Priority: process.env (already set) > amicus .env > auth.json
- * Never overwrites existing process.env values.
+ * Never overwrites existing process.env values, except those Amicus itself set, when refreshCredentials() re-reads the files.
  */
 const { logger } = require('./logger');
 const { loadEnvEntries, PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('./api-key-store');
 const { readAuthJsonKeys } = require('./auth-json');
+
+/** Variable -> the value Amicus gave it. null until loadCredentials() runs, so a refresh cannot pull keys into a process that never loaded any. */
+let owned = null;
+let generation = 0;
+
+/**
+ * Fill every unset variable from its highest-priority source.
+ * @param {Map<string, string>} fileEntries amicus .env
+ * @param {Object<string, string>} authKeys auth.json, by provider
+ * @param {Map<string, string>} [previous] what a refresh just released
+ * @returns {boolean} true when a variable now differs from `previous`
+ */
+function fillUnset(fileEntries, authKeys, previous = new Map()) {
+  let changed = false;
+  const fill = (name, value, message, own = true) => {
+    if (!value || process.env[name]) { return; }
+    process.env[name] = value;
+    if (own) { owned.set(name, value); }
+    if (previous.get(name) !== value) { changed = true; logger.info(message); }
+  };
+
+  // Step 1: Load from amicus .env file. `previous` keeps a local provider's variable while config.json is unreadable.
+  for (const envVar of [...Object.values(PROVIDER_ENV_MAP), ...previous.keys()]) {
+    fill(envVar, fileEntries.get(envVar), `Loaded ${envVar} from amicus .env`);
+  }
+
+  // Step 1b: Handle legacy key names in process.env. The value is the user's own, so it is never refreshed.
+  for (const [oldName, newName] of Object.entries(LEGACY_KEY_NAMES)) {
+    fill(newName, process.env[oldName], `Migrated ${oldName} to ${newName}`, false);
+  }
+
+  // Step 2: Import from auth.json (lowest priority)
+  for (const [provider, key] of Object.entries(authKeys)) {
+    const envVar = PROVIDER_ENV_MAP[provider];
+    if (envVar) { fill(envVar, key, `Loaded ${envVar} from auth.json`); }
+  }
+
+  // v4.2: project each configured local-provider apiKeyEnv from amicus .env into
+  // process.env (same never-overwrite rule) so the engine's {env:VAR} finds it.
+  try {
+    const { getLocalProviders } = require('./local-providers');
+    for (const { apiKeyEnv } of Object.values(getLocalProviders())) {
+      if (apiKeyEnv) { fill(apiKeyEnv, fileEntries.get(apiKeyEnv), `Loaded ${apiKeyEnv} from amicus .env`); }
+    }
+  } catch (_err) { /* best-effort: a bad providers block must never break credential load */ }
+
+  for (const name of previous.keys()) {
+    if (!process.env[name]) { changed = true; logger.info(`Removed ${name}: no longer in amicus .env or auth.json`); }
+  }
+  return changed;
+}
 
 /**
  * Load credentials from all sources into process.env.
@@ -19,47 +70,35 @@ const { readAuthJsonKeys } = require('./auth-json');
  * 3. ~/.local/share/opencode/auth.json - OpenCode SDK fallback
  */
 function loadCredentials() {
-  // Step 1: Load from amicus .env file
-  const fileEntries = loadEnvEntries();
-  for (const [, envVar] of Object.entries(PROVIDER_ENV_MAP)) {
-    if (!process.env[envVar]) {
-      const fromFile = fileEntries.get(envVar);
-      if (fromFile && fromFile.length > 0) {
-        process.env[envVar] = fromFile;
-        logger.info(`Loaded ${envVar} from amicus .env`);
-      }
-    }
-  }
-
-  // Step 1b: Handle legacy key names in process.env
-  for (const [oldName, newName] of Object.entries(LEGACY_KEY_NAMES)) {
-    if (process.env[oldName] && !process.env[newName]) {
-      process.env[newName] = process.env[oldName];
-      logger.info(`Migrated ${oldName} to ${newName}`);
-    }
-  }
-
-  // Step 2: Import from auth.json (lowest priority)
-  const authKeys = readAuthJsonKeys();
-  for (const [provider, key] of Object.entries(authKeys)) {
-    const envVar = PROVIDER_ENV_MAP[provider];
-    if (envVar && !process.env[envVar]) {
-      process.env[envVar] = key;
-      logger.info(`Loaded ${envVar} from auth.json`);
-    }
-  }
-
-  // v4.2: project each configured local-provider apiKeyEnv from amicus .env into
-  // process.env (same never-overwrite rule) so the engine's {env:VAR} finds it.
-  try {
-    const { getLocalProviders } = require('./local-providers');
-    for (const entry of Object.values(getLocalProviders())) {
-      if (entry.apiKeyEnv && !process.env[entry.apiKeyEnv]) {
-        const v = fileEntries.get(entry.apiKeyEnv);
-        if (v && v.length > 0) { process.env[entry.apiKeyEnv] = v; logger.info(`Loaded ${entry.apiKeyEnv} from amicus .env`); }
-      }
-    }
-  } catch (_err) { /* best-effort: a bad providers block must never break credential load */ }
+  owned = owned || new Map();
+  fillUnset(loadEnvEntries(), readAuthJsonKeys());
 }
 
-module.exports = { loadCredentials };
+/**
+ * Re-read the sources in a long-lived process (issue 374). Only variables that still hold the value
+ * Amicus gave them, and unset ones, can change. Never throws.
+ * @returns {boolean} true when any variable changed
+ */
+function refreshCredentials() {
+  if (!owned) { return false; }
+  let fileEntries;
+  let authKeys;
+  try {
+    fileEntries = loadEnvEntries({ strict: true });
+    authKeys = readAuthJsonKeys({ strict: true });
+  } catch (err) {
+    logger.warn('Keys were not refreshed: a key file could not be read', { code: err.code });
+    return false;
+  }
+  const previous = new Map([...owned].filter(([name, value]) => process.env[name] === value));
+  owned = new Map();
+  for (const name of previous.keys()) { delete process.env[name]; }
+  const changed = fillUnset(fileEntries, authKeys, previous);
+  if (changed) { generation += 1; }
+  return changed;
+}
+
+/** @returns {number} how many refreshes have changed a key in this process */
+function credentialGeneration() { return generation; }
+
+module.exports = { loadCredentials, refreshCredentials, credentialGeneration };

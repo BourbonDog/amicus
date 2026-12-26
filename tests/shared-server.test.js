@@ -147,6 +147,84 @@ describe('SharedServerManager', () => {
     });
   });
 
+  describe('readyForCurrentKeys (issue 374)', () => {
+    let generation;
+    let mgr;
+
+    beforeEach(() => {
+      generation = 0;
+      mgr = new SharedServerManager({ credentialGeneration: () => generation });
+      mgr._doStartServer = jest.fn(async () => ({ server: { url: 'http://localhost:4096', close: jest.fn() }, client: {} }));
+    });
+    afterEach(() => mgr.shutdown());
+
+    test('is true with no server', () => {
+      generation = 3;
+      expect(mgr.readyForCurrentKeys()).toBe(true);
+    });
+
+    test('is true, and keeps the server, while the keys are the ones it started with', async () => {
+      generation = 2;
+      const { server } = await mgr.ensureServer();
+      expect(mgr.readyForCurrentKeys()).toBe(true);
+      expect(server.close).not.toHaveBeenCalled();
+      expect(mgr.server).toBe(server);
+    });
+
+    test('closes an idle server started with old keys, and the next start gets a new one', async () => {
+      const { server: old } = await mgr.ensureServer();
+      generation = 1;
+      expect(mgr.readyForCurrentKeys()).toBe(true);
+      expect(old.close).toHaveBeenCalledTimes(1);
+      const { server: next } = await mgr.ensureServer();
+      expect(next).not.toBe(old);
+      expect(mgr.readyForCurrentKeys()).toBe(true);
+      expect(next.close).not.toHaveBeenCalled();
+    });
+
+    test('is false, and leaves the server alone, while a session is on it', async () => {
+      const { server } = await mgr.ensureServer();
+      mgr.addSession('s1');
+      generation = 1;
+      expect(mgr.readyForCurrentKeys()).toBe(false);
+      expect(server.close).not.toHaveBeenCalled();
+      expect(mgr.server).toBe(server);
+      expect(mgr.sessionCount).toBe(1);
+    });
+
+    test('is false while a start that began with old keys is in flight, and that server is then retired', async () => {
+      const starting = mgr.ensureServer();
+      generation = 1;
+      expect(mgr.readyForCurrentKeys()).toBe(false);
+      const { server } = await starting;
+      expect(server.close).not.toHaveBeenCalled();
+      expect(mgr.readyForCurrentKeys()).toBe(true);
+      expect(server.close).toHaveBeenCalledTimes(1);
+    });
+
+    // Named mutant CRASHEDISBUSY: count sessions without asking whether there is a server.
+    test('is true after a crash, with a session still registered and the restart pending: there is no engine to keep', async () => {
+      await mgr.ensureServer();
+      mgr.addSession('s1');
+      mgr._onServerCrash(1);
+      expect(mgr.sessionCount).toBe(1);
+      expect(mgr._restartTimer).not.toBeNull();
+      generation = 1;
+      expect(mgr.readyForCurrentKeys()).toBe(true);
+    });
+
+    test('reads the real generation from env-loader by default', async () => {
+      const envLoader = require('../src/utils/env-loader');
+      const real = new SharedServerManager();
+      real._doStartServer = mgr._doStartServer;
+      const { server } = await real.ensureServer();
+      const spy = jest.spyOn(envLoader, 'credentialGeneration').mockReturnValue(envLoader.credentialGeneration() + 1);
+      expect(real.readyForCurrentKeys()).toBe(true);
+      expect(server.close).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+    });
+  });
+
   describe('supervisor', () => {
     test('_handleRestart restarts server', async () => {
       const mgr = new SharedServerManager();

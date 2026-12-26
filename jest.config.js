@@ -2,9 +2,8 @@
 // suite only. The integration rails run *.integration.test.js with REAL creds (the paid
 // `test:integration:live` rail) or a parent-process credential scrub (the keyless
 // `test:integration` rail), and must manage their own credential env — so the pin is
-// omitted when jest is invoked to run integration tests. Detected from argv, which
-// carries the rails' `--testMatch=**/tests/**/*.integration.test.js` override.
-const runningIntegration = process.argv.some((a) => a.includes('integration.test.js'));
+// omitted when jest is invoked to run integration tests (tests/setup/integration-run.js).
+const runningIntegration = require('./tests/setup/integration-run').isIntegrationRun();
 
 module.exports = {
   testEnvironment: 'node',

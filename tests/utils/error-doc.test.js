@@ -1,5 +1,5 @@
 'use strict';
-const { buildErrorDoc, ERROR_CODES, failJson } = require('../../src/utils/error-doc');
+const { buildErrorDoc, ERROR_CODES, failJson, takeLastFailure } = require('../../src/utils/error-doc');
 const { SCHEMA_VERSION } = require('../../src/utils/result-schema');
 
 describe('error-doc', () => {
@@ -77,5 +77,14 @@ describe('failJson', () => {
     failJson(true, { code: ERROR_CODES.BAD_ARGS, message: 'bad', hint: 'try --help' });
     expect(errSpy).not.toHaveBeenCalled();
     expect(JSON.parse(outSpy.mock.calls[0][0]).error.hint).toBe('try --help');
+  });
+
+  it.each([true, false])('takeLastFailure gives the last failure once, then null (json: %s)', (useJson) => {
+    failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'first' });
+    failJson(useJson, { code: ERROR_CODES.BAD_MODEL, message: 'second', hint: 'h' });
+    expect(takeLastFailure()).toEqual({ code: 'BAD_MODEL', message: 'second', hint: 'h' });
+    expect(takeLastFailure()).toBeNull();
+    failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'third' });
+    expect(takeLastFailure()).toStrictEqual({ code: 'BAD_ARGS', message: 'third' });
   });
 });

@@ -2079,7 +2079,10 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
     // through the same channel — without it the leg left as Incomplete with its narration
     // promoted and the reason lost. Named mutant "BACKOFFNOTFORCED" (drop it) reddens exactly
     // the beyond-deadline case in headless-idle-completion (measured 1 of 13).
-    const failedWithNoUsableOutput = !!(sessionError && (!mirror.output || pollFailureBail || toolStalled || outputLengthDeath || retryBeyondDeadline));
+    // Whitespace-only output is no answer here (the loop's gates still count it as life); it and the stand-in below yield to an abort or timeout.
+    // #372: nor is a promoted reasoning stand-in an answer when the error is at or after it (a leg that recovered first still is).
+    const failedWithNoUsableOutput = !!(sessionError && (!mirror.output || ((!mirror.output.trim() || (mirror.promotedOutput.length > 0 && mirror.errorAfterText === true)) && !aborted && !timedOut)
+      || pollFailureBail || toolStalled || outputLengthDeath || retryBeyondDeadline));
     const { resolveTerminalState } = require('./sidecar/session-finalize');
     const terminalStage = resolveTerminalState({
       completed,
@@ -2097,7 +2100,8 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
 
     if (failedWithNoUsableOutput) {
       return {
-        summary: mirror.output ? extractSummary(mirror.output, foldNonce) : '',
+        // #372: a promoted stand-in is not a summary — readers show a dead leg's reason only when there is none (conversation.jsonl keeps it).
+        summary: mirror.output && !mirror.promotedOutput ? extractSummary(mirror.output, foldNonce) : '',
         completed: false,
         timedOut,
         aborted,

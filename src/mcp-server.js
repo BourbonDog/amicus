@@ -7,7 +7,8 @@ const { getTools, getGuideText } = require('./mcp-tools');
 const { logger } = require('./utils/logger');
 const { safeSessionDir } = require('./utils/validators');
 const { getSessionDir, sessionsRootIfSafe } = require('./session-manager');
-const { isProbeablePid } = require('./utils/abort-coordinator');
+const { isAlive, isProbeablePid } = require('./utils/abort-coordinator');
+const { acquireLock, releaseLock, isHeldHere } = require('./utils/session-lock');
 const { readProgress, isStalled } = require('./sidecar/progress');
 const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
@@ -20,12 +21,14 @@ const { runWait, registerInProcessRun, settleInProcessRun } = require('./mcp-wai
 const { validateOnComplete, requestMcpNotify } = require('./mcp-notify');
 const { detectClient } = require('./utils/client-detect');
 const { fenceSidecarOutput } = require('./utils/untrusted-fence');
+const { SAVED_TEXT_NOTE } = require('./utils/late-error');
 const { sliceForRead } = require('./utils/read-slice');
 const { buildChildArgv, judgeChildArgv } = require('./mcp-child-argv');
 const { projectConfigNotice } = require('./mcp-notices');
 const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
 const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
 const { notFoundResult } = require('./mcp-not-found');
+const { waveReason, legReasonField, waveDocLegs, FAILED_TERMINAL_STATUSES } = require('./mcp-wave-reason');
 const { writeSessionFile, createSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
@@ -46,15 +49,6 @@ function elapsedMs(metadata) {
   return durationBetween(metadata.createdAt, end) ?? 0;
 }
 
-// Non-complete terminal statuses: a run that ended in one of these failed (or
-// was stopped) and may have no usable summary. amicus_read surfaces
-// metadata.reason for these instead of a bare "No summary available" (#36).
-// 'timed-out' is the canonical single-session value persisted by
-// resolveTerminalState/finalizeHeadlessResult (session-finalize.js); 'timeout'
-// is the wave/leg value from statusFromResult (kept here for defensive
-// coverage); 'idle-timeout' is the shared-server idle-eviction value.
-const FAILED_TERMINAL_STATUSES = ['error', 'crashed', 'timeout', 'timed-out', 'idle-timeout', 'aborted'];
-
 // 15a.1: the statuses finalizeHeadlessResult's SUCCESS path can commit
 // (resolveTerminalState's complete/aborted/timed-out outcomes — never 'error',
 // which is finalizeHeadlessResult's OWN failure branch and must remain
@@ -64,6 +58,8 @@ const FAILED_TERMINAL_STATUSES = ['error', 'crashed', 'timeout', 'timed-out', 'i
 const TERMINAL_STATUS_SET = new Set(['complete', 'aborted', 'timed-out']);
 
 const sharedServer = new SharedServerManager({ logger });
+/** In-server runs from their start until they settle, evicted ones included: new keys must not close the engine under them (issue 374). */
+let engineRuns = 0;
 
 /**
  * Resolve the project directory synchronously.
@@ -145,6 +141,26 @@ function readMetadata(taskId, project) {
   const metaPath = path.join(sessionDir, 'metadata.json');
   const text = readSessionFileIfPresent(metaPath); // a link at the file reads as missing (utils/run-file-read.js)
   return text === null ? null : JSON.parse(text);
+}
+
+/**
+ * The record of a run whose pid was just seen dead, marked crashed only if it still says running with that pid.
+ * Read again first: everything the dead process wrote is on disk by now, and it may have finished since `seen` was read.
+ * When that read fails nothing is written and `seen` is returned: the next call decides.
+ */
+function endedOrCrashed(sessionDir, seen, reason) {
+  const file = path.join(sessionDir, 'metadata.json');
+  let now = null; try { now = JSON.parse(readSessionFile(file)); } catch { /* gone or unreadable: undecided */ }
+  if (!now || now.status !== 'running' || now.pid !== seen.pid) { return now || seen; }
+  Object.assign(now, { status: 'crashed', crashedAt: new Date().toISOString(), reason });
+  writeFileAtomic(file, JSON.stringify(now, null, 2), { mode: 0o600 });
+  return now;
+}
+
+/** The refusal of a resume or continue of a session this server is running in-process, or null. */
+function refuseIfRunningHere(sessionDir, taskId, verb) {
+  return isHeldHere(sessionDir) ? textResult(`Session ${taskId} is still running or stopping in this Amicus server, so it was not ${verb}. `
+    + 'Wait for it with amicus_wait, or stop it with amicus_abort. If it has already ended, try again shortly.', true) : null;
 }
 
 /**
@@ -493,9 +509,11 @@ const handlers = {
       };
     }
 
-    if (sharedServer.enabled && input.noUi && isEngineReady()) { // never waits on engine preparation: else the spawn branch
+    if (sharedServer.enabled && input.noUi && isEngineReady() // never waits on engine preparation: else the spawn branch
+      && sharedServer.readyForCurrentKeys(engineRuns)) { // last: it closes an idle engine that has old keys
       // Shared server path: headless only, delegates to runHeadless()
       let sessionId;
+      engineRuns += 1; // down again in the run's own finally, or in the catch below, which only runs before the launch
       try {
         // v4.5 decision 1 + Wave-1 fix (I1/I2): the template was already
         // rendered by the shared prepareForward call above — this path reuses
@@ -523,6 +541,7 @@ const handlers = {
 
         // Write initial metadata (MCP handler owns this, runHeadless skips it)
         fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+        acquireLock(sessionDir, 'mcp'); // until the run settles: a resume or continue of it is refused meanwhile
         recordSession(taskId, cwd); // #40: global index for cross-project lookup
         const metaPath = path.join(sessionDir, 'metadata.json');
         const serverPort = server.url ? new URL(server.url).port : null;
@@ -602,13 +621,29 @@ const handlers = {
         // any pending wait the moment finalize lands (poll fallback covers the rest).
         registerInProcessRun(taskId);
 
-        // The reply is built BEFORE the launch: a throw after it would reach the spawn fallback below
-        // with this run already going, so one task would run, and be billed, twice.
+        // The WHOLE reply is built BEFORE the launch, after which there is only the return: a throw after it would
+        // reach the spawn fallback below with this run already going, so one task would run, and be billed, twice.
         const pcn = projectConfigNotice(cwd, { engineTrusted: server.projectConfigTrusted }); // the shared engine's own trust (mcp-notices.js)
         const body = JSON.stringify(stampEnvelope('run', {
           taskId, status: 'running', mode: 'headless', ...pcn.fields,
           message: 'Amicus started in headless mode. Use amicus_status to check progress.',
         }));
+
+        // FIX 2 (#61 whole-branch review): surface the router's one-shot
+        // migration notice here too — resolveRouteForLaunch already burned
+        // the migration_notified flag for this vendor when it built
+        // routeResult above, so this is the only chance to show it on the
+        // shared-server path (no CLI stderr exists for an MCP caller).
+        const sharedServerContent = [{ type: 'text', text: body }, ...pcn.blocks];
+        if (routeResult.notice) { sharedServerContent.push({ type: 'text', text: routeResult.notice }); }
+        // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
+        // surfaced as extra content blocks, same precedent as routeResult.notice above.
+        for (const n of packNotices) { sharedServerContent.push({ type: 'text', text: n }); }
+        // v4.5 HOLD-gate decision 1: template-render notices (e.g. an unused
+        // --var-equivalent), in this path's reply only — see the try block's
+        // opening comment for why they are not in the shared packNotices array.
+        for (const n of inProcessNotices) { sharedServerContent.push({ type: 'text', text: n }); }
+        sharedServerContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
 
         // Fire-and-forget: runHeadless with shared server's client
         runHeadless(resolvedModel, systemPrompt, userMessage, taskId, cwd,
@@ -687,33 +722,20 @@ const handlers = {
           // in-chain step throws — otherwise a pending amicus_wait leaks its
           // waiter and the throw becomes an unhandled rejection. No-op if the
           // taskId was never registered or was already settled.
+          engineRuns -= 1;
+          releaseLock(sessionDir); // before the settle: a caller it wakes can resume at once
           settleInProcessRun(taskId);
         });
 
-        // Return immediately
-        // FIX 2 (#61 whole-branch review): surface the router's one-shot
-        // migration notice here too — resolveRouteForLaunch already burned
-        // the migration_notified flag for this vendor when it built
-        // routeResult above, so this is the only chance to show it on the
-        // shared-server path (no CLI stderr exists for an MCP caller).
-        const sharedServerContent = [{ type: 'text', text: body }, ...pcn.blocks];
-        if (routeResult.notice) { sharedServerContent.push({ type: 'text', text: routeResult.notice }); }
-        // v4.5 Task 15: pack notices (e.g. a bench-override) are non-fatal —
-        // surfaced as extra content blocks, same precedent as routeResult.notice above.
-        for (const n of packNotices) { sharedServerContent.push({ type: 'text', text: n }); }
-        // v4.5 HOLD-gate decision 1: template-render notices (e.g. an unused
-        // --var-equivalent), merged only now that the in-process path has
-        // actually succeeded — see the try block's opening comment for why
-        // these are not in the shared packNotices array.
-        for (const n of inProcessNotices) { sharedServerContent.push({ type: 'text', text: n }); }
-        sharedServerContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
         return { content: sharedServerContent };
       } catch (err) {
+        engineRuns -= 1;
         logger.warn('Shared server path failed, falling back to spawn', { error: err.message });
         // Clean up partial shared server state before falling through
         if (sessionId) {
           sharedServer.removeSession(sessionId);
         }
+        releaseLock(sessionDir); // the child spawned below takes it itself
         settleInProcessRun(taskId); // clear a dangling waiter (no-op if never registered)
         // Fall through to spawn path below
       }
@@ -815,11 +837,43 @@ const handlers = {
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
       const budget = require('./utils/leg-budget').legBudget(); // at most 256 leg ids from the record (utils/leg-budget.js)
-      const legs = budget.legs(metadata.legs).map((legId) => {
-        let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
-        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...(agent ? lateErrorField(m) : {}) };
+      // Crash-detection for hard-killed fanout processes: the wave branch
+      // returns early, so the single-session pid probe below never runs here.
+      // Before the leg rows are read, so they show what this leaves on disk.
+      let cascade = false;
+      if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
+        try { process.kill(metadata.pid, 0); } catch (err) {
+          // EPERM means the pid exists but we lack permission to signal it —
+          // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
+          if (err.code !== 'EPERM') {
+            metadata = endedOrCrashed(sessionDir, metadata, 'Fan-out process exited unexpectedly');
+            cascade = metadata.status === 'crashed';
+          }
+        }
+      }
+      const legIds = budget.legs(metadata.legs);
+      const { owner } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId); // the wave's project, which may not be the caller's
+      if (cascade) {
+        // Cascade to legs whose pollers died with the parent; one a live process has resumed since is left alone.
+        for (const legId of legIds) {
+          // The wave's own project only: readMetadata would follow the index to any project.
+          let file; let legMeta = null;
+          try {
+            file = path.join(getSessionDir(owner, legId), 'metadata.json');
+            legMeta = JSON.parse(readSessionFile(file));
+          } catch { /* a refused id, no record here, or an unreadable one: left alone */ }
+          if (legMeta && legMeta.status === 'running' && !isAlive(legMeta.pid)) {
+            Object.assign(legMeta, { status: 'crashed', crashedAt: metadata.crashedAt, reason: 'Parent fan-out process killed' });
+            writeFileAtomic(file, JSON.stringify(legMeta, null, 2), { mode: 0o600 });
+          }
+        }
+      }
+      const unrecorded = metadata.status === 'running' ? () => null : waveDocLegs(sessionDir); // a leg with no session record
+      const legs = legIds.map((legId) => {
+        let m = null; try { m = readMetadata(legId, owner) || unrecorded(legId); } catch { /* a leg id the session door refuses: base fields */ }
+        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...legReasonField(m), ...(agent ? lateErrorField(m) : {}) };
         try {
-          const p = readProgress(getSessionDir(cwd, legId));
+          const p = readProgress(getSessionDir(owner, legId));
           leg.messages = p.messages;
           leg.latestActivity = p.latest;
           leg.stalled = leg.status === 'running' && isStalled(p.lastActivityMs);
@@ -838,40 +892,6 @@ const handlers = {
       const { TERMINAL_STATUSES } = require('./utils/result-schema');
       const done = legs.filter(l => TERMINAL_STATUSES.includes(l.status)).length;
 
-      // Crash-detection for hard-killed fanout processes: the wave branch
-      // returns early, so the single-session pid probe below never runs here.
-      if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
-        try { process.kill(metadata.pid, 0); } catch (err) {
-          // EPERM means the pid exists but we lack permission to signal it —
-          // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
-          if (err.code !== 'EPERM') {
-            const crashedAt = new Date().toISOString();
-            Object.assign(metadata, {
-              status: 'crashed', crashedAt,
-              reason: 'Fan-out process exited unexpectedly',
-            });
-            writeFileAtomic(path.join(sessionDir, 'metadata.json'),
-              JSON.stringify(metadata, null, 2), { mode: 0o600 });
-            // Cascade to legs whose pollers died with the parent
-            for (const leg of legs) {
-              if (leg.status === 'running') {
-                const legMeta = readMetadata(leg.taskId, cwd);
-                if (legMeta) {
-                  Object.assign(legMeta, {
-                    status: 'crashed', crashedAt,
-                    reason: 'Parent fan-out process killed',
-                  });
-                  writeFileAtomic(
-                    path.join(getSessionDir(cwd, leg.taskId), 'metadata.json'),
-                    JSON.stringify(legMeta, null, 2), { mode: 0o600 });
-                  leg.status = 'crashed';
-                }
-              }
-            }
-          }
-        }
-      }
-
       const ms = elapsedMs(metadata);
       const response = stampEnvelope('wave', {
         taskId: metadata.taskId, status: metadata.status,
@@ -880,7 +900,7 @@ const handlers = {
         version: RUNNING_VERSION,
       });
       if (metadata.status === 'crashed' || metadata.status === 'error') {
-        response.reason = metadata.reason || 'Unknown error';
+        response.reason = waveReason(metadata, legs);
       }
       // Surface C (spec 4.3): additive read-time usage rollup + live marker.
       // sumWaveUsage tolerates legs with no usage (A8: cost-by-seat from
@@ -903,14 +923,7 @@ const handlers = {
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
         // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
-        if (err.code !== 'EPERM') {
-          Object.assign(metadata, {
-            status: 'crashed', crashedAt: new Date().toISOString(),
-            reason: 'Process exited unexpectedly',
-          });
-          writeFileAtomic(path.join(sessionDir, 'metadata.json'),
-            JSON.stringify(metadata, null, 2), { mode: 0o600 });
-        }
+        if (err.code !== 'EPERM') { metadata = endedOrCrashed(sessionDir, metadata, 'Process exited unexpectedly'); }
       }
     }
 
@@ -952,7 +965,7 @@ const handlers = {
         response.stalledForSeconds = Math.floor(progress.lastActivityMs / 1000);
         response.recovery = `This session appears stalled (no activity for ${response.stalledForSeconds}s). ` +
           `To recover: 1) call amicus_abort with taskId "${input.taskId}" ` +
-          `2) call amicus_resume with taskId "${input.taskId}" and noUi: true to pick up where it left off.`;
+          `2) a few seconds later, call amicus_resume with taskId "${input.taskId}" and noUi: true to pick up where it left off.`;
       }
 
       if (metadata.headless) {
@@ -1062,7 +1075,7 @@ const handlers = {
     // a crashed/timed-out run never writes summary.md, and a fast-failed
     // shared-server run writes an EXISTING 0-byte summary.md. In both cases
     // surface metadata.reason instead of a bare "No summary available" or an
-    // empty body (#36). Complete/partial-summary runs are unaffected.
+    // empty body (#36). An errored or crashed run that has text says why below.
     if (FAILED_TERMINAL_STATUSES.includes(metaForRead.status) && !summaryText.trim()) {
       const status = shownStatus(metaForRead.status);
       const fenced = fenceSidecarOutput(`${header}${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}`); // file text: inside the fence
@@ -1080,6 +1093,10 @@ const handlers = {
     // body — an explicit offset can page past it, same as any other prose.
     const { body: slicedSummary } = sliceForRead(summaryText, input);
     const firstPage = !(typeof input.offset === 'number' && input.offset > 0);
+    if (firstPage && ['error', 'crashed'].includes(metaForRead.status)) { // the text can be an earlier run's: say why this one failed first
+      const why = `${agentLine('**Reason:**', metaForRead.reason || 'Unknown error')}\n\n${SAVED_TEXT_NOTE}\n\n`;
+      return textResult(`**Status:** ${shownStatus(metaForRead.status)}\n\n${fenceSidecarOutput(header + why + readNotesBlock(metaForRead) + slicedSummary)}`);
+    }
     return textResult(fenceSidecarOutput((firstPage ? header + readNotesBlock(metaForRead) : '') + slicedSummary));
   },
 
@@ -1139,6 +1156,8 @@ const handlers = {
     // The project is judged ONCE (utils/session-path.js :: sessionOwnerAndDir; an index row only through the project door,
     // mcp-index-door.js): the debug-log folder, the child's --cwd and the launch record all use that one result.
     const { owner, dir: sessionDir } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId);
+    const refused = refuseIfRunningHere(sessionDir, input.taskId, 'resumed');
+    if (refused) { return refused; }
     const args = ['resume', input.taskId, '--client', detectClient(mcpServer), '--cwd', owner];
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
@@ -1220,6 +1239,9 @@ const handlers = {
     if (input.contextTurns)     { args.push('--context-turns', String(input.contextTurns)); }
     if (input.contextMaxTokens) { args.push('--context-max-tokens', String(input.contextMaxTokens)); }
     try { buildChildArgv(args); } catch (err) { return textResult(`Failed to continue: ${err.message}`, true); } // D3: judged before the session dir is written
+    // The PREVIOUS session, found as amicus_resume finds it.
+    const refused = refuseIfRunningHere(require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId).dir, input.taskId, 'continued');
+    if (refused) { return refused; }
     if (routedForNotice && routedForNotice.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routedForNotice); }
     let child;
     try {
@@ -1673,6 +1695,8 @@ async function callTool(name, input, server) {
   const { withMcpNotices, queueMcpNotice } = require('./mcp-pending-notices');
   const { maybeAppendUpdateNotice } = require('./utils/update-notice');
   const finish = (result) => { queueMcpNotice(enginePreparationNotice()); return maybeAppendUpdateNotice(withMcpNotices(result)); };
+  // Issue 374: a key replaced since the last call is used by this one, without a restart.
+  try { require('./utils/env-loader').refreshCredentials(); } catch (err) { logger.warn('Keys were not refreshed', { code: err.code }); }
   try {
     const project = await resolveProjectDir(input.project, server);
     if (input && (input.taskId || input.waveId)) { await getClientRoot(server); } // cached for the index door (mcp-index-door.js)

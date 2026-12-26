@@ -189,4 +189,12 @@ function isHeldByOther(sessionDir) {
   }
 }
 
-module.exports = { acquireLock, releaseLock, isLockStale, isPidAlive, isHeldByOther };
+/** Does this process hold the session's lock? By content, as two callers can spell one folder differently. Never throws. */
+function isHeldHere(sessionDir) {
+  try {
+    const text = require('./run-file-read').readSessionFile(path.join(sessionDir, LOCK_FILENAME));
+    return [...held.values()].some((lock) => lock.text === text);
+  } catch { return false; }
+}
+
+module.exports = { acquireLock, releaseLock, isLockStale, isPidAlive, isHeldByOther, isHeldHere };

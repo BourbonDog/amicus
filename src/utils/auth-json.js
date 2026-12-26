@@ -73,15 +73,22 @@ function extractKey(entry) {
 /**
  * Read and parse auth.json into a normalized provider-key map.
  * Only returns keys for known providers (openrouter, google, openai, anthropic, deepseek).
+ * @param {object} [options] `strict: true` THROWS when the file exists but cannot be read or parsed,
+ *   instead of returning no keys
  * @returns {Object<string, string>} Map of provider -> key string (only providers with keys)
  */
-function readAuthJsonKeys() {
+function readAuthJsonKeys({ strict = false } = {}) {
   const authPath = resolveAuthJsonPath();
   if (!fs.existsSync(authPath)) { return {}; }
   let parsed;
   try {
     parsed = JSON.parse(fs.readFileSync(authPath, 'utf-8'));
-  } catch (_err) {
+  } catch (err) {
+    if (strict && err.code !== 'ENOENT') {
+      // Never err.message: for a parse error it quotes the file, which holds keys.
+      const code = err.code || 'INVALID_JSON';
+      throw Object.assign(new Error(`OpenCode's auth.json is unusable (${err.code || 'not valid JSON'})`), { code });
+    }
     logger.debug('auth.json is malformed, skipping import');
     return {};
   }

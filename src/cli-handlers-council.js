@@ -283,7 +283,7 @@ function renderVerdict(v, outPath) {
 async function handleCouncil(args) {
   const sub = args._[1];
   const useJson = !!args.json;
-  if (sub === 'run') { return require('./cli-handlers-council-run').handleCouncilRun(args); }
+  if (sub === 'run') { return require('./council/launch-refusal').withRefusalRecord(args, () => require('./cli-handlers-council-run').handleCouncilRun(args)); }
   if (sub === 'tally') { return runTally(args._[2], useJson, { append: !args['no-ledger'] }); }
   if (sub === 'stats') { return runStats(useJson); }
   if (sub === 'report') { return runReport(args, useJson); }

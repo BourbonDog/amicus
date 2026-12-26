@@ -629,6 +629,13 @@ describe('#307: coverage (access enum, tools, parts minItems 1) on council-run a
     expect(compile('council-run')(runWith(bad))).toBe(false);
   });
 
+  test('a run document\'s error.hint is optional, and a string', () => {
+    const withError = (error) => ({ ...runWith(coverages[0]), status: 'error', error });
+    expectValid(compile('council-run'), withError({ code: 'BAD_ARGS', message: 'm' }));
+    expectValid(compile('council-run'), withError({ code: 'BAD_ARGS', message: 'm', hint: 'h' }));
+    expect(compile('council-run')(withError({ code: 'BAD_ARGS', message: 'm', hint: 1 }))).toBe(false);
+  });
+
   test('a verdict built without coverage carries no key and still validates', () => {
     const v = buildVerdict(tally(avInput), []);
     expect('coverage' in v).toBe(false);

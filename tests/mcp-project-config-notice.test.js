@@ -29,6 +29,7 @@ jest.mock('child_process', () => {
 jest.mock('../src/utils/shared-server', () => ({
   SharedServerManager: class {
     constructor() { this.enabled = true; }
+    readyForCurrentKeys() { return true; }
     async ensureServer() { return { server: { url: 'http://192.0.2.1:9', goPid: null }, client: {} }; }
     addSession() {}
     removeSession() {}

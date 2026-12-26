@@ -55,6 +55,11 @@ class SharedServerManager {
     /** Pid-liveness probe (test seam). Lazy default keeps construction light. */
     this._isProcessAlive = options.isProcessAlive
       || ((pid) => require('../sidecar/session-utils').isProcessAlive(pid));
+
+    /** Which keys the engine was started with: it reads them only when it is spawned (issue 374). */
+    this._keyGeneration = null;
+    this._credentialGeneration = options.credentialGeneration
+      || (() => require('./env-loader').credentialGeneration());
   }
 
   /**
@@ -79,6 +84,7 @@ class SharedServerManager {
     if (this._starting) {
       return this._starting;
     }
+    this._keyGeneration = this._credentialGeneration();
     this._starting = this._doStartServer(mcpConfig).then(({ server, client }) => {
       this.server = server;
       this.client = client;
@@ -97,6 +103,17 @@ class SharedServerManager {
       throw err;
     });
     return this._starting;
+  }
+
+  /** False when a start must use the spawn path: the engine is busy, or starting, with old keys. Retires an idle one. `engineRuns`: runs that have not settled; one still starting, or evicted, has no session. */
+  readyForCurrentKeys(engineRuns = 0) {
+    if (this._keyGeneration === this._credentialGeneration()) { return true; }
+    if (this._starting || (this.server && this.sessionCount + engineRuns > 0)) { return false; }
+    if (this.server) {
+      this.logger.info?.('Keys changed - closing the idle shared server');
+      this.shutdown();
+    }
+    return true;
   }
 
   /**

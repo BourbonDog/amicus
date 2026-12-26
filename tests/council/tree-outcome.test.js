@@ -3,9 +3,10 @@
 
 /**
  * #307 step 3b, Task 1: what the CLI child records in run.json about the repository copy (a skip, a refusal) and
- * how a reader names a run's copy. Named mutants (src/council/tree-outcome.js :: recordTreeRefusal):
- * REFUSALANYRUN (drop the runId comparison): the "other run" row reddens.
- * REFUSALOVERLIVE (drop the pid condition): the "has a pid" row reddens.
+ * how a reader names a run's copy. Named mutants (src/council/launch-refusal.js :: recordRefusal,
+ * which recordTreeRefusal calls):
+ * RECORDOVEROTHERRUN (drop the runId comparison): the "other run" row reddens.
+ * RECORDOVERLIVE (drop the pid condition): the "has a pid" row reddens.
  */
 const fs = require('fs');
 const path = require('path');
@@ -46,12 +47,12 @@ test('recordTreeRefusal writes the error into a live same-id pre-seed and nothin
   const bRec = { runId: 'other', status: 'running' };
   const b = seed('b', bRec);
   const bBefore = fs.readFileSync(path.join(b, 'run.json'), 'utf8');
-  expect(recordTreeRefusal(b, 'r1', err)).toBe(false); // REFUSALANYRUN
+  expect(recordTreeRefusal(b, 'r1', err)).toBe(false); // RECORDOVEROTHERRUN
   expect(fs.readFileSync(path.join(b, 'run.json'), 'utf8')).toBe(bBefore);
 
   const c = seed('c', { runId: 'r1', status: 'running', pid: 1 });
   const cBefore = fs.readFileSync(path.join(c, 'run.json'), 'utf8');
-  expect(recordTreeRefusal(c, 'r1', err)).toBe(false); // REFUSALOVERLIVE
+  expect(recordTreeRefusal(c, 'r1', err)).toBe(false); // RECORDOVERLIVE
   expect(fs.readFileSync(path.join(c, 'run.json'), 'utf8')).toBe(cBefore);
 
   const d = path.join(tmp, 'd');
@@ -70,6 +71,16 @@ at ${copy}` })).toBe(true);
     expect(said).not.toContain('amicus-tree-');
     expect(said).toBe(copy === POSIX_COPY ? "Error: write failed at /home/John the copy's folder" : `Error: write failed at C:${BS}Users${BS}John the copy's folder`);
   }
+});
+
+// Named mutant HINTCOPYPATHRECORDED: pass error.hint on as it is.
+test('recordTreeRefusal records the hint too, the copy folder replaced, and no key without one', () => {
+  const a = seed('h', { runId: 'r1', status: 'running' });
+  expect(recordTreeRefusal(a, 'r1', { ...err, hint: 'remove /tmp/amicus-tree-abc123/src' })).toBe(true);
+  expect(runState.readRun(a).error).toEqual({ ...err, hint: "remove the copy's folder", tree: true });
+  const b = seed('i', { runId: 'r1', status: 'running' });
+  expect(recordTreeRefusal(b, 'r1', err)).toBe(true);
+  expect(Object.keys(runState.readRun(b).error)).toEqual(['code', 'message', 'tree']);
 });
 
 test('recordTreeRefusal never throws', () => {

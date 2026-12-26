@@ -193,6 +193,38 @@ describe('SessionLock', () => {
     });
   });
 
+  describe('isHeldHere: does this process hold the session lock?', () => {
+    const { isHeldHere } = require('../src/utils/session-lock');
+
+    test('true while held, false once released, false with no lock', () => {
+      expect(isHeldHere(tmpDir)).toBe(false);
+      acquireLock(tmpDir, 'mcp');
+      expect(isHeldHere(tmpDir)).toBe(true);
+      releaseLock(tmpDir);
+      expect(isHeldHere(tmpDir)).toBe(false);
+      expect(isHeldHere(path.join(tmpDir, 'missing'))).toBe(false);
+    });
+
+    test('false for another process\'s lock, and for a folder whose lock was replaced by one', () => {
+      const other = JSON.stringify({ pid: process.ppid, timestamp: new Date().toISOString(), hostname: os.hostname(), mode: 'mcp' });
+      fs.writeFileSync(path.join(tmpDir, 'session.lock'), other);
+      expect(isHeldHere(tmpDir)).toBe(false);
+      fs.unlinkSync(path.join(tmpDir, 'session.lock'));
+      acquireLock(tmpDir, 'mcp');
+      fs.writeFileSync(path.join(tmpDir, 'session.lock'), other);
+      expect(isHeldHere(tmpDir)).toBe(false);
+    });
+
+    test('true through another path to the same folder', () => {
+      const alias = `${tmpDir}-alias`;
+      fs.symlinkSync(tmpDir, alias, process.platform === 'win32' ? 'junction' : 'dir');
+      try {
+        acquireLock(tmpDir, 'mcp');
+        expect(isHeldHere(alias)).toBe(true);
+      } finally { fs.unlinkSync(alias); }
+    });
+  });
+
   test('the refresh timer never keeps the process alive', () => {
     const spy = jest.spyOn(global, 'setInterval');
     try {

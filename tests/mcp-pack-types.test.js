@@ -30,6 +30,7 @@ jest.mock('child_process', () => {
 jest.mock('../src/utils/shared-server', () => ({
   SharedServerManager: class {
     constructor() { this.enabled = true; }
+    readyForCurrentKeys() { return true; }
     async ensureServer() { mockEngineStarts += 1; throw new Error('REFUSED engine start'); }
     addSession() {}
     removeSession() {}
