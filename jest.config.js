@@ -4,7 +4,8 @@
 // `test:integration` rail), and must manage their own credential env — so the pin is
 // omitted when jest is invoked to run integration tests. Detected from argv, which
 // carries the rails' `--testMatch=**/tests/**/*.integration.test.js` override.
-const runningIntegration = process.argv.some((a) => a.includes('integration.test.js'));
+// The leading dot matters: tests/mcp-discovery-integration.test.js is a unit file.
+const runningIntegration = process.argv.some((a) => a.includes('.integration.test.js'));
 
 module.exports = {
   testEnvironment: 'node',
