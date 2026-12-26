@@ -1086,9 +1086,9 @@ Every tool below also takes an optional `project` — an absolute path naming th
 - `status` — filter by status (`all`, `running`, `complete`, `error`, `aborted`, …). Default: everything.
 - `search` — case-insensitive substring filter over id, tag, and briefing material.
 
-**`amicus_resume`** — reopen a finished session. Takes `taskId`, plus `noUi` and `timeout` with the same meanings as on `amicus_start`. With `noUi` the model is sent only about the newest 80,000 tokens of the earlier conversation, counted as 4 characters a token. A session that this MCP server is still running in its own process (a headless `amicus_start`) is refused at once, and nothing is started: wait for it with `amicus_wait`, or stop it with `amicus_abort` and try again a few seconds later.
+**`amicus_resume`** — reopen a finished session. Takes `taskId`, plus `noUi` and `timeout` with the same meanings as on `amicus_start`. With `noUi` the model is sent only about the newest 80,000 tokens of the earlier conversation, counted as 4 characters a token. A session that this MCP server is still running in its own process (a headless `amicus_start`) is refused at once, and nothing is started: wait for it with `amicus_wait`, or stop it with `amicus_abort` and try again shortly.
 
-**`amicus_continue`** — send a follow-up turn into a previous session. It refuses a session that this MCP server is still running, as `amicus_resume` does.
+**`amicus_continue`** — send a follow-up turn into a previous session. It refuses a session that this MCP server is still running in its own process, as `amicus_resume` does.
 
 - `taskId` — the session to continue from; `prompt` — the new task description.
 - `model` / `gateway` — override the model or routing for the continuation.

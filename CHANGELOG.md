@@ -10,14 +10,21 @@ All notable changes to Amicus are documented here. Format follows
 - **A headless run that had only reasoned when the provider's error came now ends as an error.** A solo run exits 1 and
   a fan-out leg counts as failed; both used to end `complete`, with the model's reasoning shown as the answer. A run
   that got past the error and went on reasoning still ends `complete`, and one that was aborted or timed out keeps that
-  status. (#372)
-- **A failed run whose only output was its reasoning now has an empty summary**, one that ran out of output tokens
-  (`OUTPUT_LENGTH`) included. `amicus fanout`, `amicus read <waveId>` and `amicus_read` show the reason it failed
-  instead. The reasoning is still in the session's `conversation.jsonl`. (#372)
+  status. Because such a leg is now an error, `amicus fanout --retry-failed` runs it again, and with fallback on
+  (`--fallback`, off by default) one stopped by a rate limit or an overload can be replaced by the next model in its
+  fallback chain, which is a paid call of its own. (#372)
+- **A failed run whose only output was its reasoning no longer has that reasoning as its summary**, one that ran out of
+  output tokens (`OUTPUT_LENGTH`) included. `amicus fanout`, `amicus read <waveId>` and `amicus_read` show the reason it
+  failed instead. With `--json`, `amicus start`, `continue` and `resume` give the reason in `error`, and `summary` holds
+  their "No Output" placeholder text. The reasoning is still in the session's `conversation.jsonl`. (#372)
+- **A failed solo run says why in plain words.** `amicus start`, `continue` and `resume` end a failed run with
+  `Note: the run failed: <reason>` on stderr; before, only a JSON log line there gave the reason. `amicus read <id>` of a
+  session that failed or crashed and has no summary prints its status and the reason, where it said that the session may
+  not have been folded or printed an empty block. (#372)
 - **A council judge, debate defence or re-vote that the provider refuses this way is no longer asked again**, like any
   other one that ends in an error. A reviewer keeps its one retry. (#372)
-- **`amicus_resume` and `amicus_continue` refuse a session that the same MCP server is still running.** Wait for it with
-  `amicus_wait`, or stop it with `amicus_abort` and try again a few seconds later.
+- **`amicus_resume` and `amicus_continue` refuse a session that the same MCP server is still running in its own
+  process.** Wait for it with `amicus_wait`, or stop it with `amicus_abort` and try again shortly.
 
 ### Fixed
 

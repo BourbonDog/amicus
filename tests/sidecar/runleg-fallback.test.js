@@ -402,6 +402,27 @@ describe('runLegWithFallback (spec 6.2)', () => {
       path.join(getSessionDir(project, 'w12-1'), 'metadata.json'), 'utf-8'));
     expect(meta.seat).toBe('opus#2');
   });
+
+  // #372: headless.js returns this shape when the provider errored after the model had only reasoned.
+  test('a leg rate-limited after it had only reasoned (an error, an empty summary) gets a substitute', async () => {
+    const project = tmp();
+    const { runHeadless } = require('../../src/headless');
+    runHeadless.mockImplementationOnce(async () => ({
+      summary: '', completed: false, timedOut: false, aborted: false, finish: 'stop', error: 'Rate limit exceeded: free-models-per-day',
+      usage: { tokens: { input: 100, output: 0, reasoning: 900 }, costReported: 0.01 },
+    }));
+    const doc = await runLegWithFallback({
+      leg: { model: 'anthropic/claude-opus-5', modelInput: 'opus' }, legId: 'w16-1', waveId: 'w16', project,
+      fallback: { enabled: true, maxSubstitutions: 2, chains: {} },
+      catalog: [{ id: 'anthropic/claude-opus-5' }, { id: 'anthropic/claude-sonnet-5' }],
+      systemPrompt: 'sys', userMessage: 'task', timeoutMs: 60000, agent: 'build',
+      client: {}, server: {}, quiet: true,
+    }, { resolveRoute: async (x) => ({ kind: 'resolved', executableId: x.model, gateway: 'direct' }), spendDir: project });
+
+    expect(doc.attempts.map((a) => [a.model, a.status])).toEqual([['anthropic/claude-opus-5', 'error'], ['anthropic/claude-sonnet-5', 'complete']]);
+    expect(doc.fallback).toMatchObject({ from: 'anthropic/claude-opus-5', reason: 'rate-limit' });
+    expect(doc.summary).toBe('ok');
+  });
 });
 
 describe('runSingleAttempt (the real, non-injected setup->runHeadless->finalize extraction)', () => {

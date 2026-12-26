@@ -109,9 +109,9 @@ describe('soloNotes / outputSummary', () => {
     expect(soloNotes({ completed: false, error: `bad key ${key}\nsecond ${esc}[31mline` }))
       .toEqual(['Note: the run failed: bad key <redacted> second line']);
   });
-  test('an aborted or timed-out run prints no failure note', () => {
-    expect(soloNotes({ completed: false, aborted: true })).toEqual([]);
-    expect(soloNotes({ completed: false, timedOut: true })).toEqual([]);
+  test('an aborted or timed-out run prints what it did: its late-error note, no failure note', () => {
+    expect(soloNotes({ completed: false, aborted: true, lateError: LATE })).toEqual([LATE_NOTE]);
+    expect(soloNotes({ completed: false, timedOut: true, lateError: LATE })).toEqual([LATE_NOTE]);
   });
   test('outputSummary: the note goes to stderr, never stdout', () => {
     const out = jest.spyOn(console, 'log').mockImplementation(() => {});

@@ -8,7 +8,20 @@
     "type": { "const": "wave" },
     "view": { "const": "live" },
     "status": { "type": "string" },
-    "legs": { "type": "array", "items": { "type": "object", "properties": { "usage": { "type": "object" } } } },
+    "reason": {
+      "type": "string",
+      "description": "Optional. Why the wave failed: its own recorded reason, else one built from its legs. Present when the wave's status is error or crashed."
+    },
+    "legs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "usage": { "type": "object" },
+          "reason": { "type": "string", "description": "Optional, emit-when-set. Why this leg failed, when its record says so." }
+        }
+      }
+    },
     "usage": { "type": "object" }
   },
   "additionalProperties": true

@@ -2368,7 +2368,9 @@ A reasoning-only leg whose provider reported an error at or after its reasoning 
 (#372). Unless it was aborted or timed out, it ends `error` with the provider's text as its reason, no
 summary and no `promoted` key, and the council treats it like any other dead leg: the seat's note
 quotes the provider's error, a Stage-1 seat still gets its one retry, and a judge, a debate defence or a
-re-vote is not asked again. The reasoning stays in the leg's `conversation.jsonl`.
+re-vote is not asked again. With fallback on (`--fallback`, off by default), a seat or a judge that failed
+this way on a rate limit or an overload can still be replaced by another model from its fallback chain; a
+debate leg cannot. The reasoning stays in the leg's `conversation.jsonl`.
 
 Every council reader of a promoted leg stands it down the same way (#257). A promoted Stage-1
 `-p<N>` or Stage-2 `-q<N>` repair solo is a failed repair attempt inside the existing bound: its
