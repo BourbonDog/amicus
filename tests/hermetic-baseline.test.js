@@ -68,3 +68,36 @@ describe('which command lines are an integration run', () => {
     ['tests/shared-server-e2e.integration.test.js'],
   ])('%s is one: neither', (arg) => { expect(setupFor(arg)).toEqual({}); });
 });
+
+// The two are decided once for the whole command, so a command that mentions an integration file takes the protection
+// away from any unit file it runs too. On 2026-12-26 such a run wrote into the real ~/.config/amicus.
+describe('a command that names integration files and could also run unit files is refused', () => {
+  const { spawnSync } = require('child_process');
+  const { mixedRunRefusal } = require('./setup/integration-run');
+  const INTEGRATION = 'tests/shared-server-e2e.integration.test.js';
+
+  // Named mutant ALLOWMIX: never refuse. The last two globs mention integration files but collect unit files.
+  test.each([
+    [['**/tests/**/*.test.js']],
+    [['**/tests/**/*.integration.test.js', '**/tests/**/*.test.js']],
+    [['**/tests/**/!(*.integration.test.js)']],
+    [['**/tests/council?(.integration.test.js|.test.js)']],
+  ])('refused with testMatch %j', (testMatch) => { expect(mixedRunRefusal(testMatch, true)).toMatch(/separate commands/); });
+
+  // Named mutant REFUSEALL: refuse every integration run.
+  test('a rail, whose testMatch collects integration files only, is allowed', () => {
+    expect(mixedRunRefusal(['**/tests/**/*.integration.test.js'], true)).toBeNull();
+    expect(mixedRunRefusal(['**/tests/**/*.integration.test.js', INTEGRATION], true)).toBeNull(); // --testMatch swallowed a name
+  });
+  test('a command that names no integration file is allowed', () => {
+    expect(mixedRunRefusal(['**/tests/**/*.test.js'], false)).toBeNull();
+  });
+
+  test('jest itself stops before any test file runs', () => {
+    const r = spawnSync(process.execPath, [require.resolve('jest/bin/jest'), 'tests/utils/monotonic-clock.test.js', INTEGRATION],
+      { encoding: 'utf-8', cwd: path.join(__dirname, '..') });
+    expect(r.stderr).toMatch(/separate commands/);
+    expect(r.stderr).not.toMatch(/PASS|FAIL/);
+    expect(r.status).toBe(1);
+  }, 60000);
+});
