@@ -16,7 +16,10 @@ function isIntegrationRun() { return process.argv.some((a) => a.includes('.integ
  * @returns {string|null}
  */
 function mixedRunRefusal(testMatch, integrationRun = isIntegrationRun()) {
-  if (!integrationRun || testMatch.every((glob) => glob.endsWith('.integration.test.js'))) { return null; }
+  // jest reads an empty testMatch, or one of exclusions only, as every test file.
+  const integrationOnly = testMatch.length > 0
+    && testMatch.every((glob) => !glob.startsWith('!') && glob.endsWith('.integration.test.js'));
+  if (!integrationRun || integrationOnly) { return null; }
   return 'this command names an integration file, so any unit file it runs would use the real ~/.config/amicus. '
     + 'Use separate commands: npx jest <unit files>, and npm run test:integration -- <integration files>.';
 }

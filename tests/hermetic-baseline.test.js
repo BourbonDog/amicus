@@ -76,12 +76,14 @@ describe('a command that names integration files and could also run unit files i
   const { mixedRunRefusal } = require('./setup/integration-run');
   const INTEGRATION = 'tests/shared-server-e2e.integration.test.js';
 
-  // Named mutant ALLOWMIX: never refuse. The last two globs mention integration files but collect unit files.
+  // Named mutant ALLOWMIX: never refuse. Every one of these collects unit files; jest reads the last two as all files.
   test.each([
     [['**/tests/**/*.test.js']],
     [['**/tests/**/*.integration.test.js', '**/tests/**/*.test.js']],
     [['**/tests/**/!(*.integration.test.js)']],
     [['**/tests/council?(.integration.test.js|.test.js)']],
+    [['!**/*.integration.test.js']],
+    [[]],
   ])('refused with testMatch %j', (testMatch) => { expect(mixedRunRefusal(testMatch, true)).toMatch(/separate commands/); });
 
   // Named mutant REFUSEALL: refuse every integration run.
