@@ -139,8 +139,8 @@ test('an idle eviction ends the record, not the run: the lock stays until the ru
 });
 
 describe('a session this server is running is not reopened', () => {
-  const refusal = (id, verb) => `Session ${id} is still running in this Amicus server, so it was not ${verb}. Wait for it with `
-    + 'amicus_wait, or stop it with amicus_abort and try again a few seconds later.';
+  const refusal = (id, verb) => `Session ${id} is still running or stopping in this Amicus server, so it was not ${verb}. `
+    + 'Wait for it with amicus_wait, or stop it with amicus_abort. If it has already ended, try again shortly.';
 
   test.each([
     ['amicus_resume', 'resumed', {}],

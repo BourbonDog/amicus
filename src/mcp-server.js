@@ -143,19 +143,21 @@ function readMetadata(taskId, project) {
 /**
  * The record of a run whose pid was just seen dead, marked crashed only if it still says running with that pid.
  * Read again first: everything the dead process wrote is on disk by now, and it may have finished since `seen` was read.
+ * When that read fails nothing is written and `seen` is returned: the next call decides.
  */
-function endedOrCrashed(taskId, project, seen, reason) {
-  const now = readMetadata(taskId, project);
+function endedOrCrashed(sessionDir, seen, reason) {
+  const file = path.join(sessionDir, 'metadata.json');
+  let now = null; try { now = JSON.parse(readSessionFile(file)); } catch { /* gone or unreadable: undecided */ }
   if (!now || now.status !== 'running' || now.pid !== seen.pid) { return now || seen; }
   Object.assign(now, { status: 'crashed', crashedAt: new Date().toISOString(), reason });
-  writeFileAtomic(path.join(safeSessionDir(project, taskId), 'metadata.json'), JSON.stringify(now, null, 2), { mode: 0o600 });
+  writeFileAtomic(file, JSON.stringify(now, null, 2), { mode: 0o600 });
   return now;
 }
 
 /** The refusal of a resume or continue of a session this server is running in-process, or null. */
 function refuseIfRunningHere(sessionDir, taskId, verb) {
-  return isHeldHere(sessionDir) ? textResult(`Session ${taskId} is still running in this Amicus server, so it was not ${verb}. `
-    + 'Wait for it with amicus_wait, or stop it with amicus_abort and try again a few seconds later.', true) : null;
+  return isHeldHere(sessionDir) ? textResult(`Session ${taskId} is still running or stopping in this Amicus server, so it was not ${verb}. `
+    + 'Wait for it with amicus_wait, or stop it with amicus_abort. If it has already ended, try again shortly.', true) : null;
 }
 
 /**
@@ -838,7 +840,7 @@ const handlers = {
           // EPERM means the pid exists but we lack permission to signal it —
           // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
           if (err.code !== 'EPERM') {
-            metadata = endedOrCrashed(input.taskId, cwd, metadata, 'Fan-out process exited unexpectedly');
+            metadata = endedOrCrashed(sessionDir, metadata, 'Fan-out process exited unexpectedly');
             cascade = metadata.status === 'crashed';
           }
         }
@@ -847,11 +849,15 @@ const handlers = {
       if (cascade) {
         // Cascade to legs whose pollers died with the parent; one a live process has resumed since is left alone.
         for (const legId of legIds) {
-          let legMeta = null; try { legMeta = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses */ }
+          // This project's folder only: readMetadata may follow the session index into another project.
+          let file; let legMeta = null;
+          try {
+            file = path.join(getSessionDir(cwd, legId), 'metadata.json');
+            legMeta = JSON.parse(readSessionFile(file));
+          } catch { /* a refused id, no record here, or an unreadable one: left alone */ }
           if (legMeta && legMeta.status === 'running' && !isAlive(legMeta.pid)) {
             Object.assign(legMeta, { status: 'crashed', crashedAt: metadata.crashedAt, reason: 'Parent fan-out process killed' });
-            writeFileAtomic(path.join(safeSessionDir(cwd, legId), 'metadata.json'),
-              JSON.stringify(legMeta, null, 2), { mode: 0o600 });
+            writeFileAtomic(file, JSON.stringify(legMeta, null, 2), { mode: 0o600 });
           }
         }
       }
@@ -910,7 +916,7 @@ const handlers = {
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
         // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
-        if (err.code !== 'EPERM') { metadata = endedOrCrashed(input.taskId, cwd, metadata, 'Process exited unexpectedly'); }
+        if (err.code !== 'EPERM') { metadata = endedOrCrashed(sessionDir, metadata, 'Process exited unexpectedly'); }
       }
     }
 
@@ -952,7 +958,7 @@ const handlers = {
         response.stalledForSeconds = Math.floor(progress.lastActivityMs / 1000);
         response.recovery = `This session appears stalled (no activity for ${response.stalledForSeconds}s). ` +
           `To recover: 1) call amicus_abort with taskId "${input.taskId}" ` +
-          `2) call amicus_resume with taskId "${input.taskId}" and noUi: true to pick up where it left off.`;
+          `2) a few seconds later, call amicus_resume with taskId "${input.taskId}" and noUi: true to pick up where it left off.`;
       }
 
       if (metadata.headless) {

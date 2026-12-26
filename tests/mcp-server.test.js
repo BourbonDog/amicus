@@ -1355,6 +1355,7 @@ describe('MCP Server Handlers', () => {
         expect(parsed.recovery).toContain('amicus_abort');
         expect(parsed.recovery).toContain('amicus_resume');
         expect(parsed.recovery).toContain('stall1');
+        expect(parsed.recovery).toContain('2) a few seconds later, call amicus_resume'); // the abort takes effect within seconds
       } finally {
         fs.rmSync(tmpDir, { recursive: true });
       }

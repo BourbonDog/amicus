@@ -84,3 +84,53 @@ test('wave: a crash marks only the legs the dead process left running', async ()
   expect(onDisk('w2-1')).toBe(last);
   expect(onDisk('w2-3')).toBe(resumed);
 });
+
+test('session: an abort that landed since wins', async () => {
+  plant('s4', { status: 'running', pid: PID });
+  let last;
+  dying(() => { last = plant('s4', { status: 'aborted', pid: PID, reason: 'Aborted (manual abort)', abortedAt: '2026-12-26T00:01:00.000Z' }); });
+  expect((await status('s4')).status).toBe('aborted');
+  expect(onDisk('s4')).toBe(last);
+});
+
+test('session: a record that is gone is not created again', async () => {
+  plant('s5', { status: 'running', pid: PID });
+  dying(() => { fs.unlinkSync(fileOf('s5')); });
+  expect((await status('s5')).status).toBe('running');
+  expect(fs.existsSync(fileOf('s5'))).toBe(false);
+});
+
+test.each(['session', 'wave'])('%s: when the second read fails, nothing is written and nothing is called crashed', async (kind) => {
+  plant('u1', { status: 'running', pid: PID, ...(kind === 'wave' ? { type: 'wave', legs: ['u1-1'] } : {}) });
+  const leg = plant('u1-1', { status: 'running', pid: PID });
+  dying(() => { fs.writeFileSync(fileOf('u1'), '{"status":"runn'); });
+  expect((await status('u1')).status).toBe('running');
+  expect(onDisk('u1')).toBe('{"status":"runn');
+  expect(onDisk('u1-1')).toBe(leg);
+});
+
+test('wave: a leg id the session door refuses, or a leg record that does not parse, does not stop the cascade', async () => {
+  plant('w3', { type: 'wave', status: 'running', pid: PID, legs: ['../w3-x', 'w3-1', 'w3-2'] });
+  plant('w3-1', {});
+  fs.writeFileSync(fileOf('w3-1'), '{');
+  plant('w3-2', { status: 'running', pid: PID });
+  dying(() => {});
+  const doc = await status('w3');
+  expect(doc.legs.map((l) => l.status)).toEqual(['unknown', 'unknown', 'crashed']);
+  expect(onDisk('w3-1')).toBe('{');
+});
+
+test('wave: a listed session that belongs to another project is never written', async () => {
+  const other = path.join(tmp, 'other');
+  const file = path.join(other, '.claude', 'amicus_sessions', 'theirs', 'metadata.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const theirs = JSON.stringify({ taskId: 'theirs', status: 'running', pid: PID, createdAt: '2026-12-26T00:00:00.000Z' });
+  fs.writeFileSync(file, theirs);
+  require('../src/utils/session-index').recordSession('theirs', other);
+  plant('w4', { type: 'wave', status: 'running', pid: PID, legs: ['theirs', 'w4-1'] });
+  plant('w4-1', { status: 'running', pid: PID });
+  dying(() => {});
+  const doc = await status('w4');
+  expect(doc.legs.map((l) => l.status)).toEqual(['running', 'crashed']); // the row reads it through the index, as before
+  expect(fs.readFileSync(file, 'utf-8')).toBe(theirs);
+});
