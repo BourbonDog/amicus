@@ -233,8 +233,8 @@ describe('whitespace-only text is no answer', () => {
 
   test('blank reasoning over blank text is appended once, not on every poll', () => {
     const st = createMirrorState();
-    mirrorMessages([turn('\n', { reasoning: ' ' })], st, { now: NOW });
-    const again = mirrorMessages([turn('\n', { reasoning: ' ' })], st, { now: NOW });
+    mirrorMessages([turn('\n', { reasoning: '\n' })], st, { now: NOW });
+    const again = mirrorMessages([turn('\n', { reasoning: '\n' })], st, { now: NOW });
     expect(again.appendLines).toEqual([]);
   });
 
