@@ -258,4 +258,14 @@ describe('start.js terminal state classification', () => {
     expect(res.code).toBe(1);
     expect(err.filter(s => s.includes('reasoning channel'))).toEqual([]);
   });
+
+  // #372: the shape headless.js returns when the provider errored after the model had only reasoned.
+  it('a failed run says why on stderr, once, in plain words (#372)', async () => {
+    const { res, err } = await withStderr(() => runWith({
+      completed: false, timedOut: false, aborted: false, summary: '', taskId: 'test12',
+      error: 'Key limit exceeded (monthly limit).',
+    }));
+    expect(res.code).toBe(1);
+    expect(err.filter(s => s.includes('Key limit exceeded'))).toEqual(['Note: the run failed: Key limit exceeded (monthly limit).\n']);
+  });
 });

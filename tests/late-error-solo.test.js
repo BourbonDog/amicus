@@ -20,8 +20,8 @@
  *                         resume is cleared by finalizeSession anyway.
  *   NOTEORDERSWAPPED   session-utils.js :: soloNotes — swap the two array entries.
  *                      -> reds 'promoted AND late: …'.
- *   NOTEONERROR        session-utils.js :: soloNotes — `ok ? lateErrorNote(…) : ''` -> `lateErrorNote(…)`.
- *                      -> reds 'an error status prints no late-error note, and no rider prints nothing'.
+ *   NOTEONERROR        session-utils.js :: soloNotes — delete the `status === 'error'` branch.
+ *                      -> reds 'an error status prints its reason once and no late-error note …' and 'the reason is redacted …'.
  *   LATENOTEONSTDOUT   session-utils.js :: outputSummary — print notes with console.log instead of stderr.
  *                      -> reds 'outputSummary: the note goes to stderr, never stdout' and the e2e 'human: …'.
  */
@@ -97,10 +97,21 @@ describe('soloNotes / outputSummary', () => {
     expect(notes[0]).toMatch(/^Note: the text shown is the model's reasoning/);
     expect(notes[1]).toBe(LATE_NOTE);
   });
-  test('an error status prints no late-error note, and no rider prints nothing', () => {
-    expect(soloNotes({ completed: false, error: 'boom', lateError: LATE })).toEqual([]);
+  test('an error status prints its reason once and no late-error note; no rider and no reason print nothing', () => {
+    expect(soloNotes({ completed: false, error: LATE, lateError: LATE })).toEqual([`Note: the run failed: ${LATE}`]);
     expect(soloNotes({ completed: true })).toEqual([]);
+    expect(soloNotes({ completed: false })).toEqual([]);
     expect(soloNotes(null)).toEqual([]);
+  });
+  test('the reason is redacted, then collapsed to one line with no control character', () => {
+    const key = `sk-or-v1-${'0123456789abcdef'.repeat(4)}`;
+    const esc = String.fromCodePoint(0x1b);
+    expect(soloNotes({ completed: false, error: `bad key ${key}\nsecond ${esc}[31mline` }))
+      .toEqual(['Note: the run failed: bad key <redacted> second line']);
+  });
+  test('an aborted or timed-out run prints no failure note', () => {
+    expect(soloNotes({ completed: false, aborted: true })).toEqual([]);
+    expect(soloNotes({ completed: false, timedOut: true })).toEqual([]);
   });
   test('outputSummary: the note goes to stderr, never stdout', () => {
     const out = jest.spyOn(console, 'log').mockImplementation(() => {});

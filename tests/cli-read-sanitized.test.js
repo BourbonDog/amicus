@@ -73,3 +73,42 @@ test('amicus read --json: the same', async () => {
   expect(r.out).not.toMatch(UNSAFE);
   expect(JSON.stringify(JSON.parse(r.out))).toContain(RLO); // nothing lost
 });
+
+describe('a failed session with no summary says why (#372)', () => {
+  const seed = (meta, summary) => {
+    fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId: 'cafe0001', ...meta }));
+    if (summary !== undefined) { fs.writeFileSync(path.join(dir, 'summary.md'), summary); }
+  };
+  const FOLDED = 'No summary available (session may not have been folded).\n';
+
+  // An MCP run that failed leaves an empty summary.md, a CLI run leaves none.
+  test.each([['error', undefined], ['error', ''], ['crashed', undefined]])('%s, summary.md %j: the status and the reason, fenced', async (status, summary) => {
+    seed({ status, reason: 'Key limit exceeded (monthly limit).' }, summary);
+    const r = await read({});
+    expect(r.out).toContain(`No summary: the session ended in status '${status}'.\n<untrusted_sidecar_output`);
+    expect(r.out).toContain('\nReason: Key limit exceeded (monthly limit).\n');
+    expect(r.out).not.toContain('folded');
+  });
+
+  test('the reason is redacted and holds no control character; without one it reads Unknown error', async () => {
+    const key = `sk-or-v1-${'0123456789abcdef'.repeat(4)}`;
+    seed({ status: 'error', reason: `bad key ${key} ${ESC}[31m${RLO}x${BEL}` });
+    const r = await read({});
+    expect(r.out).toContain('Reason: bad key <redacted>');
+    expect(r.out).not.toContain('sk-or-v1-');
+    expect(r.out).not.toMatch(UNSAFE);
+    seed({ status: 'error' });
+    expect((await read({})).out).toContain('\nReason: Unknown error\n');
+  });
+
+  test('every other session prints what it did', async () => {
+    for (const status of ['complete', 'running', 'aborted', 'timed-out']) {
+      seed({ status, reason: 'why' });
+      expect((await read({})).out).toBe(FOLDED);
+    }
+    seed({ status: 'error', reason: 'why' }, 'partial text');
+    const r = await read({});
+    expect(r.out).toContain('partial text');
+    expect(r.out).not.toContain('Reason:');
+  });
+});

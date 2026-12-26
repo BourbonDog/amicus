@@ -581,4 +581,32 @@ describe('#257 R1 — continue/resume print the reasoning-only note on stderr', 
     expect(doc.promoted).toBe(true);
     expect(notes()).toEqual([]);
   });
+
+  // #372: the provider errored after the model had only reasoned: an error with an empty summary.
+  const failedResult = (taskId) => ({ summary: '', completed: false, timedOut: false, aborted: false, taskId, usage, error: 'Key limit exceeded (monthly limit).' });
+  const FAILED = 'Note: the run failed: Key limit exceeded (monthly limit).\n';
+  const reasons = () => err.filter(s => s.includes('Key limit exceeded'));
+
+  it('a failed continue and a failed resume each say why on stderr, once', async () => {
+    seedSession(projectDir, 'oldr1n03');
+    runHeadless.mockResolvedValue(failedResult('newr1n03'));
+    await continueSidecar({
+      taskId: 'oldr1n03', newTaskId: 'newr1n03', briefing: 'follow-up',
+      model: 'google/gemini-2.5-flash', project: projectDir, headless: true, timeout: 5,
+    });
+    expect(reasons()).toEqual([FAILED]);
+    err.length = 0;
+    seedSession(projectDir, 'resr1n03');
+    runHeadless.mockResolvedValue(failedResult('resr1n03'));
+    await resumeSidecar({ taskId: 'resr1n03', project: projectDir, headless: true, timeout: 5 });
+    expect(reasons()).toEqual([FAILED]);
+  });
+
+  it('a failed --json resume: the reason is in the document and not on stderr', async () => {
+    seedSession(projectDir, 'resr1n04');
+    runHeadless.mockResolvedValue(failedResult('resr1n04'));
+    await resumeSidecar({ taskId: 'resr1n04', project: projectDir, headless: true, timeout: 5, json: true });
+    expect(JSON.parse(logSpy.mock.calls[0][0]).error).toBe('Key limit exceeded (monthly limit).');
+    expect(reasons()).toEqual([]);
+  });
 });

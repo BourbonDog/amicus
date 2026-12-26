@@ -864,14 +864,13 @@ describe('startOpenCodeServer lock-class start retry', () => {
  *   NOTEDROPPED — delete the `for (const note of soloNotes(result)) …` line in outputSummary
  *     → "a completed promoted result: …", "unreported usage …" and HOSTILE go red here (and the
  *     start / continue / resume tests in their own files).
- *   NOTEONERROR — in soloNotes replace
- *     `resolveTerminalState(result).status === 'error' ? null : promotedFacts(result)` with
- *     `promotedFacts(result)` → "an error result carrying promoted: true prints no note" goes red.
+ *   NOTEONERROR — in soloNotes delete the `status === 'error'` branch
+ *     → "an error result carrying promoted: true prints only why it failed" goes red.
  *   NOTEONSTDOUT — in outputSummary (ONE site; finalizeSession has another stderr write, leave it) replace
  *     `soloNotes(result)) { process.stderr.write(` with `soloNotes(result)) { process.stdout.write(`
  *     → measured red: "a completed promoted result: …", "unreported usage …" and HOSTILE.
- *   FINISHRAW — in soloNotes replace `? null : promotedFacts(result);` with
- *     `? null : promotedFacts(result) && { ...promotedFacts(result), finish: result.finish };`
+ *   FINISHRAW — in soloNotes replace `reasoningOnlyAnswerNote(promotedFacts(result))` with
+ *     `reasoningOnlyAnswerNote(promotedFacts(result) && { ...promotedFacts(result), finish: result.finish })`
  *     → measured red: HOSTILE only (a bare spread of a non-promoted result would also print a note
  *     for plain results, so the edit keeps the `promotedFacts(result) &&` guard).
  */
@@ -900,9 +899,10 @@ describe('#257 R1 — soloNotes and the stderr note', () => {
     expect(notesOf({ completed: false, aborted: true, promoted: true, finish: 'stop', usage: USAGE })).toEqual([NOTE]);
   });
 
-  test('an error result carrying promoted: true prints no note (spec R12: a death never carries the fact)', () => {
-    const { err } = capture(() => printSummary('', { completed: false, error: 'connection reset', promoted: true, usage: USAGE }));
-    expect(err).toEqual([]);
+  test('an error result carrying promoted: true prints only why it failed (spec R12: a death never carries the fact)', () => {
+    const { out, err } = capture(() => printSummary('', { completed: false, error: 'connection reset', promoted: true, usage: USAGE }));
+    expect(err).toEqual(['Note: the run failed: connection reset\n']);
+    expect(out.join('')).not.toContain('connection reset');
   });
 
   test('not promoted, no result, null, an interactive result: no note, and soloNotes is always an array', () => {
