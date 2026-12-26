@@ -36,10 +36,8 @@ npm run test:all                            # Unit + integration with real keys 
 npm run test:e2e:mcp                        # MCP E2E with real repomix (requires OPENROUTER_API_KEY)
 npm run lint                                # ESLint on src/
 
-# Run individual E2E test files (require OPENROUTER_API_KEY)
-npm test tests/cli-headless-e2e.integration.test.js
-npm test tests/mcp-headless-e2e.integration.test.js
-npm test tests/electron-toolbar-e2e.integration.test.js
+# Run one E2E test file with real keys — SPENDS MONEY (naming it on the live rail runs every paid file)
+npx jest --testMatch='**/cli-headless-e2e.integration.test.js' --testPathIgnorePatterns='worktrees'
 
 # Evals
 node evals/run_eval.js --eval-id 1
@@ -445,7 +443,7 @@ module.exports = {
 };
 ```
 
-`npm test` runs only `*.test.js` files that do NOT match `*.integration.test.js`. E2E and integration tests must be run explicitly via `npm run test:integration` (keyless), `npm run test:integration:live` (paid), `npm run test:all`, or by naming the file directly.
+`npm test` runs only `*.test.js` files that do NOT match `*.integration.test.js`. E2E and integration tests must be run explicitly via `npm run test:integration` (keyless), `npm run test:integration:live` (paid) or `npm run test:all`. To run one file keyless, name it: `npm run test:integration -- tests/<name>.integration.test.js`. Plain `npx jest` and `npm test` never run an integration file, and they refuse a command that names one together with unit files: that mix used to run the unit files without the isolation described below, against the real `~/.config/amicus`.
 
 **Run isolation** (`tests/setup/run-isolation.js`, guarded by `tests/test-run-isolation.test.js`). The global setup runs once in the parent jest process, before any worker starts, so every worker, test file and child process inherits what it changes:
 
