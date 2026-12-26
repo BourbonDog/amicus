@@ -213,3 +213,62 @@ describe('amicus_read on crashed wave without wave.json', () => {
     }
   });
 });
+
+describe('a wave of another project, found through the session index: its legs\' progress is read there', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { handlers } = require('../src/mcp-server');
+  const sessionPath = require('../src/utils/session-path');
+  const OLD = new Date(Date.now() - 60 * 60 * 1000);
+  let tmp;
+  beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fanout-owner-')); fs.mkdirSync(path.join(tmp, 'a')); });
+  afterEach(() => { jest.restoreAllMocks(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+  /** A session of `project`, recorded in the index; with `said`, one assistant message an hour old and its usage. */
+  function plant(project, id, meta, said) {
+    const dir = path.join(tmp, project, '.claude', 'amicus_sessions', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'metadata.json'), JSON.stringify({ taskId: id, status: 'running', pid: null, model: 'm/x', createdAt: OLD.toISOString(), ...meta }));
+    if (said) {
+      const conversation = path.join(dir, 'conversation.jsonl');
+      fs.writeFileSync(conversation, `${JSON.stringify({ role: 'assistant', content: said, timestamp: OLD.toISOString() })}\n`);
+      fs.utimesSync(conversation, OLD, OLD);
+      fs.writeFileSync(path.join(dir, 'progress.json'), JSON.stringify({ stage: 'receiving', updatedAt: OLD.toISOString(),
+        usage: { tokens: { input: 10, output: 5, reasoning: 0, cacheRead: 0, cacheWrite: 0 }, costReported: 0.25 } }));
+    }
+    require('../src/utils/session-index').recordSession(id, path.join(tmp, project));
+  }
+  const status = async (id, project) => JSON.parse((await handlers.amicus_status({ taskId: id }, path.join(tmp, project))).content[0].text);
+
+  // Named mutant PROGRESSUNDERCALLER: getSessionDir(cwd, legId).
+  it('messages, activity, usage and the stall flag are the same from either project', async () => {
+    plant('b', 'own1', { type: 'wave', legs: ['own1-1'] });
+    plant('b', 'own1-1', {}, 'half way there');
+    const [there] = (await status('own1', 'b')).legs;
+    expect(there).toMatchObject({ status: 'running', messages: 1, stalled: true, usage: { cost: { amount: 0.25 } } });
+    expect(there.latestActivity).toContain('half way there');
+    expect((await status('own1', 'a')).legs).toEqual([there]);
+  });
+
+  // Named mutant OWNERPERLEG: the project of each leg, not of the wave.
+  it('a wave of the caller\'s own project reads only that project, whatever the index says of a leg', async () => {
+    plant('a', 'own2', { type: 'wave', legs: ['own2-1', 'theirs'] });
+    plant('a', 'own2-1', {}, 'mine');
+    plant('b', 'theirs', {}, 'not mine');
+    const { legs } = await status('own2', 'a');
+    expect(legs.map((l) => l.messages)).toEqual([1, 0]);
+    expect(JSON.stringify(legs)).not.toContain('not mine');
+  });
+
+  // Named mutant OWNERTWICE: a second sessionOwnerAndDir call in the cascade.
+  it('the owner is resolved once, a crash included', async () => {
+    plant('b', 'own3', { type: 'wave', pid: 999999991, legs: ['own3-1', 'own3-2'] });
+    plant('b', 'own3-1', {}, 'one');
+    plant('b', 'own3-2', {}, 'two');
+    const resolve = jest.spyOn(sessionPath, 'sessionOwnerAndDir');
+    const doc = await status('own3', 'a');
+    expect(doc.legs.map((l) => [l.status, l.messages])).toEqual([['crashed', 1], ['crashed', 1]]);
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+});

@@ -855,11 +855,11 @@ const handlers = {
         }
       }
       const legIds = budget.legs(metadata.legs);
+      const { owner } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId); // the wave's project, which may not be the caller's
       if (cascade) {
         // Cascade to legs whose pollers died with the parent; one a live process has resumed since is left alone.
-        const { owner } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId);
         for (const legId of legIds) {
-          // The wave's own project only, which may not be the caller's: readMetadata would follow the index to any project.
+          // The wave's own project only: readMetadata would follow the index to any project.
           let file; let legMeta = null;
           try {
             file = path.join(getSessionDir(owner, legId), 'metadata.json');
@@ -876,7 +876,7 @@ const handlers = {
         let m = null; try { m = readMetadata(legId, cwd) || unrecorded(legId); } catch { /* a leg id the session door refuses: base fields */ }
         const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...legReasonField(m), ...(agent ? lateErrorField(m) : {}) };
         try {
-          const p = readProgress(getSessionDir(cwd, legId));
+          const p = readProgress(getSessionDir(owner, legId));
           leg.messages = p.messages;
           leg.latestActivity = p.latest;
           leg.stalled = leg.status === 'running' && isStalled(p.lastActivityMs);
