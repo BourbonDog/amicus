@@ -365,6 +365,38 @@ describe('#218 PR 3 — a leg whose provider stopped for length', () => {
     } finally { spy.mockRestore(); }
   });
 
+  // Blank output that nothing was promoted over, with a next message already under way: an abort or a timeout
+  // that follows keeps its own status, like the promoted stand-in's arm.
+  const UNFINISHED = [
+    ['reasoning, blank text, an error, then a next message under way',
+      () => [blankTurn('\n'), refused(), msg('m3', { completed: false, finish: undefined })]],
+    ['a finished blank-only message with no reasoning, then an error',
+      () => [msg('m1', { parts: [{ id: 'm1:t', type: 'text', text: '\n' }] }), refused()]],
+  ];
+
+  it.each(UNFINISHED)('%s: a timeout keeps its own status (#372)', async (_n, messages) => {
+    mockGetMessages.mockResolvedValue(messages());
+    const r = await runHeadless('openrouter/x/y', 'sys', 'user', 'task1234', '/proj', 150, 'build',
+      { ...OPTS, stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+    expect(r.timedOut).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect(resolveTerminalState(r).status).toBe('timed-out');
+  });
+
+  it.each(UNFINISHED)('%s: an abort keeps its own status (#372)', async (_n, messages) => {
+    const spy = jest.spyOn(require('../src/utils/run-file-read'), 'readSessionFile');
+    mockGetMessages.mockImplementation(async () => {
+      spy.mockReturnValue(JSON.stringify({ status: 'aborted' }));
+      return messages();
+    });
+    try {
+      const r = await run({ stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+      expect(r.aborted).toBe(true);
+      expect(r.error).toBeUndefined();
+      expect(resolveTerminalState(r).status).toBe('aborted');
+    } finally { spy.mockRestore(); }
+  });
+
   it('the configured budget is named in the reason (seam: options._readOutputBudget)', async () => {
     mockGetMessages.mockResolvedValue(finished());
     const r = await run({ _readOutputBudget: () => 8000 });
