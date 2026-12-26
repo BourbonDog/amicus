@@ -507,8 +507,8 @@ amicus abort --all --json            # Machine-readable abort result (scope: "al
 **`amicus read <id>` of a failed session.** For one that ended `error` or `crashed` it prints the status and
 the reason first. When the session also has text, it then says that the text below was saved before the
 failure and may be from an earlier run (a failed resume leaves the earlier run's summary in place), and
-prints it. `amicus read <waveId>` and `amicus fanout` start a failed leg's section with `[error: <reason>]`
-when the leg left text.
+prints it. `amicus read <waveId>` and `amicus fanout` start the section of such a leg that left text with
+`[error: <reason>]` or `[crashed: <reason>]`.
 
 **How `amicus abort` stops a process.** It marks the run aborted first; a running session, wave or
 council run sees the mark within a few seconds and stops itself. Only if the process is still running

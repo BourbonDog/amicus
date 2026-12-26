@@ -130,8 +130,8 @@ describe('a failed leg that left text says why, inside its own section (#372)', 
     legs: [{ taskId: 'w1-1', modelInput: 'glm', model: 'g', status: 'error', summary: 'Half an answer', durationMs: 1000, usage: null, ...leg }] });
   const section = (leg) => { const lines = formatWaveHuman(wave(leg)).split('\n'); return lines.slice(1, lines.indexOf('')); };
 
-  test('the status and the reason, then the text', () => {
-    expect(section({ error: 'Key limit exceeded (monthly limit)' })).toEqual(['[error: Key limit exceeded (monthly limit)]', 'Half an answer']);
+  test.each(['error', 'crashed'])('%s: the status and the reason, then the text', (status) => {
+    expect(section({ status, error: 'Key limit exceeded (monthly limit)' })).toEqual([`[${status}: Key limit exceeded (monthly limit)]`, 'Half an answer']);
   });
 
   test('the reason is redacted and one line; without one it reads Unknown error', () => {
@@ -142,7 +142,7 @@ describe('a failed leg that left text says why, inside its own section (#372)', 
 
   // Named mutant EVERYLEG: the line printed whatever the leg's status.
   test('a leg of any other status, and a failed one with no text, print what they did', () => {
-    for (const status of ['complete', 'timeout', 'aborted', 'crashed']) {
+    for (const status of ['complete', 'timeout', 'aborted']) {
       expect(section({ status, error: 'why' })).toEqual(['Half an answer']);
     }
     expect(section({ summary: null, error: 'why' })).toEqual(['(no output) [error: why]']);

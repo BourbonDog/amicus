@@ -27,7 +27,7 @@ function formatWaveHuman(wave) {
     const label = leg.modelInput || leg.model || leg.taskId;
     lines.push(`${'─'.repeat(8)} ${label} (${leg.taskId}) ${'─'.repeat(8)}`);
     if (leg.summary && leg.summary.trim()) {
-      if (leg.status === 'error') { lines.push(`[error: ${lateErrorText(leg.error) || 'Unknown error'}]`); } // else its text reads as an answer
+      if (['error', 'crashed'].includes(leg.status)) { lines.push(`[${leg.status}: ${lateErrorText(leg.error) || 'Unknown error'}]`); } // else its text reads as an answer
       lines.push(leg.summary.trim());
       // #257 R1 (owner decision 2026-12-03): a promoted leg's text is its reasoning; say so in its own section.
       const note = reasoningOnlyAnswerNote(promotedFacts(leg));

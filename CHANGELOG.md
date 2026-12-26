@@ -26,8 +26,8 @@ All notable changes to Amicus are documented here. Format follows
 - **Text left by a failed run no longer reads as its answer.** For a session that failed or crashed and has a summary,
   such as one whose resume failed after a good first run, `amicus read <id>` and `amicus_read` printed only that text.
   They now give the status and the reason first, then say that the text was saved before the failure and may be from an
-  earlier run. In `amicus fanout` and `amicus read <waveId>` the section of a failed leg that left text starts with its
-  reason. (#372)
+  earlier run. In `amicus fanout` and `amicus read <waveId>` the section of a leg that failed or crashed and left
+  text starts with its status and reason. (#372)
 - **A council judge, debate defence or re-vote that the provider refuses this way is no longer asked again**, like any
   other one that ends in an error. A reviewer keeps its one retry. (#372)
 - **`amicus_resume` and `amicus_continue` refuse a session that the same MCP server is still running in its own
