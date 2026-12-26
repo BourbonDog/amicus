@@ -69,15 +69,15 @@ function skipRecord(reason) {
 
 /**
  * Record a refused tree (launch-refusal.js :: recordRefusal, which writes only over this run's own live pre-seed), with
- * the copy's folder dropped from the message.
- * @param {string} runDir @param {string} runId @param {{code: string, message: string}} error
+ * the copy's folder dropped from the message and the hint.
+ * @param {string} runDir @param {string} runId @param {{code: string, message: string, hint?: string}} error
  * @returns {boolean} whether it wrote; never throws
  */
 function recordTreeRefusal(runDir, runId, error) {
   try {
     // `tree: true` marks the error as the tree step's, the one kind the MCP status rewords (council round 1 D3 on PR 326).
     // Named mutant TREEERRORUNMARKED: drop `tree: true`.
-    return require('./launch-refusal').recordRefusal(runDir, runId, { code: error.code, message: withoutCopyFolder(String(error.message)) }, { tree: true });
+    return require('./launch-refusal').recordRefusal(runDir, runId, { code: error.code, message: withoutCopyFolder(String(error.message)), hint: withoutCopyFolder(String(error.hint || '')) }, { tree: true });
   } catch { return false; }
 }
 

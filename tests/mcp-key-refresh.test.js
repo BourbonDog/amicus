@@ -279,7 +279,7 @@ describe('a headless start and the shared engine\'s keys', () => {
     }, extra);
   });
 
-  // Named mutant REPLYAFTERLAUNCH: a line that reads `pcn.blocks` again below the launch, as the reply once did.
+  // Named mutant REPLYAFTERLAUNCH: put `pcn.blocks` into the reply below the launch, as it once was.
   test('a throw while the reply is built launches nothing here: one child, no lock, and the run is not counted', async () => {
     await withServer(async ({ start, spawn, engine, ready }) => {
       const { runHeadless } = require('../src/headless');

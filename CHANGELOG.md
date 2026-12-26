@@ -49,7 +49,8 @@ All notable changes to Amicus are documented here. Format follows
   the server. (#374)
 - **An MCP caller sees why a council run was refused.** When the `council run` command that `amicus_council_run` starts
   refused the run, `amicus_status` and `amicus_wait` said only that the engine process had exited unexpectedly. They now
-  give the command's own message, which can name command-line flags. A refusal made before that command starts, such as
+  give the command's own message and, when it has one, its advice on what to change (`error.hint` in `run.json`); both can
+  name command-line flags. A refusal made before that command starts, such as
   an unsupported Node version, still gets the general message. (#328)
 - **A headless session that the MCP server runs in its own process is locked while it runs**, as one
   started by `amicus start` is. A resume could start a second run on the same session.

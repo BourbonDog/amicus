@@ -73,6 +73,16 @@ at ${copy}` })).toBe(true);
   }
 });
 
+// Named mutant HINTCOPYPATHRECORDED: pass error.hint on as it is.
+test('recordTreeRefusal records the hint too, the copy folder replaced, and no key without one', () => {
+  const a = seed('h', { runId: 'r1', status: 'running' });
+  expect(recordTreeRefusal(a, 'r1', { ...err, hint: 'remove /tmp/amicus-tree-abc123/src' })).toBe(true);
+  expect(runState.readRun(a).error).toEqual({ ...err, hint: "remove the copy's folder", tree: true });
+  const b = seed('i', { runId: 'r1', status: 'running' });
+  expect(recordTreeRefusal(b, 'r1', err)).toBe(true);
+  expect(Object.keys(runState.readRun(b).error)).toEqual(['code', 'message', 'tree']);
+});
+
 test('recordTreeRefusal never throws', () => {
   expect(recordTreeRefusal(undefined, 'r1', err)).toBe(false);
   expect(recordTreeRefusal(path.join(tmp, 'x'), 'r1', null)).toBe(false);

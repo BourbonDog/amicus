@@ -46,7 +46,7 @@ function buildErrorDoc({ code, message, hint = null, command = null, notices = [
 
 let lastFailure = null;
 
-/** The last failure failJson emitted in this process, once: taking it clears it. @returns {{code: string, message: string}|null} */
+/** The last failure failJson emitted in this process, once: taking it clears it. @returns {{code: string, message: string, hint?: string}|null} */
 function takeLastFailure() {
   const taken = lastFailure;
   lastFailure = null;
@@ -62,7 +62,7 @@ function takeLastFailure() {
  * @returns {number}
  */
 function failJson(useJson, { code, message, hint = null, command = null }) {
-  lastFailure = { code, message };
+  lastFailure = { code, message, ...(hint ? { hint } : {}) };
   if (useJson) {
     process.stdout.write(JSON.stringify(buildErrorDoc({ code, message, hint, command }), null, 2) + '\n');
   } else {

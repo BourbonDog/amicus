@@ -17,7 +17,7 @@ const { ERROR_CODES, takeLastFailure } = require('../utils/error-doc');
  * Write a refusal over the MCP handler's live pre-seed (same runId, status running, no pid). Any other record is left
  * alone. Named mutants: RECORDOVEROTHERRUN (drop the runId comparison), RECORDOVERLIVE (drop the pid condition),
  * RECORDOVERENDED (drop the status condition).
- * @param {string} runDir @param {string} runId @param {{code: string, message: string}} error
+ * @param {string} runDir @param {string} runId @param {{code: string, message: string, hint?: string}} error
  * @param {object} [extra] more keys for the recorded error
  * @returns {boolean} whether it wrote; never throws
  */
@@ -26,7 +26,8 @@ function recordRefusal(runDir, runId, error, extra = {}) {
     const rs = require('./run-state');
     const rec = rs.readRun(runDir);
     if (!rec || rec.runId !== runId || rec.status !== 'running' || rec.pid) { return false; }
-    rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: collapseExcerpt(error.message, 600), ...extra }, completedAt: new Date().toISOString() });
+    const hint = collapseExcerpt(error.hint, 600);
+    rs.checkpoint(runDir, { status: 'error', exitCode: 1, error: { code: error.code, message: collapseExcerpt(error.message, 600), ...(hint ? { hint } : {}), ...extra }, completedAt: new Date().toISOString() });
     return true;
   } catch (err) {
     // Said by code only: a message can hold a path. The MCP server keeps this child's stderr in debug.log.

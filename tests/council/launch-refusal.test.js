@@ -83,6 +83,22 @@ describe('recordRefusal', () => {
     expect(message.startsWith('first xxx')).toBe(true);
   });
 
+  test('a hint is recorded like the message: one line of at most 600 characters', () => {
+    const dir = seed(PRE);
+    recordRefusal(dir, 'r1', { ...ERR, hint: `do\n${'y'.repeat(900)}` });
+    const { hint, ...rest } = runState.readRun(dir).error;
+    expect(rest).toEqual(ERR);
+    expect(hint).toHaveLength(600);
+    expect(hint.startsWith('do yyy')).toBe(true);
+  });
+
+  // Named mutant BLANKHINT: record the collapsed hint without asking whether anything is left.
+  test.each([undefined, null, '', ' \n '])('no hint (%j): no key', (hint) => {
+    const dir = seed(PRE);
+    recordRefusal(dir, 'r1', { ...ERR, hint });
+    expect(Object.keys(runState.readRun(dir).error)).toEqual(['code', 'message']);
+  });
+
   test('never throws', () => {
     expect(recordRefusal(undefined, 'r1', ERR)).toBe(false);
     expect(recordRefusal(seed(PRE), 'r1', null)).toBe(false);
@@ -95,8 +111,8 @@ describe('withRefusalRecord', () => {
 
   test('a returned failure is recorded, --out-dir resolved against --cwd, the exit code kept', async () => {
     const dir = seed(PRE);
-    expect(await withRefusalRecord(args(), async () => failJson(true, ERR))).toBe(1);
-    expect(runState.readRun(dir)).toMatchObject({ status: 'error', error: ERR });
+    expect(await withRefusalRecord(args(), async () => failJson(true, { ...ERR, hint: 'do this instead' }))).toBe(1);
+    expect(runState.readRun(dir)).toMatchObject({ status: 'error', error: { ...ERR, hint: 'do this instead' } });
   });
 
   test('a throw is recorded as INTERNAL and rethrown', async () => {
@@ -192,9 +208,10 @@ test('end to end: the spawned CLI child records its refusal and the MCP status s
     '--cwd', tmp, '--prompt-file', briefing, '--models', 'a,b', '--chair', 'a'], { env, encoding: 'utf8', timeout: 60000 });
 
   const sentence = "Error: chair 'a' is a bench seat — the chair must not review";
+  const hint = "pick a chair outside --models (default: deepseek), or remove 'a' from the bench";
   expect(r.status).toBe(1);
-  expect(JSON.parse(r.stdout).error.message).toBe(sentence);
-  expect(runState.readRun(runDir)).toMatchObject({ status: 'error', exitCode: 1, error: { code: 'BAD_ARGS', message: sentence } });
+  expect(JSON.parse(r.stdout).error).toMatchObject({ message: sentence, hint });
+  expect(runState.readRun(runDir)).toMatchObject({ status: 'error', exitCode: 1, error: { code: 'BAD_ARGS', message: sentence, hint } });
   const { buildCouncilStatusPayload } = require('../../src/mcp-council-awareness');
-  expect(buildCouncilStatusPayload(tmp, 'abc123')).toMatchObject({ status: 'error', exitCode: 1, reason: `BAD_ARGS: ${sentence}` });
+  expect(buildCouncilStatusPayload(tmp, 'abc123')).toMatchObject({ status: 'error', exitCode: 1, reason: `BAD_ARGS: ${sentence} → ${hint}` });
 });

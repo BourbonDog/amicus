@@ -82,7 +82,9 @@ describe('failJson', () => {
   it.each([true, false])('takeLastFailure gives the last failure once, then null (json: %s)', (useJson) => {
     failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'first' });
     failJson(useJson, { code: ERROR_CODES.BAD_MODEL, message: 'second', hint: 'h' });
-    expect(takeLastFailure()).toEqual({ code: 'BAD_MODEL', message: 'second' });
+    expect(takeLastFailure()).toEqual({ code: 'BAD_MODEL', message: 'second', hint: 'h' });
     expect(takeLastFailure()).toBeNull();
+    failJson(useJson, { code: ERROR_CODES.BAD_ARGS, message: 'third' });
+    expect(takeLastFailure()).toStrictEqual({ code: 'BAD_ARGS', message: 'third' });
   });
 });

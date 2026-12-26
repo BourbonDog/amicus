@@ -301,6 +301,20 @@ describe('the tree field of a council run (amicus_status and amicus_wait)', () =
     }
   });
 
+  // Named mutants HINTCLIWORDING (the hint not reworded) and JOINEDTHENWORDED (the two reworded as one string: a remedy
+  // clause cut off at the message's end is then no longer at the end).
+  test('a refused copy\'s hint follows its message, each in MCP wording', async () => {
+    seedRun('error', { error: { code: 'BAD_ARGS', message: 'Error: no git, or use --tree-from…', hint: 'pass --no-tree', tree: true } });
+    for (const body of [await statusOf(), await waitOf()]) {
+      expect(body.reason).toBe('BAD_ARGS: Error: no git… → pass tree: "none"');
+    }
+  });
+
+  test('any other error\'s hint follows its message in its own words', async () => {
+    seedRun('error', { error: { code: 'BAD_ARGS', message: 'Error: no', hint: 'pick one outside --models, --tree' } });
+    expect((await statusOf()).reason).toBe('BAD_ARGS: Error: no → pick one outside --models, --tree');
+  });
+
   // Council round 1 D3 on PR 326. Named mutant REWORDEVERYERROR (mcp-council-awareness.js: drop the `error.tree` test).
   test('an error the tree step did not record keeps its words, even one that holds --tree', async () => {
     const message = 'the engine refused its argv: --tree --no-tree --tree-ref';

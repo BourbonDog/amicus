@@ -185,7 +185,10 @@ function statusPayload(project, taskId) {
   // Named mutant REASONCLIWORDING: drop mcpTreeWording here (tests/mcp-council-status.test.js reddens). Only an error the tree
   // step recorded (tree-outcome.js :: recordTreeRefusal, `error.tree`) is reworded (council round 1 D3 on PR 326). Named
   // mutant REWORDEVERYERROR: drop the `run.error.tree === true` test.
-  if (run.error) { const r = `${run.error.code}: ${run.error.message}`; payload.reason = run.error.tree === true ? mcpTreeWording(r) : r; }
+  if (run.error) {
+    const say = run.error.tree === true ? mcpTreeWording : (s) => s;
+    payload.reason = say(`${run.error.code}: ${run.error.message}`) + (typeof run.error.hint === 'string' && run.error.hint ? ` → ${say(run.error.hint)}` : ''); // the CLI's own arrow (error-doc.js :: failJson)
+  }
   return markLive(sanitizeRunText(payload));
 }
 
