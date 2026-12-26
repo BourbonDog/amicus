@@ -167,6 +167,35 @@ describe('a headless start and the shared engine\'s keys', () => {
     });
   });
 
+  // Named mutant IGNORESTARTING: readyForCurrentKeys() does not ask whether a start is in flight.
+  test('a start that sees new keys while another is still starting the engine spawns, and the first keeps that engine', async () => {
+    setKey('fake-old');
+    await withServer(async ({ start, spawn, engine }) => {
+      const up = deferred();
+      const run = deferred();
+      const boot = engine.start;
+      engine.start = async () => { await up.promise; return boot(); };
+      engine.run = () => run.promise;
+      const first = start();
+      await drain();
+
+      setKey('fake-new');
+      const second = start();
+      await drain();
+      expect(spawn).toHaveBeenCalledTimes(1);
+      expect(spawn.mock.calls[0][2].env[VAR]).toBe('fake-new');
+      expect((await second).isError).toBeFalsy();
+
+      up.resolve();
+      expect((await first).isError).toBeFalsy();
+      expect(engine.servers).toHaveLength(1);
+      expect(engine.servers[0].close).not.toHaveBeenCalled();
+      expect(spawn).toHaveBeenCalledTimes(1); // the first start ran on the engine: no fallback
+      run.resolve({ completed: true, summary: 'done' });
+      await drain();
+    });
+  });
+
   // Named mutants LEAKONTHROW (the catch does not count down) and COUNTEDTWICE (it does so again after addSession).
   test.each([
     ['the start succeeds', () => {}, 0],
