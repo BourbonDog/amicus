@@ -2079,8 +2079,9 @@ async function runHeadless(model, systemPrompt, userMessage, taskId, project, ti
     // through the same channel — without it the leg left as Incomplete with its narration
     // promoted and the reason lost. Named mutant "BACKOFFNOTFORCED" (drop it) reddens exactly
     // the beyond-deadline case in headless-idle-completion (measured 1 of 13).
+    // Whitespace-only output is no answer here; the loop's gates still count it as life (a leg streaming a leading newline is working).
     // #372: nor is a promoted reasoning stand-in an answer when the error is at or after it (a leg that recovered first still is).
-    const failedWithNoUsableOutput = !!(sessionError && (!mirror.output || (mirror.promotedOutput.length > 0 && mirror.errorAfterText === true && !aborted && !timedOut)
+    const failedWithNoUsableOutput = !!(sessionError && (!mirror.output.trim() || (mirror.promotedOutput.length > 0 && mirror.errorAfterText === true && !aborted && !timedOut)
       || pollFailureBail || toolStalled || outputLengthDeath || retryBeyondDeadline));
     const { resolveTerminalState } = require('./sidecar/session-finalize');
     const terminalStage = resolveTerminalState({

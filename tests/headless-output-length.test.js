@@ -286,6 +286,85 @@ describe('#218 PR 3 — a leg whose provider stopped for length', () => {
     } finally { spy.mockRestore(); }
   });
 
+  // A whitespace-only text part is no answer: beside reasoning and a tool call it used to hide both the
+  // refusal (complete, empty, `lateError`) and the stand-in's `promoted` label.
+  const BLANKS = [['a newline', '\n'], ['two newlines', '\n\n'], ['a space', ' ']];
+  const blankTurn = (text) => msg('m1', { finish: 'tool-calls', parts: [
+    { id: 'm1:r', type: 'reasoning', text: 'thinking…' },
+    { id: 'm1:t', type: 'text', text },
+    { id: 'm1:c', type: 'tool', tool: 'read', state: { status: 'completed', input: {} } },
+  ] });
+
+  it.each(BLANKS)('blank text (%s) then a refusal: an error leg with no summary (#372)', async (_n, text) => {
+    mockGetMessages.mockResolvedValue([blankTurn(text), refused()]);
+    const r = await run();
+    expect(r.completed).toBe(false);
+    expect(r.error).toBe(REFUSED_402);
+    expect(r.summary).toBe('');
+    expect('lateError' in r).toBe(false);
+    expect('promoted' in r).toBe(false);
+  });
+
+  it('blank text and a refusal with no reasoning at all is an error leg too (#372)', async () => {
+    mockGetMessages.mockResolvedValue([msg('m1', { parts: [{ id: 'm1:t', type: 'text', text: '\n' }] }), refused()]);
+    const r = await run();
+    expect(r.completed).toBe(false);
+    expect(r.error).toBe(REFUSED_402);
+    expect(r.summary).toBe('');
+    expect('lateError' in r).toBe(false);
+  });
+
+  it.each(BLANKS)('blank text (%s) beside reasoning, no error: the reasoning is promoted and labelled', async (_n, text) => {
+    mockGetMessages.mockResolvedValue([blankTurn(text)]);
+    const r = await run();
+    expect(r.completed).toBe(true);
+    expect(r.promoted).toBe(true);
+    expect(r.summary).toBe('thinking…');
+  });
+
+  it('blank text, then an error, then real reasoning: the leg recovered, complete and promoted (#372)', async () => {
+    mockGetMessages.mockResolvedValue([blankTurn('\n'), refused(), thought('m3')]);
+    const r = await run();
+    expect(r.completed).toBe(true);
+    expect(r.promoted).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect('lateError' in r).toBe(false);
+  });
+
+  it('real text after a blank start is an ordinary answer, nothing promoted', async () => {
+    const at = (text, completed) => [msg('m1', { completed, parts: [
+      { id: 'm1:r', type: 'reasoning', text: 'thinking…' }, { id: 'm1:t', type: 'text', text },
+    ] })];
+    mockGetMessages.mockResolvedValueOnce(at('\n', false)).mockResolvedValue(at('\nThe answer.', true));
+    const r = await run();
+    expect(r.completed).toBe(true);
+    expect(r.summary).toBe('The answer.');
+    expect('promoted' in r).toBe(false);
+  });
+
+  it('blank text then a refusal, timed out: still timed out (#372)', async () => {
+    mockGetMessages.mockResolvedValue([blankTurn('\n'), refused()]);
+    const r = await runHeadless('openrouter/x/y', 'sys', 'user', 'task1234', '/proj', 150, 'build',
+      { ...OPTS, stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+    expect(r.timedOut).toBe(true);
+    expect(r.error).toBeUndefined();
+    expect(resolveTerminalState(r).status).toBe('timed-out');
+  });
+
+  it('blank text then a refusal, aborted: still aborted (#372)', async () => {
+    const spy = jest.spyOn(require('../src/utils/run-file-read'), 'readSessionFile');
+    mockGetMessages.mockImplementation(async () => {
+      spy.mockReturnValue(JSON.stringify({ status: 'aborted' }));
+      return [blankTurn('\n'), refused()];
+    });
+    try {
+      const r = await run({ stableFinishedPolls: 100000, stableIdlePolls: 100000 });
+      expect(r.aborted).toBe(true);
+      expect(r.error).toBeUndefined();
+      expect(resolveTerminalState(r).status).toBe('aborted');
+    } finally { spy.mockRestore(); }
+  });
+
   it('the configured budget is named in the reason (seam: options._readOutputBudget)', async () => {
     mockGetMessages.mockResolvedValue(finished());
     const r = await run({ _readOutputBudget: () => 8000 });

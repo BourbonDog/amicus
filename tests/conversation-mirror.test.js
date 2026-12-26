@@ -209,6 +209,43 @@ describe('mirrorMessages', () => {
   });
 });
 
+describe('whitespace-only text is no answer', () => {
+  const turn = (text, { reasoning = 'thinking…', completed = true } = {}) => ({
+    info: { role: 'assistant', id: 'm1', time: completed ? { completed: 1 } : {} },
+    parts: [{ id: 'm1:r', type: 'reasoning', text: reasoning }, { id: 'm1:t', type: 'text', text }],
+  });
+
+  test.each([['a newline', '\n'], ['two newlines', '\n\n'], ['a space', ' ']])('%s does not block the reasoning promotion', (_n, text) => {
+    const st = createMirrorState();
+    mirrorMessages([turn(text)], st, { now: NOW });
+    expect(st.output).toBe('thinking…');
+    expect(st.promotedOutput).toBe('thinking…');
+  });
+
+  test('blank text that grows into words is the answer, with nothing promoted left', () => {
+    const st = createMirrorState();
+    mirrorMessages([turn('\n', { completed: false })], st, { now: NOW });
+    mirrorMessages([turn('\n', {})], st, { now: NOW }); // promoted over the blank
+    mirrorMessages([turn('\nThe answer.')], st, { now: NOW });
+    expect(st.output).toBe('The answer.');
+    expect(st.promotedOutput).toBe('');
+  });
+
+  test('blank reasoning over blank text is appended once, not on every poll', () => {
+    const st = createMirrorState();
+    mirrorMessages([turn('\n', { reasoning: ' ' })], st, { now: NOW });
+    const again = mirrorMessages([turn('\n', { reasoning: ' ' })], st, { now: NOW });
+    expect(again.appendLines).toEqual([]);
+  });
+
+  test('a blank output the caller set itself still blocks the promotion (interactive-mirror.js marks logged text so)', () => {
+    const st = createMirrorState();
+    st.output = ' ';
+    mirrorMessages([turn('')], st, { now: NOW });
+    expect(st.promotedOutput).toBe('');
+  });
+});
+
 describe('reasoning-delta progress (F6d)', () => {
   const reasoningMsg = (id, text) => ({
     info: { role: 'assistant', id, time: {} },
