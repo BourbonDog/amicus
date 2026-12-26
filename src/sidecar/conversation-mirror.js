@@ -30,7 +30,7 @@ function createMirrorState() {
     settledToolCallIds: new Set(), // ids that reached a TERMINAL state.status (v4.4 B4 part 1)
     pendingToolCalls: new Map(), // id -> {id,name,firstSeenAt} — tool call not yet TERMINAL (B53/B4)
     receivingReported: false,
-    output: '',                 // accumulated assistant text
+    output: '', blankText: '',  // accumulated assistant text; blankText = the whitespace-only chunks of it
     seenReasoningParts: new Map(), // partId -> last captured reasoning length
     reasoningOutput: '',        // accumulated reasoning text (promoted to output when no text part has arrived; see promotedOutput)
     usageByMsg: new Map(),      // msgId -> {tokens, cost}
@@ -162,7 +162,7 @@ function mirrorMessages(messages, state, opts = {}) {
           // The first non-whitespace text replaces the stand-in; output restarts from the answer;
           // conversation.jsonl keeps its reasoning. KEEPPROMOTED; WHITESPACERESET drops the trim.
           if (state.promotedOutput && newText.trim().length > 0) { state.output = ''; state.promotedOutput = ''; }
-          state.output += newText;
+          state.output += newText; if (!newText.trim()) { state.blankText += newText; }
           state.seenTextParts.set(partId, part.text.length);
           appendLines.push({ role: 'assistant', content: newText, timestamp: now() });
 
@@ -269,10 +269,10 @@ function mirrorMessages(messages, state, opts = {}) {
   assistantFinished = !!(lastAssistant && lastAssistant.info.time && lastAssistant.info.time.completed);
 
   // Reasoning-only fallback: if the assistant finished but emitted only reasoning parts (no
-  // visible text), promote the reasoning text to `output` so the headless completion gates fire
-  // and the answer isn't lost as "No Output". Runs once — a non-empty `output` skips it on later
-  // polls. `promotedOutput` records the stand-in, which the first real text part replaces above.
-  if (assistantFinished && !state.output && state.reasoningOutput) {
+  // visible text, or blank text), promote the reasoning text to `output` so the headless completion gates fire
+  // and the answer isn't lost as "No Output". Runs once; an `output` the caller set itself skips it
+  // too. `promotedOutput` records the stand-in, which the first real text part replaces above.
+  if (assistantFinished && !state.promotedOutput && state.output === state.blankText && state.reasoningOutput) {
     state.output = state.promotedOutput = state.reasoningOutput;
     appendLines.push({ role: 'assistant', content: state.reasoningOutput, timestamp: now() });
   }
