@@ -6,18 +6,20 @@
  * also records it over the MCP handler's own untouched pre-seed (src/council/launch-refusal.js). Named mutants there:
  * RECORDOVEROTHERRUN (drop the runId comparison), RECORDOVERLIVE (drop the pid condition), RECORDOVERENDED (drop the
  * status condition), STALEFAILURE (drop the takeLastFailure() before run()), RECORDONSUCCESS (drop the exit code test),
- * RECORDWITHOUTIDS (drop the `given` line and read both as String).
+ * RECORDWITHOUTIDS (drop the `given` line and read both as String), NODOOR (write to the --out-dir text without asking
+ * guardRunDir), SILENTFAILURE (drop the notice), LOUDFAILURE (say the error's message in it).
  */
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { tempRoot } = require('../helpers/temp-root');
+const { tempRoot, shortPath } = require('../helpers/temp-root');
 const runState = require('../../src/council/run-state');
 const { failJson, takeLastFailure } = require('../../src/utils/error-doc');
 const { recordTreeRefusal } = require('../../src/council/tree-outcome');
 const { recordRefusal, withRefusalRecord } = require('../../src/council/launch-refusal');
 
 const BIN = path.join(__dirname, '..', '..', 'bin', 'amicus.js');
+const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir';
 const ERR = { code: 'BAD_ARGS', message: 'Error: refused here' };
 let tmp;
 beforeEach(() => { tmp = tempRoot('launch-refusal-'); takeLastFailure(); });
@@ -31,6 +33,9 @@ const seed = (rec, name = 'run') => {
   return dir;
 };
 const PRE = { runId: 'r1', status: 'running', stages: [] };
+
+let stderr;
+beforeEach(() => { stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true); });
 
 describe('recordRefusal', () => {
   test('writes the refusal over this run\'s own pre-seed and keeps its other keys', () => {
@@ -54,11 +59,20 @@ describe('recordRefusal', () => {
     const before = fs.readFileSync(fileOf(dir), 'utf8');
     expect(recordRefusal(dir, 'r1', ERR)).toBe(false);
     expect(fs.readFileSync(fileOf(dir), 'utf8')).toBe(before);
+    expect(stderr).not.toHaveBeenCalled();
+  });
+
+  test('a write that fails is said once on stderr: the run id and the error code, never its message', () => {
+    const dir = seed(PRE);
+    jest.spyOn(runState, 'checkpoint').mockImplementation(() => { throw Object.assign(new Error('EACCES: C:/private/run.json'), { code: 'EACCES' }); });
+    expect(recordRefusal(dir, 'r1', ERR)).toBe(false);
+    expect(stderr.mock.calls).toEqual([['Notice: why council run r1 was refused could not be recorded in its run.json (EACCES).\n']]);
   });
 
   test('no run.json: nothing is created', () => {
     expect(recordRefusal(path.join(tmp, 'none'), 'r1', ERR)).toBe(false);
     expect(fs.existsSync(path.join(tmp, 'none'))).toBe(false);
+    expect(stderr).not.toHaveBeenCalled();
   });
 
   test('the message is one line of at most 600 characters', () => {
@@ -122,6 +136,32 @@ describe('withRefusalRecord', () => {
       expect(await withRefusalRecord(args({ [key]: value }), async () => failJson(true, ERR))).toBe(1);
     }
     expect(runState.readRun(dir)).toEqual(rec);
+  });
+
+  test('an --out-dir that is a link out of the project: the file there stays byte-identical', async () => {
+    const outside = seed(PRE, 'outside');
+    const project = path.join(tmp, 'proj');
+    fs.mkdirSync(project);
+    fs.symlinkSync(outside, path.join(project, 'out'), DIR_LINK);
+    const before = fs.readFileSync(fileOf(outside), 'utf8');
+    expect(await withRefusalRecord(args({ cwd: project, 'out-dir': 'out' }), async () => failJson(true, ERR))).toBe(1);
+    expect(fs.readFileSync(fileOf(outside), 'utf8')).toBe(before);
+  });
+
+  // The run dir is the one the MCP door returned (physical), the project as the caller spelled it.
+  test.each([
+    ['as it is on disk', (project) => project],
+    ['through a link', (project) => { const alias = path.join(tmp, 'alias'); fs.symlinkSync(project, alias, DIR_LINK); return alias; }],
+    ['by its 8.3 short name (Windows, where the volume has them)', (project) => shortPath(project) || project],
+    ['in another case (Windows)', (project) => (process.platform === 'win32' ? project.toUpperCase() : project)],
+  ])('an MCP pre-seed is recorded with the project spelled %s', async (_name, spell) => {
+    const project = path.join(tmp, 'a long project name');
+    fs.mkdirSync(project);
+    const cwd = spell(project);
+    const { runDir } = require('../../src/mcp-council-run-dir').resolveMcpRunDir({}, cwd, 'r1');
+    runState.initRun(runDir, PRE);
+    expect(await withRefusalRecord(args({ cwd, 'out-dir': runDir }), async () => failJson(true, ERR))).toBe(1);
+    expect(runState.readRun(runDir)).toMatchObject({ status: 'error', error: ERR });
   });
 });
 

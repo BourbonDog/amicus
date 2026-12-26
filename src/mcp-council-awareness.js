@@ -109,8 +109,10 @@ function statusPayload(project, taskId) {
   if (pid) {
     try { process.kill(pid, 0); } catch (err) {
       if (err.code !== 'EPERM') {
-        run = runState.readRun(ptr.physical) || run; // everything a dead process wrote is on disk by now: its own ending wins (issue 328)
-        if (run.status === 'running') {
+        // Everything a dead process wrote is on disk by now: its own ending wins (issue 328). A read that fails here decides nothing: the next poll does.
+        const latest = runState.readRun(ptr.physical);
+        if (latest) { run = latest; }
+        if (latest && latest.status === 'running' && enginePid(latest, ptr.physical, 'probe') === pid) {
           runState.checkpoint(ptr.physical, {
             status: 'error', completedAt: new Date().toISOString(),
             error: { code: 'INTERNAL', message: 'Council engine process exited unexpectedly' },

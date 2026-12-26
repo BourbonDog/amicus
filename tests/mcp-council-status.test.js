@@ -158,6 +158,55 @@ describe('amicus_status on council runIds (pointer resolution)', () => {
     expect(body).toMatchObject({ status: 'error', exitCode: 1, reason: 'BAD_ARGS: Error: the child said why' });
     expect(fs.readFileSync(path.join(runDir, 'run.json'), 'utf8')).toBe(recorded);
   });
+
+  // Task 5 fix round 1. A dead pid marks the run crashed only when run.json could be read again, still says running and
+  // still names the pid that was probed. Named mutants (mcp-council-awareness.js): STALEFALLBACK (use the first record
+  // when the second read fails), ANYPID (drop the pid comparison).
+  describe('the record changes between the first read and the dead pid', () => {
+    /** One amicus_status call; `change(runDir)` runs when the dead pid is probed, then the next run.json read fails if `busy`. */
+    async function statusWhile(change, { busy = false } = {}) {
+      const runDir = seedRun('running', { pid: 999999999 });
+      const reader = require('../src/utils/run-file-read');
+      const realRead = reader.readRunFile;
+      let failNext = false; let after;
+      jest.spyOn(reader, 'readRunFile').mockImplementation((file, ...rest) => {
+        if (failNext && path.basename(file) === 'run.json') { failNext = false; throw Object.assign(new Error('busy'), { code: 'EBUSY' }); }
+        return realRead(file, ...rest);
+      });
+      const at = path.join(runDir, 'run.json');
+      const now = () => (fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : null);
+      jest.spyOn(process, 'kill').mockImplementation((pid) => {
+        if (pid !== 999999999) { return true; }
+        change(at);
+        after = now();
+        failNext = busy;
+        throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+      });
+      try {
+        const body = parse(await handlers.amicus_status({ taskId: 'abc123' }, tmp));
+        return { body, untouched: now() === after, readFailed: busy && !failNext };
+      } finally { jest.restoreAllMocks(); }
+    }
+    const rewrite = (patch) => (at) => fs.writeFileSync(at, JSON.stringify({ ...JSON.parse(fs.readFileSync(at, 'utf8')), ...patch }));
+
+    test.each([
+      ['a recorded refusal', { status: 'error', exitCode: 1, error: { code: 'BAD_ARGS', message: 'why' } }],
+      ['a complete run', { status: 'complete', exitCode: 0 }],
+    ])('the second read fails once over %s: nothing is written, the next poll decides', async (_name, patch) => {
+      const r = await statusWhile(rewrite(patch), { busy: true });
+      expect(r).toMatchObject({ untouched: true, readFailed: true, body: { status: 'running' } });
+      expect(parse(await handlers.amicus_status({ taskId: 'abc123' }, tmp)).status).toBe(patch.status);
+    });
+
+    test('a record that vanished gets no stub written', async () => {
+      expect((await statusWhile((at) => fs.unlinkSync(at))).untouched).toBe(true);
+    });
+
+    test('a record that now names a different, live pid is not marked crashed', async () => {
+      const r = await statusWhile(rewrite({ pid: process.pid }));
+      expect(r).toMatchObject({ untouched: true, body: { status: 'running' } });
+    });
+  });
 });
 
 describe('amicus_status on council runIds: Surface C (Task 9 — view:live + read-time leg usage)', () => {
