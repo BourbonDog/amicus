@@ -73,6 +73,14 @@ function validateProviderEntry(entry) {
   return { ok: true, normalized };
 }
 
+const noticed = new Set();
+/** Once per process and wording: the MCP server re-reads the providers on every tool call (issue 374). */
+function noticeOnce(line) {
+  if (noticed.has(line)) { return; }
+  noticed.add(line);
+  process.stderr.write(line);
+}
+
 /**
  * Validated, normalized local-provider map from config.providers.
  * Invalid/reserved/malformed-id entries are skipped with a stderr warning.
@@ -85,12 +93,12 @@ function getLocalProviders() {
   const out = {};
   for (const [id, entry] of Object.entries(raw)) {
     if (!ID_RE.test(id) || RESERVED_IDS.includes(id)) {
-      process.stderr.write(`Notice: skipping invalid provider id '${id}' in config.providers.\n`);
+      noticeOnce(`Notice: skipping invalid provider id '${id}' in config.providers.\n`);
       continue;
     }
     const v = validateProviderEntry(entry);
     if (!v.ok) {
-      process.stderr.write(`Notice: skipping provider '${id}' — ${v.error}.\n`);
+      noticeOnce(`Notice: skipping provider '${id}' — ${v.error}.\n`);
       continue;
     }
     out[id] = { ...v.normalized, id, name: v.normalized.name || id };
