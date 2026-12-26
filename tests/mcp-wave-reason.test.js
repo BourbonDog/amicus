@@ -38,6 +38,10 @@ describe('waveReason', () => {
       .toBe('all 2 legs failed: a: X; unknown model: Unknown error');
   });
 
+  test('one failed leg of one', () => {
+    expect(waveReason({}, [leg('a', 'error', 'X')])).toBe('1 leg failed: X');
+  });
+
   test('no reason anywhere, or no legs: Unknown error', () => {
     expect(waveReason({}, [leg('a', 'error'), leg('b', 'error')])).toBe('Unknown error');
     expect(waveReason({}, [])).toBe('Unknown error');
@@ -77,6 +81,73 @@ describe('amicus_status on a failed wave (issue 373)', () => {
     const doc = await status('w1');
     expect(doc.legs.map((l) => l.reason)).toEqual([AUTH, CREDITS, CREDITS, undefined]);
     expect(doc.reason).toBe(`3 of 4 legs failed: deepseek/a: ${AUTH}; openrouter/b, openrouter/c: ${CREDITS}`);
+  });
+
+  describe('a leg that never routed has no session folder: its row comes from wave.json', () => {
+    const { buildRoutingFailureLeg } = require('../src/sidecar/fanout-leg');
+    const { buildWaveResult } = require('../src/utils/result-schema');
+    const waveFile = (id) => path.join(tmp, '.claude', 'amicus_sessions', id, 'wave.json');
+    const oneLine = (text) => text.replace(/\s+/g, ' ');
+    /** The document the fan-out itself writes for such a leg. */
+    const unrouted = (id, modelInput) => buildRoutingFailureLeg({
+      leg: { modelInput, routeResult: { kind: 'error', reason: 'no_key_for_vendor', requested: modelInput } }, legId: id, waveId: 'w', quiet: true });
+    const writeWave = (id, legs) => fs.writeFileSync(waveFile(id), JSON.stringify(buildWaveResult({ waveId: id, legs })));
+    const row = (doc, i) => { const { model, status: st, reason, phase } = doc.legs[i]; return { model, status: st, reason, phase }; };
+
+    test('no leg routed', async () => {
+      plant('w3', { type: 'wave', status: 'error', legs: ['w3-1', 'w3-2'] });
+      const legs = [unrouted('w3-1', 'vendorx/a'), unrouted('w3-2', 'vendorx/b')];
+      writeWave('w3', legs);
+      const doc = await status('w3');
+      const [a, b] = legs.map((l) => oneLine(l.error));
+      expect(a).toContain('No API key was found for this vendor');
+      expect(doc.reason).toBe(`all 2 legs failed: vendorx/a: ${a}; vendorx/b: ${b}`);
+      expect(row(doc, 0)).toEqual({ model: 'vendorx/a', status: 'error', reason: a, phase: 'terminal' });
+      expect(doc).toMatchObject({ legsComplete: 2, legsTotal: 2 });
+    });
+
+    test('two failed with one reason and one never routed: all three are counted', async () => {
+      plant('w4', { type: 'wave', status: 'error', legs: ['w4-1', 'w4-2', 'w4-3'] });
+      plant('w4-1', { status: 'error', model: 'm/a', reason: CREDITS });
+      plant('w4-2', { status: 'error', model: 'm/b', reason: CREDITS });
+      const third = unrouted('w4-3', 'vendorx/c');
+      writeWave('w4', [{ taskId: 'w4-1', status: 'complete', model: 'not/used' }, third]); // a session record wins over wave.json
+      expect((await status('w4')).reason).toBe(`all 3 legs failed: m/a, m/b: ${CREDITS}; vendorx/c: ${oneLine(third.error)}`);
+    });
+
+    test.each([
+      ['missing', () => {}],
+      ['not JSON', (id) => fs.writeFileSync(waveFile(id), '{"legs":[')],
+      ['without a list of legs', (id) => fs.writeFileSync(waveFile(id), '{"legs":{}}')],
+      // Named mutant UNGUARDEDREAD: fs.readFileSync for wave.json.
+      ['a second name of another file (a hard link)', (id) => {
+        const target = path.join(tmp, 'elsewhere.json');
+        fs.writeFileSync(target, JSON.stringify(buildWaveResult({ waveId: id, legs: [unrouted(`${id}-1`, 'vendorx/a')] })));
+        fs.linkSync(target, waveFile(id));
+      }],
+    ])('wave.json %s: the row stays as it was', async (_name, write) => {
+      plant('w5', { type: 'wave', status: 'error', legs: ['w5-1'] });
+      write('w5');
+      const doc = await status('w5');
+      expect(doc.reason).toBe('Unknown error');
+      expect(doc.legs[0]).toMatchObject({ model: null, status: 'unknown' });
+      expect(doc.legs[0]).not.toHaveProperty('reason');
+    });
+
+    test('wave.json that is a link: the session door refuses the whole call', async () => {
+      plant('w7', { type: 'wave', status: 'error', legs: ['w7-1'] });
+      const target = path.join(tmp, 'elsewhere');
+      fs.mkdirSync(target);
+      fs.symlinkSync(target, waveFile('w7'), process.platform === 'win32' ? 'junction' : 'dir');
+      await expect(status('w7')).rejects.toThrow(/wave\.json is a link inside amicus's sessions directory/);
+    });
+
+    // Named mutant RUNNINGREADSDOC: wave.json consulted whatever the wave's status.
+    test('a running wave is not answered from wave.json', async () => {
+      plant('w6', { type: 'wave', status: 'running', pid: null, legs: ['w6-1'] });
+      writeWave('w6', [unrouted('w6-1', 'vendorx/a')]);
+      expect((await status('w6')).legs[0]).toMatchObject({ model: null, status: 'unknown' });
+    });
   });
 
   test('a dead fan-out process: the legs it left running say why they crashed', async () => {

@@ -27,7 +27,7 @@ const { projectConfigNotice } = require('./mcp-notices');
 const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
 const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
 const { notFoundResult } = require('./mcp-not-found');
-const { waveReason, legReasonField, FAILED_TERMINAL_STATUSES } = require('./mcp-wave-reason');
+const { waveReason, legReasonField, waveDocLegs, FAILED_TERMINAL_STATUSES } = require('./mcp-wave-reason');
 const { writeSessionFile, createSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
@@ -855,8 +855,9 @@ const handlers = {
           }
         }
       }
+      const unrecorded = metadata.status === 'running' ? () => null : waveDocLegs(sessionDir); // a leg with no session record
       const legs = legIds.map((legId) => {
-        let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
+        let m = null; try { m = readMetadata(legId, cwd) || unrecorded(legId); } catch { /* a leg id the session door refuses: base fields */ }
         const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...legReasonField(m), ...(agent ? lateErrorField(m) : {}) };
         try {
           const p = readProgress(getSessionDir(cwd, legId));
