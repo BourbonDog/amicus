@@ -57,6 +57,8 @@ function elapsedMs(metadata) {
 const TERMINAL_STATUS_SET = new Set(['complete', 'aborted', 'timed-out']);
 
 const sharedServer = new SharedServerManager({ logger });
+/** In-server starts that are not yet a session: they use the engine too, so new keys must not close it under them (issue 374). */
+let pendingStarts = 0;
 
 /**
  * Resolve the project directory synchronously.
@@ -506,9 +508,13 @@ const handlers = {
       };
     }
 
-    if (sharedServer.enabled && input.noUi && isEngineReady()) { // never waits on engine preparation: else the spawn branch
+    if (sharedServer.enabled && input.noUi && isEngineReady() // never waits on engine preparation: else the spawn branch
+      && sharedServer.readyForCurrentKeys(pendingStarts)) { // last: it closes an idle engine that has old keys
       // Shared server path: headless only, delegates to runHeadless()
       let sessionId;
+      let pending = 1;
+      const notPending = () => { pendingStarts -= pending; pending = 0; };
+      pendingStarts += pending;
       try {
         // v4.5 decision 1 + Wave-1 fix (I1/I2): the template was already
         // rendered by the shared prepareForward call above — this path reuses
@@ -608,6 +614,7 @@ const handlers = {
             logger.warn('Failed to update evicted session metadata', { error: err.message });
           }
         });
+        notPending();
         const watchdog = sharedServer.getSessionWatchdog(sessionId);
 
         const timeoutMs = (input.timeout || 15) * 60 * 1000;
@@ -724,6 +731,7 @@ const handlers = {
         sharedServerContent.push({ type: 'text', text: HEADLESS_START_REMINDER });
         return { content: sharedServerContent };
       } catch (err) {
+        notPending();
         logger.warn('Shared server path failed, falling back to spawn', { error: err.message });
         // Clean up partial shared server state before falling through
         if (sessionId) {
@@ -1684,6 +1692,8 @@ async function callTool(name, input, server) {
   const { withMcpNotices, queueMcpNotice } = require('./mcp-pending-notices');
   const { maybeAppendUpdateNotice } = require('./utils/update-notice');
   const finish = (result) => { queueMcpNotice(enginePreparationNotice()); return maybeAppendUpdateNotice(withMcpNotices(result)); };
+  // Issue 374: a key replaced since the last call is used by this one, without a restart.
+  try { require('./utils/env-loader').refreshCredentials(); } catch (err) { logger.warn('Keys were not refreshed', { code: err.code }); }
   try {
     const project = await resolveProjectDir(input.project, server);
     if (input && (input.taskId || input.waveId)) { await getClientRoot(server); } // cached for the index door (mcp-index-door.js)

@@ -105,10 +105,10 @@ class SharedServerManager {
     return this._starting;
   }
 
-  /** False when a start must use the spawn path: the engine is busy, or starting, with old keys. Retires an idle one. */
-  readyForCurrentKeys() {
+  /** False when a start must use the spawn path: the engine is busy, or starting, with old keys. Retires an idle one. `pendingStarts`: starts not yet a session. */
+  readyForCurrentKeys(pendingStarts = 0) {
     if (this._keyGeneration === this._credentialGeneration()) { return true; }
-    if (this._starting || (this.server && this.sessionCount > 0)) { return false; }
+    if (this._starting || (this.server && this.sessionCount + pendingStarts > 0)) { return false; }
     if (this.server) {
       this.logger.info?.('Keys changed - closing the idle shared server');
       this.shutdown();
