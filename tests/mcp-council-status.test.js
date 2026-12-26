@@ -134,6 +134,30 @@ describe('amicus_status on council runIds (pointer resolution)', () => {
     expect(body.status).toBe('error');
     expect(body.reason).toContain('exited unexpectedly');
   });
+
+  // Issue 328: the child records its refusal and exits between this call's read of run.json and its probe of the pid.
+  // Named mutant "NOREREAD" (mcp-council-awareness.js: drop the second readRun); reddens this test.
+  test('a refusal recorded just before the dead pid is probed is the reason, and the file is not rewritten', async () => {
+    const runDir = path.join(tmp, 'council-abc123');
+    runState.initRun(runDir, {
+      schemaVersion: 2, type: 'council-run', runId: 'abc123', status: 'running', stages: [],
+      bench: ['a', 'b'], chair: 'a', options: { outDir: runDir }, usage: null, createdAt: new Date().toISOString(),
+    });
+    runState.writePointer(tmp, 'abc123', runDir);
+    runState.writeSpawnPid(runDir, 999999999);
+    let recorded = null;
+    const kill = jest.spyOn(process, 'kill').mockImplementation(() => {
+      if (recorded === null) {
+        require('../src/council/launch-refusal').recordRefusal(runDir, 'abc123', { code: 'BAD_ARGS', message: 'Error: the child said why' });
+        recorded = fs.readFileSync(path.join(runDir, 'run.json'), 'utf8');
+      }
+      throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+    });
+    let body;
+    try { body = parse(await handlers.amicus_status({ taskId: 'abc123' }, tmp)); } finally { kill.mockRestore(); }
+    expect(body).toMatchObject({ status: 'error', exitCode: 1, reason: 'BAD_ARGS: Error: the child said why' });
+    expect(fs.readFileSync(path.join(runDir, 'run.json'), 'utf8')).toBe(recorded);
+  });
 });
 
 describe('amicus_status on council runIds: Surface C (Task 9 — view:live + read-time leg usage)', () => {
