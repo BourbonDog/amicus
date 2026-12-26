@@ -7,7 +7,8 @@ const { getTools, getGuideText } = require('./mcp-tools');
 const { logger } = require('./utils/logger');
 const { safeSessionDir } = require('./utils/validators');
 const { getSessionDir, sessionsRootIfSafe } = require('./session-manager');
-const { isProbeablePid } = require('./utils/abort-coordinator');
+const { isAlive, isProbeablePid } = require('./utils/abort-coordinator');
+const { acquireLock, releaseLock, isHeldHere } = require('./utils/session-lock');
 const { readProgress, isStalled } = require('./sidecar/progress');
 const { deriveStage, sanitizePreview } = require('./sidecar/progress-fields');
 const { SharedServerManager } = require('./utils/shared-server');
@@ -26,6 +27,7 @@ const { projectConfigNotice } = require('./mcp-notices');
 const { lateErrorField, agentMetadataText, councilStatusText, readNotesBlock, shownId, refusedField, AGENT_FACING } = require('./mcp-agent-text');
 const { agentLine, shownStatus, forCaller } = require('./mcp-agent-doc');
 const { notFoundResult } = require('./mcp-not-found');
+const { waveReason, legReasonField, waveDocLegs, FAILED_TERMINAL_STATUSES } = require('./mcp-wave-reason');
 const { writeSessionFile, createSessionFile } = require('./utils/run-file-write'); // session-dir writes refuse a link at the file
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
@@ -45,15 +47,6 @@ function elapsedMs(metadata) {
     || new Date().toISOString();
   return durationBetween(metadata.createdAt, end) ?? 0;
 }
-
-// Non-complete terminal statuses: a run that ended in one of these failed (or
-// was stopped) and may have no usable summary. amicus_read surfaces
-// metadata.reason for these instead of a bare "No summary available" (#36).
-// 'timed-out' is the canonical single-session value persisted by
-// resolveTerminalState/finalizeHeadlessResult (session-finalize.js); 'timeout'
-// is the wave/leg value from statusFromResult (kept here for defensive
-// coverage); 'idle-timeout' is the shared-server idle-eviction value.
-const FAILED_TERMINAL_STATUSES = ['error', 'crashed', 'timeout', 'timed-out', 'idle-timeout', 'aborted'];
 
 // 15a.1: the statuses finalizeHeadlessResult's SUCCESS path can commit
 // (resolveTerminalState's complete/aborted/timed-out outcomes — never 'error',
@@ -145,6 +138,26 @@ function readMetadata(taskId, project) {
   const metaPath = path.join(sessionDir, 'metadata.json');
   const text = readSessionFileIfPresent(metaPath); // a link at the file reads as missing (utils/run-file-read.js)
   return text === null ? null : JSON.parse(text);
+}
+
+/**
+ * The record of a run whose pid was just seen dead, marked crashed only if it still says running with that pid.
+ * Read again first: everything the dead process wrote is on disk by now, and it may have finished since `seen` was read.
+ * When that read fails nothing is written and `seen` is returned: the next call decides.
+ */
+function endedOrCrashed(sessionDir, seen, reason) {
+  const file = path.join(sessionDir, 'metadata.json');
+  let now = null; try { now = JSON.parse(readSessionFile(file)); } catch { /* gone or unreadable: undecided */ }
+  if (!now || now.status !== 'running' || now.pid !== seen.pid) { return now || seen; }
+  Object.assign(now, { status: 'crashed', crashedAt: new Date().toISOString(), reason });
+  writeFileAtomic(file, JSON.stringify(now, null, 2), { mode: 0o600 });
+  return now;
+}
+
+/** The refusal of a resume or continue of a session this server is running in-process, or null. */
+function refuseIfRunningHere(sessionDir, taskId, verb) {
+  return isHeldHere(sessionDir) ? textResult(`Session ${taskId} is still running or stopping in this Amicus server, so it was not ${verb}. `
+    + 'Wait for it with amicus_wait, or stop it with amicus_abort. If it has already ended, try again shortly.', true) : null;
 }
 
 /**
@@ -523,6 +536,7 @@ const handlers = {
 
         // Write initial metadata (MCP handler owns this, runHeadless skips it)
         fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+        acquireLock(sessionDir, 'mcp'); // until the run settles: a resume or continue of it is refused meanwhile
         recordSession(taskId, cwd); // #40: global index for cross-project lookup
         const metaPath = path.join(sessionDir, 'metadata.json');
         const serverPort = server.url ? new URL(server.url).port : null;
@@ -687,6 +701,7 @@ const handlers = {
           // in-chain step throws — otherwise a pending amicus_wait leaks its
           // waiter and the throw becomes an unhandled rejection. No-op if the
           // taskId was never registered or was already settled.
+          releaseLock(sessionDir); // first: a caller the settle wakes can resume at once
           settleInProcessRun(taskId);
         });
 
@@ -714,6 +729,7 @@ const handlers = {
         if (sessionId) {
           sharedServer.removeSession(sessionId);
         }
+        releaseLock(sessionDir); // the child spawned below takes it itself
         settleInProcessRun(taskId); // clear a dangling waiter (no-op if never registered)
         // Fall through to spawn path below
       }
@@ -815,9 +831,40 @@ const handlers = {
     if (metadata.type === 'wave') {
       const { enrichLegUsage, markLive, rollupWaveUsage } = require('./observe/live-doc');
       const budget = require('./utils/leg-budget').legBudget(); // at most 256 leg ids from the record (utils/leg-budget.js)
-      const legs = budget.legs(metadata.legs).map((legId) => {
-        let m = null; try { m = readMetadata(legId, cwd); } catch { /* a leg id the session door refuses: base fields */ }
-        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...(agent ? lateErrorField(m) : {}) };
+      // Crash-detection for hard-killed fanout processes: the wave branch
+      // returns early, so the single-session pid probe below never runs here.
+      // Before the leg rows are read, so they show what this leaves on disk.
+      let cascade = false;
+      if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
+        try { process.kill(metadata.pid, 0); } catch (err) {
+          // EPERM means the pid exists but we lack permission to signal it —
+          // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
+          if (err.code !== 'EPERM') {
+            metadata = endedOrCrashed(sessionDir, metadata, 'Fan-out process exited unexpectedly');
+            cascade = metadata.status === 'crashed';
+          }
+        }
+      }
+      const legIds = budget.legs(metadata.legs);
+      if (cascade) {
+        // Cascade to legs whose pollers died with the parent; one a live process has resumed since is left alone.
+        for (const legId of legIds) {
+          // This project's folder only: readMetadata may follow the session index into another project.
+          let file; let legMeta = null;
+          try {
+            file = path.join(getSessionDir(cwd, legId), 'metadata.json');
+            legMeta = JSON.parse(readSessionFile(file));
+          } catch { /* a refused id, no record here, or an unreadable one: left alone */ }
+          if (legMeta && legMeta.status === 'running' && !isAlive(legMeta.pid)) {
+            Object.assign(legMeta, { status: 'crashed', crashedAt: metadata.crashedAt, reason: 'Parent fan-out process killed' });
+            writeFileAtomic(file, JSON.stringify(legMeta, null, 2), { mode: 0o600 });
+          }
+        }
+      }
+      const unrecorded = metadata.status === 'running' ? () => null : waveDocLegs(sessionDir); // a leg with no session record
+      const legs = legIds.map((legId) => {
+        let m = null; try { m = readMetadata(legId, cwd) || unrecorded(legId); } catch { /* a leg id the session door refuses: base fields */ }
+        const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...legReasonField(m), ...(agent ? lateErrorField(m) : {}) };
         try {
           const p = readProgress(getSessionDir(cwd, legId));
           leg.messages = p.messages;
@@ -838,40 +885,6 @@ const handlers = {
       const { TERMINAL_STATUSES } = require('./utils/result-schema');
       const done = legs.filter(l => TERMINAL_STATUSES.includes(l.status)).length;
 
-      // Crash-detection for hard-killed fanout processes: the wave branch
-      // returns early, so the single-session pid probe below never runs here.
-      if (metadata.status === 'running' && isProbeablePid(metadata.pid)) { // a file pid, probed: abort-coordinator.js
-        try { process.kill(metadata.pid, 0); } catch (err) {
-          // EPERM means the pid exists but we lack permission to signal it —
-          // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
-          if (err.code !== 'EPERM') {
-            const crashedAt = new Date().toISOString();
-            Object.assign(metadata, {
-              status: 'crashed', crashedAt,
-              reason: 'Fan-out process exited unexpectedly',
-            });
-            writeFileAtomic(path.join(sessionDir, 'metadata.json'),
-              JSON.stringify(metadata, null, 2), { mode: 0o600 });
-            // Cascade to legs whose pollers died with the parent
-            for (const leg of legs) {
-              if (leg.status === 'running') {
-                const legMeta = readMetadata(leg.taskId, cwd);
-                if (legMeta) {
-                  Object.assign(legMeta, {
-                    status: 'crashed', crashedAt,
-                    reason: 'Parent fan-out process killed',
-                  });
-                  writeFileAtomic(
-                    path.join(getSessionDir(cwd, leg.taskId), 'metadata.json'),
-                    JSON.stringify(legMeta, null, 2), { mode: 0o600 });
-                  leg.status = 'crashed';
-                }
-              }
-            }
-          }
-        }
-      }
-
       const ms = elapsedMs(metadata);
       const response = stampEnvelope('wave', {
         taskId: metadata.taskId, status: metadata.status,
@@ -880,7 +893,7 @@ const handlers = {
         version: RUNNING_VERSION,
       });
       if (metadata.status === 'crashed' || metadata.status === 'error') {
-        response.reason = metadata.reason || 'Unknown error';
+        response.reason = waveReason(metadata, legs);
       }
       // Surface C (spec 4.3): additive read-time usage rollup + live marker.
       // sumWaveUsage tolerates legs with no usage (A8: cost-by-seat from
@@ -903,14 +916,7 @@ const handlers = {
       try { process.kill(metadata.pid, 0); } catch (err) {
         // EPERM means the pid exists but we lack permission to signal it —
         // that's ALIVE, not dead (mirrors utils/abort-coordinator.js isAlive).
-        if (err.code !== 'EPERM') {
-          Object.assign(metadata, {
-            status: 'crashed', crashedAt: new Date().toISOString(),
-            reason: 'Process exited unexpectedly',
-          });
-          writeFileAtomic(path.join(sessionDir, 'metadata.json'),
-            JSON.stringify(metadata, null, 2), { mode: 0o600 });
-        }
+        if (err.code !== 'EPERM') { metadata = endedOrCrashed(sessionDir, metadata, 'Process exited unexpectedly'); }
       }
     }
 
@@ -952,7 +958,7 @@ const handlers = {
         response.stalledForSeconds = Math.floor(progress.lastActivityMs / 1000);
         response.recovery = `This session appears stalled (no activity for ${response.stalledForSeconds}s). ` +
           `To recover: 1) call amicus_abort with taskId "${input.taskId}" ` +
-          `2) call amicus_resume with taskId "${input.taskId}" and noUi: true to pick up where it left off.`;
+          `2) a few seconds later, call amicus_resume with taskId "${input.taskId}" and noUi: true to pick up where it left off.`;
       }
 
       if (metadata.headless) {
@@ -1139,6 +1145,8 @@ const handlers = {
     // The project is judged ONCE (utils/session-path.js :: sessionOwnerAndDir; an index row only through the project door,
     // mcp-index-door.js): the debug-log folder, the child's --cwd and the launch record all use that one result.
     const { owner, dir: sessionDir } = require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId);
+    const refused = refuseIfRunningHere(sessionDir, input.taskId, 'resumed');
+    if (refused) { return refused; }
     const args = ['resume', input.taskId, '--client', detectClient(mcpServer), '--cwd', owner];
     if (input.noUi) { args.push('--no-ui', '--agent', 'build'); }
     if (input.timeout) { args.push('--timeout', String(input.timeout)); }
@@ -1220,6 +1228,9 @@ const handlers = {
     if (input.contextTurns)     { args.push('--context-turns', String(input.contextTurns)); }
     if (input.contextMaxTokens) { args.push('--context-max-tokens', String(input.contextMaxTokens)); }
     try { buildChildArgv(args); } catch (err) { return textResult(`Failed to continue: ${err.message}`, true); } // D3: judged before the session dir is written
+    // The PREVIOUS session, found as amicus_resume finds it.
+    const refused = refuseIfRunningHere(require('./utils/session-path').sessionOwnerAndDir(cwd, input.taskId).dir, input.taskId, 'continued');
+    if (refused) { return refused; }
     if (routedForNotice && routedForNotice.migrationVendor) { require('./utils/route-launch').persistMigrationNotice(routedForNotice); }
     let child;
     try {
