@@ -6,7 +6,7 @@
  * also records it over the MCP handler's own untouched pre-seed (src/council/launch-refusal.js). Named mutants there:
  * RECORDOVEROTHERRUN (drop the runId comparison), RECORDOVERLIVE (drop the pid condition), RECORDOVERENDED (drop the
  * status condition), STALEFAILURE (drop the takeLastFailure() before run()), RECORDONSUCCESS (drop the exit code test),
- * RECORDWITHOUTIDS (default a missing --run-id or --out-dir instead of doing nothing).
+ * RECORDWITHOUTIDS (drop the `given` line and read both as String).
  */
 const fs = require('fs');
 const path = require('path');
@@ -114,14 +114,14 @@ describe('withRefusalRecord', () => {
     expect(runState.readRun(dir)).toEqual(PRE);
   });
 
-  test.each([['--run-id', 'run-id'], ['--out-dir', 'out-dir']])('without a value for %s nothing is recorded', async (_flag, key) => {
-    const dir = seed({ ...PRE, runId: 'true' }, 'true');
-    const own = seed(PRE);
+  // A flag typed without a value parses as true: the two records are the ones `true` read as a name would hit.
+  test.each([['run-id', 'run', 'true'], ['out-dir', 'true', 'r1']])('without a value for --%s nothing is recorded', async (key, dirName, runId) => {
+    const rec = { ...PRE, runId };
+    const dir = seed(rec, dirName);
     for (const value of [undefined, true, '']) {
       expect(await withRefusalRecord(args({ [key]: value }), async () => failJson(true, ERR))).toBe(1);
     }
-    expect(runState.readRun(dir).status).toBe('running');
-    expect(runState.readRun(own)).toEqual(PRE);
+    expect(runState.readRun(dir)).toEqual(rec);
   });
 });
 
