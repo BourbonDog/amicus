@@ -102,6 +102,7 @@ src/
 │   ├── run-text.js  # A council run's own text, with control and bidi characters removed before it is shown.
 │   ├── run-verdict-files.js
 │   ├── run.js
+│   ├── search-limited-note.js
 │   ├── seat-dir.js  # The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5).
 │   ├── seat-sources.js  # One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379).
 │   ├── seat-tools.js
@@ -808,12 +809,13 @@ evals/
 | `council/run-text.js` | A council run's own text, with control and bidi characters removed before it is shown. | `runText()`, `runTextBlock()`, `sanitizeRunText()`, `escapeJsonText()`, `terminalJson()` |
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
+| `council/search-limited-note.js` |  | `searchLimitedNote()` |
 | `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE_NEUTRAL()`, `treeSeatSentence()`, `treeSourceOf()`, `TREE_TOOL_IDS`, `seatDirectory()` |
 | `council/seat-sources.js` | One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379). | `seatSourcesOf()`, `recordSeatSources()`, `judgeSourcesSection()`, `chairSourcesSection()`, `priorSourcesOpts()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
 | `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
-| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `describeSources()` |
+| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `describeSources()`, `plural()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |

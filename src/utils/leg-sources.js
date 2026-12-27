@@ -28,6 +28,13 @@ const SECRET_NAME = /(?:^|[-_.])(?:(?:access|api|app|auth|client|id|refresh|secr
 // Escapes whose character would change what the address asks for. In a path & and + have no other meaning (/wiki/AT%26T).
 const PATH_ESCAPES = /%(?=23|25|3F)/gi;
 const QUERY_ESCAPES = /%(?=23|25|26|2B)/gi;
+// Exa reports its errors as a finished call. Its wordings: github.com/exa-labs/exa-mcp-server at 54f2e2d, src/utils/errorHandler.ts :: formatToolError.
+// Only `error (<code>):` was measured on the engine (1.19.6, with 401).
+// Named mutant "EXAERRORANYWHERE": drop the `^`; reddens tests/leg-sources.test.js "a good result that quotes "web_search_exa error: timed out" further on is a good search".
+const EXA_ERROR = /^(?:web_search_exa error(?: \(|:)|You've hit Exa's free MCP rate limit\.)/;
+// A search refused for too many requests (issue 377): the engine's own error (measured with 401 too), or Exa's text, which names no code when there is no key.
+// Named mutant "LIMITEDANYWHERE": `/429/`; reddens tests/leg-sources.test.js "429 elsewhere in an error is not one".
+const TOO_MANY = /^(?:StatusCode: non 2xx status code \(429 POST https?:\/\/|web_search_exa error \(429\):|You've hit Exa's free MCP rate limit\.)/;
 
 function parsed(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) { return null; }
@@ -148,9 +155,9 @@ function keysIn(text) {
 /**
  * What one finished tool part returned. The engine gives the address that was asked for, never where a redirect ended.
  * @param {object} part `{tool, state}` as the engine sends it
- * @returns {?{status: 'opened'|'failed', url?: string, chars?: number, truncated?: true, type?: string, code?: number,
+ * @returns {?{status: 'opened'|'failed', limited?: true, url?: string, chars?: number, truncated?: true, type?: string, code?: number,
  *   addresses: string[]}} null when unfinished. `addresses`: keys of the addresses in its output, and of one inside the address opened.
- *   The rest is for webfetch.
+ *   `limited`: a search refused for too many requests. The rest is for webfetch.
  */
 function callOutcome(part) {
   const state = part?.state;
@@ -158,6 +165,12 @@ function callOutcome(part) {
   const out = { status: state.status === 'completed' ? 'opened' : 'failed' };
   const url = part.tool === 'webfetch' ? cleaned(state.input?.url) : null;
   let output = state.status === 'completed' && typeof state.output === 'string' ? state.output : '';
+  if (part.tool === 'websearch') {
+    // Named mutant "EXAERROROK": `false` for the test; reddens tests/leg-sources.test.js "an Exa error text is a failed search, and shows no address".
+    const refusal = EXA_ERROR.test(output) ? output : '';
+    if (refusal) { out.status = 'failed'; output = ''; }
+    if (out.status === 'failed' && TOO_MANY.test(refusal || state.error)) { out.limited = true; }
+  }
   if (url) {
     out.url = url;
     if (out.status === 'failed') {
@@ -216,7 +229,7 @@ function masked(url) {
 /**
  * The leg's `sources` record.
  * @param {{toolCalls?: Array<{name: string, outcome?: object}>, text?: string, briefing?: string}} leg `outcome` from callOutcome
- * @returns {{searches: {ok: number, failed: number}, pages: object[], cited: Array<{url: string, seen: string}>}}
+ * @returns {{searches: {ok: number, failed: number, limited?: number}, pages: object[], cited: Array<{url: string, seen: string}>}}
  */
 function summarizeSources({ toolCalls, text, briefing }) {
   const searches = { ok: 0, failed: 0 };
@@ -225,6 +238,7 @@ function summarizeSources({ toolCalls, text, briefing }) {
   const elsewhere = new Set(keysIn(briefing));
   for (const { name, outcome } of (toolCalls || []).filter(c => c?.outcome)) {
     if (name === 'websearch') { searches[outcome.status === 'opened' ? 'ok' : 'failed'] += 1; }
+    if (outcome.limited) { searches.limited = (searches.limited || 0) + 1; } // still one of the failed
     // Named mutant "SOURCESSEARCHELSEWHERE": `elsewhere` for the whole choice; reddens tests/leg-sources.test.js "seen in a search only, and in both a search and a page".
     outcome.addresses.forEach(key => (name === 'websearch' ? searched : elsewhere).add(key));
     if (name !== 'webfetch' || !outcome.url) { continue; }
@@ -269,9 +283,11 @@ function sanitizeSources(x) {
   // One line, because a prompt and a report print it.
   const seat = typeof x.seat === 'string' ? x.seat.replace(/[\s\p{C}]+/gu, ' ').trim() : '';
   if (!pagesOk || !x.cited.every(c => address(c) && SEEN.includes(c.seen))) { return null; }
+  const { ok, failed, limited } = x.searches;
   return {
     ...(seat && { seat }),
-    searches: { ok: x.searches.ok, failed: x.searches.failed },
+    // Named mutant "LIMITEDUNCHECKED": `limited !== undefined` for the test; reddens tests/leg-sources.test.js "a refused count of 4 among 3 failed: the key goes, the record stays".
+    searches: { ok, failed, ...(Number.isInteger(limited) && limited >= 1 && limited <= failed && { limited }) },
     pages: x.pages.map(pageOf),
     cited: x.cited.map(({ url, seen }) => ({ url, seen })),
   };

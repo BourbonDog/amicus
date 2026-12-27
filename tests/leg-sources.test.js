@@ -13,6 +13,8 @@ const failedPage = (url, error) =>
   ({ id: 'p', type: 'tool', tool: 'webfetch', state: { status: 'error', input: { url, format: 'markdown' }, error } });
 const notFound = (url) => failedPage(url, `StatusCode: non 2xx status code (404 GET ${url})`);
 const search = (output) => done('websearch', { query: 'q' }, output);
+const failedSearch = (error) => ({ id: 'p', type: 'tool', tool: 'websearch', state: { status: 'error', input: { query: 'q' }, error } });
+const PARALLEL_429 = 'StatusCode: non 2xx status code (429 POST https://search.parallel.ai/mcp)';
 const calls = (...parts) => parts.map(p => ({ name: p.tool, outcome: callOutcome(p) }));
 const seen = (parts, text, briefing = '') =>
   summarizeSources({ toolCalls: calls(...parts), text, briefing }).cited.map(c => c.seen);
@@ -168,6 +170,41 @@ describe('callOutcome: the measured engine shapes', () => {
     expect(callOutcome({ tool: 'websearch', state: { status: 'error', input: {}, error: 'x' } }))
       .toEqual({ status: 'failed', addresses: [] });
   });
+  // Issue 377: Exa's refusals come back as a finished call.
+  test('an Exa error text is a failed search, and shows no address', () => {
+    expect(callOutcome(search('web_search_exa error (401): see https://a.org/1'))).toEqual({ status: 'failed', addresses: [] });
+    expect(callOutcome(search('web_search_exa error (429): see https://a.org/1'))).toEqual({ status: 'failed', limited: true, addresses: [] });
+    for (const said of ['Found: web_search_exa error (429): x https://a.org/1', 'web_search_exa errors (429): https://a.org/1']) {
+      expect(callOutcome(search(said))).toEqual({ status: 'opened', addresses: ['a.org/1'] });
+    }
+    expect(callOutcome(page('https://a.org/x', 'web_search_exa error (429): x')).status).toBe('opened');
+  });
+  const FREE_LIMIT = 'You\'ve hit Exa\'s free MCP rate limit. Create a free Exa account to get your own usage allowance and rate limits. '
+    + 'https://dashboard.exa.ai/api-keys https://mcp.exa.ai/mcp?exaApiKey=YOUR_EXA_API_KEY';
+  test('Exa\'s limit without a key, which names no code: failed and refused, and its own addresses are not seen', () => {
+    expect(callOutcome(search(FREE_LIMIT))).toEqual({ status: 'failed', limited: true, addresses: [] });
+  });
+  test('an Exa error with no code, a timeout: failed, not refused', () => {
+    expect(callOutcome(search('web_search_exa error: timed out (429) at https://a.org/1'))).toEqual({ status: 'failed', addresses: [] });
+  });
+  test.each([[FREE_LIMIT], ['web_search_exa error: timed out']])('a good result that quotes "%s" further on is a good search', (said) => {
+    expect(callOutcome(search(`URL: https://a.org/1\nText: ${said}`))).toMatchObject({ status: 'opened', addresses: expect.arrayContaining(['a.org/1']) });
+    expect(callOutcome(search(`Text: ${said}`))).not.toHaveProperty('limited');
+  });
+  test('a search refused for too many requests, by the engine\'s own error', () => {
+    expect(callOutcome(failedSearch(PARALLEL_429))).toEqual({ status: 'failed', limited: true, addresses: [] });
+  });
+  test.each([
+    ['another code', failedSearch(PARALLEL_429.replace('429', '401'))],
+    ['429 elsewhere in an error', failedSearch('Transport error (POST https://search.parallel.ai/mcp?n=429)')],
+    ['the form quoted inside another error', failedSearch(`bad arguments: "${PARALLEL_429}"`)],
+    ['no error text', failedSearch(undefined)],
+    ['429 in an Exa error with another code', search('web_search_exa error (500): upstream said (429): slow down')],
+    ['results that mention 429', search(`Title: ${PARALLEL_429}\nText: web_search_exa error (429): x`)],
+    ['a page refused with 429', failedPage('https://a.org/x', 'StatusCode: non 2xx status code (429 POST https://a.org/x)')],
+  ])('%s is not one', (_name, part) => {
+    expect(callOutcome(part)).not.toHaveProperty('limited');
+  });
   test('links written without the site name are addresses of that site', () => {
     expect(callOutcome(page('https://a.org/docs/x', '[y](/docs/y) [z](//b.org/z) <a href="/w">')).addresses)
       .toEqual(['a.org/docs/y', 'a.org/w']);
@@ -189,6 +226,11 @@ describe('callOutcome: the measured engine shapes', () => {
 });
 
 describe('summarizeSources', () => {
+  test('refused searches are counted beside the failed ones, and only when there is one', () => {
+    const parts = [search('https://s.org/1'), search('web_search_exa error (429): x'), failedSearch(PARALLEL_429), failedSearch('x')];
+    expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).searches).toEqual({ ok: 1, failed: 3, limited: 2 });
+    expect(Object.keys(summarizeSources({ toolCalls: calls(failedSearch('x')), text: PARALLEL_429 }).searches)).toEqual(['ok', 'failed']);
+  });
   const FULL = 'x'.repeat(5200);
   test('the whole record', () => {
     const parts = [search('https://s.org/1'), { tool: 'websearch', state: { status: 'error', error: 'x' } },
@@ -362,6 +404,15 @@ describe('sanitizeSources', () => {
     expect(copy).toEqual(x);
     expect(copy.pages[0]).not.toBe(x.pages[0]);
     expect(Object.keys(copy)).toEqual(['seat', 'searches', 'pages', 'cited']);
+  });
+  test.each([[1], [3]])('%p of 3 failed searches refused: kept', (limited) => {
+    const searches = { ok: 1, failed: 3, limited };
+    expect(sanitizeSources({ ...good(), searches }).searches).toEqual(searches);
+  });
+  test.each([[0], [4], [-1], [1.5], ['1'], [true], [null]])('a refused count of %p among 3 failed: the key goes, the record stays', (limited) => {
+    const copy = sanitizeSources({ ...good(), searches: { ok: 1, failed: 3, limited } });
+    expect(copy).toEqual({ ...good(), searches: { ok: 1, failed: 3 } });
+    expect(copy.searches).not.toHaveProperty('limited');
   });
   test('unknown keys are dropped at every level, and an unusable seat', () => {
     const x = good();

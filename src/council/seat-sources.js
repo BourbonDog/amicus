@@ -36,13 +36,19 @@ function seatSourcesOf(o, reviews) {
   });
 }
 
-/** Sets `o.sources` (with its empty places: the judges' letters go by position) and checkpoints the rows, when there is one. */
-function recordSeatSources(o, reviews) {
+/**
+ * Sets `o.sources` (with its empty places: the judges' letters go by position), checkpoints the rows, when there is one, and
+ * says once in `degrade`, the run's sink, that searches were refused for too many requests.
+ */
+function recordSeatSources(o, reviews, degrade) {
   // `reviews` as Stage 1 returned them: a healed seat's comes last, and the letters follow that order. Named mutant "SOURCESBENCHORDER":
   // sort them by seat position here; reddens tests/council/seat-sources.test.js "twins, the first one healed by a retry: every letter and every seat id has its own addresses".
   o.sources = seatSourcesOf(o, reviews);
   const rows = o.sources.filter(Boolean);
   if (rows.length) { require('./run-state').checkpoint(o.runDir, { sources: rows }); }
+  // Named mutant "LIMITEDNOTESILENT": drop the next two lines; reddens tests/council/sources-end-to-end.test.js "one note for the whole run, on stderr and in both records; the exit code stays".
+  const limited = require('./search-limited-note').searchLimitedNote(o);
+  if (limited) { degrade.note(limited); }
 }
 
 /** Named mutant "SOURCESUNCAPPED": `return items.join('; ');`; reddens tests/council/seat-sources.test.js "40 addresses in a list are all shown; of 42, 40 and a count". */

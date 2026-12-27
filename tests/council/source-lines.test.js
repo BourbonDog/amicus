@@ -19,6 +19,10 @@ describe('the headline', () => {
       .toBe('4 searches (1 failed), 6 pages opened, 1 could not be opened; '
         + 'cites 9 addresses: 6 opened, 2 seen only in search results, 1 not seen');
   });
+  test('searches refused for too many requests, inside the failed ones', () => {
+    expect(headline({ searches: { ok: 3, failed: 2, limited: 1 } }))
+      .toBe('5 searches (2 failed, 1 of them refused for too many requests), no pages opened; cites no addresses');
+  });
   test('nothing at all', () => {
     expect(headline()).toBe('no searches, no pages opened; cites no addresses');
   });
