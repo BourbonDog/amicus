@@ -159,7 +159,7 @@ describe('amicus key parallel --remove', () => {
 // Review F1. The provider is not named `parallel`, so the command reaches the search key.
 describe('while a local provider keeps its key in PARALLEL_API_KEY', () => {
   const HELD = "Error: local provider 'lab' already keeps its own key under PARALLEL_API_KEY, the name a Parallel search key needs. " +
-    'To free it, run: amicus key lab --remove, then: amicus key lab <its key>. Nothing was changed.';
+    'To free it, run: amicus key lab --remove, then: amicus key lab <its key>. Or remove the provider: amicus provider remove lab. Nothing was changed.';
   beforeEach(() => {
     config({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm', apiKeyEnv: VAR } } });
     fs.writeFileSync(getEnvPath(), `${VAR}=fake-lab-token\n`);
@@ -193,6 +193,11 @@ describe('amicus key exa', () => {
     ]);
     expect(mockValidate).not.toHaveBeenCalled();
     expect(fs.existsSync(getEnvPath())).toBe(false);
+  });
+  test('beside a local provider named parallel it names the setup window: the command would save the key as that provider\'s', async () => {
+    config({ providers: { parallel: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm' } } });
+    await expect(handleKey({ _: ['key', 'exa'] })).rejects.toThrow('exit 1');
+    expect(out.join('\n').split('\n').pop()).toBe('To save a key for Parallel instead: amicus setup, under "Web search (optional)"');
   });
 });
 

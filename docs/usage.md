@@ -811,7 +811,7 @@ amicus provider remove lmstudio
 |---|---|
 | `provider add <id> --preset ollama\|lmstudio\|vllm` | Add from a built-in preset. |
 | `provider add <id> --url <baseURL>` | Add a custom endpoint instead of (or overriding) a preset. |
-| `--bearer-env <VAR>` | Point at an env var that already holds the bearer (never written by this command). |
+| `--bearer-env <VAR>` | Point at an env var that already holds the bearer (never written by this command). Not `PARALLEL_API_KEY` or `EXA_API_KEY`: those are web search keys. |
 | `--bearer <token>` | Save `<token>` immediately, under a derived env-var name (e.g. `vllm-lab` → `VLLM_LAB_API_KEY`). Mutually exclusive with `--bearer-env`. |
 | `--pricing-in <$/tok> --pricing-out <$/tok>` | Override the default `$0`/`$0` pricing (e.g. a metered self-host you actually pay for). |
 | `provider list` | List configured providers: id, base URL, flavor, whether a bearer is set. |

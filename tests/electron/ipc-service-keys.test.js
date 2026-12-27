@@ -28,7 +28,7 @@ const SHADOWED = `The key is saved but not used: your environment sets ${VAR} to
   `To use the saved key, unset ${VAR}.`;
 const USES = 'Council searches now use this key and are billed to that Parallel account.';
 const HELD = `local provider 'lab' already keeps its own key under ${VAR}, the name a Parallel search key needs. ` +
-  'To free it, run: amicus key lab --remove, then: amicus key lab <its key>';
+  'To free it, run: amicus key lab --remove, then: amicus key lab <its key>. Or remove the provider: amicus provider remove lab';
 
 let tmp;
 let realEnv;

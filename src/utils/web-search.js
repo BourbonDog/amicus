@@ -55,7 +55,7 @@ function keyHolder(providers, service) {
 /** Why no search key can be saved or removed there. @param {string} service @param {string} id the provider keyHolder found @returns {string} */
 function heldKeyProblem(service, id) {
   return `local provider '${id}' already keeps its own key under ${SERVICE_KEY_VARS[service]}, the name a ${SERVICE_NAMES[service]} search key needs. ` +
-    `To free it, run: amicus key ${id} --remove, then: amicus key ${id} <its key>`;
+    `To free it, run: amicus key ${id} --remove, then: amicus key ${id} <its key>. Or remove the provider: amicus provider remove ${id}`;
 }
 
 /** @param {string} name a local provider's `apiKeyEnv` @returns {string} the name its key has inside the engine: never one a search service reads */

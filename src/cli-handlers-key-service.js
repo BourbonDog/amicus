@@ -10,10 +10,13 @@ const {
 const { ownEnvironmentKey, savedKeyNotes, removedKeyNotes } = require('./utils/service-key-status');
 const { readAmicusConfig } = require('./utils/web-search');
 
-const EXA_REFUSAL = [
+const exaRefusal = () => [
   'Error: amicus does not save an Exa key. The engine it uses puts that key in the request address, so a dropped connection shows the whole key to the model.',
   'An EXA_API_KEY you set in your own environment still works, with that risk.',
-  'To save a key for Parallel instead: amicus key parallel <key>',
+  // With a local provider named `parallel` the command is about that provider, and would save the key as its own.
+  // Named mutant "EXAADVICE": the command always; reddens tests/cli-key-service.test.js "beside a local provider named parallel ...".
+  `To save a key for Parallel instead: ${require('./utils/local-providers').isLocalProvider('parallel')
+    ? 'amicus setup, under "Web search (optional)"' : 'amicus key parallel <key>'}`,
 ].join('\n');
 
 /** Whether `amicus key <id>` is about a web search service: one amicus saves a key for, or Exa, which it explains. */
@@ -41,7 +44,7 @@ function fail(message) {
  */
 async function handleServiceKey(id, args) {
   // Never the typed key in the answer, whatever came after `exa`.
-  if (id === 'exa') { return fail(EXA_REFUSAL); }
+  if (id === 'exa') { return fail(exaRefusal()); }
   const { envVar, keysUrl } = SERVICE_KEYS[id];
   const refusal = serviceKeyRefusal(id);
   if (refusal) { return fail(`Error: ${refusal}. Nothing was changed.`); }
