@@ -264,5 +264,5 @@ function buildValidateDoc(result) {
 }
 
 module.exports = {
-  validateFindings, buildValidateDoc, SEVERITIES, lastJsonBlock, findJsonBlock, countAttemptedFindings,
+  validateFindings, buildValidateDoc, SEVERITIES, lastJsonBlock, countAttemptedFindings, findJsonBlock,
 };

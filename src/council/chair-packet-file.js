@@ -1,7 +1,7 @@
 /**
  * @module council/chair-packet-file
- * Builds the chair packet from a run's records and writes `chair-packet.md`. Moved whole out of ./run-assemble, which
- * re-exports it, when the judges' notes needed the room (issue 378).
+ * Builds the chair packet from a run's records and writes `chair-packet.md`.
+ * Moved whole out of ./run-assemble, which re-exports it, when the judges' notes needed the room (issue 378).
  */
 'use strict';
 

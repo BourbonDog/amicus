@@ -1,7 +1,7 @@
 /**
  * @module council/judge-notes
- * What a judge wrote beside its votes, for the chair (issue 378). The chair used to get the votes alone, so a caveat every
- * judge agreed with never reached it. ./findings requires nothing at load, so briefings-chair.js may load this module.
+ * What each judge wrote with its votes, for the chair packet (issue 378).
+ * The chair used to get the votes alone, so a caveat every judge agreed with never reached it. ./findings requires nothing at load, so briefings-chair.js may load this module.
  */
 'use strict';
 
