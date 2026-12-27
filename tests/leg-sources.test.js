@@ -204,6 +204,7 @@ describe('summarizeSources', () => {
   test('an address inside the one opened is elsewhere, never opened', () => {
     expect(seen([page('https://r.jina.ai/https://b.org/y', FULL)], 'https://b.org/y')).toEqual(['elsewhere']);
     expect(seen([page('https://duckduckgo.com/html/?q="https://b.org/y"', FULL)], 'https://b.org/y')).toEqual(['elsewhere']);
+    expect(seen([page('https://a.org/search?q="https://a.org/paper"', FULL)], 'https://a.org/paper')).toEqual(['elsewhere']);
     expect(seen([page('http://localhost/x|https://b.org/y', FULL)], 'https://b.org/y')).toEqual(['elsewhere']);
     expect(seen([], 'https://b.org/y', 'Start at https://r.jina.ai/https://b.org/y')).toEqual(['elsewhere']);
   });
@@ -255,6 +256,10 @@ describe('secrets in an address', () => {
       'https://c.org/REDACTED', 'https://REDACTED.s3.org/x']);
     expect(sanitizeSources(record)).toEqual(record);
   });
+  test('a secret in an address encoded inside another one', () => {
+    const url = 'https://t.co/r?url=https%3A%2F%2Fb.org%2Ff%3FX-Amz-Signature%3Dabc%26id%3D3&rut=1&token=ab%26cd';
+    expect(summarizeSources({ text: url }).cited[0].url).toBe('https://t.co/r?url=https%3A%2F%2Fb.org%2Ff%3FX-Amz-Signature%3DREDACTED%26id%3D3&rut=1&token=REDACTED');
+  });
   test('ordinary parameters stay', () => {
     const url = 'https://a.org/x?monkey=1&design=2&keyword=3&author=4&X-Amz-Date=5&code=6';
     expect(summarizeSources({ text: url }).cited[0].url).toBe(url);
@@ -264,12 +269,12 @@ describe('secrets in an address', () => {
   });
 });
 
-test('long runs of slashes and dots stay fast', () => {
-  const slashes = `https://a.org/${'/'.repeat(100000)}x`;
+test('long runs of slashes, dots and question marks stay fast', () => {
+  const slashes = `https://a.org/${'/'.repeat(200000)}x`;
   const dots = `https://a.org/${'.'.repeat(1900)}x `.repeat(250);
   const start = Date.now();
-  summarizeSources({ toolCalls: calls(page(slashes, dots)), text: dots, briefing: dots });
-  expect(Date.now() - start).toBeLessThan(1000);
+  summarizeSources({ toolCalls: calls(page(slashes, dots), page(`https://a.org/${'?'.repeat(200000)}`, '')), text: dots, briefing: dots });
+  expect(Date.now() - start).toBeLessThan(4000);
 });
 
 test('madeWebCall: only webfetch and websearch count', () => {
