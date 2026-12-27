@@ -19,8 +19,9 @@ const ADDRESS = /https?:\/\/(?:(?![,;]https?:\/\/)[^\s\p{C}<>"'`|*\\—→。，
 const TRAILING = /(?<![.,;:!?…_~”’»¹²³⁰-⁹])(?:[.,;:!?…_~”’»¹²³⁰-⁹]|\[\^?\d{1,3}\])+$/;
 const DOTS = /\.{3}|…/;
 const DOTS_IN_BRACKETS_OR_PATH = /(?:\.{3}|…)[\])}/]/;
-// A query or fragment value whose name says it is a secret. redactProviderError covers keys known by their shape.
-const SECRET_PARAM = /([?&;#](?:[^=&;#]*[-_.])?(?:(?:access|api|auth|client|id|refresh|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt)=)[^&;#]+/gi;
+// A query or fragment value whose name says it is a secret, also in an address percent-encoded inside another one.
+// redactProviderError covers keys known by their shape.
+const SECRET_PARAM = /((?:[?&;#]|%(?:3F|26|3B|23))(?:[^?=&;#%]*[-_.])?(?:(?:access|api|app|auth|client|id|refresh|secret|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt)(?:=|%3D))(?:(?<==)[^&;#]+|(?<=%3D)(?:(?!%(?:26|3B|23))[^&;#])+)/gi;
 
 function parsed(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) { return null; }
