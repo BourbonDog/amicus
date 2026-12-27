@@ -33,6 +33,7 @@ const { orphanLegNote, bindPaddedWave } = require('./stage1-bind');
 // #257 R-X37: the leg loop's BODY, moved out whole for the 300-line gate.
 const { adjudicateJudgeLeg } = require('./run-stage2-judge');
 const { judgesReadNow, judgesReadAfter, judgeLaunchOpt } = require('./judge-tree');
+const { judgeSourcesSection } = require('./seat-sources');
 
 /**
  * Bind the -s2 wave's legs to the seats `reviews[]` holds and note the two
@@ -124,7 +125,9 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   // dispatchers compose from — so the text is never re-read off disk.
   // #307 step 4: do the judges read the copy? Asked once, before the bundle; a copy gone by now is announced there.
   const reads = judgesReadNow(ctx);
-  const bundleArgs = { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing };
+  // Named mutant "SOURCESNOTINBLIND": pass `sources` to the first bundle only; reddens tests/council/seat-sources.test.js "a promoted judge relaunched after the copy is gone still gets the section".
+  const bundleArgs = { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing,
+    sources: judgeSourcesSection(o.sources, labels) };
   const bundle = stage2.judgeBundleFor(o.intent, { ...bundleArgs, tree: reads });
   // Owner ruling 2026-12-06: a review bundle caps the material (briefing-fence.js :: judgeMaterial, the same decision
   // the bundle was built from); say so once. Task mode's bundle carries the briefing whole, so it has nothing to say.

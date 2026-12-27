@@ -33,7 +33,7 @@ const { writeSessionFile, createSessionFile } = require('./utils/run-file-write'
 const { readSessionFile, readSessionFileIfPresent } = require('./utils/run-file-read'); // and so do its reads
 const { openDebugLog, logNoticeBlocks } = require('./mcp-debug-log');
 const resumes = require('./mcp-resume-state');
-const { verdictCoverageOpts, sanitizeCoverage } = require('./council/coverage');
+const { verdictCoverageOpts } = require('./council/coverage');
 const { startBackgroundPreparation, withEnginePreparation, enginePreparationNotice } = require('./mcp-engine-prepare'); // B-CL-32: never waited on
 const { isEngineReady, abortPreparation } = require('./utils/engine-prepare');
 
@@ -1615,17 +1615,22 @@ const handlers = {
       // The folder passes the same write door the render below uses BEFORE anything is read through it
       // (council/run-dir-guard.js :: guardRunDir: tests/mcp-project-arg-door.test.js pins that a network or
       // link path is never touched); a refusal here only means no prior coverage, the render still answers it.
+      // 379: `sources` has no argument, so that file is its only carrier and the folder is needed even beside a usable
+      // `coverage`. Named mutant "SOURCESLOSTWITHCOVERAGE": `if (!input.coverage && input.outDir)`; reddens tests/council/seat-sources.test.js
+      // "amicus_verdict with an outDir, with and without a coverage argument; a folder outside the project is not read".
       let priorRunDir = null;
-      if (!sanitizeCoverage(input.coverage) && input.outDir) {
+      if (input.outDir) {
         const priorCwd = project || getProjectDir(input.project);
         const priorDir = path.resolve(priorCwd, String(input.outDir));
         const pg = isPathInside(priorDir, priorCwd)
           ? require('./council/run-dir-guard').guardRunDir(priorCwd, priorDir, { inside: true, flag: 'an outDir' }) : { ok: false };
         if (pg.ok) { priorRunDir = pg.physical; }
       }
-      const coverageOpts = verdictCoverageOpts({ argument: input.coverage, runDir: priorRunDir, runId: input.record && input.record.meta && input.record.meta.runId });
+      const runId = input.record && input.record.meta && input.record.meta.runId;
+      const priorOpts = { ...verdictCoverageOpts({ argument: input.coverage, runDir: priorRunDir, runId }),
+        ...require('./council/seat-sources').priorSourcesOpts(priorRunDir, runId) };
       const verdict = buildVerdict(input.record, input.decisions || [],
-        { overallVerdict: input.overallVerdict, ...coverageOpts,
+        { overallVerdict: input.overallVerdict, ...priorOpts,
           ...(input.seatLoss ? { seatLoss: input.seatLoss } : {}),
           ...(Array.isArray(input.degrades) && input.degrades.length ? { degrades: input.degrades } : {}) });
       if (!input.render) {

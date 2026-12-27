@@ -25,12 +25,12 @@ const { buildReport } = require('./report');
  * buildVerdict's own signature.
  * @param {{runDir: string, record: object, overallVerdict?: (string|null),
  *   chairText?: string, critic?: string, deadWaves?: Array<object>,
- *   degrades?: Array<object>, coverage?: object}} o `coverage` (#307) rides onto the verdict as-is; `degrades` (v4.6 Plan 2), when present, is
+ *   degrades?: Array<object>, coverage?: object, sources?: Array<object>}} o `coverage` (#307) and `sources` (379) ride onto the verdict as they are; `degrades` (v4.6 Plan 2), when present, is
  *   both carried onto the verdict and used to DERIVE `seatLoss` (deriveSeatLoss)
  *   in preference to summarizing it from `deadWaves` (summarizeSeatLoss).
  * @returns {object} the verdict written to disk
  */
-function writeVerdictFiles({ runDir, record, overallVerdict, chairText, critic, deadWaves, degrades, coverage }) {
+function writeVerdictFiles({ runDir, record, overallVerdict, chairText, critic, deadWaves, degrades, coverage, sources }) {
   // v4.6 Plan 2 (spec D3): when the sink's records are available they are the
   // single source of truth — seatLoss derives from them so it can never
   // disagree with degrades[]. deadWaves remains the fallback for direct
@@ -38,7 +38,7 @@ function writeVerdictFiles({ runDir, record, overallVerdict, chairText, critic, 
   const seatLoss = degrades
     ? deriveSeatLoss({ runId: record.meta.runId, critic, degrades })
     : summarizeSeatLoss({ runId: record.meta.runId, critic, deadWaves });
-  const verdict = buildVerdict(record, [], { seatLoss, degrades, coverage });
+  const verdict = buildVerdict(record, [], { seatLoss, degrades, coverage, sources });
   verdict.overallVerdict = (overallVerdict === undefined) ? null : overallVerdict;
   writeVerdictAtomic(path.join(runDir, 'verdict.json'), verdict);
   const html = buildReport({ verdict }, { format: 'html' });
