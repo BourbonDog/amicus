@@ -179,6 +179,18 @@ describe('callOutcome: the measured engine shapes', () => {
     }
     expect(callOutcome(page('https://a.org/x', 'web_search_exa error (429): x')).status).toBe('opened');
   });
+  const FREE_LIMIT = 'You\'ve hit Exa\'s free MCP rate limit. Create a free Exa account to get your own usage allowance and rate limits. '
+    + 'https://dashboard.exa.ai/api-keys https://mcp.exa.ai/mcp?exaApiKey=YOUR_EXA_API_KEY';
+  test('Exa\'s limit without a key, which names no code: failed and refused, and its own addresses are not seen', () => {
+    expect(callOutcome(search(FREE_LIMIT))).toEqual({ status: 'failed', limited: true, addresses: [] });
+  });
+  test('an Exa error with no code, a timeout: failed, not refused', () => {
+    expect(callOutcome(search('web_search_exa error: timed out (429) at https://a.org/1'))).toEqual({ status: 'failed', addresses: [] });
+  });
+  test.each([[FREE_LIMIT], ['web_search_exa error: timed out']])('a good result that quotes "%s" further on is a good search', (said) => {
+    expect(callOutcome(search(`URL: https://a.org/1\nText: ${said}`))).toMatchObject({ status: 'opened', addresses: expect.arrayContaining(['a.org/1']) });
+    expect(callOutcome(search(`Text: ${said}`))).not.toHaveProperty('limited');
+  });
   test('a search refused for too many requests, by the engine\'s own error', () => {
     expect(callOutcome(failedSearch(PARALLEL_429))).toEqual({ status: 'failed', limited: true, addresses: [] });
   });

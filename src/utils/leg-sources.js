@@ -28,9 +28,13 @@ const SECRET_NAME = /(?:^|[-_.])(?:(?:access|api|app|auth|client|id|refresh|secr
 // Escapes whose character would change what the address asks for. In a path & and + have no other meaning (/wiki/AT%26T).
 const PATH_ESCAPES = /%(?=23|25|3F)/gi;
 const QUERY_ESCAPES = /%(?=23|25|26|2B)/gi;
-// A search refused for too many requests (issue 377): the engine's own error, or the text of Exa's finished call. Both wordings were measured on 1.19.6 with 401.
+// Exa reports its errors as a finished call. Its wordings: github.com/exa-labs/exa-mcp-server at 54f2e2d, src/utils/errorHandler.ts :: formatToolError.
+// Only `error (<code>):` was measured on the engine (1.19.6, with 401).
+// Named mutant "EXAERRORANYWHERE": drop the `^`; reddens tests/leg-sources.test.js "a good result that quotes "web_search_exa error: timed out" further on is a good search".
+const EXA_ERROR = /^(?:web_search_exa error(?: \(|:)|You've hit Exa's free MCP rate limit\.)/;
+// A search refused for too many requests (issue 377): the engine's own error (measured with 401 too), or Exa's text, which names no code when there is no key.
 // Named mutant "LIMITEDANYWHERE": `/429/`; reddens tests/leg-sources.test.js "429 elsewhere in an error is not one".
-const TOO_MANY = /^(?:StatusCode: non 2xx status code \(429 POST https?:\/\/|web_search_exa error \(429\):)/;
+const TOO_MANY = /^(?:StatusCode: non 2xx status code \(429 POST https?:\/\/|web_search_exa error \(429\):|You've hit Exa's free MCP rate limit\.)/;
 
 function parsed(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) { return null; }
@@ -162,8 +166,8 @@ function callOutcome(part) {
   const url = part.tool === 'webfetch' ? cleaned(state.input?.url) : null;
   let output = state.status === 'completed' && typeof state.output === 'string' ? state.output : '';
   if (part.tool === 'websearch') {
-    // Exa reports its errors as a finished call. Named mutant "EXAERROROK": `false` for the test; reddens tests/leg-sources.test.js "an Exa error text is a failed search, and shows no address".
-    const refusal = output.startsWith('web_search_exa error (') ? output : '';
+    // Named mutant "EXAERROROK": `false` for the test; reddens tests/leg-sources.test.js "an Exa error text is a failed search, and shows no address".
+    const refusal = EXA_ERROR.test(output) ? output : '';
     if (refusal) { out.status = 'failed'; output = ''; }
     if (out.status === 'failed' && TOO_MANY.test(refusal || state.error)) { out.limited = true; }
   }
