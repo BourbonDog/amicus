@@ -5,28 +5,28 @@
 'use strict';
 
 const path = require('path');
-const { resolveWebSearch, offReason } = require('./web-search');
+const { SERVICE_KEY_VARS, resolveWebSearch, keyHolder, offReason } = require('./web-search');
 
 /**
  * The environment says whether there is a key: a saved one was loaded into it at start, and the engine reads it there. A local
  * provider's key under the same name is not one: the engine gets that under another name.
- * @param {{env?: object, getConfigDir: Function, getLocalProviders?: Function}} d @returns {{id,name,status,message,hint}}
+ * @param {{env?: object, getConfigDir: Function}} d @returns {{id,name,status,message,hint}}
  */
 function evaluateWebSearch(d) {
   const env = d.env || process.env;
   const configPath = path.join(d.getConfigDir(), 'config.json');
   const row = (status, message, hint = null) => ({ id: 'web-search', name: 'Web search', status, message, hint });
-  const providerNames = Object.values(d.getLocalProviders ? d.getLocalProviders() : {}).map((p) => p.apiKeyEnv);
   // Named mutant "PROVIDERKEYCOUNTS": drop the second half; reddens tests/doctor-web-search.test.js "a local provider's key ...".
-  const has = (name) => Boolean((env[name] || '').trim()) && !providerNames.includes(name);
+  const has = (service) => Boolean((env[SERVICE_KEY_VARS[service]] || '').trim())
+    && !keyHolder((require('./config').loadConfig() || {}).providers, service);
 
   const resolved = resolveWebSearch({ env, configPath });
   if (resolved.service === 'parallel') {
-    return row('ok', has('PARALLEL_API_KEY')
+    return row('ok', has('parallel')
       ? 'Parallel, with your key: searches are billed to that Parallel account' : 'Parallel, no key: free, with lower limits');
   }
   if (resolved.service === 'exa') {
-    return row('ok', has('EXA_API_KEY')
+    return row('ok', has('exa')
       ? 'Exa, with the EXA_API_KEY from your environment. If a connection drops, the error can show that whole key to the model'
       : 'Exa, no key');
   }

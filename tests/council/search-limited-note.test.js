@@ -1,5 +1,7 @@
 // tests/council/search-limited-note.test.js
 'use strict';
+const fs = require('fs');
+const path = require('path');
 // Issue 377: the one note of a run whose searches were refused for too many requests. Mutants: src/council/
 // search-limited-note.js names its own. The whole path is in sources-end-to-end.test.js.
 const { searchLimitedNote } = require('../../src/council/search-limited-note');
@@ -20,13 +22,24 @@ test('no refused search, no row, or no record at all: no note', () => {
 test('Parallel without a key: the count over all seats, the reason, the command', () => {
   expect(line(run('parallel', row(2), null, row(), row(3)))).toBe('Note: 5 web searches were refused for too many requests — Parallel takes only so many without a key, '
     + 'and a Parallel key of your own raises the limit. The seats worked without those results. Try: `amicus key parallel <key>`, with a key from platform.parallel.ai.\n');
-  expect(line(run('parallel', row(1)), { PARALLEL_API_KEY: '' })).toMatch(/^Note: 1 web search was refused .*amicus key parallel/);
+  for (const blank of ['', '  ']) {
+    expect(line(run('parallel', row(1)), { PARALLEL_API_KEY: blank })).toMatch(/^Note: 1 web search was refused .* without a key.*amicus key parallel/);
+  }
 });
 test('Parallel with a key: the account\'s limit, no command, nothing of the key', () => {
   const note = searchLimitedNote(run('parallel', row(2)), { PARALLEL_API_KEY: KEY });
   expect(line(run('parallel', row(2)), { PARALLEL_API_KEY: KEY })).toBe('Note: 2 web searches were refused for too many requests — '
     + 'the Parallel account your key belongs to reached its limit. The seats worked without those results.\n');
   expect(JSON.stringify(note)).not.toMatch(/Zq9|2233|private/);
+});
+// The engine did not get that key as a search key, and `amicus key parallel <key>` is refused while the provider holds the name.
+test('a local provider\'s key under the name is no Parallel key: the reason of a run without one, and no command', () => {
+  const config = path.join(process.env.AMICUS_CONFIG_DIR, 'config.json'); // the suite's scratch folder
+  fs.writeFileSync(config, JSON.stringify({ providers: { lab: { apiKeyEnv: 'Parallel_Api_Key' } } }));
+  try {
+    expect(line(run('parallel', row(2)), { PARALLEL_API_KEY: KEY })).toBe('Note: 2 web searches were refused for too many requests — Parallel takes only so many '
+      + 'without a key, and a Parallel key of your own raises the limit. The seats worked without those results.\n');
+  } finally { fs.rmSync(config); }
 });
 test.each([['exa', 'Exa'], [null, 'the search service']])('service %p: the count and the reason, no key advice', (service, name) => {
   expect(line(run(service, row(2)))).toBe(`Note: 2 web searches were refused for too many requests — ${name} answered with the code 429. The seats worked without those results.\n`);

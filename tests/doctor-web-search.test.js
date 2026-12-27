@@ -11,8 +11,16 @@ const { makeBaseDeps } = require('./helpers/doctor-base-deps');
 const KEY = 'made-up-key-of-letters';
 
 let dir;
-beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-search-')); });
-afterEach(() => { jest.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+const hermetic = process.env.AMICUS_CONFIG_DIR;
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-search-'));
+  process.env.AMICUS_CONFIG_DIR = dir;
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  process.env.AMICUS_CONFIG_DIR = hermetic;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 /** The row for this environment and this config.json text (undefined: no file). */
 function row(env, text) {
@@ -38,13 +46,13 @@ test.each([
 
 // A local provider set up by an earlier version can hold its own key under the search service's name; the engine gets it under another.
 // Named mutant "PROVIDERKEYCOUNTS" (doctor-web-search-check.js): look at the environment alone.
+// The entry has no address, so amicus skips the provider; its key is still not Parallel's.
 test.each([
-  ['PARALLEL_API_KEY', undefined, 'Parallel, no key: free, with lower limits'],
-  ['EXA_API_KEY', setTo('exa'), 'Exa, no key'],
-])('a local provider\'s key under %s is not a search key', (name, text, message) => {
-  if (text) { fs.writeFileSync(path.join(dir, 'config.json'), text); }
-  expect(evaluateWebSearch({ env: { [name]: KEY }, getConfigDir: () => dir, getLocalProviders: () => ({ lab: { apiKeyEnv: name } }) }))
-    .toMatchObject({ status: 'ok', message });
+  ['PARALLEL_API_KEY', 'parallel', 'Parallel, no key: free, with lower limits'],
+  ['EXA_API_KEY', 'exa', 'Exa, no key'],
+])('a local provider\'s key under %s, in any letter case, is not a search key', (name, webSearch, message) => {
+  const text = JSON.stringify({ webSearch, providers: { lab: { apiKeyEnv: name.toLowerCase() } } });
+  expect(row({ [name]: KEY }, text)).toMatchObject({ status: 'ok', message });
 });
 
 // Named mutant "PROBLEMOK" (doctor-web-search-check.js): status 'ok' whatever the problem.

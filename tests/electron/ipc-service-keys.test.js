@@ -2,26 +2,16 @@
 
 /**
  * Issue 377: the setup window's main-process side of the Parallel search key. The real handlers over the real store in a temp
- * folder; the free test of the key and the shared sentences are mocked. Every key here is made up.
+ * folder; only the free test of the key is mocked. Every key here is made up.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const mockValidate = jest.fn();
-const mockSave = jest.fn();
-const mockRemove = jest.fn();
-const mockHints = jest.fn();
 jest.mock('../../src/utils/service-keys', () => ({
   ...jest.requireActual('../../src/utils/service-keys'), validateServiceKey: (...a) => mockValidate(...a),
-  saveServiceKey: (...a) => mockSave(...a), removeServiceKey: (...a) => mockRemove(...a), readServiceKeyHints: (...a) => mockHints(...a),
 }));
-// The sentences are the shared module's, and tested there. Here: that the window asks for them, and with what.
-jest.mock('../../src/utils/service-key-status', () => ({
-  ownEnvironmentKey: () => process.env.PARALLEL_API_KEY || null,
-  savedKeyNotes: (_id, key, own) => [`saved ${key}, own ${own}`],
-  removedKeyNotes: (_id, own) => (own ? [`removed, own ${own}`] : []),
-}), { virtual: true });
 const mockRefreshCatalog = jest.fn(async () => []);
 jest.mock('../../src/utils/model-catalog', () => ({ refreshCatalog: mockRefreshCatalog, getCatalog: jest.fn(async () => []) }));
 const mockRemoveFromAuthJson = jest.fn();
@@ -34,7 +24,11 @@ const { getConfigPath } = require('../../src/utils/config');
 const VAR = 'PARALLEL_API_KEY';
 const KEY = 'made-up-parallel-key-of-letters';
 const OWN = 'the-users-own-key';
-const USES = `saved ${KEY}, own null`;
+const SHADOWED = `The key is saved but not used: your environment sets ${VAR} to another key, and that one is used first. ` +
+  `To use the saved key, unset ${VAR}.`;
+const USES = 'Council searches now use this key and are billed to that Parallel account.';
+const HELD = `local provider 'lab' already keeps its own key under ${VAR}, the name a Parallel search key needs. ` +
+  'To free it, run: amicus key lab --remove, then: amicus key lab <its key>';
 
 let tmp;
 let realEnv;
@@ -47,10 +41,6 @@ beforeEach(() => {
   jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   mockRefreshCatalog.mockClear();
   mockRemoveFromAuthJson.mockClear();
-  const real = jest.requireActual('../../src/utils/service-keys');
-  mockSave.mockReset().mockImplementation(real.saveServiceKey);
-  mockRemove.mockReset().mockImplementation(real.removeServiceKey);
-  mockHints.mockReset().mockImplementation(real.readServiceKeyHints);
   mockValidate.mockReset().mockResolvedValue({ valid: true, status: 200 });
 });
 afterEach(() => {
@@ -66,6 +56,11 @@ function openWindow() {
   return (channel, ...args) => handlers[`sidecar:${channel}`]({}, ...args);
 }
 const saved = () => loadEnvEntries().get(VAR);
+/** A local provider that keeps its own key under the search key's name. */
+const hold = () => {
+  store(KEY);
+  fs.writeFileSync(getConfigPath(), JSON.stringify({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm', apiKeyEnv: VAR } } }));
+};
 const store = (key) => { fs.writeFileSync(getEnvPath(), `${VAR}=${key}\n`); process.env[VAR] = key; }; // as the loader leaves it
 
 describe('what the page is told when it opens', () => {
@@ -75,6 +70,11 @@ describe('what the page is told when it opens', () => {
     expect(answer.hints.parallel).toBe(`made-up-${'•'.repeat(12)}`);
     expect(Object.values(answer.status)).toEqual([false, false, false, false, false]);
     expect(JSON.stringify(answer)).not.toContain(KEY);
+  });
+
+  test('a local provider\'s key under that name is not shown as the search key', async () => {
+    hold();
+    expect((await openWindow()('get-api-keys')).hints.parallel).toBe(false);
   });
 
   test('nothing stored: no hint', async () => {
@@ -117,18 +117,27 @@ describe('Save & Test', () => {
     expect(saved()).toBe(KEY);
   });
 
-  test('a key the store refuses is reported with its reason, and nothing claims a save', async () => {
-    mockSave.mockReturnValueOnce({ success: false, error: 'the reason' });
-    expect(await openWindow()('save-key', 'parallel', KEY)).toEqual({ success: false, error: 'the reason' });
+  // Named mutant "TESTEDBEFOREHELD" (ipc-service-keys.js): drop the holder check in `save`.
+  test('while a local provider holds the name, the key is refused before it is tested, and nothing changes', async () => {
+    hold();
+    const before = fs.readFileSync(getEnvPath(), 'utf-8');
+    expect(await openWindow()('save-key', 'parallel', 'other-made-up-key')).toEqual({ success: false, error: HELD });
+    expect(mockValidate).not.toHaveBeenCalled();
+    expect(fs.readFileSync(getEnvPath(), 'utf-8')).toBe(before);
   });
 
-  // Named mutant "OWNKEYASKEDLATE" (ipc-service-keys.js): ask for the user's own key on every call, not once.
-  test('another key in the user\'s own environment is asked for before the first save, and remembered', async () => {
+  test('searches that go to Exa: says that the key is not used and what to set', async () => {
+    fs.writeFileSync(getConfigPath(), JSON.stringify({ webSearch: 'exa' }));
+    expect((await openWindow()('save-key', 'parallel', KEY)).notes).toEqual(['The key is saved, but council searches do not use it: they go to Exa. '
+      + `To use it there, set "webSearch": "parallel" in ${getConfigPath()}.`]);
+  });
+
+  test('another key in the user\'s own environment is used first: said at every save in the window, and at every removal', async () => {
     process.env[VAR] = OWN;
     const invoke = openWindow();
-    expect((await invoke('save-key', 'parallel', KEY)).notes).toEqual([`saved ${KEY}, own ${OWN}`]);
-    expect((await invoke('save-key', 'parallel', 'second-made-up-key')).notes).toEqual([`saved second-made-up-key, own ${OWN}`]);
-    const notes = [`removed, own ${OWN}`];
+    expect((await invoke('save-key', 'parallel', KEY)).notes).toEqual([SHADOWED]);
+    expect((await invoke('save-key', 'parallel', 'second-made-up-key')).notes).toEqual([SHADOWED]);
+    const notes = [`${VAR} is still set in your own environment. amicus cannot remove that one: unset ${VAR} where you set it.`];
     expect(await invoke('remove-key', 'parallel')).toEqual({ success: true, message: 'Key removed', notes });
     expect(await invoke('remove-key', 'parallel')).toEqual({ success: true, message: 'No key was saved', notes });
   });
@@ -146,8 +155,7 @@ describe('Save & Test on the empty box', () => {
 
   // Named mutant "TESTSANYVALUE" (ipc-service-keys.js): drop the hint check in `stored`.
   test('a value that is not shown as a search key, such as a local provider\'s, is never sent to the service', async () => {
-    store(KEY);
-    mockHints.mockReturnValue({ parallel: false });
+    hold();
     expect(await openWindow()('test-stored-key', 'parallel')).toMatchObject({ valid: false, error: 'No key is stored for this provider' });
     expect(mockValidate).not.toHaveBeenCalled();
   });
@@ -159,14 +167,15 @@ describe('Save & Test on the empty box', () => {
 });
 
 describe('Remove', () => {
-  test('a removal the store refuses is reported with its reason', async () => {
-    mockRemove.mockReturnValueOnce({ success: false, error: 'the reason' });
-    expect(await openWindow()('remove-key', 'parallel')).toEqual({ success: false, error: 'the reason' });
+  test('while a local provider holds the name, its key is not removed, and the page is told why', async () => {
+    hold();
+    expect(await openWindow()('remove-key', 'parallel')).toEqual({ success: false, error: HELD });
+    expect(saved()).toBe(KEY);
   });
 
   test('takes the key out of the store and leaves OpenCode\'s own file alone', async () => {
     store(KEY);
-    expect(await openWindow()('remove-key', 'parallel')).toEqual({ success: true, message: 'Key removed', notes: [`removed, own ${KEY}`] });
+    expect(await openWindow()('remove-key', 'parallel')).toEqual({ success: true, message: 'Key removed', notes: [] });
     expect(saved()).toBeUndefined();
     expect(mockRemoveFromAuthJson).not.toHaveBeenCalled();
   });

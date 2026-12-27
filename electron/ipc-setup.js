@@ -16,7 +16,7 @@ const { isServiceKey, readServiceKeyHints } = require('../src/utils/service-keys
 const { registerLocalProviderHandlers } = require('./ipc-setup-local');
 const { registerAliasHandlers, applyDismissals } = require('./ipc-aliases');
 const { registerKeyHandlers } = require('./ipc-keys');
-const { createServiceKeys } = require('./ipc-service-keys');
+const serviceKeys = require('./ipc-service-keys'); // issue 377: the web search key
 
 /**
  * Register all setup-related IPC handlers
@@ -38,7 +38,6 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   // issue 212 (this file was at 294 of the 300-line gate and the fix did not
   // fit); registered on the SAME (possibly injected) ipcMain, in the place
   // they used to occupy, so registration order is unchanged.
-  const serviceKeys = createServiceKeys(); // issue 377: the web search key
   registerKeyHandlers({ ipcMain, offerCatalogs, serviceKeys });
 
   // Task 8: apply a per-provider default picker choice. Read-modify-write,
