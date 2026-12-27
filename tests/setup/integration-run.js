@@ -21,7 +21,9 @@ function mixedRunRefusal(testMatch, integrationRun = isIntegrationRun()) {
     && testMatch.every((glob) => !glob.startsWith('!') && glob.endsWith('.integration.test.js'));
   if (!integrationRun || integrationOnly) { return null; }
   return 'this command names an integration file, so any unit file it runs would use the real ~/.config/amicus. '
-    + 'Use separate commands: npx jest <unit files>, and npm run test:integration -- <integration files>.';
+    + 'Use separate commands: npx jest <unit files>, and npm run test:integration -- <integration files>, which has no keys '
+    + 'and so skips the paid ones. To run a paid file with real keys, which spends money: '
+    + "npx jest --testMatch='**/<name>.integration.test.js' --testPathIgnorePatterns='worktrees'";
 }
 
 module.exports = { isIntegrationRun, mixedRunRefusal };
