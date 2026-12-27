@@ -590,10 +590,12 @@ you have a local provider named `parallel`, because `amicus key parallel` is the
 - **It changes no setting.** Saving a key does not turn search on and does not change the service. If
   council searches are off or go to Exa, amicus says that they do not use the key, and what to set.
 - **Your environment wins.** If `PARALLEL_API_KEY` is set there, that key is used, not the saved one.
+  This includes a key you set there for other work: searches use it and are billed to its account.
 - **A local provider can hold the name.** One named `parallel` that you set up with an earlier version keeps
   its own key under `PARALLEL_API_KEY`. amicus does not send that key to Parallel. While it is there, a
   search key can be neither saved nor removed, and amicus says which provider holds the name. To free the name, run `amicus key <id> --remove`, then
-  `amicus key <id> <its key>`.
+  `amicus key <id> <its key>`. While `config.json` cannot be read, amicus cannot tell whose key it is, so it
+  does not save, remove, show or use a Parallel key, and says that the config could not be read.
 - **A leftover line counts as a search key.** If `~/.config/amicus/.env` still has a local provider's
   old key as `PARALLEL_API_KEY=` and no provider uses that name any more, for example because you edited
   `config.json` by hand, amicus takes it for a search key and sends it to Parallel. `amicus key` shows it

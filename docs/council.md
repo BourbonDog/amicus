@@ -554,7 +554,7 @@ start at all is now caught by the engine-rendered verification below regardless 
 P2-R38).
 
 **Web search.** It is on by default for task seats when the run has a hosted model, through
-Parallel, with no key. A review run gets it only with `--tools websearch`; judges and the chair never
+Parallel. You need no key. A review run gets it only with `--tools websearch`; judges and the chair never
 do, except on a task run with `--agent`, where every leg uses the engine's own agent.
 `--tools websearch` while search is off is refused before anything is launched. `run.json` records `webSearch`, the service used
 (`parallel` or `exa`), when a seat has `websearch`. A search the service refuses
@@ -1983,9 +1983,9 @@ amicus has no record for that review and its missing line would show them which 
 and the report still list the seats, with no line for the review from the file.
 
 In the summary, a value in an address is masked when its parameter's name says it is a secret or a
-session id (`token`, `api_key`, `signature`, `sessionid` and the like). Apart from a few kinds of
-API key that amicus knows by their form, masking goes by that name alone: a secret in the path, or
-under another name, is not caught. The seat's own saved log keeps the address as the seat wrote it.
+session id (`token`, `api_key`, `signature`, `sessionid` and the like). So is a key that amicus holds
+or knows by its form, wherever it is in the address. Any other secret in the path, or under another
+name, is not caught. The seat's own saved log keeps the address as the seat wrote it, keys included.
 The same rows are in `run.json` and `verdict.json` under `sources`.
 
 ⚠️ **v4.8 — on a bench that repeats an alias, the matrix is keyed by SEAT.** When `verdict.json`

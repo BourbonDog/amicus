@@ -469,7 +469,7 @@ recognize does not count as hosted.
 **Fix:** Correct the config file, or set `"webSearch"` to `"parallel"` or `"exa"`. For refused searches:
 
 - **Parallel, without a key:** save [your own key](./configuration.md#a-parallel-key), which raises the
-  limit: `amicus key parallel <key>`. Your searches are then billed to your Parallel account.
+  limit: `amicus key parallel <key>`, or the setup window. Your searches are then billed to your Parallel account.
 - **Parallel, with your key:** your Parallel account reached its limit. Check it at
   [platform.parallel.ai](https://platform.parallel.ai).
 - **Exa:** wait, or switch to Parallel with `"webSearch": "parallel"`.
