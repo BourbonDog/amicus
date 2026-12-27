@@ -24,10 +24,12 @@ const READ_EXISTING_TIMEOUT_MS = 10000;
  * @returns {Array<object>}
  */
 function unloggedLines(messages, jsonl, opts) {
-  const logged = parseConversation(jsonl).filter((m) => m.role === 'assistant');
+  const lines = parseConversation(jsonl);
+  const logged = lines.filter((m) => m.role === 'assistant');
   const text = logged.filter((m) => !m.toolCall && typeof m.content === 'string').map((m) => m.content).join('');
   const toolIds = new Set(logged.filter((m) => m.toolCall).map((m) => m.toolCall.id));
   const state = createMirrorState();
+  lines.forEach((m) => { if (m.type === 'tool_result') { state.settledToolCallIds.add(m.toolUseId); } }); // their outcome is logged
   let at = 0; // how far into the logged text the messages so far reach
   let last = -1; // the last message the log holds something of
   messages.forEach((m, i) => {
