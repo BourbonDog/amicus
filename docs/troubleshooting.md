@@ -481,25 +481,6 @@ service, turn on one of the engine's search variables (for example `OPENCODE_ENA
 
 ---
 
-## A Local Provider's Key Turned Web Search Off
-
-**Symptom:** Council runs do not search, and the reason amicus gives is the key of one of your local
-providers. Saving a Parallel key for web search is refused for the same reason.
-
-**Cause:** That local provider keeps its own key in `PARALLEL_API_KEY` (or in `EXA_API_KEY`, when you
-search with Exa), which is where the search service's key belongs. This usually happens when the provider
-is named `parallel` or `exa` and its key was saved by an earlier version. Searching would send
-the provider's key to the search service, so amicus does not search.
-
-**Fix:** Save the provider's key again. amicus then keeps it under another name:
-
-```bash
-amicus key <id> --remove
-amicus key <id> <its key>
-```
-
----
-
 ## An Error Says `<redacted>`, or Leaves Out What a File Says
 
 **Symptom:** A word in an error is replaced by `<redacted>`, or an engine that would not start says

@@ -58,10 +58,6 @@ All notable changes to Amicus are documented here. Format follows
   Parallel without a key, the command that saves your own. The report counts them with the failed searches, and
   `sources` has the number as `searches.limited`. A search that Exa refused counts as failed. The exit code does not
   change. (#377)
-- **A local provider whose key is kept in `PARALLEL_API_KEY` turns web search off for council runs,** and the run says so:
-  otherwise that key would go to Parallel. This happens to a provider named `parallel` that you set up with an earlier
-  version. To search again, run `amicus key <id> --remove`, then `amicus key <id> <its key>`. The same goes for
-  `EXA_API_KEY` when you search with Exa. (#377)
 
 ### Fixed
 
@@ -75,6 +71,7 @@ All notable changes to Amicus are documented here. Format follows
   as `litellm-proxy`, that word is masked in errors too. **Still not masked:** a key shorter than 12 characters, unless
   its place or form gives it away; a key amicus does not hold and whose form it does not know; and, in a session's saved
   log (`conversation.jsonl`), the addresses and tool inputs a model wrote and its own words. (#377)
+- **A local provider named `parallel` or `exa` no longer has its key sent to that search service.** (#377)
 
 ## [4.23.3] - 2026-12-26
 

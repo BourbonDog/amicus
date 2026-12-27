@@ -590,9 +590,13 @@ you have a local provider named `parallel`, because `amicus key parallel` is the
 - **It changes no setting.** Saving a key does not turn search on and does not change the service. If
   search is off or goes to Exa, amicus says that the key is not used and what to set.
 - **Your environment wins.** If `PARALLEL_API_KEY` is set there, that key is used, not the saved one.
-- **A local provider must not keep its key in `PARALLEL_API_KEY`** (or in `EXA_API_KEY` when you search
-  with Exa): council runs then do not search, so that its key is not sent to the search service. See
-  [the fix](./troubleshooting.md#a-local-providers-key-turned-web-search-off).
+- **A local provider can hold the name.** One named `parallel` that you set up with an earlier version keeps
+  its own key under `PARALLEL_API_KEY`. That key is never sent to Parallel, but while it is there amicus does
+  not save a search key, and says so. To free the name, run `amicus key <id> --remove`, then
+  `amicus key <id> <its key>`.
+- **A leftover line counts as a search key.** If you removed such a provider and `PARALLEL_API_KEY=` is still
+  in `~/.config/amicus/.env`, its value is now used for searches. `amicus key` shows it under "Web search:",
+  and `amicus key parallel --remove` removes it.
 
 amicus does not save an Exa key. The engine puts that key in the address of each request, so when a
 connection drops, the error shows the whole key to the model. An `EXA_API_KEY` that you set in your own
