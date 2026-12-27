@@ -7,6 +7,10 @@
  * false); else the user's own engine search variables, left as they are; else Parallel. A setting
  * that cannot be read or understood, or an empty config file, means no search.
  *
+ * A local provider may keep its own key in the variable the engine reads as a service's key (issue 377). While the
+ * config can be read it never reaches the service: the one engine start passes it under another name (heldKeyVars), and
+ * search works without a key.
+ *
  * The sentences about it live here (one home).
  */
 'use strict';
@@ -21,6 +25,10 @@ const PROBLEMS = Object.freeze({
   configValue: `${WEB_SEARCH_CONFIG_KEY} in the amicus config must be "parallel", "exa" or "off"`,
 });
 
+/** The variable the engine reads each service's key from. */
+const SERVICE_KEY_VARS = Object.freeze({ parallel: 'PARALLEL_API_KEY', exa: 'EXA_API_KEY' });
+const SERVICE_NAMES = Object.freeze({ parallel: 'Parallel', exa: 'Exa' });
+
 /** What the engine needs for each service. */
 const SERVICE_VARS = Object.freeze({
   parallel: Object.freeze({ OPENCODE_ENABLE_PARALLEL: '1', OPENCODE_WEBSEARCH_PROVIDER: 'parallel' }),
@@ -34,6 +42,43 @@ const EXA_NAMES = ['OPENCODE_ENABLE_EXA', 'OPENCODE_EXPERIMENTAL_EXA'];
 const isOn = (v) => typeof v === 'string' && ['true', 'yes', 'on', '1', 'y'].includes(v.toLowerCase());
 
 const off = (source, problem = null) => ({ service: null, source, vars: {}, problem });
+
+/** The service whose key the engine reads from this variable, or undefined. Any case: Windows takes it for the same variable. */
+function serviceOfVar(name) {
+  return Object.keys(SERVICE_KEY_VARS).find((s) => typeof name === 'string' && name.toUpperCase() === SERVICE_KEY_VARS[s]);
+}
+
+/** @param {object} [providers] the raw `config.providers` @param {string} service @returns {string|null} the provider that keeps its key in that service's variable */
+function keyHolder(providers, service) {
+  return Object.keys(providers || {}).find((id) => providers[id] && serviceOfVar(providers[id].apiKeyEnv) === service) || null;
+}
+
+/** Why no search key can be saved or removed there. @param {string} service @param {string} id the provider keyHolder found @returns {string} */
+function heldKeyProblem(service, id) {
+  return `local provider '${id}' already keeps its own key under ${SERVICE_KEY_VARS[service]}, the name a ${SERVICE_NAMES[service]} search key needs. ` +
+    `To free it, run: amicus key ${id} --remove, then: amicus key ${id} <its key>`;
+}
+
+/** @param {string} name a local provider's `apiKeyEnv` @returns {string} the name its key has inside the engine: never one a search service reads */
+function engineKeyName(name) {
+  const service = serviceOfVar(name);
+  return service ? `AMICUS_ENGINE_${service.toUpperCase()}_KEY` : name;
+}
+
+/**
+ * For the engine spawn: a local provider's key moved off a search service's variable, or the engine would send it to that
+ * service with each search.
+ * @param {object} [providers] the raw `config.providers` @param {object} [env]
+ * @returns {Object<string, string|undefined>} for withWebSearchVars
+ */
+function heldKeyVars(providers, env = process.env) {
+  const vars = {};
+  for (const [service, name] of Object.entries(SERVICE_KEY_VARS)) {
+    const holder = keyHolder(providers, service);
+    if (holder) { vars[engineKeyName(name)] = env[providers[holder].apiKeyEnv]; vars[name] = undefined; }
+  }
+  return vars;
+}
 
 /** @returns {object|null} the resolution the config file decides, or null when it says nothing */
 function readConfig(configPath, fs) {
@@ -106,14 +151,14 @@ function agentsMaySearch(agents) {
  * Run `fn` (the synchronous engine spawn) with `vars` in `env`, restoring each name before
  * returning, as engine-output-flag.js :: withOutputTokenFlag does and for the same reason.
  * @template T
- * @param {Object<string,string>} vars
+ * @param {Object<string,string|undefined>} vars undefined: absent for the call
  * @param {() => T} fn
  * @param {object} [env]
  * @returns {T}
  */
 function withWebSearchVars(vars, fn, env = process.env) {
   const saved = Object.keys(vars).map((name) => [name, Object.prototype.hasOwnProperty.call(env, name), env[name]]);
-  Object.assign(env, vars);
+  for (const [name, value] of Object.entries(vars)) { if (value === undefined) { delete env[name]; } else { env[name] = value; } }
   try {
     return fn();
   } finally {
@@ -152,9 +197,9 @@ function offReason(resolved) {
  * @param {{service: string|null, source: string, problem: string|null}} resolved @param {string} configPath @returns {string}
  */
 function webSearchKeyNote(resolved, configPath) {
-  if (resolved.service === 'parallel') { return 'Searches now use this key and are billed to that Parallel account.'; }
-  const why = resolved.service ? 'searches go to Exa' : `web search is off (${offReason(resolved)})`;
-  return `The key is saved but not used: ${why}. To use it, set "${WEB_SEARCH_CONFIG_KEY}": "parallel" in ${configPath}.`;
+  if (resolved.service === 'parallel') { return 'Council searches now use this key and are billed to that Parallel account.'; }
+  const why = resolved.service ? 'they go to Exa' : `web search is off (${offReason(resolved)})`;
+  return `The key is saved, but council searches do not use it: ${why}. To use it there, set "${WEB_SEARCH_CONFIG_KEY}": "parallel" in ${configPath}.`;
 }
 
 /** @param {{source: string, problem: string|null}} resolved an off resolution @param {string} configPath */
@@ -163,6 +208,7 @@ function webSearchRefusal(resolved, configPath) {
 }
 
 module.exports = {
-  WEB_SEARCH_CONFIG_KEY, resolveWebSearch, agentsMaySearch, withWebSearchVars,
+  WEB_SEARCH_CONFIG_KEY, SERVICE_KEY_VARS, resolveWebSearch, agentsMaySearch, withWebSearchVars,
+  serviceOfVar, keyHolder, heldKeyProblem, heldKeyVars, engineKeyName,
   webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote, offReason,
 };

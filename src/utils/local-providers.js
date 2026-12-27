@@ -7,11 +7,13 @@
  * user-defined OpenAI-compatible providers from config.providers, validates
  * and normalizes them. Forgiving: an invalid entry is skipped with a one-line
  * stderr warning, never fatal (config.js posture). Leaf-ish: only lazy-requires
- * ./config; NEVER requires provider-registry (no cycle, no static-table edits).
+ * ./config, and the leaf ./web-search; NEVER requires provider-registry (no cycle, no static-table edits).
  */
 
 // Mirrors PROVIDERS ids in provider-registry.js; duplicated (not imported) per the leaf-module rule — update both together.
 const RESERVED_IDS = Object.freeze(['openrouter', 'google', 'openai', 'anthropic', 'deepseek']);
+const { SERVICE_KEY_VARS, serviceOfVar } = require('./web-search');
+
 const VALID_FLAVORS = Object.freeze(['ollama', 'lmstudio', 'vllm', 'generic']);
 const ID_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 
@@ -27,9 +29,30 @@ const PRESETS = Object.freeze({
   vllm: { baseURL: 'http://127.0.0.1:8000/v1', flavor: 'vllm' },
 });
 
-/** `vllm-lab` → `VLLM_LAB_API_KEY`. @param {string} id @returns {string} */
+/**
+ * `vllm-lab` → `VLLM_LAB_API_KEY`. An id named like a search service gets a name no id can produce, so that
+ * PARALLEL_API_KEY and EXA_API_KEY stay free for that service's own key (issue 377). @param {string} id @returns {string}
+ */
 function deriveKeyEnv(id) {
-  return `${String(id).toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`;
+  const base = String(id).toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  // Named mutant "SEARCHNAMEDERIVED": the plain name always; reddens tests/local-providers.test.js "... a name the engine does not read ...".
+  return serviceOfVar(`${base}_API_KEY`) ? `AMICUS_LOCAL_${base}_KEY` : `${base}_API_KEY`;
+}
+
+/**
+ * The search-service variable that provider `id` stops using when its entry is saved again, or null. Its .env line must go
+ * with it, before the config is saved: left behind, it would become a search key.
+ * @param {object} [providers] the raw `config.providers`, still holding the old entry
+ * @param {string} id
+ * @param {string} [nextEnv] the new entry's apiKeyEnv
+ * @returns {string|null} null too when another provider still uses the variable
+ */
+function abandonedSearchVar(providers, id, nextEnv) {
+  const entries = Object.entries(providers || {});
+  const [, old] = entries.find(([other]) => other === id) || [];
+  const name = old && old.apiKeyEnv;
+  if (!Object.values(SERVICE_KEY_VARS).includes(name) || name === nextEnv) { return null; }
+  return entries.some(([other, e]) => other !== id && e && e.apiKeyEnv === name) ? null : name;
 }
 
 /** Absolute http:/https: only. @param {string} u @returns {boolean} */
@@ -144,6 +167,6 @@ async function resolveLocalRouteInputs(descriptor, { validateModel, providers } 
 }
 
 module.exports = {
-  getLocalProviders, isLocalProvider, deriveKeyEnv, validateProviderEntry, resolveLocalRouteInputs,
+  getLocalProviders, isLocalProvider, deriveKeyEnv, abandonedSearchVar, validateProviderEntry, resolveLocalRouteInputs,
   PRESETS, RESERVED_IDS, VALID_FLAVORS, ID_RE,
 };

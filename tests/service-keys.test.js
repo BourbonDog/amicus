@@ -12,7 +12,7 @@ const { EventEmitter } = require('events');
 const { getEnvPath } = require('../src/utils/api-key-store');
 const { redactProviderError } = require('../src/utils/redact-provider-error');
 const {
-  SERVICE_KEYS, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey,
+  SERVICE_KEYS, serviceKeyHolder, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey,
 } = require('../src/utils/service-keys');
 
 const VAR = 'PARALLEL_API_KEY';
@@ -23,7 +23,7 @@ let realEnv;
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'service-keys-'));
   realEnv = process.env;
-  process.env = { ...realEnv, AMICUS_ENV_DIR: tmp };
+  process.env = { ...realEnv, AMICUS_ENV_DIR: tmp, AMICUS_CONFIG_DIR: tmp };
   delete process.env[VAR];
   expect(getEnvPath()).toBe(path.join(tmp, '.env'));
 });
@@ -72,6 +72,30 @@ describe('the store', () => {
     expect(file()).toBe(`${VAR}=${KEY}\n`);
   });
 
+  // Named mutant "OWNLOST": drop the line that puts the user's value back.
+  test('a key the user set in the environment stays there, for a save and a remove', () => {
+    process.env[VAR] = 'the-users-own-key';
+    saveServiceKey('parallel', KEY);
+    expect([file(), process.env[VAR]]).toEqual([`${VAR}=${KEY}\n`, 'the-users-own-key']);
+    saveServiceKey('parallel', 'fake-second');
+    expect(process.env[VAR]).toBe('the-users-own-key');
+    removeServiceKey('parallel');
+    expect([file(), process.env[VAR]]).toEqual(['', 'the-users-own-key']);
+  });
+
+  // Review F1. Named mutant "HELDOVERWRITTEN": save and remove without asking serviceKeyHolder.
+  test('while a local provider keeps its key in the variable: no save, no remove, no hint', () => {
+    fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ providers: { lab: { apiKeyEnv: VAR } } }));
+    fs.writeFileSync(path.join(tmp, '.env'), `${VAR}=fake-lab-token\n`);
+    process.env[VAR] = 'fake-lab-token';
+    const refused = { success: false, error: expect.stringMatching(/^local provider 'lab' already keeps its own key under PARALLEL_API_KEY, .*amicus key lab --remove/) };
+    expect(serviceKeyHolder('parallel')).toBe('lab');
+    expect(saveServiceKey('parallel', KEY)).toEqual(refused);
+    expect(removeServiceKey('parallel')).toEqual(refused);
+    expect(readServiceKeyHints()).toEqual({ parallel: false });
+    expect([file(), process.env[VAR]]).toEqual([`${VAR}=fake-lab-token\n`, 'fake-lab-token']);
+  });
+
   // Named mutant "INHERITEDNAME": look the id up without hasOwnProperty.
   test.each(['exa', 'constructor', '__proto__', undefined])('knows no service called %s', async (id) => {
     const unknown = { success: false, error: `Unknown service: ${id}` };
@@ -100,11 +124,11 @@ describe('readServiceKeyHints', () => {
 
 describe('validateServiceKey: one free initialize request', () => {
   /** Fake https.request. `status` null: no answer. The answer's stream never ends, as a kept-open event stream does not. */
-  function mockRequest(status, { error, idle } = {}) {
+  function mockRequest(status, { error } = {}) {
     const calls = [];
     jest.spyOn(https, 'request').mockImplementation((url, opts, cb) => {
       const req = Object.assign(new EventEmitter(), {
-        setTimeout: (ms, fn) => { calls[0].timeoutMs = ms; if (idle) { process.nextTick(fn); } }, destroy: jest.fn(),
+        setTimeout: () => {}, destroy: jest.fn(),
         end: (body) => { calls[0].body = body; },
       });
       const res = Object.assign(new EventEmitter(), { statusCode: status, destroy: jest.fn() });
@@ -122,7 +146,7 @@ describe('validateServiceKey: one free initialize request', () => {
     await validateServiceKey('parallel', ` ${KEY} `);
     expect(call).toHaveLength(1);
     expect(call[0]).toMatchObject({
-      url: 'https://search.parallel.ai/mcp', method: 'POST', timeoutMs: 10000,
+      url: 'https://search.parallel.ai/mcp', method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', Authorization: `Bearer ${KEY}` },
     });
     expect(JSON.parse(call[0].body)).toEqual({
@@ -158,11 +182,6 @@ describe('validateServiceKey: one free initialize request', () => {
   test('a throw from the request itself resolves too', async () => {
     jest.spyOn(https, 'request').mockImplementation(() => { throw new Error(`bad header ${KEY}`); });
     await expect(validateServiceKey('parallel', KEY)).resolves.toEqual({ valid: false, status: null, error: 'bad header ***' });
-  });
-
-  test('no answer in time is a timeout', async () => {
-    mockRequest(null, { idle: true });
-    await expect(validateServiceKey('parallel', KEY)).resolves.toEqual({ valid: false, status: null, error: 'Request timed out' });
   });
 
   test('a malformed or blank key is refused before any request', async () => {

@@ -10,7 +10,7 @@ const path = require('path');
 const { autoRepairAlias } = require('./alias-resolver');
 const { isDirectProvider } = require('./provider-registry');
 const { writeFileAtomic } = require('./atomic-write');
-const { WEB_SEARCH_CONFIG_KEY } = require('./web-search');
+const { WEB_SEARCH_CONFIG_KEY, engineKeyName } = require('./web-search');
 
 /** Default model alias map — derived from the curated-models single source (F5) */
 const { toDefaultAliases, toGatewayRoutes } = require('./curated-models');
@@ -509,7 +509,7 @@ function buildProviderModels(resolvedRoutes = [], outputBudget) {
       // @ai-sdk/openai-compatible wants a non-empty apiKey string even for
       // servers that don't require auth (Ollama/LM Studio/llama.cpp ignore
       // it) -- an omitted apiKey is not the same as an accepted empty one.
-      apiKey: entry.apiKeyEnv ? `{env:${entry.apiKeyEnv}}` : 'not-needed',
+      apiKey: entry.apiKeyEnv ? `{env:${engineKeyName(entry.apiKeyEnv)}}` : 'not-needed',
       timeout: LOCAL_REQUEST_TIMEOUT_MS,
     };
   }

@@ -17,6 +17,9 @@ if (out) {
     flag: flag === undefined ? null : flag,
     // Issue 364 step 1: the engine database variable startServer sets around the spawn (src/utils/engine-db.js).
     opencodeDb: process.env.OPENCODE_DB === undefined ? null : process.env.OPENCODE_DB,
+    // Issue 377: what a local provider's key is called in here, and whether search is on.
+    search: Object.fromEntries(['OPENCODE_ENABLE_PARALLEL', 'PARALLEL_API_KEY', 'AMICUS_ENGINE_PARALLEL_KEY'].map((n) => [n, process.env[n] === undefined ? null : process.env[n]])),
+    localApiKey: (((JSON.parse(process.env.OPENCODE_CONFIG_CONTENT || '{}').provider || {}).lab || {}).options || {}).apiKey || null,
     args: process.argv.slice(2),
     configContent: process.env.OPENCODE_CONFIG_CONTENT ? 'present' : 'absent',
     disableProjectConfig: process.env.OPENCODE_DISABLE_PROJECT_CONFIG === undefined ? null : process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
