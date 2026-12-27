@@ -168,6 +168,7 @@ function outputSummary(summary, result) {
  * @param {string} [options.systemPrompt] - System prompt to set on agent config (hidden from UI)
  * @param {string} [options.agentName] - Agent to set systemPrompt on (default: 'chat')
  * @param {Object<string, object>} [options.agents] - Extra agents to register (council seat agents)
+ * @param {Object<string, string>} [options.webSearchVars] - The search variables a council run settled for them (#376)
  * @param {string[]} [options.models] - Resolved executable id(s) actually launched on this
  *   server (#61 Task 4.6/7.3 sole-input invariant) — a multi-model shared server (fanout)
  *   has no single default `config.model`, so this registers ALL of them in provider.models
@@ -199,6 +200,7 @@ async function startOpenCodeServer(mcpConfig, options = {}) {
   if (options.agentName) { serverOptions.agentName = options.agentName; }
   // Spec 2026-09-11 §4: the council's two agents ride into buildServerOptions.
   if (options.agents) { serverOptions.agents = options.agents; }
+  if (options.webSearchVars) { serverOptions.webSearchVars = options.webSearchVars; } // an empty set counts: startServer then reads no setting
   // #309: the length retry starts its engine at a larger explicit output budget.
   // Named mutant "BUDGETALWAYS": drop the undefined guard - the key is then always present (tests/sidecar/session-utils.test.js).
   if (options.outputBudget !== undefined) { serverOptions.outputBudget = options.outputBudget; }

@@ -348,6 +348,14 @@ describe('runFanout orchestrator', () => {
     expect(mockStartOpenCodeServer.mock.calls[0][1]).toMatchObject({ outputBudget: 64000 });
   });
 
+  // #376. Named mutant "OWNEDVARSDROPPED": drop `webSearchVars` from fanout.js's startOpenCodeServer call.
+  it('an owned engine is started with the council agents and the search variables settled with them', async () => {
+    const serverAgents = { 'council-seat': { mode: 'primary' } };
+    const webSearchVars = { OPENCODE_ENABLE_PARALLEL: '1' };
+    await runFanout({ ...baseOpts(), serverAgents, webSearchVars });
+    expect(mockStartOpenCodeServer.mock.calls[0][1]).toMatchObject({ agents: serverAgents, webSearchVars });
+  });
+
   it('an owned engine started without outputBudget carries no outputBudget key', async () => {
     await runFanout(baseOpts());
     expect(mockStartOpenCodeServer.mock.calls[0][1]).not.toHaveProperty('outputBudget');

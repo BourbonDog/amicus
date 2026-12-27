@@ -44,7 +44,7 @@ function seatIntentOf(o) { return o.intent === 'task' ? 'task' : undefined; }
  * search one (seat-web-search.js, #376).
  * @param {{agent?: string, intent?: string, tools?: string[], runDir: string, project: string}} o
  * @returns {{error: {code: string, message: string, reason: string}}|{error: null, seatTools: string[],
- *   seatToolsLocal: boolean, councilAgents: object|null, webSearch: {service: string|null, problem: string|null}|null}}
+ *   seatToolsLocal: boolean, councilAgents: object|null, webSearch: object|null}} `webSearch`: seat-web-search.js :: settleWebSearch
  */
 function preflightSeatTools(o) {
   const seatTools = require('./seat-tools');

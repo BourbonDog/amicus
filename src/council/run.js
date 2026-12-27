@@ -73,7 +73,7 @@ async function runCouncil(options, deps = {}) {
   // Named mutant "TREEDIRUNWIRED": drop the `treeDir` getter; reddens tests/council/run-tree-project-line.test.js "judges typed off on a copy run: the seats are told COPY_PROJECT_TEXT, the (no-tools) judges are not".
   const launchers = deps.launchers
     || createLaunchers({ remainingBudget, reserveBudget, onBudgetRefusal: noteBudgetRefusal, sharedServer: () => sharedServer,
-      councilAgents: () => o.councilAgents || null, agentOverride: () => o.agent, treeDir: () => (o.tree && o.tree.dir) || null });
+      councilAgents: () => o.councilAgents || null, webSearchVars: () => (o.webSearch || {}).vars, agentOverride: () => o.agent, treeDir: () => (o.tree && o.tree.dir) || null });
 
   runState.initCouncilRun(o); // run.json seed + sessions-dir pointer (run-state.js)
 

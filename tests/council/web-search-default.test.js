@@ -18,6 +18,7 @@ const st = require('../../src/council/seat-tools');
 const { handleCouncilRunTool } = require('../../src/mcp-council-run');
 const { getConfigPath } = require('../../src/utils/config');
 const { webSearchNotice, webSearchOffNotice, webSearchRefusal } = require('../../src/utils/web-search');
+const { startServer } = require('../../src/opencode-client');
 const fakes = require('./helpers/fake-launchers');
 
 const OLLAMA = { ollama: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:11434/v1' } };
@@ -158,8 +159,9 @@ describe('typed websearch while search is off is refused before any engine start
     [undefined, 'off in the config', { webSearch: false }, { source: 'config', problem: null }],
     ['task', 'an unknown setting', { webSearch: 'none' }, { source: 'config', problem: 'webSearch in the amicus config must be "parallel", "exa" or "off"' }],
     [undefined, 'a broken file', '{ "webSearch": "exa", }', { source: 'config', problem: 'the amicus config could not be read' }],
+    ['task', 'off in the environment', null, { source: 'env', problem: null }],
   ])('intent %s, %s', async (intent, _name, config, resolved) => {
-    writeConfig(config);
+    if (config) { writeConfig(config); } else { process.env.OPENCODE_ENABLE_PARALLEL = '0'; }
     const startOpenCodeServerFn = jest.fn();
     const { exitCode, run, calls } = await council({ tools: ['websearch'], ...(intent ? { intent } : {}) }, { launchers: undefined, startOpenCodeServerFn });
     expect(exitCode).toBe(1);
@@ -201,6 +203,34 @@ describe('a task run whose models are all local', () => {
   });
   test('a chair that cannot be resolved does not count as hosted: off', async () => { writeConfig(ALL_LOCAL); await offline({ chair: 'no-such-alias' }); });
 
+  // Named mutant "ANYVENDORHOSTED": in seat-web-search.js, end `isHosted` with `return true`.
+  test.each([
+    ['a provider that is not configured', 'lmstudio/foo'],
+    ['a misspelled one', 'ollma/a'],
+    ['a vendor nobody knows', 'nosuch/model'],
+    ['a configured entry amicus skips as invalid', 'broken/x'],
+  ])('%s does not count as hosted: off', async (_name, chair) => {
+    writeConfig({ ...ALL_LOCAL, providers: { ...OLLAMA, broken: { type: 'nonsense' } } });
+    expect(hasHostedModel({ models: ['ollama/a', 'ollama/b'], chair })).toBe(false);
+    await offline({ chair });
+  });
+
+  test('a bare vendor with no direct route counts when the shipped list or the cached catalog has it on OpenRouter', () => {
+    writeConfig({ providers: { ...OLLAMA, deepseek: { type: 'nonsense' } } });
+    const local = { models: ['ollama/a', 'ollama/b'] };
+    expect(hasHostedModel({ ...local, chair: 'qwen/qwen3.8-max-0902' })).toBe(true);
+    expect(hasHostedModel({ ...local, chair: 'deepseek/deepseek-v4-pro' })).toBe(false); // named in config.providers
+    expect(hasHostedModel({ ...local, chair: 'openrouter/ollama/a' })).toBe(false);
+    expect(hasHostedModel({ ...local, chair: 'cohere/command' })).toBe(false);
+    const { catalogPath } = require('../../src/utils/model-catalog');
+    // A row cached for a local provider since removed is no evidence of a hosted one.
+    fs.writeFileSync(catalogPath(), JSON.stringify({ models: [{ id: 'openrouter/cohere/command' }, { id: 'lmstudio/foo' }, null] }));
+    try {
+      expect(hasHostedModel({ ...local, chair: 'cohere/command' })).toBe(true);
+      expect(hasHostedModel({ ...local, chair: 'lmstudio/foo' })).toBe(false);
+    } finally { fs.rmSync(catalogPath(), { force: true }); }
+  });
+
   test('hasHostedModel: bench, critic and chair, as aliases or full ids', () => {
     writeConfig({ providers: OLLAMA, aliases: { mine: 'ollama/a', emptied: null, gemini: null } });
     const local = { models: ['mine', ' ollama/b '], critic: null, chair: 'ollama/c' };
@@ -214,15 +244,22 @@ describe('a task run whose models are all local', () => {
   });
 });
 
-describe('the gate, with a real engine start', () => {
+describe('the gate, with the search variables each engine is spawned with', () => {
   const DENY = { permission: '*', pattern: '*', action: 'deny' };
   const harness = (extra, listIds) => {
     const servers = [];
+    const spawned = [];
     const o = { runId: 'r1', runDir: path.join(tmp, 'run'), project: tmp, models: ['gemini', 'gpt'], chair: 'deepseek', ...extra };
     const granted = () => Object.keys(servers[servers.length - 1]['council-seat'].tools).filter((id) => id !== '*');
     const deps = {
       startOpenCodeServerFn: async (_mcp, options) => {
         servers.push(options.agents);
+        // The real startServer up to the spawn, which only notes the variables it was given.
+        await startServer({ ...options, _hasOpencodeBinary: () => true, _prepareEngine: async () => {}, _createClient: () => ({}),
+          _createOpencodeServer: async () => {
+            spawned.push(Object.fromEntries(Object.entries(process.env).filter(([k]) => /^OPENCODE_.*(PARALLEL|EXA|WEBSEARCH)/.test(k))));
+            return { url: 'http://127.0.0.1:1', close: () => {} };
+          } });
         return { client: {}, server: { url: 'http://127.0.0.1:1', goPid: 1, close: async () => {} } };
       },
       resolveRouteFn: async ({ model }) => ({ kind: 'resolved', executableId: `openrouter/x/${model}` }),
@@ -233,7 +270,7 @@ describe('the gate, with a real engine start', () => {
         { name: 'council-support', mode: 'primary', permission: [DENY] },
       ],
     };
-    return { o, deps, servers };
+    return { o, deps, servers, spawned };
   };
   const quiet = { note: () => {} };
 
@@ -241,9 +278,11 @@ describe('the gate, with a real engine start', () => {
     const review = harness({}, async () => ['webfetch', 'websearch']);
     expect((await seatToolsGate(review.o, review.deps, quiet)).error).toBeNull();
     expect(review.servers[0]['council-seat'].tools).toEqual({ '*': false });
+    expect(review.spawned).toEqual([{}]);
     const task = harness({ intent: 'task' }, async () => ['webfetch', 'websearch']);
     expect((await seatToolsGate(task.o, task.deps, quiet)).error).toBeNull();
-    expect(task.o.webSearch).toEqual({ service: 'parallel', problem: null });
+    expect(task.o.webSearch).toEqual({ service: 'parallel', problem: null, vars: { OPENCODE_ENABLE_PARALLEL: '1' } });
+    expect(task.spawned).toEqual([{ OPENCODE_ENABLE_PARALLEL: '1' }]);
     expect(task.servers[0]['council-seat'].tools).toEqual({ '*': false, webfetch: true, websearch: true });
     expect(task.servers[0]['council-support'].tools).toEqual({ '*': false });
   });
@@ -256,22 +295,24 @@ describe('the gate, with a real engine start', () => {
     expect(said()).toEqual([]);
   });
 
-  // Named mutant "SETTINGREREAD": drop `o.webSearch ||` in run-seat-tools.js.
-  test('a gate that restarts reads the setting once and says the line once', async () => {
+  // Named mutants "SETTINGREREAD": drop `o.webSearch ||` in run-seat-tools.js; "SHAREDVARSDROPPED": drop `webSearchVars`
+  // in run-server.js.
+  test.each(['exa', 'off'])('a gate that restarts after the setting changed to %s keeps the service it settled, and says the line once', async (changed) => {
     const snap = fs.mkdtempSync(path.join(os.tmpdir(), 'web-search-snap-'));
     try {
       let asked = 0;
-      const { o, deps, servers } = harness({
+      const { o, deps, servers, spawned } = harness({
         project: path.join(tmp, 'proj'), tools: ['websearch'], treeJudges: false,
         tree: { dir: snap, source: 'working-tree', scope: 'tracked', files: 1, bytes: 1, withheld: {}, defaulted: true, release: () => {} },
       }, async () => {
         asked += 1;
         if (asked > 1) { return ['websearch']; }
-        writeConfig({ webSearch: 'exa' });
+        writeConfig({ webSearch: changed });
         return null;
       });
       expect((await seatToolsGate(o, deps, quiet)).error).toBeNull();
       expect(servers).toHaveLength(2);
+      expect(spawned).toEqual([{ OPENCODE_ENABLE_PARALLEL: '1' }, { OPENCODE_ENABLE_PARALLEL: '1' }]);
       expect(o.webSearch.service).toBe('parallel');
       expect(said()).toEqual([PARALLEL()]);
     } finally { fs.rmSync(snap, { recursive: true, force: true }); }

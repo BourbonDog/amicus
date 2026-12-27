@@ -770,6 +770,8 @@ function buildServerHandle(sdkServer, deps = {}) {
  * @param {string} [options.client] - Client type ('cowork', 'code-local', etc.)
  * @param {string|null} [options.engineDb] - The engine database: omitted for amicus's own file (the
  *   normal case), null for the shared file, to resume a session made before isolation (utils/engine-db.js)
+ * @param {Object<string,string>} [options.webSearchVars] - The search variables the caller settled for its agents
+ *   (#376, council/seat-web-search.js); omitted, the setting is read here
  * @returns {Promise<{client: object, server: {url: string, close: Function}}>}
  */
 async function startServer(options = {}) {
@@ -876,9 +878,10 @@ async function startServer(options = {}) {
   // set-around-the-synchronous-spawn pattern as the two flags above. `engineDb` was normalized at the top.
   const { withEngineDb } = require('./utils/engine-db');
   // #376: an engine whose agents may search gets the search variables too, the same way
-  // (utils/web-search.js). Any other engine gets none from amicus.
+  // (utils/web-search.js): the ones its run settled, else the setting as it is now. Any other engine gets none.
+  // Named mutant "GIVENVARSIGNORED": drop `options.webSearchVars ||`; reddens tests/opencode-client-web-search.test.js "variables the caller settled win ...".
   const { resolveWebSearch, agentsMaySearch, withWebSearchVars } = require('./utils/web-search');
-  const searchVars = agentsMaySearch(options.agents) ? resolveWebSearch().vars : {};
+  const searchVars = agentsMaySearch(options.agents) ? options.webSearchVars || resolveWebSearch().vars : {};
   const sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
     () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(searchVars,
       () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))))));

@@ -11,7 +11,7 @@
  *
  * The engine is built from the inputs `run-server.js :: acquireRunServer` uses: the same MCP config
  * (`buildMcpConfig({ noMcp: true })`), the same model list (`resolveRunServerModels`, reused, not
- * copied) and the run's council agents, plus `outputBudget`. Unlike `acquireRunServer` this never
+ * copied), the run's council agents and settled search variables (#376), plus `outputBudget`. Unlike `acquireRunServer` this never
  * writes run.json: `sharedServer`/`sharedServerUnavailable` are the RUN's engine's mutually exclusive
  * records. A refusal is reported to the caller, which builds the user-facing note
  * (`run-retry-length.js`) and leaves the emitting to run-stages.js.
@@ -69,7 +69,7 @@ async function closeEngine(engine, hook) {
 }
 
 /**
- * @param {object} o the council run's resolved options (models, critic, chair, councilAgents, ...)
+ * @param {object} o the council run's resolved options (models, critic, chair, councilAgents, webSearch, ...)
  * @param {object} [deps] run.js's deps: `startOpenCodeServerFn`, `resolveRouteFn`, `statsFn`, and the
  *   verifier's seams (`listEngineToolIdsFn`, `listEngineAgentsFn`), exactly as `acquireRunServer` and
  *   `validateSeatToolsAgainstEngine` read them; `killFn` (test seam for the exit hook)
@@ -87,7 +87,7 @@ function makeLengthEngine(o, deps = {}) {
       const { buildMcpConfig } = require('../sidecar/start');
       const { models } = await resolveRunServerModels(o, deps);
       const { client, server } = await startFn(buildMcpConfig({ noMcp: true }), {
-        models, ...(o.councilAgents ? { agents: o.councilAgents } : {}), outputBudget: budget,
+        models, ...(o.councilAgents ? { agents: o.councilAgents, webSearchVars: (o.webSearch || {}).vars } : {}), outputBudget: budget,
       });
       engine = { serverClient: client, server };
     } catch (err) {

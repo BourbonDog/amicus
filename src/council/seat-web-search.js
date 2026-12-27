@@ -6,32 +6,50 @@
 'use strict';
 
 const { resolveWebSearch, webSearchNotice, webSearchOffNotice, webSearchRefusal } = require('../utils/web-search');
-const { getConfigPath, getEffectiveAliases } = require('../utils/config');
+const { getConfigPath, getEffectiveAliases, loadConfig } = require('../utils/config');
+const { listCuratedRoutes } = require('../utils/curated-models');
+const { readCache } = require('../utils/model-catalog');
 const { parseDescriptor } = require('../utils/model-descriptor');
-const { isLocalProvider } = require('../utils/local-providers');
+const { isDirectProvider } = require('../utils/provider-registry');
 const { normalizeIds, resolveSeatTools } = require('./seat-tools');
 
 /**
- * True when a bench seat, the critic or the chair is known to run on a hosted provider. A name that does not resolve
- * does not count. Reads the alias table, as config.js :: classifyCouncilMembers does, not resolveModel, which repairs
- * an empty alias by writing the config.
+ * Positive evidence that an id runs on a hosted provider; anything in doubt is false. A vendor named in the raw
+ * `config.providers` never counts, whether amicus accepts the entry or skips it as invalid. A bare vendor with no
+ * direct route is one amicus can only reach through OpenRouter, so an `openrouter/<vendor>/` id in the shipped list or
+ * the cached catalog (a local file: no network) is its evidence.
+ * @param {string|undefined} id @param {object} declared the raw `config.providers` @returns {boolean}
+ */
+function isHosted(id, declared) {
+  const { vendor, isExplicitOpenRouter } = parseDescriptor(id); // no vendor: unresolved or malformed
+  if (!vendor || Object.prototype.hasOwnProperty.call(declared, vendor)) { return false; }
+  if (isExplicitOpenRouter || isDirectProvider(vendor)) { return true; }
+  // Named mutant "ANYVENDORHOSTED": `return true` here; reddens tests/council/web-search-default.test.js "... does not count as hosted: off".
+  const known = [...listCuratedRoutes().map((r) => r.model), ...((readCache() || {}).models || []).map((m) => m && m.id)];
+  return known.some((k) => typeof k === 'string' && k.startsWith(`openrouter/${vendor}/`));
+}
+
+/**
+ * True when a bench seat, the critic or the chair is known to run on a hosted provider. Reads the alias table, as
+ * config.js :: classifyCouncilMembers does, not resolveModel, which repairs an empty alias by writing the config.
  * @param {{models?: string[], critic?: string|null, chair?: string}} run @returns {boolean}
  */
 function hasHostedModel({ models, critic, chair }) {
   const aliases = getEffectiveAliases();
+  const declared = (loadConfig() || {}).providers || {};
   return [...(models || []), critic, chair].some((name) => {
     const typed = typeof name === 'string' ? name.trim() : '';
-    const { vendor } = parseDescriptor(typed.includes('/') ? typed : aliases[typed]); // no vendor: unresolved or malformed
-    return !!vendor && !isLocalProvider(vendor);
+    return isHosted(typed.includes('/') ? typed : aliases[typed], declared);
   });
 }
 
 /**
- * The run's search service, or the refusal of a typed `websearch` that cannot be had. Reads the setting once.
+ * The run's search service, or the refusal of a typed `websearch` that cannot be had. Reads the setting once: `vars`
+ * (never written to run.json) go to every engine the run starts, so a setting changed mid-run cannot split them.
  * A council that is local end to end is promised to run offline (README, PRIVACY), so the built-in default does not
  * reach one; the user's own choice (the config, an engine variable, a typed `websearch`) does.
  * @param {{tools?: string[]|null, models?: string[], critic?: string|null, chair?: string}} run
- * @returns {{service: 'parallel'|'exa'|null, problem: string|null}|{refusal: string}} the refusal has no `Error: ` lead
+ * @returns {{service: 'parallel'|'exa'|null, problem: string|null, vars: Object<string,string>}|{refusal: string}} the refusal has no `Error: ` lead
  */
 function settleWebSearch(run) {
   const resolved = resolveWebSearch();
@@ -40,7 +58,7 @@ function settleWebSearch(run) {
   // Named mutant "LOCALSEARCHES": make `offline` false; reddens tests/council/web-search-default.test.js
   // "by default: webfetch alone, no notice, no record".
   const offline = resolved.source === 'default' && !typed && !hasHostedModel(run);
-  return { service: offline ? null : resolved.service, problem: resolved.problem };
+  return { service: offline ? null : resolved.service, problem: resolved.problem, vars: resolved.vars };
 }
 
 /** @param {{seatTools?: string[], webSearch?: object|null}} run a settled run @returns {string|null} the service its seats search with */

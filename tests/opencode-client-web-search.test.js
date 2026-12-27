@@ -35,8 +35,9 @@ const { startServer } = require('../src/opencode-client');
 const { buildCouncilAgents } = require('../src/council/seat-tools');
 
 const searching = () => buildCouncilAgents({ tools: ['webfetch', 'websearch'] });
-const start = (agents) => startServer({
+const start = (agents, extra = {}) => startServer({
   agents,
+  ...extra,
   _hasOpencodeBinary: () => true,
   _prepareEngine: async () => {},
   _createOpencodeServer: mockCreateOpencodeServer,
@@ -93,6 +94,22 @@ describe('startServer sets the engine search variables around the synchronous sp
     await start(searching());
     expect(seen).toStrictEqual([{ OPENCODE_ENABLE_EXA: '1', OPENCODE_WEBSEARCH_PROVIDER: 'exa' }]);
     expect(present()).toStrictEqual({});
+  });
+
+  // Named mutant "GIVENVARSIGNORED": drop `options.webSearchVars ||`; both rows go red.
+  it.each([
+    ['Parallel, though the setting now says off', { OPENCODE_ENABLE_PARALLEL: '1' }, 'off'],
+    ['none, though the setting now says exa', {}, 'exa'],
+  ])('variables the caller settled win over a second read: %s', async (_label, webSearchVars, now) => {
+    writeConfig(now);
+    await start(searching(), { webSearchVars });
+    expect(seen).toStrictEqual([webSearchVars]);
+    expect(present()).toStrictEqual({});
+  });
+
+  it('given variables never reach an engine whose seats may not search', async () => {
+    await start(buildCouncilAgents({ tools: ['webfetch'] }), { webSearchVars: { OPENCODE_ENABLE_PARALLEL: '1' } });
+    expect(seen).toStrictEqual([{}]);
   });
 
   it('a rejected start still restores', async () => {
