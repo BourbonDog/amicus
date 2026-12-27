@@ -33,13 +33,24 @@ test('Parallel with a key: the account\'s limit, no command, nothing of the key'
   expect(JSON.stringify(note)).not.toMatch(/Zq9|2233|private/);
 });
 // The engine did not get that key as a search key, and `amicus key parallel <key>` is refused while the provider holds the name.
-test('a local provider\'s key under the name is no Parallel key: the reason of a run without one, and no command', () => {
+const withProviders = (providers, fn) => {
   const config = path.join(process.env.AMICUS_CONFIG_DIR, 'config.json'); // the suite's scratch folder
-  fs.writeFileSync(config, JSON.stringify({ providers: { lab: { apiKeyEnv: 'Parallel_Api_Key' } } }));
-  try {
+  fs.writeFileSync(config, JSON.stringify({ providers }));
+  try { fn(); } finally { fs.rmSync(config); }
+};
+test('a local provider\'s key under the name is no Parallel key: the reason of a run without one, and no command', () => {
+  withProviders({ lab: { apiKeyEnv: 'Parallel_Api_Key' } }, () => {
     expect(line(run('parallel', row(2)), { PARALLEL_API_KEY: KEY })).toBe('Note: 2 web searches were refused for too many requests — Parallel takes only so many '
       + 'without a key, and a Parallel key of your own raises the limit. The seats worked without those results.\n');
-  } finally { fs.rmSync(config); }
+  });
+});
+// `amicus key parallel <key>` would save the search key as that provider's own.
+test('a local provider named parallel, with its key elsewhere: the setup window, not the command', () => {
+  const parallel = { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm', apiKeyEnv: 'LAB_API_KEY' };
+  withProviders({ parallel }, () => {
+    expect(line(run('parallel', row(2)))).toMatch(/ Try: `amicus setup`, under "Web search \(optional\)", with a key from platform\.parallel\.ai\.\n$/);
+    expect(line(run('parallel', row(2)), { PARALLEL_API_KEY: KEY })).not.toMatch(/Try:/);
+  });
 });
 test.each([['exa', 'Exa'], [null, 'the search service']])('service %p: the count and the reason, no key advice', (service, name) => {
   expect(line(run(service, row(2)))).toBe(`Note: 2 web searches were refused for too many requests — ${name} answered with the code 429. The seats worked without those results.\n`);

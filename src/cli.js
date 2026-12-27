@@ -756,6 +756,7 @@ Options for 'setup':
 Usage for 'key':
   key <provider> <apikey>      Validate and save a model provider's key
   key parallel <apikey>        Test and save your own Parallel key, for web search
+                               (if you have a local provider named parallel, use amicus setup)
   key <provider>|parallel --remove   Remove a saved key
   key                          List all configured providers, and the web search key
 `,

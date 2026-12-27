@@ -17,6 +17,16 @@ function reasonFor(service, hasKey) {
 }
 
 /**
+ * How to add a key. With a local provider named `parallel` the command is about that provider, and would save the key as its own.
+ * Named mutant "LIMITEDPROVIDERNAMED": the command always; reddens tests/council/search-limited-note.test.js "a local provider named parallel ...".
+ */
+function howToAdd() {
+  const where = require('../utils/local-providers').isLocalProvider('parallel')
+    ? '`amicus setup`, under "Web search (optional)"' : '`amicus key parallel <key>`'; // in backticks, or Markdown hides <key> in the report
+  return `${where}, with a key from platform.parallel.ai`;
+}
+
+/**
  * @param {{sources?: Array<?object>, seatTools?: string[], webSearch?: ?object}} o the run's options, after recordSeatSources set `sources`
  * @param {object} [env]
  * @returns {?object} a degrade input for `ctx.degrade.note`; null when no search was refused
@@ -35,9 +45,9 @@ function searchLimitedNote(o, env = process.env) {
     what: `${plural(limited, 'web search was', 'web searches were')} refused for too many requests`,
     why: reasonFor(service, hasKey),
     effect: 'The seats worked without those results',
-    // amicus offers no Exa key. In backticks, or Markdown hides <key> in the report.
+    // amicus offers no Exa key.
     // Named mutant "LIMITEDKEYADVICE": drop `&& !hasKey`; reddens tests/council/search-limited-note.test.js "Parallel with a key: the account's limit, no command, nothing of the key".
-    ...(service === 'parallel' && !hasKey && !held && { remedy: '`amicus key parallel <key>`, with a key from platform.parallel.ai' }),
+    ...(service === 'parallel' && !hasKey && !held && { remedy: howToAdd() }),
     data: { limited, ...(service && { service }) } };
 }
 
