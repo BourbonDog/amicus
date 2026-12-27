@@ -8,7 +8,7 @@ const { addressKey, addressKeys } = require('../utils/leg-sources');
 
 const SOURCES_NOTE = 'Recorded by amicus from each seat\'s own web calls, not by the seat. It shows which addresses were '
   + 'opened, not whether a claim is right: a source seen only in search results can still be correct, and an address can '
-  + 'look unseen because the site redirected it.';
+  + 'look unseen because the site redirected it or the page has more than one address.';
 
 const NEARLY_EMPTY_CHARS = 500;
 const SHOWN_ADDRESS_CHARS = 300;

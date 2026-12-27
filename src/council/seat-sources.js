@@ -15,13 +15,14 @@ const INTRO = `${SOURCES_NOTE} Use it to weigh the evidence; do not reject a cla
 const ADDRESSES_SHOWN = 40;
 
 /**
- * @param {{seatTools?: string[], briefing?: string}} o run options
+ * @param {{seatTools?: string[], agent?: string, briefing?: string}} o run options
  * @param {Array<{model: string, seat?: ?object, text: string, leg?: ?object}>} reviews Stage 1's
  * @returns {Array<?{seat: string, searches: object, pages: object[], cited: object[]}>} one entry per review, in order;
- *   null for a seat that made no web call and was offered no web tool, and for one whose record is malformed
+ *   null for a seat that made no web call and was offered no web tool (the engine's own agents have one), and for one whose record is malformed
  */
 function seatSourcesOf(o, reviews) {
-  const offered = (o.seatTools || []).some(t => t === 'webfetch' || t === 'websearch');
+  // Named mutant "SOURCESAGENTSILENT": drop `Boolean(o.agent) ||`; reddens tests/council/seat-sources.test.js "under --agent a seat that made no call has a row too".
+  const offered = Boolean(o.agent) || (o.seatTools || []).some(t => t === 'webfetch' || t === 'websearch');
   return reviews.map(r => {
     // Named mutant "SOURCESONLYCALLS": drop the `offered` half; reddens tests/council/seat-sources.test.js "webfetch offered and never called: a row from the text and the briefing".
     const own = r.leg ? r.leg.sources : undefined;
@@ -52,8 +53,11 @@ function section(header, named) {
   if (named.length === 0) { return []; }
   return [header, INTRO, ...named.map(({ name, row }) => {
     const { headline, lists } = describeSources(row);
-    // The headline already counts the opened pages; what a reader has to weigh is the rest.
-    return [`${name}: ${headline}`, ...lists.filter(l => l.key !== 'opened').map(l => `  ${l.label}: ${shortened(l.items)}`)].join('\n');
+    // The headline counts the opened pages, so their list is left out, unless a cited address has no record: only the list can
+    // show that the seat opened the same page under another address. It repeats the weak list's words, so that one then goes.
+    // Named mutant "SOURCESHIDEOPENED": `const unseen = false;`; reddens tests/council/seat-sources.test.js "the opened pages are listed when, and only when, the seat cites an address with no record; the weak list then goes".
+    const unseen = lists.some(l => l.key === 'none');
+    return [`${name}: ${headline}`, ...lists.filter(l => l.key !== (unseen ? 'weak' : 'opened')).map(l => `  ${l.label}: ${shortened(l.items)}`)].join('\n');
   })];
 }
 

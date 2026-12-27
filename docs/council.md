@@ -1954,6 +1954,10 @@ Read the marks with their limits in mind:
 
 - A redirect can make an opened page look unseen. The engine reports the address that was asked
   for, not where it ended, so a seat that cites the final address shows as `not seen`.
+- So can the same page under another address: a raw GitHub file, a mobile page, a DOI.
+- An example address in code the seat wrote counts as cited, and usually shows as `not seen`.
+- Addresses that differ only in letter case count as one page.
+- A web call that never finished is not counted.
 - A source seen only in search results can still be right. A search returns text from the page.
 - A page read through a reader or archive service counts the original address as `seen only
   elsewhere`.
@@ -1963,8 +1967,9 @@ Read the marks with their limits in mind:
   are not checked.
 
 The judges get each seat's counts and addresses with review letters for names, and the chair gets
-them with seat names. They do not get the plain list of pages that opened normally, and each list
-holds at most 40 addresses. Both are told that a source seen only in search results can still be
+them with seat names. They get the list of pages a seat opened only when that seat cites an address
+marked `not seen`, so that they can spot the same page under another address. Each list holds at
+most 40 addresses. Both are told that a source seen only in search results can still be
 right. So those addresses reach their providers too (see [PRIVACY.md](../PRIVACY.md)).
 When the run includes a review from a file (`--claude-review`), the judges get none of this, because
 amicus has no record for that review and its missing line would show them which one it is; the chair

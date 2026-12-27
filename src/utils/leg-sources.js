@@ -21,7 +21,7 @@ const DOTS = /\.{3}|…/;
 const DOTS_IN_BRACKETS_OR_PATH = /(?:\.{3}|…)[\])}/]/;
 // A query or fragment value whose name says it is a secret, also in an address percent-encoded inside another one.
 // redactProviderError covers keys known by their shape.
-const SECRET_PARAM = /((?:[?&;#]|%(?:3F|26|3B|23))(?:[^?=&;#%]*[-_.])?(?:(?:access|api|app|auth|client|id|refresh|secret|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt)(?:=|%3D))(?:(?<==)[^&;#]+|(?<=%3D)(?:(?!%(?:26|3B|23))[^&;#])+)/gi;
+const SECRET_PARAM = /((?:[?&;#]|%(?:3F|26|3B|23))(?:[^?=&;#%]*[-_.])?(?:(?:access|api|app|auth|client|id|refresh|secret|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt|appid)(?:=|%3D))(?:(?<==)[^&;#]+|(?<=%3D)(?:(?!%(?:26|3B|23))[^&;#])+)/gi;
 
 function parsed(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) { return null; }
@@ -52,9 +52,13 @@ function balanced(run) {
   return run;
 }
 
-/** Percent-escapes read, where they are valid; then without the closing slashes and a possessive glued to it ("https://a.org/x's table"). */
+/**
+ * Percent-escapes read, where they are valid; in small letters, because an honest citation differs in case more often than two
+ * pages do; then without the closing slashes and a possessive glued to it ("https://a.org/x's table").
+ * Named mutant "SOURCESCASE": drop `.toLowerCase()`; reddens tests/leg-sources.test.js "an address cited in another letter case is opened, and each keeps its own spelling".
+ */
 function plain(part) {
-  return part.replace(/(?:%[0-9a-f]{2})+/gi, m => { try { return decodeURIComponent(m); } catch { return m; } })
+  return part.replace(/(?:%[0-9a-f]{2})+/gi, m => { try { return decodeURIComponent(m); } catch { return m; } }).toLowerCase()
     .replace(/(?<!\/)(?:\/+|\/*['’]s\/*)$/, '');
 }
 

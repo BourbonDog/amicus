@@ -106,5 +106,5 @@ describe('the lists', () => {
 });
 
 test('the note', () => {
-  expect(SOURCES_NOTE).toBe('Recorded by amicus from each seat\'s own web calls, not by the seat. It shows which addresses were opened, not whether a claim is right: a source seen only in search results can still be correct, and an address can look unseen because the site redirected it.');
+  expect(SOURCES_NOTE).toBe('Recorded by amicus from each seat\'s own web calls, not by the seat. It shows which addresses were opened, not whether a claim is right: a source seen only in search results can still be correct, and an address can look unseen because the site redirected it or the page has more than one address.');
 });

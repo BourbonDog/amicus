@@ -45,6 +45,18 @@ describe('the log line of a finished web call', () => {
     expect(results[0].isError).toBe(p.state.status === 'error');
   });
 
+  // Named mutant "WEBCALLSILENT": no warning in the catch.
+  test('an outcome that cannot be read is logged once, with no address and no page text', () => {
+    const { logger } = require('../../src/utils/logger');
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    try {
+      const bad = opened();
+      Object.defineProperty(bad.state, 'output', { get() { throw new Error(`secret words of ${URL_A}`); } });
+      mirror([bad], [bad]);
+      expect(warn.mock.calls).toEqual([['The result of a tool call could not be read, so it is missing from the sources record', { tool: 'webfetch', error: 'Error' }]]);
+    } finally { warn.mockRestore(); }
+  });
+
   // Named mutant "WEBCALLTHROWS": read the outcome outside the try.
   test('an outcome that cannot be read costs the record, not the poll', () => {
     const bad = failed({ toString: 1, valueOf: 1 });

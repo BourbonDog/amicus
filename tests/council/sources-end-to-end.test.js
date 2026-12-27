@@ -56,13 +56,15 @@ test('from the engine\'s messages to the judges, the chair, run.json and both re
 
   const headline = '1 search, 4 pages opened, 1 could not be opened; cites 6 addresses: 2 opened, 1 could not be opened, '
     + '1 seen only in search results, 1 seen only elsewhere, 1 not seen';
-  const sectionOf = (doc) => doc.slice(doc.indexOf('OPENED ON THE WEB'), doc.indexOf('it.', doc.indexOf('OPENED ON THE WEB')) + 2500);
+  const sectionOf = (doc) => doc.slice(doc.indexOf('OPENED ON THE WEB'), doc.indexOf('more than one address.', doc.indexOf('OPENED ON THE WEB')) + 2500);
   expect(sectionOf(read('bundle-stage2.md'))).toContain(`Review A: ${headline}`);
   expect(sectionOf(read('chair-packet.md'))).toContain(`gemini: ${headline}`);
   for (const doc of [sectionOf(read('bundle-stage2.md')), sectionOf(read('chair-packet.md'))]) {
     expect(doc).toContain('Could not be opened: https://gone.org/x (404, cited)');
     expect(doc).toContain('Cited, seen only in search results: https://found.org/hit');
     expect(doc).toContain('Cited, with no record that the seat saw it: https://new.org/landed');
+    expect(doc).toContain('  Opened: https://www.read.org/page/');
+    expect(doc).toContain('https://old.org/moved'); // so that a reader can match the two
     expect(doc).toContain('https://docs.org/file.pdf (PDF, may not have been readable)');
   }
   const md = buildReport({ verdict }, { format: 'md' });

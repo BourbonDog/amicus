@@ -89,8 +89,10 @@ describe('addressKey: one page, one key', () => {
     expect(addressKey('https://a.org/wiki/McDonald%27s#Menu')).toBe(key);
     expect(addressKey('https://a.org/wiki/McDonald\'s/')).toBe(key);
   });
-  test('path case and an unusual port are kept', () => {
-    expect(addressKey('https://a.org:8080/Xy')).toBe('a.org:8080/Xy');
+  test('letter case never tells two pages apart, raw or encoded; an unusual port does', () => {
+    expect(addressKey('https://a.org:8080/Xy?Id=A')).toBe('a.org:8080/xy?id=a');
+    expect(addressKey('https://a.org/CAF%C3%89')).toBe(addressKey('https://a.org/café'));
+    expect(addressKey('https://a.org/MCDONALD\'S')).toBe(addressKey('https://a.org/McDonald\'s'));
   });
   test('raw and encoded spellings agree, also beside a broken escape', () => {
     expect(addressKey('https://a.org/caf%C3%A9_%28x%29')).toBe(addressKey('https://a.org/café_(x)'));
@@ -216,6 +218,11 @@ describe('summarizeSources', () => {
     const text = 'https://a.org/x\'s table, https://b.org/x’s, https://c.org/x[1], https://d.org/x—see';
     expect(seen(['a', 'b', 'c', 'd'].map(s => page(`https://${s}.org/x`, FULL)), text)).toEqual(['opened', 'opened', 'opened', 'opened']);
   });
+  test('an address cited in another letter case is opened, and each keeps its own spelling', () => {
+    const record = summarizeSources({ toolCalls: calls(page('https://a.org/Docs/Page?V=A', FULL)), text: 'https://a.org/docs/page?v=a' });
+    expect(record.pages[0].url).toBe('https://a.org/Docs/Page?V=A');
+    expect(record.cited).toEqual([{ url: 'https://a.org/docs/page?v=a', seen: 'opened' }]);
+  });
   test('opened comes before failed', () => {
     expect(seen([notFound('https://a.org/Apple_Inc.'), page('https://a.org/Apple_Inc', FULL)], 'https://a.org/Apple_Inc')).toEqual(['opened']);
   });
@@ -241,7 +248,7 @@ describe('summarizeSources', () => {
 
 describe('secrets in an address', () => {
   test.each(['token', 'access_token', 'id_token', 'accessToken', 'api_key', 'apikey', 'key', 'client_secret', 'password', 'pwd', 'auth', 'sig',
-    'signature', 'X-Amz-Signature', 'X-Amz-Credential', 'X-Amz-Security-Token', 'X-Goog-Signature'])('the value of %s is not stored', (name) => {
+    'signature', 'appid', 'X-Amz-Signature', 'X-Amz-Credential', 'X-Amz-Security-Token', 'X-Goog-Signature'])('the value of %s is not stored', (name) => {
     const url = `https://a.org/f?id=3&${name}=s3cr%2Fet&b=2`;
     const record = summarizeSources({ toolCalls: calls(page(url, 'x')), text: url });
     const want = `https://a.org/f?id=3&${name}=REDACTED&b=2`;
@@ -285,7 +292,7 @@ test('madeWebCall: only webfetch and websearch count', () => {
 });
 
 test('addressKeys: the exact key, and the key of what a sentence would leave of it', () => {
-  expect(addressKeys('https://a.org/Apple_Inc.')).toEqual(['a.org/Apple_Inc.', 'a.org/Apple_Inc']);
+  expect(addressKeys('https://a.org/Apple_Inc.')).toEqual(['a.org/apple_inc.', 'a.org/apple_inc']);
 });
 
 describe('sanitizeSources', () => {

@@ -7,6 +7,7 @@
 'use strict';
 
 const { callOutcome } = require('../utils/leg-sources');
+const { logger } = require('../utils/logger');
 const { toolPartInput, toolPartName } = require('./tool-part');
 
 /** The words of one web call's log line. */
@@ -31,7 +32,11 @@ function settleToolCall(part, state, now) {
   if (state.settledToolCallIds.has(part.id)) { return null; }
   // The record is optional, the poll is not. Named mutant "WEBCALLTHROWS": call it outside the try; reddens tests/sidecar/web-call.test.js "an outcome that cannot be read costs the record, not the poll".
   let outcome;
-  try { outcome = callOutcome(part); } catch { return null; }
+  try { outcome = callOutcome(part); } catch (err) {
+    // The error's name only: its message can quote the page. Named mutant "WEBCALLSILENT": drop the warning; reddens tests/sidecar/web-call.test.js "an outcome that cannot be read is logged once, with no address and no page text".
+    logger.warn('The result of a tool call could not be read, so it is missing from the sources record', { tool: toolPartName(part), error: err?.name });
+    return null;
+  }
   if (!outcome) { return null; }
   const call = state.toolCalls.find(c => c.id === part.id); // none when the cap dropped it, or an earlier run logged it
   if (call) {

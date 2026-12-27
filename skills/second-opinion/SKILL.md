@@ -480,11 +480,12 @@ Two artifacts are yours:
   `--render` then refreshes `report.html` from the decided verdict — without
   it you would hand the user a stale, pre-decision page. In Cowork this is **two `amicus_verdict`
   calls, not one** (the tool is pure/stateless and writes nothing unless `render: true` *and*
-  `outDir` are both given): first call it with `record` (parsed `tally.json`) and `decisions`
-  (parsed `decisions.json`) and `overallVerdict` — read that last one from the engine's
-  `<run-folder>/verdict.json` before you overwrite it (`null` when the chair produced none); the
-  MCP tool receives `record` inline and has no run folder to recover it from, so unlike the CLI it
-  cannot carry it forward for you. With `render` omitted it returns the decided verdict as fenced JSON;
+  `outDir` are both given): first call it with `record` (parsed `tally.json`), `decisions`
+  (parsed `decisions.json`), `outDir: <run-folder>` and `overallVerdict`. The tool copies
+  `sources` and `coverage` from the `verdict.json` in `outDir`; leave it out and both are lost when
+  you overwrite that file. Read `overallVerdict` from the engine's `<run-folder>/verdict.json`
+  before you overwrite it (`null` when the chair produced none); for that one the MCP tool uses
+  no run folder, not even `outDir`, so unlike the CLI it cannot carry it forward for you. With `render` omitted it returns the decided verdict as fenced JSON;
   write that JSON to `<run-folder>/verdict.json` yourself with the host's file tools, since the
   tool does not persist it. Then call it again with the same `record`/`decisions`/`overallVerdict` plus
   `render: true` and `outDir: <run-folder>` — this refreshes `<outDir>/report.html` on disk and

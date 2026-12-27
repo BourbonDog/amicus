@@ -30,7 +30,7 @@ const SOURCES = {
   cited: [{ url: 'https://a.org/ok', seen: 'opened' }, { url: 'https://b.org/hit', seen: 'search' }, { url: 'https://c.org/x', seen: 'none' }],
 };
 const HEADLINE = '2 searches, 1 page opened, 1 could not be opened; cites 3 addresses: 1 opened, 1 seen only in search results, 1 not seen';
-const LISTS = ['  Could not be opened: https://a.org/gone (404)', '  Cited, seen only in search results: https://b.org/hit',
+const LISTS = ['  Opened: https://a.org/ok (5,200 characters, cited)', '  Could not be opened: https://a.org/gone (404)', '  Cited, seen only in search results: https://b.org/hit',
   '  Cited, with no record that the seat saw it: https://c.org/x'];
 const blockFor = (name) => [`${name}: ${HEADLINE}`, ...LISTS].join('\n');
 const NO_CALLS = { searches: { ok: 0, failed: 0 }, pages: [] };
@@ -60,6 +60,11 @@ describe('seatSourcesOf: one entry per review', () => {
     const o = { seatTools: ['read', tool], briefing: 'See https://a.org/given.' };
     expect(seatSourcesOf(o, [r({ text: 'Per https://a.org/given and https://b.org/other.' })])).toEqual([{ seat: 'gemini', ...NO_CALLS,
       cited: [{ url: 'https://a.org/given', seen: 'elsewhere' }, { url: 'https://b.org/other', seen: 'none' }] }]);
+  });
+  // Named mutant "SOURCESAGENTSILENT": drop `o.agent`. The engine's own agents have webfetch, and `seatTools` is empty under --agent.
+  test('under --agent a seat that made no call has a row too', () => {
+    expect(seatSourcesOf({ agent: 'Build', seatTools: [], briefing: '' }, [r({ text: 'Per https://b.org/other.' }), r({ leg: { sources: SOURCES } })]))
+      .toEqual([{ seat: 'gemini', ...NO_CALLS, cited: [{ url: 'https://b.org/other', seen: 'none' }] }, { seat: 'gemini', ...SOURCES }]);
   });
   // Named mutant "SOURCESTRUSTED": use `own` unchecked. Saying "no searches" of a seat that made calls would be false.
   test.each([[{}], ['x'], [null], [{ ...SOURCES, pages: undefined }], [{ ...SOURCES, cited: [null] }], [{ ...SOURCES, pages: [{ status: 'opened' }] }]])(
@@ -92,6 +97,15 @@ describe('the two sections', () => {
   });
   test('chair: the same body by seat name', () => {
     expect(chairSourcesSection([null, { seat: 'gpt#1', ...SOURCES }])).toEqual([CHAIR_HEAD, INTRO, blockFor('gpt#1')]);
+  });
+  // Named mutant "SOURCESHIDEOPENED": always leave out `opened`. A cited page the seat opened under another address reads "not seen".
+  test('the opened pages are listed when, and only when, the seat cites an address with no record; the weak list then goes', () => {
+    const pages = [{ url: 'https://raw.a.org/f', status: 'opened', chars: 5200 }, { url: 'https://a.org/thin', status: 'opened', chars: 120 }];
+    const linesOf = (seen) => chairSourcesSection([{ seat: 's', searches: NO_CALLS.searches, pages, cited: [{ url: 'https://a.org/f', seen }] }])[2].split('\n').slice(1);
+    expect(linesOf('none')).toEqual(['  Opened: https://raw.a.org/f (5,200 characters); https://a.org/thin (nearly empty, 120 characters)',
+      '  Cited, with no record that the seat saw it: https://a.org/f']);
+    expect(linesOf('search')).toEqual(['  Opened, but little or nothing readable: https://a.org/thin (nearly empty, 120 characters)',
+      '  Cited, seen only in search results: https://a.org/f']);
   });
   test('no rows, only empty places, or none recorded: nothing', () => {
     for (const rows of [undefined, [], [null, null]]) {
