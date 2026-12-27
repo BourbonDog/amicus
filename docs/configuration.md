@@ -505,7 +505,8 @@ where every leg uses the engine's own agent (below). A run whose seats can searc
 A task run whose models are all local (bench, critic and chair) gets no search from the default. It
 searches only if you set `webSearch` to a service, export one of the engine's search variables, or
 pass `--tools websearch`. With at least one hosted model the run searches by default, and its local
-seats can search too.
+seats can search too. A provider you added yourself counts as local wherever its server is, and a
+model whose provider amicus does not recognize does not count as hosted.
 
 **What is sent.** The seat writes the search queries, and they can quote your briefing or, on a run
 given local `--tools` or a review run with a copy of the repository, files the seat read. Parallel
@@ -519,7 +520,8 @@ privacy policy is linked from [PRIVACY.md](../PRIVACY.md#web-search).
 ```
 
 It covers the CLI and the MCP server, and an upgrade does not change it. It turns off search only:
-task seats keep `webfetch`, which fetches web addresses.
+task seats keep `webfetch`, which fetches web addresses. A run reads the setting once, when it starts:
+to stop searches in a run already going, abort it (`amicus abort <run id>`).
 
 | `webSearch` | Effect |
 |---|---|
@@ -538,7 +540,9 @@ no `webSearch` setting, they count:
 - `OPENCODE_ENABLE_PARALLEL=0` turns search off, unless another of these variables turns a service on.
 - While search is on, `OPENCODE_WEBSEARCH_PROVIDER` (`exa` or `parallel`) picks the service. It is not
   one of the search variables: with none of them set, `exa` there only moves the default to Exa.
-- An empty value counts as not set.
+- Do not leave a search variable empty, and write its value in lower case (`off`, not `OFF`):
+  otherwise the engine will not start. The one exception is an empty `OPENCODE_ENABLE_PARALLEL`, which
+  counts as not set when a council run searches by default.
 
 The `webSearch` setting wins over these variables. They must be real environment variables (for the
 MCP server, for example, the `env` block of the MCP client's configuration):

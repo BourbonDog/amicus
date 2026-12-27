@@ -22,8 +22,8 @@ policy explains what happens to your data when you use it.
   choose**, using **your own API keys**. That data is then handled under *those providers'* privacy
   policies — not this one.
 - Council **task** runs with a hosted model can search the web by default, through **Parallel**.
-  Search queries, which can quote your briefing, go to it. To turn it off, set `"webSearch": "off"` in
-  `~/.config/amicus/config.json` (see "Web search" below).
+  Search queries, which can quote your briefing or files a seat read, go to it. To turn it off, set
+  `"webSearch": "off"` in `~/.config/amicus/config.json` (see "Web search" below).
 
 ## Who operates Amicus
 
@@ -210,8 +210,9 @@ searches by default, and its local seats can search too.
   improve its products, including to train models, and asks people not to put personal information in
   queries.
 - **To stop it:** set `"webSearch": "off"` in `~/.config/amicus/config.json`. It covers the CLI and
-  the MCP server, and an upgrade does not change it. Task seats keep `webfetch`, which fetches web
-  addresses, and an address a seat writes can carry what it read.
+  the MCP server, and an upgrade does not change it. A run reads the setting once, when it starts: to
+  stop searches in a run already going, abort it (`amicus abort <run id>`). Task seats keep
+  `webfetch`, which fetches web addresses, and an address a seat writes can carry what it read.
 
 `amicus start`, `amicus fanout` and a task run with `--agent` are outside this setting. amicus sets
 no search variable for them: the engine's own search variables decide, and models on the engine's own
