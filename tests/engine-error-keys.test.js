@@ -21,6 +21,7 @@ jest.mock('@opencode-ai/sdk', () => ({
   default: { createOpencodeClient: jest.fn(() => ({})), createOpencodeServer: mockCreateOpencodeServer },
 }), { virtual: true });
 
+const { spawnSync } = require('child_process');
 const { startServer, createSession } = require('../src/opencode-client');
 
 const HELD = 'made-up-key-of-letters';
@@ -48,6 +49,9 @@ test.each([
   ['a value of the wrong type',
     `${HEAD}Configuration is invalid at C:\\u\\opencode.json\n↳ Expected string | undefined, got 5 model\n↳ Expected "manual" | "auto" | "disabled", got "${TYPED} \\"x" share\n↳ Expected string | undefined, got ["${TYPED}"] provider.x.options.apiKey\r\n`,
     `${HEAD}Configuration is invalid at C:\\u\\opencode.json\n↳ Expected string | undefined, got 5 model\n↳ Expected "manual" | "auto" | "disabled", got "(left out)" share\n↳ Expected string | undefined, got ["(left out)"] provider.x.options.apiKey\r\n`],
+  ['the other sentences that quote a value (their wording read in the engine 1.19.6 program)',
+    `${HEAD}Configuration is invalid at C:\\u\\opencode.json\n↳ Invalid data "${TYPED}, got it" share\n↳ Unexpected key with value {"k":"${TYPED}"} provider.x\n↳ Expected exactly one member to match the input {"apiKey":"${TYPED}"} provider.x.options\n↳ Missing key model\r\n`,
+    `${HEAD}Configuration is invalid at C:\\u\\opencode.json\n↳ Invalid data "(left out)" share\n↳ Unexpected key with value {"(left out)":"(left out)"} provider.x\n↳ Expected exactly one member to match the input {"(left out)":"(left out)"} provider.x.options\n↳ Missing key model\r\n`],
   ['a key amicus holds, outside a quoted file', `${HEAD}refused ${HELD}`, `${HEAD}refused <redacted>`],
   ['a text with nothing to hide', `${HEAD}database is locked`, `${HEAD}database is locked`],
 ])('an engine that will not start: %s', async (_name, printed, want) => {
@@ -61,6 +65,25 @@ test.each([
   expect(thrown.stack).toMatch(/\n\s+at .*engine-error-keys\.test\.js/); // still says where
   expect(thrown.stack.startsWith(`Error: ${want}\n`)).toBe(true);
   for (const secret of [HELD, TYPED]) { expect(thrown.message + thrown.stack).not.toContain(secret); }
+});
+
+// Named mutant "STARTERRORLOST": drop the try in src/utils/engine-start-error.js :: maskStartError; reddens these.
+test.each([
+  ['an Error whose message only has a getter', () => Object.defineProperty(new Error('x'), 'message', { get: () => 'gone' })],
+  ['a frozen Error', () => Object.freeze(new Error('gone'))],
+  ['an Error with no message', () => Object.assign(new Error('x'), { message: undefined })],
+])('a start error that cannot be changed is still the one that arrives: %s', async (_name, make) => {
+  const err = make();
+  mockCreateOpencodeServer.mockRejectedValueOnce(err);
+  expect(await startServer(OK).catch((e) => e)).toBe(err);
+});
+
+// In a plain node: jest has an Error of its own, which a DOMException is not an instance of.
+test('a start error that cannot be changed is still the one that arrives: a DOMException, as an abort signal gives', () => {
+  const script = `const { maskStartError } = require(process.argv[1]); const err = new DOMException('gone', 'AbortError');
+    maskStartError(err); console.log(err instanceof Error, err.name, err.message);`;
+  const run = spawnSync(process.execPath, ['-e', script, require.resolve('../src/utils/engine-start-error')], { encoding: 'utf8' });
+  expect([run.stdout.trim(), run.stderr]).toEqual(['true AbortError gone', '']);
 });
 
 test.each([undefined, 'a string', null])('a start that rejects with %p still rejects with it', async (reason) => {

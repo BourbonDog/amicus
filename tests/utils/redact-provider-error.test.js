@@ -430,6 +430,7 @@ describe('search and page-reader keys (issue 377)', () => {
     ['a bare Firecrawl key', `Unauthorized: ${FC}.`, 'Unauthorized: <redacted>.'],
     ['a Firecrawl key after a percent escape', `q%3d${FC} %20${FC} %253d${FC}`, 'q%3d<redacted> %20<redacted> %253d<redacted>'],
     ['a Firecrawl key after a colour code', `\u001b[31m${FC}\u001b[0m`, '\u001b[31m<redacted>\u001b[0m'],
+    ['a Firecrawl key after a short and a long colour code', `\u001b[m${FC} \u001b[38;2;1;2;3m${FC}`, '\u001b[m<redacted> \u001b[38;2;1;2;3m<redacted>'],
     ['a bare Tavily key', `Unauthorized: ${TVLY}.`, 'Unauthorized: <redacted>.'],
   ])('W1 %s', (_name, raw, want) => {
     expect(redactProviderError(raw)).toBe(want);
@@ -524,6 +525,17 @@ describe('the keys this process holds (issue 377)', () => {
     expect(redactProviderError('not-needed1 is here')).toBe('not-needed1 is here');
     process.env.EXA_API_KEY = ' twelve-chars ';
     expect(redactProviderError('a twelve-chars b')).toBe('a <redacted> b');
+  });
+
+  test.each(['"made-up-edge-key"', '\'made-up-edge-key\'', 'made-up-edge-key\\', '\\made-up-edge-key"', ' "made-up-edge-key" '])('H5b quotes and backslashes at the edge of %j are not part of the key', (value) => {
+    process.env.EXA_API_KEY = value;
+    expect(redactProviderError('bad key made-up-edge-key.')).toBe('bad key <redacted>.');
+    for (const text of [`set to ${value}`, `${value}\nnext`, `"${value}"`]) {
+      const { error } = JSON.parse(redactProviderError(JSON.stringify({ error: text })));
+      expect(error).toBe(text.replace('made-up-edge-key', '<redacted>'));
+    }
+    process.env.EXA_API_KEY = '"not-needed1"'; // 11 without the quotes
+    expect(redactProviderError('not-needed1 "not-needed1"')).toBe('not-needed1 "not-needed1"');
   });
 
   test('H6 a held key goes whole although a shape would take only a part of it', () => {

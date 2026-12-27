@@ -39,7 +39,7 @@ const SECRET_PATTERNS = Object.freeze([
   // ordinary ids (`rfc-<sha>`), so not after a small letter or a digit, unless that ends a percent or JSON escape or a colour code.
   // `\r` is not among the escapes: it is how a Windows path goes on to a folder `rfc-<sha>`.
   { regex: /tvly-[A-Za-z0-9_-]{20,}/g, name: 'tvly-', description: 'Tavily API key', kind: 'key' },
-  { regex: /(?:(?<![a-z0-9])|(?<=%(?:25){0,3}[0-9A-Fa-f]{2}|(?<!\\)(?:\\\\)*\\(?:[bfnt]|u[0-9A-Fa-f]{4})|\[[0-9;]{1,9}m))fc-[A-Za-z0-9]{20,}/g, name: 'fc-', description: 'Firecrawl API key', kind: 'key' },
+  { regex: /(?:(?<![a-z0-9])|(?<=%(?:25){0,3}[0-9A-Fa-f]{2}|(?<!\\)(?:\\\\)*\\(?:[bfnt]|u[0-9A-Fa-f]{4})|\[[0-9;]{0,20}m))fc-[A-Za-z0-9]{20,}/g, name: 'fc-', description: 'Firecrawl API key', kind: 'key' },
 ]);
 
 module.exports = { SECRET_PATTERNS };

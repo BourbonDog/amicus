@@ -65,6 +65,9 @@ const RELEASED_KEYS = new Set();
 /** Keep masking a key that has left the environment (utils/env-loader.js :: refreshCredentials). */
 function holdReleasedKey(value) { RELEASED_KEYS.add(value); }
 
+/** What a shell can leave around a key (`set X="…"`). It is not part of the key, and in a log line it is half of an escape. */
+const EDGES = /^[\s"'\\]+|[\s"'\\]+$/g;
+
 /** A key as a pattern: every character that is not a letter or digit also percent-encoded, once or more often. */
 function spellings(key) {
   return key.replace(/[^A-Za-z0-9]/gu, (c) => {
@@ -81,7 +84,7 @@ function spellings(key) {
  */
 function heldKeys() {
   const keys = [...[...HELD_KEY_NAMES].map((name) => process.env[name]), ...RELEASED_KEYS]
-    .map((key) => (key || '').trim()).filter((key) => key.length >= MIN_KEY);
+    .map((key) => (key || '').replace(EDGES, '')).filter((key) => key.length >= MIN_KEY);
   return keys.length ? new RegExp(keys.sort((a, b) => b.length - a.length).map(spellings).join('|'), 'gi') : null;
 }
 
