@@ -305,6 +305,7 @@ src/
 │   ├── doctor-opencode-checks.js  # The two doctor rows about what Amicus's engine shares with an OpenCode on the same machine
 │   ├── doctor-output-budget-check.js  # #218 PR 2: the 'output-budget' doctor row.
 │   ├── doctor-summary.js  # Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the
+│   ├── doctor-web-search-check.js  # Doctor's 'web-search' row (issue 377): the service searches use now, and whether it has a key. No network, never a key.
 │   ├── dropped-members.js  # ONE home for the sentence that says a council preset member was not seated.
 │   ├── engine-db.js  # amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db.
 │   ├── engine-ensure.js  # ensureEngine() — runtime engine self-heal at server start (report #2).
@@ -550,6 +551,7 @@ electron/
 ├── ipc-aliases.js  # IPC for the setup wizard's "Needs review" section (issue 238 D9, Phase 3).
 ├── ipc-guard.js  # IPC Guard Helpers
 ├── ipc-keys.js  # Key IPC handlers for the setup window: `sidecar:validate-key`,
+├── ipc-service-keys.js  # The setup window's web search key (issue 377): what the key handlers do when the card is a web service, not a model provider.
 ├── ipc-setup-local.js  # IPC handlers for the Electron wizard's "Local server" card (Task 13, v4.2 §4.6).
 ├── ipc-setup.js  # IPC Setup Handlers
 ├── ipc-workspace.js  # Council Workspace IPC (v4.4 §4.5) — all seven workspace: channels.
@@ -996,6 +998,7 @@ evals/
 | `utils/doctor-opencode-checks.js` | The two doctor rows about what Amicus's engine shares with an OpenCode on the same machine | `evaluateEngineDb()`, `evaluateOpencodeConfig()`, `rows()`, `doctorDeps()` |
 | `utils/doctor-output-budget-check.js` | #218 PR 2: the 'output-budget' doctor row. | `evaluateOutputBudget()` |
 | `utils/doctor-summary.js` | Compact doctor summary (v4.2 §4.7 C8). All-ok -> one line; otherwise the | `summarizeDoctor()` |
+| `utils/doctor-web-search-check.js` | Doctor's 'web-search' row (issue 377): the service searches use now, and whether it has a key. No network, never a key. | `evaluateWebSearch()` |
 | `utils/dropped-members.js` | ONE home for the sentence that says a council preset member was not seated. | `droppedMemberWhat()`, `droppedMemberReason()`, `droppedMemberLine()` |
 | `utils/engine-db.js` | amicus's engines keep their sessions in their own database file, amicus.db, not the shared opencode.db. | `ENGINE_DB_NAME`, `withEngineDb()`, `engineDbRecord()`, `engineDbForResume()`, `normalizeEngineDb()` |
 | `utils/engine-ensure.js` | ensureEngine() — runtime engine self-heal at server start (report #2). | `ensureEngine()`, `_resetEnsureEngine()` |

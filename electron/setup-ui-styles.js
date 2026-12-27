@@ -493,8 +493,10 @@ function __rawWizardCSS() {
   .provider-default-row input[type="radio"] { accent-color: var(--accent); flex-shrink: 0; }
 
   /* Local server card (Step 1, Task 13) -- grep -ri chip electron/ had zero hits before this */
-  .local-section { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
-  .local-divider { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+  .key-notes { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+  .key-notes div { margin-bottom: 8px; }
+  .local-section, .service-section { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .local-divider, .service-heading { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
   .local-subtitle { color: var(--text-faint); font-size: 11px; margin-bottom: 8px; }
   .local-chips { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
   .local-chip {

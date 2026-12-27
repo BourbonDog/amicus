@@ -6,6 +6,8 @@
  * test connection, and save per provider.
  */
 
+const { SERVICE_KEYS } = require('../src/utils/service-keys');
+
 /** Provider metadata for the setup form */
 const PROVIDERS = [
   {
@@ -55,13 +57,22 @@ const PROVIDERS = [
   }
 ];
 
-/**
- * Build the HTML fragment for Step 1 (API Keys)
- * @param {Array} providers - Provider metadata array
- * @returns {string} HTML fragment (not a full document)
- */
-function buildKeysStepHTML(providers) {
-  const providerCards = providers.map(p => {
+/** Web services, not model providers (issue 377). They share the key box; `service` keeps them out of every "is there a model key?" question. */
+const SERVICES = [
+  {
+    id: 'parallel',
+    name: SERVICE_KEYS.parallel.label,
+    description: 'Searches work without a key. A key raises the limit, and searches are then billed to your Parallel account.',
+    placeholder: 'Your Parallel key',
+    helpUrl: SERVICE_KEYS.parallel.keysUrl,
+    helpLabel: SERVICE_KEYS.parallel.keysUrl.replace('https://', ''),
+    service: true
+  }
+];
+
+/** One card per entry; a click on it opens the shared key box. */
+function buildCards(list) {
+  return list.map(p => {
     const badge = p.recommended
       ? '<span class="badge">Recommended</span>'
       : '';
@@ -71,13 +82,30 @@ function buildKeysStepHTML(providers) {
         <span class="provider-check" id="check-${p.id}"></span>
       </button>`;
   }).join('\n      ');
+}
 
-  return `<div class="step-content">
+/** The web services, apart from the model providers. The key box moves in here while one of them is picked (setup-ui-keys-script.js). */
+function buildServiceSectionHTML() {
+  return `<div class="service-section" id="service-section">
+      <div class="service-heading">Web search (optional)</div>
+      <div class="provider-list">
+        ${buildCards(SERVICES)}
+      </div>
+    </div>`;
+}
+
+/**
+ * Build the HTML fragment for Step 1 (API Keys)
+ * @param {Array} providers - Provider metadata array
+ * @returns {string} HTML fragment (not a full document)
+ */
+function buildKeysStepHTML(providers) {
+  return `<div class="step-content" id="keys-step">
     <h1>Configure API Keys</h1>
-    <p class="subtitle">Add at least one API key to get started.</p>
+    <p class="subtitle">Add at least one model provider's API key to get started.</p>
 
     <div class="provider-list" id="provider-list">
-      ${providerCards}
+      ${buildCards(providers)}
     </div>
 
     <div class="key-section" id="key-section">
@@ -98,9 +126,10 @@ function buildKeysStepHTML(providers) {
         <span id="status-msg"></span>
         <button class="remove-btn" id="remove-btn" type="button" style="display:none">Remove key</button>
       </div>
+      <div class="key-notes" id="key-notes" role="status"></div>
       <p class="help-link" id="help-link"></p>
     </div>
   </div>`;
 }
 
-module.exports = { buildKeysStepHTML, PROVIDERS };
+module.exports = { buildKeysStepHTML, buildServiceSectionHTML, PROVIDERS, SERVICES };

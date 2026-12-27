@@ -12,9 +12,11 @@
  */
 
 const { logger } = require('../src/utils/logger');
+const { isServiceKey, readServiceKeyHints } = require('../src/utils/service-keys');
 const { registerLocalProviderHandlers } = require('./ipc-setup-local');
 const { registerAliasHandlers, applyDismissals } = require('./ipc-aliases');
 const { registerKeyHandlers } = require('./ipc-keys');
+const { createServiceKeys } = require('./ipc-service-keys');
 
 /**
  * Register all setup-related IPC handlers
@@ -36,7 +38,8 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
   // issue 212 (this file was at 294 of the 300-line gate and the fix did not
   // fit); registered on the SAME (possibly injected) ipcMain, in the place
   // they used to occupy, so registration order is unchanged.
-  registerKeyHandlers({ ipcMain, offerCatalogs });
+  const serviceKeys = createServiceKeys(); // issue 377: the web search key
+  registerKeyHandlers({ ipcMain, offerCatalogs, serviceKeys });
 
   // Task 8: apply a per-provider default picker choice. Read-modify-write,
   // no-clobber -- applyProviderDefault only ever writes aliases[vendor] and
@@ -81,6 +84,8 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
 
   ipcMain.handle('sidecar:remove-key', async (_event, provider) => {
     try {
+      // Never in auth.json: that is OpenCode's own file, and amicus imports no web search key from it.
+      if (isServiceKey(provider)) { return serviceKeys.remove(provider); }
       const { removeApiKey } = require('../src/utils/api-key-store');
       const { removeFromAuthJson } = require('../src/utils/auth-json');
       const result = removeApiKey(provider);
@@ -189,7 +194,7 @@ function registerSetupHandlers(getMainWindow, { ipcMain = require('electron').ip
         logger.error('get-api-keys: .env unreadable, auth.json import skipped', { error: err.message });
       }
       const status = readApiKeys(entries);
-      const hints = readApiKeyHints(entries);
+      const hints = { ...readApiKeyHints(entries), ...readServiceKeyHints(entries) }; // a hint only: `status` is for model keys
 
       // Auto-import keys from auth.json that sidecar doesn't have yet.
       // Issue 212 deliberately does NOT gate this second saveApiKey call: it

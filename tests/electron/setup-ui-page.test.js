@@ -245,6 +245,97 @@ describe('the default model offered with a saved key', () => {
   });
 });
 
+// Issue 377: the web search key. It is no model key, so nothing that asks "is there a key?" may count it.
+describe('the Parallel search key', () => {
+  const HINT = 'made-up-' + '\u2022'.repeat(12);
+  const KEY = 'made-up-parallel-key';
+  const open = (main, hints = {}, status = {}) => openPage({
+    ...mainWith({ aliases: {} }), 'sidecar:get-api-keys': () => ({ status, hints, imported: [] }), ...main,
+  });
+  const pickCard = (page, id = 'parallel') => page.document.querySelector(`.provider-btn[data-provider="${id}"]`).click();
+  const notes = (page) => page.$('key-notes').children.map((c) => c.textContent);
+  async function save(page) {
+    pickCard(page);
+    page.$('api-key-input').value = KEY;
+    page.$('test-btn').click();
+    await flush();
+  }
+
+  test('is a card of its own, outside the model providers', async () => {
+    const page = await open();
+    expect(page.$('provider-list').querySelector('[data-provider="parallel"]')).toBeNull();
+    expect(page.$('service-section').querySelector('[data-provider="parallel"]')).not.toBeNull();
+    pickCard(page);
+    expect(page.$('help-link').children[0].textContent).toBe('platform.parallel.ai');
+    expect(page.$('help-link').children[0].href).toBe('https://platform.parallel.ai');
+    expect(page.$('service-section').querySelector('#api-key-input')).not.toBeNull(); // the key box opens under the picked card
+    pickCard(page, 'openai');
+    expect(page.$('keys-step').querySelector('#api-key-input')).not.toBeNull();
+  });
+
+  test('a stored one shows its hint as the placeholder and a check mark, and Next stays off', async () => {
+    const page = await open({ 'sidecar:test-stored-key': () => ({ valid: true, status: 200 }) }, { parallel: HINT });
+    expect(page.$('check-parallel').textContent).toBe('\u2713');
+    pickCard(page);
+    expect([page.$('api-key-input').value, page.$('api-key-input').placeholder]).toEqual(['', HINT]);
+    expect(page.$('next-btn').disabled).toBe(true);
+    page.$('test-btn').click();
+    await flush();
+    expect(page.sent('sidecar:test-stored-key')).toEqual([['parallel']]);
+    expect(page.$('status-msg').textContent).toContain('Stored key verified');
+  });
+
+  // Named mutant "SERVICECOUNTS" (setup-ui-keys-script.js): record the service in configuredKeys too.
+  test('saving it alone leaves Next off, asks once, offers no default model, and shows what the main process says', async () => {
+    const page = await open({ 'sidecar:save-key': () => ({ success: true, notes: ['One.', 'Two.'] }) });
+    await save(page);
+    expect(page.calls.filter((c) => /key$/.test(c[0]))).toEqual([['sidecar:save-key', 'parallel', KEY]]);
+    expect(page.$('status-msg').textContent).toBe('Saved \u2713');
+    expect(notes(page)).toEqual(['One.', 'Two.']);
+    expect(page.$('check-parallel').textContent).toBe('\u2713');
+    expect(page.$('api-key-input').placeholder).toBe(HINT);
+    expect(page.$('next-btn').disabled).toBe(true);
+    expect(page.$('provider-default-section').style.display).toBe('none');
+  });
+
+  test('the notes go when another card is picked, and never land on one', async () => {
+    let answer;
+    const page = await open({ 'sidecar:save-key': () => new Promise((r) => { answer = r; }) });
+    await save(page);
+    pickCard(page, 'openai');
+    answer({ success: true, notes: ['One.'] });
+    await flush();
+    expect(notes(page)).toEqual([]);
+    const second = await open({ 'sidecar:save-key': () => ({ success: true, notes: ['One.'] }) });
+    await save(second);
+    pickCard(second, 'openai');
+    expect(notes(second)).toEqual([]);
+  });
+
+  test('a refused key shows the reason and no check mark', async () => {
+    const page = await open({ 'sidecar:save-key': () => ({ success: false, error: 'Invalid API key (401)' }) });
+    await save(page);
+    expect(page.$('status-msg').textContent).toBe('Invalid API key (401)');
+    expect(page.$('check-parallel').textContent).toBe('');
+    expect(page.$('remove-btn').style.display).toBe('none');
+  });
+
+  test('beside a model key: it is not counted, and removing it leaves Next on and shows the notes', async () => {
+    const page = await open({ 'sidecar:remove-key': () => ({ success: true, notes: ['Still set.'] }) }, { parallel: HINT }, { google: true });
+    pickCard(page);
+    page.$('remove-btn').click();
+    await flush();
+    expect(page.$('status-msg').textContent).toBe('Key removed');
+    expect(notes(page)).toEqual(['Still set.']);
+    expect(page.$('check-parallel').textContent).toBe('');
+    expect(page.$('next-btn').disabled).toBe(false);
+    await page.toReview();
+    await page.finish();
+    expect(page.$('review-keys').textContent).toBe('google \u2713');
+    expect(page.sent('sidecar:setup-done')[0][1]).toBe(1);
+  });
+});
+
 describe('the config could not be read', () => {
   test('the page says so with the cause, and presents no card as the current or chosen default', async () => {
     const disk = { default: 'mine', aliases: {} };

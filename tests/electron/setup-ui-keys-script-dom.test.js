@@ -45,7 +45,7 @@ function loadKeysStep({ keyHints = { openai: HINT }, answers = {} } = {}) {
     add('button', null, 'provider-btn').setAttribute('data-provider', p.id);
     add('span', `check-${p.id}`);
   }
-  ['test-btn', 'eye-btn', 'remove-btn', 'status-msg', 'key-section', 'key-label', 'help-link']
+  ['test-btn', 'eye-btn', 'remove-btn', 'status-msg', 'key-notes', 'keys-step', 'key-section', 'key-label', 'help-link']
     .forEach((id) => add('div', id));
   add('input', 'api-key-input');
 

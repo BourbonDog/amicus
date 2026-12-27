@@ -18,12 +18,13 @@ function buildKeysScript() {
       var id = this.getAttribute('data-provider');
       var prov = providers.find(function(p) { return p.id === id; });
       if (!prov) { return; }
-      selectedProvider = prov;
+      selectedProvider = prov; showNotes([]);
       // Task 8: a picker rendered for the previously-selected provider is stale here.
       if (window.hideProviderDefaultPicker) { window.hideProviderDefaultPicker(); }
       document.querySelectorAll('.provider-btn').forEach(function(b) { b.classList.remove('selected'); });
       this.classList.add('selected');
       keySection.classList.add('visible');
+      document.getElementById(prov.service ? 'service-section' : 'keys-step').appendChild(keySection); // under the card that was picked
       keyLabel.textContent = prov.name + ' API Key';
       keyInput.placeholder = prov.placeholder;
       if (keyHints[prov.id]) {
@@ -73,6 +74,16 @@ function buildKeysScript() {
     return true;
   }
 
+  // What the main process says beside the verdict of a web service's key (ipc-service-keys.js), one line each.
+  function showNotes(lines) {
+    var box = document.getElementById('key-notes');
+    while (box.firstChild) { box.firstChild.remove(); }
+    (lines || []).forEach(function(line) {
+      var div = document.createElement('div');
+      div.textContent = line; box.appendChild(div);
+    });
+  }
+
   // One key action at a time: while a test, a save or a Remove is in flight,
   // neither button can start another. A Remove landing under a stored-key
   // test left "Stored key verified" on a box whose key was gone (council
@@ -107,10 +118,11 @@ function buildKeysScript() {
       statusMsg.textContent = 'Please enter an API key'; statusMsg.className = 'status-invalid';
       setInputState('invalid'); return;
     }
-    setBusy(true); testBtn.textContent = 'Testing...';
+    setBusy(true); testBtn.textContent = 'Testing...'; showNotes([]);
     statusMsg.textContent = ''; statusMsg.className = ''; setInputState('testing');
     try {
-      var res = await window.sidecarSetup.invoke('sidecar:validate-key', prov.id, key);
+      // A web service's key is tested once, by the save: the main process refuses a bad one, and a key it could not test is saved with a note.
+      var res = prov.service ? { valid: true } : await window.sidecarSetup.invoke('sidecar:validate-key', prov.id, key);
       if (res.valid) {
         var saveResult = await window.sidecarSetup.invoke('sidecar:save-key', prov.id, key);
         // Issue 212: the main process validates again before it persists, so a save
@@ -122,14 +134,16 @@ function buildKeysScript() {
         if (saveResult && saveResult.success === false) {
           if (showVerdict(prov, saveResult.error || 'Save failed', 'status-invalid', 'invalid')) { keyValid = false; }
         } else {
-          configuredKeys[prov.id] = true;
+          // Next, the model cards and the key count read configuredKeys: model keys only.
+          // Named mutant "SERVICECOUNTS": drop the condition; reddens tests/electron/setup-ui-page.test.js "saving it alone leaves Next off ...".
+          if (!prov.service) { configuredKeys[prov.id] = true; }
           var c = document.getElementById('check-' + prov.id);
           if (c) { c.textContent = '\\u2713'; }
           // Same mask as api-key-store.js :: readApiKeyHints.
           keyHints[prov.id] = key.slice(0, 8) + '\\u2022'.repeat(Math.max(0, Math.min(key.length - 8, 12)));
           updateNextState();
           if (showVerdict(prov, 'Saved \\u2713', 'status-valid', 'valid')) {
-            keyValid = true; validatedKey = key;
+            keyValid = true; validatedKey = key; showNotes(saveResult && saveResult.notes);
             // The NEW key's hint, so an emptied box says which key Save &
             // Test would re-test (council review of PR 288, D1).
             keyInput.placeholder = keyHints[prov.id];
@@ -151,7 +165,7 @@ function buildKeysScript() {
 
   keyInput.addEventListener('input', function() {
     if (keyInput.type === 'text') { keyInput.type = 'password'; }
-    if (keyValid && keyInput.value.trim() !== validatedKey) { keyValid = false; statusMsg.textContent = ''; setInputState(null); }
+    if (keyValid && keyInput.value.trim() !== validatedKey) { keyValid = false; statusMsg.textContent = ''; setInputState(null); showNotes([]); }
     if (!keyInput.value.trim()) { statusMsg.textContent = ''; statusMsg.className = ''; setInputState(null); }
   });
   keyInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') { testBtn.click(); } });
@@ -169,14 +183,16 @@ function buildKeysScript() {
     try {
       var removed = await window.sidecarSetup.invoke('sidecar:remove-key', prov.id);
       if (removed && removed.success === false) { throw new Error(removed.error); }
-      delete configuredKeys[prov.id]; delete keyHints[prov.id];
+      if (!prov.service) { delete configuredKeys[prov.id]; } // a local server may have the same id
+      delete keyHints[prov.id];
       var c = document.getElementById('check-' + prov.id);
       if (c) { c.textContent = ''; }
       updateNextState();
       if (isShown(prov)) {
         keyInput.value = ''; keyInput.placeholder = prov.placeholder;
         keyInput.type = 'password'; keyValid = false; setInputState(null);
-        statusMsg.textContent = 'Key removed'; statusMsg.className = 'status-testing';
+        statusMsg.textContent = (removed && removed.message) || 'Key removed'; statusMsg.className = 'status-testing';
+        showNotes(removed && removed.notes);
         removeBtn.style.display = 'none';
         if (window.hideProviderDefaultPicker) { window.hideProviderDefaultPicker(); }
       }
