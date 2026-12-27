@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const { withCountedFindings } = require('../../src/council/repaired-findings');
 const { validateFindings } = require('../../src/council/findings');
+const { parseMdLite } = require('../../electron/workspace-ui/md-lite');
 const { runStage1 } = require('../../src/council/run-stages');
 const { buildJudgeBundle } = require('../../src/council/briefings-stage2');
 const { buildSeats } = require('../../src/council/seats');
@@ -43,6 +44,50 @@ describe('withCountedFindings', () => {
     const quoted = [finding('the ```json\n fence is ```js) dropped')];
     const out = withCountedFindings('Cut off.\n```json\n{"findings":[', quoted, { unverified: true });
     expect(validateFindings(out).findings).toEqual(quoted);
+  });
+});
+
+describe('a review that ends inside a code fence', () => {
+  const cut = 'Prose\n```json\n{"overall":"o","findings":[{"id":1,"claim":"foo ba';
+  const added = (text, list) => withCountedFindings(text, list, { unverified: false });
+  const tail = (list) => HEAD + (list.length ? SENT + json(list) : ' The new list has no findings.');
+
+  test.each([
+    ['with a list', cut, '```', [finding('c')]],
+    ['with an empty list', cut, '```', []],
+    ['opened with four backticks', 'Prose\n````md\n```\ninner', '````', [finding('c')]],
+    ['opened with tildes', 'Prose\n~~~\n```\ninner', '~~~', [finding('c')]],
+    ['opened with an indented fence', 'Prose\n  ```\ninner', '  ```', [finding('c')]],
+  ])('%s: the fence is closed before the section', (_name, text, closer, list) => {
+    expect(added(text, list)).toBe(`${text}\n${closer}\n\n${tail(list)}`);
+  });
+
+  test.each([
+    ['a closed fence', 'Prose\n```js\nx\n```'],
+    ['a longer closer', 'Prose\n```\nx\n`````  '],
+    ['backticks inside a line', 'Prose ```x``` more'],
+    ['```inline``` at the start of a line', '```x``` is wrong'],
+  ])('%s gains no line', (_name, text) => {
+    expect(added(text, [])).toBe(`${text}\n\n${tail([])}`);
+  });
+
+  test.each([['a list', [finding('c')]], ['an empty list', []]])(
+    'the viewer shows the heading and %s as their own blocks', (_name, list) => {
+      const blocks = parseMdLite(added(cut, list));
+      expect(blocks).toContainEqual({ t: 'p', text: '--- FINDINGS AS COUNTED ---' });
+      expect(blocks.filter((b) => b.t === 'code').map((b) => b.text.startsWith('{\n  "findings"')))
+        .toEqual(list.length ? [false, true] : [false]);
+    });
+});
+
+describe('the keys that are printed', () => {
+  test('only the known ones, in a fixed order: nothing else reaches the anonymous bundle', () => {
+    const sent = { reviewer: 'gemini', unchecked: 'the config value', rationale: 'r', location: 'l',
+      claim: 'c', severity: 'minor', id: 1 };
+    const out = withCountedFindings('Prose.', [sent], { unverified: false });
+    expect(out).not.toContain('gemini');
+    expect(out.endsWith(json([{ id: 1, severity: 'minor', claim: 'c', location: 'l', rationale: 'r',
+      unchecked: 'the config value' }]))).toBe(true);
   });
 });
 

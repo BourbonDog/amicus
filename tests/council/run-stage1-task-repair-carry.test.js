@@ -18,13 +18,14 @@
 // run-stage1-task-dispatch + run-happy = 132 tests), both reverted byte-exact
 // (sha256 c6ece472…).
 //
-// "REPAIRTEXTSWAP" — the IN-MEMORY path. In run-stages.js:258 push the repair's
-// output instead of the seat's prose (`text: repairing,` — literally the state
-// A1 asserts). 6 RED: THIS file 3 — "the repaired seat's review body is still
-// the DELIVERABLE", "Stage 2 judges the DELIVERABLE…", and the review control;
-// run-stages.test.js 3 (the pre-existing LC-11 prose pins). The on-disk pin
-// stayed GREEN, correctly: materializeReviews runs BEFORE the repair loop, so
-// this mutant cannot touch the file — which is why the second mutant exists.
+// "REPAIRTEXTSWAP" — the IN-MEMORY path. In run-stages.js :: runStage1, push the
+// repair's output instead of the seat's prose (`text: repairing,` in
+// `reviews.push` — literally the state A1 asserts). RED in this file: "the
+// repaired seat's review body is still the DELIVERABLE", "Stage 2 judges the
+// DELIVERABLE…" and the review control; also the LC-11 prose pins in
+// run-stages.test.js and the runStage1 tests in repaired-findings.test.js. The
+// on-disk pin stays GREEN, correctly: the file is not written from
+// `reviews.push`, which is why the second mutant exists.
 //
 // "MATERIALIZEREPAIR" — the ON-DISK path. After `conformance = 'repaired'`,
 // re-write `review-<alias>.md` with the repair's output. 2 RED, BOTH in this
