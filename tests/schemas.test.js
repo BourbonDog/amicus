@@ -282,7 +282,11 @@ describe('published result-family schemas validate real builder output (v4.0 §7
     const waveOf = (leg) => ({ ...buildWaveResult({ waveId: 'w1', legs: [doc] }), legs: [leg] });
     expectValid(run, doc);
     expectValid(wave, waveOf(doc));
-    for (const bad of ['x', { ...sources, searches: 4 }, { ...sources, pages: [{ url: 'https://a.org/x' }] }, { ...sources, cited: [{ url: 'https://a.org/x', seen: 'maybe' }] }]) {
+    // Issue 377: how many of the failed searches were refused for too many requests; absent when none was.
+    const limited = (n) => ({ ...sources, searches: { ok: 1, failed: 2, limited: n } });
+    expectValid(run, { ...doc, sources: limited(1) });
+    expectValid(wave, waveOf({ ...doc, sources: limited(1) }));
+    for (const bad of [limited(0), limited('1'), 'x', { ...sources, searches: 4 }, { ...sources, pages: [{ url: 'https://a.org/x' }] }, { ...sources, cited: [{ url: 'https://a.org/x', seen: 'maybe' }] }]) {
       expect(run({ ...doc, sources: bad })).toBe(false);
       expect(wave(waveOf({ ...doc, sources: bad }))).toBe(false);
     }

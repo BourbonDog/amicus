@@ -105,7 +105,7 @@
         "searches": {
           "type": "object",
           "required": ["ok", "failed"],
-          "properties": { "ok": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 } }
+          "properties": { "ok": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 }, "limited": { "type": "integer", "minimum": 1, "description": "How many of the failed searches were refused for too many requests; absent when none was." } }
         },
         "pages": {
           "type": "array",

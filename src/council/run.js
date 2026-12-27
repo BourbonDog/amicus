@@ -178,7 +178,7 @@ async function runCouncil(options, deps = {}) {
       });
     }
 
-    require('./seat-sources').recordSeatSources(o, s1.reviews); // 379: before the cost gate: a run that stops there keeps the rows in run.json, though it gets no verdict.json
+    require('./seat-sources').recordSeatSources(o, s1.reviews, degrade); // 379: before the cost gate: a run that stops there keeps the rows in run.json, though it gets no verdict.json
 
     // ---- Cost gate: Stage 2 is a paid launch; no tally exists yet (spec §4) ----
     noticeUnknownSpend(); // v4.4: warn EARLY on a long run, not only at finalize

@@ -187,6 +187,8 @@ describe('a whole run', () => {
       const check = schemaCheck(schema);
       expect([check(json(file)), check.errors]).toEqual([true, null]);
       expect(check({ ...json(file), sources: [{ seat: 'x' }] })).toBe(false);
+      const refused = (limited) => check({ ...json(file), sources: [{ seat: 'x', ...SOURCES, searches: { ok: 0, failed: 2, limited } }] });
+      expect([refused(1), refused(0)]).toEqual([true, false]);
     }
   });
 

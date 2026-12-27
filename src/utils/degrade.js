@@ -84,6 +84,10 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   // or it is priced over the cap (council/fallback-skipped-note.js). kind 'info': the leg's own failure carries the
   // severity on its own channel (dead-leg, stage2-judge).
   'fallback-skipped',
+  // Issue 377: seats' web searches were refused for too many requests (council/search-limited-note.js). kind 'info' only: the
+  // seats still answered, so the exit code does not move. Named mutant "LIMITEDCHANNELUNREG": remove it from this set;
+  // reddens tests/council/search-limited-note.test.js "the channel is registered, and the record is information".
+  'web-search-limited',
   'internal',
   // doctor channels
   'doctor-check-failed', 'doctor-fix',
