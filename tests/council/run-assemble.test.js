@@ -801,7 +801,7 @@ describe('#218 PR 3 (council #232 r2 B1) — the projection forwards a cut leg',
       record: { findings: [], tierCounts: TIERS },
       debateOutcomes: null, date: '2026-09-06',
     });
-    expect(packet).toContain('--- Review by kimi — CUT at its output reservation (the provider stopped for length; the text ends where the reservation ended) ---\nPartial review.');
+    expect(packet).toContain('--- Review by kimi — CUT at its output reservation (the provider stopped for length; the review\'s own text ends where the reservation ended) ---\nPartial review.');
     expect(packet).toContain('--- Review by glm ---\nFull review.');
     expect(packet).toContain('--- Review by qwen ---\nNo finish.');
     expect(fs.readFileSync(path.join(tmp, 'chair-packet.md'), 'utf-8')).toBe(packet);

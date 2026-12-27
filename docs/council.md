@@ -441,6 +441,13 @@ them their own **Notes:** list and keeps them out of `## What was lost`. Related
 [`amicus council stats`](#amicus-council-stats) on an empty ledger now names where rows come from
 instead of implying that no council ever ran.
 
+**A task chair that reports no residual risk is checked** (#378). A task chair closes with a RESIDUAL
+RISK section: whatever its answer still depends on that was disputed, that a judge could not verify,
+or that was raised as a caveat and never resolved, even when everyone agreed with it. When it writes
+"none" while a claim drew an `unverifiable` vote or sits in the Unchecked tier, the run prints a
+`Note:` on the `residual-risk-none` channel (`kind: "info"`) naming those claims, and the report lists
+it under **Notes:**. The chair's text is not changed and the exit code does not move.
+
 **A review cut at its output reservation is announced, not lost** (#218 PR 3). When a Stage-1 leg's
 assistant message carries `finish: 'length'` and still delivered answer text, the run prints a
 `Note:` on the `output-truncated` channel (`kind: "info"`, so it never degrades the run or moves the

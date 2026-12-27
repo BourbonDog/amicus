@@ -10,7 +10,7 @@
 const { UNVERIFIABLE, UNCHECKED_TIER } = require('./unchecked');
 
 // "residual risk", punctuation/markup, optionally the heading's words again, then "none" (not "none of").
-const SAYS_NONE = /residual risk\W*(?:residual risk\W*)?none\b(?!\s+of\b)/i;
+const SAYS_NONE = /residual risk\W*(?:residual risk\W*)?none\b(?![\s*_]+of\b)/i;
 
 /** @param {?string} text the chair's synthesis */
 function saysNoResidualRisk(text) {

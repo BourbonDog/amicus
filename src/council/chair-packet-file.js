@@ -29,7 +29,7 @@ function buildChairPacketFile({ runDir, reviews, claudeReview, tallyInput, recor
     // no rankings/adjudications, so it appears ONLY as one more review block.
     // The projection is DELIBERATE — it drops findings/conformance/role/leg;
     // `cut` (r2 B1) is the one leg fact forwarded, emit-when-cut. v4.8
-    // SI-25 adds `seat`, ⚠️ EMIT-WHEN-DIFFERENT like rankings/adjudications above:
+    // SI-25 adds `seat`, ⚠️ EMIT-WHEN-DIFFERENT like run-assemble.js :: buildTallyInput's rankings/adjudications:
     // `r.model` is the leg's `modelInput || model`, which falls back to the RESOLVED
     // id, so an unconditional forward breaks §4.2 byte identity on a NO-TWIN bench.
     // Mutant: tests/council/chair-packet-seat-mutants.js :: HDRSEATFWD.

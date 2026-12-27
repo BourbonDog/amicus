@@ -67,8 +67,15 @@ describe('a review that ends inside a code fence', () => {
     ['a longer closer', 'Prose\n```\nx\n`````  '],
     ['backticks inside a line', 'Prose ```x``` more'],
     ['```inline``` at the start of a line', '```x``` is wrong'],
+    ['a closed fence that opens on a list item\'s line', '- ```js\n  x\n  ```\nDone.'],
+    ['a closed fence in a numbered item', '1. ```js\n   x\n   ```'],
   ])('%s gains no line', (_name, text) => {
     expect(added(text, [])).toBe(`${text}\n\n${tail([])}`);
+  });
+
+  test('a review cut inside a fence that opens on a list item\'s line: closed at the item\'s indent', () => {
+    const text = '- ```js\n  x';
+    expect(added(text, [])).toBe(`${text}\n  \`\`\`\n\n${tail([])}`);
   });
 
   test.each([['a list', [finding('c')]], ['an empty list', []]])(

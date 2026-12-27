@@ -229,7 +229,7 @@ describe('#218 PR 3 (council #232 r2 B1) — a cut review is marked in its heade
       ],
       rankings: [], adjudications: [], tierCounts: TIERS,
     });
-    expect(packet).toContain('--- Review by kimi — CUT at its output reservation (the provider stopped for length; the text ends where the reservation ended) ---\nPartial review.');
+    expect(packet).toContain('--- Review by kimi — CUT at its output reservation (the provider stopped for length; the review\'s own text ends where the reservation ended) ---\nPartial review.');
     expect(packet).toContain('--- Review by glm ---\nFull review.');
   });
 
@@ -239,7 +239,7 @@ describe('#218 PR 3 (council #232 r2 B1) — a cut review is marked in its heade
       reviews: [{ model: 'deepseek', text: 'x', seat: twins[0], cut: true }],
       rankings: [], adjudications: [], tierCounts: TIERS,
     });
-    expect(packet).toContain('--- Review by deepseek#1 — CUT at its output reservation (the provider stopped for length; the text ends where the reservation ended) ---\nx');
+    expect(packet).toContain('--- Review by deepseek#1 — CUT at its output reservation (the provider stopped for length; the review\'s own text ends where the reservation ended) ---\nx');
   });
 });
 

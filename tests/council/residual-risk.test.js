@@ -39,6 +39,7 @@ describe('saysNoResidualRisk', () => {
     ['a heading followed by a list', HEADING_THEN_LIST],
     ['a heading followed by prose', HEADING_THEN_PROSE],
     ['"None of the disputed claims…"', '## RESIDUAL RISK\n\nNone of the disputed claims were resolved.'],
+    ['"**None** of the disputed claims…"', '## RESIDUAL RISK\n\n**None** of the disputed claims were resolved.'],
     ['"none" elsewhere in the text', 'None of this is new. There are none.\n\n## RESIDUAL RISK\n\nThe price.'],
     ['a word that only starts with none', 'RESIDUAL RISK: nonetheless, the price is open.'],
     ['no chair text', null],

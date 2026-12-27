@@ -186,7 +186,7 @@ function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, 
   const reviewBlocks = reviews
     // #218 PR 3 (council #232 r2 B1): a cut review says so in its header, so the
     // chair weighs it as partial. Named mutant "NOMARKER".
-    .map(r => `--- Review by ${displayName(r.seat) || r.model}${r.cut ? ' — CUT at its output reservation (the provider stopped for length; the text ends where the reservation ended)' : ''} ---\n${r.text}`).join('\n\n');
+    .map(r => `--- Review by ${displayName(r.seat) || r.model}${r.cut ? ' — CUT at its output reservation (the provider stopped for length; the review\'s own text ends where the reservation ended)' : ''} ---\n${r.text}`).join('\n\n');
   const rankingLines = (rankings || [])
     .map(r => `${r.seat || r.judge}: ${JSON.stringify(seatKeyedOrder(r.order, r.orderSeats))}`)
     .join('\n');

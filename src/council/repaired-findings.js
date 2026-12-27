@@ -21,11 +21,11 @@ const PRINTED_KEYS = ['id', 'severity', 'claim', 'location', 'rationale', 'unche
 function openFenceCloser(text) {
   let open = null;
   for (const line of text.split(/\r?\n/)) {
-    const [, indent, run, rest] = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line) || [];
+    const [, lead, run, rest] = /^( {0,3}(?:(?:[-*+]|\d{1,9}[.)]) +)?)(`{3,}|~{3,})(.*)$/.exec(line) || []; // a fence may open on a list item's own line
     if (!run) { continue; }
     if (!open) {
-      if (run[0] === '~' || !rest.includes('`')) { open = { indent, run }; }
-    } else if (run.startsWith(open.run) && !rest.trim()) { open = null; }
+      if (run[0] === '~' || !rest.includes('`')) { open = { indent: lead.replace(/\S/g, ' '), run }; }
+    } else if (!lead.trim() && run.startsWith(open.run) && !rest.trim()) { open = null; }
   }
   return open && open.indent + open.run;
 }

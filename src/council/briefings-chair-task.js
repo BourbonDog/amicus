@@ -84,8 +84,8 @@ const TASK_CHAIR_SYNTHESIS_NO_CLAIMS =
   `to fill the sections below. Close the synthesis with a ${RESIDUAL_RISK_CLOSE}`;
 
 /**
- * Pushed after the adjudications the chair is about to weigh (R8-style
- * placement — the caveat is read while the votes are still in view). Peer
+ * Pushed after the adjudications the chair is about to weigh and the judges'
+ * notes on them (R8-style placement: before the scale). Peer
  * agreement on a generative bench is correlation between models trained on
  * overlapping priors, not independent verification, and a task chair that
  * reads "3 agree" as evidence overstates exactly what the tier table cannot.
