@@ -8,6 +8,7 @@
 const { logger } = require('./logger');
 const { loadEnvEntries, PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('./api-key-store');
 const { readAuthJsonKeys } = require('./auth-json');
+const { SERVICE_KEYS } = require('./service-keys');
 const { holdKeyName, holdReleasedKey } = require('./redact-provider-error');
 
 /** Variable -> the value Amicus gave it. null until loadCredentials() runs, so a refresh cannot pull keys into a process that never loaded any. */
@@ -31,7 +32,9 @@ function fillUnset(fileEntries, authKeys, previous = new Map()) {
   };
 
   // Step 1: Load from amicus .env file. `previous` keeps a local provider's variable while config.json is unreadable.
-  for (const envVar of [...Object.values(PROVIDER_ENV_MAP), ...previous.keys()]) {
+  // Named mutant "SERVICEKEYNOTLOADED": drop the service names; reddens tests/env-loader.test.js "loads a saved Parallel key ...".
+  const serviceVars = Object.values(SERVICE_KEYS).map((s) => s.envVar);
+  for (const envVar of [...Object.values(PROVIDER_ENV_MAP), ...serviceVars, ...previous.keys()]) {
     fill(envVar, fileEntries.get(envVar), `Loaded ${envVar} from amicus .env`);
   }
 

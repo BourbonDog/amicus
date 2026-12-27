@@ -14,16 +14,7 @@
  */
 'use strict';
 
-/**
- * Mask a raw secret the same way api-key-store's readApiKeyHints does: first
- * 8 chars visible, the rest replaced with bullets. Never returns the full value.
- * @param {string} key
- * @returns {string}
- */
-function maskKey(key) {
-  const visible = key.slice(0, 8);
-  return visible + '•'.repeat(Math.max(0, Math.min(key.length - 8, 12)));
-}
+const { maskKey } = require('./utils/env-raw-store');
 
 /**
  * Render the 'Local providers:' block appended to 'amicus key' (no-args list

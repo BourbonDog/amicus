@@ -42,6 +42,16 @@ function isBlankSecret(value) {
   return String(value).trim() === '';
 }
 
+/**
+ * A key for display: the first 8 characters, then bullets. Never the full value.
+ * @param {string} key
+ * @returns {string}
+ */
+function maskKey(key) {
+  const visible = key.slice(0, 8);
+  return visible + '•'.repeat(Math.max(0, Math.min(key.length - 8, 12)));
+}
+
 /** A failed .env read or write, in words: which file, why, and what to do next. */
 function storeError(action, envPath, err) {
   const wrapped = new Error(`Could not ${action} ${envPath} (${err.code || err.message}), so nothing was changed. ` +
@@ -171,5 +181,5 @@ function removeRawEnv(envVar, deps) {
 
 module.exports = {
   saveRawEnv, removeRawEnv, upsertEnvLine, deleteEnvLine,
-  isBlankSecret, isTestWriteToRealKeyStore, assertNotTestWriteToRealKeyStore,
+  isBlankSecret, maskKey, isTestWriteToRealKeyStore, assertNotTestWriteToRealKeyStore,
 };
