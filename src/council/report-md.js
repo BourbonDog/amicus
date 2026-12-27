@@ -178,7 +178,7 @@ function renderMd(m) {
     }
   }
 
-  out.push(...sourcesMd(m.sources));
+  out.push(...sourcesMd(m.sources, m.sourcesUnread));
 
   out.push('## Cost\n');
   out.push('| Model | Status | Duration | Cost |\n|---|---|---|---|');

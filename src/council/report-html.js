@@ -173,7 +173,7 @@ td.c { text-align: center; }
 <table><tr><th>Finding</th><th>Sev</th><th>Raiser</th>${judgeHead}<th>Tier</th><th>Decision</th></tr>${matrixRows}</table>
 <p class="legend">✓ agree · ✗ dispute · – neutral${hasUnverifiableVote(m.findings) ? ' · ? unverifiable' : ''} · <sup>*</sup> raiser's own vote</p>${m.findings.some(f => f.sameModelCorroboration) ? '\n<p class="legend"><sup>†</sup> corroborated only by another seat running the SAME model — concurrence, not independent support.</p>' : ''}
 <h2>Street-cred <span class="meta">(peers-only; lower = better)</span></h2>
-<table><tr><th>Model</th><th>peers-only</th><th>with-self</th></tr>${credRows}</table>${debateSection}${sourcesHtml(m.sources, esc)}
+<table><tr><th>Model</th><th>peers-only</th><th>with-self</th></tr>${credRows}</table>${debateSection}${sourcesHtml(m.sources, esc, m.sourcesUnread)}
 <h2>Cost</h2>
 <table><tr><th>Model</th><th>Status</th><th>Duration</th><th>Cost</th></tr>${costRows}
 <tr><td><strong>Wave total</strong></td><td></td><td></td><td>${esc(formatCost(m.cost.total))}</td></tr></table>

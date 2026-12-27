@@ -71,8 +71,16 @@ describe('no section', () => {
     expect(html(sources)).toBe(html(undefined));
     expect('sources' in toModel(verdict(sources))).toBe(false);
   });
-  test('a malformed row is dropped and the good one stays', () => {
-    expect(toModel(verdict([{ seat: 'bad' }, full()])).sources.map(r => r.seat)).toEqual(['gemini']);
+  test('a malformed row is dropped, the good one stays, and both formats say one was not read', () => {
+    const rows = [{ seat: 'bad' }, full()];
+    expect(toModel(verdict(rows)).sources.map(r => r.seat)).toEqual(['gemini']);
+    const words = '1 seat record in verdict.json could not be read and is not shown.';
+    expect(md(rows)).toContain(`\n${words}\n\n## Cost`);
+    expect(html(rows)).toContain(`<p>${words}</p>\n<h2>Cost</h2>`);
+  });
+  test('two unread rows, a seatless one among them; none unread says nothing', () => {
+    expect(md([full(), null, row(undefined)])).toContain('2 seat records in verdict.json could not be read and are not shown.');
+    expect(md([full()]) + html([full()])).not.toContain('could not be read');
   });
   test('a hand-built model has no sources key', () => {
     const { sources: _sources, ...model } = toModel(verdict([full()]));

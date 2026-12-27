@@ -1929,14 +1929,16 @@ tier** (Disputed first; an Unchecked section, with each raiser's "Could not chec
 sourced from `runStats[].usage`). When the verdict carries `sources`, a **Sources each seat opened** section sits directly before the cost table.
 
 **Sources each seat opened.** amicus records what every `webfetch` and `websearch` call of a seat
-returned: the address, whether it opened, the HTTP code when it did not, and the length. No page
-text is stored. No model is asked, and nothing is added to the run's cost by the recording itself.
-The section gives one line per seat, such as `4 searches, 6 pages opened, 1 could not be opened;
+returned: the address, whether it opened, the HTTP code when it did not, and the length. The
+record holds no page text. No model is asked, so the recording itself adds nothing to the run's
+cost. The summary does make the judges' and the chair's prompts longer.
+The section gives one line per seat that returned a review, such as `4 searches, 6 pages opened, 1 could not be opened;
 cites 9 addresses: 6 opened, 2 seen only in search results, 1 not seen`, and then the addresses.
 The HTML report folds each seat's addresses away until you open them. Addresses are plain text,
 never links. A page that opened with under 500 characters is marked nearly empty, and a PDF is
 marked as possibly not readable. A seat that had web tools and made no call is listed too. A run
-whose seats had no web tools and made no web call has no section.
+whose seats had no web tools and made no web call has no section. If a seat's row in `verdict.json`
+cannot be read, the section says how many were left out.
 
 Each address a seat cites in its review gets one of five marks:
 
@@ -1953,14 +1955,21 @@ Read the marks with their limits in mind:
 - A redirect can make an opened page look unseen. The engine reports the address that was asked
   for, not where it ended, so a seat that cites the final address shows as `not seen`.
 - A source seen only in search results can still be right. A search returns text from the page.
+- A page read through a reader or archive service counts the original address as `seen only
+  elsewhere`.
 - Pages opened by a nested agent are not recorded. Neither are pages fetched by other means, such
   as a shell command.
 - The marks say which addresses were opened. They do not say whether a claim is right, and quotes
   are not checked.
 
-The judges get the same summary with review letters for names, and the chair gets it with seat
-names. Both are told that a source seen only in search results can still be right. So the addresses
-a seat opened or cited reach their providers too (see [PRIVACY.md](../PRIVACY.md)). The same rows
+The judges get each seat's counts and addresses with review letters for names, and the chair gets
+them with seat names. They do not get the plain list of pages that opened normally, and each list
+holds at most 40 addresses. Both are told that a source seen only in search results can still be
+right. So those addresses reach their providers too (see [PRIVACY.md](../PRIVACY.md)).
+
+In the summary, values that look like secrets in an address's query part (`token`, `api_key`,
+`signature` and the like) are masked. The seat's own saved log keeps the address as the seat wrote
+it. The same rows
 are in `run.json` and `verdict.json` under `sources`.
 
 ⚠️ **v4.8 — on a bench that repeats an alias, the matrix is keyed by SEAT.** When `verdict.json`
