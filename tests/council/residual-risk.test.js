@@ -73,6 +73,7 @@ describe('residualRiskNote', () => {
   });
 
   // Named mutant "REVIEWTOO": drop the intent check; reddens this test.
+  // Named mutant "EMPTYNOTE": drop the `open.length === 0` return; reddens this test.
   test('null for a review run, clean votes, a chair that did not say none, and no chair text', () => {
     expect(note({ intent: 'review' })).toBeNull();
     expect(note({ intent: undefined })).toBeNull();
