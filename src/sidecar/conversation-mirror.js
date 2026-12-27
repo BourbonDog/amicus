@@ -185,7 +185,7 @@ function mirrorMessages(messages, state, opts = {}) {
           state.toolCalls.push(toolCall);
           // Bound growth: keep the most recent N tool-call payloads (BL-4). Dedup is the
           // Set above, so dropping the oldest here never causes a re-append.
-          if (state.toolCalls.length > MAX_TOOL_CALLS) { state.toolCalls.shift(); }
+          if (state.toolCalls.length > MAX_TOOL_CALLS) { state.toolCalls.shift(); } // shortcut: a page opened over 2,000 calls ago leaves `sources`; keep web calls apart if a real leg gets there
           appendLines.push({ role: 'assistant', type: 'tool_use', toolCall: { ...toolCall }, timestamp: now() }); // a copy: the outcome noted below stays out of the log
 
           // Update progress on tool-call detection

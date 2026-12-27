@@ -68,10 +68,13 @@ async function main() {
         model: { providerID: 'openrouter', modelID: MODEL }, agent: 'council-seat', parts: [{ type: 'text', text: `probe-row-${row}-x` }] } });
       const state = createMirrorState();
       const log = [];
-      for (const end = Date.now() + 45000; state.settledToolCallIds.size === 0 && Date.now() < end;) {
+      // One more poll after the call has ended: the engine sends the finished part again, and it must not be logged twice.
+      let after = 0;
+      for (const end = Date.now() + 45000; after < 2 && Date.now() < end;) {
         await sb.sleep(200);
         const messages = (await client.session.messages({ path: { id: data.id } })).data || [];
         log.push(...mirrorMessages(messages, state).appendLines.filter((l) => l.type === 'tool_result'));
+        after += state.settledToolCallIds.size > 0 ? 1 : 0;
       }
       // null = no call finished, which must not read as a changed shape.
       const outcome = state.toolCalls[0]?.outcome || null;
