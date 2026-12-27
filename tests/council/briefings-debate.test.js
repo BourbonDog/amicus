@@ -174,6 +174,17 @@ describe('buildDebateAddendum (spec §5.3c)', () => {
     expect(section).not.toContain('qwen: dispute');
     expect(section).toContain('Re-vote changes: none');
   });
+  // Named mutant "REASONRAW": print the reason without collapsing its whitespace; reddens this test.
+  test('a re-vote reason follows its vote on one line; a judge without one prints as before', () => {
+    const one = { id: 'A1', originalClaim: 'orig', action: 'defended', amendedClaim: null,
+      priorVerdicts: { gpt: 'dispute', qwen: 'dispute', glm: 'dispute' }, revotes: { gpt: 'agree', qwen: 'dispute', glm: 'neutral' } };
+    const head = '--- Debate round outcomes ---\n\n- A1: "orig" → defended\n  Re-vote changes: ';
+    expect(d.buildDebateAddendum({ outcomes: [{ ...one, revoteReasons: { gpt: ' The cap\n\n is  real. ', qwen: 'Still untested.' } }] }))
+      .toBe(head + 'gpt: dispute → agree ("The cap is real."); qwen: dispute → dispute ("Still untested."); glm: dispute → neutral');
+    const bare = head + 'gpt: dispute → agree; qwen: dispute → dispute; glm: dispute → neutral';
+    expect(d.buildDebateAddendum({ outcomes: [one] })).toBe(bare);
+    expect(d.buildDebateAddendum({ outcomes: [{ ...one, revoteReasons: {} }] })).toBe(bare);
+  });
 });
 
 // v4.9 W7 T-C (ruling V2) — the debate twins. `intent` rides on each builder's

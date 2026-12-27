@@ -11,15 +11,31 @@ const { findJsonBlock } = require('./findings');
 const JUDGE_NOTES_CAP_CHARS = 25000;
 
 /**
+ * Whether the counted block holds more than votes: a key beside `ranking` and `adjudications`, or beside a row's `id` and
+ * `verdict`. Some judges write their reasons there.
+ * Named mutant "NOTESINSIDETOP": drop `extra(votes, …) ||`; reddens tests/council/judge-notes.test.js "a key beside the ranking and the votes: the whole reply too".
+ * Named mutant "NOTESINSIDEROW": drop `|| rows.some(…)`; reddens tests/council/judge-notes.test.js "reasons inside the adjudication rows: the whole reply, block included".
+ */
+function blockHoldsMore(body) {
+  let votes;
+  try { votes = JSON.parse(body); } catch { return false; }
+  if (!votes || typeof votes !== 'object' || Array.isArray(votes)) { return false; }
+  const extra = (obj, known) => Object.keys(obj || {}).some(k => !known.includes(k));
+  const rows = Array.isArray(votes.adjudications) ? votes.adjudications : [];
+  return extra(votes, ['ranking', 'adjudications']) || rows.some(row => extra(row, ['id', 'verdict']));
+}
+
+/**
  * A judge's reply without its votes block: the block that is counted, fences included. The text on both sides is kept.
+ * A block that holds more than votes stays, and the whole reply is returned.
  * Named mutant "NOTESDROPTAIL": return `src.slice(0, start).trim()`; reddens tests/council/judge-notes.test.js "prose after the block is kept too".
  * @param {string} text the judge's own reply
- * @returns {string} '' when the reply is only the block, or is not a string
+ * @returns {string} '' when the reply is only a block of votes, or is not a string
  */
 function judgeProse(text) {
   if (typeof text !== 'string') { return ''; }
   const block = findJsonBlock(text);
-  if (!block) { return text.trim(); }
+  if (!block || blockHoldsMore(block.body)) { return text.trim(); }
   // Named mutant "NOTESKEEPVOTES": return text.trim() here; reddens tests/council/judge-notes.test.js "only the block: empty".
   let start = block.start;
   while (text[start - 1] === '`') { start -= 1; }   // an opening fence longer than three
@@ -55,7 +71,7 @@ function judgeNotesSection({ judgeNotes, labels, debated }) {
   const letters = Object.entries(labels.labelMap).map(([label, alias]) => `${label} = ${labels.seatMap[label] || alias}`);
   return [
     '--- JUDGES\' NOTES (what each judge wrote with its votes) ---',
-    'The votes above are the count; these are the reasons. A caveat in a judge\'s notes matters even when that judge '
+    'Any votes above are the count; these notes are the reasons. A caveat in a judge\'s notes matters even when that judge '
     + `voted agree. The judges knew the reviews only by letter: ${letters.join(', ')}.`
     + (debated ? ' They were written before the debate below; a later re-vote changes the vote, not these notes.' : ''),
     ...notes.map(n => `--- Notes by ${n.seat || n.judge} ---\n${capped(n.text)}`),

@@ -15,7 +15,7 @@ const { buildSeats } = require('../../src/council/seats');
 const finding = (claim) => ({ id: 1, severity: 'major', claim, location: 'loc', rationale: 'the-rationale' });
 const block = (findings) => '```json\n' + JSON.stringify({ overall: 'o', findings }) + '\n```';
 const HEAD = '--- FINDINGS AS COUNTED ---\n\n'
-  + 'The findings list in this review was missing or could not be read, so its author was asked to send it again.';
+  + 'The findings list in this review was missing or not in the required form, so its author was asked to send it again.';
 const SENT = ' This is the list that was sent, and the one that is counted.';
 const UNCHECKED = ' Nothing could check it against the text above.';
 const json = (findings) => '\n\n```json\n' + JSON.stringify({ findings }, null, 2) + '\n```';

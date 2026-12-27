@@ -9,9 +9,8 @@ const { writeRunFile } = require('../utils/run-file-write'); // refuses a link a
 const path = require('path');
 
 /**
- * Build the chair packet and persist it as `chair-packet.md`. Lifted verbatim
- * out of run.js for the 300-line gate (v4.4.1 Task 0.5) — same composition,
- * same debate addendum, same file write.
+ * Build the chair packet and persist it as `chair-packet.md`: the
+ * packet briefings-chair.js composes, then the debate addendum when a debate ran.
  * @param {{runDir: string, reviews: Array, claudeReview: object|null,
  *   tallyInput: object, record: object, debateOutcomes: Array|null, date: string,
  *   judgeResults?: Array, labels?: {labelMap: object, seatMap: object}}} args

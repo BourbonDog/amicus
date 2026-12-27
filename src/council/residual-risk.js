@@ -2,15 +2,15 @@
 
 /**
  * @module council/residual-risk
- * Issue 378: a task chair can close with "RESIDUAL RISK: none" while judges
- * could not verify a claim its answer may rest on. The chair's text is not
+ * Issue 378: a task chair can close with "RESIDUAL RISK: none" while a claim
+ * its answer may rest on could not be verified. The chair's text is not
  * edited; the run says so in an info note. Pure.
  */
 
 const { UNVERIFIABLE, UNCHECKED_TIER } = require('./unchecked');
 
-// "residual risk", punctuation/markup, optionally the heading's words again, then "none" (not "none of").
-const SAYS_NONE = /residual risk\W*(?:residual risk\W*)?none\b(?![\s*_]+of\b)/i;
+// "residual risk" or "residual risks", punctuation/markup, optionally the heading's words again, then "none" (not "none of").
+const SAYS_NONE = /residual risks?\W*(?:residual risks?\W*)?none\b(?![\s*_]+of\b)/i;
 
 /** @param {?string} text the chair's synthesis */
 function saysNoResidualRisk(text) {
@@ -31,7 +31,7 @@ function residualRiskNote({ intent, chairText, record }) {
   return {
     kind: 'info', channel: 'residual-risk-none',
     what: 'the chair reported no residual risk',
-    why: `judges could not verify: ${open.join(', ')}`,
+    why: `could not be verified: ${open.join(', ')}`,
     effect: 'check those claims yourself before relying on the answer',
   };
 }

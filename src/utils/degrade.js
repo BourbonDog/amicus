@@ -26,7 +26,7 @@ const DEGRADE_CHANNELS = Object.freeze(new Set([
   'output-truncated',
   // v4.9 task mode: a task run writes no reliability-ledger rows — announced as kind:'info'.
   'ledger-skipped',
-  // Issue 378: a task chair wrote "RESIDUAL RISK: none" over claims judges could not verify
+  // Issue 378: a task chair wrote "RESIDUAL RISK: none" over claims that could not be verified
   // (council/residual-risk.js). kind 'info' only: the chair's text stands, the exit code does not move.
   // Named mutant "RISKCHANNELUNREG": remove it from this set; reddens tests/council/residual-risk.test.js "the note reaches verdict.json and the report's Notes, and the exit code does not move".
   'residual-risk-none',

@@ -288,6 +288,7 @@ async function runDebate(ctx, { provisionalRecord, tallyInput }) {
     amendedClaim: df.action === 'amend' ? df.claim : null,
     priorVerdicts: priorById.get(df.id) || {},
     revotes: Object.fromEntries(revotesJson.filter(r => r.id === df.id).map(r => [r.seat || r.judge, r.verdict])),
+    revoteReasons: Object.fromEntries(revotesJson.filter(r => r.id === df.id && r.reason).map(r => [r.seat || r.judge, r.reason])), // named mutant "REVOTEREASONDROPPED": delete this line; reddens tests/council/judge-notes.test.js "a debated run says the notes came first; a run without a debate does not"
   }));
 
   return { debatedInput, debateFindings, debateSummary, addendumOutcomes,

@@ -332,9 +332,11 @@ banner names both claimants.
 
 **What the chair reads.** `chair-packet.md` holds the reviews, the rankings, each judge's vote on each
 finding, and what each judge wrote with its votes: the text of its `judge-<seat>.md` without the
-votes block, up to 25,000 characters per judge (a longer one is cut, and a line says so). Only judges
-whose votes count are included, and a judge that wrote nothing but the block has no notes. The judges
-knew the reviews by letter, so the packet says which model each letter is.
+votes block, up to 25,000 characters per judge (a longer one is cut, and a line says so). A judge that
+wrote its reasons inside the block is shown whole, block included. Only judges whose votes count are
+included, and a judge that wrote nothing but its ranking and votes has no notes. The judges
+knew the reviews by letter, so the packet says which model each letter is. After a debate the packet
+ends with its outcomes: each changed claim, each re-vote and the reason the judge gave for it.
 
 Two more files appear when the run was started through **`amicus_council_run`** rather than the
 CLI, both written by the MCP handler before it spawns the engine:
@@ -1070,7 +1072,8 @@ go to the provider that judge runs on; a debate leg's go to the provider of the 
 debate defence leg's written argument, which may quote a file it opened, goes to the judges that
 re-vote on its finding (in `revote-bundle.md`), and a claim it amends also goes to the chair (in the
 chair packet's debate outcomes), so that text can reach their providers too. What a judge writes with
-its votes goes to the chair too, so a file it quotes there can reach the chair's provider. A
+its votes goes to the chair too, and so does the reason it gives for a re-vote, so a file it quotes
+there can reach the chair's provider. A
 judge or debate leg never has `webfetch` or `websearch`, whatever the seats were given. With
 fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whose model fails on a
 rate limit or an overload can be replaced by another model from its fallback chain. That model may

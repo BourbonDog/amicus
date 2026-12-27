@@ -37,7 +37,7 @@ function openFenceCloser(text) {
  * @returns {string}
  */
 function withCountedFindings(text, findings, { unverified }) {
-  const said = 'The findings list in this review was missing or could not be read, so its author was asked to send it again.'
+  const said = 'The findings list in this review was missing or not in the required form, so its author was asked to send it again.'
     // Named mutant "EMPTYBLOCK": replace `findings.length ?` with `true ?`; reddens tests/council/repaired-findings.test.js "no findings: said so, and no block".
     + (findings.length ? ' This is the list that was sent, and the one that is counted.' : ' The new list has no findings.')
     // Named mutant "UNVERIFIEDSILENT": replace `unverified ?` with `false ?`; reddens tests/council/repaired-findings.test.js "unverified: one more sentence".

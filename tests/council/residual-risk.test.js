@@ -30,11 +30,15 @@ describe('saysNoResidualRisk', () => {
     ['a heading followed by that line', HEADING_THEN_LINE],
     ['bold, with the word on the next line', '**Residual Risk**\n\nNone.'],
     ['a repeated heading with a bare none', '## RESIDUAL RISK\n\n**RESIDUAL RISK:** none'],
+    // Named mutant "RISKSFIRST": drop the first `s?`; reddens "%s is read as none" here.
+    ['the plural, on one line', 'RESIDUAL RISKS: none.'],
+    // Named mutant "RISKSSECOND": drop the second `s?`; reddens "%s is read as none" here.
+    ['the plural, repeated under a heading', '## RESIDUAL RISK\n\nRESIDUAL RISKS: none'],
   ])('%s is read as none', (_n, text) => {
     expect(saysNoResidualRisk(`Synthesis.\n\n${text}\n\nANSWER: Converged`)).toBe(true);
   });
 
-  // Named mutant "NONEOF": drop the `(?!\s+of\b)` lookahead; reddens tests/council/residual-risk.test.js "%s is not read as none".
+  // Named mutant "NONEOF": drop the `(?![\s*_]+of\b)` lookahead; reddens tests/council/residual-risk.test.js "%s is not read as none".
   test.each([
     ['a heading followed by a list', HEADING_THEN_LIST],
     ['a heading followed by prose', HEADING_THEN_PROSE],
@@ -67,7 +71,7 @@ describe('residualRiskNote', () => {
     expect(note()).toEqual({
       kind: 'info', channel: 'residual-risk-none',
       what: 'the chair reported no residual risk',
-      why: 'judges could not verify: A1, C2',
+      why: 'could not be verified: A1, C2',
       effect: 'check those claims yourself before relying on the answer',
     });
     expect(() => makeDegrade(note())).not.toThrow();
@@ -108,8 +112,8 @@ describe('through the driver', () => {
     const { exitCode, verdict, html } = await run('unverifiable');
     expect(exitCode).toBe(0);
     expect(mine(verdict)).toHaveLength(1);
-    expect(mine(verdict)[0].why).toBe('judges could not verify: B1');
-    expect(html.slice(html.indexOf('Notes'))).toContain('judges could not verify: B1');
+    expect(mine(verdict)[0].why).toBe('could not be verified: B1');
+    expect(html.slice(html.indexOf('Notes'))).toContain('could not be verified: B1');
     expect(html).not.toContain('What was lost');
   });
 

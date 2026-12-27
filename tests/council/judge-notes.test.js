@@ -11,7 +11,7 @@ const { lastJsonBlock } = require('../../src/council/findings');
 const chair = require('../../src/council/briefings-chair');
 const chairTask = require('../../src/council/briefings-chair-task');
 const { runCouncil } = require('../../src/council/run');
-const { judgeOut, mkLeg, okWave, scriptedLaunchers, happyScript, baseOptions, debateScriptMap } =
+const { review, judgeOut, mkLeg, okWave, scriptedLaunchers, happyScript, baseOptions, debateScriptMap } =
   require('./helpers/fake-launchers');
 
 const F = '```';
@@ -35,7 +35,7 @@ describe('judgeProse: the reply without its votes block', () => {
     expect(judgeProse(v)).toBe('');
   });
   test('a block whose own text quotes a code fence is removed whole', () => {
-    const body = JSON.stringify({ ranking: ['Review A'], note: `uses ${F}js fences` });
+    const body = JSON.stringify({ ranking: [`uses ${F}js fences`] });
     expect(judgeProse(`Before.\n${block(body)}\nAfter.`)).toBe('Before.\n\nAfter.');
   });
   test('an earlier quoted block stays: only the block that is counted goes', () => {
@@ -57,11 +57,38 @@ describe('judgeProse: the reply without its votes block', () => {
     expect(lastJsonBlock(text)).toBe('{"ranking": [\n');
     expect(judgeProse(text)).toBe('Before.');
   });
+  // Named mutant "NOTESINSIDEROW": drop the rows half of blockHoldsMore. The rows are from a real judge's reply.
+  test('reasons inside the adjudication rows: the whole reply, block included', () => {
+    const real = block(`{
+  "ranking": ["Review C", "Review A"],
+  "adjudications": [
+    {
+      "id": "A2",
+      "verdict": "agree",
+      "reasoning": "GitHub PR descriptions do not securely attribute specific checkbox ticks to specific users; any user with write access can edit the PR body and check the box."
+    },
+    { "id": "A3", "verdict": "agree" }
+  ]
+}`);
+    expect(judgeProse(`\n${real}\n`)).toBe(real);
+    expect(judgeProse(`Before.\n\n${real}\n\nAfter.\n`)).toBe(`Before.\n\n${real}\n\nAfter.`);
+  });
+  // Named mutant "NOTESINSIDETOP": drop the top-level half of blockHoldsMore.
+  test('a key beside the ranking and the votes: the whole reply too', () => {
+    const noted = block('{"ranking":["Review A"],"adjudications":[{"id":"A1","verdict":"agree"}],"caveats":"A1 is untested."}');
+    expect(judgeProse(`${noted}\n`)).toBe(noted);
+  });
+  test('only votes, in any shape a judge may send, stay out', () => {
+    for (const body of ['{"ranking":["Review A"],"adjudications":[{"id":"A1","verdict":"agree"}]}', '{"ranking":["Review A"]}',
+      '{"adjudications":[null]}', '{"adjudications":{"A1":"agree"}}', 'null', '[1]', '"x"']) {
+      expect(judgeProse(`Before.\n${block(body)}`)).toBe('Before.');
+    }
+  });
 });
 
 const labels = { labelMap: { 'Review A': 'glm', 'Review B': 'gpt' }, seatMap: { 'Review B': 'gpt#1' } };
 const HEAD = "--- JUDGES' NOTES (what each judge wrote with its votes) ---";
-const INTRO = 'The votes above are the count; these are the reasons. A caveat in a judge\'s notes matters even when that '
+const INTRO = 'Any votes above are the count; these notes are the reasons. A caveat in a judge\'s notes matters even when that '
   + 'judge voted agree. The judges knew the reviews only by letter: Review A = glm, Review B = gpt#1.';
 const DEBATED = ' They were written before the debate below; a later re-vote changes the vote, not these notes.';
 const noteOf = (text) => judgeNotesSection({ judgeNotes: [{ judge: 'glm', text }], labels })[2];
@@ -218,8 +245,21 @@ describe('a whole run: the notes reach chair-packet.md', () => {
     const script = debateScriptMap();
     const debated = await run(script, { runId: 'r', runDir: path.join(tmp, 'council-r'), debate: true });
     expect(debated.packet).toContain(`Review C = qwen.${DEBATED}\n\n--- Notes by gemini ---\nJudged.`);
+    // The re-vote reasons go to the chair with the changed votes, and into no tally or verdict file.
+    expect(debated.packet).toContain('\n  Re-vote changes: gpt: dispute → agree ("defense convincing"); qwen: dispute → dispute ("still unsupported")');
+    for (const f of ['tally-input.json', 'tally.json', 'verdict.json']) { expect(debated.read(f)).not.toContain('defense convincing'); }
+    expect(JSON.parse(debated.read('debate.json')).revotes).toEqual([
+      { judge: 'gpt', id: 'A1', verdict: 'agree', reason: 'defense convincing', applied: true },
+      { judge: 'qwen', id: 'A1', verdict: 'dispute', reason: 'still unsupported', applied: true }]);
     const plain = await run(happyScript());
     expect(plain.packet).toContain("JUDGES' NOTES");
     expect(plain.packet).not.toContain('written before the debate');
+  });
+
+  test('a Claude review is the last letter in the key', async () => {
+    const claudeReviewFile = path.join(tmp, 'claude.md');
+    fs.writeFileSync(claudeReviewFile, review('claude'));
+    const { packet } = await run(happyScript(), { claudeReviewFile });
+    expect(packet).toContain('only by letter: Review A = gemini, Review B = gpt, Review C = qwen, Review D = claude.\n\n');
   });
 });

@@ -234,18 +234,21 @@ function buildRevoteRepairPrompt({ errors, revote }) { return repair('re-vote', 
  * can assume it. A re-vote recipient qualified by disputing SOME bundled finding,
  * so its prior verdict on THIS finding is often 'agree' or 'neutral'.
  * @param {{outcomes: Array<{id, originalClaim, action, amendedClaim,
- *   priorVerdicts: Object<string,string>, revotes: Object<string,string>}>}} args
+ *   priorVerdicts: Object<string,string>, revotes: Object<string,string>,
+ *   revoteReasons?: Object<string,string>}>}} args `revoteReasons`: what a judge gave for its re-vote, keyed as `revotes`
  */
+// Named mutant "REASONRAW": print the reason without collapsing its whitespace; reddens tests/council/briefings-debate.test.js "a re-vote reason follows its vote on one line; a judge without one prints as before".
 function buildDebateAddendum({ outcomes }) {
   const blocks = outcomes.map(o => {
     const head = `- ${o.id}: "${o.originalClaim}" → ${o.action}`;
     const amended = o.action === 'amended' && o.amendedClaim ? `\n  Amended claim: "${o.amendedClaim}"` : '';
     const prior = o.priorVerdicts || {};
     const revotes = o.revotes || {};
+    const reasons = o.revoteReasons || {};
     const judges = Object.keys(revotes);
     const changes = judges.length
       ? '\n  Re-vote changes: ' + judges.map(
-        j => `${j}: ${prior[j] || 'no prior verdict'} → ${revotes[j]}`).join('; ')
+        j => `${j}: ${prior[j] || 'no prior verdict'} → ${revotes[j]}${reasons[j] ? ` ("${reasons[j].replace(/\s+/g, ' ').trim()}")` : ''}`).join('; ')
       : '\n  Re-vote changes: none';
     return head + amended + changes;
   }).join('\n');

@@ -681,7 +681,7 @@ complementary ones, or refuse the premise if the bench showed it unsound; state 
 which way each disagreement went; close with a RESIDUAL RISK section: everything the answer still
 depends on that was disputed, that a judge could not verify, or that was raised as a caveat or
 weakest point and left unresolved, even one everyone agreed with. If a task chair writes "none" while
-the judges could not verify a claim, the run says so in a note naming the claims. Then the final
+a claim could not be verified, the run says so in a note naming the claims. Then the final
 line, alone — `ANSWER: Converged` (the bench substantially agrees and the synthesis is
 well-supported), `ANSWER: Split` (material disagreement remains; the
 synthesis states both positions and what would settle them), or `ANSWER: Insufficient` (the bench's
