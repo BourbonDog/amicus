@@ -30,6 +30,7 @@ afterEach(() => { if (before === undefined) { delete process.env.PARALLEL_API_KE
 
 test('an engine that will not start: its own words, without the key', async () => {
   const err = Object.assign(new Error(PRINTED(KEY)), { code: 'EMADEUP' });
+  expect(err.stack).toContain(KEY); // Node writes the message into the stack too
   mockCreateOpencodeServer.mockRejectedValueOnce(err);
   const thrown = await startServer(OK).catch((e) => e);
   expect(thrown).toBe(err); // the same error, code and all
