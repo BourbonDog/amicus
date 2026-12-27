@@ -37,42 +37,41 @@
 const CHAIR_ANSWER_VALUES = ['Converged', 'Split', 'Insufficient'];
 
 /**
+ * What a RESIDUAL RISK section holds, for both instructions below. Defined by
+ * what the answer still rests on, not by the votes: a caveat everyone agreed
+ * with is still open (issue 378), and can exist with no claim at all. The
+ * "none" line keeps the instruction satisfiable on a bench with nothing open,
+ * where a bare demand for the section would invite invented risks (LC-10).
+ * The judges' notes are not named: that packet section can be absent.
+ */
+const RESIDUAL_RISK_CLOSE =
+  'RESIDUAL RISK section: everything your answer still depends on that was disputed, that ' +
+  'a judge could not verify, or that a response or a judge raised as a caveat or weakest ' +
+  'point and nobody resolved. Agreement does not settle a caveat: if everyone agreed that ' +
+  'something is untested, it belongs here. If nothing qualifies, write the single line ' +
+  '"RESIDUAL RISK: none — nothing this answer depends on is disputed, unverified or left ' +
+  'as an open caveat." Do not invent a risk to fill the section.';
+
+/**
  * The chair's opening instruction when the bench raised claims (the ordinary
  * case). Task mode asks for an ANSWER, not an assessment: the chair adopts,
- * merges or refuses, and the disputed claims its answer still rests on are
- * named in a RESIDUAL RISK section rather than left implicit.
- *
- * ⚠️ v4.9 fix round 2 (council C3) — the close carries an ESCAPE HATCH, and it
- * is the same lesson as the no-claims twin below, one bench-shape over. That
- * twin drops the section entirely because a bench that declared NO adjudicable
- * claims cannot have disputed any. But this instruction runs on the commoner
- * middle case: claims WERE raised and adjudicated, and every one of them was
- * concurred. "The claims peers disputed" then names the empty set, and the only
- * satisfiable reading of an unfollowable directive is to invent material —
- * LC-10 exactly. Naming the honest line is a satisfiable instruction for that
- * bench; deleting the section here is not an option, because unlike the twin
- * this template cannot know at composition time whether any dispute survived.
+ * merges or refuses, and what its answer still rests on unsettled is named in a
+ * RESIDUAL RISK section rather than left implicit.
  */
 const TASK_CHAIR_SYNTHESIS =
   'You are the council chair. Write the synthesized ANSWER across the responses, ' +
   'rankings, and adjudications below: adopt the strongest response, merge ' +
   'complementary ones, or refuse the premise if the bench showed it unsound. State ' +
   'the consensus, the disagreements and which way they went, and close the synthesis ' +
-  'with a RESIDUAL RISK section — the claims peers disputed that your answer still ' +
-  'depends on, or the single line "RESIDUAL RISK: none — no load-bearing claim was ' +
-  'disputed." when that is the truth.';
+  `with a ${RESIDUAL_RISK_CLOSE}`;
 
 /**
  * The chair's opening instruction when the bench declared no adjudicable claims
- * — the LC-10-shaped twin, and it carries that lesson twice.
- *
- * LC-10's rule is that an instruction whose only satisfiable reading is to
- * invent material must be REPLACED, never amended: the review twin swaps
- * CHAIR_TASK out entirely rather than appending a correction after it. Task
- * mode inherits that, and drops one thing more — the RESIDUAL RISK close. That
- * section is defined as "the claims peers disputed", which is precisely the set
- * a clean bench just declared empty; asking for it here would be the same
- * unfollowable directive in a new place.
+ * — the LC-10-shaped twin. LC-10's rule is that an instruction whose only
+ * satisfiable reading is to invent material must be REPLACED, never amended:
+ * the review twin swaps CHAIR_TASK out entirely, and task mode drops the
+ * adjudications clause the same way. The RESIDUAL RISK close stays: a caveat
+ * can exist without a claim, and "none" is an honest answer.
  */
 const TASK_CHAIR_SYNTHESIS_NO_CLAIMS =
   'You are the council chair. Write the synthesized ANSWER across the responses and ' +
@@ -82,7 +81,7 @@ const TASK_CHAIR_SYNTHESIS_NO_CLAIMS =
   'work and reported no discrete claim needing adjudication, which is a valid outcome ' +
   '— not a failed run. Synthesize on that basis: say what the responses actually ' +
   'establish and where the bench\'s agreement is thin, and do not manufacture disputes ' +
-  'to fill the sections below.';
+  `to fill the sections below. Close the synthesis with a ${RESIDUAL_RISK_CLOSE}`;
 
 /**
  * Pushed after the adjudications the chair is about to weigh (R8-style

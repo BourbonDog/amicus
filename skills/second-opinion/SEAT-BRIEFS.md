@@ -229,10 +229,13 @@ scale-independent). Only the phrase list and its gloss change:
 
 The task chair's synthesis instruction also differs: adopt the strongest response, merge
 complementary ones, or refuse the premise if the bench showed it unsound — then close the synthesis
-with a **RESIDUAL RISK** section naming the disputed claims the answer still depends on, or the
-single line `RESIDUAL RISK: none — no load-bearing claim was disputed.` when that is the truth.
-(Drop the RESIDUAL RISK close when the bench declared no claims at all: it is defined as "the claims
-peers disputed", and asking for it over an empty set is an unfollowable instruction.)
+with a **RESIDUAL RISK** section: everything the answer still depends on that was disputed, that a
+judge could not verify, or that a response or a judge raised as a caveat or weakest point and nobody
+resolved. Agreement does not settle a caveat: if everyone agreed that something is untested, it
+belongs here. If nothing qualifies, the chair writes the single line `RESIDUAL RISK: none — nothing
+this answer depends on is disputed, unverified or left as an open caveat.` and invents no risk to
+fill the section. (The close stays when the bench declared no claims at all: a caveat can exist
+without a claim.)
 
 **Orchestration note:** surface the chair's closing line — `VERDICT:` or `ANSWER:`, whichever the
 chair actually wrote — verbatim at the top of `report.md` and in the inline chat presentation of
