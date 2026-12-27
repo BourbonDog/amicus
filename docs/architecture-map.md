@@ -60,6 +60,7 @@ src/
 │   ├── report-lost-rows.js
 │   ├── report-md.js
 │   ├── report.js
+│   ├── residual-risk.js
 │   ├── run-assemble.js
 │   ├── run-budget.js
 │   ├── run-chair.js
@@ -755,6 +756,7 @@ evals/
 | `council/report-lost-rows.js` |  | `lostRowsOf()`, `lateErrorRowsOf()` |
 | `council/report-md.js` |  | `renderMd()` |
 | `council/report.js` |  | `buildReport()`, `toModel()`, `TIER_ORDER`, `SYMBOL`, `isSeatSpace()` |
+| `council/residual-risk.js` |  | `saysNoResidualRisk()`, `residualRiskNote()` |
 | `council/run-assemble.js` |  | `buildRunStatsEntry()`, `worseConformance()`, `buildTallyInput()`, `writeTallyFiles()`, `writeVerdictFiles()` |
 | `council/run-budget.js` |  | `createBudget()` |
 | `council/run-chair.js` |  | `runChair()`, `pickFallbackChair()`, `classifyChairAttempt()` |
