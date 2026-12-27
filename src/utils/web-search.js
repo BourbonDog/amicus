@@ -107,6 +107,7 @@ function withWebSearchVars(vars, fn, env = process.env) {
   try {
     return fn();
   } finally {
+    // Named mutant "NORESTORE": drop this loop; reddens "restores absent as absent" and the start tests.
     // `delete`, not `= undefined`: process.env would store the string 'undefined'.
     for (const [name, had, value] of saved) {
       if (had) { env[name] = value; } else { delete env[name]; }
