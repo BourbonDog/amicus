@@ -25,7 +25,7 @@ test.each([
   ['Parallel without a key', {}, undefined, 'Parallel, no key: free, with lower limits'],
   ['a blank variable is no key', { PARALLEL_API_KEY: ' ' }, undefined, 'Parallel, no key: free, with lower limits'],
   ['Parallel with a key', { PARALLEL_API_KEY: KEY }, undefined, 'Parallel, with your key: searches are billed to that Parallel account'],
-  ['Exa without a key', { PARALLEL_API_KEY: KEY }, setTo('exa'), 'Exa, no key (EXA_API_KEY is not set)'],
+  ['Exa without a key', { PARALLEL_API_KEY: KEY }, setTo('exa'), 'Exa, no key'],
   ['Exa with a key', { EXA_API_KEY: KEY }, setTo('exa'),
     'Exa, with the EXA_API_KEY from your environment. If a connection drops, the error can show that whole key to the model'],
   ['off in the config', {}, setTo('off'), 'off ("webSearch" is off in the amicus config)'],
@@ -34,6 +34,17 @@ test.each([
   const got = row(env, text);
   expect(got).toEqual({ id: 'web-search', name: 'Web search', status: 'ok', message, hint: null });
   expect(JSON.stringify(got)).not.toContain(KEY.slice(0, 8)); // not even a hint of it
+});
+
+// A local provider set up by an earlier version can hold its own key under the search service's name; the engine gets it under another.
+// Named mutant "PROVIDERKEYCOUNTS" (doctor-web-search-check.js): look at the environment alone.
+test.each([
+  ['PARALLEL_API_KEY', undefined, 'Parallel, no key: free, with lower limits'],
+  ['EXA_API_KEY', setTo('exa'), 'Exa, no key'],
+])('a local provider\'s key under %s is not a search key', (name, text, message) => {
+  if (text) { fs.writeFileSync(path.join(dir, 'config.json'), text); }
+  expect(evaluateWebSearch({ env: { [name]: KEY }, getConfigDir: () => dir, getLocalProviders: () => ({ lab: { apiKeyEnv: name } }) }))
+    .toMatchObject({ status: 'ok', message });
 });
 
 // Named mutant "PROBLEMOK" (doctor-web-search-check.js): status 'ok' whatever the problem.

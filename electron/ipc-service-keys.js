@@ -5,7 +5,7 @@
 'use strict';
 
 const { loadEnvEntries } = require('../src/utils/api-key-store');
-const { SERVICE_KEYS, saveServiceKey, removeServiceKey, validateServiceKey } = require('../src/utils/service-keys');
+const { SERVICE_KEYS, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey } = require('../src/utils/service-keys');
 const { blocksSave } = require('./ipc-keys');
 
 function createServiceKeys() {
@@ -20,6 +20,9 @@ function createServiceKeys() {
   return {
     /** The key the window's hint shows: the file's, else the environment's. For the main process only. */
     stored(id) {
+      // Nothing the hint does not show: the variable can hold a local provider's key, which is not Parallel's to see.
+      // Named mutant "TESTSANYVALUE": drop this line; reddens tests/electron/ipc-service-keys.test.js "a value that is not shown ...".
+      if (!readServiceKeyHints()[id]) { return ''; }
       const { envVar } = SERVICE_KEYS[id];
       return loadEnvEntries().get(envVar) || process.env[envVar] || '';
     },

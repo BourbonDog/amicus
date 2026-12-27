@@ -10,9 +10,11 @@ const path = require('path');
 
 const mockValidate = jest.fn();
 const mockSave = jest.fn();
+const mockRemove = jest.fn();
+const mockHints = jest.fn();
 jest.mock('../../src/utils/service-keys', () => ({
   ...jest.requireActual('../../src/utils/service-keys'), validateServiceKey: (...a) => mockValidate(...a),
-  saveServiceKey: (...a) => mockSave(...a),
+  saveServiceKey: (...a) => mockSave(...a), removeServiceKey: (...a) => mockRemove(...a), readServiceKeyHints: (...a) => mockHints(...a),
 }));
 // The sentences are the shared module's, and tested there. Here: that the window asks for them, and with what.
 jest.mock('../../src/utils/service-key-status', () => ({
@@ -45,7 +47,10 @@ beforeEach(() => {
   jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
   mockRefreshCatalog.mockClear();
   mockRemoveFromAuthJson.mockClear();
-  mockSave.mockReset().mockImplementation(jest.requireActual('../../src/utils/service-keys').saveServiceKey);
+  const real = jest.requireActual('../../src/utils/service-keys');
+  mockSave.mockReset().mockImplementation(real.saveServiceKey);
+  mockRemove.mockReset().mockImplementation(real.removeServiceKey);
+  mockHints.mockReset().mockImplementation(real.readServiceKeyHints);
   mockValidate.mockReset().mockResolvedValue({ valid: true, status: 200 });
 });
 afterEach(() => {
@@ -139,6 +144,14 @@ describe('Save & Test on the empty box', () => {
     expect(JSON.stringify(answer)).not.toContain(KEY);
   });
 
+  // Named mutant "TESTSANYVALUE" (ipc-service-keys.js): drop the hint check in `stored`.
+  test('a value that is not shown as a search key, such as a local provider\'s, is never sent to the service', async () => {
+    store(KEY);
+    mockHints.mockReturnValue({ parallel: false });
+    expect(await openWindow()('test-stored-key', 'parallel')).toMatchObject({ valid: false, error: 'No key is stored for this provider' });
+    expect(mockValidate).not.toHaveBeenCalled();
+  });
+
   test('nothing stored: nothing is tested', async () => {
     expect(await openWindow()('test-stored-key', 'parallel')).toMatchObject({ valid: false, error: 'No key is stored for this provider' });
     expect(mockValidate).not.toHaveBeenCalled();
@@ -146,6 +159,11 @@ describe('Save & Test on the empty box', () => {
 });
 
 describe('Remove', () => {
+  test('a removal the store refuses is reported with its reason', async () => {
+    mockRemove.mockReturnValueOnce({ success: false, error: 'the reason' });
+    expect(await openWindow()('remove-key', 'parallel')).toEqual({ success: false, error: 'the reason' });
+  });
+
   test('takes the key out of the store and leaves OpenCode\'s own file alone', async () => {
     store(KEY);
     expect(await openWindow()('remove-key', 'parallel')).toEqual({ success: true, message: 'Key removed', notes: [`removed, own ${KEY}`] });
