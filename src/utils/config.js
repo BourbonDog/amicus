@@ -88,7 +88,7 @@ function loadConfigForWrite() {
 /**
  * loadConfigForWrite() returns null for an unparseable file and callers do
  * `loadConfigForWrite() || {}` then saveConfig — so before overwriting, copy a
- * non-empty file that fails JSON.parse to config.json.corrupt-<ms>-<pid>-<hex>. Throws
+ * non-empty file that does not hold a JSON object to config.json.corrupt-<ms>-<pid>-<hex>. Throws
  * (refusing the write) if the file exists but cannot be read or copied.
  * Same idea as model-validator.js's malformed-config refusal, in one place.
  *

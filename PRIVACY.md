@@ -218,8 +218,8 @@ searches by default, and its local seats can search too.
 `amicus start`, `amicus fanout` and a task run with `--agent` are outside this setting. amicus sets
 no search variable for them: the engine's own search variables and its `OPENCODE_EXPERIMENTAL`
 switch decide, and models on the engine's own `opencode` and `opencode-go` providers are offered
-search without any variable. The variables and
-other rules are in [docs/configuration.md § Web search](./docs/configuration.md#web-search-websearch).
+search without any variable. The variables and other rules are in
+[docs/configuration.md § Web search](./docs/configuration.md#web-search-websearch).
 
 ## Update checks
 

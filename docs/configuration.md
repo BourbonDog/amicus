@@ -532,7 +532,8 @@ to stop searches in a run already going, abort it (`amicus abort <run id>`).
 | any other value, or a config file that is empty or that amicus cannot read | No search, and a `Notice:` says so. |
 
 When amicus has to replace an empty or broken config file, it cannot tell whether that file had search
-off, so the new file has `"webSearch": "off"` and a `Notice:` says so. Remove it to search again.
+off, so the new file has `"webSearch": "off"` and a `Notice:` says so. Remove that line to search
+again.
 
 The engine's search variables are `OPENCODE_ENABLE_PARALLEL`, `OPENCODE_ENABLE_EXA`, and the legacy
 `OPENCODE_EXPERIMENTAL_PARALLEL` and `OPENCODE_EXPERIMENTAL_EXA`. With no `webSearch` setting, they
@@ -546,8 +547,8 @@ count:
 - While search is on, `OPENCODE_WEBSEARCH_PROVIDER` (`exa` or `parallel`) picks the service. It is not
   one of the search variables: with none of them set, `exa` there only moves the default to Exa.
 - Do not leave a search variable or `OPENCODE_EXPERIMENTAL` empty, and write the value in lower case
-  (`off`, not `OFF`): otherwise the engine will not start. The one exception is an empty `OPENCODE_ENABLE_PARALLEL`, which
-  counts as not set when a council run searches by default.
+  (`off`, not `OFF`): otherwise the engine will not start. The one exception is an empty
+  `OPENCODE_ENABLE_PARALLEL`, which counts as not set when a council run searches by default.
 
 The `webSearch` setting wins over these variables. They must be real environment variables (for the
 MCP server, for example, the `env` block of the MCP client's configuration):
@@ -555,8 +556,8 @@ MCP server, for example, the `env` block of the MCP client's configuration):
 
 The setting governs council seats. `amicus start`, `amicus fanout` and a task run with `--agent` use
 the engine's own agents. amicus sets no search variable for them: the engine's search variables
-and `OPENCODE_EXPERIMENTAL` decide, and models on the engine's own `opencode` and `opencode-go` providers are offered search
-without any variable.
+and `OPENCODE_EXPERIMENTAL` decide, and models on the engine's own `opencode` and `opencode-go`
+providers are offered search without any variable.
 
 `--tools websearch` while search is off is refused before anything is launched. A search the service
 refuses (HTTP 429) is reported to the seat that asked; amicus does not switch to the other service.
