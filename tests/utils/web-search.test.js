@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const {
   resolveWebSearch, agentsMaySearch, withWebSearchVars, WEB_SEARCH_CONFIG_KEY,
-  webSearchNotice, webSearchOffNotice, webSearchRefusal,
+  webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote,
 } = require('../../src/utils/web-search');
 const { buildCouncilAgents } = require('../../src/council/seat-tools');
 
@@ -213,6 +213,15 @@ describe('the sentences', () => {
     expect(webSearchNotice('parallel', 'C:/c.json')).toBe('Notice: seats can search the web through Parallel (search.parallel.ai). Their search queries, which can quote your briefing or files they read, go there with a session id and the model\'s name. To turn web search off, set "webSearch": "off" in C:/c.json.');
     expect(webSearchNotice('exa', 'C:/c.json')).toBe('Notice: seats can search the web through Exa (mcp.exa.ai). Their search queries, which can quote your briefing or files they read, go there. To turn web search off, set "webSearch": "off" in C:/c.json.');
     expect(webSearchOffNotice('why')).toBe('Notice: web search is off for this run: why.');
+  });
+
+  it.each([
+    [{ service: 'parallel', source: 'default' }, 'Searches now use this key and are billed to that Parallel account.'],
+    [{ service: 'exa', source: 'env' }, 'The key is saved but not used: searches go to Exa. To use it, set "webSearch": "parallel" in C:/c.json.'],
+    [{ service: null, source: 'config', problem: VALUE_PROBLEM }, `The key is saved but not used: web search is off (${VALUE_PROBLEM}). To use it, set "webSearch": "parallel" in C:/c.json.`],
+    [{ service: null, source: 'env', problem: null }, 'The key is saved but not used: web search is off (this environment sets the engine\'s search variables to off). To use it, set "webSearch": "parallel" in C:/c.json.'],
+  ])('what a just-saved Parallel key does under %j', (resolved, note) => {
+    expect(webSearchKeyNote(resolved, 'C:/c.json')).toBe(note);
   });
 
   it.each([

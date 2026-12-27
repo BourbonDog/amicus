@@ -37,10 +37,10 @@ const { buildCouncilAgents } = require('../src/council/seat-tools');
 const searching = () => buildCouncilAgents({ tools: ['webfetch', 'websearch'] });
 const start = (agents, extra = {}) => startServer({
   agents,
-  ...extra,
   _hasOpencodeBinary: () => true,
   _prepareEngine: async () => {},
   _createOpencodeServer: mockCreateOpencodeServer,
+  ...extra,
   _createClient: mockCreateOpencodeClient,
 });
 const writeConfig = (value) => {
@@ -65,6 +65,27 @@ describe('startServer sets the engine search variables around the synchronous sp
     await start(searching());
     expect(seen).toStrictEqual([{ OPENCODE_ENABLE_PARALLEL: '1' }]);
     expect(present()).toStrictEqual({});
+  });
+
+  // Issue 377. The SDK spreads process.env into the spawn at this call (tests/opencode-client-sdk-spawn-timing.test.js).
+  // Named mutant "SERVICEKEYNOTLOADED": env-loader.js :: fillUnset without the service names; this goes red.
+  it('a Parallel key saved by one process is in the environment the next one spawns the engine with', async () => {
+    const before = process.env.PARALLEL_API_KEY;
+    let atSpawn;
+    jest.doMock('../src/utils/auth-json', () => ({ readAuthJsonKeys: () => ({}) })); // never the real auth.json
+    try {
+      const store = require('../src/utils/service-keys');
+      expect(path.dirname(require('../src/utils/api-key-store').getEnvPath())).toBe(process.env.AMICUS_ENV_DIR);
+      store.saveServiceKey('parallel', 'fake-saved');
+      delete process.env.PARALLEL_API_KEY; // the next process starts without it
+      require('../src/utils/env-loader').loadCredentials();
+      await start(searching(), { _createOpencodeServer: () => { atSpawn = process.env.PARALLEL_API_KEY; return mockCreateOpencodeServer(); } });
+      store.removeServiceKey('parallel');
+    } finally {
+      jest.dontMock('../src/utils/auth-json');
+      if (before === undefined) { delete process.env.PARALLEL_API_KEY; } else { process.env.PARALLEL_API_KEY = before; }
+    }
+    expect(atSpawn).toBe('fake-saved');
   });
 
   // Named mutant "ALWAYSSEARCH": drop the agentsMaySearch condition; both rows go red.

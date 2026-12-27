@@ -423,6 +423,7 @@ src/
 │   ├── same-name-notice.js  # A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses.
 │   ├── secret-patterns.js  # The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
 │   ├── server-setup.js  # Server Setup Utilities
+│   ├── service-keys.js  # Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search.
 │   ├── session-abort.js  # Session abort utilities: signal handler installation and terminal metadata writes.
 │   ├── session-index-prune.js
 │   ├── session-index-tmp-sweep.js
@@ -471,6 +472,7 @@ src/
 ├── cli-handlers-fanout.js  # CLI handler for the fanout command (multi-model parallel runs).
 ├── cli-handlers-init.js  # `amicus init [--claude] [--desktop] [--json]` (v4.2 §4.8, C2). Re-runs the
 ├── cli-handlers-key-local.js  # amicus key <localId> — bearer lifecycle for a config-defined local /
+├── cli-handlers-key-service.js  # `amicus key parallel` (save, or --remove), `amicus key exa` (why there is none), and the "Web search:" block of `amicus key` (issue 377).
 ├── cli-handlers-pack.js
 ├── cli-handlers-provider.js  # `amicus provider add|list|test|remove` (v4.2 §4.6): configure local /
 ├── cli-handlers-resume-continue.js  # CLI Resume/Continue Handlers (B21-rest extraction)
@@ -673,6 +675,7 @@ evals/
 | `cli-handlers-fanout.js` | CLI handler for the fanout command (multi-model parallel runs). | `handleFanout()` |
 | `cli-handlers-init.js` | `amicus init [--claude] [--desktop] [--json]` (v4.2 §4.8, C2). Re-runs the | `handleInit()` |
 | `cli-handlers-key-local.js` | amicus key <localId> — bearer lifecycle for a config-defined local / | `handleLocalKey()`, `formatLocalKeyList()`, `maskKey()` |
+| `cli-handlers-key-service.js` | `amicus key parallel` (save, or --remove), `amicus key exa` (why there is none), and the "Web search:" block of `amicus key` (issue 377). | `isServiceKeyCommand()`, `handleServiceKey()`, `formatServiceKeyList()` |
 | `cli-handlers-pack.js` |  | `handlePack()` |
 | `cli-handlers-provider.js` | `amicus provider add|list|test|remove` (v4.2 §4.6): configure local / | `handleProvider()`, `isLoopbackUrl()`, `isPlaintextRemote()` |
 | `cli-handlers-resume-continue.js` | CLI Resume/Continue Handlers (B21-rest extraction) | `handleResume()`, `handleContinue()` |
@@ -1111,6 +1114,7 @@ evals/
 | `utils/same-name-notice.js` | A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses. | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `ensurePortAvailable()` |
+| `utils/service-keys.js` | Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search. | `SERVICE_KEYS`, `isServiceKey()`, `readServiceKeyHints()`, `saveServiceKey()`, `removeServiceKey()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()`, `IDLE_BACKSTOP_REASON` |
 | `utils/session-index-prune.js` |  | `listStaleSessionIndexEntries()`, `pruneStaleSessionIndexEntries()`, `evaluateSessionIndexPrune()` |
 | `utils/session-index-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionIndexTmpFiles()`, `unlinkSessionIndexTmp()`, `evaluateSessionIndexTmpSweep()` |

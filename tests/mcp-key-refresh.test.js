@@ -25,7 +25,7 @@ beforeEach(() => {
   const { PROVIDER_ENV_MAP } = require('../src/utils/api-key-store');
   realEnv = process.env;
   process.env = { ...realEnv, AMICUS_ENV_DIR: tmp, AMICUS_PROJECT_DIR: tmp };
-  for (const name of [...Object.values(PROVIDER_ENV_MAP), 'GEMINI_API_KEY', 'AMICUS_SHARED_SERVER']) { delete process.env[name]; }
+  for (const name of [...Object.values(PROVIDER_ENV_MAP), 'GEMINI_API_KEY', 'PARALLEL_API_KEY', 'AMICUS_SHARED_SERVER']) { delete process.env[name]; }
   expect(require('../src/utils/api-key-store').getEnvPath()).toBe(path.join(tmp, '.env'));
 });
 afterEach(() => {
@@ -110,6 +110,39 @@ describe('callTool re-reads the keys first', () => {
       setKey('fake-new');
       await start();
       expect(spawn.mock.calls.map((c) => c[2].env[VAR])).toEqual(['fake-old', 'fake-new']);
+    });
+  });
+});
+
+// Issue 377: the search key of `amicus key parallel`, saved, replaced and removed by another process (the store writes the file only).
+describe('a saved Parallel key in a running server', () => {
+  const SEARCH = 'PARALLEL_API_KEY';
+  const file = () => path.join(tmp, '.env');
+  const store = () => jest.requireActual('../src/utils/env-raw-store');
+  const STEPS = [
+    [() => store().upsertEnvLine(file(), SEARCH, 'fake-old'), 'fake-old'],
+    [() => store().upsertEnvLine(file(), SEARCH, 'fake-new'), 'fake-new'],
+    [() => store().deleteEnvLine(file(), SEARCH), undefined],
+  ];
+
+  // Named mutant SERVICEKEYNOTLOADED: env-loader.js :: fillUnset without the service names; reddens both.
+  test('reaches the next spawned child each time', async () => {
+    process.env.AMICUS_SHARED_SERVER = '0';
+    await withServer(async ({ start, spawn }) => {
+      for (const [change] of STEPS) { change(); await start(); }
+      expect(spawn.mock.calls.map((c) => c[2].env[SEARCH])).toEqual(STEPS.map(([, value]) => value));
+    });
+  });
+
+  test('replaces an idle shared engine each time, started with the key as it is now', async () => {
+    await withServer(async ({ start, spawn, engine }) => {
+      const startedWith = [];
+      const boot = engine.start;
+      engine.start = () => { startedWith.push(process.env[SEARCH]); return boot(); };
+      for (const [change] of STEPS) { change(); await start(); await drain(); }
+      expect(startedWith).toEqual(STEPS.map(([, value]) => value));
+      expect(engine.servers.map((s) => s.close.mock.calls.length)).toEqual([1, 1, 0]);
+      expect(spawn).not.toHaveBeenCalled();
     });
   });
 });

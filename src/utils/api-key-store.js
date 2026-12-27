@@ -18,7 +18,7 @@ const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('./provider-registry');
 // below so `require('./api-key-store').isTestWriteToRealKeyStore` keeps working.
 const {
   saveRawEnv, removeRawEnv, upsertEnvLine, deleteEnvLine,
-  isBlankSecret, isTestWriteToRealKeyStore, assertNotTestWriteToRealKeyStore,
+  isBlankSecret, maskKey, isTestWriteToRealKeyStore, assertNotTestWriteToRealKeyStore,
 } = require('./env-raw-store');
 
 /** Get the path to the .env file */
@@ -138,10 +138,7 @@ function readApiKeyHints(entries = loadEnvEntries()) {
   const result = { openrouter: false, google: false, openai: false, anthropic: false, deepseek: false };
   for (const [provider, envVar] of Object.entries(PROVIDER_ENV_MAP)) {
     const key = resolveKeyValue(entries, envVar);
-    if (key) {
-      const visible = key.slice(0, 8);
-      result[provider] = visible + '\u2022'.repeat(Math.max(0, Math.min(key.length - 8, 12)));
-    }
+    if (key) { result[provider] = maskKey(key); }
   }
   return result;
 }

@@ -7,7 +7,7 @@
  * false); else the user's own engine search variables, left as they are; else Parallel. A setting
  * that cannot be read or understood, or an empty config file, means no search.
  *
- * The three sentences about it live here (one home).
+ * The sentences about it live here (one home).
  */
 'use strict';
 
@@ -140,15 +140,29 @@ function webSearchOffNotice(problem) {
   return `Notice: web search is off for this run: ${problem}.`;
 }
 
-/** @param {{source: string, problem: string|null}} resolved an off resolution @param {string} configPath */
-function webSearchRefusal(resolved, configPath) {
-  const why = resolved.problem || (resolved.source === 'config'
+/** @param {{source: string, problem: string|null}} resolved an off resolution @returns {string} why it is off */
+function offReason(resolved) {
+  return resolved.problem || (resolved.source === 'config'
     ? `"${WEB_SEARCH_CONFIG_KEY}" is off in the amicus config`
     : 'this environment sets the engine\'s search variables to off');
-  return `--tools websearch: web search is off (${why}); nothing was launched. To turn it on, set "${WEB_SEARCH_CONFIG_KEY}": "parallel" or "exa" in ${configPath}`;
+}
+
+/**
+ * What a Parallel key that was just saved does now: saving one never changes the setting (issue 377).
+ * @param {{service: string|null, source: string, problem: string|null}} resolved @param {string} configPath @returns {string}
+ */
+function webSearchKeyNote(resolved, configPath) {
+  if (resolved.service === 'parallel') { return 'Searches now use this key and are billed to that Parallel account.'; }
+  const why = resolved.service ? 'searches go to Exa' : `web search is off (${offReason(resolved)})`;
+  return `The key is saved but not used: ${why}. To use it, set "${WEB_SEARCH_CONFIG_KEY}": "parallel" in ${configPath}.`;
+}
+
+/** @param {{source: string, problem: string|null}} resolved an off resolution @param {string} configPath */
+function webSearchRefusal(resolved, configPath) {
+  return `--tools websearch: web search is off (${offReason(resolved)}); nothing was launched. To turn it on, set "${WEB_SEARCH_CONFIG_KEY}": "parallel" or "exa" in ${configPath}`;
 }
 
 module.exports = {
   WEB_SEARCH_CONFIG_KEY, resolveWebSearch, agentsMaySearch, withWebSearchVars,
-  webSearchNotice, webSearchOffNotice, webSearchRefusal,
+  webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote,
 };

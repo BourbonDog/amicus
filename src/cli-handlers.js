@@ -13,6 +13,7 @@ const { handleAbort } = require('./cli-handlers-abort');
 // handleKey's local-provider branch (v4.2 Task 11) lives in its own module for
 // the same reason — this file had no headroom left for the new bearer flow.
 const { handleLocalKey, formatLocalKeyList } = require('./cli-handlers-key-local');
+const { isServiceKeyCommand, handleServiceKey, formatServiceKeyList } = require('./cli-handlers-key-service');
 
 /**
  * Handle 'amicus setup' command
@@ -145,6 +146,7 @@ async function handleKey(args) {
     if (Object.keys(localProviders).length > 0) {
       for (const line of formatLocalKeyList(localProviders, loadEnvEntries())) { console.log(line); }
     }
+    for (const line of formatServiceKeyList()) { console.log(line); }
     console.log('');
     return;
   }
@@ -159,6 +161,8 @@ async function handleKey(args) {
   if (Object.prototype.hasOwnProperty.call(localProviders, provider)) {
     return handleLocalKey(localProviders[provider], provider, args);
   }
+  // After the local branch: a local provider named `parallel` or `exa` keeps the command.
+  if (isServiceKeyCommand(provider)) { return handleServiceKey(provider, args); }
 
   // Validate provider. hasOwnProperty guard (same prototype-chain bug class the
   // local-provider branch above guards against): a bare PROVIDER_ENV_MAP[provider]
@@ -167,7 +171,7 @@ async function handleKey(args) {
   // 'constructor' as a known direct vendor and crash later in validateApiKey
   // instead of reporting Unknown provider (caught by this task's own test suite).
   if (!Object.prototype.hasOwnProperty.call(PROVIDER_ENV_MAP, provider)) {
-    console.error(`Error: Unknown provider "${provider}". Known providers: ${Object.keys(PROVIDER_ENV_MAP).join(', ')}`);
+    console.error(`Error: Unknown provider "${provider}". Known providers: ${Object.keys(PROVIDER_ENV_MAP).join(', ')}. Web search key: parallel`);
     process.exit(1);
   }
 
