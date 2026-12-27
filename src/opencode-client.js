@@ -875,8 +875,13 @@ async function startServer(options = {}) {
   // other OpenCode on the machine shares (utils/engine-db.js says why and what was measured). Same
   // set-around-the-synchronous-spawn pattern as the two flags above. `engineDb` was normalized at the top.
   const { withEngineDb } = require('./utils/engine-db');
+  // #376: an engine whose agents may search gets the search variables too, the same way
+  // (utils/web-search.js). Any other engine gets none from amicus.
+  const { resolveWebSearch, agentsMaySearch, withWebSearchVars } = require('./utils/web-search');
+  const searchVars = agentsMaySearch(options.agents) ? resolveWebSearch().vars : {};
   const sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
-    () => withOutputTokenFlag(outputBudget, () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions)))));
+    () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(searchVars,
+      () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))))));
   const { logger } = require('./utils/logger');
   logger.debug('OpenCode server started', {
     startMs: Date.now() - startedAt,

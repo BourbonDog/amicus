@@ -100,6 +100,7 @@ Integration tests verify source-level invariants without mocking. They read actu
 |-----------|-----------------|
 | `spawn-pipe-deadlock.integration.test.js` | `spawnSidecarProcess()` in `src/mcp-server.js` uses `ignore` (not `pipe`) for stdio, no `detached: true`, uses `child.unref()` |
 | `probe-flag-canary.integration.test.js` | Engine honours `OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX` on the wire (five `scripts/probe-max-tokens.js` rows: A, C3, K6, K12, K13, in the probe's own keyless sandbox; ~15 s, zero spend). The pinned engine's reading of the flag `outputBudget` relies on above 32,000 — an engine bump that drops it turns CI's keyless job red |
+| `probe-web-search-canary.integration.test.js` | The pinned engine offers `websearch` on the wire to a searching seat of an engine amicus started, and not to a `webfetch` seat, `council-support`, or a seat under `OPENCODE_ENABLE_PARALLEL=0` (`scripts/probe-web-search.js`, in the keyless sandbox; two engine starts, zero spend, no search sent) |
 | `electron-headless-mode.test.js` | `electron/main.js` gates `mainWindow.show()` behind `AMICUS_HEADLESS_TEST` env var |
 
 These tests catch regressions in critical spawn/process configuration that would be hard to debug in production.

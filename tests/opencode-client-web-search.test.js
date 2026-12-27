@@ -1,0 +1,104 @@
+'use strict';
+
+/**
+ * #376: startServer hands the engine's search variables to the spawn of an engine whose seats may
+ * search, and to nothing else. Harness as in tests/opencode-client-output-flag.test.js; the engine
+ * side is tests/probe-web-search-canary.integration.test.js.
+ */
+
+const NAMES = ['OPENCODE_ENABLE_PARALLEL', 'OPENCODE_EXPERIMENTAL_PARALLEL', 'OPENCODE_ENABLE_EXA',
+  'OPENCODE_EXPERIMENTAL_EXA', 'OPENCODE_EXPERIMENTAL', 'OPENCODE_WEBSEARCH_PROVIDER'];
+const present = () => Object.fromEntries(NAMES.filter((n) => process.env[n] !== undefined).map((n) => [n, process.env[n]]));
+
+const seen = [];
+let reject = false;
+const mockCreateOpencodeClient = jest.fn(() => ({ session: {} }));
+const mockCreateOpencodeServer = jest.fn(async () => {
+  seen.push(present());
+  if (reject) { throw new Error('spawn refused'); }
+  return { url: 'http://127.0.0.1:4096', close: jest.fn() };
+});
+
+jest.mock('@opencode-ai/sdk', () => ({
+  createOpencodeClient: mockCreateOpencodeClient,
+  createOpencodeServer: mockCreateOpencodeServer,
+}), { virtual: true });
+
+jest.mock('../src/utils/logger', () => ({
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
+}));
+
+const fs = require('fs');
+const path = require('path');
+const { getConfigPath } = require('../src/utils/config');
+const { startServer } = require('../src/opencode-client');
+const { buildCouncilAgents } = require('../src/council/seat-tools');
+
+const searching = () => buildCouncilAgents({ tools: ['webfetch', 'websearch'] });
+const start = (agents) => startServer({
+  agents,
+  _hasOpencodeBinary: () => true,
+  _prepareEngine: async () => {},
+  _createOpencodeServer: mockCreateOpencodeServer,
+  _createClient: mockCreateOpencodeClient,
+});
+const writeConfig = (value) => {
+  fs.mkdirSync(path.dirname(getConfigPath()), { recursive: true });
+  fs.writeFileSync(getConfigPath(), JSON.stringify({ webSearch: value }));
+};
+
+describe('startServer sets the engine search variables around the synchronous spawn', () => {
+  const ambient = present();
+  const clear = () => { for (const n of NAMES) { delete process.env[n]; } };
+
+  beforeEach(() => {
+    seen.length = 0;
+    reject = false;
+    clear();
+    fs.rmSync(getConfigPath(), { force: true });
+  });
+  afterAll(() => { clear(); Object.assign(process.env, ambient); });
+
+  // Named mutant "NOSEARCHVARS": drop the withWebSearchVars wrapper; this goes red.
+  it('seats that may search, nothing set: Parallel is on at the call and absent after', async () => {
+    await start(searching());
+    expect(seen).toStrictEqual([{ OPENCODE_ENABLE_PARALLEL: '1' }]);
+    expect(present()).toStrictEqual({});
+  });
+
+  // Named mutant "ALWAYSSEARCH": drop the agentsMaySearch condition; both rows go red.
+  it.each([
+    ['seats without websearch', buildCouncilAgents({ tools: ['webfetch'] })],
+    ['no agents at all', undefined],
+  ])('%s: no search variable at the call', async (_label, agents) => {
+    await start(agents);
+    expect(seen).toStrictEqual([{}]);
+  });
+
+  it('an exported OPENCODE_ENABLE_EXA is left as it is, and Parallel is not set', async () => {
+    process.env.OPENCODE_ENABLE_EXA = '1';
+    await start(searching());
+    expect(seen).toStrictEqual([{ OPENCODE_ENABLE_EXA: '1' }]);
+    expect(present()).toStrictEqual({ OPENCODE_ENABLE_EXA: '1' });
+  });
+
+  it('config "off": nothing is set', async () => {
+    writeConfig('off');
+    await start(searching());
+    expect(seen).toStrictEqual([{}]);
+  });
+
+  it('config "exa": both Exa variables are set for the call only', async () => {
+    writeConfig('exa');
+    await start(searching());
+    expect(seen).toStrictEqual([{ OPENCODE_ENABLE_EXA: '1', OPENCODE_WEBSEARCH_PROVIDER: 'exa' }]);
+    expect(present()).toStrictEqual({});
+  });
+
+  it('a rejected start still restores', async () => {
+    reject = true;
+    await expect(start(searching())).rejects.toThrow('spawn refused');
+    expect(seen).toStrictEqual([{ OPENCODE_ENABLE_PARALLEL: '1' }]);
+    expect(present()).toStrictEqual({});
+  });
+});
