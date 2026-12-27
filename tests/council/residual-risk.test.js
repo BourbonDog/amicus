@@ -30,9 +30,8 @@ describe('saysNoResidualRisk', () => {
     ['a heading followed by that line', HEADING_THEN_LINE],
     ['bold, with the word on the next line', '**Residual Risk**\n\nNone.'],
     ['a repeated heading with a bare none', '## RESIDUAL RISK\n\n**RESIDUAL RISK:** none'],
-    // Named mutant "RISKSFIRST": drop the first `s?`; reddens "%s is read as none" here.
+    // Named mutant "RISKSPLURAL": drop both `s?`; reddens tests/council/residual-risk.test.js "%s is read as none".
     ['the plural, on one line', 'RESIDUAL RISKS: none.'],
-    // Named mutant "RISKSSECOND": drop the second `s?`; reddens "%s is read as none" here.
     ['the plural, repeated under a heading', '## RESIDUAL RISK\n\nRESIDUAL RISKS: none'],
   ])('%s is read as none', (_n, text) => {
     expect(saysNoResidualRisk(`Synthesis.\n\n${text}\n\nANSWER: Converged`)).toBe(true);
