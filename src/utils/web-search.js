@@ -164,5 +164,5 @@ function webSearchRefusal(resolved, configPath) {
 
 module.exports = {
   WEB_SEARCH_CONFIG_KEY, resolveWebSearch, agentsMaySearch, withWebSearchVars,
-  webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote,
+  webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote, offReason,
 };

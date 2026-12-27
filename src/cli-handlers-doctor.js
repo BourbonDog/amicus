@@ -182,8 +182,8 @@ async function runDoctorChecks(depsOverride = {}) {
   checks.push(guard('curated-pins', 'Shipped pins', () => curatedPinsCheck.evaluateCuratedPins(d))); // #238 Phase 2: the owner-mode reset, one doctor away
   checks.push(guard('seat-promotion', 'Reasoning-only seats', () => require('./council/doctor-seat-promotion').evaluateSeatPromotion(d))); // #257 r3 C2: warn-only; required here, not at the top, because this file is at 298/300
   checks.push(...require('./utils/doctor-opencode-checks').rows(d, guard)); // issue 364: 'engine-db', 'opencode-config'
-  checks.push(guard('anthropic-base-url', 'ANTHROPIC_BASE_URL',
-    () => baseUrlCheck.evaluateAnthropicBaseUrl(d)));
+  checks.push(guard('anthropic-base-url', 'ANTHROPIC_BASE_URL', () => baseUrlCheck.evaluateAnthropicBaseUrl(d)));
+  checks.push(guard('web-search', 'Web search', () => require('./utils/doctor-web-search-check').evaluateWebSearch(d))); // issue 377
 
   checks.push(guard('opencode-bin', 'OpenCode binary', () => (
     d.hasOpencodeBinary()

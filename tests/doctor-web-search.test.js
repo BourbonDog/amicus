@@ -1,0 +1,55 @@
+'use strict';
+
+/** Issue 377: doctor's "Web search" row. Every key here is made up. */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const https = require('https');
+const { evaluateWebSearch } = require('../src/utils/doctor-web-search-check');
+const { makeBaseDeps } = require('./helpers/doctor-base-deps');
+
+const KEY = 'made-up-key-of-letters';
+
+let dir;
+beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-search-')); });
+afterEach(() => { jest.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+/** The row for this environment and this config.json text (undefined: no file). */
+function row(env, text) {
+  if (text !== undefined) { fs.writeFileSync(path.join(dir, 'config.json'), text); }
+  return evaluateWebSearch({ env, getConfigDir: () => dir });
+}
+const setTo = (value) => JSON.stringify({ webSearch: value });
+
+test.each([
+  ['Parallel without a key', {}, undefined, 'Parallel, no key: free, with lower limits'],
+  ['a blank variable is no key', { PARALLEL_API_KEY: ' ' }, undefined, 'Parallel, no key: free, with lower limits'],
+  ['Parallel with a key', { PARALLEL_API_KEY: KEY }, undefined, 'Parallel, with your key: searches are billed to that Parallel account'],
+  ['Exa without a key', { PARALLEL_API_KEY: KEY }, setTo('exa'), 'Exa, no key (EXA_API_KEY is not set)'],
+  ['Exa with a key', { EXA_API_KEY: KEY }, setTo('exa'),
+    'Exa, with the EXA_API_KEY from your environment. If a connection drops, the error can show that whole key to the model'],
+  ['off in the config', {}, setTo('off'), 'off ("webSearch" is off in the amicus config)'],
+  ['off in the environment', { OPENCODE_ENABLE_EXA: '0' }, undefined, 'off (this environment sets the engine\'s search variables to off)'],
+])('%s is ok', (_label, env, text, message) => {
+  const got = row(env, text);
+  expect(got).toEqual({ id: 'web-search', name: 'Web search', status: 'ok', message, hint: null });
+  expect(JSON.stringify(got)).not.toContain(KEY.slice(0, 8)); // not even a hint of it
+});
+
+// Named mutant "PROBLEMOK" (doctor-web-search-check.js): status 'ok' whatever the problem.
+test.each([
+  ['not JSON', '{', 'the amicus config could not be read'],
+  ['empty', '', 'the amicus config file is empty'],
+  ['an unknown value', setTo('google'), 'webSearch in the amicus config must be "parallel", "exa" or "off"'],
+])('off because the config is %s: a warning that names the file to fix', (_label, text, problem) => {
+  expect(row({}, text)).toMatchObject({ status: 'warn', message: `off: ${problem}`, hint: expect.stringContaining(path.join(dir, 'config.json')) });
+});
+
+test('doctor shows the row, and it asks nothing of the network', async () => {
+  const request = jest.spyOn(https, 'request');
+  const { runDoctorChecks } = require('../src/cli-handlers-doctor');
+  const rows = await runDoctorChecks(makeBaseDeps({ getConfigDir: () => dir }));
+  expect(rows.filter((r) => r.id === 'web-search')).toEqual([expect.objectContaining({ name: 'Web search', status: 'ok' })]);
+  expect(rows.map((r) => r.id)).toContain('anthropic-base-url');
+  expect(request).not.toHaveBeenCalled();
+});
