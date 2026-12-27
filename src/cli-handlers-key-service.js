@@ -5,10 +5,10 @@
 'use strict';
 
 const {
-  SERVICE_KEYS, isServiceKey, serviceKeyHolder, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey,
+  SERVICE_KEYS, isServiceKey, serviceKeyHolder, serviceKeyRefusal, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey,
 } = require('./utils/service-keys');
 const { ownEnvironmentKey, savedKeyNotes, removedKeyNotes } = require('./utils/service-key-status');
-const { heldKeyProblem } = require('./utils/web-search');
+const { readAmicusConfig } = require('./utils/web-search');
 
 const EXA_REFUSAL = [
   'Error: amicus does not save an Exa key. The engine it uses puts that key in the request address, so a dropped connection shows the whole key to the model.',
@@ -21,9 +21,11 @@ const isServiceKeyCommand = (id) => id === 'exa' || isServiceKey(id);
 
 /** @param {{parallel: string|false}} [hints] @returns {string[]} the lines `amicus key` ends with */
 function formatServiceKeyList(hints = readServiceKeyHints()) {
+  const { problem, file } = readAmicusConfig();
   return ['', 'Web search:', ...Object.entries(hints).map(([id, hint]) => {
     const holder = serviceKeyHolder(id);
-    const unset = `✗  not set${holder ? ` (local provider '${holder}' uses ${SERVICE_KEYS[id].envVar})` : ''}`;
+    const unset = problem ? `✗  cannot tell: ${problem} (${file})`
+      : `✗  not set${holder ? ` (local provider '${holder}' uses ${SERVICE_KEYS[id].envVar})` : ''}`;
     return `  ${id.padEnd(12)} ${hint ? `✓  ${hint}` : unset}`;
   })];
 }
@@ -41,8 +43,8 @@ async function handleServiceKey(id, args) {
   // Never the typed key in the answer, whatever came after `exa`.
   if (id === 'exa') { return fail(EXA_REFUSAL); }
   const { envVar, keysUrl } = SERVICE_KEYS[id];
-  const holder = serviceKeyHolder(id);
-  if (holder) { return fail(`Error: ${heldKeyProblem(id, holder)}. Nothing was changed.`); }
+  const refusal = serviceKeyRefusal(id);
+  if (refusal) { return fail(`Error: ${refusal}. Nothing was changed.`); }
   // Named mutant "OWNKEYIGNORED": own = null; reddens tests/cli-key-service.test.js "... wins on every later run ...".
   const own = ownEnvironmentKey(id);
 

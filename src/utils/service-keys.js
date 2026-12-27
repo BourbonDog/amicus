@@ -9,7 +9,7 @@
 const { loadEnvEntries } = require('./api-key-store');
 const { probeEndpoint } = require('./api-key-validation');
 const { saveRawEnv, removeRawEnv, isBlankSecret, maskKey } = require('./env-raw-store');
-const { SERVICE_KEY_VARS, keyHolder, heldKeyProblem } = require('./web-search');
+const { SERVICE_KEY_VARS, readAmicusConfig, keyHolder, heldKeyProblem } = require('./web-search');
 
 const SERVICE_KEYS = Object.freeze({
   parallel: Object.freeze({ envVar: SERVICE_KEY_VARS.parallel, label: 'Parallel (web search)', keysUrl: 'https://platform.parallel.ai' }),
@@ -35,18 +35,34 @@ const unknown = (id) => ({ success: false, error: `Unknown service: ${id}` });
 
 /** @param {string} id @returns {string|null} the local provider that keeps its own key in this service's variable */
 function serviceKeyHolder(id) {
-  return isServiceKey(id) ? keyHolder((require('./config').loadConfig() || {}).providers, id) : null;
+  return isServiceKey(id) ? keyHolder((readAmicusConfig().config || {}).providers, id) : null;
 }
 
 /**
- * Change the stored key of a service with `change(envVar)`, unless the variable holds a local provider's key. A value the
+ * Why this service's key can not be tested, saved, removed or shown now, or null: a local provider keeps its own key under
+ * that name, or the config that would say so cannot be read.
+ * Named mutant "UNKNOWNISNONE": ignore `problem`; reddens tests/service-keys-unreadable-config.test.js.
+ * @param {string} id one isServiceKey accepts @returns {string|null}
+ */
+function serviceKeyRefusal(id) {
+  const { config, problem, file } = readAmicusConfig();
+  if (problem) {
+    return `${problem} (${file}), so amicus cannot tell whether a local provider keeps its own key under ${SERVICE_KEYS[id].envVar}. ` +
+      'Correct that file, then try again';
+  }
+  const holder = keyHolder((config || {}).providers, id);
+  return holder && heldKeyProblem(id, holder);
+}
+
+/**
+ * Change the stored key of a service with `change(envVar)`, unless serviceKeyRefusal says no. A value the
  * user set in the environment stays there: it wins, now as on every later run.
- * Named mutants "HELDOVERWRITTEN": drop the holder check. "OWNLOST": drop the line that puts `own` back. Both redden tests/service-keys.test.js.
+ * Named mutants "HELDOVERWRITTEN": drop the refusal. "OWNLOST": drop the line that puts `own` back. Both redden tests/service-keys.test.js.
  */
 function changeServiceKey(id, change) {
   if (!isServiceKey(id)) { return unknown(id); }
-  const holder = serviceKeyHolder(id);
-  if (holder) { return { success: false, error: heldKeyProblem(id, holder) }; }
+  const refusal = serviceKeyRefusal(id);
+  if (refusal) { return { success: false, error: refusal }; }
   const { envVar } = SERVICE_KEYS[id];
   const own = require('./service-key-status').ownEnvironmentKey(id); // lazy: it loads this module
   const result = change(envVar);
@@ -57,18 +73,18 @@ function changeServiceKey(id, change) {
 /**
  * @param {Map<string, string>} [entries] an earlier loadEnvEntries() result
  * @returns {{parallel: string|false}} masked; the file wins over the environment, as in readApiKeyHints; false when the key
- *   there is a local provider's (serviceKeyHolder)
+ *   there is, or may be, a local provider's (serviceKeyRefusal)
  */
 function readServiceKeyHints(entries = loadEnvEntries()) {
   return Object.fromEntries(Object.entries(SERVICE_KEYS).map(([id, { envVar }]) => {
     const key = entries.get(envVar) || process.env[envVar];
-    return [id, key && !serviceKeyHolder(id) ? maskKey(key) : false];
+    return [id, key && !serviceKeyRefusal(id) ? maskKey(key) : false];
   }));
 }
 
 /**
- * Save a key to the amicus .env and process.env. It is NOT tested here: call validateServiceKey first. Refused while a local
- * provider keeps its key in the variable. Throws when the file cannot be read or written, as saveApiKey does.
+ * Save a key to the amicus .env and process.env. It is NOT tested here: call validateServiceKey first. Refused when
+ * serviceKeyRefusal says so. Throws when the file cannot be read or written, as saveApiKey does.
  * @param {string} id @param {string} key @param {object} [deps] see isTestWriteToRealKeyStore
  * @returns {{success: boolean, error?: string}}
  */
@@ -81,13 +97,15 @@ function removeServiceKey(id, deps) {
   return changeServiceKey(id, (envVar) => removeRawEnv(envVar, deps));
 }
 
-/** Test a key with one free request. Always resolves, with the shape validateApiKey returns. */
+/** Test a key with one free request, which serviceKeyRefusal stops: the key may not be Parallel's to see. Always resolves, with the shape validateApiKey returns. */
 async function validateServiceKey(id, key) {
   if (!isServiceKey(id)) { return { valid: false, status: null, error: unknown(id).error }; }
   if (isBlankSecret(key)) { return { valid: false, status: null, error: 'API key is required' }; }
+  const refusal = serviceKeyRefusal(id);
+  if (refusal) { return { valid: false, status: null, error: refusal }; }
   return probeEndpoint(PROBES[id], String(key).trim());
 }
 
 module.exports = {
-  SERVICE_KEYS, isServiceKey, serviceKeyHolder, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey,
+  SERVICE_KEYS, isServiceKey, serviceKeyHolder, serviceKeyRefusal, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey,
 };

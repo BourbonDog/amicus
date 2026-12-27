@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const { SERVICE_KEY_VARS, resolveWebSearch, webSearchKeyNote } = require('./web-search');
+const { SERVICE_KEY_VARS, serviceOfVar, resolveWebSearch, webSearchKeyNote } = require('./web-search');
 
 /**
  * The key the user's own environment holds, or null. Call it BEFORE a save or a removal. The loader knows what it put there.
@@ -39,4 +39,14 @@ function removedKeyNotes(id, own) {
   return own ? [`${name} is still set in your own environment. amicus cannot remove that one: unset ${name} where you set it.`] : [];
 }
 
-module.exports = { ownEnvironmentKey, savedKeyNotes, removedKeyNotes };
+/**
+ * The same lines when a local provider lets go of the variable: the shell can export it too, and the engine then reads that
+ * value as a search key. Call it BEFORE the removal.
+ * @param {string} envVar the provider's old `apiKeyEnv` @returns {string[]} [] for a name no search service reads
+ */
+function releasedKeyNotes(envVar) {
+  const service = serviceOfVar(envVar);
+  return service ? removedKeyNotes(service, ownEnvironmentKey(service)) : [];
+}
+
+module.exports = { ownEnvironmentKey, savedKeyNotes, removedKeyNotes, releasedKeyNotes };

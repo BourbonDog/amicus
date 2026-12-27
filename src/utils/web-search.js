@@ -7,9 +7,8 @@
  * false); else the user's own engine search variables, left as they are; else Parallel. A setting
  * that cannot be read or understood, or an empty config file, means no search.
  *
- * A local provider may keep its own key in the variable the engine reads as a service's key (issue 377). While the
- * config can be read it never reaches the service: the one engine start passes it under another name (heldKeyVars), and
- * search works without a key.
+ * A local provider may keep its own key in the variable the engine reads as a service's key (issue 377). It never
+ * reaches the service: the one engine start passes it under another name (heldKeyVars), and search works without a key.
  *
  * The sentences about it live here (one home).
  */
@@ -67,36 +66,52 @@ function engineKeyName(name) {
 
 /**
  * For the engine spawn: a local provider's key moved off a search service's variable, or the engine would send it to that
- * service with each search.
- * @param {object} [providers] the raw `config.providers` @param {object} [env]
+ * service with each search. With a config that cannot be read neither variable reaches the engine, not even one the user
+ * exported: nothing can tell whose key it is.
+ * Named mutant "SPAWNUNKNOWN": ignore `problem`; reddens tests/opencode-client-sdk-spawn-timing.test.js "... not even one the shell exports".
+ * @param {{config: object|null, problem: string|null}} [read] readAmicusConfig's answer @param {object} [env]
  * @returns {Object<string, string|undefined>} for withWebSearchVars
  */
-function heldKeyVars(providers, env = process.env) {
+function heldKeyVars({ config, problem } = readAmicusConfig(), env = process.env) {
   const vars = {};
+  const providers = config && config.providers;
   for (const [service, name] of Object.entries(SERVICE_KEY_VARS)) {
     const holder = keyHolder(providers, service);
+    if (problem) { vars[name] = undefined; }
     if (holder) { vars[engineKeyName(name)] = env[providers[holder].apiKeyEnv]; vars[name] = undefined; }
   }
   return vars;
 }
 
-/** @returns {object|null} the resolution the config file decides, or null when it says nothing */
-function readConfig(configPath, fs) {
+/**
+ * The amicus config, and whether it can be trusted to say what is in it: the one home for "there is a file, but nothing can
+ * be learned from it", which is not the same as "no file". Never throws.
+ * @param {{configPath?: string, fs?: object}} [deps]
+ * @returns {{config: object|null, problem: string|null, file: string}} `config` null with no problem: there is no file
+ */
+function readAmicusConfig({ configPath, fs = realFs } = {}) {
+  let file = configPath || '';
+  const answer = (config, problem = null) => ({ config, problem, file });
   let parsed;
   try {
+    if (configPath === undefined) { file = require('./config').getConfigPath(); }
     // Read straight away: existsSync answers false for EACCES, EPERM and ELOOP too, which would turn search on.
-    // Named mutant "EXISTSFIRST": return null when existsSync is false; reddens "... cannot be reached ... is off".
-    const text = fs.readFileSync(configPath, 'utf-8');
-    // Named mutant "EMPTYDEFAULTS": return null here; reddens tests/utils/web-search.test.js "an empty file ... is off".
-    if (!text.trim()) { return off('config', PROBLEMS.configEmpty); } // a crash can empty a file that said "off"
+    // Named mutant "EXISTSFIRST": answer(null) when existsSync is false; reddens "... cannot be reached ... is off".
+    const text = fs.readFileSync(file, 'utf-8');
+    // Named mutant "EMPTYDEFAULTS": answer(null) here; reddens tests/utils/web-search.test.js "an empty file ... is off".
+    if (!text.trim()) { return answer(null, PROBLEMS.configEmpty); } // a crash can empty a file that said "off"
     parsed = JSON.parse(text);
   } catch (err) {
-    if (err && err.code === 'ENOENT') { return null; }
-    // Named mutant "BROKENDEFAULTS": return null here; reddens tests/utils/web-search.test.js
+    if (err && err.code === 'ENOENT') { return answer(null); }
+    // Named mutant "BROKENDEFAULTS": answer(null) here; reddens tests/utils/web-search.test.js
     // "a file holding ... is off, not the default".
-    return off('config', PROBLEMS.configUnreadable);
+    return answer(null, PROBLEMS.configUnreadable);
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { return off('config', PROBLEMS.configUnreadable); }
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? answer(parsed) : answer(null, PROBLEMS.configUnreadable);
+}
+
+/** @returns {object|null} the resolution the config decides, or null when it says nothing */
+function configChoice(parsed) {
   // Any spelling of the key counts: a mistyped off switch must not send anything. The exact one decides.
   // Named mutant "EXACTKEYONLY": drop the case-blind match; reddens "the key spelled ... counts as the setting".
   const spelled = Object.keys(parsed).filter((k) => k.toLowerCase() === WEB_SEARCH_CONFIG_KEY.toLowerCase());
@@ -117,12 +132,10 @@ function readConfig(configPath, fs) {
  * @returns {{service: 'parallel'|'exa'|null, source: 'config'|'env'|'default',
  *   vars: Object<string,string>, problem: string|null}} `vars` go around the engine spawn
  */
-function resolveWebSearch({ env = process.env, configPath, fs = realFs } = {}) {
-  let file = configPath;
-  if (file === undefined) {
-    try { file = require('./config').getConfigPath(); } catch { return off('config', PROBLEMS.configUnreadable); }
-  }
-  const fromConfig = readConfig(file, fs);
+function resolveWebSearch({ env = process.env, configPath, fs } = {}) {
+  const { config, problem } = readAmicusConfig({ configPath, fs });
+  if (problem) { return off('config', problem); }
+  const fromConfig = config && configChoice(config);
   if (fromConfig) { return fromConfig; }
 
   const provider = env.OPENCODE_WEBSEARCH_PROVIDER;
@@ -209,6 +222,6 @@ function webSearchRefusal(resolved, configPath) {
 
 module.exports = {
   WEB_SEARCH_CONFIG_KEY, SERVICE_KEY_VARS, resolveWebSearch, agentsMaySearch, withWebSearchVars,
-  serviceOfVar, keyHolder, heldKeyProblem, heldKeyVars, engineKeyName,
+  readAmicusConfig, serviceOfVar, keyHolder, heldKeyProblem, heldKeyVars, engineKeyName,
   webSearchNotice, webSearchOffNotice, webSearchRefusal, webSearchKeyNote, offReason,
 };
