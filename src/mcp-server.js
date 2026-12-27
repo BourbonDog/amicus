@@ -870,7 +870,11 @@ const handlers = {
       }
       const unrecorded = metadata.status === 'running' ? () => null : waveDocLegs(sessionDir); // a leg with no session record
       const legs = legIds.map((legId) => {
-        let m = null; try { m = readMetadata(legId, owner) || unrecorded(legId); } catch { /* a leg id the session door refuses: base fields */ }
+        let m = null; // from the wave's own project only, like the progress below: readMetadata would follow the index
+        try {
+          const text = readSessionFileIfPresent(path.join(getSessionDir(owner, legId), 'metadata.json'));
+          m = text === null ? unrecorded(legId) : JSON.parse(text);
+        } catch { /* a leg id the session door refuses, or an unreadable record: base fields */ }
         const leg = { taskId: shownId(legId), model: (m && m.model) || null, status: (m && m.status) || 'unknown', ...legReasonField(m), ...(agent ? lateErrorField(m) : {}) };
         try {
           const p = readProgress(getSessionDir(owner, legId));

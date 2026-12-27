@@ -7,9 +7,9 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [4.23.3] - 2026-12-26
 
-A patch release about failures that hid their reason. A run, a fan-out wave or a council seat that fails now says why,
-and a key that you replace works in the MCP server without a restart. Some runs that used to end `complete` now end as
-errors: see Changed.
+A patch release about failures that hid their reason. More failed runs, fan-out waves and council seats now say why, and
+the MCP server picks up a replaced key without a restart, unless the key came from the server's own environment. Some
+runs that used to end `complete` now end as errors: see Changed.
 
 ### Changed
 
@@ -65,7 +65,8 @@ errors: see Changed.
   the record again first, for sessions, fan-out waves and councils. When a wave of another project has crashed, its
   unfinished legs are now marked as crashed too.
 - **`amicus_status` shows the progress of a wave that belongs to another project.** Its legs read as just starting, with
-  no messages and no cost, and were never flagged as stalled.
+  no messages and no cost, and were never flagged as stalled. A leg's row is now read from the wave's own project only, so
+  a session elsewhere with the same id no longer lends it its model, status or reason.
 
 ## [4.23.2] - 2026-12-22
 

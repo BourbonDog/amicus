@@ -192,11 +192,11 @@ describe('an indexed session in a project under a source: found as today, at its
     expect(JSON.parse(text(r).split('\n')[0]).legsAborted).toBe(1);
     expect(statusOf(leg)).toBe('aborted');
   });
-  test('amicus_status of a wave reads the leg', async () => {
+  test('amicus_status of a wave does not read the leg: a wave\'s legs are in its own project', async () => {
     plant(call, 'idxwv004', { type: 'wave', status: 'complete', legs: ['idxlg004'] });
     plant(inside, 'idxlg004'); recordSession('idxlg004', inside);
     const doc = JSON.parse(text(await handlers.amicus_status({ taskId: 'idxwv004' }, call)).split('\n')[0]);
-    expect(doc.legs[0]).toMatchObject({ status: 'complete', model: 'planted-model' });
+    expect(doc.legs[0]).toMatchObject({ status: 'unknown', model: null });
   });
   test('amicus_resume: the child gets the physical project the door judged, and the launch record is that project\'s', async () => {
     const dir = plant(inside, 'idxm0002'); recordSession('idxm0002', inside);
