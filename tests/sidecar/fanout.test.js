@@ -775,6 +775,46 @@ describe('runFanout orchestrator', () => {
     }
   });
 
+  it('issue 379: a leg that made a web call records its sources on metadata.json and the wave doc, and so does one whose file showed an address it cites; any other carries no key', async () => {
+    // Named mutants, each reddens this test: "LEGSOURCESDROPPED" (drop the `sources:` line from legPatch, fanout-leg.js),
+    // "LEGSOURCESALWAYS" (summarizeSources for legSources), "LEGSOURCESNOBRIEFING" (drop `briefing: userMessage`),
+    // "WAVESOURCESDROPPED" (drop the `sources` spread in utils/leg-riders.js).
+    const toolCalls = [{ id: 'c1', name: 'webfetch', input: { url: 'https://a.org/x' },
+      outcome: { status: 'opened', url: 'https://a.org/x', chars: 900, type: 'text/html', addresses: [] } }];
+    mockRunHeadless
+      .mockImplementationOnce(async (_m, _s, _u, taskId) => ({ ...legOk(taskId), toolCalls,
+        summary: 'See https://a.org/x, https://given.org/y and https://b.org/z.' }))
+      .mockImplementationOnce(async (_m, _s, _u, taskId) => ({ ...legOk(taskId), toolCalls: [{ id: 'c2', name: 'read', input: {} }], summary: 'See https://a.org/x.' }))
+      .mockImplementationOnce(async (_m, _s, _u, taskId) => ({ ...legOk(taskId), summary: 'See https://f.org/1.',
+        toolCalls: [{ id: 'c3', name: 'read', input: {}, outcome: { status: 'opened', addresses: ['f.org/1'] } }] }));
+    const { wave } = await runFanout({ ...baseOpts(), models: 'openrouter/a/b,openrouter/c/d,openrouter/e/f', prompt: 'Check https://given.org/y', waveId: 'src12345' });
+    const meta = (id) => JSON.parse(fsReal.readFileSync(pathReal.join(project, '.claude', 'amicus_sessions', id, 'metadata.json'), 'utf-8'));
+    const sources = {
+      searches: { ok: 0, failed: 0 },
+      pages: [{ url: 'https://a.org/x', status: 'opened', chars: 900, type: 'text/html' }],
+      cited: [{ url: 'https://a.org/x', seen: 'opened' }, { url: 'https://given.org/y', seen: 'elsewhere' }, { url: 'https://b.org/z', seen: 'none' }],
+    };
+    expect(meta('src12345-1').sources).toEqual(sources);
+    expect(wave.legs[0].sources).toEqual(sources);
+    expect('sources' in meta('src12345-2')).toBe(false);
+    expect('sources' in wave.legs[1]).toBe(false);
+    expect(wave.legs[2].sources).toEqual({ searches: { ok: 0, failed: 0 }, pages: [], cited: [{ url: 'https://f.org/1', seen: 'elsewhere' }] });
+  });
+
+  it('issue 379: clearAttemptFields drops sources before a substitute attempt', () => {
+    // Named mutant "SCRUBKEEPSSOURCES": remove `'sources'` from the scrub list in fanout-leg-meta.js :: clearAttemptFields;
+    // a substitute that made no web call would then be shown with the dead attempt's pages.
+    const { clearAttemptFields } = require('../../src/sidecar/fanout-leg');
+    const legDir = fsReal.mkdtempSync(pathReal.join(os.tmpdir(), 'amicus-scrub-'));
+    try {
+      fsReal.writeFileSync(pathReal.join(legDir, 'metadata.json'), JSON.stringify({ taskId: 'w16-1', sources: { pages: [] } }));
+      clearAttemptFields(legDir);
+      expect(JSON.parse(fsReal.readFileSync(pathReal.join(legDir, 'metadata.json'), 'utf-8'))).toEqual({ taskId: 'w16-1' });
+    } finally {
+      fsReal.rmSync(legDir, { recursive: true, force: true });
+    }
+  });
+
   it('one leg failing yields partial results, sibling summaries intact, exit 2', async () => {
     mockRunHeadless
       .mockImplementationOnce(async (_m, _s, _u, taskId) => legOk(taskId))

@@ -33,6 +33,44 @@
             "maxLength": 800,
             "description": "N-01, optional, emit-when-set: an error the engine reported after this leg's text (see run.schema.json's `lateError`)."
           },
+          "sources": {
+            "type": "object",
+            "required": ["searches", "pages", "cited"],
+            "properties": {
+              "searches": {
+                "type": "object",
+                "required": ["ok", "failed"],
+                "properties": { "ok": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 } }
+              },
+              "pages": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["url", "status"],
+                  "properties": {
+                    "url": { "type": "string", "minLength": 1 },
+                    "status": { "enum": ["opened", "failed"] },
+                    "chars": { "type": "integer", "minimum": 0 },
+                    "truncated": { "const": true },
+                    "type": { "type": "string", "minLength": 1 },
+                    "code": { "type": "integer", "minimum": 0 }
+                  }
+                }
+              },
+              "cited": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["url", "seen"],
+                  "properties": {
+                    "url": { "type": "string", "minLength": 1 },
+                    "seen": { "enum": ["opened", "failed", "search", "elsewhere", "none"] }
+                  }
+                }
+              }
+            },
+            "description": "Issue 379, optional: the pages this leg opened and where it saw the addresses it cites (see run.schema.json's `sources`)."
+          },
           "promoted": {
             "type": "boolean",
             "enum": [true],

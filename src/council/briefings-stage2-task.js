@@ -185,13 +185,14 @@ const NO_BRIEFING_TAIL =
  * The single shared anonymized TASK judge bundle.
  * @param {{reviews: Array<{label: string, text: string}>,
  *   findings: Array<{id: string, severity: string, claim: string}>,
- *   date?: string, briefing?: string}} args
+ *   date?: string, briefing?: string, sources?: string}} args
  *   `findings` are the load-bearing CLAIMS the responses declared and may
  *   legitimately be EMPTY (LC-10 parity). `briefing` is the run's composed
  *   briefing text (`o.briefing`) — the EXTRA argument review mode has no use
- *   for, threaded from run-stage2.js, never re-read from disk.
+ *   for, threaded from run-stage2.js, never re-read from disk. `sources`: as in
+ *   briefings-stage2.js :: buildJudgeBundle.
  */
-function buildTaskJudgeBundle({ reviews, findings, date, briefing }) {
+function buildTaskJudgeBundle({ reviews, findings, date, briefing, sources }) {
   const raised = Array.isArray(findings) ? findings : [];
   const claimLines = raised.length
     ? raised.map(f => `${f.id} [${f.severity}] ${f.claim}${uncheckedIndexSuffix(f)}`).join('\n')
@@ -210,6 +211,7 @@ function buildTaskJudgeBundle({ reviews, findings, date, briefing }) {
     FINDINGS_INDEX_HEADER,
     claimLines,
     reviewBlocks,
+    ...(sources ? [sources] : []),
     TASK_BRIEFING_HEADER,
     brief ? fenceBriefing(brief) : NO_BRIEFING_TAIL,
   );

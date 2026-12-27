@@ -266,6 +266,28 @@ describe('published result-family schemas validate real builder output (v4.0 §7
     expectValid(validate, withLeg(runDoc));
   });
 
+  // Issue 379. Named mutant "WAVESOURCESUNDECLARED": delete the wave schema's `sources` block; reddens this test.
+  test('run and wave schemas declare a leg\'s sources, and reject a malformed one', () => {
+    const { buildRunResult } = require('../src/utils/result-schema');
+    const sources = {
+      searches: { ok: 1, failed: 0 },
+      pages: [{ url: 'https://a.org/x', status: 'opened', chars: 0, type: 'text/html' }, { url: 'https://a.org/l', status: 'opened', truncated: true },
+        { url: 'https://a.org/y', status: 'failed', code: 404 }],
+      cited: ['opened', 'failed', 'search', 'elsewhere', 'none'].map((seen, i) => ({ url: `https://a.org/${i}`, seen })),
+    };
+    const doc = buildRunResult({ taskId: 't1', metadata: { model: 'x/y', status: 'complete', sources }, summary: 's', waveId: 'w1' });
+    expect(doc.sources).toEqual(sources);
+    const run = compile('run');
+    const wave = compile('wave');
+    const waveOf = (leg) => ({ ...buildWaveResult({ waveId: 'w1', legs: [doc] }), legs: [leg] });
+    expectValid(run, doc);
+    expectValid(wave, waveOf(doc));
+    for (const bad of ['x', { ...sources, searches: 4 }, { ...sources, pages: [{ url: 'https://a.org/x' }] }, { ...sources, cited: [{ url: 'https://a.org/x', seen: 'maybe' }] }]) {
+      expect(run({ ...doc, sources: bad })).toBe(false);
+      expect(wave(waveOf({ ...doc, sources: bad }))).toBe(false);
+    }
+  });
+
   test('abort.schema.json accepts buildAbortResult output', () => {
     expectValid(compile('abort'), buildAbortResult({ scope: 'session', taskId: 't1', aborted: ['t1'] }));
     expectValid(compile('abort'), buildAbortResult({ scope: 'all', taskId: null, aborted: [] }));

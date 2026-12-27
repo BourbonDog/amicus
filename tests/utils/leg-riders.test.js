@@ -53,6 +53,16 @@ describe('legRiders (#257)', () => {
     expect(Object.keys(legRiders({ model: 'm', status: 'complete', usage: null }))).toEqual([]);
   });
 
+  // Issue 379. Named mutant "SOURCESUNCHECKED": spread `m.sources` as it stands; reddens this test.
+  it('sources is last, and only a well-formed record is carried, without its unknown keys', () => {
+    const sources = { searches: { ok: 1, failed: 0 }, pages: [{ url: 'https://a.org/x', status: 'failed', code: 404 }], cited: [{ url: 'https://a.org/x', seen: 'failed' }] };
+    expect(Object.keys(legRiders({ sources, lateError: 'x', finish: 'stop' }))).toEqual(['finish', 'lateError', 'sources']);
+    expect(legRiders({ sources: { ...sources, extra: 'page text' } })).toEqual({ sources });
+    for (const bad of [null, 'x', {}, { ...sources, cited: [{ url: 'https://a.org/x', seen: 'maybe' }] }]) {
+      expect('sources' in legRiders({ sources: bad })).toBe(false);
+    }
+  });
+
   it('ttftMs is emit-when-VALID: 0 survives, a forged or skewed reading is dropped, never clamped', () => {
     expect(legRiders({ ttftMs: 0 })).toEqual({ ttftMs: 0 });
     for (const bogus of [-5, 1.5, NaN, Infinity, '1234', null, true]) {

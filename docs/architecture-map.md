@@ -62,6 +62,7 @@ src/
 │   ├── report-html.js
 │   ├── report-lost-rows.js
 │   ├── report-md.js
+│   ├── report-sources.js
 │   ├── report.js
 │   ├── residual-risk.js
 │   ├── run-assemble.js
@@ -102,9 +103,11 @@ src/
 │   ├── run-verdict-files.js
 │   ├── run.js
 │   ├── seat-dir.js  # The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5).
+│   ├── seat-sources.js  # One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379).
 │   ├── seat-tools.js
 │   ├── seat-web-search.js  # Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this
 │   ├── seats.js
+│   ├── source-lines.js  # The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure.
 │   ├── stage1-bind.js
 │   ├── street-cred.js
 │   ├── tally.js
@@ -240,6 +243,7 @@ src/
 │   ├── tool-part.js
 │   ├── unzip.js  # Native OS unzip command-planning for the Electron self-heal, and the refusal patterns and 240 s cap the in-memory extractor uses too.
 │   ├── wave-progress.js
+│   ├── web-call.js  # What the conversation mirror records when a tool call ends (issue 379): its outcome, kept on the call, and for a
 │   ├── workspace-auto-open.js  # Workspace Auto-Open Decision Helper
 │   ├── workspace-window.js  # Council Workspace launcher (v4.4 §4.3/§4.4) — setup-window.js pattern:
 │   ├── zip-entry-write.js  # ONE ENTRY of an in-memory archive, and the classified failures every caller
@@ -351,6 +355,7 @@ src/
 │   ├── leg-budget.js  # One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word):
 │   ├── leg-record.js  # A session's own record (metadata.json) for an abort that acts on it: a wave leg in `amicus abort <wave>`
 │   ├── leg-riders.js  # The emit-when-set rider block every leg run document carries.
+│   ├── leg-sources.js  # Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure.
 │   ├── legacy-mcp-migration.js
 │   ├── lifecycle.js
 │   ├── live-probes.js  # The single gate on outbound AUTHENTICATED network probes made by diagnostics
@@ -619,6 +624,7 @@ scripts/
 ├── probe-session-title.js  # #267 — does a titled session stop the engine's hidden title-generation request?
 ├── probe-shared-server.js  # Wave 3.0 Read D — D1 (Read A's Test R1) and D3 (one observable for Read C).
 ├── probe-tool-script.js
+├── probe-web-outcomes.js  # Issue 379 — does the pinned engine still report a finished `webfetch` the way
 ├── probe-web-search.js  # #376 — which seats of an engine AMICUS started are offered `websearch` on the wire, on the pinned
 ├── probe-wire-64k.js  # Wave 3.0 Read D / D2 — Read B's wire table re-captured at CI's REAL output
 ├── run-integration-keyless.js
@@ -761,6 +767,7 @@ evals/
 | `council/report-html.js` |  | `renderHtml()` |
 | `council/report-lost-rows.js` |  | `lostRowsOf()`, `lateErrorRowsOf()` |
 | `council/report-md.js` |  | `renderMd()` |
+| `council/report-sources.js` |  | `sourcesField()`, `sourcesMd()`, `sourcesHtml()` |
 | `council/report.js` |  | `buildReport()`, `toModel()`, `TIER_ORDER`, `SYMBOL`, `isSeatSpace()` |
 | `council/residual-risk.js` |  | `saysNoResidualRisk()`, `residualRiskNote()` |
 | `council/run-assemble.js` |  | `buildRunStatsEntry()`, `worseConformance()`, `buildTallyInput()`, `writeTallyFiles()`, `writeVerdictFiles()` |
@@ -801,9 +808,11 @@ evals/
 | `council/run-verdict-files.js` |  | `writeVerdictFiles()` |
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
 | `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE_NEUTRAL()`, `treeSeatSentence()`, `treeSourceOf()`, `TREE_TOOL_IDS`, `seatDirectory()` |
+| `council/seat-sources.js` | One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379). | `seatSourcesOf()`, `recordSeatSources()`, `judgeSourcesSection()`, `chairSourcesSection()`, `priorSourcesOpts()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
 | `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
+| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `describeSources()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
@@ -923,6 +932,7 @@ evals/
 | `sidecar/tool-part.js` |  | `TERMINAL_TOOL_STATUSES`, `LIVE_TOOL_STATUSES`, `isToolPart()`, `toolPartName()`, `toolPartInput()` |
 | `sidecar/unzip.js` | Native OS unzip command-planning for the Electron self-heal, and the refusal patterns and 240 s cap the in-memory extractor uses too. | `nativeUnzipPlan()`, `MAX_MS`, `UNSAFE_PATTERNS` |
 | `sidecar/wave-progress.js` |  | `formatWaveProgress()`, `readLegState()`, `createWaveHeartbeat()`, `WAVE_HEARTBEAT_INTERVAL` |
+| `sidecar/web-call.js` | What the conversation mirror records when a tool call ends (issue 379): its outcome, kept on the call, and for a | `settleToolCall()` |
 | `sidecar/workspace-auto-open.js` | Workspace Auto-Open Decision Helper | `shouldAutoOpenWorkspace()` |
 | `sidecar/workspace-window.js` | Council Workspace launcher (v4.4 §4.3/§4.4) — setup-window.js pattern: | `launchWorkspaceWindow()`, `launchWorkspaceWindowDetached()` |
 | `sidecar/zip-entry-write.js` | ONE ENTRY of an in-memory archive, and the classified failures every caller | `failure()`, `badArchive()`, `badDestination()`, `outOfBound()`, `extractorUnavailable()` |
@@ -1031,6 +1041,7 @@ evals/
 | `utils/leg-budget.js` | One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word): | `legBudget()`, `legCap()`, `MAX_WAVES`, `ACTION_CEILING`, `actionLegs()` |
 | `utils/leg-record.js` | A session's own record (metadata.json) for an abort that acts on it: a wave leg in `amicus abort <wave>` | `readRecord()`, `readLegRecord()`, `readWaveLegs()` |
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
+| `utils/leg-sources.js` | Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure. | `addressesIn()`, `addressKey()`, `addressKeys()`, `callOutcome()`, `summarizeSources()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |

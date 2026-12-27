@@ -16,6 +16,7 @@ const { formatDuration } = require('../utils/format-duration');
 const { TIER_ORDER, SYMBOL } = require('./report');
 const { formatDegrade } = require('../utils/degrade');
 const { UNCHECKED_TIER, uncheckedRowCount, basisText, uncheckedLineMd, hasUnverifiableVote } = require('./unchecked'); // #307
+const { sourcesMd } = require('./report-sources');
 
 function fmtNum(v) { return (v === null || v === undefined) ? '—' : v.toFixed(2); }
 function fmtDur(ms) { return formatDuration(ms, '—'); }
@@ -176,6 +177,8 @@ function renderMd(m) {
       out.push('');
     }
   }
+
+  out.push(...sourcesMd(m.sources, m.sourcesUnread));
 
   out.push('## Cost\n');
   out.push('| Model | Status | Duration | Cost |\n|---|---|---|---|');

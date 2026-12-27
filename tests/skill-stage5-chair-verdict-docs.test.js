@@ -51,6 +51,14 @@ describe("SKILL.md Stage 5 documents that the chair's verdict survives the repla
     expect(cowork).toMatch(/no run folder/);
   });
 
+  // Issue 379: the first call's result replaces verdict.json, the only file `sources` and `coverage` can be read back from.
+  test('the first Cowork call passes outDir, so the sources and coverage are not lost', () => {
+    const s = stage5();
+    const first = s.slice(mustIndexOf(s, 'first call it with', 'Stage 5 first call'), mustIndexOf(s, 'Then call it again', 'Stage 5 second call'));
+    expect(first).toContain('`outDir: <run-folder>`');
+    expect(first).toMatch(/`sources` and `coverage`/);
+  });
+
   test('the Stage-5 command still passes --render (the pin it was built alongside)', () => {
     expect(stage5()).toContain('--render');
   });

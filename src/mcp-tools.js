@@ -575,7 +575,7 @@ function getTools() {
         'fabricated. When given, it wins over the coverage read from the prior verdict.json in outDir; ' +
         'omit both and the rebuilt verdict carries none.'),
       render: z.boolean().optional().describe('Also return the markdown rendering of the decided verdict (and refresh report.html when outDir is given).'),
-      outDir: z.string().optional().describe('Dir to write report.html into when render:true — resolved against the project dir and rejected if it escapes it. Omit to write nothing.'),
+      outDir: z.string().optional().describe('Dir to write report.html into when render:true — resolved against the project dir and rejected if it escapes it. Omit to write nothing. Pass the run\'s own folder even without render: the sources each seat opened (issue 379), and coverage when you pass none, are carried over from its verdict.json.'),
       project: z.string().optional().describe('Optional project directory path.'),
     },
   },

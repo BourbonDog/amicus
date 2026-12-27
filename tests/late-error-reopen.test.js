@@ -72,6 +72,15 @@ test('a COMPLETED resume stamps lateError, and a resume without one clears the o
   expect('lateError' in meta('res0n011')).toBe(false);
 });
 
+// Issue 379: a leg can be resumed as an ordinary session, which records no sources, so its old ones must not stand beside the new answer.
+// Named mutant RESUMESTALESOURCES (resume.js: drop ` delete meta.sources;`) reds this test.
+test('a resume drops the sources a fan-out leg recorded', async () => {
+  seedSession('src0n011', { sources: { searches: { ok: 0, failed: 0 }, pages: [], cited: [] } });
+  runHeadless.mockResolvedValue({ summary: 'done', completed: true, timedOut: false, aborted: false, taskId: 'src0n011', usage });
+  await resumeSidecar({ taskId: 'src0n011', project: projectDir, headless: true, timeout: 5, json: true });
+  expect('sources' in meta('src0n011')).toBe(false);
+});
+
 // fix round 1 (review M7): the case only resume's reopen delete guards — a resume that ENDS IN ERROR after
 // an earlier late-error completion. Its error branch writes the metadata directly (no finalizeSession), so
 // without updateSessionStatus's `delete meta.lateError` the stale rider would sit on an error leg.

@@ -24,7 +24,7 @@ const { isToolPart, toolPartName, toolPartInput, toolPartStatus, isToolPartSettl
 function createMirrorState() {
   return {
     seenTextParts: new Map(),   // partId -> last captured text length
-    toolCalls: [],              // [{id,name,input}] — capped at MAX_TOOL_CALLS (most-recent-N)
+    toolCalls: [],              // [{id,name,input,outcome?}] — capped at MAX_TOOL_CALLS (most-recent-N)
     seenToolCallIds: new Set(), // stable dedup identity for tool calls (survives the cap)
     seenToolResultIds: new Set(),
     settledToolCallIds: new Set(), // ids that reached a TERMINAL state.status (v4.4 B4 part 1)
@@ -185,8 +185,8 @@ function mirrorMessages(messages, state, opts = {}) {
           state.toolCalls.push(toolCall);
           // Bound growth: keep the most recent N tool-call payloads (BL-4). Dedup is the
           // Set above, so dropping the oldest here never causes a re-append.
-          if (state.toolCalls.length > MAX_TOOL_CALLS) { state.toolCalls.shift(); }
-          appendLines.push({ role: 'assistant', type: 'tool_use', toolCall, timestamp: now() });
+          if (state.toolCalls.length > MAX_TOOL_CALLS) { state.toolCalls.shift(); } // shortcut: a page opened over 2,000 calls ago leaves `sources`; keep web calls apart if a real leg gets there
+          appendLines.push({ role: 'assistant', type: 'tool_use', toolCall: { ...toolCall }, timestamp: now() }); // a copy: the outcome noted below stays out of the log
 
           // Update progress on tool-call detection
           progressUpdates.push({
@@ -204,6 +204,7 @@ function mirrorMessages(messages, state, opts = {}) {
         // B53's "pending for Ns" reason string stays honest.
         if (isToolPartSettled(part)) {
           state.pendingToolCalls.delete(part.id);
+          appendLines.push(...[require('./web-call').settleToolCall(part, state, now)].filter(Boolean)); // issue 379
           state.settledToolCallIds.add(part.id);
         } else if (!state.settledToolCallIds.has(part.id)) {
           const prior = state.pendingToolCalls.get(part.id);

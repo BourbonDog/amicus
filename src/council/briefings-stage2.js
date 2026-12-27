@@ -149,9 +149,10 @@ const FINDINGS_INDEX_HEADER = '--- FINDINGS INDEX (run-global ids) ---';
  *   a non-empty string it is appended LAST inside the outbound fence (cut at JUDGE_MATERIAL_CAP_CHARS, with the
  *   cut said as the last line inside it: briefing-fence.js :: judgeMaterial); absent or blank, the
  *   bundle is byte-identical to the one judges got before. `tree === true` (#307 step 4) swaps the first part for
- *   briefings-judge-tree.js's JUDGE_TREE_PREAMBLE; nothing else moves.
+ *   briefings-judge-tree.js's JUDGE_TREE_PREAMBLE; nothing else moves. `sources` (379): seat-sources.js ::
+ *   judgeSourcesSection's text, straight after the reviews it is about; empty or absent adds nothing.
  */
-function buildJudgeBundle({ reviews, findings, date, briefing, tree }) {
+function buildJudgeBundle({ reviews, findings, date, briefing, tree, sources }) {
   const raised = Array.isArray(findings) ? findings : [];
   const findingLines = raised.length
     ? raised.map(f => `${f.id} [${f.severity}] ${f.claim}${uncheckedIndexSuffix(f)}`).join('\n')
@@ -173,6 +174,7 @@ function buildJudgeBundle({ reviews, findings, date, briefing, tree }) {
     FINDINGS_INDEX_HEADER,
     findingLines,
     reviewBlocks,
+    ...(sources ? [sources] : []),
   );
   // Named mutant "REVIEWJUDGEBLIND": `if (false && material)` — the briefing is never appended; reddens tests/council/briefings-stage2-material.test.js "with a briefing the bundle is the old bundle, one Task B sentence longer, plus the fenced material, last".
   // Named mutant "MATERIALUNFENCED": push `material` raw instead of `fenceWith(...)`; reddens tests/council/briefings-stage2-material.test.js "the fence is the same one the task bundle uses".

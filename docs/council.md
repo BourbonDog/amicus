@@ -1869,6 +1869,7 @@ named here. That is why the v4.8 keys below each needed their own line.
 - `findings[].unchecked`, `findings[].basis.u`, `tierCounts.Unchecked` — **#307**, optional. Carried through from the tally record when present (see the tally-record notes above); a verdict without an Unchecked finding has none of them.
 - `coverage` — **#307**, optional: `{access, tools: {seats, judges}, parts: [{briefingBytes, shown?, total?}]}`, the record described under `--coverage` in [`amicus council run`](#amicus-council-run). Written by the engine to `run.json` and `verdict.json`; `shown` and `total` (each `{bytes, files}`) appear only when the caller declared them. A document built from inputs that carry none (a hand-assembled tally, an old run) omits it, and a rebuild with `amicus council verdict` or `amicus_verdict` keeps the run folder's existing block (MCP: pass it as `coverage`).
 - `seatsReviewed` — **#202**, optional: `{reviewed, unverified, refused, of}`, derived from `runStats` at build time (never passed in) and emitted only when the record carries at least one bench-role row (`seat`, `critic`, `lens:<slug>`), so `0 of 0` is never written. `of` counts bench seats post-retry (a healed seat once — its first attempt is `role:'superseded'`), `reviewed` those whose leg completed, and `unverified` (**v4.9.8**, #242) those among them whose findings came from a repair of a response with no parseable findings block (`runStats[].findingsUnverified`); the tally scored those findings, nothing verified the repair, and the flag is not a stub detector (a real review whose trailing JSON block was malformed carries it too). `refused` (**v4.9.8**, council #248 round 2) counts those whose repair was refused (`runStats[].repairRefused`): the seat contributed no findings at all and would otherwise read as a full reviewer on every gate surface. Both are always written with the census and never more than `reviewed` — the census and the report share one predicate (a bench role, a completed leg, and the literal `true` or a plain-object `repairRefused`), so a flagged row that is not a completed bench seat is counted nowhere and rendered nowhere. The report's `unverified-repair` and `repair-refused` rows name such seats; the check title and sticky comment print `(N unverified)` and `(N refused)` only when non-zero; at the end of a run whose counts are non-zero the CLI prints one `Notice:` line on stderr naming the seats. A seat whose every findings repair failed or was skipped (#309) stays in `reviewed` and is counted in neither `unverified` nor `refused`: its `findings-lost` degrade is the record, it is named on the same end-of-run line, and the run exits 2.
+- `sources` — **#379**, optional: one row per seat, `{seat, searches: {ok, failed}, pages: [{url, status, chars?, truncated?, type?, code?}], cited: [{url, seen}]}`, where `status` is `opened` or `failed` and `seen` is `opened`, `failed`, `search`, `elsewhere` or `none`. Written by the engine to `run.json` and `verdict.json`, and omitted when no seat had web tools or made a web call. A rebuild with `amicus council verdict` or `amicus_verdict` keeps the run folder's existing rows. See [`amicus council report`](#amicus-council-report).
 - All other keys (`runId`, `council`, `findings`, `streetCred`, `runStats`, `tierCounts`) are passed through unchanged from the tally record.
 
 **Write path:** always atomic — a `<out>.tmp-<pid>` file is written first, then renamed over the
@@ -1925,7 +1926,62 @@ informational records (e.g. a task run's ledger-skipped announcement), the **adj
 matrix** (finding × judge, `✓`/`✗`/`–`, `?` for `unverifiable` or any other verdict outside those three, and blank for no
 vote, with `*` marking the raiser's own vote), the **peers-only street-cred table**, **findings grouped by
 tier** (Disputed first; an Unchecked section, with each raiser's "Could not check" note, only when a finding is in that tier; a mark that was lifted prints under its own tier as "Raiser's note (could not check at the time)"), and a **cost table** (per-model status/duration/cost + wave total,
-sourced from `runStats[].usage`).
+sourced from `runStats[].usage`). When the verdict carries `sources`, a **Sources each seat opened** section sits directly before the cost table.
+
+**Sources each seat opened.** amicus records what every `webfetch` and `websearch` call of a seat
+returned: the address, whether it opened, the HTTP code when it did not, and the length. The
+record holds no page text. No model is asked, so the recording itself adds nothing to the run's
+cost. The summary does make the judges' and the chair's prompts longer.
+The section gives one line per seat that returned a review, such as `4 searches, 6 pages opened, 1 could not be opened;
+cites 9 addresses: 6 opened, 2 seen only in search results, 1 not seen`, and then the addresses.
+The HTML report folds each seat's addresses away until you open them. Addresses are plain text,
+never links. A page that opened with under 500 characters is marked nearly empty, and a PDF is
+marked as possibly not readable. A seat that had web tools and made no call is listed too. A run
+whose seats had no web tools and made no web call has no section. If a seat's row in `verdict.json`
+cannot be read, the section says how many were left out.
+
+Each address a seat cites in its review gets one of five marks:
+
+| Mark | What it means |
+|---|---|
+| opened | the seat fetched the page and got it |
+| could not be opened | the seat tried, and the fetch failed |
+| seen only in search results | the address came back from a search, and amicus has no record of it anywhere else |
+| seen elsewhere | the seat did not open the address, but it was in the briefing, or in the output of a tool other than search (another page or a file) |
+| not seen | amicus has no record that the seat saw it |
+
+Read the marks with their limits in mind:
+
+- A redirect can make an opened page look unseen. The engine reports the address that was asked
+  for, not where it ended, so a seat that cites the final address shows as `not seen`.
+- So can the same page under another address: a raw GitHub file, a mobile page, a DOI.
+- Reserved example hosts, such as `example.com`, are not counted. Any other made-up address, in code
+  for instance, counts as cited and usually shows as `not seen`.
+- Addresses that differ only in letter case count as one page. So do addresses that differ only in
+  `http` or `https`, a leading `www.`, a trailing slash, the part after `#`, or tracking parameters
+  (`utm_source`, `gclid`).
+- A web call that never finished is not counted.
+- A source seen only in search results can still be right. A search returns text from the page.
+- A page read through a reader or archive service counts the original address as `seen elsewhere`.
+- Pages opened by a nested agent are not recorded. Neither are pages fetched by other means, such
+  as a shell command.
+- The marks say which addresses were opened. They do not say whether a claim is right, and quotes
+  are not checked.
+
+The judges get each seat's counts and addresses with review letters for names, and the chair gets
+them with seat names. They get the list of pages a seat opened only when that seat cites an address
+marked `not seen`, so that they can spot the same page under another address. Each list holds at
+most 40 addresses. Both are told that a source seen only in search results can still be
+right. So those addresses reach their providers too (see [PRIVACY.md](../PRIVACY.md)).
+When the run includes a review from a file (`--claude-review`), the judges get none of this, because
+amicus has no record for that review and its missing line would show them which one it is; the chair
+and the report still list the seats, with no line for the review from the file.
+
+In the summary, a value in an address is masked when its parameter's name says it is a secret or a
+session id (`token`, `api_key`, `signature`, `sessionid` and the like). Apart from a few kinds of
+API key that amicus knows by their form, masking goes by that name alone: a secret in the path, or
+under another name, is not caught. The seat's own saved log keeps the address as the seat wrote it.
+The same rows are in `run.json` and `verdict.json` under `sources`.
 
 ⚠️ **v4.8 — on a bench that repeats an alias, the matrix is keyed by SEAT.** When `verdict.json`
 carries a `seats` table the columns are titled `deepseek#1` / `deepseek#2` rather than two

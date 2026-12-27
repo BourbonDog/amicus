@@ -161,9 +161,9 @@ function seatKeyedOrder(order, orderSeats) {
  *   absent — or anything else, fail-closed — composes this packet byte-identically.
  *   The four seams it moves, and the V11 vocabulary it leaves shared, are listed
  *   in briefings-chair-task.js's docblock.
- *   `judgeNotes` (absent adds nothing; with it, `labels` is required), `debated`: see judge-notes.js :: judgeNotesSection.
+ *   `judgeNotes` (absent adds nothing; with it, `labels` is required), `debated`: see judge-notes.js :: judgeNotesSection. `sources`: seat-sources.js.
  */
-function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, findings, intent, judgeNotes, labels, debated }) {
+function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, findings, intent, judgeNotes, labels, debated, sources }) {
   // ⚠️ v4.8 SI-25: all three rendering sites below are SEAT-KEYED with an ALIAS
   // FALLBACK. Alias-keyed, a twin bench handed the chair "tier counts:
   // {Confirmed: 1}" beside two identical `A1 — deepseek:` lines, with nothing in
@@ -225,7 +225,7 @@ function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, 
   parts.push(
     `Deterministic tier counts (peers-only cascade): ${tiers}`,
     '--- STAGE-1 REVIEWS (de-anonymized) ---',
-    reviewBlocks,
+    reviewBlocks, ...require('./seat-sources').chairSourcesSection(sources),
     '--- PEER RANKINGS (judge: order, best first) ---',
     orNone(rankingLines, '(none — no judge produced a usable ranking)'),
     '--- PER-FINDING ADJUDICATIONS ---',
