@@ -329,7 +329,7 @@
               "required": ["url", "seen"],
               "properties": {
                 "url": { "type": "string" },
-                "seen": { "enum": ["opened", "failed", "search", "elsewhere", "none"], "description": "elsewhere: in the briefing or in another page or file. none: no record that the seat saw it, which a redirect can also cause." }
+                "seen": { "enum": ["opened", "failed", "search", "elsewhere", "none"], "description": "elsewhere: not opened, but in the briefing or in another page or file. search: only in search results. none: no record that the seat saw it, which a redirect can also cause." }
               }
             }
           }

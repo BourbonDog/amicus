@@ -775,17 +775,19 @@ describe('runFanout orchestrator', () => {
     }
   });
 
-  it('issue 379: a leg that made a web call records its sources on metadata.json and the wave doc; one that made none carries no key', async () => {
+  it('issue 379: a leg that made a web call records its sources on metadata.json and the wave doc, and so does one whose file showed an address it cites; any other carries no key', async () => {
     // Named mutants, each reddens this test: "LEGSOURCESDROPPED" (drop the `sources:` line from legPatch, fanout-leg.js),
-    // "LEGSOURCESALWAYS" (summarize without madeWebCall), "LEGSOURCESNOBRIEFING" (drop `briefing: userMessage`),
+    // "LEGSOURCESALWAYS" (summarizeSources for legSources), "LEGSOURCESNOBRIEFING" (drop `briefing: userMessage`),
     // "WAVESOURCESDROPPED" (drop the `sources` spread in utils/leg-riders.js).
     const toolCalls = [{ id: 'c1', name: 'webfetch', input: { url: 'https://a.org/x' },
       outcome: { status: 'opened', url: 'https://a.org/x', chars: 900, type: 'text/html', addresses: [] } }];
     mockRunHeadless
       .mockImplementationOnce(async (_m, _s, _u, taskId) => ({ ...legOk(taskId), toolCalls,
         summary: 'See https://a.org/x, https://given.org/y and https://b.org/z.' }))
-      .mockImplementationOnce(async (_m, _s, _u, taskId) => ({ ...legOk(taskId), toolCalls: [{ id: 'c2', name: 'read', input: {} }], summary: 'See https://a.org/x.' }));
-    const { wave } = await runFanout({ ...baseOpts(), prompt: 'Check https://given.org/y', waveId: 'src12345' });
+      .mockImplementationOnce(async (_m, _s, _u, taskId) => ({ ...legOk(taskId), toolCalls: [{ id: 'c2', name: 'read', input: {} }], summary: 'See https://a.org/x.' }))
+      .mockImplementationOnce(async (_m, _s, _u, taskId) => ({ ...legOk(taskId), summary: 'See https://f.org/1.',
+        toolCalls: [{ id: 'c3', name: 'read', input: {}, outcome: { status: 'opened', addresses: ['f.org/1'] } }] }));
+    const { wave } = await runFanout({ ...baseOpts(), models: 'openrouter/a/b,openrouter/c/d,openrouter/e/f', prompt: 'Check https://given.org/y', waveId: 'src12345' });
     const meta = (id) => JSON.parse(fsReal.readFileSync(pathReal.join(project, '.claude', 'amicus_sessions', id, 'metadata.json'), 'utf-8'));
     const sources = {
       searches: { ok: 0, failed: 0 },
@@ -796,6 +798,7 @@ describe('runFanout orchestrator', () => {
     expect(wave.legs[0].sources).toEqual(sources);
     expect('sources' in meta('src12345-2')).toBe(false);
     expect('sources' in wave.legs[1]).toBe(false);
+    expect(wave.legs[2].sources).toEqual({ searches: { ok: 0, failed: 0 }, pages: [], cited: [{ url: 'https://f.org/1', seen: 'elsewhere' }] });
   });
 
   it('issue 379: clearAttemptFields drops sources before a substitute attempt', () => {

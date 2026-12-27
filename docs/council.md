@@ -1946,8 +1946,8 @@ Each address a seat cites in its review gets one of five marks:
 |---|---|
 | opened | the seat fetched the page and got it |
 | could not be opened | the seat tried, and the fetch failed |
-| seen only in search results | the address came back from a search, and the seat never fetched it |
-| seen only elsewhere | the address was in the briefing, or in the output of a tool other than search (another page or a file) |
+| seen only in search results | the address came back from a search, and amicus has no record of it anywhere else |
+| seen elsewhere | the seat did not open the address, but it was in the briefing, or in the output of a tool other than search (another page or a file) |
 | not seen | amicus has no record that the seat saw it |
 
 Read the marks with their limits in mind:
@@ -1955,12 +1955,14 @@ Read the marks with their limits in mind:
 - A redirect can make an opened page look unseen. The engine reports the address that was asked
   for, not where it ended, so a seat that cites the final address shows as `not seen`.
 - So can the same page under another address: a raw GitHub file, a mobile page, a DOI.
-- An example address in code the seat wrote counts as cited, and usually shows as `not seen`.
-- Addresses that differ only in letter case count as one page.
+- Reserved example hosts, such as `example.com`, are not counted. Any other made-up address, in code
+  for instance, counts as cited and usually shows as `not seen`.
+- Addresses that differ only in letter case count as one page. So do addresses that differ only in
+  `http` or `https`, a leading `www.`, a trailing slash, or tracking parameters (`utm_source`,
+  `gclid`).
 - A web call that never finished is not counted.
 - A source seen only in search results can still be right. A search returns text from the page.
-- A page read through a reader or archive service counts the original address as `seen only
-  elsewhere`.
+- A page read through a reader or archive service counts the original address as `seen elsewhere`.
 - Pages opened by a nested agent are not recorded. Neither are pages fetched by other means, such
   as a shell command.
 - The marks say which addresses were opened. They do not say whether a claim is right, and quotes
@@ -1975,10 +1977,11 @@ When the run includes a review from a file (`--claude-review`), the judges get n
 amicus has no record for that review and its missing line would show them which one it is; the chair
 and the report still list the seats, with no line for the review from the file.
 
-In the summary, values that look like secrets in an address's query part (`token`, `api_key`,
-`signature` and the like) are masked. The seat's own saved log keeps the address as the seat wrote
-it. The same rows
-are in `run.json` and `verdict.json` under `sources`.
+In the summary, a value in an address is masked when its parameter's name says it is a secret or a
+session id (`token`, `api_key`, `signature`, `sessionid` and the like). Apart from a few kinds of
+API key that amicus knows by their form, masking goes by that name alone: a secret in the path, or
+under another name, is not caught. The seat's own saved log keeps the address as the seat wrote it.
+The same rows are in `run.json` and `verdict.json` under `sources`.
 
 ⚠️ **v4.8 — on a bench that repeats an alias, the matrix is keyed by SEAT.** When `verdict.json`
 carries a `seats` table the columns are titled `deepseek#1` / `deepseek#2` rather than two

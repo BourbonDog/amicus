@@ -56,6 +56,15 @@ describe('seatSourcesOf: one entry per review', () => {
     expect(seatSourcesOf({ briefing: '' }, [r(), r({ leg: { sources: SOURCES } }), r({ leg: null })]).map(Boolean)).toEqual([false, true, false]);
     expect(seatSourcesOf({ seatTools: ['read', 'grep'] }, [r()])).toEqual([null]);
   });
+  test('a record with no search and no page is a row only when a web tool was offered', () => {
+    const sources = { ...NO_CALLS, cited: [{ url: 'https://f.org/1', seen: 'elsewhere' }] };
+    const rowsFor = (o, own = sources) => seatSourcesOf(o, [r({ text: 'Per https://f.org/1.', leg: { sources: own } })]);
+    expect(rowsFor({ seatTools: ['read', 'grep'] })).toEqual([null]);
+    for (const o of [{ seatTools: ['read', 'webfetch'] }, { agent: 'Build' }]) { expect(rowsFor(o)).toEqual([{ seat: 'gemini', ...sources }]); }
+    expect(rowsFor({}, { ...sources, searches: { ok: 0, failed: 1 } })).toHaveLength(1);
+    expect(rowsFor({}, { ...sources, searches: { ok: 0, failed: 1 } })[0]).not.toBeNull();
+    expect(rowsFor({}, { ...sources, pages: [{ url: 'https://a.org/x', status: 'failed' }] })[0]).not.toBeNull();
+  });
   test.each([['webfetch'], ['websearch']])('%s offered and never called: a row from the text and the briefing', (tool) => {
     const o = { seatTools: ['read', tool], briefing: 'See https://a.org/given.' };
     expect(seatSourcesOf(o, [r({ text: 'Per https://a.org/given and https://b.org/other.' })])).toEqual([{ seat: 'gemini', ...NO_CALLS,
@@ -221,14 +230,14 @@ describe('a whole run', () => {
 
   // Named mutant "SOURCESBENCHORDER": build the rows from the reviews sorted by seat position. A healed seat's review comes last.
   test('twins, the first one healed by a retry: every letter and every seat id has its own addresses', async () => {
-    const legFor = (m, name) => ({ ...mkLeg(m, review(name)), sources: { ...NO_CALLS, cited: [{ url: `https://${name}.org/x`, seen: 'none' }] } });
+    const legFor = (m, name) => ({ ...mkLeg(m, review(name)), sources: { searches: { ok: 1, failed: 0 }, pages: [], cited: [{ url: `https://${name}.org/x`, seen: 'none' }] } });
     const judged = judgeOut(['Review A', 'Review B', 'Review C'], ['A1', 'B1', 'C1'].map(id => ({ id, verdict: 'agree' })));
     const { read, json, launchers } = await run({ ...happyScript(),
       'abc123-s1': () => okWave([mkLeg('gpt', '', 'error'), legFor('gpt', 'second'), legFor('qwen', 'third')]),
       'abc123-s1r1': () => okWave([legFor('gpt', 'first')]),
       'abc123-s2': (opts) => okWave(opts.models.map(m => mkLeg(m, judged))) }, { models: ['gpt', 'gpt', 'qwen'] });
     expect(launchers.calls.map(c => c.waveId)).toContain('abc123-s1r1');
-    const line = (name, host) => `${name}: no searches, no pages opened; cites 1 address: 1 not seen\n  Cited, with no record that the seat saw it: https://${host}.org/x`;
+    const line = (name, host) => `${name}: 1 search, no pages opened; cites 1 address: 1 not seen\n  Cited, with no record that the seat saw it: https://${host}.org/x`;
     const bundle = read('bundle-stage2.md');
     for (const [label, host] of [['Review A', 'second'], ['Review B', 'third'], ['Review C', 'first']]) {
       expect(bundle).toContain(`--- ${label} ---\nProse ${host}.`);
@@ -244,10 +253,11 @@ describe('a whole run', () => {
   });
 
   test('sources are on the record even when the run stops before cross-review for its cost', async () => {
-    const { exitCode, json } = await run(withSources(), { maxCost: 0.02 });
+    const { exitCode, json, runDir } = await run(withSources(), { maxCost: 0.02 });
     expect(exitCode).toBe(1);
     expect(json('run.json').error.code).toBe('COST_EXCEEDED');
     expect(json('run.json').sources).toEqual([{ seat: 'gemini', ...SOURCES }]);
+    expect(fs.existsSync(path.join(runDir, 'verdict.json'))).toBe(false);
   });
 });
 

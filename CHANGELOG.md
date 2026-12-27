@@ -8,16 +8,17 @@ All notable changes to Amicus are documented here. Format follows
 ### Added
 
 - **You can now see which web pages each council seat really opened.** The report has a new section, "Sources each seat
-  opened", with the searches, the pages that opened or failed, and every address the seat cites, marked as opened, could
-  not be opened, seen only in search results, seen only elsewhere, or not seen. The judges and the chair get each seat's
-  counts and addresses, at most 40 per list, so those addresses now reach their providers too. They get the list of pages
-  that opened normally only when the seat also cites an address marked not seen. (On a run with `--claude-review`, only
-  the chair gets any of this.) Values that look like secrets in an address's query part are masked in this summary; the
-  seat's own saved log keeps the address as written. `run.json` and `verdict.json` carry it as `sources`, and so does each
-  `amicus fanout` leg that used the web. Every session's saved log, and so `amicus read --conversation`, gains one line per
-  web call saying how it went. A redirect, or a page with more than one address, can make an opened page look unseen. A
-  run without web tools looks as it did before. See
-  [docs/council.md](./docs/council.md#amicus-council-report) and [PRIVACY.md](./PRIVACY.md). (#379)
+  opened", with the searches, the pages that opened or failed, and every address the seat cites, marked as opened,
+  could not be opened, seen elsewhere (the briefing, another page or a file), seen only in search results, or not seen.
+  The judges and the chair get each seat's counts and addresses, at most 40 per list, so those addresses now reach
+  their providers too. They get the list of pages that opened normally only when the seat also cites an address marked
+  not seen. (On a run with `--claude-review`, only the chair gets any of this.) In this summary a value in an address
+  is masked when its parameter's name says it is a secret or a session id; a secret in the path or under another name
+  is not caught. The seat's own saved log keeps the address as written. `run.json` and `verdict.json` carry it as
+  `sources`, and so does each `amicus fanout` leg that used the web or read a file showing an address it cites. Every
+  session's saved log, and so `amicus read --conversation`, gains one line per web call saying how it went. A redirect,
+  or a page with more than one address, can make an opened page look unseen. A run without web tools looks as it did
+  before. See [docs/council.md](./docs/council.md#amicus-council-report) and [PRIVACY.md](./PRIVACY.md). (#379)
 
 ### Changed
 

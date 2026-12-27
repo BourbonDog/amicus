@@ -7,7 +7,9 @@
 
 const { redactProviderError } = require('./redact-provider-error');
 
-const SEEN = ['opened', 'failed', 'search', 'elsewhere', 'none'];
+// The first that fits is the mark: "search" must mean that the seat saw the address nowhere else.
+// Named mutant "SOURCESSEARCHFIRST": 'search' before 'elsewhere'; reddens tests/leg-sources.test.js "seen in a search only, and in both a search and a page".
+const SEEN = ['opened', 'failed', 'elsewhere', 'search', 'none'];
 const TRACKING = /^(utm_[^=]*|gclid|fbclid|mc_cid|mc_eid)(=|$)/i;
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 // Reserved for documents and local use, or an IPv4 address in a private, loopback or link-local range.
@@ -19,9 +21,13 @@ const ADDRESS = /https?:\/\/(?:(?![,;]https?:\/\/)[^\s\p{C}<>"'`|*\\—→。，
 const TRAILING = /(?<![.,;:!?…_~”’»¹²³⁰-⁹])(?:[.,;:!?…_~”’»¹²³⁰-⁹]|\[\^?\d{1,3}\])+$/;
 const DOTS = /\.{3}|…/;
 const DOTS_IN_BRACKETS_OR_PATH = /(?:\.{3}|…)[\])}/]/;
-// A query or fragment value whose name says it is a secret, also in an address percent-encoded inside another one.
-// redactProviderError covers keys known by their shape.
-const SECRET_PARAM = /((?:[?&;#]|%(?:3F|26|3B|23))(?:[^?=&;#%]*[-_.])?(?:(?:access|api|app|auth|client|id|refresh|secret|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt|appid)(?:=|%3D))(?:(?<==)[^&;#]+|(?<=%3D)(?:(?!%(?:26|3B|23))[^&;#])+)/gi;
+// A parameter's name and its equals sign, also in an address percent-encoded inside another one.
+const PARAM = /(?:[?&;#]|%(?:3F|26|3B|23))((?:(?!%(?:3F|26|3B|23|3D))[^?=&;#])*)(=|%3D)/gi;
+// Names that say the value is a secret or a session id, whole or after a separator (X-Amz-Signature, connect.sid).
+const SECRET_NAME = /(?:^|[-_.])(?:(?:access|api|app|auth|client|id|refresh|secret|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt|appid|(?:j|php)?sess(?:ion)?[-_]?id|sid|aspsessionid[a-z0-9]*)$/i;
+// Escapes whose character would change what the address asks for. In a path & and + have no other meaning (/wiki/AT%26T).
+const PATH_ESCAPES = /%(?=23|25|3F)/gi;
+const QUERY_ESCAPES = /%(?=23|25|26|2B|3F)/gi;
 
 function parsed(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) { return null; }
@@ -52,14 +58,23 @@ function balanced(run) {
   return run;
 }
 
+/** Percent-escapes read, where they are valid. */
+function unescaped(text) {
+  return text.replace(/(?:%[0-9a-f]{2})+/gi, m => { try { return decodeURIComponent(m); } catch { return m; } });
+}
+
 /**
- * Percent-escapes read, where they are valid; in small letters, because an honest citation differs in case more often than two
- * pages do; then without the closing slashes and a possessive glued to it ("https://a.org/x's table").
+ * Percent-escapes read, but for those in `kept`; in small letters, because an honest citation differs in case more often than two pages do.
+ * Named mutant "SOURCESALLESCAPES": drop `.replace(kept, '%25')`; reddens tests/leg-sources.test.js "an escaped character that would change the address stays escaped, in either case".
  * Named mutant "SOURCESCASE": drop `.toLowerCase()`; reddens tests/leg-sources.test.js "an address cited in another letter case is opened, and each keeps its own spelling".
  */
-function plain(part) {
-  return part.replace(/(?:%[0-9a-f]{2})+/gi, m => { try { return decodeURIComponent(m); } catch { return m; } }).toLowerCase()
-    .replace(/(?<!\/)(?:\/+|\/*['’]s\/*)$/, '');
+function plain(part, kept) {
+  return unescaped(part.replace(/%(?![0-9a-f]{2})/gi, '%25').replace(kept, '%25')).toLowerCase();
+}
+
+/** Without the closing slashes and a possessive glued to it ("https://a.org/x's table"). */
+function trimmed(part) {
+  return part.replace(/(?<!\/)(?:\/+|\/*['’]s\/*)$/, '');
 }
 
 /**
@@ -72,7 +87,7 @@ function addressKey(url) {
   if (!u) { return null; }
   const port = ['', '80', '443'].includes(u.port) ? '' : `:${u.port}`;
   const query = u.search.slice(1).split('&').filter(p => p && !TRACKING.test(p)).join('&');
-  return plain(u.hostname.replace(/^www\.|\.$/g, '') + port + plain(u.pathname) + (query && `?${query}`));
+  return trimmed(u.hostname.replace(/^www\.|\.$/g, '') + port + trimmed(plain(u.pathname, PATH_ESCAPES)) + (query && `?${plain(query, QUERY_ESCAPES)}`));
 }
 
 /**
@@ -155,7 +170,7 @@ function callOutcome(part) {
       const type = /\(([^()]*)\)$/.exec(state.title)?.[1].split(';')[0].trim().toLowerCase();
       if (MEDIA_TYPE.test(type)) { out.type = type; }
       // A page links to its own site without naming it.
-      output = `${output.replace(/(\]\(|href=")(?=\/(?!\/))/g, `$1${new URL(url).origin}`)} ${url.slice(8)}`;
+      output = `${output.replace(/(\]\(|href=")(?=\/(?!\/))/g, `$1${new URL(url).origin}`)} ${url.replace(/^https?:\/\//i, '')}`;
     }
   }
   out.addresses = keysIn(output);
@@ -175,11 +190,27 @@ function fullness(page) {
 }
 
 /**
- * The address without its secrets, as it is stored. The mask is a plain word, so the result is still an address and safe in
- * Markdown and HTML.
+ * The address without its secrets, as it is stored: redactProviderError knows some keys by their shape, and the rest go by the
+ * parameter's name. The mask is a plain word, so the result is still an address and safe in Markdown and HTML.
+ * Named mutant "SOURCESRAWNAME": `name` for `unescaped(name)`; reddens tests/leg-sources.test.js "the value of %74oken is not stored".
+ * Named mutant "SOURCESPATHVALUE": `false` for `inPath`; reddens tests/leg-sources.test.js "a session id after a semicolon, without the rest of the address".
  */
 function masked(url) {
-  return redactProviderError(url).replace(/<redacted>/g, 'REDACTED').replace(SECRET_PARAM, '$1REDACTED');
+  const src = redactProviderError(url).replace(/<redacted>/g, 'REDACTED');
+  const path = src.split(/[?#]/, 1)[0].length;
+  let out = '';
+  let done = 0;
+  for (const { 0: param, 1: name, 2: equals, index } of src.matchAll(PARAM)) {
+    if (index < done || !SECRET_NAME.test(unescaped(name))) { continue; }
+    const from = index + param.length;
+    const inPath = from <= path;
+    // The value ends at the next parameter, encoded like this one; in a path also at the next part.
+    const end = new RegExp(`[&;#${inPath ? '/?' : ''}]${equals === '=' ? '' : '|%(?:26|3B|23)'}|$`, 'i');
+    const length = src.slice(from).search(end);
+    out += src.slice(done, from) + (length ? 'REDACTED' : '');
+    done = from + length;
+  }
+  return out + src.slice(done);
 }
 
 /**
@@ -211,8 +242,16 @@ function summarizeSources({ toolCalls, text, briefing }) {
   return { searches, pages: [...pages.values()].map(safe), cited: cited.map(safe) };
 }
 
-function madeWebCall(toolCalls) {
-  return (toolCalls || []).some(c => c?.name === 'webfetch' || c?.name === 'websearch');
+/**
+ * The record, when the leg made a web call or one of its other tools showed an address its text cites (a file it read);
+ * else undefined, so that a leg with nothing of its own to say carries no key.
+ * Named mutant "SOURCESWEBONLY": `return madeWebCall ? summarizeSources(leg) : undefined;`; reddens tests/leg-sources.test.js "no web call, but a file it read shows an address it cites".
+ */
+function legSources(leg) {
+  const { toolCalls, text } = leg;
+  const madeWebCall = (toolCalls || []).some(c => c?.name === 'webfetch' || c?.name === 'websearch');
+  const shown = () => summarizeSources({ toolCalls, text }).cited.some(c => c.seen !== 'none'); // without the briefing: that is not the leg's own
+  return madeWebCall || shown() ? summarizeSources(leg) : undefined;
 }
 
 /**
@@ -238,4 +277,4 @@ function sanitizeSources(x) {
   };
 }
 
-module.exports = { addressesIn, addressKey, addressKeys, callOutcome, summarizeSources, madeWebCall, sanitizeSources };
+module.exports = { addressesIn, addressKey, addressKeys, callOutcome, summarizeSources, legSources, sanitizeSources };

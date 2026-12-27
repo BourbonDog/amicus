@@ -2,7 +2,7 @@
 'use strict';
 // Issue 379: what a seat's web calls returned, and which of the addresses it cites it really saw. The engine shapes are
 // the ones measured on opencode 1.19.6 (2026-12-27). Mutants: src/utils/leg-sources.js names its own.
-const { addressesIn, addressKey, addressKeys, callOutcome, summarizeSources, madeWebCall, sanitizeSources } =
+const { addressesIn, addressKey, addressKeys, callOutcome, summarizeSources, legSources, sanitizeSources } =
   require('../src/utils/leg-sources');
 
 const done = (tool, input, output, more = {}) =>
@@ -97,6 +97,26 @@ describe('addressKey: one page, one key', () => {
   test('raw and encoded spellings agree, also beside a broken escape', () => {
     expect(addressKey('https://a.org/caf%C3%A9_%28x%29')).toBe(addressKey('https://a.org/café_(x)'));
     expect(addressKey('https://a.org/100%_%28x%29')).toBe(addressKey('https://a.org/100%_(x)'));
+  });
+  test('an escaped character that would change the address stays escaped, in either case', () => {
+    const differ = (a, b) => expect(addressKey(a)).not.toBe(addressKey(b));
+    differ('https://a.org/s?q=a%26role%3Dadmin', 'https://a.org/s?q=a&role=admin');
+    differ('https://a.org/s?q=c%2B%2B', 'https://a.org/s?q=c++');
+    differ('https://a.org/s?q=a%23b', 'https://a.org/s?q=a#b');
+    differ('https://a.org/a%3Fb=1', 'https://a.org/a?b=1');
+    differ('https://a.org/a%23b', 'https://a.org/a#b');
+    differ('https://a.org/a%2541', 'https://a.org/a%41');
+    expect(addressKey('https://a.org/s?q=a%2bb%3fc')).toBe(addressKey('https://a.org/s?q=a%2Bb%3Fc'));
+  });
+  test('any other escape reads as its character', () => {
+    const same = (a, b) => expect(addressKey(a)).toBe(addressKey(b));
+    same('https://a.org/caf%C3%A9', 'https://a.org/café');
+    same('https://a.org/b_%28x%29', 'https://a.org/b_(x)');
+    same('https://a.org/a%20b?q=a%20b', 'https://a.org/a b?q=a b');
+    same('https://a.org/r?u=https%3A%2F%2Fb.org', 'https://a.org/r?u=https://b.org');
+    same('https://a.org/wiki/AT%26T', 'https://a.org/wiki/AT&T');       // in a path these two have no other meaning
+    same('https://a.org/wiki/C%2B%2B', 'https://a.org/wiki/C++');
+    same('https://a.org/100%25_', 'https://a.org/100%_');
   });
   test.each([[undefined], [null], [''], ['a.org/x'], ['ftp://a.org/x'], ['https://'], [{}]])('no key: %p', (v) => {
     expect(addressKey(v)).toBeNull();
@@ -201,7 +221,8 @@ describe('summarizeSources', () => {
   });
   test('seen in a search only, and in both a search and a page', () => {
     expect(seen([search('{"url":"https://s.org/1"}')], '[s](https://s.org/1)')).toEqual(['search']);
-    expect(seen([page('https://a.org/x', 'https://s.org/1'), search('https://s.org/1')], 'https://s.org/1')).toEqual(['search']);
+    expect(seen([page('https://a.org/x', 'https://s.org/1'), search('https://s.org/1')], 'https://s.org/1')).toEqual(['elsewhere']);
+    expect(seen([search('https://s.org/1')], 'https://s.org/1', 'Given: https://s.org/1')).toEqual(['elsewhere']);
   });
   test('an address inside the one opened is elsewhere, never opened', () => {
     expect(seen([page('https://r.jina.ai/https://b.org/y', FULL)], 'https://b.org/y')).toEqual(['elsewhere']);
@@ -248,7 +269,8 @@ describe('summarizeSources', () => {
 
 describe('secrets in an address', () => {
   test.each(['token', 'access_token', 'id_token', 'accessToken', 'api_key', 'apikey', 'key', 'client_secret', 'password', 'pwd', 'auth', 'sig',
-    'signature', 'appid', 'X-Amz-Signature', 'X-Amz-Credential', 'X-Amz-Security-Token', 'X-Goog-Signature'])('the value of %s is not stored', (name) => {
+    'signature', 'appid', 'jsessionid', 'PHPSESSID', 'sessionid', 'session_id', 'session-id', 'sid', 'connect.sid', 'ASPSESSIONIDQQABCD', 'ASP.NET_SessionId',
+    '%74oken', 'api%5Fkey', 'X-Amz-Signature', 'X-Amz-Credential', 'X-Amz-Security-Token', 'X-Goog-Signature'])('the value of %s is not stored', (name) => {
     const url = `https://a.org/f?id=3&${name}=s3cr%2Fet&b=2`;
     const record = summarizeSources({ toolCalls: calls(page(url, 'x')), text: url });
     const want = `https://a.org/f?id=3&${name}=REDACTED&b=2`;
@@ -267,8 +289,18 @@ describe('secrets in an address', () => {
     const url = 'https://t.co/r?url=https%3A%2F%2Fb.org%2Ff%3FX-Amz-Signature%3Dabc%26id%3D3&rut=1&token=ab%26cd';
     expect(summarizeSources({ text: url }).cited[0].url).toBe('https://t.co/r?url=https%3A%2F%2Fb.org%2Ff%3FX-Amz-Signature%3DREDACTED%26id%3D3&rut=1&token=REDACTED');
   });
+  test('a session id after a semicolon, without the rest of the address', () => {
+    const shown = (url) => summarizeSources({ text: url }).cited[0].url;
+    expect(shown('https://a.org/x;jsessionid=AB12?page=2')).toBe('https://a.org/x;jsessionid=REDACTED?page=2');
+    expect(shown('https://a.org/x;jsessionid=AB12/y;v=1#top')).toBe('https://a.org/x;jsessionid=REDACTED/y;v=1#top');
+    expect(shown('https://a.org/?token=a?b/c&id=3')).toBe('https://a.org/?token=REDACTED&id=3');
+  });
+  test('an escaped name in an address encoded inside another one', () => {
+    expect(summarizeSources({ text: 'https://t.co/r?u=https%3A%2F%2Fb.org%2F%3Fsession%5Fid%3Dabc%26id%3D3' }).cited[0].url)
+      .toBe('https://t.co/r?u=https%3A%2F%2Fb.org%2F%3Fsession%5Fid%3DREDACTED%26id%3D3');
+  });
   test('ordinary parameters stay', () => {
-    const url = 'https://a.org/x?monkey=1&design=2&keyword=3&author=4&X-Amz-Date=5&code=6';
+    const url = 'https://a.org/x?monkey=1&design=2&keyword=3&author=4&X-Amz-Date=5&code=6&state=7&side=8&sessions=9&%zz=10&token=';
     expect(summarizeSources({ text: url }).cited[0].url).toBe(url);
   });
   test('matching uses the real value', () => {
@@ -281,14 +313,27 @@ test('long runs of slashes, dots and question marks stay fast', () => {
   const dots = `https://a.org/${'.'.repeat(1900)}x `.repeat(250);
   const start = Date.now();
   summarizeSources({ toolCalls: calls(page(slashes, dots), page(`https://a.org/${'?'.repeat(200000)}`, '')), text: dots, briefing: dots });
+  for (const run of ['?token', '%3Ftoken', '&a-', '&token=a', '%26token%3Da', ';_aspsessionid', '%74oken', '%253F']) {
+    summarizeSources({ toolCalls: calls(page(`https://a.org/?${run.repeat(200000 / run.length)}!`, '')) });
+  }
   expect(Date.now() - start).toBeLessThan(4000);
 });
 
-test('madeWebCall: only webfetch and websearch count', () => {
-  expect(madeWebCall([{ name: 'read' }, { name: 'webfetch' }])).toBe(true);
-  expect(madeWebCall([{ name: 'websearch' }])).toBe(true);
-  expect(madeWebCall([{ name: 'read' }])).toBe(false);
-  expect(madeWebCall(undefined)).toBe(false);
+describe('legSources: a record only when there is something to record', () => {
+  const read = (output) => done('read', { filePath: 'a.md' }, output);
+  const none = { searches: { ok: 0, failed: 0 }, pages: [] };
+  test('a web call, also one that never finished', () => {
+    expect(legSources({ toolCalls: calls(search('x')), text: 'x' })).toEqual({ searches: { ok: 1, failed: 0 }, pages: [], cited: [] });
+    expect(legSources({ toolCalls: [{ name: 'webfetch' }], text: 'x' })).toEqual({ ...none, cited: [] });
+  });
+  test('no web call, but a file it read shows an address it cites', () => {
+    expect(legSources({ toolCalls: calls(read('see https://f.org/1')), text: 'https://f.org/1 https://g.org/2', briefing: 'https://g.org/2' }))
+      .toEqual({ ...none, cited: [{ url: 'https://f.org/1', seen: 'elsewhere' }, { url: 'https://g.org/2', seen: 'elsewhere' }] });
+  });
+  test('neither: nothing, also when the briefing gave the address', () => {
+    expect(legSources({ toolCalls: calls(read('see https://f.org/1')), text: 'https://g.org/2', briefing: 'https://g.org/2' })).toBeUndefined();
+    expect(legSources({ toolCalls: undefined, text: null })).toBeUndefined();
+  });
 });
 
 test('addressKeys: the exact key, and the key of what a sentence would leave of it', () => {

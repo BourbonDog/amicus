@@ -33,7 +33,7 @@ describe('the headline', () => {
   test('every mark, in order', () => {
     expect(headline({ cited: ['none', 'elsewhere', 'search', 'failed', 'opened'].flatMap(s => cited(s)) }))
       .toBe('no searches, no pages opened; cites 5 addresses: 1 opened, 1 could not be opened, '
-        + '1 seen only in search results, 1 seen only elsewhere, 1 not seen');
+        + '1 seen only in search results, 1 seen elsewhere, 1 not seen');
   });
 });
 
@@ -46,7 +46,7 @@ describe('the lists', () => {
       ['weak', 'Opened, but little or nothing readable'],
       ['failed', 'Could not be opened'],
       ['search', 'Cited, seen only in search results'],
-      ['elsewhere', 'Cited, seen only in the briefing or in another page or file'],
+      ['elsewhere', 'Cited, seen in the briefing or in another page or file, not opened'],
       ['none', 'Cited, with no record that the seat saw it'],
     ]);
     expect(describeSources(sources()).lists).toEqual([]);

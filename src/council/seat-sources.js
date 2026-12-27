@@ -18,7 +18,7 @@ const ADDRESSES_SHOWN = 40;
  * @param {{seatTools?: string[], agent?: string, briefing?: string}} o run options
  * @param {Array<{model: string, seat?: ?object, text: string, leg?: ?object}>} reviews Stage 1's
  * @returns {Array<?{seat: string, searches: object, pages: object[], cited: object[]}>} one entry per review, in order;
- *   null for a seat that made no web call and was offered no web tool (the engine's own agents have one), and for one whose record is malformed
+ *   null for a seat with no web call to show and no web tool offered (the engine's own agents have one), and for one whose record is malformed
  */
 function seatSourcesOf(o, reviews) {
   // Named mutant "SOURCESAGENTSILENT": drop `Boolean(o.agent) ||`; reddens tests/council/seat-sources.test.js "under --agent a seat that made no call has a row too".
@@ -29,6 +29,9 @@ function seatSourcesOf(o, reviews) {
     // A malformed record gives no row: an extra must not end a paid run, and "no searches" would be false of this seat.
     // Named mutant "SOURCESTRUSTED": `own` for `sanitizeSources(own)`; reddens tests/council/seat-sources.test.js "a malformed record does not end the run: that seat has no row, the others keep theirs".
     const sources = own !== undefined ? sanitizeSources(own) : (offered ? summarizeSources({ toolCalls: [], text: r.text, briefing: o.briefing }) : null);
+    // A leg also records what a file it read showed. Named mutant "SOURCESFILEROW": drop this line; reddens tests/council/seat-sources.test.js
+    // "a record with no search and no page is a row only when a web tool was offered".
+    if (!offered && sources && !sources.pages.length && sources.searches.ok + sources.searches.failed === 0) { return null; }
     return sources && { seat: displayName(r.seat) || r.model, searches: sources.searches, pages: sources.pages, cited: sources.cited };
   });
 }

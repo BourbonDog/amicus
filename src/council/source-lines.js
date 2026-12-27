@@ -15,14 +15,14 @@ const SHOWN_ADDRESS_CHARS = 300;
 
 const MARKS = {
   opened: 'opened', failed: 'could not be opened', search: 'seen only in search results',
-  elsewhere: 'seen only elsewhere', none: 'not seen',
+  elsewhere: 'seen elsewhere', none: 'not seen',
 };
 const LABELS = {
   opened: 'Opened',
   weak: 'Opened, but little or nothing readable',
   failed: 'Could not be opened',
   search: 'Cited, seen only in search results',
-  elsewhere: 'Cited, seen only in the briefing or in another page or file',
+  elsewhere: 'Cited, seen in the briefing or in another page or file, not opened',
   none: 'Cited, with no record that the seat saw it',
 };
 

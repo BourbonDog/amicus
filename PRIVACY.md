@@ -104,8 +104,10 @@ chair's provider. A seat that also has
 query, which then reaches that web host or search provider. On a council run whose seats use the
 web, the addresses each seat opened or cited are listed in the report, and can go to the providers
 of the judges and the chair, including what is in their query part (what follows `?`). In that
-summary, values that look like secrets there (`token`, `api_key`, `signature` and the like) are
-masked. The seat's own saved log keeps the address as the seat wrote it, and so does its review. By default, on a review run with a copy, the judges and
+summary, a value is masked when its parameter's name says it is a secret or a session id (`token`,
+`api_key`, `signature`, `sessionid` and the like). Apart from a few kinds of API key that amicus knows by
+their form, masking goes by that name alone, so a secret in the path of the address, or under another
+name, is not masked. The seat's own saved log keeps the address as the seat wrote it, and so does its review. By default, on a review run with a copy, the judges and
 the debate legs can also open files in the copy, with `read`, `glob` and `grep` and no other tools: a
 judge or debate leg never has `webfetch` or `websearch`. The judges are the models that reviewed as
 seats, and a judge may open files it did not open as a seat. The file names and file contents
