@@ -10,7 +10,7 @@
 'use strict';
 
 const {
-  PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, getLocalProviders,
+  PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, abandonedSearchVar, getLocalProviders,
 } = require('./utils/local-providers');
 
 function realDeps() {
@@ -101,6 +101,8 @@ async function doAdd(id, args, d) {
     const saved = d.saveApiKey(built.entry.apiKeyEnv, built.bearerValue);
     if (saved && saved.success === false) { d.warn(saved.error); return 1; }
   }
+  const abandoned = abandonedSearchVar(config.providers, id, v.normalized.apiKeyEnv);
+  if (abandoned) { d.removeApiKey(abandoned); }
   config.providers = config.providers || {};
   config.providers[id] = v.normalized;
   // B7/D4: do NOT seed config.default here. A bare id is unresolvable by resolveModel

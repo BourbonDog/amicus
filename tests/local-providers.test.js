@@ -42,6 +42,13 @@ describe('local-providers', () => {
     expect(deriveKeyEnv('my.lab')).toBe('MY_LAB_API_KEY');
   });
 
+  // Issue 377, review F1. Named mutant "SEARCHNAMEDERIVED": drop the search-service case.
+  test('deriveKeyEnv: an id named like a search service gets a name the engine does not read, and no other id can produce', () => {
+    const { deriveKeyEnv } = require('../src/utils/local-providers');
+    expect(deriveKeyEnv('parallel')).toBe('AMICUS_LOCAL_PARALLEL_KEY');
+    expect(deriveKeyEnv('exa')).toBe('AMICUS_LOCAL_EXA_KEY');
+  });
+
   test('validateProviderEntry: accepts a minimal valid entry and defaults flavor/pricing', () => {
     const { validateProviderEntry } = require('../src/utils/local-providers');
     const r = validateProviderEntry({ type: 'openai-compatible', baseURL: 'http://127.0.0.1:11434/v1' });

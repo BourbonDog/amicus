@@ -88,6 +88,26 @@ describe('startServer sets the engine search variables around the synchronous sp
     expect(atSpawn).toBe('fake-saved');
   });
 
+  // Issue 377, review F1: `amicus start` has no council setting, so a search variable of the user's own turns the engine's search on.
+  // Named mutant "HELDATSPAWN": drop heldKeyVars from startServer; this goes red.
+  it('a local provider\'s key in PARALLEL_API_KEY reaches the engine under another name, whoever turned search on', async () => {
+    const before = process.env.PARALLEL_API_KEY;
+    process.env.PARALLEL_API_KEY = 'fake-lab-token';
+    process.env.OPENCODE_ENABLE_PARALLEL = '1';
+    fs.writeFileSync(getConfigPath(), JSON.stringify({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', apiKeyEnv: 'PARALLEL_API_KEY' } } }));
+    let at;
+    try {
+      await start(undefined, { model: 'lab/m', _createOpencodeServer: (o) => {
+        at = { search: process.env.PARALLEL_API_KEY, moved: process.env.AMICUS_ENGINE_PARALLEL_KEY, apiKey: o.config.provider.lab.options.apiKey };
+        return mockCreateOpencodeServer();
+      } });
+      expect([process.env.PARALLEL_API_KEY, process.env.AMICUS_ENGINE_PARALLEL_KEY]).toEqual(['fake-lab-token', undefined]);
+    } finally {
+      if (before === undefined) { delete process.env.PARALLEL_API_KEY; } else { process.env.PARALLEL_API_KEY = before; }
+    }
+    expect(at).toEqual({ search: undefined, moved: 'fake-lab-token', apiKey: '{env:AMICUS_ENGINE_PARALLEL_KEY}' });
+  });
+
   // Named mutant "ALWAYSSEARCH": drop the agentsMaySearch condition; both rows go red.
   it.each([
     ['seats without websearch', buildCouncilAgents({ tools: ['webfetch'] })],

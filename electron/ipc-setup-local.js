@@ -66,7 +66,7 @@ function registerLocalProviderHandlers(ipcMain) {
   // validateProviderEntry is id-agnostic (the map key carries the id).
   ipcMain.handle('setup:save-local-provider', async (_event, entry) => {
     try {
-      const { validateProviderEntry, deriveKeyEnv, RESERVED_IDS, ID_RE } = require('../src/utils/local-providers');
+      const { validateProviderEntry, deriveKeyEnv, abandonedSearchVar, RESERVED_IDS, ID_RE } = require('../src/utils/local-providers');
       const id = entry && typeof entry.id === 'string' ? entry.id.trim() : '';
       if (!ID_RE.test(id) || RESERVED_IDS.includes(id)) {
         return { ok: false, error: `Invalid or reserved provider id: '${id}'` };
@@ -87,6 +87,8 @@ function registerLocalProviderHandlers(ipcMain) {
         if (!saved.success) { return { ok: false, error: saved.error }; }
         normalized.apiKeyEnv = envVar;
       }
+      const abandoned = abandonedSearchVar(config.providers, id, normalized.apiKeyEnv);
+      if (abandoned) { require('../src/utils/api-key-store').removeRawEnv(abandoned); }
       config.providers = config.providers || {};
       config.providers[id] = normalized; // undefined name/apiKeyEnv keys are dropped by JSON.stringify
       // B7/D4: applyProviderDefault is the SOLE writer of config.default. A bare id with no

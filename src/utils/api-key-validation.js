@@ -178,8 +178,11 @@ function probeEndpoint(endpoint, trimmedKey, provider) {
 
   const headers = endpoint.authHeader(trimmedKey);
 
-  return new Promise((resolve) => {
+  return new Promise((settle) => {
     let req;
+    // One limit for the whole test: req.setTimeout counts silence, so headers that drip in would never end it.
+    const timer = setTimeout(() => { resolve({ valid: false, status: null, error: 'Request timed out' }); req.destroy(); }, 10000);
+    const resolve = (result) => { clearTimeout(timer); settle(result); };
     try {
       req = (endpoint.body ? https.request : https.get)(url, { method: endpoint.body ? 'POST' : 'GET', headers }, (res) => {
         const code = res.statusCode;
@@ -264,10 +267,8 @@ function probeEndpoint(endpoint, trimmedKey, provider) {
       return;
     }
     if (endpoint.body) { req.end(endpoint.body); }
-    req.setTimeout(10000, () => {
-      req.destroy();
-      resolve({ valid: false, status: null, error: 'Request timed out' });
-    });
+    // A 101 with an upgrade never reaches the callback above.
+    req.on('upgrade', (res, socket) => { socket.destroy(); resolve({ valid: false, status: res.statusCode, error: `Unexpected response (${res.statusCode})` }); });
     req.on('error', (err) => {
       resolve({ valid: false, status: null, error: redactSecret(messageOf(err), trimmedKey) });
     });

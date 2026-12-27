@@ -109,4 +109,11 @@ function refreshCredentials() {
 /** @returns {number} how many refreshes have changed a key in this process */
 function credentialGeneration() { return generation; }
 
-module.exports = { loadCredentials, refreshCredentials, credentialGeneration };
+/**
+ * @param {string} name
+ * @returns {string|null|undefined} the value amicus gave this variable, null when it gave none (one that is set is then the
+ *   user's own); undefined in a process that never loaded any
+ */
+function suppliedValue(name) { return owned ? owned.get(name) || null : undefined; }
+
+module.exports = { suppliedValue, loadCredentials, refreshCredentials, credentialGeneration };

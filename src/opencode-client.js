@@ -821,7 +821,7 @@ async function startServer(options = {}) {
   // budget and a flag from another. Named mutant "DOUBLEREAD"
   // (tests/opencode-client-output-flag.test.js: buildProviderModels must
   // receive the value startServer read).
-  const { getOutputBudget } = require('./utils/config');
+  const { getOutputBudget, loadConfig } = require('./utils/config');
   // #309: an explicit `options.outputBudget` (the length retry's larger budget) takes the place of
   // the config read; `undefined` means "read the config", exactly as before. A malformed explicit
   // value is refused, never floored to the default. Named mutants: "EXPLICITALWAYS" (read
@@ -880,12 +880,14 @@ async function startServer(options = {}) {
   // #376: an engine whose agents may search gets the search variables too, the same way
   // (utils/web-search.js): the ones its run settled, else the setting as it is now. Any other engine gets none.
   // Named mutant "GIVENVARSIGNORED": drop `options.webSearchVars ||`; reddens tests/opencode-client-web-search.test.js "variables the caller settled win ...".
-  const { resolveWebSearch, agentsMaySearch, withWebSearchVars } = require('./utils/web-search');
+  const { resolveWebSearch, agentsMaySearch, withWebSearchVars, heldKeyVars } = require('./utils/web-search');
   const searchVars = agentsMaySearch(options.agents) ? options.webSearchVars || resolveWebSearch().vars : {};
+  // Named mutant "HELDATSPAWN": drop heldKeyVars; reddens tests/opencode-client-web-search.test.js "a local provider's key ... under another name ...".
+  const spawnVars = { ...searchVars, ...heldKeyVars((loadConfig() || {}).providers) };
   let sdkServer;
   try {
     sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,
-      () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(searchVars,
+      () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(spawnVars,
         () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))))));
   } catch (err) {
     // Every caller writes this message to a file, so it is masked once, here (issue 377).

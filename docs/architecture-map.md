@@ -422,6 +422,7 @@ src/
 │   ├── same-name-notice.js  # A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses.
 │   ├── secret-patterns.js  # The secret shapes amicus recognises, in ONE list for the commit gate and the redactor.
 │   ├── server-setup.js  # Server Setup Utilities
+│   ├── service-key-status.js  # What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the
 │   ├── service-keys.js  # Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search.
 │   ├── session-abort.js  # Session abort utilities: signal handler installation and terminal metadata writes.
 │   ├── session-index-prune.js
@@ -1019,7 +1020,7 @@ evals/
 | `utils/engine-skew.js` | Runtime detection of an opencode ENGINE version skew: server vs installed. | `noteSessionVersion()`, `currentEngineSkew()`, `serverKeyForClient()`, `formatSkewWarning()`, `formatSkewSuffix()` |
 | `utils/engine-start-error.js` | What the engine printed when it would not start, without the keys in it (issue 377). The SDK puts that text in its | `maskStartError()` |
 | `utils/engine-variants.js` | The effort lever (#218 PR 4): --thinking sent as the engine's variant field, validated against the engine's own declaration. | `VARIANT_LEVELS`, `VariantRefusedError()`, `readModelDeclaration()`, `checkVariant()`, `formatUnverifiedVariantNote()` |
-| `utils/env-loader.js` | Credential Loader | `loadCredentials()`, `refreshCredentials()`, `credentialGeneration()` |
+| `utils/env-loader.js` | Credential Loader | `suppliedValue()`, `loadCredentials()`, `refreshCredentials()`, `credentialGeneration()` |
 | `utils/env-num.js` |  | `envNumber()` |
 | `utils/env-raw-store.js` | Arbitrary-env-var writes to the amicus .env (local-provider bearers, v4.2 §4.6). | `saveRawEnv()`, `removeRawEnv()`, `upsertEnvLine()`, `deleteEnvLine()`, `isBlankSecret()` |
 | `utils/env-write-guard.js` | Issue 212 — refuse a write to the REAL user's amicus key store from inside a | `assertTestAuthJsonInTempDir()`, `isWithin()`, `realHomedir()`, `realpathOrSelf()`, `isTestWriteToRealKeyStore()` |
@@ -1051,7 +1052,7 @@ evals/
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |
 | `utils/local-probe.js` |  | `probeLocalProvider()`, `listLocalModels()` |
-| `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `validateProviderEntry()`, `resolveLocalRouteInputs()` |
+| `utils/local-providers.js` |  | `getLocalProviders()`, `isLocalProvider()`, `deriveKeyEnv()`, `abandonedSearchVar()`, `validateProviderEntry()` |
 | `utils/logger.js` | Structured Logger Module | `logger`, `LOG_LEVELS` |
 | `utils/machine-token.js` | This machine's token: a random id (128 bits, hex) amicus creates once per machine and user, so a process | `TOKEN_FILE`, `STALE_MS`, `tokenDir()`, `machineToken()` |
 | `utils/mcp-discovery.js` | MCP Discovery - Discovers MCP servers from parent LLM configuration | `discoverParentMcps()`, `discoverClaudeCodeMcps()`, `discoverCoworkMcps()`, `hasAmicusRegistration()`, `readAmicusMcpConfig()` |
@@ -1112,7 +1113,8 @@ evals/
 | `utils/same-name-notice.js` | A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses. | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `ensurePortAvailable()` |
-| `utils/service-keys.js` | Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search. | `SERVICE_KEYS`, `isServiceKey()`, `readServiceKeyHints()`, `saveServiceKey()`, `removeServiceKey()` |
+| `utils/service-key-status.js` | What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the | `ownEnvironmentKey()`, `savedKeyNotes()`, `removedKeyNotes()` |
+| `utils/service-keys.js` | Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search. | `SERVICE_KEYS`, `isServiceKey()`, `serviceKeyHolder()`, `readServiceKeyHints()`, `saveServiceKey()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()`, `IDLE_BACKSTOP_REASON` |
 | `utils/session-index-prune.js` |  | `listStaleSessionIndexEntries()`, `pruneStaleSessionIndexEntries()`, `evaluateSessionIndexPrune()` |
 | `utils/session-index-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionIndexTmpFiles()`, `unlinkSessionIndexTmp()`, `evaluateSessionIndexTmpSweep()` |
@@ -1136,7 +1138,7 @@ evals/
 | `utils/updater.js` | Updater Module | `initUpdateCheck()`, `getUpdateInfo()`, `notifyUpdate()`, `performUpdate()` |
 | `utils/validators.js` | Input Validators | `flagValueError()`, `VALID_AGENT_MODES`, `PROVIDER_KEY_MAP`, `VARIANT_LEVELS`, `TASK_ID_PATTERN` |
 | `utils/version-info.js` | After an `npm i -g amicus` upgrade, a long-lived MCP server process keeps | `RUNNING_VERSION()`, `readOnDiskVersion()`, `versionWarning()`, `PKG_PATH()` |
-| `utils/web-search.js` | Which web search service a run's seats may use, and the engine variables that turn it on (#376). | `WEB_SEARCH_CONFIG_KEY`, `resolveWebSearch()`, `agentsMaySearch()`, `withWebSearchVars()`, `webSearchNotice()` |
+| `utils/web-search.js` | Which web search service a run's seats may use, and the engine variables that turn it on (#376). | `WEB_SEARCH_CONFIG_KEY`, `SERVICE_KEY_VARS`, `resolveWebSearch()`, `agentsMaySearch()`, `withWebSearchVars()` |
 | `workspace/artifact-guard.js` | Council Workspace — artifact read guard (v4.4 §4.5 workspace:read-artifact). | `artifactAllowlist()`, `isSeatTable()`, `readRunArtifact()`, `isRealpathContained()`, `FIXED_ARTIFACTS` |
 | `workspace/artifact-names.js` | Council Workspace — artifact NAME derivation (v4.8 PR5a). | `artifactAllowlist()`, `isSeatTable()`, `orphanExonerations()`, `FIXED_ARTIFACTS`, `DEBATE_ARTIFACTS` |
 | `workspace/blind-mode.js` | Council Workspace — blind-mode name mapping (v4.4 §6.3). | `buildNamePairs()`, `labelFor()`, `pairFor()` |

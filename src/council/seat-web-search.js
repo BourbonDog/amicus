@@ -60,7 +60,8 @@ function settleWebSearch(run) {
   // Named mutant "LOCALSEARCHES": make `offline` false; reddens tests/council/web-search-default.test.js
   // "by default: webfetch alone, no notice, no record".
   const offline = resolved.source === 'default' && !typed && !hasHostedModel(run);
-  return { service: offline ? null : resolved.service, problem: resolved.problem, vars: offline ? {} : resolved.vars };
+  // Named mutant "OFFLINESPEAKS": the problem always; reddens tests/council/web-search-default.test.js "... never had search, and says nothing".
+  return { service: offline ? null : resolved.service, problem: offline ? null : resolved.problem, vars: offline ? {} : resolved.vars };
 }
 
 /** @param {{seatTools?: string[], webSearch?: object|null}} run a settled run @returns {string|null} the service its seats search with */

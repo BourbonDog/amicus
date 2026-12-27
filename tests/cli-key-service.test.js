@@ -19,7 +19,7 @@ const { getConfigPath } = require('../src/utils/config');
 
 const VAR = 'PARALLEL_API_KEY';
 const KEY = 'made-up-parallel-key-of-letters';
-const USES = 'Searches now use this key and are billed to that Parallel account.';
+const USES = 'Council searches now use this key and are billed to that Parallel account.';
 
 let tmp;
 let realEnv;
@@ -99,17 +99,17 @@ describe('amicus key parallel <key>', () => {
   });
 
   test.each([
-    ['exa', { webSearch: 'exa' }, 'searches go to Exa'],
+    ['exa', { webSearch: 'exa' }, 'they go to Exa'],
     ['off', { webSearch: 'off' }, 'web search is off ("webSearch" is off in the amicus config)'],
   ])('with the setting at %s, says the key is not used and how to switch, and changes no setting', async (_label, doc, why) => {
     config(doc);
     await key('parallel', KEY);
-    expect(out[2]).toBe(`The key is saved but not used: ${why}. To use it, set "webSearch": "parallel" in ${getConfigPath()}.`);
+    expect(out[2]).toBe(`The key is saved, but council searches do not use it: ${why}. To use it there, set "webSearch": "parallel" in ${getConfigPath()}.`);
     expect(out).toHaveLength(3);
     expect(JSON.parse(fs.readFileSync(getConfigPath(), 'utf-8'))).toEqual(doc);
   });
 
-  // Named mutant "OWNKEYIGNORED" (cli-handlers-key-service.js): says "Searches now use this key" while they do not.
+  // Named mutant "OWNKEYIGNORED" (cli-handlers-key-service.js): says "Council searches now use this key" while they do not.
   test('a different key in the user\'s own environment wins on every later run, and the answer says so', async () => {
     process.env[VAR] = 'the-users-own-key';
     await key('parallel', KEY);
@@ -123,7 +123,7 @@ describe('amicus key parallel <key>', () => {
     config({ webSearch: 'exa' });
     process.env[VAR] = 'the-users-own-key';
     await key('parallel', KEY);
-    expect(out.slice(2)).toEqual([expect.stringContaining('searches go to Exa'), expect.stringContaining(`unset ${VAR}`)]);
+    expect(out.slice(2)).toEqual([expect.stringContaining('they go to Exa'), expect.stringContaining(`unset ${VAR}`)]);
   });
 
   test('replacing the saved key, which the loader put in the environment, is not a different key of the user\'s', async () => {
@@ -153,6 +153,29 @@ describe('amicus key parallel --remove', () => {
     await remove('parallel');
     expect(saved()).toBeUndefined();
     expect(out).toEqual([first, LEFT]);
+  });
+});
+
+// Review F1. The provider is not named `parallel`, so the command reaches the search key.
+describe('while a local provider keeps its key in PARALLEL_API_KEY', () => {
+  const HELD = "Error: local provider 'lab' keeps its key in PARALLEL_API_KEY, which the engine reads as the Parallel search key, so that key would go to Parallel " +
+    'with each search. To give it a name of its own, run: amicus key lab --remove, then: amicus key lab <its key>. Nothing was changed.';
+  beforeEach(() => {
+    config({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm', apiKeyEnv: VAR } } });
+    fs.writeFileSync(getEnvPath(), `${VAR}=fake-lab-token\n`);
+    process.env[VAR] = 'fake-lab-token';
+  });
+
+  test('the list names the provider instead of a hint', async () => {
+    await key();
+    expect(out.slice(-4)).toEqual(['', 'Web search:', `  parallel     ✗  not set (local provider 'lab' uses ${VAR})`, '']);
+  });
+
+  test.each([['a save', () => key('parallel', KEY)], ['--remove', () => remove('parallel')]])('%s is refused before anything is sent', async (_label, go) => {
+    await expect(go()).rejects.toThrow('exit 1');
+    expect(out).toEqual([HELD]);
+    expect(mockValidate).not.toHaveBeenCalled();
+    expect(saved()).toBe('fake-lab-token');
   });
 });
 

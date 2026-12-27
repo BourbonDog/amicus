@@ -4,7 +4,11 @@
  */
 'use strict';
 
-const { SERVICE_KEYS, isServiceKey, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey } = require('./utils/service-keys');
+const {
+  SERVICE_KEYS, isServiceKey, serviceKeyHolder, readServiceKeyHints, saveServiceKey, removeServiceKey, validateServiceKey,
+} = require('./utils/service-keys');
+const { ownEnvironmentKey, savedKeyNotes, removedKeyNotes } = require('./utils/service-key-status');
+const { heldKeyProblem } = require('./utils/web-search');
 
 const EXA_REFUSAL = [
   'Error: amicus does not save an Exa key. The engine it uses puts that key in the request address, so a dropped connection shows the whole key to the model.',
@@ -17,8 +21,11 @@ const isServiceKeyCommand = (id) => id === 'exa' || isServiceKey(id);
 
 /** @param {{parallel: string|false}} [hints] @returns {string[]} the lines `amicus key` ends with */
 function formatServiceKeyList(hints = readServiceKeyHints()) {
-  return ['', 'Web search:',
-    ...Object.entries(hints).map(([id, hint]) => `  ${id.padEnd(12)} ${hint ? `✓  ${hint}` : '✗  not set'}`)];
+  return ['', 'Web search:', ...Object.entries(hints).map(([id, hint]) => {
+    const holder = serviceKeyHolder(id);
+    const unset = `✗  not set${holder ? ` (local provider '${holder}' uses ${SERVICE_KEYS[id].envVar})` : ''}`;
+    return `  ${id.padEnd(12)} ${hint ? `✓  ${hint}` : unset}`;
+  })];
 }
 
 function fail(message) {
@@ -34,16 +41,17 @@ async function handleServiceKey(id, args) {
   // Never the typed key in the answer, whatever came after `exa`.
   if (id === 'exa') { return fail(EXA_REFUSAL); }
   const { envVar, keysUrl } = SERVICE_KEYS[id];
-  // Named mutant "OWNKEYIGNORED": own = false; reddens tests/cli-key-service.test.js "... wins on every later run ...".
-  // The loader fills the variable from the file, so another value there is one the user set, and it wins on every run.
-  const stored = require('./utils/api-key-store').loadEnvEntries().get(envVar);
-  const inEnv = process.env[envVar];
-  const own = Boolean(inEnv) && inEnv !== stored;
+  const holder = serviceKeyHolder(id);
+  if (holder) { return fail(`Error: ${heldKeyProblem(id, holder)}. Nothing was changed.`); }
+  // Named mutant "OWNKEYIGNORED": own = null; reddens tests/cli-key-service.test.js "... wins on every later run ...".
+  const own = ownEnvironmentKey(id);
 
   if (args.remove) {
-    removeServiceKey(id);
+    const stored = require('./utils/api-key-store').loadEnvEntries().get(envVar);
+    const removed = removeServiceKey(id);
+    if (!removed.success) { return fail(`Error: ${removed.error}`); }
     console.log(stored ? `${id} key removed.` : `No ${id} key was saved.`);
-    if (own) { console.log(`${envVar} is still set in your own environment. amicus cannot remove that one: unset ${envVar} where you set it.`); }
+    for (const line of removedKeyNotes(id, own)) { console.log(line); }
     return;
   }
 
@@ -61,15 +69,7 @@ async function handleServiceKey(id, args) {
   const result = saveServiceKey(id, key);
   if (!result.success) { return fail(`Error: ${result.error}`); }
   console.log(`${id} key ${tested.valid ? 'tested and ' : ''}saved.`);
-
-  const { resolveWebSearch, webSearchKeyNote } = require('./utils/web-search');
-  const resolved = resolveWebSearch();
-  const shadowed = own && inEnv !== key;
-  if (!shadowed || resolved.service !== id) { console.log(webSearchKeyNote(resolved, require('./utils/config').getConfigPath())); }
-  if (shadowed) {
-    console.log(`The key is saved but not used: your environment sets ${envVar} to another key, and that one is used first. ` +
-      `To use the saved key, unset ${envVar}.`);
-  }
+  for (const line of savedKeyNotes(id, key, own)) { console.log(line); }
 }
 
 module.exports = { isServiceKeyCommand, handleServiceKey, formatServiceKeyList };
