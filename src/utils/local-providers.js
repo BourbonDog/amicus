@@ -30,8 +30,8 @@ const PRESETS = Object.freeze({
 });
 
 /**
- * `vllm-lab` → `VLLM_LAB_API_KEY`. An id named like a search service gets a name no id can produce: the engine would send
- * a token in PARALLEL_API_KEY or EXA_API_KEY to that service (issue 377). @param {string} id @returns {string}
+ * `vllm-lab` → `VLLM_LAB_API_KEY`. An id named like a search service gets a name no id can produce, so that
+ * PARALLEL_API_KEY and EXA_API_KEY stay free for that service's own key (issue 377). @param {string} id @returns {string}
  */
 function deriveKeyEnv(id) {
   const base = String(id).toUpperCase().replace(/[^A-Z0-9]/g, '_');

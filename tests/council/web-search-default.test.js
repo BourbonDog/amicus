@@ -174,27 +174,6 @@ describe('typed websearch while search is off is refused before any engine start
   });
 });
 
-// Issue 377, review F1: a provider whose key sits in PARALLEL_API_KEY would have it sent to Parallel.
-describe('a local provider keeps its key in the variable of the search service', () => {
-  const HOLDER = { providers: { parallel: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', apiKeyEnv: 'PARALLEL_API_KEY' } } };
-  test('a task run says so once, and runs without search', async () => {
-    writeConfig(HOLDER);
-    const { exitCode, run } = await council({ intent: 'task' });
-    expect(exitCode).toBe(0);
-    expect(run.seatTools).toEqual(['webfetch']);
-    expect(run).not.toHaveProperty('webSearch');
-    expect(said()).toEqual([expect.stringMatching(/^Notice: web search is off for this run: local provider 'parallel' keeps its key in PARALLEL_API_KEY, .*amicus key parallel --remove, then: amicus key parallel <its key>\.$/)]);
-  });
-
-  // Named mutant "OFFLINESPEAKS": give the problem of a run that is offline anyway.
-  test('a council that is local end to end never had search, and says nothing', async () => {
-    writeConfig({ ...ALL_LOCAL, providers: { ...OLLAMA, ...HOLDER.providers } });
-    const { exitCode } = await council({ intent: 'task' });
-    expect(exitCode).toBe(0);
-    expect(said()).toEqual([]);
-  });
-});
-
 // README.md and PRIVACY.md promise that a council that is local end to end runs offline, so the DEFAULT may not add a
 // third party to one. The user's own choice (the setting, a variable, a typed websearch) still does.
 // Named mutant "LOCALSEARCHES": make `offline` false in seat-web-search.js.

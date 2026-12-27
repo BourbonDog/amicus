@@ -29,11 +29,12 @@ const { buildKeylessEnv } = require('../scripts/run-integration-keyless');
 
 const CHILD = path.join(__dirname, 'helpers', 'sdk-spawn-timing-child.js');
 
-/** @param {object} config written to a temp config.json @returns {{flag:?string,args:string[],configContent:string}} */
-function runChild(config) {
+/** @param {object} config written to a temp config.json @param {{keys: string, options: object}} [start] .env text and startServer options @returns {{flag:?string,args:string[],configContent:string}} */
+function runChild(config, start) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-spawn-timing-'));
   const out = path.join(dir, 'seen.json');
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(config));
+  if (start) { fs.writeFileSync(path.join(dir, '.env'), start.keys); }
   // The same scrub the keyless integration rail uses: no provider key, no
   // OPENCODE_* credential channel and no real HOME reaches the child or the
   // fake engine it spawns. The three amicus dirs then point at the temp dir.
@@ -41,7 +42,8 @@ function runChild(config) {
   env.AMICUS_CONFIG_DIR = dir;
   env.AMICUS_ENV_DIR = dir;
   env.FAKE_ENGINE_OUT = out;
-  delete env.OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX;
+  for (const n of Object.keys(env)) { if (/^OPENCODE_(ENABLE|EXPERIMENTAL|WEBSEARCH)/.test(n)) { delete env[n]; } } // the developer's own search setting
+  if (start) { env.CHILD_START_OPTIONS = JSON.stringify(start.options); }
   delete env.ANTHROPIC_BASE_URL; // keeps the host-form notice out of the test output
   try {
     const stdout = execFileSync(process.execPath, [CHILD], { env, encoding: 'utf8', timeout: 60000 });
@@ -62,6 +64,17 @@ describe('the real SDK spawn sees the flag withOutputTokenFlag sets around it', 
 
   test('with no budget configured the engine\'s env carries no flag', () => {
     expect(runChild({}).flag).toBeNull();
+  });
+
+  // Issue 377, the whole path: config, load, engine start for seats that may search.
+  // Named mutant "HELDATSPAWN" (opencode-client.js): the engine would send the provider's key to Parallel with each search.
+  test('a local provider\'s key kept under PARALLEL_API_KEY: search is on, and the engine has the key only under the provider\'s own reference', () => {
+    const { buildCouncilAgents } = require('../src/council/seat-tools');
+    const seen = runChild({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', apiKeyEnv: 'PARALLEL_API_KEY' } } },
+      { keys: 'PARALLEL_API_KEY=fake-lab-token\n', options: { model: 'lab/m', agents: buildCouncilAgents({ tools: ['webfetch', 'websearch'] }) } });
+    expect(seen.search).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', PARALLEL_API_KEY: null, AMICUS_ENGINE_PARALLEL_KEY: 'fake-lab-token' });
+    expect(seen.localApiKey).toBe('{env:AMICUS_ENGINE_PARALLEL_KEY}');
+    expect(seen.parentEnvUnchanged).toBe(true);
   });
 
   // Issue 364 step 1, council PR 365 round 2 (D3): the engine's own database file rests on the same SDK fact. The

@@ -170,48 +170,11 @@ describe('resolveWebSearch: the user\'s own search variables are left as they ar
   it('nothing set: Parallel', () => { expect(resolve()).toEqual(DEFAULT); });
 });
 
-const HELD = (id, variable = 'PARALLEL_API_KEY', service = 'Parallel') => `local provider '${id}' keeps its key in ${variable}, which the engine reads as the ${service} search key, so that key would go to ${service} with each search. ` +
-  `To give it a name of its own, run: amicus key ${id} --remove, then: amicus key ${id} <its key>`;
-
-// Issue 377, review F1: the engine would send such a provider's token to the search service.
-describe('resolveWebSearch: a local provider keeps its key in the variable of the service', () => {
-  const provider = (apiKeyEnv, more = {}) => writeConfig(JSON.stringify({ providers: { ollama: { baseURL: 'x' }, broken: null, lab: { apiKeyEnv } }, ...more }));
-  // Named mutant "HELDSEARCHES": return the choice without asking keyHolder; every row goes red.
-  it.each([
-    ['the default', 'PARALLEL_API_KEY', {}, {}, 'default', HELD('lab')],
-    ['the config', 'PARALLEL_API_KEY', { webSearch: 'parallel' }, {}, 'config', HELD('lab')],
-    ['the environment', 'PARALLEL_API_KEY', {}, { OPENCODE_ENABLE_PARALLEL: '1' }, 'env', HELD('lab')],
-    ['the config, Exa', 'EXA_API_KEY', { webSearch: 'exa' }, {}, 'config', HELD('lab', 'EXA_API_KEY', 'Exa')],
-    ['the environment, Exa', 'EXA_API_KEY', {}, { OPENCODE_ENABLE_EXA: '1' }, 'env', HELD('lab', 'EXA_API_KEY', 'Exa')],
-    ['the default through Exa', 'EXA_API_KEY', {}, { OPENCODE_WEBSEARCH_PROVIDER: 'exa' }, 'default', HELD('lab', 'EXA_API_KEY', 'Exa')],
-    ['Windows reads any case as the same variable', 'parallel_api_key', {}, {}, 'default', HELD('lab')],
-  ])('%s chooses it: off, saying which provider and how to fix it', (_label, name, more, env, source, problem) => {
-    provider(name, more);
-    expect(resolve(env)).toEqual({ service: null, source, vars: {}, problem, held: true });
-  });
-
-  it('the other service, and a provider with a name of its own, are not affected', () => {
-    provider('EXA_API_KEY');
+describe('a local provider keeps its key in the variable of a search service (issue 377)', () => {
+  // Search stays on: the key leaves that variable at the engine spawn, so the setting has nothing to protect.
+  it('the setting does not look at providers', () => {
+    writeConfig(JSON.stringify({ providers: { lab: { apiKeyEnv: 'PARALLEL_API_KEY' } } }));
     expect(resolve()).toEqual(DEFAULT);
-    provider('LAB_API_KEY', { webSearch: 'exa' });
-    expect(resolve().service).toBe('exa');
-  });
-
-  it('a setting that is off stays plainly off', () => {
-    provider('PARALLEL_API_KEY', { webSearch: 'off' });
-    expect(resolve()).toEqual({ service: null, source: 'config', vars: {}, problem: null });
-  });
-
-  it('the config file is read once', () => {
-    provider('PARALLEL_API_KEY');
-    const readFileSync = jest.fn(fs.readFileSync);
-    resolveWebSearch({ env: {}, configPath, fs: { readFileSync } });
-    expect(readFileSync).toHaveBeenCalledTimes(1);
-  });
-
-  it('the refusal of a typed websearch does not send the user to the setting', () => {
-    provider('PARALLEL_API_KEY');
-    expect(webSearchRefusal(resolve(), 'C:/c.json')).toBe(`--tools websearch: web search is off (${HELD('lab')}); nothing was launched.`);
   });
 
   it('heldKeyVars moves the key to a name no search service reads, for the engine spawn alone', () => {
@@ -221,6 +184,8 @@ describe('resolveWebSearch: a local provider keeps its key in the variable of th
     expect(withWebSearchVars(vars, () => ({ ...env }), env)).toStrictEqual({ [engineKeyName('PARALLEL_API_KEY')]: 'fake-lab', EXA_API_KEY: 'fake-exa' });
     expect(env).toStrictEqual({ PARALLEL_API_KEY: 'fake-lab', EXA_API_KEY: 'fake-exa' });
     expect(engineKeyName('LAB_API_KEY')).toBe('LAB_API_KEY');
+    // Windows takes any letter case for the same variable.
+    expect(heldKeyVars({ lab: { apiKeyEnv: 'exa_api_key' } }, { exa_api_key: 'fake-exa' })).toEqual({ AMICUS_ENGINE_EXA_KEY: 'fake-exa', EXA_API_KEY: undefined });
   });
 });
 

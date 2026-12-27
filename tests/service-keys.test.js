@@ -88,7 +88,7 @@ describe('the store', () => {
     fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ providers: { lab: { apiKeyEnv: VAR } } }));
     fs.writeFileSync(path.join(tmp, '.env'), `${VAR}=fake-lab-token\n`);
     process.env[VAR] = 'fake-lab-token';
-    const refused = { success: false, error: expect.stringMatching(/^local provider 'lab' keeps its key in PARALLEL_API_KEY, .*amicus key lab --remove/) };
+    const refused = { success: false, error: expect.stringMatching(/^local provider 'lab' already keeps its own key under PARALLEL_API_KEY, .*amicus key lab --remove/) };
     expect(serviceKeyHolder('parallel')).toBe('lab');
     expect(saveServiceKey('parallel', KEY)).toEqual(refused);
     expect(removeServiceKey('parallel')).toEqual(refused);

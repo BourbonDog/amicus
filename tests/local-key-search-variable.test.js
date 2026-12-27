@@ -1,9 +1,9 @@
 'use strict';
 
 /**
- * Issue 377, review F1: a local provider named `parallel` or `exa` once kept its token in the variable the engine reads as a
- * search key. The repair, end to end, and every way such a provider can let go of that variable: its line in .env goes too, or
- * it would become a search key. The real config, store and loader, in a temp folder. Every key here is made up.
+ * Issue 377, review F1: a local provider named `parallel` or `exa` once kept its token under the name a
+ * search key needs. The way out, end to end, and every way such a provider can let go of that variable: its line in .env goes
+ * too, or it would become a search key. The real config, store and loader, in a temp folder. Every key here is made up.
  */
 const fs = require('fs');
 const os = require('os');
@@ -53,13 +53,14 @@ const nextProcess = (exported = {}) => {
 };
 const amicusKey = (...rest) => require('../src/cli-handlers').handleKey({ _: ['key', ...rest] });
 const amicusKeyRemove = (id) => require('../src/cli-handlers').handleKey({ _: ['key', id], remove: true });
-const search = () => require('../src/utils/web-search').resolveWebSearch();
+const services = () => require('../src/utils/service-keys');
 
-test('the two commands the problem names repair it: search is back, and the token is only under its own name', async () => {
+test('the two commands the refusal names free the variable: the token is only under its own name, and a search key can be saved', async () => {
   setUp({ parallel: { ...LAB, apiKeyEnv: VAR } }, `${VAR}=fake-lab-token\n`);
   nextProcess();
   expect(process.env[VAR]).toBe('fake-lab-token'); // the provider still works
-  expect(search()).toMatchObject({ service: null, problem: expect.stringContaining('amicus key parallel --remove, then: amicus key parallel <its key>') });
+  expect(services().saveServiceKey('parallel', 'fake-search')).toEqual({ success: false,
+    error: expect.stringContaining('amicus key parallel --remove, then: amicus key parallel <its key>') });
 
   await amicusKeyRemove('parallel');
   nextProcess();
@@ -68,7 +69,8 @@ test('the two commands the problem names repair it: search is back, and the toke
   expect(envFile()).toBe('AMICUS_LOCAL_PARALLEL_KEY=fake-lab-token\n');
   expect(providers().parallel.apiKeyEnv).toBe('AMICUS_LOCAL_PARALLEL_KEY');
   expect([process.env[VAR], process.env.AMICUS_LOCAL_PARALLEL_KEY]).toEqual([undefined, 'fake-lab-token']);
-  expect(search()).toMatchObject({ service: 'parallel', problem: null });
+  expect(services().saveServiceKey('parallel', 'fake-search')).toEqual({ success: true });
+  expect(envFile()).toBe(`AMICUS_LOCAL_PARALLEL_KEY=fake-lab-token\n${VAR}=fake-search\n`);
 });
 
 // Named mutant "SHELLTOKENSILENT": drop the note in handleLocalKey; the shell's token would become the search key unannounced.
@@ -130,5 +132,5 @@ test.each(['the setup window, without one', 'provider add, without one'])('%s: a
   nextProcess();
   await CHANGES[how]('parallel');
   expect(envFile()).toBe(`${VAR}=fake-shared\n`);
-  expect(search().problem).toContain("local provider 'second'");
+  expect(services().serviceKeyHolder('parallel')).toBe('second');
 });

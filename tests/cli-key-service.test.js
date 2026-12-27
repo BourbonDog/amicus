@@ -158,8 +158,8 @@ describe('amicus key parallel --remove', () => {
 
 // Review F1. The provider is not named `parallel`, so the command reaches the search key.
 describe('while a local provider keeps its key in PARALLEL_API_KEY', () => {
-  const HELD = "Error: local provider 'lab' keeps its key in PARALLEL_API_KEY, which the engine reads as the Parallel search key, so that key would go to Parallel " +
-    'with each search. To give it a name of its own, run: amicus key lab --remove, then: amicus key lab <its key>. Nothing was changed.';
+  const HELD = "Error: local provider 'lab' already keeps its own key under PARALLEL_API_KEY, the name a Parallel search key needs. " +
+    'To free it, run: amicus key lab --remove, then: amicus key lab <its key>. Nothing was changed.';
   beforeEach(() => {
     config({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', flavor: 'vllm', apiKeyEnv: VAR } } });
     fs.writeFileSync(getEnvPath(), `${VAR}=fake-lab-token\n`);

@@ -882,6 +882,7 @@ async function startServer(options = {}) {
   // Named mutant "GIVENVARSIGNORED": drop `options.webSearchVars ||`; reddens tests/opencode-client-web-search.test.js "variables the caller settled win ...".
   const { resolveWebSearch, agentsMaySearch, withWebSearchVars, heldKeyVars } = require('./utils/web-search');
   const searchVars = agentsMaySearch(options.agents) ? options.webSearchVars || resolveWebSearch().vars : {};
+  // Issue 377: nothing else keeps a local provider's key from the search service. Every engine starts here.
   // Named mutant "HELDATSPAWN": drop heldKeyVars; reddens tests/opencode-client-web-search.test.js "a local provider's key ... under another name ...".
   const spawnVars = { ...searchVars, ...heldKeyVars((loadConfig() || {}).providers) };
   let sdkServer;

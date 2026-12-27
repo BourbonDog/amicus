@@ -5,8 +5,11 @@
  * The engine offers its `websearch` tool only when it is SPAWNED with one of its search variables.
  * The setting, first match decides: the amicus config key `webSearch` ("parallel", "exa", "off" or
  * false); else the user's own engine search variables, left as they are; else Parallel. A setting
- * that cannot be read or understood, or an empty config file, means no search. So does a local provider that keeps its key
- * in the variable the engine reads as that service's key (issue 377): the engine would send it to the service.
+ * that cannot be read or understood, or an empty config file, means no search.
+ *
+ * A local provider may keep its own key in the variable the engine reads as a service's key (issue 377). While the
+ * config can be read it never reaches the service: the one engine start passes it under another name (heldKeyVars), and
+ * search works without a key.
  *
  * The sentences about it live here (one home).
  */
@@ -50,11 +53,10 @@ function keyHolder(providers, service) {
   return Object.keys(providers || {}).find((id) => providers[id] && serviceOfVar(providers[id].apiKeyEnv) === service) || null;
 }
 
-/** @param {string} service @param {string} id the provider keyHolder found @returns {string} */
+/** Why no search key can be saved or removed there. @param {string} service @param {string} id the provider keyHolder found @returns {string} */
 function heldKeyProblem(service, id) {
-  const to = SERVICE_NAMES[service];
-  return `local provider '${id}' keeps its key in ${SERVICE_KEY_VARS[service]}, which the engine reads as the ${to} search key, so that key would go to ${to} with each search. ` +
-    `To give it a name of its own, run: amicus key ${id} --remove, then: amicus key ${id} <its key>`;
+  return `local provider '${id}' already keeps its own key under ${SERVICE_KEY_VARS[service]}, the name a ${SERVICE_NAMES[service]} search key needs. ` +
+    `To free it, run: amicus key ${id} --remove, then: amicus key ${id} <its key>`;
 }
 
 /** @param {string} name a local provider's `apiKeyEnv` @returns {string} the name its key has inside the engine: never one a search service reads */
@@ -64,8 +66,8 @@ function engineKeyName(name) {
 }
 
 /**
- * For the engine spawn: a local provider's key moved off a search service's variable. The setting above covers council
- * seats only; a search variable of the user's own turns the engine's search on for any other run.
+ * For the engine spawn: a local provider's key moved off a search service's variable, or the engine would send it to that
+ * service with each search.
  * @param {object} [providers] the raw `config.providers` @param {object} [env]
  * @returns {Object<string, string|undefined>} for withWebSearchVars
  */
@@ -78,27 +80,23 @@ function heldKeyVars(providers, env = process.env) {
   return vars;
 }
 
-/** @returns {{config: object|null}|{problem: string}} `config` is null when there is no file */
+/** @returns {object|null} the resolution the config file decides, or null when it says nothing */
 function readConfig(configPath, fs) {
   let parsed;
   try {
     // Read straight away: existsSync answers false for EACCES, EPERM and ELOOP too, which would turn search on.
-    // Named mutant "EXISTSFIRST": return { config: null } when existsSync is false; reddens "... cannot be reached ... is off".
+    // Named mutant "EXISTSFIRST": return null when existsSync is false; reddens "... cannot be reached ... is off".
     const text = fs.readFileSync(configPath, 'utf-8');
-    // Named mutant "EMPTYDEFAULTS": return { config: null } here; reddens tests/utils/web-search.test.js "an empty file ... is off".
-    if (!text.trim()) { return { problem: PROBLEMS.configEmpty }; } // a crash can empty a file that said "off"
+    // Named mutant "EMPTYDEFAULTS": return null here; reddens tests/utils/web-search.test.js "an empty file ... is off".
+    if (!text.trim()) { return off('config', PROBLEMS.configEmpty); } // a crash can empty a file that said "off"
     parsed = JSON.parse(text);
   } catch (err) {
-    if (err && err.code === 'ENOENT') { return { config: null }; }
-    // Named mutant "BROKENDEFAULTS": return { config: null } here; reddens tests/utils/web-search.test.js
+    if (err && err.code === 'ENOENT') { return null; }
+    // Named mutant "BROKENDEFAULTS": return null here; reddens tests/utils/web-search.test.js
     // "a file holding ... is off, not the default".
-    return { problem: PROBLEMS.configUnreadable };
+    return off('config', PROBLEMS.configUnreadable);
   }
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { config: parsed } : { problem: PROBLEMS.configUnreadable };
-}
-
-/** @returns {object|null} the resolution the config decides, or null when it says nothing */
-function configChoice(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { return off('config', PROBLEMS.configUnreadable); }
   // Any spelling of the key counts: a mistyped off switch must not send anything. The exact one decides.
   // Named mutant "EXACTKEYONLY": drop the case-blind match; reddens "the key spelled ... counts as the setting".
   const spelled = Object.keys(parsed).filter((k) => k.toLowerCase() === WEB_SEARCH_CONFIG_KEY.toLowerCase());
@@ -113,8 +111,20 @@ function configChoice(parsed) {
   return off('config', PROBLEMS.configValue);
 }
 
-/** The resolution of the user's own engine search variables, else the default. */
-function envChoice(env) {
+/**
+ * Never throws.
+ * @param {{env?: object, configPath?: string, fs?: object}} [deps]
+ * @returns {{service: 'parallel'|'exa'|null, source: 'config'|'env'|'default',
+ *   vars: Object<string,string>, problem: string|null}} `vars` go around the engine spawn
+ */
+function resolveWebSearch({ env = process.env, configPath, fs = realFs } = {}) {
+  let file = configPath;
+  if (file === undefined) {
+    try { file = require('./config').getConfigPath(); } catch { return off('config', PROBLEMS.configUnreadable); }
+  }
+  const fromConfig = readConfig(file, fs);
+  if (fromConfig) { return fromConfig; }
+
   const provider = env.OPENCODE_WEBSEARCH_PROVIDER;
   const chosen = provider === 'exa' || provider === 'parallel' ? provider : null;
   // An empty value counts as not set: the engine will not start on an empty one, and the default replaces it.
@@ -130,26 +140,6 @@ function envChoice(env) {
       source: experimental && !named ? 'default' : 'env', vars: {}, problem: null };
   }
   return { service: chosen || 'parallel', source: 'default', vars: { OPENCODE_ENABLE_PARALLEL: '1' }, problem: null };
-}
-
-/**
- * Never throws.
- * @param {{env?: object, configPath?: string, fs?: object}} [deps]
- * @returns {{service: 'parallel'|'exa'|null, source: 'config'|'env'|'default',
- *   vars: Object<string,string>, problem: string|null, held?: true}} `vars` go around the engine spawn; `held` marks
- *   the problem of heldKeyProblem, which says what to do itself
- */
-function resolveWebSearch({ env = process.env, configPath, fs = realFs } = {}) {
-  let file = configPath;
-  if (file === undefined) {
-    try { file = require('./config').getConfigPath(); } catch { return off('config', PROBLEMS.configUnreadable); }
-  }
-  const { config, problem } = readConfig(file, fs);
-  if (problem) { return off('config', problem); }
-  const chosen = (config && configChoice(config)) || envChoice(env);
-  // Named mutant "HELDSEARCHES": return `chosen` always; reddens tests/utils/web-search.test.js "... chooses it: off, ...".
-  const holder = chosen.service && keyHolder(config && config.providers, chosen.service);
-  return holder ? { ...off(chosen.source, heldKeyProblem(chosen.service, holder)), held: true } : chosen;
 }
 
 /** @param {object} [agents] the run's agent map @returns {boolean} whether any agent has the websearch tool */
@@ -214,8 +204,7 @@ function webSearchKeyNote(resolved, configPath) {
 
 /** @param {{source: string, problem: string|null}} resolved an off resolution @param {string} configPath */
 function webSearchRefusal(resolved, configPath) {
-  return `--tools websearch: web search is off (${offReason(resolved)}); nothing was launched.` +
-    (resolved.held ? '' : ` To turn it on, set "${WEB_SEARCH_CONFIG_KEY}": "parallel" or "exa" in ${configPath}`);
+  return `--tools websearch: web search is off (${offReason(resolved)}); nothing was launched. To turn it on, set "${WEB_SEARCH_CONFIG_KEY}": "parallel" or "exa" in ${configPath}`;
 }
 
 module.exports = {
