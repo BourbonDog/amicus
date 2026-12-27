@@ -15,7 +15,7 @@ describe('Postinstall setup text', () => {
         registerClaudeDesktop: noop, migrateLegacyMcp: noop, provisionElectron: async () => {} });
       const lines = log.mock.calls.map((c) => c[0]);
       expect(lines.slice(lines.indexOf('[amicus] Setup:'))).toContain(
-        '  - Web search: council task runs search the web through Parallel; queries can quote your prompt. '
+        '  - Web search: council task runs can search the web through Parallel; queries can quote your prompt. '
         + 'To turn it off, set "webSearch": "off" in ~/.config/amicus/config.json');
     } finally {
       if (skip !== undefined) { process.env.AMICUS_SKIP_POSTINSTALL = skip; }
