@@ -333,10 +333,10 @@ banner names both claimants.
 **What the chair reads.** `chair-packet.md` holds the reviews, the rankings, each judge's vote on each
 finding, and what each judge wrote with its votes: the text of its `judge-<seat>.md` without the
 votes block, up to 25,000 characters per judge (a longer one is cut, and a line says so). A judge that
-wrote its reasons inside the block is shown with the block included. When a judge's votes could not be
-read and were asked for again, its first reply is shown whole and its heading says that the counted
-votes came later. Only judges whose votes count are
-included, and a judge that wrote nothing but its ranking and votes has no notes. The judges
+wrote its reasons inside the block is shown with the block included. When a judge's votes were
+missing or not in the required form and were asked for again, the reply in `judge-<seat>.md` is shown
+with its block, and its heading says that the counted votes came later. Only judges whose votes count
+are included, and any other judge that wrote nothing but its ranking and votes has no notes. The judges
 knew the reviews by letter, so the packet says which model each letter is. After a debate the packet
 ends with its outcomes: each changed claim, each re-vote and the reason the judge gave for it.
 

@@ -62,7 +62,7 @@ const ASKED_AGAIN = ' (its votes were asked for again: the votes above are the o
  * @param {{judgeNotes?: Array<{judge: string, seat?: string, text: string, askedAgain?: boolean}>,
  *   labels?: {labelMap: Object<string, string>, seatMap: Object<string, string>}, debated?: boolean}} args
  *   `labels` from anonymize.js :: assignLabels; required whenever a judge has notes. `askedAgain`: the counted votes come
- *   from a later reply than these notes (run-stage2-judge.js), and a judge that ran out of room is one of these.
+ *   from a later reply than these notes (run-stage2-judge.js), and a judge that ran out of room is usually one of these.
  * @returns {string[]} [] when no judge has notes
  */
 function judgeNotesSection({ judgeNotes, labels, debated }) {
