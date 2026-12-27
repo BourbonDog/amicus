@@ -29,6 +29,7 @@ function judgeProse(text) {
 
 /** Notes at the cap or under it, else the first part and a line that says how much is shown. */
 function capped(text) {
+  // Named mutant "NOTESUNCAPPED": `return text;` always; reddens tests/council/judge-notes.test.js "exactly the cap is not cut; one more is, and says so".
   if (text.length <= JUDGE_NOTES_CAP_CHARS) { return text; }
   // Never half a surrogate pair. Named mutant "NOTESHALFPAIR": drop this test; reddens tests/council/judge-notes.test.js
   // "the cut never leaves half of a surrogate pair".
