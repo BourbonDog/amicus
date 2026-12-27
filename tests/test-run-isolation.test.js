@@ -63,6 +63,17 @@ describe('git variables never reach a test', () => {
   });
 });
 
+test('a search variable exported in the shell never reaches a test file (#376)', () => {
+  const NAMES = ['OPENCODE_ENABLE_PARALLEL', 'OPENCODE_EXPERIMENTAL_PARALLEL', 'OPENCODE_ENABLE_EXA', 'OPENCODE_EXPERIMENTAL_EXA',
+    'OPENCODE_EXPERIMENTAL', 'OPENCODE_WEBSEARCH_PROVIDER'];
+  const script = 'require(process.argv[1]); process.stdout.write(JSON.stringify(process.argv.slice(2).filter((n) => n in process.env)))';
+  const r = spawnSync(process.execPath, ['-e', script, path.join(__dirname, 'setup', 'hermetic-config-dir.js'), ...NAMES], {
+    encoding: 'utf8', env: { ...process.env, AMICUS_HERMETIC_RUN_DIR: tmp, ...Object.fromEntries(NAMES.map((n) => [n, '1'])) },
+  });
+  expect(r.stderr).toBe('');
+  expect(JSON.parse(r.stdout)).toEqual([]);
+});
+
 describe('the hermetic config folder is keyed by run (B-CI-19)', () => {
   test('this file\'s config folder is w<worker> inside this run\'s own folder', () => {
     const runDir = process.env.AMICUS_HERMETIC_RUN_DIR;

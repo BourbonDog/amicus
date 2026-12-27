@@ -221,8 +221,8 @@ async function acquireRunServer(o, deps = {}) {
     const { client, server } = await startFn(mcpServers, {
       models,
       // Spec 2026-09-11 §4: the run's two council agents (run.js computes them
-      // from the intent and --tools before this call).
-      ...(o.councilAgents ? { agents: o.councilAgents } : {}),
+      // from the intent and --tools before this call), and the search variables settled with them (#376).
+      ...(o.councilAgents ? { agents: o.councilAgents, webSearchVars: (o.webSearch || {}).vars } : {}),
     });
     logger.info('Council run using ONE shared OpenCode server',
       { runId: o.runId, url: server.url, models: models.length });

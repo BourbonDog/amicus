@@ -171,7 +171,7 @@ describe('runCouncil on a tree run (#307 Task 5)', () => {
         'r1-ch1': () => fakes.okWave([fakes.mkLeg('deepseek', 'Synthesis.\n\nANSWER: Converged', 'complete', 0.03)]),
       });
       const { exitCode } = await runCouncil(base({ tree: undefined, intent: 'task' }),
-        { launchers, listEngineToolIdsFn: async () => null, listEngineAgentsFn: agentsFor(['webfetch']) });
+        { launchers, listEngineToolIdsFn: async () => null, listEngineAgentsFn: agentsFor(['webfetch', 'websearch']) });
       expect(exitCode).toBe(0);
       expect(launchers.calls.length).toBeGreaterThan(0);
     });

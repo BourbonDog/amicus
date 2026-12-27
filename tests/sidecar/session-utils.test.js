@@ -656,6 +656,16 @@ describe('startOpenCodeServer client passthrough', () => {
     expect(Object.prototype.hasOwnProperty.call(mockStartServer.mock.calls[0][0], 'outputBudget')).toBe(false);
   });
 
+  // #376: the council's settled search variables. Named mutant "SEARCHVARSUNFORWARDED": drop the line in session-utils.js.
+  it('startOpenCodeServer forwards webSearchVars to startServer, an empty set included, and adds no key without them', async () => {
+    await startOpenCodeServer(null, { webSearchVars: { OPENCODE_ENABLE_PARALLEL: '1' } });
+    await startOpenCodeServer(null, { webSearchVars: {} });
+    await startOpenCodeServer(null, { webSearchVars: undefined });
+    const passed = mockStartServer.mock.calls.map(([o]) => o);
+    expect(passed.slice(0, 2).map((o) => o.webSearchVars)).toEqual([{ OPENCODE_ENABLE_PARALLEL: '1' }, {}]);
+    expect(Object.prototype.hasOwnProperty.call(passed[2], 'webSearchVars')).toBe(false);
+  });
+
   // Issue 364 step 1: the whitelist must carry the engine database choice through, null included.
   it('startOpenCodeServer forwards engineDb to startServer, null included', async () => {
     await startOpenCodeServer(null, { engineDb: null });

@@ -68,6 +68,7 @@ function createLaunchers(deps = {}) {
   // Spec 2026-09-11 §4: getters, like sharedServer — run.js builds the launchers
   // before it has decided the seat policy.
   const councilAgents = deps.councilAgents || (() => null);
+  const webSearchVars = deps.webSearchVars || (() => undefined); // #376: settled with the agents, for a wave that starts its own server
   const agentOverride = deps.agentOverride || (() => undefined);
   const treeDir = deps.treeDir || (() => null); // #307 Task 13: a getter for the run's copy folder, like the two above
 
@@ -135,7 +136,7 @@ function createLaunchers(deps = {}) {
       // onto every leg and its spend-ledger row (v4.3 --retry-failed machinery).
       // Spread-guarded so a normal launch's transport call stays byte-identical.
       ...(opts.retryOfWaveId ? { retryOfWaveId: opts.retryOfWaveId } : {}),
-      ...(agents ? { serverAgents: agents } : {}),
+      ...(agents ? { serverAgents: agents, webSearchVars: webSearchVars() } : {}),
       ...(opts.outputBudget ? { outputBudget: opts.outputBudget } : {}), // #309 BUDGETKEYALWAYS: send `outputBudget: opts.outputBudget` unguarded
       models: opts.models.join(','),
       prompt: opts.prompt,

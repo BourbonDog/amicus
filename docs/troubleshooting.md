@@ -448,6 +448,31 @@ unverified, with `variantUnverified: true` on the leg document.
 
 ---
 
+## Web Search Is Off, or a Search Is Refused
+
+**Symptom:** `Notice: web search is off for this run: …`, a `--tools websearch: web search is off (…)`
+refusal, a seat that reports a search refused with HTTP 429, or a council task run that does not search
+and prints nothing about it.
+
+**Cause:** The notice or refusal names what turned search off: `"webSearch"` in
+`~/.config/amicus/config.json` (set to `"off"`, set to a value amicus does not know, or a file that is
+empty or that it cannot read), or your engine's search variables. amicus itself writes `"off"` when it
+has to replace an empty or broken config file. A 429 is the search service declining the request;
+amicus does not switch to the other service.
+
+If nothing is printed, `"webSearch"` or an engine variable may simply be set to off, or no model in the
+run (bench, critic or chair) counts as hosted: an all-local run does not search by default. A provider
+you added yourself counts as local wherever its server is, and a model whose provider amicus does not
+recognize does not count as hosted.
+
+**Fix:** Correct the config file, or set `"webSearch"` to `"parallel"` or `"exa"`. For repeated 429s,
+picking the other service is your choice. To search on an all-local run anyway, set `"webSearch"` to a
+service, turn on one of the engine's search variables (for example `OPENCODE_ENABLE_PARALLEL=1`), or pass
+`--tools websearch`. See
+[Web search](./configuration.md#web-search-websearch).
+
+---
+
 ## Multiple Active Sessions / Wrong Session Picked Up
 
 **Symptom:** Amicus resumes or reads from the wrong session.

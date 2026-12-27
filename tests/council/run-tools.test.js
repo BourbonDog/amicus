@@ -99,11 +99,11 @@ describe('runCouncil seat tools (spec 2026-09-11 §4)', () => {
     expect(runState.readRun(runDir).agentOverride).toBeUndefined(); // emit-when-set
   });
 
-  test('task default: the seat sentence names webfetch and run.json records seatTools', async () => {
+  test('task default: the seat sentence names webfetch and websearch (#376) and run.json records seatTools', async () => {
     const launchers = launchersFor();
     await runCouncil(base({ intent: 'task' }), { launchers });
-    expect(stage1(launchers.calls).prompt).toContain('Your tools: webfetch.');
-    expect(runState.readRun(runDir).seatTools).toEqual(['webfetch']);
+    expect(stage1(launchers.calls).prompt).toContain('Your tools: webfetch, websearch.');
+    expect(runState.readRun(runDir).seatTools).toEqual(['webfetch', 'websearch']);
   });
 
   test('a refused id is BAD_ARGS before anything launches, naming --agent Build', async () => {
@@ -205,9 +205,9 @@ describe('runCouncil seat tools (spec 2026-09-11 §4)', () => {
 
   test('P2-R49 (B1): … and a widened rendering on that same path refuses naming the rule', async () => {
     const launchers = launchersFor();
-    // Reuse the file's fixtures: a clean webfetch-granted council-seat (the
+    // Reuse the file's fixtures: a clean council-seat granted webfetch and websearch (the
     // task default) alongside council-support widened with task[*]=allow.
-    const cleanSeat = (await listEngineAgentsFnFor(['webfetch'])())[0];
+    const cleanSeat = (await listEngineAgentsFnFor(['webfetch', 'websearch'])())[0];
     const listEngineAgentsFn = async () => ([cleanSeat, { name: 'council-support', mode: 'primary', permission: supportAttack() }]);
     const { exitCode, run } = await runCouncil(base({ intent: 'task' }),
       { launchers, listEngineToolIdsFn: async () => null, listEngineAgentsFn });
@@ -221,7 +221,7 @@ describe('runCouncil seat tools (spec 2026-09-11 §4)', () => {
   test('P2-R49 (B1): … and a clean rendering on that path runs', async () => {
     const launchers = taskLaunchersFor();
     const { exitCode } = await runCouncil(base({ intent: 'task' }), {
-      launchers, listEngineToolIdsFn: async () => null, listEngineAgentsFn: listEngineAgentsFnFor(['webfetch']),
+      launchers, listEngineToolIdsFn: async () => null, listEngineAgentsFn: listEngineAgentsFnFor(['webfetch', 'websearch']),
     });
     expect(exitCode).toBe(0);
   });
@@ -354,7 +354,7 @@ describe('runCouncil seat tools (spec 2026-09-11 §4)', () => {
   // resolveSeatTools(...)` short-circuit with no pin at all — under review
   // intent BOTH branches give `tools: []`, so nothing here could tell a real
   // short-circuit from an unconditional resolveSeatTools call. Only a
-  // task-intent run can: resolveSeatTools's task default is `['webfetch']`,
+  // task-intent run can: resolveSeatTools's task default is not empty,
   // which the short-circuit must never pick up. Uses taskLaunchersFor (see
   // its own comment above) because this run must reach exit 0.
   test('--agent Build short-circuits resolveSeatTools even under task intent: no webfetch default picked up', async () => {

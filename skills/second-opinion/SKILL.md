@@ -255,11 +255,18 @@ Over MCP you cannot know before launch whether the folder rule (see the Transpor
 copy: say the copy is made if the folder rule allows it, and that you will report what the `tree`
 field says after launch. If you have no shell to run `git rev-parse`, give this disclosure whenever
 the project may be a git repository.
-If the run is outside a repository, say "seats see the briefing only". A run with a
+If a review run is outside a repository, say "seats see the briefing only". A run with a
 local `--tools` id (`read`, `grep`, `glob`, `bash`) gets no copy: its seats read the live project folder itself, so say
 that instead; the 1-model path below (`--agent Plan`) reads the live folder the same way. Never add `--agent` (`agent`
 over MCP) to a review run: it is refused. The launch confirmation must
 name which of these applies. Never launch a review in a repository without having said this.
+
+**On a task run, also say that the seats can search the web.** It is on by default, unless the user has
+turned it off (and not for an all-local council by default). Tell the user before launch: "The seats
+can search the web through Parallel (or Exa, if your settings pick it).
+Their search queries, which can quote your briefing or files they read, go to that service (to
+Parallel with a session id and the model's name). To turn it off, set `"webSearch": "off"` in
+`~/.config/amicus/config.json`." A review run has no search unless you pass `--tools websearch`.
 
 Then **wait for confirmation**. Never launch without it.
 

@@ -30,8 +30,11 @@ how accurate a critique was; and the chair closes on the ANSWER scale below.
 **v4.9.8 — tools are per run.** The engine registers two agents per council run (`council-seat`
 for stage-1 legs, `council-support` for everything else) and composes the seat's tools sentence
 itself: no tools → the shared no-tools sentence; tools → *"Your tools: webfetch. You have no
-others — …"* (`src/council/seat-tools.js :: seatToolsSentence`). The manual path copies that
-line into each seat's `_tmp-*` briefing; see `docs/council.md § Tool access`. A review run inside a
+others — …"* (`src/council/seat-tools.js :: seatToolsSentence`). A task run's default is `webfetch`
+and `websearch` (when web search is on), and with both the sentence ends *"Search before you fetch;
+do not guess web addresses."* The manual path copies that line into each seat's `_tmp-*` briefing,
+naming only tools those legs have (amicus turns on no web search for `fanout` or `start`); see
+`docs/council.md § Tool access`. A review run inside a
 git repository now gives its seats `read`, `glob` and `grep` on a copy of the repository by default
 (#307; `--no-tree` turns it off), and the engine words that seat's sentence itself.
 

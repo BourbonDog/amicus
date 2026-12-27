@@ -10,6 +10,7 @@ const path = require('path');
 const { autoRepairAlias } = require('./alias-resolver');
 const { isDirectProvider } = require('./provider-registry');
 const { writeFileAtomic } = require('./atomic-write');
+const { WEB_SEARCH_CONFIG_KEY } = require('./web-search');
 
 /** Default model alias map — derived from the curated-models single source (F5) */
 const { toDefaultAliases, toGatewayRoutes } = require('./curated-models');
@@ -87,26 +88,41 @@ function loadConfigForWrite() {
 /**
  * loadConfigForWrite() returns null for an unparseable file and callers do
  * `loadConfigForWrite() || {}` then saveConfig — so before overwriting, copy a
- * non-empty file that fails JSON.parse to config.json.corrupt-<ms>-<pid>-<hex>. Throws
+ * non-empty file that does not hold a JSON object to config.json.corrupt-<ms>-<pid>-<hex>. Throws
  * (refusing the write) if the file exists but cannot be read or copied.
  * Same idea as model-validator.js's malformed-config refusal, in one place.
+ *
+ * An empty or broken file means no web search (#376), and nobody can tell whether it once said "off", so
+ * its replacement says "off" unless `data` names the setting.
+ * @param {string} filePath
+ * @param {object} data what is about to be written; never changed
+ * @param {string[]} notices gets the line about web search, for the caller to print once the write has landed
+ * @returns {object} what to write
  */
-function preserveUnparseableConfig(filePath) {
+function preserveUnparseableConfig(filePath, data, notices) {
   let content;
   try {
     content = fs.readFileSync(filePath, 'utf-8');
   } catch (err) {
-    if (err && err.code === 'ENOENT') { return; }
+    if (err && err.code === 'ENOENT') { return data; }
     throw new Error(`Refusing to overwrite ${filePath}: it could not be read (${err.message})`);
   }
-  if (!content.trim()) { return; }
-  try { JSON.parse(content); return; } catch { /* unparseable — keep a copy below */ }
-  // pid + random suffix: two saves in the same ms must not collide under COPYFILE_EXCL.
-  const backup = `${filePath}.corrupt-${Date.now()}-${process.pid}-${require('crypto').randomBytes(3).toString('hex')}`;
-  fs.copyFileSync(filePath, backup, fs.constants.COPYFILE_EXCL);
   try {
-    process.stderr.write(`Warning: ${filePath} was not valid JSON; saved the original to ${backup} before writing a new config.\n`);
-  } catch { /* a dead stderr must not block the save; the copy is already on disk */ }
+    const held = JSON.parse(content);
+    if (held && typeof held === 'object' && !Array.isArray(held)) { return data; }
+  } catch { /* not a config — replaced below */ }
+  if (content.trim()) {
+    // pid + random suffix: two saves in the same ms must not collide under COPYFILE_EXCL.
+    const backup = `${filePath}.corrupt-${Date.now()}-${process.pid}-${require('crypto').randomBytes(3).toString('hex')}`;
+    fs.copyFileSync(filePath, backup, fs.constants.COPYFILE_EXCL);
+    try {
+      process.stderr.write(`Warning: ${filePath} did not hold a valid config; saved the original to ${backup} before writing a new one.\n`);
+    } catch { /* a dead stderr must not block the save; the copy is already on disk */ }
+  }
+  if (Object.keys(data || {}).some((k) => k.toLowerCase() === WEB_SEARCH_CONFIG_KEY.toLowerCase())) { return data; }
+  notices.push(`Notice: the old ${filePath} was empty or broken and may have turned web search off, so the new one has "${WEB_SEARCH_CONFIG_KEY}": "off". To search, remove that or set it to "parallel" or "exa".\n`);
+  // Named mutant "OFFLOST": return `data` here; reddens tests/config-never-wiped.test.js "web search stays off when a broken config is replaced".
+  return { ...data, [WEB_SEARCH_CONFIG_KEY]: 'off' };
 }
 
 /** Save config data to disk, creating the directory if needed. Strips invalid aliases. */
@@ -169,8 +185,8 @@ function saveConfig(configData) {
   // the directory is fsync'd, so an OS-level power failure can still lose or
   // truncate the write (#261 r1 D4).
   const payload = normalized ? { ...configData, aliases: normalized } : configData;
-  preserveUnparseableConfig(writePath);
-  writeFileAtomic(writePath, JSON.stringify(payload, null, 2), { mode: 0o600 });
+  const toWrite = preserveUnparseableConfig(writePath, payload, notices);
+  writeFileAtomic(writePath, JSON.stringify(toWrite, null, 2), { mode: 0o600 });
   // The rename landed — only now is any of this true, in memory or out loud.
   if (normalized) { configData.aliases = normalized; }
   try {

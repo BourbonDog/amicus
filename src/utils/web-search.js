@@ -1,0 +1,154 @@
+/**
+ * @module utils/web-search
+ * Which web search service a run's seats may use, and the engine variables that turn it on (#376).
+ *
+ * The engine offers its `websearch` tool only when it is SPAWNED with one of its search variables.
+ * The setting, first match decides: the amicus config key `webSearch` ("parallel", "exa", "off" or
+ * false); else the user's own engine search variables, left as they are; else Parallel. A setting
+ * that cannot be read or understood, or an empty config file, means no search.
+ *
+ * The three sentences about it live here (one home).
+ */
+'use strict';
+
+const realFs = require('fs');
+
+const WEB_SEARCH_CONFIG_KEY = 'webSearch';
+
+const PROBLEMS = Object.freeze({
+  configUnreadable: 'the amicus config could not be read',
+  configEmpty: 'the amicus config file is empty',
+  configValue: `${WEB_SEARCH_CONFIG_KEY} in the amicus config must be "parallel", "exa" or "off"`,
+});
+
+/** What the engine needs for each service. */
+const SERVICE_VARS = Object.freeze({
+  parallel: Object.freeze({ OPENCODE_ENABLE_PARALLEL: '1', OPENCODE_WEBSEARCH_PROVIDER: 'parallel' }),
+  exa: Object.freeze({ OPENCODE_ENABLE_EXA: '1', OPENCODE_WEBSEARCH_PROVIDER: 'exa' }),
+});
+
+const PARALLEL_NAMES = ['OPENCODE_ENABLE_PARALLEL', 'OPENCODE_EXPERIMENTAL_PARALLEL'];
+const EXA_NAMES = ['OPENCODE_ENABLE_EXA', 'OPENCODE_EXPERIMENTAL_EXA'];
+
+/** The engine's reading of a variable as on. */
+const isOn = (v) => typeof v === 'string' && ['true', 'yes', 'on', '1', 'y'].includes(v.toLowerCase());
+
+const off = (source, problem = null) => ({ service: null, source, vars: {}, problem });
+
+/** @returns {object|null} the resolution the config file decides, or null when it says nothing */
+function readConfig(configPath, fs) {
+  let parsed;
+  try {
+    // Read straight away: existsSync answers false for EACCES, EPERM and ELOOP too, which would turn search on.
+    // Named mutant "EXISTSFIRST": return null when existsSync is false; reddens "... cannot be reached ... is off".
+    const text = fs.readFileSync(configPath, 'utf-8');
+    // Named mutant "EMPTYDEFAULTS": return null here; reddens tests/utils/web-search.test.js "an empty file ... is off".
+    if (!text.trim()) { return off('config', PROBLEMS.configEmpty); } // a crash can empty a file that said "off"
+    parsed = JSON.parse(text);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') { return null; }
+    // Named mutant "BROKENDEFAULTS": return null here; reddens tests/utils/web-search.test.js
+    // "a file holding ... is off, not the default".
+    return off('config', PROBLEMS.configUnreadable);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { return off('config', PROBLEMS.configUnreadable); }
+  // Any spelling of the key counts: a mistyped off switch must not send anything. The exact one decides.
+  // Named mutant "EXACTKEYONLY": drop the case-blind match; reddens "the key spelled ... counts as the setting".
+  const spelled = Object.keys(parsed).filter((k) => k.toLowerCase() === WEB_SEARCH_CONFIG_KEY.toLowerCase());
+  if (spelled.length === 0) { return null; }
+  const raw = parsed[spelled.includes(WEB_SEARCH_CONFIG_KEY) ? WEB_SEARCH_CONFIG_KEY : spelled[0]];
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw;
+  if (value === false || value === 'off') { return off('config'); }
+  if (value === 'parallel' || value === 'exa') {
+    return { service: value, source: 'config', vars: { ...SERVICE_VARS[value] }, problem: null };
+  }
+  // Named mutant "BADVALUEDEFAULTS": return null here; reddens "... is off, with a problem".
+  return off('config', PROBLEMS.configValue);
+}
+
+/**
+ * Never throws.
+ * @param {{env?: object, configPath?: string, fs?: object}} [deps]
+ * @returns {{service: 'parallel'|'exa'|null, source: 'config'|'env'|'default',
+ *   vars: Object<string,string>, problem: string|null}} `vars` go around the engine spawn
+ */
+function resolveWebSearch({ env = process.env, configPath, fs = realFs } = {}) {
+  let file = configPath;
+  if (file === undefined) {
+    try { file = require('./config').getConfigPath(); } catch { return off('config', PROBLEMS.configUnreadable); }
+  }
+  const fromConfig = readConfig(file, fs);
+  if (fromConfig) { return fromConfig; }
+
+  const provider = env.OPENCODE_WEBSEARCH_PROVIDER;
+  const chosen = provider === 'exa' || provider === 'parallel' ? provider : null;
+  // An empty value counts as not set: the engine will not start on an empty one, and the default replaces it.
+  // Named mutant "EMPTYISSET": test `!== undefined` alone; reddens "an empty variable counts as not set".
+  const userSet = [...PARALLEL_NAMES, ...EXA_NAMES].some((n) => env[n] !== undefined && env[n] !== '');
+  const experimental = isOn(env.OPENCODE_EXPERIMENTAL);
+  if (userSet || experimental) {
+    const parallel = PARALLEL_NAMES.some((n) => isOn(env[n]));
+    const named = parallel || EXA_NAMES.some((n) => isOn(env[n]));
+    // The broad switch turns the engine's search on, but setting it is not choosing search: 'default' keeps an all-local run offline.
+    // Named mutant "EXPERIMENTALCHOOSES": 'env' always; reddens "... is not the user choosing search".
+    return { service: named || experimental ? chosen || (parallel ? 'parallel' : 'exa') : null,
+      source: experimental && !named ? 'default' : 'env', vars: {}, problem: null };
+  }
+  return { service: chosen || 'parallel', source: 'default', vars: { OPENCODE_ENABLE_PARALLEL: '1' }, problem: null };
+}
+
+/** @param {object} [agents] the run's agent map @returns {boolean} whether any agent has the websearch tool */
+function agentsMaySearch(agents) {
+  return Object.values(agents || {}).some((a) => Boolean(a && a.tools && a.tools.websearch === true));
+}
+
+/**
+ * Run `fn` (the synchronous engine spawn) with `vars` in `env`, restoring each name before
+ * returning, as engine-output-flag.js :: withOutputTokenFlag does and for the same reason.
+ * @template T
+ * @param {Object<string,string>} vars
+ * @param {() => T} fn
+ * @param {object} [env]
+ * @returns {T}
+ */
+function withWebSearchVars(vars, fn, env = process.env) {
+  const saved = Object.keys(vars).map((name) => [name, Object.prototype.hasOwnProperty.call(env, name), env[name]]);
+  Object.assign(env, vars);
+  try {
+    return fn();
+  } finally {
+    // Named mutant "NORESTORE": drop this loop; reddens "restores absent as absent" and the start tests.
+    // `delete`, not `= undefined`: process.env would store the string 'undefined'.
+    for (const [name, had, value] of saved) {
+      if (had) { env[name] = value; } else { delete env[name]; }
+    }
+  }
+}
+
+const SENT = Object.freeze({
+  parallel: 'Parallel (search.parallel.ai). Their search queries, which can quote your briefing or files they read, go there with a session id and the model\'s name',
+  exa: 'Exa (mcp.exa.ai). Their search queries, which can quote your briefing or files they read, go there',
+});
+
+/** @param {'parallel'|'exa'} service @param {string} configPath @returns {string} */
+function webSearchNotice(service, configPath) {
+  return `Notice: seats can search the web through ${SENT[service]}. To turn web search off, set "${WEB_SEARCH_CONFIG_KEY}": "off" in ${configPath}.`;
+}
+
+/** @param {string} problem @returns {string} */
+function webSearchOffNotice(problem) {
+  return `Notice: web search is off for this run: ${problem}.`;
+}
+
+/** @param {{source: string, problem: string|null}} resolved an off resolution @param {string} configPath */
+function webSearchRefusal(resolved, configPath) {
+  const why = resolved.problem || (resolved.source === 'config'
+    ? `"${WEB_SEARCH_CONFIG_KEY}" is off in the amicus config`
+    : 'this environment sets the engine\'s search variables to off');
+  return `--tools websearch: web search is off (${why}); nothing was launched. To turn it on, set "${WEB_SEARCH_CONFIG_KEY}": "parallel" or "exa" in ${configPath}`;
+}
+
+module.exports = {
+  WEB_SEARCH_CONFIG_KEY, resolveWebSearch, agentsMaySearch, withWebSearchVars,
+  webSearchNotice, webSearchOffNotice, webSearchRefusal,
+};

@@ -55,6 +55,14 @@ describe('#309: makeLengthEngine', () => {
     expect(engine.server.close).toHaveBeenCalledTimes(1);
   });
 
+  // #376. Named mutant "LENGTHVARSDROPPED": drop `webSearchVars` from run-retry-length-engine.js's start.
+  test('the engine gets the run\'s agents and the search variables settled for the run', async () => {
+    const { o, deps } = setup();
+    o.webSearch = { service: 'parallel', problem: null, vars: { OPENCODE_ENABLE_PARALLEL: '1' } };
+    await makeLengthEngine(o, deps)(64000);
+    expect(deps.startOpenCodeServerFn.mock.calls[0][1]).toMatchObject({ agents: AGENTS, webSearchVars: { OPENCODE_ENABLE_PARALLEL: '1' } });
+  });
+
   test('a throwing start is refused engine-failed, never throws, and nothing is verified', async () => {
     const { o, deps } = setup({ start: async () => { throw new Error('database is locked'); } });
     const got = await makeLengthEngine(o, deps)(64000);

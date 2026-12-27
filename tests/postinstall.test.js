@@ -2,6 +2,28 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
+describe('Postinstall setup text', () => {
+  // Named mutant: drop the web search line from main()'s Setup block -> this test goes red.
+  test('main() says council task runs search the web and how to turn it off', async () => {
+    const { main } = require('../scripts/postinstall');
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const skip = process.env.AMICUS_SKIP_POSTINSTALL;
+    delete process.env.AMICUS_SKIP_POSTINSTALL;
+    const noop = () => {};
+    try {
+      await main({ setupHooks: noop, installSkill: noop, installCouncilSkill: noop, registerClaudeCode: noop,
+        registerClaudeDesktop: noop, migrateLegacyMcp: noop, provisionElectron: async () => {} });
+      const lines = log.mock.calls.map((c) => c[0]);
+      expect(lines.slice(lines.indexOf('[amicus] Setup:'))).toContain(
+        '  - Web search: council task runs can search the web through Parallel; queries can quote your prompt. '
+        + 'To turn it off, set "webSearch": "off" in ~/.config/amicus/config.json');
+    } finally {
+      if (skip !== undefined) { process.env.AMICUS_SKIP_POSTINSTALL = skip; }
+      log.mockRestore();
+    }
+  });
+});
+
 describe('Postinstall MCP registration', () => {
   test('addMcpToConfigFile creates config file if it does not exist', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'postinstall-test-'));

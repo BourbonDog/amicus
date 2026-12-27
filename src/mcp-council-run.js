@@ -140,6 +140,9 @@ async function handleCouncilRunTool(input, project, helpers) {
   const mt = (toolsIn !== undefined)
     ? require('./council/seat-tools').resolveRemoteOnlyTools(toolsIn, input.intent) : { ok: true, ids: [] };
   if (!mt.ok) { return textResult(mcpWording(mt.message), true); }
+  const ws = require('./council/seat-web-search').mcpWebSearch({ agent: input.agent, intent: input.intent, tools: mt.ids, models: bench, critic, chair }); // #376: the child's own line goes to a log nobody reads
+  if (ws.refusal) { return textResult(mcpWording(ws.refusal), true); }
+  if (ws.line) { notices.push(ws.line); }
   const tr = require('./mcp-council-tree').resolveMcpTree(input, { project, clientRoots: helpers.clientRoots || [] }); // #307 step 3b: tree/treeRef, before anything is written
   if (tr.error) { return textResult(tr.error, true); }
 

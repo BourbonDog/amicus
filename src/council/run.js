@@ -73,7 +73,7 @@ async function runCouncil(options, deps = {}) {
   // Named mutant "TREEDIRUNWIRED": drop the `treeDir` getter; reddens tests/council/run-tree-project-line.test.js "judges typed off on a copy run: the seats are told COPY_PROJECT_TEXT, the (no-tools) judges are not".
   const launchers = deps.launchers
     || createLaunchers({ remainingBudget, reserveBudget, onBudgetRefusal: noteBudgetRefusal, sharedServer: () => sharedServer,
-      councilAgents: () => o.councilAgents || null, agentOverride: () => o.agent, treeDir: () => (o.tree && o.tree.dir) || null });
+      councilAgents: () => o.councilAgents || null, webSearchVars: () => (o.webSearch || {}).vars, agentOverride: () => o.agent, treeDir: () => (o.tree && o.tree.dir) || null });
 
   runState.initCouncilRun(o); // run.json seed + sessions-dir pointer (run-state.js)
 
@@ -139,8 +139,8 @@ async function runCouncil(options, deps = {}) {
     // Named mutant "JUDGETREEALWAYS": write `treeJudges: !!o.judgeTree` in the checkpoint below; reddens tests/council/run-tree-judges-record.test.js "a run with no copy has no treeJudges key, typed or not".
     runState.checkpoint(o.runDir, { seats: o.seats, criticSeat: o.criticSeat,
       ...(o.intent === 'task' ? { intent: 'task' } : {}),   // v4.9 W5.3: emit-when-'task', never 'review'
-      // spec §4: seatTools emit-when-non-empty, agentOverride emit-when-set.
-      ...(o.seatTools && o.seatTools.length ? { seatTools: o.seatTools } : {}), ...(o.agent ? { agentOverride: o.agent } : {}), ...(o.tree ? { tree: require('./seat-dir').treeRecord(o.tree) } : {}), ...(o.judgeTree === true ? { treeJudges: true } : {}) }); // #307: tree emit-when-present, never its dir; treeJudges only when true
+      // spec §4: seatTools emit-when-non-empty, agentOverride emit-when-set; #376: webSearch when a seat has websearch.
+      ...(o.seatTools && o.seatTools.length ? { seatTools: o.seatTools } : {}), ...(o.agent ? { agentOverride: o.agent } : {}), ...require('./seat-web-search').webSearchRecord(o), ...(o.tree ? { tree: require('./seat-dir').treeRecord(o.tree) } : {}), ...(o.judgeTree === true ? { treeJudges: true } : {}) }); // #307: tree emit-when-present, never its dir; treeJudges only when true
 
     // Composed Stage-1 seat briefing persisted for auditability (spec §4 layout).
     writeRunFile(path.join(o.runDir, 'briefing-stage1.md'),

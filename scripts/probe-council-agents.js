@@ -91,7 +91,7 @@
  * concluding anything here is order-flaky.
  *
  * #307 step 4, Task 2: the server also registers `council-judge` (JUDGE_TOOLS),
- * so PROBE_JSON carries the judge's rendering beside a seat that HAS webfetch,
+ * so PROBE_JSON carries the judge's rendering beside a seat that HAS webfetch and websearch,
  * and the routing diff covers every agent buildCouncilAgents returned
  * (PROBE_JSON `councilAgentNames`), not a hard-coded pair.
  */
@@ -111,7 +111,7 @@ const JUDGE_TOOLS = ['glob', 'grep', 'read'];
 
 async function main() {
   const sdk = await import('@opencode-ai/sdk');
-  const councilAgents = buildCouncilAgents({ tools: ['grep', 'read', 'webfetch'], judgeTools: JUDGE_TOOLS, local: true });
+  const councilAgents = buildCouncilAgents({ tools: ['grep', 'read', 'webfetch', 'websearch'], judgeTools: JUDGE_TOOLS, local: true });
   const councilAgentNames = Object.keys(councilAgents);
   const agents = {
     ...councilAgents,

@@ -64,7 +64,7 @@
  * widening the surface underneath the workflow.
  *
  * #307 step 4, Task 2: the probe also registers `council-judge` (judge tools
- * glob/grep/read) beside a seat granted grep/read/webfetch. The judge's REAL
+ * glob/grep/read) beside a seat granted grep/read/webfetch/websearch. The judge's REAL
  * rendering must grant exactly its own tools and deny `webfetch` (a hostile
  * value: the seat beside it has it), and the routing diff covers every agent
  * buildCouncilAgents returned, the judge included.
@@ -75,7 +75,7 @@ const { spawnSync } = require('child_process');
 const { verifyAgentRendering, verifyAgentFields } = require('../src/council/run-seat-tools');
 
 const PROBE = path.join(__dirname, '..', 'scripts', 'probe-council-agents.js');
-const SEAT_TOOLS = ['grep', 'read', 'webfetch'];
+const SEAT_TOOLS = ['grep', 'read', 'webfetch', 'websearch'];
 const JUDGE_TOOLS = ['glob', 'grep', 'read'];
 const COUNCIL_AGENTS = ['council-support', 'council-seat', 'council-judge']; // what buildCouncilAgents returns with judgeTools
 
@@ -138,7 +138,7 @@ test('the pinned engine registers council-seat/council-support/council-judge as 
 
   const seat = byName['council-seat'];
   expect(last(starRule(seat, '*'))).toBe('deny');
-  for (const t of ['grep', 'read', 'webfetch']) { expect(last(starRule(seat, t))).toBe('allow'); }
+  for (const t of SEAT_TOOLS) { expect(last(starRule(seat, t))).toBe('allow'); }
   expect(last(starRule(seat, 'edit'))).toBe('deny');
   expect(last(starRule(seat, 'bash'))).toBe('deny');
   expect(last(starRule(seat, 'external_directory'))).toBe('deny');
@@ -161,6 +161,8 @@ test('the pinned engine registers council-seat/council-support/council-judge as 
   // specific allow win under findLast, not merely its presence.
   expect(lastRule(seat, 'grep', '*').index).toBeGreaterThan(lastRule(seat, '*', '*').index);
   expect(lastRule(seat, 'webfetch', '*').index).toBeGreaterThan(lastRule(seat, '*', '*').index);
+  // #376: only the tools map grants websearch. If the engine stopped rendering that as an allow, every default task run would be refused.
+  expect(lastRule(seat, 'websearch', '*').index).toBeGreaterThan(lastRule(seat, '*', '*').index);
 
   // #307 step 4, Task 2: the judge's REAL rendering grants exactly its own tools. Hostile value:
   // the seat registered beside it HAS webfetch, and the judge must not inherit it.
@@ -173,6 +175,7 @@ test('the pinned engine registers council-seat/council-support/council-judge as 
   }
   for (const p of ['webfetch', 'edit', 'bash', 'external_directory']) { expect({ p, action: last(starRule(judge, p)) }).toEqual({ p, action: 'deny' }); }
   expect(evaluate(judge.permission, 'webfetch', 'https://example.com/x').action).toBe('deny');
+  expect(evaluate(judge.permission, 'websearch', 'a query').action).toBe('deny');
   expect(evaluate(seat.permission, 'webfetch', 'https://example.com/x').action).toBe('allow');
   expect(verifyAgentRendering(judge.permission, JUDGE_TOOLS)).toEqual({ ok: true });
   expect(verifyAgentRendering(judge.permission, [...JUDGE_TOOLS, 'webfetch']).ok).toBe(false);
@@ -190,7 +193,7 @@ test('the pinned engine registers council-seat/council-support/council-judge as 
 
   // Ruling P2-R33 (C1): verifyAgentRendering on the REAL rendering — clean on
   // the server-only agents, not ok once a reviewed tree widens council-support.
-  expect(verifyAgentRendering(seat.permission, ['grep', 'read', 'webfetch'])).toEqual({ ok: true });
+  expect(verifyAgentRendering(seat.permission, SEAT_TOOLS)).toEqual({ ok: true });
   expect(verifyAgentRendering(support.permission, [])).toEqual({ ok: true });
   // Ruling P2-R53 (B1, round 6): the server-only rendering is clean on the
   // non-permission surface too — no model, no set prompt/temperature/etc.
@@ -228,18 +231,18 @@ test('the pinned engine registers council-seat/council-support/council-judge as 
   // not that amicus regressed — re-measure before touching the tripwire.
   expect(evaluate(envSeat.permission, 'read', '.env').action).toBe('allow');
   expect(evaluate(envSeat.permission, 'read', '.envrc').action).toBe('allow');
-  const envVerified = verifyAgentRendering(envSeat.permission, ['grep', 'read', 'webfetch']);
+  const envVerified = verifyAgentRendering(envSeat.permission, SEAT_TOOLS);
   expect(envVerified.ok).toBe(false);
   expect(envVerified.reason).toContain('.env');
 
   const grepSeat = findProbeLine('PROBE_TREE_GREP_JSON').agents['council-seat'];
-  const grepVerified = verifyAgentRendering(grepSeat.permission, ['grep', 'read', 'webfetch']);
+  const grepVerified = verifyAgentRendering(grepSeat.permission, SEAT_TOOLS);
   expect(grepVerified.ok).toBe(false);
   expect(grepVerified.reason).toContain('grep');
 
   const extdirSeat = findProbeLine('PROBE_TREE_EXTDIR_JSON').agents['council-seat'];
   expect(extdirSeat.permission.some((rule) => String(rule.pattern).includes('secrets') && rule.action === 'allow')).toBe(true);
-  const extdirVerified = verifyAgentRendering(extdirSeat.permission, ['grep', 'read', 'webfetch']);
+  const extdirVerified = verifyAgentRendering(extdirSeat.permission, SEAT_TOOLS);
   expect(extdirVerified.ok).toBe(false);
   expect(extdirVerified.reason).toContain('secrets');
 
@@ -256,7 +259,7 @@ test('the pinned engine registers council-seat/council-support/council-judge as 
   expect(secretsAllow.index).toBeGreaterThan(extStarDeny.index);
   expect(secretsAllow.index).toBeGreaterThan(lastRule(widenSeat, '*', '*').index);
   expect(evaluate(widenSeat.permission, 'external_directory', widen.secrets.replace(/\*$/, 'auth.json')).action).toBe('allow');
-  const widenVerified = verifyAgentRendering(widenSeat.permission, ['grep', 'read', 'webfetch']);
+  const widenVerified = verifyAgentRendering(widenSeat.permission, SEAT_TOOLS);
   expect(widenVerified.ok).toBe(false);
   expect(widenVerified.reason).toContain('secrets');
 
@@ -270,7 +273,7 @@ test('the pinned engine registers council-seat/council-support/council-judge as 
   expect(fieldsSeat.model).toEqual(expect.objectContaining({ providerID: 'openrouter' }));
   expect(fieldsSeat.options.reasoning).toBe('high');
   expect(fieldsSeat.topP).toBe(0.5);
-  expect(verifyAgentRendering(fieldsSeat.permission, ['grep', 'read', 'webfetch'])).toEqual({ ok: true });
+  expect(verifyAgentRendering(fieldsSeat.permission, SEAT_TOOLS)).toEqual({ ok: true });
   const fieldsVerified = verifyAgentFields(fieldsSeat);
   expect(fieldsVerified.ok).toBe(false);
   expect(fieldsVerified.reason).toContain('model');

@@ -99,6 +99,7 @@ src/
 │   ├── run.js
 │   ├── seat-dir.js  # The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5).
 │   ├── seat-tools.js
+│   ├── seat-web-search.js  # Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this
 │   ├── seats.js
 │   ├── stage1-bind.js
 │   ├── street-cred.js
@@ -433,7 +434,8 @@ src/
 │   ├── update-notifier-loader.js  # update-notifier Loader
 │   ├── updater.js  # Updater Module
 │   ├── validators.js  # Input Validators
-│   └── version-info.js  # After an `npm i -g amicus` upgrade, a long-lived MCP server process keeps
+│   ├── version-info.js  # After an `npm i -g amicus` upgrade, a long-lived MCP server process keeps
+│   └── web-search.js  # Which web search service a run's seats may use, and the engine variables that turn it on (#376).
 ├── workspace/
 │   ├── artifact-guard.js  # Council Workspace — artifact read guard (v4.4 §4.5 workspace:read-artifact).
 │   ├── artifact-names.js  # Council Workspace — artifact NAME derivation (v4.8 PR5a).
@@ -613,6 +615,7 @@ scripts/
 ├── probe-session-title.js  # #267 — does a titled session stop the engine's hidden title-generation request?
 ├── probe-shared-server.js  # Wave 3.0 Read D — D1 (Read A's Test R1) and D3 (one observable for Read C).
 ├── probe-tool-script.js
+├── probe-web-search.js  # #376 — which seats of an engine AMICUS started are offered `websearch` on the wire, on the pinned
 ├── probe-wire-64k.js  # Wave 3.0 Read D / D2 — Read B's wire table re-captured at CI's REAL output
 ├── run-integration-keyless.js
 ├── seed-engine-config.js  # Test and CI tooling (not shipped): mark an EMPTY engine config folder as already
@@ -791,6 +794,7 @@ evals/
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
 | `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE_NEUTRAL()`, `treeSeatSentence()`, `treeSourceOf()`, `TREE_TOOL_IDS`, `seatDirectory()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
+| `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
@@ -1107,6 +1111,7 @@ evals/
 | `utils/updater.js` | Updater Module | `initUpdateCheck()`, `getUpdateInfo()`, `notifyUpdate()`, `performUpdate()` |
 | `utils/validators.js` | Input Validators | `flagValueError()`, `VALID_AGENT_MODES`, `PROVIDER_KEY_MAP`, `VARIANT_LEVELS`, `TASK_ID_PATTERN` |
 | `utils/version-info.js` | After an `npm i -g amicus` upgrade, a long-lived MCP server process keeps | `RUNNING_VERSION()`, `readOnDiskVersion()`, `versionWarning()`, `PKG_PATH()` |
+| `utils/web-search.js` | Which web search service a run's seats may use, and the engine variables that turn it on (#376). | `WEB_SEARCH_CONFIG_KEY`, `resolveWebSearch()`, `agentsMaySearch()`, `withWebSearchVars()`, `webSearchNotice()` |
 | `workspace/artifact-guard.js` | Council Workspace — artifact read guard (v4.4 §4.5 workspace:read-artifact). | `artifactAllowlist()`, `isSeatTable()`, `readRunArtifact()`, `isRealpathContained()`, `FIXED_ARTIFACTS` |
 | `workspace/artifact-names.js` | Council Workspace — artifact NAME derivation (v4.8 PR5a). | `artifactAllowlist()`, `isSeatTable()`, `orphanExonerations()`, `FIXED_ARTIFACTS`, `DEBATE_ARTIFACTS` |
 | `workspace/blind-mode.js` | Council Workspace — blind-mode name mapping (v4.4 §6.3). | `buildNamePairs()`, `labelFor()`, `pairFor()` |

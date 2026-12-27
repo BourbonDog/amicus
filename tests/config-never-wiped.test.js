@@ -401,9 +401,87 @@ describe('unchanged: a missing or an unparseable file', () => {
     const broken = '{ "aliases": { "mine": "openrouter/acme/model-1.0", }';
     seed(broken);
     setup.addAlias('added', 'openrouter/x/y');
-    expect(disk()).toEqual({ aliases: { added: 'openrouter/x/y' } });
+    expect(disk()).toEqual({ aliases: { added: 'openrouter/x/y' }, webSearch: 'off' });
     expect(backups()).toHaveLength(1);
     expect(fs.readFileSync(path.join(dir, backups()[0]), 'utf-8')).toBe(broken);
+  });
+});
+
+/** An off switch in a file amicus cannot parse must outlive the write that replaces that file (#376). */
+describe('web search stays off when a broken config is replaced', () => {
+  const search = () => require('../src/utils/web-search').resolveWebSearch({ env: {} });
+  const OFF = { service: null, source: 'config', vars: {}, problem: null };
+  const KEPT = 'may have turned web search off';
+
+  // Named mutant "OFFLOST": preserveUnparseableConfig returns `data` unchanged; these go red.
+  test.each([
+    ['markMigrationNotified', () => config.markMigrationNotified('google')],
+    ['markTierOnboarded', () => config.markTierOnboarded()],
+    ['addAlias', () => setup.addAlias('added', 'openrouter/x/y')],
+  ])('%s', (_name, write) => {
+    seed('{ "webSearch": "off", }');
+    expect(search().service).toBeNull();
+    write();
+    expect(search()).toEqual(OFF);
+    expect(backups()).toHaveLength(1);
+    expect(said.filter((s) => s.includes(KEPT))).toHaveLength(1);
+  });
+
+  test.each([
+    ['another value', '{ "webSearch": "parallel", }'],
+    ['another spelling', '{ "WEBSEARCH": "off", }'],
+    ['a cut-off file', '{ "webSearch'],
+    ['an escaped spelling', '{ "web\\u0053earch": "off", }'],
+    ['an empty file, which may have said so before a crash', ''],
+    ['a blank file', ' \n'],
+    ['a file of NULs, as a power loss can leave', Buffer.alloc(64)],
+    ['a UTF-16 byte-order mark alone', Buffer.from([0xff, 0xfe, 0x0d, 0x00, 0x0a, 0x00])],
+    ['a file cut off before the setting', '{ "default": "gemini", "aliases": { "x": "openrou'],
+    ['null', 'null'],
+    ['a list', '[]'],
+    ['a broken file that never names the setting', '{ "default": "mine", }'],
+    ['UTF-16, as Windows PowerShell saves it', Buffer.from('\ufeff{ "webSearch": "off" }', 'utf16le')],
+  ])('%s: doubt means off', (_name, text) => {
+    fs.writeFileSync(file, text);
+    config.markTierOnboarded();
+    expect(search()).toEqual(OFF);
+  });
+
+  test('an empty file is replaced with one notice and no copy', () => {
+    seed('');
+    config.markTierOnboarded();
+    expect(said.filter((s) => s.includes(KEPT))).toHaveLength(1);
+    expect(backups()).toHaveLength(0);
+  });
+
+  test('a write that fails does not announce the new setting', () => {
+    seed('');
+    const rename = jest.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+    try { expect(() => config.saveConfig({ default: 'mine' })).toThrow(); } finally { rename.mockRestore(); }
+    expect(said.join('')).not.toContain(KEPT);
+  });
+
+  test('no file, or a whole one, gains nothing', () => {
+    config.saveConfig({ default: 'mine' });
+    expect(disk()).toEqual({ default: 'mine' });
+    config.markMigrationNotified('google');
+    expect(disk()).toEqual({ default: 'mine', routing: { migration_notified: { google: true } } });
+    expect(said.join('')).not.toContain(KEPT);
+  });
+
+  test.each([['webSearch'], ['websearch']])('a caller saving its own %s keeps it', (key) => {
+    seed('{ "webSearch": "off", }');
+    config.saveConfig({ [key]: 'exa' });
+    expect(disk()).toEqual({ [key]: 'exa' });
+    expect(said.join('')).not.toContain(KEPT);
+  });
+
+  test('the caller\'s object is left alone', () => {
+    seed('{ "webSearch": "off", }');
+    const mine = { default: 'mine' };
+    config.saveConfig(mine);
+    expect(mine).toEqual({ default: 'mine' });
+    expect(disk()).toEqual({ default: 'mine', webSearch: 'off' });
   });
 });
 
