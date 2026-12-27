@@ -105,6 +105,7 @@ src/
 │   ├── seat-tools.js
 │   ├── seat-web-search.js  # Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this
 │   ├── seats.js
+│   ├── source-lines.js  # The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure.
 │   ├── stage1-bind.js
 │   ├── street-cred.js
 │   ├── tally.js
@@ -351,6 +352,7 @@ src/
 │   ├── leg-budget.js  # One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word):
 │   ├── leg-record.js  # A session's own record (metadata.json) for an abort that acts on it: a wave leg in `amicus abort <wave>`
 │   ├── leg-riders.js  # The emit-when-set rider block every leg run document carries.
+│   ├── leg-sources.js  # Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure; requires nothing.
 │   ├── legacy-mcp-migration.js
 │   ├── lifecycle.js
 │   ├── live-probes.js  # The single gate on outbound AUTHENTICATED network probes made by diagnostics
@@ -804,6 +806,7 @@ evals/
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
 | `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
+| `council/source-lines.js` | The one wording of a seat's sources (issue 379): the judges, the chair and both reports use it. Pure. | `SOURCES_NOTE`, `describeSources()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |
 | `council/tally.js` |  | `assignTier()`, `countTiers()`, `computeStreetCred()`, `tally()`, `COUNCIL_SCHEMA_VERSION` |
@@ -1031,6 +1034,7 @@ evals/
 | `utils/leg-budget.js` | One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word): | `legBudget()`, `legCap()`, `MAX_WAVES`, `ACTION_CEILING`, `actionLegs()` |
 | `utils/leg-record.js` | A session's own record (metadata.json) for an abort that acts on it: a wave leg in `amicus abort <wave>` | `readRecord()`, `readLegRecord()`, `readWaveLegs()` |
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
+| `utils/leg-sources.js` | Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure; requires nothing. | `addressesIn()`, `addressKey()`, `addressKeys()`, `callOutcome()`, `summarizeSources()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |
