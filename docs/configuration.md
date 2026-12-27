@@ -503,7 +503,7 @@ where every leg uses the engine's own agent (below). A run whose seats can searc
 `Notice:`.
 
 A task run whose models are all local (bench, critic and chair) gets no search from the default. It
-searches only if you set `webSearch` to a service, export one of the engine's search variables, or
+searches only if you set `webSearch` to a service, turn on one of the engine's search variables, or
 pass `--tools websearch`. With at least one hosted model the run searches by default, and its local
 seats can search too. A provider you added yourself counts as local wherever its server is, and a
 model whose provider amicus does not recognize does not count as hosted.
@@ -531,6 +531,9 @@ to stop searches in a run already going, abort it (`amicus abort <run id>`).
 | `"off"` or `false` | No search. |
 | any other value, or a config file that is empty or that amicus cannot read | No search, and a `Notice:` says so. |
 
+When amicus has to replace an empty or broken config file, it cannot tell whether that file had search
+off, so the new file has `"webSearch": "off"` and a `Notice:` says so. Remove it to search again.
+
 The engine's search variables are `OPENCODE_ENABLE_PARALLEL`, `OPENCODE_ENABLE_EXA`, and the legacy
 `OPENCODE_EXPERIMENTAL_PARALLEL` and `OPENCODE_EXPERIMENTAL_EXA`. With no `webSearch` setting, they
 count:
@@ -542,8 +545,8 @@ count:
 - `OPENCODE_ENABLE_PARALLEL=0` turns search off, unless another of these variables turns a service on.
 - While search is on, `OPENCODE_WEBSEARCH_PROVIDER` (`exa` or `parallel`) picks the service. It is not
   one of the search variables: with none of them set, `exa` there only moves the default to Exa.
-- Do not leave a search variable empty, and write its value in lower case (`off`, not `OFF`):
-  otherwise the engine will not start. The one exception is an empty `OPENCODE_ENABLE_PARALLEL`, which
+- Do not leave a search variable or `OPENCODE_EXPERIMENTAL` empty, and write the value in lower case
+  (`off`, not `OFF`): otherwise the engine will not start. The one exception is an empty `OPENCODE_ENABLE_PARALLEL`, which
   counts as not set when a council run searches by default.
 
 The `webSearch` setting wins over these variables. They must be real environment variables (for the
@@ -552,7 +555,7 @@ MCP server, for example, the `env` block of the MCP client's configuration):
 
 The setting governs council seats. `amicus start`, `amicus fanout` and a task run with `--agent` use
 the engine's own agents. amicus sets no search variable for them: the engine's search variables
-decide, and models on the engine's own `opencode` and `opencode-go` providers are offered search
+and `OPENCODE_EXPERIMENTAL` decide, and models on the engine's own `opencode` and `opencode-go` providers are offered search
 without any variable.
 
 `--tools websearch` while search is off is refused before anything is launched. A search the service

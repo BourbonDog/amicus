@@ -92,13 +92,14 @@ function loadConfigForWrite() {
  * (refusing the write) if the file exists but cannot be read or copied.
  * Same idea as model-validator.js's malformed-config refusal, in one place.
  *
- * A broken or empty file means no web search (#376), and its replacement must not turn search on: when
- * the file is empty or its text mentions the setting anywhere, and `data` does not name it, the new file says "off".
+ * An empty or broken file means no web search (#376), and nobody can tell whether it once said "off", so
+ * its replacement says "off" unless `data` names the setting.
  * @param {string} filePath
  * @param {object} data what is about to be written; never changed
+ * @param {string[]} notices gets the line about web search, for the caller to print once the write has landed
  * @returns {object} what to write
  */
-function preserveUnparseableConfig(filePath, data) {
+function preserveUnparseableConfig(filePath, data, notices) {
   let content;
   try {
     content = fs.readFileSync(filePath, 'utf-8');
@@ -106,25 +107,22 @@ function preserveUnparseableConfig(filePath, data) {
     if (err && err.code === 'ENOENT') { return data; }
     throw new Error(`Refusing to overwrite ${filePath}: it could not be read (${err.message})`);
   }
-  const key = WEB_SEARCH_CONFIG_KEY.toLowerCase();
-  const named = Object.keys(data || {}).some((k) => k.toLowerCase() === key);
-  const stays = `so web search stays off: the new config has "${WEB_SEARCH_CONFIG_KEY}": "off".`;
-  const warn = (text) => { try { process.stderr.write(`Warning: ${filePath} ${text}\n`); } catch { /* a dead stderr must not block the save */ } };
-  if (!content.trim()) { // nothing to copy aside, but it may have said "off" before a crash emptied it
-    if (named) { return data; }
-    warn(`was empty, ${stays}`);
-    return { ...data, [WEB_SEARCH_CONFIG_KEY]: 'off' };
+  try {
+    const held = JSON.parse(content);
+    if (held && typeof held === 'object' && !Array.isArray(held)) { return data; }
+  } catch { /* not a config — replaced below */ }
+  if (content.trim()) {
+    // pid + random suffix: two saves in the same ms must not collide under COPYFILE_EXCL.
+    const backup = `${filePath}.corrupt-${Date.now()}-${process.pid}-${require('crypto').randomBytes(3).toString('hex')}`;
+    fs.copyFileSync(filePath, backup, fs.constants.COPYFILE_EXCL);
+    try {
+      process.stderr.write(`Warning: ${filePath} did not hold a valid config; saved the original to ${backup} before writing a new one.\n`);
+    } catch { /* a dead stderr must not block the save; the copy is already on disk */ }
   }
-  try { JSON.parse(content); return data; } catch { /* unparseable — keep a copy below */ }
-  // pid + random suffix: two saves in the same ms must not collide under COPYFILE_EXCL.
-  const backup = `${filePath}.corrupt-${Date.now()}-${process.pid}-${require('crypto').randomBytes(3).toString('hex')}`;
-  fs.copyFileSync(filePath, backup, fs.constants.COPYFILE_EXCL);
-  // NULs dropped: a UTF-16 file (Windows PowerShell's `>`) read as UTF-8 has one after every letter. JSON escapes decoded.
-  const text = content.replace(/\0/g, '').replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-  const keepOff = text.toLowerCase().includes(key) && !named;
-  warn(`was not valid JSON; saved the original to ${backup} before writing a new config.${keepOff ? ` The original mentions "${WEB_SEARCH_CONFIG_KEY}", ${stays}` : ''}`);
+  if (Object.keys(data || {}).some((k) => k.toLowerCase() === WEB_SEARCH_CONFIG_KEY.toLowerCase())) { return data; }
+  notices.push(`Notice: the old ${filePath} was empty or broken and may have turned web search off, so the new one has "${WEB_SEARCH_CONFIG_KEY}": "off". To search, remove that or set it to "parallel" or "exa".\n`);
   // Named mutant "OFFLOST": return `data` here; reddens tests/config-never-wiped.test.js "web search stays off when a broken config is replaced".
-  return keepOff ? { ...data, [WEB_SEARCH_CONFIG_KEY]: 'off' } : data;
+  return { ...data, [WEB_SEARCH_CONFIG_KEY]: 'off' };
 }
 
 /** Save config data to disk, creating the directory if needed. Strips invalid aliases. */
@@ -187,7 +185,7 @@ function saveConfig(configData) {
   // the directory is fsync'd, so an OS-level power failure can still lose or
   // truncate the write (#261 r1 D4).
   const payload = normalized ? { ...configData, aliases: normalized } : configData;
-  const toWrite = preserveUnparseableConfig(writePath, payload);
+  const toWrite = preserveUnparseableConfig(writePath, payload, notices);
   writeFileAtomic(writePath, JSON.stringify(toWrite, null, 2), { mode: 0o600 });
   // The rename landed — only now is any of this true, in memory or out loud.
   if (normalized) { configData.aliases = normalized; }

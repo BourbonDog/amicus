@@ -15,7 +15,8 @@ All notable changes to Amicus are documented here. Format follows
   change it. A task run whose models are all local (bench, critic and chair) gets no search from the default: it searches
   only if you set `webSearch` to a service, turn on one of the engine's search variables, or pass `--tools websearch`.
   `"exa"` or `"parallel"` picks the service; a value amicus does not know, or a config file that is empty or that it
-  cannot read, turns search off and says so. With no setting, the engine's own variables still count (`OPENCODE_ENABLE_EXA=1` keeps Exa;
+  cannot read, turns search off and says so. When amicus has to replace such a file, the new one has
+  `"webSearch": "off"`. With no setting, the engine's own variables still count (`OPENCODE_ENABLE_EXA=1` keeps Exa;
   `OPENCODE_ENABLE_PARALLEL=0` turns search off unless another of these variables turns a service on). Review runs do not
   search unless you pass `--tools websearch`, judges and the chair never can (except on a task run with `--agent`, where
   every leg uses the engine's own agent), and `--tools websearch` while search is off is refused. `run.json` records the

@@ -195,7 +195,7 @@ seats can only when you pass `--tools websearch`. Judges and the chair never can
 run with `--agent`, where every leg uses the engine's own agent (see the last paragraph).
 
 A task run whose models are all local (bench, critic and chair) does not search by default. It
-searches only if you set `"webSearch"` to a service, export one of the engine's search variables, or
+searches only if you set `"webSearch"` to a service, turn on one of the engine's search variables, or
 pass `--tools websearch`; its seats still have `webfetch`. With at least one hosted model the run
 searches by default, and its local seats can search too.
 
@@ -210,13 +210,15 @@ searches by default, and its local seats can search too.
   improve its products, including to train models, and asks people not to put personal information in
   queries.
 - **To stop it:** set `"webSearch": "off"` in `~/.config/amicus/config.json`. It covers
-  council seats, from the CLI and the MCP server, but not the runs named below. An upgrade does not change it. A run reads the setting once, when it starts: to
-  stop searches in a run already going, abort it (`amicus abort <run id>`). Task seats keep
-  `webfetch`, which fetches web addresses, and an address a seat writes can carry what it read.
+  council seats, from the CLI and the MCP server, but not the runs named below. An upgrade does
+  not change it. A run reads the setting once, when it starts: to stop searches in a run already going,
+  abort it (`amicus abort <run id>`). Task seats keep `webfetch`, which fetches web addresses, and
+  an address a seat writes can carry what it read.
 
 `amicus start`, `amicus fanout` and a task run with `--agent` are outside this setting. amicus sets
-no search variable for them: the engine's own search variables decide, and models on the engine's own
-`opencode` and `opencode-go` providers are offered search without any variable. The variables and
+no search variable for them: the engine's own search variables and its `OPENCODE_EXPERIMENTAL`
+switch decide, and models on the engine's own `opencode` and `opencode-go` providers are offered
+search without any variable. The variables and
 other rules are in [docs/configuration.md § Web search](./docs/configuration.md#web-search-websearch).
 
 ## Update checks
