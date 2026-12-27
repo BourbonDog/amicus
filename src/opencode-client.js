@@ -821,7 +821,7 @@ async function startServer(options = {}) {
   // budget and a flag from another. Named mutant "DOUBLEREAD"
   // (tests/opencode-client-output-flag.test.js: buildProviderModels must
   // receive the value startServer read).
-  const { getOutputBudget, loadConfig } = require('./utils/config');
+  const { getOutputBudget } = require('./utils/config');
   // #309: an explicit `options.outputBudget` (the length retry's larger budget) takes the place of
   // the config read; `undefined` means "read the config", exactly as before. A malformed explicit
   // value is refused, never floored to the default. Named mutants: "EXPLICITALWAYS" (read
@@ -884,7 +884,7 @@ async function startServer(options = {}) {
   const searchVars = agentsMaySearch(options.agents) ? options.webSearchVars || resolveWebSearch().vars : {};
   // Issue 377: nothing else keeps a local provider's key from the search service. Every engine starts here.
   // Named mutant "HELDATSPAWN": drop heldKeyVars; reddens tests/opencode-client-web-search.test.js "a local provider's key ... under another name ...".
-  const spawnVars = { ...searchVars, ...heldKeyVars((loadConfig() || {}).providers) };
+  const spawnVars = { ...searchVars, ...heldKeyVars() };
   let sdkServer;
   try {
     sdkServer = await withEngineDb(engineDb, () => withProjectConfigFlag(projectTrust.trusted,

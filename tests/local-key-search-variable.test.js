@@ -89,6 +89,39 @@ test('a provider that keeps the old name keeps working: a new key goes where its
   expect(providers().parallel.apiKeyEnv).toBe(VAR);
 });
 
+// Final review, minor 4. Named mutant "RELEASESILENT": service-key-status.js :: releasedKeyNotes gives [].
+test.each([
+  ['provider remove', { _: ['provider', 'remove', 'foo'] }],
+  ['provider add over it, without a key', { _: ['provider', 'add', 'foo'], url: LAB.baseURL }],
+])('%s says it too', async (_label, args) => {
+  setUp({ foo: { ...LAB, apiKeyEnv: VAR } }, '');
+  nextProcess({ [VAR]: 'fake-shell-token' });
+  await provider(args);
+  expect(said.join('')).toContain(`${VAR} is still set in your own environment. amicus cannot remove that one: unset ${VAR} where you set it.`);
+});
+
+// Final review, minor 2. Named mutant "SEARCHNAMETAKEN": drop the refusal in doAdd.
+describe('provider add --bearer-env with the name of a search key', () => {
+  const add = (extra) => require('../src/cli-handlers-provider').handleProvider({ _: ['provider', 'add', 'foo'], url: LAB.baseURL, 'bearer-env': VAR, ...extra });
+  const REFUSED = `${VAR} is the name of a web search key, so a local provider cannot use it. Choose another name for --bearer-env, such as FOO_API_KEY. Nothing was changed.\n`;
+
+  test.each([['with a key', { bearer: 'fake-tok' }], ['without one', {}]])('is refused, %s, and the saved search key stays', async (_label, extra) => {
+    setUp({ foo: LAB }, `${VAR}=the-real-search-key\n`);
+    nextProcess();
+    expect(await add(extra)).toBe(1);
+    expect(said).toContain(REFUSED);
+    expect(envFile()).toBe(`${VAR}=the-real-search-key\n`);
+    expect(providers().foo.apiKeyEnv).toBeUndefined();
+  });
+
+  test('a provider that already has it may be saved again', async () => {
+    setUp({ foo: { ...LAB, apiKeyEnv: VAR } }, `${VAR}=fake-old\n`);
+    nextProcess();
+    expect(await add({ bearer: 'fake-new' })).toBe(0);
+    expect(envFile()).toBe(`${VAR}=fake-new\n`);
+  });
+});
+
 /** The ways to save provider `id` again, or to drop it. */
 const CHANGES = {
   'the setup window, with a key': (id) => save({ id, ...LAB, bearer: 'fake-new' }),

@@ -177,15 +177,17 @@ describe('a local provider keeps its key in the variable of a search service (is
     expect(resolve()).toEqual(DEFAULT);
   });
 
+  const held = (providers, env) => heldKeyVars({ config: { providers }, problem: null }, env);
+
   it('heldKeyVars moves the key to a name no search service reads, for the engine spawn alone', () => {
     const env = { PARALLEL_API_KEY: 'fake-lab', EXA_API_KEY: 'fake-exa' };
-    expect(heldKeyVars({ lab: { apiKeyEnv: 'LAB_API_KEY' } }, env)).toEqual({});
-    const vars = heldKeyVars({ lab: { apiKeyEnv: 'PARALLEL_API_KEY' } }, env);
+    expect(held({ lab: { apiKeyEnv: 'LAB_API_KEY' } }, env)).toEqual({});
+    const vars = held({ lab: { apiKeyEnv: 'PARALLEL_API_KEY' } }, env);
     expect(withWebSearchVars(vars, () => ({ ...env }), env)).toStrictEqual({ [engineKeyName('PARALLEL_API_KEY')]: 'fake-lab', EXA_API_KEY: 'fake-exa' });
     expect(env).toStrictEqual({ PARALLEL_API_KEY: 'fake-lab', EXA_API_KEY: 'fake-exa' });
     expect(engineKeyName('LAB_API_KEY')).toBe('LAB_API_KEY');
     // Windows takes any letter case for the same variable.
-    expect(heldKeyVars({ lab: { apiKeyEnv: 'exa_api_key' } }, { exa_api_key: 'fake-exa' })).toEqual({ AMICUS_ENGINE_EXA_KEY: 'fake-exa', EXA_API_KEY: undefined });
+    expect(held({ lab: { apiKeyEnv: 'exa_api_key' } }, { exa_api_key: 'fake-exa' })).toEqual({ AMICUS_ENGINE_EXA_KEY: 'fake-exa', EXA_API_KEY: undefined });
   });
 });
 

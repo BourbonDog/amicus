@@ -29,11 +29,11 @@ const { buildKeylessEnv } = require('../scripts/run-integration-keyless');
 
 const CHILD = path.join(__dirname, 'helpers', 'sdk-spawn-timing-child.js');
 
-/** @param {object} config written to a temp config.json @param {{keys: string, options: object}} [start] .env text and startServer options @returns {{flag:?string,args:string[],configContent:string}} */
+/** @param {object|string} config written to a temp config.json, a string as it is @param {{keys: string, options: object, env?: object}} [start] .env text, startServer options, exported variables @returns {{flag:?string,args:string[],configContent:string}} */
 function runChild(config, start) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-spawn-timing-'));
   const out = path.join(dir, 'seen.json');
-  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(config));
+  fs.writeFileSync(path.join(dir, 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
   if (start) { fs.writeFileSync(path.join(dir, '.env'), start.keys); }
   // The same scrub the keyless integration rail uses: no provider key, no
   // OPENCODE_* credential channel and no real HOME reaches the child or the
@@ -43,7 +43,7 @@ function runChild(config, start) {
   env.AMICUS_ENV_DIR = dir;
   env.FAKE_ENGINE_OUT = out;
   for (const n of Object.keys(env)) { if (/^OPENCODE_(ENABLE|EXPERIMENTAL|WEBSEARCH)/.test(n)) { delete env[n]; } } // the developer's own search setting
-  if (start) { env.CHILD_START_OPTIONS = JSON.stringify(start.options); }
+  if (start) { Object.assign(env, start.env, { CHILD_START_OPTIONS: JSON.stringify(start.options) }); }
   delete env.ANTHROPIC_BASE_URL; // keeps the host-form notice out of the test output
   try {
     const stdout = execFileSync(process.execPath, [CHILD], { env, encoding: 'utf8', timeout: 60000 });
@@ -72,9 +72,20 @@ describe('the real SDK spawn sees the flag withOutputTokenFlag sets around it', 
     const { buildCouncilAgents } = require('../src/council/seat-tools');
     const seen = runChild({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', apiKeyEnv: 'PARALLEL_API_KEY' } } },
       { keys: 'PARALLEL_API_KEY=fake-lab-token\n', options: { model: 'lab/m', agents: buildCouncilAgents({ tools: ['webfetch', 'websearch'] }) } });
-    expect(seen.search).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', PARALLEL_API_KEY: null, AMICUS_ENGINE_PARALLEL_KEY: 'fake-lab-token' });
+    expect(seen.search).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', PARALLEL_API_KEY: null, EXA_API_KEY: null, AMICUS_ENGINE_PARALLEL_KEY: 'fake-lab-token' });
     expect(seen.localApiKey).toBe('{env:AMICUS_ENGINE_PARALLEL_KEY}');
     expect(seen.parentEnvUnchanged).toBe(true);
+  });
+
+  // The same with one stray brace: no provider can be found, so nothing can tell whose key it is.
+  // Named mutant "SPAWNUNKNOWN" (web-search.js :: heldKeyVars): take a config problem for "no provider".
+  test('a config that cannot be parsed: neither search key reaches the engine, not even one the shell exports', () => {
+    const broken = JSON.stringify({ providers: { lab: { type: 'openai-compatible', baseURL: 'http://127.0.0.1:1/v1', apiKeyEnv: 'PARALLEL_API_KEY' } } }) + '}';
+    for (const exported of [{}, { PARALLEL_API_KEY: 'fake-exported', EXA_API_KEY: 'fake-exported' }]) {
+      const seen = runChild(broken, { keys: 'PARALLEL_API_KEY=LocalToken-Fake-123456\n', options: {}, env: { OPENCODE_ENABLE_PARALLEL: '1', ...exported } });
+      expect(seen.search).toEqual({ OPENCODE_ENABLE_PARALLEL: '1', PARALLEL_API_KEY: null, EXA_API_KEY: null, AMICUS_ENGINE_PARALLEL_KEY: null });
+      expect(seen.parentEnvUnchanged).toBe(true);
+    }
   });
 
   // Issue 364 step 1, council PR 365 round 2 (D3): the engine's own database file rests on the same SDK fact. The

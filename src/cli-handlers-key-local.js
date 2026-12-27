@@ -60,10 +60,7 @@ async function handleLocalKey(entry, provider, args) {
     // Loaded before the .env line goes: an unreadable config must stop here, with nothing changed.
     const { loadConfigForWrite, saveConfig } = require('./utils/config');
     const config = loadConfigForWrite() || {};
-    // The shell can export the variable too: once this provider lets go of it, the engine reads that value as a search key.
-    const { ownEnvironmentKey, removedKeyNotes } = require('./utils/service-key-status');
-    const service = require('./utils/web-search').serviceOfVar(envVar);
-    const notes = service ? removedKeyNotes(service, ownEnvironmentKey(service)) : [];
+    const notes = require('./utils/service-key-status').releasedKeyNotes(envVar);
     removeRawEnv(envVar);
     // B3 (whole-branch review): clear the apiKeyEnv stamp too, not just the .env
     // line, so --remove is symmetric with `amicus key <token>` (which stamps

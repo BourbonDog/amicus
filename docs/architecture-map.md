@@ -1118,8 +1118,8 @@ evals/
 | `utils/same-name-notice.js` | A once-per-folder stderr notice on Windows when the working folder holds a file named like a program amicus uses. | `PROGRAM_NAMES`, `sameNamePrograms()`, `noticeSameNamePrograms()`, `_resetForTests()` |
 | `utils/secret-patterns.js` | The secret shapes amicus recognises, in ONE list for the commit gate and the redactor. | `SECRET_PATTERNS` |
 | `utils/server-setup.js` | Server Setup Utilities | `DEFAULT_PORT`, `LOCK_RETRY_DELAYS_MS`, `isPortInUse()`, `getPortPid()`, `ensurePortAvailable()` |
-| `utils/service-key-status.js` | What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the | `ownEnvironmentKey()`, `savedKeyNotes()`, `removedKeyNotes()` |
-| `utils/service-keys.js` | Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search. | `SERVICE_KEYS`, `isServiceKey()`, `serviceKeyHolder()`, `readServiceKeyHints()`, `saveServiceKey()` |
+| `utils/service-key-status.js` | What to tell the user about a search service's key (issue 377), for `amicus key` and the setup window alike: whether the | `ownEnvironmentKey()`, `savedKeyNotes()`, `removedKeyNotes()`, `releasedKeyNotes()` |
+| `utils/service-keys.js` | Keys for web services that are not model providers (issue 377): today the user's own Parallel key, for web search. | `SERVICE_KEYS`, `isServiceKey()`, `serviceKeyHolder()`, `serviceKeyRefusal()`, `readServiceKeyHints()` |
 | `utils/session-abort.js` | Session abort utilities: signal handler installation and terminal metadata writes. | `markTerminal()`, `markAborted()`, `installSignalAbort()`, `idleBackstopTeardown()`, `IDLE_BACKSTOP_REASON` |
 | `utils/session-index-prune.js` |  | `listStaleSessionIndexEntries()`, `pruneStaleSessionIndexEntries()`, `evaluateSessionIndexPrune()` |
 | `utils/session-index-tmp-sweep.js` |  | `AGE_THRESHOLD_MS`, `listSessionIndexTmpFiles()`, `unlinkSessionIndexTmp()`, `evaluateSessionIndexTmpSweep()` |

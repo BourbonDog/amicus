@@ -12,6 +12,8 @@
 const {
   PRESETS, RESERVED_IDS, ID_RE, validateProviderEntry, deriveKeyEnv, abandonedSearchVar, getLocalProviders,
 } = require('./utils/local-providers');
+const { serviceOfVar } = require('./utils/web-search');
+const { releasedKeyNotes } = require('./utils/service-key-status');
 
 function realDeps() {
   return {
@@ -94,6 +96,14 @@ async function doAdd(id, args, d) {
   }
   // Loaded before the bearer is stored: an unreadable config must stop here, with nothing changed.
   const config = d.loadConfig() || {};
+  // A search key can be saved under that name: a provider may keep it, never take it (issue 377).
+  // Named mutant "SEARCHNAMETAKEN": drop this refusal; reddens tests/local-key-search-variable.test.js "provider add --bearer-env ...".
+  const old = Object.entries(config.providers || {}).find(([other]) => other === id);
+  if (args['bearer-env'] && serviceOfVar(args['bearer-env']) && !(old && old[1] && old[1].apiKeyEnv === args['bearer-env'])) {
+    d.warn(`${args['bearer-env']} is the name of a web search key, so a local provider cannot use it. ` +
+      `Choose another name for --bearer-env, such as ${deriveKeyEnv(id)}. Nothing was changed.`);
+    return 1;
+  }
   // Persist the bearer FIRST so a rejected env-var name aborts before we write config.
   // M12: saveRawEnv returns {success:false,error} WITHOUT throwing — mirror the
   // direct-vendor path (cli-handlers.js:156) and bail before saveConfig.
@@ -102,6 +112,7 @@ async function doAdd(id, args, d) {
     if (saved && saved.success === false) { d.warn(saved.error); return 1; }
   }
   const abandoned = abandonedSearchVar(config.providers, id, v.normalized.apiKeyEnv);
+  const notes = abandoned ? releasedKeyNotes(abandoned) : [];
   if (abandoned) { d.removeApiKey(abandoned); }
   config.providers = config.providers || {};
   config.providers[id] = v.normalized;
@@ -110,6 +121,7 @@ async function doAdd(id, args, d) {
   // on a successful probe) writes that pair (alias first, then default). Seeding it
   // before the probe permanently breaks every later keyless start/fanout/continue.
   d.saveConfig(config);
+  for (const line of notes) { d.warn(line); }
   // Probe (best-effort; a failure never blocks the save — air-gap rule).
   const probe = await d.probe({ ...v.normalized, id }, { timeoutMs: 2000, bearer: built.bearerValue });
   if (probe.status === 'ok') {
@@ -169,18 +181,22 @@ function doRemove(id, args, d) {
   // the line would break that sibling. Iterate remaining OWN keys only (trap #6).
   let bearerRemoved = false;
   let sharedWith = null;
+  let notes = [];
   if (entry.apiKeyEnv) {
     sharedWith = Object.keys(providers).find((otherId) => {
       const other = providers[otherId];
       return other && other.apiKeyEnv === entry.apiKeyEnv;
     }) || null;
     if (!sharedWith) {
+      notes = releasedKeyNotes(entry.apiKeyEnv);
       d.removeApiKey(entry.apiKeyEnv);
       bearerRemoved = true;
     }
   }
   // Saved AFTER the bearer: if that delete fails (it throws), nothing has changed and `remove` can be re-run.
   d.saveConfig(config);
+
+  for (const line of notes) { d.warn(line); }
 
   if (args.json) {
     d.emitJson({ ok: true, removed: id, bearerRemoved });
