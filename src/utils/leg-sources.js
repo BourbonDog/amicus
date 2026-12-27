@@ -27,7 +27,7 @@ const PARAM = /(?:[?&;#]|%(?:3F|26|3B|23))((?:(?!%(?:3F|26|3B|23|3D))[^?=&;#])*)
 const SECRET_NAME = /(?:^|[-_.])(?:(?:access|api|app|auth|client|id|refresh|secret|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt|appid|(?:j|php)?sess(?:ion)?[-_]?id|sid|aspsessionid[a-z0-9]*)$/i;
 // Escapes whose character would change what the address asks for. In a path & and + have no other meaning (/wiki/AT%26T).
 const PATH_ESCAPES = /%(?=23|25|3F)/gi;
-const QUERY_ESCAPES = /%(?=23|25|26|2B|3F)/gi;
+const QUERY_ESCAPES = /%(?=23|25|26|2B)/gi;
 
 function parsed(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) { return null; }

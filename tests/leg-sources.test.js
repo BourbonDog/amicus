@@ -114,6 +114,7 @@ describe('addressKey: one page, one key', () => {
     same('https://a.org/b_%28x%29', 'https://a.org/b_(x)');
     same('https://a.org/a%20b?q=a%20b', 'https://a.org/a b?q=a b');
     same('https://a.org/r?u=https%3A%2F%2Fb.org', 'https://a.org/r?u=https://b.org');
+    same('https://a.org/r?u=https%3A%2F%2Fb.org%2Fp%3Fid%3D1', 'https://a.org/r?u=https://b.org/p?id=1'); // after the first ? another one is only a character
     same('https://a.org/wiki/AT%26T', 'https://a.org/wiki/AT&T');       // in a path these two have no other meaning
     same('https://a.org/wiki/C%2B%2B', 'https://a.org/wiki/C++');
     same('https://a.org/100%25_', 'https://a.org/100%_');

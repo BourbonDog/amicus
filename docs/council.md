@@ -1958,8 +1958,8 @@ Read the marks with their limits in mind:
 - Reserved example hosts, such as `example.com`, are not counted. Any other made-up address, in code
   for instance, counts as cited and usually shows as `not seen`.
 - Addresses that differ only in letter case count as one page. So do addresses that differ only in
-  `http` or `https`, a leading `www.`, a trailing slash, or tracking parameters (`utm_source`,
-  `gclid`).
+  `http` or `https`, a leading `www.`, a trailing slash, the part after `#`, or tracking parameters
+  (`utm_source`, `gclid`).
 - A web call that never finished is not counted.
 - A source seen only in search results can still be right. A search returns text from the page.
 - A page read through a reader or archive service counts the original address as `seen elsewhere`.
