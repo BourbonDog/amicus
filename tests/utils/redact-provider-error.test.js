@@ -610,6 +610,7 @@ describe('inside JSON, no rule takes a part of an escape', () => {
     ['a header with ordinary words on the next line', 'x-api-key:\nsomething ordinary follows'],
     ['a header with ordinary words after a tab', 'x-api-key: \tsomething-ordinary-follows'],
     ['a colour code before a word', 'OPENAI_API_KEY=\u001b[31mundefined-value'],
+    ['an escape character before the value: not seen as a header value, in the text or in the line', `x-api-key: \u001b${VALUE}`],
     ['a form feed before what then looks like a prefix', `x\fc-${'a-b'.repeat(9)}`],
   ])('J2 no key, no change: %s', (_name, text) => {
     expect(JSON.parse(redactProviderError(JSON.stringify({ error: text })))).toEqual({ error: text });
