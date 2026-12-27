@@ -259,7 +259,7 @@ async function runStage1(ctx) {
           res = { ok: false, findings: [], errors: [repairRefused] };
         }
       }
-      // Named mutants "COUNTEDREFUSED" (`conformance !== 'clean'`) and "COUNTEDNOFILE" (drop the write); redden tests/council/repaired-findings.test.js "a refused repair changes neither the review nor its file" and "an accepted repair: …".
+      // Named mutants "COUNTEDREFUSED" (`conformance !== 'clean'`) and "COUNTEDNOFILE" (drop the write); redden tests/council/repaired-findings.test.js "a refused repair changes neither the review nor its file" and "an accepted repair: the review and its file gain the counted list; the repair saw the original".
       let text = m.text;
       if (conformance === 'repaired') {
         text = withCountedFindings(m.text, res.findings, { unverified });
