@@ -14,6 +14,7 @@ const { emitStageStarted, emitStageTerminal } = require('../observe/events');
 const { isUnverifiedSeat, isRefusedSeat, seatLabel } = require('./verdict-seats-reviewed');
 const { lateErrorRowsOf } = require('./report-lost-rows'); // N-01
 const { formatDegrade } = require('../utils/degrade');
+const { residualRiskNote } = require('./residual-risk');
 
 /**
  * Build the final tally, gate the ledger append, write tally+verdict
@@ -63,6 +64,9 @@ function finishRun({ o, chairRes, debatedInput, debateFindings, appendRunFn, deg
   runState.updateStage(o.runDir, tallyStage, { status: 'complete', completedAt: now() });
   emitStageStarted(o.runDir, o.runId, tallyStage, null, o.follow);
   emitStageTerminal(o.runDir, o.runId, tallyStage, 'complete', null, o.follow);
+  // Issue 378: before the cut-off below, so the note is in verdict.json and the report's Notes.
+  const risk = residualRiskNote({ intent: o.intent, chairText, record });
+  if (risk) { degrade.note(risk); }
   // Verdict assembly is the degrade cut-off: anything noted after this line
   // reaches stderr + run.json but not verdict.json (spec §6 rule 1).
   const verdict = asm.writeVerdictFiles({ runDir: o.runDir, record, overallVerdict, chairText,

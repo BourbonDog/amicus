@@ -664,7 +664,7 @@ function getTools() {
         'repository gives each seat a temporary read-only copy of the files git tracks in that repository\'s top folder ' +
         '(current content, uncommitted edits included). Left out of the copy: secret and common credential files by name, ' +
         'instruction files, engine configuration, the .git folder, links, and amicus\'s own records. The files a seat opens ' +
-        'are sent to that seat\'s model provider, and the reviews that quote them go to the judges and the chair. ' +
+        'are sent to that seat\'s model provider, and the reviews that quote them go to the judges and the chair; what a judge writes goes to the chair too. ' +
         'By default the judges and debate legs can also open files in the copy (see treeJudges); the chair cannot. The copy is ' +
         'made only when the repository\'s top folder is at or below a folder the MCP client opened, a folder ' +
         'AMICUS_PROJECT_ROOTS lists, the project folder, or the system temp folder. The project folder counts ' +

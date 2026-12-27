@@ -301,7 +301,7 @@ Key semantics:
 ```
 council-<runId>/
   briefing-stage1.md          # composed seat briefing (user briefing + templates)
-  review-<seat>.md x N        # Stage-1 outputs (one per bench seat)
+  review-<seat>.md x N        # Stage-1 outputs (one per bench seat; a repaired one also lists the counted findings)
   bundle-stage2.md            # anonymized judge bundle (identical for all judges)
   judge-<seat>.md x N         # Stage-2 raw outputs (one per judging seat)
   chair-packet.md             # de-anonymized chair packet (+ verdict-scale addendum)
@@ -329,6 +329,16 @@ happened, not *which* seat produced it, and guessing would be exactly the silent
 seat identity exists to prevent. If such a name collides with another seat's own artifact — possible
 when one alias sanitizes onto another seat's filename — neither is attributed and the run-integrity
 banner names both claimants.
+
+**What the chair reads.** `chair-packet.md` holds the reviews, the rankings, each judge's vote on each
+finding, and what each judge wrote with its votes: the text of its `judge-<seat>.md` without the
+votes block, up to 25,000 characters per judge (a longer one is cut, and a line says so). A judge that
+wrote its reasons inside the block is shown with the block included. When a judge's votes were
+missing or not in the required form and were asked for again, the reply in `judge-<seat>.md` is shown
+with its block, and its heading says that the counted votes came later. Only judges whose votes count
+are included, and any other judge that wrote nothing but its ranking and votes has no notes. The judges
+knew the reviews by letter, so the packet says which model each letter is. After a debate the packet
+ends with its outcomes: each changed claim, each re-vote and the reason the judge gave for it.
 
 Two more files appear when the run was started through **`amicus_council_run`** rather than the
 CLI, both written by the MCP handler before it spawns the engine:
@@ -434,6 +444,13 @@ chair answers has no `ledger-skipped` note, and needs none. `info` records are a
 them their own **Notes:** list and keeps them out of `## What was lost`. Relatedly,
 [`amicus council stats`](#amicus-council-stats) on an empty ledger now names where rows come from
 instead of implying that no council ever ran.
+
+**A task chair that reports no residual risk is checked** (#378). A task chair closes with a RESIDUAL
+RISK section: whatever its answer still depends on that was disputed, that a judge could not verify,
+or that was raised as a caveat and never resolved, even when everyone agreed with it. When it writes
+"none" while a claim drew an `unverifiable` vote or sits in the Unchecked tier, the run prints a
+`Note:` on the `residual-risk-none` channel (`kind: "info"`) naming those claims, and the report lists
+it under **Notes:**. The chair's text is not changed and the exit code does not move.
 
 **A review cut at its output reservation is announced, not lost** (#218 PR 3). When a Stage-1 leg's
 assistant message carries `finish: 'length'` and still delivered answer text, the run prints a
@@ -1056,8 +1073,9 @@ judge may open files it did not open as a seat. The file names and file contents
 go to the provider that judge runs on; a debate leg's go to the provider of the model it runs on. A
 debate defence leg's written argument, which may quote a file it opened, goes to the judges that
 re-vote on its finding (in `revote-bundle.md`), and a claim it amends also goes to the chair (in the
-chair packet's debate outcomes), so that text can reach their providers too. A judge's own votes
-reach the chair as verdicts and rankings only, with no reasons. A
+chair packet's debate outcomes), so that text can reach their providers too. What a judge writes with
+its votes goes to the chair too, and so does the reason it gives for a re-vote, so a file it quotes
+there can reach the chair's provider. A
 judge or debate leg never has `webfetch` or `websearch`, whatever the seats were given. With
 fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whose model fails on a
 rate limit or an overload can be replaced by another model from its fallback chain. That model may
@@ -1497,6 +1515,12 @@ findings tallied, the seat's own prose still reaching the judges — and gets a 
 row naming the code. Since council #248 round 2 it is also counted under `seatsReviewed.refused`,
 printed on the check title and sticky comment as `(N refused)`, and named on the end-of-run
 stderr line.
+
+**A repaired review shows the list that is counted** (#242). When a repair is accepted, the seat's
+review keeps its own text, and a `--- FINDINGS AS COUNTED ---` section is added after it with the
+repaired list (or a line saying the new list has no findings). The judges and the chair read that,
+and `review-<seat>.md` is rewritten to match. When there was no original list to check against, the
+section says nothing could check it. A refused or failed repair adds nothing.
 
 **When every repair fails, or is skipped, the seat's findings are lost — and that is announced**
 (#309, owner ruling 2026-12-05; `findings-lost-note.js`). The seat's own prose still reaches the

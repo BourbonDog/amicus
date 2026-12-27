@@ -692,7 +692,7 @@ describe("task-mode promotion announcement (v4.9 W5.4 — 'ledger-skipped')", ()
 // v4.9 W7 T-A (#146): a task run's chair synthesizes an ANSWER — the packet
 // asks for one, the parser reads one, and verdict.json carries it. Driven
 // through the REAL runCouncil so every hop of the fork is exercised: run.js →
-// run-assemble.js :: buildChairPacketFile (intent off the record's meta) →
+// chair-packet-file.js :: buildChairPacketFile (intent off the record's meta) →
 // briefings-chair.js :: buildChairPacket → run-chair.js's parse + repair.
 describe('v4.9 W7 (#146): the TASK chair answers instead of verdicting', () => {
   const chairTask = require('../../src/council/briefings-chair-task');

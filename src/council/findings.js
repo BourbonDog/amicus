@@ -106,22 +106,34 @@ function bodyReadings(rest) {
  * @returns {string|null} the winning block body, or null when nothing closed
  */
 function lastJsonBlock(text) {
+  const block = findJsonBlock(text);
+  return block && block.body;
+}
+
+/**
+ * The block `lastJsonBlock` picks, with where it sits in the text: `start` is its opening fence, `end` is where its body
+ * stops and its closing fence begins (with that fence's own indentation). judge-notes.js :: judgeProse cuts it out by these.
+ * @param {string} text full model output (prose + fenced block)
+ * @returns {{body: string, start: number, end: number}|null}
+ */
+function findJsonBlock(text) {
   const src = String(text ?? '');
   const perOpener = [];
   OPENER.lastIndex = 0;
   let m;
   while ((m = OPENER.exec(src)) !== null) {
-    const readings = bodyReadings(src.slice(m.index + m[0].length));
+    const from = m.index + m[0].length, start = m.index;
+    const readings = bodyReadings(src.slice(from)).map(({ body }) => ({ body, start, end: from + body.length }));
     if (readings.length > 0) { perOpener.push(readings); } // an opener that never closed is no candidate
   }
   if (perOpener.length === 0) { return null; }              // nothing ever closed
   for (let i = perOpener.length - 1; i >= 0; i--) {
     for (const reading of perOpener[i]) {
-      try { JSON.parse(reading.body); return reading.body; }
+      try { JSON.parse(reading.body); return reading; }
       catch { /* not this reading — keep walking backwards */ }
     }
   }
-  return perOpener[perOpener.length - 1][0].body;           // malformed ≠ absent
+  return perOpener[perOpener.length - 1][0];                // malformed ≠ absent
 }
 
 /**
@@ -252,5 +264,5 @@ function buildValidateDoc(result) {
 }
 
 module.exports = {
-  validateFindings, buildValidateDoc, SEVERITIES, lastJsonBlock, countAttemptedFindings,
+  validateFindings, buildValidateDoc, SEVERITIES, lastJsonBlock, countAttemptedFindings, findJsonBlock,
 };

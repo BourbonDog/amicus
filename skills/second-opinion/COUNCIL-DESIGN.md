@@ -106,7 +106,7 @@ Run as ordered phases; track as todos. **Three sequential waves of model calls**
 
 ### Stage 3 — Council-chair synthesis
 - A designated **non-Claude** chair (recommended + confirmed in Stage 0/launch) receives all
-  reviews + rankings + adjudications and writes the **synthesized verdict**, weighted by
+  reviews + rankings + adjudications (with the judges' notes) and writes the **synthesized verdict**, weighted by
   street-cred and peer-confidence. Independent of Claude.
 - Chair selection & fallback: §5.3.
 

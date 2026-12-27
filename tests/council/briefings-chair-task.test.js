@@ -25,6 +25,13 @@ const ARGS = {
 const CLEAN = { ...ARGS, adjudications: [],
   tierCounts: { Confirmed: 0, Contested: 0, Singleton: 0, Disputed: 0 } };
 
+const RISK_CLOSE = 'RESIDUAL RISK section: everything your answer still depends on that was '
+  + 'disputed, that a judge could not verify, or that a response or a judge raised as a caveat or '
+  + 'weakest point and nobody resolved. Agreement does not settle a caveat: if everyone agreed that '
+  + 'something is untested, it belongs here. If nothing qualifies, write the single line "RESIDUAL '
+  + 'RISK: none — nothing this answer depends on is disputed, unverified or left as an open caveat." '
+  + 'Do not invent a risk to fill the section.';
+
 const taskPacket = (args = ARGS) => chair.buildChairPacket({ ...args, intent: 'task' });
 
 describe('the task synthesis pair frames an ANSWER, never a verdict', () => {
@@ -34,34 +41,18 @@ describe('the task synthesis pair frames an ANSWER, never a verdict', () => {
       + 'rankings, and adjudications below');
     expect(t.TASK_CHAIR_SYNTHESIS).toContain('adopt the strongest response, merge complementary '
       + 'ones, or refuse the premise if the bench showed it unsound');
-    expect(t.TASK_CHAIR_SYNTHESIS).toContain('close the synthesis with a RESIDUAL RISK section '
-      + '— the claims peers disputed that your answer still depends on');
+    expect(t.TASK_CHAIR_SYNTHESIS).toContain(`and close the synthesis with a ${RISK_CLOSE}`);
   });
 
   /**
-   * v4.9 fix round 2 (council C3) — the RESIDUAL RISK close must be SATISFIABLE
-   * on the bench that actually raised claims but disputed none of them.
-   *
-   * The no-claims twin below already handles the empty bench by dropping the
-   * section outright (LC-10). But the ORDINARY instruction runs on the far more
-   * common middle case: claims were raised, adjudicated, and every one of them
-   * was concurred. "The claims peers disputed that your answer still depends on"
-   * then names the empty set, and the only satisfiable reading of an
-   * unfollowable directive is to invent material — the exact LC-10 failure, one
-   * bench-shape over.
-   *
-   * The fix is an escape hatch, not a second instruction: the template names the
-   * honest single line for that case. Named mutant RESIDUALNOOUT: delete the
-   * escape-hatch clause. RED SET: this pin.
+   * The close must be SATISFIABLE on every bench (LC-10): one with nothing open
+   * gets an honest single line, so no chair has to invent a risk. Named mutant
+   * RESIDUALNOOUT: delete the "If nothing qualifies" sentence. RED SET: this pin.
    */
-  test('the RESIDUAL RISK close names the honest line for a bench that disputed nothing', () => {
-    expect(t.TASK_CHAIR_SYNTHESIS).toContain(
-      "RESIDUAL RISK: none — no load-bearing claim was disputed.");
-    // The escape hatch is offered as an alternative to the section, not as a
-    // separate demand: it has to sit inside the same sentence as the close.
-    const close = t.TASK_CHAIR_SYNTHESIS.slice(t.TASK_CHAIR_SYNTHESIS.indexOf('RESIDUAL RISK section'));
-    expect(close).toMatch(/or the single line/);
-    expect(close).toMatch(/when that is the truth/);
+  test('the RESIDUAL RISK close names the honest line for a bench with nothing open', () => {
+    expect(t.TASK_CHAIR_SYNTHESIS).toContain('If nothing qualifies, write the single line "RESIDUAL '
+      + 'RISK: none — nothing this answer depends on is disputed, unverified or left as an open caveat."');
+    expect(t.TASK_CHAIR_SYNTHESIS).toContain('Do not invent a risk to fill the section.');
   });
 
   test('the escape hatch does not smuggle the review scale into a task instruction', () => {
@@ -79,9 +70,9 @@ describe('the task synthesis pair frames an ANSWER, never a verdict', () => {
    * The LC-10-shaped twin. CHAIR_TASK_NO_FINDINGS exists because the ordinary
    * instruction asks for a distinction that CANNOT exist on a clean bench, and
    * the only satisfiable reading of an unfollowable directive is to invent
-   * material. The task twin carries that lesson twice over: it drops the
-   * adjudications clause AND the RESIDUAL RISK close, because "the claims peers
-   * disputed" is precisely the set the bench just declared empty.
+   * material. The task twin drops the adjudications clause, but keeps the
+   * RESIDUAL RISK close: a caveat can exist without a claim, and "none" is an
+   * honest answer.
    */
   test('the no-claims twin states the empty outcome as valid and asks for no disputes', () => {
     expect(t.TASK_CHAIR_SYNTHESIS_NO_CLAIMS).toContain('this bench declared NO adjudicable claims');
@@ -89,8 +80,9 @@ describe('the task synthesis pair frames an ANSWER, never a verdict', () => {
     expect(t.TASK_CHAIR_SYNTHESIS_NO_CLAIMS).toMatch(/do not manufacture disputes/);
   });
 
-  test('the no-claims twin never asks for a section over material that cannot exist', () => {
-    expect(t.TASK_CHAIR_SYNTHESIS_NO_CLAIMS).not.toContain('RESIDUAL RISK');
+  // Named mutant "TWINNOCLOSE": drop the closer from the no-claims twin; reddens this test.
+  test('the no-claims twin closes the same way and asks for no vote material', () => {
+    expect(t.TASK_CHAIR_SYNTHESIS_NO_CLAIMS).toContain(`Close the synthesis with a ${RISK_CLOSE}`);
     expect(t.TASK_CHAIR_SYNTHESIS_NO_CLAIMS).not.toContain('adjudications below');
   });
 

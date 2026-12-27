@@ -18,6 +18,7 @@
  */
 
 const { validateFindings, countAttemptedFindings } = require('./findings');
+const { withCountedFindings } = require('./repaired-findings');
 const briefings = require('./briefings');
 const { materializeReviews, isAbortExit } = require('./run-launch');
 const { retryStage1WithLength } = require('./run-retry-length'); // #309: the once-only retry, then ONE length pass
@@ -231,28 +232,21 @@ async function runStage1(ctx) {
         if (res.ok) { conformance = 'repaired'; }
       }
       if (!res.ok) { conformance = 'unstructured'; require('./findings-lost-note').noteFindingsLost(ctx, { m, tried, retry, place: rep.placeOf(m) }); } // #309 r2 (owner ruling 2026-12-05): every repair failed or was skipped for --max-cost — announced, exit 2; named mutant "HOOKDROPPED"
-      // ⚠️ LC-11. `text` below is ALWAYS the seat's own prose — never the repair's
-      // output, which is a bare JSON block by design (briefings.js:19-26
-      // deliberately omits the two-part prose framing from repair prompts).
-      // Substituting it would hand the judges a narrative-free review and render a
-      // JSON dump into bundle-stage2.md as "what the judges saw".
+      // ⚠️ LC-11. The review's text is the seat's own prose, whole and first. A repair's output is
+      // never put in its PLACE: it is a bare JSON block by design (briefings.js:19-26 omits the
+      // two-part prose framing from repair prompts), so judges would get a narrative-free review.
+      // An accepted list is only APPENDED to it (./repaired-findings.js).
       //
-      // Instead the repair's CONTRACT is enforced: "the same findings, fixed — do
-      // not add or remove findings". A repair that changed the count produced a
-      // findings set this prose does not narrate, so it is refused rather than
-      // adjudicated.
+      // The repair's CONTRACT is enforced: "the same findings, fixed — do not add or remove
+      // findings". A repair that changed the count produced a findings set this prose does not
+      // narrate, so it is refused rather than adjudicated.
       //
-      // ⚠️ Review F4 — what this check is and is NOT. It does NOT catch costgate01:
-      // that leg emitted no fenced block at all, so attemptedCount is null, the
-      // repair is ACCEPTED and merely marked findingsUnverified. LC-12 (handing the
-      // repair prompt the artifact) is what addresses that incident. And the check
-      // deliberately over-refuses one honest case: a repair that legitimately merges
-      // a DUPLICATE_ID pair changes the count too, and is refused with it.
-      //
-      // ⚠️ Review F1: the refusal RIDES the review (repairRefused) and the runStats
-      // row, because 'unstructured' alone is indistinguishable from a seat that never
-      // emitted JSON at all — the weaker, unverifiable case would then be the only
-      // one on the record.
+      // ⚠️ Review F4 — what this check is NOT. It does not catch costgate01: that leg emitted no
+      // fenced block, so attemptedCount is null and the repair is ACCEPTED, merely marked
+      // findingsUnverified (LC-12, handing the repair prompt the artifact, addresses it). It also
+      // over-refuses a repair that legitimately merges a DUPLICATE_ID pair.
+      // ⚠️ Review F1: the refusal RIDES the review (repairRefused) and the runStats row, because
+      // 'unstructured' alone is indistinguishable from a seat that never emitted JSON at all.
       let unverified = false;
       let repairRefused = null;
       if (conformance === 'repaired') {
@@ -265,6 +259,12 @@ async function runStage1(ctx) {
           res = { ok: false, findings: [], errors: [repairRefused] };
         }
       }
+      // Named mutants "COUNTEDREFUSED" (`conformance !== 'clean'`) and "COUNTEDNOFILE" (drop the write); redden tests/council/repaired-findings.test.js "a refused repair changes neither the review nor its file" and "an accepted repair: the review and its file gain the counted list; the repair saw the original".
+      let text = m.text;
+      if (conformance === 'repaired') {
+        text = withCountedFindings(m.text, res.findings, { unverified });
+        require('../utils/run-file-write').writeRunFile(m.file, text, { mode: 0o600 });
+      }
       reviews.push({
         model: m.modelInput, modelInput: m.modelInput, seat: m.seat || null,
         // Seat-space role (spec §4.5), read off the SEAT — NOT roleAt(o.seats):
@@ -272,7 +272,7 @@ async function runStage1(ctx) {
         // m.seat is truthy while o.seats is not, and roleAt's unknown-id 'seat'
         // collapses every critic/lens role. Unbound legs keep the roleFor shim.
         role: m.seat ? m.seat.role : roleFor(o, m.modelInput),
-        text: m.text, findings: res.ok ? res.findings : [], conformance, leg: m.leg,
+        text, findings: res.ok ? res.findings : [], conformance, leg: m.leg,
         ...(unverified ? { findingsUnverified: true } : {}),
         ...(repairRefused ? { repairRefused } : {}),
       });

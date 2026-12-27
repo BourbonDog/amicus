@@ -8,10 +8,11 @@
 // resolves dateLine to undefined at load. briefings-stage2.js re-exports
 // every public name below so existing import paths stay stable.
 //
-// ./seats is the ONLY require here, and it is cycle-free by construction: that
-// module deliberately requires nothing (seats.js header), so the load-order
-// hazard above does not apply to it. Do NOT require ./briefings-stage2.
+// Both requires below are cycle-free: ./seats requires nothing (its header) and
+// ./judge-notes only ./findings, which requires nothing at load. Do NOT require
+// ./briefings-stage2.
 const { displayName } = require('./seats');
+const { judgeNotesSection } = require('./judge-notes');
 
 // v4.9 W7: the preamble's LAST WORD is the only fork ('verdict.' | 'answer.'), so
 // the shared sentence keeps ONE spelling. This constant's value is unchanged.
@@ -160,8 +161,9 @@ function seatKeyedOrder(order, orderSeats) {
  *   absent — or anything else, fail-closed — composes this packet byte-identically.
  *   The four seams it moves, and the V11 vocabulary it leaves shared, are listed
  *   in briefings-chair-task.js's docblock.
+ *   `judgeNotes` (absent adds nothing; with it, `labels` is required), `debated`: see judge-notes.js :: judgeNotesSection.
  */
-function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, findings, intent }) {
+function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, findings, intent, judgeNotes, labels, debated }) {
   // ⚠️ v4.8 SI-25: all three rendering sites below are SEAT-KEYED with an ALIAS
   // FALLBACK. Alias-keyed, a twin bench handed the chair "tier counts:
   // {Confirmed: 1}" beside two identical `A1 — deepseek:` lines, with nothing in
@@ -184,7 +186,7 @@ function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, 
   const reviewBlocks = reviews
     // #218 PR 3 (council #232 r2 B1): a cut review says so in its header, so the
     // chair weighs it as partial. Named mutant "NOMARKER".
-    .map(r => `--- Review by ${displayName(r.seat) || r.model}${r.cut ? ' — CUT at its output reservation (the provider stopped for length; the text ends where the reservation ended)' : ''} ---\n${r.text}`).join('\n\n');
+    .map(r => `--- Review by ${displayName(r.seat) || r.model}${r.cut ? ' — CUT at its output reservation (the provider stopped for length; the review\'s own text ends where the reservation ended)' : ''} ---\n${r.text}`).join('\n\n');
   const rankingLines = (rankings || [])
     .map(r => `${r.seat || r.judge}: ${JSON.stringify(seatKeyedOrder(r.order, r.orderSeats))}`)
     .join('\n');
@@ -231,9 +233,8 @@ function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, 
       ? '(none — the bench raised no findings, so there was nothing to adjudicate)'
       : '(none — no judge produced a usable adjudication)'),
   );
-  // Placed AFTER the adjudications it qualifies and BEFORE the verdict scale, so the chair
-  // reads the caveat while the votes are still in view rather than after being told how to
-  // score them.
+  parts.push(...judgeNotesSection({ judgeNotes, labels, debated })); // straight after the votes these notes explain (378); named mutant "NOTESAFTERR8": move this line below the R8 block; reddens tests/council/judge-notes.test.js "review: with judgeNotes the section sits between the votes and the R8 block"
+  // After the votes it qualifies, before the scale that tells the chair how to score them.
   if (corroborated.length) {
     parts.push(
       '--- SAME-MODEL CORROBORATION (R8) ---',
@@ -242,8 +243,7 @@ function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, 
       + ' Weigh them accordingly.',
     );
   }
-  // R8's placement rule, applied again: after the votes it qualifies, before the
-  // scale — read while the adjudications are still in view.
+  // R8's placement rule, applied again.
   if (task) { parts.push(task.TASK_CONCURRENCE_CAVEAT); }
   const uncheckedRule = require('./unchecked').chairUncheckedRule(tierCounts, intent, findings); if (uncheckedRule) { parts.push(uncheckedRule); } // #307: only when a finding is Unchecked
   parts.push(task ? task.ANSWER_SCALE_ADDENDUM : VERDICT_SCALE_ADDENDUM);

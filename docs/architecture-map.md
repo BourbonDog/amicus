@@ -31,6 +31,7 @@ src/
 │   ├── briefings-task.js
 │   ├── briefings.js
 │   ├── chair-fallback.js
+│   ├── chair-packet-file.js  # Builds the chair packet from a run's records and writes `chair-packet.md`.
 │   ├── council-agents.js
 │   ├── coverage-tree.js
 │   ├── coverage.js
@@ -42,6 +43,7 @@ src/
 │   ├── findings-repair-engine.js
 │   ├── findings.js
 │   ├── judge-material-note.js
+│   ├── judge-notes.js  # What each judge wrote with its votes, for the chair packet (issue 378).
 │   ├── judge-tree.js
 │   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
 │   ├── launch-refusal.js  # Issue 328: records in run.json why the CLI child refused a council run.
@@ -55,11 +57,13 @@ src/
 │   ├── peer-split.js
 │   ├── presets-cli.js
 │   ├── promoted.js  # The ONE vocabulary for a leg that answered only in its reasoning channel (#257).
+│   ├── repaired-findings.js
 │   ├── report-cost.js
 │   ├── report-html.js
 │   ├── report-lost-rows.js
 │   ├── report-md.js
 │   ├── report.js
+│   ├── residual-risk.js
 │   ├── run-assemble.js
 │   ├── run-budget.js
 │   ├── run-chair.js
@@ -726,6 +730,7 @@ evals/
 | `council/briefings-task.js` |  | `TASK_ANTI_SYCOPHANCY_CLAUSE`, `TASK_FINDINGS_JSON_SHAPE`, `TASK_FINDINGS_CONTRACT`, `buildTaskSeatBriefing()`, `buildTaskCriticBriefing()` |
 | `council/briefings.js` |  | `ANTI_SYCOPHANCY_CLAUSE`, `FINDINGS_CONTRACT`, `FINDINGS_JSON_SHAPE`, `FINDINGS_TWO_PART_FRAMING`, `buildSeatBriefing()` |
 | `council/chair-fallback.js` |  | `pickFallbackChair()`, `classifyChairAttempt()` |
+| `council/chair-packet-file.js` | Builds the chair packet from a run's records and writes `chair-packet.md`. | `buildChairPacketFile()` |
 | `council/council-agents.js` |  | `buildCouncilAgents()`, `SEAT_READ_DENY_PATTERNS` |
 | `council/coverage-tree.js` |  | `sanitizeTree()`, `treeSeatsClause()`, `treeUnavailableClause()` |
 | `council/coverage.js` |  | `verdictCoverageOpts()`, `headerField()`, `readCoverageFile()`, `checkDeclared()`, `buildCoverage()` |
@@ -737,6 +742,7 @@ evals/
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
 | `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
+| `council/judge-notes.js` | What each judge wrote with its votes, for the chair packet (issue 378). | `JUDGE_NOTES_CAP_CHARS`, `judgeProse()`, `judgeNotesSection()` |
 | `council/judge-tree.js` |  | `TREE_JUDGES_DEFAULT`, `judgeTreeWanted()`, `settleJudgeTree()`, `judgeToolIds()`, `dropJudgeTree()` |
 | `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
 | `council/launch-refusal.js` | Issue 328: records in run.json why the CLI child refused a council run. | `recordRefusal()`, `withRefusalRecord()` |
@@ -750,11 +756,13 @@ evals/
 | `council/peer-split.js` |  | `peersOf()`, `unattributedPeerDrops()` |
 | `council/presets-cli.js` |  | `runSave()`, `runList()`, `runShow()` |
 | `council/promoted.js` | The ONE vocabulary for a leg that answered only in its reasoning channel (#257). | `isPromotedLeg()`, `promotedFacts()`, `tokenSplit()`, `reasoningOnlyClause()`, `reportedTokens()` |
+| `council/repaired-findings.js` |  | `withCountedFindings()` |
 | `council/report-cost.js` |  | `buildCostModel()` |
 | `council/report-html.js` |  | `renderHtml()` |
 | `council/report-lost-rows.js` |  | `lostRowsOf()`, `lateErrorRowsOf()` |
 | `council/report-md.js` |  | `renderMd()` |
 | `council/report.js` |  | `buildReport()`, `toModel()`, `TIER_ORDER`, `SYMBOL`, `isSeatSpace()` |
+| `council/residual-risk.js` |  | `saysNoResidualRisk()`, `residualRiskNote()` |
 | `council/run-assemble.js` |  | `buildRunStatsEntry()`, `worseConformance()`, `buildTallyInput()`, `writeTallyFiles()`, `writeVerdictFiles()` |
 | `council/run-budget.js` |  | `createBudget()` |
 | `council/run-chair.js` |  | `runChair()`, `pickFallbackChair()`, `classifyChairAttempt()` |
