@@ -51,6 +51,7 @@ process.env.AMICUS_MACHINE_TOKEN_DIR = path.join(scratch, 'machine-token');
 
 // The engine's own search variables (src/utils/web-search.js) decide what a council task run may do: one exported in
 // the developer's shell must never reach a unit test. A test that needs one sets it after this runs.
+// Named mutant "SEARCHVARLEAKS": drop the delete; reddens tests/test-run-isolation.test.js "a search variable exported in the shell never reaches a test file (#376)".
 for (const name of ['OPENCODE_ENABLE_PARALLEL', 'OPENCODE_EXPERIMENTAL_PARALLEL', 'OPENCODE_ENABLE_EXA', 'OPENCODE_EXPERIMENTAL_EXA',
   'OPENCODE_EXPERIMENTAL', 'OPENCODE_WEBSEARCH_PROVIDER']) { delete process.env[name]; }
 

@@ -79,7 +79,7 @@ function preflightSeatTools(o) {
   // even under task intent" case — review intent alone can't tell the
   // short-circuit apart from an unconditional resolveSeatTools call (both
   // give `tools: []`), only the task default (`webfetch`, #376: and `websearch`) can.
-  // #376: settled once per run (a restarted gate keeps `o.webSearch`), never under --agent. Named mutants "AGENTSEARCHES", "SETTINGREREAD", "TYPEDUNREFUSED": tests/council/web-search-default.test.js.
+  // #376: settled once per run (a restarted gate keeps `o.webSearch`), never under --agent. Named mutants "AGENTSEARCHES", "SETTINGREREAD", "TYPEDUNREFUSED", "GATEBLIND" (each named above its test): tests/council/web-search-default.test.js.
   const webSearch = o.agent ? null : o.webSearch || require('./seat-web-search').settleWebSearch(o);
   const seatPolicy = o.agent
     ? { ok: true, tools: [], local: false }
