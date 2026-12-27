@@ -13,14 +13,14 @@ const path = require('path');
  * packet briefings-chair.js composes, then the debate addendum when a debate ran.
  * @param {{runDir: string, reviews: Array, claudeReview: object|null,
  *   tallyInput: object, record: object, debateOutcomes: Array|null, date: string,
- *   judgeResults?: Array, labels?: {labelMap: object, seatMap: object}}} args
+ *   judgeResults?: Array, labels?: {labelMap: object, seatMap: object}, sources?: Array<?object>}} args
  *   `tallyInput`/`record` are the DEBATED ones when --debate ran, the
  *   provisional pair otherwise (run.js keeps that sequencing).
  *   `judgeResults` (run-stage2.js) and `labels` (anonymize.js :: assignLabels) carry the
- *   judges' notes; without `judgeResults` the packet has no notes section.
+ *   judges' notes; without `judgeResults` the packet has no notes section. `sources`: seat-sources.js :: seatSourcesOf's rows.
  * @returns {string} the packet text (run.js hands it straight to runChair)
  */
-function buildChairPacketFile({ runDir, reviews, claudeReview, tallyInput, record, debateOutcomes, date, judgeResults, labels }) {
+function buildChairPacketFile({ runDir, reviews, claudeReview, tallyInput, record, debateOutcomes, date, judgeResults, labels, sources }) {
   const { buildChairPacket } = require('./briefings-stage2');
   const { buildDebateAddendum } = require('./briefings-debate');
   const packet = buildChairPacket({
@@ -49,7 +49,7 @@ function buildChairPacketFile({ runDir, reviews, claudeReview, tallyInput, recor
       ...(j.seat && j.seat.id !== j.seat.alias ? { seat: j.seat.id } : {}) })),
     // Named mutant "NOTESDEBATEUNSAID": `debated: false`; reddens tests/council/judge-notes.test.js
     // "a debated run says the notes came first; a run without a debate does not".
-    labels, debated: Boolean(debateOutcomes),
+    labels, debated: Boolean(debateOutcomes), sources,
     // v4.8 PR5a T7: `record` is the TALLIED record, so its findings already carry
     // tally.js's R8 stamp. Passing the array the packet already has access to costs one
     // line here and keeps every rendering decision in briefings-chair.js.

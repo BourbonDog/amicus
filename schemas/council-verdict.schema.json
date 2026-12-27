@@ -296,6 +296,45 @@
           }
         }
       }
+    },
+    "sources": {
+      "description": "379, optional, emit-when-present: the same rows as run.json, kept by a rebuild from the run folder's own verdict.json. One entry per seat that made a web call or was offered a web tool: what its web calls returned and how each address it cites was seen. Recorded by amicus from the calls, not by the seat; addresses only, never page text.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["seat", "searches", "pages", "cited"],
+        "properties": {
+          "seat": { "type": "string", "minLength": 1 },
+          "searches": { "type": "object", "required": ["ok", "failed"], "properties": { "ok": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 } } },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["url", "status"],
+              "properties": {
+                "url": { "type": "string", "description": "The address the seat asked for; where a redirect ended is not known." },
+                "status": { "enum": ["opened", "failed"] },
+                "chars": { "type": "integer", "minimum": 0, "description": "Opened only, and absent when the length is not known." },
+                "truncated": { "const": true, "description": "Opened only: the page was too long to pass on whole." },
+                "type": { "type": "string", "description": "Opened only: the media type, when known." },
+                "code": { "type": "integer", "minimum": 0, "description": "Failed only: the HTTP status, when there was one." }
+              }
+            }
+          },
+          "cited": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["url", "seen"],
+              "properties": {
+                "url": { "type": "string" },
+                "seen": { "enum": ["opened", "failed", "search", "elsewhere", "none"], "description": "elsewhere: in the briefing or in another page or file. none: no record that the seat saw it, which a redirect can also cause." }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

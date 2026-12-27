@@ -23,7 +23,7 @@ const { uncheckedField } = require('./unchecked');
  * @param {object} record  tally() output
  * @param {Array<{id,decision,applied,duplicateOf,tierOverride}>} decisions
  * @param {{overallVerdict?: (string|null), intent?: (string|null),
- *   seatLoss?: object, degrades?: Array<object>, coverage?: object}} [opts]
+ *   seatLoss?: object, degrades?: Array<object>, coverage?: object, sources?: Array<object>}} [opts]
  *   `overallVerdict` is the engine hook (Plan B): the parsed chair terminal line
  *   (`VERDICT:` on a review run, `ANSWER:` on a task run — v4.9 W5/W7);
  *   omitted/undefined → null. `intent` is the Stage-5 rebuild's carrier (v4.9 fix
@@ -153,7 +153,8 @@ function buildVerdict(record, decisions = [], opts = {}) {
     // verdict is byte-for-byte unchanged. schemaVersion stays 2 (the v4.5.2
     // seatLoss precedent).
     ...(opts.degrades && opts.degrades.length ? { degrades: opts.degrades } : {}),
-    ...(opts.coverage ? { coverage: opts.coverage } : {}),   // #307: last key; emit-when-set (council/coverage.js)
+    ...(opts.coverage ? { coverage: opts.coverage } : {}),   // #307: emit-when-set (council/coverage.js)
+    ...(opts.sources && opts.sources.length ? { sources: opts.sources } : {}),   // 379: last key; emit-when-set (council/seat-sources.js)
   };
 }
 
