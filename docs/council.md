@@ -536,9 +536,10 @@ shared server is otherwise up and only the tool-ids endpoint itself fails; a ser
 start at all is now caught by the engine-rendered verification below regardless of intent (ruling
 P2-R38).
 
-**Web search.** It is on by default for task seats, through Parallel, with no key. A review run gets
-it only with `--tools websearch`; judges and the chair never do. `--tools websearch` while search is
-off is refused before anything is launched. `run.json` records `webSearch`, the service used
+**Web search.** It is on by default for task seats when the run has a hosted model, through
+Parallel, with no key. A review run gets it only with `--tools websearch`; judges and the chair never
+do, except on a task run with `--agent`, where every leg uses the engine's own agent.
+`--tools websearch` while search is off is refused before anything is launched. `run.json` records `webSearch`, the service used
 (`parallel` or `exa`), when a seat has `websearch`. A refused search (HTTP 429) is reported to the seat
 that asked; amicus does not switch service. What is sent, the off switch and the engine variables:
 [docs/configuration.md § Web search](./configuration.md#web-search-websearch).

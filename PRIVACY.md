@@ -21,8 +21,8 @@ policy explains what happens to your data when you use it.
   leg opens) to the **third-party AI model providers you
   choose**, using **your own API keys**. That data is then handled under *those providers'* privacy
   policies — not this one.
-- Council **task** runs can search the web by default, through **Parallel**. Search queries, which
-  can quote your briefing, go to it. To turn it off, set `"webSearch": "off"` in
+- Council **task** runs with a hosted model can search the web by default, through **Parallel**.
+  Search queries, which can quote your briefing, go to it. To turn it off, set `"webSearch": "off"` in
   `~/.config/amicus/config.json` (see "Web search" below).
 
 ## Who operates Amicus
@@ -179,9 +179,11 @@ artifact retention period (90 days unless the repository or its organization set
 anyone signed in to GitHub who can read the repository can download them: for a public repository,
 any signed-in GitHub user. Nothing goes to the author.
 
-If you use a **local** model provider (for example, Ollama), the content sent to
-that provider stays on your own machine and is not transmitted to any third
-party.
+If you use a **local** model provider (for example, Ollama), what is sent to
+that model stays on your own machine. Web tools are separate: in a task run a
+local seat can fetch web pages, and can search when search is on (see "Web
+search" below). A local seat's review or work, and the other legs' text, also go
+to whichever hosted models the council includes.
 
 You are responsible for reviewing and accepting the terms of the providers you
 enable, and for not sending a provider data you are not permitted to share.
@@ -189,7 +191,13 @@ enable, and for not sending a provider data you are not permitted to share.
 ## Web search
 
 Stage-1 seats of a council task run (`--intent task`) can search the web by default. A review run's
-seats can only when you pass `--tools websearch`. Judges and the chair never can.
+seats can only when you pass `--tools websearch`. Judges and the chair never can, except on a task
+run with `--agent`, where every leg uses the engine's own agent (see the last paragraph).
+
+A task run whose models are all local (bench, critic and chair) does not search by default. It
+searches only if you set `"webSearch"` to a service, export one of the engine's search variables, or
+pass `--tools websearch`; its seats still have `webfetch`. With at least one hosted model the run
+searches by default, and its local seats can search too.
 
 - **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) by default, or
   [Exa](https://exa.ai) (`mcp.exa.ai`) if you choose it. You need no key or account for either.
@@ -198,13 +206,16 @@ seats can only when you pass `--tools websearch`. Judges and the chair never can
   review run with a copy of your repository, files the seat read. Parallel also gets a session id and
   the model's name. Exa gets the query and result options.
 - **Their policies:** Parallel, <https://parallel.ai/privacy-policy>; Exa,
-  <https://exa.ai/privacy-policy>.
+  <https://exa.ai/privacy-policy>. Exa's policy (as of June 29, 2026) says it uses query data to
+  improve its products, including to train models, and asks people not to put personal information in
+  queries.
 - **To stop it:** set `"webSearch": "off"` in `~/.config/amicus/config.json`. It covers the CLI and
   the MCP server, and an upgrade does not change it. Task seats keep `webfetch`, which fetches web
   addresses, and an address a seat writes can carry what it read.
 
-`amicus start`, `amicus fanout` and a task run with `--agent` are outside this setting: amicus turns
-on no search for them, and your own `OPENCODE_ENABLE_*` environment variables alone decide it. The
+`amicus start`, `amicus fanout` and a task run with `--agent` are outside this setting. amicus sets
+no search variable for them: the engine's own search variables decide, and models on the engine's own
+`opencode` and `opencode-go` providers are offered search without any variable. The variables and
 other rules are in [docs/configuration.md § Web search](./docs/configuration.md#web-search-websearch).
 
 ## Update checks

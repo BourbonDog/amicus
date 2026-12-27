@@ -498,8 +498,14 @@ and so does a file you name with `--mcp-config <path>`.
 
 Stage-1 seats of a council **task** run (`--intent task`) can search the web by default, through
 [Parallel](https://parallel.ai). No search key is needed. Review runs do not get search unless you
-pass `--tools websearch`. Judges and the chair never get it. A run whose seats can search says so in
-one `Notice:`.
+pass `--tools websearch`. Judges and the chair never get it, except on a task run with `--agent`,
+where every leg uses the engine's own agent (below). A run whose seats can search says so in one
+`Notice:`.
+
+A task run whose models are all local (bench, critic and chair) gets no search from the default. It
+searches only if you set `webSearch` to a service, export one of the engine's search variables, or
+pass `--tools websearch`. With at least one hosted model the run searches by default, and its local
+seats can search too.
 
 **What is sent.** The seat writes the search queries, and they can quote your briefing or, on a run
 given local `--tools` or a review run with a copy of the repository, files the seat read. Parallel
@@ -517,18 +523,21 @@ task seats keep `webfetch`, which fetches web addresses.
 
 | `webSearch` | Effect |
 |---|---|
-| not set | Parallel, unless your engine variables say otherwise (below). |
+| not set | Parallel (none for an all-local run), unless your engine variables say otherwise (below). |
 | `"parallel"` or `"exa"` | That service. |
 | `"off"` or `false` | No search. |
 | any other value, or a config file amicus cannot read | No search, and a `Notice:` says so. |
 
-With no `webSearch` setting, the engine's own variables count:
+The engine's search variables are `OPENCODE_ENABLE_PARALLEL`, `OPENCODE_ENABLE_EXA`, the legacy
+`OPENCODE_EXPERIMENTAL_PARALLEL` and `OPENCODE_EXPERIMENTAL_EXA`, and `OPENCODE_EXPERIMENTAL`. With
+no `webSearch` setting, they count:
 
+- Once you set one of the four `_PARALLEL` or `_EXA` names, search is on only if a variable turns a
+  service on.
 - `OPENCODE_ENABLE_EXA=1` keeps Exa.
 - `OPENCODE_ENABLE_PARALLEL=0` turns search off, unless another of these variables turns a service on.
-- `OPENCODE_EXPERIMENTAL_PARALLEL`, `OPENCODE_EXPERIMENTAL_EXA` and `OPENCODE_EXPERIMENTAL` count
-  too. While search is on, `OPENCODE_WEBSEARCH_PROVIDER` (`exa` or `parallel`) picks the service;
-  with nothing else set, `exa` there moves the default to Exa.
+- While search is on, `OPENCODE_WEBSEARCH_PROVIDER` (`exa` or `parallel`) picks the service. It is not
+  one of the search variables: with none of them set, `exa` there only moves the default to Exa.
 - An empty value counts as not set.
 
 The `webSearch` setting wins over these variables. They must be real environment variables (for the
@@ -536,8 +545,9 @@ MCP server, for example, the `env` block of the MCP client's configuration):
 `~/.config/amicus/.env` holds provider keys only and does not carry them.
 
 The setting governs council seats. `amicus start`, `amicus fanout` and a task run with `--agent` use
-the engine's own agents. amicus sets no search variable for them, so your `OPENCODE_ENABLE_*`
-variables alone decide whether they can search.
+the engine's own agents. amicus sets no search variable for them: the engine's search variables
+decide, and models on the engine's own `opencode` and `opencode-go` providers are offered search
+without any variable.
 
 `--tools websearch` while search is off is refused before anything is launched. A search the service
 refuses (HTTP 429) is reported to the seat that asked; amicus does not switch to the other service.
@@ -922,8 +932,8 @@ level includes everything above it.
   },
 
   // Council seats' web search: "parallel", "exa" or "off" (see Web search above).
-  // Absent means Parallel on task runs, unless the engine's own variables say otherwise.
-  "webSearch": "parallel",
+  // Leave it out for the default. A value here overrides your engine variables.
+  // "webSearch": "off",
 
   // Gateway routing policy (see Routing above). `prefer` defaults to "direct"
   // when this key is absent entirely. `tier` is the cost-tier preference the
