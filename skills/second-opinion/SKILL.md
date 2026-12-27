@@ -619,7 +619,7 @@ peers-only street-cred from `amicus council stats` — and the user confirms it 
 (Stage 0). In the fast path the chair **must not be a bench seat**: the engine rejects
 `--chair <m>` when `<m>` is in `--models`, because a chair that also reviewed would be synthesizing
 over its own work. It still receives the full de-anonymized picture (all reviews with attribution,
-all rankings, all adjudications) in the chair packet.
+all rankings, all adjudications, and what each judge wrote with its votes) in the chair packet.
 
 **Fallback chain, run by the engine when the chair call fails:**
 
@@ -726,7 +726,8 @@ Always **rank recommendations by fit**, state the trade-off for each option, and
   - `briefing.md` — the Stage-0 request Claude authored — the review request, or in task mode the work brief (run provenance, not a temp file)
   - `review-claude.md` — Claude's own fresh review, only when "Claude in the council" is on
   - `run.json` — the engine's run manifest: stage log, wave ids, degradation, `runStats`, cost
-  - `review-<seat>.md` ×N and `judge-<seat>.md` ×N — the raw engine legs. `<seat>` is the bench
+  - `review-<seat>.md` ×N and `judge-<seat>.md` ×N — the engine legs' own text (a review whose
+    findings list had to be sent again also ends with the list that is counted). `<seat>` is the bench
     seat's id, which **is** the model alias for any bench that names each alias once; seat one and
     seat two of a repeated alias write `…-<alias>-1.md` and `…-<alias>-2.md` instead of sharing
     one file. The names are intent-independent: on a task run `review-<seat>.md` holds that seat's

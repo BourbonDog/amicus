@@ -96,7 +96,9 @@ uncommitted edits included; files git does not track are not in it) with `read`,
 tools. A typed `--tree` adds the untracked files git does not ignore. A seat chooses which files to open. The
 file names and file contents its tools return are sent to the provider that seat runs on, in
 addition to the briefing. A seat's review may quote what it opened, and the reviews go to the judges
-and the chair, so quoted text and file names can reach their providers too. A seat that also has
+and the chair, so quoted text and file names can reach their providers too. What a judge writes with
+its votes also goes to the chair, on every council run, so anything it quotes from the reviews, the
+material or a file it opened can reach the chair's provider. A seat that also has
 `webfetch` or `websearch` (when the run opts in) can put what it read into a web address or a search
 query, which then reaches that web host or search provider. By default, on a review run with a copy, the judges and
 the debate legs can also open files in the copy, with `read`, `glob` and `grep` and no other tools: a
@@ -144,7 +146,7 @@ Review workflow (`.github/workflows/council-review.yml`) writes every file git t
 request's head commit to a folder on the GitHub Actions runner. amicus then makes its own copy from
 that folder, and its review seats, judges and debate legs can open the files in that copy with
 `read`, `glob` and `grep`. The chair cannot. Reviews that quote those files go
-to the judges and the chair too. The copy is made from the git
+to the judges and the chair too, and so do judges' notes to the chair. The copy is made from the git
 objects the job has already fetched: nothing is checked out, and nothing from the pull request is
 run. The file names and file contents those tools return are sent to the provider each model runs
 on, using the `OPENROUTER_API_KEY` secret the workflow is given, in addition to the briefing (the
