@@ -190,8 +190,8 @@ describe('withWebSearchVars', () => {
 
 describe('the sentences', () => {
   it('the notice names the service, what is sent, and how to turn it off', () => {
-    expect(webSearchNotice('parallel', 'C:/c.json')).toBe('Notice: seats can search the web through Parallel (search.parallel.ai). Their search queries, which can quote your briefing, go there with a session id and the model\'s name. To turn web search off, set "webSearch": "off" in C:/c.json.');
-    expect(webSearchNotice('exa', 'C:/c.json')).toBe('Notice: seats can search the web through Exa (mcp.exa.ai). Their search queries, which can quote your briefing, go there. To turn web search off, set "webSearch": "off" in C:/c.json.');
+    expect(webSearchNotice('parallel', 'C:/c.json')).toBe('Notice: seats can search the web through Parallel (search.parallel.ai). Their search queries, which can quote your briefing or files they read, go there with a session id and the model\'s name. To turn web search off, set "webSearch": "off" in C:/c.json.');
+    expect(webSearchNotice('exa', 'C:/c.json')).toBe('Notice: seats can search the web through Exa (mcp.exa.ai). Their search queries, which can quote your briefing or files they read, go there. To turn web search off, set "webSearch": "off" in C:/c.json.');
     expect(webSearchOffNotice('why')).toBe('Notice: web search is off for this run: why.');
   });
 

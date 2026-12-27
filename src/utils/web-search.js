@@ -121,8 +121,8 @@ function withWebSearchVars(vars, fn, env = process.env) {
 }
 
 const SENT = Object.freeze({
-  parallel: 'Parallel (search.parallel.ai). Their search queries, which can quote your briefing, go there with a session id and the model\'s name',
-  exa: 'Exa (mcp.exa.ai). Their search queries, which can quote your briefing, go there',
+  parallel: 'Parallel (search.parallel.ai). Their search queries, which can quote your briefing or files they read, go there with a session id and the model\'s name',
+  exa: 'Exa (mcp.exa.ai). Their search queries, which can quote your briefing or files they read, go there',
 });
 
 /** @param {'parallel'|'exa'} service @param {string} configPath @returns {string} */

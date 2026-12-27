@@ -10,6 +10,7 @@ const path = require('path');
 const { autoRepairAlias } = require('./alias-resolver');
 const { isDirectProvider } = require('./provider-registry');
 const { writeFileAtomic } = require('./atomic-write');
+const { WEB_SEARCH_CONFIG_KEY } = require('./web-search');
 
 /** Default model alias map — derived from the curated-models single source (F5) */
 const { toDefaultAliases, toGatewayRoutes } = require('./curated-models');
@@ -90,23 +91,36 @@ function loadConfigForWrite() {
  * non-empty file that fails JSON.parse to config.json.corrupt-<ms>-<pid>-<hex>. Throws
  * (refusing the write) if the file exists but cannot be read or copied.
  * Same idea as model-validator.js's malformed-config refusal, in one place.
+ *
+ * A broken file means no web search (#376), and its replacement must not turn search on: when the
+ * broken text names the setting, whatever value it held, and `data` does not, the new file says "off".
+ * @param {string} filePath
+ * @param {object} data what is about to be written; never changed
+ * @returns {object} what to write
  */
-function preserveUnparseableConfig(filePath) {
+function preserveUnparseableConfig(filePath, data) {
   let content;
   try {
     content = fs.readFileSync(filePath, 'utf-8');
   } catch (err) {
-    if (err && err.code === 'ENOENT') { return; }
+    if (err && err.code === 'ENOENT') { return data; }
     throw new Error(`Refusing to overwrite ${filePath}: it could not be read (${err.message})`);
   }
-  if (!content.trim()) { return; }
-  try { JSON.parse(content); return; } catch { /* unparseable — keep a copy below */ }
+  if (!content.trim()) { return data; }
+  try { JSON.parse(content); return data; } catch { /* unparseable — keep a copy below */ }
   // pid + random suffix: two saves in the same ms must not collide under COPYFILE_EXCL.
   const backup = `${filePath}.corrupt-${Date.now()}-${process.pid}-${require('crypto').randomBytes(3).toString('hex')}`;
   fs.copyFileSync(filePath, backup, fs.constants.COPYFILE_EXCL);
+  const key = WEB_SEARCH_CONFIG_KEY.toLowerCase();
+  // NULs dropped: a UTF-16 file (Windows PowerShell's `>`) read as UTF-8 has one after every letter.
+  const keepOff = content.replace(/\0/g, '').toLowerCase().includes(key) &&
+    !Object.keys(data || {}).some((k) => k.toLowerCase() === key);
+  const said = keepOff ? ` The original names "${WEB_SEARCH_CONFIG_KEY}", so web search stays off: the new config has "${WEB_SEARCH_CONFIG_KEY}": "off".` : '';
   try {
-    process.stderr.write(`Warning: ${filePath} was not valid JSON; saved the original to ${backup} before writing a new config.\n`);
+    process.stderr.write(`Warning: ${filePath} was not valid JSON; saved the original to ${backup} before writing a new config.${said}\n`);
   } catch { /* a dead stderr must not block the save; the copy is already on disk */ }
+  // Named mutant "OFFLOST": return `data` here; reddens tests/config-never-wiped.test.js "web search stays off when a broken config is replaced".
+  return keepOff ? { ...data, [WEB_SEARCH_CONFIG_KEY]: 'off' } : data;
 }
 
 /** Save config data to disk, creating the directory if needed. Strips invalid aliases. */
@@ -169,8 +183,8 @@ function saveConfig(configData) {
   // the directory is fsync'd, so an OS-level power failure can still lose or
   // truncate the write (#261 r1 D4).
   const payload = normalized ? { ...configData, aliases: normalized } : configData;
-  preserveUnparseableConfig(writePath);
-  writeFileAtomic(writePath, JSON.stringify(payload, null, 2), { mode: 0o600 });
+  const toWrite = preserveUnparseableConfig(writePath, payload);
+  writeFileAtomic(writePath, JSON.stringify(toWrite, null, 2), { mode: 0o600 });
   // The rename landed — only now is any of this true, in memory or out loud.
   if (normalized) { configData.aliases = normalized; }
   try {

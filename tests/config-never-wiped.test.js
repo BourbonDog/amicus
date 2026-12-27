@@ -407,6 +407,61 @@ describe('unchanged: a missing or an unparseable file', () => {
   });
 });
 
+/** An off switch in a file amicus cannot parse must outlive the write that replaces that file (#376). */
+describe('web search stays off when a broken config is replaced', () => {
+  const search = () => require('../src/utils/web-search').resolveWebSearch({ env: {} });
+  const OFF = { service: null, source: 'config', vars: {}, problem: null };
+  const KEPT = 'web search stays off';
+
+  // Named mutant "OFFLOST": preserveUnparseableConfig returns `data` unchanged; these go red.
+  test.each([
+    ['markMigrationNotified', () => config.markMigrationNotified('google')],
+    ['markTierOnboarded', () => config.markTierOnboarded()],
+    ['addAlias', () => setup.addAlias('added', 'openrouter/x/y')],
+  ])('%s', (_name, write) => {
+    seed('{ "webSearch": "off", }');
+    expect(search().service).toBeNull();
+    write();
+    expect(search()).toEqual(OFF);
+    expect(backups()).toHaveLength(1);
+    expect(said.filter((s) => s.includes(KEPT))).toHaveLength(1);
+  });
+
+  test.each([
+    ['another value', '{ "webSearch": "parallel", }'],
+    ['another spelling', '{ "WEBSEARCH": "off", }'],
+    ['a cut-off file', '{ "webSearch'],
+    ['UTF-16, as Windows PowerShell saves it', Buffer.from('\ufeff{ "webSearch": "off" }', 'utf16le')],
+  ])('%s: doubt means off', (_name, text) => {
+    fs.writeFileSync(file, text);
+    config.markTierOnboarded();
+    expect(search()).toEqual(OFF);
+  });
+
+  test('a broken file that never names the setting gains nothing', () => {
+    seed('{ "default": "mine", }');
+    config.markMigrationNotified('google');
+    expect(disk()).toEqual({ routing: { migration_notified: { google: true } } });
+    expect(said.join('')).toContain('was not valid JSON');
+    expect(said.join('')).not.toContain(KEPT);
+  });
+
+  test.each([['webSearch'], ['websearch']])('a caller saving its own %s keeps it', (key) => {
+    seed('{ "webSearch": "off", }');
+    config.saveConfig({ [key]: 'exa' });
+    expect(disk()).toEqual({ [key]: 'exa' });
+    expect(said.join('')).not.toContain(KEPT);
+  });
+
+  test('the caller\'s object is left alone', () => {
+    seed('{ "webSearch": "off", }');
+    const mine = { default: 'mine' };
+    config.saveConfig(mine);
+    expect(mine).toEqual({ default: 'mine' });
+    expect(disk()).toEqual({ default: 'mine', webSearch: 'off' });
+  });
+});
+
 describe('a save made while the wizard waits for the user survives', () => {
   test.each([
     ['Enter keeps the family default', '', undefined],
