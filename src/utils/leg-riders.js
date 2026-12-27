@@ -11,7 +11,7 @@
  * Extracted VERBATIM from result-schema.js :: buildRunResult (#257 — that file
  * sat at the 300-line gate and its last rider line already carried three
  * fields). Key ORDER is the contract for the LEG DOCUMENT: ttftMs, finish,
- * variant, variantUnverified, backstop, promoted, lateError (N-01, last) — the order the wave
+ * variant, variantUnverified, backstop, promoted, lateError (N-01), sources (issue 379, last) — the order the wave
  * document has always written. The runStats ROW (council/run-stats-entry.js)
  * is a separate projection with its own order (there `promoted` rides after
  * `ttftMs` and before `usage`); neither order is the other's contract.
@@ -23,9 +23,11 @@
 const { isMeasuredTtft } = require('./ttft');
 const { isBackstopRecord } = require('./no-output-backstop');
 const { isLateError } = require('./late-error');
+const { sanitizeSources } = require('./leg-sources');
 
 function legRiders(metadata = {}) {
   const m = metadata || {};
+  const sources = sanitizeSources(m.sources);
   return {
     // Moved VERBATIM with the gate it explains, from
     // `src/utils/result-schema.js@7e2fc83f:76-82` (#257); the "above" and
@@ -43,8 +45,9 @@ function legRiders(metadata = {}) {
     ...(m.variantUnverified === true ? { variantUnverified: true } : {}),
     ...(isBackstopRecord(m.backstop) ? { backstop: m.backstop } : {}),
     ...(m.promoted === true ? { promoted: true } : {}),
-    // N-01: an error the engine reported after the leg's text; emit-when-set, LAST in the leg-document order.
+    // N-01: an error the engine reported after the leg's text; emit-when-set.
     ...(isLateError(m.lateError) ? { lateError: m.lateError } : {}),
+    ...(sources ? { sources } : {}), // LAST in the leg-document order
   };
 }
 

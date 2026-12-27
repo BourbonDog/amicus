@@ -49,6 +49,19 @@ describe('mirrorMessages', () => {
     expect(st.toolCalls.length).toBe(2000);
   });
 
+  // Issue 379. The rest of this is in tests/sidecar/web-call.test.js.
+  test('a web call that finishes adds one result line, after its tool_use line and before later text', () => {
+    const st = createMirrorState();
+    const fetch = (state) => ({ id: 'tc1', type: 'tool', tool: 'webfetch', state: { input: { url: 'https://a.org/x' }, ...state } });
+    const msg = (...parts) => [{ info: { role: 'assistant', id: 'm1', time: {} }, parts }];
+    const kinds = (r) => r.appendLines.map((l) => l.type || l.content);
+    expect(kinds(mirrorMessages(msg(fetch({ status: 'running' })), st, { now: NOW }))).toEqual(['tool_use']);
+    const done = [fetch({ status: 'completed', output: 'ok' }), { id: 't', type: 'text', text: 'answer' }];
+    expect(kinds(mirrorMessages(msg(...done), st, { now: NOW }))).toEqual(['tool_result', 'answer']);
+    expect(kinds(mirrorMessages(msg(...done), st, { now: NOW }))).toEqual([]);
+    expect(st.seenToolResultIds.size).toBe(0); // the headless loop counts the settled ids; this is not a second signal
+  });
+
   test('tool_result appended once (dedup by partId)', () => {
     const st = createMirrorState();
     const msg = { info: { role: 'assistant', id: 'm1', time: {} }, parts: [{ id: 'tr1', type: 'tool_result', tool_use_id: 'tc1', is_error: false, content: 'ok' }] };

@@ -242,6 +242,7 @@ src/
 │   ├── tool-part.js
 │   ├── unzip.js  # Native OS unzip command-planning for the Electron self-heal, and the refusal patterns and 240 s cap the in-memory extractor uses too.
 │   ├── wave-progress.js
+│   ├── web-call.js  # What the conversation mirror records when a tool call ends (issue 379): its outcome, kept on the call, and for a
 │   ├── workspace-auto-open.js  # Workspace Auto-Open Decision Helper
 │   ├── workspace-window.js  # Council Workspace launcher (v4.4 §4.3/§4.4) — setup-window.js pattern:
 │   ├── zip-entry-write.js  # ONE ENTRY of an in-memory archive, and the classified failures every caller
@@ -622,6 +623,7 @@ scripts/
 ├── probe-session-title.js  # #267 — does a titled session stop the engine's hidden title-generation request?
 ├── probe-shared-server.js  # Wave 3.0 Read D — D1 (Read A's Test R1) and D3 (one observable for Read C).
 ├── probe-tool-script.js
+├── probe-web-outcomes.js  # Issue 379 — does the pinned engine still report a finished `webfetch` the way
 ├── probe-web-search.js  # #376 — which seats of an engine AMICUS started are offered `websearch` on the wire, on the pinned
 ├── probe-wire-64k.js  # Wave 3.0 Read D / D2 — Read B's wire table re-captured at CI's REAL output
 ├── run-integration-keyless.js
@@ -928,6 +930,7 @@ evals/
 | `sidecar/tool-part.js` |  | `TERMINAL_TOOL_STATUSES`, `LIVE_TOOL_STATUSES`, `isToolPart()`, `toolPartName()`, `toolPartInput()` |
 | `sidecar/unzip.js` | Native OS unzip command-planning for the Electron self-heal, and the refusal patterns and 240 s cap the in-memory extractor uses too. | `nativeUnzipPlan()`, `MAX_MS`, `UNSAFE_PATTERNS` |
 | `sidecar/wave-progress.js` |  | `formatWaveProgress()`, `readLegState()`, `createWaveHeartbeat()`, `WAVE_HEARTBEAT_INTERVAL` |
+| `sidecar/web-call.js` | What the conversation mirror records when a tool call ends (issue 379): its outcome, kept on the call, and for a | `settleToolCall()` |
 | `sidecar/workspace-auto-open.js` | Workspace Auto-Open Decision Helper | `shouldAutoOpenWorkspace()` |
 | `sidecar/workspace-window.js` | Council Workspace launcher (v4.4 §4.3/§4.4) — setup-window.js pattern: | `launchWorkspaceWindow()`, `launchWorkspaceWindowDetached()` |
 | `sidecar/zip-entry-write.js` | ONE ENTRY of an in-memory archive, and the classified failures every caller | `failure()`, `badArchive()`, `badDestination()`, `outOfBound()`, `extractorUnavailable()` |

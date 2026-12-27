@@ -38,7 +38,7 @@ function writeLegPatch(legDir, patch) {
 function clearAttemptFields(legDir) {
   const metaPath = path.join(legDir, 'metadata.json'); let meta;
   try { meta = JSON.parse(require('../utils/run-file-read').readSessionFile(metaPath)); } catch { return; }
-  for (const k of ['backstop', 'finish', 'ttftMs', 'variant', 'variantUnverified', 'promoted', 'lateError']) { delete meta[k]; }
+  for (const k of ['backstop', 'finish', 'ttftMs', 'variant', 'variantUnverified', 'promoted', 'lateError', 'sources']) { delete meta[k]; }
   try { writeFileAtomic(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 }); } catch { /* best-effort: the attempt's own patch follows */ }
 }
 

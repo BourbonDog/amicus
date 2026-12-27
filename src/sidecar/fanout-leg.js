@@ -15,6 +15,7 @@ const { logger } = require('../utils/logger');
 // v4.9 W13 Task A (PR #207 round 3, B3): the shared ttftMs honesty predicate.
 const { isMeasuredTtft } = require('../utils/ttft');
 const { isBackstopRecord } = require('../utils/no-output-backstop'); // #251 item 1
+const { madeWebCall, summarizeSources } = require('../utils/leg-sources'); // issue 379
 
 /** Map a runHeadless result to a leg metadata status. */
 function legStatusFromResult(result) {
@@ -192,6 +193,8 @@ async function runSingleAttempt({ leg, legId, waveId, project, directory, follow
     // like variantUnverified below. Named mutant "LEGPROMOTEDDROPPED" (tests/sidecar/fanout.test.js).
     promoted: (result && result.promoted === true) ? true : undefined,
     lateError: (result && typeof result.lateError === 'string' && result.lateError.trim()) ? result.lateError : undefined, // N-01; named mutant "LEGLATEDROPPED" (tests/late-error-e2e.test.js)
+    // Issue 379: which pages the leg opened and which of its cited addresses it saw; only when it made a web call.
+    sources: madeWebCall(result.toolCalls) ? summarizeSources({ toolCalls: result.toolCalls, text: summary, briefing: userMessage }) : undefined,
     // #251 item 1: the backstop's decision record (extended / at-cap / …), emit-when-valid. Named mutant "LEGBACKSTOPDROPPED" (tests/sidecar/fanout.test.js).
     backstop: (result && isBackstopRecord(result.backstop)) ? result.backstop : undefined,
     // #218 PR 4: the effort level SENT (emit-when-sent) and whether the engine's
