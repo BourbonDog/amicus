@@ -61,6 +61,11 @@ describe('seatSourcesOf: one entry per review', () => {
     expect(seatSourcesOf(o, [r({ text: 'Per https://a.org/given and https://b.org/other.' })])).toEqual([{ seat: 'gemini', ...NO_CALLS,
       cited: [{ url: 'https://a.org/given', seen: 'elsewhere' }, { url: 'https://b.org/other', seen: 'none' }] }]);
   });
+  // Named mutant "SOURCESTRUSTED": use `own` unchecked. Saying "no searches" of a seat that made calls would be false.
+  test.each([[{}], ['x'], [null], [{ ...SOURCES, pages: undefined }], [{ ...SOURCES, cited: [null] }], [{ ...SOURCES, pages: [{ status: 'opened' }] }]])(
+    'a malformed record (%j): no row, with and without a web tool offered', (sources) => {
+      for (const seatTools of [[], ['webfetch']]) { expect(seatSourcesOf({ seatTools, briefing: '' }, [r({ leg: { sources } })])).toEqual([null]); }
+    });
 });
 
 describe('recordSeatSources', () => {
@@ -175,6 +180,53 @@ describe('a whole run', () => {
     expect(cut(rich.read('bundle-stage2.md'), JUDGE_HEAD)).toBe(plain.read('bundle-stage2.md'));
     expect(cut(rich.read('chair-packet.md'), CHAIR_HEAD)).toBe(plain.read('chair-packet.md'));
     for (const f of ['run.json', 'verdict.json']) { expect(without(rich.json(f))).toEqual(Object.keys(plain.json(f))); }
+  });
+
+  // Named mutant "SOURCESMARKFILEREVIEW": always build the judges' section in run-stage2.js.
+  test('with a review from a file the judges get no section, because it alone would have no line; the records keep the rows', async () => {
+    const claudeReviewFile = path.join(tmp, 'claude.md');
+    fs.writeFileSync(claudeReviewFile, review('claude'));
+    const plain = await run(happyScript(), { claudeReviewFile }, 'plain');
+    const { exitCode, launchers, read, json } = await run(withSources(), { claudeReviewFile }, 'rich');
+    expect(exitCode).toBe(0);
+    expect(read('bundle-stage2.md')).toContain('--- Review D ---');
+    expect(read('bundle-stage2.md')).toBe(plain.read('bundle-stage2.md'));
+    expect(launchers.calls.find(c => c.waveId === 'abc123-s2').prompt).toBe(read('bundle-stage2.md'));
+    expect(read('chair-packet.md')).toContain([CHAIR_HEAD, INTRO, blockFor('gemini')].join('\n\n'));
+    for (const f of ['run.json', 'verdict.json']) { expect(json(f).sources).toEqual([{ seat: 'gemini', ...SOURCES }]); }
+    expect(read('report.html')).toContain('Sources each seat opened');
+  });
+
+  test('a malformed record does not end the run: that seat has no row, the others keep theirs', async () => {
+    const script = { ...happyScript(), 'abc123-s1': (opts) => okWave(opts.models.map(m => ({ ...mkLeg(m, review(m)), sources: m === 'gpt' ? {} : SOURCES }))) };
+    const { exitCode, read, json } = await run(script);
+    expect(exitCode).toBe(0);
+    expect(json('run.json').sources.map(x => x.seat)).toEqual(['gemini', 'qwen']);
+    expect(read('bundle-stage2.md')).toContain([JUDGE_HEAD, INTRO, blockFor('Review A'), blockFor('Review C')].join('\n\n'));
+  });
+
+  // Named mutant "SOURCESBENCHORDER": build the rows from the reviews sorted by seat position. A healed seat's review comes last.
+  test('twins, the first one healed by a retry: every letter and every seat id has its own addresses', async () => {
+    const legFor = (m, name) => ({ ...mkLeg(m, review(name)), sources: { ...NO_CALLS, cited: [{ url: `https://${name}.org/x`, seen: 'none' }] } });
+    const judged = judgeOut(['Review A', 'Review B', 'Review C'], ['A1', 'B1', 'C1'].map(id => ({ id, verdict: 'agree' })));
+    const { read, json, launchers } = await run({ ...happyScript(),
+      'abc123-s1': () => okWave([mkLeg('gpt', '', 'error'), legFor('gpt', 'second'), legFor('qwen', 'third')]),
+      'abc123-s1r1': () => okWave([legFor('gpt', 'first')]),
+      'abc123-s2': (opts) => okWave(opts.models.map(m => mkLeg(m, judged))) }, { models: ['gpt', 'gpt', 'qwen'] });
+    expect(launchers.calls.map(c => c.waveId)).toContain('abc123-s1r1');
+    const line = (name, host) => `${name}: no searches, no pages opened; cites 1 address: 1 not seen\n  Cited, with no record that the seat saw it: https://${host}.org/x`;
+    const bundle = read('bundle-stage2.md');
+    for (const [label, host] of [['Review A', 'second'], ['Review B', 'third'], ['Review C', 'first']]) {
+      expect(bundle).toContain(`--- ${label} ---\nProse ${host}.`);
+      expect(bundle).toContain(`\n\n${line(label, host)}\n\n`);
+    }
+    const packet = read('chair-packet.md');
+    for (const [seat, host] of [['gpt#1', 'first'], ['gpt#2', 'second'], ['qwen', 'third']]) {
+      expect(packet).toContain(`--- Review by ${seat} ---\nProse ${host}.`);
+      expect(packet).toContain(`\n\n${line(seat, host)}\n\n`);
+    }
+    expect(json('run.json').sources.map(x => [x.seat, x.cited[0].url])).toEqual(
+      [['gpt#2', 'https://second.org/x'], ['qwen', 'https://third.org/x'], ['gpt#1', 'https://first.org/x']]);
   });
 
   test('sources are on the record even when the run stops before cross-review for its cost', async () => {

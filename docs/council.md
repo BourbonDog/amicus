@@ -1966,6 +1966,9 @@ The judges get each seat's counts and addresses with review letters for names, a
 them with seat names. They do not get the plain list of pages that opened normally, and each list
 holds at most 40 addresses. Both are told that a source seen only in search results can still be
 right. So those addresses reach their providers too (see [PRIVACY.md](../PRIVACY.md)).
+When the run includes a review from a file (`--claude-review`), the judges get none of this, because
+amicus has no record for that review and its missing line would show them which one it is; the chair
+and the report still list the seats, with no line for the review from the file.
 
 In the summary, values that look like secrets in an address's query part (`token`, `api_key`,
 `signature` and the like) are masked. The seat's own saved log keeps the address as the seat wrote

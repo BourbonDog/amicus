@@ -127,7 +127,9 @@ async function runStage2(ctx, { reviews, labels, globalFindings, extraLabeled = 
   const reads = judgesReadNow(ctx);
   // Named mutant "SOURCESNOTINBLIND": pass `sources` to the first bundle only; reddens tests/council/seat-sources.test.js "a promoted judge relaunched after the copy is gone still gets the section".
   const bundleArgs = { reviews: labeled, findings: globalFindings, date: o.date, briefing: o.briefing,
-    sources: judgeSourcesSection(o.sources, labels) };
+    // A review from a file has no record, so it alone would have no line, and the judges could tell which one it is.
+    // Named mutant "SOURCESMARKFILEREVIEW": drop the test; reddens tests/council/seat-sources.test.js "with a review from a file the judges get no section, because it alone would have no line; the records keep the rows".
+    sources: extraLabeled.length ? '' : judgeSourcesSection(o.sources, labels) };
   const bundle = stage2.judgeBundleFor(o.intent, { ...bundleArgs, tree: reads });
   // Owner ruling 2026-12-06: a review bundle caps the material (briefing-fence.js :: judgeMaterial, the same decision
   // the bundle was built from); say so once. Task mode's bundle carries the briefing whole, so it has nothing to say.

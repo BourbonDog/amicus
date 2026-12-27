@@ -1,7 +1,8 @@
 /**
  * @module council/seat-sources
- * One row per seat of what its web calls returned (issue 379): recorded once after Stage 1, shown to the judges by
- * letter and to the chair by name, and carried into verdict.json. The wording is ./source-lines'.
+ * One row per seat of what its web calls returned, for the judges, the chair and the records (issue 379).
+ * Recorded once after Stage 1, shown to the judges by letter and to the chair by name, and carried into verdict.json.
+ * The wording is ./source-lines'.
  */
 'use strict';
 
@@ -17,19 +18,24 @@ const ADDRESSES_SHOWN = 40;
  * @param {{seatTools?: string[], briefing?: string}} o run options
  * @param {Array<{model: string, seat?: ?object, text: string, leg?: ?object}>} reviews Stage 1's
  * @returns {Array<?{seat: string, searches: object, pages: object[], cited: object[]}>} one entry per review, in order;
- *   null for a seat that made no web call and was offered no web tool
+ *   null for a seat that made no web call and was offered no web tool, and for one whose record is malformed
  */
 function seatSourcesOf(o, reviews) {
   const offered = (o.seatTools || []).some(t => t === 'webfetch' || t === 'websearch');
   return reviews.map(r => {
     // Named mutant "SOURCESONLYCALLS": drop the `offered` half; reddens tests/council/seat-sources.test.js "webfetch offered and never called: a row from the text and the briefing".
-    const sources = (r.leg && r.leg.sources) || (offered ? summarizeSources({ toolCalls: [], text: r.text, briefing: o.briefing }) : null);
+    const own = r.leg ? r.leg.sources : undefined;
+    // A malformed record gives no row: an extra must not end a paid run, and "no searches" would be false of this seat.
+    // Named mutant "SOURCESTRUSTED": `own` for `sanitizeSources(own)`; reddens tests/council/seat-sources.test.js "a malformed record does not end the run: that seat has no row, the others keep theirs".
+    const sources = own !== undefined ? sanitizeSources(own) : (offered ? summarizeSources({ toolCalls: [], text: r.text, briefing: o.briefing }) : null);
     return sources && { seat: displayName(r.seat) || r.model, searches: sources.searches, pages: sources.pages, cited: sources.cited };
   });
 }
 
 /** Sets `o.sources` (with its empty places: the judges' letters go by position) and checkpoints the rows, when there is one. */
 function recordSeatSources(o, reviews) {
+  // `reviews` as Stage 1 returned them: a healed seat's comes last, and the letters follow that order. Named mutant "SOURCESBENCHORDER":
+  // sort them by seat position here; reddens tests/council/seat-sources.test.js "twins, the first one healed by a retry: every letter and every seat id has its own addresses".
   o.sources = seatSourcesOf(o, reviews);
   const rows = o.sources.filter(Boolean);
   if (rows.length) { require('./run-state').checkpoint(o.runDir, { sources: rows }); }
