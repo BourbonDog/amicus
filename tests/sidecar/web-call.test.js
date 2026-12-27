@@ -45,6 +45,14 @@ describe('the log line of a finished web call', () => {
     expect(results[0].isError).toBe(p.state.status === 'error');
   });
 
+  // Named mutant "WEBCALLTHROWS": read the outcome outside the try.
+  test('an outcome that cannot be read costs the record, not the poll', () => {
+    const bad = failed({ toString: 1, valueOf: 1 });
+    const { state, lines } = mirror([bad, { id: 't1', type: 'text', text: 'hello' }], [bad]);
+    expect(lines.map((l) => l.type || l.content)).toEqual(['tool_use', 'hello']);
+    expect([state.settledToolCallIds.has('c1'), state.pendingToolCalls.size]).toEqual([true, 0]);
+  });
+
   test('another tool gets an outcome on its call and no line, so its log is unchanged', () => {
     const { state, lines } = mirror([part('read', { status: 'completed', input: { filePath: 'a' }, output: 'see https://b.org/y' })]);
     expect(lines).toEqual([{ role: 'assistant', type: 'tool_use', toolCall: { id: 'c1', name: 'read', input: { filePath: 'a' } }, timestamp: NOW() }]);

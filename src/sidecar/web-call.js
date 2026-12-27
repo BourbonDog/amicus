@@ -29,7 +29,9 @@ function outcomeText(name, outcome) {
 function settleToolCall(part, state, now) {
   // Named mutant "WEBCALLEVERYPOLL": drop this line; reddens tests/sidecar/web-call.test.js "a call is settled once, however often it is polled".
   if (state.settledToolCallIds.has(part.id)) { return null; }
-  const outcome = callOutcome(part);
+  // The record is optional, the poll is not. Named mutant "WEBCALLTHROWS": call it outside the try; reddens tests/sidecar/web-call.test.js "an outcome that cannot be read costs the record, not the poll".
+  let outcome;
+  try { outcome = callOutcome(part); } catch { return null; }
   if (!outcome) { return null; }
   const call = state.toolCalls.find(c => c.id === part.id); // none when the cap dropped it, or an earlier run logged it
   if (call) {
