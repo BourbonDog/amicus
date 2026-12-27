@@ -6,12 +6,11 @@
 // ("Re-emit ONLY the corrected findings JSON block") and concluded the seat's
 // deliverable is DISCARDED, so a repaired task seat reaches Stage 2 without
 // having produced the requested work. The engine never substitutes it:
-// run-stages.js:258 pushes `text: m.text` — the seat's OWN Stage-1 output —
-// and only `res.findings` comes from the repair leg. The on-disk
-// review-<seat>.md was written by materializeReviews (run-launch.js:255)
-// BEFORE the repair loop runs, from that same original text, and no repair leg
-// is ever handed to materializeReviews. Stage 2 zips its bundle off `r.text`
-// (run-stage2.js :: runStage2), so the judges read the deliverable, not the JSON.
+// run-stages.js :: runStage1 keeps the seat's OWN Stage-1 output whole and first
+// in `text` and in review-<seat>.md, and only APPENDS the counted findings list
+// (repaired-findings.js, issue 242). The repair leg's raw text reaches neither.
+// Stage 2 zips its bundle off `r.text` (run-stage2.js :: runStage2), so the
+// judges read the deliverable, not just the JSON.
 //
 // TWO named mutants, because the deliverable reaches Stage 2 down two
 // independent paths and no single mutant reaches both. Both measured 2026-08-25
@@ -19,13 +18,14 @@
 // run-stage1-task-dispatch + run-happy = 132 tests), both reverted byte-exact
 // (sha256 c6ece472…).
 //
-// "REPAIRTEXTSWAP" — the IN-MEMORY path. In run-stages.js:258 push the repair's
-// output instead of the seat's prose (`text: repairing,` — literally the state
-// A1 asserts). 6 RED: THIS file 3 — "the repaired seat's review body is still
-// the DELIVERABLE", "Stage 2 judges the DELIVERABLE…", and the review control;
-// run-stages.test.js 3 (the pre-existing LC-11 prose pins). The on-disk pin
-// stayed GREEN, correctly: materializeReviews runs BEFORE the repair loop, so
-// this mutant cannot touch the file — which is why the second mutant exists.
+// "REPAIRTEXTSWAP" — the IN-MEMORY path. In run-stages.js :: runStage1, push the
+// repair's output instead of the seat's prose (`text: repairing,` in
+// `reviews.push` — literally the state A1 asserts). RED in this file: "the
+// repaired seat's review body is still the DELIVERABLE", "Stage 2 judges the
+// DELIVERABLE…" and the review control; also the LC-11 prose pins in
+// run-stages.test.js and the runStage1 tests in repaired-findings.test.js. The
+// on-disk pin stays GREEN, correctly: the file is not written from
+// `reviews.push`, which is why the second mutant exists.
 //
 // "MATERIALIZEREPAIR" — the ON-DISK path. After `conformance = 'repaired'`,
 // re-write `review-<alias>.md` with the repair's output. 2 RED, BOTH in this
@@ -71,6 +71,11 @@ const clean = (n) => `Prose ${n}.\n\n\`\`\`json\n${JSON.stringify({
   overall: 'take',
   findings: [{ id: 1, severity: 'major', claim: `claim-${n}`, location: 'loc', rationale: 'why' }],
 })}\n\`\`\`\n`;
+// The only thing ever added after the deliverable.
+const keptThenCounted = (text) => {
+  expect(text.startsWith(`${DELIVERABLE}\n\n--- FINDINGS AS COUNTED ---`)).toBe(true);
+  expect(text).not.toContain('REPAIR-ONLY-OVERALL');
+};
 const judgeOut = (ranking, adjudications) =>
   `Judged.\n\n\`\`\`json\n${JSON.stringify({ ranking, adjudications })}\n\`\`\`\n`;
 
@@ -140,17 +145,14 @@ describe('A1 refuted: a task repair swaps the JSON, never the deliverable', () =
     expect(gemini.findings).toHaveLength(1);
     expect(gemini.findings[0].claim).toBe('REPAIRED-CLAIM');   // JSON came from the repair
     // …and the work the briefing asked for is untouched, byte for byte.
-    expect(gemini.text).toBe(DELIVERABLE);
-    expect(gemini.text).toContain('DELIVERABLE-PROSE');
-    expect(gemini.text).not.toContain('REPAIR-ONLY-OVERALL');
+    keptThenCounted(gemini.text);
   });
 
   test('the on-disk review-<seat>.md is still the DELIVERABLE', async () => {
     const { ctx } = driveRepairedSeat('task');
     await runStage1(ctx);
     const onDisk = fs.readFileSync(path.join(ctx.o.runDir, 'review-gemini.md'), 'utf-8');
-    expect(onDisk).toBe(DELIVERABLE);
-    expect(onDisk).not.toContain('REPAIR-ONLY-OVERALL');
+    keptThenCounted(onDisk);
   });
 
   test("Stage 2 judges the DELIVERABLE, never the repair's JSON-only output", async () => {
@@ -187,8 +189,8 @@ describe('A1 refuted: a task repair swaps the JSON, never the deliverable', () =
     const gemini = r.reviews.find(x => x.modelInput === 'gemini');
     expect(gemini.conformance).toBe('repaired');
     expect(gemini.findings[0].claim).toBe('REPAIRED-CLAIM');
-    expect(gemini.text).toBe(DELIVERABLE);
-    expect(fs.readFileSync(path.join(ctx.o.runDir, 'review-gemini.md'), 'utf-8')).toBe(DELIVERABLE);
+    keptThenCounted(gemini.text);
+    expect(fs.readFileSync(path.join(ctx.o.runDir, 'review-gemini.md'), 'utf-8')).toBe(gemini.text);
   });
 });
 

@@ -301,7 +301,7 @@ Key semantics:
 ```
 council-<runId>/
   briefing-stage1.md          # composed seat briefing (user briefing + templates)
-  review-<seat>.md x N        # Stage-1 outputs (one per bench seat)
+  review-<seat>.md x N        # Stage-1 outputs (one per bench seat; a repaired one also lists the counted findings)
   bundle-stage2.md            # anonymized judge bundle (identical for all judges)
   judge-<seat>.md x N         # Stage-2 raw outputs (one per judging seat)
   chair-packet.md             # de-anonymized chair packet (+ verdict-scale addendum)
@@ -1503,6 +1503,12 @@ findings tallied, the seat's own prose still reaching the judges — and gets a 
 row naming the code. Since council #248 round 2 it is also counted under `seatsReviewed.refused`,
 printed on the check title and sticky comment as `(N refused)`, and named on the end-of-run
 stderr line.
+
+**A repaired review shows the list that is counted** (#242). When a repair is accepted, the seat's
+review keeps its own text, and a `--- FINDINGS AS COUNTED ---` section is added after it with the
+repaired list (or a line saying the new list has no findings). The judges and the chair read that,
+and `review-<seat>.md` is rewritten to match. When there was no original list to check against, the
+section says nothing could check it. A refused or failed repair adds nothing.
 
 **When every repair fails, or is skipped, the seat's findings are lost — and that is announced**
 (#309, owner ruling 2026-12-05; `findings-lost-note.js`). The seat's own prose still reaches the

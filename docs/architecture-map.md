@@ -57,6 +57,7 @@ src/
 │   ├── peer-split.js
 │   ├── presets-cli.js
 │   ├── promoted.js  # The ONE vocabulary for a leg that answered only in its reasoning channel (#257).
+│   ├── repaired-findings.js
 │   ├── report-cost.js
 │   ├── report-html.js
 │   ├── report-lost-rows.js
@@ -755,6 +756,7 @@ evals/
 | `council/peer-split.js` |  | `peersOf()`, `unattributedPeerDrops()` |
 | `council/presets-cli.js` |  | `runSave()`, `runList()`, `runShow()` |
 | `council/promoted.js` | The ONE vocabulary for a leg that answered only in its reasoning channel (#257). | `isPromotedLeg()`, `promotedFacts()`, `tokenSplit()`, `reasoningOnlyClause()`, `reportedTokens()` |
+| `council/repaired-findings.js` |  | `withCountedFindings()` |
 | `council/report-cost.js` |  | `buildCostModel()` |
 | `council/report-html.js` |  | `renderHtml()` |
 | `council/report-lost-rows.js` |  | `lostRowsOf()`, `lateErrorRowsOf()` |

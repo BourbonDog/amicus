@@ -439,8 +439,7 @@ describe('runStage1', () => {
       + '"claim":"c","location":"l","rationale":"r"}]}\n```';
     const { reviews } = await runStage1WithFixture({ original, repaired });
     expect(reviews[0].conformance).toBe('repaired');
-    expect(reviews[0].text).toBe(original);
-    expect(reviews[0].text).toContain('Original prose naming the ordering bug');
+    expect(reviews[0].text.startsWith(`${original}\n\n--- FINDINGS AS COUNTED ---`)).toBe(true); // appended, never replaced
     expect(reviews[0].findings).toHaveLength(1);
     expect(reviews[0].findingsUnverified).toBeFalsy();   // count matched: contract honored
   });
@@ -534,7 +533,7 @@ describe('runStage1', () => {
     const { reviews } = await runStage1WithFixture({ original, repaired });
     expect(reviews[0].conformance).toBe('repaired');
     expect(reviews[0].findingsUnverified).toBe(true);
-    expect(reviews[0].text).toBe(original);
+    expect(reviews[0].text.startsWith(`${original}\n\n--- FINDINGS AS COUNTED ---`)).toBe(true);
   });
 
   test('an original with NO fenced block accepts the repair but marks it unverified', async () => {
