@@ -62,9 +62,33 @@ describe('resolveWebSearch: the config key decides first', () => {
     expect(resolve()).toEqual({ service: null, source: 'config', vars: {}, problem: UNREADABLE });
   });
 
-  it('a throwing file system never throws out of the resolver', () => {
-    const broken = { existsSync: () => { throw new Error('EPERM'); } };
-    expect(resolveWebSearch({ env: {}, configPath, fs: broken }).problem).toBe(UNREADABLE);
+  // existsSync answers false for any stat error, so it must not be what decides "no file".
+  const failing = (code) => ({
+    existsSync: () => false,
+    readFileSync: () => { throw Object.assign(new Error(code), { code }); },
+  });
+
+  // Named mutant "EXISTSFIRST": return null when existsSync is false, before reading; this goes red.
+  it.each([['EACCES'], ['EPERM'], ['ELOOP']])('a config that cannot be reached (%s) is off', (code) => {
+    expect(resolveWebSearch({ env: {}, configPath, fs: failing(code) }))
+      .toEqual({ service: null, source: 'config', vars: {}, problem: UNREADABLE });
+  });
+
+  it('only a missing file says nothing', () => {
+    expect(resolveWebSearch({ env: {}, configPath, fs: failing('ENOENT') })).toEqual(DEFAULT);
+  });
+
+  // Named mutant "EXACTKEYONLY": match the key by its exact spelling alone; both go red.
+  it.each([['websearch'], ['WEBSEARCH']])('the key spelled %s counts as the setting', (key) => {
+    writeConfig(JSON.stringify({ [key]: 'off' }));
+    expect(resolve()).toEqual({ service: null, source: 'config', vars: {}, problem: null });
+  });
+
+  it('with several spellings, the exact one decides, else the first', () => {
+    writeConfig('{"websearch":"off","webSearch":"exa"}');
+    expect(resolve().service).toBe('exa');
+    writeConfig('{"WebSearch":"off","websearch":"exa"}');
+    expect(resolve().service).toBeNull();
   });
 
   it.each([[''], ['  \n'], ['{}'], ['{"other":1}']])('a file holding %j sets nothing: the default', (text) => {

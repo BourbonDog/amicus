@@ -38,18 +38,23 @@ const off = (source, problem = null) => ({ service: null, source, vars: {}, prob
 function readConfig(configPath, fs) {
   let parsed;
   try {
-    if (!fs.existsSync(configPath)) { return null; }
+    // Read straight away: existsSync answers false for EACCES, EPERM and ELOOP too, which would turn search on.
+    // Named mutant "EXISTSFIRST": return null when existsSync is false; reddens "... cannot be reached ... is off".
     const text = fs.readFileSync(configPath, 'utf-8');
     if (!text || !text.trim()) { return null; }
     parsed = JSON.parse(text);
-  } catch {
+  } catch (err) {
+    if (err && err.code === 'ENOENT') { return null; }
     // Named mutant "BROKENDEFAULTS": return null here; reddens tests/utils/web-search.test.js
     // "a file holding ... is off, not the default".
     return off('config', PROBLEMS.configUnreadable);
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { return off('config', PROBLEMS.configUnreadable); }
-  if (!Object.prototype.hasOwnProperty.call(parsed, WEB_SEARCH_CONFIG_KEY)) { return null; }
-  const raw = parsed[WEB_SEARCH_CONFIG_KEY];
+  // Any spelling of the key counts: a mistyped off switch must not send anything. The exact one decides.
+  // Named mutant "EXACTKEYONLY": drop the case-blind match; reddens "the key spelled ... counts as the setting".
+  const spelled = Object.keys(parsed).filter((k) => k.toLowerCase() === WEB_SEARCH_CONFIG_KEY.toLowerCase());
+  if (spelled.length === 0) { return null; }
+  const raw = parsed[spelled.includes(WEB_SEARCH_CONFIG_KEY) ? WEB_SEARCH_CONFIG_KEY : spelled[0]];
   const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw;
   if (value === false || value === 'off') { return off('config'); }
   if (value === 'parallel' || value === 'exa') {

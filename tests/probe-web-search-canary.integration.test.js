@@ -3,7 +3,7 @@
 /**
  * #376 — the ENGINE side of the web search variables. tests/opencode-client-web-search.test.js proves
  * amicus sets them for the spawn; only this proves the pinned engine still offers `websearch` to a
- * seat when it does, and to nothing else. Two engine starts in the probe's own keyless sandbox, zero
+ * seat when it does, and to nothing else. Three engine starts in the probe's own keyless sandbox, zero
  * spend, no search sent. An engine bump that renames OPENCODE_ENABLE_PARALLEL turns this red instead
  * of silently taking web search away (the engine's tool id list would still name it, #375).
  */
@@ -29,6 +29,7 @@ test('the pinned engine offers websearch on the wire to a searching seat only', 
     fetchOnly: ['webfetch'],
     support: [],
     parallelZero: ['webfetch'],
+    configOff: ['webfetch'],
   });
   expect(r.status).toBe(0);
 }, 300000);
