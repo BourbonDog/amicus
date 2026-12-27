@@ -257,7 +257,7 @@ function toModel(verdict, wave) {
     intent,
     tierCounts: verdict.tierCounts || { Confirmed: 0, Contested: 0, Singleton: 0, Disputed: 0 },
     judges, findings, debate,
-    streetCred: verdict.streetCred || [],
+    streetCred: verdict.streetCred || [], ...require('./report-sources').sourcesField(verdict), // issue 379: emit-when-set
     // v4.6 Plan 2: additive and OPTIONAL on the verdict (verdict.js only sets
     // it when the run actually degraded), so a clean verdict's model — and
     // therefore its rendered report — is byte-for-byte unchanged.

@@ -5,6 +5,15 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **You can now see which web pages each council seat really opened.** The report has a new section, "Sources each seat
+  opened", with the searches, the pages that opened or failed, and every address the seat cites, marked as opened, could
+  not be opened, seen only in search results, seen only elsewhere, or not seen. The judges and the chair get the same
+  summary, so these addresses now reach their providers too. `run.json` and `verdict.json` carry it as `sources`. A
+  redirect can make an opened page look unseen. A run without web tools looks as it did before. See
+  [docs/council.md](./docs/council.md#amicus-council-report) and [PRIVACY.md](./PRIVACY.md). (#379)
+
 ### Changed
 
 - **The chair now reads what the judges wrote, on review and task runs.** It used to get only their rankings and votes,

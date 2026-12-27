@@ -99,7 +99,10 @@ addition to the briefing. A seat's review may quote what it opened, and the revi
 and the chair, so quoted text and file names can reach their providers too. On every council
 run, what a judge writes with its votes, and the reason it gives for a re-vote in a debate, go to the
 chair too, so anything it quotes from the reviews, the material or a file it opened can reach the
-chair's provider. A seat that also has
+chair's provider. On a council
+run whose seats use the web, the addresses each seat opened or cited, including anything in their
+query part (what follows `?`), also go to the providers of the judges and the chair, and are listed
+in the report. A seat that also has
 `webfetch` or `websearch` (when the run opts in) can put what it read into a web address or a search
 query, which then reaches that web host or search provider. By default, on a review run with a copy, the judges and
 the debate legs can also open files in the copy, with `read`, `glob` and `grep` and no other tools: a
