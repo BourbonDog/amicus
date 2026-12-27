@@ -9,9 +9,9 @@ All notable changes to Amicus are documented here. Format follows
 
 - **The chair now reads what the judges wrote, on review and task runs.** It used to get only their rankings and votes,
   so a warning every judge agreed with could go unmentioned. It now gets each judge's notes, up to 25,000 characters per
-  judge, with a key from review letters to models, and after a debate the reason for each re-vote. Judges can quote your material and the files they opened, so those
-  quotes now reach the chair's provider too. The chair's input grows, usually by a few thousand tokens. See
-  [PRIVACY.md](./PRIVACY.md). (#378)
+  judge, with a key from review letters to models, and after a debate the reason for each re-vote. Judges can quote your
+  material and the files they opened, so those quotes now reach the chair's provider too. The chair's input grows,
+  usually by a few thousand tokens. See [PRIVACY.md](./PRIVACY.md). (#378)
 - **A task chair's RESIDUAL RISK section covers more.** It used to list only disputed claims. It now also covers what a
   judge could not verify and any caveat nobody resolved, even one everyone agreed with. "None" is still a valid answer;
   when a chair writes it although a claim could not be verified, the run adds a note naming the claim. The exit code

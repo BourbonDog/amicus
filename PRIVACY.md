@@ -96,9 +96,10 @@ uncommitted edits included; files git does not track are not in it) with `read`,
 tools. A typed `--tree` adds the untracked files git does not ignore. A seat chooses which files to open. The
 file names and file contents its tools return are sent to the provider that seat runs on, in
 addition to the briefing. A seat's review may quote what it opened, and the reviews go to the judges
-and the chair, so quoted text and file names can reach their providers too. What a judge writes with
-its votes, and the reason it gives for a re-vote in a debate, also goes to the chair, on every council run, so anything it quotes from the reviews, the
-material or a file it opened can reach the chair's provider. A seat that also has
+and the chair, so quoted text and file names can reach their providers too. On every council
+run, what a judge writes with its votes, and the reason it gives for a re-vote in a debate, go to the
+chair too, so anything it quotes from the reviews, the material or a file it opened can reach the
+chair's provider. A seat that also has
 `webfetch` or `websearch` (when the run opts in) can put what it read into a web address or a search
 query, which then reaches that web host or search provider. By default, on a review run with a copy, the judges and
 the debate legs can also open files in the copy, with `read`, `glob` and `grep` and no other tools: a
