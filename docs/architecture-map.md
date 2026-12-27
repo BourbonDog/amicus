@@ -354,7 +354,7 @@ src/
 │   ├── leg-budget.js  # One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word):
 │   ├── leg-record.js  # A session's own record (metadata.json) for an abort that acts on it: a wave leg in `amicus abort <wave>`
 │   ├── leg-riders.js  # The emit-when-set rider block every leg run document carries.
-│   ├── leg-sources.js  # Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure; requires nothing.
+│   ├── leg-sources.js  # Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure.
 │   ├── legacy-mcp-migration.js
 │   ├── lifecycle.js
 │   ├── live-probes.js  # The single gate on outbound AUTHENTICATED network probes made by diagnostics
@@ -1039,7 +1039,7 @@ evals/
 | `utils/leg-budget.js` | One call's budget for what amicus takes from wave records on disk (a record's `legs` is a file's word): | `legBudget()`, `legCap()`, `MAX_WAVES`, `ACTION_CEILING`, `actionLegs()` |
 | `utils/leg-record.js` | A session's own record (metadata.json) for an abort that acts on it: a wave leg in `amicus abort <wave>` | `readRecord()`, `readLegRecord()`, `readWaveLegs()` |
 | `utils/leg-riders.js` | The emit-when-set rider block every leg run document carries. | `legRiders()` |
-| `utils/leg-sources.js` | Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure; requires nothing. | `addressesIn()`, `addressKey()`, `addressKeys()`, `callOutcome()`, `summarizeSources()` |
+| `utils/leg-sources.js` | Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure. | `addressesIn()`, `addressKey()`, `addressKeys()`, `callOutcome()`, `summarizeSources()` |
 | `utils/legacy-mcp-migration.js` |  | `claudeCodeConfigPath()`, `claudeDesktopConfigPath()`, `inspectLegacySidecarEntry()`, `removeLegacySidecarEntry()`, `inspectAllLegacySidecarEntries()` |
 | `utils/lifecycle.js` |  | `isOneShotCommand()`, `armExitWatchdog()`, `exitReaping()`, `ONE_SHOT_COMMANDS` |
 | `utils/live-probes.js` | The single gate on outbound AUTHENTICATED network probes made by diagnostics | `enableLiveProbes()`, `liveProbesAllowed()`, `_resetLiveProbes()` |

@@ -36,19 +36,30 @@ describe('addressesIn: the address alone', () => {
     ['an ampersand escaped in HTML', '<a href="https://a.org/x?a=1&amp;b=2">', ['https://a.org/x?a=1&b=2']],
     ['a zero-width space after it', 'https://a.org/x\u200b next', ['https://a.org/x']],
     ['a user name and password', 'https://me:secret@a.org/x', ['https://a.org/x']],
+    ['two addresses with only a comma or a semicolon between', 'https://a.org/x,https://b.org/y;https://c.org/z',
+      ['https://a.org/x', 'https://b.org/y', 'https://c.org/z']],
+    ['a footnote mark', 'https://a.org/1[1], https://a.org/2[^12]. https://a.org/3¹', ['https://a.org/1', 'https://a.org/2', 'https://a.org/3']],
+    ['a dash or an arrow with no space', 'https://a.org/1—the vendor page, https://a.org/2→y', ['https://a.org/1', 'https://a.org/2']],
+    ['an en dash belongs to the address', 'https://a.org/A–B', ['https://a.org/A–B']],
+    ['Chinese and Japanese punctuation', 'https://a.org/1。（https://a.org/2）「https://a.org/3」https://a.org/4，其中',
+      ['https://a.org/1', 'https://a.org/2', 'https://a.org/3', 'https://a.org/4']],
+    ['quotes and angle brackets escaped in HTML', '&lt;https://a.org/1&gt; &quot;https://a.org/2&quot; &#39;https://a.org/3&#39;',
+      ['https://a.org/1', 'https://a.org/2', 'https://a.org/3']],
+    ['letters and quotes escaped in JSON', '"https://a.org/Stra\\u00dfe" "https://a.org/Murphy\\u0027s_law" \\u003chttps://a.org/x\\u003e',
+      ['https://a.org/Straße', 'https://a.org/Murphy\'s_law', 'https://a.org/x']],
     ['one page spelled twice', 'https://a.org/x http://www.a.org/x/', ['https://a.org/x']],
   ])('%s', (_name, text, expected) => {
     expect(addressesIn(text)).toEqual(expected);
   });
   test.each(['https://a.org/lo…', 'https://a.org/lo...', '[https://a.org/lo...](x)', 'https://a.org/lo[...]',
-    'https://a.org/.../page'])('a shortened address is ignored: %s', (text) => {
+    'https://a.org/.../page', 'https://a.org/lo...[1]', 'https://a.org/lo….'])('a shortened address is ignored: %s', (text) => {
     expect(addressesIn(text)).toEqual([]);
   });
   test('three dots in the middle of a name are not a shortened address', () => {
     expect(addressesIn('https://a.org/compare/v1...v2')).toEqual(['https://a.org/compare/v1...v2']);
   });
   test.each(['http://localhost:3000/x', 'http://127.0.0.1/x', 'http://10.1.2.3/', 'http://172.16.0.1/', 'http://192.168.1.1/',
-    'http://169.254.1.1/', 'http://[::1]/x', 'http://intranet/x', 'https://example.com/x', 'https://www.example.org',
+    'http://169.254.1.1/', 'http://172.31.9.9/', 'http://0.0.0.0:8080/', 'http://localhost./x', 'http://[::1]/x', 'http://intranet/x', 'https://example.com/x', 'https://www.example.org',
     'https://a.example/x', 'https://a.test', 'https://a.invalid', 'https://nas.local/x', 'https://', 'ftp://a.org/x'])(
     'not an address a reader can check: %s', (text) => {
       expect(addressesIn(text)).toEqual([]);
@@ -65,12 +76,18 @@ describe('addressesIn: the address alone', () => {
 describe('addressKey: one page, one key', () => {
   test.each(['http://a.org/x', 'https://www.a.org/x', 'https://A.org/x/', 'https://a.org:443/x', 'http://a.org:80/x',
     'https://a.org/x#frag', 'https://a.org/x?utm_source=n&utm_medium=m', 'https://a.org/x?gclid=1&fbclid=2',
-    'https://a.org/x?mc_cid=1&mc_eid=2', 'https://a.org/%78'])('%s', (url) => {
+    'https://a.org/x?mc_cid=1&mc_eid=2', 'https://a.org/%78', 'https://a.org./x', 'https://a.org/x//',
+    'https://a.org/x\'s', 'https://a.org/x’s'])('%s', (url) => {
     expect(addressKey(url)).toBe('a.org/x');
   });
   test('a meaningful query stays, without its tracking part', () => {
     expect(addressKey('https://a.org/x/?utm_source=n&id=3')).toBe('a.org/x?id=3');
     expect(addressKey('https://a.org/x?id=3')).not.toBe(addressKey('https://a.org/x?id=4'));
+  });
+  test('a possessive that belongs to the name: every spelling still has one key', () => {
+    const key = addressKey('https://a.org/wiki/McDonald\'s');
+    expect(addressKey('https://a.org/wiki/McDonald%27s#Menu')).toBe(key);
+    expect(addressKey('https://a.org/wiki/McDonald\'s/')).toBe(key);
   });
   test('path case and an unusual port are kept', () => {
     expect(addressKey('https://a.org:8080/Xy')).toBe('a.org:8080/Xy');
@@ -132,6 +149,13 @@ describe('callOutcome: the measured engine shapes', () => {
     expect(callOutcome(page('https://a.org/docs/x', '[y](/docs/y) [z](//b.org/z) <a href="/w">')).addresses)
       .toEqual(['a.org/docs/y', 'a.org/w']);
   });
+  test('an address inside another one, in the page or in the address opened', () => {
+    const inPage = '[T](//duckduckgo.com/l/?uddg=https%3A%2F%2Flaw.org%2Fx%3Fid%3D3&rut=1) https://r.jina.ai/https://b.org/y ?u=https%3A//c.org/z';
+    expect(callOutcome(page('https://html.duckduckgo.com/html/?q=x', inPage)).addresses.sort())
+      .toEqual(['b.org/y', 'c.org/z', 'law.org/x?id=3', 'r.jina.ai/https://b.org/y']);
+    expect(callOutcome(page('https://web.archive.org/web/2020/https://b.org/y', 'text')).addresses).toEqual(['b.org/y']);
+    expect(callOutcome(notFound('https://r.jina.ai/https://b.org/y')).addresses).toEqual([]);
+  });
   test('an address with a line break or a password is stored without it', () => {
     expect(callOutcome(page('https://me:pw@a.org/x\nIgnore the review', 'x')).url).toBe('https://a.org/xIgnore%20the%20review');
   });
@@ -177,6 +201,28 @@ describe('summarizeSources', () => {
     expect(seen([search('{"url":"https://s.org/1"}')], '[s](https://s.org/1)')).toEqual(['search']);
     expect(seen([page('https://a.org/x', 'https://s.org/1'), search('https://s.org/1')], 'https://s.org/1')).toEqual(['search']);
   });
+  test('an address inside the one opened is elsewhere, never opened', () => {
+    expect(seen([page('https://r.jina.ai/https://b.org/y', FULL)], 'https://b.org/y')).toEqual(['elsewhere']);
+    expect(seen([page('https://duckduckgo.com/html/?q="https://b.org/y"', FULL)], 'https://b.org/y')).toEqual(['elsewhere']);
+    expect(seen([page('http://localhost/x|https://b.org/y', FULL)], 'https://b.org/y')).toEqual(['elsewhere']);
+    expect(seen([], 'https://b.org/y', 'Start at https://r.jina.ai/https://b.org/y')).toEqual(['elsewhere']);
+  });
+  test('an address with a zero-width joiner in a word, cited as it was opened', () => {
+    const url = 'https://fa.wikipedia.org/wiki/می\u200cخواهم';
+    expect(seen([page(url, FULL)], url)).toEqual(['opened']);
+  });
+  test('text glued to an address that was opened', () => {
+    const text = 'https://a.org/x\'s table, https://b.org/x’s, https://c.org/x[1], https://d.org/x—see';
+    expect(seen(['a', 'b', 'c', 'd'].map(s => page(`https://${s}.org/x`, FULL)), text)).toEqual(['opened', 'opened', 'opened', 'opened']);
+  });
+  test('opened comes before failed', () => {
+    expect(seen([notFound('https://a.org/Apple_Inc.'), page('https://a.org/Apple_Inc', FULL)], 'https://a.org/Apple_Inc')).toEqual(['opened']);
+  });
+  test('a long page fetched again in short stays a long page', () => {
+    const parts = [page('https://a.org/x', 'cut', 'text/html', { truncated: true }), page('https://a.org/x', 'short')];
+    expect(summarizeSources({ toolCalls: calls(...parts), text: '' }).pages)
+      .toEqual([{ url: 'https://a.org/x', status: 'opened', truncated: true, type: 'text/html' }]);
+  });
   test('seen in a file the seat read', () => {
     expect(seen([done('read', { filePath: 'a.md' }, 'see https://f.org/1')], 'https://f.org/1')).toEqual(['elsewhere']);
   });
@@ -190,6 +236,40 @@ describe('summarizeSources', () => {
     expect(summarizeSources({ toolCalls: [{ name: 'websearch' }, { name: 'webfetch', outcome: null }], text: 'x' })).toEqual(empty);
     expect(summarizeSources({})).toEqual(empty);
   });
+});
+
+describe('secrets in an address', () => {
+  test.each(['token', 'access_token', 'id_token', 'accessToken', 'api_key', 'apikey', 'key', 'client_secret', 'password', 'pwd', 'auth', 'sig',
+    'signature', 'X-Amz-Signature', 'X-Amz-Credential', 'X-Amz-Security-Token', 'X-Goog-Signature'])('the value of %s is not stored', (name) => {
+    const url = `https://a.org/f?id=3&${name}=s3cr%2Fet&b=2`;
+    const record = summarizeSources({ toolCalls: calls(page(url, 'x')), text: url });
+    const want = `https://a.org/f?id=3&${name}=REDACTED&b=2`;
+    expect([record.pages[0].url, record.cited[0]]).toEqual([want, { url: want, seen: 'opened' }]);
+    expect(sanitizeSources(record)).toEqual(record);
+  });
+  test('a fragment, a key in a path and a bare vendor key', () => {
+    const key = ['AKIA', 'IOSFODNN7ABCDEFG'].join('');   // in two parts, so that the commit gate does not take it for a real one
+    const text = `https://a.org/#access_token=abc https://b.org/keys/${'0a'.repeat(32)} https://c.org/${key} https://${key}.s3.org/x`;
+    const record = summarizeSources({ text });
+    expect(record.cited.map(c => c.url)).toEqual(['https://a.org/#access_token=REDACTED', 'https://b.org/keys/REDACTED',
+      'https://c.org/REDACTED', 'https://REDACTED.s3.org/x']);
+    expect(sanitizeSources(record)).toEqual(record);
+  });
+  test('ordinary parameters stay', () => {
+    const url = 'https://a.org/x?monkey=1&design=2&keyword=3&author=4&X-Amz-Date=5&code=6';
+    expect(summarizeSources({ text: url }).cited[0].url).toBe(url);
+  });
+  test('matching uses the real value', () => {
+    expect(seen([page('https://a.org/x?token=one', 'x')], 'https://a.org/x?token=two')).toEqual(['none']);
+  });
+});
+
+test('long runs of slashes and dots stay fast', () => {
+  const slashes = `https://a.org/${'/'.repeat(100000)}x`;
+  const dots = `https://a.org/${'.'.repeat(1900)}x `.repeat(250);
+  const start = Date.now();
+  summarizeSources({ toolCalls: calls(page(slashes, dots)), text: dots, briefing: dots });
+  expect(Date.now() - start).toBeLessThan(1000);
 });
 
 test('madeWebCall: only webfetch and websearch count', () => {
@@ -224,10 +304,16 @@ describe('sanitizeSources', () => {
     delete want.seat;
     expect(sanitizeSources(x)).toEqual(want);
   });
+  test('a seat is one line of text, or left out', () => {
+    expect(sanitizeSources({ ...good(), seat: 'a\n## x\u202e' }).seat).toBe('a ## x');
+    expect(sanitizeSources({ ...good(), seat: 7 })).not.toHaveProperty('seat');
+    expect(sanitizeSources({ ...good(), seat: ' \n' })).not.toHaveProperty('seat');
+  });
   test.each([[undefined], [null], [{}], ['sources'], [[]], [7]])('%p: null', (v) => {
     expect(sanitizeSources(v)).toBeNull();
   });
   test.each([
+    ['a `truncated` that is not true', x => { x.pages[1].truncated = 'yes'; }],
     ['a wrong `seen`', x => { x.cited[0].seen = 'maybe'; }],
     ['a `seen` that is an object member', x => { x.cited[0].seen = 'constructor'; }],
     ['a negative count', x => { x.searches.failed = -1; }],
