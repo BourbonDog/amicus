@@ -49,6 +49,11 @@ process.env.AMICUS_ENV_DIR = scratch;
 // Behind these pins, src/utils/test-write-guard.js refuses the real default folders inside a test run.
 process.env.AMICUS_MACHINE_TOKEN_DIR = path.join(scratch, 'machine-token');
 
+// The engine's own search variables (src/utils/web-search.js) decide what a council task run may do: one exported in
+// the developer's shell must never reach a unit test. A test that needs one sets it after this runs.
+for (const name of ['OPENCODE_ENABLE_PARALLEL', 'OPENCODE_EXPERIMENTAL_PARALLEL', 'OPENCODE_ENABLE_EXA', 'OPENCODE_EXPERIMENTAL_EXA',
+  'OPENCODE_EXPERIMENTAL', 'OPENCODE_WEBSEARCH_PROVIDER']) { delete process.env[name]; }
+
 // No unit test may send a real signal to any process: process.kill passes a probe (signal 0, which
 // delivers nothing) through and refuses every other signal, unless a test has replaced it with its own
 // mock (jest.spyOn), which then sees every call. The pids in fixtures are numbers that may name real

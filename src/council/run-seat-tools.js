@@ -39,12 +39,12 @@
 function seatIntentOf(o) { return o.intent === 'task' ? 'task' : undefined; }
 
 /**
- * Decide the run's seat-tools policy before the server starts. Pure except for
- * the two lazy `require`s (seat-tools.js, project-root-allowlist.js), which
- * carry no state of their own.
+ * Decide the run's seat-tools policy before the server starts. Its lazy
+ * `require`s carry no state of their own; the one setting it reads is the web
+ * search one (seat-web-search.js, #376).
  * @param {{agent?: string, intent?: string, tools?: string[], runDir: string, project: string}} o
  * @returns {{error: {code: string, message: string, reason: string}}|{error: null, seatTools: string[],
- *   seatToolsLocal: boolean, councilAgents: object|null}}
+ *   seatToolsLocal: boolean, councilAgents: object|null, webSearch: {service: string|null, problem: string|null}|null}}
  */
 function preflightSeatTools(o) {
   const seatTools = require('./seat-tools');
@@ -78,11 +78,14 @@ function preflightSeatTools(o) {
   // by run-tools.test.js's "--agent Build short-circuits resolveSeatTools
   // even under task intent" case — review intent alone can't tell the
   // short-circuit apart from an unconditional resolveSeatTools call (both
-  // give `tools: []`), only the task default (`['webfetch']`) can.
+  // give `tools: []`), only the task default (`webfetch`, #376: and `websearch`) can.
+  // #376: settled once per run (a restarted gate keeps `o.webSearch`), never under --agent. Named mutants "AGENTSEARCHES", "SETTINGREREAD", "TYPEDUNREFUSED": tests/council/web-search-default.test.js.
+  const webSearch = o.agent ? null : o.webSearch || require('./seat-web-search').settleWebSearch(o);
   const seatPolicy = o.agent
     ? { ok: true, tools: [], local: false }
-    : seatTools.resolveSeatTools({ intent: seatIntentOf(o), optIn: require('./seat-dir').seatOptIn(o, Array.isArray(o.tools) ? o.tools : []) });
+    : seatTools.resolveSeatTools({ intent: seatIntentOf(o), optIn: require('./seat-dir').seatOptIn(o, Array.isArray(o.tools) ? o.tools : []), webSearch: !!webSearch.service });
   if (!seatPolicy.ok) { return { error: { code: seatPolicy.code, message: `Error: ${seatPolicy.message}`, reason: "the seats' tool settings were not accepted" } }; }
+  if (webSearch && webSearch.refusal) { return { error: { code: 'BAD_ARGS', message: `Error: ${webSearch.refusal}`, reason: 'web search is off' } }; }
   if (require('./seat-dir').seatsReadLive({ seatToolsLocal: seatPolicy.local, tree: o.tree })) { // #307: a tree run's placement rule is seat-dir.js :: treeRefusal
     // Defensive refusal: with a local tool and a falsy o.project,
     // isPathInside(runDir, undefined) is false, so the placement rule below
@@ -134,7 +137,7 @@ function preflightSeatTools(o) {
   return {
     error: null,
     seatTools: seatPolicy.tools,
-    seatToolsLocal: seatPolicy.local,
+    seatToolsLocal: seatPolicy.local, webSearch,
     councilAgents: o.agent ? null : seatTools.buildCouncilAgents({ tools: seatPolicy.tools, judgeTools: o.judgeTree ? require('./judge-tree').judgeToolIds() : null }), // #307 step 4
   };
 }
@@ -169,7 +172,7 @@ function preflightSeatTools(o) {
  *    against council-seat/council-support's (and council-judge's) rules
  *    (run-seat-tools-verify.js :: verifyAgentRendering). Named mutant
  *    TRIPWIREOFF: skipping this whole block leaves a widened agent undetected.
- * @param {object} o intent/tools/seatTools/seatToolsLocal/councilAgents/runDir/project
+ * @param {object} o intent/tools/seatTools/seatToolsLocal/councilAgents/webSearch/runDir/project
  * @param {{serverClient: object}|null} sharedServer
  * @param {{listEngineToolIdsFn?: Function, listEngineAgentsFn?: Function,
  *   launchers?: object}} deps test seams; `launchers` gates `canVerify` (see above)
@@ -209,7 +212,7 @@ async function validateSeatToolsAgainstEngine(o, sharedServer, deps = {}) {
       // and unchanged by this check, so `checked.tools`/`checked.local` are
       // deliberately discarded here — only `checked.ok` (declared-id
       // refusals, now over the default too) is consulted.
-      const checked = seatTools.resolveSeatTools({ intent: seatIntentOf(o), optIn: require('./seat-dir').seatOptIn(o, o.tools || []), declaredIds: declared });
+      const checked = seatTools.resolveSeatTools({ intent: seatIntentOf(o), optIn: require('./seat-dir').seatOptIn(o, o.tools || []), declaredIds: declared, webSearch: !!(o.webSearch && o.webSearch.service) });
       if (!checked.ok) { return { error: { code: checked.code, message: `Error: ${checked.message}`, reason: checked.reason || "the run's engine does not offer a tool the seats need" } }; }
     }
   }

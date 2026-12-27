@@ -99,6 +99,7 @@ src/
 │   ├── run.js
 │   ├── seat-dir.js  # The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5).
 │   ├── seat-tools.js
+│   ├── seat-web-search.js  # Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this
 │   ├── seats.js
 │   ├── stage1-bind.js
 │   ├── street-cred.js
@@ -793,6 +794,7 @@ evals/
 | `council/run.js` |  | `runCouncil()`, `pickFallbackChair()`, `SIGNAL_EXIT` |
 | `council/seat-dir.js` | The one place the engine reads which folder a Stage-1 seat is pointed at (#307 step 3a, Task 5). | `TREE_SEAT_SENTENCE_NEUTRAL()`, `treeSeatSentence()`, `treeSourceOf()`, `TREE_TOOL_IDS`, `seatDirectory()` |
 | `council/seat-tools.js` |  | `REFUSED_TOOL_IDS`, `REMOTE_TOOL_IDS`, `NON_LOCAL_TOOL_IDS`, `SEAT_READ_DENY_PATTERNS`, `defaultToolsFor()` |
+| `council/seat-web-search.js` | Whether THIS council run's seats may search the web (#376, #375). The setting itself is utils/web-search.js's; this | `hasHostedModel()`, `settleWebSearch()`, `webSearchLine()`, `webSearchRecord()`, `mcpWebSearch()` |
 | `council/seats.js` |  | `buildSeats()`, `roleAt()`, `bindSeats()`, `artifactName()`, `displayName()` |
 | `council/stage1-bind.js` |  | `bindStage1Waves()`, `orphanLegNote()`, `missingSeatDeadWave()`, `bindPaddedWave()` |
 | `council/street-cred.js` |  | `computeStreetCred()`, `rankPositions()`, `credSeats()` |

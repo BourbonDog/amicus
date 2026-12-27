@@ -652,7 +652,7 @@ function getTools() {
         'default and is never stored.'
       ),
       tools: z.array(z.string().min(1)).max(12).optional().describe(
-        'Tool ids stage-1 seats may use, by the engine\'s own ids (task mode defaults to webfetch, review to none). ' +
+        'Tool ids stage-1 seats may use, by the engine\'s own ids (task mode defaults to webfetch and websearch (when web search is on), review to none). ' +
         'A review run in a git repository already gives seats read, glob and grep on a copy of the repository (see tree). ' +
         'Over MCP the only tools you can add are ones that never touch local files (webfetch, websearch, todowrite); ' +
         'read, grep, glob and bash on the live project folder are refused here. task, skill, question, invalid, edit, write and ' +

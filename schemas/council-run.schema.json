@@ -33,6 +33,7 @@
     "completedAt": { "type": "string", "description": "Set when the run ends (src/council/run-finalize.js); absent while it runs." },
     "intent": { "const": "task", "description": "Written only on a task run; a review run has no intent key." },
     "seatTools": { "type": "array", "items": { "type": "string" }, "description": "Emit-when-non-empty (src/council/run.js)." },
+    "webSearch": { "enum": ["parallel", "exa"], "description": "The web search service the seats could use. Present only when a seat has the websearch tool (src/council/seat-web-search.js)." },
     "agentOverride": { "type": "string", "description": "Emit-when-set (src/council/run.js)." },
     "bench": { "type": "array", "items": { "type": "string" } },
     "chair": { "type": "string" },

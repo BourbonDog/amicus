@@ -682,9 +682,10 @@ Subcommands for 'council':
                                 --intent task marks a task-mode run (v4.9);
                                 review is the default and is never stored.
                                 --tools <a,b,c> opts stage-1 seats into tools by the
-                                engine's own ids (task mode defaults to webfetch,
-                                review to none); task, skill, edit, write,
-                                apply_patch, question and invalid are refused.
+                                engine's own ids (task mode defaults to webfetch and
+                                websearch (when web search is on), review to none);
+                                task, skill, edit, write, apply_patch, question and
+                                invalid are refused.
                                 A local tool (read, grep, glob, bash) needs --out-dir OUTSIDE
                                 the project tree. read is denied exactly the
                                 names .env, .env.* and .envrc at the engine

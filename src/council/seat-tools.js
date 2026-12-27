@@ -9,7 +9,8 @@
  * a stage-1 seat reached for a tool it did not need (gemini grep/glob over the
  * global install, cohere `task {}`). Tool access is a property of the RUN, set
  * by the caller according to whether the seat must go and get its material
- * (§2.1): task mode defaults to `webfetch`, review to nothing, `--tools` opts
+ * (§2.1): task mode defaults to `webfetch` (and `websearch` when search is on,
+ * #376: seat-web-search.js), review to nothing, `--tools` opts
  * more in, and two ids are never available to a headless seat without the
  * `--agent` override. This module is pure: it decides, and builds the two agent
  * configs the run's OpenCode server registers (run-server.js). Nothing here
@@ -66,9 +67,10 @@ function agentToolsConflict(agent, tools) {
 const ESCAPE_HATCH = '--agent Build';
 const ID_SHAPE = /^[a-z][a-z0-9_]*$/;
 
-/** @param {'task'|undefined} intent @returns {string[]} */
-function defaultToolsFor(intent) {
-  return intent === 'task' ? ['webfetch'] : [];
+/** @param {'task'|undefined} intent @param {{webSearch?: boolean}} [opts] whether this run's seats may search @returns {string[]} */
+function defaultToolsFor(intent, { webSearch = false } = {}) {
+  if (intent !== 'task') { return []; }
+  return webSearch ? ['webfetch', 'websearch'] : ['webfetch'];
 }
 
 /**
@@ -184,13 +186,13 @@ function resolveRemoteOnlyTools(input, intent) {
 }
 
 /**
- * Decide the seat's tool list: `defaultToolsFor(intent) ∪ optIn`, minus nothing —
+ * Decide the seat's tool list: `defaultToolsFor(intent, {webSearch}) ∪ optIn`, minus nothing —
  * a refused, malformed, or unknown id fails the whole run BEFORE any spend.
- * @param {{intent?: 'task'|undefined, optIn?: string[], declaredIds?: string[]|null}} args
+ * @param {{intent?: 'task'|undefined, optIn?: string[], declaredIds?: string[]|null, webSearch?: boolean}} args
  *   `declaredIds` null/absent = the engine has not been asked yet (shape + refusals only).
  * @returns {{ok: true, tools: string[], local: boolean}|{ok: false, code: 'BAD_ARGS', message: string}}
  */
-function resolveSeatTools({ intent, optIn = [], declaredIds = null } = {}) {
+function resolveSeatTools({ intent, optIn = [], declaredIds = null, webSearch = false } = {}) {
   if (!Array.isArray(optIn)) { return { ok: false, code: 'BAD_ARGS', message: `--tools must be a list of tool ids (got ${typeof optIn})` }; }
   // Normalize + shape-check optIn BEFORE anything else, so a door that never goes
   // through parseToolsFlag (an MCP arg array, a config list) reaches the same gates
@@ -202,7 +204,7 @@ function resolveSeatTools({ intent, optIn = [], declaredIds = null } = {}) {
   const normalizedOptIn = normalizeIds(optIn);
   const shapeError = shapeErrorFor(normalizedOptIn);
   if (shapeError) { return { ok: false, code: 'BAD_ARGS', message: shapeError }; }
-  const requested = [...new Set([...defaultToolsFor(intent), ...normalizedOptIn])];
+  const requested = [...new Set([...defaultToolsFor(intent, { webSearch }), ...normalizedOptIn])];
   const refusal = refusalFor(requested, intent);
   if (refusal) { return refusal; }
   if (Array.isArray(declaredIds)) {
@@ -236,11 +238,12 @@ function seatToolsSentence(tools, kind, { agent } = {}) {
   }
   if (!tools || !tools.length) { return `${CHAIR_NO_TOOLS_LEAD}${kind}.`; }
   const forbid = isLocal(tools) ? '' : ' — do not attempt to read files, search directories, or run commands';
+  const searchFirst = tools.includes('webfetch') && tools.includes('websearch') ? ' Search before you fetch; do not guess web addresses.' : '';
   return `Your tools: ${tools.join(', ')}. You have no others${forbid}; if research is incomplete, ` +
-    'say so in the deliverable rather than leave it unwritten.';
+    `say so in the deliverable rather than leave it unwritten.${searchFirst}`;
 }
 
 module.exports = {
   REFUSED_TOOL_IDS, REMOTE_TOOL_IDS: NON_LOCAL_TOOL_IDS, NON_LOCAL_TOOL_IDS, SEAT_READ_DENY_PATTERNS, defaultToolsFor,
-  parseToolsFlag, resolveSeatTools, resolveRemoteOnlyTools, buildCouncilAgents, seatToolsSentence, isLocal, agentToolsConflict,
+  parseToolsFlag, normalizeIds, resolveSeatTools, resolveRemoteOnlyTools, buildCouncilAgents, seatToolsSentence, isLocal, agentToolsConflict,
 };

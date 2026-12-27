@@ -71,7 +71,7 @@ async function releaseServer(o, g) {
 }
 
 /**
- * @param {object} o runCouncil's options (mutated: seatTools, seatToolsLocal, councilAgents; `tree` dropped on a fallback)
+ * @param {object} o runCouncil's options (mutated: seatTools, seatToolsLocal, councilAgents, webSearch; `tree` dropped on a fallback)
  * @param {object} deps runCouncil's deps (launchers, the server and lister seams; treeNotice: tests)
  * @param {object} degrade the run's degrade sink, for acquireRunServer
  * @returns {Promise<{error: object|null, sharedServer: object|null}>} the caller owns (and releases) `sharedServer`
@@ -111,7 +111,7 @@ async function gateBody(o, deps, degrade, own) {
     if (no) { return { error: { code: 'BAD_ARGS', message: `Error: ${no.sentence}`, reason: no.reason }, sharedServer: null, acquired: false }; }
     const st = rst.preflightSeatTools(o);
     if (st.error) { return { error: st.error, sharedServer: null, acquired: false }; }
-    Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents });
+    Object.assign(o, { seatTools: st.seatTools, seatToolsLocal: st.seatToolsLocal, councilAgents: st.councilAgents, webSearch: st.webSearch });
     const shared = deps.launchers ? null : await server.acquireRunServer({ ...o, degrade: sink }, { ...deps, routeNoticesSeen: seen });
     // #322: a throw from here on leaves the acquired server running; release it (and its record, R15) and rethrow as it is.
     let ev;
@@ -175,6 +175,9 @@ async function gateBody(o, deps, degrade, own) {
   // A2/C3: the copy is announced only now that the engine door has accepted it. Named mutant ANNOUNCEBEFOREDOOR lives in
   // cli-council-run-tree.js (print the notices before fn() again).
   if (!gate.error && !signalled() && o.tree && typeof o.tree.announce === 'function') { o.tree.announce(); }
+  // #376: the run's one line about web search, once, only for a gate that passed. Named mutant "NOTICEBEFOREDOOR": drop `!gate.error &&`; reddens tests/council/web-search-default.test.js "a refused gate says nothing about search".
+  const searchLine = !gate.error && !signalled() ? require('./seat-web-search').webSearchLine(o) : null;
+  if (searchLine) { say(searchLine); }
   return { error: gate.error, sharedServer: gate.sharedServer };
 }
 
