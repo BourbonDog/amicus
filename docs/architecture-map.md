@@ -31,6 +31,7 @@ src/
 │   ├── briefings-task.js
 │   ├── briefings.js
 │   ├── chair-fallback.js
+│   ├── chair-packet-file.js  # Builds the chair packet from a run's records and writes `chair-packet.md`. Moved whole out of ./run-assemble, which
 │   ├── council-agents.js
 │   ├── coverage-tree.js
 │   ├── coverage.js
@@ -42,6 +43,7 @@ src/
 │   ├── findings-repair-engine.js
 │   ├── findings.js
 │   ├── judge-material-note.js
+│   ├── judge-notes.js  # What a judge wrote beside its votes, for the chair (issue 378). The chair used to get the votes alone, so a caveat every
 │   ├── judge-tree.js
 │   ├── launch-check-text.js  # The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here
 │   ├── launch-refusal.js  # Issue 328: records in run.json why the CLI child refused a council run.
@@ -726,6 +728,7 @@ evals/
 | `council/briefings-task.js` |  | `TASK_ANTI_SYCOPHANCY_CLAUSE`, `TASK_FINDINGS_JSON_SHAPE`, `TASK_FINDINGS_CONTRACT`, `buildTaskSeatBriefing()`, `buildTaskCriticBriefing()` |
 | `council/briefings.js` |  | `ANTI_SYCOPHANCY_CLAUSE`, `FINDINGS_CONTRACT`, `FINDINGS_JSON_SHAPE`, `FINDINGS_TWO_PART_FRAMING`, `buildSeatBriefing()` |
 | `council/chair-fallback.js` |  | `pickFallbackChair()`, `classifyChairAttempt()` |
+| `council/chair-packet-file.js` | Builds the chair packet from a run's records and writes `chair-packet.md`. Moved whole out of ./run-assemble, which | `buildChairPacketFile()` |
 | `council/council-agents.js` |  | `buildCouncilAgents()`, `SEAT_READ_DENY_PATTERNS` |
 | `council/coverage-tree.js` |  | `sanitizeTree()`, `treeSeatsClause()`, `treeUnavailableClause()` |
 | `council/coverage.js` |  | `verdictCoverageOpts()`, `headerField()`, `readCoverageFile()`, `checkDeclared()`, `buildCoverage()` |
@@ -735,8 +738,9 @@ evals/
 | `council/fallback-skipped-note.js` | #307 council r2, fix round 1 (B-I2): the council's note for the fallback substitutes the fan-out did not launch: one | `fallbackSkippedNotes()` |
 | `council/findings-lost-note.js` |  | `findingsLostNote()`, `noteFindingsLost()` |
 | `council/findings-repair-engine.js` |  | `repairEngineFor()` |
-| `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `countAttemptedFindings()` |
+| `council/findings.js` |  | `validateFindings()`, `buildValidateDoc()`, `SEVERITIES`, `lastJsonBlock()`, `findJsonBlock()` |
 | `council/judge-material-note.js` |  | `judgeMaterialCutNote()` |
+| `council/judge-notes.js` | What a judge wrote beside its votes, for the chair (issue 378). The chair used to get the votes alone, so a caveat every | `JUDGE_NOTES_CAP_CHARS`, `judgeProse()`, `judgeNotesSection()` |
 | `council/judge-tree.js` |  | `TREE_JUDGES_DEFAULT`, `judgeTreeWanted()`, `settleJudgeTree()`, `judgeToolIds()`, `dropJudgeTree()` |
 | `council/launch-check-text.js` | The refusals of the engine-rendered verification (run-seat-tools.js :: validateSeatToolsAgainstEngine), kept here | `renderMismatchMessage()`, `renderMismatchReason()` |
 | `council/launch-refusal.js` | Issue 328: records in run.json why the CLI child refused a council run. | `recordRefusal()`, `withRefusalRecord()` |

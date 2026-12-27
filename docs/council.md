@@ -330,6 +330,12 @@ seat identity exists to prevent. If such a name collides with another seat's own
 when one alias sanitizes onto another seat's filename — neither is attributed and the run-integrity
 banner names both claimants.
 
+**What the chair reads.** `chair-packet.md` holds the reviews, the rankings, each judge's vote on each
+finding, and what each judge wrote with its votes: the text of its `judge-<seat>.md` without the
+votes block, up to 25,000 characters per judge (a longer one is cut, and a line says so). Only judges
+whose votes count are included, and a judge that wrote nothing but the block has no notes. The judges
+knew the reviews by letter, so the packet says which model each letter is.
+
 Two more files appear when the run was started through **`amicus_council_run`** rather than the
 CLI, both written by the MCP handler before it spawns the engine:
 
@@ -1056,8 +1062,8 @@ judge may open files it did not open as a seat. The file names and file contents
 go to the provider that judge runs on; a debate leg's go to the provider of the model it runs on. A
 debate defence leg's written argument, which may quote a file it opened, goes to the judges that
 re-vote on its finding (in `revote-bundle.md`), and a claim it amends also goes to the chair (in the
-chair packet's debate outcomes), so that text can reach their providers too. A judge's own votes
-reach the chair as verdicts and rankings only, with no reasons. A
+chair packet's debate outcomes), so that text can reach their providers too. What a judge writes with
+its votes goes to the chair too, so a file it quotes there can reach the chair's provider. A
 judge or debate leg never has `webfetch` or `websearch`, whatever the seats were given. With
 fallback on (`--fallback`, or `fallbacks.enabled`; off by default), a judge whose model fails on a
 rate limit or an overload can be replaced by another model from its fallback chain. That model may

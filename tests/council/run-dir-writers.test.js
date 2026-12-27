@@ -249,7 +249,7 @@ describe('the MCP door (amicus_council_run outDir): resolved physically, and ref
  * so a bare write added to one of them later is caught here.
  */
 const WRITERS = ['src/mcp-council-run.js', 'src/council/run.js', 'src/council/run-launch.js', 'src/council/run-verdict-files.js',
-  'src/council/run-assemble.js', 'src/council/run-stage2.js', 'src/council/run-stage2-judge.js', 'src/council/run-debate.js',
+  'src/council/run-assemble.js', 'src/council/chair-packet-file.js', 'src/council/run-stage2.js', 'src/council/run-stage2-judge.js', 'src/council/run-debate.js',
   'src/council/run-debate-stage.js', 'src/council/run-debate-revote.js', 'src/cli-handlers-council.js', 'src/observe/events.js',
   // session directories (tests/session-dir-writers.test.js observes each)
   'src/mcp-server.js', 'src/mcp-debug-log.js', 'src/sidecar/conversation-mirror.js', 'src/sidecar/session-utils.js',

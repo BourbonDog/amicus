@@ -277,7 +277,7 @@ async function runCouncil(options, deps = {}) {
 
     const packet = asm.buildChairPacketFile({
       runDir: o.runDir, reviews: s1.reviews, claudeReview, date: o.date,
-      tallyInput: debatedInput, record: debatedRecord, debateOutcomes,
+      tallyInput: debatedInput, record: debatedRecord, debateOutcomes, judgeResults: s2.judgeResults, labels,
     });
 
     const chairRes = await runChair(ctx, {

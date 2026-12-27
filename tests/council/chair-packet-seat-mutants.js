@@ -4,7 +4,7 @@
 // why each set is the size it is. Five mutants: four on
 // src/council/briefings-chair.js :: buildChairPacket and
 // src/council/briefings-chair.js :: seatKeyedOrder, one on
-// src/council/run-assemble.js :: buildChairPacketFile.
+// src/council/chair-packet-file.js :: buildChairPacketFile.
 //
 // ⚠️ NOT A JEST SUITE, AND NOT MEANT TO BECOME ONE. jest.config.js :: testMatch
 // collects **/tests/**/*.test.js only, so nothing here is loaded and the suite
@@ -136,7 +136,7 @@
   // orderSeats slot is a bare null keeps the whole group") FLATTIE falls through
   // to `slot` and agrees exactly. If you widen the tie fixture, re-run this.
 
-// ── on src/council/run-assemble.js :: buildChairPacketFile ───────────────────
+// ── on src/council/chair-packet-file.js :: buildChairPacketFile ───────────────────
 
   // Named mutant "HDRSEATFWD" (header seat forward): forward the seat
   // UNCONDITIONALLY through the packet's review projection —

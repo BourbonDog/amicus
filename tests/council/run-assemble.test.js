@@ -784,7 +784,7 @@ describe('artifact emission', () => {
 // forwards, emit-when-cut: `finish: 'length'` on the leg becomes `cut: true` on the
 // projected review, and every other leg shape projects exactly as it did before, so
 // an uncut bench's packet is byte-identical. Named mutant: CUTDROPPED (drop the
-// `cut` spread from run-assemble.js :: buildChairPacketFile's projection).
+// `cut` spread from chair-packet-file.js :: buildChairPacketFile's projection).
 describe('#218 PR 3 (council #232 r2 B1) — the projection forwards a cut leg', () => {
   const TIERS = { Confirmed: 0, Contested: 0, Singleton: 0, Disputed: 0 };
 

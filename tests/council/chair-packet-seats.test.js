@@ -8,7 +8,7 @@
 //
 // Natural home re-derived (the brief proposed briefings-stage2.test.js): the item
 // spans TWO layers — the rendering in `briefings-chair.js :: buildChairPacket` and
-// the seat forward in `run-assemble.js :: buildChairPacketFile` — and the
+// the seat forward in `chair-packet-file.js :: buildChairPacketFile` — and the
 // byte-identity invariant is only provable across both. A single-item file follows
 // the precedent of r8-surfaced.test.js / run-raiserseat-call.test.js.
 //
@@ -111,7 +111,7 @@ describe('SI-25 R25-2 — byte-identical output on a unique-alias bench', () => 
   });
 
   test("the Claude review has no seat at all and still renders 'Review by claude'", () => {
-    // §0.3: run-assemble.js concatenates it as `{ model: 'claude', text }`. The
+    // §0.3: chair-packet-file.js concatenates it as `{ model: 'claude', text }`. The
     // fallback is load-bearing here, not defensive.
     const packet = buildChairPacket({
       reviews: [{ model: 'gemini', text: 'G.', seat: seats[0] }, { model: 'claude', text: 'C.' }],

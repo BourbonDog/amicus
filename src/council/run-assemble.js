@@ -9,7 +9,7 @@
  * included, chair excluded — runType 'headless'), runStats rows copied
  * verbatim from leg docs, the tally half of the run-dir artifact set
  * (tally-input.json, tally.json — the verdict half moved to
- * ./run-verdict-files and is re-exported below), the chair packet,
+ * ./run-verdict-files and is re-exported below, like ./chair-packet-file's),
  * v4.1 §4.4 pre-flight validation of the file-sourced Claude review
  * (preflightClaudeReview — the reserved-seat/chair/critic guards), its review-N+1
  * labelling (labelClaudeReview), and its synthesized null-usage runStats row
@@ -239,57 +239,9 @@ function writeTallyFiles({ runDir, tallyInput, record }) {
     JSON.stringify(record, null, 2), { mode: 0o600 });
 }
 
-/**
- * Build the chair packet and persist it as `chair-packet.md`. Lifted verbatim
- * out of run.js for the 300-line gate (v4.4.1 Task 0.5) — same composition,
- * same debate addendum, same file write.
- * @param {{runDir: string, reviews: Array, claudeReview: object|null,
- *   tallyInput: object, record: object, debateOutcomes: Array|null, date: string}} args
- *   `tallyInput`/`record` are the DEBATED ones when --debate ran, the
- *   provisional pair otherwise (run.js keeps that sequencing).
- * @returns {string} the packet text (run.js hands it straight to runChair)
- */
-function buildChairPacketFile({ runDir, reviews, claudeReview, tallyInput, record, debateOutcomes, date }) {
-  const { buildChairPacket } = require('./briefings-stage2');
-  const { buildDebateAddendum } = require('./briefings-debate');
-  const packet = buildChairPacket({
-    // §4.4: the chair sees Claude's de-anonymized review like any other; it casts
-    // no rankings/adjudications, so it appears ONLY as one more review block.
-    // The projection is DELIBERATE — it drops findings/conformance/role/leg;
-    // `cut` (r2 B1) is the one leg fact forwarded, emit-when-cut. v4.8
-    // SI-25 adds `seat`, ⚠️ EMIT-WHEN-DIFFERENT like rankings/adjudications above:
-    // `r.model` is the leg's `modelInput || model`, which falls back to the RESOLVED
-    // id, so an unconditional forward breaks §4.2 byte identity on a NO-TWIN bench.
-    // Mutant: tests/council/chair-packet-seat-mutants.js :: HDRSEATFWD.
-    // ⚠️ The Claude review keeps NO seat and renders `claude` via the fallback.
-    // #218 PR 3 (council #232 r2 B1): a review the provider cut at the output
-    // reservation is MARKED for the chair, emit-when-cut so an uncut bench's
-    // packet stays byte-identical. Named mutant "CUTDROPPED".
-    reviews: reviews.map(r => ({ model: r.model, text: r.text,
-      ...(r.seat && r.seat.id !== r.seat.alias ? { seat: r.seat } : {}),
-      ...(r.leg && r.leg.finish === 'length' ? { cut: true } : {}) }))
-      .concat(claudeReview ? [{ model: 'claude', text: claudeReview.text }] : []),
-    rankings: tallyInput.rankings,
-    adjudications: tallyInput.adjudications,
-    // v4.8 PR5a T7: `record` is the TALLIED record, so its findings already carry
-    // tally.js's R8 stamp. Passing the array the packet already has access to costs one
-    // line here and keeps every rendering decision in briefings-chair.js.
-    findings: record.findings,
-    tierCounts: record.tierCounts, date,
-    // v4.9 W7: the chair's intent is READ OFF the tallied record's meta rather than
-    // added to this signature — run.js already stamps meta.intent emit-when-'task'
-    // (run.js :: runCouncil's mkInput), and both the provisional and the debated
-    // record inherit it by spread. A record with no meta at all (hand-assembled
-    // input, and every pre-W7 caller) composes the review packet.
-    ...(record.meta && record.meta.intent === 'task' ? { intent: 'task' } : {}),
-  }) + (debateOutcomes ? '\n\n' + buildDebateAddendum({ outcomes: debateOutcomes }) : '');
-  require('../utils/run-file-write').writeRunFile(path.join(runDir, 'chair-packet.md'), packet, { mode: 0o600 });
-  return packet;
-}
-
 module.exports = {
   buildRunStatsEntry, worseConformance, buildTallyInput, writeTallyFiles, writeVerdictFiles,
-  buildChairPacketFile,
+  buildChairPacketFile: require('./chair-packet-file').buildChairPacketFile, // moved there; re-exported so asm.buildChairPacketFile(...) still works
   preflightClaudeReview, labelClaudeReview, claudeRunStatsRow, CLAUDE_SEAT,
   preflightSeats,
   // Exported for ledger.js's drift guard only (v4.8 PR4b council A1): ledger.js

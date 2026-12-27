@@ -48,6 +48,7 @@ const { artifactName } = require('./seats');
 const { judgeDeadNote, promotedJudgeNote } = require('./run-stage2-notes');
 const { isPromotedLeg } = require('./promoted');
 const { judgeLaunchOpt, judgesReadNow, judgesReadAfter } = require('./judge-tree');
+const { judgeProse } = require('./judge-notes');
 
 /**
  * Adjudicate ONE judge leg: artifact, parse, bounded repair/relaunch, note, and
@@ -100,6 +101,9 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
   // fewer votes and a finding's basis counts can flip its tier.
   // #257 R-X32: a promoted summary is deliberation — it never becomes `judging` and never rides a repair prompt (named mutant "JUDGEREPAIRCARRIESREASONING").
   let judging = isPromotedLeg(leg) ? '' : (leg.summary || '');
+  // The text `judge-<seat>.md` holds, for the chair's notes (378): a repair reply is only a votes block, so it never replaces it.
+  // Named mutant "NOTESFROMREPAIR": judgeProse(judging) at the push below; reddens tests/council/judge-notes.test.js "a repaired judge keeps the notes of its own reply".
+  let ownText = judging;
   // #257 C4 (council round 3): ONE explicit state for "the loop ended without a
   // usable adjudication, and THIS is why" — replacing the old encoding, which
   // spread the same fact over a `relaunch` enum, `attempts`, and a three-conjunct
@@ -166,7 +170,7 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
     if (out.trim()) { judging = out; usedWaveId = waveId; } // #257 R-X45: the wave whose text is adjudicated below (named mutant "USEDWAVEIDDROPPED")
     if (isPromotedLeg(leg) && attempts === 1) { // #257 R-X32: the relaunch's outcome IS the stand-down cause when it produced nothing real; its real text becomes the judge artifact
       relaunchWaveId = waveId; // #257 R-X45: THIS ask is the relaunch — the heal note names it (named mutant "RELAUNCHWAVEIDDROPPED")
-      if (out.trim()) { writeRunFile(path.join(o.runDir, name), out, { mode: 0o600 }); }
+      if (out.trim()) { ownText = out; writeRunFile(path.join(o.runDir, name), out, { mode: 0o600 }); } // named mutant "RELAUNCHNOTESDROPPED": drop `ownText = out;`; reddens tests/council/judge-notes.test.js "a judge that answered only in its reasoning channel: the relaunch's notes, never the reasoning"
       else { standDown = isPromotedLeg(solo.leg) ? 'relaunch-promoted' : 'relaunch-died'; }
     }
     // #257 R-X36: an ORDINARY repair — of a judge whose own answer was real —
@@ -287,7 +291,7 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
   // Both are emit-when-set, so a non-promoted judge's entry is byte-identical
   // (named mutants "RESCUEDMARKERDROPPED", "USEDWAVEIDDROPPED").
   judgeResults.push({ judge, seat, ok: true, order, orderSeats, adjudications: parsed.adjudications,
-    died: false, emptyAnswer: false, fromReasoning: false, conformance,
+    died: false, emptyAnswer: false, fromReasoning: false, conformance, notes: judgeProse(ownText),
     ...(isPromotedLeg(leg) ? { rescued: true, usedWaveId } : {}), leg: leg || null });
   return null;
 }
