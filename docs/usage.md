@@ -694,7 +694,7 @@ Bare `amicus key` lists both kinds of provider, and the web search key:
 |---|---|
 | Cloud vendor (one of the 5 above) | `<key>` is validated live against the vendor's API, then saved to `~/.config/amicus/.env` (`0600`). A failed validation aborts the save. |
 | Local provider (an id in `config.providers`) | `<key>` is a **bearer token**, not a vendor API key. Amicus probes the endpoint *with* the bearer attached (2s timeout) and saves it to `.env` either way — the probe result only changes the confirmation message, it never blocks the save. If the entry had no `apiKeyEnv` yet, one is derived and stamped onto `config.providers.<id>` so the router picks it up. |
-| `parallel` (unless a local provider has that id) | `<key>` is your own Parallel key for web search. It is tested with one free request. A key Parallel refuses is not saved; one that could not be tested is saved, with a warning. Amicus then says whether searches use it. See [A Parallel key](configuration.md#a-parallel-key). |
+| `parallel` (unless a local provider has that id) | `<key>` is your own Parallel key for web search. It is tested with one free request. A key Parallel refuses is not saved; one that could not be tested is saved, with a warning. Amicus then says whether council searches use it. See [A Parallel key](configuration.md#a-parallel-key). |
 
 After a successful **cloud**-vendor save (not a local-provider bearer save), Amicus offers the cost-aware default picker — a short list of that vendor's models, recommended one flagged, that becomes `aliases.<provider>` and optionally `config.default`. Non-interactively (`--json`, `--quiet`, or no TTY) it silently takes the recommended pick and prints a one-line summary instead of prompting.
 

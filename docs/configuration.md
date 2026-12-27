@@ -583,20 +583,21 @@ The setup window (`amicus setup`) takes the key too, under "Web search (optional
 you have a local provider named `parallel`, because `amicus key parallel` is then about that provider's key.
 
 - **The test is free.** amicus sends Parallel one request with the key and no search. A key Parallel
-  refuses is not saved. A key that could not be tested, for example because you are offline, is saved,
-  and amicus says so.
+  refuses is not saved. A key that could not be tested, because you are offline or Parallel gave no
+  answer within 10 seconds for example, is saved, and amicus says so.
 - **Where it goes.** The key is kept in `~/.config/amicus/.env` beside your provider keys, and is sent
-  to `search.parallel.ai` with each search, and to nobody else.
+  to `search.parallel.ai` with each search that goes there, from any amicus command, and to nobody else.
 - **It changes no setting.** Saving a key does not turn search on and does not change the service. If
-  search is off or goes to Exa, amicus says that the key is not used and what to set.
+  council searches are off or go to Exa, amicus says that they do not use the key, and what to set.
 - **Your environment wins.** If `PARALLEL_API_KEY` is set there, that key is used, not the saved one.
 - **A local provider can hold the name.** One named `parallel` that you set up with an earlier version keeps
-  its own key under `PARALLEL_API_KEY`. That key is never sent to Parallel, but while it is there amicus does
-  not save a search key, and says so. To free the name, run `amicus key <id> --remove`, then
+  its own key under `PARALLEL_API_KEY`. amicus does not send that key to Parallel. While it is there, a
+  search key can be neither saved nor removed, and amicus says which provider holds the name. To free the name, run `amicus key <id> --remove`, then
   `amicus key <id> <its key>`.
-- **A leftover line counts as a search key.** If you removed such a provider and `PARALLEL_API_KEY=` is still
-  in `~/.config/amicus/.env`, its value is now used for searches. `amicus key` shows it under "Web search:",
-  and `amicus key parallel --remove` removes it.
+- **A leftover line counts as a search key.** If `~/.config/amicus/.env` still has a local provider's
+  old key as `PARALLEL_API_KEY=` and no provider uses that name any more, for example because you edited
+  `config.json` by hand, amicus takes it for a search key and sends it to Parallel. `amicus key` shows it
+  under "Web search:", and `amicus key parallel --remove` removes it.
 
 amicus does not save an Exa key. The engine puts that key in the address of each request, so when a
 connection drops, the error shows the whole key to the model. An `EXA_API_KEY` that you set in your own
