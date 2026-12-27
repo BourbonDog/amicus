@@ -26,7 +26,8 @@ const LABELS = {
   none: 'Cited, with no record that the seat saw it',
 };
 
-const plural = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const grouped = n => n.toLocaleString('en-US');
+const plural = (n, one, many) => `${grouped(n)} ${n === 1 ? one : many}`;
 
 /** The address, cut when very long, never through a surrogate pair. */
 function shown(url) {
@@ -41,10 +42,11 @@ function weakness(page) {
   return nearlyEmpty ? `nearly empty, ${plural(page.chars, 'character', 'characters')}` : '';
 }
 
-function openedItem(page) {
+/** What is known of one page: how it opened, or the code it failed with. */
+function pageWords(page) {
+  if (page.status === 'failed') { return page.code; }
   const length = page.chars === undefined ? '' : plural(page.chars, 'character', 'characters');
-  const words = weakness(page) || (page.truncated ? 'long page, cut short' : length);
-  return words ? `${shown(page.url)} (${words})` : shown(page.url);
+  return weakness(page) || (page.truncated ? 'long page, cut short' : length);
 }
 
 /**
@@ -59,22 +61,23 @@ function describeSources({ searches, pages, cited }) {
   const count = (n, one, many) => (n === 0 ? `no ${many}` : plural(n, one, many));
 
   const calls = [
-    count(searches.ok + searches.failed, 'search', 'searches') + (searches.failed ? ` (${searches.failed} failed)` : ''),
+    count(searches.ok + searches.failed, 'search', 'searches') + (searches.failed ? ` (${grouped(searches.failed)} failed)` : ''),
     count(opened.length, 'page opened', 'pages opened'),
-    ...(failed.length ? [`${failed.length} could not be opened`] : []),
+    ...(failed.length ? [`${grouped(failed.length)} could not be opened`] : []),
   ].join(', ');
-  const marks = Object.keys(MARKS).filter(s => citedAs(s).length).map(s => `${citedAs(s).length} ${MARKS[s]}`).join(', ');
+  const marks = Object.keys(MARKS).filter(s => citedAs(s).length).map(s => `${grouped(citedAs(s).length)} ${MARKS[s]}`).join(', ');
 
-  const citedFailed = new Set(citedAs('failed').map(c => addressKey(c.url)));
-  const failedItem = page => {
+  const citedKeys = { opened: new Set(citedAs('opened').map(c => addressKey(c.url))), failed: new Set(citedAs('failed').map(c => addressKey(c.url))) };
+  const pageItem = page => {
     // Named mutant "SOURCESCITEDEXACT": `[addressKey(page.url)]` for `addressKeys(page.url)`; reddens tests/council/source-lines.test.js "failed: the code, and whether the seat cites it".
-    const words = [page.code, addressKeys(page.url).some(k => citedFailed.has(k)) && 'cited'].filter(Boolean).join(', ');
+    const isCited = addressKeys(page.url).some(k => citedKeys[page.status].has(k));
+    const words = [pageWords(page), isCited && 'cited'].filter(Boolean).join(', ');
     return words ? `${shown(page.url)} (${words})` : shown(page.url);
   };
   const items = {
-    opened: opened.map(openedItem),
-    weak: opened.filter(weakness).map(openedItem),
-    failed: failed.map(failedItem),
+    opened: opened.map(pageItem),
+    weak: opened.filter(weakness).map(pageItem),
+    failed: failed.map(pageItem),
     ...Object.fromEntries(['search', 'elsewhere', 'none'].map(s => [s, citedAs(s).map(c => shown(c.url))])),
   };
   return {

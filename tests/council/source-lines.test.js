@@ -3,6 +3,7 @@
 // Issue 379: the one wording of a seat's sources, shared by the judges, the chair and the report.
 // Mutants: src/council/source-lines.js names its own.
 const { SOURCES_NOTE, describeSources } = require('../../src/council/source-lines');
+const { summarizeSources } = require('../../src/utils/leg-sources');
 
 const sources = (over = {}) => ({ searches: { ok: 0, failed: 0 }, pages: [], cited: [], ...over });
 const opened = (n, more) => ({ url: `https://a.org/${n}`, status: 'opened', chars: 5200, ...more });
@@ -20,6 +21,10 @@ describe('the headline', () => {
   });
   test('nothing at all', () => {
     expect(headline()).toBe('no searches, no pages opened; cites no addresses');
+  });
+  test('every large number is grouped alike', () => {
+    expect(headline({ searches: { ok: 200, failed: 1000 }, pages: Array(1000).fill({ url: 'https://a.org/x', status: 'failed' }), cited: cited('none', 1200) }))
+      .toBe('1,200 searches (1,000 failed), no pages opened, 1,000 could not be opened; cites 1,200 addresses: 1,200 not seen');
   });
   test('one of each', () => {
     expect(headline({ searches: { ok: 1, failed: 0 }, pages: [opened(1)], cited: cited('opened') }))
@@ -68,6 +73,15 @@ describe('the lists', () => {
   test('a long page is never called nearly empty, even with a length beside it', () => {
     expect(list({ pages: [opened(1, { truncated: true, chars: 28 })] }, 'weak')).toBeUndefined();
   });
+  test('an opened page the seat cites says so, in both lists', () => {
+    const pages = [opened(1), { url: 'https://a.org/2.', status: 'opened', truncated: true }, opened(3, { chars: 120 }),
+      opened(4, { type: 'application/pdf' }), { url: 'https://a.org/5', status: 'opened' }, opened(6)];
+    const over = { pages, cited: [1, 2, 3, 4, 5].map(n => ({ url: `http://www.a.org/${n}/`, seen: 'opened' })) };
+    const weak = ['https://a.org/3 (nearly empty, 120 characters, cited)', 'https://a.org/4 (PDF, may not have been readable, cited)'];
+    expect(list(over, 'opened').items).toEqual(['https://a.org/1 (5,200 characters, cited)', 'https://a.org/2. (long page, cut short, cited)',
+      ...weak, 'https://a.org/5 (cited)', 'https://a.org/6 (5,200 characters)']);
+    expect(list(over, 'weak').items).toEqual(weak);
+  });
   test('failed: the code, and whether the seat cites it', () => {
     const failed = (n, code) => ({ url: `https://a.org/${n}`, status: 'failed', ...(code && { code }) });
     expect(list({ pages: [failed('1', 404), failed('2.', 404), failed('3'), failed('4')],
@@ -77,6 +91,17 @@ describe('the lists', () => {
   test('an address is cut at 300 characters', () => {
     const url = `https://a.org/${'x'.repeat(286)}`;
     expect(list({ cited: [{ url, seen: 'none' }, { url: `${url}y`, seen: 'none' }] }, 'none').items).toEqual([url, `${url}…`]);
+  });
+  test('the cut never leaves half of a surrogate pair', () => {
+    const url = `https://a.org/${'x'.repeat(285)}`;
+    expect(list({ cited: [{ url: `${url}😀y`, seen: 'none' }] }, 'none').items).toEqual([`${url}…`]);
+  });
+  test('a masked address is still found among the cited ones', () => {
+    const url = 'https://a.org/f?token=abc';
+    const outcome = { status: 'failed', url, code: 404, addresses: [] };
+    const record = summarizeSources({ toolCalls: [{ name: 'webfetch', outcome }], text: `See ${url}.` });
+    expect(describeSources(record).lists).toEqual([{ key: 'failed', label: 'Could not be opened',
+      items: ['https://a.org/f?token=REDACTED (404, cited)'] }]);
   });
 });
 

@@ -1,19 +1,26 @@
 /**
  * @module utils/leg-sources
- * Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure; requires nothing.
- * Addresses only: no page text is kept. Every doubt is settled so that an honest citation is not called unseen.
+ * Which web pages one leg opened, and which of the addresses it cites it really saw (issue 379). Pure.
+ * Addresses only, with secret-looking values masked: no page text is kept. Every doubt is settled so that an honest citation is not called unseen.
  */
 'use strict';
+
+const { redactProviderError } = require('./redact-provider-error');
 
 const SEEN = ['opened', 'failed', 'search', 'elsewhere', 'none'];
 const TRACKING = /^(utm_[^=]*|gclid|fbclid|mc_cid|mc_eid)(=|$)/i;
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 // Reserved for documents and local use, or an IPv4 address in a private, loopback or link-local range.
 const IGNORED_HOST = /(^|\.)(example\.(com|org|net)|example|test|invalid|local|localhost)$|^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$/;
-// An apostrophe inside a word belongs to the address (/wiki/Murphy's_law); any other one is a closing quote.
-const ADDRESS = /https?:\/\/(?:[^\s\p{C}<>"'`|*\\]|'(?=\w)){1,2048}/giu;
-const TRAILING = /[.,;:!?…_~”’»]+$/;
-const SHORTENED = /(?:\.{3}|…)(?:\/|[\])}.,;:!?…_~”’»]*$)/;
+// Ends at a space, markup, a long dash, East Asian punctuation, or a comma or semicolon with the next address straight after.
+// An apostrophe or a zero-width joiner inside a word belongs to the address (/wiki/Murphy's_law).
+const ADDRESS = /https?:\/\/(?:(?![,;]https?:\/\/)[^\s\p{C}<>"'`|*\\—→。，、；：（）「」『』【】《》]|'(?=\w)|[\u200c\u200d](?=\p{L})){1,2048}/giu;
+// Punctuation, quotes, emphasis and footnote marks after an address. The lookbehinds here and below keep long runs fast.
+const TRAILING = /(?<![.,;:!?…_~”’»¹²³⁰-⁹])(?:[.,;:!?…_~”’»¹²³⁰-⁹]|\[\^?\d{1,3}\])+$/;
+const DOTS = /\.{3}|…/;
+const DOTS_IN_BRACKETS_OR_PATH = /(?:\.{3}|…)[\])}/]/;
+// A query or fragment value whose name says it is a secret. redactProviderError covers keys known by their shape.
+const SECRET_PARAM = /([?&;#](?:[^=&;#]*[-_.])?(?:(?:access|api|auth|client|id|refresh|session)?(?:token|key|secret)|password|passwd|pwd|auth|sig|signature|credential|jwt)=)[^&;#]+/gi;
 
 function parsed(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) { return null; }
@@ -44,6 +51,12 @@ function balanced(run) {
   return run;
 }
 
+/** Percent-escapes read, where they are valid; then without the closing slashes and a possessive glued to it ("https://a.org/x's table"). */
+function plain(part) {
+  return part.replace(/(?:%[0-9a-f]{2})+/gi, m => { try { return decodeURIComponent(m); } catch { return m; } })
+    .replace(/(?<!\/)(?:\/+|\/*['’]s\/*)$/, '');
+}
+
 /**
  * One key for the spellings of one page.
  * @param {string} url
@@ -54,8 +67,7 @@ function addressKey(url) {
   if (!u) { return null; }
   const port = ['', '80', '443'].includes(u.port) ? '' : `:${u.port}`;
   const query = u.search.slice(1).split('&').filter(p => p && !TRACKING.test(p)).join('&');
-  const key = u.hostname.replace(/^www\.|\.$/g, '') + port + u.pathname.replace(/\/+$/, '') + (query && `?${query}`);
-  return key.replace(/(?:%[0-9a-f]{2})+/gi, m => { try { return decodeURIComponent(m); } catch { return m; } });
+  return plain(u.hostname.replace(/^www\.|\.$/g, '') + port + plain(u.pathname) + (query && `?${query}`));
 }
 
 /**
@@ -66,16 +78,20 @@ function addressKey(url) {
  */
 function addressesIn(text) {
   if (typeof text !== 'string') { return []; }
-  // JSON may escape `/` and `&`, HTML `&`, and Markdown (the engine's own, for a page's links) `(`, `)` and `_`.
-  // Named mutant "SOURCESESCAPED": drop both replaces; reddens tests/leg-sources.test.js "brackets the engine escaped in a link".
-  const src = text.replace(/\\{1,2}([/_()])/g, '$1').replace(/\\u0026|&amp;/gi, '&');
+  // JSON may escape any character, HTML quotes, brackets and `&`, and Markdown (the engine's own, for a page's links) `(`, `)` and `_`.
+  // Named mutant "SOURCESESCAPED": `= text;`; reddens tests/leg-sources.test.js "brackets the engine escaped in a link".
+  const src = text.replace(/\\{1,2}u([0-9a-f]{4})/gi, (_m, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\{1,2}([/_()])/g, '$1')
+    .replace(/&(?:quot|lt|gt);/gi, ' ').replace(/&#(?:39|x27);/gi, '\'').replace(/&amp;/gi, '&');
   const found = new Map();
   const scan = new RegExp(ADDRESS);
   for (let m = scan.exec(src); m; m = scan.exec(src)) {
     const run = balanced(m[0]);
     // Named mutant "SOURCESNORESCAN": drop this line; reddens tests/leg-sources.test.js "an address that is its own link text".
     scan.lastIndex = m.index + run.length;
-    const url = SHORTENED.test(run) ? null : cleaned(run.replace(TRAILING, ''));
+    const bare = run.replace(TRAILING, '');
+    const shortened = DOTS.test(run.slice(bare.length)) || DOTS_IN_BRACKETS_OR_PATH.test(run);
+    const url = shortened ? null : cleaned(bare);
     const host = url && new URL(url).hostname.replace(/\.$/, '');
     if (!host || !host.includes('.') || IGNORED_HOST.test(host)) { continue; }
     const key = addressKey(url);
@@ -86,18 +102,35 @@ function addressesIn(text) {
 
 /**
  * The keys an address the seat fetched may be cited under: its own, and that of what addressesIn leaves of it in a
- * sentence (`/wiki/Apple_Inc.` loses its full stop).
+ * sentence (`/wiki/Apple_Inc.` loses its full stop). Never that of another address quoted inside it.
  * Named mutant "SOURCESONEKEY": `return [addressKey(url)];`; reddens tests/leg-sources.test.js "an opened address whose end a sentence hides is still opened".
+ * Named mutant "SOURCESQUOTEDKEY": drop the slice and the filter; reddens tests/leg-sources.test.js "an address inside the one opened is elsewhere, never opened".
  */
 function addressKeys(url) {
-  return [...new Set([url, ...addressesIn(url)].map(addressKey))];
+  const left = addressesIn(url).slice(0, 1).filter(a => parsed(a).host === parsed(url)?.host);
+  return [...new Set([url, ...left].map(addressKey))];
+}
+
+/**
+ * The keys of the addresses a text shows, also of one inside another: a reader (r.jina.ai/https://…), an archive, or a
+ * search engine's redirect link (?uddg=https%3A%2F%2F…).
+ * Named mutant "SOURCESNOINNER": `addressesIn(text)` for the last argument; reddens tests/leg-sources.test.js "an address inside another one, in the page or in the address opened".
+ */
+function keysIn(text) {
+  if (typeof text !== 'string') { return []; }
+  const encoded = (text.match(/https?%3A(?:%2F|\/){2}[^\s"'<>()&]+/gi) || [])
+    .map(m => { try { return decodeURIComponent(m); } catch { return ''; } });
+  const nested = text.match(/(?<=[/=])https?:\/\/[^\s"<>]+/gi) || [];
+  const inner = [...encoded, ...nested].join(' ');
+  return [...new Set(addressesIn(`${text} ${inner}`).map(addressKey))];
 }
 
 /**
  * What one finished tool part returned. The engine gives the address that was asked for, never where a redirect ended.
  * @param {object} part `{tool, state}` as the engine sends it
  * @returns {?{status: 'opened'|'failed', url?: string, chars?: number, truncated?: true, type?: string, code?: number,
- *   addresses: string[]}} null when unfinished. `addresses`: keys of the addresses in its output. The rest is for webfetch.
+ *   addresses: string[]}} null when unfinished. `addresses`: keys of the addresses in its output, and of one inside the address opened.
+ *   The rest is for webfetch.
  */
 function callOutcome(part) {
   const state = part?.state;
@@ -117,10 +150,10 @@ function callOutcome(part) {
       const type = /\(([^()]*)\)$/.exec(state.title)?.[1].split(';')[0].trim().toLowerCase();
       if (MEDIA_TYPE.test(type)) { out.type = type; }
       // A page links to its own site without naming it.
-      output = output.replace(/(\]\(|href=")(?=\/(?!\/))/g, `$1${new URL(url).origin}`);
+      output = `${output.replace(/(\]\(|href=")(?=\/(?!\/))/g, `$1${new URL(url).origin}`)} ${url.slice(8)}`;
     }
   }
-  out.addresses = addressesIn(output).map(addressKey);
+  out.addresses = keysIn(output);
   return out;
 }
 
@@ -137,6 +170,14 @@ function fullness(page) {
 }
 
 /**
+ * The address without its secrets, as it is stored. The mask is a plain word, so the result is still an address and safe in
+ * Markdown and HTML.
+ */
+function masked(url) {
+  return redactProviderError(url).replace(/<redacted>/g, 'REDACTED').replace(SECRET_PARAM, '$1REDACTED');
+}
+
+/**
  * The leg's `sources` record.
  * @param {{toolCalls?: Array<{name: string, outcome?: object}>, text?: string, briefing?: string}} leg `outcome` from callOutcome
  * @returns {{searches: {ok: number, failed: number}, pages: object[], cited: Array<{url: string, seen: string}>}}
@@ -145,7 +186,7 @@ function summarizeSources({ toolCalls, text, briefing }) {
   const searches = { ok: 0, failed: 0 };
   const pages = new Map();
   const searched = new Set();
-  const elsewhere = new Set(addressesIn(briefing).map(addressKey));
+  const elsewhere = new Set(keysIn(briefing));
   for (const { name, outcome } of (toolCalls || []).filter(c => c?.outcome)) {
     if (name === 'websearch') { searches[outcome.status === 'opened' ? 'ok' : 'failed'] += 1; }
     // Named mutant "SOURCESSEARCHELSEWHERE": `elsewhere` for the whole choice; reddens tests/leg-sources.test.js "seen in a search only, and in both a search and a page".
@@ -159,7 +200,10 @@ function summarizeSources({ toolCalls, text, briefing }) {
   const keysWith = status => new Set([...pages.values()].filter(p => p.status === status).flatMap(p => addressKeys(p.url)));
   const sets = { opened: keysWith('opened'), failed: keysWith('failed'), search: searched, elsewhere };
   const cited = addressesIn(text).map(url => ({ url, seen: SEEN.find(s => sets[s]?.has(addressKey(url))) || 'none' }));
-  return { searches, pages: [...pages.values()], cited };
+  // Only now: two addresses that differ in a secret are two addresses.
+  // Named mutant "SOURCESUNMASKED": `return o;` in `safe`; reddens tests/leg-sources.test.js "the value of token is not stored".
+  const safe = o => ({ ...o, url: masked(o.url) });
+  return { searches, pages: [...pages.values()].map(safe), cited: cited.map(safe) };
 }
 
 function madeWebCall(toolCalls) {
@@ -178,9 +222,11 @@ function sanitizeSources(x) {
   if (!count(x?.searches?.ok) || !count(x.searches.failed) || !Array.isArray(x.pages) || !Array.isArray(x.cited)) { return null; }
   const pagesOk = x.pages.every(p => address(p) && ['opened', 'failed'].includes(p.status) && optional(p.chars, count)
     && optional(p.truncated, t => t === true) && optional(p.type, t => typeof t === 'string' && MEDIA_TYPE.test(t)) && optional(p.code, count));
+  // One line, because a prompt and a report print it.
+  const seat = typeof x.seat === 'string' ? x.seat.replace(/[\s\p{C}]+/gu, ' ').trim() : '';
   if (!pagesOk || !x.cited.every(c => address(c) && SEEN.includes(c.seen))) { return null; }
   return {
-    ...(typeof x.seat === 'string' && x.seat && { seat: x.seat }),
+    ...(seat && { seat }),
     searches: { ok: x.searches.ok, failed: x.searches.failed },
     pages: x.pages.map(pageOf),
     cited: x.cited.map(({ url, seen }) => ({ url, seen })),
