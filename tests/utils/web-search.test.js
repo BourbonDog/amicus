@@ -22,6 +22,7 @@ const PARALLEL_VARS = { OPENCODE_ENABLE_PARALLEL: '1', OPENCODE_WEBSEARCH_PROVID
 const EXA_VARS = { OPENCODE_ENABLE_EXA: '1', OPENCODE_WEBSEARCH_PROVIDER: 'exa' };
 const VALUE_PROBLEM = 'webSearch in the amicus config must be "parallel", "exa" or "off"';
 const UNREADABLE = 'the amicus config could not be read';
+const EMPTY = 'the amicus config file is empty';
 const DEFAULT = { service: 'parallel', source: 'default', vars: { OPENCODE_ENABLE_PARALLEL: '1' }, problem: null };
 
 describe('resolveWebSearch: the config key decides first', () => {
@@ -91,7 +92,13 @@ describe('resolveWebSearch: the config key decides first', () => {
     expect(resolve().service).toBeNull();
   });
 
-  it.each([[''], ['  \n'], ['{}'], ['{"other":1}']])('a file holding %j sets nothing: the default', (text) => {
+  // A crash can empty a file that said "off". Named mutant "EMPTYDEFAULTS": return null for an empty file; these go red.
+  it.each([[''], ['  \n'], ['\ufeff']])('an empty file (%j) is off, not the default', (text) => {
+    writeConfig(text);
+    expect(resolve()).toEqual({ service: null, source: 'config', vars: {}, problem: EMPTY });
+  });
+
+  it.each([['{}'], ['{"other":1}']])('a file holding %j sets nothing: the default', (text) => {
     writeConfig(text);
     expect(resolve()).toEqual(DEFAULT);
   });
@@ -120,13 +127,11 @@ describe('resolveWebSearch: the user\'s own search variables are left as they ar
     [{ [P]: '0' }, null],
     [{ [P]: 'off' }, null],
     [{ [W]: 'exa', [P]: '1' }, 'exa'],
-    [{ [X]: '1' }, 'exa'],
     [{ [P]: '0', [E]: '1' }, 'exa'],
     [{ OPENCODE_EXPERIMENTAL_PARALLEL: 'yes' }, 'parallel'],
     [{ OPENCODE_EXPERIMENTAL_EXA: 'Y' }, 'exa'],
     [{ OPENCODE_EXPERIMENTAL_PARALLEL: 'no' }, null],
     [{ OPENCODE_EXPERIMENTAL_EXA: 'n' }, null],
-    [{ [X]: 'ON' }, 'exa'],
     [{ [P]: 'on', [E]: '1' }, 'parallel'],
     [{ [E]: '1', [W]: 'parallel' }, 'parallel'],
     [{ [P]: '0', [W]: 'exa' }, null],
@@ -141,6 +146,21 @@ describe('resolveWebSearch: the user\'s own search variables are left as they ar
   it('an empty variable counts as not set, so amicus\'s own 1 replaces it', () => {
     expect(resolve({ [P]: '' })).toEqual(DEFAULT);
     expect(resolve({ [E]: '' })).toEqual(DEFAULT);
+  });
+
+  // The engine's broad switch turns its search on (measured: Exa), but nobody chose search by setting it, so an
+  // all-local run (seat-web-search.js) must still see the default. Named mutant "EXPERIMENTALCHOOSES": source 'env'.
+  it.each([
+    [{ [X]: '1' }, 'exa'],
+    [{ [X]: 'ON' }, 'exa'],
+    [{ [X]: '1', [W]: 'parallel' }, 'parallel'],
+    [{ [X]: '1', [P]: '0' }, 'exa'],
+  ])('%j searches with %j, but is not the user choosing search', (env, service) => {
+    expect(resolve({ ...env })).toEqual({ service, source: 'default', vars: {}, problem: null });
+  });
+
+  it('OPENCODE_EXPERIMENTAL beside a search variable that is on: the variable is the choice', () => {
+    expect(resolve({ [X]: '1', [P]: '1' })).toEqual({ service: 'parallel', source: 'env', vars: {}, problem: null });
   });
 
   it('OPENCODE_EXPERIMENTAL off is not a search setting', () => {

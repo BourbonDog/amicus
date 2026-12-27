@@ -209,8 +209,8 @@ searches by default, and its local seats can search too.
   <https://exa.ai/privacy-policy>. Exa's policy (as of June 29, 2026) says it uses query data to
   improve its products, including to train models, and asks people not to put personal information in
   queries.
-- **To stop it:** set `"webSearch": "off"` in `~/.config/amicus/config.json`. It covers the CLI and
-  the MCP server, and an upgrade does not change it. A run reads the setting once, when it starts: to
+- **To stop it:** set `"webSearch": "off"` in `~/.config/amicus/config.json`. It covers
+  council seats, from the CLI and the MCP server, but not the runs named below. An upgrade does not change it. A run reads the setting once, when it starts: to
   stop searches in a run already going, abort it (`amicus abort <run id>`). Task seats keep
   `webfetch`, which fetches web addresses, and an address a seat writes can carry what it read.
 

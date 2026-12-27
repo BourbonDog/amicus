@@ -431,11 +431,29 @@ describe('web search stays off when a broken config is replaced', () => {
     ['another value', '{ "webSearch": "parallel", }'],
     ['another spelling', '{ "WEBSEARCH": "off", }'],
     ['a cut-off file', '{ "webSearch'],
+    ['an escaped spelling', '{ "web\\u0053earch": "off", }'],
+    ['an empty file, which may have said so before a crash', ''],
+    ['a blank file', ' \n'],
     ['UTF-16, as Windows PowerShell saves it', Buffer.from('\ufeff{ "webSearch": "off" }', 'utf16le')],
   ])('%s: doubt means off', (_name, text) => {
     fs.writeFileSync(file, text);
     config.markTierOnboarded();
     expect(search()).toEqual(OFF);
+  });
+
+  // Any mention keeps search off, so the warning must not say that the file SET it.
+  test('a mention that is not the setting: off, and the warning says only that', () => {
+    seed('{ "aliases": { "mywebsearch": "openrouter/x/y" }, }');
+    config.markTierOnboarded();
+    expect(search()).toEqual(OFF);
+    expect(said.join('')).toContain('The original mentions "webSearch"');
+  });
+
+  test('an empty file is replaced with one warning and no copy', () => {
+    seed('');
+    config.markTierOnboarded();
+    expect(said.filter((s) => s.includes('was empty') && s.includes(KEPT))).toHaveLength(1);
+    expect(backups()).toHaveLength(0);
   });
 
   test('a broken file that never names the setting gains nothing', () => {

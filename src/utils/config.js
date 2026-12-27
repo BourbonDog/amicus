@@ -92,8 +92,8 @@ function loadConfigForWrite() {
  * (refusing the write) if the file exists but cannot be read or copied.
  * Same idea as model-validator.js's malformed-config refusal, in one place.
  *
- * A broken file means no web search (#376), and its replacement must not turn search on: when the
- * broken text names the setting, whatever value it held, and `data` does not, the new file says "off".
+ * A broken or empty file means no web search (#376), and its replacement must not turn search on: when
+ * the file is empty or its text mentions the setting anywhere, and `data` does not name it, the new file says "off".
  * @param {string} filePath
  * @param {object} data what is about to be written; never changed
  * @returns {object} what to write
@@ -106,19 +106,23 @@ function preserveUnparseableConfig(filePath, data) {
     if (err && err.code === 'ENOENT') { return data; }
     throw new Error(`Refusing to overwrite ${filePath}: it could not be read (${err.message})`);
   }
-  if (!content.trim()) { return data; }
+  const key = WEB_SEARCH_CONFIG_KEY.toLowerCase();
+  const named = Object.keys(data || {}).some((k) => k.toLowerCase() === key);
+  const stays = `so web search stays off: the new config has "${WEB_SEARCH_CONFIG_KEY}": "off".`;
+  const warn = (text) => { try { process.stderr.write(`Warning: ${filePath} ${text}\n`); } catch { /* a dead stderr must not block the save */ } };
+  if (!content.trim()) { // nothing to copy aside, but it may have said "off" before a crash emptied it
+    if (named) { return data; }
+    warn(`was empty, ${stays}`);
+    return { ...data, [WEB_SEARCH_CONFIG_KEY]: 'off' };
+  }
   try { JSON.parse(content); return data; } catch { /* unparseable — keep a copy below */ }
   // pid + random suffix: two saves in the same ms must not collide under COPYFILE_EXCL.
   const backup = `${filePath}.corrupt-${Date.now()}-${process.pid}-${require('crypto').randomBytes(3).toString('hex')}`;
   fs.copyFileSync(filePath, backup, fs.constants.COPYFILE_EXCL);
-  const key = WEB_SEARCH_CONFIG_KEY.toLowerCase();
-  // NULs dropped: a UTF-16 file (Windows PowerShell's `>`) read as UTF-8 has one after every letter.
-  const keepOff = content.replace(/\0/g, '').toLowerCase().includes(key) &&
-    !Object.keys(data || {}).some((k) => k.toLowerCase() === key);
-  const said = keepOff ? ` The original names "${WEB_SEARCH_CONFIG_KEY}", so web search stays off: the new config has "${WEB_SEARCH_CONFIG_KEY}": "off".` : '';
-  try {
-    process.stderr.write(`Warning: ${filePath} was not valid JSON; saved the original to ${backup} before writing a new config.${said}\n`);
-  } catch { /* a dead stderr must not block the save; the copy is already on disk */ }
+  // NULs dropped: a UTF-16 file (Windows PowerShell's `>`) read as UTF-8 has one after every letter. JSON escapes decoded.
+  const text = content.replace(/\0/g, '').replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  const keepOff = text.toLowerCase().includes(key) && !named;
+  warn(`was not valid JSON; saved the original to ${backup} before writing a new config.${keepOff ? ` The original mentions "${WEB_SEARCH_CONFIG_KEY}", ${stays}` : ''}`);
   // Named mutant "OFFLOST": return `data` here; reddens tests/config-never-wiped.test.js "web search stays off when a broken config is replaced".
   return keepOff ? { ...data, [WEB_SEARCH_CONFIG_KEY]: 'off' } : data;
 }

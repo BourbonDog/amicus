@@ -13,7 +13,7 @@ const Ajv2020 = require('ajv/dist/2020');
 const { runCouncil } = require('../../src/council/run');
 const { seatToolsGate } = require('../../src/council/tree-fallback');
 const { preflightSeatTools, validateSeatToolsAgainstEngine } = require('../../src/council/run-seat-tools');
-const { hasHostedModel } = require('../../src/council/seat-web-search');
+const { hasHostedModel, settleWebSearch } = require('../../src/council/seat-web-search');
 const st = require('../../src/council/seat-tools');
 const { handleCouncilRunTool } = require('../../src/mcp-council-run');
 const { getConfigPath } = require('../../src/utils/config');
@@ -37,6 +37,7 @@ afterEach(() => {
   fs.rmSync(getConfigPath(), { force: true });
   delete process.env.OPENCODE_ENABLE_EXA;
   delete process.env.OPENCODE_ENABLE_PARALLEL;
+  delete process.env.OPENCODE_EXPERIMENTAL;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -196,6 +197,13 @@ describe('a task run whose models are all local', () => {
   test('the config names a service: search is on', async () => { writeConfig({ ...ALL_LOCAL, webSearch: 'parallel' }); await searches(); });
   test('the environment names a service: search is on', async () => {
     writeConfig(ALL_LOCAL); process.env.OPENCODE_ENABLE_PARALLEL = '1'; await searches();
+  });
+  test('the engine\'s broad experimental switch is not a choice of search: off', async () => {
+    writeConfig(ALL_LOCAL); process.env.OPENCODE_EXPERIMENTAL = '1'; await offline();
+  });
+  test('a run settled as not searching carries no search variables', () => {
+    writeConfig(ALL_LOCAL);
+    expect(settleWebSearch({ models: ['ollama/a', 'ollama/b'], chair: 'ollama/c' })).toEqual({ service: null, problem: null, vars: {} });
   });
   test('typed websearch: search is on', async () => { writeConfig(ALL_LOCAL); await searches({ tools: ['websearch'] }); });
   test('one hosted chair with local seats: search is on', async () => {

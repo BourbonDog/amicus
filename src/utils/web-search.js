@@ -5,7 +5,7 @@
  * The engine offers its `websearch` tool only when it is SPAWNED with one of its search variables.
  * The setting, first match decides: the amicus config key `webSearch` ("parallel", "exa", "off" or
  * false); else the user's own engine search variables, left as they are; else Parallel. A setting
- * that cannot be read or understood means no search.
+ * that cannot be read or understood, or an empty config file, means no search.
  *
  * The three sentences about it live here (one home).
  */
@@ -17,6 +17,7 @@ const WEB_SEARCH_CONFIG_KEY = 'webSearch';
 
 const PROBLEMS = Object.freeze({
   configUnreadable: 'the amicus config could not be read',
+  configEmpty: 'the amicus config file is empty',
   configValue: `${WEB_SEARCH_CONFIG_KEY} in the amicus config must be "parallel", "exa" or "off"`,
 });
 
@@ -41,7 +42,8 @@ function readConfig(configPath, fs) {
     // Read straight away: existsSync answers false for EACCES, EPERM and ELOOP too, which would turn search on.
     // Named mutant "EXISTSFIRST": return null when existsSync is false; reddens "... cannot be reached ... is off".
     const text = fs.readFileSync(configPath, 'utf-8');
-    if (!text || !text.trim()) { return null; }
+    // Named mutant "EMPTYDEFAULTS": return null here; reddens tests/utils/web-search.test.js "an empty file ... is off".
+    if (!text.trim()) { return off('config', PROBLEMS.configEmpty); } // a crash can empty a file that said "off"
     parsed = JSON.parse(text);
   } catch (err) {
     if (err && err.code === 'ENOENT') { return null; }
@@ -86,8 +88,11 @@ function resolveWebSearch({ env = process.env, configPath, fs = realFs } = {}) {
   const experimental = isOn(env.OPENCODE_EXPERIMENTAL);
   if (userSet || experimental) {
     const parallel = PARALLEL_NAMES.some((n) => isOn(env[n]));
-    const on = parallel || experimental || EXA_NAMES.some((n) => isOn(env[n]));
-    return { service: on ? chosen || (parallel ? 'parallel' : 'exa') : null, source: 'env', vars: {}, problem: null };
+    const named = parallel || EXA_NAMES.some((n) => isOn(env[n]));
+    // The broad switch turns the engine's search on, but setting it is not choosing search: 'default' keeps an all-local run offline.
+    // Named mutant "EXPERIMENTALCHOOSES": 'env' always; reddens "... is not the user choosing search".
+    return { service: named || experimental ? chosen || (parallel ? 'parallel' : 'exa') : null,
+      source: experimental && !named ? 'default' : 'env', vars: {}, problem: null };
   }
   return { service: chosen || 'parallel', source: 'default', vars: { OPENCODE_ENABLE_PARALLEL: '1' }, problem: null };
 }

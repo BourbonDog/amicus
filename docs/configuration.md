@@ -519,7 +519,8 @@ privacy policy is linked from [PRIVACY.md](../PRIVACY.md#web-search).
 { "webSearch": "off" }
 ```
 
-It covers the CLI and the MCP server, and an upgrade does not change it. It turns off search only:
+It covers council seats, from the CLI and the MCP server, but not `amicus start`, `amicus fanout` or a
+task run with `--agent` (below). An upgrade does not change it. It turns off search only:
 task seats keep `webfetch`, which fetches web addresses. A run reads the setting once, when it starts:
 to stop searches in a run already going, abort it (`amicus abort <run id>`).
 
@@ -528,14 +529,15 @@ to stop searches in a run already going, abort it (`amicus abort <run id>`).
 | not set | Parallel (none for an all-local run), unless your engine variables say otherwise (below). |
 | `"parallel"` or `"exa"` | That service. |
 | `"off"` or `false` | No search. |
-| any other value, or a config file amicus cannot read | No search, and a `Notice:` says so. |
+| any other value, or a config file that is empty or that amicus cannot read | No search, and a `Notice:` says so. |
 
-The engine's search variables are `OPENCODE_ENABLE_PARALLEL`, `OPENCODE_ENABLE_EXA`, the legacy
-`OPENCODE_EXPERIMENTAL_PARALLEL` and `OPENCODE_EXPERIMENTAL_EXA`, and `OPENCODE_EXPERIMENTAL`. With
-no `webSearch` setting, they count:
+The engine's search variables are `OPENCODE_ENABLE_PARALLEL`, `OPENCODE_ENABLE_EXA`, and the legacy
+`OPENCODE_EXPERIMENTAL_PARALLEL` and `OPENCODE_EXPERIMENTAL_EXA`. With no `webSearch` setting, they
+count:
 
-- Once you set one of the four `_PARALLEL` or `_EXA` names, search is on only if a variable turns a
-  service on.
+- Once you set one of these four, search is on only if a variable turns a service on.
+- `OPENCODE_EXPERIMENTAL=1`, the engine's broad switch for experimental features, turns a service on too
+  (Exa). It is not a choice of search, so an all-local run still gets none from it.
 - `OPENCODE_ENABLE_EXA=1` keeps Exa.
 - `OPENCODE_ENABLE_PARALLEL=0` turns search off, unless another of these variables turns a service on.
 - While search is on, `OPENCODE_WEBSEARCH_PROVIDER` (`exa` or `parallel`) picks the service. It is not
