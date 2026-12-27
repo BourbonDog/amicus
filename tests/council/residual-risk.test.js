@@ -33,11 +33,13 @@ describe('saysNoResidualRisk', () => {
     // Named mutant "RISKSPLURAL": drop the `s?`; reddens tests/council/residual-risk.test.js "%s is read as none".
     ['the plural, on one line', 'RESIDUAL RISKS: none.'],
     ['the plural, repeated under a heading', '## RESIDUAL RISK\n\nRESIDUAL RISKS: none'],
+    // Named mutant "NONEOFLINES": `\s` for the lookahead's space and tab; reddens tests/council/residual-risk.test.js "%s is read as none".
+    ['"None", then a new paragraph that starts with "Of"', 'RESIDUAL RISK: None\n\nOf the claims, A1 could not be verified.'],
   ])('%s is read as none', (_n, text) => {
     expect(saysNoResidualRisk(`Synthesis.\n\n${text}\n\nANSWER: Converged`)).toBe(true);
   });
 
-  // Named mutant "NONEOF": drop the `(?![\s*_]+of\b)` lookahead; reddens tests/council/residual-risk.test.js "%s is not read as none".
+  // Named mutant "NONEOF": drop the `(?![ \t*_]+of\b)` lookahead; reddens tests/council/residual-risk.test.js "%s is not read as none".
   test.each([
     ['a heading followed by a list', HEADING_THEN_LIST],
     ['a heading followed by prose', HEADING_THEN_PROSE],

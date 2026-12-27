@@ -9,8 +9,8 @@
 
 const { UNVERIFIABLE, UNCHECKED_TIER } = require('./unchecked');
 
-// "residual risk" or "residual risks", punctuation/markup, then "none" (not "none of"). A heading that repeats the words is matched from its last copy.
-const SAYS_NONE = /residual risks?\W*none\b(?![\s*_]+of\b)/i;
+// "residual risk" or "residual risks", punctuation/markup, then "none" (not "none of" on one line). A heading that repeats the words is matched from its last copy.
+const SAYS_NONE = /residual risks?\W*none\b(?![ \t*_]+of\b)/i;
 
 /** @param {?string} text the chair's synthesis */
 function saysNoResidualRisk(text) {

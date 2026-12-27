@@ -45,7 +45,7 @@ function buildChairPacketFile({ runDir, reviews, claudeReview, tallyInput, recor
     // Only a judge whose votes count has `notes`, so votes, rankings and notes come from the same judges; `seat` rides on
     // the rankings' own emit-when-different rule. Named mutant "NOTESSEATDROPPED": delete the `seat` spread; reddens tests/council/judge-notes.test.js
     // "two seats on one model: notes and letters carry the seat ids the rankings use".
-    judgeNotes: (judgeResults || []).map(j => ({ judge: j.judge, text: j.notes,
+    judgeNotes: (judgeResults || []).map(j => ({ judge: j.judge, text: j.notes, askedAgain: j.askedAgain,
       ...(j.seat && j.seat.id !== j.seat.alias ? { seat: j.seat.id } : {}) })),
     // Named mutant "NOTESDEBATEUNSAID": `debated: false`; reddens tests/council/judge-notes.test.js
     // "a debated run says the notes came first; a run without a debate does not".

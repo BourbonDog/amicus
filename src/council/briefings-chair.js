@@ -161,7 +161,7 @@ function seatKeyedOrder(order, orderSeats) {
  *   absent — or anything else, fail-closed — composes this packet byte-identically.
  *   The four seams it moves, and the V11 vocabulary it leaves shared, are listed
  *   in briefings-chair-task.js's docblock.
- *   `judgeNotes`, `labels`, `debated`: see judge-notes.js :: judgeNotesSection; absent adds nothing.
+ *   `judgeNotes` (absent adds nothing; with it, `labels` is required), `debated`: see judge-notes.js :: judgeNotesSection.
  */
 function buildChairPacket({ reviews, rankings, adjudications, tierCounts, date, findings, intent, judgeNotes, labels, debated }) {
   // ⚠️ v4.8 SI-25: all three rendering sites below are SEAT-KEYED with an ALIAS

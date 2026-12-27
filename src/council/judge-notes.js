@@ -54,12 +54,15 @@ function capped(text) {
   return `${kept}\n[notes cut to fit: ${kept.length} of ${text.length} characters shown]`;
 }
 
+const ASKED_AGAIN = ' (its votes were asked for again: the votes above are the ones counted, and these notes may stop part-way)';
+
 /**
  * The chair packet's section, as packet parts. Judges and letters are named as the rankings name them: the seat id when
  * it differs from the alias, else the alias.
- * @param {{judgeNotes?: Array<{judge: string, seat?: string, text: string}>,
+ * @param {{judgeNotes?: Array<{judge: string, seat?: string, text: string, askedAgain?: boolean}>,
  *   labels?: {labelMap: Object<string, string>, seatMap: Object<string, string>}, debated?: boolean}} args
- *   `labels` from anonymize.js :: assignLabels; needed whenever a judge has notes
+ *   `labels` from anonymize.js :: assignLabels; required whenever a judge has notes. `askedAgain`: the counted votes come
+ *   from a later reply than these notes (run-stage2-judge.js), and a judge that ran out of room is one of these.
  * @returns {string[]} [] when no judge has notes
  */
 function judgeNotesSection({ judgeNotes, labels, debated }) {
@@ -74,7 +77,8 @@ function judgeNotesSection({ judgeNotes, labels, debated }) {
     'Any votes above are the count; these notes are the reasons. A caveat in a judge\'s notes matters even when that judge '
     + `voted agree. The judges knew the reviews only by letter: ${letters.join(', ')}.`
     + (debated ? ' They were written before the debate below; a later re-vote changes the vote, not these notes.' : ''),
-    ...notes.map(n => `--- Notes by ${n.seat || n.judge} ---\n${capped(n.text)}`),
+    // Named mutant "ASKEDAGAINUNSAID": `false ?` for `n.askedAgain ?`; reddens tests/council/judge-notes.test.js "a judge whose votes were asked for again is marked in its heading".
+    ...notes.map(n => `--- Notes by ${n.seat || n.judge}${n.askedAgain ? ASKED_AGAIN : ''} ---\n${capped(n.text)}`),
   ];
 }
 

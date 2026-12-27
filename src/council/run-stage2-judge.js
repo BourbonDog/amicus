@@ -102,7 +102,7 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
   // #257 R-X32: a promoted summary is deliberation — it never becomes `judging` and never rides a repair prompt (named mutant "JUDGEREPAIRCARRIESREASONING").
   let judging = isPromotedLeg(leg) ? '' : (leg.summary || '');
   // The text `judge-<seat>.md` holds, for the chair's notes (378): a repair reply is only a votes block, so it never replaces it.
-  // Named mutant "NOTESFROMREPAIR": judgeProse(judging) at the push below; reddens tests/council/judge-notes.test.js "a repaired judge keeps the notes of its own reply".
+  // When the counted votes come from a later reply (`judging !== ownText`) the block in it is not theirs: it stays, and the heading says so. Named mutant "NOTESFROMREPAIR": `notes: judgeProse(judging)` at the push below; reddens tests/council/judge-notes.test.js "a repaired judge whose block %s: its own reply whole, marked".
   let ownText = judging;
   // #257 C4 (council round 3): ONE explicit state for "the loop ended without a
   // usable adjudication, and THIS is why" — replacing the old encoding, which
@@ -291,7 +291,7 @@ async function adjudicateJudgeLeg(ctx, o, leg, env) {
   // Both are emit-when-set, so a non-promoted judge's entry is byte-identical
   // (named mutants "RESCUEDMARKERDROPPED", "USEDWAVEIDDROPPED").
   judgeResults.push({ judge, seat, ok: true, order, orderSeats, adjudications: parsed.adjudications,
-    died: false, emptyAnswer: false, fromReasoning: false, conformance, notes: judgeProse(ownText),
+    died: false, emptyAnswer: false, fromReasoning: false, conformance, ...(judging === ownText ? { notes: judgeProse(ownText) } : { notes: ownText.trim(), askedAgain: true }),
     ...(isPromotedLeg(leg) ? { rescued: true, usedWaveId } : {}), leg: leg || null });
   return null;
 }

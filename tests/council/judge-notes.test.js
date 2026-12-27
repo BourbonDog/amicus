@@ -93,6 +93,8 @@ const INTRO = 'Any votes above are the count; these notes are the reasons. A cav
 const DEBATED = ' They were written before the debate below; a later re-vote changes the vote, not these notes.';
 const noteOf = (text) => judgeNotesSection({ judgeNotes: [{ judge: 'glm', text }], labels })[2];
 
+const AGAIN = ' (its votes were asked for again: the votes above are the ones counted, and these notes may stop part-way)';
+
 describe('judgeNotesSection: the exact section', () => {
   test('heading, introduction with the letters, one block per judge', () => {
     expect(judgeNotesSection({ judgeNotes: [{ judge: 'glm', text: 'I agree with A1, but it is untested.' }], labels }).join('\n\n'))
@@ -105,6 +107,10 @@ describe('judgeNotesSection: the exact section', () => {
     const parts = judgeNotesSection({ labels, judgeNotes: [
       { judge: 'gpt', seat: 'gpt#1', text: 'first' }, { judge: 'gpt', seat: 'gpt#2', text: 'second' }] });
     expect(parts.slice(2)).toEqual(['--- Notes by gpt#1 ---\nfirst', '--- Notes by gpt#2 ---\nsecond']);
+  });
+  test('a judge whose votes were asked for again is marked in its heading', () => {
+    const parts = judgeNotesSection({ labels, judgeNotes: [{ judge: 'glm', text: 'x', askedAgain: true }, { judge: 'gpt', text: 'y' }] });
+    expect(parts.slice(2)).toEqual([`--- Notes by glm${AGAIN} ---\nx`, '--- Notes by gpt ---\ny']);
   });
   test('a judge with no notes gets no heading', () => {
     const parts = judgeNotesSection({ labels, judgeNotes: [{ judge: 'glm', text: '' }, { judge: 'gpt', text: 'kept' }] });
@@ -198,12 +204,17 @@ describe('a whole run: the notes reach chair-packet.md', () => {
     expect(packet).not.toContain("JUDGES' NOTES");
   });
 
-  test('a repaired judge keeps the notes of its own reply', async () => {
-    const { packet, exitCode } = await run(withJudges(
-      () => [mkLeg('gemini', 'My own reasons.\n\n```json\n{"ranking": ["Review A"]}\n```\n'), ...others()],
+  // The counted votes come from a later reply here, so the block the judge first wrote is not theirs: it stays, with any reasons in it.
+  test.each([
+    ['is incomplete', '{"ranking": ["Review A"]}'],
+    ['does not parse and holds a reason', '{"ranking": ["Review A"], "adjudications": [{"id": "A1", "verdict": "agree", "reasoning": "nobody tested it",}]}'],
+    ['holds a reason on a ranking entry', '{"ranking": [{"label": "Review A", "why": "nobody tested it"}], "adjudications": []}'],
+  ])('a repaired judge whose block %s: its own reply whole, marked', async (_n, body) => {
+    const own = `My own reasons.\n\n${block(body)}`;
+    const { packet, exitCode } = await run(withJudges(() => [mkLeg('gemini', `${own}\n`), ...others()],
       { 'abc123-q1': () => okWave([mkLeg('gemini', reply('Here is the corrected block.'))]) }));
     expect(exitCode).toBe(0);
-    expect(packet).toContain('--- Notes by gemini ---\nMy own reasons.\n\n--- Notes by gpt ---');
+    expect(packet).toContain(`--- Notes by gemini${AGAIN} ---\n${own}\n\n--- Notes by gpt ---`);
     expect(packet).not.toContain('Here is the corrected block.');
   });
 
@@ -219,7 +230,7 @@ describe('a whole run: the notes reach chair-packet.md', () => {
     const { packet, read } = await run(withJudges(() => [promoted('secret deliberation'), ...others()], {
       'abc123-q1': () => okWave([mkLeg('gemini', 'The relaunch wrote this, without votes.')]),
       'abc123-q2': () => okWave([mkLeg('gemini', reply('Repair words.'))]) }));
-    expect(packet).toContain('--- Notes by gemini ---\nThe relaunch wrote this, without votes.\n\n');
+    expect(packet).toContain(`--- Notes by gemini${AGAIN} ---\nThe relaunch wrote this, without votes.\n\n`);
     expect(packet).not.toContain('Repair words.');
     expect(read('judge-gemini.md')).toBe('The relaunch wrote this, without votes.');
   });
