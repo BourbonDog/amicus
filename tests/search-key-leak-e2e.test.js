@@ -101,6 +101,16 @@ test('the council run that lost the seat: run.json, verdict.json and every other
   expect(leaks(stderr.join('\n'))).toEqual([]);
 }, 30000);
 
+test.each([
+  'missing keys:\nOPENAI_API_KEY=\nANTHROPIC_API_KEY=\nGOOGLE=1',
+  'x-api-key:\nnothing here',
+  'x-api-key: \tnothing-but-ordinary-words',
+  'OPENAI_API_KEY=\u001b[31mundefined-value',
+])('a log line of %j parses and keeps its text', (error) => {
+  logger.error('m', { error });
+  expect(JSON.parse(stderr[0])).toMatchObject({ msg: 'm', error });
+});
+
 test('a log line whose caller passed a raw error is masked, and still one JSON object', () => {
   logger.error('made-up failure', { error: ERROR, nested: { stack: `Error: ${ERROR}` }, sessionId: 'ses_2a3b4c5d6e7f8a9b0c1d2e3f4a' });
   expect(JSON.parse(stderr[0])).toMatchObject({ msg: 'made-up failure', error: MASKED, nested: { stack: `Error: ${MASKED}` }, sessionId: 'ses_2a3b4c5d6e7f8a9b0c1d2e3f4a' });

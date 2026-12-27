@@ -17,7 +17,7 @@
  * identifier must be recognised by its SHAPE.
  *
  * Since the owner's decision of 2026-12-27 (issue 377) it also masks
- *   - BY VALUE, every key this process holds (`heldKeys`), whatever it looks like;
+ *   - BY VALUE, every key this process holds or a refresh released (`heldKeys`), whatever it looks like;
  *   - `tvly-` and `fc-` keys, loose like `sk-or-`;
  *   - what follows `Bearer ` or `x-api-key:`, when it is key material of 16 or more characters;
  *   - the value of `exaApiKey` and `tavilyApiKey` at any length, and of `<NAME>_API_KEY=` from `MIN_KEY` characters up.
@@ -56,8 +56,14 @@ const MIN_KEY = 12;
 const HELD_KEY_NAMES = new Set([...Object.values(PROVIDER_ENV_MAP), ...Object.keys(LEGACY_KEY_NAMES),
   'PARALLEL_API_KEY', 'EXA_API_KEY', 'TAVILY_API_KEY', 'FIRECRAWL_API_KEY']);
 
-/** Name one more variable that holds a key (utils/env-loader.js, for a local provider's `apiKeyEnv`). Names only: a value is never kept. */
+/** Name one more variable that holds a key (utils/env-loader.js, for a local provider's `apiKeyEnv`). */
 function holdKeyName(name) { HELD_KEY_NAMES.add(name); }
+
+/** The keys a refresh replaced or removed, in memory for the life of the process: the engine they were given to can still run. */
+const RELEASED_KEYS = new Set();
+
+/** Keep masking a key that has left the environment (utils/env-loader.js :: refreshCredentials). */
+function holdReleasedKey(value) { RELEASED_KEYS.add(value); }
 
 /** A key as a pattern: every character that is not a letter or digit also percent-encoded, once or more often. */
 function spellings(key) {
@@ -68,13 +74,14 @@ function spellings(key) {
 }
 
 /**
- * The keys this process holds now, as one pattern, or null. Read on every call: a refresh can replace or remove a key
- * (issue 374). The longest first, so that a key inside another one does not leave the rest of it behind.
+ * The keys this process holds now and the released ones, as one pattern, or null. Read on every call: a refresh can
+ * replace or remove a key (issue 374). The longest first, so that a key inside another one does not leave the rest of it behind.
  * Named mutant "HELDSHORTFIRST": sort the other way; reddens tests/utils/redact-provider-error.test.js "H3 ...".
  * @returns {?RegExp}
  */
 function heldKeys() {
-  const keys = [...HELD_KEY_NAMES].map((name) => (process.env[name] || '').trim()).filter((key) => key.length >= MIN_KEY);
+  const keys = [...[...HELD_KEY_NAMES].map((name) => process.env[name]), ...RELEASED_KEYS]
+    .map((key) => (key || '').trim()).filter((key) => key.length >= MIN_KEY);
   return keys.length ? new RegExp(keys.sort((a, b) => b.length - a.length).map(spellings).join('|'), 'gi') : null;
 }
 
@@ -120,12 +127,14 @@ const KEY_QUERY_ID = /([?&](?:keys?|api_key|apikey|(?:access_)?token)=)((?:[A-Za
 
 /**
  * A key by the words before it (issue 377). A header's value is masked only when it is key material, so "Bearer token is
- * required" stays; the quotes and backslashes are those of JSON. The parameters are the search services' own, so any value
+ * required" stays; the quotes and backslashes are those of JSON, where a line break is `\n`: a backslash is taken only
+ * with what it escapes. Named mutant "LONEBACKSLASH": `\\*["']?` for `(?:\\*["'])?`; reddens
+ * tests/utils/redact-provider-error.test.js "J2 ...". The parameters are the search services' own, so any value
  * is a key; their sentence's closing bracket or full stop is not part of it. `$`, `{` and `<` start a placeholder.
  */
-const HEADER_KEY = /(Bearer(?:\s|%20)+|x-api-key\\*["']?\s*[:=]\s*\\*["']?)((?:[\w.~+/-]|%(?:2B|2F|3D)){15,}(?:[\w~+/-]|%(?:2B|2F|3D))=*)/gi;
+const HEADER_KEY = /(Bearer(?:\s|\\[nrt]|%20)+|x-api-key(?:\\*["'])?(?:\s|\\[nrt])*[:=](?:\s|\\[nrt])*(?:\\*["'])?)((?:[\w.~+/-]|%(?:2B|2F|3D)){15,}(?:[\w~+/-]|%(?:2B|2F|3D))=*)/gi;
 const SERVICE_QUERY_KEY = /((?:exa|tavily)ApiKey(?:=|%3D))[^\s&#"'<>()\\,;]*[^\s&#"'<>()\\,;.]/gi;
-const ASSIGNED_KEY = new RegExp(`(_API_KEY=\\\\*["']?)[^\\s&"'<>(){}$\\\\,;]{${MIN_KEY - 1},}[^\\s&"'<>(){}$\\\\,;.]`, 'g');
+const ASSIGNED_KEY = new RegExp(`(_API_KEY=(?:\\\\*["'])?)[^\\s&"'<>(){}$\\\\,;]{${MIN_KEY - 1},}[^\\s&"'<>(){}$\\\\,;.]`, 'g');
 
 /**
  * Bare vendor keys (the owner's amendment of 2026-12-03). ONE home for the shapes,
@@ -171,6 +180,16 @@ function looksLikeKeyMaterial(tail) {
 }
 
 /**
+ * The mask for a whole match, without the end of a JSON escape it began in: in a log line `\fc-…` is a form feed and
+ * "c-…". Named mutant "ESCAPETAKEN": return the mask alone; reddens tests/utils/redact-provider-error.test.js "J3 ...".
+ */
+function mask(match, offset, text) {
+  const start = /\\(?:u[0-9a-f]{0,3})?$/i.exec(text.slice(Math.max(0, offset - 5), offset));
+  const escape = start && /^\\(?:u[0-9A-Fa-f]{4}|[bfnrt])/.exec(start[0] + match);
+  return (escape ? escape[0].slice(start[0].length) : '') + '<redacted>';
+}
+
+/**
  * Redact key-management identifiers, bare vendor keys and the keys this process holds from provider error text.
  *
  * Non-strings (null, undefined, an Error object, a number) pass straight
@@ -186,12 +205,12 @@ function redactProviderError(text) {
   // Whole keys first: a shape can cover only a part of one.
   // Named mutant "HELDLAST": mask the held keys after the shapes; reddens tests/utils/redact-provider-error.test.js "H6 ...".
   const held = heldKeys();
-  const ids = (held ? text.replace(held, '<redacted>') : text)
+  const ids = (held ? text.replace(held, mask) : text)
     .replace(KEY_PATH_ID, '$1<redacted>').replace(KEY_QUERY_ID, '$1<redacted>')
     .replace(SERVICE_QUERY_KEY, '$1<redacted>').replace(ASSIGNED_KEY, '$1<redacted>')
     .replace(HEADER_KEY, (m, before, value) => (looksLikeKeyMaterial(value) ? `${before}<redacted>` : m));
-  return BARE_KEYS.reduce((acc, { name, re }) => acc.replace(re, (m) => (
-    !LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? '<redacted>' : m)), ids);
+  return BARE_KEYS.reduce((acc, { name, re }) => acc.replace(re, (m, offset, whole) => (
+    !LOOSE_PREFIXES.has(name) || looksLikeKeyMaterial(m.slice(name.length)) ? mask(m, offset, whole) : m)), ids);
 }
 
 /**
@@ -218,4 +237,4 @@ function redactErrorBody(error) {
   return redactProviderError(text);
 }
 
-module.exports = { redactProviderError, redactErrorBody, holdKeyName };
+module.exports = { redactProviderError, redactErrorBody, holdKeyName, holdReleasedKey };

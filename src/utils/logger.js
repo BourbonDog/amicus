@@ -40,7 +40,8 @@ function log(level, msg, ctx = {}) {
   };
 
   try {
-    // Masked here, so that no caller that logs a raw `err.message` can be forgotten. A mask holds nothing JSON escapes.
+    // Masked here, so that no caller that logs a raw `err.message` can be forgotten, and as a finished line, because a
+    // header's name can be an object key. The line stays JSON: the redactor takes no part of an escape, and puts none in.
     console.error(redactProviderError(JSON.stringify(entry)));
   } catch (err) {
     // Ignore EPIPE errors when pipe is closed (e.g., during shutdown)

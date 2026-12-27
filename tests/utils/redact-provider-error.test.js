@@ -428,6 +428,8 @@ describe('search and page-reader keys (issue 377)', () => {
     ['an assignment', `PARALLEL_API_KEY=${PLAIN} amicus`, 'PARALLEL_API_KEY=<redacted> amicus'],
     ['a quoted assignment', `$env:EXA_API_KEY="${PLAIN}"; x`, '$env:EXA_API_KEY="<redacted>"; x'],
     ['a bare Firecrawl key', `Unauthorized: ${FC}.`, 'Unauthorized: <redacted>.'],
+    ['a Firecrawl key after a percent escape', `q%3d${FC} %20${FC} %253d${FC}`, 'q%3d<redacted> %20<redacted> %253d<redacted>'],
+    ['a Firecrawl key after a colour code', `\u001b[31m${FC}\u001b[0m`, '\u001b[31m<redacted>\u001b[0m'],
     ['a bare Tavily key', `Unauthorized: ${TVLY}.`, 'Unauthorized: <redacted>.'],
   ])('W1 %s', (_name, raw, want) => {
     expect(redactProviderError(raw)).toBe(want);
@@ -444,6 +446,8 @@ describe('search and page-reader keys (issue 377)', () => {
       'rfc-2119-and-friends', 'kfc-restaurant-reviews-2026-edition', 'fc-0', 'tvly-python 0.7.1', 'tvly-search-integration-notes-2026-edition-v2',
       '3f2a1bfc-58cc-4372-a567-0e02b2c3d479', 'f47ac10b-58cc-43fc-a567-0e02b2c3d479', // a UUID with "fc-" in it
       '00-4bf92f3577b34da6a3ce929d0e0e47fc-00f067aa0ba902b7-01',                       // a trace header with "fc-" in it
+      `rfc-${HEX32}a1b2c3d4`, `Root=1-678912fc-${HEX32.slice(0, 24)}`, `C:/w/rfc-${HEX32}a1b2c3d4/src`, // ids and a folder that end in "fc"
+      `C:\\w\\rfc-${HEX32}\\src`, JSON.stringify(`C:\\w\\rfc-${HEX32} C:\\w\\nfc-${HEX32}`),            // where the backslash is no escape
       '82befb58c0d1e2f30415263748596a7b8c9d0e1f', 'ses_2a3b4c5d6e7f8a9b0c1d2e3f4a', 'council-20261227-1530-ab12', 'can only afford 56097',
       'https://docs.parallel.ai/search/search-quickstart', 'https://docs.firecrawl.dev/api-reference/authentication',
     ];
@@ -459,7 +463,7 @@ describe('search and page-reader keys (issue 377)', () => {
 
 /** By value: a key this process holds is masked whatever it looks like and wherever it stands. */
 describe('the keys this process holds (issue 377)', () => {
-  const { holdKeyName } = require('../../src/utils/redact-provider-error');
+  const { holdKeyName, holdReleasedKey } = require('../../src/utils/redact-provider-error');
   const { PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('../../src/utils/provider-registry');
   const NAMES = [...Object.values(PROVIDER_ENV_MAP), ...Object.keys(LEGACY_KEY_NAMES),
     'PARALLEL_API_KEY', 'EXA_API_KEY', 'TAVILY_API_KEY', 'FIRECRAWL_API_KEY'];
@@ -479,13 +483,20 @@ describe('the keys this process holds (issue 377)', () => {
     expect(redactProviderError(`bad key ${WORDS}, x${WORDS}y`)).toBe('bad key <redacted>, x<redacted>y');
   });
 
-  test('H2 read at call time: a replaced key is masked at once, a removed one no longer', () => {
-    process.env.PARALLEL_API_KEY = WORDS;
+  test('H2 read at call time: a replaced key is masked at once; the old one, and one that is gone, once they are released', () => {
+    const [first, second] = ['released-key-one-of-letters', 'released-key-two-of-letters'];
+    process.env.PARALLEL_API_KEY = first;
     redactProviderError('warm');
-    process.env.PARALLEL_API_KEY = 'another-key-of-letters';
-    expect(redactProviderError(`${WORDS} another-key-of-letters`)).toBe(`${WORDS} <redacted>`);
+    process.env.PARALLEL_API_KEY = second;
+    expect(redactProviderError(`${first} ${second}`)).toBe(`${first} <redacted>`); // the control: nothing released it yet
+    holdReleasedKey(first);
+    expect(redactProviderError(`${first} ${second}`)).toBe('<redacted> <redacted>');
     delete process.env.PARALLEL_API_KEY;
-    expect(redactProviderError('another-key-of-letters')).toBe('another-key-of-letters');
+    holdReleasedKey(second);
+    expect(redactProviderError(`${first} ${second}`)).toBe('<redacted> <redacted>');
+    holdReleasedKey('eleven-char');
+    holdReleasedKey(undefined);
+    expect(redactProviderError('eleven-char undefined')).toBe('eleven-char undefined');
   });
 
   test('H3 a key inside another key: the longer one goes whole, in either order', () => {
@@ -539,7 +550,7 @@ describe('the keys this process holds (issue 377)', () => {
     NAMES.forEach((n, i) => { process.env[n] = `${'aB'.repeat(60)}${i}`; });
     const N = 300 * 1024;
     const runs = ['aB', 'a', '.', ' ', '%', '%25', '\\', '_API_KEY=', '_API_KEY=x.', 'exaApiKey=', 'exaApiKey=.', 'exaApiKey%3D', 'Bearer ', 'Bearer%20', 'Bearer a1.',
-      'x-api-key:', 'x-api-key=', 'x-api-key ', 'x-api-key: \\', 'fc-', 'tvly-', 'tvly-a1', 'fc-a1b2c3d4e5f6g7h8i9j0k1'];
+      'x-api-key:', 'x-api-key=', 'x-api-key ', 'x-api-key: \\', 'x-api-key:\\n', 'Bearer \\n', '\\u00', '[0;', 'fc-', 'tvly-', 'tvly-a1', 'fc-a1b2c3d4e5f6g7h8i9j0k1'];
     const start = Date.now();
     for (const run of runs) {
       redactProviderError(run.repeat(N / run.length));
@@ -547,5 +558,71 @@ describe('the keys this process holds (issue 377)', () => {
       redactProviderError(`exaApiKey=${run.repeat(N / run.length)}!`);
     }
     expect(Date.now() - start).toBeLessThan(6000);
+  });
+});
+
+/**
+ * The logger masks a finished JSON line, where a line break is a backslash and an "n". Every rule, with every escape on
+ * both sides of the key: the line still parses, the key is gone and the text around it is whole.
+ */
+describe('inside JSON, no rule takes a part of an escape', () => {
+  const HEX = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  const VALUE = 'Zq9madeUp4search7Key2value';
+  const HELD = ['tab-first-key-of-letters', 'new-line-key-of-letters', 'form-feed-key-of-letters', 'back-key-of-letters', 'return-key-of-letters', '001b-key-of-letters', 'u001-key-of-letters'];
+  const EDGES = { 'a line break': '\n', 'a tab': '\t', 'an escape character': '\u001b', 'a quote': '"', 'a backslash': '\\', 'two line breaks': '\n\n', 'a form feed': '\f' };
+  const RULES = {
+    'a path id': [`/keys/${HEX}`, HEX],
+    'a query id': [`?api_key=${HEX}`, HEX],
+    'exaApiKey': [`?exaApiKey=${VALUE}`, VALUE],
+    'tavilyApiKey': [`tavilyApiKey=${VALUE}`, VALUE],
+    'an assignment': [`EXA_API_KEY=${VALUE}`, VALUE],
+    'a quoted assignment': [`EXA_API_KEY="${VALUE}"`, VALUE],
+    'Bearer': [`Bearer ${VALUE}`, VALUE],
+    'Bearer, on the next line': [`Bearer \n${VALUE}`, VALUE],
+    'x-api-key': [`x-api-key: ${VALUE}`, VALUE],
+    'x-api-key, quoted': [`"x-api-key": "${VALUE}"`, VALUE],
+    'x-api-key, on the next line': [`x-api-key:\n${VALUE}`, VALUE],
+    'x-api-key, after a tab': [`x-api-key: \t${VALUE}`, VALUE],
+    'a Firecrawl key': [['fc', HEX].join('-'), HEX],
+    'a Tavily key': [['tvly', 'dev', HEX].join('-'), HEX],
+    'an OpenRouter key': [['sk', 'or', 'v1', HEX].join('-'), HEX],
+    'a GitHub key': [['ghp', HEX].join('_'), HEX],
+    ...Object.fromEntries(HELD.map((k) => [`the held key ${k}`, [k, k.slice(1)]])),
+  };
+  const NAMES = ['OPENROUTER_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'DEEPSEEK_API_KEY', 'PARALLEL_API_KEY', 'TAVILY_API_KEY'];
+  const saved = {};
+  beforeAll(() => { NAMES.forEach((n, i) => { saved[n] = process.env[n]; process.env[n] = HELD[i]; }); });
+  afterAll(() => { for (const n of NAMES) { if (saved[n] === undefined) { delete process.env[n]; } else { process.env[n] = saved[n]; } } });
+
+  test.each(Object.keys(RULES))('J1 %s', (rule) => {
+    const [text, secret] = RULES[rule];
+    for (const [edge, e] of Object.entries(EDGES)) {
+      const line = redactProviderError(JSON.stringify({ error: `start${e}${text}${e}end` }));
+      let shown;
+      try { ({ error: shown } = JSON.parse(line)); } catch { shown = `NOT JSON: ${line}`; }
+      expect([edge, shown.includes(secret), shown.includes('<redacted>'), shown.startsWith(`start${e}`), shown.endsWith(`${e}end`)])
+        .toEqual([edge, false, true, true, true]);
+    }
+  });
+
+  test.each([
+    ['empty assignments, one under the other', 'missing keys:\nOPENAI_API_KEY=\nANTHROPIC_API_KEY=\nGOOGLE=1'],
+    ['a header with ordinary words on the next line', 'x-api-key:\nsomething ordinary follows'],
+    ['a header with ordinary words after a tab', 'x-api-key: \tsomething-ordinary-follows'],
+    ['a colour code before a word', 'OPENAI_API_KEY=\u001b[31mundefined-value'],
+    ['a form feed before what then looks like a prefix', `x\fc-${'a-b'.repeat(9)}`],
+  ])('J2 no key, no change: %s', (_name, text) => {
+    expect(JSON.parse(redactProviderError(JSON.stringify({ error: text })))).toEqual({ error: text });
+  });
+
+  test('J3 a form feed or a tab whose letter completes a prefix keeps its letter', () => {
+    for (const text of [`x\fc-${HEX}`, `x\tvly-dev-${HEX}`]) {
+      expect(JSON.parse(redactProviderError(JSON.stringify({ error: text }))).error).toBe(`${text.slice(0, 2)}<redacted>`);
+    }
+  });
+
+  test('J4 a header name that is an object key', () => {
+    expect(redactProviderError(JSON.stringify({ headers: { 'x-api-key': VALUE, Authorization: `Bearer ${VALUE}` } })))
+      .toBe('{"headers":{"x-api-key":"<redacted>","Authorization":"Bearer <redacted>"}}');
   });
 });

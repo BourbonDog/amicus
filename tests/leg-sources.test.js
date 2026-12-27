@@ -272,7 +272,7 @@ describe('secrets in an address', () => {
   test.each(['token', 'access_token', 'id_token', 'accessToken', 'api_key', 'apikey', 'key', 'client_secret', 'password', 'pwd', 'auth', 'sig',
     'signature', 'appid', 'jsessionid', 'PHPSESSID', 'sessionid', 'session_id', 'session-id', 'sid', 'connect.sid', 'ASPSESSIONIDQQABCD', 'ASP.NET_SessionId',
     '%74oken', 'api%5Fkey', 'X-Amz-Signature', 'X-Amz-Credential', 'X-Amz-Security-Token', 'X-Goog-Signature',
-    'exaApiKey', 'tavilyApiKey', 'exa%41piKey'])('the value of %s is not stored', (name) => {
+    'exaApiKey', 'tavilyApiKey', 'exa%41piKey', 'tavily%41piKey'])('the value of %s is not stored', (name) => {
     const url = `https://a.org/f?id=3&${name}=s3cr%2Fet&b=2`;
     const record = summarizeSources({ toolCalls: calls(page(url, 'x')), text: url });
     const want = `https://a.org/f?id=3&${name}=REDACTED&b=2`;

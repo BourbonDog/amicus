@@ -288,6 +288,21 @@ describe('env-loader', () => {
       expect(process.env.OPENROUTER_API_KEY).toBeUndefined();
     });
 
+    it('a key it replaced or removed stays masked: an engine started with it may still run (issue 377)', () => {
+      const { redactProviderError } = require('../src/utils/redact-provider-error');
+      const text = 'refused old-key-of-letters, then new-key-of-letters, kept-key-of-letters';
+      writeEnv('OPENROUTER_API_KEY=old-key-of-letters\nOPENAI_API_KEY=kept-key-of-letters\n');
+      loader.loadCredentials();
+      writeEnv('OPENROUTER_API_KEY=new-key-of-letters\nOPENAI_API_KEY=kept-key-of-letters\n');
+      loader.refreshCredentials();
+      expect(redactProviderError(text)).toBe('refused <redacted>, then <redacted>, <redacted>');
+      writeEnv('OPENAI_API_KEY=kept-key-of-letters\n');
+      loader.refreshCredentials();
+      expect(redactProviderError(text)).toBe('refused <redacted>, then <redacted>, <redacted>');
+      delete process.env.OPENAI_API_KEY; // not by a refresh: amicus released nothing, and an unchanged key was not kept
+      expect(redactProviderError(text)).toBe('refused <redacted>, then <redacted>, kept-key-of-letters');
+    });
+
     it('logs what changed by name, never by value, and stays quiet when nothing did', () => {
       const { logger } = require('../src/utils/logger');
       const logged = [];

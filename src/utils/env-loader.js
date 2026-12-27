@@ -8,7 +8,7 @@
 const { logger } = require('./logger');
 const { loadEnvEntries, PROVIDER_ENV_MAP, LEGACY_KEY_NAMES } = require('./api-key-store');
 const { readAuthJsonKeys } = require('./auth-json');
-const { holdKeyName } = require('./redact-provider-error');
+const { holdKeyName, holdReleasedKey } = require('./redact-provider-error');
 
 /** Variable -> the value Amicus gave it. null until loadCredentials() runs, so a refresh cannot pull keys into a process that never loaded any. */
 let owned = null;
@@ -97,6 +97,8 @@ function refreshCredentials() {
   owned = new Map();
   for (const name of previous.keys()) { delete process.env[name]; }
   const changed = fillUnset(fileEntries, authKeys, previous);
+  // An engine started with an old key can still run, and quote it in an error.
+  for (const [name, value] of previous) { if (process.env[name] !== value) { holdReleasedKey(value); } }
   if (changed) { generation += 1; }
   return changed;
 }

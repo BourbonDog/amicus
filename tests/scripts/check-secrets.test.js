@@ -186,6 +186,7 @@ describe('the four shapes added by the owner decision of 2026-12-03 (fix round 2
       'pip install xai-sdk', 'see gsk_config', ['sk', 'admin', 'panel'].join('-'),
       `${['sk', 'svcacct', ''].join('-')}setup`, `xai-${'a'.repeat(39)}`,
       'pip install tvly-python', 'rfc-2119 and fc-items', '3f2a1bfc-58cc-4372-a567-0e02b2c3d479',
+      `rfc-${'0a'.repeat(20)}`, `Root=1-678912fc-${'abcdef01'.repeat(3)}`, `C:/w/rfc-${'0a'.repeat(20)}/src`,
     ].join('\n');
     expect(scanForSecrets(text, 'src/example.js')).toEqual([]);
   });

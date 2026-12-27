@@ -888,14 +888,9 @@ async function startServer(options = {}) {
       () => withOutputTokenFlag(outputBudget, () => withWebSearchVars(searchVars,
         () => withEngineFirstOnPath(() => createOpencodeServer(serverOptions))))));
   } catch (err) {
-    // The SDK quotes what the engine printed, and for a config file it cannot parse that is the whole file, keys filled
-    // in (measured on 1.19.6, issue 377). Every caller writes this message to a file, so it is masked once, here.
-    // Named mutant "STARTERRORRAW": drop the two assignments; reddens tests/engine-error-keys.test.js "an engine that will not start ...".
-    if (err instanceof Error) {
-      const { redactProviderError } = require('./utils/redact-provider-error');
-      err.message = redactProviderError(err.message);
-      err.stack = redactProviderError(err.stack);
-    }
+    // Every caller writes this message to a file, so it is masked once, here (issue 377).
+    // Named mutant "STARTERRORRAW": drop this line; reddens tests/engine-error-keys.test.js "an engine that will not start ...".
+    require('./utils/engine-start-error').maskStartError(err);
     throw err;
   }
   const { logger } = require('./utils/logger');
