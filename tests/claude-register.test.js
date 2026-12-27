@@ -56,6 +56,18 @@ describe('claude-register module surface', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  // Named mutant: in mergeAmicusEntry, drop `...(prev.env || {})` -> this test goes red.
+  test('a web search opt-out in the previous entry env survives a new install', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reg-'));
+    const file = path.join(dir, 'claude_desktop_config.json');
+    fs.writeFileSync(file, JSON.stringify({
+      mcpServers: { amicus: { ...reg.MCP_CONFIG, env: { OPENCODE_ENABLE_PARALLEL: '0' } } },
+    }));
+    reg.addMcpToConfigFile(file, 'amicus', reg.MCP_CONFIG);
+    expect(JSON.parse(fs.readFileSync(file, 'utf-8')).mcpServers.amicus.env.OPENCODE_ENABLE_PARALLEL).toBe('0');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   test('addMcpToConfigFile leaves an unparseable config untouched and returns unreadable', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reg-'));
     const file = path.join(dir, 'claude_desktop_config.json');

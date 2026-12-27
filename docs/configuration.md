@@ -494,6 +494,56 @@ and so does a file you name with `--mcp-config <path>`.
 
 ---
 
+## Web search (`webSearch`)
+
+Stage-1 seats of a council **task** run (`--intent task`) can search the web by default, through
+[Parallel](https://parallel.ai). No search key is needed. Review runs do not get search unless you
+pass `--tools websearch`. Judges and the chair never get it. A run whose seats can search says so in
+one `Notice:`.
+
+**What is sent.** The seat writes the search queries, and they can quote your briefing or, on a run
+given local `--tools` or a review run with a copy of the repository, files the seat read. Parallel
+also gets a session id and the model's name. Exa gets the query and result options. Each service's
+privacy policy is linked from [PRIVACY.md](../PRIVACY.md#web-search).
+
+**To turn it off**, put this in `~/.config/amicus/config.json`:
+
+```json
+{ "webSearch": "off" }
+```
+
+It covers the CLI and the MCP server, and an upgrade does not change it. It turns off search only:
+task seats keep `webfetch`, which fetches web addresses.
+
+| `webSearch` | Effect |
+|---|---|
+| not set | Parallel, unless your engine variables say otherwise (below). |
+| `"parallel"` or `"exa"` | That service. |
+| `"off"` or `false` | No search. |
+| any other value, or a config file amicus cannot read | No search, and a `Notice:` says so. |
+
+With no `webSearch` setting, the engine's own variables count:
+
+- `OPENCODE_ENABLE_EXA=1` keeps Exa.
+- `OPENCODE_ENABLE_PARALLEL=0` turns search off, unless another of these variables turns a service on.
+- `OPENCODE_EXPERIMENTAL_PARALLEL`, `OPENCODE_EXPERIMENTAL_EXA` and `OPENCODE_EXPERIMENTAL` count
+  too. While search is on, `OPENCODE_WEBSEARCH_PROVIDER` (`exa` or `parallel`) picks the service;
+  with nothing else set, `exa` there moves the default to Exa.
+- An empty value counts as not set.
+
+The `webSearch` setting wins over these variables. They must be real environment variables (for the
+MCP server, for example, the `env` block of the MCP client's configuration):
+`~/.config/amicus/.env` holds provider keys only and does not carry them.
+
+The setting governs council seats. `amicus start`, `amicus fanout` and a task run with `--agent` use
+the engine's own agents. amicus sets no search variable for them, so your `OPENCODE_ENABLE_*`
+variables alone decide whether they can search.
+
+`--tools websearch` while search is off is refused before anything is launched. A search the service
+refuses (HTTP 429) is reported to the seat that asked; amicus does not switch to the other service.
+
+---
+
 ## Headless Poller Tuning
 
 These variables control the polling loop that drives headless sessions. The defaults are conservative and work for almost all workloads. You only need them if you are running against unusually slow or fast model endpoints, or if you are building tooling on top of Amicus and need tighter completion detection.
@@ -761,7 +811,7 @@ Everything lives under `~/.config/amicus/` (`getConfigDir()` in `src/utils/confi
 
 | File | Written by | Contains |
 |---|---|---|
-| `config.json` | `amicus setup` / `saveConfig()` (`src/utils/config.js`) | Top-level keys: `default` (your default model alias), `aliases` (your alias → `provider/model` map), `councils` (saved council presets, e.g. `councils.free`), `providers` (user-defined local / OpenAI-compatible providers added via `amicus provider add`, or by hand — id → `{type, baseURL, flavor, name?, apiKeyEnv?, pricing}`; see [`amicus provider`](./usage.md#amicus-provider)), `routing` (`prefer`: `"direct"` \| `"openrouter"`; `migration_notified`: per-vendor flags for the one-time direct-migration notice — see [Routing](#routing)). `0600` permissions. |
+| `config.json` | `amicus setup` / `saveConfig()` (`src/utils/config.js`) | Top-level keys: `default` (your default model alias), `aliases` (your alias → `provider/model` map), `councils` (saved council presets, e.g. `councils.free`), `providers` (user-defined local / OpenAI-compatible providers added via `amicus provider add`, or by hand — id → `{type, baseURL, flavor, name?, apiKeyEnv?, pricing}`; see [`amicus provider`](./usage.md#amicus-provider)), `webSearch` (see [Web search](#web-search-websearch)), `routing` (`prefer`: `"direct"` \| `"openrouter"`; `migration_notified`: per-vendor flags for the one-time direct-migration notice — see [Routing](#routing)). `0600` permissions. |
 | `.env` | `amicus setup` / `amicus key` | API keys (`OPENROUTER_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`). `0600` permissions. |
 | `model-catalog.json` | `refreshCatalog()` (`src/utils/model-catalog.js`) | The cached provider model list, schema-versioned, with a **24-hour TTL**. Also carries refresh-outcome fields — `lastRefreshAttempt` and `lastRefreshError` — stamped on a *failed* refresh without touching the last-good `models`/`fetchedAt` (a bad fetch never clobbers a good cache). Human-readable JSON; safe to delete, it rebuilds on next use. |
 | `alias-notice-state/` | the exit hook (`src/utils/alias-notice.js`, via `alias-notice-state.js`) | one file per stamp — `last-notified.json`, `last-refresh-spawned.json` (each `{ "at": <epoch ms> }`, written atomically) — and `last-refresh.log`, the last background refresh's own output. Never touches `config.json`. Safe to delete — the notice may fire once more and a refresh may start once more. |
@@ -870,6 +920,10 @@ level includes everything above it.
   "councils": {
     "free": ["free-gemini", "free-deepseek", "free-llama"]
   },
+
+  // Council seats' web search: "parallel", "exa" or "off" (see Web search above).
+  // Absent means Parallel on task runs, unless the engine's own variables say otherwise.
+  "webSearch": "parallel",
 
   // Gateway routing policy (see Routing above). `prefer` defaults to "direct"
   // when this key is absent entirely. `tier` is the cost-tier preference the

@@ -484,8 +484,9 @@ council leg runs as one of three agents the run's own OpenCode server registers 
 on a run whose judges read a copy):
 
 - **`council-seat`** — stage-1 seats (the bench wave, the critic, the lenses) and their retries.
-  Its tools are the intent's default ∪ `--tools`: **task mode** defaults to `webfetch` (the
-  co-worker can research). **Review mode** has two cases. A review run started from the CLI or the MCP server
+  Its tools are the intent's default ∪ `--tools`: **task mode** defaults to `webfetch` and
+  `websearch` (when web search is on), so the co-worker can research; with search off it is
+  `webfetch` alone. **Review mode** has two cases. A review run started from the CLI or the MCP server
   inside a git repository gives its seats `read`, `glob` and `grep` on a copy of the repository
   by default (next section); `--no-tree` turns that off. Every other review run (outside a
   repository, one the folder rule below leaves briefing-only, or run with `--no-tree`) has no tools by default, and the
@@ -534,6 +535,13 @@ explicit opt-in is refused — in practice this only decides a defaults-only run
 shared server is otherwise up and only the tool-ids endpoint itself fails; a server that cannot
 start at all is now caught by the engine-rendered verification below regardless of intent (ruling
 P2-R38).
+
+**Web search.** It is on by default for task seats, through Parallel, with no key. A review run gets
+it only with `--tools websearch`; judges and the chair never do. `--tools websearch` while search is
+off is refused before anything is launched. `run.json` records `webSearch`, the service used
+(`parallel` or `exa`), when a seat has `websearch`. A refused search (HTTP 429) is reported to the seat
+that asked; amicus does not switch service. What is sent, the off switch and the engine variables:
+[docs/configuration.md § Web search](./configuration.md#web-search-websearch).
 
 **Engine-rendered verification.** After registration, the run reads back what the engine actually
 rendered for `council-seat`/`council-support` (and `council-judge`, on a run that registers it) — the run directory, its `_scratch` support-leg

@@ -5,6 +5,18 @@ All notable changes to Amicus are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Council task runs can now search the web by default, through Parallel, with no key.** Their search queries, which can
+  quote your briefing, or files a seat read on a run given local `--tools`, go to Parallel with a session id and the
+  model's name. **To turn it off,** set `"webSearch": "off"` in `~/.config/amicus/config.json`. It covers the CLI and the
+  MCP server, and an upgrade does not change it. `"exa"` or `"parallel"` picks the service; a value amicus does not know,
+  or a config file it cannot read, turns search off and says so. With no setting, the engine's own variables still count
+  (`OPENCODE_ENABLE_EXA=1` keeps Exa; `OPENCODE_ENABLE_PARALLEL=0` turns search off). Review runs do not search unless
+  you pass `--tools websearch`, judges and the chair never can, and `--tools websearch` while search is off is refused.
+  `run.json` records the service used as `webSearch`. See [docs/configuration.md § Web
+  search](./docs/configuration.md#web-search-websearch) and [PRIVACY.md](./PRIVACY.md#web-search). (#375, #376)
+
 ## [4.23.3] - 2026-12-26
 
 A patch release about failures that hid their reason. More failed runs, fan-out waves and council seats now say why, and

@@ -21,6 +21,9 @@ policy explains what happens to your data when you use it.
   leg opens) to the **third-party AI model providers you
   choose**, using **your own API keys**. That data is then handled under *those providers'* privacy
   policies — not this one.
+- Council **task** runs can search the web by default, through **Parallel**. Search queries, which
+  can quote your briefing, go to it. To turn it off, set `"webSearch": "off"` in
+  `~/.config/amicus/config.json` (see "Web search" below).
 
 ## Who operates Amicus
 
@@ -182,6 +185,27 @@ party.
 
 You are responsible for reviewing and accepting the terms of the providers you
 enable, and for not sending a provider data you are not permitted to share.
+
+## Web search
+
+Stage-1 seats of a council task run (`--intent task`) can search the web by default. A review run's
+seats can only when you pass `--tools websearch`. Judges and the chair never can.
+
+- **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) by default, or
+  [Exa](https://exa.ai) (`mcp.exa.ai`) if you choose it. You need no key or account for either.
+- **When:** each time a seat calls its search tool.
+- **What:** the search query, which can quote your briefing or, on a run given local `--tools` or a
+  review run with a copy of your repository, files the seat read. Parallel also gets a session id and
+  the model's name. Exa gets the query and result options.
+- **Their policies:** Parallel, <https://parallel.ai/privacy-policy>; Exa,
+  <https://exa.ai/privacy-policy>.
+- **To stop it:** set `"webSearch": "off"` in `~/.config/amicus/config.json`. It covers the CLI and
+  the MCP server, and an upgrade does not change it. Task seats keep `webfetch`, which fetches web
+  addresses, and an address a seat writes can carry what it read.
+
+`amicus start`, `amicus fanout` and a task run with `--agent` are outside this setting: amicus turns
+on no search for them, and your own `OPENCODE_ENABLE_*` environment variables alone decide it. The
+other rules are in [docs/configuration.md § Web search](./docs/configuration.md#web-search-websearch).
 
 ## Update checks
 

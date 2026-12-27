@@ -448,6 +448,22 @@ unverified, with `variantUnverified: true` on the leg document.
 
 ---
 
+## Web Search Is Off, or a Search Is Refused
+
+**Symptom:** `Notice: web search is off for this run: …`, a `--tools websearch: web search is off (…)`
+refusal, or a seat that reports a search refused with HTTP 429.
+
+**Cause:** The notice or refusal names what turned search off: `"webSearch"` in
+`~/.config/amicus/config.json` (set to `"off"`, set to a value amicus does not know, or a file it
+cannot read), or your engine's search variables. A 429 is the search service declining the request;
+amicus does not switch to the other service.
+
+**Fix:** Correct the config file, or set `"webSearch"` to `"parallel"` or `"exa"`. For repeated 429s,
+picking the other service is your choice. See
+[Web search](./configuration.md#web-search-websearch).
+
+---
+
 ## Multiple Active Sessions / Wrong Session Picked Up
 
 **Symptom:** Amicus resumes or reads from the wrong session.
