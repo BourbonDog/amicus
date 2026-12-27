@@ -27,7 +27,7 @@ describe('markdown', () => {
     expect(out.slice(out.indexOf(`## ${HEADING}`), out.indexOf('## Cost'))).toBe([
       `## ${HEADING}`, '', SOURCES_NOTE, '',
       '**gemini**: 2 searches, 1 page opened, 1 could not be opened; cites 2 addresses: 1 opened, 1 not seen', '',
-      '- Opened:', '  - `https://a.org/x` (nearly empty, 120 characters)',
+      '- Opened:', '  - `https://a.org/x` (nearly empty, 120 characters, cited)',
       '- Could not be opened:', '  - `https://a.org/gone` (404)',
       '- Cited, with no record that the seat saw it:', '  - `https://b.org/y`', '',
       '**gpt**: no searches, no pages opened; cites no addresses', '', '',
