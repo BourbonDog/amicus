@@ -56,7 +56,8 @@ transmitted to the author.
 - **API keys** — the provider keys you supply are stored locally (for example in
   a `.env` file or your local config) and are used only to authenticate your
   requests to the providers you selected. They are never sent anywhere except
-  the corresponding provider's own API.
+  the corresponding provider's own API. A Parallel key for web search, if you save one, is
+  stored in the same place (see "Web search" below).
 - **A temporary copy of your repository** — for a council review whose seats read
   a copy (by default, a review inside a git repository), the files they may read, kept in your system
   temporary folder with a small `amicus-tree-<id>.owner.json` file beside it,
@@ -210,6 +211,12 @@ searches by default, and its local seats can search too.
 
 - **To whom:** [Parallel](https://parallel.ai) (`search.parallel.ai`) by default, or
   [Exa](https://exa.ai) (`mcp.exa.ai`) if you choose it. You need no key or account for either.
+- **With your own Parallel key** (optional): the key goes to Parallel with each search, so your searches
+  are tied to your Parallel account. It goes to nobody else. When amicus tests the key, as it does when
+  you save it, it sends Parallel one request with the key and amicus's name and version, and no search.
+- **With an Exa key** that you set yourself (`EXA_API_KEY`; amicus does not save one): the key is part of
+  the address of each request to Exa. If a connection drops, the error with the whole key goes to the
+  provider of the model that searched.
 - **When:** each time a seat calls its search tool.
 - **What:** the search query, which can quote your briefing or, on a run given local `--tools` or a
   review run with a copy of your repository, files the seat read. Parallel also gets a session id and

@@ -557,8 +557,11 @@ P2-R38).
 Parallel, with no key. A review run gets it only with `--tools websearch`; judges and the chair never
 do, except on a task run with `--agent`, where every leg uses the engine's own agent.
 `--tools websearch` while search is off is refused before anything is launched. `run.json` records `webSearch`, the service used
-(`parallel` or `exa`), when a seat has `websearch`. A refused search (HTTP 429) is reported to the seat
-that asked; amicus does not switch service. What is sent, the off switch and the engine variables:
+(`parallel` or `exa`), when a seat has `websearch`. A search the service refuses
+because there were too many (HTTP 429) is reported to the seat that asked; amicus does not switch
+service. A run with refused searches prints one `Note:` with the count, kept in `degrades[]` of
+`run.json` and `verdict.json` on the `web-search-limited` channel, kind `info`: it does not change the
+exit code. A [Parallel key](./configuration.md#a-parallel-key) raises the limit. What is sent, the off switch and the engine variables:
 [docs/configuration.md § Web search](./configuration.md#web-search-websearch).
 
 **Engine-rendered verification.** After registration, the run reads back what the engine actually
@@ -1869,7 +1872,7 @@ named here. That is why the v4.8 keys below each needed their own line.
 - `findings[].unchecked`, `findings[].basis.u`, `tierCounts.Unchecked` — **#307**, optional. Carried through from the tally record when present (see the tally-record notes above); a verdict without an Unchecked finding has none of them.
 - `coverage` — **#307**, optional: `{access, tools: {seats, judges}, parts: [{briefingBytes, shown?, total?}]}`, the record described under `--coverage` in [`amicus council run`](#amicus-council-run). Written by the engine to `run.json` and `verdict.json`; `shown` and `total` (each `{bytes, files}`) appear only when the caller declared them. A document built from inputs that carry none (a hand-assembled tally, an old run) omits it, and a rebuild with `amicus council verdict` or `amicus_verdict` keeps the run folder's existing block (MCP: pass it as `coverage`).
 - `seatsReviewed` — **#202**, optional: `{reviewed, unverified, refused, of}`, derived from `runStats` at build time (never passed in) and emitted only when the record carries at least one bench-role row (`seat`, `critic`, `lens:<slug>`), so `0 of 0` is never written. `of` counts bench seats post-retry (a healed seat once — its first attempt is `role:'superseded'`), `reviewed` those whose leg completed, and `unverified` (**v4.9.8**, #242) those among them whose findings came from a repair of a response with no parseable findings block (`runStats[].findingsUnverified`); the tally scored those findings, nothing verified the repair, and the flag is not a stub detector (a real review whose trailing JSON block was malformed carries it too). `refused` (**v4.9.8**, council #248 round 2) counts those whose repair was refused (`runStats[].repairRefused`): the seat contributed no findings at all and would otherwise read as a full reviewer on every gate surface. Both are always written with the census and never more than `reviewed` — the census and the report share one predicate (a bench role, a completed leg, and the literal `true` or a plain-object `repairRefused`), so a flagged row that is not a completed bench seat is counted nowhere and rendered nowhere. The report's `unverified-repair` and `repair-refused` rows name such seats; the check title and sticky comment print `(N unverified)` and `(N refused)` only when non-zero; at the end of a run whose counts are non-zero the CLI prints one `Notice:` line on stderr naming the seats. A seat whose every findings repair failed or was skipped (#309) stays in `reviewed` and is counted in neither `unverified` nor `refused`: its `findings-lost` degrade is the record, it is named on the same end-of-run line, and the run exits 2.
-- `sources` — **#379**, optional: one row per seat, `{seat, searches: {ok, failed}, pages: [{url, status, chars?, truncated?, type?, code?}], cited: [{url, seen}]}`, where `status` is `opened` or `failed` and `seen` is `opened`, `failed`, `search`, `elsewhere` or `none`. Written by the engine to `run.json` and `verdict.json`, and omitted when no seat had web tools or made a web call. A rebuild with `amicus council verdict` or `amicus_verdict` keeps the run folder's existing rows. See [`amicus council report`](#amicus-council-report).
+- `sources` — **#379**, optional: one row per seat, `{seat, searches: {ok, failed, limited?}, pages: [{url, status, chars?, truncated?, type?, code?}], cited: [{url, seen}]}`, where `status` is `opened` or `failed` and `seen` is `opened`, `failed`, `search`, `elsewhere` or `none`. `searches.limited` says how many of the `failed` searches were refused because there were too many, and is there only when some were. Written by the engine to `run.json` and `verdict.json`, and omitted when no seat had web tools or made a web call. A rebuild with `amicus council verdict` or `amicus_verdict` keeps the run folder's existing rows. See [`amicus council report`](#amicus-council-report).
 - All other keys (`runId`, `council`, `findings`, `streetCred`, `runStats`, `tierCounts`) are passed through unchanged from the tally record.
 
 **Write path:** always atomic — a `<out>.tmp-<pid>` file is written first, then renamed over the
@@ -1934,6 +1937,8 @@ record holds no page text. No model is asked, so the recording itself adds nothi
 cost. The summary does make the judges' and the chair's prompts longer.
 The section gives one line per seat that returned a review, such as `4 searches, 6 pages opened, 1 could not be opened;
 cites 9 addresses: 6 opened, 2 seen only in search results, 1 not seen`, and then the addresses.
+Failed searches are counted in the same line, such as `5 searches (2 failed, 1 of them refused for
+too many requests)`. A search that Exa refused, or answered with an error, counts as failed.
 The HTML report folds each seat's addresses away until you open them. Addresses are plain text,
 never links. A page that opened with under 500 characters is marked nearly empty, and a PDF is
 marked as possibly not readable. A seat that had web tools and made no call is listed too. A run
